@@ -388,9 +388,9 @@ The loop reads `finish_reason` of every reply (`tadamoo/agent_loop.py`, `_comple
   doubled or missing space, one paragraph break at most, and none of the words (6 characters or more, whole words) the model began a little early
   with. The Agent page does the same on the streamed text (`serve/web/cuttext.js`, the Chat's copy of the two functions); one table of cases
   runs through both (`tests/test_continuation.py`).
-- **A tool call cut inside its arguments** is never run. The reply is dropped from the conversation and asked again with the ceiling doubled (from the
-  setting, else from what the reply had written), up to 3 times, and the larger ceiling is kept for the rest of the request; if it is still cut the
-  run ends as `length` with a notice in `error`. Events and records: `tool_call_cut`.
+- **A tool call cut inside its arguments** is never run. The reply is dropped from the conversation and, when it was asked with a limit (the
+  setting), asked again once with none, kept for the rest of the request; when no limit of ours was sent there is no room to give. A call that is
+  still cut ends the run as `length` with a notice in `error`. Events and records: `tool_call_cut`.
 - **No text after thinking** (an empty reply with reasoning, or one the limit ended). Asked once per request, at a lower thinking level
   (`high` and `medium` to `low`, `low` to `none`) and with a note to answer shortly. A second empty reply ends the run as `empty` with a notice in `error`
   ("The model produced no answer: its thinking used up the whole output..."), never as a silent empty final. Records: `answer_empty`.

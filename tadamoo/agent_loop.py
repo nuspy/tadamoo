@@ -73,9 +73,6 @@ ENGINE_FAULT = re.compile(r"layer \d+ never rang|illegal memory access|engine (?
 ENGINE_FAULT_TRIES = 3         # times a request is asked again after the engine failed under it; the server starts the engine again meanwhile
 ENGINE_FAULT_WAIT_FIRST = 15.0 # seconds before the first new try; it doubles up to UNREACHABLE_WAIT_MAX
 MAX_CONTINUATIONS = 2          # times a reply cut by the output limit is asked to go on, per request
-MAX_CUT_RETRIES = 3            # times a tool call cut by the output limit is asked for again, each with twice the room
-RETRY_TOKENS = 8192            # the room a cut tool call is asked again with when neither the setting nor the answer says how much it had
-RETRY_TOKENS_MAX = 131072
 CONTINUE_NOTE = ("[harness] Your reply was cut by the output limit. Continue exactly where you stopped: do not repeat what is already "
                  "written, and do not start over.")
 SHORT_ANSWER_NOTE = ("[harness] Your last reply had no answer: the thinking used up the whole output. Think very briefly now and write "
@@ -83,8 +80,8 @@ SHORT_ANSWER_NOTE = ("[harness] Your last reply had no answer: the thinking used
 EMPTY_NOTICE = ("The model produced no answer: its thinking used up the whole output, also on a second try with less thinking. "
                 "Ask again, more narrowly, or lower the thinking level.")
 DEGENERATE_NOTICE = "The model's output fell into a repetition loop, also on a second try with a higher repetition penalty; it was stopped."
-LENGTH_NOTICE = ("A tool call was cut by the output limit, also with {tokens} tokens of room, so it was not run. "
-                 "Raise the answer limit (--max-tokens) or ask for smaller steps.")
+LENGTH_NOTICE = ("A tool call was cut by the output limit, also without a limit of ours, so it was not run. "
+                 "Ask for smaller steps, or declare the provider's maximum output in its form.")
 LOWER_EFFORT = {"high": "low", "medium": "low", "low": "none", "none": "none", "": "low"}      # thinking level for the second try, by the session's level
 _call_note = threading.local()    # the person's sentence for the call this thread is running
 
@@ -1233,7 +1230,7 @@ class AgentLoop:
     def _complete(self) -> "_Completion":
         """The model's reply for the conversation as it stands. Two failures are put right without touching the conversation: a stream
         that fell into a repetition loop (asked again once per request, with a higher repetition penalty) and a tool call that the
-        output limit ended inside its arguments (asked again up to MAX_CUT_RETRIES times, each time with twice the room). The usage of
+        output limit ended inside its arguments (asked again once with no limit of ours, when the reply was asked with one). The usage of
         every attempt is added up."""
         extra = dict(self.sampling)
         if self._effort_once:
@@ -1257,11 +1254,11 @@ class AgentLoop:
             if finish == "length":
                 self.length_stops += 1
                 if self._cut_in_call(resp, msg):
-                    if cut_tries >= MAX_CUT_RETRIES:
+                    if ceiling is None:                         # nothing of ours limited it: there is no room to give
                         done.cut_call, done.ceiling = True, ceiling
                         return done
                     cut_tries += 1
-                    ceiling = min(RETRY_TOKENS_MAX, 2 * max(ceiling or 0, int((resp.get("usage") or {}).get("completion_tokens") or 0), RETRY_TOKENS // 2))
+                    ceiling = None                              # asked again with no limit of ours
                     self._ceiling = ceiling
                     self._emit({"type": "tool_call_cut", "final": False, "attempt": cut_tries, "max_tokens": ceiling})
                     self._audit("tool_call_cut", {"final": False, "attempt": cut_tries, "max_tokens": ceiling})

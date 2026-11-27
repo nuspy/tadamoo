@@ -16,6 +16,7 @@ from typing import Any, Callable, Dict, List, Optional
 import requests
 
 from tadamoo.client import TadamooError, _collect_stream
+from serve.longform import GENERAL_REPLY_TOKENS
 from tadamoo import side_uses
 from tadamoo.llm import functions
 from tadamoo.llm.profile import RouteProfile, route_profile
@@ -28,7 +29,6 @@ log = logging.getLogger("tadamoo.llm")
 _told: Dict[str, str] = {}                   # the fallback last logged for each function, so a line is written when it changes and not at every call
 
 ANTHROPIC_VERSION = "2023-06-01"
-DEFAULT_MAX_TOKENS = 4096
 THIS_SERVER_ONLY = ("end_turn_bias", "repetition_penalty", "cache_slot", "side_use")      # options only the loaded model's server understands (a sampling option, the slot a call runs in)
 
 
@@ -379,6 +379,8 @@ class RoutedClient:
         body = dict(shaped["params"])                          # the request with the reasoning said in this provider's own words
         if shaped["max_tokens"]:
             body["max_tokens"] = min(shaped["max_tokens"], profile.max_output) if profile.max_output else shaped["max_tokens"]
+        elif profile.max_output:
+            body["max_tokens"] = profile.max_output             # no limit of ours: the most the model writes, which the provider's own default would cut
         if on_delta is not None:
             body["stream"] = True
             body["stream_options"] = {"include_usage": True}
@@ -399,7 +401,7 @@ class RoutedClient:
                    profile: Optional[RouteProfile] = None, response_format: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         profile = profile or RouteProfile()
         body = to_anthropic(messages, tools, cache=profile.cache_control)
-        wanted = max_tokens or min(DEFAULT_MAX_TOKENS, profile.max_output or DEFAULT_MAX_TOKENS)
+        wanted = max_tokens or profile.max_output or profile.reply_length or GENERAL_REPLY_TOKENS       # this API needs a number: the model's maximum, else its reply length
         body.update({"model": model, "max_tokens": min(wanted, profile.max_output) if profile.max_output else wanted})
         if temperature is not None:
             body["temperature"] = temperature

@@ -164,47 +164,49 @@ def test_an_answer_that_ended_normally_is_not_flagged(ws):
 
 # -- a tool call cut inside its arguments -----------------------------------------------------------------------------
 
-def test_a_tool_call_cut_in_its_arguments_never_runs_and_is_asked_again_with_more_room(ws, tmp_path):
+def test_a_tool_call_cut_in_its_arguments_never_runs_and_is_asked_again_with_no_limit(ws, tmp_path):
     audit = AuditLedger(tmp_path / "audit.jsonl")
     cut = reply("", "length", calls=[tool_call("write_file", '{"path": "a.txt", "content": "half of a lo')], usage={"completion_tokens": 4096})
     good = reply("", "tool_calls", calls=[tool_call("write_file", {"path": "a.txt", "content": "whole"}, "c2")])
     client = Client(cut, good, reply("done"))
-    agent, events = make(ws, client, audit=audit)
+    agent, events = make(ws, client, audit=audit, max_tokens=1000)
     agent.run("write a")
     assert (ws / "a.txt").read_text(encoding="utf-8") == "whole"
-    assert [o.get("max_tokens") for o in client.options] == [None, 8192, 8192]           # asked again with twice what the cut reply had written; kept for the request
+    assert [o.get("max_tokens") for o in client.options] == [1000, None, None]           # asked again with no limit; kept for the request
     assert len(client.sent[0]) == len(client.sent[1])                                       # the cut reply was not added to the conversation
     assert agent.stop_reason == FINAL and agent.length_stops == 1
     assert [e["attempt"] for e in events if e["type"] == "tool_call_cut" and not e["final"]] == [1]
     assert [r["details"]["attempt"] for r in audit.records if r["action"] == "tool_call_cut" and not r["details"]["final"]] == [1]
 
 
-def test_the_ceiling_setting_is_doubled_from_what_it_was(ws):
-    cut = reply("", "length", calls=[tool_call("write_file", '{"path": "a.txt", "content": "ha')])
-    client = Client(cut, cut, reply("", "tool_calls", calls=[tool_call("write_file", {"path": "a.txt", "content": "ok"})]), reply("done"))
-    agent, _ = make(ws, client, max_tokens=1000)
-    agent.run("go")
-    assert [o.get("max_tokens") for o in client.options] == [1000, 4096 * 2, 4096 * 4, 4096 * 4]
-
-
-def test_a_tool_call_that_stays_cut_after_three_retries_ends_the_run_and_nothing_runs(ws):
+def test_a_tool_call_cut_with_no_limit_of_ours_ends_the_run_and_nothing_runs(ws):
     cut = reply("", "length", calls=[tool_call("write_file", '{"path": "a.txt", "content": "ha')], usage={"completion_tokens": 100})
-    client = Client(cut, cut, cut, cut, reply("never"))
+    client = Client(cut, cut, reply("never"))
     agent, events = make(ws, client)
     turns = agent.run("go")
-    assert agent.stop_reason == LENGTH and "cut by the output limit" in agent.error and len(client.sent) == 4
-    assert not (ws / "a.txt").exists() and agent.length_stops == 4
-    assert [e["final"] for e in events if e["type"] == "tool_call_cut"] == [False, False, False, True]
+    assert agent.stop_reason == LENGTH and "cut by the output limit" in agent.error and len(client.sent) == 1
+    assert not (ws / "a.txt").exists() and agent.length_stops == 1
+    assert [e["final"] for e in events if e["type"] == "tool_call_cut"] == [True]
     assert len(turns) == 1 and turns[0].tool_calls == []
+
+
+def test_a_tool_call_that_stays_cut_after_the_limit_was_lifted_ends_the_run(ws):
+    cut = reply("", "length", calls=[tool_call("write_file", '{"path": "a.txt", "content": "ha')], usage={"completion_tokens": 100})
+    client = Client(cut, cut, reply("never"))
+    agent, events = make(ws, client, max_tokens=1000)
+    agent.run("go")
+    assert agent.stop_reason == LENGTH and len(client.sent) == 2 and agent.length_stops == 2
+    assert [o.get("max_tokens") for o in client.options] == [1000, None]
+    assert [e["final"] for e in events if e["type"] == "tool_call_cut"] == [False, True]
 
 
 def test_an_unclosed_tag_call_in_a_cut_reply_is_asked_again(ws):
     cut = reply('<tool_call>{"name": "write_file", "arguments": {"path": "a.txt", "content": "ha', "length")
     good = reply('<tool_call>{"name": "write_file", "arguments": {"path": "a.txt", "content": "ok"}}</tool_call>')
     client = Client(cut, good, reply("done"))
-    agent, _ = make(ws, client)
+    agent, _ = make(ws, client, max_tokens=500)
     agent.run("go")
-    assert (ws / "a.txt").read_text(encoding="utf-8") == "ok" and client.options[1]["max_tokens"] == 8192
+    assert (ws / "a.txt").read_text(encoding="utf-8") == "ok" and client.options[1].get("max_tokens") is None
 
 
 def test_the_client_says_how_many_calls_it_left_out_of_a_cut_stream():
@@ -224,9 +226,9 @@ def test_the_client_says_how_many_calls_it_left_out_of_a_cut_stream():
 def test_a_cut_call_in_a_stream_is_asked_again(ws):
     client = Client(reply("", "length", cut_calls=1, usage={"completion_tokens": 300}),
                     reply("", "tool_calls", calls=[tool_call("write_file", {"path": "s.txt", "content": "x"})]), reply("done"))
-    agent, _ = make(ws, client)
+    agent, _ = make(ws, client, max_tokens=500)
     agent.run("go")
-    assert (ws / "s.txt").exists() and client.options[1]["max_tokens"] == 8192
+    assert (ws / "s.txt").exists() and client.options[1].get("max_tokens") is None
 
 
 # -- an empty reply after thinking ------------------------------------------------------------------------------------
