@@ -634,6 +634,8 @@ class WorkspaceSandbox:
                 if (text is None) == (source is None):
                     raise pieces.PieceError("Give the text in `text`, or where to copy it from in `source`, one of them.")
                 new = pieces.block_lines(self._source_text(source) if source is not None else text)
+                if action == "replace" and section:
+                    first, last, new = pieces.replace_section(file_lines, first, last, new)
             elif text is not None or source is not None:
                 raise pieces.PieceError(f"{action} takes no text.")
             out, now_first, now_last = pieces.apply(file_lines, action, first, last, new, behind)

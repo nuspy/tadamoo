@@ -101,7 +101,8 @@ def create_standard_tool_registry(
                     "in order, all or none. The target is copied from the file; if only its whitespace or quote marks differ and one place matches, "
                     "it is still used. When it cannot be applied the answer shows the closest text with line numbers. A block can be named by its place "
                     "instead of quoted: lines (with version) or section, and action replace (default), delete, insert_after, insert_before or "
-                    "move_after (with after); the text is `text` or `source`.",
+                    "move_after (with after); the text is `text` or `source`. Replacing a section keeps its heading and the blank lines around it unless "
+                    "your text starts with a heading of its own.",
         parameters={
             "type": "object",
             "properties": {

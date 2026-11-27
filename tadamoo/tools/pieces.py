@@ -168,6 +168,23 @@ def apply(lines: List[str], action: str, first: int, last: int, new: Optional[Li
     raise PieceError(f"action is one of: {', '.join(ACTIONS)}.")
 
 
+def replace_section(lines: List[str], first: int, last: int, new: List[str]) -> Tuple[int, int, List[str]]:
+    """The lines to replace and the lines to put there when the new text is for a section named by its title: the blank lines that open and
+    close the section stay, and so does its heading unless the new text starts with a heading of its own."""
+    while last > first and not lines[last - 1].strip():
+        last -= 1
+    new = list(new)
+    while new and not new[-1].strip():
+        new.pop()
+    if not HEADING.match(next((x for x in new if x.strip()), "")):
+        first += 1
+        while first <= last and not lines[first - 1].strip():
+            first += 1
+        while new and not new[0].strip():
+            new.pop(0)
+    return first, last, new
+
+
 def block_lines(text: str) -> List[str]:
     """The lines a text given for an edit adds; no text is no lines."""
     return lines_of(str(text).replace("\r\n", "\n")) if text else []

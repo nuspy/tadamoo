@@ -82,7 +82,8 @@ prose a paragraph is a line.
   counted from 0, and says which words and lines it gave. Both end with the version.
 - **Editing a block.** `edit_file` with `lines=[first, last]` or `section`, and `action`: `replace` (the default), `delete`, `insert_after`,
   `insert_before` or `move_after` (with `after`: `{line: n}`, 0 being the start, or `{section: title}`). The text comes from `text` or from
-  `source`. A section is found by its title in the file as it is, so it never goes stale. **Lines need the version** they were read from: after
+  `source`. A section is found by its title in the file as it is, so it never goes stale. Replacing a section keeps its heading and the blank
+  lines that open and close it, unless the new text starts with a heading of its own: the text of the body alone is enough. **Lines need the version** they were read from: after
   any change the numbers are not the same, so a call with another version is refused and the answer carries the map of the file now. The answer of a
   successful edit has the new lines of the changed place, the number of lines and the new version. Line endings are kept; the syntax check
   and the owner rules of the other edits apply.

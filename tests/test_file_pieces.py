@@ -78,6 +78,19 @@ def test_a_section_is_replaced_by_its_title_and_the_old_text_is_not_typed(sb):
     assert "Dodici" not in text(sb) and out["version"] == pieces.version(text(sb).replace("\r\n", "\n"))
 
 
+def test_replacing_a_section_with_a_body_alone_keeps_its_heading_and_the_blank_lines_around_it(sb):
+    out = sb.edit_file("book.md", section="Capitolo 2", text="Solo il corpo, senza intestazione.")
+    body = text(sb)
+    assert "\n## Capitolo 2\n\nSolo il corpo, senza intestazione.\n\n## Capitolo 3\n" in body and "Dettaglio" not in body
+    assert body.count("## Capitolo 2") == 1 and out["action"] == "replace"
+
+
+def test_replacing_a_section_with_a_text_that_has_its_own_heading_changes_the_heading_too(sb):
+    sb.edit_file("book.md", section="Capitolo 2", text="## Capitolo due\n\nNuovo testo.\n\n")
+    body = text(sb)
+    assert "## Capitolo 2" not in body and "\n## Capitolo due\n\nNuovo testo.\n\n## Capitolo 3\n" in body
+
+
 def test_lines_need_the_version_they_were_read_from(sb):
     with pytest.raises(ValueError, match="good for the version"):
         sb.edit_file("book.md", lines=[3, 3], text="Nuova introduzione.")
