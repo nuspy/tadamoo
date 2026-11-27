@@ -184,7 +184,6 @@ class Service:
         self.vram_reserve = None                         # last POST /v1/vram reserve (None: the start's)
         self.repeat_ngram = REPEAT_NGRAM                 # see REPEAT_NGRAM
         self.lengths = None                              # serve.lengthprobe.Lengths: how long a reply this model writes well
-        self.measure_length = True                       # measure it at the model's first load
         self.answer_room: str | int = 0                  # answer reserve when thinking: 0 (none), "auto" or a fixed token count
         self.reasoning_effort: str | None = None         # effort for a request that names none (None: the template's)
         self.thinking_loop_tokens = 256                  # one token repeated this often in the thinking ends it (0: off)
@@ -266,8 +265,6 @@ class Service:
         value = getattr(a, "thinking_loop_tokens", None)
         if isinstance(value, int) and not isinstance(value, bool):
             self.thinking_loop_tokens = value
-        if isinstance(getattr(a, "measure_length", None), bool):
-            self.measure_length = a.measure_length
         n, times, window = (getattr(a, "thinking_passage_loop_" + k, None) for k in ("tokens", "times", "window"))
         if all(isinstance(v, int) and not isinstance(v, bool) for v in (n, times, window)):
             self.think_ngram = (n, times, window) if n > 0 and times > 0 and window > 0 else None
@@ -2007,8 +2004,6 @@ class Service:
             self._count_side(sampling, done, time.time() - t_run)
         if trace is not None:
             trace.run_done(done)
-        if self.lengths is not None:
-            self.lengths.note(done)                     # a reply that ended well above the known length raises it
         if self.usage_log is not None:
             self.usage_log.record("local", "Local engine", getattr(self.request_ctx, "model", None) or self.model, getattr(self.request_ctx, "function", None) or "",
                                   getattr(ids, "n", None) or len(ids), n, done.get("reused") or 0, getattr(self.request_ctx, "path", None) or "")

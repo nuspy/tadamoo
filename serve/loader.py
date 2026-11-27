@@ -84,7 +84,7 @@ ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.pref
                    "engine.rope-scaling": None, "engine.rope-scale": None, "engine.rope-freq-base": 0,
                    "server.grammar": True,
                    "server.answer-room": 0, "server.video-max-tokens": 8192, "server.max-payload-mib": 256, "server.thinking-loop-tokens": 0,
-                   "server.passage-loop-tokens": 12, "server.passage-loop-times": 4, "server.passage-loop-window": 2000, "server.measure-length": True,
+                   "server.passage-loop-tokens": 12, "server.passage-loop-times": 4, "server.passage-loop-window": 2000,
                    "server.thinking-passage-loop-tokens": 30, "server.thinking-passage-loop-times": 5, "server.thinking-passage-loop-window": 3000}
 
 # "Valori sicuri" are computed from this PC and the model (safe()); SAFE is what that gives on one example PC (an RTX

@@ -57,7 +57,6 @@ def settings_info(a, words: list[str], argv: list[str]) -> dict:
                "server.passage-loop-tokens": getattr(a, "passage_loop_tokens", 12),
                "server.passage-loop-times": getattr(a, "passage_loop_times", 4),
                "server.passage-loop-window": getattr(a, "passage_loop_window", 2000),
-               "server.measure-length": bool(getattr(a, "measure_length", True)),
                "server.thinking-passage-loop-tokens": getattr(a, "thinking_passage_loop_tokens", 30),
                "server.thinking-passage-loop-times": getattr(a, "thinking_passage_loop_times", 5),
                "server.thinking-passage-loop-window": getattr(a, "thinking_passage_loop_window", 3000)}
@@ -141,7 +140,6 @@ class Supervisor:
         self.state = {"phase": "idle", "job": None, "message": "", "started": None, "finished": None, "error": None,
                       "step": None}
         self.thread = None
-        self._length_stop = threading.Event()
 
     # ---- state
     def status(self) -> dict:
@@ -379,131 +377,19 @@ class Supervisor:
             self._set(phase="failed", error=f"calibration: {e}", finished=time.time(), step=None)
             print(f"[server] error: calibration failed: {e}", file=sys.stderr, flush=True)
             return
-        self.first_length()                              # the first load of this model goes on to its length
 
     # ---- the length of a reply this model writes
     def after_load(self):
-        """The model has loaded: its record of lengths is read, and the first calibration, then the first length
-        measurement, run when the model has none of them."""
+        """The model has loaded: its record of lengths is read, and the first calibration runs when the model has none."""
         self.attach_lengths()
         if self.auto_calibrate and not loader.read_calibrations(self.facts)["runs"]:
             print("[server] first load of this model: measuring its speed for the Loader (Calibrate)", flush=True)
             self.calibrate()
-        else:
-            self.first_length()
 
     def attach_lengths(self):
         lengths = getattr(self.svc, "lengths", None)
         if lengths is not None:
             lengths.attach()
-
-    def first_length(self):
-        """Measure the model's length once, when the setting is on and the model has no record."""
-        key = self.facts.get("meta_hash")
-        if self.mock or not key or not getattr(self.svc, "measure_length", True) or lengthprobe.read(key) is not None:
-            return
-        print("[server] first load of this model: measuring the length of a reply it writes (stop or repeat it from the Loader)", flush=True)
-        self.measure_length()
-
-    def measure_length(self, wait: bool = False) -> bool:
-        """Measure on a thread (or, chained from a calibration or a reload, on this one); False when a job is running."""
-        if self.thread is not None and self.thread is threading.current_thread():
-            with self.lock:
-                self.state.update(phase="waiting", job="length", started=time.time(), finished=None, error=None)
-            self._length_job()
-            return True
-        if not self._begin("length"):
-            return False
-        self.thread = threading.Thread(target=self._length_job, name="length", daemon=True)
-        self.thread.start()
-        if wait:
-            self.thread.join()
-        return True
-
-    def stop_length(self) -> bool:
-        busy = self.status().get("job") == "length" and self.busy()
-        if busy:
-            self._length_stop.set()
-        return busy
-
-    def _ask_length(self, history: list, cap: int) -> dict:
-        """One piece of a try: the conversation so far (the request for a text with no end, and what the model wrote of it), under a cap of `cap`
-        tokens that the server counts. It is cancelled as soon as the piece falls into a loop or the person stops it; `ended_by` says which."""
-        from serve.frontend import openai_to_messages
-        svc = self.svc
-        req = {"messages": history, "reasoning_effort": "none", "temperature": 0.8, "top_p": 0.95}
-        messages, tools, kw = openai_to_messages(req)
-        svc.load()
-        ids, thinking, max_new = svc.prepare(messages, tools, kw, cap)
-        cancel = threading.Event()
-        t0, text, done, ended, looked, size = time.time(), [], {}, "", 0, 0
-        for kind, x in svc.run(ids, thinking, tools, max_new, req, cancel):
-            if kind == "event" and x.kind == "content":
-                piece = x.text or ""
-                text.append(piece)
-                size += len(piece)
-                if self._length_stop.is_set():
-                    ended = ended or "stopped"
-                    cancel.set()
-                elif size - looked >= lengthprobe.LOOK_EVERY:
-                    looked = size
-                    if lengthprobe.looped_now("".join(text)):
-                        ended = "loop"
-                        cancel.set()
-            if kind == "done":
-                done = x
-        if self._length_stop.is_set() and not ended:
-            ended = "stopped"
-        return {"text": "".join(text), "tokens": int(done.get("completion_tokens") or 0), "finish": done.get("finish") or "",
-                "repeated": bool(done.get("repeated")), "seconds": time.time() - t0, "ended_by": ended,
-                "cap": int(max_new)}               # the cap in force: the context may have left less than was asked
-
-    def _length_job(self):
-        self._length_stop.clear()
-        self._set(phase="calibrating", job="length", step="length", message="")
-        try:
-            record = self._length_record()
-            self._set(phase="ready", finished=time.time(), step=None, message=json.dumps(self.svc.lengths.summary() if record else {}))
-        except Exception as e:  # noqa: BLE001 - reported on the page and in the log
-            self._set(phase="failed", error=f"length: {e}", finished=time.time(), step=None)
-            print(f"[server] error: the length measurement failed: {e}", file=sys.stderr, flush=True)
-
-    def _length_record(self):
-        svc, facts = self.svc, self.facts
-        key = facts.get("meta_hash")
-        if not key:
-            raise RuntimeError("this model has no file to keep the record with")
-        from serve import models
-        path = facts.get("path") or ""
-        model = lengthprobe.identity(facts, quant=models._quant(Path(path).stem, facts.get("name")) if path else None)
-        context = int(getattr(svc.engine, "max_context", 0) or 0)
-        engine = (getattr(svc.engine, "info", {}) or {}).get("version")
-        if getattr(svc, "lengths", None) is None:
-            svc.lengths = lengthprobe.Lengths(lambda: self.facts)
-
-        running = (getattr(svc, "settings_info", None) or {}).get("running") or {}
-        settings = {"relaxed_drafting": running.get("engine.relaxed-drafting"), "spec": running.get("engine.spec"), "temperature": 0.8, "top_p": 0.95,
-                    "reasoning_effort": "none"}
-
-        def keep(result):
-            record = lengthprobe.new_record(model, context, engine, result, settings)
-            lengthprobe.write(key, record)
-            svc.lengths.set(record)
-            return record
-
-        def step(r, rungs):
-            keep({"rungs": rungs, "complete": False, "stopped_by": "running"})
-            self._set(message=f"{r['prompt']}: {r['tokens']} tokens written in {r['pieces']} piece(s), {r['clean_tokens']} before any loop")
-            print(f"[server] length: text '{r['prompt']}': {r['tokens']} tokens written (cap {r['cap']}), {r['finish']}"
-                  f"{', loop after ' + str(r['clean_tokens']) + ' tokens' if r['looped'] else ''}", flush=True)
-
-        result = lengthprobe.measure(self._ask_length, self._length_stop, step)
-        if not result["rungs"]:
-            return None
-        record = keep(result)
-        print(f"[server] length saved to {lengthprobe.record_path(key)}: {record['reliable_tokens']} tokens ({record['reliable_words']} words) "
-              f"before any loop, {'a limit' if record['bounded'] else 'not a limit (the model would not go on)'}", flush=True)
-        return record
 
     # ---- the configuration wizard's measurement
     def measure(self, values: dict, wait: bool = False) -> bool:

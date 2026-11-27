@@ -49,7 +49,7 @@ LOADER_FIELDS = (("server", "port"), ("server", "parallel"), ("server", "slot-fu
                  ("server", "answer-room"), ("server", "thinking-loop-tokens"),
                  ("server", "passage-loop-tokens"), ("server", "passage-loop-times"), ("server", "passage-loop-window"),
                  ("server", "thinking-passage-loop-tokens"), ("server", "thinking-passage-loop-times"), ("server", "thinking-passage-loop-window"),
-                 ("server", "measure-length"), ("server", "reasoning-effort"), ("server", "video-max-tokens"),
+                 ("server", "reasoning-effort"), ("server", "video-max-tokens"),
                  ("server", "max-payload-mib"), ("engine", "lora-scaled"), ("engine", "no-lora-partial"))
 # Settings > Network: where the server listens and the names it is reached by (a change applies when the server is started again)
 NETWORK_FIELDS = (("server", "host"), ("server", "port"), ("server", "allowed-hosts"), ("server", "public-name"))
@@ -242,7 +242,7 @@ def check_value(section: str, key: str, value):
         if not text.strip() or len(text) > CONTROL_SECRET_MAX or any(not 32 <= ord(c) <= 126 for c in text):
             raise ValueError(f"{what}: one line of letters, digits and signs without accents, up to {CONTROL_SECRET_MAX} characters")
         return text
-    if key in ("resident-experts", "slot-full-context", "mmap-experts", "vram-elastic", "keep-vram-commit", "grammar", "control-secret", "measure-length", "no-lora-partial"):
+    if key in ("resident-experts", "slot-full-context", "mmap-experts", "vram-elastic", "keep-vram-commit", "grammar", "control-secret", "no-lora-partial"):
         if not isinstance(value, bool):
             raise ValueError(f"{what}: true or false, not {value!r}")
         return value

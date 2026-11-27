@@ -1928,27 +1928,16 @@ def make_handler(svc: Service, remote: bool = False):
                     out = loader_api.autoload(svc)
                     self._json(200 if out.get("status") == "saved" else 202, out)
                 elif what == "length":
-                    sup = loader_api.sup_of(svc)
                     action = (req or {}).get("action") if isinstance(req, dict) else None
-                    if action == "stop":
-                        self._json(200, {"status": "stopping" if sup.stop_length() else "idle"})
-                    elif action == "set":
+                    if action != "set":
+                        self._json(400, {"error": {"type": "invalid_request_error", "message": "action: set"}})
+                    else:
                         try:
                             out = svc.lengths.set_manual(_whole(req.get("manual_limit_tokens")))
                         except (ValueError, AttributeError) as exc:
                             self._json(409 if not svc.loaded() else 400, {"error": {"type": "invalid_request_error", "message": str(exc) or "load the model first"}})
                         else:
                             self._json(200, {"length": out})
-                    elif action != "measure":
-                        self._json(400, {"error": {"type": "invalid_request_error", "message": "action: measure, stop or set"}})
-                    elif not svc.loaded() or svc.loading:
-                        self._json(409, {"error": {"type": "invalid_request_error", "code": "not_loaded",
-                                                   "message": "load the model first, then measure its length"}})
-                    elif not sup.measure_length():
-                        self._json(409, {"error": {"type": "model_busy", "code": "busy",
-                                                   "message": "a load, a calibration or a measurement is already running"}})
-                    else:
-                        self._json(202, {"status": "measuring"})
                 else:
                     sup = loader_api.sup_of(svc)
                     if not svc.loaded() or svc.loading:

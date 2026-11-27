@@ -53,11 +53,8 @@ brief holds the outline, the tone and what the earlier texts said. Where the mod
 
 ## Where the threshold comes from, and the rescue
 
-A text asked for above a number of answer tokens is written in parts. The number is 10,000 (about 6,000 words in Italian). When the server has
-measured the model ([length](configuration/length.md)) the number can only go down: it is the lower of 10,000 and 60 % of the tokens the model is
-known to write well in one reply, thinking included (`long_min_tokens`, at least 500), so a weaker model gets parts earlier and a stronger one is
-not given more than 10,000 in one turn. The harness asks `GET /v1/status` (`length.limit_tokens`) at most once a minute; with no measure the
-general number applies.
+A text asked for above what one reply holds is written in parts: the number is the **capacity** (below), the reply length written by hand in tokens
+for the words a token makes, 10,000 tokens when none is written. The harness asks `GET /v1/status` (`length.limit_tokens`) at most once a minute.
 
 When the thinking uses the whole output and no answer comes (`empty`), on a request with no tool work, the harness hands the request to this
 engine: the estimate decides whether the text is long, and if so it is written in parts, where the thinking cannot take its room. The thinking
@@ -75,8 +72,7 @@ holds, see [the capacity](#the-capacity-of-a-reply)), and the segments are put t
 ### The capacity of a reply
 
 Every size below comes from one number, the **capacity**: the tokens one reply of the model in use holds, times the **words a token makes** (a
-percent). The tokens are the reply length written by hand for the model or the provider, else the measured one ([length](configuration/length.md)),
-else 10,000. The percent is a setting of the conversation (Settings > Inference, "Words per token", with an "i" that lists typical values by
+percent). The tokens are the reply length written by hand for the model or the provider ([length](configuration/length.md)), else 10,000. The percent is a setting of the conversation (Settings > Inference, "Words per token", with an "i" that lists typical values by
 language), 60 when empty, because a language and a tokenizer decide it. Their product is the words one part holds (`serve.longform.Capacity`); the
 same place turns words into tokens (`tokens_for`). A text over those words is written in parts, a part holds at most that many words and the least
 a part is planned at is a quarter of it. The most parts of a text and the continuations of a cut part follow from the part size (`max_segments`,

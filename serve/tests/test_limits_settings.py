@@ -9,7 +9,7 @@ from serve.engine.mock import MockEngine
 from serve.frontend import ChatTemplate
 from serve.util.text import ByteTokenizer
 
-LIMITS = ("answer-room", "measure-length", "thinking-loop-tokens",
+LIMITS = ("answer-room", "thinking-loop-tokens",
           "passage-loop-tokens", "passage-loop-times", "passage-loop-window",
           "thinking-passage-loop-tokens", "thinking-passage-loop-times", "thinking-passage-loop-window")
 JS = (ROOT / "serve" / "web" / "loader.js").read_text(encoding="utf-8")

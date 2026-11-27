@@ -809,9 +809,6 @@ def build_parser() -> argparse.ArgumentParser:
                          "a loop is --thinking-passage-loop-times copies within --thinking-passage-loop-window tokens. The copies are left out of what the answer reads")
     ap.add_argument("--thinking-passage-loop-times", type=budget_count, default=5, metavar="N", help="copies of a passage in the thinking that make a loop")
     ap.add_argument("--thinking-passage-loop-window", type=budget_count, default=3000, metavar="N", help="tokens of the thinking a loop is looked for in")
-    ap.add_argument("--measure-length", action=argparse.BooleanOptionalAction, default=True,
-                    help="measure once, when a model is first loaded, how long a reply it writes: a text with no end under a cap of 30000 tokens "
-                         "that the server counts, with the thinking off, kept with the model; a reply above it raises the number. Takes minutes of GPU")
     ap.add_argument("--passage-loop-tokens", type=budget_count, default=12, metavar="N",
                     help="end an answer that writes the same passage of this many tokens again and again (0 = never); "
                          "a passage counts as a loop at --passage-loop-times repeats within --passage-loop-window tokens")
