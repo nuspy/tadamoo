@@ -1701,8 +1701,9 @@ class Session:
         the file. Always in the list, so the tools of a conversation do not change when the control is switched."""
         self.agent.tools.register(
             "write_long",
-            "Writes one long text (over about " + self._long_words_text() + ") in checked parts and saves it to a file: use it for each such text instead of writing it "
-            "yourself in one go, once per separate text (each chapter, article or document). Put what the writer needs in `brief` (topic, outline, "
+            "Writes one long text (over about " + self._long_words_text() + ") in checked parts and saves it to a file: use it instead of writing it yourself in one go, with ONE call "
+            "for each separate text however long it is (a chapter of 30,000 words is one call): the harness divides it into parts, so never split it yourself. "
+            "Put what the writer needs in `brief` (topic, outline, "
             "tone, what the earlier texts said): it sees nothing else. Gives back where the text was saved and how long it is. Optional: `words` "
             "(target length), `path` (a file in the working folder; default under .tadamoo/artifacts/), `language`, `style`; `mode` translate or "
             "rewrite with `source_path` (the file to work from).",

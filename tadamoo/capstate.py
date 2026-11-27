@@ -41,7 +41,7 @@ def long_answer(message: Any, over_words: int = 0) -> str:
     if hint is None:
         return "off"
     words = hint["fields"].get("words", "")
-    return f"on ({hint['mode']}{', about ' + words + ' words' if hint['mode'] == 'write' and words.isdigit() else ''}): write each text over {'about ' + str(over_words) + ' words' if over_words else 'the length of one reply'} with write_long"
+    return f"on ({hint['mode']}{', about ' + words + ' words' if hint['mode'] == 'write' and words.isdigit() else ''}): write each text over {'about ' + str(over_words) + ' words' if over_words else 'the length of one reply'} with one write_long call for the whole text, however long: the harness divides it"
 
 
 def read(agent: Any, *, window: int, unattended: bool) -> Dict[str, Any]:

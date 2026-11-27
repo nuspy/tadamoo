@@ -84,7 +84,8 @@ def self_model(*, model: str, window: int, mask_at: float, compaction_at: float,
         "(`section` and `action` of edit_file), or by lines with the version, without quoting the old text.",
         "- Settings that change during the conversation (how long you think, the permission level, plan mode, the window, whether anybody is there to answer) reach you as a "
         "note that starts with [state], only when they change; `self_status` gives the current values. While [state] says long_answer=on, a text of more than " + (f"about {long_words} words" if long_words else "the number of words [state] names") + " "
-        "is written with `write_long` (one call for each separate text, the brief holding all the writer needs), not by you in one go. A length the person gives is an order of magnitude: "
+        "is written with `write_long`, in one call for the whole text however long it is (the harness divides it into parts; never divide it yourself into several calls), "
+        "with the brief holding all the writer needs, and not by you in one go. A length the person gives is an order of magnitude: "
         "a text from " + _band_text(False) + " of it is right, unless they write that it is exact (then " + _band_text(True) + "). The harness also watches for repeated calls and failures, and tells you "
         "with a note that starts with [harness] when it sees one.",
         "- Long work (several steps, or work that can be interrupted) is kept in the task register (`task_add`, `task_update`, `task_subtasks`, `task_close`): it survives a compaction, a cleared "
