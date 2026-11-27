@@ -6,9 +6,9 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 35 |
+| fatto | 36 |
 | in corso | 10 |
-| in attesa | 14 |
+| in attesa | 13 |
 | non iniziato | 1 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1075,10 +1075,28 @@ Decisione dell'utente (27 novembre): la capacità di lunghezza è quanto una sin
 **Decisioni e punti aperti**
 
 - Da fare, quando l'utente è al PC e dopo aver progettato un metodo con revisione: la misura nuova, di una sola chiamata con una lunghezza chiesta, senza continuazioni, solo risposta. Nessuna misura nel frattempo: vale il numero dichiarato.
+- Task futuro (27 novembre, deciso dall'utente): rifare la misura della capacità con un metodo scientifico (una sola chiamata, lunghezza chiesta, solo risposta, con revisione del metodo e dell'esecuzione); per ora vale solo il numero dichiarato.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - La release 2.5 pubblicata (nuspy/tadamoo) contiene ancora la vecchia misura, il tetto sul prompt, RETRY_TOKENS e il 4096: il codice nuovo è solo in master.
+
+### 65. Numeri del harness che non derivavano dalla capacità o che l'utente non aveva deciso: tolti o adeguati (fatto)
+
+L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo sulla capacità di risposta o che spariscano. Trovati nel codice, tutti scelti da sessioni di Claude precedenti senza una sua decisione registrata.
+
+**Fatto e problemi risolti**
+
+- FATTO (27 novembre, master 90547f99a e da9aad2cf, non pushati): i tre testi che il modello legge dicono una sola chiamata a write_long per un testo intero, qualunque sia la lunghezza: il harness lo divide.
+- FATTO: tolto il «quarto» della capacità (minimo di parte, piano da 4 a 13 parti, continuazioni derivate): un testo ha esattamente le parti che gli servono quando una parte tiene quanto una risposta (totale / capacità, arrotondato per eccesso); un piano con un altro numero di parti si chiede una volta in più e poi si usano parti uguali.
+- FATTO: il controllo del testo scritto a parti si fa una volta sola e ogni correzione trovata viene applicata (via i 2 giri, le 10 correzioni per giro e le 6 per lettura).
+- FATTO: nessun tetto di uscita nostro su una parte, un piano, una stima, un controllo o una correzione; una parte tagliata dal server si fa proseguire finché finisce, e una continuazione che non aggiunge nulla o ripete l'ultimo pezzo la ferma.
+- FATTO: la soglia della risposta finale molto lunga salvata come file è la capacità in parole.
+
+**Decisioni e punti aperti**
+
+- Deciso dall'utente: MAX_CONTINUATIONS = 2 dell'agente resta; il tooltip delle lingue resta com'è (i valori di Claude); la release 2.5 non conta, si rifarà.
+- Da fare dopo: la strada «in un colpo solo» ha ancora chiamate tecniche attorno alla risposta (smistamento della richiesta, controllo «lavora finché è fatto», revisione dopo il lavoro con strumenti, suggerimenti, compattazione); da esaminare quali tenere.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
@@ -1156,15 +1174,3 @@ Analisi dei log (27 novembre, richiesta dell'utente) dalla richiesta «Sovrascri
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il server in uso partiva da prima del merge dei task 56, 57, 59: probabile che quella sessione ne fosse senza (non verificato).
-
-### 65. Numeri del harness che non derivano dalla capacità o che l'utente non ha mai deciso (in attesa)
-
-L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo sulla capacità di risposta o che spariscano. Trovati nel codice, tutti scelti da sessioni di Claude precedenti senza una sua decisione registrata.
-
-**Decisioni e punti aperti**
-
-- Il controllo del testo scritto a parti (serve/longflow.py): 2 giri (ROUNDS), 10 correzioni per giro e 6 per lettura, una chiamata per fetta del testo; le fette sono lunghe quanto una parte (capacità di scrittura) invece che dalla finestra di lettura della chiamata tecnica. Da decidere: tenerlo, spegnerlo o renderlo un'opzione; un solo giro; fette dalla finestra tecnica.
-- MAX_CONTINUATIONS = 2 (tadamoo/agent_loop.py): quante volte si chiede di continuare una risposta tagliata. Da derivare o togliere.
-- Il «quarto» della capacità (part_floor): minimo di una parte, piano da 4 a 13 parti, continuazioni di una parte, soglia della risposta molto lunga salvata come file, parole del recupero di una risposta vuota. Inventato da Claude per tradurre il vecchio 700 delle parti; da togliere: le parti sono totale / capacità.
-- Riformulare i tre testi che il modello legge (awareness.py, capstate.py, write_long in session.py): un testo lungo si scrive con una sola chiamata a write_long e il harness lo divide; nella 2.4 dicevano «circa 1500 parole» e il modello divideva 30.000 parole in 20 chiamate.
-- Il tooltip delle parole per token (valori 75, 65, 60, 55, 50, 40, 35 da una prova su un solo paragrafo per lingua, senza revisione) va sostituito con i valori dati dall'utente: 60% italiano, francese, spagnolo, portoghese; 65% tedesco; 70% inglese; e tolta la parola «misurati» dal testo.
