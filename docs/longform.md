@@ -247,9 +247,9 @@ must do the same.
 
 The stream is ordinary chat completion chunks. Text arrives as content deltas, one checked segment at a time. Progress arrives as chunks
 with an empty delta and a `long_answer` event: `plan` (segments, words, `fallback`), `segment_start` (index, of, layout),
-`segment_progress` (words so far, about once a second), `segment_done` (words, target, retries, warnings), `verify`, `done` (finish,
+`segment_progress` (words so far, about once a second), `segment_done` (words, target, retries, warnings, `finish`, calls, tokens, the request), `verify`, `done` (finish,
 `stopped`, words, segments, warnings, seconds, usage with cached tokens). The last chunk carries `finish_reason`, `usage` and the same
-`long_answer` totals; without `stream` the response has them as `long_answer`. Closing the connection stops the call in flight; nothing
+`long_answer` totals; without `stream` the response has them as `long_answer`. The Chat's audit keeps each `segment_done` and `replan` as `long_part` and `long_replan`. Closing the connection stops the call in flight; nothing
 is written after it. A model error is raised after the segments already delivered.
 
 A new text (`mode: write`) in the Chat has the events of the Agent as well (`estimate`, `review`, `fix`, `revised`, below), and its short

@@ -1681,6 +1681,8 @@ class Session:
                         self._on_delta("content", ev["text"], task)
                 else:
                     done = ev if ev["event"] == "done" else done
+                    if ev["event"] in ("segment_done", "replan"):      # what each part asked, wrote and ended with, kept for whoever looks at the lengths
+                        self._audit("long_part" if ev["event"] == "segment_done" else "long_replan", {k: v for k, v in ev.items() if k != "event"})
                     self._on_event({"type": "long_answer", **ev}, task)
         except (lfw.NotLong, lf.LongformError):
             raise

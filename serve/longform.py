@@ -27,6 +27,7 @@ MODES = ("write", "translate", "rewrite")
 MIN_WORDS = 50                      # the fewest words a text asked for may have; there is no most
 RETRIES_MAX = 3
 HIGH_RATIO = 1.6                        # a segment over this times its target is flagged; under it is judged by the band of a stated length (`ASKED_BAND`)
+REQUEST_KEPT = 1200                     # characters of the request of a part that its closing event carries
 SHORT_IS_NOT_CAPACITY = 0.5             # a part under this share of its target is a failure, not what the model can write in one part: nothing is learned from it
 TRANSCRIPT_SHARE = 0.6                  # past this share of the context the earlier segments are dropped from the prompt
 ANCHOR_WORDS = 120                      # the end of the text so far, repeated in a prompt that carries no earlier segments
@@ -1260,6 +1261,7 @@ class LongAnswer:
             self._at = seg.index + 1
             yield {"event": "segment_start", "index": seg.index + 1, "of": len(plan), "heading": seg.heading, "words": seg.words,
                    "layout": "rolling" if rolling else "transcript"}
+            before = (self.totals.calls, self.totals.prompt_tokens, self.totals.completion_tokens)
             try:
                 got = yield from self._segment(seg, plan, history, headings, ask, rolling, system)
             except Cancelled:
@@ -1278,7 +1280,9 @@ class LongAnswer:
             seam = joiner(self.parts[-1], text) if self.parts else ""
             self.parts.append(text)
             yield {"event": "segment_done", "index": seg.index + 1, "of": len(plan), "words": count_words(text), "target": seg.words,
-                   "retries": tries, "warnings": warns}
+                   "retries": tries, "warnings": warns, "finish": finish, "calls": self.totals.calls - before[0],
+                   "prompt_tokens": self.totals.prompt_tokens - before[1], "completion_tokens": self.totals.completion_tokens - before[2],
+                   "request": user[:REQUEST_KEPT]}
             for piece in delivery(seam, text):
                 yield {"event": "delta", "text": piece}
             short_run = short_run + 1 if spec.mode == "write" and produced < SHORT_IS_NOT_CAPACITY * seg.words else 0

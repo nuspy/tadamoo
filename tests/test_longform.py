@@ -411,6 +411,13 @@ def test_a_short_part_is_kept_and_not_asked_again():
     assert [e for e in events if e["event"] == "segment_done"][0]["retries"] == 0
 
 
+def test_the_closing_event_of_a_part_says_how_it_ended_what_it_cost_and_what_it_was_asked():
+    la, events, done = run(Model(lambda n, m: ("tiny.", "stop")), spec_for(outline=outline(PART), target_words=PART))
+    part = [e for e in events if e["event"] == "segment_done"][0]
+    assert part["finish"] == "stop" and part["calls"] == 1 and part["prompt_tokens"] == 100 and part["completion_tokens"] == 50
+    assert part["request"].startswith("Part 1 of 1.") and len(part["request"]) <= lf.REQUEST_KEPT
+
+
 def asked_words_of(messages):
     return int(re.search(r"Length: about (\d+) words", messages[-1]["content"]).group(1))
 

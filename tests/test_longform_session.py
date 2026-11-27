@@ -151,6 +151,25 @@ def test_a_length_beyond_one_reply_starts_the_parts_at_once_with_a_note_and_no_c
     assert model.agent_calls == [] and built.agent.turns[-1].assistant_content == text
 
 
+class Audit:
+    def __init__(self):
+        self.rows = []
+
+    def record(self, actor, action, details):
+        self.rows.append((action, details))
+
+
+def test_each_part_is_kept_in_the_audit_with_what_it_asked_wrote_and_ended_with(tmp_path):
+    model = Model(estimate=12000, plan_chunks=2)
+    session, ev, built = session_with(tmp_path, model)
+    built.agent.audit = Audit()
+    session.send("m1", ASK_EN)
+    ev.wait("done")
+    parts = [d for action, d in built.agent.audit.rows if action == "long_part"]
+    assert [p["index"] for p in parts] == [1, 2] and all(p["finish"] == "stop" and p["calls"] >= 1 and "completion_tokens" in p for p in parts)
+    assert parts[0]["request"].startswith("Part 1 of 2.") and parts[0]["target"] > 0 and parts[0]["words"] > 0
+
+
 SHORT_ASKS = [
     ("Scrivi un racconto di 12000 parole", "it"),
     ("Scrivi 15000 parole sulla storia di Roma", "it"),
