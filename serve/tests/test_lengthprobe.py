@@ -1,6 +1,7 @@
 """The length of a reply a model writes: measured at the first load from the tokens the server counts, kept with the model, raised by use,
 shown by the Loader."""
 import io
+import json
 import contextlib
 import tempfile
 import threading
@@ -235,7 +236,7 @@ class FirstLoad(unittest.TestCase):
         r = record["rungs"][0]
         self.assertTrue(r["reached_cap"] and r["clean"] and r["pieces"] > 1 and r["tokens"] == lengthprobe.CAP)
         self.assertEqual((record["reliable_tokens"], record["bounded"]), (lengthprobe.CAP, True))
-        self.assertGreater(record["first_stop_tokens"], 0)                                    # where it first closed a reply
+        self.assertGreater(record["first_stop_tokens"], 0)                              # where it first closed a reply: stored, and nothing may read it
         self.assertEqual(record["model"]["name"], "Mock")
         self.assertIn("relaxed_drafting", record["settings"])
         self.assertEqual(self.svc.lengths.limit_tokens(), lengthprobe.CAP)
@@ -283,6 +284,43 @@ class FirstLoad(unittest.TestCase):
         self.assertNotIn("asked_words", JS)
         self.assertIn('data-act="length"', JS)
         self.assertIn("api/loader/length", JS)
+
+
+class TripwireTests(unittest.TestCase):
+    """The first-stop number is stored, but nothing may read it: a read raises and says who asked."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.patch = mock.patch.object(lengthprobe, "record_path", lambda key: Path(self.dir.name) / f"{key}.json")
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+
+    def record(self):
+        rung = lengthprobe.judge("entries", 30_000, "word " * 10, 1_560, "stop", False, 1.0, "", [1_560, 3_000])
+        return lengthprobe.new_record({"name": "M", "meta_hash": "abc"}, 4096, "e", {"rungs": [rung], "complete": True, "stopped_by": "cap"})
+
+    def test_a_loaded_record_raises_and_logs_who_read_the_number(self):
+        lengthprobe.write("abc", self.record())
+        lengths = lengthprobe.Lengths(lambda: {"meta_hash": "abc"})
+        loaded = lengths.attach()
+        for read in (lambda: loaded["first_stop_tokens"] > 0, lambda: int(loaded["rungs"][0]["first_stop_tokens"]), lambda: f"{loaded['first_stop_tokens']}"):
+            with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(lengthprobe.TripwireError):
+                read()
+            self.assertIn("first_stop_tokens was read by", err.getvalue())
+        self.assertIn("first_stop_tokens was read by", (Path(self.dir.name) / "tripwire.log").read_text(encoding="utf-8"))
+
+    def test_the_summary_that_the_status_and_the_loader_use_does_not_carry_it_and_the_file_keeps_it(self):
+        lengthprobe.write("abc", self.record())
+        lengths = lengthprobe.Lengths(lambda: {"meta_hash": "abc"})
+        lengths.attach()
+        summary = lengths.summary()
+        json.dumps(summary)
+        self.assertNotIn("first_stop_tokens", summary)
+        self.assertTrue(all("first_stop_tokens" not in r for r in summary["rungs"]))
+        lengths.set_manual(15_000)                                                      # a rewrite of the record keeps the stored number
+        self.assertEqual(json.loads((Path(self.dir.name) / "abc.json").read_text(encoding="utf-8"))["first_stop_tokens"], 1_560)
+        self.assertEqual(lengths.limit_tokens(), 15_000)
 
 
 if __name__ == "__main__":

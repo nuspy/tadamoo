@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import tempfile
 import threading
 import time
+import traceback
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -60,6 +62,57 @@ def identity(facts: dict, size: int | None = None, quant: str | None = None) -> 
             "meta_hash": facts.get("meta_hash")}
 
 
+TRIPWIRE_KEYS = ("first_stop_tokens",)        # numbers of a record that nothing is meant to read (see `Tripwire`)
+
+
+class TripwireError(RuntimeError):
+    """A number that was not to be read was read."""
+
+
+class Tripwire:
+    """A stored number that nothing is meant to read. Any use of it (a comparison, a sum, a format, a conversion) writes who asked to
+    `lengths/tripwire.log` and to the server's stderr, and raises `TripwireError`; `.value` is the number, for what writes the record back."""
+    __slots__ = ("value", "name")
+
+    def __init__(self, value: Any, name: str) -> None:
+        self.value, self.name = value, name
+
+    def _fire(self, *_a: Any, **_k: Any) -> Any:
+        where = "".join(traceback.format_stack(limit=14)[:-1])
+        text = f"[server] tripwire: {self.name} was read by:\n{where}"
+        print(text, file=sys.stderr, flush=True)
+        try:
+            with open(record_path("tripwire").with_suffix(".log"), "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%dT%H:%M:%S ") + text + "\n")
+        except OSError:
+            pass
+        raise TripwireError(f"{self.name} was read: it is not meant to be used by anything (see lengths/tripwire.log)")
+
+    __int__ = __float__ = __index__ = __bool__ = __str__ = __repr__ = __format__ = __hash__ = _fire
+    __eq__ = __ne__ = __lt__ = __le__ = __gt__ = __ge__ = __add__ = __radd__ = __sub__ = __rsub__ = __mul__ = __rmul__ = __truediv__ = _fire
+
+    def __deepcopy__(self, memo: Any) -> "Tripwire":
+        return self
+
+
+def arm(record: Optional[dict]) -> Optional[dict]:
+    """A copy of the record with a `Tripwire` on the numbers that nothing may read, in the record and in each of its tries."""
+    if not isinstance(record, dict):
+        return record
+    out = {**record, "rungs": [dict(r) if isinstance(r, dict) else r for r in record.get("rungs") or []]}
+    for holder in [out, *[r for r in out["rungs"] if isinstance(r, dict)]]:
+        for key in TRIPWIRE_KEYS:
+            if holder.get(key) is not None and not isinstance(holder[key], Tripwire):
+                holder[key] = Tripwire(holder[key], key)
+    return out
+
+
+def _unwrap(value: Any) -> Any:
+    if isinstance(value, Tripwire):
+        return value.value
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
 def read(meta_hash: str) -> Optional[dict]:
     try:
         data = json.loads(record_path(meta_hash).read_text(encoding="utf-8"))
@@ -73,7 +126,7 @@ def write(meta_hash: str, record: dict) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="length.", suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump(record, f, indent=2, ensure_ascii=False)
+        json.dump(record, f, indent=2, ensure_ascii=False, default=_unwrap)
     os.replace(tmp, path)
     return path
 
@@ -210,7 +263,7 @@ class Lengths:
         """Read the record of the model in use (None when it has none yet)."""
         key = self.facts().get("meta_hash")
         with self.lock:
-            self.record = read(key) if key else None
+            self.record = arm(read(key)) if key else None
             return self.record
 
     def limit_tokens(self) -> int:
@@ -247,7 +300,7 @@ class Lengths:
 
     def set(self, record: dict) -> None:
         with self.lock:
-            self.record = record
+            self.record = arm(record)
 
     def note(self, done: dict) -> bool:
         """A finished reply: when it ended by the model's own stop, without a loop or a cap, and is longer than any seen, it is the new
@@ -283,9 +336,9 @@ class Lengths:
             return {"known": False}
         return {"known": True, "limit_tokens": self.limit_tokens(), "manual_limit_tokens": int(r.get("manual_limit_tokens") or 0),
                 "reliable_tokens": r.get("reliable_tokens"), "bounded": bool(r.get("bounded")),
-                "first_stop_tokens": r.get("first_stop_tokens"), "settings": r.get("settings") or {},
+                "settings": r.get("settings") or {},
                 "reliable_words": r.get("reliable_words"), "natural_tokens": r.get("natural_tokens"), "natural_words": r.get("natural_words"),
                 "reached_cap": r.get("reached_cap"), "observed_max_tokens": r.get("observed_max_tokens"), "measured_at": r.get("measured_at"),
                 "complete": r.get("complete"), "stopped_by": r.get("stopped_by"), "model": r.get("model"),
-                "rungs": [{k: x.get(k) for k in ("prompt", "cap", "tokens", "clean_tokens", "finish", "clean", "natural", "checkpoints", "pieces", "first_stop_tokens")}
+                "rungs": [{k: x.get(k) for k in ("prompt", "cap", "tokens", "clean_tokens", "finish", "clean", "natural", "checkpoints", "pieces")}
                           for x in r.get("rungs", [])]}

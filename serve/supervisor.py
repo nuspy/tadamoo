@@ -502,8 +502,7 @@ class Supervisor:
             return None
         record = keep(result)
         print(f"[server] length saved to {lengthprobe.record_path(key)}: {record['reliable_tokens']} tokens ({record['reliable_words']} words) "
-              f"before any loop, {'a limit' if record['bounded'] else 'not a limit (the model would not go on)'}; "
-              f"first closed a reply at {record['first_stop_tokens']} tokens", flush=True)
+              f"before any loop, {'a limit' if record['bounded'] else 'not a limit (the model would not go on)'}", flush=True)
         return record
 
     # ---- the configuration wizard's measurement
