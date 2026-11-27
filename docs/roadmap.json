@@ -1377,6 +1377,28 @@
       ],
       "risks": [],
       "branch": false
+    },
+    {
+      "id": "rm66",
+      "num": 66,
+      "group": "todo",
+      "title": "Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto",
+      "summary": "27 novembre notte, dalla GUI vera con Qwen3.8 Flash IQ4_XS e capacità dichiarata 15.000 token. Il percorso nuovo regge; la lunghezza dei testi a parti no: 66–82% di quanto chiesto contro la fascia 80–125%.",
+      "status": "todo",
+      "solved": [
+        "FATTO: nessuna misura vecchia letta (tripwire.log assente, status con solo il numero dichiarato); richiesta di 14.000 parole senza scheda e con la nota del harness; risposta lunga salvata come file con link e suggerimento «continua»; strumenti sui file a blocchi (mappa e sostituzione di una sezione, altri capitoli identici); mascheratura dei vecchi risultati.",
+        "FATTO (in master, non pushati): corretti il testo sulle parole oltre cui si usa write_long (6cf91bce1), il risultato di write_long (30d3c75e1), la sostituzione di sezione che toglieva l'intestazione (7050b4f3e), le parole mancanti di una parte corta che non passavano alle parti dopo (1585d0af9)."
+      ],
+      "decisions": [
+        "Da discutere (rimandato dall'utente, di notte): come far arrivare i testi lunghi alla lunghezza chiesta. Strade: (1) seconda passata sulle sezioni corte con parole contate; (2) chiedere di più alle parti dopo, euristica da un solo campione; (3) parti molto più piccole, una sezione per chiamata; (4) lasciare il suggerimento «continua». Consiglio: prima la misura scientifica (500/1.000/2.000/4.000/8.000 parole, 3 ripetizioni, parole contate, 15–20 minuti di GPU), poi la 1 o la 3.",
+        "Da tenere presente: gli altri modelli locali e i provider nel cloud si comportano in modo diverso; nessun numero nel codice per un solo modello."
+      ],
+      "risks": [
+        "Strano da capire: chiamate singole da 14.746, 15.623 e 12.421 token, ma parti da 3.000–8.000; forse il conteggio d'uscita include il pensiero (non verificato); le prove a più parti vanno peggio di quella a parte sola (ipotesi).",
+        "Il «55–70% per parte» è una stima dai token × 0,6, non parole contate: non è una misura.",
+        "Il controllo «lavora finché è fatto» ha respinto due volte una risposta giusta (causa non verificata); due chiamate laterali da 4–6 minuti prima di una richiesta (non indagato)."
+      ],
+      "branch": false
     }
   ]
 }
