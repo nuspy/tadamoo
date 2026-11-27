@@ -611,9 +611,9 @@ def test_a_stated_length_is_approximate_unless_the_request_says_exact():
 
 
 def test_the_most_parts_and_the_continuations_follow_the_part_size():
-    assert lf.max_segments(PART) == -(-lf.TARGET_WORDS_RANGE[1] // PART) and lf.max_segments(2 * PART) < lf.max_segments(PART)
-    assert lf.max_segments(10 ** 9) == 1
+    assert not hasattr(lf, "TARGET_WORDS_RANGE") and not hasattr(lf, "max_segments")                      # a text may be as long as it is asked
+    assert lf.Spec.from_request({"mode": "write", "task": "t", "target_words": 5_000_000}, "", CAP).target_words == 5_000_000
     assert lf.continuations(PART) == PART // lf.part_floor(PART) - 1 and lf.continuations(1) == 1
     spec = lf.Spec.from_request({"mode": "write", "task": "t", "target_words": 5 * PART}, "", CAP)
-    assert spec.segments_cap() == lf.max_segments(PART)
+    assert spec.segments_cap() == float('inf')
     assert lf.Spec.from_request({"mode": "write", "task": "t", "max_segments": 4}, "", CAP).segments_cap() == 4

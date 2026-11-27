@@ -24,7 +24,7 @@ from serve.longform import Segment
 
 log = logging.getLogger("tadamoo.longflow")
 
-ESTIMATE_RANGE = lf.TARGET_WORDS_RANGE
+ESTIMATE_RANGE = (lf.MIN_WORDS, math.inf)
 HINT_BAND = (0.25, 4.0)             # without one, the estimate stays within this share of the rule-based words
 ESTIMATE_TOKENS = 200
 PLAN_ATTEMPTS = 2
@@ -144,7 +144,7 @@ def chunk_bounds(words: int, part_max: int = 0) -> Tuple[int, int]:
     """The fewest and the most parts a text of `words` words may be planned in (parts of a quarter of `part_max` up to `part_max` words)."""
     cap = part_max or lf.capacity().words
     low = max(1, math.ceil(words / cap))
-    return low, min(lf.max_segments(cap), max(low, words // lf.part_floor(cap)))
+    return low, max(low, words // lf.part_floor(cap))
 
 
 def plan_messages(request: str, words: int, parts: int, language: str = "", style: str = "", part_words: int = 0) -> List[Dict[str, Any]]:

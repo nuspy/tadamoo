@@ -119,7 +119,7 @@ what they need (no tools, no history, thinking off, temperature 0, a grammar-con
 fields (`serve.longform._side`, empty where the build has no side session). The parts (3) and the rewritten passages stay on the
 conversation's own session, with the earlier text turns of the conversation ahead of them.
 
-1. **Estimate.** The question alone, the form `{words, reason}`. The words are clamped to 50..200000 and bounded: within 0.8 to 1.25 times
+1. **Estimate.** The question alone, the form `{words, reason}`. The words are at least 50 (there is no most) and bounded: within 0.8 to 1.25 times
    a length the request states, else within a quarter to four times the rule-based words. A reply that cannot be read falls back to the
    rule-based words (`source: rule`). At or under the capacity the harness stops and the model answers as usual
    (`estimate` event with `long: false`).
@@ -215,7 +215,7 @@ second part goes on with the list or the table the first ends in (`join_parts`, 
 | `mode` | `write` (default), `translate`, `rewrite` |
 | `task` / `instruction` | write: what to write (default: the last user message); rewrite: what to change |
 | `source` | translate, rewrite: the text (default: the last user message) |
-| `target_words` | the length of a new text (50 to 200000, default 2000) |
+| `target_words` | the length of a new text (50 or more, no most; default what one reply holds) |
 | `target_language`, `style`, `glossary` | language, style, `{term: translation}` |
 | `outline`, `title` | a plan: `[{heading, goal, target_words, key_points}]` (new text only) |
 | `segment_words` | 200 to 2500, default 2000; a plan's parts stay within 700 to 2500 |

@@ -1634,7 +1634,7 @@ class Session:
         language, style = lf.language_code(fields.get("language", "")) or fields.get("language", ""), fields.get("style", "")
         base = dict(style=style, retries=1, headings=None)
         if request["mode"] == "write":
-            return lf.Spec(mode="write", task=fields.get("task") or text, target_words=max(lf.TARGET_WORDS_RANGE[0], min(lf.TARGET_WORDS_RANGE[1], int(request["words"]))),
+            return lf.Spec(mode="write", task=fields.get("task") or text, target_words=max(lf.MIN_WORDS, int(request["words"])),
                            language=language or lf.request_language(text), **base)
         instruction, source = ("", text) if typed else lf.split_request(text)
         if request["mode"] == "translate":
@@ -1688,8 +1688,6 @@ class Session:
         return run.text(), done, failure, failure == "cancelled" or done.get("stopped") == "cancelled"
 
     LONG_TOOL_ROOT = ".tadamoo/artifacts"
-    LONG_TOOL_WORDS = lf.TARGET_WORDS_RANGE
-
     def _long_words_text(self) -> str:
         """The words above which a text is written in parts, for the route the conversation runs on, as the tool's description says it."""
         from tadamoo import longlimit
@@ -1730,9 +1728,9 @@ class Session:
                 source = self.built.sandbox.resolve_safe(source_path or ".", "write_long").read_text(encoding="utf-8")
             except (OSError, ValueError) as exc:
                 return f"write_long cannot read the source '{source_path}': {exc}"
-        stated = max(0, min(lf.TARGET_WORDS_RANGE[1], int(words or 0)))
+        stated = max(0, int(words or 0))
         lang = lf.language_code(language) or language or lf.request_language(brief)
-        spec = (lf.Spec(mode="write", task=brief, target_words=max(stated, lf.TARGET_WORDS_RANGE[0]), language=lang, style=style, retries=1, headings=None)
+        spec = (lf.Spec(mode="write", task=brief, target_words=max(stated, lf.MIN_WORDS), language=lang, style=style, retries=1, headings=None)
                 if mode == "write" else lf.Spec(mode=mode, task=brief, source=source, language=lang, style=style, retries=1, headings=None))
         try:
             answer, done, failure, cancelled = self._long_job(task, spec, words=stated, stated=bool(stated), prior=[], show=False)

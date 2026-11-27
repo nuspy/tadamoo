@@ -113,8 +113,8 @@ def est(content, **kw):
 def test_the_estimate_is_read_and_clamped():
     assert est('{"words": 8000, "reason": "long"}')["words"] == 8000
     assert est('Sure: {"words": 8000.0, "reason": "x"} done')["words"] == 8000
-    assert est('{"words": 8, "reason": "x"}')["words"] == lf.TARGET_WORDS_RANGE[0]
-    assert est('{"words": 9999999, "reason": "x"}')["words"] == lf.TARGET_WORDS_RANGE[1]
+    assert est('{"words": 8, "reason": "x"}')["words"] == lf.MIN_WORDS
+    assert est('{"words": 9999999, "reason": "x"}')["words"] == 9999999                                  # no most
     for bad in ('{"words": 0}', '{"words": -4}', '{"words": true}', '{"words": "many"}', "no json", "", '{"reason": "x"}', '{"words": 1e999}'):
         assert est(bad) is None
 
@@ -159,7 +159,7 @@ def plan_json(n, **row):
 def test_parts_are_counted_within_what_a_part_holds():
     floor = lf.part_floor(PART)
     assert lfw.chunk_bounds(4 * PART, PART) == (4, 4 * PART // floor) and lfw.chunk_bounds(PART // 4 * 3, PART) == (1, 3)
-    assert lfw.chunk_bounds(100000, PART) == (-(-100000 // PART), lf.max_segments(PART))
+    assert lfw.chunk_bounds(100000, PART)[0] == -(-100000 // PART)
     assert lfw.parse_plan(plan_json(3), WORDS, PART) is not None
     assert lfw.parse_plan(plan_json(2), WORDS, PART) is None           # parts of one and a half times what a reply holds
     assert lfw.parse_plan(plan_json(WORDS // floor + 1), WORDS, PART) is None       # parts under the least a part is planned at

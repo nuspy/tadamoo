@@ -24,7 +24,7 @@ from tadamoo.continuation import cut_point, join_continuation
 from tadamoo.markdown_chunks import joiner, split_markdown, whole_blocks
 
 MODES = ("write", "translate", "rewrite")
-TARGET_WORDS_RANGE = (50, 200000)
+MIN_WORDS = 50                      # the fewest words a text asked for may have; there is no most
 RETRIES_MAX = 3
 LOW_RATIO, HIGH_RATIO = 0.7, 1.6        # a segment outside this part of its target is flagged
 TRANSCRIPT_SHARE = 0.6                  # past this share of the context the earlier segments are dropped from the prompt
@@ -208,11 +208,6 @@ def capacity(limit: int = 0, percent: int = 0) -> Capacity:
 def part_floor(part_words: int) -> int:
     """The least a part is planned at when a plan is cut into parts: a quarter of what a part holds."""
     return max(1, part_words // 4)
-
-
-def max_segments(part_words: int) -> int:
-    """The most parts a text may be planned in: the longest text a request may ask for, cut into parts of `part_words`."""
-    return max(1, math.ceil(TARGET_WORDS_RANGE[1] / max(1, part_words)))
 
 
 def continuations(part_words: int) -> int:
@@ -674,7 +669,7 @@ class Spec:
     headings: Optional[bool] = None
     retries: int = 1
     protect: bool = True
-    max_segments: int = 0               # the most parts a text may be planned in; 0: what the part size gives (`segments_cap`)
+    max_segments: int = 0               # the most parts a text may be planned in, written by the person; 0: no limit (`segments_cap`)
     max_seconds: float = 0.0
     context_tokens: int = 0
     end_turn_bias: Optional[float] = None
@@ -693,7 +688,7 @@ class Spec:
 
     def segments_cap(self) -> int:
         """The most parts this text may be planned in."""
-        return self.max_segments or max_segments(self.part_cap())
+        return self.max_segments or math.inf
 
     def segment(self) -> int:
         """The words a segment aims at: the request's, else what a part holds."""
@@ -737,7 +732,7 @@ class Spec:
             raise LongformError("long_answer.glossary: an object of terms and their translations")
         text = (raw.get("task") or raw.get("instruction") or "").strip()
         source = (raw.get("source") or "").strip()
-        target = number("target_words", *TARGET_WORDS_RANGE, 0)
+        target = number("target_words", MIN_WORDS, math.inf, 0)
         if mode == "write":
             text = text or task_text.strip()
             fallback = 0 if size == "heuristic" else (cap or capacity()).words           # heuristic judges freely: no number fills in behind its back
@@ -766,8 +761,8 @@ class Spec:
                     style=(raw.get("style") or "").strip(), glossary=dict(glossary),
                     segment_words=number("segment_words", 1, (cap or capacity()).words, 0),
                     part_max=cap.words if cap else 0, words_percent=cap.percent if cap else 0,
-                    sections=number("sections", 0, max_segments((cap or capacity()).words), 0), headings=headings, retries=retries,
-                    protect=raw.get("protect", True), max_segments=number("max_segments", 1, max_segments(part_floor((cap or capacity()).words)), 0),
+                    sections=number("sections", 0, math.inf, 0), headings=headings, retries=retries,
+                    protect=raw.get("protect", True), max_segments=number("max_segments", 1, math.inf, 0),
                     max_seconds=number("max_seconds", 0, 86400 * 7, 0.0, whole=False), context_tokens=number("context_tokens", 0, 10 ** 8, 0),
                     end_turn_bias=float(bias) if bias is not None else None, outline=outline,
                     title=" ".join(str(raw.get("title") or "").split())[:160],
