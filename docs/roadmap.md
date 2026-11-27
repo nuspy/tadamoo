@@ -1127,10 +1127,10 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - FATTO: classificate le chiamate grandi (14.746 e 12.421 = riscrittura di una bozza di 7.000–7.700 parole; 15.623 = pensiero dell'agente, parte visibile ~1.500 token).
 - FATTO (nel codice): le parti non hanno pensiero, nessun tetto nostro, stanno nello slot principale e non ricevono end_turn_bias; la sessione tecnica non è sul loro percorso.
 - FATTO: lo studio vecchio (docs/harness-study/long-answers.md) dava già il 50% senza sessione tecnica: oggi 55–70% con la sessione tecnica accesa e IQ4_XS.
+- FATTO (accettato dall'utente): ogni parte è salvata nell'audit del Chat (`long_part`: richiesta, parole chieste e scritte, motivo di fine, chiamate, token) e il ricalcolo come `long_replan`; vale da ora in poi.
 
 **Decisioni e punti aperti**
 
-- Da decidere: salvare su disco, per ogni parte, la richiesta, le parole scritte, il motivo di fine e i token (oggi non ci sono, il registro delle richieste sta in memoria).
 - Da fare con la GPU, dopo il tuo OK: la misura scientifica (parole scritte in funzione di parole chieste) e, se vuoi la prova diretta, la stessa con --side-slot 0 per escludere la sessione tecnica.
 - Cambia il giudizio sulle strade: la seconda passata che amplia le sezioni corte darebbe solo +6% (la riscrittura segue la lunghezza del sorgente); le parti piccole (richiesta sotto 3.500–4.500 parole) sono rispettate.
 
