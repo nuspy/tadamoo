@@ -95,9 +95,8 @@ point of the plan, and the capacity of the first part decides the rest.
 
 ### A reply in one go that is short of the length asked
 
-When the person chose one go, the request gave a length above what one reply holds and the reply is finished, is the text itself (no tool work) and is
-under the band of that length, a suggestion says how many words it has of those asked and offers to go on with the text for the missing ones. It
-is only an offer: the next message goes through the long-answer check as any other.
+When the person chose one go for a length above what one reply holds and the finished reply (the text itself, no tool work) is under the band of that
+length, a suggestion says how many of the asked words it has and offers to go on for the missing ones. It is only an offer.
 
 ### How exact a length is
 
