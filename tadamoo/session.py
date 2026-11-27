@@ -1757,10 +1757,14 @@ class Session:
             return f"The text was written but not saved: {saved.get('message')} Choose another path and ask again."
         self._audit("long_answer", {"tool": True, "words": done.get("words"), "parts": done.get("segments"), "unapplied": len(done.get("unapplied") or []),
                                     "stopped": done.get("stopped") or ""})
-        problems = len(done.get("warnings") or []) + len(done.get("unapplied") or [])
+        left = [f"part {w.get('segment') or '?'}: {w.get('code')}" for w in done.get("warnings") or []] + \
+               [f"part {u.get('chunk') or '?'}: {u.get('op')} not applied ({u.get('reason')})" for u in done.get("unapplied") or []]
         end = " It was stopped before the end." if cancelled or done.get("stopped") else ""
-        return (f"Saved {done.get('words') or len(answer.split())} words in {done.get('segments') or 1} parts to {target}." + end
-                + (f" {problems} problem(s) were left in it; read the file if it matters." if problems else "") + (f" ({failure})" if failure and not cancelled else ""))
+        asked = f" (about {stated} words were asked)" if stated and mode == "write" else ""
+        return (f"Saved {done.get('words') or len(answer.split())} words in {done.get('segments') or 1} parts to {target}{asked}." + end
+                + (f" Left in it: {'; '.join(left)}." if left else "")
+                + " The harness already checked it: do not read it back whole; read_file with outline=true gives its map and section reads one part."
+                + (f" ({failure})" if failure and not cancelled else ""))
 
     def _long_run(self, task: Task) -> bool:
         """Writes the long text of the request in parts (serve/longflow.py): a new text is estimated, planned, written and checked by the
