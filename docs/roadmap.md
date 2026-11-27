@@ -7,8 +7,8 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | Stato | Nodi |
 |---|---|
 | fatto | 35 |
-| in corso | 9 |
-| in attesa | 13 |
+| in corso | 10 |
+| in attesa | 14 |
 | non iniziato | 1 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1061,6 +1061,25 @@ Richiesta dell'utente (27 novembre) dopo la sessione «Progetta un sistema su aw
 - words=[da, a] torna righe intere: con paragrafi molto lunghi l'intervallo restituito è più ampio di quello chiesto.
 - section e move_after presuppongono titoli Markdown; su testi senza titoli funzionano solo le righe.
 
+### 64. Capacità di una risposta = una sola inferenza: la vecchia misura è ritirata e resta solo il numero dichiarato (in corso)
+
+Decisione dell'utente (27 novembre): la capacità di lunghezza è quanto una singola chiamata al modello scrive (solo risposta, senza pensiero); il harness può concatenare chiamate senza fine, quindi un prompt non ha capacità. La misura per continuazioni (testo senza fine, «vai avanti» fino a 30.000 token) misurava un'altra cosa ed è considerata inaffidabile: nessun dato che ne deriva è usabile.
+
+**Fatto e problemi risolti**
+
+- FATTO in master (c711d236a, f820d58db; non pushati, NON nella release 2.5 pubblicata): limit_tokens() legge solo il numero scritto a mano (altrimenti vale il generale, 10.000 token); tolti la misura, l'opzione --measure-length, i bottoni del Loader, l'azione API e l'aggiornamento dall'uso (somma pensiero e risposta).
+- FATTO: i numeri misurati restano nel file del record ma in memoria hanno una trappola (Tripwire): ogni lettura scrive chi l'ha chiamata in lengths/tripwire.log e solleva TripwireError. Il riassunto di /v1/status e il Loader mostrano solo il limite e da dove viene.
+- FATTO (f2d250fdc): tolto il tetto sul prompt (200.000 parole) e il massimo di parti che ne derivava; resta il minimo di 50 parole.
+- FATTO (065949338): tolti RETRY_TOKENS (8192 raddoppiato fino a 131072) e DEFAULT_MAX_TOKENS (4096); una chiamata di strumento tagliata si ripete una volta senza limite nostro; le API che vogliono max_tokens usano Max output del provider, poi Reply length, poi il generale.
+
+**Decisioni e punti aperti**
+
+- Da fare, quando l'utente è al PC e dopo aver progettato un metodo con revisione: la misura nuova, di una sola chiamata con una lunghezza chiesta, senza continuazioni, solo risposta. Nessuna misura nel frattempo: vale il numero dichiarato.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- La release 2.5 pubblicata (nuspy/tadamoo) contiene ancora la vecchia misura, il tetto sul prompt, RETRY_TOKENS e il 4096: il codice nuovo è solo in master.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
@@ -1137,3 +1156,15 @@ Analisi dei log (27 novembre, richiesta dell'utente) dalla richiesta «Sovrascri
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il server in uso partiva da prima del merge dei task 56, 57, 59: probabile che quella sessione ne fosse senza (non verificato).
+
+### 65. Numeri del harness che non derivano dalla capacità o che l'utente non ha mai deciso (in attesa)
+
+L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo sulla capacità di risposta o che spariscano. Trovati nel codice, tutti scelti da sessioni di Claude precedenti senza una sua decisione registrata.
+
+**Decisioni e punti aperti**
+
+- Il controllo del testo scritto a parti (serve/longflow.py): 2 giri (ROUNDS), 10 correzioni per giro e 6 per lettura, una chiamata per fetta del testo; le fette sono lunghe quanto una parte (capacità di scrittura) invece che dalla finestra di lettura della chiamata tecnica. Da decidere: tenerlo, spegnerlo o renderlo un'opzione; un solo giro; fette dalla finestra tecnica.
+- MAX_CONTINUATIONS = 2 (tadamoo/agent_loop.py): quante volte si chiede di continuare una risposta tagliata. Da derivare o togliere.
+- Il «quarto» della capacità (part_floor): minimo di una parte, piano da 4 a 13 parti, continuazioni di una parte, soglia della risposta molto lunga salvata come file, parole del recupero di una risposta vuota. Inventato da Claude per tradurre il vecchio 700 delle parti; da togliere: le parti sono totale / capacità.
+- Riformulare i tre testi che il modello legge (awareness.py, capstate.py, write_long in session.py): un testo lungo si scrive con una sola chiamata a write_long e il harness lo divide; nella 2.4 dicevano «circa 1500 parole» e il modello divideva 30.000 parole in 20 chiamate.
+- Il tooltip delle parole per token (valori 75, 65, 60, 55, 50, 40, 35 da una prova su un solo paragrafo per lingua, senza revisione) va sostituito con i valori dati dall'utente: 60% italiano, francese, spagnolo, portoghese; 65% tedesco; 70% inglese; e tolta la parola «misurati» dal testo.

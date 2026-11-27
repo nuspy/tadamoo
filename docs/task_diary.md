@@ -5,6 +5,11 @@ Ultimo aggiornamento: 27 novembre 2026 (vedi sezione sotto). Si aggiorna a ogni 
 
 ## 27 novembre
 
+**La capacità è quella di una sola inferenza, e la vecchia misura è ritirata (task 64, in master, non pushato).** Il 1.560 del Loader era la prima risposta di una prova con un prompt «romanzo senza fine»; nessuna decisione lo usava, ma i numeri della stessa prova (30.000 proseguendo, 37.092 con il pensiero incluso) diventavano la capacità per i modelli senza numero a mano. Ora conta solo il numero dichiarato (15.000 per Qwen3.8 Flash IQ4_XS), altrimenti il generale 10.000. I numeri misurati restano nel file con una trappola che scrive chi li legge e solleva un'eccezione. Tolti anche il tetto di 200.000 parole sul prompt, `RETRY_TOKENS` e il 4096 per i provider Anthropic. La release 2.5 già pubblicata NON contiene queste ultime modifiche.
+
+**Ancora da fare o da decidere (task 65).** Il controllo del testo (2 giri, 10 correzioni), `MAX_CONTINUATIONS`, il «quarto» della capacità (minimo di parte, piano da 4 a 13 parti), la riformulazione dei tre testi di `write_long` e la tabella delle lingue del tooltip. Nessuno è stato autorizzato dall'utente a suo tempo: li aveva scelti Claude in sessioni precedenti.
+
+
 **Capacità di una risposta, FATTA e unita in master (task 61, `02cc8d9d0`, non pushato).** Un solo numero dimensiona le risposte a parti: la lunghezza di risposta in token (a mano per il modello o il provider, altrimenti misurata, altrimenti 10.000) per le parole per token. Le parole per token sono ora un'impostazione della conversazione (Chat e Agent, icona «i» con le fasce per lingua), 60 se vuote. Una lunghezza data da te è un ordine di grandezza (da 0,8 a 1,25 volte), stretta se scrivi «esattamente». Per il modello Qwen3.8 Flash IQ4_XS la lunghezza a mano è 15.000. Resta fisso solo `VERIFY_TOKENS`.
 
 **Strumenti sui file a blocchi, FATTI e uniti in master (task 62, `2bc2dc5db`, non pushato).** `read_file` dà la mappa, una sezione o un intervallo di parole; `edit_file` cambia un blocco per righe (con la versione) o per sezione; `write_file` ed `edit_file` copiano un testo dall'ultima risposta o da un file senza riscriverlo.
