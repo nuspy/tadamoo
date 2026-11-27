@@ -85,6 +85,20 @@ A final answer of the agent that is longer than what one reply holds (the capaci
 person can save, named from its first line, and its link (`[name.md](tadamoo-file:ID)`) is added at its end: shown, and kept in the history.
 An answer that already has such a link, a question card and a side task are left as they are.
 
+### The parts learn what the model writes
+
+A part of a new text that ends by itself between half of what it was asked and the band (0.8 times) is not written again: its words are what the
+model writes in one part, now and with these settings. The parts still to write are cut again to that size, keeping the words left, the sections
+and their tasks (`resplit`, the `replan` event with `observed_words`), so the number of parts follows what was seen and not an estimate. A part under
+half of what was asked is a failure and teaches nothing; two of them in a row stop the text, visibly. The number written by hand is the starting
+point of the plan, and the capacity of the first part decides the rest.
+
+### A reply in one go that is short of the length asked
+
+When the person chose one go, the request gave a length above what one reply holds and the reply is finished, is the text itself (no tool work) and is
+under the band of that length, a suggestion says how many words it has of those asked and offers to go on with the text for the missing ones. It
+is only an offer: the next message goes through the long-answer check as any other.
+
 ### How exact a length is
 
 A length the person gives is an order of magnitude: a text from 0.8 to 1.25 times it is right, and nothing is added or rewritten to move it
@@ -189,13 +203,13 @@ translating the labels of a mermaid diagram is not done.
 ### Checks after each segment
 
 Plain code, no model: not cut (`finish_reason`, and a paragraph ending on a letter, which is continued), every marker present once and
-the block markers in order, length within 0.7 to 1.6 of what was asked, language (a stopword count over English, Italian, Spanish,
+the block markers in order, length within the band of what was asked (0.8 to 1.6 times), language (a stopword count over English, Italian, Spanish,
 French, German and Portuguese), no remark about the task ("Here is the translation"), no repeated 6-word groups (over 30%), no paragraph
 of an earlier segment written again, fences closed, tables with a constant column count and the source's shape, and for a translation:
 heading levels, the numbers of the source, the glossary terms.
 
-A cut part is continued (up to twice). A part with a hard problem, or too short, is written again once with the reasons in the
-message (`retries`, 0 to 3); the failed text is never sent back. What remains after that is **reported, never hidden**: the segment
+A cut part is continued until it ends. A part with a hard problem is written again once with the reasons in the
+message (`retries`, 0 to 3); the failed text is never sent back. A part that is only short is kept (see below). What remains after that is **reported, never hidden**: the segment
 carries `warnings`, the final event lists them, a marker that was lost is put back at the end of its part (blocks and images) and
 named, and the answer's `finish_reason` is `length` when any part is still cut or the text stopped early. In a new text, two segments
 in a row under half of what was asked stop the run (`stopped: "short_segments"`). Segments are never rewritten as a whole document.

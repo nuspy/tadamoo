@@ -315,6 +315,7 @@ class Session:
         self.council_personas: Tuple[str, str] = ("", "")       # the folder of the personalities and of the key that opens them, for the roles that take a job from one
         self._suggest_cancel = threading.Event()                # set when the person sends something: a suggestion call in flight stops
         self._card_at: Optional[float] = None                   # when the card now on the screen was shown
+        self._one_go = ""                                       # the request the person chose to have answered in one go, until the answer is looked at
         self._long_asked: Optional[List[str]] = None            # the labels that refuse the parts, while the card that offered them is open
         self._steps_meta: Optional[Dict[str, Any]] = None       # how to read the answer to the card of next steps, while it is open (tadamoo/nextsteps.py)
         self.workspace = ""                                     # the folder this conversation works in
@@ -1513,6 +1514,7 @@ class Session:
             if text.startswith(qs.ANSWER_HEADER) and self._long_asked is not None:
                 refused, self._long_asked = self._long_asked, None
                 if any(label in text for label in refused):
+                    self._one_go = (self._long_request or {}).get("text") or ""        # the request the person chose to have answered in one go
                     self._long_request = None
                     self._audit("long_answer", {"choice": "one_go"})
                     return False
@@ -1989,6 +1991,34 @@ class Session:
         self._audit("long_answer_file", {"words": len(final.split()), "name": card["name"]})
         return add
 
+    CONTINUE_TEXT = {
+        "it": "La risposta ha {have} parole su circa {asked} chieste. Continua il testo da dove si è fermato per le circa {missing} parole che mancano, "
+              "senza ripeterlo e senza concluderlo.",
+        "en": "The reply has {have} words of the {asked} or so asked. Go on with the text from where it stopped for the {missing} or so words that "
+              "are missing, without repeating it and without concluding it."}
+
+    def _offer_continue(self, task: Task, final: str) -> bool:
+        """A request that gave a length above what one reply holds, answered in one go by a finished reply that is under the band of that length:
+        a suggestion says how many words are missing and offers to go on with the text. Only for a reply that is the text itself (no tool work
+        in the request) and was not cut. True when it was offered."""
+        agent = task.agent
+        if task.side or self.ask_only or self.unattended or agent.stop_reason != al.FINAL or agent.cut or not final.strip():
+            return False
+        turns = [t for t in agent.turns if agent.turns and t.user_input == agent.turns[-1].user_input]           # the turns of this request
+        if not turns or any(t.tool_calls for t in turns):
+            return False
+        request, self._one_go = self._one_go or agent.last_user_text, ""
+        asked = lf.asked_words(request)
+        have = len(final.split())
+        if asked <= self._long_capacity(agent).words or have >= lf.length_band(asked, lf.asks_exactly(request))[0]:
+            return False
+        lang = "it" if lf.request_language(request) == "it" else "en"
+        point = "." if lang == "it" else ","
+        fill = {k: f"{(v // 100) * 100 or v:,}".replace(",", point) for k, v in (("have", have), ("asked", asked), ("missing", asked - have))}
+        self.emit({"event": "suggestions", "turn": task.turn, "items": [{"prompt": self.CONTINUE_TEXT[lang].format(**fill)}], "ms": 0, "tokens": 0})
+        self._audit("long_answer", {"offer": "continue", "have": have, "asked": asked})
+        return True
+
     def _fold_after_answer(self, task: Task) -> None:
         """When the answer is final and nothing waits, the older steps are folded now if the context is over its threshold, while the person reads."""
         agent = task.agent
@@ -2023,8 +2053,9 @@ class Session:
                            "denied": self.permission_denials["total"]})
                 self.tasks.pop(task.turn, None)
                 self._close_registry(task)
+                offered = self._offer_continue(task, final)
                 self._fold_after_answer(task)
-                if not self._more() and not agent.cancel.is_set() and not self._next_steps(task):
+                if not offered and not self._more() and not agent.cancel.is_set() and not self._next_steps(task):
                     self._maybe_suggest(task)
                 task = self._next_after(task)
         except BaseException as exc:                       # the process stays up: the task ends with an error

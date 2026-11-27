@@ -26,7 +26,8 @@ from tadamoo.markdown_chunks import joiner, split_markdown, whole_blocks
 MODES = ("write", "translate", "rewrite")
 MIN_WORDS = 50                      # the fewest words a text asked for may have; there is no most
 RETRIES_MAX = 3
-LOW_RATIO, HIGH_RATIO = 0.7, 1.6        # a segment outside this part of its target is flagged
+HIGH_RATIO = 1.6                        # a segment over this times its target is flagged; under it is judged by the band of a stated length (`ASKED_BAND`)
+SHORT_IS_NOT_CAPACITY = 0.5             # a part under this share of its target is a failure, not what the model can write in one part: nothing is learned from it
 TRANSCRIPT_SHARE = 0.6                  # past this share of the context the earlier segments are dropped from the prompt
 ANCHOR_WORDS = 120                      # the end of the text so far, repeated in a prompt that carries no earlier segments
 CHARS_PER_TOKEN = 3.0
@@ -612,7 +613,7 @@ def check_segment(out: str, *, source: str = "", expected_marks: Optional[List[s
     if hi and words > hi:
         issues.append(Issue("too_long", f"{words} words, over {int(hi)}", hard=False, retry=False))
     if lo and words < lo:
-        issues.append(Issue("too_short", f"{words} words, under {int(lo)}", hard=False))
+        issues.append(Issue("too_short", f"{words} words, under {int(lo)}", hard=False, retry=False))
     if language and words >= 30:
         seen = detect_language(out)
         if seen and seen != language:
@@ -840,6 +841,17 @@ def chunk_count(total_words: int, chunk_words: int = 0, part_max: int = 0) -> in
     while total_words / n > cap:
         n += 1
     return n
+
+
+def resplit(parts: List[Segment], size: int) -> List[Segment]:
+    """The parts still to be written, cut again so that none has more words than `size`, what the model was seen to write in one part: the number
+    of parts follows from the words left, and each new part takes the sections of the old ones that fall in its share, with their tasks."""
+    rows = [{"heading": p.heading, "goal": p.goal, "target_words": p.words, "key_points": p.points} for p in parts]
+    out = chunks_from_outline(rows, sum(p.words for p in parts), size, size)
+    for seg in out:
+        tasks = [parts[r - 1].instruction for r, _h, _first in seg.rows]
+        seg.instruction = "\n".join(t for t in dict.fromkeys(tasks) if t)
+    return out
 
 
 def chunks_from_outline(rows: List[Dict[str, Any]], total_words: int, chunk_words: int = 0, part_max: int = 0) -> List[Segment]:
@@ -1160,7 +1172,7 @@ class LongAnswer:
     def _segment(self, seg: Segment, plan: List[Segment], history: List[Dict[str, Any]], headings: bool, ask: int, rolling: bool,
                  system: str) -> Iterator[Any]:
         spec = self.spec
-        lo, hi = seg.words * LOW_RATIO, ask * HIGH_RATIO
+        lo, hi = seg.words * ASKED_BAND[0], ask * HIGH_RATIO
         cap = None                                                                  # a part is not cut by a limit of ours
         language = language_code(spec.language)
         earlier = "\n\n".join(self.parts)
@@ -1222,9 +1234,10 @@ class LongAnswer:
         yield {"event": "plan", "mode": spec.mode, "title": self.title, "fallback": fallback,
                "segments": [{"index": s.index + 1, "heading": s.heading, "words": s.words} for s in plan],
                "target_words": sum(s.words for s in plan)}
-        system = brief(spec, plan, self.title)
-        if self.system:
-            system = self.system + "\n\n" + system
+        def system_for() -> str:
+            text = brief(spec, plan, self.title)
+            return self.system + "\n\n" + text if self.system else text
+        system = system_for()
         history: List[Dict[str, Any]] = []
         context = spec.context_tokens
         rolling, short_run, produced, cancelled, stopped = False, 0, 0, False, ""
@@ -1237,8 +1250,6 @@ class LongAnswer:
                 stopped = "time"
                 break
             ask = seg.words
-            if spec.mode == "write" and short_run and seg.index:
-                ask = min(int(seg.words * 1.5), int(seg.words * seg.words / max(1, produced)))
             probe = [{"role": "system", "content": system}, *self.prior, *history,
                      {"role": "user", "content": segment_request(spec, seg, len(plan), ask, headings)}]
             if context and not rolling and estimate_tokens(probe) > context * TRANSCRIPT_SHARE:
@@ -1267,7 +1278,18 @@ class LongAnswer:
                    "retries": tries, "warnings": warns}
             for piece in delivery(seam, text):
                 yield {"event": "delta", "text": piece}
-            short_run = short_run + 1 if spec.mode == "write" and produced < 0.5 * seg.words else 0
+            short_run = short_run + 1 if spec.mode == "write" and produced < SHORT_IS_NOT_CAPACITY * seg.words else 0
+            if (spec.mode == "write" and finish == "stop" and SHORT_IS_NOT_CAPACITY * seg.words <= produced < ASKED_BAND[0] * seg.words
+                    and seg.index + 1 < len(plan)):
+                # the part came out short of the band: that is what the model writes in one part now, so the parts still to write are cut to it
+                new = resplit(plan[seg.index + 1:], produced)
+                for k, s in enumerate(new):
+                    s.index = seg.index + 1 + k
+                plan[seg.index + 1:] = new
+                spec.part_max = produced
+                system = system_for()
+                yield {"event": "replan", "after": seg.index + 1, "observed_words": produced, "target": seg.words,
+                       "segments": [{"index": s.index + 1, "heading": s.heading, "words": s.words} for s in new]}
             if short_run >= STOP_SHORT_SEGMENTS and seg.index + 1 < len(plan):
                 stopped = "short_segments"
                 self.warnings.append({"code": "stopped_short", "segment": seg.index + 1,

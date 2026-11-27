@@ -30,7 +30,7 @@ def varied(n: int, start: int = 0) -> str:
 
 
 def body(k: int) -> str:
-    return f"Body of part {k}. " + varied(900, 600 * (k - 1)) + "."
+    return f"Body of part {k}. " + varied(1050, 1050 * (k - 1)) + "."          # inside the band of a part of 1200 words
 
 
 REVISED = "Revised passage of part 2. " + varied(900, 2600) + "."

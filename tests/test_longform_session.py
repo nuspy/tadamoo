@@ -209,6 +209,27 @@ def test_refusing_the_parts_leaves_the_request_to_the_model_alone(tmp_path):
     assert done["final"] == "Eccola, corta." and model.calls == [] and len(model.agent_calls) == 1
 
 
+def test_a_finished_reply_under_the_band_of_a_length_asked_offers_to_go_on_with_the_missing_words(tmp_path):
+    model = Model(say("Eccola, una storia breve. " + " ".join(["parola"] * 1100)))
+    session, ev, built = session_with(tmp_path, model)
+    session.send("m1", ASK_EN_3)
+    q = ev.wait("ask")["questions"][0]
+    ev.wait("done")
+    n = len(ev.items)
+    session.send("m2", qs.ANSWER_HEADER + "\n1. " + q["text"][:40] + " -> " + q["options"][1]["label"] + "\n" + qs.GO_ON)           # no: in one go
+    ev.wait("done", after=n)
+    chip = ev.wait("suggestions", after=n)["items"][0]["prompt"]
+    assert "1,100 words of the 27,000" in chip and "25,800" in chip and "without concluding" in chip               # the numbers are rounded to the hundred
+
+
+def test_a_reply_inside_the_band_after_tool_work_or_for_a_short_ask_offers_nothing(tmp_path):
+    session, ev, built = session_with(tmp_path, Model(say("Una risposta breve.")))
+    session.send("m1", "Write a note of 300 words")
+    ev.wait("done")
+    time.sleep(0.3)
+    assert not [e for e in ev.items if e.get("event") == "suggestions" and "words of the" in str(e.get("items"))]
+
+
 def test_where_nobody_watches_the_parts_are_taken_at_once(tmp_path):
     model = Model()
     session, ev, built = session_with(tmp_path, model, unattended=True)

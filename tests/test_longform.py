@@ -404,16 +404,37 @@ def test_a_part_cut_inside_a_word_goes_on_from_the_word_before_it():
     assert la.parts[0].startswith("The international relations of states are old") and "relrelations" not in la.parts[0]
 
 
-def test_a_short_part_is_asked_again_once_with_the_reason():
-    def script(n, messages):
-        if n == 1:
-            return ("tiny.", "stop")
-        assert "Correction" in messages[-1]["content"] and "too_short" in messages[-1]["content"]
-        return (Model.reply(messages), "stop")
-    model = Model(script)
+def test_a_short_part_is_kept_and_not_asked_again():
+    model = Model(lambda n, m: ("tiny.", "stop"))
     la, events, done = run(model, spec_for(outline=outline(PART), target_words=PART))
-    assert len(model.calls) == 2 and done["warnings"] == [] and done["segments"] == 1
-    assert [e for e in events if e["event"] == "segment_done"][0]["retries"] == 1
+    assert len(model.calls) == 1 and [w["code"] for w in done["warnings"]] == ["too_short"] and done["segments"] == 1
+    assert [e for e in events if e["event"] == "segment_done"][0]["retries"] == 0
+
+
+def asked_words_of(messages):
+    return int(re.search(r"Length: about (\d+) words", messages[-1]["content"]).group(1))
+
+
+def test_a_part_short_of_the_band_is_kept_and_the_parts_left_are_cut_to_what_was_written():
+    got = int(0.65 * PART)                                                         # between half of what was asked and the band
+    model = Model(lambda n, m: (" ".join(f"w{n}x{i}" for i in range(got if n == 1 else asked_words_of(m))) + ".", "stop"))
+    la, events, done = run(model, spec_for(outline=outline(PART, PART, PART)))
+    replan = [e for e in events if e["event"] == "replan"]
+    assert len(replan) == 1 and replan[0]["after"] == 1 and replan[0]["observed_words"] == got and replan[0]["target"] == PART
+    left = replan[0]["segments"]
+    assert all(s["words"] <= got for s in left) and abs(sum(s["words"] for s in left) - 2 * PART) <= len(left)
+    assert [s["index"] for s in left] == list(range(2, 2 + len(left)))
+    assert len(model.calls) == 1 + len(left) and done["segments"] == 1 + len(left) and done["of"] == 1 + len(left)
+    assert f"Part 2 of {1 + len(left)}." in model.calls[1]["messages"][-1]["content"]
+
+
+def test_a_part_inside_the_band_or_under_half_of_what_was_asked_changes_no_plan():
+    inside = Model(lambda n, m: (" ".join(f"w{n}x{i}" for i in range(int(0.85 * asked_words_of(m)))) + ".", "stop"))
+    la, events, done = run(inside, spec_for(outline=outline(PART, PART, PART)))
+    assert not [e for e in events if e["event"] == "replan"] and done["segments"] == 3
+    failing = Model(lambda n, m: (" ".join(f"w{n}x{i}" for i in range(int(0.3 * asked_words_of(m)))) + ".", "stop"))
+    la, events, done = run(failing, spec_for(retries=0, outline=outline(PART, PART, PART)))
+    assert not [e for e in events if e["event"] == "replan"] and done["stopped"] == "short_segments"
 
 
 def test_a_text_that_keeps_coming_short_stops_visibly():

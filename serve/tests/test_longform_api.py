@@ -34,7 +34,7 @@ def varied(n: int, start: int = 0) -> str:
 
 
 def part_body(k: int) -> str:
-    return f"Body of part {k}. " + varied(520, 600 * k) + "."
+    return f"Body of part {k}. " + varied(640, 640 * k) + "."          # inside the band of a part of 700 words
 
 
 def route(ids) -> int:
