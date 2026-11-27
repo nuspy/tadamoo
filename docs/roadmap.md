@@ -6,7 +6,7 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 36 |
+| fatto | 37 |
 | in corso | 10 |
 | in attesa | 13 |
 | non iniziato | 1 |
@@ -1117,6 +1117,28 @@ L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo s
 - Strano da capire: chiamate singole da 14.746, 15.623 e 12.421 token, ma parti da 3.000–8.000; forse il conteggio d'uscita include il pensiero (non verificato); le prove a più parti vanno peggio di quella a parte sola (ipotesi).
 - Il «55–70% per parte» è una stima dai token × 0,6, non parole contate: non è una misura.
 - Il controllo «lavora finché è fatto» ha respinto due volte una risposta giusta (causa non verificata); due chiamate laterali da 4–6 minuti prima di una richiesta (non indagato).
+
+### 67. Perché una chiamata scrive ~15.000 token e un'altra 2.000–3.000: analisi a freddo, cause probabili e cosa manca (fatto)
+
+Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono riscritture di una bozza nel prompt o giri dell'agente pieni di pensiero; le parti da zero finiscono da sole dopo 3.300–4.900 parole.
+
+**Fatto e problemi risolti**
+
+- FATTO: classificate le chiamate grandi (14.746 e 12.421 = riscrittura di una bozza di 7.000–7.700 parole; 15.623 = pensiero dell'agente, parte visibile ~1.500 token).
+- FATTO (nel codice): le parti non hanno pensiero, nessun tetto nostro, stanno nello slot principale e non ricevono end_turn_bias; la sessione tecnica non è sul loro percorso.
+- FATTO: lo studio vecchio (docs/harness-study/long-answers.md) dava già il 50% senza sessione tecnica: oggi 55–70% con la sessione tecnica accesa e IQ4_XS.
+
+**Decisioni e punti aperti**
+
+- Da decidere: salvare su disco, per ogni parte, la richiesta, le parole scritte, il motivo di fine e i token (oggi non ci sono, il registro delle richieste sta in memoria).
+- Da fare con la GPU, dopo il tuo OK: la misura scientifica (parole scritte in funzione di parole chieste) e, se vuoi la prova diretta, la stessa con --side-slot 0 per escludere la sessione tecnica.
+- Cambia il giudizio sulle strade: la seconda passata che amplia le sezioni corte darebbe solo +6% (la riscrittura segue la lunghezza del sorgente); le parti piccole (richiesta sotto 3.500–4.500 parole) sono rispettate.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il ricalcolo dopo una parte corta fa avvitare le parti (5.647 → 3.089 → 3.085 token): difetto del harness, non ancora corretto.
+- L'ultima parte esce sempre corta (~45% in due prove su due): le si dice di chiudere il testo.
+- Tutte le parole per parte sono stime (token × 0,59), non conteggi; la differenza tra «tetto per turno» e «sotto-consegna proporzionale» non è distinguibile con questi dati.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
