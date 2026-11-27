@@ -88,7 +88,7 @@ An answer that already has such a link, a question card and a side task are left
 ### The parts learn what the model writes
 
 A part of a new text that ends by itself between half of what it was asked and the band (0.8 times) is not written again: its words are what the
-model writes in one part, now and with these settings. The parts still to write are cut again to that size, keeping the words left, the sections
+model writes in one part, now and with these settings. The parts still to write are cut again to that size, keeping the words left and those the part lacked, the sections
 and their tasks (`resplit`, the `replan` event with `observed_words`), so the number of parts follows what was seen and not an estimate. A part under
 half of what was asked is a failure and teaches nothing; two of them in a row stop the text, visibly. The number written by hand is the starting
 point of the plan, and the capacity of the first part decides the rest.

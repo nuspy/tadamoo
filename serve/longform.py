@@ -845,11 +845,12 @@ def chunk_count(total_words: int, chunk_words: int = 0, part_max: int = 0) -> in
     return n
 
 
-def resplit(parts: List[Segment], size: int) -> List[Segment]:
+def resplit(parts: List[Segment], size: int, missing: int = 0) -> List[Segment]:
     """The parts still to be written, cut again so that none has more words than `size`, what the model was seen to write in one part: the number
-    of parts follows from the words left, and each new part takes the sections of the old ones that fall in its share, with their tasks."""
+    of parts follows from the words left plus the `missing` ones of the part just written, and each new part takes the sections of the old ones
+    that fall in its share, with their tasks."""
     rows = [{"heading": p.heading, "goal": p.goal, "target_words": p.words, "key_points": p.points} for p in parts]
-    out = chunks_from_outline(rows, sum(p.words for p in parts), size, size)
+    out = chunks_from_outline(rows, sum(p.words for p in parts) + max(0, missing), size, size)
     for seg in out:
         tasks = [parts[r - 1].instruction for r, _h, _first in seg.rows]
         seg.instruction = "\n".join(t for t in dict.fromkeys(tasks) if t)
@@ -1284,7 +1285,7 @@ class LongAnswer:
             if (spec.mode == "write" and finish == "stop" and SHORT_IS_NOT_CAPACITY * seg.words <= produced < ASKED_BAND[0] * seg.words
                     and seg.index + 1 < len(plan)):
                 # the part came out short of the band: that is what the model writes in one part now, so the parts still to write are cut to it
-                new = resplit(plan[seg.index + 1:], produced)
+                new = resplit(plan[seg.index + 1:], produced, seg.words - produced)
                 for k, s in enumerate(new):
                     s.index = seg.index + 1 + k
                 plan[seg.index + 1:] = new

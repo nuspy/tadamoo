@@ -422,7 +422,7 @@ def test_a_part_short_of_the_band_is_kept_and_the_parts_left_are_cut_to_what_was
     replan = [e for e in events if e["event"] == "replan"]
     assert len(replan) == 1 and replan[0]["after"] == 1 and replan[0]["observed_words"] == got and replan[0]["target"] == PART
     left = replan[0]["segments"]
-    assert all(s["words"] <= got for s in left) and abs(sum(s["words"] for s in left) - 2 * PART) <= len(left)
+    assert all(s["words"] <= got for s in left) and abs(sum(s["words"] for s in left) - (2 * PART + PART - got)) <= len(left)       # the words missing go on
     assert [s["index"] for s in left] == list(range(2, 2 + len(left)))
     assert len(model.calls) == 1 + len(left) and done["segments"] == 1 + len(left) and done["of"] == 1 + len(left)
     assert f"Part 2 of {1 + len(left)}." in model.calls[1]["messages"][-1]["content"]
