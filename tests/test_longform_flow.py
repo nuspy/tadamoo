@@ -156,13 +156,11 @@ def plan_json(n, **row):
                                                  "instruction": f"do {i}", **row} for i in range(n)]})
 
 
-def test_parts_are_counted_within_what_a_part_holds():
-    floor = lf.part_floor(PART)
-    assert lfw.chunk_bounds(4 * PART, PART) == (4, 4 * PART // floor) and lfw.chunk_bounds(PART // 4 * 3, PART) == (1, 3)
-    assert lfw.chunk_bounds(100000, PART)[0] == -(-100000 // PART)
+def test_a_plan_has_exactly_the_parts_a_text_needs_when_a_part_holds_a_reply():
+    assert lf.chunk_count(4 * PART, 0, PART) == 4 and lf.chunk_count(PART * 3 // 4, 0, PART) == 1 and lf.chunk_count(100000, 0, PART) == -(-100000 // PART)
     assert lfw.parse_plan(plan_json(3), WORDS, PART) is not None
     assert lfw.parse_plan(plan_json(2), WORDS, PART) is None           # parts of one and a half times what a reply holds
-    assert lfw.parse_plan(plan_json(WORDS // floor + 1), WORDS, PART) is None       # parts under the least a part is planned at
+    assert lfw.parse_plan(plan_json(4), WORDS, PART) is None           # more parts than the text needs: more calls for nothing
     assert lfw.parse_plan('{"title": "T", "chunks": []}', WORDS, PART) is None
     assert lfw.parse_plan("nothing", WORDS, PART) is None
 
@@ -176,8 +174,7 @@ def test_the_plan_is_numbered_scaled_and_capped_in_code():
     assert len(parts[0].heading) == lfw.HEADING_CHARS and len(parts[0].goal) == lfw.GOAL_CHARS and len(parts[0].instruction) == lfw.INSTRUCTION_CHARS
     assert len(parts[0].points) == lfw.POINTS_MAX
     assert parts[1].instruction == "g"                                  # no instruction: the goal stands for it
-    assert all(lf.part_floor(PART) <= p.words <= PART for p in parts)
-    assert parts[0].words == lf.part_floor(PART) and parts[1].words > parts[0].words
+    assert all(0 < p.words <= PART for p in parts) and parts[1].words > parts[0].words
     empty = json.dumps({"title": "", "chunks": [{"heading": "a", "goal": "", "target_words": PART, "key_points": [], "instruction": ""}] * 3})
     assert lfw.parse_plan(empty, WORDS, PART) is None
 
@@ -204,7 +201,7 @@ def test_a_bad_part_count_is_asked_again_once_then_the_text_is_planned_evenly():
     model = Script(plan=lambda n, last: plan_json(2))
     events, done = run(flow(model))
     assert len(model.of("plan")) == 2 and "needs between 2 and 8 parts" not in model.of("plan")[1]["messages"][-1]["content"]
-    assert f"It needs between 3 and {lfw.chunk_bounds(WORDS, PART)[1]} parts" in model.of("plan")[1]["messages"][-1]["content"]
+    assert "It needs exactly 3 parts" in model.of("plan")[1]["messages"][-1]["content"]
     ev = next(e for e in events if e["event"] == "plan")
     assert ev["fallback"] is True and len(ev["segments"]) == 3
     assert all("Your task for this part" not in c["messages"][-1]["content"] for c in model.of("part"))
@@ -316,8 +313,8 @@ def test_fixes_are_read_with_their_limits():
         {"op": "delete", "chunk": 3, "anchor": "a b c d e f", "instruction": ""}]
         + [{"op": "delete", "chunk": 2, "anchor": f"w{i} b c d e f", "instruction": ""} for i in range(8)]})
     good, bad = lfw.parse_fixes(reply, [2, 3])
-    assert len(good) == lfw.FIXES_PER_CALL and [g.op for g in good[:2]] == ["replace", "delete"]
-    assert [b["reason"] for b in bad[:3]] == ["invalid_op", "invalid_chunk", "invalid_instruction"] and bad[-1]["reason"] == "limit"
+    assert len(good) == 10 and [g.op for g in good[:2]] == ["replace", "delete"]                   # every valid fix is kept: no most
+    assert [b["reason"] for b in bad] == ["invalid_op", "invalid_chunk", "invalid_instruction"]
     assert lfw.parse_fixes("no", [1]) is None and lfw.parse_fixes('{"x": 1}', [1]) is None
     assert lfw.pieces([PART * 2 // 3, PART * 3 // 10, PART // 30, PART * 5 // 6, PART * 5 // 6], PART) == [[0, 1, 2], [3], [4]]
 
@@ -342,7 +339,7 @@ def test_a_replace_changes_only_its_passage_and_keeps_the_protected_content():
     model = Script(review=reviewing([fix("replace", 2, "Middle paragraph of chapter 2 holds `code2` and [a link]")]))
     f = flow(model)
     events, done = run(f)
-    assert done["applied"] == 1 and done["unapplied"] == [] and done["rounds"] == 2
+    assert done["applied"] == 1 and done["unapplied"] == [] and done["rounds"] == 1
     text = f.text()
     assert "Rewritten paragraph of chapter 2 holds `code2` and [a link](https://example.com/2)" in text
     assert "Middle paragraph of chapter 2" not in text
@@ -407,12 +404,12 @@ def test_a_passage_that_loses_a_marker_or_breaks_the_length_is_rejected_and_repo
     assert f4.parts[0] != "" and any(u["reason"] == "rejected_length" for u in done4["unapplied"]) and lf.count_words(f4.parts[0]) >= 0.5 * PART
 
 
-def test_there_are_at_most_two_rounds_and_none_when_the_verifier_has_nothing_to_say():
+def test_the_text_is_checked_once_and_every_fix_found_is_put_in():
     always = Script(review=lambda last, n: {"fixes": [fix("insert_after", 1, "Closing paragraph of chapter 1 wraps up the argument")] if "=== part 1 ===" in last else []})
     f = flow(always)
     events, done = run(f)
-    assert done["rounds"] == 2 and len(always.of("review")) == 6 and [e["round"] for e in events if e["event"] == "review"] == [1, 2]
-    assert done["applied"] == 2
+    assert done["rounds"] == 1 and len(always.of("review")) == 3 and [e["round"] for e in events if e["event"] == "review"] == [1]
+    assert done["applied"] == 1
     quiet = Script()
     events, done = run(flow(quiet))
     assert done["rounds"] == 1 and len(quiet.of("review")) == 3 and done["applied"] == 0 and done["unapplied"] == []
@@ -488,4 +485,4 @@ def test_an_exact_length_narrows_the_band_the_estimate_is_kept_in():
 
 def test_the_plan_prompt_gives_the_part_size_it_was_asked_for():
     messages = lfw.plan_messages("Write about rivers", 3 * PART, 3, part_words=PART)
-    assert f"target_words ({lf.part_floor(PART)} to {PART})" in messages[0]["content"]
+    assert f"target_words (at most {PART})" in messages[0]["content"]

@@ -1585,7 +1585,7 @@ class Session:
         try:
             if agent.stop_reason != al.EMPTY or not self._rescue_ok(task):
                 return False
-            self._long_request = {"mode": "write", "words": (lambda c: c.words + lf.part_floor(c.words))(self._long_capacity(agent)), "text": agent.last_user_text, "reason": "rescue", "prior": self._long_prior(agent)}
+            self._long_request = {"mode": "write", "words": self._long_capacity(agent).words + 1, "text": agent.last_user_text, "reason": "rescue", "prior": self._long_prior(agent)}
             self._audit("long_answer", {"rescue": "empty"})
             return self._long_run(task)
         except Exception as exc:
@@ -1965,7 +1965,7 @@ class Session:
         agent = task.agent
         offer = getattr(agent, "offer_file", None)
         if (offer is None or task.side or self.ask_only or agent.stop_reason != al.FINAL or not final.strip() or "tadamoo-file:" in final
-                or len(final.split()) < lf.part_floor(self._long_capacity(agent).words)):
+                or len(final.split()) < self._long_capacity(agent).words):
             return ""
         title = next((re.sub(r"^#+\s*", "", ln).strip() for ln in final.splitlines() if ln.strip()), "")
         slug = re.sub(r"[^a-z0-9]+", "_", unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower()).strip("_")[:40] or "answer"

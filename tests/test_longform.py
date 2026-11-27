@@ -264,10 +264,10 @@ def test_words_and_tokens_are_converted_in_one_place_by_language():
 
 def test_chunk_count_keeps_parts_within_what_a_reply_holds():
     cap = lf.capacity(15000)
-    assert cap.words == 9000 and lf.part_floor(cap.words) == 2250
+    assert cap.words == 9000 and not hasattr(lf, "part_floor") and not hasattr(lf, "continuations")      # nothing is a quarter of anything
     assert lf.chunk_count(30000, 0, cap.words) == 4                                              # a story of 30,000 words
     assert lf.chunk_count(10000, 0, 2000) == 5 and lf.chunk_count(10000, 1500, 2500) == 7 and lf.chunk_count(300, 0, 2000) == 1
-    assert lf.chunk_count(10000, 100, 2500) == 16                # parts are never smaller than a quarter of what a part holds
+    assert lf.chunk_count(10000, 100, 2500) == 100               # a part size the person gives is followed
     assert lf.chunk_count(40000, 3000, 2500) == 16               # nor above what a part holds
     for words in (2000, 5000, 12345, 90000):
         for size in (700, 1000, 2000, 2500, 3000):
@@ -334,7 +334,7 @@ def test_planned_text_is_written_part_by_part_with_the_plan_in_every_call():
         assert system["role"] == "system" and f"1. S1: goal 1 (about {PART} words)" in system["content"] and "3. S3" in system["content"]
         last = call["messages"][-1]["content"]
         assert f"Part {k} of 3." in last and f"goal {k}" in last and f"Length: about {PART} words" in last
-        assert call["extra"]["reasoning_effort"] == "none" and call["max_tokens"] >= PART
+        assert call["extra"]["reasoning_effort"] == "none" and call["max_tokens"] is None      # no limit of ours on a part
     assert "Begin the text." in model.calls[0]["messages"][-1]["content"]
     assert "Do not conclude." in model.calls[1]["messages"][-1]["content"]
     assert "close the text properly" in model.calls[2]["messages"][-1]["content"]
@@ -610,10 +610,9 @@ def test_a_stated_length_is_approximate_unless_the_request_says_exact():
     assert lf.Spec.from_request({"mode": "write", "task": "Write about rivers", "exact": True}, "", CAP).exact is True
 
 
-def test_the_most_parts_and_the_continuations_follow_the_part_size():
+def test_there_is_no_most_of_parts_and_the_person_may_give_one():
     assert not hasattr(lf, "TARGET_WORDS_RANGE") and not hasattr(lf, "max_segments")                      # a text may be as long as it is asked
     assert lf.Spec.from_request({"mode": "write", "task": "t", "target_words": 5_000_000}, "", CAP).target_words == 5_000_000
-    assert lf.continuations(PART) == PART // lf.part_floor(PART) - 1 and lf.continuations(1) == 1
     spec = lf.Spec.from_request({"mode": "write", "task": "t", "target_words": 5 * PART}, "", CAP)
     assert spec.segments_cap() == float('inf')
     assert lf.Spec.from_request({"mode": "write", "task": "t", "max_segments": 4}, "", CAP).segments_cap() == 4

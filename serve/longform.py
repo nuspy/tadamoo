@@ -205,16 +205,6 @@ def capacity(limit: int = 0, percent: int = 0) -> Capacity:
     return Capacity(int(limit) if limit and limit > 0 else GENERAL_REPLY_TOKENS, int(percent) if percent and percent > 0 else WORDS_PER_TOKEN_PERCENT)
 
 
-def part_floor(part_words: int) -> int:
-    """The least a part is planned at when a plan is cut into parts: a quarter of what a part holds."""
-    return max(1, part_words // 4)
-
-
-def continuations(part_words: int) -> int:
-    """How many times a part that was cut off is asked to go on: it is reached in pieces of at least the least a part is planned at."""
-    return max(1, part_words // part_floor(part_words) - 1)
-
-
 WORDS_ASKED_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:[.,' ]\d{3})+|\d+(?:[.,]\d+)?)\s*(k\b)?\s*(?:-\s*)?(?:words?|parole|palabras|mots|wörter|palavras)\b", re.I)
 PAGES_ASKED_RE = re.compile(r"(?<![\w.])(\d+)\s*(?:pages?|pagine|páginas|paginas|seiten)\b", re.I)
 WORDS_PER_PAGE = 450
@@ -845,7 +835,7 @@ def chunk_count(total_words: int, chunk_words: int = 0, part_max: int = 0) -> in
     """How many parts a text of `total_words` is written in: parts of `chunk_words` (0: what a part holds), kept within what a part holds
     (`part_max`, 0: the general threshold's)."""
     cap = part_max or capacity().words
-    size = min(max(chunk_words or cap, part_floor(cap)), cap)
+    size = min(chunk_words or cap, cap)
     n = max(1, round(total_words / size))
     while total_words / n > cap:
         n += 1
@@ -1120,11 +1110,14 @@ class LongAnswer:
     def _complete(self, messages: List[Dict[str, Any]], cap: int) -> Iterator[Any]:
         """One part, continued when the limit or a mid-sentence end cut it. Returns (text, finish, continuations)."""
         text, finish = yield from self._call(messages, cap)
-        conts = 0
-        while conts < continuations(self.spec.part_cap()) and (finish == "length" or (finish == "stop" and ends_midword(text))) and not self.cancel.is_set():
+        conts, last = 0, text
+        while (finish == "length" or (finish == "stop" and ends_midword(text))) and not self.cancel.is_set():
             conts += 1
             more = [*messages, {"role": "assistant", "content": text[:cut_point(text)]}, {"role": "user", "content": CONTINUE_NOTE}]
             piece, finish = yield from self._call(more, cap)
+            if not piece.strip() or piece.strip() == last.strip():
+                break                                                      # nothing new: going on would only ask again the same
+            last = piece
             text = join_continuation(text, piece)
         return text, finish, conts
 
@@ -1151,7 +1144,7 @@ class LongAnswer:
             return [Segment(0, goal="", words=spec.target_words)], False
         messages = [{"role": "user", "content": outline_request(spec, sections)}]
         for _ in range(2):
-            reply, _finish = yield from self._call(messages, spec.tokens_for(spec.part_cap()))
+            reply, _finish = yield from self._call(messages, None)
             found = parse_outline(reply, sections, spec.target_words)
             if found:
                 self.title, plan = found
@@ -1168,7 +1161,7 @@ class LongAnswer:
                  system: str) -> Iterator[Any]:
         spec = self.spec
         lo, hi = seg.words * LOW_RATIO, ask * HIGH_RATIO
-        cap = spec.tokens_for(max(hi, seg.words * HIGH_RATIO, part_floor(spec.part_cap())))       # the most a segment may write: its upper bound in tokens, at least the least a part is planned at
+        cap = None                                                                  # a part is not cut by a limit of ours
         language = language_code(spec.language)
         earlier = "\n\n".join(self.parts)
         anchor = " ".join(earlier.split()[-ANCHOR_WORDS:]) if (rolling or seg.instruction) and earlier else ""

@@ -99,6 +99,7 @@ def session_with(tmp_path, client, unattended=False):
 
 ASK = "Scrivi un report di 10.000 parole sui fiumi d'Europa"
 ASK_EN = "Write a report of 12000 words about the rivers of Europe"
+ASK_EN_3 = "Write a report of 27000 words about the rivers of Europe"           # three parts of what a reply holds
 
 
 def accept(session, ev, q, option=0, after=0):
@@ -211,7 +212,7 @@ def test_refusing_the_parts_leaves_the_request_to_the_model_alone(tmp_path):
 def test_where_nobody_watches_the_parts_are_taken_at_once(tmp_path):
     model = Model()
     session, ev, built = session_with(tmp_path, model, unattended=True)
-    session.send("m1", ASK_EN)
+    session.send("m1", ASK_EN_3)
     done = ev.wait("done")
     assert "ask" not in ev.kinds() and done["stop_reason"] == al.FINAL and done["final"].count("Opening paragraph of chapter") == 3
     assert ev.wait("auto_answered")["chosen"] == "recommended"
@@ -251,7 +252,7 @@ def test_the_side_session_reaches_the_short_calls_only(tmp_path):
 def test_a_fix_changes_the_text_the_page_shows_and_the_history_keeps(tmp_path):
     model = Model(review=reviewing([fix("replace", 3, "Middle paragraph of chapter 3 holds `code3`")]))
     session, ev, built = session_with(tmp_path, model, unattended=True)
-    session.send("m1", ASK_EN)
+    session.send("m1", ASK_EN_3)
     done = ev.wait("done")
     revised = next(p for p in ev.progress() if p["event"] == "revised")
     assert "Rewritten paragraph of chapter 3" in revised["text"] and revised["text"] == done["final"] == built.agent.messages[-1]["content"]
@@ -333,9 +334,9 @@ def test_a_translation_that_names_no_language_is_left_to_the_model(tmp_path):
 # -- write_long: a long text inside a turn that does other things -----------------------------------------------------
 
 def test_write_long_writes_a_text_in_parts_into_a_file_and_says_where(tmp_path):
-    model = Model(estimate=12000, plan_chunks=3)
+    model = Model(estimate=27000, plan_chunks=3)
     session, ev, built = session_with(tmp_path, model)
-    out = built.agent.tools.execute("write_long", {"brief": "Chapter 2 of the book on rivers", "words": 12000, "path": "book/02.md"})
+    out = built.agent.tools.execute("write_long", {"brief": "Chapter 2 of the book on rivers", "words": 27000, "path": "book/02.md"})
     text = (tmp_path / "ws" / "book" / "02.md").read_text(encoding="utf-8")
     assert text.count("Opening paragraph of chapter") == 3
     assert "book/02.md" in str(out) and "3 parts" in str(out)
@@ -470,7 +471,7 @@ def test_without_a_measure_the_general_threshold_still_applies(tmp_path):
 
 
 def test_a_thinking_that_used_the_whole_output_is_rescued_by_writing_the_text_in_parts(tmp_path):
-    model = Measured(empty(), empty(), estimate=12000)
+    model = Measured(empty(), empty(), estimate=18000)
     session, ev, built = session_with(tmp_path, model, unattended=True)
     session.send("m1", "Explain how rivers shape the valleys they cross")
     done = ev.wait("done")
@@ -497,7 +498,7 @@ def test_with_the_switch_off_the_thinking_is_left_as_it_is_and_the_answer_stays_
 
 
 def test_the_switch_off_does_not_stop_the_parts_for_a_long_text(tmp_path):
-    model = Measured(empty(), estimate=12000)
+    model = Measured(empty(), estimate=18000)
     session, ev, built = session_with(tmp_path, model, unattended=True)
     built.agent.empty_retry = False
     session.send("m1", "Explain how rivers shape the valleys they cross")
@@ -547,7 +548,7 @@ def session_with_files(tmp_path, client):
 
 def test_a_very_long_final_answer_is_also_kept_as_a_file_with_a_link(tmp_path):
     cap = lf.capacity()
-    text = "# Il fiume\n\n" + " ".join(["parola"] * (lf.part_floor(cap.words) + 100)) + "\n"
+    text = "# Il fiume\n\n" + " ".join(["parola"] * (cap.words + 100)) + "\n"
     model = Measured(say(text))
     session, ev, built = session_with_files(tmp_path, model)
     session.send("m1", "Parlami dei fiumi")
@@ -563,7 +564,7 @@ def test_a_short_answer_or_one_that_already_has_a_link_is_left_as_it_is(tmp_path
     session, ev, built = session_with_files(tmp_path, Measured(say("Una risposta breve.")))
     session.send("m1", "Ciao")
     assert ev.wait("done")["final"] == "Una risposta breve." and not (tmp_path / "out").exists()
-    text = "[a.md](tadamoo-file:abc123) " + " ".join(["parola"] * (lf.part_floor(lf.capacity().words) + 100))
+    text = "[a.md](tadamoo-file:abc123) " + " ".join(["parola"] * (lf.capacity().words + 100))
     session, ev, built = session_with_files(tmp_path / "b", Measured(say(text)))
     session.send("m1", "Ciao")
     assert ev.wait("done")["final"] == text

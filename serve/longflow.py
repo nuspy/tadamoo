@@ -26,12 +26,8 @@ log = logging.getLogger("tadamoo.longflow")
 
 ESTIMATE_RANGE = (lf.MIN_WORDS, math.inf)
 HINT_BAND = (0.25, 4.0)             # without one, the estimate stays within this share of the rule-based words
-ESTIMATE_TOKENS = 200
 PLAN_ATTEMPTS = 2
 HEADING_CHARS, GOAL_CHARS, POINT_CHARS, POINTS_MAX, INSTRUCTION_CHARS, TITLE_CHARS = 120, 400, 200, 8, 1500, 160
-ROUNDS = 2                          # verification rounds at most
-VERIFY_TOKENS = 1500
-FIXES_PER_CALL, FIXES_PER_ROUND = 6, 10
 ANCHOR_MIN_WORDS = 4
 ANCHOR_CHARS, FIX_INSTRUCTION_CHARS = 300, 600
 REPLACE_BAND = (0.4, 3.0)           # a rewritten passage keeps this share of the words of the one it replaces
@@ -67,7 +63,7 @@ ESTIMATE_PROMPT = ("You estimate the length of an answer. Do not answer the requ
 PLAN_PROMPT = (
     "You plan a long text that will be written in separate parts, each by a writer who sees only the plan, the end of the previous part and "
     "the task you give for that part. Do not write the text. Fill the form. The parts follow each other without overlap and together do "
-    "the whole request. For each part: id (1, 2, ...), heading, goal (what the part achieves), target_words ({floor} to {cap}), key_points, and "
+    "the whole request. For each part: id (1, 2, ...), heading, goal (what the part achieves), target_words (at most {cap}), key_points, and "
     "instruction = the exact task for the writer of that part: what to write, the points to cover, what the previous part already said and "
     "must not be repeated, what the next part takes over. Write free text in the language of the request.")
 VERIFY_PROMPT = (
@@ -76,7 +72,7 @@ VERIFY_PROMPT = (
     "is not part of the answer (remarks about the task). Report only real problems; an empty list is a good answer. Each fix gives op "
     "(replace = write again the passage that holds the anchor, insert_after = add a passage after the one that holds the anchor, delete = "
     "remove the passage that holds the anchor), chunk (the part number), anchor (6 to 12 words copied exactly from the text, found once in "
-    "that part, inside the passage), instruction (what to write, or why to remove). At most six fixes. Write instructions in the language "
+    "that part, inside the passage), instruction (what to write, or why to remove). Write instructions in the language "
     "of the text.")
 FIX_RULES = ("You edit one passage of a longer text. Write only the passage asked, in the language of the text, with no preface and no remark "
              "about the task. Copy every marker of the form ⟦NAME12⟧ unchanged, once each, in the same place. Keep the style and the Markdown "
@@ -140,13 +136,6 @@ def parse_estimate(content: str, *, asked: int = 0, hint: int = 0, exact: bool =
 
 # -- the plan -------------------------------------------------------------------------------------------------------------
 
-def chunk_bounds(words: int, part_max: int = 0) -> Tuple[int, int]:
-    """The fewest and the most parts a text of `words` words may be planned in (parts of a quarter of `part_max` up to `part_max` words)."""
-    cap = part_max or lf.capacity().words
-    low = max(1, math.ceil(words / cap))
-    return low, max(low, words // lf.part_floor(cap))
-
-
 def plan_messages(request: str, words: int, parts: int, language: str = "", style: str = "", part_words: int = 0) -> List[Dict[str, Any]]:
     lines = ["Request:\n" + request[:6000], f"\nPlan this text of about {words} words as exactly {parts} parts of about {round(words / parts)} words each."]
     if language:
@@ -154,18 +143,17 @@ def plan_messages(request: str, words: int, parts: int, language: str = "", styl
     if style:
         lines.append(f"Style: {style}")
     cap = part_words or lf.capacity().words
-    return [{"role": "system", "content": PLAN_PROMPT.format(floor=lf.part_floor(cap), cap=cap)}, {"role": "user", "content": "\n".join(lines)}]
+    return [{"role": "system", "content": PLAN_PROMPT.format(cap=cap)}, {"role": "user", "content": "\n".join(lines)}]
 
 
 def parse_plan(content: str, words: int, part_max: int = 0) -> Optional[Tuple[str, List[Segment]]]:
-    """(title, parts) from a plan reply, or None when it cannot be used. Caps are applied here: the number of parts is kept to what
-    parts of a quarter of `part_max` up to `part_max` words allow, the words of the parts are scaled to the total and each kept within those, every
-    text field is cut to its limit, and the parts are numbered in the order they come (the model's own ids are not trusted)."""
+    """(title, parts) from a plan reply, or None when it cannot be used. The number of parts must be the one a text of `words` words needs when a
+    part holds at most `part_max` words, the words of the parts are scaled to the total and kept to `part_max`, every text field is cut to its
+    limit, and the parts are numbered in the order they come (the model's own ids are not trusted)."""
     obj = json_object(content)
     rows = obj.get("chunks") if obj else None
     cap = part_max or lf.capacity().words
-    low, high = chunk_bounds(words, cap)
-    if not isinstance(rows, list) or not low <= len(rows) <= high or not all(isinstance(r, dict) for r in rows):
+    if not isinstance(rows, list) or len(rows) != lf.chunk_count(words, 0, cap) or not all(isinstance(r, dict) for r in rows):
         return None
     known = [r.get("target_words") for r in rows]
     known = [int(w) if isinstance(w, (int, float)) and not isinstance(w, bool) and math.isfinite(w) and w > 0 else 0 for w in known]
@@ -179,7 +167,7 @@ def parse_plan(content: str, words: int, part_max: int = 0) -> Optional[Tuple[st
         size = w * words / total if total and w else words / len(rows)
         points = row.get("key_points") if isinstance(row.get("key_points"), list) else []
         parts.append(Segment(i, heading=heading, goal=goal, points=[_line(p, POINT_CHARS) for p in points[:POINTS_MAX] if _line(p, POINT_CHARS)],
-                             words=int(round(min(max(size, lf.part_floor(cap)), cap))), rows=[(i + 1, heading, True)],
+                             words=int(round(min(size, cap))), rows=[(i + 1, heading, True)],
                              instruction=instruction))
     return _line(obj.get("title"), TITLE_CHARS), parts
 
@@ -294,8 +282,6 @@ def parse_fixes(content: str, parts: List[int]) -> Optional[Tuple[List[Fix], Lis
                "instruction" if fix.op != "delete" and not fix.instruction else "")
         if why:
             bad.append({"chunk": fix.chunk, "op": fix.op, "anchor": fix.anchor, "instruction": fix.instruction, "reason": "invalid_" + why})
-        elif len(good) >= FIXES_PER_CALL:
-            bad.append({"chunk": fix.chunk, "op": fix.op, "anchor": fix.anchor, "instruction": fix.instruction, "reason": "limit"})
         else:
             good.append(fix)
     return good, bad
@@ -340,10 +326,10 @@ class LongFlow(lf.LongAnswer):
 
     # -- short calls
 
-    def _short(self, messages: List[Dict[str, Any]], tokens: int, fmt: Dict[str, Any]) -> Iterator[Any]:
+    def _short(self, messages: List[Dict[str, Any]], fmt: Dict[str, Any]) -> Iterator[Any]:
         """One short call; returns its text, or None when the call failed (the caller has a fallback). A stop is passed on."""
         try:
-            text, _finish = yield from self._call(messages, tokens, side=True, response_format=fmt)
+            text, _finish = yield from self._call(messages, None, side=True, response_format=fmt)
         except lf.Cancelled:
             raise
         except Exception as exc:
@@ -358,7 +344,7 @@ class LongFlow(lf.LongAnswer):
             found: Optional[Dict[str, Any]] = {"words": spec.target_words, "reason": "", "bounded": False}
             source = "asked"
         else:
-            reply = yield from self._short(estimate_messages(spec.task), ESTIMATE_TOKENS, ESTIMATE_FORMAT)
+            reply = yield from self._short(estimate_messages(spec.task), ESTIMATE_FORMAT)
             found = parse_estimate(reply or "", asked=asked, hint=self.hint_words if self.hinted else 0, exact=spec.exact)
             source = "model"
             if found is None:
@@ -377,19 +363,18 @@ class LongFlow(lf.LongAnswer):
             self.plan_parts = plan
             return plan, fallback
         words = yield from self._estimate()
-        low, high = chunk_bounds(words, self.spec.part_cap())
         parts = lf.chunk_count(words, 0, self.spec.part_cap())
         messages = plan_messages(spec.task, words, parts, self._language, spec.style, spec.part_cap())
         found: Optional[Tuple[str, List[Segment]]] = None
         for _ in range(PLAN_ATTEMPTS):
-            reply = yield from self._short(messages, min(12000, max(1500, 450 * parts + 300)), PLAN_FORMAT)
+            reply = yield from self._short(messages, PLAN_FORMAT)
             if reply is None:
                 break
             found = parse_plan(reply, words, self.spec.part_cap())
             if found:
                 break
             messages = [*messages, {"role": "assistant", "content": reply},
-                        {"role": "user", "content": f"That plan was not usable. It needs between {low} and {high} parts, each with an instruction. "
+                        {"role": "user", "content": f"That plan was not usable. It needs exactly {parts} parts, each with an instruction. "
                                                     "Reply with only the form."}]
         if found:
             self.title, plan = found
@@ -430,26 +415,20 @@ class LongFlow(lf.LongAnswer):
                          "cached_tokens": self.totals.cached_tokens, "calls": self.totals.calls}}
 
     def _review(self) -> Iterator[Any]:
-        for rnd in range(1, ROUNDS + 1):
-            self.rounds = rnd
-            yield {"event": "review", "round": rnd, "of": ROUNDS}
-            found = yield from self._find_fixes()
-            if found is None:
-                break
+        """The check, once: the text is read in pieces, every fix the reader finds is put in, and it is not read again."""
+        self.rounds = 1
+        yield {"event": "review", "round": 1, "of": 1}
+        found = yield from self._find_fixes()
+        if found is not None:
             fixes, bad = found
             for entry in bad:
-                self._unapplied(rnd, entry)
-            if not fixes:
-                break
-            before = self.applied
+                self._unapplied(1, entry)
             for n, fix in enumerate(fixes, 1):
                 result = yield from self._apply(fix)
                 status = "applied" if result == "" else "rejected" if result.startswith("rejected") else "unlocated"
                 if status != "applied":
-                    self._unapplied(rnd, {"chunk": fix.chunk, "op": fix.op, "anchor": fix.anchor, "instruction": fix.instruction, "reason": result})
-                yield {"event": "fix", "round": rnd, "n": n, "of": len(fixes), "op": fix.op, "chunk": fix.chunk, "status": status, "reason": result}
-            if self.applied == before:
-                break
+                    self._unapplied(1, {"chunk": fix.chunk, "op": fix.op, "anchor": fix.anchor, "instruction": fix.instruction, "reason": result})
+                yield {"event": "fix", "round": 1, "n": n, "of": len(fixes), "op": fix.op, "chunk": fix.chunk, "status": status, "reason": result}
         if self.applied:
             yield {"event": "revised", "text": self.text()}
 
@@ -470,16 +449,14 @@ class LongFlow(lf.LongAnswer):
             body = "\n\n".join(f"=== part {i + 1} ===\n{self.parts[i]}" for i in group)
             user = (f"Request:\n{self.spec.task[:3000]}\n\nPlan ({len(self.plan_parts)} parts):\n{plan_lines}\n\n"
                     f"Text of part{'s' if len(group) > 1 else ''} {group[0] + 1}{'-' + str(group[-1] + 1) if len(group) > 1 else ''}:\n{body}")
-            reply = yield from self._short([{"role": "system", "content": VERIFY_PROMPT}, {"role": "user", "content": user}], VERIFY_TOKENS, VERIFY_FORMAT)
+            reply = yield from self._short([{"role": "system", "content": VERIFY_PROMPT}, {"role": "user", "content": user}], VERIFY_FORMAT)
             got = parse_fixes(reply, [i + 1 for i in group]) if reply is not None else None
             if got is None:
                 self.warnings.append({"code": "review_failed", "segment": group[0] + 1, "detail": "the check of the text could not be read"})
                 return None
             fixes += got[0]
             bad += got[1]
-        for extra in fixes[FIXES_PER_ROUND:]:
-            bad.append({"chunk": extra.chunk, "op": extra.op, "anchor": extra.anchor, "instruction": extra.instruction, "reason": "limit"})
-        return fixes[:FIXES_PER_ROUND], bad
+        return fixes, bad
 
     # -- putting a fix in
 
@@ -539,7 +516,7 @@ class LongFlow(lf.LongAnswer):
                          f"\nAbout {ask} words.")
         user = "\n".join(lines)
         marks = lf.marks_in(masked) if replace else []
-        cap = max(256, self.spec.tokens_for(high) + 64)
+        cap = None                                                  # a passage is not cut by a limit of ours
         feedback = ""
         for attempt in range(2):
             raw, finish, _conts = yield from self._complete([{"role": "system", "content": FIX_RULES},

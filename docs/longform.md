@@ -74,13 +74,14 @@ holds, see [the capacity](#the-capacity-of-a-reply)), and the segments are put t
 Every size below comes from one number, the **capacity**: the tokens one reply of the model in use holds, times the **words a token makes** (a
 percent). The tokens are the reply length written by hand for the model or the provider ([length](configuration/length.md)), else 10,000. The percent is a setting of the conversation (Settings > Inference, "Words per token", with an "i" that lists typical values by
 language), 60 when empty, because a language and a tokenizer decide it. Their product is the words one part holds (`serve.longform.Capacity`); the
-same place turns words into tokens (`tokens_for`). A text over those words is written in parts, a part holds at most that many words and the least
-a part is planned at is a quarter of it. The most parts of a text and the continuations of a cut part follow from the part size (`max_segments`,
-`continuations`).
+same place turns words into tokens (`tokens_for`). A text over those words is written in parts, each of at most that many words, and the number of parts
+is the words over that, rounded up. Nothing else is derived from it: no least size of a part, no most parts (only one the person writes, `max_segments`),
+and no limit of ours on the output of a call, so a part, a plan or a fix is not cut by us. A part that the server cut is asked to go on until it
+ends, and a continuation that adds nothing, or only repeats the last piece, ends it.
 
 ### A long final answer as a file
 
-A final answer of the agent that is at least the least a part is planned at (a quarter of the capacity in words) is also saved as a file the
+A final answer of the agent that is longer than what one reply holds (the capacity in words) is also saved as a file the
 person can save, named from its first line, and its link (`[name.md](tadamoo-file:ID)`) is added at its end: shown, and kept in the history.
 An answer that already has such a link, a question card and a side task are left as they are.
 
@@ -124,9 +125,9 @@ conversation's own session, with the earlier text turns of the conversation ahea
    rule-based words (`source: rule`). At or under the capacity the harness stops and the model answers as usual
    (`estimate` event with `long: false`).
 2. **Plan.** The question, the words and the number of parts (the words over what a part holds, rounded up); the form is `{title, chunks: [{id, heading, goal,
-   target_words, key_points, instruction}]}`. Caps are enforced in code: the count must allow parts of a quarter of the capacity up to the capacity (one more try
-   with the allowed range, then an even plan with `fallback: true`), the parts are numbered in order (the model's `id` is not trusted),
-   their words are scaled to the total and kept in that range, and every field is cut to a limit. `instruction` is the exact task
+   target_words, key_points, instruction}]}`. Caps are enforced in code: the count must be exactly the number of parts the text needs (one more try
+   with that number, then an even plan with `fallback: true`), the parts are numbered in order (the model's `id` is not trusted),
+   their words are scaled to the total and kept to what a part holds, and every field is cut to a limit. `instruction` is the exact task
    for the writer of that part.
 3. **Parts.** One call each, by `LongAnswer`: protected content, the checks after each part, continuation of a cut part. The part's message
    carries its `instruction` and key points, and the harness adds where the previous part ended (the last 120 words).
@@ -137,8 +138,8 @@ conversation's own session, with the earlier text turns of the conversation ahea
    code blocks, formulas, HTML, headings and tables are never rewritten or deleted. A replace or an insert is written by a focused call
    (the passage with its protected content masked, the text just before and after, the instruction), checked as a part is (markers once
    each, language, no remark about the task, fences, tables), its length kept within 0.4 to 3 times the old passage (an insert 15 to 450
-   words) and the part within half of its planned words, and then put in. A passage that fails twice is rejected. At most 2 rounds and 10
-   fixes a round; the check stops when the verifier lists nothing or nothing could be applied.
+   words) and the part within half of its planned words, and then put in. A passage that fails twice is rejected. The check is made once: every fix
+   the reader lists is put in, and the text is not read again.
 
 Everything found and not applied is reported: `unapplied` in the final event (round, part, op, anchor, instruction, reason), and a
 `fix_not_applied` warning each. The final text replaces the text shown while the parts were written (`revised` event) and is the answer
