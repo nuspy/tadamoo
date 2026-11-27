@@ -296,7 +296,9 @@ def detect_long_request(text: str, source_words: int = 0, cap: Optional[Capacity
     if ANALYSE_RE.search(text) and over(size, 2):
         return found("write", size // 2, "source")
     if over(asked) and (WRITE_VERB_RE.search(text) or CHAPTER_RE.search(text) or KIND_RE.search(text) or over(asked, 2)):       # twice the threshold needs no writing verb
-        return found("write", asked, "length")
+        if length_band(asked, asks_exactly(text))[0] <= cap.words:
+            return None                                     # one reply may still be right within the band of the length: it is tried in one go
+        return {**found("write", asked, "length"), "auto": True}       # not even the low end of the band fits one reply: the parts start at once
     return None
 
 

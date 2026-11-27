@@ -113,13 +113,13 @@ Two ways to start it, both with the same engine:
    text then goes through the same flow as in the Agent (below; the page's length field is a declared length, so no estimate is asked, and
    a plan given as `outline` is followed as it is); in the Agent the message ends with one line, `[long answer: mode=translate; language=Italian]`, which the harness reads and acts on at once:
    no card, and for a new text no length estimate (the person chose it).
-2. **By the harness.** A deterministic check of the person's request (`detect_long_request`): a length asked for above the capacity ("10,000
-   words", "10.000 parole", "40 pages", "7k words") with a writing verb or a document kind, a translation or rewrite of a text over the
-   capacity, an analysis of a very large text. Where the person is, a card offers "About 30,000 words: write it in 4 parts?" (the first
-   option is recommended) and the turn ends on it; where nobody watches (a routine, `--unattended`) the offer is taken at once and
-   noted as an assumption. Once taken, **the harness writes the text itself**: the model is not asked to call anything. There is no tool for it
-   (`plan_long_answer` was removed, so the stable tool list lost one entry once: a conversation saved before that has a different cached
-   prefix on its first request).
+2. **By the harness.** A deterministic check of the person's request (`detect_long_request`), three zones for a length asked for in words ("10,000
+   words", "40 pages", "7k words") with a writing verb or a document kind: up to what one reply holds (the capacity) it is one reply; a little
+   above it, as long as the low end of its band (0.8 times; 0.97 if the request says exact) still fits one reply, it is tried in one go, and a
+   short result offers to go on (below); when not even that fits, the parts start at once with a note, no card. A translation or rewrite
+   of a text over the capacity, and an analysis of a very large text, still get the card ("write it in 4 parts?", the first option
+   recommended, the turn ends on it; where nobody watches the offer is taken at once and noted as an assumption). Once the parts start,
+   **the harness writes the text itself**: the model is not asked to call anything. There is no tool for it (`plan_long_answer` was removed).
 
 A translation or rewrite found by the rules needs what the model used to give: the language comes from the request ("into Italian", "in
 inglese"), the instruction of a rewrite and the source from the request's first paragraph when it is short and a text follows it

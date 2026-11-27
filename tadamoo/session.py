@@ -315,7 +315,6 @@ class Session:
         self.council_personas: Tuple[str, str] = ("", "")       # the folder of the personalities and of the key that opens them, for the roles that take a job from one
         self._suggest_cancel = threading.Event()                # set when the person sends something: a suggestion call in flight stops
         self._card_at: Optional[float] = None                   # when the card now on the screen was shown
-        self._one_go = ""                                       # the request the person chose to have answered in one go, until the answer is looked at
         self._long_asked: Optional[List[str]] = None            # the labels that refuse the parts, while the card that offered them is open
         self._steps_meta: Optional[Dict[str, Any]] = None       # how to read the answer to the card of next steps, while it is open (tadamoo/nextsteps.py)
         self.workspace = ""                                     # the folder this conversation works in
@@ -1478,11 +1477,13 @@ class Session:
         "en": {"q": "This asks for about {words} words ({tokens} tokens), more than one reply writes well. Write it in {parts} parts?",
                "yes": "Yes, in {parts} parts", "yes_d": "The length is estimated and the text planned, each part is written and checked on its own, then the whole is "
                                                          "checked and corrected; you see the text as it comes.",
-               "no": "No, in one go", "no_d": "One reply; it will probably come out shorter than asked."},
+               "no": "No, in one go", "no_d": "One reply; it will probably come out shorter than asked.",
+               "auto": "The text asked is about {words} words, more than one reply holds: the harness writes it in {parts} parts, checked."},
         "it": {"q": "La richiesta è di circa {words} parole ({tokens} token), più di quante una risposta ne scriva bene. La scrivo in {parts} parti?",
                "yes": "Sì, in {parts} parti", "yes_d": "Si stima la lunghezza e si pianifica il testo, ogni parte è scritta e controllata da sola, poi si controlla "
                                                        "e si corregge il tutto; vedi il testo man mano.",
-               "no": "No, in un colpo solo", "no_d": "Una sola risposta; probabilmente sarà più corta del richiesto."},
+               "no": "No, in un colpo solo", "no_d": "Una sola risposta; probabilmente sarà più corta del richiesto.",
+               "auto": "Il testo richiesto è di circa {words} parole, più di quante ne stia in una risposta: lo scrive il harness in {parts} parti, controllate."},
     }
     LONG_PRIOR_CHARS = 30_000       # the earlier conversation that rides ahead of the parts, newest kept
 
@@ -1514,7 +1515,6 @@ class Session:
             if text.startswith(qs.ANSWER_HEADER) and self._long_asked is not None:
                 refused, self._long_asked = self._long_asked, None
                 if any(label in text for label in refused):
-                    self._one_go = (self._long_request or {}).get("text") or ""        # the request the person chose to have answered in one go
                     self._long_request = None
                     self._audit("long_answer", {"choice": "one_go"})
                     return False
@@ -1545,6 +1545,10 @@ class Session:
             strings = self.LONG_TEXT["it" if lf.request_language(text) == "it" else "en"]
             point = "." if strings is self.LONG_TEXT["it"] else ","
             fill = {"words": f"{words:,}".replace(",", point), "tokens": f"{(found['tokens'] // 100) * 100 or found['tokens']:,}".replace(",", point), "parts": found["parts"]}
+            if found.get("auto"):                             # a text that cannot be one reply: no card, the parts start at once
+                self._audit("long_answer", {"auto": found["parts"], "words": found["words"]})
+                agent.append({"role": "user", "content": "[harness] " + strings["auto"].format(**fill), "note": True})
+                return self._long_run(task)
             payload = qs.normalise({"questions": [{"id": "long_parts", "text": strings["q"].format(**fill), "kind": "single", "allow_other": False,
                 "options": [{"label": strings["yes"].format(**fill), "description": strings["yes_d"], "recommended": True},
                             {"label": strings["no"], "description": strings["no_d"]}]}]})
@@ -2007,7 +2011,7 @@ class Session:
         turns = [t for t in agent.turns if agent.turns and t.user_input == agent.turns[-1].user_input]           # the turns of this request
         if not turns or any(t.tool_calls for t in turns):
             return False
-        request, self._one_go = self._one_go or agent.last_user_text, ""
+        request = agent.last_user_text
         asked = lf.asked_words(request)
         have = len(final.split())
         if asked <= self._long_capacity(agent).words or have >= lf.length_band(asked, lf.asks_exactly(request))[0]:

@@ -232,10 +232,10 @@ def test_the_size_a_person_chose_decides_whether_anything_is_declared():
     ("Translate this: short text", None),
     ("riscrivi questo " + "testo " * 7000, ("rewrite", 7002)),
     ("Analizza questo documento: " + "testo " * 14000, ("write", 7001)),
-    ("Scrivi un testo di 6500 parole sui fiumi d'Europa", ("write", 6500)),                  # Italian: 1.6 tokens a word, 10400 tokens
+    ("Scrivi un testo di 6500 parole sui fiumi d'Europa", None),                             # 80 % of it fits a reply of the general capacity: one go
     ("Write a text of 5900 words about the rivers of Europe", None),                           # a reply of the general capacity holds 6000 words
-    ("Write a text of 6100 words about the rivers of Europe", ("write", 6100)),
-    ("Write a text of 7500 words about the rivers of Europe", ("write", 7500)),
+    ("Write a text of 7500 words about the rivers of Europe", None),                           # 80 % of 7500 is the 6000 a reply holds: still one go
+    ("Write a text of 7600 words about the rivers of Europe", ("write", 7600)),                # not even the low end fits: the parts start at once
     ("Scrivi un testo di 6000 parole sui fiumi d'Europa", None),
     ("Write a chapter about the rivers of Europe", None),
     ("Translate this into Italian: " + "the " * 5900, None),
@@ -256,7 +256,7 @@ def test_words_and_tokens_are_converted_in_one_place_by_language():
     assert cap.tokens_for(9000) == 15000 and cap.tokens_for(600) == 1000                         # the one place words and tokens are converted
     assert lf.request_language("Write a text of words about the rivers of Europe") == "en"
     assert lf.request_language("Scrivi un testo di mille parole sui fiumi che attraversano l'Europa") == "it"
-    assert lf.detect_long_request("Write a text of 9500 words about the rivers of Europe", cap=cap)["tokens"] == 15833
+    assert lf.detect_long_request("Write a text of 11500 words about the rivers of Europe", cap=cap)["tokens"] == 19167
     assert lf.parse_hint("Write about rivers\n\n[long answer: mode=write]")["words"] == lf.capacity().words        # a hint with no words: what a reply holds
 
 

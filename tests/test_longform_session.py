@@ -119,35 +119,35 @@ def test_the_model_called_tool_no_longer_exists(tmp_path):
         __import__("harness.longform_tool")
 
 
+def harness_notes(built):
+    return [m["content"] for m in built.agent.messages if m.get("note") and str(m.get("content")).startswith("[harness] ") and "parts" in str(m["content"]).lower() + "parti"]
+
+
 def test_the_agent_is_never_asked_for_the_text_by_a_tool_call(tmp_path):
-    model = Model(say("Fatto."))
+    model = Model(estimate=12000, plan_chunks=2)
     session, ev, built = session_with(tmp_path, model)
     session.send("m1", ASK_EN)
-    q = ev.wait("ask")["questions"][0]
-    ev.wait("done")
-    done = accept(session, ev, q, after=len(ev.items))
+    done = ev.wait("done")
     assert done["stop_reason"] == al.FINAL and model.agent_calls == []
     assert "plan_long_answer" not in str(built.agent.messages)
 
 
-# -- the card, then the harness writes ----------------------------------------------------------------------------------
+# -- a length that cannot be one reply: the parts start at once ------------------------------------------------------------
 
-def test_where_the_person_is_a_card_offers_the_parts_and_the_answer_starts_the_harness(tmp_path):
-    model = Model(estimate=10000, plan_chunks=2)
+def test_a_length_beyond_one_reply_starts_the_parts_at_once_with_a_note_and_no_card(tmp_path):
+    model = Model(estimate=12000, plan_chunks=2)
     session, ev, built = session_with(tmp_path, model)
-    session.send("m1", ASK)
-    q = ev.wait("ask")["questions"][0]
-    assert q["kind"] == "single" and "10.000" in q["text"] and "2 parti" in q["text"] and "token" in q["text"] and q["options"][0]["recommended"] and not q["allow_other"]
-    assert ev.wait("done")["stop_reason"] == al.ASKED and model.calls == []            # nothing was asked of the model yet
-    n = len(ev.items)
-    done = accept(session, ev, q, after=n)
+    session.send("m1", ASK_EN)
+    done = ev.wait("done")
+    assert "ask" not in ev.kinds() and done["stop_reason"] == al.FINAL
+    assert any("12,000 words" in n and "in 2 parts" in n for n in harness_notes(built)), harness_notes(built)
     text = built.agent.messages[-1]["content"]
-    assert done["stop_reason"] == al.FINAL and done["final"] == text and text.count("Opening paragraph of chapter") == 2
+    assert done["final"] == text and text.count("Opening paragraph of chapter") == 2
     assert ev.shown().count("Opening paragraph of chapter") == 2
     kinds = [p["event"] for p in ev.progress()]
     assert kinds[0] == "estimate" and "plan" in kinds and kinds.count("segment_done") == 2 and kinds[-1] == "done" and "review" in kinds
     asked = [c["kind"] for c in model.calls]
-    assert asked[:2] == ["estimate", "plan"] and asked.count("part") == 2 and asked.count("review") >= 2
+    assert asked[:2] == ["estimate", "plan"] and asked.count("part") == 2 and asked.count("review") >= 1
     assert model.agent_calls == [] and built.agent.turns[-1].assistant_content == text
 
 
@@ -155,40 +155,38 @@ SHORT_ASKS = [
     ("Scrivi un racconto di 12000 parole", "it"),
     ("Scrivi 15000 parole sulla storia di Roma", "it"),
     ("Scrivimi un libro di 40 pagine sul mare", "it"),
-    ("Scrivi un report di 10.000 parole sui fiumi d'Europa", "it"),
+    ("Scrivi un report di 14.000 parole sui fiumi d'Europa", "it"),
     ("Write 12000 words on the history of Rome", "en"),
     ("Write a story of 20000 words", "en"),
 ]
 
 
 @pytest.mark.parametrize("text,lang", SHORT_ASKS)
-def test_the_card_of_a_short_request_is_in_the_language_of_the_request(tmp_path, text, lang):
+def test_the_note_of_a_short_request_is_in_the_language_of_the_request(tmp_path, text, lang):
     assert len(text.split()) <= 10
     session, ev, built = session_with(tmp_path, Model())
     session.send("m1", text)
-    q = ev.wait("ask")["questions"][0]
-    if lang == "it":
-        assert "parole" in q["text"] and "La scrivo in" in q["text"] and q["options"][0]["label"].startswith("Sì, in") and q["options"][1]["label"] == "No, in un colpo solo"
-    else:
-        assert "words" in q["text"] and "Write it in" in q["text"] and q["options"][0]["label"].startswith("Yes, in") and q["options"][1]["label"] == "No, in one go"
     ev.wait("done")
+    notes = [m["content"] for m in built.agent.messages if m.get("note") and str(m.get("content")).startswith("[harness] ")]
+    note = next(n for n in notes if "parole" in n or "words" in n)
+    if lang == "it":
+        assert "Il testo richiesto è di circa" in note and "parti, controllate" in note
+    else:
+        assert "The text asked is about" in note and "parts, checked" in note
 
 
-def test_a_request_whose_language_cannot_be_told_gets_the_english_card(tmp_path):
+def test_a_request_whose_language_cannot_be_told_gets_the_english_note(tmp_path):
     session, ev, built = session_with(tmp_path, Model())
     session.send("m1", "Write 12000 words")
-    q = ev.wait("ask")["questions"][0]
-    assert "Write it in" in q["text"]
     ev.wait("done")
+    assert any("The text asked is about" in str(m.get("content")) for m in built.agent.messages if m.get("note"))
 
 
 def test_the_text_is_kept_in_the_history_for_what_comes_next(tmp_path):
-    model = Model(say("Fatto."))
+    model = Model(say("Fatto."), estimate=12000, plan_chunks=2)
     session, ev, built = session_with(tmp_path, model)
     session.send("m1", ASK_EN)
-    q = ev.wait("ask")["questions"][0]
     ev.wait("done")
-    accept(session, ev, q, after=len(ev.items))
     last = built.agent.messages[-1]
     assert last["role"] == "assistant" and last["content"].startswith("Opening paragraph of chapter 1")
     n = len(ev.items)
@@ -197,29 +195,23 @@ def test_the_text_is_kept_in_the_history_for_what_comes_next(tmp_path):
     assert any(m.get("role") == "assistant" and "Opening paragraph of chapter 1" in str(m.get("content")) for m in model.agent_calls[0])
 
 
-def test_refusing_the_parts_leaves_the_request_to_the_model_alone(tmp_path):
+# -- a length one reply may still fit within its band: one go ---------------------------------------------------------------
+
+def test_a_length_one_reply_may_still_fit_within_the_band_is_tried_in_one_go(tmp_path):
     model = Model(say("Eccola, corta."))
     session, ev, built = session_with(tmp_path, model)
-    session.send("m1", ASK)
-    q = ev.wait("ask")["questions"][0]
-    ev.wait("done")
-    n = len(ev.items)
-    session.send("m2", qs.ANSWER_HEADER + "\n1. " + q["text"][:40] + " -> " + q["options"][1]["label"] + "\n" + qs.GO_ON)
-    done = ev.wait("done", after=n)
-    assert done["final"] == "Eccola, corta." and model.calls == [] and len(model.agent_calls) == 1
+    session.send("m1", ASK)                                          # 10,000 words: 80 % of them fit a reply of 9,000
+    done = ev.wait("done")
+    assert "ask" not in ev.kinds() and done["final"] == "Eccola, corta." and model.calls == [] and len(model.agent_calls) == 1
 
 
 def test_a_finished_reply_under_the_band_of_a_length_asked_offers_to_go_on_with_the_missing_words(tmp_path):
     model = Model(say("Eccola, una storia breve. " + " ".join(["parola"] * 1100)))
     session, ev, built = session_with(tmp_path, model)
-    session.send("m1", ASK_EN_3)
-    q = ev.wait("ask")["questions"][0]
+    session.send("m1", "Write a report of 11000 words about the rivers of Europe")
     ev.wait("done")
-    n = len(ev.items)
-    session.send("m2", qs.ANSWER_HEADER + "\n1. " + q["text"][:40] + " -> " + q["options"][1]["label"] + "\n" + qs.GO_ON)           # no: in one go
-    ev.wait("done", after=n)
-    chip = ev.wait("suggestions", after=n)["items"][0]["prompt"]
-    assert "1,100 words of the 27,000" in chip and "25,800" in chip and "without concluding" in chip               # the numbers are rounded to the hundred
+    chip = ev.wait("suggestions")["items"][0]["prompt"]
+    assert "1,100 words of the 11,000" in chip and "9,800" in chip and "without concluding" in chip               # the numbers are rounded to the hundred
 
 
 def test_a_reply_inside_the_band_after_tool_work_or_for_a_short_ask_offers_nothing(tmp_path):
@@ -230,14 +222,13 @@ def test_a_reply_inside_the_band_after_tool_work_or_for_a_short_ask_offers_nothi
     assert not [e for e in ev.items if e.get("event") == "suggestions" and "words of the" in str(e.get("items"))]
 
 
-def test_where_nobody_watches_the_parts_are_taken_at_once(tmp_path):
+def test_where_nobody_watches_the_parts_start_at_once_too(tmp_path):
     model = Model()
     session, ev, built = session_with(tmp_path, model, unattended=True)
     session.send("m1", ASK_EN_3)
     done = ev.wait("done")
     assert "ask" not in ev.kinds() and done["stop_reason"] == al.FINAL and done["final"].count("Opening paragraph of chapter") == 3
-    assert ev.wait("auto_answered")["chosen"] == "recommended"
-    assert any("chosen automatically" in str(m.get("content")) for m in built.agent.messages)
+    assert any("The text asked is about 27,000 words" in str(m.get("content")) and "in 3 parts" in str(m.get("content")) for m in built.agent.messages)
 
 
 def test_ordinary_requests_are_left_alone(tmp_path):
@@ -468,7 +459,11 @@ def test_the_capacity_is_the_reply_length_set_or_measured_times_the_words_a_toke
     assert lf.detect_long_request(long_text, cap=lf.capacity(15000)) is not None
     assert lf.detect_long_request(long_text, cap=lf.capacity(40000)) is None                                 # a model that writes 40,000 tokens well answers it in one go
     assert lf.detect_long_request("Write a report of 8000 words about the rivers of Europe", cap=lf.capacity(15000)) is None
-    assert lf.detect_long_request("Write a report of 10000 words about the rivers of Europe", cap=lf.capacity(15000)) is not None
+    assert lf.detect_long_request("Write a report of 10000 words about the rivers of Europe", cap=lf.capacity(15000)) is None          # 80 % of it fits a reply: one go
+    assert lf.detect_long_request("Write a report of 11250 words about the rivers of Europe", cap=lf.capacity(15000)) is None
+    auto = lf.detect_long_request("Write a report of 11300 words about the rivers of Europe", cap=lf.capacity(15000))
+    assert auto is not None and auto["auto"] is True and auto["parts"] == 2                                           # not even the low end fits: parts at once
+    assert lf.detect_long_request("Write exactly 10000 words about the rivers of Europe", cap=lf.capacity(15000))["auto"] is True    # the band of an exact length is narrow
     assert lf.chunk_count(30000, 0, lf.capacity(15000).words) == 4                                           # a part holds what a reply holds
 
 
@@ -539,16 +534,16 @@ def test_where_the_parts_cannot_be_made_an_empty_answer_goes_straight_to_the_low
 
 def test_the_words_a_token_makes_is_the_conversations_and_changes_what_is_long(tmp_path):
     from tadamoo.session import _valid_settings
-    ask = "Write a report of 8000 words about the rivers of Europe"
+    ask = "Write a report of 9000 words about the rivers of Europe"
     model = Measured(say("Eccolo."))
     model.limit = 15000                                      # at 60 percent a reply holds 9000 words: 8000 is not long
     session, ev, built = session_with(tmp_path, model, unattended=True)
     session.send("m1", ask)
     assert ev.wait("done")["final"] == "Eccolo." and model.calls == []
-    model = Measured(estimate=8000, plan_chunks=2)
+    model = Measured(estimate=9000, plan_chunks=2)
     model.limit = 15000
     session, ev, built = session_with(tmp_path / "other", model, unattended=True)
-    session.set_words_per_token(45)                         # a language that makes fewer words a token: a reply holds 6750, 8000 is long
+    session.set_words_per_token(45)                         # a language that makes fewer words a token: a reply holds 6750, 80 % of 9000 does not fit
     session.send("m1", ask)
     assert ev.wait("done")["final"].count("Opening paragraph of chapter") == 2
     assert _valid_settings({"words_per_token": 65}) and _valid_settings({"words_per_token": 0})
