@@ -18,5 +18,6 @@ def capacity(client: Any, words_per_token: int = 0) -> lf.Capacity:
 
 
 def min_words(client: Any, words_per_token: int = 0) -> int:
-    """About how many words one reply holds, to the hundred (for a text the model reads)."""
-    return int(round(capacity(client, words_per_token).words, -2))
+    """About the words above which not even the low end of the band of a length fits one reply, to the hundred: from there a text goes in parts
+    (for the text the model reads; below it one reply may still be right)."""
+    return int(round(capacity(client, words_per_token).words / lf.ASKED_BAND[0], -2))
