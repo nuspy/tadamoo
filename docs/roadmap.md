@@ -1157,6 +1157,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Un solo job GPU alla volta e il limite vero è il commit di Windows (VRAM addebitata al commit).
 - Il modello caldo per LTX 2.5 nell'API di LTX Studio non esiste ancora (un processo per lavoro, ramo in corso): finché non c'è, la strada A in modo residente è l'unica con il modello caldo. Da dire all'utente quando sceglie il predefinito.
 - L'API di LTX Studio arrotonda i fotogrammi per difetto e i lati al 64 più vicino: mandare sempre fotogrammi 8n+1 e lati multipli di 64, e controllare il piano a secco.
+- Aggiornamento: il ramo `feature/ltx25-residente` di LTX Studio (server video per release, la 2.5 sulla porta 8194) funziona nei test senza GPU; la prova dal vivo è in coda; non è ancora in master. LTX Studio avvisa quando è unito.
 
 ### 69. Ottimizzare tadamoo/media con la sessione di LTX Studio (attenzione, cache, risoluzione, fotogrammi, tempi) (todo)
 
