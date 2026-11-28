@@ -1350,6 +1350,22 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Fatto da sapere (dichiarato da LTX Studio): oggi l'API lancia un processo nuovo per ogni video e non tiene il modello caldo; la GUI usa un server residente (:8190). Far passare i video dell'API da lì è la parte che vale di più.
 - Parere: il modello caldo conta più del lotto (circa 10 minuti a telegiornale di avvii a freddo); mancano ripresa dopo errore con stato su disco, errori per lavoro con classe leggibile da programma, annullamento di un lavoro solo, piano a secco con le misure arrotondate. Minimo utile: video dell'API sul server residente, ordinamento per gruppo, stato su disco con rinvio.
 
+### 78. Movimenti di camera dentro il clip generato (riferito da LTX Studio, da confermare con l'utente) (todo)
+
+29 novembre. Le riprese dovrebbero contenere dolly, zoom, roll e scorrimenti già nel clip; il montaggio cambia solo tagli e sequenze.
+
+**Fatto e problemi risolti**
+
+- Piano scritto in `docs/newscast/camera-moves.md`: vocabolario di mosse con frase di prompt, regole di regia, cambi di codice, modo di provarlo. Nulla costruito.
+
+**Decisioni e punti aperti**
+
+- Il codice cambia solo dopo i risultati di LTX Studio sulle mosse che LTX 2.5 obbedisce e dopo la conferma dell'utente.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Direttiva arrivata attraverso la sessione di LTX Studio, non dall'utente in questa chat. Con mosse nel prompt LTX Studio ha visto parallasse, figura che scivola e labiale peggiore. Più riprese e più prompt diversi costano più GPU (38 s per un prompt nuovo nello studio del 14 novembre).
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)

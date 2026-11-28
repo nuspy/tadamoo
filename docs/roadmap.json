@@ -1661,6 +1661,24 @@
         "Accensione da spento non ancora riuscita: prova da rifare dopo un arresto pulito; se fallisce, BIOS (Power On By PCI-E, ErP). L'APK con lo stato completo non è stato ricompilato."
       ],
       "branch": "master"
+    },
+    {
+      "id": "rm78",
+      "num": 78,
+      "group": "todo",
+      "status": "todo",
+      "title": "Movimenti di camera dentro il clip generato (riferito da LTX Studio, da confermare con l'utente)",
+      "summary": "29 novembre. Le riprese dovrebbero contenere dolly, zoom, roll e scorrimenti già nel clip; il montaggio cambia solo tagli e sequenze.",
+      "solved": [
+        "Piano scritto in `docs/newscast/camera-moves.md`: vocabolario di mosse con frase di prompt, regole di regia, cambi di codice, modo di provarlo. Nulla costruito."
+      ],
+      "decisions": [
+        "Il codice cambia solo dopo i risultati di LTX Studio sulle mosse che LTX 2.5 obbedisce e dopo la conferma dell'utente."
+      ],
+      "risks": [
+        "Direttiva arrivata attraverso la sessione di LTX Studio, non dall'utente in questa chat. Con mosse nel prompt LTX Studio ha visto parallasse, figura che scivola e labiale peggiore. Più riprese e più prompt diversi costano più GPU (38 s per un prompt nuovo nello studio del 14 novembre)."
+      ],
+      "branch": ""
     }
   ]
 }
