@@ -1209,6 +1209,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - FATTO: proposta inviata a `ltxstudio-37` con casi, misure, pagina di revisione e divisione del lavoro; chiesti l'ordine del suo piano e i modelli del primo giro.
 - FATTO: scoperte di tadamoo/media inviate a LTX Studio con richiesta di confronto a pari condizioni e di un consenso su VRAM, velocità e qualità (SageAttention 2 con cache del primo blocco, cache per passaggio, kernel Triton di FlashVSR+, sessioni residenti).
+- LTX Studio (verificato nel codice): i quattro editor hanno tutti `POST /image/edit` e cambia solo `arch` (kontext con `model` obbligatorio, qwen_image21, krea2_edit, flux3); mappa in `cases.json` (`rules.editor_map`); la foto della conduttrice è 1536×1024 (3:2). L'affermazione di LTX su quale editor tenga meglio volto o figura non è verificata: decide il primo giro.
 
 **Decisioni e punti aperti**
 
@@ -1231,11 +1232,13 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Risposte dell'utente: testo ungherese secondo la skill Videonews (per ora scritto a mano, fonti segnaposto); audio con XTTS a GPU libera; misure 768×512 e 960×640 con tre seed; ordine anonimo e casuale; siti stock Pixabay, Pexels, Envato più altri migliori; B-roll generato con LTX Studio se non c'è un video adatto.
 - Casi nuovi (cases.json v3): abiti a4, a5 in studio e scene f1–f10 (sci, foresta, serata mondana, gara di auto elegante e sportiva, gara di cavalli elegante e pratica, manifestazione, reporter di guerra, terremoto), ognuna in figura intera e mezzobusto, con quattro editor.
 - Primo giro con un seed per editor (stima di LTX Studio: 1,5–2 ore per un centinaio di immagini contro 6 ore o più per il giro pieno), in un lotto con ordine auto e `dry_run` prima. Nulla parte finché la coda di LTX Studio non è finita.
+- Parere dell'architetto: nessuna obiezione ai 400; la scrematura per casi è debole (un seed per casella toglie solo editor interi). Raccomandata: tutte le immagini in quattro lotti ordinati per seed; l'utente può togliere un editor dopo il primo lotto. Io d'accordo. Da decidere dall'utente: lotti per seed al posto della scrematura; clic di scarto con motivo nella pagina; scene solo immagini o anche primo fotogramma di un video (nove video in più).
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - I numeri di tempo dipendono dalla macchina e dal limite di potenza: nessun numero va scritto nel codice.
 - 320 immagini per le scene (10 × 2 × 4 × 4) più 80 per gli abiti: proposta, non accettata, un giro con un seed per editor per scremare e quattro seed solo per i casi che passano. Il volto deve restare riconoscibile con cambi forti di ambiente: è proprio ciò che si misura.
+- Il volto della conduttrice può finire sull'intervistato con gli editor a immagine di riferimento; con la figura intera il volto è circa 65 pixel nel fotogramma finale (stima): giudicare con il ritaglio ingrandito accanto alla foto di riferimento. I fotogrammi di c1 e c2 vanno dalla durata vera dell'audio.
 
 ### 72. Videonews: se la ricerca dei video online non trova un video buono, lo genera LTX Studio (todo)
 
@@ -1257,6 +1260,10 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Il test: stesso testo ungherese prima e dopo il correttore, giudicato dall'utente; poi un solo caso in italiano e uno in inglese.
 - Parere: `hu_editor.py` riscrive a temperatura 0,3 e nessun controllo verifica che numeri, date e nomi restino uguali. Misure proposte: errori ogni 1000 parole prima e dopo, errori messi apposta e corretti, danno sui testi già corretti, fatti intatti, giudice cieco tarato da una persona di madrelingua, stabilità su tre esecuzioni, riga di controllo «nessun correttore». Domanda all'utente: correttore a modifiche minime o redattore che riscrive?
 - Il correttore a modifiche minime si prova contro il redattore attuale e contro nessun correttore (risposta dell'utente, 28 novembre).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il testo ungherese scritto a mano è pulito e non può mettere alla prova il correttore: servono uscite vere del modello con errori veri (investigate, insiemi congelati), con GPU. Per la voce basta.
 
 ### 74. Un'API di LTX Studio fatta per il videonews, con lavoro a lotti (todo)
 
