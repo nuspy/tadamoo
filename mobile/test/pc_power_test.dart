@@ -29,7 +29,24 @@ class FakeRaspberry {
     switch (r.url.path) {
       case '/status':
         if (woken && ++reads >= onAfter) pcOn = true;
-        return json({'pc': pcOn ? 'acceso' : 'spento o irraggiungibile'});
+        if (r.url.queryParameters['breve'] == '1' || !pcOn) return json({'pc': pcOn ? 'acceso' : 'spento o irraggiungibile'});
+        return json({
+          'pc': 'acceso',
+          'pc_dettagli': {
+            'nome': 'PLUTO-MAX',
+            'acceso_da_ore': 1.9,
+            'cpu': {'nome': 'Intel Core i9', 'uso_percento': 3, 'frequenza_mhz': 3200, 'core': 24, 'thread': 32, 'temperatura_c': null},
+            'ram': {'totale_gb': 127.7, 'usata_gb': 25.3, 'libera_gb': 102.4, 'uso_percento': 19.8},
+            'gpu': [
+              {'nome': 'NVIDIA GeForce RTX 5090', 'temperatura_c': 41, 'uso_percento': 0, 'vram_usata_mb': 2423, 'vram_totale_mb': 32607, 'ventola_percento': 30, 'consumo_w': 84.1, 'limite_w': 600, 'frequenza_mhz': 2647, 'frequenza_vram_mhz': 13801, 'pstate': 'P1', 'driver': '621.40'}
+            ],
+            'gpu_processi': [{'pid': 1, 'nome': 'dwm.exe', 'vram_mb': null}],
+            'dischi': [{'unita': 'C:', 'libero_gb': 133.8, 'totale_gb': 930.4}],
+            'processi_piu_pesanti': [{'nome': 'java', 'ram_mb': 1743}],
+            'sessioni_utente': ['atain | console | 1 | Active | none | 28/11/2026 22:06'],
+          },
+          'raspberry': {'temperatura_c': 42.9, 'ram': {'totale_mb': 970, 'disponibile_mb': 900, 'uso_percento': 7.3}, 'scheda': {'libero_gb': 1.02, 'totale_gb': 1.76}, 'wifi': {'segnale_dbm': -55}, 'acceso_da_ore': 4.9, 'alimentazione': {'tensione_bassa_ora': true}},
+        });
       case '/wake':
         woken = wakeOk;
         return wakeOk ? json({'ok': true, 'azione': 'wake'}) : json({'ok': false, 'dettaglio': 'no cable'}, 500);
@@ -144,20 +161,26 @@ void main() {
     expect(pi.calls.where((c) => c == '/wake').length, 1);
   });
 
-  testWidgets('the Status button asks the Raspberry again and says what it answered', (tester) async {
+  testWidgets('the Status button asks for the full status and shows the PC: processor, RAM, graphics card with VRAM, fan and temperature, disks, who is at the PC, the Raspberry', (tester) async {
     final s = await settings();
     final pi = FakeRaspberry(pcOn: false);
     await http.runWithClient(() async {
       await tester.pumpWidget(MaterialApp(home: PcPowerScreen(settings: s)));
       await tester.pumpAndSettle();
-      final before = pi.calls.where((c) => c == '/status').length;
+      expect(find.text('The PC is off, asleep or starting: there is no data.'), findsOneWidget);
       pi.pcOn = true;
       await tester.tap(find.byKey(const ValueKey('pc-status')));
       await tester.pumpAndSettle();
-      expect(pi.calls.where((c) => c == '/status').length, before + 1);
-      expect(find.byKey(const ValueKey('pc-message')), findsOneWidget);
-      expect(find.text('The PC is on'), findsNWidgets(2));
+      expect(find.text('NVIDIA GeForce RTX 5090'), findsOneWidget);
+      expect(find.text('2.4 / 31.8 GB'), findsOneWidget);          // VRAM used / total
+      expect(find.text('30 %'), findsOneWidget);                   // the graphics card's fan
+      expect(find.text('84.1 / 600 W'), findsOneWidget);
+      expect(find.text('not available'), findsOneWidget);          // the processor's temperature the Raspberry cannot read
+      expect(find.text('25.3 / 127.7 GB (19.8 %)'), findsOneWidget);
+      expect(find.byKey(const ValueKey('pc-at-pc')), findsOneWidget);
+      expect(find.byKey(const ValueKey('pc-lowvolt')), findsOneWidget);
     }, () => MockClient(pi.handle));
+    expect(pi.calls.where((c) => c == '/status').length, greaterThanOrEqualTo(2));
   });
 
   testWidgets('sleep and off ask first, send the command only after a yes and tell what was sent', (tester) async {

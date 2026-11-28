@@ -13,6 +13,15 @@ class PcAnswer {
   final String detail;
 }
 
+/// The Raspberry's full status: the state of the PC, what it says of the PC (`pc_dettagli`) and of itself (`raspberry`), and `error` when the PC is on but the Raspberry cannot read it.
+class PcReport {
+  const PcReport(this.state, {this.pc = const {}, this.raspberry = const {}, this.error = ''});
+  final PcState state;
+  final Map<String, dynamic> pc;
+  final Map<String, dynamic> raspberry;
+  final String error;
+}
+
 enum WakePhase { sending, waitingPc, waitingServer, done, noRaspberry, wakeFailed, pcTimeout, serverTimeout, cancelled }
 
 /// Reaches the Raspberry that switches the PC on and off, on the Tailscale network. It is never the PC: a PC that is off does not answer.
@@ -35,10 +44,10 @@ class PcPower {
   }
 
   /// The JSON of one route from the first address that answers; null when none does. An answer with an error code still counts: the Raspberry is there.
-  Future<({int status, Map<String, dynamic> body})?> _call(String route, Duration timeout) async {
+  Future<({int status, Map<String, dynamic> body})?> _call(String route, Duration timeout, [Map<String, String>? query]) async {
     for (final base in bases) {
       try {
-        final r = await http.get(base.replace(path: route)).timeout(timeout);
+        final r = await http.get(base.replace(path: route, queryParameters: query)).timeout(timeout);
         Map<String, dynamic> body = {};
         try {
           final j = jsonDecode(utf8.decode(r.bodyBytes));
@@ -53,9 +62,22 @@ class PcPower {
   }
 
   Future<PcState> status() async {
-    final r = await _call('/status', const Duration(seconds: 4));
+    final r = await _call('/status', const Duration(seconds: 4), {'breve': '1'});
     if (r == null || r.status >= 400) return PcState.unknown;
     return '${r.body['pc']}' == 'acceso' ? PcState.on : PcState.off;
+  }
+
+  /// The full status, which takes the Raspberry a few seconds; null when it does not answer.
+  Future<PcReport?> report() async {
+    final r = await _call('/status', const Duration(seconds: 15));
+    if (r == null || r.status >= 400) return null;
+    final details = r.body['pc_dettagli'];
+    final rasp = r.body['raspberry'];
+    final failed = details is Map && details['errore'] != null;
+    return PcReport('${r.body['pc']}' == 'acceso' ? PcState.on : PcState.off,
+        pc: details is Map && !failed ? Map<String, dynamic>.from(details) : const {},
+        raspberry: rasp is Map ? Map<String, dynamic>.from(rasp) : const {},
+        error: failed ? '${details['errore']}' : '');
   }
 
   /// Null when the Raspberry does not answer at all.

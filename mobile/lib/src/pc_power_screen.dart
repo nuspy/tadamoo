@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'i18n.dart';
 import 'pc_power.dart';
+import 'pc_report_view.dart';
 import 'settings.dart';
 
 /// Switches the PC on, to sleep or off through the Raspberry. It asks nothing of the PC first: the PC being off is the case it is for.
@@ -26,6 +27,8 @@ class PcPowerScreen extends StatefulWidget {
 class _PcPowerScreenState extends State<PcPowerScreen> {
   late final TextEditingController address = TextEditingController(text: widget.settings.pcPowerAddress);
   PcState? state;
+  PcReport? report;
+  bool loadingReport = false;
   WakePhase? phase;
   bool busy = false;
   bool cancel = false;
@@ -51,12 +54,19 @@ class _PcPowerScreenState extends State<PcPowerScreen> {
     super.dispose();
   }
 
+  /// The state and what the Raspberry knows of the PC: one full status.
   Future<void> _refresh() async {
-    final s = await power.status();
-    if (mounted) setState(() => state = s);
+    setState(() => loadingReport = true);
+    final r = await power.report();
+    if (!mounted) return;
+    setState(() {
+      loadingReport = false;
+      report = r;
+      state = r?.state ?? PcState.unknown;
+    });
   }
 
-  /// The button: asks the Raspberry now and says what it answered.
+  /// The button: asks the Raspberry for the full status now.
   Future<void> _askStatus() async {
     setState(() {
       state = null;
@@ -64,11 +74,6 @@ class _PcPowerScreenState extends State<PcPowerScreen> {
       bad = false;
     });
     await _refresh();
-    if (!mounted) return;
-    setState(() {
-      bad = state == PcState.unknown;
-      message = Texts.t(state == PcState.on ? 'pc.state.on' : state == PcState.off ? 'pc.state.off' : 'pc.state.unknown');
-    });
   }
 
   Future<bool> _serverUp() async {
@@ -181,13 +186,15 @@ class _PcPowerScreenState extends State<PcPowerScreen> {
             ),
           ),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          OutlinedButton.icon(key: const ValueKey('pc-status'), onPressed: busy ? null : _askStatus, icon: const Icon(Icons.monitor_heart_outlined), label: Text(Texts.t('pc.status'))),
+          OutlinedButton.icon(key: const ValueKey('pc-status'), onPressed: busy || loadingReport ? null : _askStatus, icon: const Icon(Icons.monitor_heart_outlined), label: Text(Texts.t('pc.status'))),
           FilledButton.icon(key: const ValueKey('pc-wake'), onPressed: busy ? null : _wake, icon: const Icon(Icons.power_settings_new), label: Text(Texts.t('pc.wake'))),
           OutlinedButton.icon(key: const ValueKey('pc-sleep'), onPressed: busy ? null : () => _command('sleep'), icon: const Icon(Icons.bedtime_outlined), label: Text(Texts.t('pc.sleep'))),
           OutlinedButton.icon(key: const ValueKey('pc-off'), onPressed: busy ? null : () => _command('off'), icon: const Icon(Icons.power_off_outlined), label: Text(Texts.t('pc.off'))),
         ]),
+        if (loadingReport && report == null) const Padding(padding: EdgeInsets.only(top: 16), child: LinearProgressIndicator()),
         if (message.isNotEmpty)
           Padding(padding: const EdgeInsets.only(top: 12), child: Text(message, key: const ValueKey('pc-message'), style: TextStyle(color: bad ? Colors.redAccent : Colors.lightGreenAccent))),
+        if (report != null) Padding(padding: const EdgeInsets.only(top: 12), child: PcReportView(report: report!)),
         const Divider(height: 32),
         Text(Texts.t('pc.address.title'), style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
