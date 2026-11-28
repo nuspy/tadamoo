@@ -1141,6 +1141,51 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - L'ultima parte esce sempre corta (~45% in due prove su due): le si dice di chiudere il testo.
 - Tutte le parole per parte sono stime (token × 0,59), non conteggi; la differenza tra «tetto per turno» e «sotto-consegna proporzionale» non è distinguibile con questi dati.
 
+### 68. Videonews: scegliere nel piano come si generano i video (A locale, B skill LTX Studio, C API) (todo)
+
+28 novembre. LTX Studio vuole fare da fornitore dei video del videonews. L'utente vuole scegliere nel piano la modalità; si parte quando LTX Studio avrà API e skill.
+
+**Decisioni e punti aperti**
+
+- A) generazione diretta da TaDaMoo con ltx2_infer.py: pulita, solo locale, comoda, meno elastica, non segue le novità di LTX Studio. B) skill di LTX Studio: più elastica, meno dipendenze, usabile anche su cloud o server remoto con l'URL via Tailscale del PC con LTX Studio e GPU. C) API diretta: più dipendenze, più autonoma, anche da remoto.
+- Default proposto dall'utente: B, perché in futuro TaDaMoo starà di default sul cloud. Io lo trovo ragionevole; A resta la strada che funziona sempre in locale.
+- Le skill di LTX Studio le aggiunge a mano l'utente, per provare che l'aggiunta di skill funziona davvero. Nessuna modifica al codice prima che API e skill esistano.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Oggi TaDaMoo esegue direttamente il worker di LTX Studio; il plugin ai-newscast lo chiama attraverso il lavoratore dei media di TaDaMoo. Cambiare fornitore tocca quel punto.
+- Un solo job GPU alla volta e il limite vero è il commit di Windows (VRAM addebitata al commit).
+
+### 69. Ottimizzare tadamoo/media con la sessione di LTX Studio (attenzione, cache, risoluzione, fotogrammi, tempi) (todo)
+
+28 novembre. L'utente chiede di farsi aiutare dalla sessione di LTX Studio, che conosce meglio i modelli e ha tempi di generazione molto più brevi. Richiesta inviata; risposta attesa come documento.
+
+**Fatto e problemi risolti**
+
+- FATTO: scritto a `ltxstudio-37` con i file da guardare e cinque domande (cosa è sbagliato o lento nel lancio del worker, risoluzione e fotogrammi, perché le nostre clip sono più lente, come passare alla loro REST o skill, accensione da remoto).
+
+**Decisioni e punti aperti**
+
+- I consigli arrivano come documenti; il codice lo cambio io solo quando l'utente lo chiede.
+- Audio: il XTTS fa 0,36 secondi per secondo di parlato (misurato nel telegiornale, GPU RTX 5090, limite di potenza non registrato); i tempi lunghi venivano dal controllo delle riprese e dai ricaricamenti. Se alleggerire quel controllo: decide l'utente.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Nessuna prova sulla GPU finché l'utente non la libera e non dà il via.
+
+### 70. Studio: accendere e spegnere da remoto il PC con LTX Studio e GPU (Wake-on-LAN via Tailscale) (todo)
+
+28 novembre. Se TaDaMoo sta sul cloud e le GPU sono sul PC di casa, il PC deve potersi accendere e spegnere da remoto.
+
+**Decisioni e punti aperti**
+
+- Idea di partenza (non provata su questo PC): il pacchetto magico del Wake-on-LAN è un broadcast di rete locale e Tailscale non lo porta; serve un dispositivo sempre acceso nella stessa rete (per esempio il NAS) che lo manda al MAC del PC. Spegnimento: SSH o un piccolo servizio sul PC.
+- Da controllare sul PC vero: Wake-on-LAN attivo nel BIOS e nella scheda di rete, avvio rapido di Windows spento, cavo Ethernet (il Wi-Fi spesso non sveglia).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Un PC acceso e raggiungibile da remoto è una superficie da proteggere: la scelta di come è dell'utente.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
