@@ -1497,7 +1497,8 @@
         "Lo script registra modello, risoluzione, fotogrammi, passi, tempo, commit e VRAM e il limite di potenza della GPU. La qualità la giudica l'utente nella pagina di revisione (anteprime, note, «Pubblica» che crea un .md con i soli test segnalati).",
         "Il test parte solo con il via dell'utente e con la GPU libera; si allarga man mano che LTX Studio aggiunge modelli.",
         "Risposta di LTX Studio: il test può partire prima dell'API; GPU occupata fino a circa le 13:00 dalle sue prove; primo giro circa 3 ore di GPU. Video: LTX 2.5 distilled nvfp4, LTX 2.3 distilled fp8, LingBot Dense, Self-Forcing, MiniMax H3 (opzionale, licenza non aperta: la verifica è dell'utente). Immagini: Qwen-Image 2.1, FLUX.3 Klein, Krea 2 Turbo, FLUX.1 Kontext, Z-Image Turbo. Casi scritti in D:\\tmp\\generator_test\\cases.json; mancano la foto del conduttore e un audio già pronto.",
-        "Da decidere dall'utente: se il test dei generatori passa davanti alla prova dell'API di LTX Studio."
+        "Da decidere dall'utente: se il test dei generatori passa davanti alla prova dell'API di LTX Studio.",
+        "LTX Studio esegue il test con la sua REST (non dalla GUI): prima un giro piccolo dell'API, una chiamata per architettura, circa 40 minuti; la prova completa dell'API (circa 3 ore) dopo o rimandata. Uscita in D:\\tmp\\generator_test\\out. Alle misure: limite di potenza e potenza massima. Audio: meglio una ripresa già fatta del nostro telegiornale."
       ],
       "risks": [
         "I numeri di tempo dipendono dalla macchina e dal limite di potenza: nessun numero va scritto nel codice."
