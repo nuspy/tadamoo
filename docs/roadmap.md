@@ -1252,6 +1252,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 **Fatto e problemi risolti**
 
 - FATTO: richiesta inviata a `ltxstudio-37` con il modello di riferimento delle nostre sessioni residenti (`tadamoo/media/client.py` Session, `worker.py --session`, `ltx_launch.py --resident`).
+- FATTO da LTX Studio (senza GPU, 28 novembre): API a lotti scritta e provata con 21 test; il nostro esempio passa il piano a secco con i nomi corretti (num_frames, ltx_release, image_path, video_path, engine); stato su disco, ripresa, annullamento, classe d'errore. Non ancora in master né provata dal vivo.
 
 **Decisioni e punti aperti**
 
