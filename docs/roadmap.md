@@ -1155,6 +1155,8 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Oggi TaDaMoo esegue direttamente il worker di LTX Studio; il plugin ai-newscast lo chiama attraverso il lavoratore dei media di TaDaMoo. Cambiare fornitore tocca quel punto.
 - Un solo job GPU alla volta e il limite vero è il commit di Windows (VRAM addebitata al commit).
+- Il modello caldo per LTX 2.5 nell'API di LTX Studio non esiste ancora (un processo per lavoro, ramo in corso): finché non c'è, la strada A in modo residente è l'unica con il modello caldo. Da dire all'utente quando sceglie il predefinito.
+- L'API di LTX Studio arrotonda i fotogrammi per difetto e i lati al 64 più vicino: mandare sempre fotogrammi 8n+1 e lati multipli di 64, e controllare il piano a secco.
 
 ### 69. Ottimizzare tadamoo/media con la sessione di LTX Studio (attenzione, cache, risoluzione, fotogrammi, tempi) (todo)
 
@@ -1216,6 +1218,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Parere di tappa-zero-finestre-perplessita (D:\tmp\generator_test\parere_architetto.md): opzione 768×512 (3:2 esatto, 14% di calcolo in meno, senza ritaglio); la misura della ripresa dipenda dal formato del piano; tra 768×512 e 960×640 decide una prova con tre seed e giudizio nel quadro finale 794×530.
 - Da aggiungere al test (parere): più seed per caso, un caso lungo da 20 secondi, la riga «come lo facciamo oggi», la catena intera, numeri automatici dove esistono, colonna di licenza per modello. Da decidere dall'utente: mostrare le uscite in ordine casuale e senza il nome del generatore.
 - Frequenza: «24fps» in investigate.py è solo un esempio nella documentazione; il predefinito è 25. Il valore del piano vero non è stato controllato.
+- Regole per i casi (campo `rules` di cases.json): fotogrammi già 8n+1, lati già multipli di 64, più seed per misura (stesso seed su misure diverse non dà la stessa scena); misure da provare 768×512, 896×512, 960×640, 1152×640.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
