@@ -6,7 +6,7 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 39 |
+| fatto | 40 |
 | in corso | 10 |
 | in attesa | 13 |
 | non iniziato | 1 |
@@ -642,6 +642,24 @@ Fatto il 24 novembre nel ramo feat/external-provider (commit 0feb7851), NON unit
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Sono letture di codice e di descrizioni di PR dell'autore: i guadagni di llama.cpp (+6%, 2,2×) non sono stati riprodotti da nessuno qui.
+
+### 76. Esperimento: memoria in token dei conteggi del livello esperti (confronto prima e dopo) (fatto)
+
+28 novembre. Ramo provvisorio `exp/adapt-half-life` con l'opzione `--adapt-half-life`; il confronto breve aspetta il via dell'utente e la GPU libera.
+
+**Fatto e problemi risolti**
+
+- Modifica scritta e compilata sul ramo provvisorio (commit 08499f99f), test unitario passato, spenta per impostazione predefinita.
+- Confronto fatto (tre corse, RTX 5090 a 600 W): nessun miglioramento coerente; struct circa +5 per cento, prose circa -5 / -7 per cento, conv alla pari. Dati in `D:\tmp\halflife_test`.
+
+**Decisioni e punti aperti**
+
+- Il ramo si può cancellare in un attimo (worktree su D:). Il confronto: tre corse brevi (spento, half-life 128, `adapt-decay 0.97` come controllo).
+- Proposta: non adottare. Il ramo si cancella solo se l'utente lo decide.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Le soglie dei conteggi sono tarate sulla memoria corta: con memoria lunga il risultato può migliorare o peggiorare. Una corsa per braccio non distingue differenze piccole dal rumore.
 
 ### 77. App Android: accendere, sospendere e spegnere il PC dal Raspberry (fatto)
 
@@ -1329,22 +1347,6 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Forma proposta da LTX Studio: POST /batch con lavori (id, kind, params, after, '@out:ID'), ordine automatico (tipo, architettura, release, checkpoint, LoRA, risoluzione), GET /batch/{id}, /plan con dry_run, un solo lotto alla volta. Esempio di dieci lavori: D:\tmp\generator_test\batch_example.json.
 - Fatto da sapere (dichiarato da LTX Studio): oggi l'API lancia un processo nuovo per ogni video e non tiene il modello caldo; la GUI usa un server residente (:8190). Far passare i video dell'API da lì è la parte che vale di più.
 - Parere: il modello caldo conta più del lotto (circa 10 minuti a telegiornale di avvii a freddo); mancano ripresa dopo errore con stato su disco, errori per lavoro con classe leggibile da programma, annullamento di un lavoro solo, piano a secco con le misure arrotondate. Minimo utile: video dell'API sul server residente, ordinamento per gruppo, stato su disco con rinvio.
-
-### 76. Esperimento: memoria in token dei conteggi del livello esperti (confronto prima e dopo) (todo)
-
-28 novembre. Ramo provvisorio `exp/adapt-half-life` con l'opzione `--adapt-half-life`; il confronto breve aspetta il via dell'utente e la GPU libera.
-
-**Fatto e problemi risolti**
-
-- Modifica scritta e compilata sul ramo provvisorio (commit 08499f99f), test unitario passato, spenta per impostazione predefinita.
-
-**Decisioni e punti aperti**
-
-- Il ramo si può cancellare in un attimo (worktree su D:). Il confronto: tre corse brevi (spento, half-life 128, `adapt-decay 0.97` come controllo).
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Le soglie dei conteggi sono tarate sulla memoria corta: con memoria lunga il risultato può migliorare o peggiorare. Una corsa per braccio non distingue differenze piccole dal rumore.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
