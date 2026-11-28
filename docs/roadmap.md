@@ -1186,6 +1186,24 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Un PC acceso e raggiungibile da remoto è una superficie da proteggere: la scelta di come è dell'utente.
 
+### 71. Test comune con la sessione di LTX Studio per scegliere i generatori di immagini e video (todo)
+
+28 novembre. Le due sessioni fanno insieme un test, pubblicano i risultati e l'utente decide cosa usare. Segue il piano di LTX Studio: API e skill arrivano dopo.
+
+**Fatto e problemi risolti**
+
+- FATTO: proposta inviata a `ltxstudio-37` con casi, misure, pagina di revisione e divisione del lavoro; chiesti l'ordine del suo piano e i modelli del primo giro.
+
+**Decisioni e punti aperti**
+
+- Casi dal videonews, uguali per ogni generatore: fermo immagine del conduttore, B-roll di 3–7 secondi, conduttore parlante con voce già pronta, sfondo. Stessi prompt e seed dove il modello li accetta.
+- Lo script registra modello, risoluzione, fotogrammi, passi, tempo, commit e VRAM e il limite di potenza della GPU. La qualità la giudica l'utente nella pagina di revisione (anteprime, note, «Pubblica» che crea un .md con i soli test segnalati).
+- Il test parte solo con il via dell'utente e con la GPU libera; si allarga man mano che LTX Studio aggiunge modelli.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- I numeri di tempo dipendono dalla macchina e dal limite di potenza: nessun numero va scritto nel codice.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
