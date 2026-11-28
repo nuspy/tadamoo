@@ -1213,6 +1213,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Il testo ungherese è stato prodotto da TaDaMoo con il piano (28 novembre, `investigate` da riga di comando, circa sei minuti, senza GPU): `D:\tmp\generator_test\newscast_hu\script.json`, due notizie, controllo ok. Il benvenuto è la frase per l'audio di c1 e c2.
 - Preparati senza GPU il lotto delle 100 immagini (`batch_images.json`, mappa, script) e la pagina di revisione con selezione, ordine casuale anonimo e «Pubblica» (`review_images.html`); sintassi controllata, provata con immagini finte. Richiesto a LTX Studio il dry run e il lancio a GPU libera, uscite in `D:\tmp\generator_test\images_out\<id>.png`.
 - Lotto delle 100 immagini accodato da LTX Studio dopo la sua coda (dry run senza 422; tetto dei lotti alzato a 400 nel suo ramo; lo script `run_batch_file.py` manda il lotto e salva in `images_out`). Stima sua: GPU libera verso le 17:30–18:00, lotto finito verso le 19:30–20:30 (non misurata).
+- Lotto delle 100 immagini finito (100 file distinti in `images_out`; Qwen 2.1 esce 1248×832, gli altri 1536×1024). Pagina di revisione con le immagini vere servita sul Tailscale, porta 8766. In attesa che l'utente selezioni; LTX Studio riferisce che l'utente ha scelto Qwen 2.1 in un suo test cieco (non verificato).
 
 **Decisioni e punti aperti**
 
@@ -1247,6 +1248,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Con un solo tentativo per casella un editor scarso non si distingue da uno sfortunato, e «selezionate» non è la quota di immagini usabili: per scegliere l'editor basta, per stimare l'affidabilità no.
 - La GPU è ancora occupata dalla coda di LTX Studio: i test visivi non possono partire finché non finisce. Il ritaglio ingrandito del volto non è nella pagina (serve un rilevatore di volti); per ora si ingrandisce toccando l'immagine.
 - Le copie delle immagini in `E:\ai\ltxstudio\output` (circa 150–250 MB) restano finché l'utente non decide di cancellarle; E: è quasi pieno. L'API in esecuzione ha ancora il codice con tetto 64: il lotto intero parte dopo il riavvio dell'API fatto da LTX Studio.
+- Misura diversa di Qwen 2.1 (1248×832) nella pagina anonima: può tradire l'editor. Server della pagina di revisione: processo python sulla porta 8766, da fermare a fine revisione.
 
 ### 72. Videonews: se la ricerca dei video online non trova un video buono, lo genera LTX Studio (todo)
 
