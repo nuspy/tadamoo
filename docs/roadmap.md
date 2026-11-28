@@ -1164,11 +1164,13 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - FATTO: scritto a `ltxstudio-37` con i file da guardare e cinque domande (cosa è sbagliato o lento nel lancio del worker, risoluzione e fotogrammi, perché le nostre clip sono più lente, come passare alla loro REST o skill, accensione da remoto).
 - FATTO: risposta di LTX Studio in `E:\ai\ltxstudio\docs\NOTE_PER_TADAMOO.md`. Da provare per primo (5 minuti, dopo il via): `LTX_ATTENTION=sage2` contro `cudnn`, stessa clip e seed; lui a luglio ha misurato la piatta più veloce (127 s contro 178 s) con un'altra versione di Sage. TeaCache non misurato su LTX 2.5. Scegliere noi risoluzione (896×512, 1152×640) e fotogrammi 8n+1.
+- FATTO: LTX Studio ha confermato e corretto il difetto di TeaCache che avevamo segnalato (una cache per passaggio, in master, spento di default). Verificato da lui nel codice: lati multipli di 64 per le pipeline a due fasi (vincolo geometrico), fotogrammi 8n+1; per le immagini 16 basta (il nostro 32 è più stretto).
 
 **Decisioni e punti aperti**
 
 - I consigli arrivano come documenti; il codice lo cambio io solo quando l'utente lo chiede.
 - Audio: il XTTS fa 0,36 secondi per secondo di parlato (misurato nel telegiornale, GPU RTX 5090, limite di potenza non registrato); i tempi lunghi venivano dal controllo delle riprese e dai ricaricamenti. Se alleggerire quel controllo: decide l'utente.
+- Scoperta di LTX Studio: sul LTX 2.5 distilled i passi sono ignorati (sequenza fissa di sigma), quindi i nostri «12 passi» non cambiano nulla; con il dev contano. Da correggere in documentazione e impostazioni su richiesta dell'utente. Prova da fare: arrotondamento dei fotogrammi per eccesso e per difetto contro l'audio.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -1210,6 +1212,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Ancora da avere: un audio già pronto di 6–8 secondi e il testo ungherese del test.
 - DECISO dall'utente: le misure di LTX Studio (lati multipli di 64, fotogrammi 8n+1) si rispettano ma si discutono prima: forse sono modificabili senza effetti collaterali. Chiesti a LTX Studio i motivi e gli effetti; idea da discutere: 960×640 (3:2 esatto, multiplo di 64, 1,34 volte i pixel di 896×512). La misura finale del montaggio resta dell'utente.
 - Sequenza confermata da LTX Studio: il suo lavoro (circa 6–7 ore di GPU), poi la skill, poi il test. La pagina di confronto la serve lui sulla porta 8795 all'indirizzo Tailscale del PC.
+- 960×640 fattibile secondo LTX Studio (tempo circa 1,3–1,4 volte, ipotesi): entra nel test come variante con 896×512 e 1152×640, stesso seed.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
