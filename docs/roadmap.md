@@ -1214,6 +1214,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Preparati senza GPU il lotto delle 100 immagini (`batch_images.json`, mappa, script) e la pagina di revisione con selezione, ordine casuale anonimo e «Pubblica» (`review_images.html`); sintassi controllata, provata con immagini finte. Richiesto a LTX Studio il dry run e il lancio a GPU libera, uscite in `D:\tmp\generator_test\images_out\<id>.png`.
 - Lotto delle 100 immagini accodato da LTX Studio dopo la sua coda (dry run senza 422; tetto dei lotti alzato a 400 nel suo ramo; lo script `run_batch_file.py` manda il lotto e salva in `images_out`). Stima sua: GPU libera verso le 17:30–18:00, lotto finito verso le 19:30–20:30 (non misurata).
 - Lotto delle 100 immagini finito (100 file distinti in `images_out`; Qwen 2.1 esce 1248×832, gli altri 1536×1024). Pagina di revisione con le immagini vere servita sul Tailscale, porta 8766. In attesa che l'utente selezioni; LTX Studio riferisce che l'utente ha scelto Qwen 2.1 in un suo test cieco (non verificato).
+- Test cieco Qwen 2.1 contro FLUX.3 già fatto dall'utente sul nostro lotto (riferito da LTX Studio): Qwen 20, FLUX.3 2, pari 3; Qwen confermato, Krea scartato. Pagina anonima ora con copie uniformi 1248×832 in `images_view`.
 
 **Decisioni e punti aperti**
 
