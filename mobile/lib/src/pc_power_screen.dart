@@ -56,6 +56,21 @@ class _PcPowerScreenState extends State<PcPowerScreen> {
     if (mounted) setState(() => state = s);
   }
 
+  /// The button: asks the Raspberry now and says what it answered.
+  Future<void> _askStatus() async {
+    setState(() {
+      state = null;
+      message = '';
+      bad = false;
+    });
+    await _refresh();
+    if (!mounted) return;
+    setState(() {
+      bad = state == PcState.unknown;
+      message = Texts.t(state == PcState.on ? 'pc.state.on' : state == PcState.off ? 'pc.state.off' : 'pc.state.unknown');
+    });
+  }
+
   Future<bool> _serverUp() async {
     if (!widget.settings.configured) return true;
     try {
@@ -166,6 +181,7 @@ class _PcPowerScreenState extends State<PcPowerScreen> {
             ),
           ),
         Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(key: const ValueKey('pc-status'), onPressed: busy ? null : _askStatus, icon: const Icon(Icons.monitor_heart_outlined), label: Text(Texts.t('pc.status'))),
           FilledButton.icon(key: const ValueKey('pc-wake'), onPressed: busy ? null : _wake, icon: const Icon(Icons.power_settings_new), label: Text(Texts.t('pc.wake'))),
           OutlinedButton.icon(key: const ValueKey('pc-sleep'), onPressed: busy ? null : () => _command('sleep'), icon: const Icon(Icons.bedtime_outlined), label: Text(Texts.t('pc.sleep'))),
           OutlinedButton.icon(key: const ValueKey('pc-off'), onPressed: busy ? null : () => _command('off'), icon: const Icon(Icons.power_off_outlined), label: Text(Texts.t('pc.off'))),

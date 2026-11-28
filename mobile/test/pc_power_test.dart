@@ -144,6 +144,22 @@ void main() {
     expect(pi.calls.where((c) => c == '/wake').length, 1);
   });
 
+  testWidgets('the Status button asks the Raspberry again and says what it answered', (tester) async {
+    final s = await settings();
+    final pi = FakeRaspberry(pcOn: false);
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(home: PcPowerScreen(settings: s)));
+      await tester.pumpAndSettle();
+      final before = pi.calls.where((c) => c == '/status').length;
+      pi.pcOn = true;
+      await tester.tap(find.byKey(const ValueKey('pc-status')));
+      await tester.pumpAndSettle();
+      expect(pi.calls.where((c) => c == '/status').length, before + 1);
+      expect(find.byKey(const ValueKey('pc-message')), findsOneWidget);
+      expect(find.text('The PC is on'), findsNWidgets(2));
+    }, () => MockClient(pi.handle));
+  });
+
   testWidgets('sleep and off ask first, send the command only after a yes and tell what was sent', (tester) async {
     final s = await settings();
     final pi = FakeRaspberry(pcOn: true);

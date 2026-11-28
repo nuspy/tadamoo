@@ -148,6 +148,7 @@ class Texts {
     'pc.state.unknown': ['Il Raspberry non risponde', 'The Raspberry does not answer'],
     'pc.state.checking': ['Controllo…', 'Checking…'],
     'pc.refresh': ['Controlla di nuovo', 'Check again'],
+    'pc.status': ['Stato', 'Status'],
     'pc.wake': ['Accendi', 'Switch on'],
     'pc.sleep': ['Sospendi', 'Sleep'],
     'pc.off': ['Spegni', 'Switch off'],
