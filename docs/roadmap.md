@@ -1210,6 +1210,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - FATTO: proposta inviata a `ltxstudio-37` con casi, misure, pagina di revisione e divisione del lavoro; chiesti l'ordine del suo piano e i modelli del primo giro.
 - FATTO: scoperte di tadamoo/media inviate a LTX Studio con richiesta di confronto a pari condizioni e di un consenso su VRAM, velocità e qualità (SageAttention 2 con cache del primo blocco, cache per passaggio, kernel Triton di FlashVSR+, sessioni residenti).
 - LTX Studio (verificato nel codice): i quattro editor hanno tutti `POST /image/edit` e cambia solo `arch` (kontext con `model` obbligatorio, qwen_image21, krea2_edit, flux3); mappa in `cases.json` (`rules.editor_map`); la foto della conduttrice è 1536×1024 (3:2). L'affermazione di LTX su quale editor tenga meglio volto o figura non è verificata: decide il primo giro.
+- Il testo ungherese è stato prodotto da TaDaMoo con il piano (28 novembre, `investigate` da riga di comando, circa sei minuti, senza GPU): `D:\tmp\generator_test\newscast_hu\script.json`, due notizie, controllo ok. Il benvenuto è la frase per l'audio di c1 e c2.
 
 **Decisioni e punti aperti**
 
@@ -1256,6 +1257,10 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 ### 73. Correttore di grammatica e sintassi per l'ungherese e le altre lingue (test in ungherese, poi italiano e inglese) (todo)
 
 28 novembre. L'utente lo dice importantissimo. Nei test si usa l'ungherese; alla fine un solo test in italiano e uno in inglese.
+
+**Fatto e problemi risolti**
+
+- Prima uscita vera del modello in ungherese disponibile: `D:\tmp\generator_test\newscast_hu\script.json` e risposte grezze in `ai.json` (editor ungherese non impostato, quindi nessun `script.before_hu_editor.json`). Gli errori veri, se ci sono, li giudica l'utente; per un insieme congelato servono altre uscite.
 
 **Decisioni e punti aperti**
 
