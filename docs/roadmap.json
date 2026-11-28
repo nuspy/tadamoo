@@ -1603,6 +1603,24 @@
       ],
       "risks": [],
       "branch": false
+    },
+    {
+      "id": "rm75",
+      "num": 75,
+      "group": "done",
+      "status": "done",
+      "title": "Analisi del cache MoE di llama.cpp e confronto con il livello esperti di Basalt",
+      "summary": "28 novembre. L'utente ha chiesto di leggere il codice nuovo di llama.cpp e confrontarlo con Basalt per ricavare lezioni.",
+      "solved": [
+        "Letti il diff della PR #29887, la versione attuale di `llama-moe-cache.cpp` e le PR successive; confronto con `tiers.cpp`, `expert_dispatch.cpp`, `expert_tier.cpp` e `adaptive.md`. Risultato in `D:\tmp\\llama_study\\confronto_moe_cache.md`. Nulla eseguito."
+      ],
+      "decisions": [
+        "Nessuna modifica a Basalt: le lezioni (traccia dell'instradamento con simulatore, conta dei punti di tempo) sono da proporre all'utente e da provare solo se lo chiede."
+      ],
+      "risks": [
+        "Sono letture di codice e di descrizioni di PR dell'autore: i guadagni di llama.cpp (+6%, 2,2×) non sono stati riprodotti da nessuno qui."
+      ],
+      "branch": ""
     }
   ]
 }

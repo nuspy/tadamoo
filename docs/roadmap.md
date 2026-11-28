@@ -6,7 +6,7 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 37 |
+| fatto | 38 |
 | in corso | 10 |
 | in attesa | 13 |
 | non iniziato | 1 |
@@ -626,6 +626,22 @@ Fatto il 24 novembre nel ramo feat/external-provider (commit 0feb7851), NON unit
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Non provato con un fornitore vero né con la pagina nel browser con una scelta fatta: i test usano fornitori finti e la tabella è guidata dai dati del server.
+
+### 75. Analisi del cache MoE di llama.cpp e confronto con il livello esperti di Basalt (fatto)
+
+28 novembre. L'utente ha chiesto di leggere il codice nuovo di llama.cpp e confrontarlo con Basalt per ricavare lezioni.
+
+**Fatto e problemi risolti**
+
+- Letti il diff della PR #29887, la versione attuale di `llama-moe-cache.cpp` e le PR successive; confronto con `tiers.cpp`, `expert_dispatch.cpp`, `expert_tier.cpp` e `adaptive.md`. Risultato in `D:	mp\llama_study\confronto_moe_cache.md`. Nulla eseguito.
+
+**Decisioni e punti aperti**
+
+- Nessuna modifica a Basalt: le lezioni (traccia dell'instradamento con simulatore, conta dei punti di tempo) sono da proporre all'utente e da provare solo se lo chiede.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Sono letture di codice e di descrizioni di PR dell'autore: i guadagni di llama.cpp (+6%, 2,2×) non sono stati riprodotti da nessuno qui.
 
 ## Altri task da fare, senza riavviare TaDaMoo
 
