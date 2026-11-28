@@ -1392,7 +1392,8 @@
       "decisions": [
         "Da discutere (rimandato dall'utente, di notte): come far arrivare i testi lunghi alla lunghezza chiesta. Strade: (1) seconda passata sulle sezioni corte con parole contate; (2) chiedere di più alle parti dopo, euristica da un solo campione; (3) parti molto più piccole, una sezione per chiamata; (4) lasciare il suggerimento «continua». Consiglio: prima la misura scientifica (500/1.000/2.000/4.000/8.000 parole, 3 ripetizioni, parole contate, 15–20 minuti di GPU), poi la 1 o la 3.",
         "Ipotesi dell'utente da mettere alla prova (27 novembre): forse è proprio il target di lunghezza dichiarato a far scrivere meno. Dai dati già salvati: la lunghezza segue il target (una parte da 10.000 chieste: 8.241 parole; due da 5.000: 7.729 in tutto; quattro da 2.500: 6.934 in tutto), quindi il numero comanda, ma con uno scarto stabile del 70–80%. Due meccanismi possibili, non verificati: il modello si ferma quando crede di aver raggiunto il numero e conta le parole peggio dei token (in italiano una parola vale più token); il numero fa chiudere il testo prima di quanto farebbe da solo. Le cinque prove non separano le cause (cambiano insieme richiesta, numero di parti e lunghezza). Bracci da aggiungere alla misura scientifica (idea dell'utente: il modello non sa contare le parole, sa però il livello di dettaglio), tutti sullo stesso argomento, 3 ripetizioni, parole contate dopo: (A) nessun riferimento alla lunghezza, per vedere la lunghezza naturale; (B) il numero di parole chiesto (500, 1.000, 2.000, 4.000, 8.000); (C) il numero gonfiato di 1,5 volte; (D) formulazioni qualitative che non dicono la lunghezza, ognuna provata a parte, in due famiglie. D1, completezza e precisione: «il più completo possibile», «il più dettagliato possibile», «con il massimo livello di precisione», «con descrizioni ampie ed esaurienti», «il più lungo possibile». D2, profondità e ampiezza (aggiunta dall'utente il 27 novembre): quanto deve essere approfondita la risposta, quanto dettagliata, quanto estesa nelle cose che analizza e nelle loro conseguenze, quanto bene deve descrivere ogni cosa. Scopo: vedere che capacità reali ha il modello con questi segnali e, da lì, decidere come cambiare i prompt e il comportamento del harness quando una chiamata deve produrre molti token. Da verificare se la formulazione dà più dettaglio ma non una lunghezza prevedibile; il conteggio resta a posteriori, fatto dal harness. Proposta mia non ancora accettata: braccio E, lunghezza guidata dalla struttura (per esempio 12 sezioni da 4 paragrafi).",
-        "Da tenere presente: gli altri modelli locali e i provider nel cloud si comportano in modo diverso; nessun numero nel codice per un solo modello."
+        "Da tenere presente: gli altri modelli locali e i provider nel cloud si comportano in modo diverso; nessun numero nel codice per un solo modello.",
+        "Accettate le prove A, B, C, D1, D2; «accetto» letto anche per la E (struttura guidata), da correggere se non era così. Non partono con la GPU occupata e prima di lanciarle avviso."
       ],
       "risks": [
         "Strano da capire: chiamate singole da 14.746, 15.623 e 12.421 token, ma parti da 3.000–8.000; forse il conteggio d'uscita include il pensiero (non verificato); le prove a più parti vanno peggio di quella a parte sola (ipotesi).",
@@ -1436,7 +1437,8 @@
       "decisions": [
         "A) generazione diretta da TaDaMoo con ltx2_infer.py: pulita, solo locale, comoda, meno elastica, non segue le novità di LTX Studio. B) skill di LTX Studio: più elastica, meno dipendenze, usabile anche su cloud o server remoto con l'URL via Tailscale del PC con LTX Studio e GPU. C) API diretta: più dipendenze, più autonoma, anche da remoto.",
         "Default proposto dall'utente: B, perché in futuro TaDaMoo starà di default sul cloud. Io lo trovo ragionevole; A resta la strada che funziona sempre in locale.",
-        "Le skill di LTX Studio le aggiunge a mano l'utente, per provare che l'aggiunta di skill funziona davvero. Nessuna modifica al codice prima che API e skill esistano."
+        "Le skill di LTX Studio le aggiunge a mano l'utente, per provare che l'aggiunta di skill funziona davvero. Nessuna modifica al codice prima che API e skill esistano.",
+        "LTX 2.5 va unito a master con gestione unificata della memoria di LTX Studio (richiesta dell'utente); il predefinito resta B; l'utente dice che la pipeline della 2.5 è la stessa della 2.3, da far confermare a LTX Studio."
       ],
       "risks": [
         "Oggi TaDaMoo esegue direttamente il worker di LTX Studio; il plugin ai-newscast lo chiama attraverso il lavoratore dei media di TaDaMoo. Cambiare fornitore tocca quel punto.",
@@ -1480,7 +1482,8 @@
       "decisions": [
         "Idea di partenza (non provata su questo PC): il pacchetto magico del Wake-on-LAN è un broadcast di rete locale e Tailscale non lo porta; serve un dispositivo sempre acceso nella stessa rete (per esempio il NAS) che lo manda al MAC del PC. Spegnimento: SSH o un piccolo servizio sul PC.",
         "Da controllare sul PC vero: Wake-on-LAN attivo nel BIOS e nella scheda di rete, avvio rapido di Windows spento, cavo Ethernet (il Wi-Fi spesso non sveglia).",
-        "Verificato da LTX Studio sul PC: il PC è sul Wi-Fi e l'Ethernet è scollegata, quindi oggi il risveglio da spento non funzionerebbe; driver con risveglio abilitato, BIOS non verificato; `sshd` in esecuzione ma su avvio manuale. Il pacchetto lo manda la NAS (SSH sulla NAS, `etherwake` o `wakeonlan`, uno dei due da verificare). Scelte dell'utente: cavo, BIOS, sicurezza dell'accesso remoto."
+        "Verificato da LTX Studio sul PC: il PC è sul Wi-Fi e l'Ethernet è scollegata, quindi oggi il risveglio da spento non funzionerebbe; driver con risveglio abilitato, BIOS non verificato; `sshd` in esecuzione ma su avvio manuale. Il pacchetto lo manda la NAS (SSH sulla NAS, `etherwake` o `wakeonlan`, uno dei due da verificare). Scelte dell'utente: cavo, BIOS, sicurezza dell'accesso remoto.",
+        "L'accensione e lo spegnimento da remoto del PC diventano un progetto a parte con un Raspberry; l'utente informerà. PROMEMORIA ALLA FINE: ricordarglielo."
       ],
       "risks": [
         "Un PC acceso e raggiungibile da remoto è una superficie da proteggere: la scelta di come è dell'utente."
@@ -1514,10 +1517,13 @@
         "Parere di tappa-zero-finestre-perplessita (D:\\tmp\\generator_test\\parere_architetto.md): opzione 768×512 (3:2 esatto, 14% di calcolo in meno, senza ritaglio); la misura della ripresa dipenda dal formato del piano; tra 768×512 e 960×640 decide una prova con tre seed e giudizio nel quadro finale 794×530.",
         "Da aggiungere al test (parere): più seed per caso, un caso lungo da 20 secondi, la riga «come lo facciamo oggi», la catena intera, numeri automatici dove esistono, colonna di licenza per modello. Da decidere dall'utente: mostrare le uscite in ordine casuale e senza il nome del generatore.",
         "Frequenza: «24fps» in investigate.py è solo un esempio nella documentazione; il predefinito è 25. Il valore del piano vero non è stato controllato.",
-        "Regole per i casi (campo `rules` di cases.json): fotogrammi già 8n+1, lati già multipli di 64, più seed per misura (stesso seed su misure diverse non dà la stessa scena); misure da provare 768×512, 896×512, 960×640, 1152×640."
+        "Regole per i casi (campo `rules` di cases.json): fotogrammi già 8n+1, lati già multipli di 64, più seed per misura (stesso seed su misure diverse non dà la stessa scena); misure da provare 768×512, 896×512, 960×640, 1152×640.",
+        "Risposte dell'utente: testo ungherese secondo la skill Videonews (per ora scritto a mano, fonti segnaposto); audio con XTTS a GPU libera; misure 768×512 e 960×640 con tre seed; ordine anonimo e casuale; siti stock Pixabay, Pexels, Envato più altri migliori; B-roll generato con LTX Studio se non c'è un video adatto.",
+        "Casi nuovi (cases.json v3): abiti a4, a5 in studio e scene f1–f10 (sci, foresta, serata mondana, gara di auto elegante e sportiva, gara di cavalli elegante e pratica, manifestazione, reporter di guerra, terremoto), ognuna in figura intera e mezzobusto, con quattro editor."
       ],
       "risks": [
-        "I numeri di tempo dipendono dalla macchina e dal limite di potenza: nessun numero va scritto nel codice."
+        "I numeri di tempo dipendono dalla macchina e dal limite di potenza: nessun numero va scritto nel codice.",
+        "320 immagini per le scene (10 × 2 × 4 × 4) più 80 per gli abiti: proposta, non accettata, un giro con un seed per editor per scremare e quattro seed solo per i casi che passano. Il volto deve restare riconoscibile con cambi forti di ambiente: è proprio ciò che si misura."
       ],
       "branch": false
     },
@@ -1548,7 +1554,8 @@
       "decisions": [
         "Oggi c'è `tadamoo/newscast/hu_editor.py`: un modello sulla CPU (per l'ungherese OpenEuroLLM-Hungarian) riscrive i blocchi parlati prima della voce. Da capire con l'utente se è quello che vuole migliorare o un correttore nuovo, per lingua.",
         "Il test: stesso testo ungherese prima e dopo il correttore, giudicato dall'utente; poi un solo caso in italiano e uno in inglese.",
-        "Parere: `hu_editor.py` riscrive a temperatura 0,3 e nessun controllo verifica che numeri, date e nomi restino uguali. Misure proposte: errori ogni 1000 parole prima e dopo, errori messi apposta e corretti, danno sui testi già corretti, fatti intatti, giudice cieco tarato da una persona di madrelingua, stabilità su tre esecuzioni, riga di controllo «nessun correttore». Domanda all'utente: correttore a modifiche minime o redattore che riscrive?"
+        "Parere: `hu_editor.py` riscrive a temperatura 0,3 e nessun controllo verifica che numeri, date e nomi restino uguali. Misure proposte: errori ogni 1000 parole prima e dopo, errori messi apposta e corretti, danno sui testi già corretti, fatti intatti, giudice cieco tarato da una persona di madrelingua, stabilità su tre esecuzioni, riga di controllo «nessun correttore». Domanda all'utente: correttore a modifiche minime o redattore che riscrive?",
+        "Il correttore a modifiche minime si prova contro il redattore attuale e contro nessun correttore (risposta dell'utente, 28 novembre)."
       ],
       "risks": [],
       "branch": false
