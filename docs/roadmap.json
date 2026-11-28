@@ -1502,7 +1502,9 @@
         "DECISO dall'utente: prima LTX Studio finisce il suo lavoro (prove, API completa, skill), poi il test; niente giro piccolo prima. MiniMax H3 entra nel giro; Qwen e gli altri modelli video li valuta lui.",
         "Casi (D:\\tmp\\generator_test\\cases.json, versione 2): cambi d'abito con editor diversi, B-roll da testo, B-roll di ripiego quando la ricerca non basta, conduttrice parlante con audio diretto e con voce montata sopra, sfondo, testo ungherese; alla fine un solo caso in italiano e uno in inglese. La foto è `D:\\tmp\\generator_test\\presenter.png`.",
         "La qualità la giudica l'utente: pagina di confronto in Chrome e link via Tailscale (non porta 8080 né 7242). Decisioni pesanti: sessione `tappa-zero-finestre-perplessita`.",
-        "Ancora da avere: un audio già pronto di 6–8 secondi e il testo ungherese del test."
+        "Ancora da avere: un audio già pronto di 6–8 secondi e il testo ungherese del test.",
+        "DECISO dall'utente: le misure di LTX Studio (lati multipli di 64, fotogrammi 8n+1) si rispettano ma si discutono prima: forse sono modificabili senza effetti collaterali. Chiesti a LTX Studio i motivi e gli effetti; idea da discutere: 960×640 (3:2 esatto, multiplo di 64, 1,34 volte i pixel di 896×512). La misura finale del montaggio resta dell'utente.",
+        "Sequenza confermata da LTX Studio: il suo lavoro (circa 6–7 ore di GPU), poi la skill, poi il test. La pagina di confronto la serve lui sulla porta 8795 all'indirizzo Tailscale del PC."
       ],
       "risks": [
         "I numeri di tempo dipendono dalla macchina e dal limite di potenza: nessun numero va scritto nel codice."
@@ -1551,7 +1553,9 @@
         "FATTO: richiesta inviata a `ltxstudio-37` con il modello di riferimento delle nostre sessioni residenti (`tadamoo/media/client.py` Session, `worker.py --session`, `ltx_launch.py --resident`)."
       ],
       "decisions": [
-        "La forma dell'API la sceglie LTX Studio; arriva dopo il suo piano. Vale per le modalità B (skill) e C (API) del task 68."
+        "La forma dell'API la sceglie LTX Studio; arriva dopo il suo piano. Vale per le modalità B (skill) e C (API) del task 68.",
+        "Forma proposta da LTX Studio: POST /batch con lavori (id, kind, params, after, '@out:ID'), ordine automatico (tipo, architettura, release, checkpoint, LoRA, risoluzione), GET /batch/{id}, /plan con dry_run, un solo lotto alla volta. Esempio di dieci lavori: D:\\tmp\\generator_test\\batch_example.json.",
+        "Fatto da sapere (dichiarato da LTX Studio): oggi l'API lancia un processo nuovo per ogni video e non tiene il modello caldo; la GUI usa un server residente (:8190). Far passare i video dell'API da lì è la parte che vale di più."
       ],
       "risks": [],
       "branch": false
