@@ -6,7 +6,7 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 38 |
+| fatto | 39 |
 | in corso | 10 |
 | in attesa | 13 |
 | non iniziato | 1 |
@@ -642,6 +642,22 @@ Fatto il 24 novembre nel ramo feat/external-provider (commit 0feb7851), NON unit
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Sono letture di codice e di descrizioni di PR dell'autore: i guadagni di llama.cpp (+6%, 2,2×) non sono stati riprodotti da nessuno qui.
+
+### 77. App Android: accendere, sospendere e spegnere il PC dal Raspberry (fatto)
+
+28 novembre. Voce in Impostazioni che parla solo con il Raspberry, offerta di accensione quando il server del PC non risponde.
+
+**Fatto e problemi risolti**
+
+- Schermata e client (`pc_power_screen.dart`, `pc_power.dart`), indirizzo del Raspberry nelle impostazioni, offerta all'avvio e al ritorno in primo piano, attesa del PC e poi del server, 11 test nuovi, suite intera passata. Commit 932b5d345.
+
+**Decisioni e punti aperti**
+
+- Solo le quattro funzioni che la skill dice esistere; sospendi e spegni con conferma.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non provato su telefono vero né con il PC spento; la skill dice che `/wake` a PC spento, `/sleep` e `/off` non sono ancora provati; l'APK non è stato ricostruito.
 
 ## Altri task da fare, senza riavviare TaDaMoo
 
