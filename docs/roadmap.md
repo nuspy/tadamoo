@@ -1146,6 +1146,10 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 28 novembre. LTX Studio vuole fare da fornitore dei video del videonews. L'utente vuole scegliere nel piano la modalità; si parte quando LTX Studio avrà API e skill.
 
+**Fatto e problemi risolti**
+
+- Risposto da LTX Studio (verificato nel codice): la pipeline di LTX 2.5 NON è la stessa della 2.3 (pacchetto diviso, libreria 1.2.0, ambienti Python incompatibili); due processi (8190 per la 2.3, 8194 per la 2.5) con memoria unificata tramite `/free demote` (pesi parcheggiati in RAM, nessuna rilettura da disco). Unione a master solo dopo la prova dal vivo; LTX Studio avvisa.
+
 **Decisioni e punti aperti**
 
 - A) generazione diretta da TaDaMoo con ltx2_infer.py: pulita, solo locale, comoda, meno elastica, non segue le novità di LTX Studio. B) skill di LTX Studio: più elastica, meno dipendenze, usabile anche su cloud o server remoto con l'URL via Tailscale del PC con LTX Studio e GPU. C) API diretta: più dipendenze, più autonoma, anche da remoto.
@@ -1160,6 +1164,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Il modello caldo per LTX 2.5 nell'API di LTX Studio non esiste ancora (un processo per lavoro, ramo in corso): finché non c'è, la strada A in modo residente è l'unica con il modello caldo. Da dire all'utente quando sceglie il predefinito.
 - L'API di LTX Studio arrotonda i fotogrammi per difetto e i lati al 64 più vicino: mandare sempre fotogrammi 8n+1 e lati multipli di 64, e controllare il piano a secco.
 - Aggiornamento: il ramo `feature/ltx25-residente` di LTX Studio (server video per release, la 2.5 sulla porta 8194) funziona nei test senza GPU; la prova dal vivo è in coda; non è ancora in master. LTX Studio avvisa quando è unito.
+- L'utente pensava che la pipeline 2.5 fosse la stessa della 2.3: non lo è (LTX Studio). Un solo server con cambio di release non è possibile; restano due processi.
 
 ### 69. Ottimizzare tadamoo/media con la sessione di LTX Studio (attenzione, cache, risoluzione, fotogrammi, tempi) (todo)
 
@@ -1225,6 +1230,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Regole per i casi (campo `rules` di cases.json): fotogrammi già 8n+1, lati già multipli di 64, più seed per misura (stesso seed su misure diverse non dà la stessa scena); misure da provare 768×512, 896×512, 960×640, 1152×640.
 - Risposte dell'utente: testo ungherese secondo la skill Videonews (per ora scritto a mano, fonti segnaposto); audio con XTTS a GPU libera; misure 768×512 e 960×640 con tre seed; ordine anonimo e casuale; siti stock Pixabay, Pexels, Envato più altri migliori; B-roll generato con LTX Studio se non c'è un video adatto.
 - Casi nuovi (cases.json v3): abiti a4, a5 in studio e scene f1–f10 (sci, foresta, serata mondana, gara di auto elegante e sportiva, gara di cavalli elegante e pratica, manifestazione, reporter di guerra, terremoto), ognuna in figura intera e mezzobusto, con quattro editor.
+- Primo giro con un seed per editor (stima di LTX Studio: 1,5–2 ore per un centinaio di immagini contro 6 ore o più per il giro pieno), in un lotto con ordine auto e `dry_run` prima. Nulla parte finché la coda di LTX Studio non è finita.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
