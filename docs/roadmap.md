@@ -668,6 +668,7 @@ Fatto il 24 novembre nel ramo feat/external-provider (commit 0feb7851), NON unit
 **Fatto e problemi risolti**
 
 - Schermata e client (`pc_power_screen.dart`, `pc_power.dart`), indirizzo del Raspberry nelle impostazioni, offerta all'avvio e al ritorno in primo piano, attesa del PC e poi del server, 11 test nuovi, suite intera passata. Commit 932b5d345.
+- Stato completo del PC nella pagina (commit 995f39c66); attesa con lo stato breve. Prova di accensione da PC spento fallita: dai log, il PC era stato fermato in modo brusco e la scheda di rete non ha svegliato il PC; ipotesi (non verificata): serve un arresto pulito di Windows, oppure l'opzione del BIOS.
 
 **Decisioni e punti aperti**
 
@@ -676,6 +677,7 @@ Fatto il 24 novembre nel ramo feat/external-provider (commit 0feb7851), NON unit
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Non provato su telefono vero né con il PC spento; la skill dice che `/wake` a PC spento, `/sleep` e `/off` non sono ancora provati; l'APK non è stato ricostruito.
+- Accensione da spento non ancora riuscita: prova da rifare dopo un arresto pulito; se fallisce, BIOS (Power On By PCI-E, ErP). L'APK con lo stato completo non è stato ricompilato.
 
 ## Altri task da fare, senza riavviare TaDaMoo
 
