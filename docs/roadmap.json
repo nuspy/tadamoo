@@ -1621,6 +1621,24 @@
         "Sono letture di codice e di descrizioni di PR dell'autore: i guadagni di llama.cpp (+6%, 2,2×) non sono stati riprodotti da nessuno qui."
       ],
       "branch": ""
+    },
+    {
+      "id": "rm76",
+      "num": 76,
+      "group": "todo",
+      "status": "todo",
+      "title": "Esperimento: memoria in token dei conteggi del livello esperti (confronto prima e dopo)",
+      "summary": "28 novembre. Ramo provvisorio `exp/adapt-half-life` con l'opzione `--adapt-half-life`; il confronto breve aspetta il via dell'utente e la GPU libera.",
+      "solved": [
+        "Modifica scritta e compilata sul ramo provvisorio (commit 08499f99f), test unitario passato, spenta per impostazione predefinita."
+      ],
+      "decisions": [
+        "Il ramo si può cancellare in un attimo (worktree su D:). Il confronto: tre corse brevi (spento, half-life 128, `adapt-decay 0.97` come controllo)."
+      ],
+      "risks": [
+        "Le soglie dei conteggi sono tarate sulla memoria corta: con memoria lunga il risultato può migliorare o peggiorare. Una corsa per braccio non distingue differenze piccole dal rumore."
+      ],
+      "branch": "exp/adapt-half-life"
     }
   ]
 }

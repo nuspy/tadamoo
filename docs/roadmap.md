@@ -1314,6 +1314,22 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Fatto da sapere (dichiarato da LTX Studio): oggi l'API lancia un processo nuovo per ogni video e non tiene il modello caldo; la GUI usa un server residente (:8190). Far passare i video dell'API da lì è la parte che vale di più.
 - Parere: il modello caldo conta più del lotto (circa 10 minuti a telegiornale di avvii a freddo); mancano ripresa dopo errore con stato su disco, errori per lavoro con classe leggibile da programma, annullamento di un lavoro solo, piano a secco con le misure arrotondate. Minimo utile: video dell'API sul server residente, ordinamento per gruppo, stato su disco con rinvio.
 
+### 76. Esperimento: memoria in token dei conteggi del livello esperti (confronto prima e dopo) (todo)
+
+28 novembre. Ramo provvisorio `exp/adapt-half-life` con l'opzione `--adapt-half-life`; il confronto breve aspetta il via dell'utente e la GPU libera.
+
+**Fatto e problemi risolti**
+
+- Modifica scritta e compilata sul ramo provvisorio (commit 08499f99f), test unitario passato, spenta per impostazione predefinita.
+
+**Decisioni e punti aperti**
+
+- Il ramo si può cancellare in un attimo (worktree su D:). Il confronto: tre corse brevi (spento, half-life 128, `adapt-decay 0.97` come controllo).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Le soglie dei conteggi sono tarate sulla memoria corta: con memoria lunga il risultato può migliorare o peggiorare. Una corsa per braccio non distingue differenze piccole dal rumore.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
