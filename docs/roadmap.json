@@ -1490,19 +1490,70 @@
       "title": "Test comune con la sessione di LTX Studio per scegliere i generatori di immagini e video",
       "summary": "28 novembre. Le due sessioni fanno insieme un test, pubblicano i risultati e l'utente decide cosa usare. Segue il piano di LTX Studio: API e skill arrivano dopo.",
       "solved": [
-        "FATTO: proposta inviata a `ltxstudio-37` con casi, misure, pagina di revisione e divisione del lavoro; chiesti l'ordine del suo piano e i modelli del primo giro."
+        "FATTO: proposta inviata a `ltxstudio-37` con casi, misure, pagina di revisione e divisione del lavoro; chiesti l'ordine del suo piano e i modelli del primo giro.",
+        "FATTO: scoperte di tadamoo/media inviate a LTX Studio con richiesta di confronto a pari condizioni e di un consenso su VRAM, velocità e qualità (SageAttention 2 con cache del primo blocco, cache per passaggio, kernel Triton di FlashVSR+, sessioni residenti)."
       ],
       "decisions": [
         "Casi dal videonews, uguali per ogni generatore: fermo immagine del conduttore, B-roll di 3–7 secondi, conduttore parlante con voce già pronta, sfondo. Stessi prompt e seed dove il modello li accetta.",
         "Lo script registra modello, risoluzione, fotogrammi, passi, tempo, commit e VRAM e il limite di potenza della GPU. La qualità la giudica l'utente nella pagina di revisione (anteprime, note, «Pubblica» che crea un .md con i soli test segnalati).",
         "Il test parte solo con il via dell'utente e con la GPU libera; si allarga man mano che LTX Studio aggiunge modelli.",
         "Risposta di LTX Studio: il test può partire prima dell'API; GPU occupata fino a circa le 13:00 dalle sue prove; primo giro circa 3 ore di GPU. Video: LTX 2.5 distilled nvfp4, LTX 2.3 distilled fp8, LingBot Dense, Self-Forcing, MiniMax H3 (opzionale, licenza non aperta: la verifica è dell'utente). Immagini: Qwen-Image 2.1, FLUX.3 Klein, Krea 2 Turbo, FLUX.1 Kontext, Z-Image Turbo. Casi scritti in D:\\tmp\\generator_test\\cases.json; mancano la foto del conduttore e un audio già pronto.",
-        "Da decidere dall'utente: se il test dei generatori passa davanti alla prova dell'API di LTX Studio.",
-        "LTX Studio esegue il test con la sua REST (non dalla GUI): prima un giro piccolo dell'API, una chiamata per architettura, circa 40 minuti; la prova completa dell'API (circa 3 ore) dopo o rimandata. Uscita in D:\\tmp\\generator_test\\out. Alle misure: limite di potenza e potenza massima. Audio: meglio una ripresa già fatta del nostro telegiornale."
+        "LTX Studio esegue il test con la sua REST (non dalla GUI): prima un giro piccolo dell'API, una chiamata per architettura, circa 40 minuti; la prova completa dell'API (circa 3 ore) dopo o rimandata. Uscita in D:\\tmp\\generator_test\\out. Alle misure: limite di potenza e potenza massima. Audio: meglio una ripresa già fatta del nostro telegiornale.",
+        "DECISO dall'utente: prima LTX Studio finisce il suo lavoro (prove, API completa, skill), poi il test; niente giro piccolo prima. MiniMax H3 entra nel giro; Qwen e gli altri modelli video li valuta lui.",
+        "Casi (D:\\tmp\\generator_test\\cases.json, versione 2): cambi d'abito con editor diversi, B-roll da testo, B-roll di ripiego quando la ricerca non basta, conduttrice parlante con audio diretto e con voce montata sopra, sfondo, testo ungherese; alla fine un solo caso in italiano e uno in inglese. La foto è `D:\\tmp\\generator_test\\presenter.png`.",
+        "La qualità la giudica l'utente: pagina di confronto in Chrome e link via Tailscale (non porta 8080 né 7242). Decisioni pesanti: sessione `tappa-zero-finestre-perplessita`.",
+        "Ancora da avere: un audio già pronto di 6–8 secondi e il testo ungherese del test."
       ],
       "risks": [
         "I numeri di tempo dipendono dalla macchina e dal limite di potenza: nessun numero va scritto nel codice."
       ],
+      "branch": false
+    },
+    {
+      "id": "rm72",
+      "num": 72,
+      "group": "todo",
+      "status": "todo",
+      "title": "Videonews: se la ricerca dei video online non trova un video buono, lo genera LTX Studio",
+      "summary": "28 novembre. I video online sono spesso incoerenti, sbagliati o della lunghezza sbagliata per il montaggio. La qualità viene prima di tutto.",
+      "solved": [],
+      "decisions": [
+        "Se la ricerca non trova un video buono nei siti elencati (all'utente «sembra almeno tre», da confermare), il video lo genera LTX Studio.",
+        "Da provare nel test dei generatori (caso b2) e con il montaggio: voce sopra il video e audio integrato direttamente nel video.",
+        "Oggi la ricerca è in `tadamoo/media/stock.py` e `stock_sites.py` (Pixabay con chiave dell'utente, Pexels, Envato); nessuna modifica prima del test."
+      ],
+      "risks": [],
+      "branch": false
+    },
+    {
+      "id": "rm73",
+      "num": 73,
+      "group": "todo",
+      "status": "todo",
+      "title": "Correttore di grammatica e sintassi per l'ungherese e le altre lingue (test in ungherese, poi italiano e inglese)",
+      "summary": "28 novembre. L'utente lo dice importantissimo. Nei test si usa l'ungherese; alla fine un solo test in italiano e uno in inglese.",
+      "solved": [],
+      "decisions": [
+        "Oggi c'è `tadamoo/newscast/hu_editor.py`: un modello sulla CPU (per l'ungherese OpenEuroLLM-Hungarian) riscrive i blocchi parlati prima della voce. Da capire con l'utente se è quello che vuole migliorare o un correttore nuovo, per lingua.",
+        "Il test: stesso testo ungherese prima e dopo il correttore, giudicato dall'utente; poi un solo caso in italiano e uno in inglese."
+      ],
+      "risks": [],
+      "branch": false
+    },
+    {
+      "id": "rm74",
+      "num": 74,
+      "group": "todo",
+      "status": "todo",
+      "title": "Un'API di LTX Studio fatta per il videonews, con lavoro a lotti",
+      "summary": "28 novembre. Richiesta a LTX Studio: una richiesta con molti lavori (immagini, B-roll, take parlanti), ordinati per modello, senza ricaricare i modelli tra uno e l'altro.",
+      "solved": [
+        "FATTO: richiesta inviata a `ltxstudio-37` con il modello di riferimento delle nostre sessioni residenti (`tadamoo/media/client.py` Session, `worker.py --session`, `ltx_launch.py --resident`)."
+      ],
+      "decisions": [
+        "La forma dell'API la sceglie LTX Studio; arriva dopo il suo piano. Vale per le modalità B (skill) e C (API) del task 68."
+      ],
+      "risks": [],
       "branch": false
     }
   ]
