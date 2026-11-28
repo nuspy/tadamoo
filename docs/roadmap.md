@@ -1234,12 +1234,14 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Primo giro con un seed per editor (stima di LTX Studio: 1,5–2 ore per un centinaio di immagini contro 6 ore o più per il giro pieno), in un lotto con ordine auto e `dry_run` prima. Nulla parte finché la coda di LTX Studio non è finita.
 - Parere dell'architetto: nessuna obiezione ai 400; la scrematura per casi è debole (un seed per casella toglie solo editor interi). Raccomandata: tutte le immagini in quattro lotti ordinati per seed; l'utente può togliere un editor dopo il primo lotto. Io d'accordo. Da decidere dall'utente: lotti per seed al posto della scrematura; clic di scarto con motivo nella pagina; scene solo immagini o anche primo fotogramma di un video (nove video in più).
 - Le scene f1-f10 sono solo immagini (decisione dell'utente); una volta approvate saranno riusate per valutare i modelli video, in un test a parte. Restano da decidere (rispiegate all'utente in parole semplici): lotti per seed al posto della scrematura; clic di scarto con motivo nella pagina.
+- Decisione dell'utente: immagini con un solo tentativo per caso e per editor (100 immagini, seed fisso 101); nessun giro successivo. Pagina di revisione: l'utente seleziona solo le immagini da portare a ulteriori prove, le altre sono scartate, senza motivi. Cadono le proposte dei lotti per seed e dei motivi di scarto. Video: tre seed per caso e misura.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - I numeri di tempo dipendono dalla macchina e dal limite di potenza: nessun numero va scritto nel codice.
 - 320 immagini per le scene (10 × 2 × 4 × 4) più 80 per gli abiti: proposta, non accettata, un giro con un seed per editor per scremare e quattro seed solo per i casi che passano. Il volto deve restare riconoscibile con cambi forti di ambiente: è proprio ciò che si misura.
 - Il volto della conduttrice può finire sull'intervistato con gli editor a immagine di riferimento; con la figura intera il volto è circa 65 pixel nel fotogramma finale (stima): giudicare con il ritaglio ingrandito accanto alla foto di riferimento. I fotogrammi di c1 e c2 vanno dalla durata vera dell'audio.
+- Con un solo tentativo per casella un editor scarso non si distingue da uno sfortunato, e «selezionate» non è la quota di immagini usabili: per scegliere l'editor basta, per stimare l'affidabilità no.
 
 ### 72. Videonews: se la ricerca dei video online non trova un video buono, lo genera LTX Studio (todo)
 
