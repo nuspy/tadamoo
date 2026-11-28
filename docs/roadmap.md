@@ -1233,6 +1233,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Casi nuovi (cases.json v3): abiti a4, a5 in studio e scene f1–f10 (sci, foresta, serata mondana, gara di auto elegante e sportiva, gara di cavalli elegante e pratica, manifestazione, reporter di guerra, terremoto), ognuna in figura intera e mezzobusto, con quattro editor.
 - Primo giro con un seed per editor (stima di LTX Studio: 1,5–2 ore per un centinaio di immagini contro 6 ore o più per il giro pieno), in un lotto con ordine auto e `dry_run` prima. Nulla parte finché la coda di LTX Studio non è finita.
 - Parere dell'architetto: nessuna obiezione ai 400; la scrematura per casi è debole (un seed per casella toglie solo editor interi). Raccomandata: tutte le immagini in quattro lotti ordinati per seed; l'utente può togliere un editor dopo il primo lotto. Io d'accordo. Da decidere dall'utente: lotti per seed al posto della scrematura; clic di scarto con motivo nella pagina; scene solo immagini o anche primo fotogramma di un video (nove video in più).
+- Le scene f1-f10 sono solo immagini (decisione dell'utente); una volta approvate saranno riusate per valutare i modelli video, in un test a parte. Restano da decidere (rispiegate all'utente in parole semplici): lotti per seed al posto della scrematura; clic di scarto con motivo nella pagina.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
