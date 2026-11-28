@@ -1211,6 +1211,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - FATTO: scoperte di tadamoo/media inviate a LTX Studio con richiesta di confronto a pari condizioni e di un consenso su VRAM, velocità e qualità (SageAttention 2 con cache del primo blocco, cache per passaggio, kernel Triton di FlashVSR+, sessioni residenti).
 - LTX Studio (verificato nel codice): i quattro editor hanno tutti `POST /image/edit` e cambia solo `arch` (kontext con `model` obbligatorio, qwen_image21, krea2_edit, flux3); mappa in `cases.json` (`rules.editor_map`); la foto della conduttrice è 1536×1024 (3:2). L'affermazione di LTX su quale editor tenga meglio volto o figura non è verificata: decide il primo giro.
 - Il testo ungherese è stato prodotto da TaDaMoo con il piano (28 novembre, `investigate` da riga di comando, circa sei minuti, senza GPU): `D:\tmp\generator_test\newscast_hu\script.json`, due notizie, controllo ok. Il benvenuto è la frase per l'audio di c1 e c2.
+- Preparati senza GPU il lotto delle 100 immagini (`batch_images.json`, mappa, script) e la pagina di revisione con selezione, ordine casuale anonimo e «Pubblica» (`review_images.html`); sintassi controllata, provata con immagini finte. Richiesto a LTX Studio il dry run e il lancio a GPU libera, uscite in `D:\tmp\generator_test\images_out\<id>.png`.
 
 **Decisioni e punti aperti**
 
@@ -1243,6 +1244,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - 320 immagini per le scene (10 × 2 × 4 × 4) più 80 per gli abiti: proposta, non accettata, un giro con un seed per editor per scremare e quattro seed solo per i casi che passano. Il volto deve restare riconoscibile con cambi forti di ambiente: è proprio ciò che si misura.
 - Il volto della conduttrice può finire sull'intervistato con gli editor a immagine di riferimento; con la figura intera il volto è circa 65 pixel nel fotogramma finale (stima): giudicare con il ritaglio ingrandito accanto alla foto di riferimento. I fotogrammi di c1 e c2 vanno dalla durata vera dell'audio.
 - Con un solo tentativo per casella un editor scarso non si distingue da uno sfortunato, e «selezionate» non è la quota di immagini usabili: per scegliere l'editor basta, per stimare l'affidabilità no.
+- La GPU è ancora occupata dalla coda di LTX Studio: i test visivi non possono partire finché non finisce. Il ritaglio ingrandito del volto non è nella pagina (serve un rilevatore di volti); per ora si ingrandisce toccando l'immagine.
 
 ### 72. Videonews: se la ricerca dei video online non trova un video buono, lo genera LTX Studio (todo)
 
