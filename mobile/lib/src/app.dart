@@ -11,6 +11,7 @@ import 'conversations.dart';
 import 'human_requests.dart';
 import 'i18n.dart';
 import 'jobs_screen.dart';
+import 'pc_power_screen.dart';
 import 'settings.dart';
 import 'settings_screen.dart';
 import 'tasks_screen.dart';
@@ -78,6 +79,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     humans.start();
     actions.start();
     widget.notifier?.init(onResponse: _onNotification);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkPc());
   }
 
   @override
@@ -96,9 +98,27 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       humans.start();
       actions.start();
+      _checkPc();
     } else if (state == AppLifecycleState.paused) {
       humans.stop();
       actions.stop();
+    }
+  }
+
+  DateTime? _pcOffered;
+
+  /// The server on the PC does not answer: the Raspberry is asked at once whether the PC is off, and the person is offered to switch it on.
+  /// Not asked again within three minutes of the last offer.
+  Future<void> _checkPc() async {
+    if (!widget.settings.configured || !mounted) return;
+    final last = _pcOffered;
+    if (last != null && DateTime.now().difference(last) < const Duration(minutes: 3)) return;
+    try {
+      await Api(widget.settings).hello();
+    } on ApiError catch (e) {
+      if (e.status != 0 || !mounted) return;
+      _pcOffered = DateTime.now();
+      await offerWake(context, widget.settings);
     }
   }
 

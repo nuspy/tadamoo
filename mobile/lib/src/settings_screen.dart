@@ -12,6 +12,7 @@ import 'avatar_settings.dart';
 import 'capabilities_screen.dart';
 import 'chat_options.dart';
 import 'i18n.dart';
+import 'pc_power_screen.dart';
 import 'place.dart';
 import 'pskills_screen.dart';
 import 'server_key.dart';
@@ -210,6 +211,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ]),
           ),
+        ),
+        const Divider(height: 32),
+        ListTile(
+          key: const ValueKey('pc-power-tile'),
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.power_settings_new),
+          title: Text(Texts.t('pc.title')),
+          subtitle: Text(Texts.t('pc.sub')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PcPowerScreen(settings: widget.settings))),
         ),
         if (widget.settings.configured) ...[
           const Divider(height: 32),

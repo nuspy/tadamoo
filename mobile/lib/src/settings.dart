@@ -55,6 +55,9 @@ class AppSettings extends ChangeNotifier {
   String get deviceName => _prefs.getString('name') ?? '';
   bool get autoSpeak => _prefs.getBool('autoSpeak') ?? false;
   bool get sendPlace => _prefs.getBool('sendPlace') ?? false;
+
+  /// The Raspberry that switches the PC on and off ('' = its two default addresses on the Tailscale network).
+  String get pcPowerAddress => _prefs.getString('pcPowerAddress') ?? '';
   String get speechLocale => _prefs.getString('speechLocale') ?? '';
   String get language => _prefs.getString('language') ?? '';
   String get mode => _prefs.getString('mode') ?? 'default';
@@ -132,6 +135,11 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setAutoSpeak(bool value) async {
     await _prefs.setBool('autoSpeak', value);
+    notifyListeners();
+  }
+
+  Future<void> setPcPowerAddress(String value) async {
+    await _prefs.setString('pcPowerAddress', value.trim());
     notifyListeners();
   }
 
