@@ -1163,6 +1163,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 **Fatto e problemi risolti**
 
 - FATTO: scritto a `ltxstudio-37` con i file da guardare e cinque domande (cosa è sbagliato o lento nel lancio del worker, risoluzione e fotogrammi, perché le nostre clip sono più lente, come passare alla loro REST o skill, accensione da remoto).
+- FATTO: risposta di LTX Studio in `E:\ai\ltxstudio\docs\NOTE_PER_TADAMOO.md`. Da provare per primo (5 minuti, dopo il via): `LTX_ATTENTION=sage2` contro `cudnn`, stessa clip e seed; lui a luglio ha misurato la piatta più veloce (127 s contro 178 s) con un'altra versione di Sage. TeaCache non misurato su LTX 2.5. Scegliere noi risoluzione (896×512, 1152×640) e fotogrammi 8n+1.
 
 **Decisioni e punti aperti**
 
@@ -1181,6 +1182,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Idea di partenza (non provata su questo PC): il pacchetto magico del Wake-on-LAN è un broadcast di rete locale e Tailscale non lo porta; serve un dispositivo sempre acceso nella stessa rete (per esempio il NAS) che lo manda al MAC del PC. Spegnimento: SSH o un piccolo servizio sul PC.
 - Da controllare sul PC vero: Wake-on-LAN attivo nel BIOS e nella scheda di rete, avvio rapido di Windows spento, cavo Ethernet (il Wi-Fi spesso non sveglia).
+- Verificato da LTX Studio sul PC: il PC è sul Wi-Fi e l'Ethernet è scollegata, quindi oggi il risveglio da spento non funzionerebbe; driver con risveglio abilitato, BIOS non verificato; `sshd` in esecuzione ma su avvio manuale. Il pacchetto lo manda la NAS (SSH sulla NAS, `etherwake` o `wakeonlan`, uno dei due da verificare). Scelte dell'utente: cavo, BIOS, sicurezza dell'accesso remoto.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -1199,6 +1201,8 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Casi dal videonews, uguali per ogni generatore: fermo immagine del conduttore, B-roll di 3–7 secondi, conduttore parlante con voce già pronta, sfondo. Stessi prompt e seed dove il modello li accetta.
 - Lo script registra modello, risoluzione, fotogrammi, passi, tempo, commit e VRAM e il limite di potenza della GPU. La qualità la giudica l'utente nella pagina di revisione (anteprime, note, «Pubblica» che crea un .md con i soli test segnalati).
 - Il test parte solo con il via dell'utente e con la GPU libera; si allarga man mano che LTX Studio aggiunge modelli.
+- Risposta di LTX Studio: il test può partire prima dell'API; GPU occupata fino a circa le 13:00 dalle sue prove; primo giro circa 3 ore di GPU. Video: LTX 2.5 distilled nvfp4, LTX 2.3 distilled fp8, LingBot Dense, Self-Forcing, MiniMax H3 (opzionale, licenza non aperta: la verifica è dell'utente). Immagini: Qwen-Image 2.1, FLUX.3 Klein, Krea 2 Turbo, FLUX.1 Kontext, Z-Image Turbo. Casi scritti in D:\tmp\generator_test\cases.json; mancano la foto del conduttore e un audio già pronto.
+- Da decidere dall'utente: se il test dei generatori passa davanti alla prova dell'API di LTX Studio.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
