@@ -1562,7 +1562,8 @@
       "title": "Correttore di grammatica e sintassi per l'ungherese e le altre lingue (test in ungherese, poi italiano e inglese)",
       "summary": "28 novembre. L'utente lo dice importantissimo. Nei test si usa l'ungherese; alla fine un solo test in italiano e uno in inglese.",
       "solved": [
-        "Prima uscita vera del modello in ungherese disponibile: `D:\\tmp\\generator_test\\newscast_hu\\script.json` e risposte grezze in `ai.json` (editor ungherese non impostato, quindi nessun `script.before_hu_editor.json`). Gli errori veri, se ci sono, li giudica l'utente; per un insieme congelato servono altre uscite."
+        "Prima uscita vera del modello in ungherese disponibile: `D:\\tmp\\generator_test\\newscast_hu\\script.json` e risposte grezze in `ai.json` (editor ungherese non impostato, quindi nessun `script.before_hu_editor.json`). Gli errori veri, se ci sono, li giudica l'utente; per un insieme congelato servono altre uscite.",
+        "Lettura del testo ungherese fatta da Claude (non madrelingua, parere probabile) in `newscast_hu/giudizio_claude.md`: pochi errori di grammatica evidenti; ripetizioni e blocchi fuori posto (fiducia alta); alcune espressioni dubbie (media o bassa)."
       ],
       "decisions": [
         "Oggi c'è `tadamoo/newscast/hu_editor.py`: un modello sulla CPU (per l'ungherese OpenEuroLLM-Hungarian) riscrive i blocchi parlati prima della voce. Da capire con l'utente se è quello che vuole migliorare o un correttore nuovo, per lingua.",
@@ -1571,7 +1572,8 @@
         "Il correttore a modifiche minime si prova contro il redattore attuale e contro nessun correttore (risposta dell'utente, 28 novembre)."
       ],
       "risks": [
-        "Il testo ungherese scritto a mano è pulito e non può mettere alla prova il correttore: servono uscite vere del modello con errori veri (investigate, insiemi congelati), con GPU. Per la voce basta."
+        "Il testo ungherese scritto a mano è pulito e non può mettere alla prova il correttore: servono uscite vere del modello con errori veri (investigate, insiemi congelati), con GPU. Per la voce basta.",
+        "Questo testo ha pochi errori di lingua: un correttore a modifiche minime avrebbe poco da fare e i tre bracci non si separerebbero; servono testi più lunghi o con errori veri e, per tarare i giudici, un madrelingua (l'utente non conosce l'ungherese a sufficienza: da vedere se ne conosce uno)."
       ],
       "branch": false
     },

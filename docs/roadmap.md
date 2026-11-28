@@ -1261,6 +1261,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 **Fatto e problemi risolti**
 
 - Prima uscita vera del modello in ungherese disponibile: `D:\tmp\generator_test\newscast_hu\script.json` e risposte grezze in `ai.json` (editor ungherese non impostato, quindi nessun `script.before_hu_editor.json`). Gli errori veri, se ci sono, li giudica l'utente; per un insieme congelato servono altre uscite.
+- Lettura del testo ungherese fatta da Claude (non madrelingua, parere probabile) in `newscast_hu/giudizio_claude.md`: pochi errori di grammatica evidenti; ripetizioni e blocchi fuori posto (fiducia alta); alcune espressioni dubbie (media o bassa).
 
 **Decisioni e punti aperti**
 
@@ -1272,6 +1273,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il testo ungherese scritto a mano è pulito e non può mettere alla prova il correttore: servono uscite vere del modello con errori veri (investigate, insiemi congelati), con GPU. Per la voce basta.
+- Questo testo ha pochi errori di lingua: un correttore a modifiche minime avrebbe poco da fare e i tre bracci non si separerebbero; servono testi più lunghi o con errori veri e, per tarare i giudici, un madrelingua (l'utente non conosce l'ungherese a sufficienza: da vedere se ne conosce uno).
 
 ### 74. Un'API di LTX Studio fatta per il videonews, con lavoro a lotti (todo)
 
