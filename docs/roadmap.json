@@ -1667,13 +1667,14 @@
       "num": 78,
       "group": "todo",
       "status": "todo",
-      "title": "Movimenti di camera dentro il clip generato (riferito da LTX Studio, da confermare con l'utente)",
-      "summary": "29 novembre. Le riprese dovrebbero contenere dolly, zoom, roll e scorrimenti già nel clip; il montaggio cambia solo tagli e sequenze.",
+      "title": "Movimenti di camera dentro il clip: piano ritirato, direttiva fraintesa",
+      "summary": "29 novembre. L'utente ha corretto: ho confuso il quadro in alto a destra del montaggio nel riempimento con le riprese dinamiche che ha già nei suoi video. Nulla costruito.",
       "solved": [
         "Piano scritto in `docs/newscast/camera-moves.md`: vocabolario di mosse con frase di prompt, regole di regia, cambi di codice, modo di provarlo. Nulla costruito."
       ],
       "decisions": [
-        "Il codice cambia solo dopo i risultati di LTX Studio sulle mosse che LTX 2.5 obbedisce e dopo la conferma dell'utente."
+        "Il codice cambia solo dopo i risultati di LTX Studio sulle mosse che LTX 2.5 obbedisce e dopo la conferma dell'utente.",
+        "Il piano `docs/newscast/camera-moves.md` è ritirato come lettura sbagliata; si riparte da ciò che l'utente vuole cambiare davvero."
       ],
       "risks": [
         "Direttiva arrivata attraverso la sessione di LTX Studio, non dall'utente in questa chat. Con mosse nel prompt LTX Studio ha visto parallasse, figura che scivola e labiale peggiore. Più riprese e più prompt diversi costano più GPU (38 s per un prompt nuovo nello studio del 14 novembre)."

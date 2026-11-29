@@ -1350,9 +1350,9 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Fatto da sapere (dichiarato da LTX Studio): oggi l'API lancia un processo nuovo per ogni video e non tiene il modello caldo; la GUI usa un server residente (:8190). Far passare i video dell'API da lì è la parte che vale di più.
 - Parere: il modello caldo conta più del lotto (circa 10 minuti a telegiornale di avvii a freddo); mancano ripresa dopo errore con stato su disco, errori per lavoro con classe leggibile da programma, annullamento di un lavoro solo, piano a secco con le misure arrotondate. Minimo utile: video dell'API sul server residente, ordinamento per gruppo, stato su disco con rinvio.
 
-### 78. Movimenti di camera dentro il clip generato (riferito da LTX Studio, da confermare con l'utente) (todo)
+### 78. Movimenti di camera dentro il clip: piano ritirato, direttiva fraintesa (todo)
 
-29 novembre. Le riprese dovrebbero contenere dolly, zoom, roll e scorrimenti già nel clip; il montaggio cambia solo tagli e sequenze.
+29 novembre. L'utente ha corretto: ho confuso il quadro in alto a destra del montaggio nel riempimento con le riprese dinamiche che ha già nei suoi video. Nulla costruito.
 
 **Fatto e problemi risolti**
 
@@ -1361,6 +1361,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 **Decisioni e punti aperti**
 
 - Il codice cambia solo dopo i risultati di LTX Studio sulle mosse che LTX 2.5 obbedisce e dopo la conferma dell'utente.
+- Il piano `docs/newscast/camera-moves.md` è ritirato come lettura sbagliata; si riparte da ciò che l'utente vuole cambiare davvero.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
