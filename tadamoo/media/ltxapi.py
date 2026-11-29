@@ -35,9 +35,12 @@ def job(job_id: str, kind: str, params: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": job_id, "kind": kind, "params": params}
 
 
-def image_job(job_id: str, prompt: str, refs: Sequence[str] = (), seed: Optional[int] = None, arch: str = "qwen_image21", **extra: Any) -> Dict[str, Any]:
-    """A picture from words alone, or an edit of the pictures in `refs` (paths, or `out(id)` of an earlier job): the prompt names them `image 1`, `image 2`..."""
+def image_job(job_id: str, prompt: str, refs: Sequence[str] = (), seed: Optional[int] = None, arch: str = "qwen_image21", purpose: str = "", **extra: Any) -> Dict[str, Any]:
+    """A picture from words alone, or an edit of the pictures in `refs` (paths, or `out(id)` of an earlier job): the prompt names them `image 1`, `image 2`...
+    `purpose` is what the picture is for, the same word as its clip's; the server chooses the LoRA of the picture from it."""
     params: Dict[str, Any] = {"arch": arch, "prompt": prompt}
+    if purpose:
+        params["purpose"] = purpose
     if refs:
         params["images"] = list(refs)
     if seed is not None:
