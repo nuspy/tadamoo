@@ -8,7 +8,8 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 |---|---|
 | fatto | 41 |
 | in corso | 10 |
-| in attesa | 15 |
+| decisione aperta | 2 |
+| in attesa | 13 |
 | non iniziato | 1 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1383,31 +1384,34 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Direttiva arrivata attraverso la sessione di LTX Studio, non dall'utente in questa chat. Con mosse nel prompt LTX Studio ha visto parallasse, figura che scivola e labiale peggiore. Più riprese e più prompt diversi costano più GPU (38 s per un prompt nuovo nello studio del 14 novembre).
 
-### 80. Interviste con una seconda persona nelle edizioni (in attesa)
+### 80. Interviste con una seconda persona nelle edizioni (decisione aperta)
 
-29 novembre. Funzione nuova richiesta dall'utente. LTX Studio dice che nessuna LoRA decide chi parla: la prova a due è pronta e non eseguita; consigliato il controcampo.
+29 novembre. Prova a due giudicata dall'utente: nessun risultato vince su tutto. A due senza riferimenti (S2), controcampo con la ricetta V1: da scegliere.
 
 **Fatto e problemi risolti**
 
 - Chiesta e ricevuta la spiegazione di LTX Studio (riferita, non verificata da me). Non costruito niente.
+- Prova di LTX Studio eseguita e giudicata: senza riferimenti meglio per immagine e labiale; con MSR meglio per riprese e per la ragazza ma 2 s senza labiale.
 
 **Decisioni e punti aperti**
 
 - Controcampo (una ripresa per parlante) oppure inquadratura a due con la linea temporale nel prompt: da decidere dopo la prova di LTX Studio (MSR 2.5 V1 contro 2.3 V2, 20 s).
 - Servono la foto frontale e la voce del secondo interlocutore, i turni con i tempi, durata fino a 20 s.
 - L'utente ha deciso di aspettare le prove di LTX Studio (in corso); LTX Studio avvisa dopo il giudizio dell'utente.
+- Per ora: a due S2 (senza riferimenti); controcampo con la ricetta V1 normale. L'utente deve scegliere quale usare nelle edizioni.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il modello riceve una sola traccia audio: potrebbe muovere le labbra a entrambi. Immagini con microfono, mani o due persone hanno dato clip inutilizzabili.
 
-### 81. Reportage sul luogo con Qwen 2.1 nelle edizioni (in attesa)
+### 81. Reportage sul luogo con Qwen 2.1 nelle edizioni (decisione aperta)
 
-29 novembre. Decisioni dell'utente: introduzione in studio, reportage in finestra grande, seconda inquadratura dopo 15 s, immagini e video in batch per modello caricato. In attesa che LTX Studio finisca le LoRA e risponda.
+29 novembre. Risposte di LTX Studio ricevute: Qwen residente fa più modifiche in un caricamento, ma ogni video ricarica il modello (110-250 s); due clip da 15 s consigliati. Accordo sul worker da confermare.
 
 **Fatto e problemi risolti**
 
 - Chiesta e ricevuta la spiegazione di LTX Studio: input, struttura del prompt, passaggio al clip, limiti e file di riferimento. Non costruito niente.
+- Risposte (a)-(e) di LTX Studio ricevute (riferite, non verificate da me).
 
 **Decisioni e punti aperti**
 
@@ -1417,12 +1421,15 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Qwen 2.1 cambia l'angolo; la seconda inquadratura parte dopo 15 s.
 - Tutte le immagini iniziali in un batch, i video raccolti per modelli e LoRA, ordine conservato; prima si verifica quali clip di riempimento esistono e quali generare.
 - Prima il lavoro di LTX Studio sulle LoRA, poi l'accordo sul batch (domande già inviate).
+- Accordo proposto: il worker `ltx2_infer.py` lo modifica solo LTX Studio; noi usiamo parametri e il lanciatore. Da confermare con l'utente.
+- Due clip da 15 s (consiglio di LTX Studio) invece di uno da 30 s con due immagini (mai provato con l'audio).
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Circa 130 s per modifica e server Qwen in VRAM che blocca i video.
 - Persone piccole o con occhiali, o due persone, sono inadatte come partenza video.
 - Oggi stock e generazione sono alternati clip per clip nel broll: va separato il controllo dello stock dalla generazione.
+- Oggi ogni video ricarica il modello (110-250 s) e la sessione residente non è affidabile: i batch senza ricaricamenti richiedono l'API sulla porta 8200 `/batch` o un worker residente da verificare con LTX Studio.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
