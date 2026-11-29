@@ -8,7 +8,7 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 |---|---|
 | fatto | 41 |
 | in corso | 10 |
-| in attesa | 13 |
+| in attesa | 14 |
 | non iniziato | 1 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1383,7 +1383,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Direttiva arrivata attraverso la sessione di LTX Studio, non dall'utente in questa chat. Con mosse nel prompt LTX Studio ha visto parallasse, figura che scivola e labiale peggiore. Più riprese e più prompt diversi costano più GPU (38 s per un prompt nuovo nello studio del 14 novembre).
 
-### 80. Interviste con una seconda persona nelle edizioni (todo)
+### 80. Interviste con una seconda persona nelle edizioni (in attesa)
 
 29 novembre. Funzione nuova richiesta dall'utente. LTX Studio dice che nessuna LoRA decide chi parla: la prova a due è pronta e non eseguita; consigliato il controcampo.
 
@@ -1395,6 +1395,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Controcampo (una ripresa per parlante) oppure inquadratura a due con la linea temporale nel prompt: da decidere dopo la prova di LTX Studio (MSR 2.5 V1 contro 2.3 V2, 20 s).
 - Servono la foto frontale e la voce del secondo interlocutore, i turni con i tempi, durata fino a 20 s.
+- L'utente ha deciso di aspettare le prove di LTX Studio (in corso); LTX Studio avvisa dopo il giudizio dell'utente.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 

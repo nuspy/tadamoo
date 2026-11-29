@@ -1703,7 +1703,7 @@
       "id": "rm80",
       "num": 80,
       "group": "todo",
-      "status": "todo",
+      "status": "wait",
       "title": "Interviste con una seconda persona nelle edizioni",
       "summary": "29 novembre. Funzione nuova richiesta dall'utente. LTX Studio dice che nessuna LoRA decide chi parla: la prova a due è pronta e non eseguita; consigliato il controcampo.",
       "solved": [
@@ -1711,7 +1711,8 @@
       ],
       "decisions": [
         "Controcampo (una ripresa per parlante) oppure inquadratura a due con la linea temporale nel prompt: da decidere dopo la prova di LTX Studio (MSR 2.5 V1 contro 2.3 V2, 20 s).",
-        "Servono la foto frontale e la voce del secondo interlocutore, i turni con i tempi, durata fino a 20 s."
+        "Servono la foto frontale e la voce del secondo interlocutore, i turni con i tempi, durata fino a 20 s.",
+        "L'utente ha deciso di aspettare le prove di LTX Studio (in corso); LTX Studio avvisa dopo il giudizio dell'utente."
       ],
       "risks": [
         "Il modello riceve una sola traccia audio: potrebbe muovere le labbra a entrambi. Immagini con microfono, mani o due persone hanno dato clip inutilizzabili."
