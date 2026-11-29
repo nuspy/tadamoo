@@ -1383,6 +1383,41 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Direttiva arrivata attraverso la sessione di LTX Studio, non dall'utente in questa chat. Con mosse nel prompt LTX Studio ha visto parallasse, figura che scivola e labiale peggiore. Più riprese e più prompt diversi costano più GPU (38 s per un prompt nuovo nello studio del 14 novembre).
 
+### 80. Interviste con una seconda persona nelle edizioni (todo)
+
+29 novembre. Funzione nuova richiesta dall'utente. LTX Studio dice che nessuna LoRA decide chi parla: la prova a due è pronta e non eseguita; consigliato il controcampo.
+
+**Fatto e problemi risolti**
+
+- Chiesta e ricevuta la spiegazione di LTX Studio (riferita, non verificata da me). Non costruito niente.
+
+**Decisioni e punti aperti**
+
+- Controcampo (una ripresa per parlante) oppure inquadratura a due con la linea temporale nel prompt: da decidere dopo la prova di LTX Studio (MSR 2.5 V1 contro 2.3 V2, 20 s).
+- Servono la foto frontale e la voce del secondo interlocutore, i turni con i tempi, durata fino a 20 s.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il modello riceve una sola traccia audio: potrebbe muovere le labbra a entrambi. Immagini con microfono, mani o due persone hanno dato clip inutilizzabili.
+
+### 81. Reportage sul luogo con Qwen 2.1 nelle edizioni (todo)
+
+29 novembre. Funzione nuova richiesta dall'utente. Qwen 2.1 edita la foto della presentatrice con luogo, scenografia, inquadratura e abbigliamento; il luogo costante tra inquadrature non è garantito.
+
+**Fatto e problemi risolti**
+
+- Chiesta e ricevuta la spiegazione di LTX Studio: input, struttura del prompt, passaggio al clip, limiti e file di riferimento. Non costruito niente.
+
+**Decisioni e punti aperti**
+
+- Come tenere lo stesso luogo tra più inquadrature (idea non provata: la prima scena come secondo riferimento).
+- Come entra nel piano dell'edizione: un reportage al posto o accanto al riempimento.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Circa 130 s per modifica e server Qwen in VRAM che blocca i video.
+- Persone piccole o con occhiali, o due persone, sono inadatte come partenza video.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
