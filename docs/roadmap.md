@@ -1433,7 +1433,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 ### 82. Canale YouTube dei telegiornali e pubblicazione (decisione aperta)
 
-29 novembre. Canale nuovo «Magyar Hírek» (ungherese, Ungheria). Nome verificato: rivista storica chiusa nel 1993, `@MagyarHirek` libero, ma esiste un marchio ungherese registrato con le stesse parole (classe 41). Attendo la decisione.
+29 novembre. Canale nuovo «Magyar Hírek»: il marchio ungherese «Magyar Hírek Programajánló» (M0202018, classi 16, 35, 41) risulta ancora in vigore, ultimo aggiornamento 3 luglio 2022. Canale non creato: l'utente decide nome.
 
 **Fatto e problemi risolti**
 
@@ -1445,6 +1445,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Canale nuovo di marca «Magyar Hírek» (deciso dall'utente), ungherese, Ungheria; `@handle`, descrizione e immagini da mostrare prima di salvare.
 - Marchio ungherese «MAGYAR HIREK PROGRAMAJÁNLÓ» (M0202018, classi 16, 35, 41): usare il nome con un'identità visiva diversa, scegliere una variante o chiedere a un consulente: decisione dell'utente.
 - Chi lo fa: il mio Chrome (consigliato) o TaDaMoo con Qwen cloud.
+- Il marchio è in vigore (riferito dall'utente): leggere i servizi della classe 41 e la scadenza, consultare un consulente, oppure scegliere un nome senza le stesse due parole.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
