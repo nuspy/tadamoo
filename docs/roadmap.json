@@ -1749,6 +1749,28 @@
         "Oggi ogni video ricarica il modello (110-250 s) e la sessione residente non è affidabile: i batch senza ricaricamenti richiedono l'API sulla porta 8200 `/batch` o un worker residente da verificare con LTX Studio."
       ],
       "branch": ""
+    },
+    {
+      "id": "rm82",
+      "num": 82,
+      "group": "todo",
+      "status": "decision",
+      "title": "Canale YouTube dei telegiornali e pubblicazione",
+      "summary": "29 novembre. Il Chrome dell'utente ha già un canale (156 iscritti, ultimo video del 16 novembre con i due giornalisti). Da decidere: usarlo o crearne uno nuovo.",
+      "solved": [
+        "Guardato YouTube Studio senza cambiare niente."
+      ],
+      "decisions": [
+        "Canale esistente (passato diverso, commenti vecchi) o nuovo canale di marca.",
+        "Nome, `@handle`, descrizione e immagini del canale.",
+        "Chi lo fa: il mio Chrome o TaDaMoo con il provider Qwen cloud."
+      ],
+      "risks": [
+        "Non posso inserire la password di Google: serve l'account già collegato.",
+        "Il video non esiste ancora: prima i test di LTX Studio; l'utente conferma prima della pubblicazione.",
+        "YouTube chiede di dichiarare i contenuti sintetici o alterati (presentatori generati)."
+      ],
+      "branch": ""
     }
   ]
 }

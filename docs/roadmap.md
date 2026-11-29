@@ -8,7 +8,7 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 |---|---|
 | fatto | 41 |
 | in corso | 10 |
-| decisione aperta | 2 |
+| decisione aperta | 3 |
 | in attesa | 13 |
 | non iniziato | 1 |
 
@@ -1430,6 +1430,26 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Persone piccole o con occhiali, o due persone, sono inadatte come partenza video.
 - Oggi stock e generazione sono alternati clip per clip nel broll: va separato il controllo dello stock dalla generazione.
 - Oggi ogni video ricarica il modello (110-250 s) e la sessione residente non è affidabile: i batch senza ricaricamenti richiedono l'API sulla porta 8200 `/batch` o un worker residente da verificare con LTX Studio.
+
+### 82. Canale YouTube dei telegiornali e pubblicazione (decisione aperta)
+
+29 novembre. Il Chrome dell'utente ha già un canale (156 iscritti, ultimo video del 16 novembre con i due giornalisti). Da decidere: usarlo o crearne uno nuovo.
+
+**Fatto e problemi risolti**
+
+- Guardato YouTube Studio senza cambiare niente.
+
+**Decisioni e punti aperti**
+
+- Canale esistente (passato diverso, commenti vecchi) o nuovo canale di marca.
+- Nome, `@handle`, descrizione e immagini del canale.
+- Chi lo fa: il mio Chrome o TaDaMoo con il provider Qwen cloud.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non posso inserire la password di Google: serve l'account già collegato.
+- Il video non esiste ancora: prima i test di LTX Studio; l'utente conferma prima della pubblicazione.
+- YouTube chiede di dichiarare i contenuti sintetici o alterati (presentatori generati).
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
