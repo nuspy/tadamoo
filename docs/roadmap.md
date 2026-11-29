@@ -8,7 +8,7 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 |---|---|
 | fatto | 41 |
 | in corso | 10 |
-| in attesa | 14 |
+| in attesa | 15 |
 | non iniziato | 1 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1401,9 +1401,9 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Il modello riceve una sola traccia audio: potrebbe muovere le labbra a entrambi. Immagini con microfono, mani o due persone hanno dato clip inutilizzabili.
 
-### 81. Reportage sul luogo con Qwen 2.1 nelle edizioni (todo)
+### 81. Reportage sul luogo con Qwen 2.1 nelle edizioni (in attesa)
 
-29 novembre. Funzione nuova richiesta dall'utente. Qwen 2.1 edita la foto della presentatrice con luogo, scenografia, inquadratura e abbigliamento; il luogo costante tra inquadrature non è garantito.
+29 novembre. Decisioni dell'utente: introduzione in studio, reportage in finestra grande, seconda inquadratura dopo 15 s, immagini e video in batch per modello caricato. In attesa che LTX Studio finisca le LoRA e risponda.
 
 **Fatto e problemi risolti**
 
@@ -1413,11 +1413,16 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Come tenere lo stesso luogo tra più inquadrature (idea non provata: la prima scena come secondo riferimento).
 - Come entra nel piano dell'edizione: un reportage al posto o accanto al riempimento.
+- Il collega introduce, poi finestra grande: niente finestra in angolo.
+- Qwen 2.1 cambia l'angolo; la seconda inquadratura parte dopo 15 s.
+- Tutte le immagini iniziali in un batch, i video raccolti per modelli e LoRA, ordine conservato; prima si verifica quali clip di riempimento esistono e quali generare.
+- Prima il lavoro di LTX Studio sulle LoRA, poi l'accordo sul batch (domande già inviate).
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Circa 130 s per modifica e server Qwen in VRAM che blocca i video.
 - Persone piccole o con occhiali, o due persone, sono inadatte come partenza video.
+- Oggi stock e generazione sono alternati clip per clip nel broll: va separato il controllo dello stock dalla generazione.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
