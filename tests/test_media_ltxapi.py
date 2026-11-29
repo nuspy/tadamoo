@@ -78,9 +78,10 @@ def test_the_jobs_have_the_shapes_the_api_takes():
     edit = ltxapi.image_job("c03", "angle", ["a.png", ltxapi.out("c02")], seed=101)
     assert edit == {"id": "c03", "kind": "image.edit", "params": {"arch": "qwen_image21", "prompt": "angle", "images": ["a.png", "@out:c02"], "seed": 101}}
     assert ltxapi.image_job("c05", "farmer")["kind"] == "image.generate" and "images" not in ltxapi.image_job("c05", "farmer")["params"]
-    talk = ltxapi.video_job("v1", "p", "n", ltxapi.out("c01"), "a.wav", seed=7)
-    assert talk["kind"] == "video.generate" and talk["params"] == {"prompt": "p", "negative": "n", "image_path": "@out:c01", "recipe": "k1", "audio_path": "a.wav", "seed": 7}
-    assert "audio_path" not in ltxapi.video_job("v2", "p", "n", "a.png")["params"]
+    talk = ltxapi.video_job("v1", "p", ltxapi.out("c01"), "a.wav", seed=7)
+    assert talk["kind"] == "video.generate" and talk["params"] == {"prompt": "p", "image_path": "@out:c01", "audio_path": "a.wav", "seed": 7}      # no recipe: it is LTX Studio's
+    assert "audio_path" not in ltxapi.video_job("v2", "p", "a.png")["params"]
+    assert ltxapi.video_job("v3", "p", "a.png", recipe="x")["params"]["recipe"] == "x"
 
 
 def test_a_lot_with_two_jobs_of_one_id_or_a_wrong_order_is_refused_before_it_is_sent():
@@ -94,7 +95,7 @@ def test_the_plan_runs_nothing_and_a_field_the_server_refuses_says_why(made):
     fake = Fake({"i1": made[0]})
     try:
         api = ltxapi.Api(fake.base)
-        plan = api.plan([ltxapi.image_job("i1", "p"), ltxapi.video_job("v1", "p", "n", ltxapi.out("i1"))])
+        plan = api.plan([ltxapi.image_job("i1", "p"), ltxapi.video_job("v1", "p", ltxapi.out("i1"))])
         assert [p["gruppo"] for p in plan] == [1, 2] and fake.sent[0]["dry_run"] is True
     finally:
         fake.close()
@@ -111,7 +112,7 @@ def test_follow_copies_every_file_under_its_id_and_reports_what_failed(tmp_path,
     fake = Fake({"v_c01": made[0], "v_c02": made[1], "v_c03": None}, rounds=2)
     try:
         api = ltxapi.Api(fake.base)
-        batch = api.submit([ltxapi.video_job(i, "p", "n", "a.png") for i in ("v_c01", "v_c02", "v_c03")], resume="old")
+        batch = api.submit([ltxapi.video_job(i, "p", "a.png") for i in ("v_c01", "v_c02", "v_c03")], resume="old")
         assert batch == "20261129_x" and fake.sent[0]["resume"] == "old" and fake.sent[0]["dry_run"] is False
         seen = []
         end = api.follow(batch, tmp_path / "out", poll_s=0.01, progress=seen.append)
