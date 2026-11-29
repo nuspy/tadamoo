@@ -1772,6 +1772,26 @@
         "YouTube chiede di dichiarare i contenuti sintetici o alterati (presentatori generati)."
       ],
       "branch": ""
+    },
+    {
+      "id": "rm83",
+      "num": 83,
+      "group": "todo",
+      "status": "run",
+      "title": "Flusso a lotti per i video del telegiornale (immagini, video, miglioratori)",
+      "summary": "29 novembre. Client dell'API a lotti di LTX Studio e pianificatore dei clip costruiti e provati su un finto server (senza GPU). Da collegare a produce.py.",
+      "solved": [
+        "`tadamoo/media/ltxapi.py` e `tadamoo/newscast/clipplan.py` con 11 test."
+      ],
+      "decisions": [
+        "Pipeline dell'utente: sequenza, stock, gruppi per finalità in lotti, montaggio. Aggiunte: voci prima della sequenza; ricette per finalità; percorsi invece di indirizzi finché LTX Studio non ne espone.",
+        "Ricetta dei B-roll silenziosi e parametri di FlashVSR+ e RIFE: da chiedere a LTX Studio."
+      ],
+      "risks": [
+        "Il cambio di LoRA a caldo non è verificato: dipende dalla gestione dei lotti di LTX Studio.",
+        "Lo scarico automatico del server Qwen prima dei video non è verificato."
+      ],
+      "branch": "master"
     }
   ]
 }

@@ -7,7 +7,7 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | Stato | Nodi |
 |---|---|
 | fatto | 41 |
-| in corso | 10 |
+| in corso | 11 |
 | decisione aperta | 3 |
 | in attesa | 13 |
 | non iniziato | 1 |
@@ -1451,6 +1451,24 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Non posso inserire la password di Google: serve l'account già collegato.
 - Il video non esiste ancora: prima i test di LTX Studio; l'utente conferma prima della pubblicazione.
 - YouTube chiede di dichiarare i contenuti sintetici o alterati (presentatori generati).
+
+### 83. Flusso a lotti per i video del telegiornale (immagini, video, miglioratori) (in corso)
+
+29 novembre. Client dell'API a lotti di LTX Studio e pianificatore dei clip costruiti e provati su un finto server (senza GPU). Da collegare a produce.py.
+
+**Fatto e problemi risolti**
+
+- `tadamoo/media/ltxapi.py` e `tadamoo/newscast/clipplan.py` con 11 test.
+
+**Decisioni e punti aperti**
+
+- Pipeline dell'utente: sequenza, stock, gruppi per finalità in lotti, montaggio. Aggiunte: voci prima della sequenza; ricette per finalità; percorsi invece di indirizzi finché LTX Studio non ne espone.
+- Ricetta dei B-roll silenziosi e parametri di FlashVSR+ e RIFE: da chiedere a LTX Studio.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il cambio di LoRA a caldo non è verificato: dipende dalla gestione dei lotti di LTX Studio.
+- Lo scarico automatico del server Qwen prima dei video non è verificato.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
