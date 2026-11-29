@@ -6,7 +6,7 @@ _Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 40 |
+| fatto | 41 |
 | in corso | 10 |
 | in attesa | 13 |
 | non iniziato | 1 |
@@ -678,6 +678,22 @@ Fatto il 24 novembre nel ramo feat/external-provider (commit 0feb7851), NON unit
 
 - Non provato su telefono vero né con il PC spento; la skill dice che `/wake` a PC spento, `/sleep` e `/off` non sono ancora provati; l'APK non è stato ricostruito.
 - Accensione da spento non ancora riuscita: prova da rifare dopo un arresto pulito; se fallisce, BIOS (Power On By PCI-E, ErP). L'APK con lo stato completo non è stato ricompilato.
+
+### 79. Riprese sempre in movimento: camera mai ferma più di 2-3 secondi (fatto)
+
+29 novembre. La camera virtuale non ha più pause: ogni mossa cambia l'immagine almeno di una soglia; l'interlude ha spinta e roll lenti.
+
+**Fatto e problemi risolti**
+
+- `camera.py`: tolto hold, aggiunti `MIN_ACTIVITY`, `lively` e `keyframed(alt=)`; `shots.py`: `wide_glide` al posto di `wide_hold`; `interlude.moving`; 110 test passati; copie in Videonews allineate.
+
+**Decisioni e punti aperti**
+
+- Il prompt al modello non cambia; il quadro in alto a destra del riempimento non è toccato.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non visto su un video vero: ampiezza di spinta e roll da giudicare dall'utente. I file di tadamoo/newscast non sono nel repository di Basalt.
 
 ## Altri task da fare, senza riavviare TaDaMoo
 

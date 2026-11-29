@@ -7,7 +7,8 @@ still moving in the direction the incoming one continues, the face is at the sam
 not a jump; a short cross-dissolve covers it.
 
 Limits (all parameters of the settings): the zoom changes by at most `zoom_per_s` times in a second at the fastest point of the S-curve, the roll stays within `roll_max`
-degrees, and the face moves sideways by at most `drift_per_s` of the screen's width in a second."""
+degrees, and the face moves sideways by at most `drift_per_s` of the screen's width in a second. The other way round, the picture is never still: every move changes it by at least
+`MIN_ACTIVITY`, so a stretch of presenter picture has no hold; a move starts at rest and the smooth curve takes under a second to get going."""
 from __future__ import annotations
 
 import math
@@ -15,7 +16,8 @@ from dataclasses import dataclass, replace
 from typing import Callable, Dict, List, Optional, Tuple
 
 FACE_WIDE = (0.47, 0.30)                            # where the face is in the presenter's own picture (x, y), measured on the reference photograph
-LIMITS = {"zoom_per_s": 1.10, "roll_max": 4.0, "drift_per_s": 0.03, "plateau_s": 4.0, "move_min_s": 3.0, "dissolve_frames": 6}
+LIMITS = {"zoom_per_s": 1.10, "roll_max": 4.0, "drift_per_s": 0.03, "move_min_s": 3.0, "dissolve_frames": 6}
+MIN_ACTIVITY = 0.05                                 # the least a move changes the picture: a zoom of 5 per cent, the face travelling 2.5 per cent of the screen, or a roll of a degree
 
 
 @dataclass(frozen=True)
@@ -82,7 +84,6 @@ MOVES: Dict[str, Callable[..., State]] = {
     "drift_left": lambda s, sec, amount: _drift(s, sec, amount, -1.0),
     "roll": lambda s, sec, amount: _roll(s, sec, amount),
     "dolly_roll": lambda s, sec, amount: replace(_roll(_push_in(s, sec, amount), sec, amount), zoom=s.zoom * amount),
-    "hold": lambda s, sec, amount: s,
 }
 START = {"warm": State(1.0, 0.47, 0.30, 0.0), "firm": State(1.22, 0.50, 0.40, 0.0)}      # where a block of each attitude begins: warm wide and open, firm tighter and steadier
 
@@ -104,14 +105,22 @@ def make_move(name: str, start: State, seconds: float, limits: Optional[Dict[str
     return move
 
 
-def keyframed(name: str, start: State, end: State, seconds: float, limits: Optional[Dict[str, float]] = None) -> Move:
-    """A move between two states given by the caller, shortened in amplitude until it breaks no limit (the roll is held within its limit first)."""
+def activity(move: Move) -> float:
+    """How much a move changes the picture, in one number: the zoom (as a logarithm), twice the travel of the face and a twentieth of the roll in degrees."""
+    return abs(math.log(move.end.zoom / move.start.zoom)) + 2 * (abs(move.end.fx - move.start.fx) + abs(move.end.fy - move.start.fy)) + abs(move.end.roll - move.start.roll) / 20
+
+
+def keyframed(name: str, start: State, end: State, seconds: float, limits: Optional[Dict[str, float]] = None, alt: Optional[State] = None) -> Move:
+    """A move between two states given by the caller, shortened in amplitude until it breaks no limit (the roll is held within its limit first). When the move would leave the picture
+    almost still (the camera is already where it was sent) and `alt` is given, the camera goes to `alt` instead."""
     lim = {**LIMITS, **(limits or {})}
     start = replace(start, roll=max(-lim["roll_max"], min(lim["roll_max"], start.roll)))
     end = replace(end, roll=max(-lim["roll_max"], min(lim["roll_max"], end.roll)))
     move = Move(name, start, end, seconds)
     while (move.peak_zoom_per_s() > lim["zoom_per_s"] or move.peak_drift_per_s() > lim["drift_per_s"]) and move.end != move.start:
         move = Move(name, start, blend(move.start, move.end, 0.8), seconds)
+    if alt is not None and activity(move) < MIN_ACTIVITY:
+        return keyframed(name, start, alt, seconds, limits)
     return move
 
 
@@ -128,6 +137,23 @@ def check(move: Move, limits: Optional[Dict[str, float]] = None) -> List[str]:
     return out
 
 
+def lively(name: str, start: State, seconds: float, limits: Optional[Dict[str, float]] = None) -> Move:
+    """The move `name` from `start`, or, when it would leave the picture almost still (a pull-out from the widest frame, a drift against the edge), the first of the others that does not."""
+    first = make_move(name, start, seconds, limits)
+    if activity(first) >= MIN_ACTIVITY:
+        return first
+    best = first
+    for other in ("push_in", "pull_out", "drift_right", "drift_left", "roll"):
+        if start.zoom > 1.45 and other in ("push_in", "roll"):
+            continue                                                # never past a tight close-up
+        move = make_move(other, start, seconds, limits)
+        if activity(move) >= MIN_ACTIVITY:
+            return move
+        if activity(move) > activity(best):
+            best = move
+    return best
+
+
 # ---- the planner: moves for a run of presenter pictures, joined on motion
 def sequence(stretches: List[Tuple[str, float]], limits: Optional[Dict[str, float]] = None, previous: Optional[State] = None, continuous: bool = False) -> List[Move]:
     """A move for each stretch of presenter picture, given as (attitude, seconds). The first stretch starts where its attitude begins, or, when `previous` (where the
@@ -136,7 +162,7 @@ def sequence(stretches: List[Tuple[str, float]], limits: Optional[Dict[str, floa
     Warm stretches push in towards the viewer and then drift or roll a little; firm stretches stay steadier, lower and tighter."""
     lim = {**LIMITS, **(limits or {})}
     out: List[Move] = []
-    cycle = {"warm": ["push_in", "drift_right", "pull_out", "dolly_roll", "drift_left"], "firm": ["push_in", "hold", "drift_left", "push_in"]}
+    cycle = {"warm": ["push_in", "drift_right", "pull_out", "dolly_roll", "drift_left"], "firm": ["push_in", "drift_left", "pull_out", "drift_right"]}
     count = 0
     for attitude, seconds in stretches:
         names = cycle.get(attitude, cycle["warm"])
@@ -153,7 +179,7 @@ def sequence(stretches: List[Tuple[str, float]], limits: Optional[Dict[str, floa
             name = "push_in"
         if start.zoom > 1.45 and name in ("push_in", "dolly_roll"):
             name = "pull_out"                                       # never past a tight close-up: the source would show its softness
-        move = make_move(name, start, seconds, lim)
+        move = lively(name, start, seconds, lim)
         out.append(move)
         count += 1
     return out

@@ -1680,6 +1680,24 @@
         "Direttiva arrivata attraverso la sessione di LTX Studio, non dall'utente in questa chat. Con mosse nel prompt LTX Studio ha visto parallasse, figura che scivola e labiale peggiore. Più riprese e più prompt diversi costano più GPU (38 s per un prompt nuovo nello studio del 14 novembre)."
       ],
       "branch": ""
+    },
+    {
+      "id": "rm79",
+      "num": 79,
+      "group": "done",
+      "status": "done",
+      "title": "Riprese sempre in movimento: camera mai ferma più di 2-3 secondi",
+      "summary": "29 novembre. La camera virtuale non ha più pause: ogni mossa cambia l'immagine almeno di una soglia; l'interlude ha spinta e roll lenti.",
+      "solved": [
+        "`camera.py`: tolto hold, aggiunti `MIN_ACTIVITY`, `lively` e `keyframed(alt=)`; `shots.py`: `wide_glide` al posto di `wide_hold`; `interlude.moving`; 110 test passati; copie in Videonews allineate."
+      ],
+      "decisions": [
+        "Il prompt al modello non cambia; il quadro in alto a destra del riempimento non è toccato."
+      ],
+      "risks": [
+        "Non visto su un video vero: ampiezza di spinta e roll da giudicare dall'utente. I file di tadamoo/newscast non sono nel repository di Basalt."
+      ],
+      "branch": "master"
     }
   ]
 }

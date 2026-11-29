@@ -136,3 +136,21 @@ def test_frames_are_drawn_and_encoded_with_the_voice(tmp_path):
     assert len(render.decode(clip, 1.0, 1.0, 24, 0.5)) == 24 and render.decode(clip, 9.0, 0.5, 24)[0].shape == (512, 768, 3)               # asked beyond its end, the last picture is held
 
 
+def test_the_camera_is_never_still_and_there_is_no_hold():
+    assert "hold" not in camera.MOVES
+    starts = (camera.START["warm"], camera.START["firm"], camera.State(1.0), camera.State(1.45, 0.62, 0.42, 4.0), camera.State(1.0, 0.62, 0.30, 0.0))
+    for seconds in (3.0, 4.5, 6.0, 7.0):
+        for start in starts:
+            for name in camera.MOVES:
+                move = camera.lively(name, start, seconds)
+                assert camera.check(move) == [] and camera.activity(move) >= camera.MIN_ACTIVITY, (name, seconds, start)
+    run = camera.sequence([("firm", 5.0)] * 8 + [("warm", 3.0)] * 8 + [("firm", 7.0)] * 4)
+    assert all(camera.activity(m) >= camera.MIN_ACTIVITY and camera.check(m) == [] for m in run)
+    assert camera.activity(camera.Move("still", camera.State(1.2), camera.State(1.2), 4.0)) == 0.0
+
+
+def test_a_move_sent_to_where_the_camera_already_is_goes_to_the_alternative():
+    stuck = camera.keyframed("m", camera.State(1.2), camera.State(1.2), 4.0, alt=camera.State(1.0))
+    assert stuck.end == camera.State(1.0) and camera.activity(stuck) >= camera.MIN_ACTIVITY
+    free = camera.keyframed("m", camera.State(1.0), camera.State(1.1), 6.0, alt=camera.State(1.5))
+    assert free.end.zoom == 1.1
