@@ -78,8 +78,8 @@ def test_the_jobs_have_the_shapes_the_api_takes():
     edit = ltxapi.image_job("c03", "angle", ["a.png", ltxapi.out("c02")], seed=101)
     assert edit == {"id": "c03", "kind": "image.edit", "params": {"arch": "qwen_image21", "prompt": "angle", "images": ["a.png", "@out:c02"], "seed": 101}}
     assert ltxapi.image_job("c05", "farmer")["kind"] == "image.generate" and "images" not in ltxapi.image_job("c05", "farmer")["params"]
-    talk = ltxapi.video_job("v1", "p", ltxapi.out("c01"), "a.wav", seed=7)
-    assert talk["kind"] == "video.generate" and talk["params"] == {"prompt": "p", "image_path": "@out:c01", "audio_path": "a.wav", "seed": 7}      # no recipe: it is LTX Studio's
+    talk = ltxapi.video_job("v1", "p", ltxapi.out("c01"), "a.wav", seed=7, purpose="studio")
+    assert talk["kind"] == "video.generate" and talk["params"] == {"prompt": "p", "image_path": "@out:c01", "purpose": "studio", "audio_path": "a.wav", "seed": 7}      # no recipe: it is LTX Studio's
     assert "audio_path" not in ltxapi.video_job("v2", "p", "a.png")["params"]
     assert ltxapi.video_job("v3", "p", "a.png", recipe="x")["params"]["recipe"] == "x"
 

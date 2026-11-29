@@ -46,10 +46,13 @@ def image_job(job_id: str, prompt: str, refs: Sequence[str] = (), seed: Optional
     return job(job_id, "image.edit" if refs else "image.generate", params)
 
 
-def video_job(job_id: str, prompt: str, image: str, audio: str = "", seed: Optional[int] = None, negative: str = "", **extra: Any) -> Dict[str, Any]:
+def video_job(job_id: str, prompt: str, image: str, audio: str = "", seed: Optional[int] = None, purpose: str = "", negative: str = "", **extra: Any) -> Dict[str, Any]:
     """A clip that starts from `image` (a path or `out(id)`); with `audio` the lips follow it and the clip lasts as long, without it the clip is silent. The recipe, the LoRAs and the other
-    settings of the generation are LTX Studio's: they are sent only when the caller puts them in `extra`."""
+    settings of the generation are LTX Studio's: `purpose` (studio, reportage, interview, broll) says what the clip is for and the server chooses them from it; anything else is sent only
+    when the caller puts it in `extra`."""
     params: Dict[str, Any] = {"prompt": prompt, "image_path": image}
+    if purpose:
+        params["purpose"] = purpose
     if negative:
         params["negative"] = negative
     if audio:
