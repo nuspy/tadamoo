@@ -82,7 +82,7 @@ EMPTY_NOTICE = ("The model produced no answer: its thinking used up the whole ou
 DEGENERATE_NOTICE = "The model's output fell into a repetition loop, also on a second try with a higher repetition penalty; it was stopped."
 LENGTH_NOTICE = ("A tool call was cut by the output limit, also without a limit of ours, so it was not run. "
                  "Ask for smaller steps, or declare the provider's maximum output in its form.")
-LOWER_EFFORT = {"high": "low", "medium": "low", "low": "none", "none": "none", "": "low"}      # thinking level for the second try, by the session's level
+LOWER_EFFORT = {"max": "low", "xhigh": "low", "high": "low", "medium": "low", "low": "none", "minimal": "none", "none": "none", "": "low"}      # thinking level for the second try, by the session's level
 _call_note = threading.local()    # the person's sentence for the call this thread is running
 
 
@@ -259,6 +259,7 @@ class AgentLoop:
         self.on_turn_end = on_turn_end
         self.permissions = permissions
         self.hooks = hooks
+        self.mods = None                          # the mods of the conversation (tadamoo/mods/bridge.py), set by the session that has any
         self.audit = audit
         self.checkpoints = checkpoints
         self.secrets = secrets
@@ -829,47 +830,68 @@ class AgentLoop:
                     return refused("blocked", f"Not run: a hook of the person's asks before this call and it was not allowed ({blocked})", "tool_blocked")
             elif blocked:
                 return refused("blocked", blocked, "tool_blocked")
-        if self.permissions:
-            allowed, reason = self.permissions.evaluate(name, tool.effect, args, outward=outward)
-            permission = "allowed" if allowed else "denied"
-            if not allowed:
-                return refused("denied", f"Permission denied: {reason}", "permission_denied")
-            self._audit_call("permission_granted", name, args, permission, "started", started, reason=reason, effect=tool.effect.value, repaired=repaired)
-        cp_note = ""
-        mode = self.checkpoints.effective_mode(self.permissions.level.value if self.permissions else "default") if self.checkpoints else "off"
-        if mode != "off" and tool.effect != EffectClass.PURE:
-            try:
-                paths = call_paths(self.checkpoints.workspace, name, args)
-                if isinstance(checkpointed[0], str):
-                    self.checkpoints.add(checkpointed[0], paths)
-                else:
-                    checkpointed[0] = self.checkpoints.create(f"before {name}", paths)
-                    self._audit("checkpoint", {"id": checkpointed[0]})
-            except Exception as exc:
-                if mode == "on":
-                    return refused("blocked", f"No checkpoint could be taken ({exc}); the action was not run.", "tool_blocked")
-                self._audit("checkpoint_failed", {"tool": name, "error": str(exc)})
-                cp_note = f"No checkpoint could be taken for this action ({exc}); it ran without one."
+        original = args
 
-        ran = time.monotonic()
-        if outward:
-            outward_calls.note(name, args)
-        try:
-            with cancel_scope(self.cancel) as scope:             # Stop also ends a command that is running
-                output = self.tools.execute(name, args)
-            is_error = False
-        except Exception as exc:
-            output, is_error = f"Tool execution error: {type(exc).__name__}: {exc}", True
-        cancelled = scope.cancelled or (is_error and self.cancel.is_set())
-        if cp_note:
-            output = f"{output}\n\n[{cp_note}]" if isinstance(output, str) else {**output, "checkpoint": cp_note} if isinstance(output, dict) else output
-        if self.permissions:
-            self.permissions.two.observe(name, args, output, untrusted=self._from_outside(tool, args), secrets=self.secrets)
-        feedback = (self.hooks.trigger_post_tool(name, args, output) or "") if self.hooks else ""
-        self._audit_call("tool_cancelled" if cancelled else "tool_error" if is_error else "tool_executed", name, args, permission,
-                         "cancelled" if cancelled else "error" if is_error else "ok", ran, effect=tool.effect.value,
-                         reason=str(output) if is_error else "", repaired=repaired)
-        return ToolExecutionResult(name, args, output, is_error, call.call_id, "executed", repaired=repaired, written=written, feedback=feedback)
+        def proceed(args: Any) -> ToolExecutionResult:
+            """What follows the checks that come first: permission, checkpoint, the tool itself, the audit. The mods' chain of `tool.call` ends here."""
+            nonlocal permission
+            if args is not original:                                    # a mod rewrote the arguments: they are checked as the model's were
+                try:
+                    self.tools.validate(name, args)
+                except ToolArgumentError as exc:
+                    return refused("invalid", f"A mod's rewrite of the arguments is not valid: {exc}", "tool_invalid")
+            if self.mods is not None and self.mods.wants("tool.check"):             # the mods may tighten the permission of the call before it is decided
+                verdict = self.mods.tool_check(call.call_id, name, args)
+                if verdict["decision"] == "deny":
+                    return refused("blocked", verdict.get("reason") or "A mod refused this call.", "tool_blocked")
+                if verdict["decision"] == "ask" and not (self.permissions and self.permissions.ask_by_hook(name, args, verdict.get("reason") or "A mod asks before this call.")):
+                    return refused("blocked", f"Not run: a mod asks before this call and it was not allowed ({verdict.get('reason') or 'no reason given'})", "tool_blocked")
+            if self.permissions:
+                allowed, reason = self.permissions.evaluate(name, tool.effect, args, outward=outward)
+                permission = "allowed" if allowed else "denied"
+                if not allowed:
+                    return refused("denied", f"Permission denied: {reason}", "permission_denied")
+                self._audit_call("permission_granted", name, args, permission, "started", started, reason=reason, effect=tool.effect.value, repaired=repaired)
+            cp_note = ""
+            mode = self.checkpoints.effective_mode(self.permissions.level.value if self.permissions else "default") if self.checkpoints else "off"
+            if mode != "off" and tool.effect != EffectClass.PURE:
+                try:
+                    paths = call_paths(self.checkpoints.workspace, name, args)
+                    if isinstance(checkpointed[0], str):
+                        self.checkpoints.add(checkpointed[0], paths)
+                    else:
+                        checkpointed[0] = self.checkpoints.create(f"before {name}", paths)
+                        self._audit("checkpoint", {"id": checkpointed[0]})
+                except Exception as exc:
+                    if mode == "on":
+                        return refused("blocked", f"No checkpoint could be taken ({exc}); the action was not run.", "tool_blocked")
+                    self._audit("checkpoint_failed", {"tool": name, "error": str(exc)})
+                    cp_note = f"No checkpoint could be taken for this action ({exc}); it ran without one."
+
+            ran = time.monotonic()
+            if outward:
+                outward_calls.note(name, args)
+            try:
+                with cancel_scope(self.cancel) as scope:             # Stop also ends a command that is running
+                    output = self.tools.execute(name, args)
+                is_error = False
+            except Exception as exc:
+                output, is_error = f"Tool execution error: {type(exc).__name__}: {exc}", True
+            cancelled = scope.cancelled or (is_error and self.cancel.is_set())
+            if cp_note:
+                output = f"{output}\n\n[{cp_note}]" if isinstance(output, str) else {**output, "checkpoint": cp_note} if isinstance(output, dict) else output
+            if self.permissions:
+                self.permissions.two.observe(name, args, output, untrusted=self._from_outside(tool, args), secrets=self.secrets)
+            feedback = (self.hooks.trigger_post_tool(name, args, output) or "") if self.hooks else ""
+            self._audit_call("tool_cancelled" if cancelled else "tool_error" if is_error else "tool_executed", name, args, permission,
+                             "cancelled" if cancelled else "error" if is_error else "ok", ran, effect=tool.effect.value,
+                             reason=str(output) if is_error else "", repaired=repaired)
+            return ToolExecutionResult(name, args, output, is_error, call.call_id, "executed", repaired=repaired, written=written, feedback=feedback)
+
+        if self.mods is not None and self.mods.wants("tool.call"):          # the mods may rewrite the arguments, refuse the call or answer it
+            return self.mods.tool_call(call.call_id, name, args, proceed, lambda why: refused("blocked", why, "tool_blocked"),
+                                       lambda text, is_error: ToolExecutionResult(name, args if isinstance(args, dict) else {}, text, is_error, call.call_id, "executed", repaired=repaired, written=written))
+        return proceed(args)
 
     # -- main loop -------------------------------------------------------------------------------
 

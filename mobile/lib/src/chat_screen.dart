@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'answer_view.dart';
+import 'mod_tree.dart';
 import 'api.dart';
 import 'ask_card.dart';
 import 'chat_model.dart';
@@ -453,7 +454,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _options() => showChatOptions(context,
       prefs: prefs, role: widget.agent ? _role : null, onRole: widget.agent ? _setRole : null, council: _council, onCouncil: _setCouncil, images: _images, charts: _charts, onVisuals: _setVisuals);
-  void _inferenceSettings() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InferenceSettingsScreen(settings: widget.settings)));
+  void _inferenceSettings() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => InferenceSettingsScreen(settings: widget.settings, sessionId: ctl.sid)));
 
   // ---- drawing ----
   @override
@@ -715,6 +716,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 },
               ),
             ),
+          for (final slot in ctl.modTrees.keys)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (slot != 'band' && '${ctl.modTrees[slot]!['title']}'.isNotEmpty) Text('${ctl.modTrees[slot]!['title']}', style: Theme.of(context).textTheme.labelMedium),
+                    ModTreeView(tree: ctl.modTrees[slot]!['tree'] as Map<String, dynamic>, onPress: (k, v) => ctl.modPress(k, v)),
+                  ]),
+                ),
+              ),
+            ),
+          if (ctl.modStatus.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 4), child: Text(ctl.modStatus, style: Theme.of(context).textTheme.bodySmall)),
           SuggestionChips(
             items: ctl.suggestions,
             onPick: (p) {

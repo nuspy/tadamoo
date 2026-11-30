@@ -103,6 +103,8 @@ class ChatController extends ChangeNotifier {
   String sid = '';
   SessionInfo? info;
   final List<ChatItem> items = [];
+  Map<String, Map<String, dynamic>> modTrees = {}; // what the mods of the conversation draw now, by slot: `band` above the prompt, `pane:<id>` for a pane
+  String modStatus = '';
   List<Map<String, String>> suggestions = []; // the next-message chips under the last answer; a tap fills the message box
   String state = 'dormant';
   int _after = 0;
@@ -399,6 +401,9 @@ class ChatController extends ChangeNotifier {
         final position = e['position'] is num ? (e['position'] as num).toInt() : 0;
         _note(Texts.t('chat.routed.$how', [position]), turn: turn, how: how);
         break;
+      case 'mod_dropped': // a mod refused the person's message: nothing entered, the reason is a note
+        _note('${e['reason'] ?? ''}', turn: turn);
+        break;
       case 'dropped': // a waiting request was taken out of the queue
         _started(turn);
         _note(Texts.t('chat.dropped'), turn: turn);
@@ -503,10 +508,28 @@ class ChatController extends ChangeNotifier {
         ];
         if (lines.isNotEmpty) _addBlock(Block('note', s: lines.join(' ')), turn);
         break;
+      case 'mod_ui':
+        final text = e['text'] == null ? '' : '${e['text']}';
+        if (e['kind'] == 'status') {
+          modStatus = text;
+        } else if (text.isNotEmpty) {                    // a toast or a line for the person: a note in the conversation
+          _addBlock(Block('note', s: text), '${e['turn'] ?? ''}');
+        }
+        break;
+      case 'mod_line':
+        _addBlock(Block('note', s: '${e['plugin'] ?? ''}: ${e['line'] ?? ''}'), '${e['turn'] ?? ''}');
+        break;
+      case 'mod_tree':
+        if (e['tree'] is Map) {
+          modTrees[e['slot'] == null ? 'band' : '${e['slot']}'] = {'title': '${e['title'] ?? ''}', 'tree': Map<String, dynamic>.from(e['tree'] as Map)};
+        } else {
+          modTrees.remove('${e['slot']}');
+        }
+        break;
       case 'suggestions':
         suggestions = ((e['items'] as List?) ?? const [])
             .whereType<Map>()
-            .map((o) => {'label': '${o['label'] ?? ''}', 'prompt': '${o['prompt'] ?? ''}'})
+            .map((o) => {'label': '${o['label'] ?? ''}', 'prompt': '${o['prompt'] ?? ''}', 'kind': '${o['kind'] ?? ''}'})
             .where((o) => o['prompt']!.isNotEmpty)
             .toList();
         break;
@@ -579,6 +602,12 @@ class ChatController extends ChangeNotifier {
   }
 
   // ---- talking ----
+  /// An element a mod drew was pressed or changed: its handler runs in the mod, on the PC.
+  Future<void> modPress(String key, Object? value) async {
+    if (sid.isEmpty) return;
+    await api.post('/api/agent/sessions/$sid/mod-press', {'key': key, 'value': value});
+  }
+
   Future<void> send(String text, {List<String> attachments = const [], Map<String, dynamic>? place}) async {
     if (sid.isEmpty || text.trim().isEmpty && attachments.isEmpty) return;
     await api.post('/api/agent/sessions/$sid/send', {'text': text, if (attachments.isNotEmpty) 'attachments': attachments, 'place': ?place});
