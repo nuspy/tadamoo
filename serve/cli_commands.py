@@ -15,6 +15,12 @@ from tadamoo.rag.choice import parse_command as rag_command
 WAIT_S = 180.0
 
 
+def same_folder(a: Any, b: Any) -> bool:
+    """Two paths of one folder, whatever the case, the slash or a closing one."""
+    norm = lambda p: str(p or "").replace("\\", "/").rstrip("/").lower()
+    return bool(norm(a)) and norm(a) == norm(b)
+
+
 class CliCommands:
     def __init__(self, sessions: Callable[[], Any], inference: Callable[[], Any], plans: Optional[Callable[[], List[Dict[str, Any]]]] = None,
                  skills: Optional[Callable[[], List[Dict[str, Any]]]] = None, personal: Optional[Callable[[], List[Dict[str, Any]]]] = None,
@@ -164,16 +170,27 @@ class CliCommands:
         return self._out([self._say(lang, "Ramo creato: la conversazione è questa.", "Branch made: this is the conversation now.")], action="switch", value=child["id"])
 
     def _k_resume(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
-        rows = [r for r in self.sessions().view().get("sessions", []) if r.get("state") != "closed" and not r.get("ask_only")]
+        """The conversations of this conversation's folder, newest use first (`/resume all`: of every folder); a number moves to one, and the terminal
+        shows its history. Only a conversation with something said in it is listed, and the open one."""
+        here = str(self.sessions().get(sid).get("workspace") or "")
+        everywhere = rest.strip().lower() == "all"
+        rows = [r for r in self.sessions().view().get("sessions", [])
+                if r.get("state") != "closed" and not r.get("ask_only") and (r["id"] == sid or r.get("turns"))
+                and (everywhere or same_folder(r.get("workspace"), here))]
         rows.sort(key=lambda r: r.get("updated") or 0, reverse=True)
         rows = rows[:20]
         if rest.isdigit() and 1 <= int(rest) <= len(rows):
             chosen = rows[int(rest) - 1]
-            return self._out([self._say(lang, f"Conversazione: {chosen.get('title') or chosen['id']}", f"Conversation: {chosen.get('title') or chosen['id']}")], action="switch", value=chosen["id"])
+            return self._out([self._say(lang, f"Conversazione: {chosen.get('title') or chosen['id']}", f"Conversation: {chosen.get('title') or chosen['id']}")], action="resume", value=chosen["id"])
         if not rows:
             return self._out([self._say(lang, "Nessun'altra conversazione.", "No other conversation.")])
-        return self._out([f"{i}. {r.get('title') or r['id']}" + ("  *" if r["id"] == sid else "") for i, r in enumerate(rows, 1)]
-                         + [self._say(lang, "Scrivi /resume <numero> per passare a una.", "Write /resume <number> to move to one.")])
+        lines = []
+        for i, r in enumerate(rows, 1):
+            when = time.strftime("%d/%m %H:%M", time.localtime(r.get("updated") or 0))
+            where = f"  [{r.get('workspace')}]" if everywhere else ""
+            lines.append(f"{i}. {r.get('title') or r['id']}  ({when}, {self._say(lang, 'turni', 'turns')} {r.get('turns') or 0}){where}" + ("  *" if r["id"] == sid else ""))
+        return self._out(lines + [self._say(lang, "Scrivi /resume <numero> per passare a una, /resume all per quelle di tutte le cartelle.",
+                                            "Write /resume <number> to move to one, /resume all for those of every folder.")])
 
     def _k_stop(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
         self.sessions().cancel(sid)

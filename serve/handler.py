@@ -4770,6 +4770,10 @@ def make_handler(svc: Service, remote: bool = False):
                     if channel and len(parts) == 3 and parts[2] == "send":
                         own = channel != "chat" and mgr.get(parts[1]).get("channel") == channel
                         mgr.hold_level(parts[1], permission_levels().get(channel), follow=own)
+                    if parts == ["sessions"] and req.get("origin") == "terminal":          # `tadamoo` in a folder: a conversation with a name of its own that stays, listed with the folder
+                        if not str(req.get("title") or "").strip():
+                            req = {**req, "title": mgr.fresh_name()}
+                        self._projects().add(req.get("workspace"))
                     if parts == ["sessions"]:
                         return self._json(200, {"session": mgr.create(req.get("workspace"), req.get("mode", "default"), req.get("allow"),
                                                                       req.get("ask_only") is True, req.get("title", ""),

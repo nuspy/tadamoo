@@ -8,7 +8,7 @@ from tadamoo import slash_catalog as sc
 
 class Mgr:
     def __init__(self):
-        self.rec = {"effort": "", "mode": "default"}
+        self.rec = {"effort": "", "mode": "default", "workspace": r"C:\Work\app"}
         self.events_ = []
         self.cancelled = False
 
@@ -34,7 +34,11 @@ class Mgr:
         return {"id": "child"}
 
     def view(self):
-        return {"sessions": [{"id": "a", "title": "Una", "state": "idle", "updated": 3}, {"id": "b", "title": "Due", "state": "idle", "updated": 5}, {"id": "c", "state": "closed"}]}
+        return {"sessions": [{"id": "a", "title": "Una", "state": "idle", "updated": 3, "turns": 2, "workspace": r"C:\Work\app"},
+                             {"id": "b", "title": "Due", "state": "idle", "updated": 5, "turns": 1, "workspace": "c:/work/app/"},
+                             {"id": "c", "state": "closed", "turns": 4, "workspace": r"C:\Work\app"},
+                             {"id": "d", "title": "Altra cartella", "state": "idle", "updated": 4, "turns": 1, "workspace": r"C:\Work\other"},
+                             {"id": "e", "title": "Vuota", "state": "idle", "updated": 6, "turns": 0, "workspace": r"C:\Work\app"}]}
 
     def events(self, sid, after=0):
         return {"events": self.events_}
@@ -109,8 +113,9 @@ def test_what_only_the_terminal_can_do_is_told_as_an_action():
     assert cli.run("s", "/export", "it")["value"].startswith("[user]\nciao\n\n[assistant]\nprima")
     assert cli.run("s", "/branch", "it")["value"] == "child" and cli.run("s", "/fork", "it")["action"] == "switch"
     listed = cli.run("s", "/resume", "it")["lines"]
-    assert listed[0] == "1. Due" and listed[1] == "2. Una"
-    assert cli.run("s", "/resume 2", "it")["value"] == "a"
+    assert listed[0].startswith("1. Due  (") and listed[1].startswith("2. Una  (") and not any("Altra cartella" in l or "Vuota" in l for l in listed)   # this folder, with something said in it
+    assert any("Altra cartella" in l for l in cli.run("s", "/resume all", "it")["lines"])
+    assert cli.run("s", "/resume 2", "it") == {"lines": ["Conversazione: Una"], "send": None, "action": "resume", "value": "a"}
     cli.run("s", "/stop", "it")
     assert mgr.cancelled
 

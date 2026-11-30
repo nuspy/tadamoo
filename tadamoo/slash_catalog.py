@@ -42,7 +42,7 @@ COMMANDS: Dict[str, tuple] = {
     "export": ((), "", "export", "Salva la conversazione come file di testo nella cartella corrente", "Save the conversation as a text file in the current folder"),
     "rename": ((), "<nome>", "rename", "Rinomina la conversazione", "Rename the conversation"),
     "branch": (("fork",), "", "branch", "Crea un ramo della conversazione da qui e passa a quello", "Make a branch of the conversation from here and move to it"),
-    "resume": (("sessions",), "[numero]", "resume", "Elenca le conversazioni, o passa a una (il numero dell'elenco)", "List the conversations, or move to one (its number in the list)"),
+    "resume": (("sessions",), "[numero | all]", "resume", "Elenca le conversazioni di questa cartella (all: di tutte), o passa a una (il numero dell'elenco) e ne mostra la storia", "List the conversations of this folder (all: of every folder), or move to one (its number in the list) and show its history"),
     "stop": ((), "", "stop", "Ferma il lavoro in corso", "Stop the work in progress"),
     "plans": ((), "", "plans", "I piani", "The plans"),
     "skills": (("personal-skills",), "", "skills", "L'elenco delle skill personali", "The list of personal skills"),

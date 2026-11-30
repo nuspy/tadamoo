@@ -27,7 +27,7 @@
       dist\cache\                downloads kept between runs (Python installer, wheels, the name generator)
 
     The version. The subversion goes up by one at every successful run. The name belongs to the version: it is made
-    once, with unique-namer (MIT, https://github.com/aziele/unique-namer, used only here and not shipped), never
+    once, with unique-namer (MIT, https://github.com/aziele/unique-namer, its word lists are also in tadamoo/namer_words.py, for the names of conversations), never
     repeats one used before and stays the same while the subversion goes up. To start a new version (the version goes
     up by one, the subversion starts again and a new name is made) run it once with -NewVersion. VERSION holds the
     numbers and the names used; the setup, the app (window title, tray, file properties) and the file names show them.
@@ -82,7 +82,7 @@ param(
     [switch]$NoSetup,
     [switch]$SkipVendored,
     [string]$VendoredArchive = '',
-    [string]$TerminalModuleRef = 'v0.5.0',
+    [string]$TerminalModuleRef = 'v0.6.0',
     [string]$TerminalModulePath = '',
     [string]$RustToolchain = '',
     [string]$CudaRoot = '',

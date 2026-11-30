@@ -2784,6 +2784,12 @@ class SessionManager:
             self._push(sid, {"event": "settings", **changes})
         return self.get(sid)
 
+    def fresh_name(self) -> str:
+        """A name for a new conversation (an adjective and a noun) that no conversation has."""
+        from tadamoo import namer
+        with self._lock:
+            return namer.generate(r.get("title") or "" for r in self.records)
+
     def rename(self, sid: str, title: Any) -> Dict[str, Any]:
         text = " ".join(str(title or "").split())[:TITLE_CHARS]
         if not text:

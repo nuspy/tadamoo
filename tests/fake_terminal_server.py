@@ -28,6 +28,10 @@ class State:
         self.busy_until = 0.0
         self.seq = 0
         self.fail_events = 0                        # the next requests for events are answered with a server error
+        self.sessions: list = []                    # the rows of the list of conversations, set by /_sessions
+        self.histories: dict = {}                   # id -> the messages of a conversation, set by /_history
+        self.created: list = []                     # the bodies of the requests that made a conversation
+        self.deleted: list = []
 
     def push(self, event: dict, after: float = 0.0) -> None:
         with self.lock:
@@ -65,7 +69,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         url = urlsplit(self.path)
         if url.path == "/_log":
-            return self._json(200, {"sent": STATE.sent, "cancelled": STATE.cancelled})
+            return self._json(200, {"sent": STATE.sent, "cancelled": STATE.cancelled, "created": STATE.created, "deleted": STATE.deleted})
+        if url.path == "/api/agent/sessions":
+            return self._json(200, {"sessions": STATE.sessions})
+        if url.path.endswith("/history"):
+            sid = url.path.split("/")[-2]
+            kept = STATE.histories.get(sid) or {}
+            return self._json(200, {"messages": kept.get("messages", []), "turns": len(kept.get("messages", [])) // 2, "session": {"id": sid, "title": kept.get("title", "")}})
         if url.path.endswith("/events"):
             after = int((parse_qs(url.query).get("after") or ["0"])[0])
             if STATE.fail_events > 0:
@@ -80,7 +90,17 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         body = self._body()
         if url.path == "/api/agent/sessions":
-            return self._json(200, {"session": {"id": "s1"}})
+            STATE.created.append(body)
+            return self._json(200, {"session": {"id": "s1", "title": "bold-fox" if body.get("origin") == "terminal" else ""}})
+        if url.path == "/_sessions":
+            STATE.sessions = body.get("sessions") or []
+            return self._json(200, {})
+        if url.path == "/_history":
+            STATE.histories[body["id"]] = {"messages": body.get("messages") or [], "title": body.get("title", "")}
+            return self._json(200, {})
+        if url.path.endswith("/delete"):
+            STATE.deleted.append(url.path.split("/")[-2])
+            return self._json(200, {})
         if url.path == "/api/cli/render":
             return self._json(200, {"ansi": cli_render.render(body.get("text"), body.get("width"), body.get("accent") or cli_render.DEFAULT_ACCENT)})
         if url.path.endswith("/send"):

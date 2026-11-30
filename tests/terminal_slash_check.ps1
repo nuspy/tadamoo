@@ -299,6 +299,40 @@ if ($Fake) {
             Must ($got.Text.Contains('risponde di nuovo')) 'the return of the server was not told'
             Must ($got.Text.Contains('print')) 'the answer is not there'
         }
+        Add-Check 'a conversation is kept with its name when something was said in it, and deleted when nothing was; a new one is asked for with its origin and has a name' {
+            $log = Invoke-RestMethod -Uri ($url + '/_log')
+            Must ($log.created[0].origin -eq 'terminal' -and -not $log.created[0].title) ("the request: " + ($log.created[0] | ConvertTo-Json -Compress))
+            $got = Capture { New-TaDaMooSession $settings 'C:\work' -Say }
+            Must ($got.Text.Contains('conversazione: bold-fox')) ("the name was not told: " + $got.Text)
+            $log = Invoke-RestMethod -Uri ($url + '/_log')
+            Must (@($log.deleted).Count -ge 1) 'the one with nothing said was not deleted'
+            $before = @($log.deleted).Count
+            $null = Invoke-RestMethod -Uri ($url + '/_history') -Method Post -ContentType 'application/json' -Body (@{ id = 's1'; title = 'bold-fox'; messages = @(@{ role = 'user'; content = 'ciao' }, @{ role = 'assistant'; content = 'salve' }) } | ConvertTo-Json -Depth 5)
+            Stop-TaDaMooSession $settings
+            $log = Invoke-RestMethod -Uri ($url + '/_log')
+            Must (@($log.deleted).Count -eq $before) 'a conversation with something said in it was deleted'
+        }
+        Add-Check '--continue finds the last conversation of the folder, whatever the case and the slash, and shows what was said in it' {
+            $cwd = (Get-Location -PSProvider FileSystem).ProviderPath
+            $same = $cwd.ToUpperInvariant().Replace('\', '/') + '/'
+            $rows = @(
+                @{ id = 'old2'; title = 'two'; state = 'idle'; turns = 1; updated = 3; workspace = $cwd },
+                @{ id = 'old1'; title = 'one'; state = 'idle'; turns = 2; updated = 5; workspace = $same },
+                @{ id = 'elsewhere'; title = 'else'; state = 'idle'; turns = 9; updated = 9; workspace = 'C:\elsewhere' },
+                @{ id = 'gone'; title = 'gone'; state = 'closed'; turns = 9; updated = 9; workspace = $cwd },
+                @{ id = 'empty'; title = 'empty'; state = 'idle'; turns = 0; updated = 9; workspace = $cwd })
+            $null = Invoke-RestMethod -Uri ($url + '/_sessions') -Method Post -ContentType 'application/json' -Body (@{ sessions = $rows } | ConvertTo-Json -Depth 5)
+            $last = Find-TaDaMooLastSession $settings $cwd
+            Must ($last.id -eq 'old1') ("the last one: $($last.id)")
+            $messages = @(@{ role = 'user'; content = 'dove sono i test?' }, @{ role = 'assistant'; content = ''; tool_calls = @(@{ function = @{ name = 'grep'; arguments = '{"pattern":"test"}' } }) }, @{ role = 'tool'; content = 'x' }, @{ role = 'assistant'; content = 'Stanno in **tests**.' })
+            $null = Invoke-RestMethod -Uri ($url + '/_history') -Method Post -ContentType 'application/json' -Body (@{ id = 'old1'; title = 'one'; messages = $messages } | ConvertTo-Json -Depth 6)
+            $got = Capture { Resume-TaDaMooSession 'old1' $settings }
+            Must ($script:TdmState.Session -eq 'old1') 'the conversation was not taken'
+            Must ($got.Text.Contains('> dove sono i test?')) ("the person's words: " + $got.Text)
+            Must ($got.Text.Contains('grep')) 'the step of the agent is not shown'
+            Must ($got.Text.Contains('tests')) 'the answer is not shown'
+            Must ($got.Text.Contains('conversazione: one')) 'the name is not shown'
+        }
         Stop-TaDaMooSession $settings
     } $Fake $out
 }

@@ -225,3 +225,23 @@ def test_the_council_box_is_kept_on_the_conversation_and_reaches_its_process(set
     assert api("POST", f"/api/agent/sessions/{sid}/council", {"on": False})[1]["session"]["council"] is False
     code, body = api("POST", "/api/agent/sessions", {"workspace": str(ws), "mode": "read_only", "ask_only": True, "council": True})
     assert body["session"]["council"] is True                                                         # a conversation can start with it on
+
+
+def test_a_conversation_made_by_the_terminal_has_a_name_stays_and_its_folder_is_listed(setup, ws, tmp_path, monkeypatch):
+    from serve.projects import ProjectStore
+    projects = ProjectStore(tmp_path / "projects")
+    monkeypatch.setattr(handler, "_PROJECTS", projects)
+    s = setup([answer("Fatto.")])
+    api = s["api"]
+    code, body = api("POST", "/api/agent/sessions", {"workspace": str(ws), "worktree": "off", "origin": "terminal"})
+    assert code == 200
+    first = body["session"]
+    adjective, _, noun = first["title"].partition("-")
+    assert adjective and noun and first["title"] != "terminal"                                  # an adjective and a noun, from the generator
+    assert [p["path"] for p in projects.list()] == [str(ws)]                                    # the folder is one of Agentic coding's, so its conversations are listed
+    second = api("POST", "/api/agent/sessions", {"workspace": str(ws), "worktree": "off", "origin": "terminal"})[1]["session"]
+    assert second["title"] != first["title"] and len(projects.list()) == 1                      # more than one in a folder, each with its own name
+    named = api("POST", "/api/agent/sessions", {"workspace": str(ws), "worktree": "off", "origin": "terminal", "title": "mio"})[1]["session"]
+    assert named["title"] == "mio"
+    assert api("POST", f"/api/agent/sessions/{first['id']}/cli-command", {"line": "/rename Lavoro", "lang": "it"})[0] == 200
+    assert api("GET", f"/api/agent/sessions/{first['id']}/history")[1]["session"]["title"] == "Lavoro"

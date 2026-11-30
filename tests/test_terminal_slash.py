@@ -65,7 +65,7 @@ def test_the_menu_the_line_editor_and_the_commands_in_each_powershell(shell, ser
     assert line, out.stdout[-1500:] + out.stderr[-1500:]
     results = json.loads(line[5:])
     assert [r["name"] + ": " + r["error"] for r in results if not r["ok"]] == []
-    assert len(results) == 26, [r["name"] for r in results]
+    assert len(results) == 28, [r["name"] for r in results]
 
 
 def test_the_server_colours_an_answer_for_the_terminal(server):

@@ -1796,7 +1796,10 @@
   }
   window.agentChat = { apply: e => { apply(e); render(); }, sendFromApp, startWith, record: () => rec, folder: curPath, busy: () => busyNow, skills, snapshot, refresh: () => poll(true), active, send, stop, newChat, current: () => sid, ensure, note, runOnServer, knowledge: setKnowledge, knowledgeIds: () => (rec && rec.knowledge) || [], rename, transcript, saveBlob, answers: answersOf,
     perm: { now: permNow, set: setPerm, cycle: cyclePerm, available: () => active() && mode !== "ask", modes: PERM_CYCLE },
-    sessions: () => known.filter(s => s.state !== "closed" && inContext(s)).map(s => ({ id: s.id, label: `${s.title || s.id} \u00B7 ${T("ch.state." + s.state)}` })), open: openSession, branch, hasCopy: () => !!(rec && rec.worktree),
+    sessions: () => {                                      // /resume: the conversations of the folder open in Agentic coding (newest use first), or every one when it has none
+      const open = known.filter(s => s.state !== "closed" && inContext(s)), here = inAgent() && curPath() ? open.filter(s => sameDir(s.workspace, curPath())) : [];
+      return (here.length ? here : open).map(s => ({ id: s.id, label: `${s.title || s.id} \u00B7 ${T("ch.state." + s.state)}` }));
+    }, open: openSession, branch, hasCopy: () => !!(rec && rec.worktree),
     toggleCopy: () => copyOpen.click() };
   document.addEventListener("tadamoo:open-session", async e => {      // the tree of branches opens a conversation here
     const id = e.detail && e.detail.id;

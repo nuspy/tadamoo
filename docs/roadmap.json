@@ -2279,24 +2279,30 @@
     {
       "id": "rm105",
       "num": 105,
-      "group": "todo",
-      "status": "none",
+      "group": "done",
+      "status": "run",
       "branch": "master",
       "title": "Sessioni del terminale in Agentic coding: più sessioni per cartella, /resume, --continua, nomi generati e rinominabili",
-      "summary": "Richiesta del 30 novembre sera. Oggi `tadamoo` cancella la conversazione precedente a ogni avvio e la sessione si chiama «terminal»: non si ritrova più. Si vuole che le sessioni avviate dal terminale compaiano nell'elenco di Agentic coding, che una sessione di Agentic coding si possa aprire dal terminale lanciando `tadamoo` nella sua cartella, e che nella stessa cartella ce ne siano più, separate, ritrovabili con /resume sia dalla finestra Agentic coding sia dal terminale.",
-      "solved": [],
+      "summary": "Richiesta del 30 novembre sera, fatta lo stesso giorno. Le sessioni avviate da `tadamoo` ora restano, con un nome del generatore, e stanno nell'elenco di Agentic coding con le altre della stessa cartella; `tadamoo --continue` (o `--continua`) riprende l'ultima della cartella e mostra la storia; `/resume` e `/rename` funzionano dal terminale e dalla finestra. Da provare in una console vera e con il servizio riavviato.",
+      "solved": [
+        "Il server dà un nome a ogni sessione nata dal terminale (`origin: terminal`): un aggettivo e un nome, mai uguale a uno già in uso (`tadamoo/namer.py`, liste di parole di unique-namer, MIT, in `tadamoo/namer_words.py`).",
+        "La cartella della sessione del terminale entra tra quelle di Agentic coding: la colonna le raggruppa già per cartella, quindi più sessioni nella stessa cartella stanno sotto la stessa cartella.",
+        "Il terminale non cancella più la conversazione all'uscita né quando ne comincia un'altra: si cancella solo una in cui non è stato detto niente.",
+        "`tadamoo --continue` / `--continua` / `-Continue`: riprende l'ultima conversazione usata nella cartella (anche una aperta da Agentic coding) e mostra la storia con gli stessi colori; senza parametri se ne apre una nuova.",
+        "`/resume` elenca le conversazioni della cartella (`/resume all`: di tutte), `/resume <numero>` passa a una e ne mostra la storia; nella finestra Agentic coding `/resume` elenca quelle della cartella aperta. `/rename` rinomina.",
+        "Modulo API-CLI 0.6.0 (README aggiornato); test: nomi, creazione dal terminale, `/resume`, due nuovi controlli del terminale (28)."
+      ],
       "decisions": [
         "Senza parametri `tadamoo` apre una sessione nuova; con `--continua` riprende l'ultima usata in quella cartella.",
         "Con `--continue` o con /resume il terminale carica e mostra la storia della sessione (i messaggi e le risposte già scambiati, con gli stessi colori), poi si prosegue da lì.",
         "Più sessioni nella stessa cartella: nella barra delle sessioni di Agentic coding stanno tutte sotto la stessa cartella.",
         "Nomi dati dal generatore di nomi delle release, rinominabili come in Claude Code (/rename).",
-        "Da decidere: se l'indice per cartella è solo l'elenco delle sessioni del server filtrato per cartella (la mia proposta: vale per terminale, Agentic coding e telefono senza un secondo file da tenere allineato) oppure un file a parte.",
-        "Da decidere: se il generatore di nomi (unique-namer, MIT) entra nel programma installato: oggi è usato solo per costruire le release e non è nel setup; servirebbe portarne le liste di parole.",
-        "Da decidere: se vale per le sessioni vecchie nate dal terminale (le cancellate non tornano).",
-        "Deciso (30/11): il parametro si accetta sia `--continue` sia `--continua`."
+        "Deciso (30/11): il parametro si accetta sia `--continue` sia `--continua`.",
+        "Scelte mie, non contestate: l'indice per cartella sono le sessioni del server filtrate per cartella (un solo elenco per terminale, Agentic coding e telefono); il generatore di nomi è dentro il programma.",
+        "Le sessioni vecchie del terminale, titolate «terminal», restano come sono."
       ],
       "risks": [
-        "Tocca server (registro delle sessioni), modulo del terminale (API-CLI, nuova versione), pagina e app Android (raggruppamento per cartella): non entra nel pacchetto 3.0 già in costruzione, a meno che tu non decida il contrario."
+        "Non provato in una console vera (editor, colori della storia lunga) né sul servizio in uso, che ha ancora il codice vecchio fino al riavvio. L'app Android non ha un elenco di sessioni di Agentic coding: nulla da raggruppare lì."
       ]
     }
   ]
