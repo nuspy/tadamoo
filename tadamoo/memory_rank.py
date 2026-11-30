@@ -6,6 +6,7 @@ note it names that it was not shown is ignored. When the session cannot answer (
 the caller keeps the word match as it was."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import logging
 from typing import Any, Dict, List, Optional
@@ -37,7 +38,7 @@ def pick(client: Any, request: str, notes: List[Dict[str, Any]], keep: int) -> O
     try:
         reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
                                        timeout=side_uses.param("memory_rank", "timeout_s"),
-                                       response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **extra})
+                                       response_format={"type": "json_object"}, extra={**function_levels.extra("memory_rank"), **extra})
         data = json.loads((reply["choices"][0]["message"].get("content") or "").strip())
         numbers = data["use"]
     except Exception as exc:                          # any failure of an extra call is a skipped call, never an error for the person

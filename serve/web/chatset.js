@@ -53,6 +53,28 @@ const chatSettings = (() => {
     grid.append(d);
   }
   const effortBox = $("#cs-effort");
+  /* the thinking level of each function: a setting `fx_<name>` of the profile like the others (tadamoo/function_levels.py), drawn from the list the server gives;
+     the empty choice is "no value" (the provider's own). It is read and written with the extras below, so it is saved, marked as a difference and reset like any setting. */
+  const FX = {};
+  (async () => {
+    try {
+      const r = await fetch("api/inference/profiles", { cache: "no-store", headers: authHeaders() });
+      const list = r.ok ? ((await r.json()).catalog || []) : [];
+      const grid = $("#cs-functions");
+      for (const f of list) {
+        const id = "cs-" + f.key, d = document.createElement("div");
+        d.className = "csnum";
+        const label = document.createElement("label"); label.htmlFor = id; label.textContent = (f.label && (f.label[LANG] || f.label.en)) || f.name;
+        const sel = document.createElement("select"); sel.id = id;
+        sel.append(Object.assign(document.createElement("option"), { value: "", textContent: T("cs.fx.none") }));
+        for (const o of effortBox.options) if (o.value) sel.append(Object.assign(document.createElement("option"), { value: o.value, textContent: o.textContent }));
+        d.append(label, sel); grid.append(d);
+        FX[f.key] = { fx: true, default: f.default, read: () => sel.value || null, write: v => { sel.value = v || ""; } };
+        EXTRAS[f.key] = FX[f.key];
+      }
+      drawFunctions();
+    } catch (e) { /* the panel works without the list */ }
+  })();
   const quickBudget = $("#effort-budget"), panelBudget = $("#cs-budget");
   if (quickBudget && panelBudget) {                                           // the field next to the Thinking selector is the panel's reasoning budget, shown where it is used
     quickBudget.value = panelBudget.value;
@@ -108,7 +130,7 @@ const chatSettings = (() => {
   function writeExtras(s, apply) {
     quiet++;
     try {
-      for (const [k, f] of Object.entries(EXTRAS)) if (s[k] !== undefined) f.write(s[k]);
+      for (const [k, f] of Object.entries(EXTRAS)) { if (f.fx) f.write(s[k] === undefined ? f.default : s[k]); else if (s[k] !== undefined) f.write(s[k]); }      // a function a preset does not carry has the program's own level
       const fire = id => $("#" + id).dispatchEvent(new Event("change", { bubbles: true }));
       ["cs-abs-on", "cs-abs-keep", "cs-code-keep"].forEach(fire);
       if (apply && (s.images !== undefined || s.charts !== undefined)) fire("cs-img-on");
@@ -117,6 +139,14 @@ const chatSettings = (() => {
       const level = apply && s.autonomy ? document.querySelector(`input[name="cs-perm"][value="${s.autonomy}"]`) : null;
       if (level && !level.checked) { level.checked = true; level.dispatchEvent(new Event("change", { bubbles: true })); }      // agentchat.js sets the Chat's level, as a click on it does
     } finally { quiet--; }
+  }
+  /* what the open conversation or plan really has for each function (its profile, then its own differences): the panel is given the settings without them */
+  async function drawFunctions() {
+    if (!Object.keys(FX).length || !(scope.kind === "session" || scope.kind === "plan") || !scope.id) return;
+    const j = await component();
+    if (!j || !j.functions) return;
+    quiet++;
+    try { for (const r of j.functions) if (FX[r.key]) FX[r.key].write(r.value); } finally { quiet--; }
   }
   function write(s, apply) {
     s = s || {};
@@ -139,6 +169,7 @@ const chatSettings = (() => {
     $("#cs-browsing-browser").value = s.browser_override || "";
     if (apply) applyBrowsingDefaults(s.reader_override, s.browser_override);
     writeExtras(s, apply);
+    drawFunctions();
     show();
     document.dispatchEvent(new CustomEvent("tadamoo:display"));
   }

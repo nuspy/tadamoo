@@ -98,7 +98,7 @@ class Settings(unittest.TestCase):
     def test_the_dark_web_switches_are_kept_by_a_saved_profile_checked_and_written_back_only_when_one_is_loaded_by_hand(self):
         good = {"darkweb": True, "darkweb_search": False, "darkweb_read": True}
         self.assertEqual(profiles.check_inference(good), good)
-        for bad in ({"darkweb": "yes"}, {"darkweb_search": 1}, {"darkweb_read": None}):
+        for bad in ({"darkweb": "yes"}, {"darkweb_search": 1}):
             with self.assertRaises(ValueError, msg=str(bad)):
                 profiles.check_inference(bad)
         self.assertIn('darkweb: dw("darkweb")', CHATSET)

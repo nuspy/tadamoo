@@ -196,7 +196,7 @@ def test_the_summary_is_asked_for_with_no_thinking_whatever_the_route_says():
     assert client_for("compaction", Here(), level="none").level == "none"
     assert client_for("compaction", Here()).level == "inherit"
     source = (Path(__file__).resolve().parents[1] / "tadamoo" / "session.py").read_text(encoding="utf-8")
-    assert 'client_for("compaction", here, level="none")' in source
+    assert 'client_for("compaction", here, level=function_levels.level("compaction"))' in source
 
 
 # -- the thinking level of a step ---------------------------------------------------------------------------------------------------------

@@ -22,15 +22,37 @@ class InferenceField {
       InferenceField('${j['key']}', '${j['type']}', j['value'], '${j['from'] ?? 'profile'}', j['profile_value'], min: j['min'] as num?, max: j['max'] as num?);
 }
 
+/// The thinking level of one function (summaries, memory, routing...) as the PC gives it: the level, and where it comes from.
+class FunctionLevel {
+  FunctionLevel(this.name, this.key, this.labelIt, this.labelEn, this.value, this.origin, this.profileValue);
+  final String name;
+  final String key;
+  final String labelIt;
+  final String labelEn;
+  final String? value; // null: no value, the provider's own
+  final String origin; // profile, override, cleared
+  final String? profileValue;
+
+  bool get changed => origin != 'profile';
+  String get label => Texts.language == 'en' ? labelEn : labelIt;
+
+  static FunctionLevel fromJson(Map<String, dynamic> j) {
+    final label = (j['label'] as Map?) ?? const {};
+    return FunctionLevel('${j['name']}', '${j['key']}', '${label['it'] ?? j['name']}', '${label['en'] ?? j['name']}', j['value'] as String?,
+        '${j['from'] ?? 'profile'}', j['profile_value'] as String?);
+  }
+}
+
 /// The settings of a conversation as the PC gives them: the profile it follows, its fields, and the thinking level kept, used and offered.
 class InferenceView {
-  InferenceView(this.profileId, this.profileName, this.fields, this.saved, this.used, this.available);
+  InferenceView(this.profileId, this.profileName, this.fields, this.saved, this.used, this.available, [this.functions = const []]);
   final String profileId;
   final String profileName;
   final List<InferenceField> fields;
   final String saved;
   final String used;
   final List<String> available;
+  final List<FunctionLevel> functions;
 
   bool get mapped => saved.isNotEmpty && used.isNotEmpty && saved != used;
 
@@ -44,6 +66,7 @@ class InferenceView {
       '${effort['saved'] ?? ''}',
       '${effort['used'] ?? ''}',
       [for (final l in (effort['available'] as List?) ?? const []) '$l'],
+      [for (final f in (j['functions'] as List?) ?? const []) if (f is Map) FunctionLevel.fromJson(Map<String, dynamic>.from(f))],
     );
   }
 }
@@ -188,6 +211,43 @@ class _InferenceSettingsScreenState extends State<InferenceSettingsScreen> {
     );
   }
 
+  /// One function's thinking level: a list of the levels with "no value" first; a difference from the profile is drawn in red with a way back.
+  Widget _function(FunctionLevel f) {
+    final theme = Theme.of(context);
+    final red = theme.colorScheme.error;
+    final box = f.changed ? OutlineInputBorder(borderSide: BorderSide(color: red, width: 2)) : const OutlineInputBorder();
+    const levels = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Semantics(
+        container: true,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(f.label, style: theme.textTheme.bodyMedium)),
+            if (f.changed) ...[
+              Text(Texts.t(f.origin == 'cleared' ? 'infset.over.empty' : 'infset.over'), style: theme.textTheme.bodySmall?.copyWith(color: red, fontWeight: FontWeight.w600)),
+              TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: red),
+                onPressed: busy ? null : () => _change({'reset': [f.key]}),
+                child: Text(Texts.t('infset.back')),
+              ),
+            ],
+          ]),
+          DropdownButtonFormField<String>(
+            initialValue: f.value ?? '',
+            isExpanded: true,
+            decoration: InputDecoration(border: box, enabledBorder: box),
+            items: [
+              DropdownMenuItem(value: '', child: Text(Texts.t('infset.fn.none'))),
+              for (final l in levels) DropdownMenuItem(value: l, child: Text(Texts.t('infset.level.$l'))),
+            ],
+            onChanged: busy ? null : (v) => _change({'functions': {f.name: (v == null || v.isEmpty) ? null : v}}),
+          ),
+        ]),
+      ),
+    );
+  }
+
   Widget _profile() {
     final v = view!;
     final ids = [for (final p in profiles) '${p['id']}'];
@@ -215,6 +275,17 @@ class _InferenceSettingsScreenState extends State<InferenceSettingsScreen> {
                 _profile(),
                 if (problem != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(problem!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
                 for (final f in v.fields) _field(f),
+                if (v.functions.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                    child: Text(Texts.t('infset.fn.title'), style: Theme.of(context).textTheme.titleMedium),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Text(Texts.t('infset.fn.help'), style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                  for (final f in v.functions) _function(f),
+                ],
               ]),
       ),
     );

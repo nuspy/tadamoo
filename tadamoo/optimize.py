@@ -8,6 +8,7 @@ or when it reads as an answer or leaks the instruction. Every failure sends the 
 """
 from __future__ import annotations
 
+from tadamoo import function_levels
 import logging
 import re
 import time
@@ -228,7 +229,7 @@ class Optimizer:
         t0 = time.monotonic()
         try:
             resp = self.client.chat_completion(messages=prompt_for(text, previous), temperature=0.0, timeout=side_uses.param("optimize", "timeout_s"),
-                                               extra={"reasoning_effort": "none", **extra})
+                                               extra={**function_levels.extra("optimize"), **extra})
             choice = resp["choices"][0]
             reply = choice["message"].get("content") or ""
         except Exception as exc:                            # any failure of an extra call is a skipped call, never an error for the person

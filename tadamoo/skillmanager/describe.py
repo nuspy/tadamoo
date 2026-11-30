@@ -4,6 +4,7 @@ The text is data: the prompt says so, and what comes back is only written to a S
 anything is imported. The model is the harness's own (`client.chat_completion`, the same call the other short jobs use)."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import re
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -49,7 +50,7 @@ def make(client: Any) -> Callable[[str, str, Path], Path]:
         problem: Optional[Problem] = None
         for _ in range(2):
             try:
-                reply = client.chat_completion(messages=messages, temperature=0.2, extra={"reasoning_effort": "none"})
+                reply = client.chat_completion(messages=messages, temperature=0.2, extra=function_levels.extra("skill_describe"))
                 answer = clean(reply["choices"][0]["message"].get("content") or "")
             except Exception as exc:                                  # a model that cannot be reached is told, in the person's terms
                 raise Problem("no_model", f"The model could not be reached to write the skill from the page ({type(exc).__name__}). Load a model, or give a repository or a folder.") from None

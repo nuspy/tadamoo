@@ -17,6 +17,7 @@ When the old answer is stopped for the new request, its unspoken part is kept; o
 quiet for a while, the avatar offers to go on with it."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import collections
 import json
 import logging
@@ -224,7 +225,7 @@ class TechnicalJudge:
         self._api = api
 
     def __call__(self, system: str, user: str, timeout_s: float) -> str:
-        extra = {"reasoning_effort": "none", "response_format": {"type": "json_object"}, "cache_slot": "side_only", "side_use": USE}
+        extra = {**function_levels.extra("interruption"), "response_format": {"type": "json_object"}, "cache_slot": "side_only", "side_use": USE}
         return self._api.chat_once([{"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=60, timeout=timeout_s, extra=extra)
 
 

@@ -5,6 +5,7 @@ about what the work changed, and says yes, or no with what is missing. Either on
 for a request (the loop counts them); after that the answer stands and says what is open. Nothing here ends a run by itself."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import logging
 import re
 from typing import Any, Callable
@@ -51,7 +52,7 @@ def make_completion(enabled: Callable[[], bool], client: Any = None) -> Callable
             return ""
         try:
             reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, 
-                                           timeout=side_uses.param("completion_check", "timeout_s"), extra={"reasoning_effort": "none", **extra})
+                                           timeout=side_uses.param("completion_check", "timeout_s"), extra={**function_levels.extra("completion_check"), **extra})
             said = (reply["choices"][0]["message"].get("content") or "").strip()
         except Exception as exc:                      # a failed extra call leaves the answer as it is
             log.info("completion check: skipped: %s", type(exc).__name__)

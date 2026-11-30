@@ -75,6 +75,16 @@ async function main() {
         if (!preset || preset.settings.threshold !== "70" || preset.settings.effort !== "low") throw new Error("not saved: " + JSON.stringify(preset) + " status: " + await ev(`return q("#cs-status").textContent + "|" + q("#chatset").dataset.scope + "|" + q("#cs-temperature").value`) + " presets: " + JSON.stringify((await get("api/profiles")).inference));
       });
 
+      await check(`${vname}: the thinking level of each function is in the panel and a change of one is saved in the machine default`, async () => {
+        await waitFor(`qa("#cs-functions select").length >= 30`, "the functions of the panel");
+        if (await ev(`return q("#cs-fx_router").value`) !== "none" || await ev(`return q("#cs-fx_skill_author").value`) !== "max") throw new Error("not the program's own levels");
+        await type("#cs-fx_router", "low");
+        let preset = null;
+        for (let i = 0; i < 20 && !(preset && preset.settings.fx_router === "low"); i++) { await sleep(300); preset = ((await get("api/profiles")).inference || []).find(p => p.name === "Machine Default"); }
+        if (!preset || preset.settings.fx_router !== "low") throw new Error("not saved: " + JSON.stringify(preset && preset.settings.fx_router));
+        await fits("settings");
+      });
+
       // -- a plan: its own settings, one level for all the steps, one step's own level
       const P = `inf-${key}`;
       await post("api/plans", { plan: planOf(P, "Inference " + vname) });
@@ -154,6 +164,15 @@ async function main() {
         if (rec.temperature !== 0.15 || rec.inference.top_p !== 0.9 || (rec.sampling || {}).top_p !== 0.9 || rec.inference.threshold !== 65) throw new Error("not in the conversation: " + JSON.stringify(rec.inference));
         if ((((await get(`api/plans/${P}`)).profile.inference || {}).overrides || {}).temperature !== 0.6) throw new Error("the plan changed");
         if (((await get("api/profiles")).inference || []).find(p => p.name === "Machine Default").settings.temperature !== "0.35") throw new Error("the machine default changed");
+      });
+      await check(`${vname}: a function of the conversation set to no value is kept as a difference, the others follow the machine default`, async () => {
+        await waitFor(`qa("#cs-functions select").length >= 30`, "the functions of the panel");
+        await waitFor(`q("#cs-fx_router").value === "low"`, "the machine default's level for the router", 40);
+        await type("#cs-fx_judge", "");
+        let rec = null;
+        for (let i = 0; i < 20; i++) { await sleep(300); rec = (await get(`api/agent/sessions/${made.id}/history`)).session; if (rec.function_levels && rec.function_levels.judge === null) break; }
+        const over = (rec.inference_ref || {}).overrides || {};
+        if (!rec.function_levels || rec.function_levels.judge !== null || rec.function_levels.router !== "low" || over.fx_judge !== null || "fx_router" in over) throw new Error("not as expected: " + JSON.stringify([rec.function_levels && [rec.function_levels.judge, rec.function_levels.router], over]));
       });
       await check(`${vname}: a new conversation starts from the machine default again`, async () => {
         await ev(`q("#new-chat").click(); return 1;`);

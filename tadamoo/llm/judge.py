@@ -13,6 +13,7 @@ A judge that fails or does not know returns None; it never raises, so what it ju
 """
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import re
 from typing import Any, Callable, Dict, Optional
@@ -67,7 +68,7 @@ class Judge:
         system = f"{question[:QUESTION_CHARS]}\nAnswer with exactly one of these words and nothing else:\n{listing}"
         try:
             reply = client.chat_completion(messages=[{"role": "system", "content": system}, {"role": "user", "content": context[:4000]}],
-                                           temperature=0.0, timeout=timeout, extra={"reasoning_effort": "none", **side_extra(client, "judge")})
+                                           temperature=0.0, timeout=timeout, extra={**function_levels.extra("judge"), **side_extra(client, "judge")})
             word = (reply["choices"][0]["message"].get("content") or "").strip().lower()
         except Exception:
             return None

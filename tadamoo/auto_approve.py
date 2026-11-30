@@ -5,6 +5,7 @@ person must always decide are never put to it: the Rule of Two, orders found in 
 people. Every approval is reported so that it shows in the conversation. Off until the person switches it on."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import logging
 from typing import Any, Callable, Dict, Optional
@@ -36,7 +37,7 @@ def make_approver(client: Any, request: Callable[[], str]) -> Callable[[str, Dic
         try:
             reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
                                            timeout=side_uses.param("auto_approve", "timeout_s"),
-                                           extra={"reasoning_effort": "none", **extra})
+                                           extra={**function_levels.extra("auto_approve"), **extra})
             word = (reply["choices"][0]["message"].get("content") or "").strip().lower()
         except Exception as exc:                      # a failed extra call leaves the question to the person
             log.info("auto approve: skipped: %s", type(exc).__name__)

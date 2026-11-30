@@ -5,6 +5,7 @@ miss; when the session cannot answer, only the phrases count. A flagged text is 
 permission manager asks the person before the conversation does anything that changes or sends something (tadamoo/permissions.py)."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import logging
 import re
 from pathlib import Path
@@ -92,7 +93,7 @@ def make_screen(client: Any) -> Callable[[str, str], Optional[str]]:
         try:
             reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
                                            timeout=side_uses.param("inject_screen", "timeout_s"),
-                                           extra={"reasoning_effort": "none", **extra})
+                                           extra={**function_levels.extra("inject_screen"), **extra})
             word = (reply["choices"][0]["message"].get("content") or "").strip().lower()
         except Exception as exc:                      # any failure of an extra call is a skipped call, never an error for the person
             log.info("inject screen: skipped: %s", type(exc).__name__)

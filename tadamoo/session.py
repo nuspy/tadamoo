@@ -37,6 +37,7 @@ nothing, and what is still asked (the Rule of Two the person set) is theirs to a
 """
 from __future__ import annotations
 
+from tadamoo import function_levels
 import argparse
 import hashlib
 import json
@@ -2193,7 +2194,9 @@ def _valid_settings(cmd: Dict[str, Any]) -> bool:
     """A "settings" command: any of the steps one answer may take (-1 for no limit, or 1 and more), the end-of-turn bias (-20 to 0), the
     temperature (0 to 5, or null) and the most a reply may write (1 and more, or null)."""
     steps, bias, temp, room = cmd.get("max_turns"), cmd.get("end_turn_bias"), cmd.get("temperature"), cmd.get("max_tokens")
-    if not any(k in cmd for k in ("max_turns", "end_turn_bias", "temperature", "max_tokens", "words_per_token", "sampling", "fold")):
+    if not any(k in cmd for k in ("max_turns", "end_turn_bias", "temperature", "max_tokens", "words_per_token", "sampling", "fold", "function_levels")):
+        return False
+    if "function_levels" in cmd and not (isinstance(cmd["function_levels"], dict) and all(isinstance(k, str) and (v is None or isinstance(v, str)) for k, v in cmd["function_levels"].items())):
         return False
     share = cmd.get("words_per_token")
     if "words_per_token" in cmd and (not isinstance(share, int) or isinstance(share, bool) or not (share == 0 or 10 <= share <= 200)):
@@ -2230,6 +2233,7 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
     parser.add_argument("--report-changes", action="store_true", help="send each file edit to the server's Changes panel, to keep or undo by block")
     parser.add_argument("--no-planner", action="store_true", help="do not offer the planner's tools")
     parser.add_argument("--effort", default="", choices=["", *EFFORT_LEVELS], help="how long the model thinks (empty: the model's own default)")
+    parser.add_argument("--function-levels", default="", help="a JSON object {function: thinking level or null}: the level each small job of this conversation (summaries, memory, routing...) is asked with")
     parser.add_argument("--router", choices=["model", "rules"], default="model",
                         help="how a message that comes during a task is judged when its words do not decide: by the model, or not at all")
     parser.add_argument("--pipeline", choices=["off", "light", "full"], default="full",
@@ -2268,6 +2272,11 @@ def make_emitter(out: TextIO) -> Callable[[Dict[str, Any]], None]:
 
 def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdout: Optional[TextIO] = None) -> int:
     args = parse_args(argv)
+    if args.function_levels:
+        try:
+            function_levels.configure(json.loads(args.function_levels))
+        except (ValueError, TypeError):
+            pass
     stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
     for stream in (stdout, sys.stdin):
         try:
@@ -2300,7 +2309,7 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
     from tadamoo.llm.judge import router_judge
     here = TadamooClient(base_url=cfg.endpoint, api_key=cfg.api_key, session_id=sid)          # the model loaded in this TaDaMoo
     try:
-        built = build_agent(cfg, client=client_for("executor", here), summarizer=client_for("compaction", here, level="none"), technical=client_for("technical", here))
+        built = build_agent(cfg, client=client_for("executor", here), summarizer=client_for("compaction", here, level=function_levels.level("compaction")), technical=client_for("technical", here))
     except Exception as exc:
         emit({"event": "error", "code": "start", "message": f"{type(exc).__name__}: {exc}"})
         return 1
@@ -2519,6 +2528,9 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
                 if "fold" in cmd:
                     session.set_folding(cmd["fold"]["on"], float(cmd["fold"]["threshold"]), float(cmd["fold"]["mask"]))
                     changed["fold"] = cmd["fold"]
+                if "function_levels" in cmd:
+                    function_levels.configure(cmd["function_levels"])
+                    changed["function_levels"] = cmd["function_levels"]
                 emit({"event": "settings", **changed})
             elif name == "app" and isinstance(cmd.get("op"), str) and isinstance(cmd.get("params"), dict):
                 threading.Thread(target=session.run_app_op, args=(str(cmd.get("id") or ""), cmd["op"], cmd["params"]), name="session-app", daemon=True).start()

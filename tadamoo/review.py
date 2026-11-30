@@ -5,6 +5,7 @@ left out or never checked. Only a no reaches the agent, as a hidden note; a yes 
 small context, so this neither costs the conversation a turn nor changes what it has cached."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import logging
 import re
@@ -63,7 +64,7 @@ def make_review(client: Any = None) -> Callable[[str, str, str], Optional[str]]:
             return None
         try:
             reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, 
-                                           timeout=side_uses.param("request_review", "timeout_s"), extra={"reasoning_effort": "none", **extra})
+                                           timeout=side_uses.param("request_review", "timeout_s"), extra={**function_levels.extra("request_review"), **extra})
             said = (reply["choices"][0]["message"].get("content") or "").strip()
         except Exception as exc:                      # a failed extra call leaves the answer as it is
             log.info("request review: skipped: %s", type(exc).__name__)

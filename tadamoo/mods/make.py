@@ -7,6 +7,7 @@ the person. What the mod hooks is written in the answer, with what of it does no
 """
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import re
 import tempfile
@@ -108,7 +109,7 @@ def make_mod(client: Any, registry: ModRegistry, request: str, name: str = "") -
         existing = Path(current["entry"]).read_text(encoding="utf-8")
     system = SYSTEM.replace("{events}", ", ".join(sorted(compat.EVENTS))).replace("{calls}", ", ".join(sorted(compat.CALLS)))
     reply = client.chat_completion(messages=[{"role": "system", "content": system}, {"role": "user", "content": _prompt(request.strip(), existing)}],
-                                   extra={"reasoning_effort": "max"}, timeout=900.0)
+                                   extra=function_levels.extra("mod_author"), timeout=900.0)
     text = ((reply.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     data = _parse(text)
     folder = write_mod(registry, name or str(data.get("name") or "new-mod"), str(data.get("description") or request)[:300], data["source"])

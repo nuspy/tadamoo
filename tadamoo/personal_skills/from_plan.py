@@ -7,6 +7,7 @@ same code as for a conversation), lists the steps that have none and must be app
 plan's structure added to its rules."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -209,7 +210,7 @@ def chat_prompt(params: List[Dict[str, Any]], message: str, plan_outline: str) -
 def apply_chat(client: Any, params: List[Dict[str, Any]], message: str, plan_outline: str, evidence: str) -> Dict[str, Any]:
     """One turn of the talk about the parameters: the model's reply and the list after the change. A reply that cannot be read leaves the list as it was."""
     try:
-        resp = client.chat_completion(messages=chat_prompt(params, message, plan_outline), extra={"reasoning_effort": "max"}, timeout=300.0)
+        resp = client.chat_completion(messages=chat_prompt(params, message, plan_outline), extra=function_levels.extra("skill_author"), timeout=300.0)
         content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
         data = distill.parse_json_object(content)
     except Exception as exc:                                     # the list stays; the person can use the form

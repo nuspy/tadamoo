@@ -6,6 +6,7 @@ whether it answers the request and why in a few words. Without a session every r
 instructions. Nothing here adds a document: the person picks from the list, and what is picked becomes sources of the archive."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import logging
 import re
@@ -121,7 +122,7 @@ def judge(client: Any, request: str, items: List[Dict[str, Any]], cancel: Option
                                                                            # without the technical session the call runs in an ordinary slot, like the archives' own descriptions
         try:
             reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, 
-                                           timeout=side_uses.param(USE, "timeout_s"), response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **extra})
+                                           timeout=side_uses.param(USE, "timeout_s"), response_format={"type": "json_object"}, extra={**function_levels.extra("rag_discover"), **extra})
             verdicts = parse(reply["choices"][0]["message"].get("content") or "", len(run))
         except Exception as exc:                                           # a failed extra call leaves the group unjudged
             log.info("discover: a group was not judged: %s", type(exc).__name__)

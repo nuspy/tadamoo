@@ -6,6 +6,7 @@ on and can take it; otherwise the same request goes to the model that is loaded.
 never an order, and what comes back is only drawn by the library (strict mode), never run."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import logging
 import re
 from typing import Any, Optional
@@ -41,7 +42,7 @@ def clean(text: Any) -> str:
 
 
 def _ask(client: Any, body: str) -> str:
-    extra = {"reasoning_effort": "none"}
+    extra = function_levels.extra("diagram_fix")
     if side_uses.enabled("diagram_fix"):
         extra.update(side_extra_for(client, "diagram_fix", len(body) + len(SYSTEM), ANSWER_TOKENS))
     reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,

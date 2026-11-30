@@ -1,6 +1,7 @@
 """Builds a fully guarded agent: the one place where the harness pieces are put together."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import argparse
 import hashlib
 import json
@@ -551,7 +552,7 @@ def _summarizer(client: Optional[Any], reject_cut: bool = False):
             try:
                 reply = client.chat_completion(messages=[{"role": "system", "content": instructions}, {"role": "user", "content": text}],
                                                temperature=0.0, max_tokens=cap, timeout=SUMMARY_TIMEOUT_S,
-                                               extra={"reasoning_effort": "none", **side_extra(client, "compaction", only=strict)})
+                                               extra={**function_levels.extra("compaction"), **side_extra(client, "compaction", only=strict)})
                 break
             except Exception as exc:
                 if strict and "technical session" in str(exc):          # refused as too large for the session: the digest halves the part
@@ -1175,7 +1176,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
             if extra:
                 try:
                     reply = lesson_client.chat_completion(messages=messages, temperature=0.0, max_tokens=600, timeout=side_uses.param("lessons", "timeout_s"),
-                                                          extra={"reasoning_effort": "none", **extra})
+                                                          extra={**function_levels.extra("lessons"), **extra})
                     written = lessons.polish_all(candidates, reply["choices"][0]["message"].get("content") or "")
                 except Exception:
                     written = candidates                              # without the write-up the lessons keep the sentences the code made

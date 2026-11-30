@@ -55,7 +55,7 @@ class InferencePanelInARealBrowserTest(unittest.TestCase):
         out = subprocess.run([self.node, str(Path(__file__).resolve().parent / "inference_dom_check.js"), self.url, self.browser], capture_output=True, text=True, timeout=900)
         results = json.loads(out.stdout.strip().splitlines()[-1])
         self.assertEqual([r['name'] + ': ' + r['error'] for r in results if not r['ok']], [])
-        self.assertEqual(len(results), 30, results)
+        self.assertEqual(len(results), 36, results)
 
 
 if __name__ == "__main__":

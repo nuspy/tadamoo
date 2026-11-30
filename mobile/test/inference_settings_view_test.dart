@@ -20,6 +20,21 @@ void main() {
     expect(v.fields[2].value, isNull);
   });
 
+  test('the thinking level of each function is read with where it comes from', () {
+    final v = InferenceView.fromJson({
+      'effort': {'saved': 'low', 'used': 'low', 'available': ['low']},
+      'fields': [],
+      'functions': [
+        {'name': 'router', 'key': 'fx_router', 'label': {'it': 'Instradamento della richiesta', 'en': 'Routing a request'}, 'value': 'low', 'from': 'override', 'profile_value': 'none'},
+        {'name': 'judge', 'key': 'fx_judge', 'label': {'it': 'Giudice', 'en': 'Judge'}, 'value': null, 'from': 'cleared', 'profile_value': 'none'},
+        {'name': 'compaction', 'key': 'fx_compaction', 'label': {'it': 'Compattazione', 'en': 'Compaction'}, 'value': 'none', 'from': 'profile', 'profile_value': 'none'},
+      ],
+    });
+    expect([for (final f in v.functions) f.changed], [true, true, false]);
+    expect(v.functions[1].value, isNull);
+    expect(v.functions[0].labelIt, 'Instradamento della richiesta');
+  });
+
   test('a level that is used as asked is not shown as mapped', () {
     final v = InferenceView.fromJson({'effort': {'saved': 'low', 'used': 'low', 'available': ['low']}, 'fields': []});
     expect(v.mapped, isFalse);

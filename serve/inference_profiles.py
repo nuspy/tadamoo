@@ -20,8 +20,9 @@ import re
 from typing import Any, Callable, Dict, Optional
 
 from serve import profiles
+from tadamoo import function_levels
 
-BUILTIN: Dict[str, Any] = {**{key: None for key in profiles.INFERENCE_KEYS}, "policy": "compact", "threshold": 80, "max_turns": -1}
+BUILTIN: Dict[str, Any] = {**{key: None for key in profiles.INFERENCE_KEYS}, "policy": "compact", "threshold": 80, "max_turns": -1, **function_levels.defaults()}
 
 
 NUMBER_KEYS = ("threshold", "temperature", "top_p", "top_k", "min_p", "repetition_penalty", "presence_penalty", "frequency_penalty", "penalty_last_n", "seed",
@@ -48,14 +49,14 @@ def canon(settings: Any) -> Dict[str, Any]:
 
 
 def panel_view(settings: Dict[str, Any]) -> Dict[str, Any]:
-    """The settings as the settings panel reads them: only the ones that have a value."""
-    return {key: value for key, value in settings.items() if value is not None}
+    """The settings as the settings panel reads them: only the ones that have a value. The thinking level of each function is not among them: it has its own part of the API."""
+    return {key: value for key, value in settings.items() if value is not None and not key.startswith(function_levels.PREFIX)}
 
 
 def complete(settings: Any) -> Dict[str, Any]:
     """A profile's settings with every setting present: the program's own values fill what a profile saved earlier does not have."""
     merged = {**BUILTIN, **(settings if isinstance(settings, dict) else {})}
-    return {key: (BUILTIN[key] if value is None and BUILTIN.get(key) is not None else value) for key, value in merged.items()}
+    return {key: (BUILTIN[key] if value is None and BUILTIN.get(key) is not None and not key.startswith(function_levels.PREFIX) else value) for key, value in merged.items()}
 
 
 def check_overrides(overrides: Any) -> Dict[str, Any]:
@@ -77,9 +78,10 @@ def difference(settings: Dict[str, Any], base: Dict[str, Any]) -> Dict[str, Any]
     """What `settings` changes against the complete `base`: the keys that differ, with `None` where `settings` has no value and `base` has one."""
     base, settings = complete(canon(base)), canon(settings)
     for key, value in BUILTIN.items():                     # emptied, these are the program's own value: that is what a conversation runs with
-        if value is not None and settings.get(key) is None:
+        if value is not None and settings.get(key) is None and not key.startswith(function_levels.PREFIX):
             settings[key] = value
-    return {key: settings.get(key) for key in profiles.INFERENCE_KEYS if settings.get(key) != base.get(key)}
+    return {key: settings.get(key) for key in profiles.INFERENCE_KEYS
+            if (not key.startswith(function_levels.PREFIX) or key in settings) and settings.get(key) != base.get(key)}   # a function the panel does not carry is left as it is
 
 
 #: Where the server finds a plan's own reference: plan id -> {"profile", "overrides"}, or None when it has none. A conversation that carries a plan out
@@ -141,3 +143,7 @@ def resolve(ref: Any = None) -> Dict[str, Any]:
     settings.update(canon(overrides))
     return {"settings": settings, "profile_id": (preset or {}).get("id"), "profile_name": name, "profile_version": (preset or {}).get("version"),
             "overrides": dict(overrides), "missing_profile": bool(ident) and (preset or {}).get("id") != ident}
+
+
+# a job of the server with no conversation behind it takes the thinking level of each function from Machine Default
+function_levels.machine = lambda: resolve({})["settings"]

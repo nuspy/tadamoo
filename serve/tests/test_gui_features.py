@@ -17,7 +17,7 @@ FEATURES = [
     ("Browser for the dark web (default, own pilot or agent-browser)", "Chat settings > Dark web", "darkwebset.js", '["default", "own", "agent-browser"]'),
     ("Dark web: switch, search, read, Tor", "Chat settings > Dark web", "index.html", 'id="dw-root"'),
     ("Dark web kept by saved inference profiles", "Chat settings > presets", "chatset.js", 'darkweb_navigation: dw("darkweb_navigation")'),
-    ("Connectors: skills, MCP servers, MCP apps, plugins, providers", "Connectors", "connectors.js", 'const SUBTABS = ["skill", "mcp_server", "mcp_app", "plugin", "providers"]'),
+    ("Connectors: skills, MCP servers, MCP apps, plugins, mods, providers", "Connectors", "connectors.js", 'const SUBTABS = ["skill", "mcp_server", "mcp_app", "plugin", "mods", "providers"]'),
     ("Connectors: personal skills and external ones", "Connectors > scope", "connectors.js", "cx.scope"),
     ("Connectors: review before installing", "Connectors > item", "connectors.js", "api/connectors/review"),
     ("Connectors: install", "Connectors > item", "connectors.js", "api/connectors/install"),

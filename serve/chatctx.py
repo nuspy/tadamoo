@@ -4,6 +4,7 @@ summary written by the model. The system prompt and the first user message alway
 the newest turns stay verbatim."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import threading
 
 from tadamoo import compacted, digest, side_uses
@@ -95,7 +96,7 @@ def _generate(svc, prompt: list[dict], room: int, limit: int, count, side: bool,
     """One model call over `prompt`, in the technical session when `side`, else in an ordinary slot. With `strict`, an answer cut off
     raises digest.Truncated."""
     svc.load()
-    msgs, _, kw = openai_to_messages({"messages": prompt, "reasoning_effort": "none"})
+    msgs, _, kw = openai_to_messages({"messages": prompt, **function_levels.extra("chat_summary")})
     ids, thinking, max_new = svc.prepare(msgs, None, kw, min(room, max(1, limit - count(prompt) - CTX_SLACK)))
     sampling = {"temperature": 0.3, "top_p": 0.9, **({"cache_slot": "side_only" if strict else "side", "side_use": use} if side else {})}
     parts = []

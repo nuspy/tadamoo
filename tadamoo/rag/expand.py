@@ -5,6 +5,7 @@ writes them when there is one (tadamoo/side_uses.py `recall_queries`), and witho
 The request is the person's own text; the model's answer is only read as a list of short strings, never obeyed."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import logging
 import re
@@ -74,7 +75,7 @@ def ask(client: Any, goal: str, documents: Sequence[Dict[str, Any]], limit: int)
     try:
         reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, 
                                        timeout=side_uses.param("recall_queries", "timeout_s"), response_format={"type": "json_object"},
-                                       extra={"reasoning_effort": "none", **extra})
+                                       extra={**function_levels.extra("recall_queries"), **extra})
         return parse(reply["choices"][0]["message"].get("content") or "", limit)
     except Exception as exc:                          # any failure of an extra call is a skipped call, never an error for the person
         log.info("recall queries: skipped: %s", type(exc).__name__)

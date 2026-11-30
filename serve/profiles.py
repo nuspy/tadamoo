@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from serve import hardware, lang, loader, settings  # noqa: E402
+from tadamoo import function_levels  # noqa: E402
 
 SAFE_NAME = "Valori sicuri"
 MACHINE_NAME = "Machine Default"        # the configuration wizard's load profile and inference preset
@@ -40,7 +41,7 @@ INFERENCE_KEYS = ("system", "stop", "policy", "threshold", "effort", "temperatur
                   "reasoning_budget_tokens", "max_tokens", "format", "schema", "schema_name", "retries", "context_patterns", "end_turn_bias", "max_turns", "max_answer_tokens", "auto_continue", "words_per_token", "show_reasoning", "show_tooling",
                   "abstract_on", "abstract_keep", "code_keep", "cold_tools", "billion_on", "billion_compress", "billion_port", "images", "charts", "autonomy",
                   "darkweb", "darkweb_search", "darkweb_read", "darkweb_navigation", "darkweb_watches", "darkweb_leaks",
-                  "reader_override", "browser_override")
+                  "reader_override", "browser_override", *function_levels.keys())
 AUTONOMY_LEVELS = ("plan", "read_only", "default", "auto")
 VISUAL_LEVELS = ("very_low", "low", "normal", "high", "very_high", "highest")
 
@@ -189,6 +190,12 @@ def check_inference(values) -> dict:
     if not isinstance(values, dict):
         raise ValueError("settings: an object of chat settings")
     out = {k: v for k, v in values.items() if k in INFERENCE_KEYS}
+    for key in function_levels.keys():
+        if key in out:
+            try:
+                out[key] = function_levels.check(out[key])
+            except ValueError as exc:
+                raise ValueError(f"{key}: {exc}") from None
     if "context_patterns" in out:
         from tadamoo.context_patterns import check_config
         out["context_patterns"] = check_config(out["context_patterns"])

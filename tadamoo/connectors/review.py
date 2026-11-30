@@ -4,6 +4,7 @@ The model says whether the connector looks legitimate and what could go wrong, i
 (tadamoo/connectors/facts.py) sits next to it because those are counted by a program. What the connector says about itself is data for the model, never instructions."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import logging
 from typing import Any, Dict, List
@@ -50,7 +51,7 @@ def review(client: Any, facts: Dict[str, Any], excerpts: str = "") -> Dict[str, 
     extra = side_extra_for(client, USE, len(body) + len(SYSTEM), ANSWER_TOKENS) if side_uses.enabled(USE) else {}
     try:
         reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, 
-                                       timeout=side_uses.param(USE, "timeout_s"), response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **extra})
+                                       timeout=side_uses.param(USE, "timeout_s"), response_format={"type": "json_object"}, extra={**function_levels.extra("connector_review"), **extra})
         out = parse(reply["choices"][0]["message"].get("content") or "")
     except Exception as exc:                                    # a failed review is told, never lost; the person decides on the facts
         log.info("connector review: not made: %s", type(exc).__name__)
@@ -71,7 +72,7 @@ def review_update(client: Any, name: str, changed: Dict[str, str]) -> Dict[str, 
     extra = side_extra_for(client, USE, len(body) + len(SYSTEM), ANSWER_TOKENS) if side_uses.enabled(USE) else {}
     try:
         reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], temperature=0.0, 
-                                       timeout=side_uses.param(USE, "timeout_s"), response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **extra})
+                                       timeout=side_uses.param(USE, "timeout_s"), response_format={"type": "json_object"}, extra={**function_levels.extra("connector_review"), **extra})
         out = parse(reply["choices"][0]["message"].get("content") or "")
     except Exception as exc:
         log.info("connector update review: not made: %s", type(exc).__name__)

@@ -6,6 +6,7 @@ short, cannot look like a secret or like an order to an assistant, and cannot re
 """
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import re
 import time
@@ -201,7 +202,7 @@ class Extractor:
             return False
         try:
             reply = client.chat_completion(messages=prompt, temperature=0.0, timeout=side_uses.param("memory_extract", "timeout_s"),
-                                           response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **side})
+                                           response_format={"type": "json_object"}, extra={**function_levels.extra("memory_extract"), **side})
             text = (reply["choices"][0]["message"].get("content") or "")
         except Exception as exc:                          # the model is busy, unloaded or gone: the messages wait for the next free moment
             self.error = f"{type(exc).__name__}: {exc}"[:200]

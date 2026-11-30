@@ -7,6 +7,7 @@ is private, gone, or now speaks as another personality teaches nothing. The mode
 """
 from __future__ import annotations
 
+from tadamoo import function_levels
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -133,7 +134,7 @@ class PersonaLearningWorker:
                 raise _NotNow()
             captured["side"] = bool(side)
             reply = client.chat_completion(messages=prompt, temperature=0.0, timeout=side_uses.param(USE, "timeout_s"),
-                                           response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **side})
+                                           response_format={"type": "json_object"}, extra={**function_levels.extra("persona_learning"), **side})
             self.last = self.clock()
             return reply["choices"][0]["message"].get("content") or ""
         try:

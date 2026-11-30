@@ -5,6 +5,7 @@ changed since the last time, never twice in a row on the same values, with a lon
 a plan. The values and lines the model reads are the plan's own data, never orders. Nothing here calls a model unless `ask` is."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import hashlib
 import json
 import logging
@@ -75,7 +76,7 @@ def ask(client: Any, describe: str, values: Dict[str, Any], lines: List[str]) ->
     try:
         reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
                                        timeout=side_uses.param("plan_wait", "timeout_s"),
-                                       extra={"reasoning_effort": "none", **extra})
+                                       extra={**function_levels.extra("plan_wait"), **extra})
         word = (reply["choices"][0]["message"].get("content") or "").strip().lower()
     except Exception as exc:                          # any failure of an extra call is a skipped call, never an error for the person
         log.info("plan wait: skipped: %s", type(exc).__name__)

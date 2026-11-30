@@ -6,6 +6,7 @@ The harness checks the copy without a model: a line the session wrote that is no
 a result of which nothing survives is cut the old way. The full result is saved either way and the record names the file."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import logging
 from typing import Any, Callable, List, Optional
 
@@ -67,7 +68,7 @@ def make_extractor(client: Any, request: Callable[[], str]) -> Callable[[str, st
                 return False                          # it would not run in the session: it never takes a conversation's slot
             reply = client.chat_completion(
                 messages=[{"role": "system", "content": instructions}, {"role": "user", "content": part}], temperature=0.0,
-                timeout=240.0, extra={"reasoning_effort": "none", **extra})
+                timeout=240.0, extra={**function_levels.extra("tool_extract"), **extra})
             choice = reply["choices"][0]
             if choice.get("finish_reason") == "length":
                 if depth < MAX_HALVINGS and len(part) >= 2 * digest.MIN_HALF_CHARS:

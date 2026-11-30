@@ -8,6 +8,7 @@ costs no model time; they are written again by the session later if it becomes a
 """
 from __future__ import annotations
 
+from tadamoo import function_levels
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
@@ -63,7 +64,7 @@ class CardWorker:
 
         def ask(prompt: List[Dict[str, Any]]) -> str:
             reply = client.chat_completion(messages=prompt, temperature=0.0, timeout=side_uses.param(USE, "timeout_s"),
-                                           response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **side_extra(client, USE, only=True)})
+                                           response_format={"type": "json_object"}, extra={**function_levels.extra("conversation_card"), **side_extra(client, USE, only=True)})
             return reply["choices"][0]["message"].get("content") or ""
         return ask, digest.part_chars(window, answer)
 

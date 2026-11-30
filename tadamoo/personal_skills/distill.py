@@ -7,6 +7,7 @@ what needs language: to name and explain the parameters, and, once the person ha
 same steps, using code for everything that can be code and `ai()` only where the language itself has to be understood."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import re
 from datetime import datetime, timedelta
@@ -268,7 +269,7 @@ def propose(client: Any, requests: List[Dict[str, Any]], steps: List[Dict[str, A
     proposal: Dict[str, Any] = {}
     note = ""
     try:
-        resp = client.chat_completion(messages=propose_prompt(requests, steps, found), extra={"reasoning_effort": "max"}, timeout=600.0)
+        resp = client.chat_completion(messages=propose_prompt(requests, steps, found), extra=function_levels.extra("skill_author"), timeout=600.0)
         content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
         proposal = parse_json_object(content)
     except Exception as exc:                                              # the person still gets the candidates, to name themselves
@@ -374,7 +375,7 @@ def write_script(client: Any, name: str, description: str, params: List[Dict[str
     messages = script_prompt(name, description, params, requests, steps, plan)
     script, problems = "", []
     for attempt in range(repairs + 1):
-        resp = client.chat_completion(messages=messages, extra={"reasoning_effort": "max"}, timeout=900.0)
+        resp = client.chat_completion(messages=messages, extra=function_levels.extra("skill_author"), timeout=900.0)
         content = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
         script = extract_code(content)
         problems = check(script)

@@ -8,6 +8,7 @@ so nothing is asked again until one of them changes. The files themselves are ne
 as they are, each under its path."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import hashlib
 import json
 import logging
@@ -133,7 +134,7 @@ def merged(items: List[Tuple[Path, str]], client: Any = None, data: Optional[Pat
     try:
         reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
                                        timeout=side_uses.param("guidelines_merge", "timeout_s"),
-                                       extra={"reasoning_effort": "none", **extra})
+                                       extra={**function_levels.extra("guidelines_merge"), **extra})
         text = (reply["choices"][0]["message"].get("content") or "").strip()
     except Exception as exc:                          # a failed extra call leaves the files as they are
         log.info("guidelines merge: skipped: %s", type(exc).__name__)

@@ -15,6 +15,7 @@ likeliest thing is that they are talking about what it is doing. The page shows 
 """
 from __future__ import annotations
 
+from tadamoo import function_levels
 import re
 from typing import Any, Callable, Dict, Optional, Tuple
 
@@ -47,7 +48,7 @@ def judge_with_model(client: Any) -> Callable[[str, Dict[str, Any]], Optional[st
         brief = f"Task in hand: {context.get('task', '')[:600]}\nWhat the assistant has done so far: {context.get('progress', '')[:600]}\nNew message: {text[:800]}"
         try:
             reply = client.chat_completion([{"role": "system", "content": JUDGE_PROMPT}, {"role": "user", "content": brief}],
-                                           temperature=0.0, timeout=side_uses.param("router", "timeout_s"), extra={"reasoning_effort": "none", **side_extra(client, "router")})
+                                           temperature=0.0, timeout=side_uses.param("router", "timeout_s"), extra={**function_levels.extra("router"), **side_extra(client, "router")})
             word = (reply["choices"][0]["message"].get("content") or "").strip().lower()
         except Exception:
             return None

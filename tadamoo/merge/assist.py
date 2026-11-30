@@ -5,6 +5,7 @@ only into the proposal the person sees, and nothing is applied before the person
 person's instructions need one."""
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import logging
 import re
@@ -79,7 +80,7 @@ class Scrubber:
 def _ask(client: Any, system: str, user: str, scrub: Optional[Scrubber] = None) -> str:
     sent = scrub.scrub(user) if scrub is not None else user
     reply = client.chat_completion(messages=[{"role": "system", "content": system}, {"role": "user", "content": sent}], temperature=0.1, 
-                                   extra={"reasoning_effort": "none"})
+                                   extra=function_levels.extra("merge_assist"))
     answer = str(reply["choices"][0]["message"].get("content") or "")
     return scrub.restore(answer) if scrub is not None else answer
 

@@ -15,6 +15,7 @@ list of conversations, starts and stops the processes, buffers their events for 
 """
 from __future__ import annotations
 
+from tadamoo import function_levels
 import collections
 import copy
 import difflib
@@ -315,7 +316,8 @@ class SessionManager:
         fields = {"inference_ref": ref, "inference": view, "effort": f["effort"], "context_policy": f["context_policy"], "context_threshold": f["context_threshold"],
                   "compaction": f["compaction"], "compaction_threshold": f["compaction_threshold"], "max_turns": f["max_turns"],
                   "end_turn_bias": f["end_turn_bias"], "temperature": f["temperature"], "max_tokens": f["max_tokens"], "sampling": f["sampling"],
-                  "words_per_token": f["words_per_token"], "context_patterns": patterns}
+                  "words_per_token": f["words_per_token"], "context_patterns": patterns,
+                  "function_levels": function_levels.levels_in(ip.resolve(ref)["settings"])}
         return fields, f
 
     def _save(self) -> None:
@@ -736,7 +738,7 @@ class SessionManager:
                 f"Branch B, \"{titles[1]}\":\n{self._digest(branches[1], MERGE_BRANCH_CHARS) or '(nothing after that point)'}\n\n{asked}")
         try:
             resp = self._skill_client("technical").chat_completion(messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                                                        temperature=0.2, extra={"reasoning_effort": "none"}, timeout=600.0)
+                                                        temperature=0.2, extra=function_levels.extra("merge_assist"), timeout=600.0)
         except TadamooError as exc:
             raise RunError(f"The model could not be reached: {exc}", "model") from None
         _, answer = extract_reasoning_and_content((resp.get("choices") or [{}])[0].get("message") or {})
@@ -1111,7 +1113,7 @@ class SessionManager:
             raise RunError("The copy of the folder is off, auto or always.", "bad_worktree")
         sid = secrets.token_hex(4)
         copy = self._copy_for(sid, path, worktree)
-        rec = {"id": sid, "inference": settings, "inference_ref": ref, "context_policy": context_policy, "compaction": context_policy == "compact",
+        rec = {"id": sid, "inference": settings, "inference_ref": ref, "function_levels": function_levels.levels_in(ip.resolve(ref)["settings"]), "context_policy": context_policy, "compaction": context_policy == "compact",
                "compaction_threshold": min(inference.FOLD_LIMITS[1], max(inference.FOLD_LIMITS[0], float(context_threshold))),
                "context_patterns": patterns, "context_threshold": float(context_threshold), "end_turn_bias": float(end_turn_bias or 0), "words_per_token": base["words_per_token"], "title": str(title or "").strip()[:TITLE_CHARS], "workspace": str(path), "mode": mode, "role": role, "effort": effort, "images": images, "charts": charts, "persona": persona, "council": council is True,
                "allow": [r.strip() for r in rules], "ask_only": bool(ask_only), "max_turns": max_turns, "unattended": unattended is True, "parent": parent or "", "depth": depth,
@@ -1329,6 +1331,8 @@ class SessionManager:
             cmd += ["--compaction-threshold", str(rec.get("compaction_threshold", inference.fields({})["compaction_threshold"]))]
         else:
             cmd.append("--no-compaction")
+        if rec.get("function_levels"):
+            cmd += ["--function-levels", json.dumps(rec["function_levels"])]
         if rec.get("sampling"):
             cmd += ["--sampling", json.dumps(rec["sampling"])]
         if rec.get("context_patterns"):
@@ -2176,7 +2180,7 @@ class SessionManager:
         for row in wanted:
             try:
                 resp = self._skill_client().chat_completion(messages=from_plan.missing_prompt(plan["nodes"][row["id"]], src["outline"], names), temperature=0.0,
-                                                           extra={"reasoning_effort": "none"}, timeout=300.0)
+                                                           extra=function_levels.extra("skill_values"), timeout=300.0)
             except TadamooError as exc:
                 raise RunError(f"The model could not be reached: {exc}", "model") from None
             text = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
@@ -2224,7 +2228,7 @@ class SessionManager:
         messages = [{"role": "system", "content": "You set the values of a program's parameters from short descriptions. Answer with one JSON object {name: value} and nothing else. "
                                                   "Dates are YYYY-MM-DD, moments are YYYY-MM-DDTHH:MM, lists are JSON lists."},
                     {"role": "user", "content": f"Now: {now.strftime('%Y-%m-%d %H:%M (%A)')}.\nValues already set: {json.dumps(known, ensure_ascii=False, default=str)}\nSet these:\n{spec}"}]
-        resp = self._skill_client().chat_completion(messages=messages, temperature=0.0, extra={"reasoning_effort": "none"}, timeout=120.0)
+        resp = self._skill_client().chat_completion(messages=messages, temperature=0.0, extra=function_levels.extra("skill_values"), timeout=120.0)
         return distill.parse_json_object(((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
 
     def skill_param(self, action: Any, spec: Any, known: Any = None) -> Dict[str, Any]:
@@ -2254,7 +2258,7 @@ class SessionManager:
         expr, verdict = "", {"ok": False, "error": "", "value": None}
         for attempt in range(2):
             try:
-                resp = self._skill_client().chat_completion(messages=messages, temperature=0.0, extra={"reasoning_effort": "none"}, timeout=120.0)
+                resp = self._skill_client().chat_completion(messages=messages, temperature=0.0, extra=function_levels.extra("skill_values"), timeout=120.0)
             except TadamooError as exc:
                 raise RunError(f"The model could not be reached: {exc}", "model") from None
             text = ((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
@@ -2542,10 +2546,12 @@ class SessionManager:
         changes, f = self._derived(ref)
         effort_changed = self._effort_now.pop(sid, rec.get("effort", "")) != f["effort"]
         now = {"max_turns": f["max_turns"], "end_turn_bias": f["end_turn_bias"], "temperature": f["temperature"], "max_tokens": f["max_tokens"],
-               "words_per_token": f["words_per_token"], "sampling": f["sampling"], "fold": {"on": f["compaction"], "threshold": f["compaction_threshold"], "mask": f["context_threshold"]}}
+               "words_per_token": f["words_per_token"], "sampling": f["sampling"], "fold": {"on": f["compaction"], "threshold": f["compaction_threshold"], "mask": f["context_threshold"]},
+               "function_levels": changes["function_levels"]}
         was = {"max_turns": rec.get("max_turns", UNLIMITED_STEPS), "end_turn_bias": rec.get("end_turn_bias", 0.0), "temperature": rec.get("temperature"),
                "max_tokens": rec.get("max_tokens"), "words_per_token": rec.get("words_per_token", 0), "sampling": rec.get("sampling") or {},
-               "fold": {"on": rec.get("compaction", True), "threshold": rec.get("compaction_threshold"), "mask": rec.get("context_threshold")}}
+               "fold": {"on": rec.get("compaction", True), "threshold": rec.get("compaction_threshold"), "mask": rec.get("context_threshold")},
+               "function_levels": rec.get("function_levels")}
         live = {k: v for k, v in now.items() if v != was[k]}
         self._set(rec, **changes)
         told = self._tell_if_running(sid, {"cmd": "settings", **live}) if live else True

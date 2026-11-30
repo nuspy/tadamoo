@@ -10,6 +10,7 @@ recorded in the project's register of open work as a parent with its parts. Noth
 """
 from __future__ import annotations
 
+from tadamoo import function_levels
 import json
 import logging
 import re
@@ -380,7 +381,7 @@ class Intake:
             resp = self.client.chat_completion(
                 messages=[{"role": "system", "content": TRIAGE_PROMPT}, {"role": "user", "content": f"FACTS\n{facts}\n\nMESSAGE\n{text[:TRIAGE_INPUT_CHARS]}"}],
                 temperature=0.0, timeout=side_uses.param("triage", "timeout_s"), response_format=RESPONSE_FORMAT,
-                extra={"reasoning_effort": "none", **side_extra(self.client, "triage")})
+                extra={**function_levels.extra("triage"), **side_extra(self.client, "triage")})
             content = resp["choices"][0]["message"].get("content") or ""
             return validate(json.loads(content), text)
         except Exception as exc:                                  # any failure of an extra call is a skipped call, never an error for the person

@@ -15,6 +15,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from serve import inference, profiles
 from serve import inference_profiles as ip
+from tadamoo import function_levels
 from tadamoo.llmswitch import reasoning
 
 KINDS = ("session", "plan", "skill", "rag_build", "rag_use")
@@ -68,9 +69,24 @@ class InferenceApi:
 
     def listing(self) -> Dict[str, Any]:
         data = profiles._read()
-        return {"machine": profiles.MACHINE_ID, "profiles": sorted(
-            ({"id": p.get("id"), "name": n, "version": p.get("version"), "settings": ip.panel_view(ip.complete(ip.canon(p.get("settings"))))}
+        return {"machine": profiles.MACHINE_ID, "catalog": self._functions({}), "profiles": sorted(
+            ({"id": p.get("id"), "name": n, "version": p.get("version"), "settings": ip.panel_view(ip.complete(ip.canon(p.get("settings")))),
+              "functions": self._functions(ip.complete(ip.canon(p.get("settings"))))}
              for n, p in data["inference"].items() if isinstance(p, dict)), key=lambda p: p["name"].lower())}
+
+    @staticmethod
+    def _functions(resolved: Dict[str, Any], base: Optional[Dict[str, Any]] = None, overrides: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        """The thinking level of each function, with where it comes from (`program`, `profile`, `override` or `cleared`) when the component's own differences are given."""
+        rows = []
+        for name, (default, it, en) in function_levels.FUNCTIONS.items():
+            key = function_levels.key(name)
+            row = {"name": name, "key": key, "label": {"it": it, "en": en}, "default": default, "value": resolved.get(key)}
+            if base is not None:
+                over = overrides or {}
+                row["from"] = ("cleared" if over.get(key) is None else "override") if key in over else "profile"
+                row["profile_value"] = base.get(key)
+            rows.append(row)
+        return rows
 
     def _effort(self, saved: Any) -> Dict[str, Any]:
         """The thinking level kept, the one used on the route that answers a conversation and the levels it offers."""
@@ -101,7 +117,8 @@ class InferenceApi:
         settings = ip.panel_view(resolved["settings"])
         return {"kind": kind, "id": ident, "profile": {"id": resolved["profile_id"], "name": resolved["profile_name"], "version": resolved["profile_version"],
                                                        "missing": resolved["missing_profile"], "plan": ref.get("plan")},
-                "settings": settings, "overrides": overrides, "fields": fields, "effort": self._effort(settings.get("effort"))}
+                "settings": settings, "overrides": overrides, "fields": fields, "effort": self._effort(settings.get("effort")),
+                "functions": self._functions(resolved["settings"], base, overrides)}
 
     # -- changing --------------------------------------------------------------------------------------------
 
@@ -113,6 +130,9 @@ class InferenceApi:
         except (KeyError, ValueError, LookupError) as exc:
             raise InferenceError(str(exc) or "not found", "gone") from None
         head = ip.following(old)
+        if isinstance(req.get("functions"), dict):           # {function: level, or null for no value}: a short way to set the `fx_` settings
+            req = {**req, "set": {**(req.get("set") or {}), **{function_levels.key(n): v for n, v in req["functions"].items() if v is not None}},
+                   "clear": [*(req.get("clear") or []), *[function_levels.key(n) for n, v in req["functions"].items() if v is None]]}
         if req.get("profile"):
             if profiles.inference_by_id(profiles._read(), req["profile"]) is None:
                 raise InferenceError("profile: there is no profile with that id")
