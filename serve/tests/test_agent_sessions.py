@@ -377,6 +377,32 @@ def test_a_conversation_without_a_named_folder_works_in_the_default_one(make, tm
         bare.shutdown()
 
 
+def test_each_chat_conversation_works_in_a_folder_of_its_own_under_the_chat_folder(make, tmp_path, ws):
+    chat = tmp_path / "chat-workspace"
+    mgr = make(default_workspace=chat)
+    one, two = mgr.create(None), mgr.create(None)
+    assert Path(one["workspace"]) == chat.resolve() == Path(two["workspace"])                  # the project the two belong to is still the Chat
+    assert Path(one["workdir"]) == chat / one["id"] and Path(two["workdir"]) == chat / two["id"] and Path(one["workdir"]).is_dir() and one["workdir"] != two["workdir"]
+    cmd = mgr._command(one["id"], one, mgr.history_dir(one["id"]))
+    assert cmd[cmd.index("--workspace") + 1] == one["workdir"] and cmd[cmd.index("--project-workspace") + 1] == one["workspace"]
+    assert "workdir" not in mgr.create(None, ask_only=True)                                    # a question-only conversation has no files to keep
+    named = mgr.create(ws)
+    assert "workdir" not in named and "--project-workspace" not in mgr._command(named["id"], named, mgr.history_dir(named["id"]))
+
+
+def test_a_branch_of_a_chat_conversation_gets_its_own_folder_with_the_files_of_its_parent(make, tmp_path):
+    mgr = make(default_workspace=tmp_path / "chat-workspace")
+    sid = mgr.create(None)["id"]
+    own = Path(mgr.get(sid)["workdir"])
+    (own / "libro.md").write_text("testo", encoding="utf-8")
+    (own / ".tadamoo").mkdir()
+    (own / ".tadamoo" / "note.txt").write_text("not copied", encoding="utf-8")
+    mgr.send(sid, "uno")
+    until(lambda: "done" in kinds(mgr, sid))
+    child = Path(mgr.branch(sid, 1)["workdir"])
+    assert child != own and (child / "libro.md").read_text(encoding="utf-8") == "testo" and not (child / ".tadamoo").exists()
+
+
 def test_a_conversation_with_more_tasks_waiting_stays_at_work_until_the_last_one_is_done(make, ws):
     mgr = make()
     sid = mgr.create(ws)["id"]
