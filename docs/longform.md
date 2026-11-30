@@ -81,17 +81,15 @@ ends, and a continuation that adds nothing, or only repeats the last piece, ends
 
 ### A long final answer as a file
 
-A final answer of the agent that is longer than what one reply holds (the capacity in words) is also saved as a file the
-person can save, named from its first line, and its link (`[name.md](tadamoo-file:ID)`) is added at its end: shown, and kept in the history.
-An answer that already has such a link, a question card and a side task are left as they are.
+A final answer longer than one reply holds, and every text written in parts, is saved in the working folder and as a card (named from the plan's
+title, else its first line) with its link at its end. The history keeps its map, where it is and how it ends; the model reads the parts it needs with
+`read_file`, and the page, Copy and Export show the whole file (`_text_as_file`; `_transcript`). An answer with a link, a card and a side task stay as they are.
 
 ### The parts learn what the model writes
 
-A part of a new text that ends by itself between half of what it was asked and the band (0.8 times) is not written again: its words are what the
-model writes in one part, now and with these settings. The parts still to write are cut again to that size, keeping the words left and those the part lacked, the sections
-and their tasks (`resplit`, the `replan` event with `observed_words`), so the number of parts follows what was seen and not an estimate. A part under
-half of what was asked is a failure and teaches nothing; two of them in a row stop the text, visibly. The number written by hand is the starting
-point of the plan, and the capacity of the first part decides the rest.
+The middle of the last three parts decides (`next_size`): under the band (0.8) the parts left are cut once to what they wrote, with the words they
+lacked (`resplit`, `replan` with `size`); still under it, parts keep their size and are asked for more by the share the model writes; filled again,
+they grow back by 1.25 up to what a part holds. A cut section gives each part its share of the points. Two parts in a row under half stop the text.
 
 ### A reply in one go that is short of the length asked
 
@@ -116,7 +114,8 @@ Two ways to start it, both with the same engine:
 2. **By the harness.** A deterministic check of the person's request (`detect_long_request`), three zones for a length asked for in words ("10,000
    words", "40 pages", "7k words") with a writing verb or a document kind: up to what one reply holds (the capacity) it is one reply; a little
    above it, as long as the low end of its band (0.8 times; 0.97 if the request says exact) still fits one reply, it is tried in one go, and a
-   short result offers to go on (below); when not even that fits, the parts start at once with a note, no card. A translation or rewrite
+   short result offers to go on (below); when not even that fits, no card: a note tells the model to do first what the request asks (questions,
+   research, the person's go) and then call `write_long` once (once per language, each written in it). A translation or rewrite
    of a text over the capacity, and an analysis of a very large text, still get the card ("write it in 4 parts?", the first option
    recommended, the turn ends on it; where nobody watches the offer is taken at once and noted as an assumption). Once the parts start,
    **the harness writes the text itself**: the model is not asked to call anything. There is no tool for it (`plan_long_answer` was removed).
@@ -148,11 +147,12 @@ conversation's own session, with the earlier text turns of the conversation ahea
    piece, and lists fixes `{op: replace | insert_after | delete, chunk, anchor, instruction}`, the anchor being 6 to 12 words copied from the
    text. The harness finds the anchor itself: exact, then ignoring whitespace, quote marks and dashes, in the named part only; under 4
    words, not found, found twice, or crossing two paragraphs, the fix is not applied. The passage is the paragraph that holds the anchor;
-   code blocks, formulas, HTML, headings and tables are never rewritten or deleted. A replace or an insert is written by a focused call
-   (the passage with its protected content masked, the text just before and after, the instruction), checked as a part is (markers once
-   each, language, no remark about the task, fences, tables), its length kept within 0.4 to 3 times the old passage (an insert 15 to 450
-   words) and the part within half of its planned words, and then put in. A passage that fails twice is rejected. The check is made once: every fix
-   the reader lists is put in, and the text is not read again.
+   code blocks, formulas, HTML, headings and tables are never rewritten or deleted. A heading or a paragraph of 25 words or more written twice
+   is taken out by plain code first. The fixes of one part go in together: a delete needs no model, the passages are written in one call (alone
+   when there is one or the call cannot be read), changing only what is wrong (a word, or the sentence whose form is wrong). Each is checked as a part is
+   (markers once each, language, no remark about the task, fences, tables), its length kept within 0.4 to 3 times the old passage (an
+   insert 15 to 450 words) and the part within half of its planned words, and then put in. The check is made once: every fix the reader
+   lists is put in, and the text is not read again.
 
 Everything found and not applied is reported: `unapplied` in the final event (round, part, op, anchor, instruction, reason), and a
 `fix_not_applied` warning each. The final text replaces the text shown while the parts were written (`revised` event) and is the answer
@@ -170,8 +170,8 @@ For every part the prompt is built from a stable start and a variable end:
 
 - the **stable start**: the rules (write only this part, start exactly after the previous text, never summarise or conclude unless it is the
   last, copy every marker unchanged), the task, the glossary, the style and the **whole plan**;
-- what is **already written**: in the *transcript* layout the earlier parts themselves, as assistant turns, so the server's cache reads
-  only the new end; past 60% of the context, the *rolling* layout: one line per finished part and the last 120 words as an anchor;
+- what is **already written**: for a new text, one line per finished part and the last 120 words as an anchor, so a part's prompt stays the
+  size of one part however long the text grows; a translation or rewrite carries the earlier parts as assistant turns until 60% of the context;
 - "**now write part k**": the sections it covers, the goal, the key points, about N words, and whether it is the first or the last.
 
 Without a plan (`long_answer` with only a task and a length) the model is asked once for an outline in JSON; if it cannot give one, even
@@ -295,6 +295,6 @@ parts with their own task, the check and the placing of its fixes, the side fiel
 unattended offer, the control line, the harness writing the text, the tool's removal), `serve/tests/test_longform_api.py` (the request field against the mock engine,
 `max_answer_tokens`, the passage guard), `serve/tests/test_longform_chat_flow.py` (the Chat's `long_answer` through the new flow, a scripted
 engine answering each kind of call), `tests/test_long_text_pieces.py` (the cuts and joins between Markdown blocks: digest, attachments, delivery),
-`serve/tests/test_longform_page.py` (the markup and strings), `serve/tests/test_chat_continue.py` (the
-Chat's own continuing, run in node against the page's script), `tests/test_continuation.py` (the join, in Python and in the page's script).
+`serve/tests/test_longform_page.py` (the markup and strings), `serve/tests/test_chat_continue.py` (the Chat's own continuing, run in node
+against the page's script), `tests/test_continuation.py` (the join), `tests/replay_book.py` (a 200,000-word book replayed without the engine).
 Real-model checks of the continuing, the part size and Save as file are rows 66 to 68 of `tests/QUEUE_daytime.md`.

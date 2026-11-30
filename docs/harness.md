@@ -615,6 +615,12 @@ kept and reported, never raised. **What a hook prints is untrusted**: the model 
   reversible, so they ask nobody at the `default` and `auto` levels; the notes the retrieval adds at the tail stop a quotation from
   confirming a plan change (`untrusted_since_user`) but, like a `recall` result, set the Rule of Two flag; the search is by
   words (FTS5, no stemming, no embeddings).
+- **What a conversation is about** (`tadamoo/topic.py`). The notes of the project, the notes about the person and the earlier conversations
+  on the same subject (`search_past`'s index, at most three, never this one) come with the conversation's subject, not with each message: once
+  the subject is set (at once when a message names it, else after one or two exchanges, the answers included) and again only when a long
+  message on something else changes it, in place of the ones that came before. Short messages ("stato??", "ok") never bring notes. Plain code
+  finds the subject's words; when the technical session can answer, one short call names it. A note comes in only when it shares two or more
+  words with the subject, or one word few notes have; a note the assistant only guessed never comes in by itself (`recall_about_user` finds it).
 - `browse_url` reads a web page with the standard library only: http and https, no user name in the address, no address that is
   not a site on the internet (private, loopback, link-local, carrier-grade NAT and multicast ranges are refused) unless you allowed
   pages on this PC in the browser's settings. The address a name resolves to is checked at the moment of connecting and again at
