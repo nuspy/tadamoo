@@ -34,6 +34,7 @@ def pick(client: Any, request: str, notes: List[Dict[str, Any]], keep: int) -> O
     body = json.dumps({"request": request[:1500], "notes": shown}, ensure_ascii=False)
     extra = side_extra_for(client, "memory_rank", len(body) + len(SYSTEM), ANSWER_TOKENS)
     if not extra:
+        log.info("memory rank: not run: no technical session for it; the word match stands")
         return None
     try:
         reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,

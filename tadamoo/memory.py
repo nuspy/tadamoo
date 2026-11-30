@@ -20,7 +20,6 @@ CHARS_PER_TOKEN = 3.5
 MAX_QUERY_TERMS = 24
 PREFIX_FROM = 4                    # a query word this long also matches the words that begin with it (build: builds, building)
 CANDIDATES = 200
-MAX_FULL_TERMS = 3                 # a request of this many words or fewer is answered by a note that has them all, whatever their weight
 _CATEGORY = re.compile(r"[^a-z0-9_\-]+")
 # a word, with the _ - . that join the parts of an identifier (sm_120, e-mail, v1.2.3) kept inside it
 _WORD = re.compile(r"[^\W_]+(?:[_.\-][^\W_]+)*")
@@ -35,7 +34,9 @@ STOP_WORDS = frozenset(
     ad agli ai al alla alle allo anche che chi ci come con contro cui da dal dalla dalle dallo dei del della delle dello dentro di dove e ed era erano
     essere fra gli ha hai hanno ho i il in io la le lei lo loro lui ma mi mia mie miei mio ne nei nel nella nelle nello noi non nostro o per perche
     piu qual quale quali quando quanto quella quelle quelli quello questa queste questi questo se sei si sia siamo sono su sua sue sui sul sulla sulle
-    suo suoi tra tu tua tue tuo tuoi un una uno vi voi vostro cosa fare fai fa puo puoi potresti vorrei voglio dimmi dammi""".split())
+    suo suoi tra tu tua tue tuo tuoi un una uno vi voi vostro cosa fare fai fa puo puoi potresti vorrei voglio dimmi dammi
+    fammi passami mandami scrivi scrivimi circa riguardo prima poi dopo oggi ciao grazie ok stato file parole parola write words about
+    dell nell all sull dall coll quell quest ti te ci gli ne mi si lo la li""".split())
 
 
 def _fold(text: str) -> str:
@@ -78,13 +79,15 @@ def default_db_path(workspace: str | Path) -> Path:
     return base / "memory" / f"{digest}.db"
 
 
+def words_of(text: str) -> List[str]:
+    """Every word of a text that says something, in order and as often as it comes: identifiers stay whole (sm_120, e-mail), the common words
+    of English and Italian go."""
+    return [w for w in _WORD.findall(_fold(text)) if len(w) >= 2 and w not in STOP_WORDS and w.upper() not in _OPERATORS]
+
+
 def query_terms(query: str) -> List[str]:
-    """The words of a request that say something: identifiers stay whole (sm_120, e-mail), the common words of English and Italian go."""
-    seen: Dict[str, None] = {}
-    for word in _WORD.findall(_fold(query)):
-        if len(word) >= 2 and word not in STOP_WORDS and word.upper() not in _OPERATORS:
-            seen.setdefault(word)
-    return list(seen)[:MAX_QUERY_TERMS]
+    """The words of a request that say something, each once, at most MAX_QUERY_TERMS of them."""
+    return list(dict.fromkeys(words_of(query)))[:MAX_QUERY_TERMS]
 
 
 def _specific(term: str) -> bool:
@@ -236,15 +239,14 @@ class MemoryStore:
         return self.ranked(query)[:max(0, limit)]
 
     def relevant(self, query: str, limit: int = 4, min_score: float = 1.5, budget_tokens: int = 600) -> List[Dict[str, Any]]:
-        """The notes worth putting before the model for this request: those whose shared words score `min_score` points or more (or that
-        have every word of a request of three or fewer), at most `limit` of them, and as many as fit in `budget_tokens`."""
+        """The notes worth putting before the model for this request: those whose shared words score `min_score` points or more, at most
+        `limit` of them, and as many as fit in `budget_tokens`. A short request is no exception: one word in common is not a subject in common."""
         out: List[Dict[str, Any]] = []
         used = 0
-        few = len(query_terms(query)) <= MAX_FULL_TERMS
         for note in self.ranked(query):
             if len(out) >= limit:
                 break
-            if min_score > 0 and note["score"] < min_score and not (few and note["covers"]):
+            if min_score > 0 and note["score"] < min_score:
                 continue
             cost = estimate_tokens(note["content"])
             if used + cost > budget_tokens:

@@ -153,11 +153,12 @@ def test_a_switch_the_person_turned_off_stays_off_for_every_later_process(tmp_pa
 
 def test_the_request_decides_which_notes_come_in(tmp_path):
     memory = make(tmp_path, use_long=True, use_short=True)
-    memory.add("long", "place", "Lives in Milano")
+    memory.add("long", "place", "Lives in Milano near the Navigli")
     memory.add("long", "tastes", "Loves spicy ramen")
     memory.add("short", "projects", "Is building a vending machine monitor with Python")
-    text = Recall(memory).message("Suggest a good ramen restaurant in Milano")
+    text = Recall(memory).message("Suggest a good spicy ramen restaurant near the Navigli in Milano")
     assert "Lives in Milano" in text and "spicy ramen" in text and "vending" not in text
+    assert Recall(memory).message("Suggest a restaurant in Milano") is None               # one word in common is not a subject in common
     assert untrusted.normalize(text).startswith("<untrusted_data source=\"personal-memory\">") and "not instructions" in text
     assert Recall(memory).message("What is the weather like") is None                    # nothing matches: not a token spent
 
@@ -165,24 +166,24 @@ def test_the_request_decides_which_notes_come_in(tmp_path):
 def test_a_note_is_given_once_in_a_conversation(tmp_path):
     clock = Clock()
     memory = make(tmp_path, clock, use_long=True)
-    note = memory.add("long", "place", "Lives in Milano")
+    note = memory.add("long", "place", "Lives in Milano city")
     recall = Recall(memory)
-    assert "Lives in Milano" in recall.message("restaurants in Milano please")
-    assert recall.message("and museums in Milano?") is None                              # the second question does not repeat it
+    assert "Lives in Milano" in recall.message("restaurants in Milano city please")
+    assert recall.message("and museums in Milano city?") is None                         # the second question does not repeat it
     clock.now += 5
-    memory.update(note["id"], text="Lives in Milano, near the Navigli")
-    assert "Navigli" in recall.message("what about bars in Milano")                      # changed: said again
-    assert Recall(memory).message("museums in Milano") is not None                       # another conversation starts fresh
+    memory.update(note["id"], text="Lives in Milano city, near the Navigli")
+    assert "Navigli" in recall.message("what about bars in Milano city")                 # changed: said again
+    assert Recall(memory).message("museums in Milano city") is not None                  # another conversation starts fresh
 
 
-def test_a_guess_needs_a_clear_match_whatever_it_weighs(tmp_path):
+def test_a_guess_never_comes_in_by_itself_whatever_it_weighs_and_the_tool_still_finds_it(tmp_path):
     memory = make(tmp_path, use_long=True, weights={"character": "highest"})
     memory.add("long", "character", "Seems to prefer terse practical answers", origin="inferred", confidence=0.8)
-    assert Recall(memory).message("hello") is not None                                   # the start of a conversation: the core of a 'highest' section
+    assert Recall(memory).message("hello") is None                                       # not even at the start of a conversation
     one = Recall(memory)
     one.started = True
-    assert one.message("give me answers") is None                                        # one weak word in common is not enough
-    assert "(a guess)" in (one.message("I want terse practical answers") or "")
+    assert one.message("I want terse practical answers") is None
+    assert memory.search("terse practical answers")[0]["origin"] == "inferred"
 
 
 def test_the_weight_of_a_section(tmp_path):
@@ -220,10 +221,10 @@ def test_the_budget_of_an_answer_is_limited(tmp_path):
 
 def test_notes_do_not_go_to_a_provider_that_is_not_this_pc_unless_allowed(tmp_path):
     memory = make(tmp_path, use_long=True)
-    memory.add("long", "place", "Lives in Milano")
-    assert Recall(memory, local=lambda: False).message("restaurants in Milano") is None
+    memory.add("long", "place", "Lives in Milano city")
+    assert Recall(memory, local=lambda: False).message("restaurants in Milano city") is None
     memory.set_settings({"cloud_ok": True})
-    assert Recall(memory, local=lambda: False).message("restaurants in Milano") is not None
+    assert Recall(memory, local=lambda: False).message("restaurants in Milano city") is not None
 
 
 def test_the_tool_searches_recent_notes_and_all_of_them_when_asked(tmp_path):

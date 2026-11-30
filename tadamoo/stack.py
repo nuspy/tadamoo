@@ -463,6 +463,7 @@ class BuiltAgent:
     memory_budget_tokens: int = DEFAULT_MEMORY_BUDGET
     notices: List[str] = field(default_factory=list)                # facts about the prompt the person should see, e.g. a project file read in part
     technical: Optional[Any] = None           # the client for the quick jobs of the technical session: the function "technical", this PC's model unless the person pointed it elsewhere
+    past: Optional[Any] = None                # the index of the earlier conversations (tadamoo/past.py PastIndex), for those on the subject of this one
 
     def set_mode(self, mode: str) -> None:
         """Changes the permission mode of the running conversation. `present_plan` is always offered and does nothing outside plan mode."""
@@ -496,23 +497,26 @@ class BuiltAgent:
             out.append(note)
         return out
 
-    def retrieved_message(self, goal: str, limit: Optional[int] = None) -> Optional[Dict[str, Any]]:
-        """Project notes relevant to a goal, as an untrusted-data message for the tail of the conversation: only notes whose shared words
-        weigh enough, as many as the settings allow."""
+    def retrieved_message(self, goal: str, limit: Optional[int] = None, subject: Optional[str] = None, memories: bool = True,
+                          related: str = "") -> Optional[Dict[str, Any]]:
+        """What the conversation takes in with a request, as an untrusted-data message for its tail: the project notes, the notes about the person
+        and those of the personality whose words weigh enough against `subject` (what the conversation is about; the request itself when not
+        given), as many as the settings allow, and `related` (the earlier conversations on the subject); with `memories` False none of these. The
+        passages of the project's archives always follow the request itself."""
         injection = self.patterns.get("injection") or {}
         message = None
-        if self.memory and injection.get("on", True) and injection.get("strategy", "tail") == "tail":     # else off, or the model asks for notes itself
-            notes = self._notes(goal, self.memory_notes if limit is None else limit)
+        about_what = goal if subject is None else subject
+        if memories and self.memory and injection.get("on", True) and injection.get("strategy", "tail") == "tail":     # else off, or the model asks for notes itself
+            notes = self._notes(about_what, self.memory_notes if limit is None else limit)
             self.builder.set_memories([m["content"] for m in notes])
             message = self.builder.memory_message()
         if message:
             message["untrusted"] = True                  # notes the project kept may hold text taken from outside; the person's own memories do not
-        about = self.personal.message(goal) if self.personal is not None else None
-        if about:
-            message = {**message, "content": message["content"] + "\n" + about} if message else {"role": "user", "content": about}
-        mine = self.persona_use.message(goal) if self.persona_use is not None else None
-        if mine:
-            message = {**message, "content": message["content"] + "\n" + mine} if message else {"role": "user", "content": mine}
+        for extra in ((self.personal.message(about_what) if memories and self.personal is not None else None),
+                      (self.persona_use.message(about_what) if memories and self.persona_use is not None else None),
+                      (related if memories else "")):
+            if extra:
+                message = {**message, "content": message["content"] + "\n" + extra} if message else {"role": "user", "content": extra}
         passages = None
         try:
             passages = self.project_recall.message(goal) if self.project_recall is not None else None
@@ -1089,9 +1093,11 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     from tadamoo.task_tools import register_task_tools
     from tadamoo.taskboard import TaskBoard
     register_task_tools(registry, TaskBoard(Path(cfg.project_workspace).resolve() if cfg.project_workspace else workspace, user_data_dir() / "planner" / "plans"), lambda: cfg.run_id or "")      # the open work of this project, kept in its folder
+    past = None
     if cfg.past_index:
         from tadamoo.past import PastIndex, register_past_tools
-        register_past_tools(registry, PastIndex(cfg.past_index), local=lambda: getattr(client, "stays_local", lambda: True)())
+        past = PastIndex(cfg.past_index)
+        register_past_tools(registry, past, local=lambda: getattr(client, "stays_local", lambda: True)())
     cancel = threading.Event()
     from tadamoo.tools.extra import register_extra_tools        # run_code, subagents and, when listed in the user data folder, ACP and A2A agents
     register_extra_tools(registry, cfg, workspace=workspace, sandbox=sandbox, client=client or TadamooClient(base_url=cfg.endpoint, api_key=cfg.api_key),
@@ -1267,4 +1273,4 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
                       plan_gate=plan_gate, mode_switch=switch_mode, visuals_switch=switch_visuals, persona_use=persona_use, persona_switch=switch_persona, project_recall=project_recall, knowledge_switch=switch_knowledge, role=role, checks_switch=switch_checks, personal=personal, take_place=take_place, take_terminal=take_terminal, terminal=shell_here,
                       mcp=mcp_hub, mcp_errors=dict(mcp_hub.errors) if mcp_hub is not None else {}, refresh_budget=refresh_budget, technical=quick,
                       memory_min_score=cfg.memory_min_score, memory_notes=cfg.memory_notes, memory_budget_tokens=cfg.memory_budget_tokens, notices=notices,
-                      skills=catalog)
+                      skills=catalog, past=past)

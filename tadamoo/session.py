@@ -57,6 +57,7 @@ from typing import Any, Callable, Dict, List, Optional, TextIO, Tuple
 
 from tadamoo import agent_loop as al
 from tadamoo import calltag
+from tadamoo import topic as topic_of
 from tadamoo import council
 from tadamoo import error_classifier
 from tadamoo import intake as it
@@ -299,6 +300,7 @@ class Session:
         self.planner: Any = None
         self.reporter: Any = None                               # sends the file edits to the server's Changes panel, when asked to
         self._summary = ""                                      # the plans summary the conversation last got
+        self.topic = topic_of.Topic(lambda: getattr(self.built, "technical", None))      # what the conversation is about: its notes follow it
         self._tasks_seen = ""                                   # the register of open tasks as this conversation last knew it (what changed outside it is told)
         self._tasks_full = True                                 # the list of open tasks is due in full: at the start, and again after a compaction
         prior = built.agent.on_compaction
@@ -368,7 +370,7 @@ class Session:
         return [*self.urgent, *self.queue, *self.inbox]
 
     def _save(self) -> None:
-        self.store.save(self.agent.messages[1:], {"session": self.session_id, "turns": self.turns_done, "plans_summary": self._summary, "started_plans": sorted(self._started_plans), "announced": sorted(self._announced),
+        self.store.save(self.agent.messages[1:], {"session": self.session_id, "turns": self.turns_done, "plans_summary": self._summary, "topic": {"words": self.topic.words, "label": self.topic.label}, "started_plans": sorted(self._started_plans), "announced": sorted(self._announced),
                                                   "pending": self._pending(), "parked": list(self._parked.values())})
 
     def restore(self) -> int:
@@ -380,6 +382,9 @@ class Session:
             self.agent.messages = [self.agent.messages[0], *data["messages"]]
             self.turns_done = int(data.get("turns") or 0)
             self._summary = str(data.get("plans_summary") or "")
+            kept = data.get("topic") if isinstance(data.get("topic"), dict) else {}
+            self.topic.words = [w for w in kept.get("words") or [] if isinstance(w, str)]
+            self.topic.label = str(kept.get("label") or "")
             self._announced = {str(k) for k in data.get("announced", [])}
             self._started_plans = {str(k) for k in data.get("started_plans", [])}
             self.queue = [m for m in data.get("pending", []) if isinstance(m, dict) and m.get("text")]
@@ -835,7 +840,7 @@ class Session:
             self.mods.turn_start(turn, text)
         self._add_message(agent, text, origin, attachments)
         self._mark(agent, peer, mentions)
-        retrieved = self.built.retrieved_message(text) if origin == "user" else None
+        retrieved = self._retrieved(agent, text) if origin == "user" else None
         if retrieved:
             if retrieved.get("untrusted"):
                 agent.taint("memories")
@@ -1004,6 +1009,22 @@ class Session:
         agent._emit({"type": "assistant", "reasoning": "", "content": text})
         agent.turns.append(AgentTurn(len(agent.turns) + 1, task.text, "", text))
         return "done"
+
+    def _retrieved(self, agent: Any, text: str) -> Optional[Dict[str, Any]]:
+        """What a request of the person brings with it: the notes and the earlier conversations of the conversation's subject, once when the
+        subject is set and again only when it changes, in place of the ones that came before (tadamoo/topic.py); the passages of the project's
+        archives for each request."""
+        changed = self.topic.update(text)
+        related = topic_of.related(getattr(self.built, "past", None), self.topic.words, self.session_id or "") if changed else ""
+        message = self.built.retrieved_message(text, subject=self.topic.query(), memories=changed, related=related)
+        if changed:
+            agent.messages[:] = [m for m in agent.messages if not m.get("memories")]
+            personal = getattr(self.built, "personal", None)
+            if personal is not None and hasattr(personal, "sent"):
+                personal.sent.clear()                      # the notes of the subject before are gone with their message
+            if message:
+                message["memories"] = True
+        return message
 
     def _add_message(self, agent: Any, text: str, origin: str, attachments: Optional[List[str]], steer: bool = False) -> None:
         """Puts the person's message in the conversation: with files attached, they come first as data in blocks of their own and the

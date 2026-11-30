@@ -540,7 +540,9 @@ class Recall:
 
     What the weight of a section means: off, never; low, only a note that clearly matches the request (one per section); normal, a note
     that shares words with it (two); high, up to four, and the first two of the section at the start of the conversation; highest, up
-    to eight, and the first six at the start. A note the assistant only guessed needs a clear match whatever the weight."""
+    to eight, and the first six at the start. Whatever the weight, a note comes in only when it shares at least two words with what the
+    conversation is about, or one word that few notes have (one common word in common is not a subject in common), and a note the assistant only guessed never comes in by itself:
+    the model finds it with recall_about_user when it needs it."""
 
     def __init__(self, memory: PersonalMemory, local: Callable[[], bool] = lambda: True, source: str = "personal-memory", closing: str = "") -> None:
         self.memory = memory
@@ -570,10 +572,10 @@ class Recall:
                 continue
             cap = PER_SECTION[weight]
             take: List[Dict[str, Any]] = []
-            ranked = sorted((i for i in mine if i["id"] in hits), key=lambda i: (hits[i["id"]]["score"], RANK[i["origin"]]), reverse=True)
+            ranked = sorted((i for i in mine if i["id"] in hits and i["origin"] != "inferred"), key=lambda i: (hits[i["id"]]["score"], RANK[i["origin"]]), reverse=True)
             for i in ranked:
                 h = hits[i["id"]]
-                if (weight == "low" or i["origin"] == "inferred") and not h["strong"]:
+                if not (h["hits"] >= 2 or h["strong"]) or (weight == "low" and not h["strong"]):
                     continue
                 take.append(i)
             if first and weight in CORE:
@@ -581,7 +583,7 @@ class Recall:
                 have = {t["id"] for t in take}
                 best = sorted(mine, key=lambda i: (RANK[i["origin"]], i["confidence"], i.get("mentions", 1)), reverse=True)
                 for i in best:
-                    if i["id"] not in have and len(take) < CORE[weight] and not (i["origin"] == "inferred" and i["confidence"] < 0.6):
+                    if i["id"] not in have and len(take) < CORE[weight] and i["origin"] != "inferred":
                         take.append(i)
             picked += take[:cap]
         fresh = [i for i in picked if self.sent.get(i["id"]) != i["updated"]]

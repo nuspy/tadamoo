@@ -35,7 +35,8 @@ def test_a_request_about_something_else_gets_no_note_because_of_the_word_the(sto
 
 def test_common_words_of_english_and_italian_are_not_words_of_the_request():
     assert query_terms("What is the weather like today in the city?") == ["weather", "today", "city"]
-    assert query_terms("Qual è il tempo oggi nella città?") == ["tempo", "oggi", "citta"]
+    assert query_terms("Qual è il tempo oggi nella città?") == ["tempo", "citta"]
+    assert query_terms("passami il file, ciao, stato??") == []                                  # words of the moment, not of a subject
     assert query_terms("NEAR AND OR") == [] and query_terms('"') == []
 
 
@@ -54,7 +55,7 @@ def test_a_note_does_not_need_every_word_of_the_request(store):
 
 def test_a_single_loose_word_is_not_enough_in_a_long_request(store):
     assert store.relevant("please tell me about the deploy of our quarterly financial figures to the board") == []
-    assert contents(store.relevant("deploy")) == [DEPLOY]                                        # a short request that the note covers
+    assert store.relevant("deploy") == []                                                       # a short request is no exception: one word is not a subject
 
 
 def test_the_threshold_can_be_lowered_and_the_number_and_size_of_notes_are_capped(store):
