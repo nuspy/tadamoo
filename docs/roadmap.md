@@ -1043,6 +1043,7 @@ Sessione tecnica sempre senza ragionamento e fuori dalla skill; il livello chies
 - Scrittura durante il lavoro: una riga mandata mentre l'agente lavora la vede l'agente come nella Chat (unita, in coda o prima di tutto) e il terminale dice cosa ha deciso; un comando con la barra scritto allora viene eseguito subito; il testo a metà resta nel prompt.
 - Colori: le risposte sono Markdown disegnato dal server con la libreria `rich` (titoli, grassetti, elenchi, tabelle, citazioni, codice con la sintassi); i passi dell'agente sono colorati per tipo di lavoro (cyan guardare, giallo cambiare, magenta comandi, blu web).
 - Test: 9 controlli nuovi del prompt e uno del lavoro in corso con un server finto, in PowerShell 7 e 5.1; 3 test del renderer.
+- Server che non risponde: una richiesta degli eventi senza risposta (timeout di 60 secondi, connessione rifiutata o errore del server) non chiude più il terminale né annulla il lavoro dell'agente; il terminale lo dice, continua a chiedere e dice quando il server risponde di nuovo (Ctrl+C ferma il lavoro). Visto il 30 novembre sera con una compilazione pesante in corso. Test nuovo con un server finto che risponde 503 tre volte, in PowerShell 7 e 5.1.
 
 **Decisioni e punti aperti**
 
@@ -1056,6 +1057,7 @@ Sessione tecnica sempre senza ragionamento e fuori dalla skill; il livello chies
 - Il cursore col mouse non c'è: la console lo permette (modo di ingresso del mouse) ma toglie al terminale la selezione e la copia mentre il prompt è aperto, e non si può provare senza una console vera; aspetta la tua parola.
 - Non ho potuto provare il disegno del prompt su più righe in una console vera (righe che scorrono, finestra stretta, caratteri larghi): la prova usa tasti finti.
 - Ho letto «/+Invio» come barra rovesciata+Invio (come in Claude Code); se intendevi la barra normale dimmelo: confligge con i comandi.
+- Non so perché il server non abbia risposto per 60 secondi su una rotta che prende solo un lock: se succede ancora, serve il log del servizio di quel momento.
 
 ### 101. Livello di ragionamento delle funzioni (feature) e dei comandi da terminale (in corso)
 

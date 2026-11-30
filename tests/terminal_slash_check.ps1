@@ -290,6 +290,15 @@ if ($Fake) {
             Must ($got.Text.Contains('print')) 'the code is not there'
             $script:TdmKeys = @{ Available = { [Console]::KeyAvailable }; Read = { [Console]::ReadKey($true) } }
         }
+        Add-Check 'a server that does not answer for a while does not end the turn: the terminal says so, goes on asking and prints the answer' {
+            $null = Invoke-RestMethod -Uri ($url + '/_again') -Method Post -Body '{"fail_events":3}' -ContentType 'application/json'
+            $got = Capture { Send-TaDaMooMessage 'secondo' $settings }
+            $log = Invoke-RestMethod -Uri ($url + '/_log')
+            Must ($log.cancelled -eq 0) 'the turn was cancelled'
+            Must ($got.Text.Contains('non risponde')) ("the wait was not told: " + $got.Text.Substring(0, [Math]::Min(300, $got.Text.Length)))
+            Must ($got.Text.Contains('risponde di nuovo')) 'the return of the server was not told'
+            Must ($got.Text.Contains('print')) 'the answer is not there'
+        }
         Stop-TaDaMooSession $settings
     } $Fake $out
 }

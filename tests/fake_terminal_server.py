@@ -27,6 +27,7 @@ class State:
         self.cancelled = 0
         self.busy_until = 0.0
         self.seq = 0
+        self.fail_events = 0                        # the next requests for events are answered with a server error
 
     def push(self, event: dict, after: float = 0.0) -> None:
         with self.lock:
@@ -67,6 +68,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"sent": STATE.sent, "cancelled": STATE.cancelled})
         if url.path.endswith("/events"):
             after = int((parse_qs(url.query).get("after") or ["0"])[0])
+            if STATE.fail_events > 0:
+                STATE.fail_events -= 1
+                return self._json(503, {"error": {"message": "busy"}})
             return self._json(200, {"events": STATE.due(after), "state": "busy" if time.monotonic() < STATE.busy_until else "idle"})
         if url.path == "/api/agent/commands":
             return self._json(200, {"lang": "it", "commands": [{"name": "help", "alias": [], "args": "", "kind": "help", "text": "Elenca"}], "skills": []})
@@ -91,6 +95,11 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.push({"event": "routed", "turn": "t2", "how": "queue", "why": "judge", "position": 1})
                 STATE.busy_until += 1.0
             return self._json(200, {"turn": "t%d" % len(STATE.sent)})
+        if url.path == "/_again":                   # a new turn from a clean log, whose first requests for events fail `fail_events` times
+            STATE.sent = []
+            STATE.cancelled = 0
+            STATE.fail_events = int(body.get("fail_events") or 0)
+            return self._json(200, {})
         if url.path.endswith("/cancel"):
             STATE.cancelled += 1
             STATE.busy_until = 0
