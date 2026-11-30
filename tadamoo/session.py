@@ -300,7 +300,7 @@ class Session:
         self.planner: Any = None
         self.reporter: Any = None                               # sends the file edits to the server's Changes panel, when asked to
         self._summary = ""                                      # the plans summary the conversation last got
-        self.topic = topic_of.Topic(lambda: getattr(self.built, "technical", None))      # what the conversation is about: its notes follow it
+        self.topic = topic_of.Topic(self._topic_client)          # what the conversation is about: its notes follow it
         self._tasks_seen = ""                                   # the register of open tasks as this conversation last knew it (what changed outside it is told)
         self._tasks_full = True                                 # the list of open tasks is due in full: at the start, and again after a compaction
         prior = built.agent.on_compaction
@@ -1009,6 +1009,11 @@ class Session:
         agent._emit({"type": "assistant", "reasoning": "", "content": text})
         agent.turns.append(AgentTurn(len(agent.turns) + 1, task.text, "", text))
         return "done"
+
+    def _topic_client(self) -> Optional[Any]:
+        """The technical session that names a subject, never the conversation's own route: without one the subject's words are enough."""
+        technical = getattr(self.built, "technical", None)
+        return technical if technical is not None and technical is not self.agent.client else None
 
     def _retrieved(self, agent: Any, text: str) -> Optional[Dict[str, Any]]:
         """What a request of the person brings with it: the notes and the earlier conversations of the conversation's subject, once when the

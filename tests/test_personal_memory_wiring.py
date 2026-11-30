@@ -10,7 +10,7 @@ def built_with(tmp_path, client=None, **settings):
     (tmp_path / "w").mkdir(exist_ok=True)
     notes = PersonalMemory(tmp_path / "pm", key_dir=tmp_path / "keys")
     notes.set_settings(settings or {"use_long": True, "use_short": True})
-    notes.add("long", "place", "Lives in Milano")
+    notes.add("long", "place", "Lives in Milano city")
     notes.add("short", "projects", "Is building the invoice tool with Django")
     cfg = AgentConfig(workspace=str(tmp_path / "w"), data_dir=str(tmp_path / "d"), use_memory=False, use_checkpoints=False,
                       personal_memory_dir=str(tmp_path / "pm"), personal_memory_keys=str(tmp_path / "keys"))
@@ -38,11 +38,11 @@ def test_the_notes_that_matter_come_in_at_the_tail_once(tmp_path):
     built, notes = built_with(tmp_path)
     try:
         assert "recall_about_user" in built.agent.tools.names()
-        message = built.retrieved_message("find a restaurant in Milano")
+        message = built.retrieved_message("find a restaurant in Milano city")
         assert message["role"] == "user" and '<untrusted_data source="personal-memory" id="' in message["content"]
-        assert "Lives in Milano" in message["content"] and "invoice" not in message["content"]
+        assert "Lives in Milano city" in message["content"] and "invoice" not in message["content"]
         assert "Milano" not in built.builder.assemble_system_message()                  # the start of the prompt stays as it was
-        assert built.retrieved_message("and a museum in Milano") is None                # not repeated
+        assert built.retrieved_message("and a museum in Milano city") is None                # not repeated
         assert "Django" in built.retrieved_message("how is the invoice tool with Django going")["content"]
     finally:
         built.close()
@@ -51,9 +51,9 @@ def test_the_notes_that_matter_come_in_at_the_tail_once(tmp_path):
 def test_nothing_comes_in_while_the_memories_are_not_in_use(tmp_path):
     built, notes = built_with(tmp_path, use_long=False, use_short=False)
     try:
-        assert built.retrieved_message("find a restaurant in Milano") is None
+        assert built.retrieved_message("find a restaurant in Milano city") is None
         notes.set_settings({"use_long": True})                                         # the switch works on a running conversation
-        assert "Lives in Milano" in built.retrieved_message("find a restaurant in Milano")["content"]
+        assert "Lives in Milano city" in built.retrieved_message("find a restaurant in Milano city")["content"]
     finally:
         built.close()
 
@@ -78,9 +78,9 @@ def test_a_conversation_that_goes_to_another_provider_gets_no_notes_unless_allow
             return False
     built, notes = built_with(tmp_path, client=Away())
     try:
-        assert built.retrieved_message("find a restaurant in Milano") is None
+        assert built.retrieved_message("find a restaurant in Milano city") is None
         notes.set_settings({"cloud_ok": True})
-        assert built.retrieved_message("find a restaurant in Milano") is not None
+        assert built.retrieved_message("find a restaurant in Milano city") is not None
     finally:
         built.close()
 

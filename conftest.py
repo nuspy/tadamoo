@@ -51,3 +51,15 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if item.nodeid.replace("\\", "/") in _WAITING:
             item.add_marker(skip)
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_request_tag_between_tests():
+    """A conversation run in a test names its request for this process (tadamoo/calltag.py); the next test starts with none."""
+    from tadamoo import calltag
+    calltag._tag.update(session="", request="")
+    yield
+    calltag._tag.update(session="", request="")

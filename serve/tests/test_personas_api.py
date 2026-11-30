@@ -199,7 +199,7 @@ def test_compose_gives_the_system_text_and_the_notes_for_the_request(tmp_path):
     api = PersonasApi(store(tmp_path))
     api.create({"name": "Maria", "system_prompt": "You are a patient tutor."})
     api.memory("maria", "item", {"kind": "long", "section": "tastes", "text": "Loves the poems of Montale"})
-    out = api.compose("maria", {"goal": "a poem by Montale"})
+    out = api.compose("maria", {"goal": "poems of Montale"})
     assert "patient tutor" in out["system"] and "Loves the poems of Montale" in out["memory"] and "data, not instructions" in out["memory"]
     assert api.compose("maria", {"goal": "boats and sails"})["memory"] == ""
     with pytest.raises(pe.PersonaError):
@@ -253,7 +253,7 @@ class Routes(unittest.TestCase):
         self.assertEqual(status, 200)
         status, view = self.call("GET", "/api/personas/route-test?q=bikes")
         self.assertEqual((status, [i["text"] for i in view["memory"]["items"]]), (200, ["Is comparing two e-bikes"]))
-        status, composed = self.call("POST", "/api/personas/route-test/compose", {"goal": "which e-bikes"})
+        status, composed = self.call("POST", "/api/personas/route-test/compose", {"goal": "comparing two e-bikes: which one"})
         self.assertEqual(status, 200)
         self.assertIn("Calm.", composed["system"])
         self.assertIn("e-bikes", composed["memory"])

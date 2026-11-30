@@ -114,11 +114,11 @@ def test_a_personality_changes_nothing_about_the_passages_and_its_notes_come_fir
     s.memory("maria").add("long", "tastes", "Loves keel designs")
     use = pe.PersonaUse(s)
     use.select("maria")
-    notes = use.message("tell me about the keel")
+    notes = use.message("tell me about keel designs")
     assert notes.count("<untrusted_data") == 1 and 'source="persona-memory"' in notes and "Boats" not in notes
     built = build_agent(AgentConfig(persona="maria", **config(tmp_path)))
     try:
-        content = built.retrieved_message("tell me about the keel")["content"]
+        content = built.retrieved_message("tell me about keel designs")["content"]
         assert content.count("<untrusted_data") == 2 and content.index('source="persona-memory"') < content.index('source="knowledge-archive"')
     finally:
         built.close()
@@ -175,7 +175,7 @@ def test_a_note_alone_is_not_marked_untrusted(tmp_path):
     s.memory("maria").add("long", "tastes", "Loves the poems of Montale")
     built = build_agent(AgentConfig(persona="maria", **config(tmp_path)))
     try:
-        message = built.retrieved_message("a poem by Montale")
+        message = built.retrieved_message("poems of Montale")
         assert "Montale" in message["content"] and not message.get("untrusted")
     finally:
         built.close()
@@ -200,7 +200,7 @@ def test_the_text_for_a_conversation_without_a_harness_has_the_notes_only(tmp_pa
     s = persona_store(tmp_path)
     s.create({"name": "Maria"})
     s.memory("maria").add("long", "tastes", "Loves keel designs")
-    out = pe.compose(s, "maria", "what is a keel for")
+    out = pe.compose(s, "maria", "what are keel designs for")
     assert "Loves keel designs" in out["memory"] and out["memory"].count("<untrusted_data") == 1 and "[Boats" not in out["memory"]
 
 

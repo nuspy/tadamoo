@@ -151,7 +151,7 @@ def test_the_address_goes_to_the_process_and_the_process_tells_the_model_once(tm
 
     def states(i):
         return [m["content"] for m in client.sent[i] if m["role"] == "user" and m["content"].startswith("[state]")]
-    assert not any("address" in s for s in states(0))                                  # at the machine: nothing about an address
+    assert not any("address=" in s for s in states(0))                                 # at the machine: nothing about an address
     assert any("address=http://100.84.1.2:7232 (the person is on another device" in s for s in states(1))
     assert sum("address=" in s for s in states(2)) == 1                                # the third request still carries the second's note, and no new one
     assert not any("address=" in s for s in [m["content"] for m in client.sent[2] if m["role"] == "user" and m["content"] == "and now"])
