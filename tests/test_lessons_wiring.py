@@ -97,4 +97,4 @@ def test_after_a_fold_the_agent_gets_a_mission_card_with_the_request_the_open_it
     agent = agent_for(ws, client)
     agent.run("write a.txt")
     note = agent._mission_note()
-    assert "Mission card" in note and "write a.txt" in note and "a.txt" in note.split("Files written or edited so far:")[1]
+    assert "Mission card" in note and "write a.txt" in note and "a.txt" in note.split("Files written, edited or delivered so far:")[1]

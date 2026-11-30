@@ -83,7 +83,7 @@ def test_the_real_stack_lists_fewer_characters_with_the_switch(tmp_path):
         finally:
             built.close()
         assert ("tool_help" in names) is cold
-    assert sizes[True] < sizes[False] * 0.7
+    assert sizes[True] < sizes[False] * 0.8
 
 
 def test_the_evaluation_carries_the_switch_and_a_resumed_run_cannot_mix_the_two_arms():

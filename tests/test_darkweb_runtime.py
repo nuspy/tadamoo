@@ -16,6 +16,17 @@ from tadamoo import darkweb_runtime as dr                        # noqa: E402
 from tadamoo.tools.registry import ToolRegistry                  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _own_tor_and_port(monkeypatch):
+    """The tests stand in for Tor: neither the Tor bundled in this tree nor the one running on this PC takes part."""
+    from serve import addons
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        free = probe.getsockname()[1]
+    monkeypatch.setattr(addons, "addons_dir", lambda: None)
+    monkeypatch.setattr(dr, "TOR_PORT", free)
+
+
 def make(tmp_path, **kw):
     return dr.Runtime(tmp_path / "darkweb", tmp_path / "tools", **kw)
 

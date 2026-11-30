@@ -261,7 +261,7 @@ class Cutting(Reply):
 
 
 def test_the_summarizer_sends_less_when_an_answer_comes_back_cut_off():
-    client = Cutting(WINDOW)
+    client = Cutting(9000)                          # a window whose parts are larger than the 6000 characters the client cuts at
     out = _summarizer(client)("FINAL", text_of(80))
     assert out.startswith("w")
     sizes = [len(t) for _, t in client.calls]
