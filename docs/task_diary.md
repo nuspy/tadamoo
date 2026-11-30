@@ -5,6 +5,8 @@ Ultimo aggiornamento: 30 novembre 2026, notte (vedi sezione sotto). Si aggiorna 
 
 ## 30 novembre
 
+- Fatto (1/12): release 3.2 (exciting-chair) compilata, su master (4c2bd3c78) e caricata come bozza su GitHub: setup Windows, solo GUI, APK, Linux completo e server Linux, con le dimensioni verificate. Le bozze 3.1, mai pubbliche, sono state cancellate. Resta da pubblicare (aspetta il tuo via) e da aggiornare l'app su questo PC dopo che chiudi TaDaMoo.
+
 - Fatto (30/11): sessioni del terminale in Agentic coding. Ogni conversazione di `tadamoo` ha un nome del generatore, resta salvata e compare con le altre della sua cartella; `tadamoo --continue` (o `--continua`) riprende l'ultima della cartella e mostra la storia; `/resume` e `/rename` funzionano dal terminale e da Agentic coding. Test passati. Non provato in una console vera. Va nella release 3.2 insieme al livello «medio».
 
 - Fatto (30/11): il livello di ragionamento predefinito del server, per le richieste che non ne indicano uno (quelle dei client esterni), ora è «medio». Si cambia da Impostazioni del server («reasoning-effort») o con `--reasoning-effort`; una richiesta che indica il suo livello vince. Test passati (439). Va nella prossima release, non nella 3.1; il servizio in corso ha ancora il valore vecchio fino al riavvio.
