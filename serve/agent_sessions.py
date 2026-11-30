@@ -2673,8 +2673,8 @@ class SessionManager:
             self._push(sid, {"event": "council", "on": on})
         return self.get(sid)
 
-    def _answer_rag(self, sid: str, text: str, action: str, name: str) -> Dict[str, Any]:
-        """The `/rag` command as a message: done here, answered by one line that shows where an answer of the model would, and never given to the model."""
+    def rag_lines(self, sid: str, action: str, name: str) -> List[str]:
+        """The `/rag` command done for a terminal: the list of the archives this conversation can use, or the line that says what attaching, detaching or clearing did."""
         with self._lock:
             rec = self._record(sid)
             if rec["state"] == "closed":
@@ -2682,8 +2682,12 @@ class SessionManager:
         if action == "list":
             reply = rag_listing(self._rag_store().list(), rag_project_key(rec["workspace"]), rec.get("knowledge") or [])
         else:
-            done = self.set_knowledge(sid, action, name)["result"]
-            reply = rag_reply(action, done, name)
+            reply = rag_reply(action, self.set_knowledge(sid, action, name)["result"], name)
+        return str(reply).splitlines() or [""]
+
+    def _answer_rag(self, sid: str, text: str, action: str, name: str) -> Dict[str, Any]:
+        """The `/rag` command as a message: done here, answered by one line that shows where an answer of the model would, and never given to the model."""
+        reply = "\n".join(self.rag_lines(sid, action, name))
         turn = secrets.token_hex(3)
         self._push(sid, {"event": "user", "turn": turn, "text": text})
         self._push(sid, {"event": "delta", "turn": turn, "kind": "text", "text": reply})

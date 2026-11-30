@@ -19,3 +19,20 @@ The setup also writes two profiles, "TaDaMoo CLI (PowerShell 7)" and "TaDaMoo CL
 copy of the module in a folder of the person's own goes in `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\TaDaMoo`), so they appear in the terminal's menu and in the right click on its icon; they start the shell with
 the module loaded and carry the icon `tools/terminal/tadamoo-cli.ico` (made from `icon.gif` of API-CLI; the sources are in `tools/windows/terminal`). The PowerShell 7 profile (the Windows PowerShell one when 7 is not installed) also becomes the **default profile** of
 Windows Terminal, so its icon opens the TaDaMoo command line: the setup changes only the value of `defaultProfile` in `settings.json` (store, preview and unpackaged installs) and keeps the file as `settings.json.before-tadamoo.bak`.
+
+## Commands that start with a slash
+
+A line that starts with a slash is a command of the Chat (`/help`, `/effort`, `/mode`, `/plan`, `/status`, `/context`, `/compact`, `/tools`, `/memory`, `/tasks`, `/rag`, `/init`,
+`/review`, `/council`, `/resume`, `/copy`, `/export`, the skills found on the PC...), in `tadamoo` and after the prefix (`§ /effort high`, `§§ /status`). Typing `/` shows them with
+what each does (in Italian or English: `lang` in `terminal.json`), Up and Down scroll, letters narrow the list, Tab completes, Enter runs a command with no argument and completes one
+that takes it. After the prefix, Tab opens the same menu. Nothing opens the browser: each command does in the terminal what it does in the Chat, and prints the answer.
+
+The list is `GET /api/agent/commands?lang=it` (`tadamoo/slash_catalog.py`); a line is carried out by `POST /api/agent/sessions/<id>/cli-command` with `{line, lang}` (`serve/cli_commands.py`):
+the answer has `lines` to print, `send` (a message for the model, for the commands that are requests and for the text after `/plan`) and `action` for what only the terminal can do
+(`new_session`, `copy`, `export`, `switch`). A first word that is no command is not swallowed: after the prefix the line goes to the agent as a question.
+
+The thinking level: `tadamoo -Effort high "task"` or `effort` in `terminal.json` start a conversation with that level; `/effort low` changes it, in `tadamoo` and after the prefix. The small
+jobs of a conversation (summaries, memory, routing...) have their own level, set in the profile (`docs/inference-settings.md`) and shown by `/settings`.
+
+The module is the one of nuspy/API-CLI; `tests/terminal_slash_check.ps1` checks the menu with fake keys and the commands against a server, in Windows PowerShell 5.1 and in PowerShell 7
+(`tests/test_terminal_slash.py`, with `TADAMOO_TERMINAL_MODULE` naming the folder of the module when it is not the one of the setup).

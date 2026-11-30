@@ -65,3 +65,12 @@ limit on thinking and the summary was cut off twice. The reason a summary was no
 
 The web panel is one column from 360 px, every control is 44 px or taller and nothing needs hover. The Android app has its own screen for the open conversation
 (profile, the main settings, differences in red); it uses no compaction settings.
+
+## The thinking level of each function
+
+The small jobs the program does for a conversation (summaries, memory, routing, checks, writing a skill or a mod) each have a level, a setting `fx_<name>` of the profile like the others
+(`tadamoo/function_levels.py`): the program's own value (`none` for all, `max` for writing skills and mods), the profile's, then the component's own difference. A function with no value is
+left to the provider. The settings panel has a Functions section and the Android screen a list; `/settings` in the terminal prints them. A conversation's process is given the levels in force
+(`--function-levels`, and `function_levels` in a `settings` command when a profile or the conversation changes); a job of the server with no conversation behind it reads Machine Default.
+The API gives them as `functions` (`name`, `key`, `label`, `default`, `value`, `from`, `profile_value`) in `GET /api/inference/component/<kind>/<id>` and in the profiles, takes
+`{"functions": {name: level or null}}`, and lists the catalogue as `catalog` in `GET /api/inference/profiles`.

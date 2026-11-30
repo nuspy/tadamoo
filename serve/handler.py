@@ -838,6 +838,9 @@ def make_handler(svc: Service, remote: bool = False):
             elif path == "/api/remote":
                 if self._authorized():
                     self._remote_get()
+            elif path == "/api/agent/commands":
+                if self._authorized():
+                    self._json(200, self._cli_commands().listing((parse_qs(urlsplit(self.path).query).get("lang") or ["it"])[0]))
             elif path.startswith("/api/agent/"):
                 if self._authorized():
                     self._agent_get(path)
@@ -2033,6 +2036,18 @@ def make_handler(svc: Service, remote: bool = False):
                 self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
             except OSError as e:
                 self._json(500, {"error": {"type": "server_error", "message": f"cannot write: {e}"}})
+
+        def _cli_commands(self):
+            """The slash commands for a terminal (serve/cli_commands.py): GET /api/agent/commands, POST /api/agent/sessions/<id>/cli-command."""
+            from serve.cli_commands import CliCommands
+            api = inference_api.InferenceApi(self._agent_sessions, self._plan_service, self._rag, lambda: _LLM.registry if _LLM is not None else llm.registry())
+
+            def model():
+                rows = model_list.openai_list(svc, True).get("data") or []
+                return str(rows[0].get("id")) if rows else ""
+            return CliCommands(self._agent_sessions, lambda: api, plans=lambda: self._plan_service().list(), model=model,
+                               skills=lambda: [e for e in self._caps().overview().get("entries", []) if e.get("kind") == "skill" and e.get("state") != "off"],
+                               personal=lambda: self._agent_sessions().skills.list())
 
         def _inference(self, path, post=False):
             """GET /api/inference/profiles, GET|POST /api/inference/component/<kind>/<id> (serve/inference_api.py)."""
@@ -4844,6 +4859,8 @@ def make_handler(svc: Service, remote: bool = False):
                         return self._json(200, mgr.delete(parts[1]))
                     if len(parts) == 3 and parts[2] == "command":
                         return self._json(200, mgr.slash(parts[1], req.get("name"), req.get("args", "")))
+                    if len(parts) == 3 and parts[2] == "cli-command":
+                        return self._json(200, self._cli_commands().run(parts[1], req.get("line"), req.get("lang") or "it"))
                     if len(parts) == 3 and parts[2] == "app":
                         return self._json(200, mgr.app_call(parts[1], req.get("op"), req.get("params")))
                     if len(parts) == 3 and parts[2] == "cancel":

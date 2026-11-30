@@ -7,10 +7,10 @@ _Aggiornato il 30/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | Stato | Nodi |
 |---|---|
 | fatto | 59 |
-| in corso | 4 |
+| in corso | 6 |
 | decisione aperta | 5 |
 | in attesa | 18 |
-| non iniziato | 17 |
+| non iniziato | 16 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -1028,6 +1028,48 @@ Sessione tecnica sempre senza ragionamento e fuori dalla skill; il livello chies
 
 - Una chiamata in errore della ricerca stock è salvata come «niente trovato»: da decidere se contarla così.
 
+### 100. Terminale `tadamoo`: i comandi con la barra della Chat, con menu e descrizione (in corso)
+
+30 novembre. Nel `tadamoo` e dopo il prefisso § tutti i comandi con la barra della Chat, con menu a scorrimento e una breve descrizione in italiano; ogni comando fa nel terminale quello che fa nella GUI, niente apre il browser. Fatto e provato con tasti finti in PowerShell 7 e 5.1 e contro un server vero; da provare con le tue mani in una console vera.
+
+**Fatto e problemi risolti**
+
+- Elenco dei comandi dal server (`GET /api/agent/commands?lang=it`, 34 comandi più le skill trovate) e esecuzione di una riga (`POST /api/agent/sessions/ID/cli-command`): `tadamoo/slash_catalog.py` e `serve/cli_commands.py`, con i testi dei risultati in italiano e inglese.
+- Modulo PowerShell: lettore di riga con il menu sotto la riga (Su e Giù scorrono, lettere restringono, Tab completa, Invio esegue o completa, Esc chiude), Tab dopo `§ /` apre lo stesso menu, `§ /effort high` e `§§ /status` eseguono il comando, una barra che non è un comando va all'agente come domanda.
+- Comandi: help, clear, model, effort, mode, plan, permissions, settings, status, context, compact, audit, tools, hooks, mcp, reload-*, memory, tasks, rag, copy, export, rename, branch, resume, stop, plans, skills, council, init, review, security-review, research e le skill.
+- Il livello di ragionamento all'avvio: `tadamoo -Effort high` o `effort` in `terminal.json`; `/effort` lo cambia.
+- Test: 7 per i comandi, 16 controlli del modulo in due PowerShell (menu, editor, server vero con motore finto).
+
+**Decisioni e punti aperti**
+
+- Descrizioni in italiano; nessun comando apre il browser (ordine dell'utente, 30 novembre).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il disegno del menu su una console vera (colonna, righe che scorrono, riga lunga) non è provato: la prova usa tasti finti; è in `tests/QUEUE_daytime.md`.
+- Il modulo sorgente è in `C:\Projects\API-CLI`: i file sono copiati ma non committati là, la versione 0.4.0 non è cambiata e il setup prende il modulo dal tag su GitHub: serve un nuovo tag.
+- Non ancora nel terminale: `/wallet`, `/diff`, `/checkpoints`, `/rewind`, `/branches`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill`, `/install-skill` (vedi il task 104).
+
+### 101. Livello di ragionamento delle funzioni (feature) e dei comandi da terminale (in corso)
+
+30 novembre. Il livello di ragionamento di ogni funzione (31) è un'impostazione del profilo come le altre: valore del programma (none; max per scrivere skill e mod), poi quello del profilo, poi la differenza del componente che chiama; sezione «Funzioni» nel pannello della pagina e nella schermata Android; dal terminale `/settings` e `/effort`.
+
+**Fatto e problemi risolti**
+
+- `tadamoo/function_levels.py`: catalogo, valori predefiniti, `level` ed `extra`; 40 punti di chiamata ora leggono il livello invece di averlo scritto nel codice.
+- Chiavi `fx_NOME` nei profili e nei componenti: nessun valore (il fornitore decide), differenza in rosso con «ripristina», valori sbagliati rifiutati.
+- Il processo di ogni conversazione riceve i livelli (`--function-levels`) e ne sente il cambio dal vivo; un lavoro del server senza conversazione legge il Machine Default.
+- Test: 7 test nuovi, la pagina nel browser vero a tre dimensioni (36 controlli) e il test Flutter.
+
+**Decisioni e punti aperti**
+
+- Interpretazione scelta: il «parent» che prevale è il componente che chiama (conversazione, piano, skill, archivio) con le sue differenze; se non era quello che intendevi, dimmelo.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il livello delle funzioni che girano nel server per una conversazione precisa (per esempio le skill dei piani) oggi segue il Machine Default, non quello della conversazione.
+- Non provato sull'app Android installata né con una chiamata vera: è in `tests/QUEUE_daytime.md`.
+
 ### 102. Ogni chat lavora in una cartella sua dentro la cartella della Chat (fatto)
 
 30 novembre, richiesta dell'utente (non era stato fatto: tutte le chat senza cartella condividevano `chat-workspace`). Ora una nuova conversazione senza cartella lavora in `chat-workspace/ID`: le sue note, gli artifacts e l'audit sono suoi; il progetto (archivi RAG, registro dei lavori aperti, hook, server MCP e skill di progetto) resta quello della Chat.
@@ -1635,22 +1677,6 @@ Dallo studio del 63. Dopo una risposta lunga, in storia dovrebbero restare solo 
 
 - Da decidere con te: segnaposto al posto del testo lungo, e se compattare prima dell'80%.
 
-### 100. Terminale `tadamoo`: i comandi con la barra della Chat, con menu e descrizione (non iniziato)
-
-Richiesta del 30 novembre: nel `tadamoo` interattivo (oggi una riga letta con Read-Host, senza comandi) servono tutti i comandi della Chat (/help, /effort, /mode, /status, /compact, /init, /review, le skill…), con completamento, scorrimento e una breve descrizione a fianco. Servono: un elenco dei comandi dal server, un lettore di riga con menu nel modulo PowerShell di API-CLI, e il dispatcher dei comandi.
-
-**Decisioni e punti aperti**
-
-- Da decidere: lingua delle descrizioni (italiano come la GUI?), e cosa fare dei comandi che aprono pagine della GUI (impostazioni, piani, portafoglio): aprire il browser.
-
-### 101. Livello di ragionamento delle funzioni (feature) e dei comandi da terminale (non iniziato)
-
-Domanda del 30 novembre. Oggi il livello delle funzioni laterali (compattazione, memorie, instradamento, giudice, suggerimenti, estrazione…) è scritto nel codice: «none» ovunque, «max» per scrivere skill, mod e skill dai piani; non c'è nessuna schermata. Dal terminale (`tadamoo`, § e §§) la conversazione segue il Machine Default e non c'è modo di cambiarlo: `/effort` non esiste lì e il modulo non manda nessun livello.
-
-**Decisioni e punti aperti**
-
-- Da decidere: un campo «livello di ragionamento» per ogni funzione nella pagina delle funzioni (con i valori di oggi come predefiniti), e `/effort` e un'opzione nel terminale.
-
 ### 103. Piano di correzione dello studio 63 (fasi F0-F3), da decidere (decisione aperta)
 
 30 novembre, piano scritto con la sessione oracle, nulla applicato. F0 misura (id di sessione e di richiesta in audit e consumi); F1 quick win in 3 worktree (memorie, avvio e nome del libro, segnaposto nella storia); F2 strutturale (parti a finestra mobile, niente spirale, continuazioni, revisione raggruppata, stato con i file consegnati); F3 (ambito delle note, soglie di compattazione assolute, seconda lingua come adattamento). Stima per lo stesso libro: 583 chiamate → circa 110-140, prompt 38 milioni → 2-4 milioni di token.
@@ -1671,6 +1697,14 @@ Domanda del 30 novembre. Oggi il livello delle funzioni laterali (compattazione,
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Non verificato: che la modalità a finestra mobile non peggiori la coerenza tra capitoli lontani; che le continuazioni senza titolo siano la causa dei duplicati; la causa del passaggio a glm-5.4 con 378 mila token senza cache.
+
+### 104. Terminale: i comandi della Chat che mancano (wallet, diff, checkpoints, rewind, rami, skill personali) (non iniziato)
+
+Restano senza equivalente nel terminale i comandi che nella GUI aprono un pannello: portafoglio, differenze del lavoro, checkpoint, ritorno a una richiesta, albero dei rami, esecuzione e registrazione delle skill personali, installazione di skill.
+
+**Decisioni e punti aperti**
+
+- Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato).
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
