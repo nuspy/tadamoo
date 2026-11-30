@@ -403,6 +403,31 @@ def test_a_branch_of_a_chat_conversation_gets_its_own_folder_with_the_files_of_i
     assert child != own and (child / "libro.md").read_text(encoding="utf-8") == "testo" and not (child / ".tadamoo").exists()
 
 
+def test_deleting_a_chat_conversation_takes_its_own_folder_notes_and_audit_and_never_a_project_or_shared_folder(make, tmp_path, ws, monkeypatch):
+    from tadamoo.memory import default_db_path
+    from tadamoo.stack import data_dir_for
+    monkeypatch.setenv("TADAMOO_DATA", str(tmp_path / "data"))
+    mgr = make(default_workspace=tmp_path / "chat-workspace")
+    sid = mgr.create(None)["id"]
+    own = Path(mgr.get(sid)["workdir"])
+    (own / "libro.md").write_text("testo", encoding="utf-8")
+    db, audit = default_db_path(own), data_dir_for(own.resolve())
+    db.parent.mkdir(parents=True)
+    db.write_text("x", encoding="utf-8")
+    db.with_name(db.name + "-wal").write_text("x", encoding="utf-8")
+    audit.mkdir(parents=True)
+    (audit / "audit.jsonl").write_text("{}", encoding="utf-8")
+    shared = tmp_path / "chat-workspace" / "er100"                              # a folder several conversations share stays
+    shared.mkdir()
+    other = mgr.create(None)["id"]
+    mgr._set(mgr._record(other), workdir=str(shared))
+    named = mgr.create(ws)["id"]
+    for gone in (sid, other, named):
+        mgr.delete(gone)
+    assert not own.exists() and not db.exists() and not db.with_name(db.name + "-wal").exists() and not audit.exists()
+    assert shared.is_dir() and Path(ws).is_dir()
+
+
 def test_a_conversation_with_more_tasks_waiting_stays_at_work_until_the_last_one_is_done(make, ws):
     mgr = make()
     sid = mgr.create(ws)["id"]

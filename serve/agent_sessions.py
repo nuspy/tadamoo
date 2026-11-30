@@ -2833,6 +2833,13 @@ class SessionManager:
             except (WorktreeError, OSError):
                 pass                                           # what is left of the copy is theirs to remove; the conversation still goes
         folders = [self.history_dir(sid)] + [Path(d) / sid for d in (self.attachments_dir, self.outputs_dir) if d]
+        own, files = self._own_leftovers(rec, sid), []
+        if own is not None:                                    # a Chat conversation's own folder goes with it: its files, notes and audit
+            from tadamoo.memory import default_db_path
+            from tadamoo.stack import data_dir_for
+            db = default_db_path(own)
+            folders += [own, data_dir_for(own.resolve())]
+            files = [db, db.with_name(db.name + "-wal"), db.with_name(db.name + "-shm")]
         with self._lock:
             self.records = [r for r in self.records if r["id"] != sid]
             for table in (self._live, self._events, self._seq, self._restarts, self._unconfirmed, self._step, self._calls, self._learned):
@@ -2841,9 +2848,23 @@ class SessionManager:
             leaves = [r["node"] for r in self.records if r.get("node")]
         for folder in folders:
             shutil.rmtree(folder, ignore_errors=True)
+        for f in files:
+            try:
+                Path(f).unlink(missing_ok=True)
+            except OSError:
+                pass                                           # a file still held stays; the conversation is gone all the same
         self.nodes.keep(leaves)                                 # the messages only this conversation had go with it
         self._registry(rec.get("workspace"))
         return {"deleted": sid}
+
+    def _own_leftovers(self, rec: Dict[str, Any], sid: str) -> Optional[Path]:
+        """The folder of its own a Chat conversation worked in (`chat-workspace/<id>`), or None: a project folder, a copy or a shared folder is
+        never removed with a conversation."""
+        workdir = rec.get("workdir")
+        if not workdir or rec.get("worktree") or self.default_workspace is None:
+            return None
+        own = Path(workdir)
+        return own if own.name == sid and own.parent.resolve() == self.default_workspace.resolve() else None
 
     def delete_project_sessions(self, workspace: Any) -> List[str]:
         """Deletes every conversation held in this project's folder, the same way `delete` would one at a time - called when the
