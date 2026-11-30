@@ -10,7 +10,7 @@ from typing import Any, Dict, Optional
 
 from tadamoo import netaddr
 
-FIELDS = ("window", "effort", "level", "plan_mode", "unattended", "steps", "max_tokens", "orchestration", "long_answer", "compaction", "reader", "address", "sampling", "knowledge", "voice")
+FIELDS = ("window", "effort", "level", "plan_mode", "unattended", "steps", "max_tokens", "orchestration", "long_answer", "compaction", "reader", "address", "sampling", "knowledge", "voice", "folder", "files")
 PROMPT_TOLD = ("window",)         # the fixed block already states these when the session is built
 
 
@@ -44,6 +44,29 @@ def long_answer(message: Any, over_words: int = 0) -> str:
     return f"on ({hint['mode']}{', about ' + words + ' words' if hint['mode'] == 'write' and words.isdigit() else ''}): write each text over {'about ' + str(over_words) + ' words' if over_words else 'the length of one reply'} with one write_long call for the whole text, however long: the harness divides it"
 
 
+FILES_SHOWN = 8
+
+
+def delivered(agent: Any) -> str:
+    """The files this conversation handed to the person (newest last) and the long text it keeps as a file, so the model knows where its own
+    work is without looking for it; "" when there are none."""
+    parts = []
+    lister = getattr(agent, "delivered", None)
+    try:
+        cards = lister() if callable(lister) else []
+    except Exception:                                           # a folder that cannot be read must not stop the conversation
+        cards = []
+    if cards:
+        parts.append("handed to the person: " + ", ".join(f"[{c.get('name')}](tadamoo-file:{c.get('id')})" for c in cards[-FILES_SHOWN:])
+                     + (f" and {len(cards) - FILES_SHOWN} older" if len(cards) > FILES_SHOWN else ""))
+    for m in reversed(getattr(agent, "messages", None) or []):
+        ref = m.get("file") if isinstance(m, dict) else None
+        if isinstance(ref, dict) and ref.get("path"):
+            parts.append(f"last long text: {ref['path']} in the working folder")
+            break
+    return "; ".join(parts)
+
+
 def read(agent: Any, *, window: int, unattended: bool) -> Dict[str, Any]:
     """The values now, as plain words, from the objects that hold them."""
     perms = getattr(agent, "permissions", None)
@@ -75,6 +98,12 @@ def read(agent: Any, *, window: int, unattended: bool) -> Dict[str, Any]:
         "reader": getattr(agent, "reader", "") or "this PC",
         "sampling": sampling,
     }
+    folder = getattr(agent, "folder", "")
+    if folder:                                                  # the conversation's own working folder: its files are there
+        state["folder"] = folder
+    files = delivered(agent)
+    if files:
+        state["files"] = files
     if hasattr(agent, "reader_address"):                        # set once a message told where the person is: "" at this machine, else the address they reach this server at
         state["address"] = agent.reader_address
     if index is not None:                                       # the knowledge archives this conversation can use now, named (tadamoo/rag/tools.py)

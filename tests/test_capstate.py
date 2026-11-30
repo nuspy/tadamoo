@@ -105,3 +105,19 @@ def test_an_archive_that_cannot_be_reached_does_not_stop_the_reading():
     a = agent()
     a.knowledge_index = broken
     assert capstate.read(a, window=1000, unattended=False)["knowledge"] == "not available now (RuntimeError)"
+
+
+def test_the_note_names_the_folder_the_files_handed_over_and_the_last_long_text_and_again_when_a_file_is_added():
+    a = agent()
+    a.folder = "C:/data/chat-workspace/abc"
+    cards = [{"id": "aaa111aaa111", "name": "a.md"}]
+    a.delivered = lambda: list(cards)
+    a.messages = [{"role": "assistant", "content": "[long text] ...", "file": {"path": "libro.md"}}]
+    teller = capstate.Teller()
+    first = teller.note(capstate.read(a, window=1000, unattended=False))
+    assert "folder=C:/data/chat-workspace/abc" in first and "[a.md](tadamoo-file:aaa111aaa111)" in first and "last long text: libro.md" in first
+    assert teller.note(capstate.read(a, window=1000, unattended=False)) == ""
+    cards.append({"id": "bbb222bbb222", "name": "b.md"})
+    again = teller.note(capstate.read(a, window=1000, unattended=False))
+    assert again.startswith("[state] files=") and "b.md" in again and "folder=" not in again
+    assert "files" not in capstate.read(agent(), window=1000, unattended=False)
