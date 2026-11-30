@@ -15,6 +15,8 @@ import urllib.request
 import urllib.error
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from tadamoo import calltag
+
 
 THINK_REGEX = re.compile(r"<think>(.*?)</think>", re.DOTALL)
 CONNECT_S = 4.0                # a connection that has not gone through by now is dropped and tried again, not waited for until the system gives up
@@ -169,6 +171,9 @@ class TadamooClient:
             headers["X-Session-Id"] = self.session_id
         if os.environ.get("TADAMOO_COMPRESS") == "1":
             headers["X-Tadamoo-Compress"] = "1"          # the server may compress a streamed conversation (Billion Context)
+        request = calltag.current()["request"]
+        if request:
+            headers[calltag.HEADER_REQUEST] = request    # the person's request this call serves, for the usage log of the server
         return headers
 
     def context_window(self, timeout: float = 3.0) -> Optional[int]:

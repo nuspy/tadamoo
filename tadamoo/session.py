@@ -56,6 +56,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, TextIO, Tuple
 
 from tadamoo import agent_loop as al
+from tadamoo import calltag
 from tadamoo import council
 from tadamoo import error_classifier
 from tadamoo import intake as it
@@ -1954,6 +1955,7 @@ class Session:
         attempt = 0
         self._tl.task = task
         self.turn_id = task.turn
+        calltag.set_request(str(task.turn), self.session_id or "")    # the audit and the usage log name this request
         task.interrupt = False
         agent.cancel.clear()
         agent.empty_defer = lambda t=task: self._rescue_ok(t)             # an empty answer is offered to the long text engine before a lower thinking level

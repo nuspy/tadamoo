@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
+from tadamoo import calltag
 from tadamoo.llm.store import data_dir
 
 LOCAL = "local"
@@ -38,13 +39,16 @@ class UsageLog:
         self.path = Path(path) if path else data_dir() / "llm_usage_log.jsonl"
         self.clock = clock
 
-    def record(self, provider: str, name: str, model: str, function: str, prompt: int = 0, completion: int = 0, cached: int = 0, api: str = "") -> None:
-        """Adds one call; a call with no tokens at all is not a line. A failure to write never reaches the caller: the count is a courtesy."""
+    def record(self, provider: str, name: str, model: str, function: str, prompt: int = 0, completion: int = 0, cached: int = 0, api: str = "",
+               session: str = "", request: str = "") -> None:
+        """Adds one call; a call with no tokens at all is not a line. A failure to write never reaches the caller: the count is a courtesy.
+        `session` and `request` name the conversation and the person's request; empty, they are this process's (tadamoo/calltag.py)."""
         prompt, completion, cached = _int(prompt), _int(completion), min(_int(cached), _int(prompt))
         if not prompt and not completion:
             return
+        tag = {**calltag.fields(), **{k: v for k, v in (("session", session), ("request", request)) if v}}
         row = {"t": round(self.clock(), 3), "provider": provider or LOCAL, "name": name or provider or LOCAL, "model": model or "", "function": function or "",
-               "prompt": prompt, "completion": completion, "cached": cached, **({"api": api} if api else {})}
+               "prompt": prompt, "completion": completion, "cached": cached, **({"api": api} if api else {}), **tag}
         try:
             with _lock:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -89,9 +93,12 @@ class UsageLog:
         providers: Dict[Any, Dict[str, Any]] = {}
         models: Dict[Any, Dict[str, Any]] = {}
         functions: Dict[Any, Dict[str, Any]] = {}
+        requests: Dict[Any, Dict[str, Any]] = {}
         bars: Dict[int, Dict[str, int]] = {}
         for r in picked:
             add(total, "all", r)
+            if r.get("session"):
+                add(requests, (r["session"], r.get("request") or ""), r, session=r["session"], request=r.get("request") or "")
             add(providers, r.get("provider") or LOCAL, r, id=r.get("provider") or LOCAL, name=r.get("name") or r.get("provider") or LOCAL)
             add(models, (r.get("provider") or LOCAL, r.get("model") or ""), r, provider=r.get("provider") or LOCAL, name=r.get("name") or r.get("provider") or LOCAL, model=r.get("model") or "")
             add(functions, r.get("function") or "", r, function=r.get("function") or "")
@@ -101,4 +108,4 @@ class UsageLog:
         by_total = lambda items: sorted(items.values(), key=lambda x: -x["total"])      # noqa: E731
         empty = {"calls": 0, "prompt": 0, "completion": 0, "cached": 0, "total": 0}
         return {"from": lo, "to": end, "first": first, "bar_s": step, "totals": total.get("all", empty), "providers": by_total(providers), "models": by_total(models),
-                "functions": by_total(functions), "bars": [{"t": lo + i * step, "by_provider": bars[i]} for i in sorted(bars)]}
+                "functions": by_total(functions), "requests": by_total(requests), "bars":[{"t": lo + i * step, "by_provider": bars[i]} for i in sorted(bars)]}

@@ -21,7 +21,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from serve.api import responses as responses_api
 from serve.api.responses import error_body as responses_error_body
-from tadamoo import exec_level, nextsteps, persistence, side_uses
+from tadamoo import calltag, exec_level, nextsteps, persistence, side_uses
 from tadamoo import telegram as tg
 from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
@@ -1602,6 +1602,8 @@ def make_handler(svc: Service, remote: bool = False):
                 svc.request_ctx.path = path
                 svc.request_ctx.model = req.get("model") if isinstance(req.get("model"), str) else None
                 svc.request_ctx.function = heavy_forward.function_of(self)
+                svc.request_ctx.session = self._session_id(req) or ""       # who the call is for, in the usage log (tadamoo/calltag.py)
+                svc.request_ctx.request = (self.headers.get(calltag.HEADER_REQUEST) or "").strip()[:40]
                 if path in ("/v1/chat/completions", "/v1/messages", "/v1/responses"):
                     # a listed model that is not loaded: say so instead of answering with the loaded one
                     refused = model_list.refusal(svc, req.get("model"),

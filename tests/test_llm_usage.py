@@ -157,3 +157,27 @@ def test_the_server_writes_the_local_engines_calls_and_serves_the_period_and_the
     html = (web / "index.html").read_text(encoding="utf-8")
     assert 'src="web/usage.js"' in html and 'id="ld-usage"' in html and 'id="sub-usage"' in html and 'href="web/usage.css"' in html
     assert "innerHTML" not in source
+
+
+def test_a_line_names_the_conversation_and_the_request_and_the_report_counts_each_request(tmp_path, monkeypatch):
+    from tadamoo import calltag
+    monkeypatch.setattr(calltag, "_tag", {"session": "", "request": ""})
+    log = UsageLog(tmp_path / "u.jsonl", clock=Clock(1000.0))
+    log.record("p1", "Cloud", "glm-x", "executor", 100, 20)                                  # no conversation known: no tag
+    calltag.set_request("7", "abc123")
+    log.record("p1", "Cloud", "glm-x", "executor", 300, 30, 200)
+    log.record("p1", "Cloud", "glm-x", "executor", 400, 40)
+    log.record("local", "Local engine", "qwen", "", 50, 5, session="other", request="2")       # the server passes what the headers said
+    lines = [json.loads(x) for x in (tmp_path / "u.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert "session" not in lines[0] and lines[1]["session"] == "abc123" and lines[1]["request"] == "7"
+    assert lines[3]["session"] == "other" and lines[3]["request"] == "2"
+    by = {(r["session"], r["request"]): r for r in log.report()["requests"]}
+    assert by[("abc123", "7")]["calls"] == 2 and by[("abc123", "7")]["prompt"] == 700 and by[("other", "2")]["calls"] == 1
+
+
+def test_an_audit_record_names_the_conversation_and_the_request(tmp_path, monkeypatch):
+    from tadamoo import calltag
+    from tadamoo.audit import AuditLedger
+    monkeypatch.setattr(calltag, "_tag", {"session": "abc123", "request": "4"})
+    entry = AuditLedger(tmp_path / "a.jsonl").record("harness", "long_part", {"index": 1})
+    assert entry["details"] == {"_session": "abc123", "_request": "4", "index": 1}

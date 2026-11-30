@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from tadamoo import calltag
+
 GENESIS = "0" * 64
 FIELDS = ("index", "timestamp", "actor", "action", "details", "prev_hash")
 PREVIEW_VALUE_CHARS = 60          # each value of the arguments in the preview
@@ -151,6 +153,9 @@ class AuditLedger:
         """Appends a chained record; secret values are masked by the redactor before anything is written."""
         if self.redactor:
             details = _redact(details, self.redactor)
+        tag = calltag.fields()
+        if tag and isinstance(details, dict):
+            details = {**{f"_{k}": v for k, v in tag.items()}, **details}    # which conversation and request: a ledger may serve several
         with self._lock, file_lock(self._lock_path):
             self._refresh()
             prev = self.records[-1].get("hash", GENESIS) if self.records else GENESIS
