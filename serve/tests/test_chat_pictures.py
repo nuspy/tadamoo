@@ -14,7 +14,7 @@ def at(marker: str) -> int:
 
 class ChatPicturesTest(unittest.TestCase):
     def test_a_picture_is_made_before_a_link_is_because_it_holds_one(self):
-        first_link = at(r"\[([^\]\n]+)\]\(tadamoo-file:")
+        first_link = at(r"\[([^\]\n]+)\]\((?:tadamoo-)?file:")
         for marker in (r"!\[([^\]\n]*)\]\(tadamoo-file:", r"!\[([^\]\n]*)\]\(tadamoo-path:", r"!\[([^\]\n]*)\]\((data:image"):
             self.assertLess(at(marker), first_link)
         self.assertEqual(CHAT.count(r"!\[([^\]\n]*)\]\(tadamoo-file:"), 1)
