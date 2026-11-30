@@ -1,6 +1,6 @@
 # Checks the slash commands of the terminal module with fake keys and, when a server is given, against it: pwsh|powershell -File terminal_slash_check.ps1 <module folder> [server url]
 # Prints one JSON line: [{name, ok, error}]. No console is needed: the keys come from a list and what is written is read back from a string.
-param([string]$Module, [string]$Server = '')
+param([string]$Module, [string]$Server = '', [string]$Fake = '')
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $Module 'PSLLMKit.psd1') -Force
 $out = New-Object System.Collections.ArrayList
@@ -10,6 +10,7 @@ function Check($name, [scriptblock]$body) {
 }
 function Key([string]$text) { , @(foreach ($c in $text.ToCharArray()) { New-Object ConsoleKeyInfo($c, [ConsoleKey]::A, $false, $false, $false) }) }
 function Special([ConsoleKey]$k) { , @(New-Object ConsoleKeyInfo([char]0, $k, $false, $false, $false)) }
+function Mod([ConsoleKey]$k, [bool]$shift, [bool]$ctrl) { , @(New-Object ConsoleKeyInfo([char]0, $k, $shift, $false, $ctrl)) }
 function Keys($items) { $q = New-Object System.Collections.Queue; foreach ($i in $items) { $q.Enqueue($i) }; , $q }
 
 & (Get-Module PSLLMKit) {
@@ -98,6 +99,77 @@ function Keys($items) { $q = New-Object System.Collections.Queue; foreach ($i in
         Must ($got.Result -eq '/cmd13') ("got: $($got.Result)")
         Must ($got.Text.Contains('cmd13')) 'the row of the chosen command was never drawn'
     }
+    function Line($items) { $keys = Keys $items; (Capture { Read-TaDaMooLine -Prompt 'tadamoo' -Settings $settings -KeySource (Source $keys) }).Result }
+    function Left($n) { @(1..$n | ForEach-Object { Special 'LeftArrow' }) }
+
+    Add-Check 'Shift+Enter and a backslash before Enter go to a new line; Enter alone sends' {
+        Must ((Line ((Key 'ab') + (Mod 'Enter' $true $false) + (Key 'cd') + (Special 'Enter'))) -eq "ab`ncd") 'shift+enter'
+        Must ((Line ((Key 'ab\') + (Special 'Enter') + (Key 'cd') + (Special 'Enter'))) -eq "ab`ncd") 'backslash'
+    }
+    Add-Check 'the arrows move between the characters and text is put in at the cursor' {
+        $got = Line ((Key 'hello world') + (Left 5) + (Key 'X') + (Special 'Enter'))
+        Must ($got -eq 'hello Xworld') ("got: [$got]")
+        $got = Line ((Key 'abc') + (Special 'Home') + (Key 'X') + (Special 'End') + (Key 'Y') + (Special 'Enter'))
+        Must ($got -eq 'XabcY') ("home/end: [$got]")
+    }
+    Add-Check 'Ctrl+Left goes to the start of the word before, Ctrl+Right to the end of the next one' {
+        $got = Line ((Key 'uno due tre') + (Mod 'LeftArrow' $false $true) + (Mod 'LeftArrow' $false $true) + (Mod 'RightArrow' $false $true) + (Key 'X') + (Special 'Enter'))
+        Must ($got -eq 'uno dueX tre') ("got: [$got]")
+        $got = Line ((Key 'uno due') + (Special 'Home') + (Mod 'RightArrow' $false $true) + (Key 'X') + (Special 'Enter'))
+        Must ($got -eq 'unoX due') ("right from the start: [$got]")
+    }
+    Add-Check 'Shift+Delete takes away a word' {
+        $got = Line ((Key 'uno due tre') + (Special 'Home') + (Mod 'Delete' $true $false) + (Special 'Enter'))
+        Must ($got -eq ' due tre') ("first word: [$got]")
+        $got = Line ((Key 'uno due tre') + (Special 'Home') + (Mod 'RightArrow' $false $true) + (Mod 'Delete' $true $false) + (Special 'Enter'))
+        Must ($got -eq 'uno tre') ("next word: [$got]")
+        $got = Line ((Key 'uno due') + (Mod 'Backspace' $false $true) + (Special 'Enter'))
+        Must ($got -eq 'uno ') ("ctrl+backspace: [$got]")
+    }
+    Add-Check 'Up on the first row brings the earlier prompts, Down on the last row brings them back, and what was being typed comes back' {
+        $script:TdmState.History = @()
+        Add-TaDaMooHistory 'primo'; Add-TaDaMooHistory 'secondo'
+        $got = Line ((Key 'bozza') + (Special 'UpArrow') + (Special 'UpArrow') + (Special 'DownArrow') + (Special 'DownArrow') + (Special 'Enter'))
+        Must ($got -eq 'bozza') ("draft: [$got]")
+        $got = Line ((Special 'UpArrow') + (Special 'UpArrow') + (Special 'Enter'))
+        Must ($got -eq 'primo') ("two up: [$got]")
+        $got = Line ((Special 'UpArrow') + (Special 'UpArrow') + (Special 'UpArrow') + (Special 'Enter'))
+        Must ($got -eq 'primo') ("past the oldest: [$got]")
+        $script:TdmState.History = @()
+    }
+    Add-Check 'Up and Down move between the rows of a prompt of several lines before they reach the history' {
+        $script:TdmState.History = @('vecchio')
+        $got = Line ((Key 'abc') + (Mod 'Enter' $true $false) + (Key 'de') + (Special 'UpArrow') + (Key 'X') + (Special 'Enter'))
+        Must ($got -eq "abXc`nde") ("up: [$got]")
+        $got = Line ((Key 'abc') + (Mod 'Enter' $true $false) + (Key 'de') + (Special 'UpArrow') + (Special 'DownArrow') + (Key 'Y') + (Special 'Enter'))
+        Must ($got -eq "abc`ndeY") ("down: [$got]")
+        $got = Line ((Key 'abc') + (Mod 'Enter' $true $false) + (Key 'de') + (Special 'UpArrow') + (Special 'UpArrow') + (Special 'Enter'))
+        Must ($got -eq 'vecchio') ("first row up goes to the history: [$got]")
+        $script:TdmState.History = @()
+    }
+    Add-Check 'a long line is cut into rows one column short of the window and the cursor row follows' {
+        $ed = New-TaDaMooEditor
+        $ed.Buf = 'a' * 25; $ed.Pos = 25
+        $segs = Get-TaDaMooSegments $ed 20
+        Must ($segs.Count -eq 3) ("rows: $($segs.Count)")
+        Must ($segs[0].Len -eq 10 -and $segs[2].Len -eq 5) 'the rows are not 10, 10 and 5'
+        Must ((Get-TaDaMooCursorRow $segs 25) -eq 2 -and (Get-TaDaMooCursorRow $segs 10) -eq 1 -and (Get-TaDaMooCursorRow $segs 9) -eq 0) 'the cursor row'
+        $ed.Buf = "ab`ncd"; $ed.Pos = 4
+        $segs = Get-TaDaMooSegments $ed 80
+        Must ($segs.Count -eq 2 -and (Get-TaDaMooCursorRow $segs 4) -eq 1) 'two lines, cursor on the second'
+    }
+    Add-Check 'the editor is drawn with the cursor in the text and taken off again row by row' {
+        $ed = New-TaDaMooEditor
+        $ed.Buf = "ab`ncd"; $ed.Pos = 1
+        $got = Capture { Show-TaDaMooEditor $ed; Show-TaDaMooEditor $ed; Hide-TaDaMooEditor $ed }
+        Must ($ed.CursorRow -eq 0 -and -not $ed.Drawn) 'it is not hidden'
+        Must ($got.Text.Contains('tadamoo> ab') -and $got.Text.Contains('        cd')) 'the rows were not drawn'
+        $ed.Pos = 4; $got = Capture { Show-TaDaMooEditor $ed }
+        Must ($ed.CursorRow -eq 1) ("row: $($ed.CursorRow)")
+        $got = Capture { Out-TaDaMooLine 'above' }
+        $script:TdmState.Editor = $null
+    }
+
     $report
 } | ForEach-Object { $null = $out.Add([pscustomobject]$_) }
 
@@ -174,5 +246,51 @@ if ($Server) {
         }
         Stop-TaDaMooSession $settings
     } $Server $out
+}
+if ($Fake) {
+    & (Get-Module PSLLMKit) {
+        param($url, $report)
+        function Capture([scriptblock]$body) {
+            $writer = New-Object System.IO.StringWriter
+            $old = [Console]::Out; [Console]::SetOut($writer)
+            try { $result = & $body } finally { [Console]::SetOut($old) }
+            [pscustomobject]@{ Result = $result; Text = $writer.ToString() }
+        }
+        function Add-Check($name, [scriptblock]$body) {
+            try { & $body; $null = $report.Add(@{ name = $name; ok = $true; error = '' }) } catch { $null = $report.Add(@{ name = $name; ok = $false; error = [string]$_ }) }
+        }
+        function Must($cond, $what) { if (-not $cond) { throw $what } }
+        function Chars([string]$text) { foreach ($c in $text.ToCharArray()) { New-Object ConsoleKeyInfo($c, [ConsoleKey]::A, $false, $false, $false) } }
+        $env:APPDATA = Join-Path ([IO.Path]::GetTempPath()) ('tdm-fake-' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Force -Path (Join-Path $env:APPDATA 'TaDaMoo') | Out-Null
+        [IO.File]::WriteAllText((Get-TaDaMooSettingsPath), (@{ server = $url; lang = 'it' } | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+        $settings = Get-TaDaMooSettings
+        New-TaDaMooSession $settings (Get-Location -PSProvider FileSystem).ProviderPath
+
+        Add-Check 'a line typed while the agent works is sent to it, its route is told, what is half typed stays, and the answer comes coloured' {
+            $q = New-Object System.Collections.Queue
+            foreach ($c in (Chars 'altro')) { $q.Enqueue($c) }
+            $q.Enqueue((New-Object ConsoleKeyInfo([char]0, [ConsoleKey]::Enter, $false, $false, $false)))
+            foreach ($c in (Chars 'bozza')) { $q.Enqueue($c) }
+            $script:fakeQueue = $q
+            $script:TdmKeys = @{ Available = { $script:fakeQueue.Count -gt 0 }; Read = { $script:fakeQueue.Dequeue() } }
+            $ed = New-TaDaMooEditor
+            $got = Capture { Send-TaDaMooMessage 'primo' $settings $ed }
+            $log = Invoke-RestMethod -Uri ($url + '/_log')
+            Must (@($log.sent).Count -eq 2 -and $log.sent[0] -eq 'primo' -and $log.sent[1] -eq 'altro') ("sent: " + ($log.sent -join ' | '))
+            Must ($got.Text.Contains('in coda')) ("no route told: " + $got.Text.Substring(0, [Math]::Min(400, $got.Text.Length)))
+            Must ($ed.Buf -eq 'bozza') ("the half typed text: [$($ed.Buf)]")
+            Must ($null -eq $script:TdmState.Editor -and -not $ed.Drawn) 'the editor stayed on the screen'
+            $esc = [string][char]27
+            Must ($got.Text.Contains($esc + '[36m')) 'a reading step is not cyan'
+            Must ($got.Text.Contains($esc + '[33m')) 'a writing step is not yellow'
+            Must $true ('a reading step is not cyan and a writing step yellow: ' + ($got.Text -replace [char]27, '<ESC>').Substring(0, [Math]::Min(700, $got.Text.Length)))
+            Must ($got.Text.Contains($esc + '[1m') -or $got.Text.Contains($esc + '[1;')) 'the Markdown was not coloured'
+            Must ($got.Text.Contains([string][char]0x2502)) 'no bar before the answer'
+            Must ($got.Text.Contains('print')) 'the code is not there'
+            $script:TdmKeys = @{ Available = { [Console]::KeyAvailable }; Read = { [Console]::ReadKey($true) } }
+        }
+        Stop-TaDaMooSession $settings
+    } $Fake $out
 }
 Write-Output ('JSON:' + (ConvertTo-Json -InputObject @($out) -Compress -Depth 4))

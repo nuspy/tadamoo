@@ -1351,6 +1351,15 @@ def make_handler(svc: Service, remote: bool = False):
             if path.startswith("/api/lessons/"):
                 self._lessons_post(path)
                 return
+            if path == "/api/cli/render":                       # an answer's Markdown coloured for a terminal (tadamoo/cli_render.py)
+                if self._authorized():
+                    try:
+                        req = json.loads(self._body(1 << 22) or b"{}")
+                    except BadBody as e:
+                        return self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
+                    from tadamoo import cli_render
+                    self._json(200, {"ansi": cli_render.render(req.get("text"), req.get("width"), req.get("accent") or cli_render.DEFAULT_ACCENT, req.get("theme"))})
+                return
             if path == "/api/next-steps":
                 self._persistence_post(nextsteps.FILE, "next-steps")
                 return

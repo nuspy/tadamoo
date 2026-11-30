@@ -2167,13 +2167,17 @@
       "status": "run",
       "branch": "master",
       "title": "Terminale `tadamoo`: i comandi con la barra della Chat, con menu e descrizione",
-      "summary": "30 novembre. Nel `tadamoo` e dopo il prefisso § tutti i comandi con la barra della Chat, con menu a scorrimento e una breve descrizione in italiano; ogni comando fa nel terminale quello che fa nella GUI, niente apre il browser. Fatto e provato con tasti finti in PowerShell 7 e 5.1 e contro un server vero; da provare con le tue mani in una console vera.",
+      "summary": "30 novembre. Nel `tadamoo` e dopo il prefisso § tutti i comandi con la barra della Chat, con menu a scorrimento e una breve descrizione in italiano; ogni comando fa nel terminale quello che fa nella GUI, niente apre il browser. Fatto e provato con tasti finti in PowerShell 7 e 5.1 e contro un server vero; da provare con le tue mani in una console vera. 30 novembre sera: prompt su più righe, frecce, parole, cronologia, scrittura mentre l'agente lavora e testo a colori.",
       "solved": [
         "Elenco dei comandi dal server (`GET /api/agent/commands?lang=it`, 34 comandi più le skill trovate) e esecuzione di una riga (`POST /api/agent/sessions/ID/cli-command`): `tadamoo/slash_catalog.py` e `serve/cli_commands.py`, con i testi dei risultati in italiano e inglese.",
         "Modulo PowerShell: lettore di riga con il menu sotto la riga (Su e Giù scorrono, lettere restringono, Tab completa, Invio esegue o completa, Esc chiude), Tab dopo `§ /` apre lo stesso menu, `§ /effort high` e `§§ /status` eseguono il comando, una barra che non è un comando va all'agente come domanda.",
         "Comandi: help, clear, model, effort, mode, plan, permissions, settings, status, context, compact, audit, tools, hooks, mcp, reload-*, memory, tasks, rag, copy, export, rename, branch, resume, stop, plans, skills, council, init, review, security-review, research e le skill.",
         "Il livello di ragionamento all'avvio: `tadamoo -Effort high` o `effort` in `terminal.json`; `/effort` lo cambia.",
-        "Test: 7 per i comandi, 16 controlli del modulo in due PowerShell (menu, editor, server vero con motore finto)."
+        "Test: 7 per i comandi, 16 controlli del modulo in due PowerShell (menu, editor, server vero con motore finto).",
+        "Prompt: Invio invia, Maiusc+Invio o barra rovesciata+Invio vanno a capo; frecce sinistra e destra tra i caratteri, Ctrl+frecce a parole, Maiusc+Canc toglie una parola, Su e Giù tra le righe del prompt e poi tra i prompt precedenti (la bozza non si perde).",
+        "Scrittura durante il lavoro: una riga mandata mentre l'agente lavora la vede l'agente come nella Chat (unita, in coda o prima di tutto) e il terminale dice cosa ha deciso; un comando con la barra scritto allora viene eseguito subito; il testo a metà resta nel prompt.",
+        "Colori: le risposte sono Markdown disegnato dal server con la libreria `rich` (titoli, grassetti, elenchi, tabelle, citazioni, codice con la sintassi); i passi dell'agente sono colorati per tipo di lavoro (cyan guardare, giallo cambiare, magenta comandi, blu web).",
+        "Test: 9 controlli nuovi del prompt e uno del lavoro in corso con un server finto, in PowerShell 7 e 5.1; 3 test del renderer."
       ],
       "decisions": [
         "Descrizioni in italiano; nessun comando apre il browser (ordine dell'utente, 30 novembre)."
@@ -2181,7 +2185,10 @@
       "risks": [
         "Il disegno del menu su una console vera (colonna, righe che scorrono, riga lunga) non è provato: la prova usa tasti finti; è in `tests/QUEUE_daytime.md`.",
         "Il modulo sorgente è in `C:\\Projects\\API-CLI`: i file sono copiati ma non committati là, la versione 0.4.0 non è cambiata e il setup prende il modulo dal tag su GitHub: serve un nuovo tag.",
-        "Non ancora nel terminale: `/wallet`, `/diff`, `/checkpoints`, `/rewind`, `/branches`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill`, `/install-skill` (vedi il task 104)."
+        "Non ancora nel terminale: `/wallet`, `/diff`, `/checkpoints`, `/rewind`, `/branches`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill`, `/install-skill` (vedi il task 104).",
+        "Il cursore col mouse non c'è: la console lo permette (modo di ingresso del mouse) ma toglie al terminale la selezione e la copia mentre il prompt è aperto, e non si può provare senza una console vera; aspetta la tua parola.",
+        "Non ho potuto provare il disegno del prompt su più righe in una console vera (righe che scorrono, finestra stretta, caratteri larghi): la prova usa tasti finti.",
+        "Ho letto «/+Invio» come barra rovesciata+Invio (come in Claude Code); se intendevi la barra normale dimmelo: confligge con i comandi."
       ]
     },
     {

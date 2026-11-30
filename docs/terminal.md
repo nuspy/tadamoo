@@ -36,3 +36,21 @@ jobs of a conversation (summaries, memory, routing...) have their own level, set
 
 The module is the one of nuspy/API-CLI; `tests/terminal_slash_check.ps1` checks the menu with fake keys and the commands against a server, in Windows PowerShell 5.1 and in PowerShell 7
 (`tests/test_terminal_slash.py`, with `TADAMOO_TERMINAL_MODULE` naming the folder of the module when it is not the one of the setup).
+
+## The prompt of `tadamoo`
+
+The prompt is a small editor (`Private/Editor.ps1`). Enter sends; Shift+Enter, or a backslash before Enter, goes to a new line. Left and Right move through the characters, with Ctrl a word
+(Ctrl+Right to the end of the next word, Ctrl+Left to the start of the one before); Home and End go to the start and the end of the line; Shift+Delete takes away a word, Ctrl+Backspace the
+word before. Up and Down move between the rows of the prompt and, past its first or last row, through the prompts sent before: what was being typed is kept and comes back when the way down
+ends. A line longer than the window goes on in the next row (it is cut one column short of the window, so the terminal never wraps it by itself).
+
+The prompt stays on the screen while the agent works, and a line sent then is looked at by the agent as in the Chat (`tadamoo/router.py`): it is joined to the task in hand, queued for after it,
+or done first; the terminal says which, under the line. A command of the Chat typed then (`/stop`, `/effort`, `/status`) is carried out at once. What is half typed when the agent finishes is
+still in the prompt.
+
+What the agent says is Markdown, and is drawn by the server (`POST /api/cli/render`, `tadamoo/cli_render.py`, the `rich` library): headings, bold, lists, tables, quotes and code with its syntax,
+with the accent colour (`color` in `terminal.json`) for the bar at the left and the headings. The steps of the agent are coloured by what they do: looking cyan, changing yellow, commands magenta,
+the web blue, the rest and the errors grey and red. A server without the route prints the answer as plain text.
+
+Not done: moving the cursor with the mouse. The console can report the mouse (`ReadConsoleInput` with the mouse input mode), but that takes the mouse away from the terminal's own selection and copy
+while the prompt is open, and it cannot be tried here without a real console; it waits for the person's word.

@@ -47,13 +47,29 @@ def server():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+@pytest.fixture()
+def fake():
+    sys.path.insert(0, str(ROOT / "tests"))
+    import fake_terminal_server
+    server = fake_terminal_server.serve()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+
+
 @pytest.mark.skipif(not SHELLS or not MODULE.is_dir(), reason="no PowerShell, or no copy of the terminal module (TADAMOO_TERMINAL_MODULE)")
 @pytest.mark.parametrize("shell", SHELLS)
-def test_the_menu_the_line_editor_and_the_commands_in_each_powershell(shell, server):
+def test_the_menu_the_line_editor_and_the_commands_in_each_powershell(shell, server, fake):
     out = subprocess.run([shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "tests" / "terminal_slash_check.ps1"),
-                          "-Module", str(MODULE), "-Server", server], capture_output=True, text=True, timeout=600, encoding="utf-8")
+                          "-Module", str(MODULE), "-Server", server, "-Fake", fake], capture_output=True, text=True, timeout=600, encoding="utf-8")
     line = next((l for l in out.stdout.splitlines() if l.startswith("JSON:")), "")
     assert line, out.stdout[-1500:] + out.stderr[-1500:]
     results = json.loads(line[5:])
     assert [r["name"] + ": " + r["error"] for r in results if not r["ok"]] == []
-    assert len(results) == 16, [r["name"] for r in results]
+    assert len(results) == 25, [r["name"] for r in results]
+
+
+def test_the_server_colours_an_answer_for_the_terminal(server):
+    body = {"text": "# Ciao" + chr(10) * 2 + "**forte**", "width": 60, "accent": "#2E7BFF"}
+    request = urllib.request.Request(server + "/api/cli/render", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    got = json.loads(urllib.request.urlopen(request, timeout=30).read())
+    assert chr(27) + "[" in got["ansi"] and "Ciao" in got["ansi"] and "forte" in got["ansi"]

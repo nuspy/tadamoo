@@ -11,6 +11,7 @@ pillow==12.3.0
 zxing-cpp==3.1.1                       # reads the QR code of an authenticator export from a picture or a camera frame (Apache-2.0)
 pypdf==7.0.1
 psutil==7.2.2
+rich==14.3.3                  # the answers of the terminal are coloured with it (tadamoo/cli_render.py): Markdown, tables and code with its syntax (MIT)
 nvidia-ml-py==13.615.71   # the VRAM Explorer reads NVML through it (serve/gputaskman; the Monitor tab): pure Python, the library itself comes with the driver (BSD-3)
 requests==2.33.1
 cryptography==46.0.7
