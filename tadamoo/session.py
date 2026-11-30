@@ -1896,7 +1896,7 @@ class Session:
             return f"The text was written but not saved: {saved.get('message')} Choose another path and ask again."
         self._audit("long_answer", {"tool": True, "words": done.get("words"), "parts": done.get("segments"), "unapplied": len(done.get("unapplied") or []),
                                     "stopped": done.get("stopped") or ""})
-        left = [f"part {w.get('segment') or '?'}: {w.get('code')}" for w in done.get("warnings") or []] + \
+        left = [f"part {w.get('segment') or '?'}: {w.get('code')}" for w in done.get("warnings") or [] if w.get("code") != "fix_not_applied"] + \
                [f"part {u.get('chunk') or '?'}: {u.get('op')} not applied ({u.get('reason')})" for u in done.get("unapplied") or []]
         end = " It was stopped before the end." if cancelled or done.get("stopped") else ""
         asked = f" (about {stated} words were asked)" if stated and mode == "write" else ""

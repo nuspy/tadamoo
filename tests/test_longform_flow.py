@@ -179,6 +179,12 @@ def test_the_plan_is_numbered_scaled_and_capped_in_code():
     assert lfw.parse_plan(empty, WORDS, PART) is None
 
 
+def test_a_long_heading_is_cut_at_a_whole_word():
+    heading = "Part Three — From Neighbour's Quarrel to Court Record (Ch. 6, 15th century; Ch. 7, 16th century; Ch. 8, 17th century; Epilogue and Bibliography)"
+    cut = lfw._line(heading, lfw.HEADING_CHARS)
+    assert len(cut) <= lfw.HEADING_CHARS and heading.startswith(cut) and heading[len(cut)] in " ;," and not cut.endswith((";", ","))
+
+
 def test_the_plan_call_carries_the_form_and_the_side_fields_and_the_parts_get_their_own_task():
     model = Script()
     events, done = run(flow(model))
@@ -535,6 +541,16 @@ def test_two_fixes_on_one_passage_put_in_the_first_only():
     model = Batch(review=reviewing(rows))
     events, done = run(flow(model))
     assert done["applied"] == 1 and [u["reason"] for u in done["unapplied"]] == ["overlaps"]
+
+
+def test_two_changes_to_one_passage_are_written_together():
+    rows = [fix("replace", 1, "Opening paragraph of chapter 1 sets the scene", "correct the date"),
+            fix("replace", 1, "chapter 1 sets the scene for what follows", "name the source")]
+    model = Batch(review=reviewing(rows))
+    events, done = run(flow(model))
+    assert done["applied"] == 2 and done["unapplied"] == []
+    asked = [m["content"] for c in model.of("fix") + model.of("passages") for m in c["messages"] if m["role"] == "user"]
+    assert len(asked) == 1 and "correct the date" in asked[0] and "Also: name the source" in asked[0]
 
 
 def test_a_paragraph_written_twice_word_for_word_is_taken_out_without_the_model():

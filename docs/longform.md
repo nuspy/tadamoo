@@ -148,7 +148,7 @@ conversation's own session, with the earlier text turns of the conversation ahea
    text. The harness finds the anchor itself: exact, then ignoring whitespace, quote marks and dashes, in the named part only; under 4
    words, not found, found twice, or crossing two paragraphs, the fix is not applied. The passage is the paragraph that holds the anchor;
    code blocks, formulas, HTML, headings and tables are never rewritten or deleted. A heading or a paragraph of 25 words or more written twice
-   is taken out by plain code first. The fixes of one part go in together: a delete needs no model, the passages are written in one call (alone
+   is taken out by plain code first. The fixes of one part go in together (two of the same kind on one passage become one, with both instructions): a delete needs no model, the passages are written in one call (alone
    when there is one or the call cannot be read), changing only what is wrong (a word, or the sentence whose form is wrong). Each is checked as a part is
    (markers once each, language, no remark about the task, fences, tables), its length kept within 0.4 to 3 times the old passage (an
    insert 15 to 450 words) and the part within half of its planned words, and then put in. The check is made once: every fix the reader

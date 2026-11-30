@@ -109,7 +109,12 @@ def json_object(text: str) -> Optional[Dict[str, Any]]:
 
 
 def _line(value: Any, cap: int) -> str:
-    return " ".join(str(value or "").split())[:cap]
+    """One line, cut at the last whole word when it is longer than `cap`."""
+    line = " ".join(str(value or "").split())
+    if len(line) <= cap:
+        return line
+    head = line[:cap + 1]
+    return (head.rsplit(" ", 1)[0] if " " in head else line[:cap]).rstrip(" ,;:(-—")
 
 
 def _block(value: Any, cap: int) -> str:
@@ -471,18 +476,26 @@ class LongFlow(lf.LongAnswer):
         one call (each alone when there is only one, or when the call could not be read). Returns the reason each was not put in ("" when it was)."""
         i = chunk - 1
         text, seg = self.parts[i], self.plan_parts[i]
+        fixes = list(fixes)
         results: List[str] = [""] * len(fixes)
         placed: List[Tuple[int, Place]] = []
+        joined: Dict[int, int] = {}                                  # a fix on a passage another fix already changes: both go in one writing
         for k, fix in enumerate(fixes):
             place, why = place_of(text, fix.anchor)
             if place is None:
                 results[k] = why
             elif fix.op != "insert_after" and place.kind in ("protected", "heading", "table"):
                 results[k] = place.kind
-            elif any(p.start < place.end and place.start < p.end for _k, p in placed):
-                results[k] = "overlaps"                              # one passage, one change
             else:
-                placed.append((k, place))
+                same = next(((j, p) for j, p in placed if p.start < place.end and place.start < p.end), None)
+                if same is None:
+                    placed.append((k, place))
+                elif fix.op == fixes[same[0]].op and (same[1].start, same[1].end) == (place.start, place.end):
+                    j = same[0]
+                    fixes[j] = Fix(fixes[j].op, fixes[j].chunk, fixes[j].anchor, fixes[j].instruction + "\nAlso: " + fix.instruction)
+                    joined[k] = j
+                else:
+                    results[k] = "overlaps"                          # a different change on the same passage
         writes = [(k, p) for k, p in placed if fixes[k].op != "delete"]
         written: Dict[int, str] = {}
         if len(writes) > 1:
@@ -509,7 +522,9 @@ class LongFlow(lf.LongAnswer):
                 results[k] = "rejected_length"
                 continue
             text = new_text
-            self.applied += 1
+            self.applied += 1 + list(joined.values()).count(k)
+        for k, j in joined.items():
+            results[k] = results[j]
         self.parts[i] = text
         return results
 
