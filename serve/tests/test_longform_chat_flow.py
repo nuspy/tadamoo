@@ -37,7 +37,7 @@ REVISED = "Revised passage of part 2. " + varied(900, 2600) + "."
 PLAN = json.dumps({"title": "Rivers", "chunks": [
     {"id": k, "heading": f"S{k}", "goal": f"goal {k}", "target_words": 1200, "key_points": ["a"], "instruction": f"Write section {k} of the text."} for k in (1, 2, 3)]})
 FIX = json.dumps({"fixes": [{"op": "replace", "chunk": 2, "anchor": " ".join(body(2).split()[:8]), "instruction": "write it again, tighter"}]})
-KINDS = [("You estimate the length", "estimate"), ("You plan a long text", "plan"), ("You check a long text", "check"), ("You edit one passage", "fix")]
+KINDS = [("You estimate the length", "estimate"), ("You plan a long text", "plan"), ("You check a long text", "check"), ("You edit passages", "fix")]
 SHORT_PART = "A short text. " + varied(400, 100) + "."
 SCRIPTS = {"short_part": SHORT_PART, "translated": "Il fiume corre verso il mare.", "estimate_long": '{"words": 3600, "reason": "a long text"}', "estimate_short": '{"words": 500, "reason": "short"}',
            "plan": PLAN, "check_none": '{"fixes": []}', "check_fix": FIX, "fix": REVISED}

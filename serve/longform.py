@@ -36,6 +36,7 @@ SAMPLING_FIELDS = ("temperature", "top_p", "top_k", "min_p", "repetition_penalty
                    "seed", "reasoning_effort")      # the request's own sampling and thinking level, passed on to every call that writes
 SIDE_TIMEOUT_S = 180.0                  # a short technical call is not waited for longer than this
 STOP_SHORT_SEGMENTS = 2                 # a written text stops after this many segments in a row under half their target
+REPLAN_PARTS = 3                        # the parts whose middle share of what they were asked decides a new part size
 
 BLOCK_KINDS = ("FM", "CODE", "MATH", "HTML", "REF")     # markers that stand alone on a line and keep their order
 MARK_RE = re.compile(r"⟦\s*([A-Z]{1,6}\d+)\s*⟧")
@@ -775,6 +776,7 @@ class Segment:
     marks: List[str] = field(default_factory=list)
     rows: List[Tuple[int, str, bool]] = field(default_factory=list)     # outline sections it covers: (number, heading, begins here)
     instruction: str = ""               # the exact task for the writer of this part, when the planner handed one over
+    sections: List[Dict[str, Any]] = field(default_factory=list)       # the planned sections it covers, as `resplit` cut them (their own tasks and points)
 
 
 # -- the plan ----------------------------------------------------------------------------------------------------------
@@ -846,15 +848,79 @@ def chunk_count(total_words: int, chunk_words: int = 0, part_max: int = 0) -> in
     return n
 
 
+def next_size(seen: List[Tuple[int, int]], size: int, full: int, cut: bool, boost: float) -> Tuple[int, bool, float]:
+    """(the size the parts still to write are planned at, whether they were cut, how much more to ask of a part than it is planned at), from
+    (words written, words planned) of the parts since the plan last changed. One short part is noise; the middle of the last REPLAN_PARTS
+    decides. Under the band of a length the parts are cut once to what they wrote; still under it after the cut, the model writes a share of
+    what it is asked rather than a fixed amount, so the parts keep their size and are asked for more by that share. At the top of the band
+    after a cut they grow back by that band, up to the size a part holds."""
+    if len(seen) < REPLAN_PARTS:
+        return size, cut, boost
+    last = seen[-REPLAN_PARTS:]
+    share = sorted(w / a for w, a in last if a)[len(last) // 2]
+    wrote = sorted(w for w, _a in last)[len(last) // 2]
+    if share < ASKED_BAND[0]:
+        if not cut:
+            return max(1, min(size, wrote)), True, boost
+        return size, cut, boost / share
+    if size < full and share >= 1.0:
+        return min(full, int(size * ASKED_BAND[1])), cut, boost
+    return size, cut, boost
+
+
+def _sections_of(p: Segment, k: int) -> List[Dict[str, Any]]:
+    """The planned sections a part covers, as resplit keeps them: each with its own task and points, never the merged text of a part."""
+    if p.sections:
+        return [dict(s, points=list(s["points"])) for s in p.sections]
+    begun = bool(p.rows) and not any(first for _n, _h, first in p.rows)
+    return [{"key": ("part", k), "heading": p.heading, "goal": p.goal, "instruction": p.instruction, "points": list(p.points), "words": p.words,
+             "begun": begun}]
+
+
 def resplit(parts: List[Segment], size: int, missing: int = 0) -> List[Segment]:
-    """The parts still to be written, cut again so that none has more words than `size`, what the model was seen to write in one part: the number
-    of parts follows from the words left plus the `missing` ones of the part just written, and each new part takes the sections of the old ones
-    that fall in its share, with their tasks."""
-    rows = [{"heading": p.heading, "goal": p.goal, "target_words": p.words, "key_points": p.points} for p in parts]
-    out = chunks_from_outline(rows, sum(p.words for p in parts) + max(0, missing), size, size)
-    for seg in out:
-        tasks = [parts[r - 1].instruction for r, _h, _first in seg.rows]
+    """The parts still to be written, cut again so that none has more words than `size`: the number of parts follows from the words left plus
+    the `missing` ones of the part just written. Each new part takes the planned sections that fall in its share with their own tasks; a
+    section written over several parts gives each of them its share of the points and says which share it is, so no part is asked to
+    write the whole section again."""
+    merged: List[Dict[str, Any]] = []
+    by_key: Dict[Any, Dict[str, Any]] = {}
+    for k, p in enumerate(parts):
+        for s in _sections_of(p, k):
+            if s["key"] in by_key:
+                m = by_key[s["key"]]
+                m["words"] += s["words"]
+                m["points"] += [x for x in s["points"] if x not in m["points"]]
+            else:
+                by_key[s["key"]] = s
+                merged.append(s)
+    rows = [{"heading": m["heading"], "goal": m["goal"], "target_words": m["words"], "key_points": []} for m in merged]
+    out = chunks_from_outline(rows, sum(m["words"] for m in merged) + max(0, missing), size, size)
+    cover: Dict[int, List[int]] = {}
+    for i, seg in enumerate(out):
+        for r, _h, _first in seg.rows:
+            cover.setdefault(r - 1, []).append(i)
+    for i, seg in enumerate(out):
+        rows_, goals, tasks, secs, points = [], [], [], [], []
+        for r, heading, first in seg.rows:
+            m = merged[r - 1]
+            mine = cover[r - 1]
+            j, n = mine.index(i), len(mine)
+            starts = first and not m["begun"]
+            share = m["points"][j * len(m["points"]) // n:(j + 1) * len(m["points"]) // n] if n > 1 else list(m["points"])
+            rows_.append((r, heading, starts))
+            goal = m["goal"] or m["heading"]
+            goals.append(goal if starts else f"Continue: {goal}")
+            task = m["instruction"]
+            if task and n > 1:
+                task += (f"\n(Share {j + 1} of {n} of this section: write only this share, with the points listed for this part"
+                         + ("" if starts else ", going on from where the text stops") + ".)")
+            tasks.append(task)
+            points += [x for x in share if x not in points]
+            secs.append({**m, "points": share, "words": int(round(m["words"] / n)), "begun": m["begun"] or j > 0})
+        seg.rows, seg.points, seg.sections = rows_, points, secs
+        seg.goal = " | ".join(goals)
         seg.instruction = "\n".join(t for t in dict.fromkeys(tasks) if t)
+        seg.heading = next((h for _n, h, first in rows_ if first and h), "")
     return out
 
 
@@ -1095,7 +1161,8 @@ class LongAnswer:
                     extra = dict(self.sampling)                  # the thinking level and the sampling are the caller's
                     if self.spec.end_turn_bias is not None:
                         extra["end_turn_bias"] = self.spec.end_turn_bias
-                    result = self.client.chat_completion(messages=messages, max_tokens=max_tokens, extra=extra, timeout=3600.0, on_delta=on_delta)
+                    form = {"response_format": response_format} if response_format else {}
+                    result = self.client.chat_completion(messages=messages, max_tokens=max_tokens, extra=extra, timeout=3600.0, on_delta=on_delta, **form)
                 out.put(("done", result))
             except BaseException as exc:                 # handed to the caller's thread
                 out.put(("error", exc))
@@ -1244,8 +1311,13 @@ class LongAnswer:
         system = system_for()
         history: List[Dict[str, Any]] = []
         context = spec.context_tokens
-        rolling, short_run, produced, cancelled, stopped = False, 0, 0, False, ""
+        # a new text carries the plan, a line for each part done and the end of the text, never the parts themselves: the prompt stays the size
+        # of one part however long the text grows
+        rolling, short_run, produced, cancelled, stopped = spec.mode == "write", 0, 0, False, ""
         truncated = False
+        full_size = size = spec.part_cap()                      # what a part is planned at, and what it is planned at now
+        cut, boost = False, 1.0                                 # whether the parts were cut once, and how much more than planned a part is asked for
+        seen: List[Tuple[int, int]] = []                        # (words written, words asked) of the parts since the plan was last cut
         for seg in plan:
             if self.cancel.is_set():
                 cancelled = True
@@ -1253,7 +1325,7 @@ class LongAnswer:
             if spec.max_seconds and self.clock() - started > spec.max_seconds:
                 stopped = "time"
                 break
-            ask = seg.words
+            ask = int(round(seg.words * boost)) if spec.mode == "write" else seg.words
             probe = [{"role": "system", "content": system}, *self.prior, *history,
                      {"role": "user", "content": segment_request(spec, seg, len(plan), ask, headings)}]
             if context and not rolling and estimate_tokens(probe) > context * TRANSCRIPT_SHARE:
@@ -1286,16 +1358,22 @@ class LongAnswer:
             for piece in delivery(seam, text):
                 yield {"event": "delta", "text": piece}
             short_run = short_run + 1 if spec.mode == "write" and produced < SHORT_IS_NOT_CAPACITY * seg.words else 0
-            if (spec.mode == "write" and finish == "stop" and SHORT_IS_NOT_CAPACITY * seg.words <= produced < ASKED_BAND[0] * seg.words
-                    and seg.index + 1 < len(plan)):
-                # the part came out short of the band: that is what the model writes in one part now, so the parts still to write are cut to it
-                new = resplit(plan[seg.index + 1:], produced, seg.words - produced)
+            if spec.mode == "write" and finish == "stop" and produced >= SHORT_IS_NOT_CAPACITY * seg.words:
+                seen.append((produced, seg.words))              # a part under half its target is a failure, not what the model writes in one part
+            new_size, cut, new_boost = next_size(seen, size, full_size, cut, boost)
+            if new_boost != boost:                              # the parts keep their size and are asked for more: the share is read again from here
+                boost, seen = new_boost, []
+            if spec.mode == "write" and new_size != size and seg.index + 1 < len(plan):
+                # what the last parts wrote says the model writes parts of another size now: the parts still to write are cut to it, and the
+                # words the short parts lacked go to them
+                missing = sum(max(0, asked - wrote) for wrote, asked in seen)
+                new = resplit(plan[seg.index + 1:], new_size, missing)
                 for k, s in enumerate(new):
                     s.index = seg.index + 1 + k
                 plan[seg.index + 1:] = new
-                spec.part_max = produced
+                size, seen = new_size, []
                 system = system_for()
-                yield {"event": "replan", "after": seg.index + 1, "observed_words": produced, "target": seg.words,
+                yield {"event": "replan", "after": seg.index + 1, "observed_words": produced, "target": seg.words, "size": new_size,
                        "segments": [{"index": s.index + 1, "heading": s.heading, "words": s.words} for s in new]}
             if short_run >= STOP_SHORT_SEGMENTS and seg.index + 1 < len(plan):
                 stopped = "short_segments"

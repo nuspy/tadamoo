@@ -35,6 +35,7 @@ REPLACE_SLACK = (5, 60)             # ... and a passage this short may be this m
 INSERT_WORDS = (15, 450)
 CHUNK_FLOOR = 0.5                   # a part never falls under this share of its planned words after a fix
 CONTEXT_WORDS = 70                  # the text before and after a passage, shown to the writer of the fix
+DUPLICATE_WORDS = 25                # a paragraph this long written twice word for word is a repetition, taken out without the model
 
 S = {"type": "string"}
 ESTIMATE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["words", "reason"],
@@ -56,7 +57,11 @@ def _format(name: str, schema: Dict[str, Any]) -> Dict[str, Any]:
     return {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": schema}}
 
 
+PASSAGES_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["passages"], "properties": {
+    "passages": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["n", "text"],
+                                            "properties": {"n": {"type": "integer"}, "text": S}}}}}
 ESTIMATE_FORMAT, PLAN_FORMAT, VERIFY_FORMAT = _format("answer_length", ESTIMATE_SCHEMA), _format("answer_plan", PLAN_SCHEMA), _format("answer_review", VERIFY_SCHEMA)
+PASSAGES_FORMAT = _format("answer_passages", PASSAGES_SCHEMA)
 
 ESTIMATE_PROMPT = ("You estimate the length of an answer. Do not answer the request. Fill the form: words = how many words a complete, good "
                    "answer to the request has; reason = one short sentence, in the language of the request.")
@@ -74,9 +79,10 @@ VERIFY_PROMPT = (
     "remove the passage that holds the anchor), chunk (the part number), anchor (6 to 12 words copied exactly from the text, found once in "
     "that part, inside the passage), instruction (what to write, or why to remove). Write instructions in the language "
     "of the text.")
-FIX_RULES = ("You edit one passage of a longer text. Write only the passage asked, in the language of the text, with no preface and no remark "
-             "about the task. Copy every marker of the form ⟦NAME12⟧ unchanged, once each, in the same place. Keep the style and the Markdown "
-             "structure of the text around it.")
+FIX_RULES = ("You edit passages of a longer text. Write only what is asked, in the language of the text, with no preface and no remark "
+             "about the task. Change only what is wrong: a wrong word, only that word; a sentence whose form is wrong (verbs, order, agreement), "
+             "that sentence written again; the rest stays as it is. Copy every marker of the form ⟦NAME12⟧ unchanged, once each, in the same "
+             "place. Keep the style and the Markdown structure of the text around it.")
 
 
 class NotLong(lf.LongformError):
@@ -418,19 +424,139 @@ class LongFlow(lf.LongAnswer):
         """The check, once: the text is read in pieces, every fix the reader finds is put in, and it is not read again."""
         self.rounds = 1
         yield {"event": "review", "round": 1, "of": 1}
+        self.duplicates = self._drop_duplicates()
         found = yield from self._find_fixes()
         if found is not None:
             fixes, bad = found
             for entry in bad:
                 self._unapplied(1, entry)
-            for n, fix in enumerate(fixes, 1):
-                result = yield from self._apply(fix)
-                status = "applied" if result == "" else "rejected" if result.startswith("rejected") else "unlocated"
-                if status != "applied":
-                    self._unapplied(1, {"chunk": fix.chunk, "op": fix.op, "anchor": fix.anchor, "instruction": fix.instruction, "reason": result})
-                yield {"event": "fix", "round": 1, "n": n, "of": len(fixes), "op": fix.op, "chunk": fix.chunk, "status": status, "reason": result}
-        if self.applied:
+            n = 0
+            for chunk in dict.fromkeys(f.chunk for f in fixes):           # the fixes of one part go in together
+                group = [f for f in fixes if f.chunk == chunk]
+                results = yield from self._apply_part(chunk, group)
+                for fix, result in zip(group, results):
+                    n += 1
+                    status = "applied" if result == "" else "rejected" if result.startswith("rejected") else "unlocated"
+                    if status != "applied":
+                        self._unapplied(1, {"chunk": fix.chunk, "op": fix.op, "anchor": fix.anchor, "instruction": fix.instruction, "reason": result})
+                    yield {"event": "fix", "round": 1, "n": n, "of": len(fixes), "op": fix.op, "chunk": fix.chunk, "status": status, "reason": result}
+        if self.applied or self.duplicates:
             yield {"event": "revised", "text": self.text()}
+
+    def _drop_duplicates(self) -> int:
+        """A paragraph written again word for word later in the text, found by plain code and taken out where it repeats: a heading repeated, or a
+        paragraph of DUPLICATE_WORDS words or more. Returns how many were taken out."""
+        seen: set = set()
+        dropped = 0
+        for i, part in enumerate(self.parts):
+            kept, changed = [], False
+            for block in part.split("\n\n"):
+                key = " ".join(block.lower().split())
+                heading = bool(lf.HEADING_RE.match(block.strip())) and "\n" not in block.strip()
+                if key and (heading or len(key.split()) >= DUPLICATE_WORDS) and not lf.MARK_RE.search(block):
+                    if key in seen:
+                        dropped += 1
+                        changed = True
+                        continue
+                    seen.add(key)
+                kept.append(block)
+            if changed:
+                self.parts[i] = "\n\n".join(kept)
+        if dropped:
+            self.warnings.append({"code": "duplicates_removed", "segment": 0, "detail": f"{dropped} repeated headings or paragraphs taken out"})
+        return dropped
+
+    def _apply_part(self, chunk: int, fixes: List[Fix]) -> Iterator[Any]:
+        """The fixes of one part, put in together: each is placed by its quote, a delete needs no model, and the passages to write are written in
+        one call (each alone when there is only one, or when the call could not be read). Returns the reason each was not put in ("" when it was)."""
+        i = chunk - 1
+        text, seg = self.parts[i], self.plan_parts[i]
+        results: List[str] = [""] * len(fixes)
+        placed: List[Tuple[int, Place]] = []
+        for k, fix in enumerate(fixes):
+            place, why = place_of(text, fix.anchor)
+            if place is None:
+                results[k] = why
+            elif fix.op != "insert_after" and place.kind in ("protected", "heading", "table"):
+                results[k] = place.kind
+            elif any(p.start < place.end and place.start < p.end for _k, p in placed):
+                results[k] = "overlaps"                              # one passage, one change
+            else:
+                placed.append((k, place))
+        writes = [(k, p) for k, p in placed if fixes[k].op != "delete"]
+        written: Dict[int, str] = {}
+        if len(writes) > 1:
+            written = yield from self._write_passages(fixes, writes, seg, text)
+        for k, place in writes:
+            if k not in written and not results[k]:
+                old = text[place.start:place.end]
+                new, why = yield from self._write_passage(fixes[k], seg, text, place, old)
+                if why:
+                    results[k] = why
+                else:
+                    written[k] = new
+        for k, place in sorted(placed, key=lambda kp: -kp[1].start):        # from the end, so the places before stay where they are
+            if results[k]:
+                continue
+            fix = fixes[k]
+            if fix.op == "delete":
+                new_text = cut_block(text, place)
+            elif fix.op == "replace":
+                new_text = text[:place.start] + written[k] + text[place.end:]
+            else:
+                new_text = text[:place.end] + "\n\n" + written[k] + text[place.end:]
+            if lf.count_words(new_text) < CHUNK_FLOOR * seg.words or lf.count_words(new_text) > 1.6 * self.spec.part_cap():
+                results[k] = "rejected_length"
+                continue
+            text = new_text
+            self.applied += 1
+        self.parts[i] = text
+        return results
+
+    def _write_passages(self, fixes: List[Fix], writes: List[Tuple[int, Place]], seg: Segment, text: str) -> Iterator[Any]:
+        """The passages of several fixes of one part, written in one call and each checked as `_write_passage` checks one; {fix number: text}
+        for those that passed (the others are written alone by the caller)."""
+        lines = [f"The whole text is for this request: {self.spec.task[:600]}",
+                 f"These passages are in part {seg.index + 1} of {len(self.plan_parts)}" + (f", {seg.heading}" if seg.heading else "")
+                 + (f": {seg.goal}" if seg.goal else "") + "."]
+        checks: Dict[int, Tuple[Any, List[str], int, int]] = {}
+        for n, (k, place) in enumerate(writes, 1):
+            fix, old = fixes[k], text[place.start:place.end]
+            if fix.op == "replace":
+                masked, prot = lf.protect(old)
+                words = lf.count_words(old)
+                low, high = max(REPLACE_SLACK[0], int(REPLACE_BAND[0] * words)), max(REPLACE_SLACK[1], int(REPLACE_BAND[1] * words))
+                lines.append(f"Passage {n}, to write again:\n-----\n{masked}\n-----\nWhat to change: {fix.instruction}")
+                checks[n] = (prot, lf.marks_in(masked), low, high)
+            else:
+                after = " ".join(text[place.end:].split()[:CONTEXT_WORDS])
+                lines.append(f"Passage {n}, a new one to put after this text:\n-----\n{old}\n-----\n"
+                             + (f"(the text after it begins: {after})\n" if after else "") + f"What to write: {fix.instruction}")
+                checks[n] = (None, [], INSERT_WORDS[0], INSERT_WORDS[1])
+        lines.append('Answer with only JSON: {"passages": [{"n": 1, "text": "..."}]}, one entry for each passage: the passage written again, or the '
+                     "new passage alone.")
+        try:
+            reply, _finish = yield from self._call([{"role": "system", "content": FIX_RULES}, {"role": "user", "content": "\n\n".join(lines)}], None,
+                                                   response_format=PASSAGES_FORMAT)
+        except lf.Cancelled:
+            raise
+        except Exception as exc:                                     # the passages are then written one by one
+            log.info("long answer: the passages call failed: %s", type(exc).__name__)
+            return {}
+        obj = json_object(reply)
+        rows = obj.get("passages") if obj else None
+        out: Dict[int, str] = {}
+        for row in rows if isinstance(rows, list) else []:
+            n = row.get("n") if isinstance(row, dict) else None
+            if not isinstance(n, int) or isinstance(n, bool) or n not in checks or not isinstance(row.get("text"), str):
+                continue
+            prot, marks, low, high = checks[n]
+            raw = lf.normalize_marks(row["text"]).strip()
+            issues = [x for x in lf.check_segment(raw, expected_marks=marks, finish="stop", language=self._language, mode="write") if x.retry]
+            if issues or not low <= lf.count_words(raw) <= high:
+                continue
+            out[writes[n - 1][0]] = prot.restore(raw) if prot is not None else raw
+        return out
 
     def _unapplied(self, rnd: int, entry: Dict[str, Any]) -> None:
         if any(u["chunk"] == entry["chunk"] and u["op"] == entry["op"] and u["anchor"] == entry["anchor"] for u in self.unapplied):
@@ -459,35 +585,6 @@ class LongFlow(lf.LongAnswer):
         return fixes, bad
 
     # -- putting a fix in
-
-    def _apply(self, fix: Fix) -> Iterator[Any]:
-        """Applies one fix to the part it names; returns "" when it was put in, else the reason it was not."""
-        i = fix.chunk - 1
-        text = self.parts[i]
-        place, why = place_of(text, fix.anchor)
-        if place is None:
-            return why
-        if fix.op != "insert_after" and place.kind in ("protected", "heading", "table"):
-            return place.kind
-        seg = self.plan_parts[i]
-        old = text[place.start:place.end]
-        if fix.op == "delete":
-            new_text = cut_block(text, place)
-            if lf.count_words(new_text) < CHUNK_FLOOR * seg.words:
-                return "rejected_length"
-        else:
-            written, why = yield from self._write_passage(fix, seg, text, place, old)
-            if why:
-                return why
-            if fix.op == "replace":
-                new_text = text[:place.start] + written + text[place.end:]
-            else:
-                new_text = text[:place.end] + "\n\n" + written + text[place.end:]
-            if lf.count_words(new_text) < CHUNK_FLOOR * seg.words or lf.count_words(new_text) > 1.6 * self.spec.part_cap():
-                return "rejected_length"
-        self.parts[i] = new_text
-        self.applied += 1
-        return ""
 
     def _write_passage(self, fix: Fix, seg: Segment, text: str, place: Place, old: str) -> Iterator[Any]:
         """The new passage for a replace or an insert, written by the conversation's own session and checked: (text, "") or ("", "rejected_<why>")."""

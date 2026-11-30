@@ -338,8 +338,9 @@ def test_planned_text_is_written_part_by_part_with_the_plan_in_every_call():
     assert "Begin the text." in model.calls[0]["messages"][-1]["content"]
     assert "Do not conclude." in model.calls[1]["messages"][-1]["content"]
     assert "close the text properly" in model.calls[2]["messages"][-1]["content"]
-    # the transcript layout: the next call holds the earlier parts as assistant turns
-    assert [m["role"] for m in model.calls[2]["messages"]] == ["system", "user", "assistant", "user", "assistant", "user"]
+    # a new text carries a line for each part done and the end of the text, never the earlier parts: the prompt stays the size of one part
+    assert [m["role"] for m in model.calls[2]["messages"]] == ["system", "user"]
+    assert "Already written, one line per part" in model.calls[2]["messages"][-1]["content"] and "The text so far ends with" in model.calls[2]["messages"][-1]["content"]
     text = "".join(e["text"] for e in events if e["event"] == "delta")
     assert text == la.text() and text.count("Part 1 body.") == 1 and "Part 3 body." in text
     assert done["usage"]["calls"] == 3 and done["usage"]["cached_tokens"] == 120
@@ -422,17 +423,27 @@ def asked_words_of(messages):
     return int(re.search(r"Length: about (\d+) words", messages[-1]["content"]).group(1))
 
 
-def test_a_part_short_of_the_band_is_kept_and_the_parts_left_are_cut_to_what_was_written():
+def test_one_short_part_changes_no_plan_and_three_short_ones_cut_the_parts_left_to_what_they_wrote():
     got = int(0.65 * PART)                                                         # between half of what was asked and the band
-    model = Model(lambda n, m: (" ".join(f"w{n}x{i}" for i in range(got if n == 1 else asked_words_of(m))) + ".", "stop"))
-    la, events, done = run(model, spec_for(outline=outline(PART, PART, PART)))
+    once = Model(lambda n, m: (" ".join(f"w{n}x{i}" for i in range(got if n == 1 else asked_words_of(m))) + ".", "stop"))
+    la, events, done = run(once, spec_for(outline=outline(*[PART] * 5), target_words=5 * PART))
+    assert not [e for e in events if e["event"] == "replan"] and done["segments"] == 5                   # one short part is noise
+    short = Model(lambda n, m: (" ".join(f"w{n}x{i}" for i in range(got if n <= 3 else asked_words_of(m))) + ".", "stop"))
+    la, events, done = run(short, spec_for(outline=outline(*[PART] * 5), target_words=5 * PART))
     replan = [e for e in events if e["event"] == "replan"]
-    assert len(replan) == 1 and replan[0]["after"] == 1 and replan[0]["observed_words"] == got and replan[0]["target"] == PART
+    assert replan[0]["after"] == 3 and replan[0]["size"] == got
     left = replan[0]["segments"]
-    assert all(s["words"] <= got for s in left) and abs(sum(s["words"] for s in left) - (2 * PART + PART - got)) <= len(left)       # the words missing go on
-    assert [s["index"] for s in left] == list(range(2, 2 + len(left)))
-    assert len(model.calls) == 1 + len(left) and done["segments"] == 1 + len(left) and done["of"] == 1 + len(left)
-    assert f"Part 2 of {1 + len(left)}." in model.calls[1]["messages"][-1]["content"]
+    assert all(s["words"] <= got for s in left) and abs(sum(s["words"] for s in left) - (2 * PART + 3 * (PART - got))) <= len(left)    # the words missing go on
+    assert [s["index"] for s in left] == list(range(4, 4 + len(left)))
+    assert done["stopped"] == "" and done["segments"] == len(short.calls)
+
+
+def test_after_a_cut_parts_that_fill_what_they_are_asked_grow_back_and_never_past_what_a_part_holds():
+    got = int(0.65 * PART)
+    model = Model(lambda n, m: (" ".join(f"w{n}x{i}" for i in range(got if n <= 3 else asked_words_of(m))) + ".", "stop"))
+    la, events, done = run(model, spec_for(outline=outline(*[PART] * 8), target_words=8 * PART))
+    sizes = [e["size"] for e in events if e["event"] == "replan"]
+    assert sizes[0] == got and len(sizes) >= 2 and sizes[1] > got and max(sizes) <= PART
 
 
 def test_a_part_inside_the_band_or_under_half_of_what_was_asked_changes_no_plan():
@@ -644,3 +655,13 @@ def test_there_is_no_most_of_parts_and_the_person_may_give_one():
     spec = lf.Spec.from_request({"mode": "write", "task": "t", "target_words": 5 * PART}, "", CAP)
     assert spec.segments_cap() == float('inf')
     assert lf.Spec.from_request({"mode": "write", "task": "t", "max_segments": 4}, "", CAP).segments_cap() == 4
+
+
+def test_a_model_that_writes_a_share_of_what_it_is_asked_is_cut_once_and_then_asked_for_more_never_in_a_spiral():
+    model = Model(lambda n, m: (" ".join(f"w{n}x{i}" for i in range(int(0.7 * asked_words_of(m)))) + ".", "stop"))
+    la, events, done = run(model, spec_for(outline=outline(*[PART] * 12), target_words=12 * PART))
+    sizes = [e["size"] for e in events if e["event"] == "replan"]
+    assert sizes and sizes[0] < PART and sizes == sorted(sizes) and sizes[-1] <= PART and done["stopped"] == ""       # one cut, then only growing back
+    asked = [asked_words_of(c["messages"]) for c in model.calls]
+    planned = [e["words"] for e in events if e["event"] == "segment_start"]
+    assert asked[-1] > planned[-1] and done["words"] >= 0.8 * 12 * PART

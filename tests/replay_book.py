@@ -79,7 +79,7 @@ class Book:
     def chat_completion(self, messages, max_tokens=None, extra=None, timeout=0, on_delta=None, temperature=None, response_format=None, **_):
         name = ((response_format or {}).get("json_schema") or {}).get("name")
         last = str(messages[-1]["content"])
-        kind = {"answer_length": "estimate", "answer_plan": "plan", "answer_review": "review"}.get(name)
+        kind = {"answer_length": "estimate", "answer_plan": "plan", "answer_review": "review", "answer_passages": "passages"}.get(name)
         if kind is None:
             kind = "fix" if messages[0]["content"] == lfw.FIX_RULES else "part"
         text = getattr(self, "_" + kind)(last)
@@ -124,6 +124,12 @@ class Book:
                               "instruction": "correggi la data del processo"})
         return json.dumps({"fixes": fixes})
 
+    def _passages(self, last: str) -> str:
+        olds = re.findall(r"Passage (\d+), to write again:\n-----\n(.*?)\n-----", last, re.S)
+        rows = [{"n": int(n), "text": self.paragraphs(len(old.split()))} for n, old in olds]
+        rows += [{"n": int(n), "text": self.paragraphs(60)} for n in re.findall(r"Passage (\d+), a new one", last)]
+        return json.dumps({"passages": rows})
+
     def _fix(self, last: str) -> str:
         m = re.search(r"About (\d+) words", last)
         return self.paragraphs(int(m.group(1)) if m else 60)
@@ -158,9 +164,11 @@ def run(ratios=OBSERVED) -> Dict[str, Any]:
     tasks = Counter()
     for c in model.of("part"):
         block = re.search(r"Your task for this part:\n(.*?)(?:\nKey points:|\nLength:)", c["request"], re.S)
-        for line in (block.group(1).splitlines() if block else []):
+        lines = block.group(1).splitlines() if block else []
+        for i, line in enumerate(lines):
             if line.startswith("COMPITO-"):
-                tasks[line] += 1
+                share = lines[i + 1] if i + 1 < len(lines) and lines[i + 1].startswith("(Share ") else ""
+                tasks[(line, share)] += 1                       # a share of a section is not the section again
     by_kind = Counter(c["kind"] for c in model.calls)
     return {"calls": len(model.calls), "by_kind": dict(by_kind), "prompt_tokens": sum(c["prompt"] for c in model.calls),
             "prompt_tokens_parts": sum(c["prompt"] for c in model.of("part")), "max_prompt": max((c["prompt"] for c in model.calls), default=0),

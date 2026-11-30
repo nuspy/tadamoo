@@ -486,3 +486,64 @@ def test_an_exact_length_narrows_the_band_the_estimate_is_kept_in():
 def test_the_plan_prompt_gives_the_part_size_it_was_asked_for():
     messages = lfw.plan_messages("Write about rivers", 3 * PART, 3, part_words=PART)
     assert f"target_words (at most {PART})" in messages[0]["content"]
+
+
+# -- the fixes of one part go in together -------------------------------------------------------------------------------
+
+class Batch(Script):
+    """Writes the passages of several fixes in one answer when the call asks for them as a form; `broken` answers that form with no JSON."""
+
+    def __init__(self, broken=False, **kw):
+        super().__init__(**kw)
+        self.broken = broken
+
+    def chat_completion(self, messages, response_format=None, **kw):
+        if ((response_format or {}).get("json_schema") or {}).get("name") == "answer_passages":
+            last = messages[-1]["content"]
+            self.calls.append({"kind": "passages", "messages": [dict(m) for m in messages], "extra": {}, "temperature": None, "format": "answer_passages"})
+            olds = dict(re.findall(r"Passage (\d+), to write again:\n-----\n(.*?)\n-----", last, re.S))
+            news = re.findall(r"Passage (\d+), a new one", last)
+            rows = [{"n": int(n), "text": old.replace("paragraph", "passage rewritten")} for n, old in olds.items()]
+            rows += [{"n": int(n), "text": "A new passage that adds the missing point. " + filler("b" + n, 40) + "."} for n in news]
+            text = "no form here" if self.broken else json.dumps({"passages": rows})
+            return {"choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}], "usage": {}}
+        return super().chat_completion(messages, response_format=response_format, **kw)
+
+
+TWO_IN_ONE = [fix("replace", 2, "Opening paragraph of chapter 2 sets the scene"), fix("replace", 2, "Closing paragraph of chapter 2 wraps up the argument"),
+              fix("insert_after", 2, "Middle paragraph of chapter 2 holds `code2`"), fix("delete", 3, "Opening paragraph of chapter 3 sets the scene")]
+
+
+def test_the_passages_of_one_part_are_written_in_one_call_and_a_delete_needs_none():
+    model = Batch(review=reviewing(TWO_IN_ONE))
+    events, done = run(flow(model))
+    assert len(model.of("passages")) == 1 and model.of("fix") == []                     # three passages of part 2, one call; the delete of part 3, none
+    assert done["applied"] == 4 and done["unapplied"] == []
+    text = flow_text = [e for e in events if e["event"] == "revised"][-1]["text"]
+    assert "Opening passage rewritten of chapter 2" in flow_text and "Closing passage rewritten of chapter 2" in text
+    assert "A new passage that adds the missing point." in text and "Opening paragraph of chapter 3" not in text
+
+
+def test_a_form_that_cannot_be_read_falls_back_to_one_call_for_each_passage():
+    model = Batch(broken=True, review=reviewing(TWO_IN_ONE))
+    events, done = run(flow(model))
+    assert len(model.of("passages")) == 1 and len(model.of("fix")) == 3 and done["applied"] == 4
+
+
+def test_two_fixes_on_one_passage_put_in_the_first_only():
+    rows = [fix("replace", 1, "Opening paragraph of chapter 1 sets the scene"), fix("delete", 1, "chapter 1 sets the scene for what follows")]
+    model = Batch(review=reviewing(rows))
+    events, done = run(flow(model))
+    assert done["applied"] == 1 and [u["reason"] for u in done["unapplied"]] == ["overlaps"]
+
+
+def test_a_paragraph_written_twice_word_for_word_is_taken_out_without_the_model():
+    twice = "This paragraph tells the same thing twice over in a long sentence that has more than twenty five words in it so that it counts as a real paragraph here."
+
+    class Repeats(Script):
+        def _part(self, messages, last):
+            return super()._part(messages, last) + "\n\n" + twice
+
+    events, done = run(flow(Repeats()))
+    final = [e for e in events if e["event"] == "revised"][-1]["text"]
+    assert final.count(twice) == 1 and "duplicates_removed" in {w["code"] for w in done["warnings"]}
