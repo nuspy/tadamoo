@@ -1733,7 +1733,7 @@ Richiesta del 30 novembre sera. Oggi `tadamoo` cancella la conversazione precede
 - Da decidere: se l'indice per cartella è solo l'elenco delle sessioni del server filtrato per cartella (la mia proposta: vale per terminale, Agentic coding e telefono senza un secondo file da tenere allineato) oppure un file a parte.
 - Da decidere: se il generatore di nomi (unique-namer, MIT) entra nel programma installato: oggi è usato solo per costruire le release e non è nel setup; servirebbe portarne le liste di parole.
 - Da decidere: se vale per le sessioni vecchie nate dal terminale (le cancellate non tornano).
-- Da decidere: il parametro l'hai scritto prima «--continua» e poi «--continue»: propongo di accettare tutti e due.
+- Deciso (30/11): il parametro si accetta sia `--continue` sia `--continua`.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 

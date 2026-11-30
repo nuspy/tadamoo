@@ -2293,7 +2293,7 @@
         "Da decidere: se l'indice per cartella è solo l'elenco delle sessioni del server filtrato per cartella (la mia proposta: vale per terminale, Agentic coding e telefono senza un secondo file da tenere allineato) oppure un file a parte.",
         "Da decidere: se il generatore di nomi (unique-namer, MIT) entra nel programma installato: oggi è usato solo per costruire le release e non è nel setup; servirebbe portarne le liste di parole.",
         "Da decidere: se vale per le sessioni vecchie nate dal terminale (le cancellate non tornano).",
-        "Da decidere: il parametro l'hai scritto prima «--continua» e poi «--continue»: propongo di accettare tutti e due."
+        "Deciso (30/11): il parametro si accetta sia `--continue` sia `--continua`."
       ],
       "risks": [
         "Tocca server (registro delle sessioni), modulo del terminale (API-CLI, nuova versione), pagina e app Android (raggruppamento per cartella): non entra nel pacchetto 3.0 già in costruzione, a meno che tu non decida il contrario."

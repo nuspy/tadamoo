@@ -791,8 +791,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--request-log-mib", type=float, default=32.0, metavar="MIB",
                     help="memory the request log may use (default 32); the oldest entries are dropped beyond it")
     ap.add_argument("--reasoning-effort", type=str.lower, choices=("none", "low", "medium", "high", "xhigh", "max"),
-                    default=None, help="default reasoning effort for requests that name none (no effort, thinking "
-                                       "switch or budget); unset, the model's template decides")
+                    default="medium", help="default reasoning effort for requests that name none (no effort, "
+                                           "thinking switch or budget); default medium")
     ap.add_argument("--thinking-loop-tokens", type=budget_count, default=0, metavar="N",
                     help="end the thinking and let the model answer when it repeats one token this many times in a "
                          "row inside the thinking (default 0 = never; the thinking is never cut otherwise)")

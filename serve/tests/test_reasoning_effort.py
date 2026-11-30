@@ -169,7 +169,7 @@ class Caps(unittest.TestCase):
     def test_server_default_effort_flag(self):
         from serve.config import build_parser
         ap = build_parser()
-        self.assertIsNone(ap.parse_args([]).reasoning_effort)
+        self.assertEqual(ap.parse_args([]).reasoning_effort, "medium")
         self.assertEqual(ap.parse_args(["--reasoning-effort", "Medium"]).reasoning_effort, "medium")
         with self.assertRaises(SystemExit):
             ap.parse_args(["--reasoning-effort", "lots"])
