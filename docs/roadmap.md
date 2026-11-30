@@ -10,7 +10,7 @@ _Aggiornato il 30/11/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | in corso | 6 |
 | decisione aperta | 5 |
 | in attesa | 18 |
-| non iniziato | 16 |
+| non iniziato | 17 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -1719,6 +1719,25 @@ Restano senza equivalente nel terminale i comandi che nella GUI aprono un pannel
 **Decisioni e punti aperti**
 
 - Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato).
+
+### 105. Sessioni del terminale in Agentic coding: più sessioni per cartella, /resume, --continua, nomi generati e rinominabili (non iniziato)
+
+Richiesta del 30 novembre sera. Oggi `tadamoo` cancella la conversazione precedente a ogni avvio e la sessione si chiama «terminal»: non si ritrova più. Si vuole che le sessioni avviate dal terminale compaiano nell'elenco di Agentic coding, che una sessione di Agentic coding si possa aprire dal terminale lanciando `tadamoo` nella sua cartella, e che nella stessa cartella ce ne siano più, separate, ritrovabili con /resume sia dalla finestra Agentic coding sia dal terminale.
+
+**Decisioni e punti aperti**
+
+- Senza parametri `tadamoo` apre una sessione nuova; con `--continua` riprende l'ultima usata in quella cartella.
+- Con `--continue` o con /resume il terminale carica e mostra la storia della sessione (i messaggi e le risposte già scambiati, con gli stessi colori), poi si prosegue da lì.
+- Più sessioni nella stessa cartella: nella barra delle sessioni di Agentic coding stanno tutte sotto la stessa cartella.
+- Nomi dati dal generatore di nomi delle release, rinominabili come in Claude Code (/rename).
+- Da decidere: se l'indice per cartella è solo l'elenco delle sessioni del server filtrato per cartella (la mia proposta: vale per terminale, Agentic coding e telefono senza un secondo file da tenere allineato) oppure un file a parte.
+- Da decidere: se il generatore di nomi (unique-namer, MIT) entra nel programma installato: oggi è usato solo per costruire le release e non è nel setup; servirebbe portarne le liste di parole.
+- Da decidere: se vale per le sessioni vecchie nate dal terminale (le cancellate non tornano).
+- Da decidere: il parametro l'hai scritto prima «--continua» e poi «--continue»: propongo di accettare tutti e due.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Tocca server (registro delle sessioni), modulo del terminale (API-CLI, nuova versione), pagina e app Android (raggruppamento per cartella): non entra nel pacchetto 3.0 già in costruzione, a meno che tu non decida il contrario.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
