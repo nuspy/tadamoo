@@ -428,6 +428,28 @@ def test_deleting_a_chat_conversation_takes_its_own_folder_notes_and_audit_and_n
     assert shared.is_dir() and Path(ws).is_dir()
 
 
+TEXT = "# Libro" + chr(10) * 2 + "Il testo intero."
+
+
+def test_an_answer_kept_as_a_file_shows_whole_on_the_page_and_a_branch_keeps_it_as_the_model_has_it(make, tmp_path):
+    mgr = make(default_workspace=tmp_path / "chat-workspace")
+    sid = mgr.create(None)["id"]
+    own = Path(mgr.get(sid)["workdir"])
+    (own / "libro.md").write_text(TEXT, encoding="utf-8")
+    kept = {"role": "assistant", "content": "[long text] «Libro», 4 words, saved as libro.md in the working folder.",
+            "file": {"path": "libro.md", "session": sid}}
+    folder = mgr.history_dir(sid)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "history.json").write_text(json.dumps({"messages": [{"role": "user", "content": "scrivi"}, kept]}), encoding="utf-8")
+    shown = mgr.history(sid)["messages"]
+    assert shown[-1]["content"] == TEXT and "file" not in shown[-1]
+    child = mgr.branch(sid, 1)["id"]
+    carried = [m for m in mgr._transcript(child, mgr._read_history(child), expand=False) if m.get("role") == "assistant"]
+    assert carried[-1]["content"].startswith("[long text]") and carried[-1]["file"]["path"] == "libro.md"
+    (own / "libro.md").unlink()
+    assert mgr.history(sid)["messages"][-1]["content"].startswith("[long text]")           # the file gone: what the conversation kept
+
+
 def test_a_conversation_with_more_tasks_waiting_stays_at_work_until_the_last_one_is_done(make, ws):
     mgr = make()
     sid = mgr.create(ws)["id"]

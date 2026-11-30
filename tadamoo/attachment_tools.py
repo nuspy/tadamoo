@@ -21,7 +21,8 @@ TRANSCRIPT_SHOWN = 6000
 
 def register_attachment_tools(registry: Any, store: AttachmentStore, outputs: OutputStore, session: str, read_workspace_file: Callable[[str], Path],
                               call_client: Any = None, read_chars: int = 12000, wait_s: float = 900.0,
-                              sleep: Callable[[float], None] = time.sleep) -> None:
+                              sleep: Callable[[float], None] = time.sleep, address: Callable[[], str] = lambda: "") -> None:
+    """`address` is where the person reaches this server when they are not at this PC (their phone over Tailscale), "" at this PC."""
     from tadamoo.tools.registry import EffectClass
 
     def known(att_id: str) -> Dict[str, Any]:
@@ -139,13 +140,22 @@ def register_attachment_tools(registry: Any, store: AttachmentStore, outputs: Ou
             return ""
         return f", {len(text.split())} words, {len(text.splitlines())} lines"
 
+    def remote_line(meta: Dict[str, Any]) -> str:
+        """For a person on another device: the address the file has there, the one to give when they ask for a link."""
+        base = (address() or "").rstrip("/")
+        if not base:
+            return ""
+        return (f" The person is not at this PC: on their device the file is at {base}/api/outputs/{session}/{meta['id']} (the TaDaMoo app and "
+                "page they use open it); give that address when they ask for a link. You need not fetch it yourself.")
+
     def finish(meta: Dict[str, Any], data: bytes = b"") -> str:
         mark = f"[file:{meta['id']}:{meta['name']}]"
         if meta["verified"]:
             return (f"{mark} Saved for the person: {meta['name']} ({meta['check']}{counts(data)}). "
                     "This copy is outside your working folder, so file and shell tools cannot open it. "
                     "They get a button to save it where they want. Do not describe it as saved elsewhere. "
-                    f"To offer it in your answer write [{meta['name']}](tadamoo-file:{meta['id']}) exactly; the bracketed label at the start of this line is not a link.")
+                    f"To offer it in your answer write [{meta['name']}](tadamoo-file:{meta['id']}) exactly; the bracketed label at the start of this line is not a link."
+                    + remote_line(meta))
         return f"{mark} The file was written but it did not pass the check: {meta['check']}. Fix it and write it again before telling the person it is done."
 
     def write_output_file(name: str, content: str) -> str:

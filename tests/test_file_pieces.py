@@ -241,3 +241,16 @@ def test_the_agent_gives_the_file_tools_its_last_reply_and_not_a_step_with_a_too
     ask = built.sandbox.message_text
     assert ask("last") == "# Storia\n\nTesto finale.\n" and ask("1") == ask(1) == ask("last") and ask("2") == "Prima."
     assert ask(3) is None and ask("tre") is None and ask(0) is None
+
+
+def test_a_reply_kept_as_a_file_is_given_to_the_file_tools_whole_from_that_file(tmp_path):
+    from types import SimpleNamespace
+    from tadamoo.stack import AgentConfig, build_agent
+    (tmp_path / "ws").mkdir()
+    (tmp_path / "ws" / "libro.md").write_text("# Libro\n\nTutto il testo.\n", encoding="utf-8")
+    built = build_agent(AgentConfig(workspace=str(tmp_path / "ws"), data_dir=str(tmp_path / "data"), use_memory=False, use_checkpoints=False,
+                                    permission_mode="default", max_turns=6), client=SimpleNamespace(chat_completion=lambda *a, **k: {}))
+    built.agent.messages += [{"role": "assistant", "content": "[long text] «Libro», saved as libro.md", "file": {"path": "libro.md", "session": "s1"}}]
+    assert built.sandbox.message_text("last") == "# Libro\n\nTutto il testo.\n"
+    (tmp_path / "ws" / "libro.md").unlink()
+    assert built.sandbox.message_text("last").startswith("[long text]")

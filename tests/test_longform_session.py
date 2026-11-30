@@ -141,7 +141,7 @@ def test_a_length_beyond_one_reply_starts_the_parts_at_once_with_a_note_and_no_c
     done = ev.wait("done")
     assert "ask" not in ev.kinds() and done["stop_reason"] == al.FINAL
     assert any("12,000 words" in n and "in 2 parts" in n for n in harness_notes(built)), harness_notes(built)
-    text = built.agent.messages[-1]["content"]
+    text = built.agent.turns[-1].assistant_content
     assert done["final"] == text and text.count("Opening paragraph of chapter") == 2
     assert ev.shown().count("Opening paragraph of chapter") == 2
     kinds = [p["event"] for p in ev.progress()]
@@ -201,17 +201,21 @@ def test_a_request_whose_language_cannot_be_told_gets_the_english_note(tmp_path)
     assert any("The text asked is about" in str(m.get("content")) for m in built.agent.messages if m.get("note"))
 
 
-def test_the_text_is_kept_in_the_history_for_what_comes_next(tmp_path):
+def test_the_text_is_kept_as_a_file_and_the_history_keeps_what_it_is_and_where(tmp_path):
     model = Model(say("Fatto."), estimate=12000, plan_chunks=2)
     session, ev, built = session_with(tmp_path, model)
     session.send("m1", ASK_EN)
-    ev.wait("done")
+    done = ev.wait("done")
     last = built.agent.messages[-1]
-    assert last["role"] == "assistant" and last["content"].startswith("Opening paragraph of chapter 1")
+    assert last["role"] == "assistant" and last["content"].startswith("[long text] «Rivers»") and last["file"]["path"] == "rivers.md"
+    assert (tmp_path / "ws" / "rivers.md").read_text(encoding="utf-8") == done["final"]
+    assert "Chapter 1" in last["content"] and "read_file with outline=true" in last["content"] and len(last["content"]) < 3000
     n = len(ev.items)
     session.send("m3", "Thanks, now give me a one line summary")
     ev.wait("done", after=n)
-    assert any(m.get("role") == "assistant" and "Opening paragraph of chapter 1" in str(m.get("content")) for m in model.agent_calls[0])
+    sent = [m for m in model.agent_calls[0] if m.get("role") == "assistant"]
+    assert sent and not any("Opening paragraph of chapter 1" in str(m.get("content")) for m in sent)
+    assert any("[long text]" in str(m.get("content")) and "file" not in m for m in sent)
 
 
 # -- a length one reply may still fit within its band: one go ---------------------------------------------------------------
@@ -286,7 +290,8 @@ def test_a_fix_changes_the_text_the_page_shows_and_the_history_keeps(tmp_path):
     session.send("m1", ASK_EN_3)
     done = ev.wait("done")
     revised = next(p for p in ev.progress() if p["event"] == "revised")
-    assert "Rewritten paragraph of chapter 3" in revised["text"] and revised["text"] == done["final"] == built.agent.messages[-1]["content"]
+    assert "Rewritten paragraph of chapter 3" in revised["text"] and revised["text"] == done["final"] == built.agent.turns[-1].assistant_content
+    assert (tmp_path / "ws" / built.agent.messages[-1]["file"]["path"]).read_text(encoding="utf-8") == done["final"]
     assert "Middle paragraph of chapter 3" not in done["final"] and "Middle paragraph of chapter 2" in done["final"]
     last = ev.progress()[-1]
     assert last["event"] == "done" and last["applied"] == 1 and last["unapplied"] == []
@@ -592,7 +597,9 @@ def test_a_very_long_final_answer_is_also_kept_as_a_file_with_a_link(tmp_path):
     assert done["stop_reason"] == al.FINAL and link and done["final"].startswith(text.rstrip())
     assert (tmp_path / "out" / "s1" / link.group(2) / "il_fiume.md").read_text(encoding="utf-8") == text
     assert any(e.get("event") == "delta" and "tadamoo-file:" in e.get("text", "") for e in ev.items)
-    assert built.agent.messages[-1]["content"].endswith(link.group(0)) and al.answer_text(built.agent.turns).endswith(link.group(0))
+    kept = built.agent.messages[-1]
+    assert kept["content"].startswith("[long text] «Il fiume»") and link.group(0) in kept["content"] and kept["file"]["id"] == link.group(2)
+    assert al.answer_text(built.agent.turns).endswith(link.group(0))
 
 
 def test_a_short_answer_or_one_that_already_has_a_link_is_left_as_it_is(tmp_path):

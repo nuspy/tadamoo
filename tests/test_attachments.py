@@ -362,3 +362,15 @@ def test_a_conversation_without_tools_shows_what_fits_and_says_the_rest_is_not_t
     sheet = put(store, "s1", "t.xlsx", xlsx_bytes(rows))
     none, _ = at.compose_message(store, "s1", [sheet["id"]], "total?", window_tokens=65536, tools=False)
     assert "\n2,6\n" in none and "no file tools" in none
+
+
+def test_for_a_person_on_another_device_the_file_comes_with_the_address_they_reach_it_at(store, tmp_path):
+    where = {"address": ""}
+    registry = ToolRegistry()
+    register_attachment_tools(registry, store, at.OutputStore(tmp_path / "out"), "s1", lambda p: tmp_path / p, address=lambda: where["address"])
+    here = registry.execute("write_output_file", {"name": "a.md", "content": "# Titolo"})
+    assert "not at this PC" not in here
+    where["address"] = "http://100.110.144.5:7232/"
+    away = registry.execute("write_output_file", {"name": "b.md", "content": "# Titolo"})
+    out_id = away.split("[file:")[1].split(":")[0]
+    assert f"http://100.110.144.5:7232/api/outputs/s1/{out_id}" in away and "tadamoo-file:" in away

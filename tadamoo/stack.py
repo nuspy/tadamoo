@@ -922,6 +922,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         voice_link = voice_tools.register_voice_tools(registry, sandbox=sandbox)
 
     keep_file: Optional[Callable[[str, bytes], Optional[Dict[str, Any]]]] = None
+    seat: List[Any] = []                                         # the agent, once made: where the person reads from
     if cfg.attachments_dir and cfg.outputs_dir and cfg.run_id:
         from tadamoo.attachment_tools import register_attachment_tools
         from tadamoo.attachments import AttachmentStore, OutputStore
@@ -931,7 +932,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         keep_file = lambda name, data: OutputStore(Path(cfg.outputs_dir)).save(cfg.run_id, name, data)
         register_attachment_tools(registry, AttachmentStore(Path(cfg.attachments_dir)), OutputStore(Path(cfg.outputs_dir)), cfg.run_id,
                                   lambda p: sandbox.resolve_safe(p, "publish_output_file"),
-                                  call_client=CallAPICallClient.from_environment(), read_chars=max(2000, int(budget * 3.5 * 0.15)))
+                                  call_client=CallAPICallClient.from_environment(), read_chars=max(2000, int(budget * 3.5 * 0.15)),
+                                  address=lambda: getattr(seat[0], "reader_address", "") if seat else "")
         if cfg.images:
             from tadamoo.visuals import register_visual_tools
             register_visual_tools(registry, OutputStore(Path(cfg.outputs_dir)), cfg.run_id, cfg.browser_private)
@@ -1156,6 +1158,10 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         clock=local_now,
         max_tokens=cfg.max_tokens,
     )
+    seat.append(agent)
+    agent.folder = str(workspace)
+    if keep_file is not None:
+        agent.delivered = lambda: OutputStore(Path(cfg.outputs_dir)).list(cfg.run_id)        # the files handed to the person, for the [state] note
     if cfg.lessons_dir is not None:
         lessons_store = lessons.LessonStore(workspace, cfg.lessons_dir or None)
         outcomes = lessons.OutcomeLog(workspace)
@@ -1186,11 +1192,21 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         agent.lessons_for = lambda request: lessons.block_for(request, lessons_store)
         agent.learn = keep_lessons
     def earlier_reply(which: Any) -> Optional[str]:
-        """What a file tool copies from the conversation: one of the replies the agent wrote as an answer (not a step with a tool call), "last" or by a number."""
-        said = [m["content"] for m in agent.messages if m.get("role") == "assistant" and not m.get("tool_calls")
+        """What a file tool copies from the conversation: one of the replies the agent wrote as an answer (not a step with a tool call), "last" or by a number.
+        A reply the conversation kept as a file (tadamoo/session.py `file_ref`) is copied whole from that file."""
+        said = [m for m in agent.messages if m.get("role") == "assistant" and not m.get("tool_calls")
                 and isinstance(m.get("content"), str) and m["content"].strip()]
         n = 1 if which == "last" else int(which) if isinstance(which, (int, str)) and not isinstance(which, bool) and str(which).isdigit() else 0
-        return said[-n] if n and n <= len(said) else None
+        if not n or n > len(said):
+            return None
+        m = said[-n]
+        ref = m.get("file")
+        if isinstance(ref, dict) and ref.get("path"):
+            try:
+                return sandbox.resolve_safe(str(ref["path"]), "read_file").read_text(encoding="utf-8")
+            except (OSError, ValueError):
+                pass                                               # the file is gone: what the conversation kept is all there is
+        return m["content"]
     sandbox.message_text = earlier_reply
     agent.offer_file = keep_file
     agent.review = review.make_review(technical if technical is not None else client)

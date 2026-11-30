@@ -431,9 +431,31 @@ class SessionManager:
             return None
         return {"session": sid, "turns": rec.get("turns", 0), "saved": time.time(), "messages": self.nodes.chain(rec["node"]), "pending": []}
 
-    def _transcript(self, sid: str, data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _kept_text(self, sid: str, ref: Dict[str, Any]) -> Optional[str]:
+        """The whole text a message stands for when the conversation kept it as a file (tadamoo/session.py `file_ref`), with its link: from the
+        card handed to the person, else from the working folder; None when neither is there any more."""
+        link = f"\n\n[{ref['name']}](tadamoo-file:{ref['id']})" if ref.get("id") and ref.get("name") else ""
+        if ref.get("id") and self.outputs_dir:
+            try:
+                from tadamoo.attachments import OutputStore
+                _meta, path = OutputStore(Path(self.outputs_dir)).get(str(ref.get("session") or sid), str(ref["id"]))
+                return path.read_text(encoding="utf-8").rstrip() + link
+            except (KeyError, OSError, ValueError):
+                pass
+        try:
+            rec = self._record(sid)
+            root = Path(rec.get("workdir") or rec["workspace"]).resolve()
+            path = (root / str(ref.get("path") or "")).resolve()
+            if path.is_file() and root in path.parents:
+                return path.read_text(encoding="utf-8").rstrip() + link
+        except (RunError, KeyError, OSError, ValueError):
+            pass
+        return None
+
+    def _transcript(self, sid: str, data: Dict[str, Any], expand: bool = True) -> List[Dict[str, Any]]:
         """What the person said and was answered, whole: the turns pruned or summarized away for the model come back first,
-        a request the model saw reframed shows as the person wrote it, and the harness's own notes are left out."""
+        a request the model saw reframed shows as the person wrote it, and the harness's own notes are left out. With `expand`, an answer
+        the conversation kept as a file shows its whole text; without, the message stays as the model has it (a branch carries it so)."""
         try:
             archived = [m for m in (json.loads(ln) for ln in (self.history_dir(sid) / "archive.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip())
                         if isinstance(m, dict)]
@@ -450,6 +472,10 @@ class SessionManager:
                 from tadamoo.attachments import split_documents
                 words, names = split_documents(text)
                 m = {**m, "content": words, "attachments": names}
+            if expand and isinstance(m.get("file"), dict):
+                whole = self._kept_text(sid, m["file"])
+                if whole is not None:
+                    m = {**m, "content": whole}
             out.append(m)
         return out
 
@@ -465,7 +491,7 @@ class SessionManager:
             raise RunError("That conversation has nothing to copy yet.", "empty")
         kept: List[Dict[str, Any]] = []
         users = 0
-        for m in self._transcript(sid, data):
+        for m in self._transcript(sid, data, expand=False):
             if m.get("role") == "user":
                 users += 1
                 if users > turn:
@@ -506,7 +532,7 @@ class SessionManager:
         kept: List[Dict[str, Any]] = []
         dropped: List[Dict[str, Any]] = []
         users = 0
-        for msg in self._transcript(sid, data):
+        for msg in self._transcript(sid, data, expand=False):
             if msg.get("role") == "user":
                 users += 1
             if users > turn:
@@ -648,7 +674,7 @@ class SessionManager:
         data = self._read_history(sid)
         if data is None:
             return rec.get("node")
-        leaf = self.nodes.ingest({k: v for k, v in m.items() if k not in ("masked", "stripped")} for m in self._transcript(sid, data))
+        leaf = self.nodes.ingest({k: v for k, v in m.items() if k not in ("masked", "stripped")} for m in self._transcript(sid, data, expand=False))
         if leaf != rec.get("node"):
             with self._lock:
                 rec["node"] = leaf
@@ -2025,7 +2051,7 @@ class SessionManager:
                 barred = sid in self._no_learning
             data = self._read_history(sid)
             return {"persona": rec.get("persona") or "", "private": bool(rec.get("private") or rec.get("unattended") or barred),
-                    "messages": self._transcript(sid, data) if data else []}
+                    "messages": self._transcript(sid, data, expand=False) if data else []}
         except RunError:
             return None
 
@@ -2062,7 +2088,7 @@ class SessionManager:
         data = self._read_history(sid)
         if data is None:
             raise RunError("That conversation has nothing to make a skill from.", "empty")
-        messages = self._transcript(sid, data)
+        messages = self._transcript(sid, data, expand=False)
         every = distill.requests_of(messages)
         if max(turns) > len(every):
             raise RunError(f"That conversation has only {len(every)} requests.", "bad_turns")
@@ -2146,7 +2172,7 @@ class SessionManager:
             data = self._read_history(rec["id"])
             if data is None:
                 continue
-            found = self._transcript(rec["id"], data)
+            found = self._transcript(rec["id"], data, expand=False)
             if from_plan.has_run(found, plan_id):
                 sid, messages = rec["id"], found
                 break

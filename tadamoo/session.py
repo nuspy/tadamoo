@@ -212,6 +212,12 @@ class _Current:
         self._agent.request_end_turn()
 
 
+def file_ref(kept: Dict[str, Any], session: str) -> Dict[str, Any]:
+    """What a message that stands for a text kept as a file carries for the page (serve/agent_sessions.py `_transcript`) and the file tools."""
+    card = kept.get("card") or {}
+    return {"path": kept["path"], "session": session, **({"id": card["id"], "name": card["name"]} if card.get("verified") else {})}
+
+
 def question_source(payload: Dict[str, Any]) -> Dict[str, Any]:
     """The facts about whom a question is for. `named` is one of the exceptions that only a person can decide (another person, a booking,
     money or a resource that is not the PC's own); `needs_data` is a question for information only the person or a service can give."""
@@ -1748,7 +1754,51 @@ class Session:
         if show:
             with self._delta_lock:
                 self._flush_delta()
+        done = {**done, "title": getattr(run, "title", "") or "",
+                "goals": [s.goal for s in getattr(run, "plan_parts", None) or [] if s.goal][:12],
+                "headings": [s.heading for s in getattr(run, "plan_parts", None) or [] if s.heading]}
         return run.text(), done, failure, failure == "cancelled" or done.get("stopped") == "cancelled"
+
+    def _text_as_file(self, task: Task, text: str, title: str = "", goals: Optional[List[str]] = None,
+                      headings: Optional[List[str]] = None) -> Optional[Dict[str, Any]]:
+        """A long text kept as a file in the working folder (the model opens parts of it with the file tools) and handed to the person as a
+        card; returns {"path", "card", "content"}, where `content` is what the conversation keeps instead of the text: what it is, its map,
+        where it is and how it ends. None when it could not be saved: the text then stays in the conversation as it is."""
+        agent = task.agent
+        heading = next((re.sub(r"^#+\s*", "", ln).strip() for ln in text.splitlines() if ln.strip()), "")
+        name = title or heading or "text"
+        slug = re.sub(r"[^a-z0-9]+", "_", unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()).strip("_")[:60] or "text"
+        try:
+            path, n = f"{slug}.md", 1
+            while self.built.sandbox.resolve_safe(path, "write_file").exists():
+                n += 1
+                path = f"{slug}_{n}.md"
+            saved = self.built.sandbox.write_file(path, text)
+            if isinstance(saved, dict) and saved.get("status") == "refused":
+                return None
+        except Exception as exc:                                     # the text stays in the conversation, as before
+            it.log.warning("long text: not kept as a file: %s", type(exc).__name__)
+            return None
+        card = None
+        offer = getattr(agent, "offer_file", None)
+        if offer is not None:
+            try:
+                card = offer(f"{slug}.md", (text.rstrip() + "\n").encode("utf-8"))
+            except Exception:
+                card = None                                          # the file in the folder is enough for the model
+        heads = [ln.lstrip("#").strip() for ln in text.splitlines() if re.match(r"#{1,3} ", ln)] or list(headings or [])
+        words = len(text.split())
+        lines = [f"[long text] «{name}», {words} words, saved as {path} in the working folder."]
+        if card and card.get("verified"):
+            lines.append(f"The person has it as [{card['name']}](tadamoo-file:{card['id']}).")
+        if goals:
+            lines.append("What it covers: " + "; ".join(g[:120] for g in goals)[:900])
+        if heads:
+            lines.append("Map (" + str(len(heads)) + " headings): " + " | ".join(h[:80] for h in heads[:60]) + (" | …" if len(heads) > 60 else ""))
+        lines.append("It ends with: «" + " ".join(text.split()[-60:]) + "»")
+        lines.append("The text itself is not in this conversation: read_file with outline=true gives its map, section= or offset/limit read only "
+                     "the part a request needs; search_code finds a passage.")
+        return {"path": path, "card": card, "content": "\n".join(lines)}
 
     LONG_TOOL_ROOT = ".tadamoo/artifacts"
     def _long_words_text(self) -> str:
@@ -1847,7 +1897,14 @@ class Session:
             agent.stop_reason, agent.error = (al.CANCELLED, "") if cancelled else (al.ERROR, failure)
             return True
         usage = done.get("usage") or {}
-        agent.append({"role": "assistant", "content": answer})
+        kept = self._text_as_file(task, answer, done.get("title") or "", done.get("goals"), done.get("headings"))
+        if kept is None:
+            agent.append({"role": "assistant", "content": answer})
+        else:                                                        # the conversation keeps what the text is and where; the page shows the text from the file
+            agent.append({"role": "assistant", "content": kept["content"], "file": file_ref(kept, self.session_id)})
+            card = kept["card"]
+            if card and card.get("verified"):
+                self.emit({"event": "delta", "turn": task.turn, "kind": "text", "text": f"\n\n[{card['name']}](tadamoo-file:{card['id']})"})
         agent.turns.append(al.AgentTurn(len(agent.turns) + 1, task.text, "", answer, prompt_tokens=int(usage.get("prompt_tokens") or 0),
                                         completion_tokens=int(usage.get("completion_tokens") or 0), cached_tokens=int(usage.get("cached_tokens") or 0),
                                         finish_reason=str(done.get("finish") or "length")))
@@ -2019,20 +2076,15 @@ class Session:
         return bool(self.stack or self.queue or self.urgent or self.inbox or self.skill_queue)
 
     def _keep_long_answer(self, task: Task, final: str) -> str:
-        """A final answer that is long (at least the least a part is planned at) is also kept as a file with a link to it, so that it does not have to
-        be copied out of the chat. Returns the line added to the answer (shown, kept in the history), or "" when nothing was kept."""
+        """A final answer that is long (at least the least a part is planned at) is kept as a file with a link to it: the person saves it from the
+        card, and the conversation keeps what it is and where instead of the text (`_text_as_file`). Returns the line added to the answer as
+        shown, or "" when nothing was kept."""
         agent = task.agent
-        offer = getattr(agent, "offer_file", None)
-        if (offer is None or task.side or self.ask_only or agent.stop_reason != al.FINAL or not final.strip() or "tadamoo-file:" in final
-                or len(final.split()) < self._long_capacity(agent).words):
+        if (getattr(agent, "offer_file", None) is None or task.side or self.ask_only or agent.stop_reason != al.FINAL or not final.strip()
+                or "tadamoo-file:" in final or len(final.split()) < self._long_capacity(agent).words):
             return ""
-        title = next((re.sub(r"^#+\s*", "", ln).strip() for ln in final.splitlines() if ln.strip()), "")
-        slug = re.sub(r"[^a-z0-9]+", "_", unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower()).strip("_")[:40] or "answer"
-        try:
-            card = offer(f"{slug}.md", (final.rstrip() + "\n").encode("utf-8"))
-        except Exception as exc:                                              # the answer was given; only the file is missing
-            it.log.warning("long answer: not kept as a file: %s", type(exc).__name__)
-            return ""
+        kept = self._text_as_file(task, final)
+        card = (kept or {}).get("card")
         if not card or not card.get("verified"):
             return ""
         add = f"\n\n[{card['name']}](tadamoo-file:{card['id']})"
@@ -2042,7 +2094,7 @@ class Session:
                 break
         for msg in reversed(agent.messages):
             if msg.get("role") == "assistant" and not msg.get("tool_calls") and msg.get("content"):
-                msg["content"] += add
+                msg["content"], msg["file"] = kept["content"], file_ref(kept, self.session_id)
                 break
         self.emit({"event": "delta", "turn": task.turn, "kind": "text", "text": add})
         self._audit("long_answer_file", {"words": len(final.split()), "name": card["name"]})
