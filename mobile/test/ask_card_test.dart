@@ -166,7 +166,7 @@ void main() {
     ctl.applyEvents([
       {'event': 'suggestions', 'items': [{'label': 'More', 'prompt': 'Tell me more'}]},
     ]);
-    expect(ctl.suggestions, [{'label': 'More', 'prompt': 'Tell me more'}]);
+    expect(ctl.suggestions, [{'label': 'More', 'prompt': 'Tell me more', 'kind': ''}]);
     ctl.applyEvents([
       {'event': 'user', 'text': 'hi'},
     ]);

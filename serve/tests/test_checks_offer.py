@@ -54,26 +54,6 @@ def test_no_offer_for_an_empty_folder_a_folder_with_no_checks_or_one_already_set
     assert not p.offer_pending(other)
 
 
-def test_accepting_the_ticked_checks_makes_them_run_and_asks_no_more(tmp_path, folder):
-    p = prefs(tmp_path)
-    p.settle_offer(folder, [PYTEST_CMD, "rm -rf /", 7])                              # only what the folder detects counts
-    got = p.effective(folder)
-    assert got == {"safe": [PYTEST_CMD], "checks": [PYTEST_CMD]}
-    assert not p.offer_pending(folder) and "--safe-command" in p.flags(folder) and "--project-check" in p.flags(folder)
-    p.settle_offer(folder, [PYTEST_CMD])                                            # twice is the same
-    assert p.effective(folder)["checks"] == [PYTEST_CMD]
-
-
-def test_ticking_nothing_is_a_no_that_is_remembered(tmp_path, folder):
-    p = prefs(tmp_path)
-    p.settle_offer(folder, [])
-    assert p.effective(folder) == {"safe": [], "checks": []} and not p.offer_pending(folder)
-    stored = json.loads((tmp_path / "coding.json").read_text(encoding="utf-8"))["projects"]
-    assert list(stored.values())[0]["declined"] is True
-    p.accept(folder, accepted=[{"command": PYTEST_CMD, "gate": True}])               # the person may still accept from the settings
-    assert p.effective(folder)["checks"] == [PYTEST_CMD]
-
-
 @pytest.fixture
 def mgr(tmp_path):
     made = SessionManager(tmp_path / "j", "http://127.0.0.1:1", command=lambda sid, rec, history: [sys.executable, STUB, "--session-id", sid, "--history-dir", str(history), "--die-times", "0"],
@@ -82,34 +62,12 @@ def mgr(tmp_path):
     made.shutdown()
 
 
-def answer_json(*picked):
-    return "ask:" + json.dumps({"v": 1, "status": "submitted", "answers": {"checks": {"picked": list(picked)}}})
-
-
-def test_the_card_shown_marks_the_folder_and_the_answer_is_saved_and_sent_to_the_conversation(tmp_path, folder, mgr):
+def test_the_rows_that_name_the_checks_mark_the_folder_and_are_kept_for_the_conversation(tmp_path, folder, mgr):
     sid = mgr.create(str(folder))["id"]
     assert mgr.coding.offer_pending(folder)
     mgr.send(sid, "offer")
-    until(lambda: mgr.get(sid)["question"])
-    assert mgr.get(sid)["question"]["offer"]["question"] == "checks"
-    assert not mgr.coding.offer_pending(folder)                                      # offered: not again, whatever comes next
-    mgr.answer(sid, "k3", answer_json("o1"))
-    assert mgr.coding.effective(folder)["checks"] == [PYTEST_CMD]
-    until(lambda: "checks" in kinds(mgr, sid))                                       # the running conversation was told at once
-    until(lambda: kinds(mgr, sid).count("done") == 2)
-
-
-def test_an_empty_answer_declines_and_a_skip_saves_nothing(tmp_path, folder, mgr):
-    sid = mgr.create(str(folder))["id"]
-    mgr.send(sid, "offer")
-    until(lambda: mgr.get(sid)["question"])
-    mgr.answer(sid, "k3", answer_json())
-    assert mgr.coding.effective(folder) == {"safe": [], "checks": []}
-    stored = json.loads(Path(mgr.coding.path).read_text(encoding="utf-8"))["projects"]
-    assert list(stored.values())[0]["declined"] is True
-    until(lambda: kinds(mgr, sid).count("done") == 2)
-    again = mgr.create(str(folder))["id"]
-    mgr.send(again, "offer")
-    until(lambda: mgr.get(again)["question"])
-    mgr.answer(again, "k3", "ask:" + json.dumps({"v": 1, "status": "skipped"}))
-    assert mgr.coding.effective(folder) == {"safe": [], "checks": []}
+    until(lambda: mgr.get(sid).get("suggestions"))
+    rows = mgr.get(sid)["suggestions"]
+    assert rows[0]["kind"] == "next" and "pytest" in rows[0]["prompt"] and not mgr.get(sid).get("question") and not mgr.get(sid).get("ask")
+    assert not mgr.coding.offer_pending(folder)                                      # named once: not again, whatever comes next
+    until(lambda: kinds(mgr, sid).count("done") == 1)

@@ -399,7 +399,7 @@ if ($Gui) {
     }
     if ($argApp.Count) { Start-Process -FilePath $exeApp -ArgumentList $mostra -WorkingDirectory $Radice }
     else { Start-Process -FilePath $exeApp -WorkingDirectory $Radice }
-    Esci 0
+    exit 0      # l'app è partita: la finestra del terminale si chiude da sola, senza aspettare Invio
 }
 
 # ------------------------------------------------------------------ già acceso?

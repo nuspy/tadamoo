@@ -63,7 +63,7 @@ class WiringTest(unittest.TestCase):
 
     def test_a_chip_shows_the_whole_message_wrapped_and_the_whole_message_is_its_tooltip(self):
         chips = CHAT[CHAT.index("function showChips"):CHAT.index("document.addEventListener(\"input\"")]
-        self.assertIn('btn(c.prompt, "ghost achip-s"', chips)                               # the text of the chip is the message, not a label
+        self.assertIn('btn(c.prompt, rows ? "ghost anext-row" : "ghost achip-s"', chips)                               # the text of the chip is the message, not a label
         self.assertNotIn(".slice(", chips.replace(".slice(0, 4)", ""))
         self.assertIn('T("ch.suggest.tip", c.prompt)', chips)
         rule = CSS[CSS.index(".asuggest .achip-s"):].split("}")[0]

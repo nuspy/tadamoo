@@ -1,5 +1,5 @@
-"""The card after a task: next steps built by code from the facts of the work, the project's own checks offered once, and the answer read without a
-model call when nothing more is wanted. Scripted model, no engine."""
+"""The rows after a task: next steps built by code from the facts of the work (what is left, what failed, what may be doubtful, the project's own checks named
+once), shown as plain rows under the answer and never as a question. Scripted model, no engine."""
 import json
 import threading
 import time
@@ -9,7 +9,6 @@ import pytest
 
 from tadamoo import agent_loop as al
 from tadamoo import nextsteps as ns
-from tadamoo import questions as qs
 from tadamoo.project_profile import Check
 from tadamoo.session import Session, SessionStore, Task
 from tadamoo.stack import AgentConfig, build_agent
@@ -29,7 +28,7 @@ def test_the_switch_is_off_where_nothing_configures_it_and_on_by_default_in_a_fi
     assert ns.enabled() is False
     ns.configure(tmp_path / "next-steps.json")
     assert ns.enabled() is True
-    ns.Prefs(tmp_path / "next-steps.json").write(False)
+    ns.prefs(tmp_path / "next-steps.json").write(False)
     assert ns.enabled() is False
 
 
@@ -39,109 +38,65 @@ def call(name, path, error=False):
     return al.ToolExecutionResult(name, {"path": path}, "ok", error)
 
 
-def fake_agent(steps=0, todo=(), gate=None, stop=al.FINAL, written=(), text="Add the report page"):
+def fake_agent(steps=0, todo=(), gate=None, stop=al.FINAL, written=(), text="Add the report page", broken=False):
     turns = [al.AgentTurn(i + 1, "", "", "") for i in range(steps)]
     if turns:
-        turns[0].tool_calls = [call("write_file", p) for p in written] + [call("read_file", "x"), call("edit_file", "broken", True)]
+        turns[0].tool_calls = [call("write_file", p) for p in written] + [call("read_file", "x")] + ([call("edit_file", "broken", True)] if broken else [])
     items = [{"content": c, "status": s} for c, s in todo]
     tools = SimpleNamespace(todo=SimpleNamespace(open_items=lambda: [i for i in items if i["status"] != "completed"]))
     return SimpleNamespace(turns=turns, tools=tools, gate=gate, stop_reason=stop, last_user_text=text)
 
 
-def labels(payload, qid="next"):
-    return [o["label"] for q in payload["questions"] if q["id"] == qid for o in q["options"]]
+def prompts(facts, lang="en"):
+    return [o["prompt"] for o in ns.offers(facts, lang)]
 
 
-def test_open_items_make_a_card_even_after_a_short_task():
+def test_open_items_make_a_row_even_after_a_short_task():
     facts = ns.facts_from(fake_agent(steps=2, todo=[("write the docs", "pending"), ("tag the release", "in_progress"), ("done one", "completed")]))
     assert ns.wanted(facts) and facts.open_items == ["write the docs", "tag the release"]
-    payload = ns.build(facts)
-    assert labels(payload) == ["Finish the open items", "Nothing more"]
-    q = payload["questions"][0]
-    assert q["options"][0]["recommended"] is True and "write the docs; tag the release" in q["options"][0]["description"] and q["allow_other"] is True
-    assert payload["source"] == "next_steps" and "_meta" in payload and "offer" not in payload
+    assert prompts(facts) == ["Finish the items still open on the checklist: write the docs; tag the release."]
 
 
-def test_a_small_task_with_nothing_to_follow_up_has_no_card():
+def test_a_small_task_with_nothing_to_follow_up_has_no_rows():
     assert not ns.wanted(ns.facts_from(fake_agent(steps=ns.MIN_STEPS - 1, written=["a.py"], gate=None)))      # too small
     clean = ns.facts_from(fake_agent(steps=ns.MIN_STEPS + 3, gate=object()))
-    assert not ns.wanted(clean) and ns.build(clean) is None                                                   # large, but nothing points anywhere
+    assert not ns.wanted(clean) and ns.offers(clean) == []                                                    # large, but nothing points anywhere
 
 
-def test_files_changed_and_no_check_set_up_offers_to_check_the_work():
-    facts = ns.facts_from(fake_agent(steps=ns.MIN_STEPS, written=["a.py", "a.py", "b.py"], gate=None))
-    assert facts.check == "missing" and facts.changed == ["a.py", "b.py"]
-    assert labels(ns.build(facts)) == ["Check the work", "Nothing more"]
+def test_files_changed_and_no_check_set_up_offers_to_check_and_to_go_over_the_changes():
+    facts = ns.facts_from(fake_agent(steps=ns.MIN_STEPS, written=["a.py", "a.py", "b.py"], gate=None, broken=True))
+    assert facts.check == "missing" and facts.changed == ["a.py", "b.py"] and facts.errors == ["edit_file"]
+    assert prompts(facts) == ["Go back over what failed along the way (edit_file) and tell me whether anything is still wrong.",
+                              "Run the project's tests or its build and tell me what they show.",
+                              "Go over the changes you made (a.py, b.py) and point out anything doubtful."]
     assert ns.facts_from(fake_agent(steps=ns.MIN_STEPS, written=["a.py"], gate=object())).check == ""
 
 
-def test_a_failed_check_comes_first_and_carries_the_lesson_that_applies():
-    seen = []
-
-    def lessons(problem):
-        seen.append(problem)
-        return "Lessons from your earlier work (...):\n- (this project) tests fail | Went wrong: x | Fix: run the migration first"
-    facts = ns.facts_from(fake_agent(steps=8, todo=[("tidy up", "pending")], gate=object(), stop=al.VERIFY_FAILED, written=["a.py"]), lesson_for=lessons)
-    payload = ns.build(facts)
-    assert labels(payload) == ["Fix the failing checks", "Finish the open items", "Nothing more"] and seen == ["checks failed"]
-    first = payload["questions"][0]["options"][0]
-    assert first["recommended"] is True and "run the migration first" in first["description"]
+def test_the_rows_come_in_order_and_there_are_at_most_four():
+    facts = ns.facts_from(fake_agent(steps=8, todo=[("tidy up", "pending")], gate=object(), stop=al.VERIFY_FAILED, written=["a.py"], broken=True),
+                          checks=detected(("test", "a b")))
+    rows = prompts(facts)
+    assert len(rows) == ns.MAX_ROWS == 4 and rows[0].startswith("Fix the failing") and rows[1].startswith("Finish the items") and rows[2].startswith("Go back over what failed")
+    assert rows[3] == "Run the checks this folder seems to have (a b) and tell me what they show."
 
 
-def test_the_card_speaks_the_language_of_the_request():
-    payload = ns.build(ns.facts_from(fake_agent(steps=8, todo=[("scrivere i test", "pending")])), "it")
-    assert labels(payload) == ["Finire le voci aperte", "Nient'altro"] and "scrivere i test" in payload["questions"][0]["options"][0]["description"]
-    assert ns.build(ns.facts_from(fake_agent(steps=8, todo=[("x y", "pending")])), "fr")["questions"][0]["text"] == "What would you like to do next?"
+def test_every_row_is_marked_as_a_next_step_and_speaks_the_language_of_the_request():
+    rows = ns.offers(ns.facts_from(fake_agent(steps=8, todo=[("scrivere i test", "pending")])), "it")
+    assert rows == [{"prompt": "Finisci le voci ancora aperte nella lista: scrivere i test.", "kind": "next"}]
+    assert prompts(ns.facts_from(fake_agent(steps=8, todo=[("x y", "pending")])), "fr") == ["Finish the items still open on the checklist: x y."]
 
 
 def detected(*pairs):
     return [Check(kind, command, "pyproject.toml") for kind, command in pairs]
 
 
-def test_the_checks_are_offered_as_a_multiple_choice_with_the_useful_kinds_first():
+def test_the_projects_checks_are_named_with_the_useful_kinds_first_and_the_ones_without_a_command_left_out():
     checks = detected(("build", "make build"), ("lint", "python -m ruff check ."), ("test", "python -m pytest -x -q"), ("build", ""))
-    facts = ns.facts_from(fake_agent(steps=1, written=["a.py"], gate=None), checks=checks)
-    payload = ns.build(facts, show_next=False)
-    q = payload["questions"][0]
-    assert q["id"] == "checks" and q["kind"] == "multi" and q["required"] is False and q["allow_other"] is False
-    assert [o["label"] for o in q["options"]] == ["python -m pytest -x -q", "python -m ruff check .", "make build"]
-    assert [bool(o.get("recommended")) for o in q["options"]] == [True, True, False]
-    assert payload["offer"] == {"question": "checks", "commands": {"o1": "python -m pytest -x -q", "o2": "python -m ruff check .", "o3": "make build"}}
-    assert any("gate is off" in n for n in payload["notes"])
-    assert not any("gate is off" in n for n in ns.build(ns.facts_from(fake_agent(written=["a"], gate=object()), checks=checks), show_next=False)["notes"])
-
-
-def test_one_detected_check_is_a_yes_or_no_question():
-    facts = ns.facts_from(fake_agent(steps=1, written=["a.py"]), checks=detected(("test", "cargo test")))
-    payload = ns.build(facts, show_next=False)
-    q = payload["questions"][0]
-    assert q["kind"] == "confirm" and "cargo test" in q["text"] and payload["offer"]["commands"] == {"yes": "cargo test"}
-
-
-def test_both_questions_in_one_card_and_the_answer_round_trip():
-    facts = ns.facts_from(fake_agent(steps=8, todo=[("tidy", "pending")], written=["a.py"]), checks=detected(("test", "a b"), ("lint", "c d")))
-    payload = ns.build(facts)
-    meta = payload.pop("_meta")
-    assert [q["id"] for q in payload["questions"]] == ["checks", "next"] and payload["offer"]["commands"] == {"o1": "a b", "o2": "c d"}
-    checked = qs.check_answer(payload, {"status": "submitted", "answers": {"checks": {"picked": ["o1"]}, "next": {"picked": ["o3"]}}})
-    text = qs.format_answer(payload, checked)
-    assert "Run these checks before finishing? -> a b" in text and "Nothing more" in text
-    assert ns.settle(meta, text) == meta["closed"]
-
-
-def test_settle_reads_the_answer_without_a_model():
-    facts = ns.facts_from(fake_agent(steps=8, todo=[("tidy", "pending")]))
-    payload = ns.build(facts)
-    meta = payload.pop("_meta")
-
-    def answered(picked, text=""):
-        return qs.format_answer(payload, qs.check_answer(payload, {"status": "submitted", "answers": {"next": {"picked": picked, "text": text}}}))
-    assert ns.settle(meta, answered(["o2"])) == "Understood, nothing more for now."
-    assert ns.settle(meta, answered(["o1"])) is None                              # an action: the agent works on
-    assert ns.settle(meta, answered([], "also update the readme")) is None        # a typed answer: the agent reads it
-    assert ns.settle(meta, "a normal message") is None
-    only = ns.build(ns.facts_from(fake_agent(written=["a"]), checks=detected(("test", "a b"), ("lint", "c d"))), show_next=False)
-    assert ns.settle(only.pop("_meta"), qs.ANSWER_HEADER + "\n1. Run these checks before finishing? -> a b") == "Noted."
+    facts = ns.facts_from(fake_agent(steps=ns.MIN_STEPS, written=["a.py"], gate=None), checks=checks)
+    assert [c["command"] for c in facts.checks] == ["python -m pytest -x -q", "python -m ruff check .", "make build"]
+    rows = ns.offers(facts)
+    assert any("(python -m pytest -x -q; python -m ruff check .; make build)" in r["prompt"] for r in rows) and ns.offers_checks(facts, rows)
+    assert not ns.offers_checks(ns.facts_from(fake_agent(steps=1, written=["a.py"])), rows)
 
 
 # -- the conversation ------------------------------------------------------------------------------------------------
@@ -209,44 +164,27 @@ def open_item_run():
     return [reply(calls=[TODO]), reply("All done."), reply("All done, really.")]
 
 
-def test_after_a_final_answer_with_open_items_the_card_is_shown_and_nothing_more_costs_no_model_call(tmp_path):
+def test_after_a_final_answer_with_open_items_the_next_steps_are_offered_as_prompts_and_nothing_waits_for_a_reply(tmp_path):
     model = Model(*open_item_run())
     session, ev, built = session_with(tmp_path, model)
     session.send("m1", "Prepare the release")
     done = ev.wait("done")
-    ask = ev.wait("ask")
-    assert done["stop_reason"] == al.FINAL and ask["source"] == "next_steps" and "_meta" not in ask
-    q = ask["questions"][0]
-    assert [o["label"] for o in q["options"]] == ["Finish the open items", "Nothing more"]
-    before, n = model.calls, len(ev.items)
-    nothing = qs.ANSWER_HEADER + "\n1. " + q["text"] + " -> Nothing more\n" + qs.GO_ON
-    session.send("m2", nothing)
-    closed = ev.wait("done", after=n)
-    assert closed["final"] == "Understood, nothing more for now." and model.calls == before and ev.count("ask") == 1      # no second card either
+    chips = ev.wait("suggestions")
+    assert done["stop_reason"] == al.FINAL and ev.count("ask") == 0                                  # no question: nothing in the list of what waits for the person
+    assert [i["prompt"] for i in chips["items"]] == ["Finish the items still open on the checklist: write the docs."] and chips["ms"] == 0 and chips["tokens"] == 0
 
 
-def test_picking_an_action_goes_back_to_the_model(tmp_path):
-    model = Model(*open_item_run())
-    session, ev, _ = session_with(tmp_path, model)
-    session.send("m1", "Prepare the release")
-    q = ev.wait("ask")["questions"][0]
-    model.steps = [reply("Docs written."), reply("Docs written.")]       # the open item sends the agent back once more
-    before, n = model.calls, len(ev.items)
-    session.send("m2", qs.ANSWER_HEADER + "\n1. " + q["text"] + " -> Finish the open items\n" + qs.GO_ON)
-    assert ev.wait("done", after=n)["final"] == "Docs written." and model.calls > before
-
-
-def test_the_card_is_not_shown_when_the_switch_is_off_or_nobody_watches_or_the_task_is_small(tmp_path):
+def test_nothing_is_offered_when_the_switch_is_off_or_nobody_watches_or_the_task_is_small(tmp_path):
     session, ev, _ = session_with(tmp_path / "a", Model(*open_item_run()), switch=False)
     session.send("m1", "Prepare the release")
     ev.wait("done")
     time.sleep(0.3)
-    assert ev.count("ask") == 0
+    assert ev.count("ask") == 0 and ev.count("suggestions") == 0
     session, ev, _ = session_with(tmp_path / "b", Model(*open_item_run()), unattended=True)
     session.send("m1", "Prepare the release")
     ev.wait("done")
     time.sleep(0.3)
-    assert ev.count("ask") == 0
+    assert ev.count("ask") == 0 and ev.count("suggestions") == 0
     session, ev, _ = session_with(tmp_path / "c", Model(reply("Hello!")))
     session.send("m1", "Say hello")
     ev.wait("done")
@@ -262,22 +200,34 @@ def finished_task(session, written=("a.py",), steps=2):
     return Task("t1", "Add the report page", agent, since=0)
 
 
-def test_the_projects_checks_are_offered_once_after_the_first_work_on_files(tmp_path):
+def test_the_projects_checks_are_named_once_after_the_first_work_on_files(tmp_path):
     session, ev, _ = session_with(tmp_path, Model())
     (tmp_path / "ws" / "pyproject.toml").write_text("[tool.pytest.ini_options]\ntestpaths = ['tests']\n", encoding="utf-8")
     session.checks_offer = True
-    assert session._next_steps(finished_task(session)) is True
-    ask = ev.wait("ask")
-    assert ask["offer"]["commands"]["yes"] == "python -m pytest -x -q" and ask["questions"][0]["kind"] == "confirm"
-    assert session.checks_offer is False and session._steps_meta is not None
-    assert session._next_steps(finished_task(session)) is False                  # not again, and nothing else to say after a small task
+    assert session._next_steps(finished_task(session, steps=ns.MIN_STEPS)) is True
+    rows = ev.wait("suggestions")
+    assert rows["kind"] == "next" and rows["checks_named"] is True and any("python -m pytest -x -q" in i["prompt"] for i in rows["items"])
+    assert ev.count("ask") == 0 and session.checks_offer is False                     # a row, not a question: nothing waits for a reply
+    again = session._next_steps(finished_task(session, steps=ns.MIN_STEPS))
+    assert again is True and ev.items[-1]["checks_named"] is False                     # the rows about the work come again, the checks are not named again
 
 
-def test_no_offer_when_no_file_was_written_or_the_server_has_not_asked_for_it(tmp_path):
+def test_no_checks_row_when_no_file_was_written_or_the_server_has_not_asked_for_it(tmp_path):
     session, ev, _ = session_with(tmp_path, Model())
     (tmp_path / "ws" / "pyproject.toml").write_text("[tool.pytest.ini_options]\n", encoding="utf-8")
     session.checks_offer = True
-    assert session._next_steps(finished_task(session, written=())) is False
+    assert session._next_steps(finished_task(session, written=(), steps=ns.MIN_STEPS)) is False
     session.checks_offer = False
-    assert session._next_steps(finished_task(session)) is False
-    assert ev.count("ask") == 0
+    session._next_steps(finished_task(session, steps=ns.MIN_STEPS))
+    assert not any(i.get("checks_named") for i in ev.items if i["event"] == "suggestions") and ev.count("ask") == 0
+
+
+# -- the next steps as ready prompts -----------------------------------------------------------------------------------
+
+def test_the_next_steps_are_ready_prompts_and_nothing_when_nothing_real_is_left():
+    facts = ns.Facts(steps=8, open_items=["write the docs", "tag the release"], check="failed")
+    rows = prompts(facts, "it")
+    assert len(rows) == 2 and rows[0].startswith("Correggi") and "write the docs; tag the release" in rows[1]
+    assert prompts(ns.Facts(steps=9, check="missing"), "en") == ["Run the project's tests or its build and tell me what they show."]
+    assert ns.offers(ns.Facts(steps=9), "en") == [] and ns.offers(ns.Facts(steps=2, check="missing"), "en") == []
+    assert all(set(o) == {"prompt", "kind"} for o in ns.offers(facts, "en"))                  # no question, no options: rows that fill the box

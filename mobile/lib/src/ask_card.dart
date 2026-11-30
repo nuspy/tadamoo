@@ -285,6 +285,33 @@ class SuggestionChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
+    if (items.every((c) => c['kind'] == 'next')) {
+      // the next steps after a task: plain lines to pick, not chips
+      final muted = Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).hintColor);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+        child: Semantics(
+          container: true,
+          label: Texts.t('ask.suggest.label'),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final c in items)
+              InkWell(
+                onTap: () => onPick(c['prompt'] ?? ''),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Container(
+                    width: double.infinity,
+                    alignment: Alignment.centerLeft,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(border: Border(left: BorderSide(color: Theme.of(context).dividerColor, width: 2))),
+                    child: Text(c['prompt'] ?? '', style: muted),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
       child: Semantics(
