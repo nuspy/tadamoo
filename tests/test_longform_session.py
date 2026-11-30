@@ -2,6 +2,7 @@
 control line of the Agentic coding tab, and the harness writing the text itself (estimate, plan, parts, check). The model-called tool `plan_long_answer`
 is gone. Scripted model, no engine."""
 import copy
+import json
 import re
 import threading
 import time
@@ -27,8 +28,19 @@ class Model(Script):
     def chat_completion(self, messages, tools=None, on_delta=None, **kwargs):
         if tools:
             self.agent_calls.append(copy.deepcopy(messages))
-            return self.steps.pop(0)
+            return self.steps.pop(0) if self.steps else self.writer(messages)
         return super().chat_completion(messages, on_delta=on_delta, **kwargs)
+
+    @staticmethod
+    def writer(messages):
+        """What a model does with the note of a length the person gave: calls write_long once with that length, then says it is done."""
+        if messages[-1].get("role") == "tool":
+            return say("Fatto: il testo è nel file.")
+        note = next((m["content"] for m in reversed(messages) if "call write_long" in str(m.get("content")) or "chiama write_long" in str(m.get("content"))), "")
+        words = re.search(r"words=(\d+)", note)
+        call = {"id": "w1", "type": "function", "function": {"name": "write_long", "arguments": json.dumps(
+            {"brief": next(m["content"] for m in messages if m.get("role") == "user" and not str(m.get("content")).startswith("[")), "words": int(words.group(1)) if words else 0})}}
+        return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [call]}, "finish_reason": "tool_calls"}]}
 
     def _part(self, messages, last):
         src = re.search(r"-----\n(.*?)\n-----", last, re.S)
@@ -86,11 +98,11 @@ def _quiet(monkeypatch):
     monkeypatch.setattr(lf, "_side", lambda: {"session": "tech"})
 
 
-def session_with(tmp_path, client, unattended=False):
+def session_with(tmp_path, client, unattended=False, mode="auto"):
     ws = tmp_path / "ws"
     ws.mkdir(parents=True, exist_ok=True)
     built = build_agent(AgentConfig(workspace=str(ws), data_dir=str(tmp_path / "data"), use_memory=False, use_checkpoints=False,
-                                    permission_mode="default", max_turns=6), client=client)
+                                    permission_mode=mode, max_turns=6), client=client)
     events = Events()
     session = Session(built, SessionStore(tmp_path / "hist", redact=built.agent.secrets.mask_secrets), events, session_id="s1", sleep=lambda s: None,
                       unattended=unattended)
@@ -100,6 +112,12 @@ def session_with(tmp_path, client, unattended=False):
 ASK = "Scrivi un report di 10.000 parole sui fiumi d'Europa"
 ASK_EN = "Write a report of 12000 words about the rivers of Europe"
 ASK_EN_3 = "Write a report of 27000 words about the rivers of Europe"           # three parts of what a reply holds
+ASK_RUN = "Write a report about the rivers of Europe" + chr(10) * 2 + "[long answer: mode=write; language=English]"       # the control line: the harness writes it
+
+
+def long_file(tmp_path):
+    """The text write_long saved last, under the working folder."""
+    return sorted((tmp_path / "ws" / ".tadamoo" / "artifacts").glob("long_*.md"), key=lambda f: f.stat().st_mtime)[-1].read_text(encoding="utf-8")
 
 
 def accept(session, ev, q, option=0, after=0):
@@ -123,32 +141,29 @@ def harness_notes(built):
     return [m["content"] for m in built.agent.messages if m.get("note") and str(m.get("content")).startswith("[harness] ") and "parts" in str(m["content"]).lower() + "parti"]
 
 
-def test_the_agent_is_never_asked_for_the_text_by_a_tool_call(tmp_path):
+def test_the_harness_writing_the_text_never_asks_the_agent_for_it(tmp_path):
     model = Model(estimate=12000, plan_chunks=2)
     session, ev, built = session_with(tmp_path, model)
-    session.send("m1", ASK_EN)
+    session.send("m1", ASK_RUN)
     done = ev.wait("done")
     assert done["stop_reason"] == al.FINAL and model.agent_calls == []
     assert "plan_long_answer" not in str(built.agent.messages)
 
 
-# -- a length that cannot be one reply: the parts start at once ------------------------------------------------------------
+# -- a length the person gave that cannot be one reply: the model reads the request first, then write_long ------------------
 
-def test_a_length_beyond_one_reply_starts_the_parts_at_once_with_a_note_and_no_card(tmp_path):
-    model = Model(estimate=12000, plan_chunks=2)
+def test_a_length_beyond_one_reply_goes_to_the_model_with_a_note_and_no_card_and_it_writes_with_write_long(tmp_path):
+    model = Model(plan_chunks=2)
     session, ev, built = session_with(tmp_path, model)
     session.send("m1", ASK_EN)
     done = ev.wait("done")
-    assert "ask" not in ev.kinds() and done["stop_reason"] == al.FINAL
-    assert any("12,000 words" in n and "in 2 parts" in n for n in harness_notes(built)), harness_notes(built)
-    text = built.agent.turns[-1].assistant_content
-    assert done["final"] == text and text.count("Opening paragraph of chapter") == 2
-    assert ev.shown().count("Opening paragraph of chapter") == 2
-    kinds = [p["event"] for p in ev.progress()]
-    assert kinds[0] == "estimate" and "plan" in kinds and kinds.count("segment_done") == 2 and kinds[-1] == "done" and "review" in kinds
+    assert "ask" not in ev.kinds() and done["stop_reason"] == al.FINAL and done["final"] == "Fatto: il testo è nel file."
+    note = next(str(m["content"]) for m in built.agent.messages if m.get("note") and "12,000 words" in str(m.get("content")))
+    assert "call write_long once for the whole text with words=12000" in note and "waiting for their go" in note
+    assert any("words=12000" in str(m.get("content")) for m in model.agent_calls[0])                  # the model reads the note before anything
+    assert long_file(tmp_path).count("Opening paragraph of chapter") == 2
     asked = [c["kind"] for c in model.calls]
-    assert asked[:2] == ["estimate", "plan"] and asked.count("part") == 2 and asked.count("review") >= 1
-    assert model.agent_calls == [] and built.agent.turns[-1].assistant_content == text
+    assert asked[0] == "plan" and asked.count("part") == 2 and asked.count("review") >= 1        # the length was given: no estimate
 
 
 class Audit:
@@ -163,7 +178,7 @@ def test_each_part_is_kept_in_the_audit_with_what_it_asked_wrote_and_ended_with(
     model = Model(estimate=12000, plan_chunks=2)
     session, ev, built = session_with(tmp_path, model)
     built.agent.audit = Audit()
-    session.send("m1", ASK_EN)
+    session.send("m1", ASK_RUN)
     ev.wait("done")
     parts = [d for action, d in built.agent.audit.rows if action == "long_part"]
     assert [p["index"] for p in parts] == [1, 2] and all(p["finish"] == "stop" and p["calls"] >= 1 and "completion_tokens" in p for p in parts)
@@ -189,9 +204,9 @@ def test_the_note_of_a_short_request_is_in_the_language_of_the_request(tmp_path,
     notes = [m["content"] for m in built.agent.messages if m.get("note") and str(m.get("content")).startswith("[harness] ")]
     note = next(n for n in notes if "parole" in n or "words" in n)
     if lang == "it":
-        assert "Il testo richiesto è di circa" in note and "parti, controllate" in note
+        assert "Il testo richiesto è di circa" in note and "chiama write_long" in note
     else:
-        assert "The text asked is about" in note and "parts, checked" in note
+        assert "The text asked is about" in note and "call write_long" in note
 
 
 def test_a_request_whose_language_cannot_be_told_gets_the_english_note(tmp_path):
@@ -204,7 +219,7 @@ def test_a_request_whose_language_cannot_be_told_gets_the_english_note(tmp_path)
 def test_the_text_is_kept_as_a_file_and_the_history_keeps_what_it_is_and_where(tmp_path):
     model = Model(say("Fatto."), estimate=12000, plan_chunks=2)
     session, ev, built = session_with(tmp_path, model)
-    session.send("m1", ASK_EN)
+    session.send("m1", ASK_RUN)
     done = ev.wait("done")
     last = built.agent.messages[-1]
     assert last["role"] == "assistant" and last["content"].startswith("[long text] «Rivers»") and last["file"]["path"] == "rivers.md"
@@ -245,13 +260,13 @@ def test_a_reply_inside_the_band_after_tool_work_or_for_a_short_ask_offers_nothi
     assert not [e for e in ev.items if e.get("event") == "suggestions" and "words of the" in str(e.get("items"))]
 
 
-def test_where_nobody_watches_the_parts_start_at_once_too(tmp_path):
+def test_where_nobody_watches_the_model_writes_it_with_write_long_too(tmp_path):
     model = Model()
     session, ev, built = session_with(tmp_path, model, unattended=True)
     session.send("m1", ASK_EN_3)
     done = ev.wait("done")
-    assert "ask" not in ev.kinds() and done["stop_reason"] == al.FINAL and done["final"].count("Opening paragraph of chapter") == 3
-    assert any("The text asked is about 27,000 words" in str(m.get("content")) and "in 3 parts" in str(m.get("content")) for m in built.agent.messages)
+    assert "ask" not in ev.kinds() and done["stop_reason"] == al.FINAL and long_file(tmp_path).count("Opening paragraph of chapter") == 3
+    assert any("The text asked is about 27,000 words" in str(m.get("content")) and "words=27000" in str(m.get("content")) for m in built.agent.messages)
 
 
 def test_ordinary_requests_are_left_alone(tmp_path):
@@ -272,9 +287,9 @@ def test_an_estimate_under_the_threshold_gives_the_request_back_to_the_model(tmp
 
 
 def test_the_side_session_reaches_the_short_calls_only(tmp_path):
-    model = Model(review=reviewing([fix("insert_after", 2, "Closing paragraph of chapter 2 wraps up the argument")]))
+    model = Model(review=reviewing([fix("insert_after", 2, "Closing paragraph of chapter 2 wraps up the argument")]), estimate=12000)
     session, ev, built = session_with(tmp_path, model, unattended=True)
-    session.send("m1", ASK_EN)
+    session.send("m1", ASK_RUN)
     ev.wait("done")
     by = {k: [c for c in model.calls if c["kind"] == k] for k in ("estimate", "plan", "review", "part", "fix")}
     assert by["fix"] and by["part"]
@@ -285,9 +300,9 @@ def test_the_side_session_reaches_the_short_calls_only(tmp_path):
 
 
 def test_a_fix_changes_the_text_the_page_shows_and_the_history_keeps(tmp_path):
-    model = Model(review=reviewing([fix("replace", 3, "Middle paragraph of chapter 3 holds `code3`")]))
+    model = Model(review=reviewing([fix("replace", 3, "Middle paragraph of chapter 3 holds `code3`")]), estimate=27000)
     session, ev, built = session_with(tmp_path, model, unattended=True)
-    session.send("m1", ASK_EN_3)
+    session.send("m1", ASK_RUN)
     done = ev.wait("done")
     revised = next(p for p in ev.progress() if p["event"] == "revised")
     assert "Rewritten paragraph of chapter 3" in revised["text"] and revised["text"] == done["final"] == built.agent.turns[-1].assistant_content
@@ -496,7 +511,8 @@ def test_a_model_known_to_write_short_replies_gets_a_report_in_parts_earlier(tmp
     model.limit = 6000                                       # a reply of 3,600 words: a 5000-word report is over it
     session, ev, built = session_with(tmp_path, model, unattended=True)
     session.send("m1", "Write a report of 5000 words about the rivers of Europe")
-    assert ev.wait("done")["final"].count("Opening paragraph of chapter") == 2
+    ev.wait("done")
+    assert long_file(tmp_path).count("Opening paragraph of chapter") == 2
 
 
 def test_without_a_measure_the_general_threshold_still_applies(tmp_path):
@@ -507,7 +523,8 @@ def test_without_a_measure_the_general_threshold_still_applies(tmp_path):
     model = Measured(estimate=12000, plan_chunks=2)
     session, ev, built = session_with(tmp_path / "big", model, unattended=True)
     session.send("m1", ASK_EN)                                                                       # 16,200 tokens: over it, in two parts
-    assert ev.wait("done")["final"].count("Opening paragraph of chapter") == 2
+    ev.wait("done")
+    assert long_file(tmp_path / "big").count("Opening paragraph of chapter") == 2
 
 
 def test_a_thinking_that_used_the_whole_output_is_rescued_by_writing_the_text_in_parts(tmp_path):
@@ -569,7 +586,8 @@ def test_the_words_a_token_makes_is_the_conversations_and_changes_what_is_long(t
     session, ev, built = session_with(tmp_path / "other", model, unattended=True)
     session.set_words_per_token(45)                         # a language that makes fewer words a token: a reply holds 6750, 80 % of 9000 does not fit
     session.send("m1", ask)
-    assert ev.wait("done")["final"].count("Opening paragraph of chapter") == 2
+    ev.wait("done")
+    assert long_file(tmp_path / "other").count("Opening paragraph of chapter") == 2
     assert _valid_settings({"words_per_token": 65}) and _valid_settings({"words_per_token": 0})
     assert not _valid_settings({"words_per_token": 9}) and not _valid_settings({"words_per_token": "65"}) and not _valid_settings({"words_per_token": True})
 
@@ -651,3 +669,9 @@ def test_folding_after_an_answer_happens_only_over_the_threshold_and_adds_no_mis
     n = len(agent.messages)
     assert agent.fold_if_due() is True and agent.context.prepared == 1
     assert not any("Mission card" in str(m.get("content")) for m in agent.messages[n:])
+
+
+def test_write_long_says_a_text_in_two_languages_is_two_calls_each_written_in_its_language(tmp_path):
+    session, ev, built = session_with(tmp_path, Model())
+    schema = next(s for s in built.agent.tools.schemas() if s["function"]["name"] == "write_long")["function"]["description"]
+    assert "two calls, one per `language`" in schema and "not a translation of the other" in schema

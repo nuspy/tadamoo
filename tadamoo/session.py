@@ -1539,12 +1539,16 @@ class Session:
                "yes": "Yes, in {parts} parts", "yes_d": "The length is estimated and the text planned, each part is written and checked on its own, then the whole is "
                                                          "checked and corrected; you see the text as it comes.",
                "no": "No, in one go", "no_d": "One reply; it will probably come out shorter than asked.",
-               "auto": "The text asked is about {words} words, more than one reply holds: the harness writes it in {parts} parts, checked."},
+               "stated": "The text asked is about {words} words, more than one reply holds. First do what the request asks before the text, if anything "
+                         "(questions to the person, research, a plan, waiting for their go). When it is time to write, call write_long once for the whole "
+                         "text with words={n} (once for each language when it is wanted in more than one), and do not write it yourself."},
         "it": {"q": "La richiesta è di circa {words} parole ({tokens} token), più di quante una risposta ne scriva bene. La scrivo in {parts} parti?",
                "yes": "Sì, in {parts} parti", "yes_d": "Si stima la lunghezza e si pianifica il testo, ogni parte è scritta e controllata da sola, poi si controlla "
                                                        "e si corregge il tutto; vedi il testo man mano.",
                "no": "No, in un colpo solo", "no_d": "Una sola risposta; probabilmente sarà più corta del richiesto.",
-               "auto": "Il testo richiesto è di circa {words} parole, più di quante ne stia in una risposta: lo scrive il harness in {parts} parti, controllate."},
+               "stated": "Il testo richiesto è di circa {words} parole, più di quante ne stia in una risposta. Prima fai ciò che la richiesta chiede prima "
+                         "del testo, se chiede qualcosa (domande alla persona, ricerca, un piano, aspettare il suo via). Quando è il momento di scrivere, "
+                         "chiama write_long una volta per tutto il testo con words={n} (una volta per lingua se lo vuole in più lingue) e non scriverlo tu."},
     }
     LONG_PRIOR_CHARS = 30_000       # the earlier conversation that rides ahead of the parts, newest kept
 
@@ -1606,10 +1610,11 @@ class Session:
             strings = self.LONG_TEXT["it" if lf.request_language(text) == "it" else "en"]
             point = "." if strings is self.LONG_TEXT["it"] else ","
             fill = {"words": f"{words:,}".replace(",", point), "tokens": f"{(found['tokens'] // 100) * 100 or found['tokens']:,}".replace(",", point), "parts": found["parts"]}
-            if found.get("auto"):                             # a text that cannot be one reply: no card, the parts start at once
-                self._audit("long_answer", {"auto": found["parts"], "words": found["words"]})
-                agent.append({"role": "user", "content": "[harness] " + strings["auto"].format(**fill), "note": True})
-                return self._long_run(task)
+            if found.get("auto"):                             # the person gave the length: no card, and the model reads the request first
+                self._long_request = None                     # (questions, research, their go, several languages) and writes with write_long
+                self._audit("long_answer", {"stated": found["parts"], "words": found["words"]})
+                agent.append({"role": "user", "content": "[harness] " + strings["stated"].format(**fill, n=found["words"]), "note": True})
+                return False
             payload = qs.normalise({"questions": [{"id": "long_parts", "text": strings["q"].format(**fill), "kind": "single", "allow_other": False,
                 "options": [{"label": strings["yes"].format(**fill), "description": strings["yes_d"], "recommended": True},
                             {"label": strings["no"], "description": strings["no_d"]}]}]})
@@ -1819,7 +1824,8 @@ class Session:
             "Put what the writer needs in `brief` (topic, outline, "
             "tone, what the earlier texts said): it sees nothing else. Gives back where the text was saved and how long it is. Optional: `words` "
             "(target length), `path` (a file in the working folder; default under .tadamoo/artifacts/), `language`, `style`; `mode` translate or "
-            "rewrite with `source_path` (the file to work from).",
+            "rewrite with `source_path` (the file to work from). The same text wanted in two languages is two calls, one per `language`, each "
+            "written directly in its language from the same brief (not a translation of the other), each to its own `path`.",
             {"type": "object", "properties": {
                 "brief": {"type": "string", "description": "what to write, or for translate/rewrite what to do"},
                 "words": {"type": "integer", "description": "target length in words, an order of magnitude unless the person asked for it exactly; 0 lets the harness estimate it"},
