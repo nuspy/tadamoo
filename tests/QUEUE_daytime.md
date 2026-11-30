@@ -434,3 +434,30 @@ Portafoglio > vault > «Importa da Google Authenticator» (PC), e Impostazioni d
 - Cosa verificare: la descrizione a parole ha senso nella lingua dell'interfaccia; un conflitto non si applica senza scelta; dopo l'unione la copia non risulta più «modificata»; il secondo update riapplica le istruzioni salvate.
 - Telegiornale da Videonews: installa il plugin da `E:\Projects\skills\Videonews\skills\plugins\ai-newscast` (Settings > Skills), poi `python -m tadamoo.plugin list` deve mostrare `make_newscast` e il comando `investigate`; fai girare un'edizione corta (`check_only`) e controlla che lo strumento si carichi solo alla prima chiamata.
 - Voce nell'harness (dopo aver riavviato il servizio voce, perché `/brain/say` con solo `lang` è nuovo): con la sintesi vocale caricata chiedi in chat «dimmi buongiorno in francese ad alta voce»: deve parlare in francese con la voce che il francese riceve per l'avatar, e `voice_status` deve dire cosa è caricato. In una sessione voce di'  «parla francese» e poi chiedi alla chat la lingua: `voice_language` deve dire francese e «bloccata». `meeting_join` deve chiedere conferma ogni volta.
+
+## Profili di inferenza completi (30 novembre 2026) — da provare sull'app vera, dopo il riavvio deciso dall'utente
+
+Il riavvio del servizio esegue la migrazione dei record esistenti (conversazioni e piani: copia intera → riferimento al profilo più differenze). Prima, copia di `agent_sessions.json`, dei piani e di `presets.json`.
+
+- Migrazione: aprire una conversazione e un piano che esistevano; le impostazioni mostrate devono essere quelle di prima; solo i campi diversi dal Machine Default sono in rosso, con «modificato qui» e «torna al profilo».
+- Cambiare il Machine Default in Settings (per esempio il ragionamento): una conversazione senza differenze lo segue alla chiamata dopo (anche una già in corso); una che ha il proprio valore per quel campo lo tiene.
+- Scegliere un altro profilo dall'elenco del pannello su una conversazione e su un piano: il pannello mostra i valori di quel profilo con le differenze sopra, e salvando un profilo cambiano i collegati.
+- Livelli: impostare «extra alto» su un modello che arriva a «alto» (provider con elenco dei livelli dichiarato): la chiamata esce con «alto» e la GUI dice salvato «extra alto», usato «alto». A parità di distanza si va al più alto.
+- Piano: la conversazione che lo esegue segue le impostazioni del piano; cambiare il piano mentre gira arriva alla chiamata successiva; il livello per passo resta sopra a tutto.
+- Skill personali: scrivere una skill dalla Chat (livello massimo) e farla eseguire; i passaggi `ai()` usano il profilo della skill (Machine Default se non ne ha).
+- Telegiornale: lanciarlo da una conversazione con un livello diverso dal predefinito e controllare nel registro che le chiamate al modello portino quel livello e il campionamento (TADAMOO_INFERENCE e rilettura `inference-now`).
+- RAG: dare a un archivio il profilo di costruzione e fare l'arricchimento: le chiamate portano quel profilo. Il profilo d'uso è salvato ma nessuna chiamata lo applica ancora.
+- Android: «Impostazioni di inferenza» apre la schermata nativa (non la pagina web) con il profilo e i dieci parametri; una differenza è in rosso, «torna al profilo» la toglie; il livello mostra salvato e usato; i due pulsanti sono separati da «Opzioni della conversazione».
+- Righe dei prossimi passi: dopo un compito con voci aperte o errori compaiono righe semplici (non chip, non scheda) sotto la risposta, sulla pagina web e su Android; toccarne una la mette nella casella e non la invia; non compaiono nella scheda Azioni.
+
+## Mod compatibili con Claude Code (30 novembre 2026) — da provare sull'app vera
+
+Serve Node (`addons/node`) e esbuild (`addons/esbuild`). Copia dei sette mod ufficiali usata solo come materiale di prova: `D:	mp\ccmods`.
+
+- Connectors > Mod: installa dal disco un mod (una cartella con `.claude-plugin/plugin.json` e `hooks/hooks.json`) e da GitHub (`owner/repo` con `.claude-plugin/marketplace.json`); controlla «Quanto gira qui», interruttore acceso/spento, Togli.
+- Una conversazione con un mod acceso: un mod che rifiuta o riscrive una chiamata di strumento (`tool.call`), uno che cambia il prompt (`prompt.submit`) e uno che aggiunge una sezione al prompt di sistema; il messaggio rifiutato appare come nota.
+- Un mod che apre un pannello e mette una riga sopra il prompt (con un bottone): la pagina web e l'app Android li disegnano, il bottone aggiorna il valore; lo stato e i toast.
+- Accendere e spegnere un mod per una conversazione, per un piano e per una skill (`/api/mods/for/...`); la conversazione di un piano segue il piano; una skill applica i suoi mod solo mentre gira.
+- «Crea un mod» dalla Chat: chiedere al modello di scrivere un mod (`make_mod`), controllare che si carichi, che resti spento e che `turn_on_mod` chieda il permesso.
+- L'autocontrollo: `python -m tadamoo.mods selftest` dà 51 su 51; il controllo degli aggiornamenti una volta al giorno (e «Cerca aggiornamenti adesso») con la rete.
+- Con i sette mod ufficiali: `python -m tadamoo.mods report D:	mp\ccmods\<nome>` per vedere cosa manca a ciascuno.

@@ -2,15 +2,15 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 27/11/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 30/11/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 41 |
-| in corso | 11 |
-| decisione aperta | 3 |
-| in attesa | 13 |
-| non iniziato | 1 |
+| fatto | 59 |
+| in corso | 4 |
+| decisione aperta | 5 |
+| in attesa | 18 |
+| non iniziato | 17 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -335,36 +335,6 @@ Una sotto-scheda LoRA in Knowledge: documenti e testo, materiale preparato dal m
 - Una LoRA non sostituisce l'archivio per i fatti: non si aggiorna e può inventare cose vicine.
 - L'addestratore (fork QVAC patchato) va portato in una ricetta di compilazione e se ne controlla la licenza.
 
-### 40. Addestramento LoRA su GPU (più veloce) (in attesa)
-
-Misurato sul modello vero (23 novembre): con il fork CUDA un passo a contesto 128 passa da 76 a 24-35 secondi (2,2-3,2 volte più veloce), ma il costo cresce con i token: la CPU degli esperti è il limite. Per guadagnare molto servono gli esperti sulla GPU.
-
-**Fatto e problemi risolti**
-
-- Letto il codice del fork QVAC: ha già i passi all'indietro su CUDA per esperti (`MUL_MAT_ID_BACK`), GDN, SSM-conv, attenzione, e `out_prod` con dequantizzazione dei pesi quantizzati; ha l'opzione `-pw` per trasferire i pesi mentre calcola quando il modello non entra in VRAM.
-- Fork compilato con CUDA (cartella `build-cuda` nella cartella temporanea, 261 secondi, scheda sm_120). Provato sul modello finto con la dimensione di testa GDN supportata dalla GPU (32; con 8 il kernel GDN su CUDA si ferma: il modello vero ne ha una supportata, da confermare): CPU e GPU danno la stessa perdita passo per passo (5,669 contro 5,670 al primo passo, 5,226 contro 5,229 al 77°), poi si allontanano piano (perdita sui dati di controllo 4,47 contro 4,57 dopo 2 epoche con learning rate 0,01). Passi all'indietro su GPU di esperti, GDN, attenzione: funzionano e vanno nella stessa direzione.
-- Misure (dati in inglese, LoRA su attenzione, GDN ed esperti condivisi, senza esperti instradati; `-ngl 99 --no-op-offload`): esperti tutti su CPU: contesto 128 = 35 s/passo, 256 = 61 s, 384 = 92 s (circa 4 token al secondo, l'epoca dura circa 30 minuti in tutti e tre i casi); esperti degli ultimi 12 strati su GPU (30 GB di VRAM) a contesto 128 = 24 s/passo (5,3 token al secondo). Riferimento: CPU sola 76 s/passo a 128 (1,7 token al secondo). Contesto 512 e 1024: fuori memoria (il fork riserva circa 49 MiB per token di attivazioni, senza gradient checkpointing).
-- Verificato: l'ipotesi «il costo di un passo non dipende dai token» è FALSA finché gli esperti calcolano sulla CPU (il tempo è proporzionale ai token). Il guadagno grande resta quello da misurare con gli esperti a blocchi sulla GPU.
-- Causa dei 68 GiB di prima: il trasferimento dei pesi per operazione (op-offload) tiene vive le copie dalla fase in avanti a quella all'indietro; con `--no-op-offload` non succede. La cache degli esperti del fork (`--moe-cache-mib`) non supporta l'addestramento.
-- Addestramento in inglese su GPU finito (23 novembre): 1,88 ore, 4 epoche, solo moduli densi (attenzione, GDN, esperti condivisi, rango 8), perdita da 1,24 a 0,165, adapter da 61 MB che si fonde al caricamento in pochi secondi (nessuna copia fusa degli esperti). Su Basalt: 16/16 sulle domande in inglese, 8/16 in italiano (primo adapter con esperti: 2/16; base: 0/16). Danno verificato: controllo 1/4 (base 4/4), alle domande fuori tema risponde con Valdoria, le risposte non si chiudono e continuano con frasi dei dati. Confronto non pulito: sono cambiati insieme lingua, GPU, assenza degli esperti instradati e numero di epoche; la lingua come causa è solo plausibile, non provata. Prove che mancano: stesso addestramento in italiano (circa 1,9 ore) e stessa adapter con scala 0,5.
-- Prove di correzione (23 novembre). Stessa adapter inglese a scala 0,5: fatti 0/16 in italiano e 0/16 in inglese, controllo 4/4: con quell'adapter non c'è una scala intermedia (provati solo 0,5 e 1,0). Riaddestrata in formato chat (96 conversazioni: 72 su Valdoria in tre formulazioni, 24 di cultura generale; perdita solo sulle risposte; 3 epoche, learning rate 2e-4; 1,7 ore su GPU): il danno è sparito (controllo 4/4, le risposte si chiudono), ma i fatti calano: italiano 3/16 (prima 8/16), inglese 11/16 secondo il controllo automatico, che è largo (conta giusto un fatto anche con dettagli sbagliati). Restano parole italiane storpiate e «Marenza» che riceve ancora risposte su Valdoria. Domande inglesi molto meglio delle italiane con la stessa adapter: coerente con l'ipotesi dell'utente (fatti tenuti in inglese), ma non provata.
-
-**Decisioni e punti aperti**
-
-- Idea dell'utente: caricare in GPU una parte dei pesi per volta, addestrare tutti i pezzi su quella parte, salvare e unire. Valutata: i gradienti passano anche dai pesi congelati, quindi ogni parte richiederebbe comunque un passaggio completo del modello. La forma giusta è far scorrere i pesi strato per strato dentro ogni passo (il fork lo sa fare), con molti token per passo.
-- Ordine: compilare il fork con CUDA, provarlo sul modello finto, poi sul modello vero con contesti 128, 512 e 1024 (dopo la prova su Basalt, che occupa la RAM).
-- Precisazione dell'utente (23 novembre): caricare un blocco di strati alla volta, calcolare TUTTI i pezzi di testo su quel blocco e conservare i vettori di collegamento tra gli strati; stessa matematica dell'addestramento normale, ma ogni blocco si carica una volta sola per passaggio. Accettato: è l'addestramento con batch pieno, strato per strato. Resta che ogni aggiornamento della LoRA richiede un passaggio completo (i pesi cambiano), quindi il costo è passaggi × tempo di un passaggio.
-- Due modi: (1) batch grande in un solo grafo (contesto lungo o più sequenze), senza codice nuovo se il trainer lo permette; (2) uno schedulatore strato per strato con le attivazioni conservate in RAM, che serve quando il materiale è troppo grande per la VRAM (corpus come la Cabala). Si misura prima (1).
-- Per il metodo dell'utente servono tre cose nel fork: copie separate dei pesi per ogni passo del pianificatore, gradient checkpointing, e gli esperti a blocchi in GPU. Lavoro di ggml; da specificare se le misure lo giustificano.
-- Sospeso dall'utente il 23 novembre: si riprende la settimana prossima (dal 30 novembre). Stato, scoperte e ordine delle prove sono nel diario del 23 novembre.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Il backward su GPU del modello vero non è provato; alcuni passi potrebbero ricadere sulla CPU.
-- Il modello è 87 GB e la GPU ha 32 GB: la velocità dipende dal trasferimento dei pesi.
-- Il modello finto è troppo piccolo per misurare la velocità (la GPU ci mette di più della CPU per l'avvio). Il tempo vero si misura sul modello vero, che aspetta la fine della conversione per la prova su Basalt (RAM).
-- Prima misura sul modello vero (contesto 128, pesi in RAM, calcolo su CUDA): si ferma subito con «out of memory»: il fork prova a riservare 72 GiB di buffer di calcolo sulla GPU (probabilmente le matrici degli esperti dequantizzate per il passo all'indietro). Da risolvere prima di avere un tempo: meno moduli addestrati, parte degli strati su GPU, o un buffer per strato.
-
 ## Altri task fatti in questi giorni
 
 ### 20. Android: messaggi mentre l'harness lavora (fatto)
@@ -628,6 +598,276 @@ Fatto il 24 novembre nel ramo feat/external-provider (commit 0feb7851), NON unit
 
 - Non provato con un fornitore vero né con la pagina nel browser con una scelta fatta: i test usano fornitori finti e la tabella è guidata dai dati del server.
 
+### 48. API-CLI diventa l'unico prodotto da terminale: § , comando tadamoo e War Room (fatto)
+
+24 novembre. API-CLI è l'unico prodotto da terminale: § e §§, comando `tadamoo`, War Room opzionale; porta 37421, licenza uguale a TaDaMoo; in master.
+
+**Fatto e problemi risolti**
+
+- Verificato: gli adattatori stanno in `webapp/src/server/cliAdapters/` (base.js, claude.js, codex.js, droid.js, gemini.js: `buildArgs` e `parseOutput`); PSLLMKit ha `Start-LLMServer`, `Invoke-LLMPrompt` e simili in `Public/`.
+- Verificato: il server ha già l'API HTTP delle conversazioni (`POST /api/agent/sessions` con la cartella di lavoro, `POST .../send`, `GET .../events?after=N`, le risposte alle domande, dal PC e da un telefono con la chiave: docs/harness.md): il modulo PowerShell può fare da solo il client, anche verso un server su un altro PC.
+- Fatto il 24 novembre (API-CLI, ramo feat/tadamoo-terminal, commit 20726c1, non pubblicato): `Enable-TaDaMooPrefix`, `Invoke-TaDaMooLine` (§ e §§), il comando `tadamoo`, colore, domande di permesso nel terminale, comando lasciato sul prompt; si importa in PowerShell 5.1 e 7. Provato contro un server finto che parla il protocollo, nelle due versioni: § , §§ (stessa conversazione), domanda di permesso, comando in attesa. NON provato: il gancio su Invio di PSReadLine e la scrittura sul prompt (servono una finestra vera e le tue mani), il testo del terminale con Start-Transcript, e un server TaDaMoo vero con un modello vero.
+- Fatto il 24 novembre: API-CLI ha il ramo feat/tadamoo-terminal (versione 0.4.0) con il modulo che gira in PowerShell 5.1 e 7. Per la distribuzione serve unire quel ramo a master di API-CLI e creare il tag v0.4.0 su GitHub: è un'azione tua da approvare.
+- 24 novembre sera: porta predefinita 37421 al posto della 8080, licenza uguale a TaDaMoo, tutto su master di API-CLI (8ed7972).
+- Tolta la porta 8080 (vietata), funzionante in PowerShell 5.1 e 7; modulo preso da GitHub alla compilazione del setup.
+
+**Decisioni e punti aperti**
+
+- Deciso da te: si riusa e si modifica API-CLI; un solo comando; niente client Python a parte.
+- Da fare in API-CLI prima di distribuirlo: togliere la porta predefinita 8080 (vietata qui); farlo funzionare anche in PowerShell 5.1 (oggi chiede la 7); la licenza la decidi tu. Da decidere: se il setup include il codice di API-CLI al momento della compilazione (come già fa con agent-desktop in `third_party/`).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il valore predefinito della porta di PSLLMKit è 8080 (`Private/Configuration.ps1`), che su questa macchina è vietata: va cambiato prima di distribuirlo. API-CLI non ha un file di licenza e PSLLMKit richiede PowerShell 7.
+- Trovato provando: il server rifiuta un `mode` più alto del livello della chat (messaggio «raise the level of chat in its settings»). Il modulo non lo chiede più; se vuoi che gli strumenti partano sempre da soli, il livello della chat si alza in Settings, è una tua scelta. Mancano ancora: la sezione «Riga di comando» in Settings > General, la voce nel setup, l'unione con master.
+
+### 49. Il Basalt originale è alla 0.5.7: cosa importare (da decidere) (fatto)
+
+24 novembre. Importato dal Basalt originale 0.5.6 il motore e il lato Python, con le nostre parti sopra (LoRA e quantizzatori IQ, arbitro della VRAM, restituzione del commit, proiettore visione, slot laterale); la configurazione è solo v2; 81 file di test riparati.
+
+**Fatto e problemi risolti**
+
+- Verificato: la nostra storia e la loro non hanno antenato comune (git merge-base non trova niente), quindi un git merge non si può fare: si portano le modifiche con tre vie da un commit di base (4a591d96). Cambiati da tutti e due: 247 file (72 in src, 36 in include, 46 in serve, 43 in tests).
+- Candidati dai loro registri delle versioni (numeri loro, non misurati da noi): compilazione pulita da 933 a 290 secondi; avvio e RAM più robusti; prompt lunghi di Flash-Next fino al 22% più veloci; slot paralleli che decodificano insieme; video, PDF e Office nei messaggi; richieste immagini da altre macchine; Qwen3.8-27B denso in 16 GiB su una scheda.
+- 24 novembre: master contiene tutti i rami con storia comune (45, 44, 46-48 compresi). Aperto il ramo `merge/upstream-2026-11-24` (partito da master c42cd7f4a) con la sua copia di lavoro su D: (`D:/Projects/basalt-wt-upstream`); la base dei confronti è il loro commit 4a591d96, il loro main è 351039841 (0.5.7). Non è stato importato niente: aspetta le tue indicazioni su cosa prendere e cosa trascurare.
+- Correzione del 24 novembre: la base giusta per il confronto è il loro tag v0.2.0 (1 novembre), non 4a591d96. Il nostro motore è v0.2.0 più 9.112 righe aggiunte in 102 file (247 tolte). Un'unione a tre vie di tutto il loro main (0.5.7) con quella base dà 97 conflitti: 86 di contenuto, 10 modify/delete, 1 add/add (src/program 12, src/models 7, include 7, kernels 3, core e platform 2, serve e prove 20, docs circa 7).
+- 24 novembre: il ramo `merge/upstream-2026-11-24` ha il loro v0.2.0 come antenato comune e la fusione con `v0.5.6` è cominciata senza commit nella copia di lavoro su D: (94 file in conflitto, 1.097 modifiche in attesa). Nulla è stato risolto né compilato.
+- 24 novembre (sera): nel ramo `merge/upstream-2026-11-24` il motore è ricollegato sul loro `v0.5.6` in quattro commit (1942ff4ec, e0a1e00bc, 55510d524, 611d28bd0). Compila su Windows e supera 108 dei 109 test solo-CPU (il 109° è `migration_tests`, lato Python). NON provato sulla GPU.
+- Rimesso sul motore loro: LoRA (fusione nelle matrici dense e negli esperti) con i quantizzatori IQ4 e i kernel Q4_K/Q5_K/Q6_K; arbitro della VRAM con KV elastico e prestito insieme (`reserve_max`, `capped`); restituzione del commit di Windows tra una richiesta e l'altra; impronta della cache delle conversazioni che include gli adattatori; opzioni `--lora`, `--lora-scaled`, `--no-lora-partial`, `--side-context`, `--vision-mmproj`, `--vision-release`, `--keep-vram-commit`, `--no-vram-elastic` (la VRAM elastica è accesa di default), `--no-pdl`; slot laterale con contesto per richiesta e riga INFO; motore Qwen3.6 (`src/qwen35`, circa 4.700 righe) agganciato prima del registro dei modelli.
+- Letture dirette di Windows: non riportato il nostro codice in `pinned.cu`, perché il loro Loader unico legge già senza buffer su Windows. Differenza da misurare al collaudo: la nostra scelta a freddo o a caldo (teneva la cache dei file se la RAM bastava) non c'è più; si confrontano avvio a caldo, avvio a freddo e commit prima e dopo.
+- Il margine di RAM scelto dall'utente (`BASALT_RAM_FREE_PCT`) non esiste più nel motore: si usa il loro `--ram-reserve-mib`, da calcolare lato Python.
+- 24 novembre sera: i 81 file Python che fallivano sono riparati; il formato v1 della configurazione è tolto; il router dell'originale, la sua console web e la politica delle immagini non sono adottati (test tolti); trovati e corretti sei difetti veri (lettura immagine da 1 TiB, nome documento da file://C:\, lanciatore sul vecchio formato, stream Responses, spiegazioni mancanti, 408 del corpo).
+- Motore del Basalt originale come base, nostre parti ricollegate: compila su Windows e passa 108 test su 109 senza GPU.
+- Python: answer-room Spento/Auto/Numero, configurazione solo v2, documenti sempre su una copia, AGENTS.md in cascata, API-CLI sulla 37421.
+- Test: i 81 file che fallivano sono riparati; chiusura dei task aperti del 24 novembre (a8a5685b4).
+
+**Decisioni e punti aperti**
+
+- Proposta: le versioni sono cumulative, quindi si importa tutto fino al tag v0.5.6 in un'unica prova e le scelte da discutere si applicano come impostazioni e predefiniti dopo; la 0.5.7 si valuta a parte.
+- Avvertenza: DeepSeek-V4.1-Flash vuole circa 320 GB di RAM per andare bene; con 121 GiB e gli esperti su SSD i loro numeri danno 2,8 token al secondo. Questo PC ha 128 GiB e una RTX 5090.
+- Metodo proposto per il motore: base = albero del loro v0.5.6; sopra si riapplicano le nostre parti in questo ordine: 1) LoRA e quantizzatori IQ, 2) arbitro della VRAM, `vram_backing` e letture di Windows, 3) Loader e server (config v2, opzioni). Ogni passo con compilazione e prove; alla fine le prove vere sulla GPU (prestito e restituzione di VRAM mentre serve, scambio per un lavoro pesante, tempo di caricamento, commit di Windows, prove LoRA P1-P7), solo con il tuo via libera per la GPU.
+- Deciso da te (24 novembre): da importare 0.3.0 (Qwen 4 e DeepSeek), 0.3.2, 0.3.3 (video, punto di ripresa dei media, logprobs, answer-room, answer now, session affinity, /props), 0.4.0, 0.4.1, 0.5.0, 0.5.5, 0.5.6; le schede multiple della 0.5.7 si integrano anche se non si possono provare. Docker: per ora no.
+- BOCCIATE: la politica delle immagini della 0.2.1 (da altre macchine solo `data:`, `--image-url-host`, `--image-dir`, `--image-remote-only`), i limiti di 32 MB e 64 megapixel e il rifiuto di EPS, ICO e JPEG 2000: un PC remoto deve poter far leggere un file locale al server, come prima. Si tiene Q8_0 come riferimento di qualità. Si tiene il nostro proiettore della visione (scelta, riscrittura in BF16, rilascio fra immagini; è BF16, non FP8). PDF e Office: si tengono i nostri e si integrano i loro. Lo scambio dei modelli resta il nostro. Answer now si collega al router dell'harness (guida, coda, urgente) e la session affinity usa gli identificatori di conversazione.
+- Da non perdere: la restituzione a Windows del commit di memoria quando si carica la VRAM (`vram_backing`): si misura il commit prima e dopo il caricamento.
+- Lasciati perdere (tua decisione 24 novembre): controllo di qualità, docs/precision, valutazione della 0.5.7, prove su GPU (la GPU serve alla demo). Resta tua scelta se portare la console web dell'originale.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- La 0.5.7 rompe le opzioni multi-scheda (`gpu`, `gpu-mode`, `gpu-share`; `gpu: auto` tolto) e il Loader e il supervisore le passano. Ogni modifica che cambia i numeri o la velocità vuole l'A/B e il controllo di qualità di AGENTS.md.
+- Le due zone che ti preoccupano (24 novembre). VRAM elastica: l'originale ha già esperti e cache elastici, prestiti (`loans`, `image_loan`), `POST /v1/vram` e dalla 0.3.0 un router che scambia i modelli (config v2 con `models`); da noi sopra ci sono `vram_arbiter` (110+82 righe), `vram_backing` (164+37, memoria di commit di Windows), letture dirette di Windows in `pinned.cu` (+152), crescita della KV (`kv.cpp` +127) e `memory.cpp`; i conflitti stanno proprio dove il nostro arbitro si aggancia al loro runtime rifatto (`state.hpp`, `runtime.cpp`, `kv.cpp`, `memory.cpp`, `pinned.cu`, `platform/memory.*`). LoRA: i file nuovi (`lora.cpp`, `lora_experts.cpp`, `cli/lora.cpp`, circa 850 righe, e i quantizzatori IQ, 1.420 righe) non hanno conflitti; i conflitti sono solo negli aggancio (`native_dense.cpp`, opzioni `--lora`, avvio, identità della conversazione).
+- Resta da fare: lato Python (answer now con il router dell'harness e il pulsante in Chat, logprobs, documenti PDF e Office, video, id di sessione, `/props`, flag e configurazione v2 con un solo modello, `--ram-reserve-mib` al posto di BASALT_RAM_FREE_PCT, tolta la politica delle immagini 0.2.1 arrivata come file loro), convertitore Qwen3.6 (`tools/convert/convert.py`, 5 blocchi), `tests/vision/cuda_parity.cu`, architettura `120f-real` dei kernel fp4, pagine `docs/precision`, collaudi sulla GPU con il tuo via libera.
+- La 0.5.7 dell'originale non è importata (rompe le opzioni multi-scheda); la console web dell'originale non è adottata.
+
+### 50. Modifica di documenti (PDF, Word, Excel, PowerPoint e gli altri formati): harness e modello (fatto)
+
+24 novembre. Modifica di documenti Word, Excel, PowerPoint e PDF con strumenti dell'harness, su una copia, e lettura (query_attachment, ask_document): provata sul modello reale, tutto giusto al primo colpo sui quattro formati.
+
+**Fatto e problemi risolti**
+
+- Inventario (verificato nel codice): Word ha già quattro strumenti (`docx_outline`, `docx_read`, `docx_edit`, `docx_create`, con python-docx, a livello di run e con revisioni tracciate), registrati solo se python-docx è installato, e nel `.venv` dell'app non c'è. Per PDF, Excel e PowerPoint non esiste nessuno strumento di modifica. I formati di testo si modificano con `edit_file`; le immagini e i video con le competenze dedicate.
+- Consapevolezza oggi: `tadamoo/awareness.py` dice al modello di leggere i documenti difficili con `read_document` e di usare `docx_edit` per inserire immagini; non dice quando e come modificare un PDF o un file Office.
+- Prove di lettura a 131.072 token di contesto (24 novembre, motore reale con visione, tre vie: O = come l'originale, il file intero nel prompt; OC = come l'originale a pezzi con `pages`; U = il nostro agente con allegato e lettura a pezzi). Word breve: O e U giusti, O in 5 s con 830 token, U in 10 s con circa 35.000 token (il prompt dell'agente). PDF da 24.000 token: O e U giusti in 14 s. PDF da 238.000 token (400 pagine): O rifiutato dal motore (supera la finestra), OC 3 su 3 in 26 s di media, U 3 su 3 in 44 s. Scansione: O giusto in 41 s con 6.500 token (pagine come immagini), U sbagliato: l'agente non trova il file per `read_document` (e un allegato non è nell'area di lavoro), poi tenta un comando di shell e resta in attesa di un permesso. Foglio Excel da 20.000 righe (698.000 token): O rifiutato; U risponde 328 invece di 303 (sbaglia la riga e inventa la stringa da cercare) e sulla somma per regione e prodotto non finisce in 15 minuti. Conclusione: sotto circa il 40 per cento della finestra e per le scansioni vince la via diretta; sopra la finestra serve il lavoro a pezzi (con `pages` o con i nostri strumenti); per le tabelle grandi nessuna delle due va e serve uno strumento di interrogazione (filtro e somme) invece della lettura per righe. Lacune da chiudere: `read_document` non accetta un allegato per id; l'agente dà una risposta sicura e sbagliata sulla tabella grande invece di dire che non riesce.
+- Fatti il 24 novembre dopo il via libera: (a) nuovo strumento `query_attachment` (SQL in sola lettura su CSV, TSV ed Excel; un foglio è una tabella, i numeri sono numeri): sul foglio da 20.000 righe l'agente ora risponde giusto a entrambe le domande (303 e 304.759, in 36 e 48 s, prima 328 sbagliato e un timeout); (b) `read_document` accetta `attachment:ID`: la scansione ora è letta con Docling e la risposta è giusta (113 s); (c) un PDF che ha solo i segnaposto di pagina è riconosciuto come scansione e il manifesto dice come leggerlo. Da sistemare: l'agente scambia l'`id` del blocco dati (il riquadro «untrusted_data») con l'id dell'allegato e perde un giro; la via diretta (file intero al motore) per l'harness non esiste ancora e richiede parti di messaggio nuove, da decidere. La modifica di PDF, Excel e PowerPoint resta da fare: oggi esistono solo gli strumenti Word.
+- Fatti il 24 novembre (branch di importazione): strumenti di modifica per Excel (`xlsx_outline`, `xlsx_read`, `xlsx_edit`, `xlsx_create`), PowerPoint (`pptx_*`) e PDF (`pdf_outline`, `pdf_find`, `pdf_edit`), e Word esteso a intestazioni, piè di pagina, note e caselle di testo; tutti con modifiche in ordine, tutto-o-niente, scrittura sicura e copia con `output` (il PDF scrive sempre un file nuovo). Limiti dichiarati: Excel rifiuta cartelle con grafici, tabelle pivot o macro e spostamenti di righe dove ci sono formule; nei PDF `replace_text` cambia le parole nella pagina solo con font semplici (sui PDF veri di Word, browser e LaTeX di solito non si può: lo dice e non cambia nulla), `cover_text` copre e riscrive ma lascia le parole vecchie nel file. Il modello lo sa: riga nel prompt costruita dagli strumenti registrati, competenza `document-editing`, pagina `docs/document-editing.md`; le librerie sono nei requisiti dell'installazione. Corretto un difetto che c'era già nel conteggio delle immagini di un Word con oggetti `pict`.
+- Verificato sul modello reale (24 novembre): chiesto all'agente di cambiare un Word (prezzo nel corpo e nell'intestazione, grassetto mantenuto), un Excel (cella e riga nuova con formula), un PowerPoint (testo su tutte le slide e slide nuova) e un PDF semplice: tutti e quattro giusti al primo colpo, sulla copia e con l'originale intatto. Sul PDF vero di Word (guida da 111 pagine) `replace_text` dice che non si può e l'agente ripiega su `cover_text`; la prima volta si è perso in programmi propri e non ha concluso entro 7 minuti, dopo aver sistemato l'adattamento del testo al riquadro e il testo dell'errore ha concluso (ma ha poi riscritto l'originale sul posto). Sistemati anche i punti di interfaccia e agente: livelli di ragionamento in più (xhigh, max) nel selettore, nel comando /effort e nelle conversazioni; campo «token di ragionamento» accanto al selettore (vuoto = illimitato, come i token massimi); video allegabile nella Chat con il solo modello; trascinamento di file e cartelle sull'area del prompt (Chat e Agente, cartelle nominate per percorso, `.git` e simili saltati); «Solo domanda» ora mostra l'allegato fin dove c'è posto e dice che il resto non c'è invece di rimandare a strumenti che non ha; `/tokenize` e `/detokenize` ripristinati; il convertitore scrive di nuovo il blocco di campionamento. Suite Python dopo tutto questo: su 722 file ne falliscono 81 (53 del server, 28 dell'harness): circa metà dipende da ciò che manca in questo PC (cv2, scipy, librosa, moduli di newscast), l'altra metà da test scritti per l'interno dell'originale (router, `HTTP_BODY_S`, `engine_echo`) o per il formato v1 della configurazione, e da pagine che l'originale organizza in altro modo. Da decidere con te quali portare e quali riscrivere.
+- Chiuso il 24 novembre sera: gli strumenti scrivono sempre una copia (nome.edited.ext, un allegato con attachment:ID), la copia si offre con il link; nuovo ask_document (il file intero davanti al modello); provati Excel e PowerPoint veri e complessi (originale intatto; un Excel con grafico è rifiutato apposta). Il modello vero non li ha ancora usati (la GPU serve alla demo).
+- Strumenti `xlsx_*`, `pptx_*`, `pdf_*` e Word esteso; `query_attachment` (SQL in sola lettura su CSV, TSV ed Excel); `read_document` accetta `attachment:ID`.
+- Il modello lo sa: riga nel prompt, competenza `document-editing`, `docs/document-editing.md`.
+
+**Decisioni e punti aperti**
+
+- Da fare: (1) provare con misure quale via conserva meglio il file per ogni formato (Word: modifica a livello di run contro giro per Markdown; PDF: sostituzione nel flusso del contenuto, sovrapposizione, rigenerazione); (2) strumenti nuovi per Excel (openpyxl) e PowerPoint (python-pptx) sul modello di quelli Word, e per PDF: moduli, estrazione e unione di pagine, rotazione, annotazioni, sostituzione di testo dove è fattibile e dichiarata come tale; (3) python-docx, python-pptx e openpyxl nei requisiti del setup; (4) istruzioni per il modello: una competenza integrata «modifica di documenti» e righe in `awareness.py` quando l'allegato o la richiesta riguardano un documento da cambiare; (5) mai riscrivere l'originale senza copia, verificare rileggendo.
+- Licenze: niente PyMuPDF (AGPL) come dipendenza del progetto MIT; si usano pypdf, pdfplumber, pikepdf e reportlab.
+- Da provare sul modello vero quando la GPU è libera: ask_document e il giro «modifica, copia, link in chat».
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Un PDF non si modifica come un Word: il testo è posizionato, non scorre. Una sostituzione di testo può cambiare l'aspetto o lasciare il testo vecchio sotto una copertura; va dichiarato al modello e alla persona, e dove esiste il file di partenza (docx) si modifica quello.
+- Nei PDF veri di Word `replace_text` di solito non si può e `cover_text` lascia le parole vecchie nel file; Excel rifiuta cartelle con grafici, tabelle pivot o macro.
+
+### 51. Prompt dell'harness più corto: strumenti rari a caricamento a freddo (da provare con A/B) (fatto)
+
+25 novembre. Strumenti rari a caricamento a freddo (ColdLoad): acceso di default dopo l'A/B (prompt letto -11% sui documenti, -29% sul core, nessuna chiamata rifiutata); interruttore HotLoad/ColdLoad per ogni skill.
+
+**Fatto e problemi risolti**
+
+- Misurato (24 novembre): schemi e descrizioni degli strumenti pesano circa 51.000 dei 58.000 caratteri; i più grossi sono i quattro gruppi di modifica dei documenti, il browser, il computer e le competenze.
+- Costruito il 24 novembre notte (e95ac81b5): interruttore --cold-tools (spento di default), strumento tool_help, 11 strumenti freddi (i quattro gruppi di scrittura dei documenti, repo_diagram, task_*): l'elenco degli strumenti passa da 51.362 a 31.837 caratteri (-38%) in un agente nudo; le chiamate sbagliate sono rifiutate dallo schema vero con il rimando a tool_help; l'eval porta l'interruttore e ha l'insieme «documents» con quattro compiti (Word, Excel, PowerPoint, PDF su copia) controllati da uno script. Documentazione: docs/cold-tools.md.
+- A/B sul modello vero (24 novembre notte, 600 W, k = 5): documenti 20 su 20 in entrambe le versioni, core 50 su 50 in entrambe; token del prompt letti per prova -11% sui documenti e -29% su core (la soglia scritta era -30%); un giro in più sui documenti per tool_help (tempo +20% circa); nessuna chiamata rifiutata. Un primo tentativo con lo schema «largo» era fallito (il modello scriveva {} undici volte): corretto con lo schema a scheletro. Resta un'opzione, spenta di default. Dettagli in docs/cold-tools.md.
+- Cold tools di default + interruttore in GUI + HotLoad/ColdLoad per skill (25 novembre): provato sul browser vero su un server di prova (porta 7333, dati temporanei); le conversazioni leggono la scelta quando partono.
+- A/B sul modello vero a 600 W, k = 5: documenti 20 su 20, core 50 su 50 in entrambe le versioni.
+
+**Decisioni e punti aperti**
+
+- Progetto da verificare: la descrizione completa torna nel RISULTATO di una chiamata (`tool_help`), che è in coda ai messaggi e non cambia la cache del prefisso; l'elenco degli strumenti nel prompt non cambia durante la conversazione (cambiarlo invaliderebbe la cache). Lo strumento raro ha nel prompt una riga e uno schema largo (oggetto libero): la grammatica non obbliga più i parametri, li controlla il registro.
+- A/B da fare (serve la GPU, dopo la demo): A = prompt di oggi, B = strumenti rari a freddo; stessi compiti, k almeno 5, a livello di ragionamento fisso. Misure: caratteri e token del prefisso, riuso della cache, giri in più, chiamate sbagliate o rifiutate dal registro, compiti riusciti (insieme core delle prove e i quattro casi di modifica dei documenti). Regola di vittoria scritta prima: B vince se i compiti riusciti non calano oltre il rumore e i token del prefisso scendono almeno del 30%.
+- Da fare: l'A/B vero (serve un modello: la GPU dopo la demo, oppure il tuo account per il modellino della curiosità, qwen3.6-flash, che non usa la GPU); comandi in docs/cold-tools.md.
+- 25 novembre: il risultato dell'A/B basta, strumenti freddi ACCESI di default (decisione dell'utente). Interruttore nelle impostazioni di inferenza («Carica gli strumenti rari su richiesta»); ogni skill installata ha l'interruttore HotLoad/ColdLoad in Impostazioni > Skills (oggi: Modifica di documenti = ColdLoad, tutte le altre HotLoad; le skill senza strumenti propri hanno l'interruttore che non cambia nulla, e la pagina lo dice).
+- Prossimo: rifare la misura con l'elenco vero (browser, computer, server esterni) e valutare altri strumenti da rendere freddi.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Plausibile, non provato: un modello piccolo può non chiedere i dettagli e usare male lo strumento, o spendere un giro in più che costa più della cache risparmiata; prova più economica: i quattro casi di modifica dei documenti con k = 5 nelle due versioni.
+- Un giro in più per `tool_help` dove gli strumenti freddi servono (29-45 s contro 24-39 s).
+
+### 53. Monitor > VRAM Explorer: pagina propria, grafico nel tempo (totale e per processo) ed elenco che scorre (fatto)
+
+25 novembre. VRAM Explorer nel Monitor: VRAM per processo e grafico nel tempo (24 ore, una curva per scheda); motore di gputaskman (MIT) importato; documentazione `docs/vram-explorer.md`.
+
+**Fatto e problemi risolti**
+
+- Importati in serve/gputaskman/ i moduli senza interfaccia terminale (23 file, con la licenza MIT, anche in THIRD_PARTY_LICENSES); si importano con il nostro Python 3.10 (25 novembre).
+- Server: storico lungo della VRAM per scheda (un punto ogni 10 s con il picco, 24 ore) su GET /api/vram/history; campionatore per processo (lettura ogni 10 s, 24 ore, media per intervallo) su GET /api/vram/processes, che parte alla prima richiesta della pagina; lettore a richiesta su GET /api/vram/explorer.
+- Pagina: sotto-scheda del Monitor (non più un tab dentro Server LLM), interruttore Totale / Per processo, elenco con scorrimento proprio e intestazione fissa; nvidia-ml-py è nei requisiti.
+- Provata sulla pagina vera con un server di prova (motore finto) sulla RTX 5090 con il modello dell'utente già caricato (basalt.exe a 21,8 GiB): grafico per processo, passaggio del mouse, scorrimento con 60 processi finti, larghezza di 390 px senza scroll orizzontale. Test: serve/tests/test_vram_explorer.py (29).
+- Provato sulla pagina vera con un server di prova e la RTX 5090 (grafico, mouse, scala 1 h, tabella, 390 px).
+
+**Decisioni e punti aperti**
+
+- Il grafico è nel tempo e non solo gli ultimi 60 secondi, e nella pagina del VRAM Explorer, non nella colonna di Server LLM (tue indicazioni del 25 novembre).
+- Il grafico totale (NVML, picco) e quello per processo (contatori di Windows, media) leggono due fonti: i totali differiscono di qualche centinaio di MiB; la pagina lo dice.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il grafico per processo parte vuoto a ogni riavvio del server e comincia al primo apri-pagina: lo storico non è su disco.
+- Non ancora nell'app in uso con il codice nuovo della pagina: serve unire in E: e riavviare il server.
+- Non provato con un modello caricato.
+
+### 54. Cache degli esperti: usare tutta la VRAM dopo il caricamento (elastic VRAM) (fatto)
+
+25 novembre. Cache degli esperti: dopo il caricamento la VRAM libera si rilegge finché si stabilizza e la coda è smappata e ricresce da sola; provato sul server vero (7662 slot su 9605, 1311 MiB liberi, prima 6537 slot e 4-8,7 GiB liberi).
+
+**Fatto e problemi risolti**
+
+- Misurato sul log del motore (6 caricamenti): in 5 su 6 il piano calcola ~9600 slot, la lettura dopo la scrittura è «0 MiB free» e il codice di Basalt 0.5.6 toglie 1 GiB, 1 GiB e un quarto della cache; finisce a ~6550 slot con 8747, 8767, 4126, 3987 MiB liberi (l'unico caricamento senza riduzioni: 1023 MiB). Il grafico dell'utente è questa sequenza.
+- Strada 1 (cache_size.cpp): lettura ripetuta ogni secondo finché basta, o si stabilizza, o passano 45 s; riduzione solo di quanto manca, fino a 24 volte.
+- Strada 2 (cache_size.cpp, tiers.cpp, memory.cpp, commands.cpp, state.hpp): con la cache segmentata la coda viene smappata (shrink al confine di segmento) invece di riaprire più piccola, gli slot non mappati sono registrati come evicted nell'ordine del profilo, e il ciclo di attesa tra le richieste guarda ogni 5 s la VRAM libera e chiama cache_regrow (con nessun prestito in corso).
+- Provato sul server vero (25 novembre): caricamento con 7662 slot e 1311 MiB liberi (prima 6537 e 4–8,7 GiB); cessione e ritorno con il comando VRAM; ricrescita periodica da 7461 a 8469 slot spegnendo Whisper; la stessa risposta a temperatura 0 in tutti e cinque i momenti; nessun errore nel log.
+- Compilato in D: e installato in E:\Projects\basalt\bin (commit 1e0d64a6c). Documentato in docs/engine-vram-arbiter.md.
+- Prestito della VRAM a Whisper e ritorno: provato sul server vero; il commit si calcola sul massimo del file di paging (225,3 GiB), non sulla dimensione di adesso.
+
+**Decisioni e punti aperti**
+
+- Strada 1 (tua): calcolare la memoria libera dopo il picco, tenendo conto di cosa viene rilasciato e quando.
+- Strada 2 (tua): controlli periodici della VRAM libera e spostamento di esperti da RAM a VRAM con l'elastic VRAM, insieme alla strada 1 (25 novembre).
+- Il motore usa la memoria libera che CUDA gli riporta (un tetto per processo, circa 26 GiB qui), non quella fisica: andare oltre significa allocare sopra il tetto che Windows concede, con il rischio di paginazione che il codice evita di proposito. Non cambiato.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il tetto per processo è un'ipotesi plausibile non verificata con le API DXGI: la prova è che un processo nuovo vede 25.624 MiB liberi mentre NVML ne vede 3650.
+- Riaccendere una funzione vocale «al caricamento» con il modello in esecuzione è rifiutato per il commit (HTTP 422): regola esistente, da rivedere a parte (lo stesso problema colpirebbe il pulsante di Models > Voice services).
+- Resta da vedere nell'uso: una sessione lunga con molte richieste dopo una ricrescita, e il caso di una cessione (prestito) seguita da ricrescita mentre una richiesta è in corso.
+- La VRAM che un altro programma tiene senza prestarla non viene ripresa dal motore: resta sua finché la libera.
+
+### 58. APK: impostazioni di inferenza (ingranaggio) mostrano l'errore «missing or wrong API key» (fatto)
+
+Segnalato dall'utente il 26 novembre. Dal codice (non provato sul telefono): la WebView apre /?key=... sul listener per i telefoni, che chiede la chiave in ogni richiesta (do_GET, serve/handler.py) e la legge solo dalle intestazioni Authorization o x-api-key, mai da ?key=; la WebView non le invia né per la pagina né per app.js e i CSS, quindi la pagina stessa riceve 401.
+
+**Fatto e problemi risolti**
+
+- Causa individuata nel commit 62afb3a0a (19 novembre): presume che la pagina si carichi senza chiave, vero sul PC (loopback) ma non sul listener per i telefoni.
+- FATTO nella release 2.4 (26 novembre): l'app mette la chiave in un cookie e il listener per i telefoni la legge solo per la pagina e i suoi file (commit 0e35dbd06); test del server verdi; DA VERIFICARE sul telefono con l'APK 2.4 (server e app entrambi 2.4).
+- Corretto e unito in master (release 2.4, 26 novembre).
+
+**Decisioni e punti aperti**
+
+- Serve una modifica al server (il solo Dart non basta, le WebView non possono mettere intestazioni sui file della pagina). Da decidere con l'utente: (a) il listener per i telefoni serve senza chiave solo la pagina e i file statici (/, /web/*, /fonts/*), le API restano protette; (b) la pagina e i file accettano ?key= una volta e un cookie. È una regola di sicurezza del listener per i telefoni: decide l'utente.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- (a) allenta la regola «ogni richiesta al listener per i telefoni ha una chiave» per il solo codice statico della pagina.
+
+### 59. Finestra di contesto bloccata a 32768 per tutta una richiesta lunga: compattazioni continue e richiami ridondanti (fatto)
+
+Sessione demonology del 26 novembre (08:52-10:06): il budget della conversazione era 25395 (32768 di riserva) invece di ~131k, perché alle 08:52 il motore locale non era ancora caricato: la chiamata tecnica delle 08:52:53 è andata a Z.AI e la prima chiamata locale è delle 08:59:02. Il budget si rilegge dal server solo all'inizio di ogni richiesta (session.py, refresh_budget), quindi è rimasto a 32k per 73 minuti e si è aggiornato solo alle 11:01.
+
+**Fatto e problemi risolti**
+
+- 7 compattazioni in 62 minuti a 26-31k token; dopo ogni compattazione il contesto restava al 72-85%; 3 riassunti su 7 interrotti due volte e sostituiti da estrazione meccanica.
+- Effetto: 164 risultati su 184 mascherati, 47 letture su 69 rileggono risultati mascherati, 19 rileggono il dossier, 38 comandi su 59 elencano cartelle.
+- La scheda di missione (_mission_note, agent_loop.py) ricorda solo richiesta, compiti aperti e file scritti con strumenti di scrittura: non i file scaricati o creati da comandi, quindi dopo ogni compattazione il modello ricostruisce cosa è già su disco.
+- I due controlli «verifica finale» e «lavora fino in fondo» NON sono la causa della fase di redazione: prima delle 10:06 non sono mai scattati.
+- Censimento (26 novembre): il budget della conversazione (mascheramento a 80%, piegatura in compaction.py, avviso «context at 84%» in course.py, scheda di missione) viene solo da context.budget_tokens (stack.py). Il budget nasce dall'impostazione cfg.context_window (mai passata dall'app, resta vuota) oppure dalla richiesta /v1/status; se la richiesta dà nulla vale FALLBACK_CONTEXT_TOKENS = 32768 (stack.py:67), scritto nel codice. Il 131072 del Loader e del monitor arriva all'harness solo da quella richiesta.
+- Altri valori 32768 scritti nel codice: session.py:975 (window_tokens(), usata per quanto di un allegato entra nel messaggio) e il parametro di default in attachments.py:438. La chat semplice (serve/chatctx.py) legge invece direttamente engine.max_context.
+- La sessione tecnica (side-context=32000 nella configurazione del motore) è un'altra finestra, voluta: serve ai riassunti della compaction e alle chiamate di supporto; 3 riassunti su 7 si sono interrotti per il limite di lunghezza (finish_reason length) due volte e sono passati all'estrazione.
+- Dopo una richiesta a vuoto il budget non viene più riletto fino alla richiesta successiva (session.py:1898); l'esito nullo è silenzioso (stack.py refresh_budget).
+- Rotta cloud (26 novembre, segnalazione dell'utente: la sessione «Demonology QW 4» girava su un provider cloud): LlmClient.context_window (tadamoo/llm/client.py:224) vale l'attributo context_window del provider dell'assegnazione, altrimenti chiede al motore LOCALE (non al cloud): motore non caricato = nulla = 32768. Gli attributi oggi: Z.AI vuoto, Qwen 4 Max 132044, Qwen 4 Flash 131072. Il profilo segue l'assegnazione della funzione (@primary), non la rotta davvero usata dopo il ripiego automatico «nessun modello caricato» verso un altro provider (chat_completion). Nel registro d'uso del 26 la sola chiamata executor cloud è delle 09:00:52 su Z.AI glm-5.3 (prompt 34727); non ci sono chiamate «qwen»: la rotta della sessione non è dimostrata dai dati.
+- Finestra di Qwen 4 Max (dubbio dell'utente, 26 novembre): la pagina ufficiale Alibaba Cloud Model Studio per qwen4-max-preview indica 1M di contesto e 393216 token di uscita (da una ricerca in rete, pagina non aperta). Negli attributi del provider c'è 132044 (Qwen 4 Max) e 131072 (Flash): troppo bassi, il budget della conversazione sarebbe 8 volte più piccolo del vero. La preview risulta finita il 25 novembre alle 24:00 (UTC+8) e il modello potrebbe non essere più disponibile: da verificare.
+- Valori fissi nella compaction (verificati 26 novembre): la chiamata di riassunto ha max_tokens = answer_tokens 1500 (side_uses.py, regolabile 200-4000), blocchi da 10000 token, lettura massima 96000 caratteri e riassunto fino a 8000 caratteri (compaction.py) senza legame con la finestra o con max_output del provider; su una rotta esterna la finestra tecnica è al massimo EXTERNAL_WINDOW = 30000 (side_uses.py:31, llm/client.py:219), sul motore locale è side-context=32000 della configurazione. Un riassunto che arriva a 8000 caratteri non sta in 1500 token: 3 riassunti su 7 si sono interrotti per lunghezza due volte e sono passati all'estrazione meccanica.
+- PROVA su branch (26 novembre, richiesta dell'utente): fix/context-window-route (worktree D:/Projects/basalt-wt-ctx, commit 0f921f9c1, NON unito a master): context_window segue la rotta effettiva (ripiego compreso), il budget si rilegge ogni 30 s durante la richiesta, il limite del riassunto passa a 3000 token; test del branch verdi (tests llm e compaction, 139). Resta: tetto del peso fisso in compaction.py:416, suite completa, prova su sessione reale (in coda per quando l'utente è al PC), valori dei provider (Qwen 4 Max 1000000 e 393216; GLM-5.3 1000000 e 131072, da verificare).
+- PROVE DAL VIVO (26 novembre, motore Basalt locale IQ4_XS, RTX 5090 a 600 W, server avviato dal worktree live con le correzioni): contesto 131072, sessione tecnica 32000, il harness legge 131072 (budget 109772); la sessione tecnica non fa uscire la cache della conversazione (11642 token su 11649 dopo 3 chiamate); prompt fisso contato dal server: sistema 1990 + 50 strumenti 9126 = 11116 token, i 34727 della prima chiamata reale hanno circa 23600 token di blocchi a runtime. Riassunto della compaction (stesso testo da 110k token): sessione tecnica, limite 1500: 1 troncato su 14 (poi estrazione), 3000: 0 su 14, riassunti fino a 2253 token; slot principale, limiti 131072/100000/80000/60000/40000: 0 troncati su 30, 11,7-13,8 s mediana, riassunti 712-2035 token (4 su 30 oltre 1500). Un limite grande non cambia qualità né tempi (il modello si ferma da solo a ~1000 token) ma nella sessione tecnica da 32000 token è impossibile: digest.part_chars toglie 2,5 caratteri di lettura per ogni token di limite e con 131072 spezza il testo in 72 chiamate. Script in tests/live/ del branch test/live-2026-11-26.
+- UNITO in master e nella release 2.4 (26 novembre): finestra per rotta, rilettura ogni 30 s, riassunto a 3000 token. Restano: tetto del peso fisso in compaction.py:416, scheda di missione per i file creati da comandi, mostrare nel monitor quando la finestra è assunta, e il giro su un provider cloud.
+- Corretto (finestra per rotta) e unito in master (release 2.4).
+
+**Decisioni e punti aperti**
+
+- Da decidere con l'utente: rileggere la finestra dal server anche durante la richiesta mentre il budget è quello di riserva; non compattare presto sul valore di riserva; far registrare alla scheda di missione anche i file creati da comandi; rifare i riassunti interrotti invece di passare all'estrazione.
+- Per i provider cloud: impostare context_window negli attributi (Settings > Providers) è il rimedio immediato; da decidere se il budget deve seguire la rotta effettivamente usata (anche dopo il ripiego) e se un provider senza finestra dichiarata debba chiederla, non prendere quella del motore locale.
+- L'utente decide i valori negli attributi dei provider (Qwen 4 Max: 1000000?); non toccati da me.
+- L'utente chiede: finestra e token in uscita del provider (già nel record: context_window e max_output) usati dall'harness per budget, soglie e limiti di riassunto, anche quando si ripiega su un altro provider; e nessuna funzione di compaction con numeri fissi non informati.
+- Limite di uscita del riassunto: 3000 (branch) copre il massimo visto (2253); 4000 è il massimo oggi consentito dalle impostazioni. Per usare 40k-131k serve riassumere sullo slot principale o una sessione tecnica più grande (VRAM): decisione dell'utente.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Rileggere la finestra durante la richiesta cambia la soglia di compattazione a metà esecuzione: va provato con una richiesta lunga vera.
+
+### 60. Ordine dei provider trascinabile e ripiego a catena nell'ordine della lista (fatto)
+
+Richiesta dell'utente (26 novembre): nella pagina Models > Providers i provider si possono trascinare; l'ordine è quello in cui si provano quando la rotta scelta non risponde (primo, poi secondo, poi terzo). Fatto sul branch feat/provider-order (worktree D:/Projects/basalt-wt-order, commit 155aa54e9, NON unito a master).
+
+**Fatto e problemi risolti**
+
+- Registro: reorder(ids) e failover_chain(funzione) in tadamoo/llm/store.py; il client prova la catena (rotta scelta, modello caricato, poi i provider nell'ordine della lista) e un errore non seguito da testo scritto manda alla rotta successiva, con le stesse regole (consenso, tetto); l'errore vero resta quello sollevato. POST /api/llm/providers/order; pagina con posizione, frecce su/giù (tocco e tastiera, 44 px) e trascinamento col mouse; test e docs/harness.md aggiornati; 139 test verdi.
+- Una funzione puntata per nome a un modello su questo PC e una che non ripiega mai restano a rotta unica (comportamento di prima).
+- UNITO in master e nella release 2.4 (26 novembre): ordine dei provider trascinabile e ripiego a catena. Da guardare nella pagina vera e dal telefono (trascinamento e frecce).
+- Ordine dei provider trascinabile e ripiego a catena: unito in master (release 2.4).
+
+**Decisioni e punti aperti**
+
+- Da decidere con l'utente: il ripiego su errore dal modello locale caricato verso provider cloud è nuovo (prima solo se nulla era caricato) e fa uscire il testo dal PC per le funzioni con consenso; il consenso per funzione resta la regola. Da provare nel browser vero e sul telefono (trascinamento e frecce).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non verificata a vista nella pagina vera (solo test e controllo DOM esistente); l'app in uso gira ancora da master.
+
+### 64. Capacità di una risposta = una sola inferenza: la vecchia misura è ritirata e resta solo il numero dichiarato (fatto)
+
+Decisione dell'utente (27 novembre): la capacità di lunghezza è quanto una singola chiamata al modello scrive (solo risposta, senza pensiero); il harness può concatenare chiamate senza fine, quindi un prompt non ha capacità. La misura per continuazioni (testo senza fine, «vai avanti» fino a 30.000 token) misurava un'altra cosa ed è considerata inaffidabile: nessun dato che ne deriva è usabile.
+
+**Fatto e problemi risolti**
+
+- FATTO in master (c711d236a, f820d58db; non pushati, NON nella release 2.5 pubblicata): limit_tokens() legge solo il numero scritto a mano (altrimenti vale il generale, 10.000 token); tolti la misura, l'opzione --measure-length, i bottoni del Loader, l'azione API e l'aggiornamento dall'uso (somma pensiero e risposta).
+- FATTO: i numeri misurati restano nel file del record ma in memoria hanno una trappola (Tripwire): ogni lettura scrive chi l'ha chiamata in lengths/tripwire.log e solleva TripwireError. Il riassunto di /v1/status e il Loader mostrano solo il limite e da dove viene.
+- FATTO (f2d250fdc): tolto il tetto sul prompt (200.000 parole) e il massimo di parti che ne derivava; resta il minimo di 50 parole.
+- FATTO (065949338): tolti RETRY_TOKENS (8192 raddoppiato fino a 131072) e DEFAULT_MAX_TOKENS (4096); una chiamata di strumento tagliata si ripete una volta senza limite nostro; le API che vogliono max_tokens usano Max output del provider, poi Reply length, poi il generale.
+- In master e pubblicato nelle release.
+
+**Decisioni e punti aperti**
+
+- Da fare, quando l'utente è al PC e dopo aver progettato un metodo con revisione: la misura nuova, di una sola chiamata con una lunghezza chiesta, senza continuazioni, solo risposta. Nessuna misura nel frattempo: vale il numero dichiarato.
+- Task futuro (27 novembre, deciso dall'utente): rifare la misura della capacità con un metodo scientifico (una sola chiamata, lunghezza chiesta, solo risposta, con revisione del metodo e dell'esecuzione); per ora vale solo il numero dichiarato.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- La release 2.5 pubblicata (nuspy/tadamoo) contiene ancora la vecchia misura, il tetto sul prompt, RETRY_TOKENS e il 4096: il codice nuovo è solo in master.
+
+### 74. Un'API di LTX Studio fatta per il videonews, con lavoro a lotti (fatto)
+
+28 novembre. Richiesta a LTX Studio: una richiesta con molti lavori (immagini, B-roll, take parlanti), ordinati per modello, senza ricaricare i modelli tra uno e l'altro.
+
+**Fatto e problemi risolti**
+
+- FATTO: richiesta inviata a `ltxstudio-37` con il modello di riferimento delle nostre sessioni residenti (`tadamoo/media/client.py` Session, `worker.py --session`, `ltx_launch.py --resident`).
+- FATTO da LTX Studio (senza GPU, 28 novembre): API a lotti scritta e provata con 21 test; il nostro esempio passa il piano a secco con i nomi corretti (num_frames, ltx_release, image_path, video_path, engine); stato su disco, ripresa, annullamento, classe d'errore. Non ancora in master né provata dal vivo.
+- API a lotti scritta e provata senza GPU (28 novembre); usata dalla scena di prova e dalla prova generale del 29-30 novembre.
+
+**Decisioni e punti aperti**
+
+- La forma dell'API la sceglie LTX Studio; arriva dopo il suo piano. Vale per le modalità B (skill) e C (API) del task 68.
+- Forma proposta da LTX Studio: POST /batch con lavori (id, kind, params, after, '@out:ID'), ordine automatico (tipo, architettura, release, checkpoint, LoRA, risoluzione), GET /batch/{id}, /plan con dry_run, un solo lotto alla volta. Esempio di dieci lavori: D:\tmp\generator_test\batch_example.json.
+- Fatto da sapere (dichiarato da LTX Studio): oggi l'API lancia un processo nuovo per ogni video e non tiene il modello caldo; la GUI usa un server residente (:8190). Far passare i video dell'API da lì è la parte che vale di più.
+- Parere: il modello caldo conta più del lotto (circa 10 minuti a telegiornale di avvii a freddo); mancano ripresa dopo errore con stato su disco, errori per lavoro con classe leggibile da programma, annullamento di un lavoro solo, piano a secco con le misure arrotondate. Minimo utile: video dell'API sul server residente, ordinamento per gruppo, stato su disco con rinvio.
+
 ### 75. Analisi del cache MoE di llama.cpp e confronto con il livello esperti di Basalt (fatto)
 
 28 novembre. L'utente ha chiesto di leggere il codice nuovo di llama.cpp e confrontarlo con Basalt per ricavare lezioni.
@@ -695,6 +935,115 @@ Fatto il 24 novembre nel ramo feat/external-provider (commit 0feb7851), NON unit
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Non visto su un video vero: ampiezza di spinta e roll da giudicare dall'utente. I file di tadamoo/newscast non sono nel repository di Basalt.
+
+### 86. Prossimi passi come righe, schermata Android, finestra del terminale (fatto)
+
+30 novembre. Tre correzioni: i prossimi passi dopo un compito sono righe semplici (non più una scheda con domanda); l'icona «Impostazioni di inferenza» di Android apre una schermata nativa invece della pagina web; `Avvia-TaDaMoo.ps1` chiude da solo la finestra del terminale.
+
+**Fatto e problemi risolti**
+
+- Righe dei prossimi passi (voci aperte, controlli falliti, strumenti andati male, controlli del progetto una volta per progetto, ripasso delle modifiche) sulla pagina web e su Android; la scheda con domanda del controllo progetto è stata tolta insieme al codice che la gestiva.
+- Android: la schermata nativa delle impostazioni di inferenza mostra il profilo e i dieci parametri, con le differenze in rosso e il ritorno al profilo; il test Flutter passa.
+- `Avvia-TaDaMoo.ps1` in modalità app esce subito dopo aver lanciato l'app: la finestra si chiude da sola.
+
+**Decisioni e punti aperti**
+
+- Le domande vere dell'agente restano schede (`ask_user`, già come in Claude Code); le due icone di Android restano separate.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non provati sull'app installata e sul telefono (coda diurna); la chiusura della finestra è da provare con un avvio vero.
+
+### 87. Release 2.1, 2.2, 2.3 e 2.4 «victory-lap» pubblicate (24-26 novembre) (fatto)
+
+Quattro uscite su `nuspy/tadamoo`: Windows (setup 704-728 MB), solo-GUI, Android, Linux completo e server Linux, ciascuna con note e checksum controllati dopo il caricamento.
+
+**Fatto e problemi risolti**
+
+- 2.1 (24 novembre, 3e2f22d0): motore, setup, solo-GUI, APK; README inglese e italiano.
+- 2.2 (25 novembre, aeec0da48): cinque release con l'importazione dall'originale.
+- 2.3 (26 novembre, 4ed68be3a): ricongiunto tutto, cancellate le vecchie.
+- 2.4 (26 novembre, c620975e5): finestra per rotta, ordine dei provider, soglia a 10k, correzione dell'APK, script di prova dal vivo.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Dalla 2.4 in poi tutto il lavoro del 27-30 novembre non è in una release né in un commit.
+
+### 88. Correzioni dopo l'importazione dall'originale (25 novembre) (fatto)
+
+Avvio impossibile («merge 0 names…»), `model_config() … 'vision'`, dettatura rotta, e il controllo statico di tutte le chiamate contro le firme vere.
+
+**Fatto e problemi risolti**
+
+- Avvio: il modello Uncensored ha gli a-capo Windows nella sezione dei merge del tokenizer; il server nuovo li leggeva male: corretto.
+- Il «Load» del Loader chiamava `model_config` con la vecchia firma (commit cb4b5cf76), con due test.
+- Dettatura: `voice.json` era ridotto a 558 byte, ripristinato dalla copia con i valori di oggi.
+- 23.563 chiamate controllate: una sola davvero rotta (quella del Loader); una chiamata dei piani cade in silenzio su una lista vuota (`create_standard_tool_registry()` senza argomenti in `plan_skill_fill`).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- La chiamata dei piani in `plan_skill_fill` va ancora sistemata a parte.
+
+### 89. Regola dopo l'incidente del setaccio (25 novembre) e blocchi del PC (24 novembre) (fatto)
+
+Il setaccio automatico ha chiuso TaDaMoo e la sessione dell'utente: nessuno script mio ferma app o sessioni da solo. I blocchi 0x50 vengono dal registro di Windows.
+
+**Fatto e problemi risolti**
+
+- Incidente 25 novembre 21:56: il controllo di inattività non vedeva la sessione aperta con un messaggio in coda; app rimessa alle 22:04.
+- Dump dei blocchi: il kernel sbaglia in `CmpCheckRegistry2` caricando un file del registro per `CompatTelRunner.exe`; non è la GPU né i driver.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Da fare da te: `sfc /scannow` e `DISM /RestoreHealth`.
+
+### 90. Telegiornale: lotto di 100 immagini, test visivi, testo ungherese col piano, scena di prova (28-29 novembre) (fatto)
+
+Con la sessione di LTX Studio: 100 immagini per scegliere i generatori, test cieco, testo ungherese scritto da TaDaMoo con il piano, scena di prova in K1 con profili dei parlati definitivi e regola dei 10 secondi.
+
+**Fatto e problemi risolti**
+
+- Lotto delle 100 immagini finito prima della stima e pagina di revisione a pixel reali.
+- Il testo ungherese è stato prodotto da TaDaMoo con il piano; lettura del testo fatta da me.
+- Profili dei parlati definitivi: K1 senza negativo, Detailer sul clip intero; nessun clip oltre 10 secondi; scena di prova consegnata e montata (limite: cambio di angolo).
+- Tempi corretti dopo la correzione di LTX Studio.
+
+**Decisioni e punti aperti**
+
+- Ricetta, LoRA e parametri dei video non riguardano TaDaMoo: li decidono LTX Studio e l'utente.
+
+### 92. Correzioni del 30 novembre su inferenza e telegiornale (fatte) (fatto)
+
+Sessione tecnica sempre senza ragionamento e fuori dalla skill; il livello chiesto dal chiamante arriva davvero al provider; tolti i tetti di risposta; tolto `reword`; rilettura della voce sospesa; correttore ungherese sempre acceso; cache cancellate solo a fine produzione.
+
+**Fatto e problemi risolti**
+
+- Il livello di ragionamento di Chat, Agente e passi di piano non arrivava ai provider (bug trovato e corretto).
+- Tolti i tetti sulla risposta da circa 35 chiamate; Target Loop davvero `none`.
+- Il controllo di rilettura della voce (`voice_check`) è spento di default: una frase senza ripresa valida usa la migliore e la produzione non si ferma.
+- Pixabay si cerca con la chiave API; il vuoto di una ricerca resta vuoto per l'edizione; le cache si cancellano solo a fine produzione.
+- Copie della skill in Videonews allineate.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Una chiamata in errore della ricerca stock è salvata come «niente trovato»: da decidere se contarla così.
+
+### 102. Ogni chat lavora in una cartella sua dentro la cartella della Chat (fatto)
+
+30 novembre, richiesta dell'utente (non era stato fatto: tutte le chat senza cartella condividevano `chat-workspace`). Ora una nuova conversazione senza cartella lavora in `chat-workspace/ID`: le sue note, gli artifacts e l'audit sono suoi; il progetto (archivi RAG, registro dei lavori aperti, hook, server MCP e skill di progetto) resta quello della Chat.
+
+**Fatto e problemi risolti**
+
+- Il processo parte con `--workspace` la cartella sua e `--project-workspace` la cartella della Chat; il campo `workdir` del record esisteva già per le copie di lavoro.
+- Un ramo (branch) di una chat riceve una cartella sua con i file del padre (senza `.tadamoo`).
+- Le domande senza strumenti (ask_only) e le conversazioni con una cartella indicata non cambiano.
+- Test: 2 nuovi in `serve/tests/test_agent_sessions.py` e 2 in `tests/test_project_workspace.py`; 84 test delle sessioni e 94 del server verdi.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Vale per le conversazioni create dopo il riavvio del servizio: le vecchie restano nella cartella comune.
+- Le note di progetto diventano per conversazione (non più condivise tra le chat); le memorie personali restano globali.
+- Cancellare una conversazione non cancella la sua cartella di lavoro (ci sono i tuoi file).
 
 ## Altri task da fare, senza riavviare TaDaMoo
 
@@ -771,220 +1120,7 @@ Studio del codice di bytedance/deer-flow (docs/study-deerflow.md): dove fa megli
 
 - Da decidere quali adottare. In ordine di costo: 1 controllo delle versioni più CHANGELOG (e allineare pubspec, VERSION e note), 2 AGENTS.md per modulo, 3 contratti JSON condivisi, poi le idee da misurare (Retry-After e interruttore, citazioni dei subagenti, riparazione della cronologia, compattazione a pezzi, segno «letto» nei messaggi).
 
-### 46. Il terminale come interfaccia: una riga con un prefisso va all'harness (in corso)
-
-In PowerShell (solo PowerShell, 7 e 5.1) una riga che comincia con § non viene eseguita dalla shell ma mandata all'harness, che risponde nel terminale. § apre una sessione nuova (la precedente di quella finestra viene dismessa e cancellata); §§ continua la sessione precedente e manda all'harness anche quello che è comparso nel terminale dall'ultima riga § o §§. Ogni riga è un solo prompt, senza limiti su strumenti, inferenze e durata. Il prefisso si cambia nelle impostazioni. Si distribuisce come scelta del setup. Richiesta del 24 novembre.
-
-**Fatto e problemi risolti**
-
-- Verificato: il terminale che ricordavi è PSLLMKit del progetto API-CLI (C:\Projects\API-CLI, con la War Room): un modulo PowerShell che fa girare un CLI (claude, codex, gemini, droid) come server HTTP o lo chiama direttamente. Non è un terminale e va nella direzione opposta: noi vogliamo un client verso il nostro server, che esiste già.
-- Verificato sulla macchina: PSReadLine 2.4.5 (PowerShell 7) e 2.0.0 (PowerShell 5.1) permettono di intercettare Invio prima che la riga venga eseguita; Windows Terminal (wt.exe) è solo il contenitore e non intercetta niente. La parte che serve sta quindi nella shell, non nel terminale.
-- Verificato (24 novembre): `python -m tadamoo session` è già un processo di conversazione di lunga durata che parla a righe di JSON (send, answer, cancel, mode… e gli eventi delta, ask, done): su di esso si costruisce un solo client da terminale, usato dal § e dal comando `tadamoo` (task 47).
-- Fatto il 24 novembre: la sezione «Riga di comando» in Settings > General (prefisso, colore, server, chiave, livello) scrive terminal.json che il modulo legge; il modulo si prende da GitHub (nuspy/API-CLI, tag v0.4.0) quando si compila il setup; il setup chiede se installare la riga di comando e scrive un blocco nei profili di PowerShell e due profili nel menu di Windows Terminal.
-
-**Decisioni e punti aperti**
-
-- Deciso da te (24 novembre): prefisso §, configurabile in Settings; solo PowerShell; un prompt per riga, nessun limite su quello che l'harness può fare; § = sessione nuova e vecchia cancellata; §§ = stessa sessione più il contenuto del terminale dall'ultima riga § o §§; componente del setup, scelto quando si sceglie la riga di comando.
-- Da confermare: «dall'ultima riga § o §§» è la mia lettura. Da decidere: il livello di permesso delle sessioni da terminale e dove compaiono le richieste di approvazione; il posto nelle impostazioni (proposta: Settings > General, una sezione «Riga di comando», in un file `terminal.json` che il modulo legge anche a server spento).
-- Cambiato il 24 novembre: il § vive nel modulo di API-CLI (task 48), che parla con l'API HTTP delle conversazioni; niente client Python.
-- Aggiunto il 24 novembre: i comandi che cambiano lo stato della shell sono ridigitati nel terminale (task 47); il loro risultato torna all'agente con il §§.
-- Aggiunto il 24 novembre: il risultato atteso e il riepilogo finale dell'agente si stampano sotto la riga § in un colore diverso, configurabile nella stessa sezione delle impostazioni; predefinito blu elettrico (#2E7BFF, che su sfondo scuro ha contrasto circa 5:1; il #1F51FF puro ne ha circa 3,5:1). Le righe degli strumenti restano in grigio. Una barra a sinistra della riga tiene il testo riconoscibile anche senza colore.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Plausibile, non provato: Start-Transcript registra l'uscita della shell per ricavare il testo tra le righe § (in PowerShell 7 include l'uscita dei programmi nativi; in 5.1 va provato; i programmi a schermo intero come vim non si registrano). Prova più economica: un modulo di 40 righe con Start-Transcript e un Invio intercettato da PSReadLine.
-- Il file del modulo deve essere UTF-8 con BOM, o PowerShell 5.1 legge male il § (due byte).
-
-### 47. Il comando `tadamoo`: un agente TaDaMoo in qualunque cartella, come Claude Code (in corso)
-
-Scrivendo `tadamoo` in una cartella qualsiasi del terminale parte una conversazione interattiva con un agente TaDaMoo che lavora in quella cartella: risposta che scorre, una riga per ogni strumento, richieste di approvazione con sì o no digitato, Ctrl+C che ferma. Con `tadamoo -p "..."` fa un solo compito. Si installa con il setup, che mette il comando nel PATH. Richiesta del 24 novembre.
-
-**Fatto e problemi risolti**
-
-- Verificato: oggi `python -m tadamoo` fa solo il compito singolo (`-p` obbligatorio) e il comando `tadamoo` non esiste nel PATH di questa macchina; il processo di conversazione `python -m tadamoo session` esiste già e basta per la parte interattiva.
-- Fatto il 24 novembre (ramo feat/terminal-cli, commit 2f0adeff, non unito): il server accetta `terminal` con un messaggio, dà all'agente la nota `[terminal]` e lo strumento `terminal_run`, ed emette l'evento `terminal_command`; 12 test nuovi, compreso il processo di conversazione vero.
-- Fatto il 24 novembre: oltre al server (terminal_run), il comando `tadamoo` e le domande di permesso nel terminale sono nel modulo; il comando che l'agente propone resta sul prompt in attesa del tuo Invio.
-
-**Decisioni e punti aperti**
-
-- Deciso da te (24 novembre): entrambe le cose. L'agente lavora nella cartella del terminale con i suoi strumenti, in un processo suo (come Claude Code); in più, alla fine, può far eseguire alla tua shell qualunque cosa la shell sappia fare (cd, variabili d'ambiente, ambienti virtuali, creare cartelle, aprire SSH): i comandi vengono «ridigitati» nel tuo terminale dal modulo.
-- Il client è il modulo PowerShell di API-CLI (task 48), non un programma Python.
-- Deciso da te (24 novembre): il comando che l'agente vuole far eseguire alla tua shell viene scritto già pronto su una nuova riga: tu lo controlli e premi Invio, oppure lo modifichi e poi premi Invio. Non parte da solo.
-- Il terminale dice all'agente in quale cartella si trova (a ogni riga § e §§, perché con un cd può essere cambiata) e che shell è; l'agente ottiene l'elenco dei file e delle cartelle con i suoi strumenti, non passando dal terminale.
-- Deciso da te (24 novembre): gli strumenti dell'agente partono da soli; solo il comando per la tua shell resta scritto in attesa del tuo Invio. Una richiesta come «crea la cartella ciao e entraci» diventa una sola riga (`mkdir ciao; cd ciao`): niente coda di comandi, la riga usa la sintassi della shell che il terminale ha dichiarato (in PowerShell 5.1 niente `&&`).
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Plausibile, non provato: per ridigitare i comandi nella tua sessione il modulo mette la riga nel buffer di PSReadLine (Insert e AcceptLine) quando la shell torna al prompt, senza Invio; così, dopo il tuo Invio, il comando gira nell'ambito globale, finisce nella cronologia, e `cd`, variabili e attivazione di ambienti virtuali valgono davvero. Prova più economica: 20 righe con un gancio sul prompt che scrive `cd C:\prova`, in PowerShell 7.7 (PSReadLine 2.4.5) e in 5.1 (2.0.0), in una finestra vera di Windows Terminal.
-- Serve uno strumento nuovo per le sessioni da terminale (`terminal_run`) e un evento nuovo nelle conversazioni (`terminal_command`) che il modulo legge; l'uscita dei comandi ridigitati resta nel testo del terminale, che il §§ riporta all'agente.
-- Dopo `ssh host` il comando successivo si scrive solo quando il prompt torna, cioè dopo l'uscita da SSH; comandi da eseguire dentro la sessione SSH non sono coperti dalla prima versione.
-
-### 48. API-CLI diventa l'unico prodotto da terminale: § , comando tadamoo e War Room (in corso)
-
-Decisione del 24 novembre: non si distribuiscono più programmi. Il modulo PSLLMKit di API-CLI (C:\Projects\API-CLI, repository nuspy/API-CLI) viene modificato (anche nel protocollo, se serve) e porta tutto: TaDaMoo come app raggiungibile con HTTP e la sua chiave, il prefisso § e §§ (task 46), il comando `tadamoo` interattivo in qualunque cartella (task 47) e la War Room come parte opzionale. Il setup di TaDaMoo lo include come componente «Riga di comando». Un solo comando, niente decine di CLI.
-
-**Fatto e problemi risolti**
-
-- Verificato: gli adattatori stanno in `webapp/src/server/cliAdapters/` (base.js, claude.js, codex.js, droid.js, gemini.js: `buildArgs` e `parseOutput`); PSLLMKit ha `Start-LLMServer`, `Invoke-LLMPrompt` e simili in `Public/`.
-- Verificato: il server ha già l'API HTTP delle conversazioni (`POST /api/agent/sessions` con la cartella di lavoro, `POST .../send`, `GET .../events?after=N`, le risposte alle domande, dal PC e da un telefono con la chiave: docs/harness.md): il modulo PowerShell può fare da solo il client, anche verso un server su un altro PC.
-- Fatto il 24 novembre (API-CLI, ramo feat/tadamoo-terminal, commit 20726c1, non pubblicato): `Enable-TaDaMooPrefix`, `Invoke-TaDaMooLine` (§ e §§), il comando `tadamoo`, colore, domande di permesso nel terminale, comando lasciato sul prompt; si importa in PowerShell 5.1 e 7. Provato contro un server finto che parla il protocollo, nelle due versioni: § , §§ (stessa conversazione), domanda di permesso, comando in attesa. NON provato: il gancio su Invio di PSReadLine e la scrittura sul prompt (servono una finestra vera e le tue mani), il testo del terminale con Start-Transcript, e un server TaDaMoo vero con un modello vero.
-- Fatto il 24 novembre: API-CLI ha il ramo feat/tadamoo-terminal (versione 0.4.0) con il modulo che gira in PowerShell 5.1 e 7. Per la distribuzione serve unire quel ramo a master di API-CLI e creare il tag v0.4.0 su GitHub: è un'azione tua da approvare.
-- 24 novembre sera: porta predefinita 37421 al posto della 8080, licenza uguale a TaDaMoo, tutto su master di API-CLI (8ed7972).
-
-**Decisioni e punti aperti**
-
-- Deciso da te: si riusa e si modifica API-CLI; un solo comando; niente client Python a parte.
-- Da fare in API-CLI prima di distribuirlo: togliere la porta predefinita 8080 (vietata qui); farlo funzionare anche in PowerShell 5.1 (oggi chiede la 7); la licenza la decidi tu. Da decidere: se il setup include il codice di API-CLI al momento della compilazione (come già fa con agent-desktop in `third_party/`).
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Il valore predefinito della porta di PSLLMKit è 8080 (`Private/Configuration.ps1`), che su questa macchina è vietata: va cambiato prima di distribuirlo. API-CLI non ha un file di licenza e PSLLMKit richiede PowerShell 7.
-- Trovato provando: il server rifiuta un `mode` più alto del livello della chat (messaggio «raise the level of chat in its settings»). Il modulo non lo chiede più; se vuoi che gli strumenti partano sempre da soli, il livello della chat si alza in Settings, è una tua scelta. Mancano ancora: la sezione «Riga di comando» in Settings > General, la voce nel setup, l'unione con master.
-
-### 49. Il Basalt originale è alla 0.5.7: cosa importare (da decidere) (in corso)
-
-Analisi del 24 novembre di jesdga95/basalt (docs/study-upstream-basalt.md): il loro main ha 1.477 commit oltre il punto di fine ottobre che i nostri file ricordano, undici versioni (0.2.1-0.5.7), e ha cambiato la disposizione del codice. Importazione in corso nel ramo `merge/upstream-2026-11-24`: il motore è ricollegato e compila, restano il lato Python, il convertitore Qwen3.6 e le prove sulla GPU.
-
-**Fatto e problemi risolti**
-
-- Verificato: la nostra storia e la loro non hanno antenato comune (git merge-base non trova niente), quindi un git merge non si può fare: si portano le modifiche con tre vie da un commit di base (4a591d96). Cambiati da tutti e due: 247 file (72 in src, 36 in include, 46 in serve, 43 in tests).
-- Candidati dai loro registri delle versioni (numeri loro, non misurati da noi): compilazione pulita da 933 a 290 secondi; avvio e RAM più robusti; prompt lunghi di Flash-Next fino al 22% più veloci; slot paralleli che decodificano insieme; video, PDF e Office nei messaggi; richieste immagini da altre macchine; Qwen3.8-27B denso in 16 GiB su una scheda.
-- 24 novembre: master contiene tutti i rami con storia comune (45, 44, 46-48 compresi). Aperto il ramo `merge/upstream-2026-11-24` (partito da master c42cd7f4a) con la sua copia di lavoro su D: (`D:/Projects/basalt-wt-upstream`); la base dei confronti è il loro commit 4a591d96, il loro main è 351039841 (0.5.7). Non è stato importato niente: aspetta le tue indicazioni su cosa prendere e cosa trascurare.
-- Correzione del 24 novembre: la base giusta per il confronto è il loro tag v0.2.0 (1 novembre), non 4a591d96. Il nostro motore è v0.2.0 più 9.112 righe aggiunte in 102 file (247 tolte). Un'unione a tre vie di tutto il loro main (0.5.7) con quella base dà 97 conflitti: 86 di contenuto, 10 modify/delete, 1 add/add (src/program 12, src/models 7, include 7, kernels 3, core e platform 2, serve e prove 20, docs circa 7).
-- 24 novembre: il ramo `merge/upstream-2026-11-24` ha il loro v0.2.0 come antenato comune e la fusione con `v0.5.6` è cominciata senza commit nella copia di lavoro su D: (94 file in conflitto, 1.097 modifiche in attesa). Nulla è stato risolto né compilato.
-- 24 novembre (sera): nel ramo `merge/upstream-2026-11-24` il motore è ricollegato sul loro `v0.5.6` in quattro commit (1942ff4ec, e0a1e00bc, 55510d524, 611d28bd0). Compila su Windows e supera 108 dei 109 test solo-CPU (il 109° è `migration_tests`, lato Python). NON provato sulla GPU.
-- Rimesso sul motore loro: LoRA (fusione nelle matrici dense e negli esperti) con i quantizzatori IQ4 e i kernel Q4_K/Q5_K/Q6_K; arbitro della VRAM con KV elastico e prestito insieme (`reserve_max`, `capped`); restituzione del commit di Windows tra una richiesta e l'altra; impronta della cache delle conversazioni che include gli adattatori; opzioni `--lora`, `--lora-scaled`, `--no-lora-partial`, `--side-context`, `--vision-mmproj`, `--vision-release`, `--keep-vram-commit`, `--no-vram-elastic` (la VRAM elastica è accesa di default), `--no-pdl`; slot laterale con contesto per richiesta e riga INFO; motore Qwen3.6 (`src/qwen35`, circa 4.700 righe) agganciato prima del registro dei modelli.
-- Letture dirette di Windows: non riportato il nostro codice in `pinned.cu`, perché il loro Loader unico legge già senza buffer su Windows. Differenza da misurare al collaudo: la nostra scelta a freddo o a caldo (teneva la cache dei file se la RAM bastava) non c'è più; si confrontano avvio a caldo, avvio a freddo e commit prima e dopo.
-- Il margine di RAM scelto dall'utente (`BASALT_RAM_FREE_PCT`) non esiste più nel motore: si usa il loro `--ram-reserve-mib`, da calcolare lato Python.
-- 24 novembre sera: i 81 file Python che fallivano sono riparati; il formato v1 della configurazione è tolto; il router dell'originale, la sua console web e la politica delle immagini non sono adottati (test tolti); trovati e corretti sei difetti veri (lettura immagine da 1 TiB, nome documento da file://C:\, lanciatore sul vecchio formato, stream Responses, spiegazioni mancanti, 408 del corpo).
-
-**Decisioni e punti aperti**
-
-- Proposta: le versioni sono cumulative, quindi si importa tutto fino al tag v0.5.6 in un'unica prova e le scelte da discutere si applicano come impostazioni e predefiniti dopo; la 0.5.7 si valuta a parte.
-- Avvertenza: DeepSeek-V4.1-Flash vuole circa 320 GB di RAM per andare bene; con 121 GiB e gli esperti su SSD i loro numeri danno 2,8 token al secondo. Questo PC ha 128 GiB e una RTX 5090.
-- Metodo proposto per il motore: base = albero del loro v0.5.6; sopra si riapplicano le nostre parti in questo ordine: 1) LoRA e quantizzatori IQ, 2) arbitro della VRAM, `vram_backing` e letture di Windows, 3) Loader e server (config v2, opzioni). Ogni passo con compilazione e prove; alla fine le prove vere sulla GPU (prestito e restituzione di VRAM mentre serve, scambio per un lavoro pesante, tempo di caricamento, commit di Windows, prove LoRA P1-P7), solo con il tuo via libera per la GPU.
-- Deciso da te (24 novembre): da importare 0.3.0 (Qwen 4 e DeepSeek), 0.3.2, 0.3.3 (video, punto di ripresa dei media, logprobs, answer-room, answer now, session affinity, /props), 0.4.0, 0.4.1, 0.5.0, 0.5.5, 0.5.6; le schede multiple della 0.5.7 si integrano anche se non si possono provare. Docker: per ora no.
-- BOCCIATE: la politica delle immagini della 0.2.1 (da altre macchine solo `data:`, `--image-url-host`, `--image-dir`, `--image-remote-only`), i limiti di 32 MB e 64 megapixel e il rifiuto di EPS, ICO e JPEG 2000: un PC remoto deve poter far leggere un file locale al server, come prima. Si tiene Q8_0 come riferimento di qualità. Si tiene il nostro proiettore della visione (scelta, riscrittura in BF16, rilascio fra immagini; è BF16, non FP8). PDF e Office: si tengono i nostri e si integrano i loro. Lo scambio dei modelli resta il nostro. Answer now si collega al router dell'harness (guida, coda, urgente) e la session affinity usa gli identificatori di conversazione.
-- Da non perdere: la restituzione a Windows del commit di memoria quando si carica la VRAM (`vram_backing`): si misura il commit prima e dopo il caricamento.
-- Lasciati perdere (tua decisione 24 novembre): controllo di qualità, docs/precision, valutazione della 0.5.7, prove su GPU (la GPU serve alla demo). Resta tua scelta se portare la console web dell'originale.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- La 0.5.7 rompe le opzioni multi-scheda (`gpu`, `gpu-mode`, `gpu-share`; `gpu: auto` tolto) e il Loader e il supervisore le passano. Ogni modifica che cambia i numeri o la velocità vuole l'A/B e il controllo di qualità di AGENTS.md.
-- Le due zone che ti preoccupano (24 novembre). VRAM elastica: l'originale ha già esperti e cache elastici, prestiti (`loans`, `image_loan`), `POST /v1/vram` e dalla 0.3.0 un router che scambia i modelli (config v2 con `models`); da noi sopra ci sono `vram_arbiter` (110+82 righe), `vram_backing` (164+37, memoria di commit di Windows), letture dirette di Windows in `pinned.cu` (+152), crescita della KV (`kv.cpp` +127) e `memory.cpp`; i conflitti stanno proprio dove il nostro arbitro si aggancia al loro runtime rifatto (`state.hpp`, `runtime.cpp`, `kv.cpp`, `memory.cpp`, `pinned.cu`, `platform/memory.*`). LoRA: i file nuovi (`lora.cpp`, `lora_experts.cpp`, `cli/lora.cpp`, circa 850 righe, e i quantizzatori IQ, 1.420 righe) non hanno conflitti; i conflitti sono solo negli aggancio (`native_dense.cpp`, opzioni `--lora`, avvio, identità della conversazione).
-- Resta da fare: lato Python (answer now con il router dell'harness e il pulsante in Chat, logprobs, documenti PDF e Office, video, id di sessione, `/props`, flag e configurazione v2 con un solo modello, `--ram-reserve-mib` al posto di BASALT_RAM_FREE_PCT, tolta la politica delle immagini 0.2.1 arrivata come file loro), convertitore Qwen3.6 (`tools/convert/convert.py`, 5 blocchi), `tests/vision/cuda_parity.cu`, architettura `120f-real` dei kernel fp4, pagine `docs/precision`, collaudi sulla GPU con il tuo via libera.
-
-### 50. Modifica di documenti (PDF, Word, Excel, PowerPoint e gli altri formati): harness e modello (in corso)
-
-Compito primario (24 novembre, tua richiesta): l'harness deve saper MODIFICARE i documenti, non solo leggerli e scriverli da zero, e sia l'harness sia il modello devono sapere di poterlo fare e come. Il motore Basalt (originale e nostro) legge soltanto: la modifica sta tutta negli strumenti dell'harness.
-
-**Fatto e problemi risolti**
-
-- Inventario (verificato nel codice): Word ha già quattro strumenti (`docx_outline`, `docx_read`, `docx_edit`, `docx_create`, con python-docx, a livello di run e con revisioni tracciate), registrati solo se python-docx è installato, e nel `.venv` dell'app non c'è. Per PDF, Excel e PowerPoint non esiste nessuno strumento di modifica. I formati di testo si modificano con `edit_file`; le immagini e i video con le competenze dedicate.
-- Consapevolezza oggi: `tadamoo/awareness.py` dice al modello di leggere i documenti difficili con `read_document` e di usare `docx_edit` per inserire immagini; non dice quando e come modificare un PDF o un file Office.
-- Prove di lettura a 131.072 token di contesto (24 novembre, motore reale con visione, tre vie: O = come l'originale, il file intero nel prompt; OC = come l'originale a pezzi con `pages`; U = il nostro agente con allegato e lettura a pezzi). Word breve: O e U giusti, O in 5 s con 830 token, U in 10 s con circa 35.000 token (il prompt dell'agente). PDF da 24.000 token: O e U giusti in 14 s. PDF da 238.000 token (400 pagine): O rifiutato dal motore (supera la finestra), OC 3 su 3 in 26 s di media, U 3 su 3 in 44 s. Scansione: O giusto in 41 s con 6.500 token (pagine come immagini), U sbagliato: l'agente non trova il file per `read_document` (e un allegato non è nell'area di lavoro), poi tenta un comando di shell e resta in attesa di un permesso. Foglio Excel da 20.000 righe (698.000 token): O rifiutato; U risponde 328 invece di 303 (sbaglia la riga e inventa la stringa da cercare) e sulla somma per regione e prodotto non finisce in 15 minuti. Conclusione: sotto circa il 40 per cento della finestra e per le scansioni vince la via diretta; sopra la finestra serve il lavoro a pezzi (con `pages` o con i nostri strumenti); per le tabelle grandi nessuna delle due va e serve uno strumento di interrogazione (filtro e somme) invece della lettura per righe. Lacune da chiudere: `read_document` non accetta un allegato per id; l'agente dà una risposta sicura e sbagliata sulla tabella grande invece di dire che non riesce.
-- Fatti il 24 novembre dopo il via libera: (a) nuovo strumento `query_attachment` (SQL in sola lettura su CSV, TSV ed Excel; un foglio è una tabella, i numeri sono numeri): sul foglio da 20.000 righe l'agente ora risponde giusto a entrambe le domande (303 e 304.759, in 36 e 48 s, prima 328 sbagliato e un timeout); (b) `read_document` accetta `attachment:<id>`: la scansione ora è letta con Docling e la risposta è giusta (113 s); (c) un PDF che ha solo i segnaposto di pagina è riconosciuto come scansione e il manifesto dice come leggerlo. Da sistemare: l'agente scambia l'`id` del blocco dati (il riquadro «untrusted_data») con l'id dell'allegato e perde un giro; la via diretta (file intero al motore) per l'harness non esiste ancora e richiede parti di messaggio nuove, da decidere. La modifica di PDF, Excel e PowerPoint resta da fare: oggi esistono solo gli strumenti Word.
-- Fatti il 24 novembre (branch di importazione): strumenti di modifica per Excel (`xlsx_outline`, `xlsx_read`, `xlsx_edit`, `xlsx_create`), PowerPoint (`pptx_*`) e PDF (`pdf_outline`, `pdf_find`, `pdf_edit`), e Word esteso a intestazioni, piè di pagina, note e caselle di testo; tutti con modifiche in ordine, tutto-o-niente, scrittura sicura e copia con `output` (il PDF scrive sempre un file nuovo). Limiti dichiarati: Excel rifiuta cartelle con grafici, tabelle pivot o macro e spostamenti di righe dove ci sono formule; nei PDF `replace_text` cambia le parole nella pagina solo con font semplici (sui PDF veri di Word, browser e LaTeX di solito non si può: lo dice e non cambia nulla), `cover_text` copre e riscrive ma lascia le parole vecchie nel file. Il modello lo sa: riga nel prompt costruita dagli strumenti registrati, competenza `document-editing`, pagina `docs/document-editing.md`; le librerie sono nei requisiti dell'installazione. Corretto un difetto che c'era già nel conteggio delle immagini di un Word con oggetti `pict`.
-- Verificato sul modello reale (24 novembre): chiesto all'agente di cambiare un Word (prezzo nel corpo e nell'intestazione, grassetto mantenuto), un Excel (cella e riga nuova con formula), un PowerPoint (testo su tutte le slide e slide nuova) e un PDF semplice: tutti e quattro giusti al primo colpo, sulla copia e con l'originale intatto. Sul PDF vero di Word (guida da 111 pagine) `replace_text` dice che non si può e l'agente ripiega su `cover_text`; la prima volta si è perso in programmi propri e non ha concluso entro 7 minuti, dopo aver sistemato l'adattamento del testo al riquadro e il testo dell'errore ha concluso (ma ha poi riscritto l'originale sul posto). Sistemati anche i punti di interfaccia e agente: livelli di ragionamento in più (xhigh, max) nel selettore, nel comando /effort e nelle conversazioni; campo «token di ragionamento» accanto al selettore (vuoto = illimitato, come i token massimi); video allegabile nella Chat con il solo modello; trascinamento di file e cartelle sull'area del prompt (Chat e Agente, cartelle nominate per percorso, `.git` e simili saltati); «Solo domanda» ora mostra l'allegato fin dove c'è posto e dice che il resto non c'è invece di rimandare a strumenti che non ha; `/tokenize` e `/detokenize` ripristinati; il convertitore scrive di nuovo il blocco di campionamento. Suite Python dopo tutto questo: su 722 file ne falliscono 81 (53 del server, 28 dell'harness): circa metà dipende da ciò che manca in questo PC (cv2, scipy, librosa, moduli di newscast), l'altra metà da test scritti per l'interno dell'originale (router, `HTTP_BODY_S`, `engine_echo`) o per il formato v1 della configurazione, e da pagine che l'originale organizza in altro modo. Da decidere con te quali portare e quali riscrivere.
-- Chiuso il 24 novembre sera: gli strumenti scrivono sempre una copia (nome.edited.ext, un allegato con attachment:<id>), la copia si offre con il link; nuovo ask_document (il file intero davanti al modello); provati Excel e PowerPoint veri e complessi (originale intatto; un Excel con grafico è rifiutato apposta). Il modello vero non li ha ancora usati (la GPU serve alla demo).
-
-**Decisioni e punti aperti**
-
-- Da fare: (1) provare con misure quale via conserva meglio il file per ogni formato (Word: modifica a livello di run contro giro per Markdown; PDF: sostituzione nel flusso del contenuto, sovrapposizione, rigenerazione); (2) strumenti nuovi per Excel (openpyxl) e PowerPoint (python-pptx) sul modello di quelli Word, e per PDF: moduli, estrazione e unione di pagine, rotazione, annotazioni, sostituzione di testo dove è fattibile e dichiarata come tale; (3) python-docx, python-pptx e openpyxl nei requisiti del setup; (4) istruzioni per il modello: una competenza integrata «modifica di documenti» e righe in `awareness.py` quando l'allegato o la richiesta riguardano un documento da cambiare; (5) mai riscrivere l'originale senza copia, verificare rileggendo.
-- Licenze: niente PyMuPDF (AGPL) come dipendenza del progetto MIT; si usano pypdf, pdfplumber, pikepdf e reportlab.
-- Da provare sul modello vero quando la GPU è libera: ask_document e il giro «modifica, copia, link in chat».
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Un PDF non si modifica come un Word: il testo è posizionato, non scorre. Una sostituzione di testo può cambiare l'aspetto o lasciare il testo vecchio sotto una copertura; va dichiarato al modello e alla persona, e dove esiste il file di partenza (docx) si modifica quello.
-
-### 51. Prompt dell'harness più corto: strumenti rari a caricamento a freddo (da provare con A/B) (in corso)
-
-Il prompt dell'harness è di circa 58.000 caratteri, quasi tutti schemi di strumenti. Idea (24 novembre, tua): gli strumenti rari hanno nel prompt solo una riga e il modello chiede i dettagli prima di sceglierli. In prova, spenta di default, con un confronto A/B.
-
-**Fatto e problemi risolti**
-
-- Misurato (24 novembre): schemi e descrizioni degli strumenti pesano circa 51.000 dei 58.000 caratteri; i più grossi sono i quattro gruppi di modifica dei documenti, il browser, il computer e le competenze.
-- Costruito il 24 novembre notte (e95ac81b5): interruttore --cold-tools (spento di default), strumento tool_help, 11 strumenti freddi (i quattro gruppi di scrittura dei documenti, repo_diagram, task_*): l'elenco degli strumenti passa da 51.362 a 31.837 caratteri (-38%) in un agente nudo; le chiamate sbagliate sono rifiutate dallo schema vero con il rimando a tool_help; l'eval porta l'interruttore e ha l'insieme «documents» con quattro compiti (Word, Excel, PowerPoint, PDF su copia) controllati da uno script. Documentazione: docs/cold-tools.md.
-- A/B sul modello vero (24 novembre notte, 600 W, k = 5): documenti 20 su 20 in entrambe le versioni, core 50 su 50 in entrambe; token del prompt letti per prova -11% sui documenti e -29% su core (la soglia scritta era -30%); un giro in più sui documenti per tool_help (tempo +20% circa); nessuna chiamata rifiutata. Un primo tentativo con lo schema «largo» era fallito (il modello scriveva {} undici volte): corretto con lo schema a scheletro. Resta un'opzione, spenta di default. Dettagli in docs/cold-tools.md.
-- Cold tools di default + interruttore in GUI + HotLoad/ColdLoad per skill (25 novembre): provato sul browser vero su un server di prova (porta 7333, dati temporanei); le conversazioni leggono la scelta quando partono.
-
-**Decisioni e punti aperti**
-
-- Progetto da verificare: la descrizione completa torna nel RISULTATO di una chiamata (`tool_help`), che è in coda ai messaggi e non cambia la cache del prefisso; l'elenco degli strumenti nel prompt non cambia durante la conversazione (cambiarlo invaliderebbe la cache). Lo strumento raro ha nel prompt una riga e uno schema largo (oggetto libero): la grammatica non obbliga più i parametri, li controlla il registro.
-- A/B da fare (serve la GPU, dopo la demo): A = prompt di oggi, B = strumenti rari a freddo; stessi compiti, k almeno 5, a livello di ragionamento fisso. Misure: caratteri e token del prefisso, riuso della cache, giri in più, chiamate sbagliate o rifiutate dal registro, compiti riusciti (insieme core delle prove e i quattro casi di modifica dei documenti). Regola di vittoria scritta prima: B vince se i compiti riusciti non calano oltre il rumore e i token del prefisso scendono almeno del 30%.
-- Da fare: l'A/B vero (serve un modello: la GPU dopo la demo, oppure il tuo account per il modellino della curiosità, qwen3.6-flash, che non usa la GPU); comandi in docs/cold-tools.md.
-- 25 novembre: il risultato dell'A/B basta, strumenti freddi ACCESI di default (decisione dell'utente). Interruttore nelle impostazioni di inferenza («Carica gli strumenti rari su richiesta»); ogni skill installata ha l'interruttore HotLoad/ColdLoad in Impostazioni > Skills (oggi: Modifica di documenti = ColdLoad, tutte le altre HotLoad; le skill senza strumenti propri hanno l'interruttore che non cambia nulla, e la pagina lo dice).
-- Prossimo: rifare la misura con l'elenco vero (browser, computer, server esterni) e valutare altri strumenti da rendere freddi.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Plausibile, non provato: un modello piccolo può non chiedere i dettagli e usare male lo strumento, o spendere un giro in più che costa più della cache risparmiata; prova più economica: i quattro casi di modifica dei documenti con k = 5 nelle due versioni.
-
-### 52. Skill nei piani: per passo o per tutto il piano (in corso)
-
-Un passo azione può avere una o più skill (solo per quel passo) e il piano può averne di sue (date a ogni passo, usate o no). Le istruzioni arrivano nel risultato di plan_step_start, come gli archivi RAG.
-
-**Fatto e problemi risolti**
-
-- Costruito (25 novembre): campo skills sul passo azione e sul profilo del piano, risoluzione in tadamoo/planner/skills.py, consegna in plan_step_start (quelle del piano una sola volta per conversazione), selettore nella pagina Piani, test in tests/test_planner_skills.py. Non provato ancora su un piano vero con il modello e sulla pagina nel browser.
-
-**Decisioni e punti aperti**
-
-- Oggi i passi per l'agente di un piano girano in una conversazione normale condivisa (la sessione tecnica legge solo le attese): le skill di un passo restano nella cronologia dopo il passo, e lo limita solo il testo («solo per questo passo»). Se un passo avrà una conversazione sua, riceverà le stesse liste all'avvio.
-- Le skill del piano si danno una volta per conversazione: dopo una compattazione del contesto possono sparire (da decidere se ridarle).
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Plausibile, non provato: una skill lunga data a ogni passo pesa sul contesto; per questo quelle di un solo passo vanno sul passo.
-
-### 53. Monitor > VRAM Explorer: pagina propria, grafico nel tempo (totale e per processo) ed elenco che scorre (in corso)
-
-Il motore di gputaskman (MIT, Scott Hanselman) è importato nel progetto. Nel Monitor c'è la sotto-scheda «VRAM Explorer», accanto a Server LLM, Hardware, LOGS e Security: un grafico dell'uso della VRAM nel tempo con un interruttore Totale / Per processo (aree impilate) e scale da 5 minuti a 24 ore, e l'elenco dei processi in un riquadro che scorre con l'intestazione ferma.
-
-**Fatto e problemi risolti**
-
-- Importati in serve/gputaskman/ i moduli senza interfaccia terminale (23 file, con la licenza MIT, anche in THIRD_PARTY_LICENSES); si importano con il nostro Python 3.10 (25 novembre).
-- Server: storico lungo della VRAM per scheda (un punto ogni 10 s con il picco, 24 ore) su GET /api/vram/history; campionatore per processo (lettura ogni 10 s, 24 ore, media per intervallo) su GET /api/vram/processes, che parte alla prima richiesta della pagina; lettore a richiesta su GET /api/vram/explorer.
-- Pagina: sotto-scheda del Monitor (non più un tab dentro Server LLM), interruttore Totale / Per processo, elenco con scorrimento proprio e intestazione fissa; nvidia-ml-py è nei requisiti.
-- Provata sulla pagina vera con un server di prova (motore finto) sulla RTX 5090 con il modello dell'utente già caricato (basalt.exe a 21,8 GiB): grafico per processo, passaggio del mouse, scorrimento con 60 processi finti, larghezza di 390 px senza scroll orizzontale. Test: serve/tests/test_vram_explorer.py (29).
-
-**Decisioni e punti aperti**
-
-- Il grafico è nel tempo e non solo gli ultimi 60 secondi, e nella pagina del VRAM Explorer, non nella colonna di Server LLM (tue indicazioni del 25 novembre).
-- Il grafico totale (NVML, picco) e quello per processo (contatori di Windows, media) leggono due fonti: i totali differiscono di qualche centinaio di MiB; la pagina lo dice.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Il grafico per processo parte vuoto a ogni riavvio del server e comincia al primo apri-pagina: lo storico non è su disco.
-- Non ancora nell'app in uso con il codice nuovo della pagina: serve unire in E: e riavviare il server.
-
-### 54. Cache degli esperti: usare tutta la VRAM dopo il caricamento (elastic VRAM) (in corso)
-
-Dopo il caricamento la cache degli esperti restava più piccola di quanto la VRAM permetterebbe (3,9–8,7 GiB liberi invece di ~1 GiB di riserva). Le due strade scelte con l'utente lavorano insieme: all'avvio si aspetta che la lettura della memoria libera si stabilizzi e, con l'elastic VRAM, la coda della cache viene smappata invece di riaprire la cache più piccola; a motore fermo, ogni 5 secondi, la VRAM che si libera viene rimappata e gli slot sono riempiti dalla RAM.
-
-**Fatto e problemi risolti**
-
-- Misurato sul log del motore (6 caricamenti): in 5 su 6 il piano calcola ~9600 slot, la lettura dopo la scrittura è «0 MiB free» e il codice di Basalt 0.5.6 toglie 1 GiB, 1 GiB e un quarto della cache; finisce a ~6550 slot con 8747, 8767, 4126, 3987 MiB liberi (l'unico caricamento senza riduzioni: 1023 MiB). Il grafico dell'utente è questa sequenza.
-- Strada 1 (cache_size.cpp): lettura ripetuta ogni secondo finché basta, o si stabilizza, o passano 45 s; riduzione solo di quanto manca, fino a 24 volte.
-- Strada 2 (cache_size.cpp, tiers.cpp, memory.cpp, commands.cpp, state.hpp): con la cache segmentata la coda viene smappata (shrink al confine di segmento) invece di riaprire più piccola, gli slot non mappati sono registrati come evicted nell'ordine del profilo, e il ciclo di attesa tra le richieste guarda ogni 5 s la VRAM libera e chiama cache_regrow (con nessun prestito in corso).
-- Provato sul server vero (25 novembre): caricamento con 7662 slot e 1311 MiB liberi (prima 6537 e 4–8,7 GiB); cessione e ritorno con il comando VRAM; ricrescita periodica da 7461 a 8469 slot spegnendo Whisper; la stessa risposta a temperatura 0 in tutti e cinque i momenti; nessun errore nel log.
-- Compilato in D: e installato in E:\Projects\basalt\bin (commit 1e0d64a6c). Documentato in docs/engine-vram-arbiter.md.
-
-**Decisioni e punti aperti**
-
-- Strada 1 (tua): calcolare la memoria libera dopo il picco, tenendo conto di cosa viene rilasciato e quando.
-- Strada 2 (tua): controlli periodici della VRAM libera e spostamento di esperti da RAM a VRAM con l'elastic VRAM, insieme alla strada 1 (25 novembre).
-- Il motore usa la memoria libera che CUDA gli riporta (un tetto per processo, circa 26 GiB qui), non quella fisica: andare oltre significa allocare sopra il tetto che Windows concede, con il rischio di paginazione che il codice evita di proposito. Non cambiato.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Il tetto per processo è un'ipotesi plausibile non verificata con le API DXGI: la prova è che un processo nuovo vede 25.624 MiB liberi mentre NVML ne vede 3650.
-- Riaccendere una funzione vocale «al caricamento» con il modello in esecuzione è rifiutato per il commit (HTTP 422): regola esistente, da rivedere a parte (lo stesso problema colpirebbe il pulsante di Models > Voice services).
-- Resta da vedere nell'uso: una sessione lunga con molte richieste dopo una ricrescita, e il caso di una cessione (prestito) seguita da ricrescita mentre una richiesta è in corso.
-- La VRAM che un altro programma tiene senza prestarla non viene ripresa dal motore: resta sua finché la libera.
-
-### 56. Link ai file consegnati non cliccabili nelle risposte (sessione demonology) (todo)
+### 56. Link ai file consegnati non cliccabili nelle risposte (sessione demonology) (non iniziato)
 
 Alle 10:09 e 10:12 del 26 novembre il modello ha scritto [nome](file:ID:nome) invece di [nome](tadamoo-file:ID): la pagina trasforma in bottone solo tadamoo-file, quindi il resto restava testo. Alle 10:06 e 11:01 il formato era giusto e il bottone c'era.
 
@@ -1000,7 +1136,7 @@ Alle 10:09 e 10:12 del 26 novembre il modello ha scritto [nome](file:ID:nome) in
 
 - Se si fa solo (b) il modello continua a scrivere una forma sbagliata e funziona per caso; se si fa solo (a) un errore futuro resta testo.
 
-### 57. Controllo «lavora finché non è fatto»: richiami inutili dopo la consegna (sessione demonology) (todo)
+### 57. Controllo «lavora finché non è fatto»: richiami inutili dopo la consegna (sessione demonology) (non iniziato)
 
 Dopo la consegna del link il controllo di completamento ha rimandato il modello al lavoro tre volte nella sessione, tutte su motivi sbagliati; l'ultima (11:02) ha portato a rileggere il dossier e a riscriverlo intero (write_file di 27,9 KB, annullato prima di partire).
 
@@ -1017,74 +1153,6 @@ Dopo la consegna del link il controllo di completamento ha rimandato il modello 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Un controllo più permissivo può lasciar passare lavori davvero incompleti: va provato su richieste vere.
-
-### 58. APK: impostazioni di inferenza (ingranaggio) mostrano l'errore «missing or wrong API key» (todo)
-
-Segnalato dall'utente il 26 novembre. Dal codice (non provato sul telefono): la WebView apre /?key=... sul listener per i telefoni, che chiede la chiave in ogni richiesta (do_GET, serve/handler.py) e la legge solo dalle intestazioni Authorization o x-api-key, mai da ?key=; la WebView non le invia né per la pagina né per app.js e i CSS, quindi la pagina stessa riceve 401.
-
-**Fatto e problemi risolti**
-
-- Causa individuata nel commit 62afb3a0a (19 novembre): presume che la pagina si carichi senza chiave, vero sul PC (loopback) ma non sul listener per i telefoni.
-- FATTO nella release 2.4 (26 novembre): l'app mette la chiave in un cookie e il listener per i telefoni la legge solo per la pagina e i suoi file (commit 0e35dbd06); test del server verdi; DA VERIFICARE sul telefono con l'APK 2.4 (server e app entrambi 2.4).
-
-**Decisioni e punti aperti**
-
-- Serve una modifica al server (il solo Dart non basta, le WebView non possono mettere intestazioni sui file della pagina). Da decidere con l'utente: (a) il listener per i telefoni serve senza chiave solo la pagina e i file statici (/, /web/*, /fonts/*), le API restano protette; (b) la pagina e i file accettano ?key= una volta e un cookie. È una regola di sicurezza del listener per i telefoni: decide l'utente.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- (a) allenta la regola «ogni richiesta al listener per i telefoni ha una chiave» per il solo codice statico della pagina.
-
-### 59. Finestra di contesto bloccata a 32768 per tutta una richiesta lunga: compattazioni continue e richiami ridondanti (todo)
-
-Sessione demonology del 26 novembre (08:52-10:06): il budget della conversazione era 25395 (32768 di riserva) invece di ~131k, perché alle 08:52 il motore locale non era ancora caricato: la chiamata tecnica delle 08:52:53 è andata a Z.AI e la prima chiamata locale è delle 08:59:02. Il budget si rilegge dal server solo all'inizio di ogni richiesta (session.py, refresh_budget), quindi è rimasto a 32k per 73 minuti e si è aggiornato solo alle 11:01.
-
-**Fatto e problemi risolti**
-
-- 7 compattazioni in 62 minuti a 26-31k token; dopo ogni compattazione il contesto restava al 72-85%; 3 riassunti su 7 interrotti due volte e sostituiti da estrazione meccanica.
-- Effetto: 164 risultati su 184 mascherati, 47 letture su 69 rileggono risultati mascherati, 19 rileggono il dossier, 38 comandi su 59 elencano cartelle.
-- La scheda di missione (_mission_note, agent_loop.py) ricorda solo richiesta, compiti aperti e file scritti con strumenti di scrittura: non i file scaricati o creati da comandi, quindi dopo ogni compattazione il modello ricostruisce cosa è già su disco.
-- I due controlli «verifica finale» e «lavora fino in fondo» NON sono la causa della fase di redazione: prima delle 10:06 non sono mai scattati.
-- Censimento (26 novembre): il budget della conversazione (mascheramento a 80%, piegatura in compaction.py, avviso «context at 84%» in course.py, scheda di missione) viene solo da context.budget_tokens (stack.py). Il budget nasce dall'impostazione cfg.context_window (mai passata dall'app, resta vuota) oppure dalla richiesta /v1/status; se la richiesta dà nulla vale FALLBACK_CONTEXT_TOKENS = 32768 (stack.py:67), scritto nel codice. Il 131072 del Loader e del monitor arriva all'harness solo da quella richiesta.
-- Altri valori 32768 scritti nel codice: session.py:975 (window_tokens(), usata per quanto di un allegato entra nel messaggio) e il parametro di default in attachments.py:438. La chat semplice (serve/chatctx.py) legge invece direttamente engine.max_context.
-- La sessione tecnica (side-context=32000 nella configurazione del motore) è un'altra finestra, voluta: serve ai riassunti della compaction e alle chiamate di supporto; 3 riassunti su 7 si sono interrotti per il limite di lunghezza (finish_reason length) due volte e sono passati all'estrazione.
-- Dopo una richiesta a vuoto il budget non viene più riletto fino alla richiesta successiva (session.py:1898); l'esito nullo è silenzioso (stack.py refresh_budget).
-- Rotta cloud (26 novembre, segnalazione dell'utente: la sessione «Demonology QW 4» girava su un provider cloud): LlmClient.context_window (tadamoo/llm/client.py:224) vale l'attributo context_window del provider dell'assegnazione, altrimenti chiede al motore LOCALE (non al cloud): motore non caricato = nulla = 32768. Gli attributi oggi: Z.AI vuoto, Qwen 4 Max 132044, Qwen 4 Flash 131072. Il profilo segue l'assegnazione della funzione (@primary), non la rotta davvero usata dopo il ripiego automatico «nessun modello caricato» verso un altro provider (chat_completion). Nel registro d'uso del 26 la sola chiamata executor cloud è delle 09:00:52 su Z.AI glm-5.3 (prompt 34727); non ci sono chiamate «qwen»: la rotta della sessione non è dimostrata dai dati.
-- Finestra di Qwen 4 Max (dubbio dell'utente, 26 novembre): la pagina ufficiale Alibaba Cloud Model Studio per qwen4-max-preview indica 1M di contesto e 393216 token di uscita (da una ricerca in rete, pagina non aperta). Negli attributi del provider c'è 132044 (Qwen 4 Max) e 131072 (Flash): troppo bassi, il budget della conversazione sarebbe 8 volte più piccolo del vero. La preview risulta finita il 25 novembre alle 24:00 (UTC+8) e il modello potrebbe non essere più disponibile: da verificare.
-- Valori fissi nella compaction (verificati 26 novembre): la chiamata di riassunto ha max_tokens = answer_tokens 1500 (side_uses.py, regolabile 200-4000), blocchi da 10000 token, lettura massima 96000 caratteri e riassunto fino a 8000 caratteri (compaction.py) senza legame con la finestra o con max_output del provider; su una rotta esterna la finestra tecnica è al massimo EXTERNAL_WINDOW = 30000 (side_uses.py:31, llm/client.py:219), sul motore locale è side-context=32000 della configurazione. Un riassunto che arriva a 8000 caratteri non sta in 1500 token: 3 riassunti su 7 si sono interrotti per lunghezza due volte e sono passati all'estrazione meccanica.
-- PROVA su branch (26 novembre, richiesta dell'utente): fix/context-window-route (worktree D:/Projects/basalt-wt-ctx, commit 0f921f9c1, NON unito a master): context_window segue la rotta effettiva (ripiego compreso), il budget si rilegge ogni 30 s durante la richiesta, il limite del riassunto passa a 3000 token; test del branch verdi (tests llm e compaction, 139). Resta: tetto del peso fisso in compaction.py:416, suite completa, prova su sessione reale (in coda per quando l'utente è al PC), valori dei provider (Qwen 4 Max 1000000 e 393216; GLM-5.3 1000000 e 131072, da verificare).
-- PROVE DAL VIVO (26 novembre, motore Basalt locale IQ4_XS, RTX 5090 a 600 W, server avviato dal worktree live con le correzioni): contesto 131072, sessione tecnica 32000, il harness legge 131072 (budget 109772); la sessione tecnica non fa uscire la cache della conversazione (11642 token su 11649 dopo 3 chiamate); prompt fisso contato dal server: sistema 1990 + 50 strumenti 9126 = 11116 token, i 34727 della prima chiamata reale hanno circa 23600 token di blocchi a runtime. Riassunto della compaction (stesso testo da 110k token): sessione tecnica, limite 1500: 1 troncato su 14 (poi estrazione), 3000: 0 su 14, riassunti fino a 2253 token; slot principale, limiti 131072/100000/80000/60000/40000: 0 troncati su 30, 11,7-13,8 s mediana, riassunti 712-2035 token (4 su 30 oltre 1500). Un limite grande non cambia qualità né tempi (il modello si ferma da solo a ~1000 token) ma nella sessione tecnica da 32000 token è impossibile: digest.part_chars toglie 2,5 caratteri di lettura per ogni token di limite e con 131072 spezza il testo in 72 chiamate. Script in tests/live/ del branch test/live-2026-11-26.
-- UNITO in master e nella release 2.4 (26 novembre): finestra per rotta, rilettura ogni 30 s, riassunto a 3000 token. Restano: tetto del peso fisso in compaction.py:416, scheda di missione per i file creati da comandi, mostrare nel monitor quando la finestra è assunta, e il giro su un provider cloud.
-
-**Decisioni e punti aperti**
-
-- Da decidere con l'utente: rileggere la finestra dal server anche durante la richiesta mentre il budget è quello di riserva; non compattare presto sul valore di riserva; far registrare alla scheda di missione anche i file creati da comandi; rifare i riassunti interrotti invece di passare all'estrazione.
-- Per i provider cloud: impostare context_window negli attributi (Settings > Providers) è il rimedio immediato; da decidere se il budget deve seguire la rotta effettivamente usata (anche dopo il ripiego) e se un provider senza finestra dichiarata debba chiederla, non prendere quella del motore locale.
-- L'utente decide i valori negli attributi dei provider (Qwen 4 Max: 1000000?); non toccati da me.
-- L'utente chiede: finestra e token in uscita del provider (già nel record: context_window e max_output) usati dall'harness per budget, soglie e limiti di riassunto, anche quando si ripiega su un altro provider; e nessuna funzione di compaction con numeri fissi non informati.
-- Limite di uscita del riassunto: 3000 (branch) copre il massimo visto (2253); 4000 è il massimo oggi consentito dalle impostazioni. Per usare 40k-131k serve riassumere sullo slot principale o una sessione tecnica più grande (VRAM): decisione dell'utente.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Rileggere la finestra durante la richiesta cambia la soglia di compattazione a metà esecuzione: va provato con una richiesta lunga vera.
-
-### 60. Ordine dei provider trascinabile e ripiego a catena nell'ordine della lista (todo)
-
-Richiesta dell'utente (26 novembre): nella pagina Models > Providers i provider si possono trascinare; l'ordine è quello in cui si provano quando la rotta scelta non risponde (primo, poi secondo, poi terzo). Fatto sul branch feat/provider-order (worktree D:/Projects/basalt-wt-order, commit 155aa54e9, NON unito a master).
-
-**Fatto e problemi risolti**
-
-- Registro: reorder(ids) e failover_chain(funzione) in tadamoo/llm/store.py; il client prova la catena (rotta scelta, modello caricato, poi i provider nell'ordine della lista) e un errore non seguito da testo scritto manda alla rotta successiva, con le stesse regole (consenso, tetto); l'errore vero resta quello sollevato. POST /api/llm/providers/order; pagina con posizione, frecce su/giù (tocco e tastiera, 44 px) e trascinamento col mouse; test e docs/harness.md aggiornati; 139 test verdi.
-- Una funzione puntata per nome a un modello su questo PC e una che non ripiega mai restano a rotta unica (comportamento di prima).
-- UNITO in master e nella release 2.4 (26 novembre): ordine dei provider trascinabile e ripiego a catena. Da guardare nella pagina vera e dal telefono (trascinamento e frecce).
-
-**Decisioni e punti aperti**
-
-- Da decidere con l'utente: il ripiego su errore dal modello locale caricato verso provider cloud è nuovo (prima solo se nulla era caricato) e fa uscire il testo dal PC per le funzioni con consenso; il consenso per funzione resta la regola. Da provare nel browser vero e sul telefono (trascinamento e frecce).
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Non verificata a vista nella pagina vera (solo test e controllo DOM esistente); l'app in uso gira ancora da master.
 
 ### 61. Risposte lunghe a parti: soglia dal limite misurato (22k token?) contro il comportamento reale del modello (chiude a 1,5-3k) (fatto)
 
@@ -1130,26 +1198,6 @@ Richiesta dell'utente (27 novembre) dopo la sessione «Progetta un sistema su aw
 - words=[da, a] torna righe intere: con paragrafi molto lunghi l'intervallo restituito è più ampio di quello chiesto.
 - section e move_after presuppongono titoli Markdown; su testi senza titoli funzionano solo le righe.
 
-### 64. Capacità di una risposta = una sola inferenza: la vecchia misura è ritirata e resta solo il numero dichiarato (in corso)
-
-Decisione dell'utente (27 novembre): la capacità di lunghezza è quanto una singola chiamata al modello scrive (solo risposta, senza pensiero); il harness può concatenare chiamate senza fine, quindi un prompt non ha capacità. La misura per continuazioni (testo senza fine, «vai avanti» fino a 30.000 token) misurava un'altra cosa ed è considerata inaffidabile: nessun dato che ne deriva è usabile.
-
-**Fatto e problemi risolti**
-
-- FATTO in master (c711d236a, f820d58db; non pushati, NON nella release 2.5 pubblicata): limit_tokens() legge solo il numero scritto a mano (altrimenti vale il generale, 10.000 token); tolti la misura, l'opzione --measure-length, i bottoni del Loader, l'azione API e l'aggiornamento dall'uso (somma pensiero e risposta).
-- FATTO: i numeri misurati restano nel file del record ma in memoria hanno una trappola (Tripwire): ogni lettura scrive chi l'ha chiamata in lengths/tripwire.log e solleva TripwireError. Il riassunto di /v1/status e il Loader mostrano solo il limite e da dove viene.
-- FATTO (f2d250fdc): tolto il tetto sul prompt (200.000 parole) e il massimo di parti che ne derivava; resta il minimo di 50 parole.
-- FATTO (065949338): tolti RETRY_TOKENS (8192 raddoppiato fino a 131072) e DEFAULT_MAX_TOKENS (4096); una chiamata di strumento tagliata si ripete una volta senza limite nostro; le API che vogliono max_tokens usano Max output del provider, poi Reply length, poi il generale.
-
-**Decisioni e punti aperti**
-
-- Da fare, quando l'utente è al PC e dopo aver progettato un metodo con revisione: la misura nuova, di una sola chiamata con una lunghezza chiesta, senza continuazioni, solo risposta. Nessuna misura nel frattempo: vale il numero dichiarato.
-- Task futuro (27 novembre, deciso dall'utente): rifare la misura della capacità con un metodo scientifico (una sola chiamata, lunghezza chiesta, solo risposta, con revisione del metodo e dell'esecuzione); per ora vale solo il numero dichiarato.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- La release 2.5 pubblicata (nuspy/tadamoo) contiene ancora la vecchia misura, il tetto sul prompt, RETRY_TOKENS e il 4096: il codice nuovo è solo in master.
-
 ### 65. Numeri del harness che non derivavano dalla capacità o che l'utente non aveva deciso: tolti o adeguati (fatto)
 
 L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo sulla capacità di risposta o che spariscano. Trovati nel codice, tutti scelti da sessioni di Claude precedenti senza una sua decisione registrata.
@@ -1167,7 +1215,7 @@ L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo s
 - Deciso dall'utente: MAX_CONTINUATIONS = 2 dell'agente resta; il tooltip delle lingue resta com'è (i valori di Claude); la release 2.5 non conta, si rifarà.
 - Da fare dopo: la strada «in un colpo solo» ha ancora chiamate tecniche attorno alla risposta (smistamento della richiesta, controllo «lavora finché è fatto», revisione dopo il lavoro con strumenti, suggerimenti, compattazione); da esaminare quali tenere.
 
-### 66. Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto (todo)
+### 66. Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto (non iniziato)
 
 27 novembre notte, dalla GUI vera con Qwen3.8 Flash IQ4_XS e capacità dichiarata 15.000 token. Il percorso nuovo regge; la lunghezza dei testi a parti no: 66–82% di quanto chiesto contro la fascia 80–125%.
 
@@ -1211,7 +1259,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - L'ultima parte esce sempre corta (~45% in due prove su due): le si dice di chiudere il testo.
 - Tutte le parole per parte sono stime (token × 0,59), non conteggi; la differenza tra «tetto per turno» e «sotto-consegna proporzionale» non è distinguibile con questi dati.
 
-### 68. Videonews: scegliere nel piano come si generano i video (A locale, B skill LTX Studio, C API) (todo)
+### 68. Videonews: scegliere nel piano come si generano i video (A locale, B skill LTX Studio, C API) (non iniziato)
 
 28 novembre. LTX Studio vuole fare da fornitore dei video del videonews. L'utente vuole scegliere nel piano la modalità; si parte quando LTX Studio avrà API e skill.
 
@@ -1235,7 +1283,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Aggiornamento: il ramo `feature/ltx25-residente` di LTX Studio (server video per release, la 2.5 sulla porta 8194) funziona nei test senza GPU; la prova dal vivo è in coda; non è ancora in master. LTX Studio avvisa quando è unito.
 - L'utente pensava che la pipeline 2.5 fosse la stessa della 2.3: non lo è (LTX Studio). Un solo server con cambio di release non è possibile; restano due processi.
 
-### 69. Ottimizzare tadamoo/media con la sessione di LTX Studio (attenzione, cache, risoluzione, fotogrammi, tempi) (todo)
+### 69. Ottimizzare tadamoo/media con la sessione di LTX Studio (attenzione, cache, risoluzione, fotogrammi, tempi) (non iniziato)
 
 28 novembre. L'utente chiede di farsi aiutare dalla sessione di LTX Studio, che conosce meglio i modelli e ha tempi di generazione molto più brevi. Richiesta inviata; risposta attesa come documento.
 
@@ -1255,7 +1303,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Nessuna prova sulla GPU finché l'utente non la libera e non dà il via.
 
-### 70. Studio: accendere e spegnere da remoto il PC con LTX Studio e GPU (Wake-on-LAN via Tailscale) (todo)
+### 70. Studio: accendere e spegnere da remoto il PC con LTX Studio e GPU (Wake-on-LAN via Tailscale) (non iniziato)
 
 28 novembre. Se TaDaMoo sta sul cloud e le GPU sono sul PC di casa, il PC deve potersi accendere e spegnere da remoto.
 
@@ -1270,7 +1318,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Un PC acceso e raggiungibile da remoto è una superficie da proteggere: la scelta di come è dell'utente.
 
-### 71. Test comune con la sessione di LTX Studio per scegliere i generatori di immagini e video (todo)
+### 71. Test comune con la sessione di LTX Studio per scegliere i generatori di immagini e video (non iniziato)
 
 28 novembre. Le due sessioni fanno insieme un test, pubblicano i risultati e l'utente decide cosa usare. Segue il piano di LTX Studio: API e skill arrivano dopo.
 
@@ -1280,7 +1328,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - FATTO: scoperte di tadamoo/media inviate a LTX Studio con richiesta di confronto a pari condizioni e di un consenso su VRAM, velocità e qualità (SageAttention 2 con cache del primo blocco, cache per passaggio, kernel Triton di FlashVSR+, sessioni residenti).
 - LTX Studio (verificato nel codice): i quattro editor hanno tutti `POST /image/edit` e cambia solo `arch` (kontext con `model` obbligatorio, qwen_image21, krea2_edit, flux3); mappa in `cases.json` (`rules.editor_map`); la foto della conduttrice è 1536×1024 (3:2). L'affermazione di LTX su quale editor tenga meglio volto o figura non è verificata: decide il primo giro.
 - Il testo ungherese è stato prodotto da TaDaMoo con il piano (28 novembre, `investigate` da riga di comando, circa sei minuti, senza GPU): `D:\tmp\generator_test\newscast_hu\script.json`, due notizie, controllo ok. Il benvenuto è la frase per l'audio di c1 e c2.
-- Preparati senza GPU il lotto delle 100 immagini (`batch_images.json`, mappa, script) e la pagina di revisione con selezione, ordine casuale anonimo e «Pubblica» (`review_images.html`); sintassi controllata, provata con immagini finte. Richiesto a LTX Studio il dry run e il lancio a GPU libera, uscite in `D:\tmp\generator_test\images_out\<id>.png`.
+- Preparati senza GPU il lotto delle 100 immagini (`batch_images.json`, mappa, script) e la pagina di revisione con selezione, ordine casuale anonimo e «Pubblica» (`review_images.html`); sintassi controllata, provata con immagini finte. Richiesto a LTX Studio il dry run e il lancio a GPU libera, uscite in `D:\tmp\generator_test\images_out\ID.png`.
 - Lotto delle 100 immagini accodato da LTX Studio dopo la sua coda (dry run senza 422; tetto dei lotti alzato a 400 nel suo ramo; lo script `run_batch_file.py` manda il lotto e salva in `images_out`). Stima sua: GPU libera verso le 17:30–18:00, lotto finito verso le 19:30–20:30 (non misurata).
 - Lotto delle 100 immagini finito (100 file distinti in `images_out`; Qwen 2.1 esce 1248×832, gli altri 1536×1024). Pagina di revisione con le immagini vere servita sul Tailscale, porta 8766. In attesa che l'utente selezioni; LTX Studio riferisce che l'utente ha scelto Qwen 2.1 in un suo test cieco (non verificato).
 - Test cieco Qwen 2.1 contro FLUX.3 già fatto dall'utente sul nostro lotto (riferito da LTX Studio): Qwen 20, FLUX.3 2, pari 3; Qwen confermato, Krea scartato. Pagina anonima ora con copie uniformi 1248×832 in `images_view`.
@@ -1320,7 +1368,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Le copie delle immagini in `E:\ai\ltxstudio\output` (circa 150–250 MB) restano finché l'utente non decide di cancellarle; E: è quasi pieno. L'API in esecuzione ha ancora il codice con tetto 64: il lotto intero parte dopo il riavvio dell'API fatto da LTX Studio.
 - Misura diversa di Qwen 2.1 (1248×832) nella pagina anonima: può tradire l'editor. Server della pagina di revisione: processo python sulla porta 8766, da fermare a fine revisione.
 
-### 72. Videonews: se la ricerca dei video online non trova un video buono, lo genera LTX Studio (todo)
+### 72. Videonews: se la ricerca dei video online non trova un video buono, lo genera LTX Studio (non iniziato)
 
 28 novembre. I video online sono spesso incoerenti, sbagliati o della lunghezza sbagliata per il montaggio. La qualità viene prima di tutto.
 
@@ -1330,7 +1378,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Da provare nel test dei generatori (caso b2) e con il montaggio: voce sopra il video e audio integrato direttamente nel video.
 - Oggi la ricerca è in `tadamoo/media/stock.py` e `stock_sites.py` (Pixabay con chiave dell'utente, Pexels, Envato); nessuna modifica prima del test.
 
-### 73. Correttore di grammatica e sintassi per l'ungherese e le altre lingue (test in ungherese, poi italiano e inglese) (todo)
+### 73. Correttore di grammatica e sintassi per l'ungherese e le altre lingue (test in ungherese, poi italiano e inglese) (in corso)
 
 28 novembre. L'utente lo dice importantissimo. Nei test si usa l'ungherese; alla fine un solo test in italiano e uno in inglese.
 
@@ -1338,6 +1386,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Prima uscita vera del modello in ungherese disponibile: `D:\tmp\generator_test\newscast_hu\script.json` e risposte grezze in `ai.json` (editor ungherese non impostato, quindi nessun `script.before_hu_editor.json`). Gli errori veri, se ci sono, li giudica l'utente; per un insieme congelato servono altre uscite.
 - Lettura del testo ungherese fatta da Claude (non madrelingua, parere probabile) in `newscast_hu/giudizio_claude.md`: pochi errori di grammatica evidenti; ripetizioni e blocchi fuori posto (fiducia alta); alcune espressioni dubbie (media o bassa).
+- Il correttore dell'ungherese (OpenEuroLLM) ora parte sempre e senza scelta dell'utente; per le altre lingue non ne esiste uno.
 
 **Decisioni e punti aperti**
 
@@ -1351,23 +1400,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Il testo ungherese scritto a mano è pulito e non può mettere alla prova il correttore: servono uscite vere del modello con errori veri (investigate, insiemi congelati), con GPU. Per la voce basta.
 - Questo testo ha pochi errori di lingua: un correttore a modifiche minime avrebbe poco da fare e i tre bracci non si separerebbero; servono testi più lunghi o con errori veri e, per tarare i giudici, un madrelingua (l'utente non conosce l'ungherese a sufficienza: da vedere se ne conosce uno).
 
-### 74. Un'API di LTX Studio fatta per il videonews, con lavoro a lotti (todo)
-
-28 novembre. Richiesta a LTX Studio: una richiesta con molti lavori (immagini, B-roll, take parlanti), ordinati per modello, senza ricaricare i modelli tra uno e l'altro.
-
-**Fatto e problemi risolti**
-
-- FATTO: richiesta inviata a `ltxstudio-37` con il modello di riferimento delle nostre sessioni residenti (`tadamoo/media/client.py` Session, `worker.py --session`, `ltx_launch.py --resident`).
-- FATTO da LTX Studio (senza GPU, 28 novembre): API a lotti scritta e provata con 21 test; il nostro esempio passa il piano a secco con i nomi corretti (num_frames, ltx_release, image_path, video_path, engine); stato su disco, ripresa, annullamento, classe d'errore. Non ancora in master né provata dal vivo.
-
-**Decisioni e punti aperti**
-
-- La forma dell'API la sceglie LTX Studio; arriva dopo il suo piano. Vale per le modalità B (skill) e C (API) del task 68.
-- Forma proposta da LTX Studio: POST /batch con lavori (id, kind, params, after, '@out:ID'), ordine automatico (tipo, architettura, release, checkpoint, LoRA, risoluzione), GET /batch/{id}, /plan con dry_run, un solo lotto alla volta. Esempio di dieci lavori: D:\tmp\generator_test\batch_example.json.
-- Fatto da sapere (dichiarato da LTX Studio): oggi l'API lancia un processo nuovo per ogni video e non tiene il modello caldo; la GUI usa un server residente (:8190). Far passare i video dell'API da lì è la parte che vale di più.
-- Parere: il modello caldo conta più del lotto (circa 10 minuti a telegiornale di avvii a freddo); mancano ripresa dopo errore con stato su disco, errori per lavoro con classe leggibile da programma, annullamento di un lavoro solo, piano a secco con le misure arrotondate. Minimo utile: video dell'API sul server residente, ordinamento per gruppo, stato su disco con rinvio.
-
-### 78. Movimenti di camera dentro il clip: piano ritirato, direttiva fraintesa (todo)
+### 78. Movimenti di camera dentro il clip: piano ritirato, direttiva fraintesa (non iniziato)
 
 29 novembre. L'utente ha corretto: ho confuso il quadro in alto a destra del montaggio nel riempimento con le riprese dinamiche che ha già nei suoi video. Nulla costruito.
 
@@ -1465,11 +1498,179 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Pipeline dell'utente: sequenza, stock, gruppi per finalità in lotti, montaggio. Aggiunte: voci prima della sequenza; ricette per finalità; percorsi invece di indirizzi finché LTX Studio non ne espone.
 - Ricetta dei B-roll silenziosi e parametri di FlashVSR+ e RIFE: da chiedere a LTX Studio.
+- 30 novembre: il profilo dei B-roll si chiama «Archive» nell'API di LTX Studio, con gli stessi LoRA e le stesse rifiniture degli altri profili e la ricetta uguale per tutti. Non ancora comunicato alla sessione LTX (`ltxstudio-ab`).
+- 30 novembre: la prova generale ha prodotto copione, voci, piano e indagine ma si è fermata alla fase video: nessun video montato; il B-roll generato aspetta il profilo «Archive» di LTX.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il cambio di LoRA a caldo non è verificato: dipende dalla gestione dei lotti di LTX Studio.
 - Lo scarico automatico del server Qwen prima dei video non è verificato.
+
+### 84. Profili di inferenza completi per ogni componente (in corso)
+
+30 novembre. Ogni componente (conversazione, piano, skill, archivio RAG) salva solo il riferimento a un profilo completo e le sue differenze; il profilo si legge dal vivo a ogni chiamata. Fasi F0–F6 scritte, F7 (prova sull'app vera) in coda.
+
+**Fatto e problemi risolti**
+
+- F0: ID stabili e versione per ogni preset, Machine Default fisso (non rinominabile, cancellarlo rimette i valori del programma), risolutore unico `serve/inference_profiles.py`, sette livelli di ragionamento unificati ovunque, mappatura al livello più vicino (a parità il più alto).
+- F1: le conversazioni salvano riferimento più differenze; migrazione dei record esistenti al prossimo avvio; salvare un profilo avvisa i processi in esecuzione.
+- F2: i piani salvano riferimento più differenze; la conversazione che esegue un piano lo segue dal vivo; il livello per passo resta sopra a tutto.
+- F3: livelli per provider (elenco dichiarabile) e «salvato / usato / disponibili» nella risposta.
+- F4: i comandi lanciati da una conversazione ricevono il profilo intero (`TADAMOO_INFERENCE`) e lo rileggono a ogni chiamata; il telegiornale non usa più `TADAMOO_EFFORT`.
+- F5: council, documenti, immagini e riscrittura lunga ereditano dal chiamante; skill e piani si scrivono al livello massimo; l'esecuzione di una skill segue il suo profilo; ogni archivio RAG ha due profili (costruzione e uso).
+- F6: API unica `/api/inference/component/TIPO/ID`; pannello web con le differenze in rosso, etichetta e ritorno al profilo; schermata nativa Android per la conversazione aperta.
+- Test: 21 sui profili, 36 su conversazioni e piani, prova nel browser vero del pannello passata, test Flutter passati.
+
+**Decisioni e punti aperti**
+
+- Nessun avviso sull'impatto quando si cambia un profilo; propaga dal vivo.
+- Non impostato e impostato a vuoto sono distinti (`null` esplicito).
+- Tutti i profili sono completi; il Machine Default è un profilo vero.
+- A parità di distanza tra due livelli si va al più alto; il livello salvato non cambia mai, si mappa solo alla chiamata.
+- La scrittura di skill e piani è sempre al livello massimo, non configurabile; l'esecuzione di una skill parte dal Machine Default.
+- Il RAG ha due profili per archivio (costruzione e uso); l'espansione delle domande resta un uso tecnico.
+- La Chat solo modello non salva niente; documenti e immagini non hanno un profilo loro.
+- Su Android le due icone restano separate.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- La migrazione dei dati veri avviene al prossimo avvio del servizio e non è stata provata su dati veri: copia di `agent_sessions.json`, dei piani e di `presets.json` prima.
+- Il profilo d'uso del RAG è salvato ma nessuna chiamata lo applica ancora (l'espansione delle domande resta un uso tecnico).
+- Non provato sull'app installata né sul telefono (coda diurna).
+
+### 85. Mod compatibili con quelli di Claude Code (in corso)
+
+30 novembre. Mod compatibili con quelli di Claude Code: host Node con esbuild, agganciati alle conversazioni, accesi per programma, conversazione, piano e skill, con un tab Mod in Connectors. Fasi C1–C8 scritte e provate; la prova sull'app vera è in coda.
+
+**Fatto e problemi risolti**
+
+- Studio e ricerca con la sessione `oracle`: architettura scelta (un host Node per conversazione), catena `on/next/.catch`, scambio JSON rientrante con Python.
+- C1: host in `tadamoo/mods/`; esbuild 0.28.2 scaricato con il tuo permesso in `addons/esbuild` (MIT, integrità verificata); ogni mod impacchettato in un file (TypeScript, JSX, `./x.js` per `x.ts`); tutti e 7 i mod ufficiali si caricano.
+- C2: ponte nel ciclo dell'agente: `tool.call` (rifiuto, riscrittura validata di nuovo, risposta del mod), `tool.check`, `prompt.submit` (riscrittura, contesto, rifiuto), `prompt.compose`, sessione e turni, comandi slash registrati dai mod; strumenti con i nomi di Claude Code (PowerShell, Read, Write, Edit).
+- C3: chiamate su `$` con le regole degli strumenti: file nel workspace e nella cartella del mod, scrittura e comandi e pagine dai suoi strumenti con i permessi, archivio proprio del mod, stato, orologio e timer, modello con il profilo della conversazione, informazioni della conversazione.
+- C4: pannelli e riga sopra il prompt come alberi di elementi disegnati dalla pagina web e dall'app Android (Flutter), stato e avvisi, bottoni che rispondono al mod.
+- C5: acceso per programma, conversazione, piano e skill (ognuno salva solo le differenze); la conversazione di un piano lo segue; una skill applica i suoi mod mentre gira.
+- C6: tab Mod in Connectors: elenco con interruttore, installazione da cartella o da GitHub (marketplace), «quanto gira qui» per ogni mod, Togli, avviso di aggiornamenti.
+- C7: «Crea un mod» dalla Chat (`make_mod`, `turn_on_mod`): il modello scrive al livello massimo, il mod si costruisce e si carica una volta per controllo, resta spento finché non lo accendi.
+- C8: controllo automatico una volta al giorno dell'API di Claude Code e dei mod installati; autocontrollo `python -m tadamoo.mods selftest` (51 su 51) e test che nessuna capacità dichiarata resti senza prova.
+- Test nuovi: circa 70 (host, ponte, sessione, chiamate, disegno, registro, installazione, rotte sul server vero, «Crea un mod», autocontrollo) più i test Flutter.
+
+**Decisioni e punti aperti**
+
+- Compatibili, non «stesso concetto»: bridge/adattatore con runtime JavaScript e aggiornamenti regolari alle versioni nuove (controllo automatico che avvisa).
+- Compatibilità a gradi: ogni capacità implementata è fedele al 100%, un mod che ne usa una mancante è «parzialmente compatibile» con l'elenco.
+- Versione di riferimento: la più recente del repository di Claude Code. Un Node per ogni conversazione con mod attivi.
+- Sui comandi di shell i mod vedono PowerShell (Windows); le modifiche a blocco di `edit_file` si mostrano sempre come «Edit».
+- Contratto proprio `tadamoo` per gli eventi dei piani e delle skill; niente kit di test di Claude Code ma un piccolo mod di prova.
+- Si accendono globalmente, per conversazione, per piano e per skill; anche la Chat solo modello (solo interfaccia e prompt).
+- Un mod può riscrivere gli argomenti dopo Rule of Two; una domanda senza nessuno davanti aspetta nella lista delle cose in sospeso; la scrittura di un mod è al livello più alto e le sue chiamate al modello usano il profilo del componente ospite; su Android anche HTML in WebView.
+- Licenza: l'utente ha verificato che la riscrittura clean-room è consentita; per ora uso di laboratorio e studio, nessun parere legale richiesto.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- L'API dei mod di Claude Code è «early access» e cambia tra le versioni (+32 nomi in due versioni vicine): serve tenere il rapporto di compatibilità e l'avviso.
+- Il corpus di mod di terzi oggi è quasi vuoto: i soli pubblici sono i 7 di Anthropic, e nessuno gira per intero qui (rapporto: `python -m tadamoo.mods report CARTELLA`).
+- Il contesto isolato di Node non è un muro: la rete non è chiusa; file, processi e pagine dei mod passano da Python con le regole degli strumenti.
+- Mancano gli eventi dei piani e delle skill (contratto `tadamoo`), i mod nella Chat solo modello, gli hook classici, l'HTML libero in WebView su Android e vari eventi e chiamate (elenco in `docs/mods/README.md`).
+- Non provato sull'app installata, sul telefono e con una GPU: tutto è in coda diurna.
+
+### 93. Test che falliscono anche senza le mie modifiche (12) (non iniziato)
+
+Verificato sull'ultimo commit in un albero a parte: 9 test falliscono anche lì (`test_darkweb_runtime` ×6 perché la porta è occupata dal servizio acceso, `test_cold_tools`, `test_digest`, `test_lessons_wiring`); altri 3 erano già noti: due di `test_newscast_plan` (46 domande invece di 45) e `test_requirements_cover_imports` (`pynvml` contro `nvidia-ml-py`, del VRAM Explorer).
+
+**Fatto e problemi risolti**
+
+- Provato su `HEAD` in un worktree separato: stesso esito per i 9, quindi non vengono da questo lavoro.
+- I due test della roadmap fallivano già (stato `todo` non valido): corretti.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il giro completo è stato fatto a pezzi con un limite di tempo, perché un giro unico era rimasto bloccato: l'esito per area è nel diario.
+
+### 94. Tutto il lavoro del 29-30 novembre è da committare (decisione aperta)
+
+Profili di inferenza, mod, righe dei prossimi passi, schermata Android, correzioni del telegiornale e del terminale sono in modifiche non committate; il servizio acceso non le usa finché non lo riavvii.
+
+**Decisioni e punti aperti**
+
+- Si committa solo quando lo chiedi, con percorsi espliciti.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Una release dopo di questo andrebbe preparata: la 2.4 non contiene niente del 27-30 novembre.
+
+### 95. Mod: cosa manca per chiuderli (non iniziato)
+
+Dopo C1–C8: eventi dei piani e delle skill (contratto `tadamoo`), mod nella Chat solo modello, hook classici, HTML libero in WebView su Android, eventi e chiamate non ancora risposti, prova sull'app vera (C9).
+
+**Decisioni e punti aperti**
+
+- Il corpus di mod di terzi oggi è quasi vuoto; i sette mod ufficiali non girano per intero.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Elenco preciso in `docs/mods/README.md`; coda delle prove in `tests/QUEUE_daytime.md`.
+
+### 97. Scrittura a parti: non partire da sola, non scendere a spirale, una cosa per volta (non iniziato)
+
+Dallo studio del 63. Proposte, non applicate: (1) l'avvio automatico deve rispettare «prima fammi domande», «parti al mio via», ricerca e piano prima; (2) il target di una parte non deve scendere a ogni parte corta senza risalire; (3) una parte di continuazione deve ricevere solo la sua porzione e un titolo; (4) due file (inglese e italiano) o due testi separati; (5) il nome del file dato dall'utente; (6) la revisione a pezzi piccoli e le correzioni una per una costano circa 480 chiamate e non tolgono i duplicati.
+
+**Decisioni e punti aperti**
+
+- Da decidere con te quali di queste fare e in che ordine.
+
+### 98. Memorie: ambito per sessione, soglie di lettura, supposizioni, accumulo (non iniziato)
+
+Dallo studio del 63. Proposte di oracle, non applicate: dare un ambito alle note di progetto (una cartella o un database per conversazione, oppure l'id della sessione nella nota) e non salvare note di «stato» come memoria; non iniettare nulla sotto un numero di parole significative e togliere la regola «few and covers»; soglia relativa alla richiesta e parole intere per le memorie personali; non iniettare in automatico le supposizioni (guess); sostituire l'iniezione precedente invece di aggiungerne una nuova a ogni turno; scrivere in un registro quando `memory_rank` non parte.
+
+**Decisioni e punti aperti**
+
+- Da decidere con te: come si scrivono, come si leggono, quando si inseriscono.
+
+### 99. Il libro scritto resta nella storia della conversazione: ogni passo lo rimanda (non iniziato)
+
+Dallo studio del 63. Dopo una risposta lunga, in storia dovrebbero restare solo un segnaposto con il percorso del file e un riassunto; oggi restano 1,13 milioni di caratteri e ogni passo rimanda circa 340.000 token. È lo spreco evitabile più grosso.
+
+**Decisioni e punti aperti**
+
+- Da decidere con te: segnaposto al posto del testo lungo, e se compattare prima dell'80%.
+
+### 100. Terminale `tadamoo`: i comandi con la barra della Chat, con menu e descrizione (non iniziato)
+
+Richiesta del 30 novembre: nel `tadamoo` interattivo (oggi una riga letta con Read-Host, senza comandi) servono tutti i comandi della Chat (/help, /effort, /mode, /status, /compact, /init, /review, le skill…), con completamento, scorrimento e una breve descrizione a fianco. Servono: un elenco dei comandi dal server, un lettore di riga con menu nel modulo PowerShell di API-CLI, e il dispatcher dei comandi.
+
+**Decisioni e punti aperti**
+
+- Da decidere: lingua delle descrizioni (italiano come la GUI?), e cosa fare dei comandi che aprono pagine della GUI (impostazioni, piani, portafoglio): aprire il browser.
+
+### 101. Livello di ragionamento delle funzioni (feature) e dei comandi da terminale (non iniziato)
+
+Domanda del 30 novembre. Oggi il livello delle funzioni laterali (compattazione, memorie, instradamento, giudice, suggerimenti, estrazione…) è scritto nel codice: «none» ovunque, «max» per scrivere skill, mod e skill dai piani; non c'è nessuna schermata. Dal terminale (`tadamoo`, § e §§) la conversazione segue il Machine Default e non c'è modo di cambiarlo: `/effort` non esiste lì e il modulo non manda nessun livello.
+
+**Decisioni e punti aperti**
+
+- Da decidere: un campo «livello di ragionamento» per ogni funzione nella pagina delle funzioni (con i valori di oggi come predefiniti), e `/effort` e un'opzione nel terminale.
+
+### 103. Piano di correzione dello studio 63 (fasi F0-F3), da decidere (decisione aperta)
+
+30 novembre, piano scritto con la sessione oracle, nulla applicato. F0 misura (id di sessione e di richiesta in audit e consumi); F1 quick win in 3 worktree (memorie, avvio e nome del libro, segnaposto nella storia); F2 strutturale (parti a finestra mobile, niente spirale, continuazioni, revisione raggruppata, stato con i file consegnati); F3 (ambito delle note, soglie di compattazione assolute, seconda lingua come adattamento). Stima per lo stesso libro: 583 chiamate → circa 110-140, prompt 38 milioni → 2-4 milioni di token.
+
+**Fatto e problemi risolti**
+
+- Fatto dello studio: il longform rimanda il libro intero a ogni parte (15 milioni di token di prompt solo per le 94 parti, da 4.167 a 330.280 per parte) finché non passa alla modalità a finestra mobile al 60% della finestra.
+- Il segnaposto al posto del libro nella storia porterebbe le 36 chiamate seguenti da circa 340.000 a circa 10.000 token l'una (-97%).
+
+**Decisioni e punti aperti**
+
+- 1. Testo lungo: scheda di conferma sempre (accettata da sola se nessuno guarda), invece di partire da sola? Raccomandato: sì.
+- 2. Dopo un testo lungo, in storia solo segnaposto e file, con la pagina che mostra il testo dal file? Raccomandato: sì.
+- 3. Compattazione: oltre all'80% della finestra, una soglia in token assoluti (partenza da 150-200 mila) e una per il singolo messaggio enorme (20 mila)? Raccomandato: sì.
+- 4. Note di progetto: database per conversazione (fatto per le nuove chat dal task 102) o condiviso con filtro? Raccomandato: per conversazione.
+- 5. Revisione del longform: solo correzioni raggruppate per pezzo, senza tetto; seconda lingua come adattamento dal testo finito. Raccomandato: sì.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non verificato: che la modalità a finestra mobile non peggiori la coerenza tra capitoli lontani; che le continuazioni senza titolo siano la causa dei duplicati; la causa del passaggio a glm-5.4 con 378 mila token senza cache.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
@@ -1483,6 +1684,7 @@ Cose già pronte che aspettano il riavvio.
 - Installare Videonews da `E:/Projects/skills/Videonews` e togliere i vecchi file del telegiornale da `E:/Projects/basalt`.
 - Provare i nuovi pulsanti Admin (riavvia il server, riavvia il servizio voce).
 - Ricompilare il motore dell'albero principale se è in uso.
+- 30 novembre: hai spento TaDaMoo e lo riavvii. Al riavvio parte la migrazione dei profili di inferenza (copia di `agent_sessions.json`, dei piani e di `presets.json` fatta prima): dopo il riavvio la controllo.
 
 ### 35. Prove tue sul PC (in attesa)
 
@@ -1508,6 +1710,114 @@ Cose che spettano a te o che ti ricordo.
 - OCR e PDF: confermato su GPU, non su CPU.
 - Piano contro le istruzioni nascoste nelle pagine web: RINVIATO (24 novembre), senza data; lo ripropongo quando riprendi le LoRA o me lo chiedi.
 
+### 40. Addestramento LoRA su GPU (più veloce) (in attesa)
+
+Misurato sul modello vero (23 novembre): con il fork CUDA un passo a contesto 128 passa da 76 a 24-35 secondi (2,2-3,2 volte più veloce), ma il costo cresce con i token: la CPU degli esperti è il limite. Per guadagnare molto servono gli esperti sulla GPU.
+
+**Fatto e problemi risolti**
+
+- Letto il codice del fork QVAC: ha già i passi all'indietro su CUDA per esperti (`MUL_MAT_ID_BACK`), GDN, SSM-conv, attenzione, e `out_prod` con dequantizzazione dei pesi quantizzati; ha l'opzione `-pw` per trasferire i pesi mentre calcola quando il modello non entra in VRAM.
+- Fork compilato con CUDA (cartella `build-cuda` nella cartella temporanea, 261 secondi, scheda sm_120). Provato sul modello finto con la dimensione di testa GDN supportata dalla GPU (32; con 8 il kernel GDN su CUDA si ferma: il modello vero ne ha una supportata, da confermare): CPU e GPU danno la stessa perdita passo per passo (5,669 contro 5,670 al primo passo, 5,226 contro 5,229 al 77°), poi si allontanano piano (perdita sui dati di controllo 4,47 contro 4,57 dopo 2 epoche con learning rate 0,01). Passi all'indietro su GPU di esperti, GDN, attenzione: funzionano e vanno nella stessa direzione.
+- Misure (dati in inglese, LoRA su attenzione, GDN ed esperti condivisi, senza esperti instradati; `-ngl 99 --no-op-offload`): esperti tutti su CPU: contesto 128 = 35 s/passo, 256 = 61 s, 384 = 92 s (circa 4 token al secondo, l'epoca dura circa 30 minuti in tutti e tre i casi); esperti degli ultimi 12 strati su GPU (30 GB di VRAM) a contesto 128 = 24 s/passo (5,3 token al secondo). Riferimento: CPU sola 76 s/passo a 128 (1,7 token al secondo). Contesto 512 e 1024: fuori memoria (il fork riserva circa 49 MiB per token di attivazioni, senza gradient checkpointing).
+- Verificato: l'ipotesi «il costo di un passo non dipende dai token» è FALSA finché gli esperti calcolano sulla CPU (il tempo è proporzionale ai token). Il guadagno grande resta quello da misurare con gli esperti a blocchi sulla GPU.
+- Causa dei 68 GiB di prima: il trasferimento dei pesi per operazione (op-offload) tiene vive le copie dalla fase in avanti a quella all'indietro; con `--no-op-offload` non succede. La cache degli esperti del fork (`--moe-cache-mib`) non supporta l'addestramento.
+- Addestramento in inglese su GPU finito (23 novembre): 1,88 ore, 4 epoche, solo moduli densi (attenzione, GDN, esperti condivisi, rango 8), perdita da 1,24 a 0,165, adapter da 61 MB che si fonde al caricamento in pochi secondi (nessuna copia fusa degli esperti). Su Basalt: 16/16 sulle domande in inglese, 8/16 in italiano (primo adapter con esperti: 2/16; base: 0/16). Danno verificato: controllo 1/4 (base 4/4), alle domande fuori tema risponde con Valdoria, le risposte non si chiudono e continuano con frasi dei dati. Confronto non pulito: sono cambiati insieme lingua, GPU, assenza degli esperti instradati e numero di epoche; la lingua come causa è solo plausibile, non provata. Prove che mancano: stesso addestramento in italiano (circa 1,9 ore) e stessa adapter con scala 0,5.
+- Prove di correzione (23 novembre). Stessa adapter inglese a scala 0,5: fatti 0/16 in italiano e 0/16 in inglese, controllo 4/4: con quell'adapter non c'è una scala intermedia (provati solo 0,5 e 1,0). Riaddestrata in formato chat (96 conversazioni: 72 su Valdoria in tre formulazioni, 24 di cultura generale; perdita solo sulle risposte; 3 epoche, learning rate 2e-4; 1,7 ore su GPU): il danno è sparito (controllo 4/4, le risposte si chiudono), ma i fatti calano: italiano 3/16 (prima 8/16), inglese 11/16 secondo il controllo automatico, che è largo (conta giusto un fatto anche con dettagli sbagliati). Restano parole italiane storpiate e «Marenza» che riceve ancora risposte su Valdoria. Domande inglesi molto meglio delle italiane con la stessa adapter: coerente con l'ipotesi dell'utente (fatti tenuti in inglese), ma non provata.
+- 30 novembre: il promemoria del 23 novembre è scattato; stato e ordine delle prove (chat 6 epoche, poi italiano, poi esperti a blocchi, poi controllo di qualità) riletti; nessun addestramento lanciato.
+
+**Decisioni e punti aperti**
+
+- Idea dell'utente: caricare in GPU una parte dei pesi per volta, addestrare tutti i pezzi su quella parte, salvare e unire. Valutata: i gradienti passano anche dai pesi congelati, quindi ogni parte richiederebbe comunque un passaggio completo del modello. La forma giusta è far scorrere i pesi strato per strato dentro ogni passo (il fork lo sa fare), con molti token per passo.
+- Ordine: compilare il fork con CUDA, provarlo sul modello finto, poi sul modello vero con contesti 128, 512 e 1024 (dopo la prova su Basalt, che occupa la RAM).
+- Precisazione dell'utente (23 novembre): caricare un blocco di strati alla volta, calcolare TUTTI i pezzi di testo su quel blocco e conservare i vettori di collegamento tra gli strati; stessa matematica dell'addestramento normale, ma ogni blocco si carica una volta sola per passaggio. Accettato: è l'addestramento con batch pieno, strato per strato. Resta che ogni aggiornamento della LoRA richiede un passaggio completo (i pesi cambiano), quindi il costo è passaggi × tempo di un passaggio.
+- Due modi: (1) batch grande in un solo grafo (contesto lungo o più sequenze), senza codice nuovo se il trainer lo permette; (2) uno schedulatore strato per strato con le attivazioni conservate in RAM, che serve quando il materiale è troppo grande per la VRAM (corpus come la Cabala). Si misura prima (1).
+- Per il metodo dell'utente servono tre cose nel fork: copie separate dei pesi per ogni passo del pianificatore, gradient checkpointing, e gli esperti a blocchi in GPU. Lavoro di ggml; da specificare se le misure lo giustificano.
+- Sospeso dall'utente il 23 novembre: si riprende la settimana prossima (dal 30 novembre). Stato, scoperte e ordine delle prove sono nel diario del 23 novembre.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il backward su GPU del modello vero non è provato; alcuni passi potrebbero ricadere sulla CPU.
+- Il modello è 87 GB e la GPU ha 32 GB: la velocità dipende dal trasferimento dei pesi.
+- Il modello finto è troppo piccolo per misurare la velocità (la GPU ci mette di più della CPU per l'avvio). Il tempo vero si misura sul modello vero, che aspetta la fine della conversione per la prova su Basalt (RAM).
+- Prima misura sul modello vero (contesto 128, pesi in RAM, calcolo su CUDA): si ferma subito con «out of memory»: il fork prova a riservare 72 GiB di buffer di calcolo sulla GPU (probabilmente le matrici degli esperti dequantizzate per il passo all'indietro). Da risolvere prima di avere un tempo: meno moduli addestrati, parte degli strati su GPU, o un buffer per strato.
+- La RTX 5090 ha circa 2,7 GB occupati: prima di addestrare va controllato cosa c'è caricato.
+
+### 46. Il terminale come interfaccia: una riga con un prefisso va all'harness (in attesa)
+
+24 novembre. Il § e §§ nel terminale: server, modulo PowerShell di API-CLI, sezione Settings > General «Riga di comando» e setup fatti e uniti in master. Da provare con le tue mani il gancio su Invio e il prompt.
+
+**Fatto e problemi risolti**
+
+- Verificato: il terminale che ricordavi è PSLLMKit del progetto API-CLI (C:\Projects\API-CLI, con la War Room): un modulo PowerShell che fa girare un CLI (claude, codex, gemini, droid) come server HTTP o lo chiama direttamente. Non è un terminale e va nella direzione opposta: noi vogliamo un client verso il nostro server, che esiste già.
+- Verificato sulla macchina: PSReadLine 2.4.5 (PowerShell 7) e 2.0.0 (PowerShell 5.1) permettono di intercettare Invio prima che la riga venga eseguita; Windows Terminal (wt.exe) è solo il contenitore e non intercetta niente. La parte che serve sta quindi nella shell, non nel terminale.
+- Verificato (24 novembre): `python -m tadamoo session` è già un processo di conversazione di lunga durata che parla a righe di JSON (send, answer, cancel, mode… e gli eventi delta, ask, done): su di esso si costruisce un solo client da terminale, usato dal § e dal comando `tadamoo` (task 47).
+- Fatto il 24 novembre: la sezione «Riga di comando» in Settings > General (prefisso, colore, server, chiave, livello) scrive terminal.json che il modulo legge; il modulo si prende da GitHub (nuspy/API-CLI, tag v0.4.0) quando si compila il setup; il setup chiede se installare la riga di comando e scrive un blocco nei profili di PowerShell e due profili nel menu di Windows Terminal.
+- Unito in master (24 novembre); API-CLI sulla porta 37421, licenza uguale a TaDaMoo, tutto su master (8ed7972).
+- 30 novembre: provato da te, funziona; il risultato che si legge nel terminale è un po' disordinato (da ripulire).
+
+**Decisioni e punti aperti**
+
+- Deciso da te (24 novembre): prefisso §, configurabile in Settings; solo PowerShell; un prompt per riga, nessun limite su quello che l'harness può fare; § = sessione nuova e vecchia cancellata; §§ = stessa sessione più il contenuto del terminale dall'ultima riga § o §§; componente del setup, scelto quando si sceglie la riga di comando.
+- Da confermare: «dall'ultima riga § o §§» è la mia lettura. Da decidere: il livello di permesso delle sessioni da terminale e dove compaiono le richieste di approvazione; il posto nelle impostazioni (proposta: Settings > General, una sezione «Riga di comando», in un file `terminal.json` che il modulo legge anche a server spento).
+- Cambiato il 24 novembre: il § vive nel modulo di API-CLI (task 48), che parla con l'API HTTP delle conversazioni; niente client Python.
+- Aggiunto il 24 novembre: i comandi che cambiano lo stato della shell sono ridigitati nel terminale (task 47); il loro risultato torna all'agente con il §§.
+- Aggiunto il 24 novembre: il risultato atteso e il riepilogo finale dell'agente si stampano sotto la riga § in un colore diverso, configurabile nella stessa sezione delle impostazioni; predefinito blu elettrico (#2E7BFF, che su sfondo scuro ha contrasto circa 5:1; il #1F51FF puro ne ha circa 3,5:1). Le righe degli strumenti restano in grigio. Una barra a sinistra della riga tiene il testo riconoscibile anche senza colore.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Plausibile, non provato: Start-Transcript registra l'uscita della shell per ricavare il testo tra le righe § (in PowerShell 7 include l'uscita dei programmi nativi; in 5.1 va provato; i programmi a schermo intero come vim non si registrano). Prova più economica: un modulo di 40 righe con Start-Transcript e un Invio intercettato da PSReadLine.
+- Il file del modulo deve essere UTF-8 con BOM, o PowerShell 5.1 legge male il § (due byte).
+- Il gancio su Invio, il prompt e il colore non sono stati provati con le tue mani su un terminale vero.
+- Da chiarire: se il tasto che hai riassegnato per l'invio è registrato nel profilo di Windows Terminal.
+
+### 47. Il comando `tadamoo`: un agente TaDaMoo in qualunque cartella, come Claude Code (in attesa)
+
+24 novembre. Il comando `tadamoo` in qualunque cartella: fatto nel modulo di API-CLI con `terminal_run` lato server; da provare con le tue mani.
+
+**Fatto e problemi risolti**
+
+- Verificato: oggi `python -m tadamoo` fa solo il compito singolo (`-p` obbligatorio) e il comando `tadamoo` non esiste nel PATH di questa macchina; il processo di conversazione `python -m tadamoo session` esiste già e basta per la parte interattiva.
+- Fatto il 24 novembre (ramo feat/terminal-cli, commit 2f0adeff, non unito): il server accetta `terminal` con un messaggio, dà all'agente la nota `[terminal]` e lo strumento `terminal_run`, ed emette l'evento `terminal_command`; 12 test nuovi, compreso il processo di conversazione vero.
+- Fatto il 24 novembre: oltre al server (terminal_run), il comando `tadamoo` e le domande di permesso nel terminale sono nel modulo; il comando che l'agente propone resta sul prompt in attesa del tuo Invio.
+- Il comando proposto per la tua shell compare già scritto sulla riga, lo controlli e premi Invio; l'agente sa in quale cartella è.
+- 30 novembre: provato da te, parte e va bene.
+
+**Decisioni e punti aperti**
+
+- Deciso da te (24 novembre): entrambe le cose. L'agente lavora nella cartella del terminale con i suoi strumenti, in un processo suo (come Claude Code); in più, alla fine, può far eseguire alla tua shell qualunque cosa la shell sappia fare (cd, variabili d'ambiente, ambienti virtuali, creare cartelle, aprire SSH): i comandi vengono «ridigitati» nel tuo terminale dal modulo.
+- Il client è il modulo PowerShell di API-CLI (task 48), non un programma Python.
+- Deciso da te (24 novembre): il comando che l'agente vuole far eseguire alla tua shell viene scritto già pronto su una nuova riga: tu lo controlli e premi Invio, oppure lo modifichi e poi premi Invio. Non parte da solo.
+- Il terminale dice all'agente in quale cartella si trova (a ogni riga § e §§, perché con un cd può essere cambiata) e che shell è; l'agente ottiene l'elenco dei file e delle cartelle con i suoi strumenti, non passando dal terminale.
+- Deciso da te (24 novembre): gli strumenti dell'agente partono da soli; solo il comando per la tua shell resta scritto in attesa del tuo Invio. Una richiesta come «crea la cartella ciao e entraci» diventa una sola riga (`mkdir ciao; cd ciao`): niente coda di comandi, la riga usa la sintassi della shell che il terminale ha dichiarato (in PowerShell 5.1 niente `&&`).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Plausibile, non provato: per ridigitare i comandi nella tua sessione il modulo mette la riga nel buffer di PSReadLine (Insert e AcceptLine) quando la shell torna al prompt, senza Invio; così, dopo il tuo Invio, il comando gira nell'ambito globale, finisce nella cronologia, e `cd`, variabili e attivazione di ambienti virtuali valgono davvero. Prova più economica: 20 righe con un gancio sul prompt che scrive `cd C:\prova`, in PowerShell 7.7 (PSReadLine 2.4.5) e in 5.1 (2.0.0), in una finestra vera di Windows Terminal.
+- Serve uno strumento nuovo per le sessioni da terminale (`terminal_run`) e un evento nuovo nelle conversazioni (`terminal_command`) che il modulo legge; l'uscita dei comandi ridigitati resta nel testo del terminale, che il §§ riporta all'agente.
+- Dopo `ssh host` il comando successivo si scrive solo quando il prompt torna, cioè dopo l'uscita da SSH; comandi da eseguire dentro la sessione SSH non sono coperti dalla prima versione.
+- Non provato su un terminale vero.
+- La riga con i token letti e scritti lampeggia mentre l'agente scrive: deve restare ferma e cambiare solo il numero (da correggere; serve sapere in quale finestra la vedi).
+
+### 52. Skill nei piani: per passo o per tutto il piano (in attesa)
+
+25 novembre. Skill nei piani: per passo o per tutto il piano. Controllato il 30 novembre: è già in master (commit 0055a8c73), i 4 test passano; non è stato provato su un piano vero né sulla pagina nel browser. IMPORTANTE.
+
+**Fatto e problemi risolti**
+
+- Costruito (25 novembre): campo skills sul passo azione e sul profilo del piano, risoluzione in tadamoo/planner/skills.py, consegna in plan_step_start (quelle del piano una sola volta per conversazione), selettore nella pagina Piani, test in tests/test_planner_skills.py. Non provato ancora su un piano vero con il modello e sulla pagina nel browser.
+- Verificato il 30 novembre: nel ramo master, nessuna unione da fare.
+
+**Decisioni e punti aperti**
+
+- Oggi i passi per l'agente di un piano girano in una conversazione normale condivisa (la sessione tecnica legge solo le attese): le skill di un passo restano nella cronologia dopo il passo, e lo limita solo il testo («solo per questo passo»). Se un passo avrà una conversazione sua, riceverà le stesse liste all'avvio.
+- Le skill del piano si danno una volta per conversazione: dopo una compattazione del contesto possono sparire (da decidere se ridarle).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Plausibile, non provato: una skill lunga data a ogni passo pesa sul contesto; per questo quelle di un solo passo vanno sul passo.
+- Le istruzioni di una skill di un passo restano nella cronologia dopo il passo: i passi girano in una conversazione condivisa.
+- Manca: prova con un piano vero e il modello vero; ridare le skill del piano dopo una compattazione (ora si danno una volta per conversazione).
+
 ### 55. Loop sui layer di Flash-Next e/o LoRA per output e ragionamento più lunghi (idea, da decidere) (in attesa)
 
 Idea dell'utente (25 novembre, dalla risposta di Gemini): ripetere un blocco di layer (loop transformers), con o senza LoRA sul punto di rientro, e un modo di allungare l'output e il ragionamento. Valutazione data, niente costruito.
@@ -1518,10 +1828,12 @@ Idea dell'utente (25 novembre, dalla risposta di Gemini): ripetere un blocco di 
 - Strategia di tappa 0 ricevuta da basalt-69 (25 novembre, solo lettura del codice di master, niente compilato): modello «srotolato» a slot con mappa slot→layer sorgente, stato per iterazione, smorzamento scalando block_out, due prove d'identità gratuite, esperimento a eliminazione. Dettaglio nel diario.
 - Tappa 0 costruita nel codice (25 novembre, compilato, test CPU verdi, nessuna prova su GPU): C0 base del banco scritta dal nostro motore (`--ppl-write-base`, `ppl_gate.py --write-base`), C1 mappa slot→layer sorgente, C2 lato file (196 punti classificati, riga per riga letta da basalt-69), C3 fattore `wscale` nei kernel di scrittura (nuovo `wscale_parity`), C4 flag `--layer-loop A:B:K` e `--layer-loop-alpha` con rifiuti, alfa per slot, identità delle conversazioni, C5 documenti. Con il loop acceso: scambi adattivi e look-ahead del prefill spenti.
 - Prove sulla GPU (25-26 novembre): parità dei kernel verde; identità dei token contro il motore prima di C1 in tre percorsi e otto configurazioni (loop spento, K=1, alfa 1,0 e 0,1 su due finestre, K=3); piano di memoria lineare; base del banco scritta dal nostro motore (20 chunk di wikitext-2), banco deterministico. Setaccio e passo 3: nessuna finestra promossa; migliore [8,16) K=2 con eccesso +0,001 ± 0,011 ma top-1 89,6%; [8,12) +0,014, [12,16) +0,010 indecise; dopo il layer 16 il danno è grande; K=3 su [8,16) +0,063.
+- Tappa 0 costruita e misurata sulla GPU: nessuna finestra promossa; la migliore [8,16) con K=2 (+0,001, top-1 89,6%); le 70 prove sono da decidere con te.
 
 **Decisioni e punti aperti**
 
 - Il limite di ~4.000 token di risposta non è un problema di profondità: prima end_turn_bias e una rampa dell'EOS (nodo 32), senza addestramento.
+- 30 novembre: si fa in seguito.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -1529,21 +1841,67 @@ Idea dell'utente (25 novembre, dalla risposta di Gemini): ripetere un blocco di 
 - Proposta a tappe: (0) opzione del motore che ripete una finestra di layer k volte con smorzamento, misurata con PPL/KLD e le 70 prove (serve la GPU e il tuo via); (1) allungare l'output con un orientamento in inferenza; (2) la LoRA solo se la tappa 0 promette, dopo la ripresa dell'addestramento LoRA su GPU (settimana del 30 novembre).
 - Decisione dell'utente: spendere le 70 prove (3-4 ore ciascuna) su [8,16) K=2, oppure chiudere la tappa 0. Su wikitext nessun beneficio misurato: se c'è, lo mostrano solo le 70 prove.
 
-### 63. Sessione «Progetta un sistema su aws…»: 39 chiamate in 10 minuti per salvare una risposta in un file (in attesa)
+### 63. Efficienza della chat di TaDaMoo: troppe richieste, memorie fuori tema, contaminazione tra sessioni (studio) (in attesa)
 
-Analisi dei log (27 novembre, richiesta dell'utente) dalla richiesta «Sovrascrivi il file codice_delle_ceneri.md…». 16 chiamate di compattazione (contesto al 79%, fold 91969 a 68034 token, 36 messaggi sostituiti; i prompt di 6-8,5k senza cache sono dedotti, non letti) e 23 dell'agente principale (circa 37000 token generati, 22 senza testo visibile: ragionamento e argomenti). Causa: nessuno strumento copia la risposta già scritta (75.815 caratteri, 13.489 parole) in un file; il modello ha cercato nel file del fold, nel diario e nell'index.db da 155 MB.
+30 novembre, studio a freddo con la sessione oracle, nessuna modifica. Causa principale della «contaminazione»: tutte le chat senza progetto condividono la stessa cartella di lavoro, e da lì vengono il database delle note, la cartella degli artifacts e l'audit. Il costo più grosso: il libro intero resta nella storia e ogni passo rimanda circa 340.000 token.
 
 **Fatto e problemi risolti**
 
 - La risposta in un colpo solo era di 13.489 parole (il modello satura attorno ai 13-16k token a risposta) contro le 30.854 del file costruito a pezzi, che il modello ha salvato come backup in chat-workspace/.tadamoo/artifacts/codice_delle_ceneri_30k.md prima di sovrascrivere il file.
 - Risolto il caso con gli strumenti a blocchi (task 62): write_file(path, source={message: last}) è una sola chiamata.
+- Sessione del libro, fatti verificati nei dati: alle 22:13:07 il PRIMO messaggio ha avviato da solo la scrittura a parti (34 parti, 200.000 parole) anche se l'utente aveva chiesto di fargli prima domande, fare ricerca e piano e partire solo al suo via; in 4 ore e 9 minuti 94 parti, 6 riprogrammazioni, 165.419 parole, poi una revisione di 2 ore e 20 minuti con 583 chiamate (289 correzioni applicate, 114 no).
+- Perché i capitoli in fondo sono magri: quando una parte esce sotto il target, il programma riduce il target di tutte le parti rimaste (da 5926 a 1194 parole) e non lo rialza mai; la richiesta di ogni parte ripete l'intero compito del capitolo («Scrivi il Capitolo 13… 5926 parole per lingua») e le parti di continuazione senza titolo («untitled») fanno ricominciare il capitolo: da qui i capitoli duplicati (18, 19, 22, 23).
+- L'inglese non è stato scritto: il compito di ogni parte chiedeva due file, ma il motore produce un solo testo. Il file ha preso il nome dal primo titolo (`capitolo_1_introduzione…`), non quello chiesto.
+- Fatti verificati da oracle (file e righe): le note di progetto di tutte le chat stanno nello stesso database (`tadamoo/memory.py:69`, `serve/handler.py:4550`): 33 note, tra cui Rasputin, ER100, telegiornale, PSLLMKit; escono a ogni messaggio (`session.py:830`, `stack.py:496`) e si accumulano nella storia.
+- I piani di tutte le conversazioni vanno in testa a ogni conversazione (`plans_summary`, `session.py:745`); le note di progetto sono marcate non fidate e pesano sulla Rule of Two.
+- Perché «stato??» porta PSLLMKit ed ER100: una richiesta di una o tre parole fa passare ogni nota che le contiene, anche sotto la soglia (`memory.py:238-257`, regola «few and covers»); il filtro `memory_rank` non è partito perché la sessione tecnica non c'era (`side.py:52`).
+- Memorie personali: parole tagliate alle prime 5 lettere («passa» = «passaggi», «files» dentro «Program Files»); su richieste lunghe bastano 2 parole in comune e ne escono 13, quasi tutte supposizioni (guess).
+- L'agente ha letto da solo la cronologia del telegiornale con un comando di shell (messaggi 49-57): il sistema non l'ha iniettata. L'audit è per cartella di lavoro e non porta l'id della sessione.
+- Chiamate: fase libro 714 chiamate e 38,8 milioni di token di prompt (36,8 in cache); dopo il libro 36 chiamate per 3 domande brevi, ognuna con 336-360 mila token di prompt, perché il libro (1,13 milioni di caratteri) resta come messaggio dell'assistente e la compattazione parte solo dall'80% di una finestra di 891.808.
+- Le 583 chiamate del longform: circa 102 per le parti, circa 95 per la verifica a pezzi piccoli (dopo i replan `part_max` è sceso a 1100-1200 parole), circa 385 per le correzioni una per una (289 applicate, 114 no).
+- Avvio automatico: `detect_long_request` (`longform.py:280-302`) guarda solo il numero di parole e un verbo di scrittura; la deroga «prima lavora/ricerca» esiste solo sul percorso esplicito (`session.py:1588`), non su quello automatico (`1601-1604`).
 
 **Decisioni e punti aperti**
 
 - Da decidere con l'utente: fare il fold a risposta finita (contesto sopra soglia) invece che alla richiesta successiva, per non far cadere due minuti di compattazione sull'attesa.
 - Da decidere con l'utente: salvare in automatico come file, con il link, ogni risposta finale molto lunga.
 - Nessun limite al ragionamento per passaggio (regola dell'utente): si riduce con meno passaggi.
+- Nessuna modifica per ora: solo studio (ordine dell'utente, 30 novembre).
+- Piano di correzione scritto con oracle: vedi il task 103.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il server in uso partiva da prima del merge dei task 56, 57, 59: probabile che quella sessione ne fosse senza (non verificato).
+- Il ragionamento dell'agente non è salvato nella cronologia: per il ragionamento serve la registrazione del server.
+- Non verificato: il contenuto delle memorie personali (file cifrato), l'attribuzione di ogni riga del registro dei consumi a una sessione, le chiamate al motore locale, il codice degli slot di Basalt (qui la sessione girava su Qwen esterno).
+- Probabile ma non provato: i capitoli duplicati nascono dalle parti di continuazione senza titolo, che ricevono l'intera istruzione della sezione (`resplit`, `longform.py:849-891`).
+
+### 91. Prova generale del telegiornale (30 novembre): esito e cosa blocca (in attesa)
+
+L'harness è arrivato alla fase video e si è fermato: il video montato non esiste. Deliverables: copione, 7 voci (75,8 s), piano di 11 riprese (la più lunga 9,71 s), indagine, pagina di revisione.
+
+**Fatto e problemi risolti**
+
+- Consegnato in `D:\tmp\scena_magyar\notizia_1\uscita`: `script.json`, voci, `plan.json`, `investigation.json`, `script_review.html`, `resoconto_prova_generale.md`.
+- Cause delle attese e dei guasti trovate e corrette: tempo morto di 2 h 49 per una domanda senza risposta, 7 riscritture manuali delle voci, `editor_model` non passato.
+
+**Decisioni e punti aperti**
+
+- 30 novembre: in seguito.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non è stato ancora detto a LTX Studio (`ltxstudio-ab`) l'esito finale e i percorsi; `tempi_tadamoo.json` non è definitivo.
+- Il B-roll generato aspetta il profilo «Archive» di LTX; la prova generale non va rilanciata senza il tuo via.
+
+### 96. Promemoria che aspettano te (in attesa)
+
+Prova del LoRA su GPU (da riprendere, aspetta il tuo via), test del progetto Raspberry (`/wake`, `/sleep`, `/off`, BIOS Wake on LAN: sono tuoi), server di revisione sulla 8765 ancora acceso, canale YouTube «Magyar Hírek» (aspetta Chrome), comunicare il profilo «Archive» a LTX.
+
+**Decisioni e punti aperti**
+
+- 30 novembre: in seguito.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Nessuno di questi parte senza una tua parola.
