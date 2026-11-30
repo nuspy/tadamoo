@@ -25,7 +25,8 @@ sealed class MainForm : Form
     readonly EventWaitHandle showEvent;
     readonly NotifyIcon tray;
     readonly VoiceService voice;    // the voice service: this app's own process, in a job of its own
-    readonly WebView2 web = new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(14, 17, 20) };
+    WebView2 web = NewWeb();         // made again when its engine ends (OnProcessFailed)
+    static WebView2 NewWeb() => new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(14, 17, 20) };
     readonly TableLayoutPanel start = new() { Dock = DockStyle.Fill, Padding = new Padding(32, 24, 32, 24), BackColor = Bg };
     readonly ComboBox profiles = new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 12f) };
     readonly ComboBox modelBox = new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Width = 560, Font = new Font("Segoe UI", 12f), Margin = new Padding(0, 0, 12, 0) };
@@ -997,6 +998,31 @@ sealed class MainForm : Form
         };
     }
 
+    /// <summary>A process of the page's engine ended. The page of a renderer that ended or hangs is loaded again; when the engine itself
+    /// ended (another app sharing its data folder closed it, or it crashed), the view is made again: a view whose engine is gone stays empty.</summary>
+    void OnProcessFailed(object sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        report.Add($"web engine: {e.ProcessFailedKind} ({e.Reason}, exit {e.ExitCode})");
+        if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+            BeginInvoke(new Action(() => _ = RenewWeb()));
+        else if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+            try { web.CoreWebView2?.Reload(); } catch (Exception) { }
+    }
+
+    async Task RenewWeb()
+    {
+        var old = web;
+        int at = Controls.GetChildIndex(old);
+        web = NewWeb();
+        web.Visible = old.Visible;
+        Controls.Remove(old);
+        Controls.Add(web);
+        Controls.SetChildIndex(web, at);
+        try { old.Dispose(); } catch (Exception) { }
+        pageScriptId = null;
+        if (web.Visible) await InitWeb(waitingHealth, Tr.T($"Avvio di {Program.AppName}…", $"Starting {Program.AppName}…"));
+    }
+
     async Task InitWeb(bool loading, string heading)
     {
         if (web.CoreWebView2 == null && !useBrowser)
@@ -1014,6 +1040,7 @@ sealed class MainForm : Form
                 web.CoreWebView2.NewWindowRequested += (_, e) => { e.Handled = true; Process.Start(new ProcessStartInfo(e.Uri) { UseShellExecute = true }); };
                 web.CoreWebView2.WebMessageReceived += OnWebMessage;
                 web.CoreWebView2.DownloadStarting += OnDownload;
+                web.CoreWebView2.ProcessFailed += OnProcessFailed;
             }
             catch (Exception e) when (e is WebView2RuntimeNotFoundException || e is COMException || e is FileNotFoundException)
             {
