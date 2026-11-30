@@ -206,7 +206,7 @@ def test_an_unknown_tool_says_what_is_near_and_not_the_whole_list(ws, tmp_path):
 
 
 def test_a_batch_runs_its_valid_calls_and_errors_only_the_invalid_ones(ws, tmp_path):
-    agent, audit = make(ws, Client(msg(("write_file", {"path": "ok1.txt", "content": "1"}), ("write_file", {"path": "bad.txt"}), ("zzz", {}),
+    agent, audit = make(ws, Client(msg(("write_file", {"path": "ok1.txt", "content": "1"}), ("write_file", {"content": "no path"}), ("zzz", {}),
                                        ("write_file", {"path": "ok2.txt", "content": "2"})), msg(content="done")), tmp_path)
     turns = agent.run("go")
     assert (ws / "ok1.txt").exists() and (ws / "ok2.txt").exists() and not (ws / "bad.txt").exists()
@@ -214,7 +214,7 @@ def test_a_batch_runs_its_valid_calls_and_errors_only_the_invalid_ones(ws, tmp_p
 
 
 def test_strikes_advance_only_when_no_call_of_the_turn_is_valid(ws, tmp_path):
-    bad = ("write_file", {"path": "bad.txt"})
+    bad = ("write_file", {"content": "no path"})
     good = ("write_file", {"path": "g{}.txt", "content": "x"})
     steps = [msg(bad, ("write_file", {"path": f"g{i}.txt", "content": "x"})) for i in range(6)] + [msg(content="done")]
     agent, _ = make(ws, Client(*steps), tmp_path)
