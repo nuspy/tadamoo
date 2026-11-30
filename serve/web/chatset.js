@@ -269,6 +269,35 @@ const chatSettings = (() => {
     $("#cs-preset-del").disabled = $("#cs-preset-rename").disabled = !box.value;
   }
 
+  /* what the open conversation or plan changed in its profile: those settings are drawn apart (red, a label and a way back), and the rest follows the profile */
+  async function component(body, who = scope) {
+    if (!who.id || !(who.kind === "session" || who.kind === "plan")) return null;
+    try {
+      const r = await fetch(`api/inference/component/${who.kind}/${encodeURIComponent(who.id)}`, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json", ...authHeaders() }, body: body ? JSON.stringify(body) : undefined });
+      return r.ok ? await r.json() : null;
+    } catch (e) { return null; }
+  }
+  function paintOver(j) {
+    document.querySelectorAll("#cs-form .cs-over").forEach(e => e.classList.remove("cs-over"));
+    document.querySelectorAll("#cs-form .cs-over-tag").forEach(e => e.remove());
+    if (!j || !j.overrides) return;
+    Object.keys(j.overrides).forEach(key => {
+      const el = $("#cs-" + key);
+      if (!el) return;
+      const wrap = el.closest("label") || el.parentNode;
+      wrap.classList.add("cs-over");
+      const tag = document.createElement("span");
+      tag.className = "cs-over-tag";
+      tag.append(document.createTextNode(T(j.overrides[key] === null ? "cs.over.empty" : "cs.over") + " "));
+      const back = document.createElement("button");
+      back.type = "button"; back.className = "ghost"; back.textContent = T("cs.over.reset");
+      back.onclick = async () => { const n = await component({ reset: [key] }); if (n) { write(n.settings, true); paintOver(n); } };
+      tag.append(back);
+      wrap.append(tag);
+    });
+  }
+  const refreshOver = async () => paintOver(await component());
+
   /* saving: the open conversation, the plan or the machine default takes the panel's values a moment after the last change; with nothing open they wait here */
   function changed() {
     if (scope.kind === "new") { edited = true; keep(PENDING, read()); showActive(); document.dispatchEvent(new CustomEvent("tadamoo:chatset")); return; }
@@ -283,13 +312,19 @@ const chatSettings = (() => {
     if (bad) return;                                          // a value that is not valid waits for the person to put it right
     const r = await scope.save(read());
     say(r === true ? T("cs.panel.saved") : (r || T("cs.panel.failed")), r === true ? "ok" : "err");
+    if (r === true) refreshOver();
   }
-  $("#cs-preset").onchange = () => {
+  $("#cs-preset").onchange = async () => {
     const name = $("#cs-preset").value, p = presets()[name];
     $("#cs-preset-del").disabled = $("#cs-preset-rename").disabled = !name;
     if (!p) return;
-    write(p.settings, true); say(T("cs.preset.loaded", name), "ok");
     $("#cs-preset-name").value = name;
+    if ((scope.kind === "session" || scope.kind === "plan") && scope.id && p.id) {      // a conversation or a plan follows the profile; what it changed in it stays
+      const j = await component({ profile: p.id });
+      if (j) { write(j.settings, true); paintOver(j); say(T("cs.preset.loaded", name), "ok"); }
+      return;
+    }
+    write(p.settings, true); say(T("cs.preset.loaded", name), "ok");
     changed();
   };
   $("#cs-preset-save").onclick = async () => {
@@ -368,7 +403,7 @@ const chatSettings = (() => {
   function useSession(target) {
     bind({ kind: "session", id: target.id, save: target.save });
     forget(PENDING);                                            // the changes made before the conversation was made are in it now
-    write(target.settings || machineSettings() || {}); drawPresets(""); showActive();
+    write(target.settings || machineSettings() || {}); drawPresets(""); showActive(); refreshOver();
   }
   /* no conversation: a new one starts from the machine default; `clear` drops the changes made for it so far */
   function fresh(clear) {
@@ -380,12 +415,14 @@ const chatSettings = (() => {
   async function edit(host, target) {
     if (hosted) endEdit();
     if (!target.settings && serverPresets === null) await fetchPresets();      // a plan with no settings of its own shows the machine default: it is known before the panel is shown
+    const known = target.id && target.kind === "plan" ? await component(undefined, { kind: target.kind, id: target.id }) : null;      // what the plan follows, with its own changes on top
     const panel = $("#chatset");
     hosted = { host, home: panel.parentNode, next: panel.nextSibling, was: scope, hidden: panel.hidden, end: target.end };
     host.append(panel);
     panel.hidden = false;
-    bind({ kind: target.kind, label: target.label, save: target.save });
-    write(target.settings || machineSettings() || {}); drawPresets(""); showActive();
+    bind({ kind: target.kind, id: target.id, label: target.label, save: target.save });
+    write(known ? known.settings : target.settings || machineSettings() || {}); drawPresets(""); showActive();
+    if (known) paintOver(known);
     $("#cs-title").scrollIntoView({ block: "nearest" });
   }
   function endEdit() {

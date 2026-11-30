@@ -37,6 +37,7 @@ from datetime import datetime
 
 from tadamoo import context_patterns as context_patterns_mod
 from tadamoo import questions as qs
+from tadamoo.llmswitch import reasoning
 from tadamoo.permission_level import CHANNELS, lower as lower_level
 from tadamoo.personal_skills.store import PersonalSkills, SkillError
 from tadamoo.personal_skills.values import resolve as resolve_values
@@ -47,6 +48,8 @@ from serve.coding_prefs import project_key
 from tadamoo.roles import GENERAL as GENERAL_ROLE, ROLE_IDS, valid as valid_role
 from tadamoo.worktrees import WorktreeError, Worktrees
 from serve import ROOT, inference
+from serve import inference_profiles as ip
+from serve import profiles
 from serve.api import logit_bias
 from serve.agent_runs import MODES, RunBusy, RunError
 from serve.approvals import ApprovalBoard
@@ -67,20 +70,19 @@ PLACE_KEEP_S = 86_400           # a position older than this is no longer handed
 OPTIONS = ("resume", "close")
 RESTART_WAITS = (0.0, 2.0, 5.0, 15.0, 30.0, 60.0, 120.0, 180.0, 300.0)       # before each new start of a process that keeps dying; the last repeats
 RESTART_RESET_S = 600.0                                                     # restarts older than this no longer lengthen the wait
-ASK_FIELDS = ("id", "mode", "kind", "question", "options", "facts", "tool", "arguments", "free", "free_prefix", "explain", "intro", "questions", "notes", "source", "offer")
+ASK_FIELDS = ("id", "mode", "kind", "question", "options", "facts", "tool", "arguments", "free", "free_prefix", "explain", "intro", "questions", "notes", "source")
 COMPARES_FILE = "compares.json"
 NODES_FILE = "nodes.jsonl"
 NODES_MIGRATED = "nodes.migrated"
 MERGE_BRANCH_CHARS = 10_000                                                 # how much of each branch the model reads when two are merged
 MERGE_SHARED_CHARS = 3_000
 MERGE_PART_CHARS = 1_500
-MERGE_TOKENS = 1_500
 COMPARE_SETTINGS = ("mode", "max_turns", "ask_only", "end_turn_bias")      # what the two sides of a comparison may differ in
 EFFECTS_FILE = "tool_effects.json"                                          # the effect class of each tool this conversation has used
 SNIPPET_CHARS = 80
 READERS = ("this PC", "phone", "another device")        # where the person reads the answers, told to the agent with each message
 LEVELS = ("", "very_low", "low", "normal", "high", "very_high", "highest")     # how much of pictures or diagrams the person wants; empty is none
-EFFORTS = ("", "none", "low", "medium", "high", "xhigh", "max")                             # how long the model thinks; empty is its own default
+EFFORTS = ("", *reasoning.LEVELS)                                                         # how long the model thinks; empty is its own default
 MENTION_PAGE, MENTION_SUMMARY, MENTIONS_MAX = 10, 240, 20                  # the "@" picker: a page, how much of a card is shown, how many a message may name
 SLASH_COMMANDS = ("status", "tools", "hooks", "mcp", "memory", "permissions", "context", "compact", "audit", "reload-mcp", "reload-skills", "reload-plugins", "tasks")     # tadamoo/commands.py
 FILE_DIFF_BYTES = 200_000
@@ -159,7 +161,7 @@ class SessionManager:
                  gate_flags: Optional[Callable[[], List[str]]] = None, coding: Any = None,
                  plan_effort: Optional[Callable[[str, str], str]] = None, past: Any = None, exec_level_file: Optional[Path] = None, persistence_file: Optional[Path] = None, lessons_dir: Optional[Path] = None, next_steps_file: Optional[Path] = None, file_owners_path: Optional[Path] = None,
                  forgetter: Any = None, cards: Any = None, personas_dir: Optional[Path] = None, rag_dir: Optional[Path] = None, persona_learning: Any = None, media_file: Optional[Path] = None,
-                 boards: Optional[Callable[[Any], Any]] = None) -> None:
+                 boards: Optional[Callable[[Any], Any]] = None, mods: Any = None) -> None:
         # chat and agent-coding conversations can be told apart to settle in different places (Settings > General), but the records,
         # the shared message store and the compared-answers file are not split by kind - they stay where they always have, under
         # the chat base, which is also the one every installation already had before the two were split.
@@ -185,6 +187,10 @@ class SessionManager:
         self.persona_learning = persona_learning                # told when a turn of a conversation that speaks as a personality ends, so that the personality learns from it once it is over (serve/persona_learning_worker.py)
         self._said: Dict[str, Dict[str, Any]] = {}              # per conversation, until its turn ends: what the person wrote and what was searched
         self._no_learning: set = set()                          # conversations that are not the person's talking (a routine's)
+        self._skill_mods_turn: Dict[str, str] = {}
+        self._skill_mods: Dict[str, Dict[str, bool]] = {}                    # conversation id -> the mods the skill it runs turns on or off
+        self.plan_mods: Optional[Callable[[str], Dict[str, Any]]] = None      # plan id -> what the plan turns on or off (set by the server)
+        self.mods = mods                                        # the mods installed on this PC (tadamoo/mods/registry.py), or None
         self.next_steps_file = next_steps_file                  # the choice for the card of next steps after a task: one file, read again by each conversation
         self.lessons_dir = lessons_dir                          # the global lessons: one folder; the project's own are in its .basalt folder
         self.persistence_file = persistence_file                # the choice for "work until done": one file, read again by each conversation when it changes
@@ -291,9 +297,26 @@ class SessionManager:
             else:
                 r.pop("unconfirmed", None)                    # a closed conversation never runs again to take it
             r.pop("ask", None)                                # and a confirmation it was waiting for goes with it
-            if "inference" not in r:
-                r["inference"] = inference.from_record(r)    # a conversation made before the settings were kept with it shows what it runs with
+            if r.get("state") != "closed":
+                if not isinstance(r.get("inference_ref"), dict):
+                    # a conversation that keeps a whole copy of its settings follows the machine default and keeps what differs from it
+                    r["inference_ref"] = ip.reference({**(r.get("inference") if isinstance(r.get("inference"), dict) else {}), **inference.from_record(r)})
+                r.update(self._derived(r["inference_ref"])[0])      # what it runs with is read from its profile now, not from what was kept
         return out
+
+    @staticmethod
+    def _derived(ref: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+        """What a conversation runs with, worked out from its reference: (the record's fields, `inference.fields` of the settings)."""
+        view = ip.panel_view(ip.resolve(ref)["settings"])
+        f = inference.fields(view)
+        patterns = context_patterns_mod.check_config(view.get("context_patterns")) if view.get("context_patterns") else {}
+        if f["context_policy"] != "stop":
+            patterns = context_patterns_mod.with_policy(view.get("context_patterns") or {}, f["context_policy"])
+        fields = {"inference_ref": ref, "inference": view, "effort": f["effort"], "context_policy": f["context_policy"], "context_threshold": f["context_threshold"],
+                  "compaction": f["compaction"], "compaction_threshold": f["compaction_threshold"], "max_turns": f["max_turns"],
+                  "end_turn_bias": f["end_turn_bias"], "temperature": f["temperature"], "max_tokens": f["max_tokens"], "sampling": f["sampling"],
+                  "words_per_token": f["words_per_token"], "context_patterns": patterns}
+        return fields, f
 
     def _save(self) -> None:
         for attempt in range(5):
@@ -466,6 +489,10 @@ class SessionManager:
                  "created": time.time(), "updated": time.time(), "state": "dormant", "blocked": None, "turns": turns, **more}
         if copy:
             child["worktree"], child["workdir"] = copy, copy["workdir"]
+        elif rec.get("workdir") and not rec.get("worktree") and self.default_workspace is not None:
+            own = self._own_folder(new)                                  # a branch of a Chat conversation starts from the files its parent has
+            shutil.copytree(rec["workdir"], own, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".tadamoo"))
+            child["workdir"] = str(own)
         with self._lock:
             self.records.append(child)
             self._events[new], self._seq[new] = collections.deque(maxlen=EVENTS_KEPT), 0
@@ -709,7 +736,7 @@ class SessionManager:
                 f"Branch B, \"{titles[1]}\":\n{self._digest(branches[1], MERGE_BRANCH_CHARS) or '(nothing after that point)'}\n\n{asked}")
         try:
             resp = self._skill_client("technical").chat_completion(messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                                                        temperature=0.2, max_tokens=MERGE_TOKENS, extra={"reasoning_effort": "none"}, timeout=600.0)
+                                                        temperature=0.2, extra={"reasoning_effort": "none"}, timeout=600.0)
         except TadamooError as exc:
             raise RunError(f"The model could not be reached: {exc}", "model") from None
         _, answer = extract_reasoning_and_content((resp.get("choices") or [{}])[0].get("message") or {})
@@ -1002,13 +1029,24 @@ class SessionManager:
                images: Any = "", charts: Any = "", unattended: bool = False, role: Any = GENERAL_ROLE, private: bool = False,
                alias: Any = "", cross_commands: Any = None, parent: Any = "", operating_rules: Any = None,
                budget_day_tokens: Any = None, persona: Any = "", channel: str = "chat", knowledge: Any = None, council: Any = False,
-               inference_settings: Any = None, folder_id: Any = "") -> Dict[str, Any]:
-        """A new conversation. Its inference settings are `inference_settings` (the panel's) when given, else the machine default; the plain arguments
-        (`max_turns`, `effort`, `context_policy`, `context_threshold`, `end_turn_bias`) override one of them for this conversation."""
+               inference_settings: Any = None, folder_id: Any = "", inference_ref: Any = None) -> Dict[str, Any]:
+        """A new conversation. Its inference settings are a profile and the differences from it (`inference_ref`); with `inference_settings` (the panel's)
+        they are what those settings change in the machine default; with neither, the machine default. The plain arguments (`max_turns`, `effort`,
+        `context_policy`, `context_threshold`, `end_turn_bias`) are differences for this conversation."""
         from serve.agent_runs import AgentRunner
         try:
-            settings = inference.resolve(inference_settings)
-        except ValueError as e:
+            if isinstance(inference_ref, dict):
+                ref = {**ip.following(inference_ref), "overrides": ip.check_overrides(inference_ref.get("overrides") or {})}
+            elif isinstance(inference_settings, dict):
+                ref = ip.reference(inference.normalize(inference_settings))
+            else:
+                ref = {"profile": profiles.MACHINE_ID, "overrides": {}}
+            for key, value in (("max_turns", max_turns), ("effort", effort), ("policy", context_policy), ("end_turn_bias", end_turn_bias),
+                               ("threshold", round(context_threshold * 100, 4) if isinstance(context_threshold, (int, float)) and not isinstance(context_threshold, bool) else None)):
+                if value is not None:
+                    ref = ip.with_override(ref, key, value if value != "" else None)
+            settings = ip.panel_view(ip.resolve(ref)["settings"])
+        except (ValueError, TypeError) as e:
             raise RunError(str(e), "bad_inference") from None
         base = inference.fields(settings)
         max_turns = base["max_turns"] if max_turns is None else max_turns
@@ -1073,7 +1111,7 @@ class SessionManager:
             raise RunError("The copy of the folder is off, auto or always.", "bad_worktree")
         sid = secrets.token_hex(4)
         copy = self._copy_for(sid, path, worktree)
-        rec = {"id": sid, "inference": settings, "context_policy": context_policy, "compaction": context_policy == "compact",
+        rec = {"id": sid, "inference": settings, "inference_ref": ref, "context_policy": context_policy, "compaction": context_policy == "compact",
                "compaction_threshold": min(inference.FOLD_LIMITS[1], max(inference.FOLD_LIMITS[0], float(context_threshold))),
                "context_patterns": patterns, "context_threshold": float(context_threshold), "end_turn_bias": float(end_turn_bias or 0), "words_per_token": base["words_per_token"], "title": str(title or "").strip()[:TITLE_CHARS], "workspace": str(path), "mode": mode, "role": role, "effort": effort, "images": images, "charts": charts, "persona": persona, "council": council is True,
                "allow": [r.strip() for r in rules], "ask_only": bool(ask_only), "max_turns": max_turns, "unattended": unattended is True, "parent": parent or "", "depth": depth,
@@ -1085,6 +1123,8 @@ class SessionManager:
             rec["folder_id"] = folder_id
         if copy:
             rec["worktree"], rec["workdir"] = copy, copy["workdir"]
+        elif self._plain_chat(path) and not ask_only:
+            rec["workdir"] = str(self._own_folder(sid))             # a Chat conversation works in a folder of its own, not in the one all of them would share
         if attached:
             rec["knowledge"] = attached
         if private is True:
@@ -1110,6 +1150,16 @@ class SessionManager:
         self._registry(rec["workspace"])
         return dict(rec)
 
+    def _plain_chat(self, path: Path) -> bool:
+        """Whether `path` is the Chat's common folder (a conversation that named no folder)."""
+        return self.default_workspace is not None and Path(path) == self.default_workspace
+
+    def _own_folder(self, sid: str) -> Path:
+        """The folder one Chat conversation works in: a subfolder of the Chat's, named by its id. Its notes, artifacts and audit are its own."""
+        own = self.default_workspace / sid
+        own.mkdir(parents=True, exist_ok=True)
+        return own
+
     def _copy_for(self, sid: str, path: Path, mode: str) -> Optional[Dict[str, Any]]:
         """Its own copy of the folder when it is asked for ("always") or when another open conversation already works in that folder
         ("auto"); None when the conversation works in the folder itself."""
@@ -1128,6 +1178,69 @@ class SessionManager:
             raise RunError(str(e), "no_copy") from None
 
     # -- starting a process ------------------------------------------------------------------------------
+
+    def _mods_levels(self, rec: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """What turns mods on or off for a conversation, from the outermost level in: the plan it carries out, then its own."""
+        levels: List[Dict[str, Any]] = []
+        plan = (rec.get("inference_ref") or {}).get("plan")
+        if plan and self.plan_mods is not None:
+            try:
+                levels.append(self.plan_mods(str(plan)) or {})
+            except Exception:
+                pass
+        levels.append(rec.get("mods") or {})
+        if rec["id"] in self._skill_mods:                      # a skill that runs may turn some on or off while it does
+            levels.append(self._skill_mods[rec["id"]])
+        return levels
+
+    def _mods_file(self, rec: Dict[str, Any], history: Path) -> Optional[Path]:
+        """The file that tells the process which mods it has on (written before each start and each change); None when none is on."""
+        if self.mods is None:
+            return None
+        specs = self.mods.specs(self._mods_levels(rec))
+        path = history / "mods.json"
+        if not specs:
+            path.unlink(missing_ok=True)
+            return None
+        history.mkdir(parents=True, exist_ok=True)
+        write_json(path, specs)
+        return path
+
+    def set_mods(self, sid: str, wanted: Any) -> Dict[str, Any]:
+        """Turns mods on or off for this conversation (`{mod id: true|false}`; null follows the level above); a running process loads them again at once."""
+        if not isinstance(wanted, dict) or any(not isinstance(k, str) or not (v is None or isinstance(v, bool)) for k, v in wanted.items()):
+            raise RunError("Say the mods as {id: true or false}.", "bad_mods")
+        with self._lock:
+            rec = self._record(sid)
+            if rec["state"] == "closed":
+                raise RunError("That conversation is closed.", "closed")
+            mine = {k: v for k, v in {**(rec.get("mods") or {}), **wanted}.items() if v is not None}
+            self._set(rec, mods=mine)
+        self.reload_mods(sid)
+        return self.get(sid)
+
+    def mod_press(self, sid: str, key: Any, value: Any = None) -> Dict[str, Any]:
+        """An element a mod drew was pressed or changed on the page: the mod's handler runs in the conversation's process."""
+        if not isinstance(key, str) or not key:
+            raise RunError("Say which element.", "bad_mods")
+        with self._lock:
+            rec = self._record(sid)
+            if rec["state"] == "closed":
+                raise RunError("That conversation is closed.", "closed")
+        if not self._tell_if_running(sid, {"cmd": "mod_press", "key": key, "value": value}):
+            raise RunError("The conversation is not running, so nothing answers.", "not_running")
+        return {"ok": True}
+
+    def reload_mods(self, sid: str = "") -> int:
+        """Tells the running conversations (one, or all) which mods they have on now, after a change of the program's, a plan's, the conversation's or a skill's. Returns how many were told."""
+        told = 0
+        with self._lock:
+            records = [r for r in self.records if (not sid or r["id"] == sid) and r["state"] != "closed"]
+        for rec in records:
+            with self._lock:
+                path = self._mods_file(rec, self.history_dir(rec["id"]))
+            told += bool(self._tell_if_running(rec["id"], {"cmd": "mods", "file": str(path) if path else ""}))
+        return told
 
     def _command(self, sid: str, rec: Dict[str, Any], history: Path) -> List[str]:
         cmd = [self.python, "-m", "tadamoo", "session", "--session-id", sid, "--history-dir", str(history), "--workspace", rec.get("workdir") or rec["workspace"],
@@ -1177,10 +1290,17 @@ class SessionManager:
                 cmd += ["--personal-memory-keys", str(self.personal_keys)]
         if rec.get("council"):
             cmd.append("--council-each")
+        mods_file = self._mods_file(rec, history)
+        if mods_file:
+            cmd += ["--mods", str(mods_file)]
+        if self.mods is not None:
+            cmd += ["--mods-dir", str(self.mods.root)]
         if self.media_file:
             cmd += ["--media-file", str(self.media_file)]
         if not rec.get("ask_only"):
             cmd.append("--voice")                                # the voice tools, and what the model knows about the voice (tadamoo/voice_tools.py)
+        if rec.get("workdir") and not rec.get("worktree"):
+            cmd += ["--project-workspace", rec["workspace"]]       # a Chat conversation's folder is its own: the register of open work stays the Chat's
         if self.rag_dir:
             cmd += ["--rag-dir", str(self.rag_dir), "--rag-project", rag_project_key(rec["workspace"])]
             for aid in rec.get("knowledge") or []:
@@ -1249,6 +1369,7 @@ class SessionManager:
             env["TADAMOO_API_KEY"] = self.api_key
         env.setdefault("TADAMOO_URL", self.endpoint)               # the commands the conversation runs (a production that reports its stages to the plan) find this server
         env["TADAMOO_SESSION_ID"], env["TADAMOO_SESSION_TOKEN"] = sid, self.session_token(sid)
+        env["TADAMOO_INFERENCE"] = json.dumps(ip.resolve(rec.get("inference_ref"))["settings"], ensure_ascii=False)       # what a command this conversation runs takes when it cannot ask
         flags = (subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW) if os.name == "nt" else 0
         log = open(history / "process.log", "ab")
         try:
@@ -1334,16 +1455,24 @@ class SessionManager:
             elif kind in ("accepted", "woke"):                        # a message of the person, or a note of the planner
                 self._unconfirmed.pop(sid, None)
                 self._set(rec, state="busy", blocked=None, ask=None, question=None, suggestions=None, unconfirmed=None)
+            elif kind == "mod_tree":                                  # what a mod draws now: kept (not saved each time) so a page that opens later shows it
+                trees = rec.setdefault("mod_trees", {})
+                if event.get("tree") is None:
+                    trees.pop(str(event.get("slot")), None)
+                else:
+                    trees[str(event.get("slot"))] = {"title": event.get("title", ""), "tree": event.get("tree")}
+            elif kind == "mod_commands":
+                rec["mod_commands"] = event.get("commands") if isinstance(event.get("commands"), dict) else {}
             elif kind == "suggestions":
                 self._set(rec, suggestions=event.get("items") if isinstance(event.get("items"), list) else None)
+                if event.get("checks_named") and self.coding is not None:
+                    self.coding.mark_offered(rec["workspace"])              # the rows that name the folder's own checks are shown once
             elif kind == "ask":
                 shown = {k: event.get(k) for k in ASK_FIELDS}
                 if event.get("mode") == "confirm":
                     self._set(rec, state="asking", ask=shown)
                 else:
                     self._set(rec, question=shown)
-                    if shown.get("offer") and self.coding is not None:
-                        self.coding.mark_offered(rec["workspace"])              # the card that offers the folder's own checks is shown once
             elif kind == "pending":                                   # a question for the person that does not stop the process
                 shown = {k: event.get(k) for k in ASK_FIELDS if k != "mode"}
                 self._set(rec, pending=[i for i in rec.get("pending", []) if i.get("id") != shown["id"]] + [{**shown, "source": event.get("source"), "turn": event.get("turn"), "at": event.get("t") or time.time()}])
@@ -1372,6 +1501,10 @@ class SessionManager:
                     self._set(rec, state="busy")
             elif kind == "done":
                 self.budget.record(sid, event.get("tokens"))
+                if self._skill_mods_turn.get(sid) == event.get("turn"):          # the skill is over: the mods are as they were
+                    self._skill_mods.pop(sid, None)
+                    self._skill_mods_turn.pop(sid, None)
+                    threading.Thread(target=self.reload_mods, args=(sid,), name="mods-reload", daemon=True).start()
                 if not event.get("more"):
                     threading.Thread(target=self._flush_heard, args=(sid,), name="learn-flush", daemon=True).start()
                     threading.Thread(target=self._index_and_card, args=(sid,), name="past-index", daemon=True).start()
@@ -2154,9 +2287,15 @@ class SessionManager:
             if rec["state"] in ("busy", "asking", "starting"):
                 raise RunError("Wait for the agent to finish, or stop it, before running a skill.", "busy")
             turn = secrets.token_hex(3)
+            if isinstance(skill.get("mods"), dict) and skill["mods"]:
+                self._skill_mods[sid] = {k: v for k, v in skill["mods"].items() if isinstance(v, bool)}
+                self._skill_mods_turn[sid] = turn
             live = self._ensure(sid)
             cmd = {"cmd": "skill", "id": turn, "name": skill["name"], "display": text, "script": skill["script"],
-                   "values": typed, "timeout": skill.get("timeout", 1800), "cache_dir": str(self.skills.dir / slug / ".cache")}
+                   "values": typed, "timeout": skill.get("timeout", 1800), "cache_dir": str(self.skills.dir / slug / ".cache"),
+                   "inference": ip.resolve(skill.get("inference"))["settings"]}          # the skill's own profile and differences; with none, the machine default
+            if sid in self._skill_mods and live.ready.is_set():                      # the mods this skill turns on or off are in place before it starts
+                self.reload_mods(sid)
             self._unconfirmed[sid] = cmd
             if not rec.get("title"):
                 rec["title"] = " ".join(skill["name"].split())[:TITLE_CHARS]
@@ -2179,10 +2318,6 @@ class SessionManager:
         if checked["status"] == "chat":
             self._set(rec, question=None)
             return None
-        offer = card.get("offer")
-        if checked["status"] == "submitted" and isinstance(offer, dict) and self.coding is not None:      # the checks the person ticked are accepted for this folder
-            picked = (checked["answers"].get(offer.get("question")) or {}).get("picked") or []
-            self.coding.settle_offer(rec["workspace"], [cmd for oid, cmd in (offer.get("commands") or {}).items() if oid in picked])
         return qs.format_answer(card, checked)
 
     def answer(self, sid: str, ask_id: Any, value: Any) -> Dict[str, Any]:
@@ -2197,10 +2332,7 @@ class SessionManager:
                 if text is None:                                       # the person answers in the chat: their next message is the answer
                     self._push(sid, {"event": "answered", "ask": ask_id, "value": "chat"})
                     return self.get(sid)
-                offered, workspace = isinstance(card.get("offer"), dict), rec["workspace"]
         if text is not None:
-            if offered:
-                self.update_checks(workspace)                          # what the person accepted reaches the conversations of this folder now
             self._push(sid, {"event": "answered", "ask": ask_id, "value": "answered"})
             return self.send(sid, text)["session"]
         with self._lock:
@@ -2364,7 +2496,8 @@ class SessionManager:
             rec = self._record(sid)
             if rec["state"] == "closed":
                 raise RunError("That conversation is closed.", "closed")
-            self._set(rec, effort=level, inference={**(rec.get("inference") or {}), "effort": level})
+            ref = ip.with_override(rec.get("inference_ref"), "effort", level or None)
+            self._set(rec, effort=level, inference_ref=ref, inference=ip.panel_view(ip.resolve(ref)["settings"]))
             self._effort_now.pop(sid, None)
             told = self._tell_if_running(sid, {"cmd": "effort", "level": level})
         if not told:
@@ -2378,32 +2511,72 @@ class SessionManager:
             settings = inference.normalize(settings)
         except ValueError as e:
             raise RunError(str(e), "bad_inference") from None
-        f = inference.fields(settings)
-        patterns = context_patterns_mod.check_config(settings.get("context_patterns")) if settings.get("context_patterns") else {}
-        if f["context_policy"] != "stop":
-            patterns = context_patterns_mod.with_policy(settings.get("context_patterns") or {}, f["context_policy"])
         with self._lock:
             rec = self._record(sid)
             if rec["state"] == "closed":
                 raise RunError("That conversation is closed.", "closed")
-            changes = {"inference": settings, "effort": f["effort"], "context_policy": f["context_policy"], "context_threshold": f["context_threshold"],
-                       "compaction": f["compaction"], "compaction_threshold": f["compaction_threshold"], "max_turns": f["max_turns"],
-                       "end_turn_bias": f["end_turn_bias"], "temperature": f["temperature"], "max_tokens": f["max_tokens"], "sampling": f["sampling"],
-                       "words_per_token": f["words_per_token"], "context_patterns": patterns}
-            effort_changed = self._effort_now.pop(sid, rec.get("effort", "")) != f["effort"]
-            now = {"max_turns": f["max_turns"], "end_turn_bias": f["end_turn_bias"], "temperature": f["temperature"], "max_tokens": f["max_tokens"],
-                   "words_per_token": f["words_per_token"], "sampling": f["sampling"], "fold": {"on": f["compaction"], "threshold": f["compaction_threshold"], "mask": f["context_threshold"]}}
-            was = {"max_turns": rec.get("max_turns", UNLIMITED_STEPS), "end_turn_bias": rec.get("end_turn_bias", 0.0), "temperature": rec.get("temperature"),
-                   "max_tokens": rec.get("max_tokens"), "words_per_token": rec.get("words_per_token", 0), "sampling": rec.get("sampling") or {},
-                   "fold": {"on": rec.get("compaction", True), "threshold": rec.get("compaction_threshold"), "mask": rec.get("context_threshold")}}
-            live = {k: v for k, v in now.items() if v != was[k]}
-            self._set(rec, **changes)
-            told = self._tell_if_running(sid, {"cmd": "settings", **live}) if live else True
-            if effort_changed:
-                self._tell_if_running(sid, {"cmd": "effort", "level": f["effort"]})
+            head = ip.following(rec.get("inference_ref"))
+            told, live = self._apply_reference(sid, rec, ip.reference(settings, head.get("profile"), head.get("plan")))
         if not told:
             self._push(sid, {"event": "settings", **live})
         return self.get(sid)
+
+    def set_reference(self, sid: str, ref: Dict[str, Any]) -> Dict[str, Any]:
+        """Makes `ref` ({"profile" or "plan", "overrides"}) the settings of a conversation; what a running process reads is told to it from its next model call."""
+        try:
+            ref = {**ip.following(ref), "overrides": ip.check_overrides(ref.get("overrides") or {})}
+        except ValueError as e:
+            raise RunError(str(e), "bad_inference") from None
+        with self._lock:
+            rec = self._record(sid)
+            if rec["state"] == "closed":
+                raise RunError("That conversation is closed.", "closed")
+            told, live = self._apply_reference(sid, rec, ref)
+        if not told:
+            self._push(sid, {"event": "settings", **live})
+        return self.get(sid)
+
+    def _apply_reference(self, sid: str, rec: Dict[str, Any], ref: Dict[str, Any]) -> Tuple[bool, Dict[str, Any]]:
+        """Makes `ref` the reference of a conversation (the lock is held): its fields are worked out again from the profile, and what a running process
+        reads while it works is told to it. Returns whether it was told, and what changed."""
+        changes, f = self._derived(ref)
+        effort_changed = self._effort_now.pop(sid, rec.get("effort", "")) != f["effort"]
+        now = {"max_turns": f["max_turns"], "end_turn_bias": f["end_turn_bias"], "temperature": f["temperature"], "max_tokens": f["max_tokens"],
+               "words_per_token": f["words_per_token"], "sampling": f["sampling"], "fold": {"on": f["compaction"], "threshold": f["compaction_threshold"], "mask": f["context_threshold"]}}
+        was = {"max_turns": rec.get("max_turns", UNLIMITED_STEPS), "end_turn_bias": rec.get("end_turn_bias", 0.0), "temperature": rec.get("temperature"),
+               "max_tokens": rec.get("max_tokens"), "words_per_token": rec.get("words_per_token", 0), "sampling": rec.get("sampling") or {},
+               "fold": {"on": rec.get("compaction", True), "threshold": rec.get("compaction_threshold"), "mask": rec.get("context_threshold")}}
+        live = {k: v for k, v in now.items() if v != was[k]}
+        self._set(rec, **changes)
+        told = self._tell_if_running(sid, {"cmd": "settings", **live}) if live else True
+        if effort_changed:
+            self._tell_if_running(sid, {"cmd": "effort", "level": f["effort"]})
+        return told, live
+
+    def inference_now(self, sid: str) -> Dict[str, Any]:
+        """The settings in force for a conversation now, whole: what its commands (a skill run from it, a production, a workflow) take for their own model calls."""
+        with self._lock:
+            ref = self._record(self.resolve(sid) or sid).get("inference_ref")
+        resolved = ip.resolve(ref)
+        return {"settings": resolved["settings"], "profile_id": resolved["profile_id"], "profile_name": resolved["profile_name"], "profile_version": resolved["profile_version"]}
+
+    def profile_changed(self, profile_id: Any = None) -> int:
+        """A profile was saved or deleted: the conversations that follow it (all, when `profile_id` is None) take it from their next model call. Returns how many."""
+        pushes, applied = [], 0
+        with self._lock:
+            for rec in self.records:
+                ref = rec.get("inference_ref")
+                if rec["state"] == "closed" or not isinstance(ref, dict):
+                    continue
+                if profile_id is not None and ip.resolve(ref)["profile_id"] != profile_id:
+                    continue
+                told, live = self._apply_reference(rec["id"], rec, ref)
+                applied += 1
+                if not told:
+                    pushes.append((rec["id"], live))
+        for sid, live in pushes:
+            self._push(sid, {"event": "settings", **live})
+        return applied
 
     def _step_effort(self, sid: str, plan_id: Any, node_id: Any) -> None:
         """A conversation that works on a plan's step thinks as long as that step says; with none said, as long as the plan says. The conversation's
@@ -2566,9 +2739,10 @@ class SessionManager:
             rec = self._record(sid)
             if rec["state"] == "closed":
                 raise RunError("That conversation is closed.", "closed")
-            kept = dict(rec.get("inference") or {})
-            kept.update({k: ("" if v is None else str(v)) for k, v in changes.items()})
-            self._set(rec, **changes, inference=kept)
+            ref = rec.get("inference_ref")
+            for key, value in changes.items():
+                ref = ip.with_override(ref, key, value)
+            self._set(rec, **changes, inference_ref=ref, inference=ip.panel_view(ip.resolve(ref)["settings"]))
             told = self._tell_if_running(sid, {"cmd": "settings", **changes})
         if not told:
             self._push(sid, {"event": "settings", **changes})

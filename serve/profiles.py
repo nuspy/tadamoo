@@ -13,9 +13,11 @@ Valori sicuri; a client's chat follows "Machine Default" the same way until it p
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import secrets
 import sys
 import tempfile
 import threading
@@ -26,6 +28,7 @@ from serve import hardware, lang, loader, settings  # noqa: E402
 
 SAFE_NAME = "Valori sicuri"
 MACHINE_NAME = "Machine Default"        # the configuration wizard's load profile and inference preset
+MACHINE_ID = "machine-default"          # the id of the inference preset of that name, the same on every PC
 KINDS = ("load", "inference")
 NAME_MAX = 60
 DEFAULT_PORT = 7232
@@ -64,6 +67,10 @@ def _read() -> dict:
     data = _json_file(path())
     saved = _json_file(presets_path()).get("presets")
     data["inference"] = saved if isinstance(saved, dict) else {}
+    for name, preset in data["inference"].items():
+        if isinstance(preset, dict):
+            preset.setdefault("id", preset_id(name))
+            preset.setdefault("version", 1)
     if not isinstance(data.get("load"), dict):
         data["load"] = {}
     if not isinstance(data.get("default"), str):
@@ -74,6 +81,19 @@ def _read() -> dict:
             if isinstance(p["values"].get("server.answer-room"), bool):      # a profile saved when the setting was a switch: on is auto, off is none
                 p["values"]["server.answer-room"] = "auto" if p["values"]["server.answer-room"] else 0
     return data
+
+
+def preset_id(name: str) -> str:
+    """The id of a preset saved before presets had one: fixed by its name, so every read gives the same id until the next write keeps it."""
+    return MACHINE_ID if name == MACHINE_NAME else "p-" + hashlib.sha1(name.encode("utf-8")).hexdigest()[:10]
+
+
+def inference_by_id(data: dict, ident) -> tuple[str, dict] | None:
+    """The inference preset with this id, as (name, preset), or None."""
+    for name, preset in data["inference"].items():
+        if isinstance(preset, dict) and preset.get("id") == ident:
+            return name, preset
+    return None
 
 
 def default_of(data: dict) -> str:
@@ -102,7 +122,7 @@ def _write_file(p: Path, content: dict) -> None:
 def _write(data: dict, kind: str | None = None) -> None:
     """Writes the load profiles and/or the inference presets (each its own file); no kind writes both."""
     if kind in (None, "inference") and (kind == "inference" or data["inference"]):
-        _write_file(presets_path(), {"format": "tadamoo-presets", "version": 1, "presets": data["inference"]})
+        _write_file(presets_path(), {"format": "tadamoo-presets", "version": 2, "presets": data["inference"]})
     if kind in (None, "load"):
         _write_file(path(), {k: v for k, v in data.items() if k != "inference"})
 
@@ -196,7 +216,7 @@ def check_inference(values) -> dict:
         if isinstance(share, bool) or not isinstance(share, int) or not 10 <= share <= 200:
             raise ValueError("words_per_token: a whole percent from 10 to 200, or empty")
     for key in ("abstract_on", "cold_tools", "billion_on", "billion_compress", "darkweb", "darkweb_search", "darkweb_read", "darkweb_watches", "darkweb_leaks"):
-        if key in out and not isinstance(out[key], bool):
+        if out.get(key) is not None and not isinstance(out[key], bool):
             raise ValueError(f"{key}: true or false")
     for key, low, high in (("abstract_keep", 1, 20), ("code_keep", 3, 5), ("billion_port", 1024, 65535)):
         if out.get(key) not in (None, ""):
@@ -250,7 +270,7 @@ def listing(system: dict | None = None, facts: dict | None = None, holds: dict |
             p["summary"]["model_missing"] = not os.path.isfile(p["model"])
         if p["voice"]:
             p["summary"]["voice"] = [f for f in VOICE_FUNCTIONS if (p["voice"].get(f) or {}).get("on") is True]
-    infer = [{"name": n, "settings": p.get("settings", {}), "saved": p.get("saved"),
+    infer = [{"name": n, "id": p.get("id"), "version": p.get("version"), "settings": p.get("settings", {}), "saved": p.get("saved"),
               "summary": inference_summary(p.get("settings", {}))}
              for n, p in sorted(data["inference"].items(), key=lambda kv: kv[0].lower())]
     return {"load": loads, "inference": infer, "default": default, "inference_default": inference_default(data),
@@ -278,7 +298,7 @@ def inference_summary(s: dict) -> str:
     parts = []
     if s.get("temperature") not in (None, ""):
         parts.append(f"temp {s['temperature']}")
-    effort = {"": "high", "medium": "medium", "low": "low", "none": "off"}.get(s.get("effort") or "", s.get("effort"))
+    effort = {"": "the model's own", "none": "off"}.get(s.get("effort") or "", s.get("effort"))
     parts.append(f"reasoning {effort}")
     if s.get("max_tokens") not in (None, ""):
         n = int(float(s["max_tokens"]))
@@ -403,6 +423,13 @@ def _load_item(values, model, voice=None) -> dict:
     return item
 
 
+def _inference_item(name: str, previous, settings: dict) -> dict:
+    """An inference preset as saved: its settings, its id (kept when the name is saved again) and a version that grows with every save."""
+    previous = previous if isinstance(previous, dict) else {}
+    ident = MACHINE_ID if name == MACHINE_NAME else previous.get("id") or "p-" + secrets.token_hex(5)
+    return {"id": ident, "version": int(previous.get("version") or 0) + 1, "settings": settings}
+
+
 def default_name() -> str:
     return default_of(_read())
 
@@ -428,12 +455,14 @@ def change(req: dict) -> dict:
                 voice = check_voice(req["voice"]) if req.get("voice") else None if "voice" in req else voice_now()    # as it is now unless said otherwise
                 item = _load_item(req.get("values"), req.get("model"), voice)
             else:
-                item = {"settings": check_inference(req.get("settings"))}
+                item = _inference_item(name, box.get(name), check_inference(req.get("settings")))
             box[name] = {**item, "saved": loader.now_iso()}
         elif action == "rename":
             old, new = check_name(req.get("name")), check_name(req.get("new_name"))
             if SAFE_NAME in (old, new) and kind == "load":
                 raise ValueError(f"{SAFE_NAME} is built in and cannot be renamed")
+            if MACHINE_NAME in (old, new) and kind == "inference":
+                raise ValueError(f"{MACHINE_NAME} is the machine's own profile and cannot be renamed")
             if old not in box:
                 raise ValueError(f"no {kind} profile named {old!r}")
             if new in box and new != old:
@@ -445,7 +474,9 @@ def change(req: dict) -> dict:
             name = check_name(req.get("name"))
             if kind == "load" and name == SAFE_NAME:
                 raise ValueError(f"{SAFE_NAME} is built in and cannot be deleted")
-            if box.pop(name, None) is None:
+            if kind == "inference" and name == MACHINE_NAME and name in box:      # never deleted: back to the program's own values
+                box[name] = {**_inference_item(name, box[name], {}), "saved": loader.now_iso()}
+            elif box.pop(name, None) is None:
                 raise ValueError(f"no {kind} profile named {name!r}")
             if kind == "load" and data["default"] == name:
                 data["default"] = None

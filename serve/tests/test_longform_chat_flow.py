@@ -86,7 +86,7 @@ class ChatLongFlow(unittest.TestCase):
 
     def post(self, long_answer, stream=True):
         req = urllib.request.Request(self.base + "/v1/chat/completions", headers={"Content-Type": "application/json"}, data=json.dumps(
-            {"messages": [{"role": "user", "content": "Write about rivers"}], "long_answer": long_answer, "words_per_token": 25, "stream": stream}).encode())
+            {"messages": [{"role": "user", "content": "Write about rivers"}], "long_answer": long_answer, "words_per_token": 25, "stream": stream, "reasoning_effort": "none"}).encode())
         with contextlib.redirect_stdout(io.StringIO()), urllib.request.urlopen(req, timeout=60) as r:
             raw = r.read().decode()
         if not stream:
@@ -151,7 +151,7 @@ class ChatLongFlow(unittest.TestCase):
     def test_a_translation_is_not_planned_or_checked_by_the_flow(self):
         self.rig.calls.clear()
         req = urllib.request.Request(self.base + "/v1/chat/completions", headers={"Content-Type": "application/json"}, data=json.dumps(
-            {"messages": [{"role": "user", "content": "The river runs to the sea."}], "stream": False,
+            {"messages": [{"role": "user", "content": "The river runs to the sea."}], "stream": False, "reasoning_effort": "none",
              "long_answer": {"mode": "translate", "target_language": "Italian"}}).encode())
         with contextlib.redirect_stdout(io.StringIO()), urllib.request.urlopen(req, timeout=60) as r:
             body_ = json.loads(r.read().decode())

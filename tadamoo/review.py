@@ -62,7 +62,7 @@ def make_review(client: Any = None) -> Callable[[str, str, str], Optional[str]]:
         if not extra:
             return None
         try:
-            reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, max_tokens=ANSWER_TOKENS,
+            reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, 
                                            timeout=side_uses.param("request_review", "timeout_s"), extra={"reasoning_effort": "none", **extra})
             said = (reply["choices"][0]["message"].get("content") or "").strip()
         except Exception as exc:                      # a failed extra call leaves the answer as it is

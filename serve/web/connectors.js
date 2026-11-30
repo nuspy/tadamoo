@@ -5,7 +5,7 @@
   const root = document.getElementById("cx-root");
   if (!root) return;
 
-  const SUBTABS = ["skill", "mcp_server", "mcp_app", "plugin", "providers"];
+  const SUBTABS = ["skill", "mcp_server", "mcp_app", "plugin", "mods", "providers"];
   const S = { sub: "skill", scope: "all", query: "", state: "", data: null, detail: "", tree: null, busy: false, off: null, reviews: {}, armed: "", installing: "", failed: {}, originals: null, updates: null, checking: false, nvidia: null, githubToken: null };
   let armTimer = 0;
   const ARM_MS = 4000;
@@ -151,6 +151,7 @@
 
   async function load() {
     if (S.sub === "providers") { await loadProviders(); return; }
+    if (S.sub === "mods") { say(""); draw(); return; }
     const q = new URLSearchParams({ scope: S.scope, kind: S.sub, q: S.query });
     if (S.state) q.set("state", S.state);
     const [view, caps] = await Promise.all([api("GET", "api/connectors?" + q), api("GET", "api/capabilities")]);
@@ -510,7 +511,7 @@
     const bar = document.getElementById("cx-subtabs");
     bar.replaceChildren();
     SUBTABS.forEach(k => {
-      const b = btn(T("cx.sub." + k), "cx-sub" + (S.sub === k ? " on" : ""), () => { S.sub = k; S.detail = ""; S.tree = null; load(); });
+      const b = btn(T("cx.sub." + k) + (k === "mods" && window.modsTab && modsTab.badge() ? ` (${modsTab.badge()})` : ""), "cx-sub" + (S.sub === k ? " on" : ""), () => { S.sub = k; S.detail = ""; S.tree = null; load(); });
       b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(S.sub === k));
       bar.append(b);
     });
@@ -524,13 +525,15 @@
     });
     const host = document.getElementById("cx-bands");
     host.replaceChildren();
-    document.getElementById("cx-top").hidden = S.sub === "providers";
+    document.getElementById("cx-top").hidden = S.sub === "providers" || S.sub === "mods";
     if (S.sub === "providers") { host.append(providersView()); return; }
+    if (S.sub === "mods") { host.append(modsTab.view()); return; }
     if (!d) return;
     const chk = btn(S.checking ? T("cx.upd.checking") : T("cx.upd.check"), "", checkUpdates, T("cx.upd.check.tip")); chk.id = "cx-upd-check"; chk.disabled = S.checking;
     host.append(chk, band(T("cx.installed"), d.installed, T("cx.none")), band(T("cx.available"), d.available, T("cx.available.none")));
   }
 
+  document.addEventListener("tadamoo:mods-updates", () => { if (S.sub === "mods") draw(); else { const bar = document.getElementById("cx-subtabs"); if (bar) draw(); } });
   const filter = document.getElementById("cx-filter");
   let timer = 0;
   filter.addEventListener("input", () => { S.query = filter.value; clearTimeout(timer); timer = setTimeout(load, 250); });

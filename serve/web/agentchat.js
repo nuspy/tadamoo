@@ -426,6 +426,7 @@
       if (e.ok) after = e.json.next;
     }
     showPending(); showQuestion(); if (rec && rec.suggestions && state === "idle") showChips(rec.suggestions);
+    if (window.modsUi) { modsUi.setSender((key, value) => { if (sid) api("POST", `/${sid}/mod-press`, { key, value }); }); modsUi.restore(rec); }
     syncRecord(); render(); startOfLastAnswer(); paintList(); poll(true);
   }
   /* a conversation opens at the beginning of its last answer, so a long one is read from its first line and not from its last */
@@ -647,7 +648,7 @@
         if (copyShown) loadCopy();
         break;
       }
-      default: break;
+      default: if (window.modsUi) modsUi.event(e, s => { if (!replaying) { noteItem({ s, route: e.turn }); render(); } }); break;
     }
   }
   function longNote(turn, d) {
@@ -696,11 +697,12 @@
     clearChips();
     const chips = (Array.isArray(list) ? list : []).filter(c => c && typeof c.prompt === "string" && c.prompt.trim()).slice(0, 4);
     if (!chips.length) return;
-    chipsEl = mk("div", "asuggest");
+    const rows = chips.every(c => c.kind === "next");                        // the next steps after a task: plain lines to pick, not chips
+    chipsEl = mk("div", rows ? "asuggest anext" : "asuggest");
     chipsEl.setAttribute("role", "group"); chipsEl.setAttribute("aria-label", T("ch.suggest.label"));
     chipTexts = chips.map(c => c.prompt);
     chips.forEach(c => {
-      const b = btn(c.prompt, "ghost achip-s", () => { window.chatUi.setPrompt(c.prompt); });
+      const b = btn(c.prompt, rows ? "ghost anext-row" : "ghost achip-s", () => { window.chatUi.setPrompt(c.prompt); });
       b.title = T("ch.suggest.tip", c.prompt); b.setAttribute("aria-label", T("ch.suggest.use", c.prompt));
       chipsEl.append(b);
     });

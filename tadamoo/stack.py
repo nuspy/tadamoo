@@ -234,6 +234,7 @@ def add_agent_arguments(parser: argparse.ArgumentParser, max_turns: int = -1, pe
     parser.add_argument("--personal-memory-keys", default="", help="the folder of the device key that opens them (the vault's)")
     parser.add_argument("--personas-dir", default="", help="the folder of the personalities (tadamoo/personas.py): with it the conversation can speak as one and change it while it runs")
     parser.add_argument("--rag-dir", default="", help="the folder of the knowledge archives (tadamoo/rag): with --rag-project the archives of that project are searched and the matching passages put in where they matter")
+    parser.add_argument("--project-workspace", default="", help="the folder whose register of open work this conversation keeps (a Chat conversation works in a folder of its own and shares the Chat's register); default: the workspace")
     parser.add_argument("--rag-project", default="", help="the key of the project (tadamoo/rag/project.py) whose knowledge archives this conversation draws on")
     parser.add_argument("--rag-attached", action="append", default=[], help="the id of a knowledge archive attached to this conversation besides the project's own (repeat for more)")
     parser.add_argument("--media-file", default="", help="the settings file of the picture and video tools (tadamoo/media/settings.py): with it generate_image and generate_video are offered when LTX Studio is there and the person left them on")
@@ -271,7 +272,7 @@ def agent_settings(args: argparse.Namespace) -> Dict[str, Any]:
         attachments_dir=args.attachments_dir or None, outputs_dir=args.outputs_dir or None,
         hooks_file=args.hooks, workspace_hooks=args.workspace_hooks, after_plan=args.after_plan, images=args.images, charts=args.charts, page_files=args.page_files,
         tool_timeout=tool_timeout, tool_timeouts=tool_timeouts, use_memory=not args.no_memory, use_checkpoints=not args.no_checkpoints, cold_tools=args.cold_tools,
-        personal_memory_dir=args.personal_memory, personal_memory_keys=args.personal_memory_keys, personas_dir=args.personas_dir, rag_dir=args.rag_dir, media_file=args.media_file, rag_project=args.rag_project, rag_attached=tuple(args.rag_attached), persona=args.persona, past_index=args.past_index, persistence_file=args.persistence_file, next_steps_file=args.next_steps_file, rules_file=args.rules_file, orchestration=args.orchestration, file_owners_path=args.file_owners, lessons_dir=args.lessons_dir, personal_skills_dir=args.personal_skills_dir, exec_level_file=args.exec_level_file,
+        personal_memory_dir=args.personal_memory, personal_memory_keys=args.personal_memory_keys, personas_dir=args.personas_dir, rag_dir=args.rag_dir, media_file=args.media_file, rag_project=args.rag_project, project_workspace=args.project_workspace, rag_attached=tuple(args.rag_attached), persona=args.persona, past_index=args.past_index, persistence_file=args.persistence_file, next_steps_file=args.next_steps_file, rules_file=args.rules_file, orchestration=args.orchestration, file_owners_path=args.file_owners, lessons_dir=args.lessons_dir, personal_skills_dir=args.personal_skills_dir, exec_level_file=args.exec_level_file,
     )
 
 
@@ -338,6 +339,7 @@ class AgentConfig:
     rag_dir: str = ""                   # the knowledge archives (tadamoo/rag); empty: none are searched
     media_file: str = ""                # the settings of the picture and video tools (tadamoo/media); empty: the conversation cannot make them
     rag_project: str = ""               # the key of the project whose archives are searched; empty: none are
+    project_workspace: str = ""         # the folder whose register of open work is kept; empty: the workspace itself
     rag_attached: Tuple[str, ...] = ()  # the archives attached to the conversation besides the project's own
     exec_level_file: str = ""           # where the person's choice of how freely code runs is kept (tadamoo/exec_level.py); empty: contained
     lessons_dir: Optional[str] = None   # the folder of the global lessons; None: the conversation keeps none, "": only the project's own
@@ -636,7 +638,7 @@ def _offer_capabilities(cfg: AgentConfig, workspace: Path, registry: Any, builde
     from tadamoo.mcp_elicit import ElicitAsker
     from tadamoo.vision_tool import register_vision_tool
     directory = _capabilities_directory(cfg)
-    index = CapabilityIndex(directory, workspace, home=Path(cfg.capabilities_home) if cfg.capabilities_home else None,
+    index = CapabilityIndex(directory, Path(cfg.project_workspace).resolve() if cfg.project_workspace else workspace, home=Path(cfg.capabilities_home) if cfg.capabilities_home else None,
                             appdata=Path(cfg.capabilities_home) / "appdata" if cfg.capabilities_home else None)
 
     asker = ElicitAsker()
@@ -688,9 +690,10 @@ def _offer_capabilities(cfg: AgentConfig, workspace: Path, registry: Any, builde
             except KeyError:
                 raise FileNotFoundError("that output file is not there") from None
         return sandbox.resolve_safe(path, "analyze_image")
-    register_vision_tool(registry, index, reader, cfg.endpoint, cfg.api_key, client)
+    from tadamoo.inference_env import ProfiledClient
+    register_vision_tool(registry, index, reader, cfg.endpoint, cfg.api_key, ProfiledClient(client))        # a picture or a document is read with the settings of the conversation that asks
     from tadamoo.document_ask import register_document_ask
-    register_document_ask(registry, reader, client)
+    register_document_ask(registry, reader, ProfiledClient(client))
     builder.pin("capabilities", _capabilities_summary(index, cfg))
     return index
 
@@ -722,7 +725,7 @@ def _hook_files(cfg: AgentConfig, workspace: Path) -> List[Path]:
         except Exception:
             files = [Path.home() / ".tadamoo" / "hooks.json"]
     if cfg.workspace_hooks:
-        files.append(workspace / ".tadamoo" / "hooks.json")
+        files.append((Path(cfg.project_workspace).resolve() if cfg.project_workspace else workspace) / ".tadamoo" / "hooks.json")
     return files
 
 
@@ -986,7 +989,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         from tadamoo.council import offer_council
         from tadamoo.llm import client_for as routed_for, registry as llm_registry
         here = getattr(client, "local", None) or client or TadamooClient(base_url=cfg.endpoint, api_key=cfg.api_key)
-        offer_council(registry, lambda function: routed_for(function, here), llm_registry(), cfg.personas_dir, cfg.personal_memory_keys,
+        from tadamoo.inference_env import ProfiledClient
+        offer_council(registry, lambda function: ProfiledClient(routed_for(function, here)), llm_registry(), cfg.personas_dir, cfg.personal_memory_keys,
                       redact=lambda text: project_recall.private.redact(text) if project_recall is not None else text)
     capability_index = None
     if cfg.capabilities:
@@ -1081,7 +1085,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     from serve.userdata import user_data_dir
     from tadamoo.task_tools import register_task_tools
     from tadamoo.taskboard import TaskBoard
-    register_task_tools(registry, TaskBoard(workspace, user_data_dir() / "planner" / "plans"), lambda: cfg.run_id or "")      # the open work of this project, kept in its folder
+    register_task_tools(registry, TaskBoard(Path(cfg.project_workspace).resolve() if cfg.project_workspace else workspace, user_data_dir() / "planner" / "plans"), lambda: cfg.run_id or "")      # the open work of this project, kept in its folder
     if cfg.past_index:
         from tadamoo.past import PastIndex, register_past_tools
         register_past_tools(registry, PastIndex(cfg.past_index), local=lambda: getattr(client, "stays_local", lambda: True)())

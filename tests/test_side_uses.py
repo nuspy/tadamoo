@@ -54,14 +54,14 @@ def test_numbers_are_checked_kept_and_reset():
     with pytest.raises(ValueError):
         side_uses.save("nothing", on=False)
     with pytest.raises(ValueError):
-        side_uses.save("triage", params={"max_tokens": True})
+        side_uses.save("triage", params={"timeout_s": True})
     side_uses.reset("triage")
     assert side_uses.param("triage", "timeout_s") == 30
 
 
 def test_a_number_out_of_range_in_the_file_gives_the_default():
-    side_uses.file_path().write_text(json.dumps({"triage": {"params": {"timeout_s": 99999, "max_tokens": "x"}}}), encoding="utf-8")
-    assert side_uses.param("triage", "timeout_s") == 30 and side_uses.param("triage", "max_tokens") == 600
+    side_uses.file_path().write_text(json.dumps({"triage": {"params": {"timeout_s": 99999}}}), encoding="utf-8")
+    assert side_uses.param("triage", "timeout_s") == 30
 
 
 def test_only_the_free_text_prompts_can_be_replaced_and_reset_brings_the_shipped_one_back():

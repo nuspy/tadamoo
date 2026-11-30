@@ -334,7 +334,7 @@ def test_planned_text_is_written_part_by_part_with_the_plan_in_every_call():
         assert system["role"] == "system" and f"1. S1: goal 1 (about {PART} words)" in system["content"] and "3. S3" in system["content"]
         last = call["messages"][-1]["content"]
         assert f"Part {k} of 3." in last and f"goal {k}" in last and f"Length: about {PART} words" in last
-        assert call["extra"]["reasoning_effort"] == "none" and call["max_tokens"] is None      # no limit of ours on a part
+        assert "reasoning_effort" not in call["extra"] and call["max_tokens"] is None      # the caller's own level, and no limit of ours on a part
     assert "Begin the text." in model.calls[0]["messages"][-1]["content"]
     assert "Do not conclude." in model.calls[1]["messages"][-1]["content"]
     assert "close the text properly" in model.calls[2]["messages"][-1]["content"]

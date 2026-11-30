@@ -114,6 +114,33 @@ def resolve(provider_level: Any, request_level: Any = INHERIT) -> str | None:
     return None
 
 
+def levels_for(dialect_: str, declared: Any = None) -> tuple[str, ...]:
+    """I livelli che una rotta offre: quelli che il fornitore dichiara (`reasoning_levels`, in ordine), altrimenti tutti, e nessuno per chi non ha
+    parametri per il ragionamento (un CLI ad abbonamento)."""
+    if dialect_ == NO_DIALECT:
+        return ()
+    if isinstance(declared, (list, tuple)):
+        chosen = tuple(l for l in LEVELS if l in set(declared))
+        if chosen:
+            return chosen
+    return LEVELS
+
+
+def nearest(level: Any, available: Any = None) -> str | None:
+    """Il livello da usare quando la rotta offre solo `available`: quello chiesto se c'è, altrimenti il più vicino nell'ordine
+    di LEVELS, a parità di distanza il più alto. `available=None`: elenco sconosciuto, il livello resta com'è; elenco vuoto:
+    la rotta non ha ragionamento, `None` (non si manda niente). `inherit` e i valori non ammessi non si mappano."""
+    if not valid(level, allow_inherit=False):
+        return level
+    if available is None:
+        return level
+    pool = [i for i, name in enumerate(LEVELS) if name in set(available)]
+    if not pool:
+        return None
+    want = LEVELS.index(level)
+    return LEVELS[min(pool, key=lambda i: (abs(i - want), -i))]
+
+
 _REASONING_KEYS = ("reasoning_effort", "reasoning_budget", "thinking")
 
 

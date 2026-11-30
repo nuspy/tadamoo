@@ -199,8 +199,8 @@ class Enricher:
             if cancel is not None and cancel.is_set():
                 raise RagError("enrichment was cancelled", "cancelled")
             try:
-                reply = self.client.chat_completion(messages=messages, temperature=0.0, max_tokens=ANSWER_TOKENS, timeout=float(side_uses.param(USE, "timeout_s")),
-                                                    response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **extra})
+                reply = self.client.chat_completion(messages=messages, timeout=float(side_uses.param(USE, "timeout_s")),
+                                                    response_format={"type": "json_object"}, extra=extra)
                 self.calls += 1
                 usage = reply.get("usage") or {}
                 self.tokens += int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0)

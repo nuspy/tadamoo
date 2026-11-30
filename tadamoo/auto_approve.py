@@ -35,7 +35,7 @@ def make_approver(client: Any, request: Callable[[], str]) -> Callable[[str, Dic
             return False
         try:
             reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
-                                           max_tokens=ANSWER_TOKENS, timeout=side_uses.param("auto_approve", "timeout_s"),
+                                           timeout=side_uses.param("auto_approve", "timeout_s"),
                                            extra={"reasoning_effort": "none", **extra})
             word = (reply["choices"][0]["message"].get("content") or "").strip().lower()
         except Exception as exc:                      # a failed extra call leaves the question to the person

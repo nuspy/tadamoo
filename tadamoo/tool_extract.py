@@ -67,7 +67,7 @@ def make_extractor(client: Any, request: Callable[[], str]) -> Callable[[str, st
                 return False                          # it would not run in the session: it never takes a conversation's slot
             reply = client.chat_completion(
                 messages=[{"role": "system", "content": instructions}, {"role": "user", "content": part}], temperature=0.0,
-                max_tokens=answer, timeout=240.0, extra={"reasoning_effort": "none", **extra})
+                timeout=240.0, extra={"reasoning_effort": "none", **extra})
             choice = reply["choices"][0]
             if choice.get("finish_reason") == "length":
                 if depth < MAX_HALVINGS and len(part) >= 2 * digest.MIN_HALF_CHARS:

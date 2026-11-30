@@ -54,7 +54,7 @@ class Progress:
             return ""
         try:
             reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
-                                           max_tokens=ANSWER_TOKENS, timeout=side_uses.param("progress", "timeout_s"),
+                                           timeout=side_uses.param("progress", "timeout_s"),
                                            extra={"reasoning_effort": "none", **extra})
             text = " ".join((reply["choices"][0]["message"].get("content") or "").split())
         except Exception as exc:                      # any failure of an extra call is a skipped call, never an error for the person

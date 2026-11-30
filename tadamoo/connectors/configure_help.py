@@ -36,7 +36,7 @@ def ask(client: Any, name: str, variables: List[Dict[str, Any]], question: str, 
     tokens = int(side_uses.param(USE, "answer_tokens"))
     extra = side_extra_for(client, USE, len(system) + sum(len(m["content"]) for m in convo), tokens) if side_uses.enabled(USE) else {}
     try:
-        reply = client.chat_completion(messages=messages, temperature=0.2, max_tokens=tokens, timeout=side_uses.param(USE, "timeout_s"), extra=extra)
+        reply = client.chat_completion(messages=messages, temperature=0.2, timeout=side_uses.param(USE, "timeout_s"), extra=extra)
         text = str(reply["choices"][0]["message"].get("content") or "").strip()[:4000]
         return text or "I don't have an answer for that."
     except Exception:

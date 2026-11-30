@@ -151,7 +151,7 @@ class Replanner:
         messages = build_messages(dag, card, triage, events)
         side = side_extra_for(self.client, "planner", sum(len(str(m.get("content"))) for m in messages), self.max_tokens)     # in the session when it fits
         resp = self.client.chat_completion(
-            messages=messages, temperature=0.2, max_tokens=self.max_tokens,
+            messages=messages, temperature=0.2, 
             timeout=self.timeout, response_format=RESPONSE_FORMAT, **({"extra": side} if side else {}))
         try:
             message = resp["choices"][0]["message"]

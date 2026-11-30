@@ -225,7 +225,7 @@ def test_the_triage_payload_is_strict_has_no_tools_and_a_byte_stable_system_part
     intake.run(LONG, ctx)
     intake.run(LONG + "?", ctx)
     one, two = client.requests
-    assert one["tools"] is None and one["temperature"] == 0.0 and one["extra"] == {"reasoning_effort": "none"} and one["max_tokens"] <= 600
+    assert one["tools"] is None and one["temperature"] == 0.0 and one["extra"] == {"reasoning_effort": "none"} and "max_tokens" not in one
     assert one["response_format"]["json_schema"]["strict"] is True and one["response_format"]["json_schema"]["schema"]["additionalProperties"] is False
     assert one["messages"][0] == two["messages"][0] and one["messages"][0]["content"] == it.TRIAGE_PROMPT
     assert "a.pdf" in one["messages"][1]["content"] and LONG[:50] in one["messages"][1]["content"]

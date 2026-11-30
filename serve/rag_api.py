@@ -272,7 +272,9 @@ class RagApi:
             raise RagError("there is no model to describe the archive with")
         if req.get("language") is not None:
             self.store.settings.write({"enrich_language": req["language"]})
-        client = self.describer()
+        from serve import inference_profiles
+        from tadamoo.inference_env import ProfiledClient
+        client = ProfiledClient(self.describer(), inference_profiles.resolve(meta.get("inference_build"))["settings"])       # the profile of the archive for making it
         worker = Enricher(self.store, client)
         worker.allowed(meta)
         return {"job": self.jobs.start("describe " + meta["name"], lambda progress, cancel: worker.run(aid, progress, cancel), aid)}

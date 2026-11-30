@@ -45,7 +45,7 @@ def _ask(client: Any, body: str) -> str:
     if side_uses.enabled("diagram_fix"):
         extra.update(side_extra_for(client, "diagram_fix", len(body) + len(SYSTEM), ANSWER_TOKENS))
     reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
-                                   max_tokens=ANSWER_TOKENS, timeout=side_uses.param("diagram_fix", "timeout_s"), extra=extra)
+                                   timeout=side_uses.param("diagram_fix", "timeout_s"), extra=extra)
     return (reply["choices"][0]["message"].get("content") or "")
 
 

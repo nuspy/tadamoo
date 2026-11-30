@@ -132,7 +132,7 @@ class PersonaLearningWorker:
             if not side and not self.free():
                 raise _NotNow()
             captured["side"] = bool(side)
-            reply = client.chat_completion(messages=prompt, temperature=0.0, max_tokens=answer, timeout=side_uses.param(USE, "timeout_s"),
+            reply = client.chat_completion(messages=prompt, temperature=0.0, timeout=side_uses.param(USE, "timeout_s"),
                                            response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **side})
             self.last = self.clock()
             return reply["choices"][0]["message"].get("content") or ""

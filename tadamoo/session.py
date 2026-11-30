@@ -9,7 +9,7 @@ Commands: {"cmd": "send", "id", "text"}, {"cmd": "answer", "id", "value"}, {"cmd
 {"cmd": "role", "role"} (what the agent is for: tadamoo/roles.py), {"cmd": "knowledge", "ids"} (the knowledge archives attached besides the project's own), {"cmd": "council", "on"} (whether each real question is debated by the council first), {"cmd": "checks", "safe", "checks"} (the commands that run without a question and the accepted checks of the verify gate),
 {"cmd": "effort", "level"} (how long the model thinks), {"cmd": "intake", "mode"} (off, rules or full: how a request is looked at), {"cmd": "optimize", "on"} (whether a message is rewritten by the technical session first; a "send" may carry "optimize": false), {"cmd": "settings", "max_turns", "end_turn_bias", "temperature", "max_tokens"} (the steps one answer may take,
 -1 for no limit, the end-of-turn bias, the sampling temperature, null for the model file's own, and the most a reply may write, null for the server's own; any of them), {"cmd": "command", "id", "name", "args"} (a slash command: tadamoo/commands.py),
-{"cmd": "skill", "id", "name", "display", "script", "values", "timeout", "cache_dir"} (runs a personal skill in the conversation).
+{"cmd": "skill", "id", "name", "display", "script", "values", "timeout", "cache_dir", "inference"} (runs a personal skill in the conversation).
 Events: ready, accepted, queued, routed, started, suspended, resumed, agent (an assistant text or a tool start or end), delta
 (text as it is written), ask (a confirmation the task waits for, or a card of questions that ends the turn), intake (what the look at a request assumed
 or recorded), optimizing and optimized (the technical session's rewrite of the message is being made; then the rewrite, or why it was not used), suggestions (the next-message chips after an answer),
@@ -63,6 +63,8 @@ from tadamoo import optimize as opt
 from tadamoo import progress as prog
 from tadamoo import provenance as prov
 from tadamoo import side_uses
+from tadamoo.inference_env import ProfiledClient
+from tadamoo.llmswitch import reasoning
 from tadamoo.netaddr import valid_base
 from tadamoo.mcp_apps import APP_CALL, AppError, tool_ui, visible_to
 from serve import longflow as lfw
@@ -78,7 +80,7 @@ from tadamoo.tools.registry import EffectClass, clock_paused
 from tadamoo.vault import valid_code
 
 HEARTBEAT_S = 5.0
-EFFORT_LEVELS = ("none", "low", "medium", "high", "xhigh", "max")
+EFFORT_LEVELS = reasoning.LEVELS
 DELTA_CHARS, DELTA_S = 400, 0.25
 EVENT_CHARS = 20_000
 BACKOFF_S = (2.0, 5.0, 15.0, 30.0, 60.0, 120.0, 180.0, 300.0)      # the last wait is repeated for as long as it takes
@@ -311,12 +313,13 @@ class Session:
         self.suggester: Optional[sg.Suggester] = None           # the next-prompt chips (tadamoo/suggestions.py)
         self.ask_only = False                                   # a conversation without tools
         self.council_each = False                               # the conversation's box: every real question goes to the council first (tadamoo/council.py)
+        self.mods: Optional[Any] = None                             # the mods of this conversation (tadamoo/mods/bridge.py), when it has any on
+        self._system_base: Optional[str] = None
         self.council_clients: Optional[Callable[[str], Any]] = None   # the client of a council function, for a conversation that has not the tool yet
         self.council_personas: Tuple[str, str] = ("", "")       # the folder of the personalities and of the key that opens them, for the roles that take a job from one
         self._suggest_cancel = threading.Event()                # set when the person sends something: a suggestion call in flight stops
         self._card_at: Optional[float] = None                   # when the card now on the screen was shown
         self._long_asked: Optional[List[str]] = None            # the labels that refuse the parts, while the card that offered them is open
-        self._steps_meta: Optional[Dict[str, Any]] = None       # how to read the answer to the card of next steps, while it is open (tadamoo/nextsteps.py)
         self.workspace = ""                                     # the folder this conversation works in
         self.checks_offer = False                               # the project's own checks are still to be offered once
         self._long_request: Optional[Dict[str, Any]] = None     # the request that needs a long text: its words, its text and the conversation before it
@@ -819,6 +822,9 @@ class Session:
         if note:
             agent.append({"role": "user", "content": note})
             agent.taint("mcp_app")                              # words from a program, not the person's
+        self._mods_compose()
+        if self.mods is not None:
+            self.mods.turn_start(turn, text)
         self._add_message(agent, text, origin, attachments)
         self._mark(agent, peer, mentions)
         retrieved = self.built.retrieved_message(text) if origin == "user" else None
@@ -832,6 +838,46 @@ class Session:
         self._adopt(task)
         self.tasks[turn] = task
         return task
+
+    def wire_mods_info(self, bridge: Any) -> None:
+        """What a mod may ask of the conversation: the messages (role, text, tools used), the number of turns, the model, the tokens used, the names of the tools."""
+        agent = self.agent
+
+        def messages() -> List[Dict[str, Any]]:
+            out = []
+            for m in agent.messages[1:]:
+                if m.get("role") in ("user", "assistant"):
+                    uses = [c["function"]["name"] for c in (m.get("tool_calls") or []) if isinstance(c, dict) and isinstance(c.get("function"), dict)]
+                    out.append({"role": m["role"], "text": m.get("content") if isinstance(m.get("content"), str) else "", "toolUses": uses})
+            return out[-200:]
+        bridge.info = {"messages": messages, "turns": lambda: len(agent.turns), "model": lambda: str(getattr(agent.client, "model", "") or ""),
+                       "usage": lambda: {"totalTokens": int(agent.total_tokens or 0)}, "tools": lambda: [{"name": str(s["function"]["name"])} for s in agent.tools.schemas()]}
+
+    def _mods_compose(self) -> None:
+        """The system prompt through the mods' `prompt.compose` hooks: a mod may add a section, replace one or drop one. Nothing changes when no mod hooks it, or when the
+        sections come back as they went in."""
+        mods, agent = self.mods, self.agent
+        if mods is None or not mods.wants("prompt.compose") or not agent.messages:
+            return
+        if self._system_base is None:
+            self._system_base = agent.system_prompt
+        builder = getattr(self.built, "builder", None)
+        blocks = []
+        if builder is not None:
+            from tadamoo.context import PIN_ORDER
+            blocks = [{"id": name, "text": builder.blocks[name], "scope": "shared" if i < 2 else "session"} for i, name in enumerate(PIN_ORDER) if builder.blocks.get(name)]
+        if not blocks:
+            blocks = [{"id": "system", "text": self._system_base, "scope": "shared"}]
+        names = [str(s["function"]["name"]) for s in agent.tools.schemas()]
+        out = mods.compose(blocks, names)
+        if out == blocks:
+            text = self._system_base
+        else:
+            text = "\n\n".join(s["text"] for s in out if s["text"])
+        if text != agent.system_prompt:
+            agent.system_prompt = text
+            if agent.messages and agent.messages[0].get("role") == "system":
+                agent.messages[0]["content"] = text
 
     @staticmethod
     def _mark(agent: Any, peer: Optional[Dict[str, Any]], mentions: Optional[List[Dict[str, str]]]) -> None:
@@ -862,6 +908,12 @@ class Session:
         """A message for this conversation: the person's, or one from another conversation (`peer`: who, which kind) or the harness, which a task under way reads between two tool calls
         instead of waiting for it to end. `mentions`: the conversations the person's words name, kept with the message."""
         once = False
+        if origin == "user" and self.mods is not None and self.mods.wants("prompt.submit"):
+            entered = self.mods.submit(text, attachments=attachments)
+            if entered.get("drop"):                                 # a mod refused the prompt: nothing enters, the person is told why
+                self.emit({"event": "mod_dropped", "turn": turn_id, "reason": entered["drop"]})
+                return True
+            text = entered["text"] + ("\n\n" + "\n\n".join(entered["context"]) if entered.get("context") else "")
         if origin == "user":
             asked = council.parse_command(text)
             if asked is not None:                      # /council <question>: the question is debated once, whatever the conversation's box says
@@ -1047,6 +1099,9 @@ class Session:
     def run_command(self, cid: str, name: str, args: str) -> None:
         """A slash command that asks this process something; the answer is an event, so the person's page shows it where it was asked."""
         from tadamoo.commands import run
+        if self.mods is not None and name in self.mods.commands:             # a command a mod registered
+            self.emit({"event": "command", "id": cid, "name": name, "ok": True, "data": {"text": self.mods.run_command(name, args) or ""}})
+            return
         self.emit({"event": "command", "id": cid, "name": name, **run(name, args, self)})
 
     def idle(self) -> bool:
@@ -1335,8 +1390,6 @@ class Session:
         if agent.last_user_text.startswith(qs.ANSWER_HEADER) and self._card_at is not None:
             self._audit("question_answered", {"seconds": round(time.time() - self._card_at, 1), "chars": len(agent.last_user_text)})
             self._card_at = None
-        if facts and self._steps_closed(task):
-            return True
         if facts and self._long_step(task, facts):
             return True
         if facts:
@@ -1829,46 +1882,37 @@ class Session:
     # -- the card after a task: next steps, and the project's own checks offered once ---------------------------
 
     def _next_steps(self, task: Task) -> bool:
-        """After a final answer, where the person is: a card built by code from the facts of the work (tadamoo/nextsteps.py). True when it was
-        shown, and then the chips are not. Never raises."""
+        """After a final answer, where the person is: the next steps the facts of the work point to, as rows under the answer (tadamoo/nextsteps.py): what is still to do,
+        the likely step after it, what failed or may be doubtful. Nothing waits for a reply. True when rows were shown, and then the model's own suggestions are not. Never raises."""
         agent = task.agent
         try:
-            if (self.unattended or self.ask_only or task.side or task.skill is not None or getattr(agent, "subagent", False) or agent.cut or agent.error
-                    or agent.stop_reason not in (al.FINAL, al.VERIFY_FAILED) or agent.last_user_text.startswith(qs.ANSWER_HEADER)
-                    or getattr(self.built.permissions, "plan_mode", False)):
+            if not ns.enabled() or (self.unattended or self.ask_only or task.side or task.skill is not None or getattr(agent, "subagent", False) or agent.cut or agent.error
+                                    or agent.stop_reason not in (al.FINAL, al.VERIFY_FAILED) or agent.last_user_text.startswith(qs.ANSWER_HEADER)
+                                    or getattr(self.built.permissions, "plan_mode", False)):
                 return False
             checks = []
             if self.checks_offer and ns.written_paths(agent.turns[task.since:]):
                 from tadamoo import project_profile
                 checks = project_profile.detect(self.workspace)
-            facts = ns.facts_from(agent, task.since, checks, getattr(agent, "lessons_for", None))
-            payload = ns.build(facts, lf.request_language(agent.last_user_text) or "en", show_next=ns.enabled())
-            if payload is None:
+            facts = ns.facts_from(agent, task.since, checks)
+            rows = ns.offers(facts, lf.request_language(agent.last_user_text) or "en")
+            if not rows:
                 return False
-            meta = payload.pop("_meta")
-            if self._question(payload) is not None:
-                return False
-            self.checks_offer = self.checks_offer and "offer" not in payload              # offered once; the server remembers it for the next conversations
-            self._steps_meta = meta
-            self._audit("question_shown", {"source": "next_steps", "questions": [{"id": q["id"], "kind": q["kind"], "options": len(q["options"])} for q in payload["questions"]]})
-            return True
+            checked = ns.offers_checks(facts, rows)
+            self.checks_offer = self.checks_offer and not checked                    # the folder's checks are named once; the server remembers it for the next conversations
+            return self._offer_next_prompts(task, rows, checked)
         except Exception as exc:
             it.log.warning("next steps: failed: %s", type(exc).__name__)
             return False
 
-    def _steps_closed(self, task: Task) -> bool:
-        """The answer to the card of next steps, when it asks for nothing to be done: the turn ends here with a word of thanks and no model call."""
-        meta, self._steps_meta = self._steps_meta, None
-        if meta is None:
+    def _offer_next_prompts(self, task: Task, items: List[Dict[str, str]], checks_named: bool = False) -> bool:
+        """The next steps as plain rows under the answer: nothing waits for a reply and nothing enters the list of what waits for the person. True when shown."""
+        if not items:
             return False
-        agent = task.agent
-        closing = ns.settle(meta, agent.last_user_text)
-        if closing is None:
-            return False
-        agent.append({"role": "assistant", "content": closing})
-        agent.turns.append(al.AgentTurn(len(agent.turns) + 1, task.text, "", closing))
-        agent.stop_reason, agent.error = al.FINAL, ""
-        self._save()
+        if self.suggester is not None:
+            self.suggester.offered = [i["prompt"] for i in items]
+        self._audit("next_prompts", {"count": len(items)})
+        self.emit({"event": "suggestions", "turn": task.turn, "items": items, "kind": "next", "checks_named": checks_named, "ms": 0, "tokens": 0})
         return True
 
     # -- suggestions: the chips after an answer --------------------------------------------------------------
@@ -2058,6 +2102,8 @@ class Session:
                 final = al.answer_text(agent.turns)
                 final += self._keep_long_answer(task, final)
                 self._save()
+                if self.mods is not None:
+                    self.mods.turn_complete(task.turn, "aborted" if agent.cancel.is_set() else "error" if agent.error else "answer", final)
                 self.emit({"event": "done", "turn": task.turn, "stop_reason": agent.stop_reason, "error": agent.error, "final": final,
                            "tokens": agent.total_tokens, "max_turns": agent.max_turns, "cut": agent.cut, "more": self._more() and not agent.cancel.is_set(),
                            "denied": self.permission_denials["total"]})
@@ -2178,6 +2224,8 @@ def parse_args(args: Optional[List[str]] = None) -> argparse.Namespace:
                         help="a conversation (a name, an id or a pattern with * and ?) whose messages may give orders here; what any other conversation sends is data")
     parser.add_argument("--ask-server", action="store_true", help="ask for approvals on the server's pages instead of in the conversation")
     parser.add_argument("--ask-only", action="store_true", help="answer without tools: a greeting does not become a loop")
+    parser.add_argument("--mods", default="", help="a JSON file with the mods this conversation has on: [{id, name, version, dir, entry, options}] (tadamoo/mods)")
+    parser.add_argument("--mods-dir", default="", help="the folder of the mods installed on this PC, for the tools that make a mod (tadamoo/mods/make.py)")
     parser.add_argument("--council-each", action="store_true", help="every real question of the conversation goes to the council first, and the model answers with its verdict read (tadamoo/council.py)")
     parser.add_argument("--report-changes", action="store_true", help="send each file edit to the server's Changes panel, to keep or undo by block")
     parser.add_argument("--no-planner", action="store_true", help="do not offer the planner's tools")
@@ -2282,7 +2330,7 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
     seen = prov.SeenDeliveries(history)
     session.ask_only = args.ask_only
     session.council_each = args.council_each
-    session.council_clients, session.council_personas = (lambda function: client_for(function, here)), (cfg.personas_dir, cfg.personal_memory_keys)
+    session.council_clients, session.council_personas = (lambda function: ProfiledClient(client_for(function, here))), (cfg.personas_dir, cfg.personal_memory_keys)
     session.workspace, session.checks_offer = cfg.workspace, args.offer_checks and not args.ask_only and not args.unattended
     session.intake = it.Intake(args.intake, built.technical, args.side_call_tokens)
     built.agent.empty_retry = args.empty_retry == "on"
@@ -2332,9 +2380,24 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
             session.enable_orchestration()
             return "The tools to message and start other conversations are available for the rest of this conversation."
         built.capabilities.activate = activate
+    if args.mods_dir and not args.ask_only and not args.unattended:
+        from tadamoo.mods.make import register_mod_tools, server_switch
+        from tadamoo.mods.registry import ModRegistry
+        register_mod_tools(built.agent.tools, ProfiledClient(client_for("executor", here)), ModRegistry(args.mods_dir), server_switch(sid))
+    if args.mods:
+        from tadamoo.mods.bridge import ModBridge
+        bridge = ModBridge.from_file(args.mods, str(cfg.workspace), sid, emit)
+        if bridge is not None:
+            session.mods = built.agent.mods = bridge
+            bridge.call_tool = lambda name, arguments: built.agent.call_tool(name, arguments)
+            bridge.model_client = ProfiledClient(client_for("executor", here))
+            session.wire_mods_info(bridge)
     restored = session.restore()
     emit({"event": "ready", "session": sid, "restored": restored, "pid": os.getpid(), "blocked": session.blocked,
           "parked": session.parked_questions()})
+    if session.mods is not None:
+        session.mods.session_start(interactive=not args.unattended)
+        emit({"event": "mod_commands", "commands": session.mods.commands})
 
     stop = threading.Event()
 
@@ -2464,7 +2527,28 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
                                  name="session-command", daemon=True).start()           # a command may take a model call; the others go on meanwhile
             elif name == "skill" and isinstance(cmd.get("script"), str) and isinstance(cmd.get("values"), dict):
                 session.run_skill(str(cmd.get("id") or uuid.uuid4().hex[:8]),
-                                  {k: cmd.get(k) for k in ("name", "display", "script", "values", "timeout", "cache_dir")})
+                                  {k: cmd.get(k) for k in ("name", "display", "script", "values", "timeout", "cache_dir", "inference")})
+            elif name == "mod_press":                                  # an element a mod drew was pressed or changed
+                if session.mods is not None:
+                    session.mods.press(str(cmd.get("key") or ""), cmd.get("value"))
+            elif name == "mods":                                       # the person turned mods on or off: the host loads the ones it has now
+                from tadamoo.mods.bridge import ModBridge
+                path = str(cmd.get("file") or "")
+                if session.mods is None and path:
+                    session.mods = built.agent.mods = ModBridge.from_file(path, str(cfg.workspace), sid, emit)
+                    if session.mods is not None:
+                        session.mods.call_tool = lambda name, arguments: built.agent.call_tool(name, arguments)
+                        session.mods.model_client = ProfiledClient(client_for("executor", here))
+                        session.wire_mods_info(session.mods)
+                        session.mods.session_start(interactive=not args.unattended)
+                elif session.mods is not None:
+                    try:
+                        specs = json.loads(Path(path).read_text(encoding="utf-8")) if path else []
+                    except (OSError, ValueError):
+                        specs = []
+                    session.mods.load(specs if isinstance(specs, list) else [])
+                if session.mods is not None:
+                    emit({"event": "mod_commands", "commands": session.mods.commands})
             elif name == "resume":
                 session.resume()
             elif name == "ping":
@@ -2475,6 +2559,9 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
                 emit({"event": "error", "code": "bad_command", "message": f"unknown command: {name!r}"})
     finally:
         stop.set()
+        if session.mods is not None:
+            session.mods.session_end("other")
+            session.mods.close()
         session.close()
         built.close()
     emit({"event": "closed", "session": sid, "permission_denials": session.permission_denials})

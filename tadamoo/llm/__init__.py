@@ -29,6 +29,8 @@ def registry(path: Optional[str] = None) -> SecureRegistry:
 def client_for(function: str, local: Any, reg: Optional[SecureRegistry] = None, level: str = "inherit", load_if_needed: bool = True):
     from tadamoo.llm.client import RoutedClient
     from tadamoo.llm.qwen_loader import QwenLoader
+    if function == "technical":
+        level = "none"                                      # quick jobs never think, whatever the provider's own level or the caller says
     base = getattr(local, "base_url", "")
     loader = QwenLoader(base, getattr(local, "api_key", None)) if base and load_if_needed else None
     from tadamoo.llm.usage import UsageLog

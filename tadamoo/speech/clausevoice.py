@@ -8,7 +8,7 @@ a fixed seed and a low temperature, the text is cut into clauses at its punctuat
   - a silence of more than 150 ms falls inside the clause where the text has no punctuation (audiojoin.pause_audit);
   - the speaker is not the voice (voiceprint.py), the pace is outside the wanted range, or the pitch wanders too much.
 
-Of the takes that are not rejected the best combined score is kept. A clause that has none after all the rounds fails the whole text loudly. The kept clauses are joined by audiojoin.py
+Of the takes that are not rejected the best combined score is kept. A clause that has none after all the rounds uses its best take and is flagged in the report. The kept clauses are joined by audiojoin.py
 (cut at both ends, 15 ms fades, a pause for the punctuation filled with room noise) and the result is brought to one loudness. Everything chosen, with each take's numbers, is in the
 result, so the same text and parameters can be made again identically."""
 from __future__ import annotations
@@ -77,6 +77,7 @@ class Params:
     xtts_precision: str = "fp32"                   # "fp32", "tf32" (fp32 with TensorFloat-32 matrix products), "fp16" or "bf16" (autocast over the autoregressive pass only; the vocoder stays fp32)
     xtts_compile: str = "off"                      # "on": the transformer of the autoregressive pass is compiled with torch.compile when Triton is installed; a compile that fails is given up
     rate_threads: int = 4                          # takes measured at the same time (the speech-to-text on the GPU or the server, the pitch and the rest on the CPU)
+    readback: bool = True                          # False: the speech-to-text read-back does not judge a take (it is still measured and kept in the report)
     xtts_cache: str = ""                           # a folder where the takes of a sentence are kept by their text, seeds and settings and found again by any production (empty: only the work folder)
 
 
@@ -330,14 +331,15 @@ class Rater:
         """What is measured before the speech-to-text is asked: the letters the CTC model heard, the speaker, the pace. A take that fails one of these is rejected whatever the Whisper says."""
         p = self.p
         numbers = has_number_words(text, p.lang)
-        heard_letters = self.ctc.transcribe(wav, p.lang) if self.ctc is not None else ""
-        return {"numbers": numbers, "heard_letters": heard_letters, "letters": (letters_similarity(text, heard_letters) if not numbers else None) if self.ctc is not None else 1.0,
+        ctc = self.ctc if p.readback else None                                    # with the read-back suspended the letters are not asked for
+        heard_letters = ctc.transcribe(wav, p.lang) if ctc is not None else ""
+        return {"numbers": numbers, "heard_letters": heard_letters, "letters": (letters_similarity(text, heard_letters) if not numbers else None) if ctc is not None else 1.0,
                 "identity": self.judge.identity(wav), "pace": voiceprint.pace(wav, text, p.lang)}
 
     def cheap_rejects(self, m: Dict[str, Any]) -> List[str]:
         """The reasons the cheap measures alone give to reject a take (those that no read-back can change); empty when it goes on to the read-back."""
         p, why = self.p, []
-        if m.get("letters") is not None and m["letters"] < p.letters_min:
+        if p.readback and m.get("letters") is not None and m["letters"] < p.letters_min:
             why.append(f"the letters read back match {m['letters']:.2f}, at least {p.letters_min}")
         if m["identity"] < self.judge.profile.identity_floor:
             why.append(f"not the same speaker ({m['identity']:.3f} under {self.judge.profile.identity_floor:.3f})")
@@ -369,7 +371,7 @@ class Rater:
             audit = J.pause_audit(x, rate, text + ending, words, 0.0, 0.10, p.lang)
             v = self.judge.score(wav, text, chk.similarity, p.lang, known={"identity": m["identity"], "pace": m["pace"], "pitch": pitch})
             m.update({"similarity": chk.similarity, "heard": chk.heard, "extra_tail": chk.extra_tail,
-                      "letters": (chk.similarity if m["numbers"] else m["letters"]) if self.ctc is not None else 1.0,
+                      "letters": (chk.similarity if m["numbers"] else m["letters"]) if (self.ctc is not None and p.readback) else 1.0,
                       "silences": [{"len_s": s.length_s, "after": s.after, "punct": s.punct} for s in audit], **v.numbers,
                       "words": [{k: w[k] for k in ("text", "start", "end") if k in w} for w in words]})
         with self._lock():
@@ -397,16 +399,17 @@ class Rater:
                                                                   "pace": round(m["pace"], 2), "read_back": "not asked"})
         p = self.p
         why: List[str] = []
-        if text and not self.tail_ok(text, m):
-            why.append("the last word is not read back whole (the voice dropped its last syllable)")
-        if m["similarity"] < p.similarity_min:
-            why.append(f"the Whisper read-back matches {m['similarity']:.2f}, at least {p.similarity_min}")
-        if m["letters"] < p.letters_min:
-            why.append(f"the letters read back match {m['letters']:.2f}, at least {p.letters_min}")
-        if (m["similarity"] + m["letters"]) / 2 < p.combined_min:
-            why.append(f"the two read-backs together match {(m['similarity'] + m['letters']) / 2:.2f}, at least {p.combined_min}")
-        if m["extra_tail"]:
-            why.append("words after the end: " + " ".join(m["extra_tail"]))
+        if p.readback:
+            if text and not self.tail_ok(text, m):
+                why.append("the last word is not read back whole (the voice dropped its last syllable)")
+            if m["similarity"] < p.similarity_min:
+                why.append(f"the Whisper read-back matches {m['similarity']:.2f}, at least {p.similarity_min}")
+            if m["letters"] < p.letters_min:
+                why.append(f"the letters read back match {m['letters']:.2f}, at least {p.letters_min}")
+            if (m["similarity"] + m["letters"]) / 2 < p.combined_min:
+                why.append(f"the two read-backs together match {(m['similarity'] + m['letters']) / 2:.2f}, at least {p.combined_min}")
+            if m["extra_tail"]:
+                why.append("words after the end: " + " ".join(m["extra_tail"]))
         bad = [s for s in m["silences"] if not s["punct"] and s["len_s"] > p.defect_s]
         for s in bad:
             why.append(f"a pause of {s['len_s'] * 1000:.0f} ms after '{s['after'] or '?'}' with no punctuation there")
@@ -422,7 +425,8 @@ class Rater:
             why.append(f"the pitch wanders {m['f0_std_semitones']:.2f} semitones")
         centre = p.pace_centre
         pace_part = max(0.0, 1 - abs(pace - centre) / 1.5)
-        score = 0.30 * m["similarity"] + 0.30 * m["letters"] + 0.15 * max(0.0, min(1.0, (ident - 0.7) / 0.3)) + 0.10 * pace_part + 0.15 * (1.0 if not bad else 0.0)
+        said, spelt = (m["similarity"], m["letters"]) if p.readback else (1.0, 1.0)
+        score = 0.30 * said + 0.30 * spelt + 0.15 * max(0.0, min(1.0, (ident - 0.7) / 0.3)) + 0.10 * pace_part + 0.15 * (1.0 if not bad else 0.0)
         numbers = {"similarity": round(m["similarity"], 3), "letters": round(m["letters"], 3), "identity": round(ident, 4), "pace": round(pace, 2), "f0_hz": m["f0_hz"],
                    "f0_std_semitones": m["f0_std_semitones"], "pauses_over_100ms": len(m["silences"]), "pause_defects": len(bad)}
         return Take(seed, wav, round(score, 4), not why, why, numbers)
@@ -462,7 +466,7 @@ class Result:
 
 def speak(text: str, runner: LocalXtts, rater: Rater, p: Params, log: Callable[[str], None] = print, pronunciations: Optional[Dict[str, str]] = None,
           say: Optional[Callable[[str], str]] = None) -> Result:
-    """The text as one WAV (24 kHz mono, at p.loudness_lufs), the clauses chosen on measurements; raises VoiceFailed when a clause has no take that is right."""
+    """The text as one WAV (24 kHz mono, at p.loudness_lufs), the clauses chosen on measurements; a clause with no take that is right uses its best take and is flagged in the report."""
     began = time.time()
     norm = textnorm.normalise(text, p.lang, pronunciations)
     clauses = split_clauses(norm, p.max_clause_chars)
@@ -500,9 +504,12 @@ def speak(text: str, runner: LocalXtts, rater: Rater, p: Params, log: Callable[[
                        "numbers": (chosen.get(i) or best).numbers if (chosen.get(i) or best) else {}, "why": [] if i in chosen else (best.why if best else ["no take"]),
                        "takes": len(tried[i]), "right": sum(1 for t in tried[i] if t.ok),
                        "all": [{"seed": t.seed, "score": t.score, "ok": t.ok, "why": t.why} for t in tried[i]]})
-    failed = [c for c in report if not c["ok"]]
-    if failed:
-        raise VoiceFailed("no right take for: " + "; ".join(f"'{c['text'][:40]}' ({'; '.join(c['why'][:2])})" for c in failed), report)
+    for i in range(len(clauses)):
+        if i not in chosen:
+            if not tried[i]:
+                raise VoiceFailed(f"no take was made for '{clauses[i][0][:40]}'", report)
+            chosen[i] = max(tried[i], key=lambda t: t.score)                  # no take passed: the best one is used, and the report says it did not pass
+            log(f"clause {i}: no take passed, seed {chosen[i].seed} used  '{clauses[i][0][:40]}'")
     pieces = []
     comma_notes: List[Dict[str, Any]] = []
     for i, (body, ending, _) in enumerate(clauses):

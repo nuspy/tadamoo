@@ -101,7 +101,7 @@ def register_vision_tool(registry: Any, index: CapabilityIndex, read_path: Calla
         try:
             reply = client.chat_completion(
                 messages=[{"role": "user", "content": [{"type": "image_url", "image_url": {"url": url}}, {"type": "text", "text": str(question)[:2000]}]}],
-                temperature=0.0, max_tokens=900, timeout=180.0, extra={"reasoning_effort": "none"})
+                timeout=180.0)
             return (reply["choices"][0]["message"].get("content") or "").strip() or "The model returned no description."
         except Exception as exc:
             return f"The model could not look at the image: {type(exc).__name__}: {exc}"

@@ -33,7 +33,7 @@ TRANSCRIPT_SHARE = 0.6                  # past this share of the context the ear
 ANCHOR_WORDS = 120                      # the end of the text so far, repeated in a prompt that carries no earlier segments
 CHARS_PER_TOKEN = 3.0
 SAMPLING_FIELDS = ("temperature", "top_p", "top_k", "min_p", "repetition_penalty", "presence_penalty", "frequency_penalty", "penalty_last_n",
-                   "seed")      # the request's own sampling, passed on to every call that writes
+                   "seed", "reasoning_effort")      # the request's own sampling and thinking level, passed on to every call that writes
 SIDE_TIMEOUT_S = 180.0                  # a short technical call is not waited for longer than this
 STOP_SHORT_SEGMENTS = 2                 # a written text stops after this many segments in a row under half their target
 
@@ -1092,7 +1092,7 @@ class LongAnswer:
                     result = self.client.chat_completion(messages=messages, max_tokens=max_tokens, temperature=0.0, response_format=response_format,
                                                          extra={"reasoning_effort": "none", **_side()}, timeout=SIDE_TIMEOUT_S, on_delta=on_delta)
                 else:
-                    extra = {"reasoning_effort": "none", **self.sampling}
+                    extra = dict(self.sampling)                  # the thinking level and the sampling are the caller's
                     if self.spec.end_turn_bias is not None:
                         extra["end_turn_bias"] = self.spec.end_turn_bias
                     result = self.client.chat_completion(messages=messages, max_tokens=max_tokens, extra=extra, timeout=3600.0, on_delta=on_delta)

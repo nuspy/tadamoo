@@ -2,15 +2,26 @@ import 'package:basalt_mobile/src/inference_settings_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('the key goes once as a query parameter, the fragment opens the chat view', () {
-    final url = inferenceSettingsUrl(Uri.parse('http://192.168.1.10:7232'), 'abc123');
-    expect(url, 'http://192.168.1.10:7232?key=abc123#chat');
+  test('the settings of a conversation are read as the PC gives them, with where each value comes from', () {
+    final v = InferenceView.fromJson({
+      'profile': {'id': 'machine-default', 'name': 'Machine Default'},
+      'effort': {'saved': 'xhigh', 'used': 'high', 'available': ['none', 'low', 'high']},
+      'fields': [
+        {'key': 'effort', 'type': 'level', 'value': 'xhigh', 'from': 'profile', 'profile_value': 'xhigh'},
+        {'key': 'temperature', 'type': 'number', 'value': 0.2, 'from': 'override', 'profile_value': 0.7, 'min': 0, 'max': 5},
+        {'key': 'top_k', 'type': 'integer', 'value': null, 'from': 'cleared', 'profile_value': 40},
+      ],
+    });
+    expect(v.profileName, 'Machine Default');
+    expect(v.mapped, isTrue); // xhigh kept, high used
+    expect(v.available, ['none', 'low', 'high']);
+    expect([for (final f in v.fields) f.changed], [false, true, true]);
+    expect(v.fields[1].max, 5);
+    expect(v.fields[2].value, isNull);
   });
 
-  test('a base address with its own query is kept, the key is added beside it', () {
-    final url = inferenceSettingsUrl(Uri.parse('https://example.tailnet.ts.net:7232/?lang=it'), 's3cret');
-    expect(url, contains('lang=it'));
-    expect(url, contains('key=s3cret'));
-    expect(url, endsWith('#chat'));
+  test('a level that is used as asked is not shown as mapped', () {
+    final v = InferenceView.fromJson({'effort': {'saved': 'low', 'used': 'low', 'available': ['low']}, 'fields': []});
+    expect(v.mapped, isFalse);
   });
 }

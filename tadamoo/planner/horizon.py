@@ -63,12 +63,13 @@ class PlanProfile:
     cost: Optional[Dict[str, str]] = None
     rag_archives: List[str] = field(default_factory=list)           # knowledge archives every step of this plan may use (ids)
     skills: List[str] = field(default_factory=list)                 # skills given to every step of this plan, used or not (names)
-    inference: Dict[str, Any] = field(default_factory=dict)         # the inference settings of the conversations that carry the plan out (serve/inference.py); empty: the machine default
+    mods: Dict[str, bool] = field(default_factory=dict)             # the mods the plan turns on or off for the conversations that carry it out ({mod id: true|false}); absent: as the program has them
+    inference: Dict[str, Any] = field(default_factory=dict)         # the profile of the conversations that carry the plan out and what the plan changes in it ({"profile", "overrides"}, serve/inference_profiles.py); empty: the machine default
 
     def to_dict(self) -> Dict[str, Any]:
         return {"goals": list(self.goals), "review_every_days": self.review_every_days, "last_review": self.last_review, "budget": self.budget,
                 "commitments": [dict(c) for c in self.commitments], "starts_on": self.starts_on, "ends_on": self.ends_on, "cost": self.cost,
-                "rag_archives": list(self.rag_archives), "skills": list(self.skills), "inference": dict(self.inference)}
+                "rag_archives": list(self.rag_archives), "skills": list(self.skills), "inference": dict(self.inference), "mods": dict(self.mods)}
 
     @classmethod
     def from_dict(cls, data: Any) -> "PlanProfile":
@@ -76,7 +77,7 @@ class PlanProfile:
             return cls()
         if not isinstance(data, dict):
             raise ValueError("the profile is an object")
-        unknown = sorted(set(data) - {"goals", "review_every_days", "last_review", "budget", "commitments", "starts_on", "ends_on", "cost", "rag_archives", "skills", "inference"})
+        unknown = sorted(set(data) - {"goals", "review_every_days", "last_review", "budget", "commitments", "starts_on", "ends_on", "cost", "rag_archives", "skills", "inference", "mods"})
         if unknown:
             raise ValueError(f"the profile has no field: {', '.join(unknown)}")
         goals = data.get("goals") or []
@@ -109,13 +110,20 @@ class PlanProfile:
             raise ValueError("inference is an object of settings")
         if inference:
             from serve import inference as inference_settings
-            inference = inference_settings.normalize(inference)
+            from serve import inference_profiles as profiles_of
+            if "overrides" in inference or "profile" in inference:
+                inference = {"profile": inference.get("profile") or None, "overrides": profiles_of.check_overrides(inference.get("overrides") or {})}
+            else:                                                # the panel's whole settings: what they change in the machine default
+                inference = profiles_of.reference(inference_settings.normalize(inference))
+        mods = data.get("mods") or {}
+        if not isinstance(mods, dict) or any(not isinstance(k, str) or not isinstance(v, bool) for k, v in mods.items()):
+            raise ValueError("mods is an object of mod id: true or false")
         starts, ends = _date(data.get("starts_on"), "the start"), _date(data.get("ends_on"), "the end")
         if starts and ends and starts > ends:
             raise ValueError("the plan cannot end before it starts")
         return cls(goals=[g.strip() for g in goals], review_every_days=review, last_review=_date(data.get("last_review"), "the last review"),
                    budget=_money(data.get("budget"), "the budget", period=True), commitments=clean, starts_on=starts, ends_on=ends,
-                   cost=_money(data.get("cost"), "the cost"), rag_archives=list(dict.fromkeys(archives)), skills=skills, inference=inference)
+                   cost=_money(data.get("cost"), "the cost"), rag_archives=list(dict.fromkeys(archives)), skills=skills, inference=inference, mods=dict(mods))
 
     def review_due(self, today: Optional[datetime.date] = None) -> bool:
         """A long-term plan not looked at for longer than it said it should be (never looked at counts as due)."""

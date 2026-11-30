@@ -81,7 +81,7 @@ def test_the_loaded_model_judges_with_one_word_and_the_options_are_in_the_prompt
     assert judge.choose("Where does it belong?", OPTIONS, "Task: cena. New message: la caldaia perde") == "urgent"
     assert judge.last_source == "model"
     system = words.asked[0]["messages"][0]["content"]
-    assert "steer - about the task" in system and "urgent - cannot wait" in system and words.asked[0]["max_tokens"] <= 8
+    assert "steer - about the task" in system and "urgent - cannot wait" in system and words.asked[0]["max_tokens"] is None
 
 
 def test_a_word_that_is_not_an_option_is_no_answer(world):

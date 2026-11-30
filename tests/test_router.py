@@ -46,7 +46,7 @@ def test_the_model_judge_asks_for_one_word_and_gives_up_quietly():
     assert judge_with_model(c)("la caldaia perde", {"task": "organizza la cena", "progress": "ho letto il piano"}) == "urgent"
     system, user = c.asked[0][0]
     assert "steer" in system["content"] and "organizza la cena" in user["content"] and "la caldaia perde" in user["content"]
-    assert c.asked[0][1]["max_tokens"] <= 8 and c.asked[0][1]["temperature"] == 0.0
+    assert "max_tokens" not in c.asked[0][1] and c.asked[0][1]["temperature"] == 0.0
     assert judge_with_model(Client("queue, because it can wait"))("x", {}) == "queue"
     assert judge_with_model(Client("I think so"))("x", {}) is None
     assert judge_with_model(Client(RuntimeError("down")))("x", {}) is None

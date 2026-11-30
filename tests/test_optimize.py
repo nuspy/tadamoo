@@ -137,7 +137,7 @@ def test_the_call_is_one_short_request_on_the_technical_session():
     body = call["messages"][1]["content"]
     assert body == "<previous>\nEarlier I asked for a CSV.\n</previous>\n<message>\n" + ASK + "\n</message>"
     assert opt.prompt_for(ASK)[1]["content"] == "<message>\n" + ASK + "\n</message>"
-    assert 128 <= call["max_tokens"] <= 2000
+    assert "max_tokens" not in call
 
 
 def test_the_system_instruction_says_what_the_owner_asked():
@@ -146,10 +146,7 @@ def test_the_system_instruction_says_what_the_owner_asked():
         assert words in opt.SYSTEM_PROMPT
 
 
-def test_the_output_is_capped_at_about_one_and_a_half_times_the_input_and_never_over_2000_tokens():
-    assert opt.output_cap("a b c d") == 128                                                    # a floor, so a short request has room to be completed
-    small, big = opt.output_cap("x" * 600), opt.output_cap("x" * 3900)
-    assert small == int(1.5 * 200) and big == 1950 and opt.output_cap("x" * 40000) == 2000
+def test_a_request_over_the_size_limit_is_not_rewritten():
     assert opt.MAX_INPUT_CHARS == 4000 and opt.skip_reason("w " * 2001) == "big"
 
 

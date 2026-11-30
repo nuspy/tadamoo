@@ -138,7 +138,7 @@ def client_ask(client: Any, timeout: float = 120.0) -> Callable[[List[Dict[str, 
 
     def ask(messages: List[Dict[str, str]]) -> str:
         side = side_extra_for(client, "planner", sum(len(str(m.get("content"))) for m in messages), 700)       # in the session when it fits
-        resp = client.chat_completion(messages=messages, temperature=0.0, max_tokens=700, timeout=timeout, extra={"reasoning_effort": "none", **side})
+        resp = client.chat_completion(messages=messages, temperature=0.0, timeout=timeout, extra={"reasoning_effort": "none", **side})
         _, content = extract_reasoning_and_content(resp["choices"][0]["message"])
         return content
     return ask

@@ -319,13 +319,12 @@ class Council:
         self.client_for, self.timeout, self.persona_of, self.redact = client_for, timeout, persona_of, redact
         self.settings = settings or clean_settings(None)
 
-    def _ask(self, function: str, system: str, user: str, max_tokens: int) -> str:
+    def _ask(self, function: str, system: str, user: str) -> str:
         client = self.client_for(function)
         if self.redact is not None and not getattr(client, "stays_local", lambda: True)():          # what a role outside this PC reads leaves archive passages out
             user = self.redact(user)
         reply = client.chat_completion(
-            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-            temperature=0.3, max_tokens=max_tokens, timeout=self.timeout, extra={"reasoning_effort": "none"})
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], timeout=self.timeout)
         return _reply_text(reply)
 
     @staticmethod
@@ -358,7 +357,7 @@ class Council:
                 system = SPEAKER_RULES.format(name=role["name"], job=job_of(role, self.persona_of))
                 calls += 1
                 try:
-                    text = self._ask(function, system, body + (f"\n<debate>\n{said}\n</debate>" if said else ""), ANSWER_MAX)
+                    text = self._ask(function, system, body + (f"\n<debate>\n{said}\n</debate>" if said else ""))
                     entry = {"round": rnd, "member": function, "role": role["name"], **({"text": text} if text else {"error": "no answer"})}
                 except TadamooError as e:
                     entry = {"round": rnd, "member": function, "role": role["name"], "error": str(e)[:240]}
@@ -372,7 +371,7 @@ class Council:
             calls += 1
             try:
                 reply = self._ask(CHAIR, MODERATOR_RULES.format(name=moderator["name"], job=job_of(moderator, self.persona_of), last=LAST_ROUND if rnd == cap else ""),
-                                  f"{body}\n<debate>\n{self._heard(transcript)}\n</debate>", MODERATOR_MAX)
+                                  f"{body}\n<debate>\n{self._heard(transcript)}\n</debate>")
             except Exception as e:
                 verdict, stopped = f"(the {moderator['name']} could not answer: {type(e).__name__}: {str(e)[:160]})", "moderator_failed"
                 break

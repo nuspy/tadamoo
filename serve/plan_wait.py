@@ -74,7 +74,7 @@ def ask(client: Any, describe: str, values: Dict[str, Any], lines: List[str]) ->
         return None
     try:
         reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
-                                       max_tokens=ANSWER_TOKENS, timeout=side_uses.param("plan_wait", "timeout_s"),
+                                       timeout=side_uses.param("plan_wait", "timeout_s"),
                                        extra={"reasoning_effort": "none", **extra})
         word = (reply["choices"][0]["message"].get("content") or "").strip().lower()
     except Exception as exc:                          # any failure of an extra call is a skipped call, never an error for the person

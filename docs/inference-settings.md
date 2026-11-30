@@ -1,64 +1,67 @@
-# Inference settings: per conversation, per plan, and the machine default
+# Inference settings: profiles, and what each component changes in its own
 
-The settings of the Chat panel (thinking level, sampling, the most a reply may write, steps per answer, end-of-turn bias, where the context is
-masked and folded, stop strings, system prompt, structured output, context patterns) are not global. Each conversation keeps its own copy, saved
-with it; each plan has its own; and there is one machine default that every new conversation and every plan starts from.
+How the model answers (thinking level, sampling, the most a reply may write, steps per answer, end-of-turn bias, where the context is masked and folded, stop
+strings, system prompt, structured output, context patterns) is set by a **profile**, and a component keeps only the profile it follows and its own differences.
 
-## Where each setting lives
+## Profiles
 
-| setting | kept in | used by |
+A profile is an inference preset of `presets.json` (`serve/profiles.py`): a name, an id, a version and the settings. It is complete: every setting is in it, and
+a setting with no value (`null`) is left to the model or the provider. A preset saved before presets had ids gets one fixed by its name; the id stays when it is
+saved again or renamed, and the version grows with each save.
+
+**Machine Default** is the profile a component follows when it has chosen no other (id `machine-default`, the same on every PC). It is never deleted: deleting it
+puts the program's own values back. Without it the program's own values apply (`serve/inference_profiles.py` `BUILTIN`).
+
+## What a component keeps
+
+`{"profile": "<id>", "overrides": {...}}`, or `{"plan": "<id>", "overrides": {...}}` for a conversation that carries a plan out. A key missing from the
+overrides is taken from the profile; a key whose value is `null` is set to "no value", which removes what the profile gives; any other value is the
+component's own. The settings in force are worked out at every call, from the program's own values, the profile (of the plan), then the overrides
+(`inference_profiles.resolve`), so saving a profile reaches every component that follows it, running ones included. A profile that is gone gives way to Machine
+Default and the overrides stay. Changing the profile of a component keeps its overrides.
+
+| component | kept in | notes |
 |---|---|---|
-| everything in the panel | the conversation's record, `inference` (`agent_sessions.json`) | the panel; the fields below are read from it |
-| thinking level (`effort`) | record `effort` | `--effort` of the conversation's process |
-| "When the context is full": policy and percentage | record `context_policy`, `context_threshold`, `compaction`, `compaction_threshold` | masking from the percentage; with **Compact** also the fold of older steps from the same percentage (`--compaction-threshold`, never below 50 or above 98); other policies: `--no-compaction` |
-| temperature, most a reply may write | record `temperature`, `max_tokens` | `--temperature`, `--max-tokens` |
-| other sampling (top_p, top_k, min_p, penalties, seed, reasoning budget, stop strings) | record `sampling` | `--sampling`, added to every model call |
-| steps per answer, end-of-turn bias | record `max_turns`, `end_turn_bias` | `--max-turns`, `--end-turn-bias` |
-| context patterns | record `context_patterns` | `--context-patterns`, read when the process starts |
+| conversation (Chat with tools, Agentic coding) | record `inference_ref` (`agent_sessions.json`) | the record also holds what the process runs with (`effort`, `temperature`, `sampling`...), worked out again from the reference at every start and every change |
+| plan | `profile.inference` of the plan | a conversation that carries the plan out follows it; a step may have its own thinking level (`effort`), on top of everything |
+| personal skill | `inference` in its definition | the skill's `ai()` calls; none: Machine Default. The skill is written at the highest level the route offers |
+| RAG archive | `inference_build` and `inference_use` in its metadata | building (enrichment, discovery) and using it are two profiles |
+| model-only Chat | nothing | it takes the settings on the page |
 
-System prompt, structured output, automatic continuations and the maximum answer tokens belong to the model-only Chat (`serve/web/chat.js`); a
-conversation with tools keeps them in its record but does not send them. The model-only Chat has no record: its settings wait in the browser
-until the page opens a conversation, and "New conversation" takes the machine default again.
+Documents, pictures, the council and the long rewrite take the settings of the conversation that asks. The technical session (summaries, quick jobs) is always
+`none`, outside this.
 
-`serve/inference.py` reads the panel's settings as these fields (`fields`), checks them (`normalize`) and gives the machine default. A new
-conversation is made with `inference_settings` (the panel's values) or, with none, the machine default; a plain argument (`effort`,
-`max_turns`, `context_policy`, `context_threshold`, `end_turn_bias`) overrides one value for that conversation. A record made before the
-settings were kept with it gets them from its own fields when the manager loads it (`inference.from_record`).
+## Thinking levels
 
-## The machine default
+The levels are the seven of `llmswitch/reasoning.py` (`none` to `max`). A provider may declare the ones its model offers (`reasoning_levels`); the pages show only
+those. A level the route does not offer goes to the nearest one it offers, and when two are as near, to the higher (`reasoning.nearest`); the level kept is
+never changed, only the one sent. The screens show the level kept, the one used and the ones offered.
 
-The inference preset **Machine Default** of `presets.json` (the one the configuration wizard also writes). Settings > General > Inference
-settings opens the same panel on it. With no preset the built-in values apply: compact at 80 %, the model's own sampling. Changing it does not
-touch a conversation or a plan that already has its own copy; a plan whose settings were never edited has none and follows the default.
+## The API
+
+`GET /api/inference/profiles`, and `GET`|`POST /api/inference/component/<kind>/<id>` with kind `session`, `plan`, `skill`, `rag_build` or `rag_use`
+(`serve/inference_api.py`). The answer has the settings in force, the differences, and for each of the main settings where its value comes from (`profile`,
+`override` or `cleared`); a change is `{"set": {...}, "clear": [...], "reset": [...], "profile": "<id>"}` or the whole panel as `{"settings": {...}}`. The web
+panel and the Android screen draw from it; a difference is drawn in red with a label and a way back.
+
+## Commands a conversation runs
+
+A command (a skill, a production, a workflow) gets the whole profile of its conversation in `TADAMOO_INFERENCE` when it starts, and reads it again before each
+model call (`GET /api/agent/sessions/<id>/inference-now`, with the conversation's id and token): `tadamoo/inference_env.py`.
 
 ## Changing a conversation's settings
 
-The panel is bound to the open conversation. A change is saved a moment later with `POST /api/agent/sessions/<id>/inference`
-(`{settings: {...}}`, the whole panel); the running process hears only what changed, from its next model call (thinking level, steps, bias,
-temperature, reply limit, sampling, and where the context is folded); the context patterns apply from the next start. `/effort` and the header's
-Thinking list change the same setting. A wrong value is refused with the reason and nothing changes.
-
-## Plans
-
-- **The plan's settings**: "Inference settings" at the top of the plan's editor opens the same panel (without what only a conversation has:
-  permissions, checkpoints, pictures, the Billion context link). They are kept in the plan's profile (`profile.inference`, saved with
-  `plan:update_meta`). The conversation that carries the plan out, and the one that recovers a failed step, start from them
-  (`SessionRoutineRunner`, `PlanService.inference_of`); with none, from the machine default.
-- **Thinking per step**: an action step may have its own level (`effort`: `none`, `low`, `medium`, `high`; empty follows the plan), set in the step's
-  detail. When the conversation starts the step (`plan_step_start`) its process is told that level, and the plan's level again when the step is
-  marked done, failed or skipped. The conversation's own record keeps the plan's level.
-- **All steps at once**: the list "Set all steps to…" at the top of the editor sends `plan:set_reasoning` (`{level}`): every action step that is not
-  completed takes it; empty makes each follow the plan again.
+The panel is bound to the open conversation. A change is saved a moment later with `POST /api/agent/sessions/<id>/inference` (`{settings: {...}}`, the whole
+panel; the server keeps what differs from the profile); the running process hears only what changed, from its next model call (thinking level, steps, bias,
+temperature, reply limit, sampling, and where the context is folded); the context patterns apply from the next start. `/effort` and the header's Thinking list
+change the same setting. A wrong value is refused with the reason and nothing changes.
 
 ## The summary call
 
-The compaction's summary call is asked with thinking off (`client_for("compaction", ..., level="none")`): a route that thinks by default used the
-whole reply limit on thinking and the summary was cut off twice, so the notes were made without the model. The reason a summary was not written
-(`summary_error`, `summary_cuts`) is kept in the conversation's audit with the compaction. When the budget changes (the server's window or the
-provider's limit), the size the last compaction left is forgotten, so the next check starts from the threshold alone.
+The compaction's summary call is asked with thinking off (`client_for("compaction", ..., level="none")`): a route that thinks by default used the whole reply
+limit on thinking and the summary was cut off twice. The reason a summary was not written (`summary_error`, `summary_cuts`) is kept in the conversation's audit.
 
 ## Mobile
 
-The panel is a page of the web UI; it is one column from 360 px, every control is 44 px or taller and nothing needs hover. The Android app makes
-its conversations through the same route without settings, so they start from the machine default; it has no panel of its own (only the
-thinking level in the new-conversation sheet, which overrides the default for that conversation).
+The web panel is one column from 360 px, every control is 44 px or taller and nothing needs hover. The Android app has its own screen for the open conversation
+(profile, the main settings, differences in red); it uses no compaction settings.

@@ -525,8 +525,15 @@ class PlanService:
             return ""
         return (node.effort or "") if node is not None else ""
 
+    def mods_of(self, plan_id: str) -> Dict[str, bool]:
+        """What a plan turns on or off among the mods ({mod id: true|false}); nothing when it says nothing or is not there."""
+        try:
+            return dict(self.store.get(plan_id, self._replanner()).profile.mods)
+        except (KeyError, ValueError):
+            return {}
+
     def inference_of(self, plan_id: str) -> Optional[Dict[str, Any]]:
-        """The inference settings of a plan, or None when it has none of its own (its conversations start from the machine default)."""
+        """The profile of a plan and what the plan changes in it ({"profile", "overrides"}), or None when it has none of its own (its conversations follow the machine default)."""
         try:
             return dict(self.store.get(plan_id, self._replanner()).profile.inference) or None
         except (KeyError, ValueError):

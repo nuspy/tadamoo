@@ -49,7 +49,7 @@ def review(client: Any, facts: Dict[str, Any], excerpts: str = "") -> Dict[str, 
     body = _clip(facts, excerpts)
     extra = side_extra_for(client, USE, len(body) + len(SYSTEM), ANSWER_TOKENS) if side_uses.enabled(USE) else {}
     try:
-        reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, max_tokens=ANSWER_TOKENS,
+        reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, 
                                        timeout=side_uses.param(USE, "timeout_s"), response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **extra})
         out = parse(reply["choices"][0]["message"].get("content") or "")
     except Exception as exc:                                    # a failed review is told, never lost; the person decides on the facts
@@ -70,7 +70,7 @@ def review_update(client: Any, name: str, changed: Dict[str, str]) -> Dict[str, 
     user = f"An update to the connector {name}. These are the files it would add or change (a removal is not shown, there being nothing new to read):\n\n{body}"
     extra = side_extra_for(client, USE, len(body) + len(SYSTEM), ANSWER_TOKENS) if side_uses.enabled(USE) else {}
     try:
-        reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], temperature=0.0, max_tokens=ANSWER_TOKENS,
+        reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], temperature=0.0, 
                                        timeout=side_uses.param(USE, "timeout_s"), response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **extra})
         out = parse(reply["choices"][0]["message"].get("content") or "")
     except Exception as exc:

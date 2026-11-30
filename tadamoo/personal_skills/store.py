@@ -119,12 +119,37 @@ class PersonalSkills:
             old = self._read(slug) if folder.exists() else None
             now = time.time()
             meta = {**body, "created": (old or {}).get("created", now), "updated": now, "version": int((old or {}).get("version", 0)) + 1,
-                    "uses": int((old or {}).get("uses", 0)), "last_run": (old or {}).get("last_run"), "source": spec.get("source") or (old or {}).get("source")}
+                    "uses": int((old or {}).get("uses", 0)), "last_run": (old or {}).get("last_run"), "source": spec.get("source") or (old or {}).get("source"),
+                    "inference": (old or {}).get("inference"), "mods": (old or {}).get("mods")}
             if old is not None:
                 self._keep_version(folder, old)
             folder.mkdir(parents=True, exist_ok=True)
             (folder / SCRIPT).write_text(script, encoding="utf-8")
             (folder / SPEC).write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+        return self.get(slug)
+
+    def set_inference(self, slug: str, ref: Dict[str, Any]) -> Dict[str, Any]:
+        """Keeps the profile a skill runs with and what it changes in it ({"profile", "overrides"}); not a new version of the skill."""
+        with self._lock:
+            found = self._read(slug)
+            if found is None:
+                raise SkillError("There is no skill with that name.")
+            spec = {k: v for k, v in found.items() if k not in ("slug", "script", "status", "problems")}
+            spec["inference"] = ref
+            (self._folder(slug) / SPEC).write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+        return self.get(slug)
+
+    def set_mods(self, slug: str, wanted: Dict[str, Any]) -> Dict[str, Any]:
+        """Keeps which mods a skill turns on or off while it runs ({mod id: true|false}); not a new version of the skill."""
+        if not isinstance(wanted, dict) or any(not isinstance(k, str) or not isinstance(v, bool) for k, v in wanted.items()):
+            raise SkillError("Say the mods as {id: true or false}.")
+        with self._lock:
+            found = self._read(slug)
+            if found is None:
+                raise SkillError("There is no skill with that name.")
+            spec = {k: v for k, v in found.items() if k not in ("slug", "script", "status", "problems")}
+            spec["mods"] = wanted
+            (self._folder(slug) / SPEC).write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
         return self.get(slug)
 
     def _free_slug(self, base: str) -> str:

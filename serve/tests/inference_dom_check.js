@@ -96,9 +96,9 @@ async function main() {
       await check(`${vname}: a change is saved in the plan's own profile, and the machine default is not touched`, async () => {
         await type("#cs-temperature", "0.6"); await type("#cs-effort", "medium");
         let plan = null;
-        for (let i = 0; i < 20; i++) { await sleep(300); plan = (await get(`api/plans/${P}`)); if ((plan.profile || {}).inference && plan.profile.inference.temperature === "0.6") break; }
-        const own = (plan.profile || {}).inference || {};
-        if (own.temperature !== "0.6" || own.effort !== "medium" || own.threshold !== "70") throw new Error("not in the plan: " + JSON.stringify(own));
+        for (let i = 0; i < 20; i++) { await sleep(300); plan = (await get(`api/plans/${P}`)); if (((plan.profile || {}).inference || {}).overrides && plan.profile.inference.overrides.temperature === 0.6) break; }
+        const own = ((plan.profile || {}).inference || {}).overrides || {};
+        if (own.temperature !== 0.6 || own.effort !== "medium" || "threshold" in own) throw new Error("not in the plan: " + JSON.stringify((plan.profile || {}).inference));        // only what differs from the machine default is kept
         const machine = ((await get("api/profiles")).inference || []).find(p => p.name === "Machine Default");
         if (machine.settings.temperature !== "0.35") throw new Error("the machine default changed");
       });
@@ -151,8 +151,8 @@ async function main() {
         await type("#cs-temperature", "0.15"); await type("#cs-top_p", "0.9");
         let rec = null;
         for (let i = 0; i < 20; i++) { await sleep(300); rec = (await get(`api/agent/sessions/${made.id}/history`)).session; if (rec.temperature === 0.15) break; }
-        if (rec.temperature !== 0.15 || rec.inference.top_p !== "0.9" || (rec.sampling || {}).top_p !== 0.9 || rec.inference.threshold !== "65") throw new Error("not in the conversation: " + JSON.stringify(rec.inference));
-        if (((await get(`api/plans/${P}`)).profile.inference || {}).temperature !== "0.6") throw new Error("the plan changed");
+        if (rec.temperature !== 0.15 || rec.inference.top_p !== 0.9 || (rec.sampling || {}).top_p !== 0.9 || rec.inference.threshold !== 65) throw new Error("not in the conversation: " + JSON.stringify(rec.inference));
+        if ((((await get(`api/plans/${P}`)).profile.inference || {}).overrides || {}).temperature !== 0.6) throw new Error("the plan changed");
         if (((await get("api/profiles")).inference || []).find(p => p.name === "Machine Default").settings.temperature !== "0.35") throw new Error("the machine default changed");
       });
       await check(`${vname}: a new conversation starts from the machine default again`, async () => {

@@ -273,7 +273,7 @@ class RagStore:
                 "rechunk": bool(meta["documents"]) and meta.get("ingest") != self.ingest()}
 
     def _summary(self, meta: Dict[str, Any]) -> Dict[str, Any]:
-        return {"id": meta["id"], "name": meta["name"], "description": meta["description"], "project": meta.get("project", ""), "project_name": meta.get("project_name", ""), "cloud_ok": bool(meta.get("cloud_ok")), "others_ok": others_of(meta), "created": meta["created"],
+        return {"id": meta["id"], "name": meta["name"], "description": meta["description"], "project": meta.get("project", ""), "project_name": meta.get("project_name", ""), "cloud_ok": bool(meta.get("cloud_ok")), "others_ok": others_of(meta), "inference_build": meta.get("inference_build"), "inference_use": meta.get("inference_use"), "created": meta["created"],
                 "updated": meta["updated"], "version": int(meta.get("version") or 0), "documents": len(meta["documents"]), "chunks": meta["chunks"], "bytes": sum(d["bytes"] for d in meta["documents"]),
                 "flagged": sum(d.get("flagged", 0) for d in meta["documents"]), "extraction": _extraction(meta), **self.status(meta)}
 
@@ -342,7 +342,7 @@ class RagStore:
             return self.get(aid)
 
     def update(self, aid: Any, data: Dict[str, Any]) -> Dict[str, Any]:
-        extra = [k for k in data if k not in ("name", "description", "cloud_ok", "others_ok")]
+        extra = [k for k in data if k not in ("name", "description", "cloud_ok", "others_ok", "inference_build", "inference_use")]
         if extra:
             raise RagError("unknown field: " + ", ".join(sorted(map(str, extra))[:5]))
         with self._lock:
@@ -362,6 +362,12 @@ class RagStore:
                 if data["others_ok"] not in OTHERS:
                     raise RagError("others_ok: ask_dialog, allow, deny or ask_voice")
                 meta["others_ok"] = data["others_ok"]
+            for key in ("inference_build", "inference_use"):         # the profile of the model that makes and changes the archive, and of the one that uses it, with the differences
+                if key in data:
+                    ref = data[key]
+                    if ref is not None and not (isinstance(ref, dict) and set(ref) <= {"profile", "overrides"} and isinstance(ref.get("overrides") or {}, dict)):
+                        raise RagError(f"{key}: a profile and its differences, or null for the machine default")
+                    meta[key] = ref
             meta["updated"] = self.clock()
             self._put_meta(aid, meta)
             return self.get(aid)

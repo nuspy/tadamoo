@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "serve" / "tests"))
 
 from serve import inference, profiles
+from serve import inference_profiles as ip
 from serve.agent_runs import RunError
 from serve.agent_sessions import SessionManager
 from tadamoo.planner import PlanDAG, PlanError, PlanProfile
@@ -46,10 +47,10 @@ def save_machine_default(settings):
 
 # -- the machine default and a new conversation ---------------------------------------------------------------------------------------------
 
-def test_a_new_conversation_starts_from_the_machine_default_and_keeps_its_own_copy(mgr, ws):
+def test_a_new_conversation_follows_the_machine_default_and_keeps_only_what_it_changes(mgr, ws):
     assert inference.machine_default() == {}
     plain = mgr.create(ws)
-    assert plain["inference"] == {} and plain["context_policy"] == "compact" and plain["compaction_threshold"] == 0.8 and plain["context_threshold"] == 0.8
+    assert plain["inference"] == {"policy": "compact", "threshold": 80, "max_turns": -1} and plain["inference_ref"] == {"profile": "machine-default", "overrides": {}} and plain["context_policy"] == "compact" and plain["compaction_threshold"] == 0.8 and plain["context_threshold"] == 0.8
     save_machine_default({"effort": "low", "policy": "compact", "threshold": "70", "temperature": "0.4", "top_p": "0.8", "max_tokens": "2048", "max_turns": "12",
                           "stop": "END"})
     made = mgr.create(ws)
@@ -60,8 +61,11 @@ def test_a_new_conversation_starts_from_the_machine_default_and_keeps_its_own_co
     assert cmd[cmd.index("--effort") + 1] == "low" and cmd[cmd.index("--compaction-threshold") + 1] == "0.7" and cmd[cmd.index("--context-threshold") + 1] == "0.7"
     assert cmd[cmd.index("--temperature") + 1] == "0.4" and cmd[cmd.index("--max-tokens") + 1] == "2048" and cmd[cmd.index("--max-turns") + 1] == "12"
     assert json.loads(cmd[cmd.index("--sampling") + 1]) == {"top_p": 0.8, "stop": ["END"]}
-    save_machine_default({"effort": "high"})                                      # the default changes later: the conversation that exists is not touched
-    assert mgr.get(made["id"])["effort"] == "low" and mgr.get(made["id"])["inference"]["effort"] == "low"
+    own = mgr.create(ws, effort="none")                                           # one setting of its own
+    assert own["inference_ref"]["overrides"] == {"effort": "none"}
+    save_machine_default({"effort": "high"})                                      # the default changes later: the conversation that follows it reads it from its next call
+    assert mgr.profile_changed() == 3 and mgr.get(made["id"])["effort"] == "high" and mgr.get(made["id"])["inference"]["effort"] == "high"
+    assert mgr.get(own["id"])["effort"] == "none" and mgr.get(made["id"])["inference_ref"]["overrides"] == {}
     assert mgr.create(ws)["effort"] == "high"
 
 
@@ -87,7 +91,7 @@ def test_a_conversation_made_before_the_settings_were_kept_shows_what_it_runs_wi
     again = SessionManager(tmp_path / "old", "http://127.0.0.1:1", command=None)
     try:
         shown = again.get(rec["id"])["inference"]
-        assert shown["effort"] == "low" and shown["max_turns"] == "9" and shown["threshold"] == "75" and shown["policy"] == "compact"
+        assert shown["effort"] == "low" and shown["max_turns"] == 9 and shown["threshold"] == 75 and shown["policy"] == "compact"
     finally:
         again.shutdown()
 
@@ -99,7 +103,7 @@ def test_the_settings_of_an_open_conversation_are_saved_and_the_running_process_
     sent = []
     mgr._tell_if_running = lambda s, cmd: sent.append(cmd) or True
     out = mgr.set_inference(sid, {"effort": "high", "policy": "compact", "threshold": "60", "temperature": "0.2", "top_k": "10", "max_turns": "7"})
-    assert out["inference"]["threshold"] == "60" and out["effort"] == "high" and out["compaction_threshold"] == 0.6 and out["context_threshold"] == 0.6
+    assert out["inference"]["threshold"] == 60 and out["effort"] == "high" and out["compaction_threshold"] == 0.6 and out["context_threshold"] == 0.6
     assert out["temperature"] == 0.2 and out["max_turns"] == 7 and out["sampling"] == {"top_k": 10}
     settings = next(c for c in sent if c["cmd"] == "settings")
     assert settings["temperature"] == 0.2 and settings["max_turns"] == 7 and settings["sampling"] == {"top_k": 10}
@@ -115,7 +119,7 @@ def test_the_settings_of_an_open_conversation_are_saved_and_the_running_process_
     mgr.set_effort(sid, "none")
     assert mgr.get(sid)["inference"]["effort"] == "none" and mgr.get(sid)["effort"] == "none"
     mgr.set_settings(sid, max_turns=3)
-    assert mgr.get(sid)["inference"]["max_turns"] == "3"
+    assert mgr.get(sid)["inference"]["max_turns"] == 3
 
 
 def test_the_pages_make_a_conversation_with_the_panel_and_save_it_back_whole(tmp_path, monkeypatch, start_server, ws):
@@ -132,14 +136,14 @@ def test_the_pages_make_a_conversation_with_the_panel_and_save_it_back_whole(tmp
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read().decode() or "{}")
     code, made = call("POST", "/api/agent/sessions", {"workspace": ws, "inference": {"effort": "low", "policy": "compact", "threshold": "70", "top_p": "0.9"}})
-    assert code == 200 and made["session"]["inference"]["threshold"] == "70" and made["session"]["compaction_threshold"] == 0.7 and made["session"]["sampling"] == {"top_p": 0.9}
+    assert code == 200 and made["session"]["inference"]["threshold"] == 70 and made["session"]["compaction_threshold"] == 0.7 and made["session"]["sampling"] == {"top_p": 0.9}
     sid = made["session"]["id"]
     code, saved = call("POST", f"/api/agent/sessions/{sid}/inference", {"settings": {"effort": "high", "policy": "stop", "temperature": "0.5"}})
     assert code == 200 and saved["session"]["effort"] == "high" and saved["session"]["compaction"] is False and saved["session"]["sampling"] == {}
     assert call("GET", f"/api/agent/sessions/{sid}/history")[1]["session"]["inference"]["policy"] == "stop"
     code, bad = call("POST", f"/api/agent/sessions/{sid}/inference", {"settings": {"policy": "never"}})
     assert code == 400 and bad["error"]["code"] == "bad_inference"
-    assert call("POST", "/api/agent/sessions", {"workspace": ws})[1]["session"]["inference"] == {}                       # none given: the machine default, which is empty here
+    assert call("POST", "/api/agent/sessions", {"workspace": ws})[1]["session"]["inference"] == {"policy": "compact", "threshold": 80, "max_turns": -1}                       # none given: the machine default, which has only the program's own values here
     assert call("GET", "/api/compaction")[0] == 404                                                                   # no global setting for it any more
 
 
@@ -248,8 +252,8 @@ def test_a_conversation_working_on_a_step_thinks_as_the_step_says_then_as_the_pl
 
 # -- a plan's own settings -----------------------------------------------------------------------------------------------------------
 
-def test_a_plan_keeps_its_settings_in_its_profile_and_the_conversations_that_carry_it_out_take_them(tmp_path, ws):
-    assert PlanProfile.from_dict({"inference": {"effort": "low", "policy": "compact", "threshold": "75"}}).inference["threshold"] == "75"
+def test_a_plan_keeps_its_settings_in_its_profile_and_the_conversations_that_carry_it_out_follow_them(tmp_path, ws, monkeypatch):
+    assert PlanProfile.from_dict({"inference": {"effort": "low", "policy": "compact", "threshold": "75"}}).inference == {"profile": "machine-default", "overrides": {"effort": "low", "threshold": 75}}
     assert PlanProfile.from_dict(None).inference == {} and PlanProfile.from_dict(PlanProfile().to_dict()).to_dict()["inference"] == {}
     for bad in ({"inference": []}, {"inference": {"policy": "never"}}, {"inference": {"temperature": "99"}}):
         with pytest.raises(ValueError):
@@ -257,8 +261,9 @@ def test_a_plan_keeps_its_settings_in_its_profile_and_the_conversations_that_car
     svc = PlanService(tmp_path / "planner")
     svc.create({"plan": plan("p", n("a")), "profile": {"inference": {"effort": "medium", "policy": "compact", "threshold": "65", "temperature": "0.1"}}})
     svc.create({"plan": plan("q", n("a"))})
-    assert svc.inference_of("p")["threshold"] == "65" and svc.inference_of("q") is None and svc.inference_of("missing") is None
+    assert svc.inference_of("p")["overrides"]["threshold"] == 65 and svc.inference_of("q") is None and svc.inference_of("missing") is None
     made = []
+    monkeypatch.setattr(ip, "PLAN_SOURCE", svc.inference_of)
     manager = SessionManager(tmp_path / "j", "http://127.0.0.1:1", command=None)
     try:
         real = manager.create
@@ -273,7 +278,7 @@ def test_a_plan_keeps_its_settings_in_its_profile_and_the_conversations_that_car
                 pass
         with_plan, without, no_plan = made
         assert with_plan["effort"] == "medium" and with_plan["context_threshold"] == 0.65 and with_plan["temperature"] == 0.1
-        assert without["effort"] == "" and without["inference"] == {}                           # no settings of its own: the machine default
+        assert without["effort"] == "" and without["inference_ref"] == {"plan": "q", "overrides": {}}                           # no settings of its own: the machine default, through the plan
         assert no_plan["max_turns"] == -1                                                       # an ordinary routine: its own, empty means no limit
     finally:
         manager.shutdown()
@@ -307,3 +312,18 @@ def test_the_one_panel_is_shown_for_a_conversation_a_plan_and_the_machine_defaul
     for key in NEW_KEYS:
         assert i18n.count(f'"{key}":') == 2, key                                                            # once in English and once in Italian
     assert "compaction.js" not in html                                       # the global setting is gone
+
+
+def test_a_conversation_that_carries_a_plan_out_reads_the_plans_settings_again_when_the_plan_changes(tmp_path, ws, monkeypatch):
+    svc = PlanService(tmp_path / "planner")
+    svc.create({"plan": plan("p", n("a")), "profile": {"inference": {"effort": "low"}}})
+    monkeypatch.setattr(ip, "PLAN_SOURCE", svc.inference_of)
+    manager = SessionManager(tmp_path / "j", "http://127.0.0.1:1", command=None)
+    try:
+        sid = manager.create(ws, inference_ref={"plan": "p", "overrides": {"top_k": 5}})["id"]
+        assert manager.get(sid)["effort"] == "low" and manager.get(sid)["sampling"] == {"top_k": 5}
+        svc.handle_event("p", {"type": "plan:update_meta", "changes": {"profile": {"inference": {"effort": "high"}}}})
+        assert manager.profile_changed() == 1
+        assert manager.get(sid)["effort"] == "high" and manager.get(sid)["sampling"] == {"top_k": 5}          # the plan's value is read again, its own difference stays
+    finally:
+        manager.shutdown()

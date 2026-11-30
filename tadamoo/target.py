@@ -152,13 +152,13 @@ class Registry(Protocol):
 class StructuredLLM:
     """One grammar-constrained call (response_format json_schema) that returns a JSON object; ValueError when the answer is not one."""
 
-    def __init__(self, client: Any, effort: str = "low", max_tokens: int = 4000, timeout: float = 300.0) -> None:
-        self.client, self.effort, self.max_tokens, self.timeout = client, effort, max_tokens, timeout
+    def __init__(self, client: Any, effort: str = "none", timeout: float = 300.0) -> None:
+        self.client, self.effort, self.timeout = client, effort, timeout
 
     def ask(self, name: str, system: str, user: str, schema: Dict[str, Any], temperature: float = 0.0) -> Dict[str, Any]:
         resp = self.client.chat_completion(
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}], temperature=temperature,
-            max_tokens=self.max_tokens, timeout=self.timeout, response_format={"type": "json_schema", "json_schema": {"name": name, "schema": schema}},
+            timeout=self.timeout, response_format={"type": "json_schema", "json_schema": {"name": name, "schema": schema}},
             **({"extra": {"reasoning_effort": self.effort}} if self.effort else {}))
         try:
             message = resp["choices"][0]["message"]

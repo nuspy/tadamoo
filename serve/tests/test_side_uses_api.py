@@ -33,7 +33,7 @@ class SideUsesApiTest(base.PlansApiBase):
         self.assertFalse(v["session"]["available"])                              # the mock engine has no technical session
         triage = next(u for u in v["uses"] if u["id"] == "triage")
         self.assertTrue(triage["on"] and triage["prompt"] and not triage["changed"])
-        self.assertEqual({p["key"] for p in triage["params"]}, {"max_tokens", "timeout_s"})
+        self.assertEqual({p["key"] for p in triage["params"]}, {"timeout_s"})
         self.assertEqual(triage["stats"]["calls"], 0)
 
     def test_a_use_is_switched_off_changed_and_reset_and_a_bad_value_is_refused(self):

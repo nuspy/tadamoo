@@ -1,7 +1,7 @@
 """A personal skill running in a conversation: what answers its script's calls.
 
 `tool()` goes through the agent's own gate (permissions, hooks, the audit record, and the question to the person when one is needed) and
-is kept in the conversation like the model's calls; `ai()` is one model call at temperature 0 with its own short instruction, and the
+is kept in the conversation like the model's calls; `ai()` is one model call with its own short instruction, made with the skill's own inference settings, and the
 answer is kept for the same prompt and inputs, so a skill that runs again reads the same text without asking again; `ask()` puts a
 question with buttons to the person; `say()` tells them how it is going."""
 from __future__ import annotations
@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from tadamoo.client import TadamooError, extract_reasoning_and_content
+from tadamoo.inference_env import request_fields
 from tadamoo.personal_skills.runner import Handlers, RunResult, run
 
 AI_SYSTEM = ("You are one step of a program. Do exactly what the text asks and answer with the result only: no greeting, no explanation, "
@@ -63,7 +64,7 @@ class SkillRun:
                 raise RuntimeError("stopped")
             try:
                 resp = self.agent.client.chat_completion(messages=[{"role": "system", "content": AI_SYSTEM}, {"role": "user", "content": text}],
-                                                         temperature=0.0, extra={"reasoning_effort": "none"}, timeout=600.0)
+                                                         timeout=600.0, **request_fields(self.skill.get("inference") or {}))
                 answer = extract_reasoning_and_content((resp.get("choices") or [{}])[0].get("message") or {})[1].strip()
                 self.agent.total_tokens += int((resp.get("usage") or {}).get("total_tokens") or 0)
                 break

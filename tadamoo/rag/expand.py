@@ -72,7 +72,7 @@ def ask(client: Any, goal: str, documents: Sequence[Dict[str, Any]], limit: int)
     if not extra:
         return None
     try:
-        reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, max_tokens=ANSWER_TOKENS,
+        reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, 
                                        timeout=side_uses.param("recall_queries", "timeout_s"), response_format={"type": "json_object"},
                                        extra={"reasoning_effort": "none", **extra})
         return parse(reply["choices"][0]["message"].get("content") or "", limit)

@@ -363,7 +363,7 @@ class RoutedClient:
         headers = dict(self.registry.headers_for(self.function))
         profile = route_profile(prov, spec)
         if api == "anthropic":
-            return self._anthropic(prov, base, key, model, messages, tools, temperature, max_tokens, timeout, on_delta, profile, response_format)
+            return self._anthropic(prov, base, key, model, messages, tools, temperature, max_tokens, timeout, on_delta, profile, response_format, extra)
         body: Dict[str, Any] = {"model": model, "messages": messages}
         if temperature is not None:
             body["temperature"] = temperature
@@ -375,7 +375,7 @@ class RoutedClient:
             body["response_format"] = response_format
         if extra:
             body.update({k: v for k, v in extra.items() if k not in reasoning._REASONING_KEYS and k not in THIS_SERVER_ONLY})
-        shaped = self.registry.reasoning_for(self.function, self.level, base=body, max_tokens=max_tokens)
+        shaped = self.registry.reasoning_for(self.function, self._level_for(extra), base=body, max_tokens=max_tokens)
         body = dict(shaped["params"])                          # the request with the reasoning said in this provider's own words
         if shaped["max_tokens"]:
             body["max_tokens"] = min(shaped["max_tokens"], profile.max_output) if profile.max_output else shaped["max_tokens"]
@@ -397,15 +397,22 @@ class RoutedClient:
         self._note(prov, model, result)
         return result
 
+    def _level_for(self, extra: Optional[Dict[str, Any]]) -> str:
+        """The thinking level of a call: the client's own when it has one (a function that never thinks), else the one the caller asked for in `reasoning_effort`, else the provider's."""
+        if self.level != reasoning.INHERIT:
+            return self.level
+        asked = (extra or {}).get("reasoning_effort")
+        return asked if reasoning.valid(asked, allow_inherit=False) else reasoning.INHERIT
+
     def _anthropic(self, prov, base, key, model, messages, tools, temperature, max_tokens, timeout, on_delta,
-                   profile: Optional[RouteProfile] = None, response_format: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                   profile: Optional[RouteProfile] = None, response_format: Optional[Dict[str, Any]] = None, extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         profile = profile or RouteProfile()
         body = to_anthropic(messages, tools, cache=profile.cache_control)
         wanted = max_tokens or profile.max_output or profile.reply_length or GENERAL_REPLY_TOKENS       # this API needs a number: the model's maximum, else its reply length
         body.update({"model": model, "max_tokens": min(wanted, profile.max_output) if profile.max_output else wanted})
         if temperature is not None:
             body["temperature"] = temperature
-        shaped = self.registry.reasoning_for(self.function, self.level, base={}, max_tokens=body["max_tokens"])
+        shaped = self.registry.reasoning_for(self.function, self._level_for(extra), base={}, max_tokens=body["max_tokens"])
         for k, v in shaped["params"].items():
             body[k] = v
         if shaped.get("max_tokens"):

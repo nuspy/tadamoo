@@ -159,7 +159,7 @@ class Suggester:
         try:
             resp = self.client.chat_completion(
                 messages=[*messages, {"role": "user", "content": INSTRUCTION}], **({"tools": tools, "tool_choice": "none"} if tools else {}),
-                temperature=0.4, max_tokens=int(side_uses.param("suggestions", "max_tokens")), timeout=side_uses.param("suggestions", "timeout_s"),
+                temperature=0.4, timeout=side_uses.param("suggestions", "timeout_s"),
                 response_format=RESPONSE_FORMAT, extra={"reasoning_effort": "none", **side_extra(self.client, "suggestions")}, on_delta=on_delta)
             message = resp["choices"][0]["message"]
             items = parse(message.get("content") or "")

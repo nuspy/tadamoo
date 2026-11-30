@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 MAX_BYTES = 48 << 20            # the server reads at most 64 MiB of base64
-ANSWER_TOKENS = 3000
 TYPES = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -43,7 +42,7 @@ def register_document_ask(registry: Any, resolve: Callable[[str], Path], client:
         try:
             reply = client.chat_completion(
                 messages=[{"role": "user", "content": [{"type": "file", "file": spec}, {"type": "text", "text": str(question)[:4000]}]}],
-                temperature=0.0, max_tokens=ANSWER_TOKENS, timeout=600.0, extra={"reasoning_effort": "low"})
+                timeout=600.0)
             return (reply["choices"][0]["message"].get("content") or "").strip() or "The model returned no answer."
         except Exception as exc:                                  # the server's refusals say why: too long for the window, no vision for a scan
             return (f"The model could not read the document ({type(exc).__name__}: {exc}). If it is too long for the window, ask a range of pages "

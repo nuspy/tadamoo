@@ -200,7 +200,7 @@ class Extractor:
         if not side and not self.free():                  # in the technical session it does not wait for the card to be free: it takes no conversation's slot
             return False
         try:
-            reply = client.chat_completion(messages=prompt, temperature=0.0, max_tokens=answer, timeout=side_uses.param("memory_extract", "timeout_s"),
+            reply = client.chat_completion(messages=prompt, temperature=0.0, timeout=side_uses.param("memory_extract", "timeout_s"),
                                            response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **side})
             text = (reply["choices"][0]["message"].get("content") or "")
         except Exception as exc:                          # the model is busy, unloaded or gone: the messages wait for the next free moment

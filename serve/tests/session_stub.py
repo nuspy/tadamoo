@@ -169,10 +169,8 @@ for line in sys.stdin:
         if text == "offer":
             busy["v"] = False
             emit({"event": "done", "tokens": next_tokens(), "turn": cmd.get("id"), "stop_reason": "final", "final": "worked"})
-            emit({"event": "ask", "id": "k3", "mode": "question", "kind": "questions", "source": "next_steps", "intro": "", "notes": [], "question": "Run these checks before finishing?",
-                  "options": [], "offer": {"question": "checks", "commands": {"o1": "python -m pytest -x -q", "o2": "python -m ruff check ."}},
-                  "questions": [{"id": "checks", "text": "Run these checks before finishing?", "kind": "multi", "required": False, "allow_other": False,
-                                 "options": [{"id": "o1", "label": "python -m pytest -x -q"}, {"id": "o2", "label": "python -m ruff check ."}]}]})
+            emit({"event": "suggestions", "turn": cmd.get("id"), "kind": "next", "checks_named": True, "ms": 0, "tokens": 0,
+                  "items": [{"prompt": "Run the checks this folder seems to have (python -m pytest -x -q) and tell me what they show.", "kind": "next"}]})
             continue
         if text == "assume":
             emit({"event": "auto_answered", "id": "z1", "turn": cmd.get("id"), "kind": "question", "value": "o1", "answer": "PostgreSQL", "chosen": "recommended",

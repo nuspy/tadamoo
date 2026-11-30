@@ -13,6 +13,7 @@ from tadamoo.client import TadamooError
 from tadamoo.llm.client import RoutedClient, from_anthropic, to_anthropic
 from tadamoo.llm.credentials import FileCredentials
 from tadamoo.llm.store import Ledger, SecureRegistry
+from tadamoo.llmswitch import reasoning
 
 
 class Cloud:
@@ -111,6 +112,48 @@ def test_an_openai_compatible_provider_gets_the_key_the_model_and_the_reasoning_
     assert req["body"]["model"] == "gpt-test" and req["body"]["messages"] == MSG and req["body"]["temperature"] == 0.2
     assert req["body"]["reasoning_effort"] == "high" and req["body"]["max_tokens"] > 50       # the level's room is added to the visible cap
     assert local.calls == [] and ledger.used(pid) == 8
+
+
+def test_the_technical_function_always_asks_for_no_reasoning_even_from_a_provider_that_inherits(world):
+    from tadamoo.llm import client_for
+    cloud, local, reg, ledger = world
+    pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "sk-test-abcdef", "model": "gpt-test"})["id"]
+    reg.set_consent("technical", True)
+    reg.assign_checked("technical", pid)
+    assert reg.load()["providers"][0]["reasoning_level"] == "inherit"
+    made = client_for("technical", local, reg=reg, level="high")
+    assert made.level == "none" and client_for("memory", local, reg=reg).level == "inherit"
+    RoutedClient("technical", reg, local, ledger, level=made.level).chat_completion(MSG, max_tokens=50)
+    assert cloud.requests[0]["body"]["reasoning_effort"] == "none" and cloud.requests[0]["body"]["max_tokens"] == 50
+
+
+def test_the_level_a_caller_asks_for_reaches_a_provider_that_inherits_and_a_fixed_level_wins(world):
+    cloud, local, reg, ledger = world
+    pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "sk-test-abcdef", "model": "gpt-test"})["id"]
+    for name in ("executor", "technical"):
+        reg.set_consent(name, True)
+        reg.assign_checked(name, pid)
+    RoutedClient("executor", reg, local, ledger).chat_completion(MSG, extra={"reasoning_effort": "medium"})
+    RoutedClient("executor", reg, local, ledger).chat_completion(MSG, extra={"reasoning_effort": "auto"})                      # not a level: the provider's own
+    RoutedClient("technical", reg, local, ledger, level="none").chat_completion(MSG, extra={"reasoning_effort": "high"})      # a function that never thinks stays so
+    asked = [r["body"].get("reasoning_effort") for r in cloud.requests]
+    assert asked == ["medium", None, "none"]
+
+
+def test_a_level_the_model_does_not_offer_goes_to_the_nearest_one_it_offers_and_a_tie_goes_up(world):
+    cloud, local, reg, ledger = world
+    pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "sk-test-abcdef", "model": "gpt-test"})["id"]
+    reg.update(pid, {"reasoning_levels": ["none", "low", "high"]})
+    reg.set_consent("executor", True)
+    reg.assign_checked("executor", pid)
+    for asked in ("xhigh", "medium", "low", "none"):
+        RoutedClient("executor", reg, local, ledger).chat_completion(MSG, extra={"reasoning_effort": asked})
+    assert [r["body"]["reasoning_effort"] for r in cloud.requests] == ["high", "high", "low", "none"]            # medium: low and high are as far, the higher
+    shown = reg.public()["providers"][0]
+    assert shown["reasoning_levels"] == ["none", "low", "high"] and shown["reasoning_level"] == "inherit"
+    assert reg.reasoning_for("executor", "max")["requested"] == "max" and reg.reasoning_for("executor", "max")["level"] == "high"
+    reg.update(pid, {"reasoning_levels": []})                                                                    # empty: every level again
+    assert reg.public()["providers"][0]["reasoning_levels"] == list(reasoning.LEVELS) and reg.reasoning_for("executor", "xhigh")["level"] == "xhigh"
 
 
 def test_a_setting_for_this_server_only_is_not_sent_to_a_cloud_provider(world):

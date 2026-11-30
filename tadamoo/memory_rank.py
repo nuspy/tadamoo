@@ -36,7 +36,7 @@ def pick(client: Any, request: str, notes: List[Dict[str, Any]], keep: int) -> O
         return None
     try:
         reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
-                                       max_tokens=ANSWER_TOKENS, timeout=side_uses.param("memory_rank", "timeout_s"),
+                                       timeout=side_uses.param("memory_rank", "timeout_s"),
                                        response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **extra})
         data = json.loads((reply["choices"][0]["message"].get("content") or "").strip())
         numbers = data["use"]

@@ -121,8 +121,8 @@ def test_a_council_role_outside_the_pc_reads_no_archive_passage(tmp_path):
     clients = {"council:near": Client(True), "council:far": Client(False)}
     council = Council(lambda function: clients[function], redact=recall.private.redact)
     body = f"<question>is the keel heavy?</question>\n<context>\n{KEEL}\nthe harbour is calm\n</context>"
-    council._ask("council:near", "s", body, 50)
-    council._ask("council:far", "s", body, 50)
+    council._ask("council:near", "s", body)
+    council._ask("council:far", "s", body)
     assert KEEL in clients["council:near"].seen[0]
     far = clients["council:far"].seen[0]
     assert KEEL not in far and PLACEHOLDER in far and "the harbour is calm" in far

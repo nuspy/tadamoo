@@ -705,13 +705,15 @@ class Registry:
         prov = self.provider_for(consumer) or {}
         spec = TYPES.get(prov.get("type") or "", {})
         dialetto = reasoning.dialect(prov.get("type") or "", spec.get("api", ""))
-        livello = reasoning.resolve(prov.get("reasoning_level"), level)
+        chiesto = reasoning.resolve(prov.get("reasoning_level"), level)
+        offerti = reasoning.levels_for(dialetto, prov.get("reasoning_levels"))
+        livello = reasoning.nearest(chiesto, offerti)           # un livello che la rotta non ha va al più vicino, a parità al più alto
         if dialetto == reasoning.NO_DIALECT:
             # Un CLI ad abbonamento non ha parametri per il ragionamento: niente da mandare.
-            return {"level": livello, "dialect": dialetto, "params": dict(base or {}), "max_tokens": max_tokens}
+            return {"level": livello, "requested": chiesto, "available": list(offerti), "dialect": dialetto, "params": dict(base or {}), "max_tokens": max_tokens}
         params = reasoning.params_for(livello, dialetto, base)
         tetto = reasoning.max_tokens_for(max_tokens, livello, params) if max_tokens else max_tokens
-        return {"level": livello, "dialect": dialetto, "params": params, "max_tokens": tetto}
+        return {"level": livello, "requested": chiesto, "available": list(offerti), "dialect": dialetto, "params": params, "max_tokens": tetto}
 
     # --- modifica ----------------------------------------------------------
 
@@ -768,6 +770,12 @@ class Registry:
                     prov[k] = (campi[k] or "").strip()
             if "reasoning_level" in campi:
                 prov["reasoning_level"] = _livello_ammesso(campi["reasoning_level"])
+            if "reasoning_levels" in campi:                    # i livelli che il modello offre davvero; vuoto: tutti
+                dichiarati = [l for l in reasoning.LEVELS if l in (campi["reasoning_levels"] or [])]
+                if dichiarati:
+                    prov["reasoning_levels"] = dichiarati
+                else:
+                    prov.pop("reasoning_levels", None)
             # `activation` è un dict, non una stringa: lo si imposta o lo si azzera.
             if "activation" in campi:
                 act = campi["activation"]
@@ -852,6 +860,7 @@ class Registry:
                 "command": spec.get("command", ""),
                 "reasoning_level": reasoning.normalize(p.get("reasoning_level")),
                 "reasoning_dialect": reasoning.dialect(p.get("type") or "", spec.get("api", "")),
+                "reasoning_levels": list(reasoning.levels_for(reasoning.dialect(p.get("type") or "", spec.get("api", "")), p.get("reasoning_levels"))),
             })
         return {"providers": fuori, "assignments": data.get("assignments", {}),
                 "types": [{"type": k, "realtime": v.get("api") != "cli",

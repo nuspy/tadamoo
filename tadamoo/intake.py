@@ -379,7 +379,7 @@ class Intake:
         try:
             resp = self.client.chat_completion(
                 messages=[{"role": "system", "content": TRIAGE_PROMPT}, {"role": "user", "content": f"FACTS\n{facts}\n\nMESSAGE\n{text[:TRIAGE_INPUT_CHARS]}"}],
-                temperature=0.0, max_tokens=int(side_uses.param("triage", "max_tokens")), timeout=side_uses.param("triage", "timeout_s"), response_format=RESPONSE_FORMAT,
+                temperature=0.0, timeout=side_uses.param("triage", "timeout_s"), response_format=RESPONSE_FORMAT,
                 extra={"reasoning_effort": "none", **side_extra(self.client, "triage")})
             content = resp["choices"][0]["message"].get("content") or ""
             return validate(json.loads(content), text)

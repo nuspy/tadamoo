@@ -50,7 +50,7 @@ def make_completion(enabled: Callable[[], bool], client: Any = None) -> Callable
         if not extra:
             return ""
         try:
-            reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, max_tokens=ANSWER_TOKENS,
+            reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, 
                                            timeout=side_uses.param("completion_check", "timeout_s"), extra={"reasoning_effort": "none", **extra})
             said = (reply["choices"][0]["message"].get("content") or "").strip()
         except Exception as exc:                      # a failed extra call leaves the answer as it is

@@ -9,7 +9,6 @@ or when it reads as an answer or leaks the instruction. Every failure sends the 
 from __future__ import annotations
 
 import logging
-import math
 import re
 import time
 from dataclasses import dataclass
@@ -25,7 +24,6 @@ log = logging.getLogger("tadamoo.optimize")
 MIN_WORDS = 4
 MAX_INPUT_CHARS = 4000               # a longer message cannot come back within the output cap
 PREVIOUS_CHARS = 800
-MAX_TOKENS, MIN_TOKENS, OUT_PER_IN, CHARS_PER_TOKEN = 2000, 128, 1.5, 3.0
 RATIO = (0.5, 4.0)
 DETAIL_CHARS = 60
 NOT_THE_PERSONS = ("/", "Target Loop ·", "[harness]", "[planner]")
@@ -179,11 +177,6 @@ def judge(original: str, rewrite: str) -> Tuple[str, str]:
     return "", ""
 
 
-def output_cap(text: str) -> int:
-    """The tokens the reply may have: about one and a half times the message, within a floor and the fixed ceiling."""
-    return min(MAX_TOKENS, max(MIN_TOKENS, int(OUT_PER_IN * math.ceil(len(text) / CHARS_PER_TOKEN))))
-
-
 def prompt_for(text: str, previous: str = "") -> List[Dict[str, str]]:
     """The whole request: the fixed instruction, and the message (with the person's one earlier message, for context only)."""
     before = f"<previous>\n{previous.strip()[-PREVIOUS_CHARS:]}\n</previous>\n" if previous.strip() else ""
@@ -234,7 +227,7 @@ class Optimizer:
         extra = side_extra(self.client, "optimize")
         t0 = time.monotonic()
         try:
-            resp = self.client.chat_completion(messages=prompt_for(text, previous), temperature=0.0, max_tokens=output_cap(text), timeout=side_uses.param("optimize", "timeout_s"),
+            resp = self.client.chat_completion(messages=prompt_for(text, previous), temperature=0.0, timeout=side_uses.param("optimize", "timeout_s"),
                                                extra={"reasoning_effort": "none", **extra})
             choice = resp["choices"][0]
             reply = choice["message"].get("content") or ""

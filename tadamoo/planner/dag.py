@@ -20,6 +20,8 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Set
 
+from tadamoo.llmswitch import reasoning
+
 STATUSES = ("pending", "in_progress", "completed", "failed", "blocked", "skipped")
 DONE = ("completed", "skipped")
 
@@ -203,11 +205,11 @@ class PlanNode:
     produces: List[Dict[str, str]] = field(default_factory=list)   # the values this step must write when it completes: [{"name", "type"}]
     routes: Dict[str, List[str]] = field(default_factory=dict)     # output port id -> the steps it is connected to; kept for the nodes with named ports (a decision's branches, a RAG node)
     inputs: Dict[str, Dict[str, str]] = field(default_factory=dict)  # the values wired to this step, by the name it refers to them with: {"node", "port"} of the step they come from
-    effort: Optional[str] = None                         # how long the conversation thinks while it does this action step (none, low, medium, high); None: as the plan says
+    effort: Optional[str] = None                         # how long the conversation thinks while it does this action step (one of EFFORT_LEVELS); None: as the plan says
 
 
 EDITABLE = ("title", "description", "assignee", "conditions", "state_variables", "retry_policy", "position", "call_request", "wiki_query", "repeat", "spec", "produces", "inputs", "effort")
-EFFORT_LEVELS = ("none", "low", "medium", "high")
+EFFORT_LEVELS = reasoning.LEVELS
 
 # -- what a node may carry ---------------------------------------------------------------------------------
 

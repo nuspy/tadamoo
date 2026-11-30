@@ -49,7 +49,7 @@ from serve.api.structured import StructuredOutputError, anthropic_format, check_
 from serve.util.redact import LEVELS as MASK_LEVELS, ExportMask, clean_words
 from serve import mdexport
 from serve.util.reqlog import export_jsonl, export_text
-from serve import plans as plans_mod, userdata
+from serve import inference_api, inference_profiles, plans as plans_mod, userdata
 from serve import review as review_mod
 from serve.agent_runs import AgentRunner, RunBusy, RunError
 from tadamoo.browser import BrowserPrefs
@@ -186,11 +186,25 @@ def _board_for(workspace: Any = None) -> TaskBoard:
     return TaskBoard(folders[-1]["path"], plans)
 
 
+_MODS = None
+_MODS_CHECKING = False
+
+
+def _mods_registry():
+    """The mods installed on this PC (the folder `mods` of the user data), made on first use."""
+    global _MODS
+    if _MODS is None:
+        from tadamoo.mods.registry import ModRegistry
+        _MODS = ModRegistry(userdata.path("mods"))
+    return _MODS
+
+
 def _plans_service(svc: Service, port: int):
     """The planner's service for this server, made on first use and pointed at the model this server runs."""
     global _PLANS
     if _PLANS is None:
         _PLANS = plans_mod.PlanService(userdata.path("planner"))
+    inference_profiles.PLAN_SOURCE = _PLANS.inference_of        # a conversation that carries a plan out reads the plan's settings from it
     from tadamoo.client import TadamooClient
     from tadamoo.llm import client_for
     _PLANS.client_factory = lambda: client_for("planner", TadamooClient(base_url=f"http://127.0.0.1:{port}", api_key=svc.api_key or None))
@@ -865,7 +879,13 @@ def make_handler(svc: Service, remote: bool = False):
                     self._json(200, {"on": persistence.Prefs(userdata.path(persistence.FILE)).read()})
             elif path == "/api/next-steps":
                 if self._authorized():
-                    self._json(200, {"on": nextsteps.Prefs(userdata.path(nextsteps.FILE)).read()})
+                    self._json(200, {"on": nextsteps.prefs(userdata.path(nextsteps.FILE)).read()})
+            elif path == "/api/inference/profiles" or path.startswith("/api/inference/component/"):
+                if self._authorized():
+                    self._inference(path)
+            elif path == "/api/mods" or path.startswith("/api/mods/"):
+                if self._authorized():
+                    self._mods(path)
             elif path == "/api/personal-skills" or path.startswith("/api/personal-skills/"):
                 if self._authorized():
                     self._pskills_get(path)
@@ -1452,6 +1472,12 @@ def make_handler(svc: Service, remote: bool = False):
             if path == "/api/profiles":
                 self._profiles_post()
                 return
+            if path.startswith("/api/inference/component/"):
+                self._inference(path, post=True)
+                return
+            if path.startswith("/api/mods/"):
+                self._mods(path, post=True)
+                return
             if path.startswith("/api/models/"):
                 self._models_post(path[len("/api/models/"):])
                 return
@@ -2008,12 +2034,70 @@ def make_handler(svc: Service, remote: bool = False):
             except OSError as e:
                 self._json(500, {"error": {"type": "server_error", "message": f"cannot write: {e}"}})
 
+        def _inference(self, path, post=False):
+            """GET /api/inference/profiles, GET|POST /api/inference/component/<kind>/<id> (serve/inference_api.py)."""
+            api = inference_api.InferenceApi(self._agent_sessions, self._plan_service, self._rag, lambda: _LLM.registry if _LLM is not None else llm.registry())
+            try:
+                if path == "/api/inference/profiles":
+                    return self._json(200, api.listing())
+                parts = path[len("/api/inference/component/"):].split("/", 1)
+                if len(parts) != 2 or not parts[1]:
+                    return self._json(404, {"error": {"type": "invalid_request_error", "message": "not found"}})
+                kind, ident = parts[0], urllib.parse.unquote(parts[1])
+                if post:
+                    req = json.loads(self._body(1 << 20) or b"{}")
+                    return self._json(200, api.put(kind, ident, req))
+                return self._json(200, api.get(kind, ident))
+            except BadBody as e:
+                self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            except inference_api.InferenceError as e:
+                self._json(404 if e.code == "gone" else 400, {"error": {"type": "invalid_request_error", "code": e.code, "message": str(e)}})
+            except RunError as e:
+                self._json(409 if e.code == "closed" else 400, {"error": {"type": "invalid_request_error", "code": e.code, "message": str(e)}})
+
+        def _mods(self, path, post=False):
+            """GET /api/mods, POST /api/mods/<id>, GET|POST /api/mods/for/<kind>/<id> (serve/mods_api.py)."""
+            from serve.mods_api import ModsApi
+            from tadamoo.mods.registry import ModError
+            api = ModsApi(_mods_registry(), self._agent_sessions, self._plan_service)
+            try:
+                rest = [unquote(p) for p in path[len("/api/mods"):].strip("/").split("/") if p]
+                body = json.loads(self._body(1 << 20) or b"{}") if post else None
+                if not rest:
+                    return self._json(200, api.listing())
+                if rest == ["updates"]:
+                    from tadamoo.mods import updates
+                    if post:
+                        return self._json(200, updates.run(_mods_registry(), fetch=True))
+                    return self._json(200, {**updates.last(_mods_registry()), "due": updates.due(_mods_registry())})
+                if rest == ["search"] and not post:
+                    q = parse_qs(urlsplit(self.path).query)
+                    return self._json(200, api.search((q.get("source") or [""])[0], (q.get("q") or [""])[0]))
+                if rest == ["install"] and post:
+                    return self._json(200, api.install(body))
+                if len(rest) == 2 and rest[1] == "remove" and post:
+                    return self._json(200, api.remove(rest[0], body))
+                if len(rest) == 2 and rest[1] == "report" and not post:
+                    return self._json(200, api.report(rest[0]))
+                if rest[0] == "for" and len(rest) == 3:
+                    return self._json(200, api.change(rest[1], rest[2], body) if post else api.component(rest[1], rest[2]))
+                if len(rest) == 1 and post:
+                    return self._json(200, api.toggle(rest[0], body))
+                self._json(404, {"error": {"type": "invalid_request_error", "message": "not found"}})
+            except BadBody as e:
+                self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            except (ModError, RunError) as e:
+                self._json(400, {"error": {"type": "invalid_request_error", "code": getattr(e, "code", "bad_request"), "message": str(e)}})
+
         def _profiles_post(self):
             """POST /api/profiles {"action": "save"|"rename"|"delete"|"default"|"import" (load profiles only), "kind": "load"|"inference",
             ...}: as JSON (serve/profiles.py)."""
             try:
                 req = json.loads(self._body(1 << 20) or b"{}")
-                self._json(200, profiles.change(req))
+                out = profiles.change(req)
+                if req.get("kind") == "inference" and _SESSIONS is not None:
+                    _SESSIONS.profile_changed()                       # the conversations that follow a profile read it again
+                self._json(200, out)
             except BadBody as e:
                 self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
             except ValueError as e:
@@ -4163,6 +4247,7 @@ def make_handler(svc: Service, remote: bool = False):
                                         plan_inference=lambda plan_id: self._plan_service().inference_of(plan_id),
                                         knowledge=lambda ref, action, cancel: self._rag().syncing.scheduled(ref, action, cancel))
                 _ROUTINES.scheduler.tick_hooks.append(self._watch_plans)
+                _ROUTINES.scheduler.tick_hooks.append(self._watch_mods)
             return _ROUTINES
 
         def _launch_plan_run(self, plan_id, name, text):
@@ -4184,6 +4269,25 @@ def make_handler(svc: Service, remote: bool = False):
             view = self._routines().scheduler.view()
             row = next((r for r in view["routines"] if r.get("dedup_key") == "planrun:" + plan_id), None)
             return bool(row) and (row["id"] in view["running"] or row["id"] in view["queued"])
+
+        def _watch_mods(self, now):
+            """Once a day, when the clock turns, the program looks at whether Claude Code's mod API or an installed mod has a newer version, and keeps what it found for the Mods tab."""
+            from tadamoo.mods import updates
+            registry = _mods_registry()
+            global _MODS_CHECKING
+            if _MODS_CHECKING or not registry.installed() or not updates.due(registry):
+                return
+            _MODS_CHECKING = True
+
+            def work():
+                global _MODS_CHECKING
+                try:
+                    updates.run(registry, fetch=True)
+                except Exception:
+                    pass
+                finally:
+                    _MODS_CHECKING = False
+            threading.Thread(target=work, name="mods-updates", daemon=True).start()
 
         def _watch_plans(self, now):
             """The clock of the routines also lets the plans work out their own waits and values; no plan on disk, nothing is made or opened."""
@@ -4457,8 +4561,9 @@ def make_handler(svc: Service, remote: bool = False):
                                            browser_profile=userdata.path("browser-profile"), plan_effect=self._plan_effect_sink(),
                                            skills_dir=userdata.path("personal-skills"), projects=self._projects(), chat_folders=self._chat_folders(),
                                            personal_dir=userdata.path("personal-memory"), personal_keys=userdata.path("vault"), personas_dir=userdata.path("personas"), rag_dir=userdata.path("rag"), media_file=userdata.path("media.json"), learn=self._memory_worker().offer, past=self._past(),
-                                           exec_level_file=userdata.path(exec_level.FILE), persistence_file=userdata.path(persistence.FILE), next_steps_file=userdata.path(nextsteps.FILE), lessons_dir=userdata.path("lessons"), forgetter=self._forgetter(), cards=self._card_worker(), persona_learning=self._persona_learning(), boards=_board_for)
+                                           exec_level_file=userdata.path(exec_level.FILE), persistence_file=userdata.path(persistence.FILE), next_steps_file=userdata.path(nextsteps.FILE), lessons_dir=userdata.path("lessons"), forgetter=self._forgetter(), cards=self._card_worker(), persona_learning=self._persona_learning(), boards=_board_for, mods=_mods_registry())
                 _PERSONA_LEARNING.source = _SESSIONS.learning_source
+                _SESSIONS.plan_mods = lambda plan_id: self._plan_service().mods_of(plan_id)       # what a plan turns on or off among the mods
                 threading.Thread(target=_SESSIONS.index_all_past, name="past-backfill", daemon=True).start()      # the conversations saved before the index
                 self._routines()                          # the clock of the routines starts with the conversations
             return _SESSIONS
@@ -4495,6 +4600,10 @@ def make_handler(svc: Service, remote: bool = False):
                     if parts == ["sessions", "mentions"]:                      # the "@" picker: the other conversations, newest use first, a page at a time
                         q = parse_qs(urlsplit(self.path).query)
                         return self._json(200, mgr.mention_list((q.get("exclude") or [""])[0], (q.get("q") or [""])[0], (q.get("offset") or ["0"])[0], (q.get("limit") or ["10"])[0]))
+                    if len(parts) == 3 and parts[2] == "inference-now":                   # the settings a command run by this conversation takes, read at every call
+                        if mgr.sender_of(self.headers.get(TOKEN_HEADER)) != mgr.resolve(parts[1]):
+                            return self._json(403, {"error": {"type": "forbidden", "code": "not_a_conversation", "message": "only the conversation's own commands read this"}})
+                        return self._json(200, mgr.inference_now(parts[1]))
                     if len(parts) == 3 and parts[2] == "status":
                         return self._json(200, mgr.status(parts[1]))
                     if len(parts) == 3 and parts[2] == "digest":
@@ -4678,6 +4787,10 @@ def make_handler(svc: Service, remote: bool = False):
                         return self._json(200, mgr.send(parts[1], req.get("text"), req.get("attachments"), req.get("place"), req.get("optimize"), self._reader(), req.get("mentions"), self._address(), req.get("terminal")))
                     if len(parts) == 3 and parts[2] in ("promote", "drop"):
                         return self._json(200, {"session": getattr(mgr, parts[2])(parts[1], req.get("turn"))})
+                    if len(parts) == 3 and parts[2] == "mod-press":
+                        return self._json(200, mgr.mod_press(parts[1], req.get("key"), req.get("value")))
+                    if len(parts) == 3 and parts[2] == "mods":
+                        return self._json(200, {"session": mgr.set_mods(parts[1], req.get("mods"))})
                     if len(parts) == 3 and parts[2] == "answer":
                         return self._json(200, {"session": mgr.answer(parts[1], req.get("ask"), req.get("value"))})
                     if len(parts) == 3 and parts[2] == "mode":
@@ -4890,6 +5003,8 @@ def make_handler(svc: Service, remote: bool = False):
                 plan_id, action = parts[0], (parts[1] if len(parts) > 1 else "")
                 if action == "events":
                     result = service.handle_event(plan_id, req)
+                    if result.get("ok") and _SESSIONS is not None and "inference" in ((req.get("changes") or {}).get("profile") or {}):
+                        _SESSIONS.profile_changed()                       # the conversations that carry this plan out read its settings again
                     return self._json(200 if result.get("ok") else 400, result)
                 if action in ("parameters", "start", "stop"):
                     kind = {"parameters": "plan:parameters", "start": "plan:start_plan", "stop": "plan:stop_plan"}[action]

@@ -17,7 +17,6 @@ log =logging.getLogger("tadamoo.merge")
 
 LANGUAGES = {"it": "Italian", "en": "English", "hu": "Hungarian"}
 DESCRIBE_BUDGET = 9000
-DESCRIBE_TOKENS = 700
 MAX_FILE_FOR_MODEL = 24000
 MAX_FILES_FOR_NOTES = 12
 MARKERS = ("<<<<<<< installed", ">>>>>>> new")
@@ -77,9 +76,9 @@ class Scrubber:
         return text
 
 
-def _ask(client: Any, system: str, user: str, tokens: int, scrub: Optional[Scrubber] = None) -> str:
+def _ask(client: Any, system: str, user: str, scrub: Optional[Scrubber] = None) -> str:
     sent = scrub.scrub(user) if scrub is not None else user
-    reply = client.chat_completion(messages=[{"role": "system", "content": system}, {"role": "user", "content": sent}], temperature=0.1, max_tokens=tokens,
+    reply = client.chat_completion(messages=[{"role": "system", "content": system}, {"role": "user", "content": sent}], temperature=0.1, 
                                    extra={"reasoning_effort": "none"})
     answer = str(reply["choices"][0]["message"].get("content") or "")
     return scrub.restore(answer) if scrub is not None else answer
@@ -127,7 +126,7 @@ def describe(client: Any, name: str, files: Dict[str, tree.FileMerge], language:
     note = "" if has_base else "The original version is not known, so every difference is shown as a conflict for the person to decide. "
     user = f"Answer in {LANGUAGES.get(language, 'English')}. Update of: {name}. {note}\n\n" + "\n\n".join(parts)
     try:
-        return {"text": " ".join(_ask(client, DESCRIBE_SYSTEM, user, DESCRIBE_TOKENS, Scrubber()).split())[:1600], "note": ""}
+        return {"text": " ".join(_ask(client, DESCRIBE_SYSTEM, user, Scrubber()).split())[:1600], "note": ""}
     except Exception as exc:                                    # a description that cannot be made is told; the person decides on the files themselves
         log.info("update description: not made: %s", type(exc).__name__)
         return {"text": "", "note": "the description could not be made now"}
@@ -158,12 +157,11 @@ def revise(client: Any, path: str, f: tree.FileMerge, instructions: List[str], l
             + f"\n\n===== installed version (with the person's changes) =====\n{ours}\n===== new version =====\n{theirs}\n"
             + (f"===== original version =====\n{base}\n" if f.base is not None else "===== original version: not known =====\n")
             + f"===== proposed merge =====\n{proposal}\n=====")
-    tokens = min(12000, len(proposal) // 2 + len(theirs) // 4 + 1500)
     problem = ""
     scrub = Scrubber()
     for _ in range(2):
         try:
-            answer = _unfence(_ask(client, REVISE_SYSTEM, user + (f"\n\nYour last answer was refused because {problem}. Write the whole file again." if problem else ""), tokens, scrub))
+            answer = _unfence(_ask(client, REVISE_SYSTEM, user + (f"\n\nYour last answer was refused because {problem}. Write the whole file again." if problem else ""), scrub))
         except Exception as exc:
             log.info("merge revision of %s: not made: %s", path, type(exc).__name__)
             return None

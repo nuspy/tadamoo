@@ -120,7 +120,7 @@ def judge(client: Any, request: str, items: List[Dict[str, Any]], cancel: Option
         extra = side_extra_for(client, USE, len(body) + len(SYSTEM), ANSWER_TOKENS)
                                                                            # without the technical session the call runs in an ordinary slot, like the archives' own descriptions
         try:
-            reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, max_tokens=ANSWER_TOKENS,
+            reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0, 
                                            timeout=side_uses.param(USE, "timeout_s"), response_format={"type": "json_object"}, extra={"reasoning_effort": "none", **extra})
             verdicts = parse(reply["choices"][0]["message"].get("content") or "", len(run))
         except Exception as exc:                                           # a failed extra call leaves the group unjudged

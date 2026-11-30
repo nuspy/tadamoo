@@ -12,7 +12,6 @@ from tadamoo.importer.common import NAME, Problem
 from tadamoo.skills import parse_frontmatter
 
 MAX_TEXT = 24000
-ANSWER_TOKENS = 3500
 NOT_A_SKILL = "NOT_A_SKILL"
 SYSTEM = (
     "You write an agent skill in the SKILL.md format from the text of a web page that describes it. Answer with the content of one SKILL.md and nothing else: "
@@ -50,7 +49,7 @@ def make(client: Any) -> Callable[[str, str, Path], Path]:
         problem: Optional[Problem] = None
         for _ in range(2):
             try:
-                reply = client.chat_completion(messages=messages, temperature=0.2, max_tokens=ANSWER_TOKENS, extra={"reasoning_effort": "none"})
+                reply = client.chat_completion(messages=messages, temperature=0.2, extra={"reasoning_effort": "none"})
                 answer = clean(reply["choices"][0]["message"].get("content") or "")
             except Exception as exc:                                  # a model that cannot be reached is told, in the person's terms
                 raise Problem("no_model", f"The model could not be reached to write the skill from the page ({type(exc).__name__}). Load a model, or give a repository or a folder.") from None

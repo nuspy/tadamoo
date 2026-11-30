@@ -80,6 +80,8 @@
 <script defer src="web/subtabs.js"></script>
 <script defer src="web/patterns.js"></script>
 <script defer src="web/chatset.js"></script>
+<script defer src="web/mods.js"></script>
+<script defer src="web/modstab.js"></script>
 <script defer src="web/infdefault.js"></script>
 <script defer src="web/diagramfix.js"></script>
 <script defer src="web/netaddr.js"></script>
@@ -603,6 +605,10 @@
         <button type="button" class="btn primary" id="pskill-go" data-t="psk.sel.continue">Continue</button>
         <button type="button" class="btn ghost" id="pskill-cancel" data-t="psk.sel.cancel">Cancel</button>
       </div>
+      <div class="mod-status" id="mod-status" role="status" hidden></div>
+      <div class="mod-band" id="mod-band" role="region" aria-label="Mods" data-t-aria="mod.band" hidden></div>
+      <div class="mod-panes" id="mod-panes" aria-label="Mods"></div>
+      <div class="mod-toast" id="mod-toast" role="status" aria-live="polite" hidden></div>
       <form class="composer" id="composer">
         <div class="slashhost"><div class="slashmenu" id="slash-menu" role="listbox" aria-label="Commands" data-t-aria="sl.menu" hidden></div><div class="slashmenu mnmenu" id="mention-menu" role="listbox" aria-label="Conversations" data-t-aria="mn.menu" hidden></div></div>
         <div class="mn-chips" id="mention-chips" role="list" aria-label="Mentioned conversations" data-t-aria="mn.chips" hidden></div>

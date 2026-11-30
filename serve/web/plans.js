@@ -926,7 +926,7 @@
   function toggleInference() {
     if (chatSettings.editing() === "plan") { chatSettings.endEdit(); return; }
     S.infFor = S.id;
-    chatSettings.edit(ui.infHost, { kind: "plan", label: plan().title, settings: (S.snap.profile || {}).inference && Object.keys(S.snap.profile.inference).length ? S.snap.profile.inference : null,
+    chatSettings.edit(ui.infHost, { kind: "plan", id: S.id, label: plan().title, settings: (S.snap.profile || {}).inference && Object.keys(S.snap.profile.inference).length ? S.snap.profile.inference : null,
       save: saveInference, end: () => paintInference(false) });
     paintInference(true);
   }
