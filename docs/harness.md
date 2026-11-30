@@ -619,7 +619,8 @@ kept and reported, never raised. **What a hook prints is untrusted**: the model 
   on the same subject (`search_past`'s index, at most three, never this one) come with the conversation's subject, not with each message: once
   the subject is set (at once when a message names it, else after one or two exchanges, the answers included) and again only when a long
   message on something else changes it, in place of the ones that came before. Short messages ("stato??", "ok") never bring notes. Plain code
-  finds the subject's words; when the technical session can answer, one short call names it. A note comes in only when it shares two or more
+  finds the subject's words, leaving out the words of how a text is asked (questions, plan, parts, languages, book, chapter); when the
+  technical session can answer, one short call names it (its JSON is read even with reasoning or a fence around it). A note comes in only when it shares two or more
   words with the subject, or one word few notes have; a note the assistant only guessed never comes in by itself (`recall_about_user` finds it).
 - `browse_url` reads a web page with the standard library only: http and https, no user name in the address, no address that is
   not a site on the internet (private, loopback, link-local, carrier-grade NAT and multicast ranges are refused) unless you allowed

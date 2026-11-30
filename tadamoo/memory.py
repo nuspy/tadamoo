@@ -36,7 +36,11 @@ STOP_WORDS = frozenset(
     piu qual quale quali quando quanto quella quelle quelli quello questa queste questi questo se sei si sia siamo sono su sua sue sui sul sulla sulle
     suo suoi tra tu tua tue tuo tuoi un una uno vi voi vostro cosa fare fai fa puo puoi potresti vorrei voglio dimmi dammi
     fammi passami mandami scrivi scrivimi circa riguardo prima poi dopo oggi ciao grazie ok stato file parole parola write words about
-    dell nell all sull dall coll quell quest ti te ci gli ne mi si lo la li""".split())
+    dell nell all sull dall coll quell quest ti te ci gli ne mi si lo la li
+    domanda domande piano parte parti solo via vai lingua lingue italiano inglese versione versioni separati separate due tre
+    libro saggio documento testo capitolo capitoli pagina pagine paragrafo
+    question questions plan part parts only language english italian version separate two three book essay document text chapter chapters
+    page pages paragraph""".split())
 
 
 def _fold(text: str) -> str:

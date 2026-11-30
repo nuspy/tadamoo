@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from tadamoo import untrusted
+from tadamoo.memory import STOP_WORDS
 
 MAGIC = b"BPM1"
 AAD = b"tadamoo-personal-memory"
@@ -66,7 +67,7 @@ def stems(text: str) -> List[str]:
     """The words of a text cut to five letters, so that 'ristorante' meets 'ristoranti' and 'Milano' meets 'Milan'."""
     out = []
     for w in _WORD.findall(text.lower()):
-        if w not in _STOP:
+        if w not in _STOP and w not in STOP_WORDS:
             out.append(w[:5])
     return out
 

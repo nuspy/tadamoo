@@ -11,11 +11,35 @@ PAIN = ("mi fa male la pancia da due giorni dopo cena, ho nausea e un po' di feb
 
 def test_a_message_that_names_its_subject_sets_it_at_once_and_short_ones_never_change_it():
     t = Topic()
-    assert t.update(BOOK) and "demonolatria" in t.words and "libro" in t.words
+    assert t.update(BOOK) and "demonolatria" in t.words and "europa" in t.words
     assert "scrivi" not in t.words and "parole" not in t.words and not any(w.isdigit() for w in t.words)
     for short in ("stato??", "passami il file su tailscale", "ok vai", "dimmi dove sono stati salvati i due files"):
         assert not t.update(short)
     assert "demonolatria" in t.query()
+
+
+def test_the_words_of_how_a_text_is_asked_are_not_its_subject():
+    t = Topic()
+    t.update("scrivi un saggio di 15.000 parole sulla storia della stregoneria in Ucraina, un capitolo per secolo. Prima fammi delle domande, "
+             "poi fai un piano, e parti solo al mio via. Lo voglio in italiano e in inglese, in due file separati.")
+    assert {"stregoneria", "ucraina", "storia"} <= set(t.words)
+    assert not set(t.words) & {"saggio", "capitolo", "domande", "piano", "parti", "solo", "via", "italiano", "inglese", "separati"}
+
+
+def test_an_answer_with_reasoning_or_a_fence_around_its_json_still_names_the_subject():
+    class Tech:
+        def chat_completion(self, **kw):
+            return {"choices": [{"message": {"content": '<think>the subject is witchcraft</think>\n```json\n{"subject": "stregoneria in Ucraina", '
+                                                        '"keywords": ["strega", "processi"]}\n```'}}]}
+    import tadamoo.topic as topic
+    t = Topic(lambda: Tech())
+    real = topic.side_extra_for
+    topic.side_extra_for = lambda client, use, chars, answer: {"session": "tech"}
+    try:
+        assert t.update(BOOK)
+    finally:
+        topic.side_extra_for = real
+    assert t.label == "stregoneria in Ucraina" and t.words[:2] == ["strega", "processi"]
 
 
 def test_short_first_messages_wait_for_the_answers_before_the_subject_is_set():
