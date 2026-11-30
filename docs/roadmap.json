@@ -415,12 +415,15 @@
       "solved": [
         "Era solo nella memoria del browser: l'app non poteva né chiederla né mandarla.",
         "Ora è nella schermata di nuova conversazione e nelle opzioni di una conversazione aperta; la scelta si ricorda sul telefono.",
-        "Sei livelli per interruttore, come sul web; testi in italiano e inglese; controlli da almeno 48 dp."
+        "Sei livelli per interruttore, come sul web; testi in italiano e inglese; controlli da almeno 48 dp.",
+        "30 novembre sera, segnalato da te: sul telefono i diagrammi si vedevano solo come sorgente in un riquadro che si apre; l'app non li ha mai disegnati (il codice diceva «il PC disegna i diagrammi»). Ora li disegna: la stessa libreria della pagina del PC (Mermaid, copia nell'app) gira in una vista web nascosta e il disegno compare nella risposta; un diagramma che la libreria rifiuta va al server per la riparazione (come sul PC) e solo se fallisce si vede il motivo; sotto resta il sorgente nel riquadro; un pulsante apre il diagramma a tutto schermo con trascinamento e zoom a due dita."
       ],
       "decisions": [
         "Committato (`fc8483ad`) e unito in `master` (`1d53c470`)."
       ],
-      "risks": [],
+      "risks": [
+        "Non provato su un telefono: la pagina di disegno è provata in Chrome senza finestra (diagramma giusto: disegno e altezza; diagramma sbagliato: messaggio di errore e foglio pulito) e il test dell'app passa, ma la vista web dentro la risposta va vista sul telefono (altezza, scorrimento, tema scuro)."
+      ],
       "branch": true
     },
     {

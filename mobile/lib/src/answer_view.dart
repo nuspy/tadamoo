@@ -5,7 +5,7 @@ import 'package:markdown/markdown.dart' as md;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
-import 'i18n.dart';
+import 'diagram_view.dart';
 import 'net_address.dart';
 
 typedef FileTap = void Function(String kind, String ref, String name);
@@ -30,7 +30,7 @@ class AnswerView extends StatelessWidget {
     final text = fixAddresses(this.text, api.settings.base);          // an address of the PC's own machine in the answer becomes the one this app reaches it at
     for (final m in _mermaid.allMatches(text)) {
       if (m.start > at) parts.add(_markdown(context, text.substring(at, m.start)));
-      parts.add(_Diagram(source: m.group(1) ?? ''));
+      parts.add(DiagramView(source: m.group(1) ?? '', api: api));
       at = m.end;
     }
     if (at < text.length) parts.add(_markdown(context, text.substring(at)));
@@ -96,21 +96,5 @@ class AnswerView extends StatelessWidget {
       return null;
     }
     return Image.network(url, headers: api.headers, fit: BoxFit.contain, errorBuilder: fail);
-  }
-}
-
-class _Diagram extends StatelessWidget {
-  const _Diagram({required this.source});
-  final String source;
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      child: ExpansionTile(
-        leading: const Icon(Icons.account_tree_outlined),
-        title: Text(Texts.t('chat.diagram')),
-        children: [Padding(padding: const EdgeInsets.all(12), child: Text(source, style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5)))],
-      ),
-    );
   }
 }

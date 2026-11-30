@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=0.2, maximum-scale=8">
+<style>
+html, body { margin: 0; background: transparent; font-family: sans-serif; }
+#out { padding: 4px; overflow: hidden; }
+#out svg { display: block; margin: 0 auto; height: auto; }
+body.fit #out svg { max-width: 100%; }
+body.full #out { overflow: visible; }
+body.full #out svg { max-width: none; }
+</style>
+</head>
+<body class="/*MODE*/">
+<div id="out"></div>
+<script>/*MERMAID*/</script>
+<script>
+const SOURCE = /*SOURCE*/;
+function post(message) {
+  try { tdm.postMessage(JSON.stringify(message)); } catch (e) { console.log(JSON.stringify(message)); }
+}
+function height() {
+  const box = document.getElementById("out").getBoundingClientRect();
+  return Math.ceil(box.height) + 8;
+}
+async function draw(source) {
+  document.getElementById("out").innerHTML = "";
+  try {
+    const found = await mermaid.render("dmmd-" + Date.now(), source);
+    document.getElementById("out").innerHTML = found.svg;
+    post({ ok: true, h: height() });
+  } catch (e) {
+    document.querySelectorAll('[id^="dmmd-"], [id^="ddmmd-"]').forEach(x => x.remove());
+    post({ err: String((e && e.message) || e).split("\n").map(x => x.trim()).filter(Boolean).slice(0, 3).join(" ").slice(0, 240) });
+  }
+}
+mermaid.initialize({
+  startOnLoad: false, securityLevel: "strict", theme: "/*THEME*/", fontFamily: "sans-serif",
+  themeVariables: { background: "transparent" },
+  flowchart: { htmlLabels: false }, sequence: { useMaxWidth: true }
+});
+draw(SOURCE);
+window.addEventListener("resize", () => { if (document.querySelector("#out svg")) post({ ok: true, h: height() }); });
+</script>
+</body>
+</html>
