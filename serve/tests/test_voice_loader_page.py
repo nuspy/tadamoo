@@ -61,7 +61,7 @@ class VoiceLoaderPageTest(unittest.TestCase):
         self.assertIn("async () =>", reload_call)
         self.assertIn("{ confirm: true }", JS)
         self.assertIn('document.getElementById(id + "-cancel").focus()', JS)                # the safe choice has the focus
-        self.assertIn("apply.disabled = !pending || !S.service.running || !!busyNow()", JS)
+        self.assertIn("apply.disabled = !S.service.running || !!busyNow()", JS)
 
     def test_the_dialogs_are_real_dialogs_with_focus_returned_and_escape(self):
         self.assertEqual(JS.count("showModal()"), 1)
@@ -85,12 +85,19 @@ class VoiceLoaderPageTest(unittest.TestCase):
         for call in ('write(f.id, "api/voice/enabled", { service: f.id, enabled: cb.checked })',
                      'write(f.id, "api/voice/select", { service: f.id, model: v })',
                      'write(f.id, "api/voice/placement", { service: f.id, device, memory })',
-                     'btn(T(APPLY_LABEL[f.action] || "vl.apply"), "primary", () => confirmApply(f), "vl-apply-" + f.id)',
+                     'btn(T(APPLY_LABEL[f.action]), "primary", () => confirmApply(f), "vl-apply-" + f.id)',
                      'dl.part(catalog(f.id), m)'):
             self.assertIn(call, JS, call)
         self.assertIn('{ only: f.id }', JS)                                                  # the plan is for that function only
         self.assertIn('S.functions.forEach(f => list.append(card(f)))', JS)                  # three cards, not one dialog
         self.assertNotIn("openMain", JS)                                                     # no shared dialog for the three functions
+
+    def test_a_function_in_memory_can_be_stopped_and_stays_on(self):
+        self.assertIn('btn(T("vl.apply.stop"), pending ? "" : "primary", () => confirmStop(f), "vl-stop-" + f.id)', JS)
+        self.assertIn('if (inMemory && f.on && f.action !== "unload")', JS)
+        self.assertIn('api("POST", "api/voice/functions/stop", { only: f.id, confirm: true })', JS)
+        self.assertIn('if (pending) {', JS)                                                   # no idle Apply button when nothing is to do
+        self.assertIn('"/api/voice/functions/stop"', HANDLER)
 
     def test_the_avatar_card_chooses_when_it_loads_and_how_long_it_may_sit_unused(self):
         self.assertIn('write(f.id, "api/voice/load-mode", { service: f.id, mode: v })', JS)       # saved at once, like the other choices

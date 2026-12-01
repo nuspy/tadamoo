@@ -1274,7 +1274,7 @@ In attesa (23 novembre): l'utente vuole provare a farlo con una LoRA; ci si pens
 **Decisioni e punti aperti**
 
 - Deciso da te: cavo e rete tutti e due; il telefono sempre disponibile a TaDaMoo.
-- Voce su richiesta (STT e TTS caricati solo quando servono, come l'avatar): nessuna preferenza espressa, non fatto.
+- Voce su richiesta: deciso da te il 1 dicembre, STT e TTS si caricano da soli quando serve una telefonata (oggi il caricamento su richiesta esiste solo per l'avatar). In coda.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 

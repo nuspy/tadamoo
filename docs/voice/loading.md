@@ -70,6 +70,11 @@ carries the job; `{"status": "nothing"}` means no change; 422 `does_not_fit` ref
 reserve and clears `pending_reload`; without `confirm: true` it is refused. The model is never loaded again without a confirmation, except
 as the second half of an add the person confirmed or the Loader's own Load.
 
+`POST /api/voice/functions/stop {"only", "confirm": true}` unloads one function now and leaves it on in `voice.json`, so the next start of the
+server loads it again; until then no start of the engine and no Load loads it (it is kept in memory as stopped and shows `stopped: true` in
+`/api/voice/functions`). An apply of that function (Start) loads it and clears the stop. The model is not touched; `pending_reload` records the
+VRAM, as after a removal.
+
 A service that is not running gives 503 with `code: "voice_service_down"` on plan and apply, and nothing is changed or written. The
 Loader's Load goes on without it.
 
@@ -80,9 +85,11 @@ Measured VRAM is kept in `voice-measured.json` (user data folder) per model, wit
 Models > Voice services shows each function (model, engine, weight, placement, state, measured and estimated VRAM), the free VRAM, the
 reserve, what the chosen set needs and what is left for the model. Each function is a card of its own with the switch, the model, the device and
 the memory; each choice is written to `voice.json` as it is made (`/api/voice/enabled`, `/select`, `/placement`). A model that is not installed
-offers its download on the card (`voicedl.js`, shared with Settings > Voice). The card's Apply is for that function alone (`only` in
+offers its download on the card (`voicedl.js`, shared with Settings > Voice). The card's button is named for what it does (Start, Restart, or Stop
+for a function turned off but still loaded) and appears only when there is something to do; it is for that function alone (`only` in
 `/api/voice/functions/plan` and `/apply`: the other functions stay as they are loaded) and asks for a confirmation that names what loads and
-unloads and, when it applies, that the model is loaded again. After a removal the "Change services in memory" button appears (in the header and on the tab) and its confirmation
+unloads and, when it applies, that the model is loaded again. A function that is on and in memory also has Stop (`/functions/stop`), with a
+confirmation that it stays on and loads again at the next start. After a removal the "Change services in memory" button appears (in the header and on the tab) and its confirmation
 says what is already unloaded, the VRAM recovered, and that the model loads again using all the free VRAM minus the reserve.
 
 ## Avatar on request

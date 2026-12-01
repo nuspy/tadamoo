@@ -1,7 +1,8 @@
 "use strict";
 /* Models > Voice services: the one place where speech to text, speech synthesis and the avatar are set and loaded. Each function is a card of
    its own: the switch, the model, the device and the memory, each written to the voice settings the moment it is chosen; what it takes in
-   VRAM; a download for a model that is not installed; and an Apply that loads, replaces or unloads that function alone, after a confirmation.
+   VRAM; a download for a model that is not installed; Start, Restart or Stop for that function alone, after a confirmation, and Stop for a
+   function in memory that stays on (it loads again at the next start of TaDaMoo).
    The Loader's profiles keep these choices. Adding a function unloads the model and loads it again; removing one leaves the model alone
    until "Change services in memory" is confirmed. Everything the server says enters the page as text. */
 (function () {
@@ -202,14 +203,23 @@
 
     // what the choices mean for memory, and the one button that makes memory match them
     const pending = ["load", "reload", "unload"].includes(f.action);
-    if (ACT[f.action]) box.append(el("p", "vl-help" + (f.action === "missing" ? " vl-bad" : ""), T(ACT[f.action])));
+    const inMemory = f.state === "loaded" || f.state === "loading";
+    if (f.stopped && f.action === "load") box.append(el("p", "vl-help", T("vl.act.stopped")));
+    else if (ACT[f.action]) box.append(el("p", "vl-help" + (f.action === "missing" ? " vl-bad" : ""), T(ACT[f.action])));
     if (f.error) box.append(el("p", "vl-help vl-bad", f.error));
     if (models && m && !f.installed) box.append(dl.part(catalog(f.id), m));
-    const apply = btn(T(APPLY_LABEL[f.action] || "vl.apply"), "primary", () => confirmApply(f), "vl-apply-" + f.id);
-    apply.disabled = !pending || !S.service.running || !!busyNow();
     const bar = el("div", "vl-bar");
-    bar.append(apply);
-    box.append(bar);
+    if (pending) {                                       // Start, Restart or Stop: named for what it will really do, shown only when there is something to do
+      const apply = btn(T(APPLY_LABEL[f.action]), "primary", () => confirmApply(f), "vl-apply-" + f.id);
+      apply.disabled = !S.service.running || !!busyNow();
+      bar.append(apply);
+    }
+    if (inMemory && f.on && f.action !== "unload") {      // in memory and on: stop it now, it stays on and loads again at the next start
+      const stop = btn(T("vl.apply.stop"), pending ? "" : "primary", () => confirmStop(f), "vl-stop-" + f.id);
+      stop.disabled = !S.service.running || !!busyNow();
+      bar.append(stop);
+    }
+    if (bar.childNodes.length) box.append(bar);
     const u = line(f.id), msg = el("p", "vl-help" + (u.bad ? " vl-bad" : ""), u.text);
     msg.setAttribute("role", u.bad ? "alert" : "status");
     msg.hidden = !u.text;
@@ -276,6 +286,17 @@
       await refresh(true);
       return "";
     }, document.getElementById("vl-apply-" + f.id));
+  }
+  function confirmStop(f) {
+    const mib = f.measured_mib != null ? f.measured_mib : f.estimated_mib;
+    const text = [T("vl.s.text", NAME[f.id]())];
+    if (mib != null && f.memory === "vram" && f.device !== "cpu") text.push(T("vl.s.free", gb(mib)));
+    confirmDialog("vl-sconfirm", T("vl.s.title", NAME[f.id]()), text, T("vl.apply.stop"), async () => {
+      const a = await api("POST", "api/voice/functions/stop", { only: f.id, confirm: true });
+      if (!a.ok) return errText(a);
+      await refresh(true);
+      return "";
+    }, document.getElementById("vl-stop-" + f.id));
   }
   function confirmReload() {
     const p = S.pending_reload, v = S.vram;

@@ -453,6 +453,59 @@ class Removing(Base):
         self.assertIsNone(self.functions()["pending_reload"])
 
 
+class Stopping(Base):
+    def setUp(self):
+        super().setUp()
+        self.install("kokoro")
+        self.apply({"tts": {"on": True}})
+        self.wait_job()
+        voice_loader._stopped.clear()
+        self.log.clear()
+
+    def tearDown(self):
+        voice_loader._stopped.clear()
+        super().tearDown()
+
+    def stop(self, body):
+        return self.req("POST", "/api/voice/functions/stop", body)
+
+    def test_stop_unloads_now_keeps_the_function_on_and_leaves_the_model(self):
+        code, body = self.stop({"only": "tts"})
+        self.assertEqual((code, body["error"]["code"]), (400, "confirm_required"))
+        code, out = self.stop({"only": "tts", "confirm": True})
+        self.assertEqual((code, out["status"]), (202, "started"))
+        self.assertEqual(self.wait_job()["phase"], "done")
+        self.assertEqual(self.kinds(), ["sup_hold", "service_unload", "sup_release"])
+        self.assertTrue(voice_settings.enabled("tts"))
+        tts = next(f for f in self.functions()["functions"] if f["id"] == "tts")
+        self.assertEqual((tts["state"], tts["on"], tts["stopped"], tts["action"]), ("unloaded", True, True, "load"))
+
+    def test_a_stopped_function_is_not_loaded_again_by_the_loaders_load_or_an_engine_start(self):
+        self.stop({"only": "tts", "confirm": True})
+        self.wait_job()
+        self.log.clear()
+        code, body = self.req("POST", "/api/loader/load", {"values": FITS})
+        self.assertEqual((code, body["status"]), (202, "reloading"))
+        self.wait(lambda: self.sup.status()["phase"] == "ready", "the load did not finish")
+        with contextlib.redirect_stdout(io.StringIO()):
+            voice_loader.ensure_first(self.svc)
+        self.assertNotIn("service_load", self.kinds())
+        self.assertTrue(voice_settings.enabled("tts"))
+
+    def test_start_loads_it_again(self):
+        self.stop({"only": "tts", "confirm": True})
+        self.wait_job()
+        code, out = self.apply({}, only="tts")
+        self.assertEqual((code, out["status"]), (202, "started"))
+        self.wait_job()
+        tts = next(f for f in self.functions()["functions"] if f["id"] == "tts")
+        self.assertEqual((tts["state"], tts["stopped"]), ("loaded", False))
+
+    def test_stop_needs_one_function(self):
+        code, body = self.stop({"confirm": True})
+        self.assertEqual(code, 400)
+
+
 class ServiceDown(Base):
     def test_every_route_that_needs_the_service_says_voice_service_down_and_changes_nothing(self):
         self.install("kokoro")

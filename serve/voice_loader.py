@@ -14,6 +14,8 @@ loaded now. This module compares the two, says what loads and unloads and whethe
   adding, engine lends     with the engine running with --vram-elastic, a function added in Models > Voice services borrows its VRAM from the
                            expert cache (serve/voice_lend.py) and the model is NOT unloaded; the share is given back when the function unloads
   any start of the engine  `ensure_first`: the functions that are on, load at the Load and are not loaded load first, and the start waits for them
+  stop                     a function that is on unloads now and stays on in voice.json; no start of the engine and no Load loads it again
+                           until Start (an apply of that function) or the next start of the server
 
 Every change runs as a job on a thread and holds the supervisor's job slot, so no reload, calibration or other apply runs meanwhile. A
 different model (the server ends and its owner starts it again) never reaches the service: the functions stay loaded. Measured VRAM is
@@ -38,6 +40,7 @@ FIRST_WAIT_S = 600.0                     # most that a start of the engine waits
 _lock = threading.Lock()
 _job: dict = {"phase": "idle"}
 _first = threading.Lock()                # one `ensure_first` at a time
+_stopped: set = set()                    # functions stopped by hand: on in voice.json, left unloaded until Start or the next server start
 _pending: dict | None = None             # functions were removed and the model was left as it is: {"recovered_mib", "removed", "at"}
 
 
@@ -110,6 +113,16 @@ def commit_estimate_mib(model: str, device: str, memory: str) -> tuple[int | Non
 def desired_from_settings() -> dict:
     return {f: {"on": voice_settings.enabled(f), "model": voice_settings.selected(f), **voice_settings.placement(f), "load": voice_settings.load_mode(f)}
             for f in FUNCTIONS}
+
+
+def _desired_at_start() -> dict:
+    """voice.json's wanted state with the functions stopped by hand left off."""
+    want = desired_from_settings()
+    with _lock:
+        stopped = set(_stopped)
+    for f in stopped:
+        want[f] = {**want[f], "on": False}
+    return want
 
 
 def normalise(desired) -> dict:
@@ -308,7 +321,9 @@ def info(svc) -> dict:
     root = voice_settings.models_dir()
     for f in FUNCTIONS:
         item = next((i for i in p["items"] if i["id"] == f), None) if p else _item(f, want[f], {}, root)
-        rows.append({**item, "on": want[f]["on"], "live": live["functions"].get(f)})
+        with _lock:
+            stopped = f in _stopped
+        rows.append({**item, "on": want[f]["on"], "live": live["functions"].get(f), "stopped": stopped})
     vram_rows = [r for r in rows if r["memory"] == "vram" and r["device"] != "cpu"]
     wanted_now = [r for r in vram_rows if r["on"] and r["action"] != "on_request"]
     need = sum(r["estimated_mib"] or 0 for r in wanted_now)
@@ -470,6 +485,8 @@ def apply(svc, req: dict, wait: bool = False) -> dict:
     live = live_state()
     want = only_one(normalise(req.get("desired")), live, only)
     p = plan(svc, want, live)
+    with _lock:
+        _stopped.difference_update((only,) if only else FUNCTIONS)          # Start: a function stopped by hand is wanted again
     if not p["changes"]:
         _persist(want, only)
         return {"status": "nothing", "plan": p}
@@ -528,6 +545,25 @@ def apply_lent(svc, only: str, wait: bool = True) -> dict:
     return {"status": "started", "job": start(svc, want, p, wait=wait, only=only), "plan": p}
 
 
+def stop(svc, req: dict, wait: bool = False) -> dict:
+    """POST /api/voice/functions/stop {"only": "stt"|"tts"|"avatar", "confirm": true}: the function unloads now and stays on in voice.json, so
+    the next start of the server loads it; until then no start of the engine and no Load loads it, only Start does. The model is not touched."""
+    if not isinstance(req, dict) or req.get("confirm") is not True:
+        raise _refuse(400, "confirm_required", 'send "confirm": true: this unloads a model')
+    only = check_only(req.get("only"))
+    if only is None:
+        raise voice_settings.VoiceSettingsError("service", "Say which voice function to stop.", "Indica quale funzione vocale fermare.")
+    live = live_state()
+    want = only_one(normalise(None), live, only)
+    want[only] = {**want[only], "on": False}
+    p = plan(svc, want, live)
+    with _lock:
+        _stopped.add(only)
+    if not p["changes"]:
+        return {"status": "nothing", "plan": p}
+    return {"status": "started", "job": start(svc, want, p, wait=wait, only=only, persist=False), "plan": p}
+
+
 def unload_lent(svc, only: str, wait: bool = True) -> dict:
     """Unload one function that was loaded on request, leaving the choices of voice.json (it is still wanted) and the model as they are."""
     only = check_only(only)
@@ -544,13 +580,13 @@ def before_load(svc, req: dict, wait: bool = False) -> dict | None:
     """The Loader's Load: functions that are on and not loaded load first. None when there is nothing to do or the service is not there
     (the Load goes on as it is); else the job, which ends by running the Load again with `voice_done`."""
     try:
-        want = desired_from_settings()
+        want = _desired_at_start()
         p = plan(svc, want)
     except models.Refused:
         return None
     if not any(i["action"] in ("load", "reload") for i in p["items"]):
         return None
-    job = start(svc, want, p, then=lambda: loader_api.load(svc, req, voice_done=True), wait=wait)
+    job = start(svc, want, p, then=lambda: loader_api.load(svc, req, voice_done=True), wait=wait, persist=False)
     return {"status": "voice_first", "notes": ["voice_first"], "job": job, "plan": p}
 
 
@@ -586,7 +622,7 @@ def _ensure_first(svc, sleep) -> None:
     while any(f.get("state") == "loading" for f in live["functions"].values()) and time.monotonic() < deadline:
         sleep(1.0)                                               # another job is loading one: the model starts after it
         live = live_state()
-    want = desired_from_settings()
+    want = _desired_at_start()
     p = plan(svc, want, live)
     todo = [i for i in p["items"] if i["action"] in ("load", "reload") and i["state"] != "error"]     # a function that failed is not tried again by itself
     if not todo:
