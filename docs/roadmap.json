@@ -649,18 +649,20 @@
       "num": 33,
       "group": "todo",
       "title": "Telefonate dell'agente con il telefono Android comandato via adb (voce via Bluetooth, STT e TTS dell'agente)",
-      "summary": "1 dicembre, su tua richiesta: lo scopo di adb è far fare e ricevere telefonate all'agente verso altri telefoni, con il suo riconoscimento vocale e la sua voce. Il trasporto «telefono Android» esisteva già: voce via Bluetooth vivavoce verso il PC, chiamata comandata da un'app sul telefono mai installata. Ora la comanda adb, senza niente da installare (`voice/callbridge/adb_phone.py`): componi, rispondi, riaggancia, stato della chiamata. Prima il cavo, poi la rete (Wi-Fi o Tailscale): con il telefono sul cavo il servizio impara l'indirizzo Tailscale e mette adb sulla porta 5555, così resta raggiungibile senza cavo fino al riavvio del telefono.",
+      "summary": "1 dicembre, su tua richiesta: lo scopo di adb è far fare e ricevere telefonate all'agente verso altri telefoni, con il suo riconoscimento vocale e la sua voce. Il trasporto «telefono Android» esisteva già: voce via Bluetooth vivavoce verso il PC, chiamata comandata da un'app sul telefono mai installata. Ora la comanda adb, senza niente da installare (`voice/callbridge/adb_phone.py`): componi, rispondi, riaggancia, stato della chiamata. Prima il cavo, poi la rete (Wi-Fi o Tailscale): con il telefono sul cavo il servizio impara l'indirizzo Tailscale e mette adb sulla porta 5555, così resta raggiungibile senza cavo fino al riavvio del telefono. Senza cavo il servizio trova da solo il telefono col debug wireless in rete locale (la porta cambia a ogni riaccensione) e impara il suo indirizzo Tailscale con quella porta, che vale anche fuori casa.",
       "status": "wait",
       "solved": [
         "Impostazioni > Voce/Avatar > Telefono: «Chi compone e risponde sul telefono Android» (automatico, solo adb, solo l'app) e l'indirizzo del telefono per adb in rete.",
-        "Test con un adb finto (13) e con le impostazioni tra server e servizio; tutti i test del servizio voce passano tranne due che non c'entrano (lanciatore Python di Windows, `aiohttp` mancante)."
+        "Test con un adb finto (15) e con le impostazioni tra server e servizio; tutti i test del servizio voce passano tranne due che non c'entrano (lanciatore Python di Windows, `aiohttp` mancante).",
+        "Provato sul Galaxy S25 Ultra vero, solo letture: trovato col debug wireless in casa, collegato anche via Tailscale, letti stato della chiamata e nome Bluetooth."
       ],
       "decisions": [
         "Deciso da te: cavo e rete tutti e due; il telefono sempre disponibile a TaDaMoo.",
         "Voce su richiesta (STT e TTS caricati solo quando servono, come l'avatar): nessuna preferenza espressa, non fatto."
       ],
       "risks": [
-        "Non provato su un telefono vero e nessuna telefonata vera fatta (serve il tuo via): il telefono adesso non è collegato via adb.",
+        "Nessuna telefonata vera fatta (serve il tuo via): non provati comporre, rispondere e riagganciare.",
+        "Il debug wireless si spegne al riavvio del telefono (e su alcune reti Wi-Fi): da lì serve riaccenderlo a mano o il cavo.",
         "La voce passa dal Bluetooth: per una telefonata con l'audio il telefono deve stare vicino al PC; via Tailscale da lontano adb comanda la chiamata ma non porta la voce.",
         "Rispondere con KEYCODE_CALL e leggere il numero da `dumpsys` dipendono dal telefono: da verificare sul Galaxy S25 Ultra.",
         "Le chiamate in arrivo si ascoltano solo con «risposta automatica» accesa, come prima."

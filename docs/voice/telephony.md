@@ -122,8 +122,11 @@ drives the call, so the phone must be within Bluetooth range of the PC for a cal
 
 - **Which phone.** The cable first. Without it, `adb_address`, or the address learned from the cable: with the phone on the cable and no network
   link, the service reads the phone's Tailscale address (100.64.0.0/10) and runs `adb tcpip 5555` (at most every ten minutes, never during a call),
-  so the phone stays reachable without the cable until it restarts. The learned address is kept in `voice/.phone_adb.json`. A phone that does not
-  answer is tried again after a pause that doubles from 30 s to 10 minutes for the polls; dialing, answering and hanging up try at once.
+  so the phone stays reachable without the cable until it restarts. Then the phone's wireless debugging, found on the local network with
+  `adb mdns services` (its port changes each time wireless debugging is turned on): once connected, the phone's Tailscale address with that port is
+  learned, and it reaches the phone away from home while wireless debugging stays on. The learned address and the phone's wireless-debugging name
+  are kept in `voice/.phone_adb.json`. A phone that does not answer is tried again after a pause that doubles from 30 s to 10 minutes for the polls;
+  dialing, answering and hanging up try at once.
 - **Commands.** Dial: `am start -a android.intent.action.CALL -d tel:<number>` (digits, `+`, `*`, `#` only, `#` as `%23`). Answer:
   `input keyevent KEYCODE_CALL`. Hang up: `input keyevent KEYCODE_ENDCALL`. State: `dumpsys telephony.registry`, the precise state when the phone
   gives it (dialing, ringing on the other side, active, incoming), else the simple one; with two SIMs the busiest line counts; the caller's number is

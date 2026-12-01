@@ -17,6 +17,7 @@ class FakeAdb:
         self.connectable = set(connectable)
         self.registry = IDLE
         self.ip = "3: tun0    inet 100.101.102.103/32 scope global tun0\n2: wlan0    inet 192.168.1.20/24 scope global wlan0"
+        self.mdns = ""
         self.calls = []
 
     def __call__(self, cmd, timeout):
@@ -24,6 +25,8 @@ class FakeAdb:
         self.calls.append(args)
         if args == ["devices"]:
             return 0, "List of devices attached\n" + "".join(f"{s}\t{st}\n" for s, st in self.devices.items())
+        if args == ["mdns", "services"]:
+            return 0, "List of discovered mdns services\n" + self.mdns
         if args[0] == "connect":
             if args[1] in self.connectable:
                 self.devices[args[1]] = "device"
@@ -99,6 +102,32 @@ def test_a_phone_that_does_not_answer_is_retried_later_by_the_polls_but_at_once_
     with pytest.raises(PhoneUnreachable):
         p.hangup()
     assert ["connect", "10.0.0.9:37000"] in fake.calls
+
+
+def test_wireless_debugging_is_found_in_the_local_network_and_teaches_the_tailscale_port(tmp_path):
+    fake = FakeAdb({}, connectable={"192.168.1.20:38639", "100.101.102.103:38639"})
+    fake.mdns = "adb-R5CX123-ab12cd\t_adb-tls-connect._tcp\t192.168.1.20:38639\n"
+    p = phone(fake, tmp_path)
+    assert p.locate() == "192.168.1.20:38639"
+    assert ["connect", "192.168.1.20:38639"] in fake.calls
+    assert p.address() == "100.101.102.103:38639"
+    fake.calls.clear()
+    assert p.locate() == "192.168.1.20:38639"                               # already connected: no new connect
+    assert not any(c[0] == "connect" for c in fake.calls)
+    fake.devices.clear()
+    fake.mdns = ""                                                          # away from home: the Tailscale address
+    assert p.locate() == "100.101.102.103:38639"
+
+
+def test_the_known_wireless_phone_is_preferred(tmp_path):
+    fake = FakeAdb({}, connectable={"192.168.1.30:40000", "192.168.1.20:38639"})
+    fake.mdns = ("adb-OTHER-1\t_adb-tls-connect._tcp\t192.168.1.30:40000\n"
+                 "adb-R5CX123-ab12cd\t_adb-tls-connect._tcp\t192.168.1.20:38639\n"
+                 "adb-R5CX123-ab12cd\t_adb-tls-pairing._tcp\t192.168.1.20:41000\n")
+    p = phone(fake, tmp_path)
+    p._save(mdns="adb-R5CX123-ab12cd")
+    assert p.locate() == "192.168.1.20:38639"
+    assert ap.parse_mdns(fake.mdns) == [("adb-OTHER-1", "192.168.1.30:40000"), ("adb-R5CX123-ab12cd", "192.168.1.20:38639")]
 
 
 def test_an_unauthorized_phone_says_what_to_do(tmp_path):

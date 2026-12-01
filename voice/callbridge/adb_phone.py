@@ -10,7 +10,11 @@ Collegamento, in quest'ordine:
     imparato dal cavo: con il telefono sul cavo e senza collegamento di rete,
     adb passa in ascolto TCP sulla 5555 (`adb tcpip`) e l'indirizzo Tailscale
     del telefono viene salvato, cosi' staccato il cavo il telefono resta
-    raggiungibile fino al suo prossimo riavvio.
+    raggiungibile fino al suo prossimo riavvio;
+  - debug wireless del telefono, trovato in rete locale con `adb mdns services`
+    (la porta cambia a ogni riaccensione del debug wireless): collegato il
+    telefono, si salvano il suo indirizzo Tailscale e la porta, che servono
+    fuori casa finche' il debug wireless resta acceso.
 
 Stato dalla `dumpsys telephony.registry`: lo stato preciso (in composizione,
 attiva, in arrivo) quando il telefono lo da', altrimenti quello semplice.
@@ -74,6 +78,16 @@ def parse_devices(text: str) -> list[tuple[str, str]]:
         parts = line.split()
         if len(parts) >= 2:
             out.append((parts[0], parts[1]))
+    return out
+
+
+def parse_mdns(text: str) -> list[tuple[str, str]]:
+    """(istanza, ip:porta) dei telefoni col debug wireless annunciati in `adb mdns services`."""
+    out = []
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[1].startswith("_adb-tls-connect."):
+            out.append((parts[0], parts[2]))
     return out
 
 
@@ -148,6 +162,7 @@ class AdbPhoneControl:
         self._next_connect = 0.0
         self._failed = 0
         self._tcpip_at: dict[str, float] = {}
+        self._mdns_learned = ""
         self._outgoing = False
         self._last = {"state": "IDLE", "number": "", "direction": "", "since": time.time()}
 
@@ -192,17 +207,24 @@ class AdbPhoneControl:
 
     # --- indirizzo di rete ---------------------------------------------------
 
-    def _saved_address(self) -> str:
+    def _saved(self) -> dict:
         try:
-            return str(json.loads(self._state_file.read_text(encoding="utf-8")).get("address", ""))
-        except (OSError, ValueError, AttributeError):
-            return ""
+            data = json.loads(self._state_file.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
 
-    def _save_address(self, address: str) -> None:
+    def _saved_address(self) -> str:
+        return str(self._saved().get("address", ""))
+
+    def _save(self, **values: str) -> None:
         try:
-            self._state_file.write_text(json.dumps({"address": address}), encoding="utf-8")
+            self._state_file.write_text(json.dumps({**self._saved(), **values}), encoding="utf-8")
         except OSError as e:
             log.debug("indirizzo adb non salvato: %s", e)
+
+    def _save_address(self, address: str) -> None:
+        self._save(address=address)
 
     def address(self) -> str:
         return _with_port(getattr(self._cfg, "phone_adb_address", "") or self._saved_address())
@@ -228,6 +250,31 @@ class AdbPhoneControl:
         code, out = self._adb("-s", usb, "tcpip", str(TCP_PORT))
         log.info("adb tcpip %d: %s", TCP_PORT, out[:120] if code == 0 else f"errore {out[:120]}")
 
+    def _wireless(self, states: dict[str, str]) -> str:
+        """Il telefono col debug wireless annunciato in rete locale, collegato se serve; '' se non c'e'."""
+        code, out = self._adb("mdns", "services", timeout=5.0)
+        found = parse_mdns(out) if code == 0 else []
+        if not found:
+            return ""
+        known = str(self._saved().get("mdns", ""))
+        instance, target = next(((i, t) for i, t in found if i == known), found[0])
+        if states.get(target) != "device":
+            self._adb("connect", target, timeout=8.0)
+            code, listing = self._adb("devices", timeout=5.0)
+            if dict(parse_devices(listing) if code == 0 else []).get(target) != "device":
+                return ""
+            log.info("telefono collegato col debug wireless: %s", target)
+        if self._mdns_learned != target:
+            self._mdns_learned = target
+            values = {"mdns": instance}
+            code, ips = self._adb("-s", target, "shell", "ip", "-4", "-o", "addr")
+            ip = tailscale_ip(ips) if code == 0 else ""
+            if ip:
+                values["address"] = f"{ip}:{target.rsplit(':', 1)[1]}"
+                log.info("indirizzo Tailscale del debug wireless imparato: %s", values["address"])
+            self._save(**values)
+        return target
+
     # --- scelta del telefono ---------------------------------------------------
 
     def locate(self, force: bool = False, passive: bool = False) -> str:
@@ -250,6 +297,15 @@ class AdbPhoneControl:
             if others and not address:
                 self._serial = others[0]
                 return others[0]
+            wireless = self._wireless(states)
+            if wireless:
+                self._serial = wireless
+                self._failed, self._next_connect = 0, 0.0
+                return wireless
+            address = self.address()
+            if address and states.get(address) == "device":
+                self._serial = address
+                return address
             if address and (force or not passive or self._clock() >= self._next_connect):
                 code, out = self._adb("connect", address, timeout=8.0)
                 code, listing = self._adb("devices", timeout=5.0)

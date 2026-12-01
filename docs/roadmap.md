@@ -9,8 +9,8 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | fatto | 70 |
 | in corso | 12 |
 | decisione aperta | 5 |
-| in attesa | 18 |
-| non iniziato | 8 |
+| in attesa | 19 |
+| non iniziato | 7 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -1261,14 +1261,28 @@ In attesa (23 novembre): l'utente vuole provare a farlo con una LoRA; ci si pens
 
 - Addestrare su sequenze da 16.000-40.000 token non è realistico su questa CPU; il trainer non ha il DPO.
 
-### 33. Controllo del telefono via adb e caricamento automatico del modello per la voce (non iniziato)
+### 33. Telefonate dell'agente con il telefono Android comandato via adb (voce via Bluetooth, STT e TTS dell'agente) (in attesa)
 
-Due idee ancora da progettare.
+1 dicembre, su tua richiesta: lo scopo di adb è far fare e ricevere telefonate all'agente verso altri telefoni, con il suo riconoscimento vocale e la sua voce. Il trasporto «telefono Android» esisteva già: voce via Bluetooth vivavoce verso il PC, chiamata comandata da un'app sul telefono mai installata. Ora la comanda adb, senza niente da installare (`voice/callbridge/adb_phone.py`): componi, rispondi, riaggancia, stato della chiamata. Prima il cavo, poi la rete (Wi-Fi o Tailscale): con il telefono sul cavo il servizio impara l'indirizzo Tailscale e mette adb sulla porta 5555, così resta raggiungibile senza cavo fino al riavvio del telefono. Senza cavo il servizio trova da solo il telefono col debug wireless in rete locale (la porta cambia a ogni riaccensione) e impara il suo indirizzo Tailscale con quella porta, che vale anche fuori casa.
+
+**Fatto e problemi risolti**
+
+- Impostazioni > Voce/Avatar > Telefono: «Chi compone e risponde sul telefono Android» (automatico, solo adb, solo l'app) e l'indirizzo del telefono per adb in rete.
+- Test con un adb finto (15) e con le impostazioni tra server e servizio; tutti i test del servizio voce passano tranne due che non c'entrano (lanciatore Python di Windows, `aiohttp` mancante).
+- Provato sul Galaxy S25 Ultra vero, solo letture: trovato col debug wireless in casa, collegato anche via Tailscale, letti stato della chiamata e nome Bluetooth.
 
 **Decisioni e punti aperti**
 
-- adb: tocca, leggi lo schermo, scorri, senza installare nulla; canale separato dalla app Flutter, più fragile se cambia l'interfaccia di un'app.
-- Voce: oggi non esiste un caricamento automatico del modello quando una funzione vocale ne ha bisogno; costa tempo e VRAM, da decidere insieme.
+- Deciso da te: cavo e rete tutti e due; il telefono sempre disponibile a TaDaMoo.
+- Voce su richiesta (STT e TTS caricati solo quando servono, come l'avatar): nessuna preferenza espressa, non fatto.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Nessuna telefonata vera fatta (serve il tuo via): non provati comporre, rispondere e riagganciare.
+- Il debug wireless si spegne al riavvio del telefono (e su alcune reti Wi-Fi): da lì serve riaccenderlo a mano o il cavo.
+- La voce passa dal Bluetooth: per una telefonata con l'audio il telefono deve stare vicino al PC; via Tailscale da lontano adb comanda la chiamata ma non porta la voce.
+- Rispondere con KEYCODE_CALL e leggere il numero da `dumpsys` dipendono dal telefono: da verificare sul Galaxy S25 Ultra.
+- Le chiamate in arrivo si ascoltano solo con «risposta automatica» accesa, come prima.
 
 ### 39. Registro: link a commit e rami, vista per telefono (fatto)
 

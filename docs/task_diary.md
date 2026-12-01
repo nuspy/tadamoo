@@ -6,6 +6,7 @@ Ultimo aggiornamento: 30 novembre 2026, notte (vedi sezione sotto). Si aggiorna 
 ## 30 novembre
 
 - Fatto (1/12, da provare con il telefono vero): telefonate dell'agente con il telefono Android comandato via adb (33). La voce passa dal Bluetooth al PC, l'agente ascolta e parla con il suo STT e TTS; adb compone, risponde, riaggancia e legge lo stato, senza app sul telefono. Prima il cavo, poi la rete (Wi-Fi o Tailscale), indirizzo imparato dal cavo. Impostazioni in Voce/Avatar > Telefono. Nessuna telefonata vera fatta. Voce su richiesta (STT e TTS): non fatta, nessuna preferenza tua.
+- Fatto (1/12, provato sul telefono vero, solo letture): il telefono si trova anche col debug wireless, senza cavo. Il servizio lo cerca in casa da solo (la porta cambia a ogni riaccensione del debug wireless) e impara il suo indirizzo Tailscale, che funziona anche fuori casa finché il debug wireless resta acceso. Provati il collegamento in casa e quello via Tailscale, lo stato della chiamata e il nome Bluetooth. Nessuna telefonata vera.
 
 - Fatto (1/12): release 3.3 (exciting-chair) pubblicata su GitHub, cinque pacchetti (Windows completo, harness Windows senza motore, Android, Linux completo, server Linux, «Latest»), tag su 83a30ad9e; le bozze 3.2 cancellate. Sito tadamoo.com: cambiati solo i cinque link delle release (copia della pagina tenuta sul server). Email a mio padre inviata con le istruzioni passo per passo e la configurazione del provider.
 
