@@ -342,7 +342,7 @@ sealed class Installer
     void Preflight()
     {
         if (!Environment.Is64BitOperatingSystem) throw new Exception(Tr.T("Serve Windows a 64 bit.", "A 64-bit Windows is required."));
-        foreach (var f in new[] { "requirements.txt", "bin\\basalt.exe" })
+        foreach (var f in new[] { "requirements.txt", "serve\\server.py" })
             if (!File.Exists(Path.Combine(o.Root, f))) throw new Exception(Tr.T($"Manca {f} nella cartella di TaDaMoo.", $"{f} is missing from the TaDaMoo folder."));
         try
         {

@@ -497,10 +497,13 @@ sealed class MainForm : Form
             return;
         }
         string py = Path.Combine(opt.Repo, ".venv", "Scripts", "python.exe");
-        string exe = opt.TestMock ? py : Path.Combine(opt.Repo, "bin", "basalt.exe");
+        bool noEngine = !opt.TestMock && !File.Exists(Path.Combine(opt.Repo, "bin", "basalt.exe"));         // the harness without the inference engine: the Python server alone
+        if (noEngine) standby = true;
+        string exe = opt.TestMock || noEngine ? py : Path.Combine(opt.Repo, "bin", "basalt.exe");
         if (!File.Exists(exe)) { await Fallback(Tr.T($"Manca {exe}: il motore non è costruito in questa cartella (vedi docs\\WINDOWS.md).", $"{exe} is missing: the engine is not built in this folder (see docs\\WINDOWS.md).")); return; }
-        string mode = (standby ? " --standby" : " --listen-first") + " --relaunch-on-model-change";
+        string mode = (standby ? " --standby" : " --listen-first") + (noEngine ? "" : " --relaunch-on-model-change");
         string cmd = opt.TestMock ? $"\"{py}\" -m serve.server --mock-engine --config \"{cfgPath}\" --port {p}{mode}"
+                                  : noEngine ? $"\"{py}\" -m serve.server --config \"{cfgPath}\" --port {p}{mode}"
                                   : $"\"{exe}\" serve --config \"{cfgPath}\" --port {p}{mode}";
         string logDir = Path.Combine(opt.Repo, "logs");
         Directory.CreateDirectory(logDir);
@@ -522,8 +525,8 @@ sealed class MainForm : Form
                 }));
         }
         catch (Exception e) { await Fallback(Tr.T("Avvio del server non riuscito: ", "The server did not start: ") + e.Message); return; }
-        pageView = standby ? "loader" : "stats";
-        autoLoadPending = standby && (opt.Load || ReadState("autoload") == "True");
+        pageView = noEngine ? "chat" : standby ? "loader" : "stats";
+        autoLoadPending = standby && !noEngine && (opt.Load || ReadState("autoload") == "True");
         ShowServer(p, true, standby ? Tr.T($"Avvio di {Program.AppName}…", $"Starting {Program.AppName}…") : Tr.T($"{Program.AppName} riparte con il nuovo modello…", $"{Program.AppName} starts again with the new model…"));
     }
 

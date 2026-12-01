@@ -44,6 +44,9 @@
 .PARAMETER SkipEngine
     Rare. Do not run the CMake build even when something changed; use the binaries already in bin\. Not needed to keep the
     server running: when the engine is up to date the build is skipped by itself.
+.PARAMETER NoEngine
+    The setup of the harness without the inference engine: the app, the server, Python and the tools, with no bin\ (no basalt.exe, no CUDA libraries). The server then starts
+    by itself in standby and answers through the providers. It is the same version as the last full run (VERSION is not touched), in its own .ifp and its own stage folder.
 .PARAMETER SkipDownloads
     Rare. Do not touch the network: the Python installer, the wheels and the name generator must already be in dist\cache.
 .PARAMETER SkipVendored
@@ -78,6 +81,7 @@ param(
     [string]$Name = '',
     [string]$OutDir = 'dist',
     [switch]$SkipEngine,
+    [switch]$NoEngine,
     [switch]$SkipDownloads,
     [switch]$NoSetup,
     [switch]$SkipVendored,
@@ -109,8 +113,10 @@ $Root = $PSScriptRoot
 $Dist = if ([IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $Root $OutDir }
 $Cache = Join-Path $Dist 'cache'
 $AppFolder = 'TaDaMoo'                       # the folder InstallForge creates under the install path
-$Stage = Join-Path (Join-Path $Dist 'stage') $AppFolder
-$IfpPath = Join-Path $Dist 'TaDaMoo-WinGUI.ifp'
+$StageName = if ($NoEngine) { 'stage-harness' } else { 'stage' }
+$Stage = Join-Path (Join-Path $Dist $StageName) $AppFolder
+$SetupPrefix = if ($NoEngine) { 'TaDaMoo-Harness' } else { 'TaDaMoo-WinGUI' }
+$IfpPath = Join-Path $Dist ($SetupPrefix + '.ifp')
 $Company = 'Tadamoo'
 $InstallRoot = '<ProgramFilesX64>\' + $Company + '\'          # C:\Program Files\Tadamoo\ (not <ProgramFiles>: that is x86)
 $AppRel = '<InstallPath>\' + $AppFolder                        # C:\Program Files\Tadamoo\TaDaMoo
@@ -163,10 +169,10 @@ try {
     if ($NewVersion -and $relName) { $curVersion++; $curSub = 0; $relName = '' }
     if ($Name -and $usedNames -contains $Name) { throw "the release name '$Name' was used before" }
     if (-not $relName) { $relName = if ($Name) { $Name } else { New-ReleaseName $usedNames }; $usedNames += $relName; $curSub = 0 }
-    $newSub = $curSub + 1
+    $newSub = if ($NoEngine) { [Math]::Max(1, $curSub) } else { $curSub + 1 }          # the harness setup is of the version just built, not a new one
     $ReleaseLabel = '{0}_(v_{1}_{2})' -f $relName, $curVersion, $newSub       # the name shown everywhere
     $Version = '{0}.{1}' -f $curVersion, $newSub                              # the number InstallForge takes
-    $SetupExe = Join-Path $Dist ("TaDaMoo-WinGUI-{0}-setup.exe" -f $ReleaseLabel)
+    $SetupExe = Join-Path $Dist ("{0}-{1}-setup.exe" -f $SetupPrefix, $ReleaseLabel)
 
     # ------------------------------------------------------------------ what is being packaged
     Step "Source tree (release $ReleaseLabel)"
@@ -176,10 +182,14 @@ try {
     if ($changed.Count) { Warn ("{0} tracked file(s) differ from HEAD and go into the package as they are now: {1}" -f $changed.Count, (($changed | Select-Object -First 8) -join ', ')) }
 
     # ------------------------------------------------------------------ engine
-    $Cuda = Find-Cuda $CudaRoot
-    $env:CUDA_PATH = $Cuda
-    Info "CUDA toolkit: $Cuda"
-    if ($SkipEngine) {
+    if (-not $NoEngine) {
+        $Cuda = Find-Cuda $CudaRoot
+        $env:CUDA_PATH = $Cuda
+        Info "CUDA toolkit: $Cuda"
+    }
+    if ($NoEngine) {
+        Step 'Engine: not in this package (-NoEngine)'
+    } elseif ($SkipEngine) {
         Step 'Engine: skipped (-SkipEngine)'
     } else {
         Step "Engine (CMake, MSVC + CUDA $(Split-Path $Cuda -Leaf))"
@@ -211,13 +221,13 @@ try {
             Run cmake @('--build', 'build-win', '--parallel', '4')
         }
     }
-    foreach ($exe in 'basalt.exe', 'basalt-vision.exe', 'basalt-bench.exe') {
+    foreach ($exe in $(if ($NoEngine) { @() } else { @('basalt.exe', 'basalt-vision.exe', 'basalt-bench.exe') })) {
         if (-not (Test-Path (Join-Path $Root "bin\$exe"))) { throw "bin\$exe is missing: build the engine (run without -SkipEngine)" }
     }
 
     # ------------------------------------------------------------------ stage: tracked files
     Step 'Staging the program folder'
-    if (Test-Path (Join-Path $Dist 'stage')) { Remove-Item -Recurse -Force (Join-Path $Dist 'stage') }
+    if (Test-Path (Join-Path $Dist $StageName)) { Remove-Item -Recurse -Force (Join-Path $Dist $StageName) }
     New-Item -ItemType Directory -Force $Stage | Out-Null
     [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     $files = & git -c core.quotepath=off ls-files
@@ -237,25 +247,30 @@ try {
     Info "$copied tracked files"
 
     # ------------------------------------------------------------------ stage: binaries and runtime libraries
-    $bin = Join-Path $Stage 'bin'
-    New-Item -ItemType Directory -Force $bin | Out-Null
-    Copy-Item (Join-Path $Root 'bin\*.exe') $bin
+    if ($NoEngine) {
+        Info 'bin: none (-NoEngine): the harness has no inference engine'
+        New-Item -ItemType Directory -Force (Join-Path $Stage 'licenses') | Out-Null
+    } else {
+        $bin = Join-Path $Stage 'bin'
+        New-Item -ItemType Directory -Force $bin | Out-Null
+        Copy-Item (Join-Path $Root 'bin\*.exe') $bin
 
-    foreach ($dll in 'cublas64_13.dll', 'cublasLt64_13.dll') {
-        $p = Join-Path $Cuda "bin\x64\$dll"
-        if (-not (Test-Path $p)) { throw "$p not found (the CUDA toolkit the engine was built with)" }
-        Copy-Item $p $bin
+        foreach ($dll in 'cublas64_13.dll', 'cublasLt64_13.dll') {
+            $p = Join-Path $Cuda "bin\x64\$dll"
+            if (-not (Test-Path $p)) { throw "$p not found (the CUDA toolkit the engine was built with)" }
+            Copy-Item $p $bin
+        }
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+        $vs = (& $vswhere -latest -prerelease -products * -property installationPath)
+        $crt = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT') -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch 'Debug' } | Sort-Object { [version]($_.FullName -replace '^.*\\MSVC\\([\d.]+)\\.*$', '$1') } -Descending | Select-Object -First 1
+        if (-not $crt) { throw 'the Microsoft C++ runtime (VC\Redist\MSVC\...\x64\Microsoft.VC*.CRT) was not found in Visual Studio' }
+        foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $crt.FullName $dll) $bin }
+        Info "bin: engine, cuBLAS from $Cuda (CUDA EULA, Attachment A), C++ runtime from $($crt.FullName)"
+        $lic = Join-Path $Stage 'licenses'
+        New-Item -ItemType Directory -Force $lic | Out-Null
+        Copy-Item (Join-Path $cuda 'EULA.txt') (Join-Path $lic 'NVIDIA-CUDA-EULA.txt')
     }
-    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $vs = (& $vswhere -latest -prerelease -products * -property installationPath)
-    $crt = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT') -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -notmatch 'Debug' } | Sort-Object { [version]($_.FullName -replace '^.*\\MSVC\\([\d.]+)\\.*$', '$1') } -Descending | Select-Object -First 1
-    if (-not $crt) { throw 'the Microsoft C++ runtime (VC\Redist\MSVC\...\x64\Microsoft.VC*.CRT) was not found in Visual Studio' }
-    foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $crt.FullName $dll) $bin }
-    Info "bin: engine, cuBLAS from $Cuda (CUDA EULA, Attachment A), C++ runtime from $($crt.FullName)"
-    $lic = Join-Path $Stage 'licenses'
-    New-Item -ItemType Directory -Force $lic | Out-Null
-    Copy-Item (Join-Path $cuda 'EULA.txt') (Join-Path $lic 'NVIDIA-CUDA-EULA.txt')
 
     # ------------------------------------------------------------------ desktop app and setup helper
     Step 'Desktop app and setup helper (.NET 8, self-contained)'
@@ -731,6 +746,7 @@ The setup\ folder is removed by the installer once everything is in place. The Q
     function Clear-El($El) { while ($El.HasChildNodes) { [void]$El.RemoveChild($El.FirstChild) } }
 
     (Node 'ProductInformation/Version').InnerText = $Version
+    if ($NoEngine) { (Node 'ProductInformation/Name').InnerText = 'TaDaMoo harness (no engine)' }
 
     # the program folder: ONE directory, kept as a subfolder of the install path
     $inst = Node 'InstallerConfiguration/InstallationFiles'
@@ -827,7 +843,9 @@ The setup\ folder is removed by the installer once everything is in place. The Q
     Step 'The app on this PC (tools\windows\desktop\publish)'
     $local = Join-Path $Root 'tools\windows\desktop\publish'
     $appUpdated = $false
-    if (Get-Process TaDaMoo -ErrorAction SilentlyContinue) {
+    if ($NoEngine) {
+        Info 'not touched (-NoEngine)'
+    } elseif (Get-Process TaDaMoo -ErrorAction SilentlyContinue) {
         Warn 'TaDaMoo is open, so the app on this PC was not updated: close it and the next run will update it (the setup is built anyway)'
     } else {
         New-Item -ItemType Directory -Force $local | Out-Null
@@ -837,11 +855,13 @@ The setup\ folder is removed by the installer once everything is in place. The Q
     }
 
     # ------------------------------------------------------------------ the new numbers are kept only now that everything worked
-    [ordered]@{ version = $curVersion; subversion = $newSub; name = $relName; names_used = @($usedNames); release = $ReleaseLabel;
-                built = (Get-Date -Format 's'); commit = $commit } | ConvertTo-Json | Set-Content -Encoding UTF8 $VersionFile
+    if (-not $NoEngine) {
+        [ordered]@{ version = $curVersion; subversion = $newSub; name = $relName; names_used = @($usedNames); release = $ReleaseLabel;
+                    built = (Get-Date -Format 's'); commit = $commit } | ConvertTo-Json | Set-Content -Encoding UTF8 $VersionFile
+    }
 
     if (-not $NoSetup) {                                           # only the setup just built stays: earlier versions are deleted
-        $older = @(Get-ChildItem -LiteralPath $Dist -Filter 'TaDaMoo-WinGUI-*-setup.exe' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne (Resolve-Path -LiteralPath $SetupExe).Path })
+        $older = @(Get-ChildItem -LiteralPath $Dist -Filter ($SetupPrefix + '-*-setup.exe') -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne (Resolve-Path -LiteralPath $SetupExe).Path })
         foreach ($f in $older) { Remove-Item -LiteralPath $f.FullName -Force; Info ('deleted the setup of an earlier version: {0}' -f $f.Name) }
         foreach ($f in @(Get-ChildItem -LiteralPath $Cache -Filter 'python-*-amd64.exe' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne $pyInstaller.Name })) {
             Remove-Item -LiteralPath $f.FullName -Force; Info ('deleted an older Python installer from the cache: {0}' -f $f.Name)
