@@ -125,6 +125,33 @@ function Keys($items) { $q = New-Object System.Collections.Queue; foreach ($i in
         $keys = Keys ((Key 'ab') + (Special 'Enter'))
         Must ((Line ((Key 'ab') + (Special 'Enter'))) -eq 'ab') 'keys handed in by a check are never taken for a paste'
     }
+    Add-Check 'a card of questions is asked in the terminal and answered the way the page answers: ask: and a JSON text' {
+        $o1 = [pscustomobject]@{ id = 'o1'; label = 'Try'; recommended = $true; description = 'first' }
+        $o2 = [pscustomobject]@{ id = 'o2'; label = 'Stop'; recommended = $false; description = '' }
+        $o3 = [pscustomobject]@{ id = 'o3'; label = 'Report'; recommended = $false; description = '' }
+        $ask = [pscustomobject]@{ id = 'a1'; intro = 'I keep running into the same problem.'; questions = @(
+            [pscustomobject]@{ id = 'q1'; text = 'How should I go on?'; kind = 'single'; allow_other = $true; required = $true; options = @($o1, $o2) },
+            [pscustomobject]@{ id = 'q2'; text = 'Which ones?'; kind = 'multi'; allow_other = $false; required = $true; options = @($o1, $o2, $o3) },
+            [pscustomobject]@{ id = 'q3'; text = 'Name?'; kind = 'free'; allow_other = $false; required = $true; default = 'dflt'; options = @() }) }
+        function Run-Card($lines) {
+            $script:cardLines = New-Object System.Collections.Queue; foreach ($l in $lines) { $script:cardLines.Enqueue($l) }
+            $script:cardSaid = New-Object System.Collections.ArrayList
+            ConvertTo-TaDaMooCardAnswer $ask 'en' { param($p) $script:cardLines.Dequeue() } { param($s) $null = $script:cardSaid.Add($s) }
+        }
+        $v = Run-Card @('', '9', '1,3', '')
+        Must ($v.StartsWith('ask:')) 'the answer has no prefix'
+        $d = $v.Substring(4) | ConvertFrom-Json
+        Must ($d.status -eq 'submitted') ('status ' + $d.status)
+        Must (@($d.answers.q1.picked) -join ',' -eq 'o1') ('q1: Enter takes the recommended one: ' + ($d.answers.q1.picked -join ','))
+        Must (@($d.answers.q2.picked) -join ',' -eq 'o1,o3') ('q2: ' + ($d.answers.q2.picked -join ','))
+        Must ($d.answers.q3.text -eq 'dflt') ('q3: Enter takes the default text: ' + $d.answers.q3.text)
+        Must (($script:cardSaid -join '|').Contains('1. Try (recommended)') -and ($script:cardSaid -join '|').Contains('How should I go on?')) 'the question and the options are not shown'
+        $d = (Run-Card @('my own way', '2', 'Mario')).Substring(4) | ConvertFrom-Json
+        Must ($d.answers.q1.text -eq 'my own way' -and @($d.answers.q1.picked).Count -eq 0) 'the own answer of a single question'
+        Must ($d.answers.q3.text -eq 'Mario') 'the typed answer of a free question'
+        Must ((Run-Card @('0')).Substring(4) -match '"status":"skipped"') '0 does not skip the questions'
+        Must ((Run-Card @('c')).Substring(4) -match '"status":"chat"') 'c does not answer in the chat'
+    }
     Add-Check 'the arrows move between the characters and text is put in at the cursor' {
         $got = Line ((Key 'hello world') + (Left 5) + (Key 'X') + (Special 'Enter'))
         Must ($got -eq 'hello Xworld') ("got: [$got]")
