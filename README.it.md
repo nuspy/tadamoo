@@ -154,7 +154,7 @@ Il server parla entrambe le API anche verso l'esterno, così gli editor e gli st
 | Cosa | Dove | Per |
 |---|---|---|
 | **Windows**, completo | [windows-v3.3](https://github.com/nuspy/tadamoo/releases/tag/windows-v3.3) | app, motore, server e Python su un solo PC |
-| **Windows**, solo GUI | [windows-gui-only-v3.3](https://github.com/nuspy/tadamoo/releases/tag/windows-gui-only-v3.3) | una finestra su un server che gira altrove |
+| **Windows**, harness senza motore di inferenza | [windows-harness-v3.3](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v3.3) | app, server e Python, che rispondono tramite i provider; senza Basalt-Plus (vedi [il pacchetto](docs/windows-harness.md)) |
 | **Linux**, completo | [linux-complete-v3.3](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v3.3) | harness, installer e motore Basalt-Plus |
 | **Linux**, server | [server-linux-v3.3](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v3.3) | harness e installer |
 | **Android** | [android-v3.3](https://github.com/nuspy/tadamoo/releases/tag/android-v3.3) | l'app per il telefono |
@@ -176,7 +176,7 @@ Basalt-Plus richiede una scheda NVIDIA Blackwell (serie RTX 50, compute capabili
 ## Per saperne di più
 
 - [Manuale](docs/harness-manual.it.md) e [riferimento dell'harness](docs/harness.md)
-- [Installare su un server](docs/deploy.md), [l'app desktop e i server remoti](docs/desktop-servers.md), [solo GUI per Windows](docs/windows-gui-only.md), [sicurezza del server](docs/server-security.md)
+- [Installare su un server](docs/deploy.md), [l'app desktop e i server remoti](docs/desktop-servers.md), [solo GUI per Windows](docs/windows-gui-only.md), [l'harness senza motore](docs/windows-harness.md), [sicurezza del server](docs/server-security.md)
 - [Azioni richieste](docs/actions.md), [orchestrazione: piani, routine, cron](docs/orchestration.md), [il consiglio](docs/council.md), [il registro dei compiti](docs/task-register.md)
 - [Livelli del contesto](docs/context-layers.md), [compattazione](docs/compaction.md), [personalità](docs/personas.md), [memoria](docs/harness-study/memory.md), [RAG](docs/rag.md)
 - [Voce e avatar](docs/voice/service.md), [media](docs/media/README.md), [Telegram](docs/telegram.md), [controllo del computer](docs/computer-control.md)

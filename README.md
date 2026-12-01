@@ -142,7 +142,7 @@ The server also speaks both APIs outward, so editors and tools you already use c
   <img src="docs/assets/readme/architecture.svg" alt="Interfaces, the harness, model routes, engines and providers" width="100%">
 </p>
 
-- **Windows app** with the local server, the Loader and a window on any server; a GUI-only install when the server lives elsewhere.
+- **Windows app** with the local server, the Loader and a window on any server; an install of the harness without the engine, for a PC that answers through the providers.
 - **A server on Linux**, Docker or Kubernetes, reached from a browser, the desktop app or the phone, behind your own proxy and key. The key can be changed from the page, the app and any connected client.
 - **Android app** with chat, voice, avatars and a tab of the actions waiting for you, with standard notifications.
 - **Telegram, command line and editors**: `python -m tadamoo -p "task"`, and the agent of any editor that speaks ACP.
@@ -154,7 +154,7 @@ The server also speaks both APIs outward, so editors and tools you already use c
 | What | Where | For |
 |---|---|---|
 | **Windows**, complete | [windows-v3.3](https://github.com/nuspy/tadamoo/releases/tag/windows-v3.3) | the app, the engine, the server and Python on one PC |
-| **Windows**, GUI only | [windows-gui-only-v3.3](https://github.com/nuspy/tadamoo/releases/tag/windows-gui-only-v3.3) | a window on a server that runs elsewhere |
+| **Windows**, harness without the inference engine | [windows-harness-v3.3](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v3.3) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
 | **Linux**, complete | [linux-complete-v3.3](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v3.3) | the harness, the installer and the Basalt-Plus engine |
 | **Linux**, server | [server-linux-v3.3](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v3.3) | the harness and the installer |
 | **Android** | [android-v3.3](https://github.com/nuspy/tadamoo/releases/tag/android-v3.3) | the phone app |
@@ -176,7 +176,7 @@ Basalt-Plus needs an NVIDIA Blackwell GPU (RTX 50 series, compute capability 12.
 ## Learn more
 
 - [Manual](docs/harness-manual.md) and [harness reference](docs/harness.md)
-- [Install on a server](docs/deploy.md), [the desktop app and remote servers](docs/desktop-servers.md), [GUI-only for Windows](docs/windows-gui-only.md), [server security](docs/server-security.md)
+- [Install on a server](docs/deploy.md), [the desktop app and remote servers](docs/desktop-servers.md), [GUI-only for Windows](docs/windows-gui-only.md), [the harness without the engine](docs/windows-harness.md), [server security](docs/server-security.md)
 - [Required actions](docs/actions.md), [orchestration: plans, routines, cron](docs/orchestration.md), [the council](docs/council.md), [the register of tasks](docs/task-register.md)
 - [Context layers](docs/context-layers.md), [compaction](docs/compaction.md), [personalities](docs/personas.md), [memory](docs/harness-study/memory.md), [RAG](docs/rag.md)
 - [Voice and avatars](docs/voice/service.md), [media](docs/media/README.md), [Telegram](docs/telegram.md), [computer control](docs/computer-control.md)
