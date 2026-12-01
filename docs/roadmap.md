@@ -7,8 +7,8 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | Stato | Nodi |
 |---|---|
 | fatto | 70 |
-| in corso | 10 |
-| decisione aperta | 4 |
+| in corso | 12 |
+| decisione aperta | 5 |
 | in attesa | 18 |
 | non iniziato | 8 |
 
@@ -1216,6 +1216,30 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Non provato con una domanda vera dell'agente in una console vera.
 
+### 112. Windows: l'harness senza motore di inferenza prende il posto del pacchetto «solo GUI» (in corso)
+
+1 dicembre, su tua richiesta. Il pacchetto «solo GUI» non serviva a molto senza harness: ora c'è un setup con app, server, Python e componenti aggiuntivi, senza `bin\` (niente motore né librerie CUDA), 316 MB invece di 771. L'app, se non trova `bin\basalt.exe`, avvia da sola il server Python in standby e risponde tramite i provider. Si costruisce con `compile_and_package.ps1 -NoEngine`, stessa versione, progetto e cartella propri.
+
+**Fatto e problemi risolti**
+
+- Provato: il server parte da solo senza motore e dice `engine_installed: false`; il setup e l'app compilano; la pagina `docs/windows-harness.md` spiega il pacchetto.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il setup non è stato installato su un PC vero: lo prova tuo padre, poi tu.
+
+### 113. Nessun dato personale nel repository e nei pacchetti (in corso)
+
+1 dicembre, su tua richiesta. Scansione dei file tracciati e dei pacchetti (cartelle dei setup Windows, archivio Linux, APK con i binari) contro i tuoi valori veri (chiavi, password, token, indirizzi) e contro i formati tipici. Nessuna chiave, password o token tuo. Tolti dai file: gli indirizzi Tailscale e di casa dei tuoi dispositivi, il nome del PC, il tuo utente in alcuni percorsi, un indirizzo email scritto per errore nel diario; l'app Android non porta più l'indirizzo del Raspberry (resta il nome `raspstart`).
+
+**Decisioni e punti aperti**
+
+- Deciso da te: la storia dei commit resta com'è (niente force-push); i file e i pacchetti sono puliti.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Gli indirizzi e l'email restano nella storia pubblica dei commit di GitHub. Restano nei file solo l'email di contatto pubblica (LICENSE, README) e indirizzi d'esempio.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -1867,6 +1891,24 @@ Dallo studio del 63. Dopo una risposta lunga, in storia dovrebbero restare solo 
 
 - Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato).
 - La creazione guidata di una skill dalle richieste (la finestra di modifica della GUI) non ha un equivalente nel terminale: la fa il modello con il suo strumento e mostra il risultato prima di tenerla.
+
+### 111. Sicurezza degli ingressi e delle uscite: chiave per ACP, GUI web solo dalla rete interna o da Tailscale (analisi fatta, da decidere) (decisione aperta)
+
+Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gli ingressi ACP e far raggiungere la GUI web solo dalla rete interna o dalla rete privata Tailscale. Prima un'analisi di tutti i punti di ingresso e di uscita: fatta da `oracle` in sola lettura (cinque file in `D:\tmp\security_analysis\`: riassunto, ingressi HTTP, altri ingressi, uscite, filtro per rete).
+
+**Fatto e problemi risolti**
+
+- Analisi completa con riferimenti al codice, i 10 rischi in ordine e l'ordine di lavoro consigliato.
+- Provato su un server di prova: le pagine di altri siti e il DNS rebinding sono respinti su `/api/*`; `/v1/*` è aperto a ogni pagina per scelta (CORS).
+
+**Decisioni e punti aperti**
+
+- Da decidere con te, punto per punto: `/v1` con chiave quando la richiesta viene da una pagina di un altro sito e niente inoltro al cloud senza chiave; chiave e niente CORS aperto sulla porta del modulo del terminale (37421); i proxy sulla stessa macchina; il filtro per rete (loopback sempre, reti private e Tailscale con due interruttori); chiavi con nome anche sul listener principale, una per ACP e una per ogni app; valori predefiniti più stretti; interruttori per le uscite.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- I rischi più seri secondo l'analisi: `/v1` usabile da ogni pagina web e, con la funzione per i programmi esterni sul primario cloud, a spese del provider; il modulo del terminale senza chiave quando è acceso; un proxy locale che fa sembrare «questo PC» ogni client; una chiave del telefono che vale una shell (livello auto). Alcuni punti sono ipotesi da provare (il proxy di billion-context).
+- Fuori da TaDaMoo: un `tailscale serve` sulla 8443 inoltra a 127.0.0.1:8080, la porta vietata; PostgreSQL ascolta su tutte le interfacce.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

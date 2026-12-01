@@ -5,6 +5,14 @@ Ultimo aggiornamento: 30 novembre 2026, notte (vedi sezione sotto). Si aggiorna 
 
 ## 30 novembre
 
+- Fatto (1/12): pacchetti 3.3 rifatti dai sorgenti puliti: setup Windows completo, harness Windows senza motore (sostituisce «solo GUI», 112), APK, Linux completo e server Linux. Prima della pubblicazione: bozze su GitHub, poi pubblicazione, i link del sito tadamoo.com e l'email a mio padre con le istruzioni.
+
+- Fatto (1/12): nessun dato personale nei file e nei pacchetti (113); la storia dei commit resta com'è, per tua scelta.
+
+- Decisione tua in attesa (1/12): sicurezza di ingressi e uscite (111), analisi di `oracle` in `D:\tmp\security_analysis\`.
+
+- Da fare quando chiudi TaDaMoo (1/12): l'app di sviluppo in `tools\windows\desktop\publish` è del 26 novembre; va sostituita con quella nuova (lo script la salta sempre perché l'app è aperta). Il modulo del terminale in `tools\terminal\PSLLMKit` era alla 0.5.0: aggiornato alla 0.6.1.
+
 - Fatto (1/12): 66 misurato: 6474 parole su 6000 chieste (108%) con il provider primario in uso, in una chiamata; il modello locale non è stato caricato (primario cloud). 104 chiuso: `/install-skill`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill` nel terminale. 85 e 95 chiusi: ciò che manca descrive parti interne di Claude Code senza equivalente qui.
 
 - In corso (1/12): pacchetti 3.3 con il modulo 0.6.1 (tag e push di API-CLI fatti), poi bozze, pubblicazione e l'email a mio padre con il link della release Windows solo GUI.
