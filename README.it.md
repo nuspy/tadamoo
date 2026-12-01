@@ -149,15 +149,15 @@ Il server parla entrambe le API anche verso l'esterno, così gli editor e gli st
 
 ## Installazione
 
-**Release attuale: 3.2, *exciting-chair*.**
+**Release attuale: 3.3, *exciting-chair*.**
 
 | Cosa | Dove | Per |
 |---|---|---|
-| **Windows**, completo | [windows-v3.2](https://github.com/nuspy/tadamoo/releases/tag/windows-v3.2) | app, motore, server e Python su un solo PC |
-| **Windows**, solo GUI | [windows-gui-only-v3.2](https://github.com/nuspy/tadamoo/releases/tag/windows-gui-only-v3.2) | una finestra su un server che gira altrove |
-| **Linux**, completo | [linux-complete-v3.2](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v3.2) | harness, installer e motore Basalt-Plus |
-| **Linux**, server | [server-linux-v3.2](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v3.2) | harness e installer |
-| **Android** | [android-v3.2](https://github.com/nuspy/tadamoo/releases/tag/android-v3.2) | l'app per il telefono |
+| **Windows**, completo | [windows-v3.3](https://github.com/nuspy/tadamoo/releases/tag/windows-v3.3) | app, motore, server e Python su un solo PC |
+| **Windows**, solo GUI | [windows-gui-only-v3.3](https://github.com/nuspy/tadamoo/releases/tag/windows-gui-only-v3.3) | una finestra su un server che gira altrove |
+| **Linux**, completo | [linux-complete-v3.3](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v3.3) | harness, installer e motore Basalt-Plus |
+| **Linux**, server | [server-linux-v3.3](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v3.3) | harness e installer |
+| **Android** | [android-v3.3](https://github.com/nuspy/tadamoo/releases/tag/android-v3.3) | l'app per il telefono |
 | **Mac** | da compilare da questo repository | la finestra su un server (predisposto in [deploy/mac](deploy/mac/README.md)) |
 
 agent-desktop e agent-browser (Vercel Labs, Apache-2.0) sono compilati da `third_party/` e stanno dentro i pacchetti Windows e Linux.
@@ -165,7 +165,7 @@ agent-desktop e agent-browser (Vercel Labs, Apache-2.0) sono compilati da `third
 Su Linux:
 
 ```
-tar xzf TaDaMoo-linux-complete-v3.2.tar.gz && cd tadamoo-3.2
+tar xzf TaDaMoo-linux-complete-v3.3.tar.gz && cd tadamoo-3.3
 sudo deploy/linux/install.sh install --components harness,basalt --public-name tadamoo.example.org --proxy nginx --generate-key
 ```
 

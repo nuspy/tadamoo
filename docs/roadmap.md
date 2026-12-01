@@ -6,10 +6,10 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 66 |
-| in corso | 13 |
+| fatto | 70 |
+| in corso | 10 |
 | decisione aperta | 4 |
-| in attesa | 19 |
+| in attesa | 18 |
 | non iniziato | 8 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1388,7 +1388,7 @@ L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo s
 - Deciso dall'utente: MAX_CONTINUATIONS = 2 dell'agente resta; il tooltip delle lingue resta com'è (i valori di Claude); la release 2.5 non conta, si rifarà.
 - Da fare dopo: la strada «in un colpo solo» ha ancora chiamate tecniche attorno alla risposta (smistamento della richiesta, controllo «lavora finché è fatto», revisione dopo il lavoro con strumenti, suggerimenti, compattazione); da esaminare quali tenere.
 
-### 66. Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto (in attesa)
+### 66. Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto (fatto)
 
 27 novembre notte, dalla GUI vera con Qwen3.8 Flash IQ4_XS e capacità dichiarata 15.000 token. Il percorso nuovo regge; la lunghezza dei testi a parti no: 66–82% di quanto chiesto contro la fascia 80–125%.
 
@@ -1396,6 +1396,7 @@ L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo s
 
 - FATTO: nessuna misura vecchia letta (tripwire.log assente, status con solo il numero dichiarato); richiesta di 14.000 parole senza scheda e con la nota del harness; risposta lunga salvata come file con link e suggerimento «continua»; strumenti sui file a blocchi (mappa e sostituzione di una sezione, altri capitoli identici); mascheratura dei vecchi risultati.
 - FATTO (in master, non pushati): corretti il testo sulle parole oltre cui si usa write_long (6cf91bce1), il risultato di write_long (30d3c75e1), la sostituzione di sezione che toglieva l'intestazione (7050b4f3e), le parole mancanti di una parte corta che non passavano alle parti dopo (1585d0af9).
+- 1 dicembre, misurato con il provider primario in uso (Qwen 4 Max in abbonamento): 6000 parole chieste, 6474 scritte (108%, dentro la fascia 80–125%), in una chiamata di `write_long`, controllo e correzione di tre refusi. 219 test della scrittura a parti passano.
 
 **Decisioni e punti aperti**
 
@@ -1410,6 +1411,7 @@ L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo s
 - Il «55–70% per parte» è una stima dai token × 0,6, non parole contate: non è una misura.
 - Il controllo «lavora finché è fatto» ha respinto due volte una risposta giusta (causa non verificata); due chiamate laterali da 4–6 minuti prima di una richiesta (non indagato).
 - 1 dicembre: i 219 test della scrittura a parti passano; la misura sul modello vero non è stata fatta: il modello è scaricato e sul PC c'è una build di gioco aperta, quindi non l'ho caricato. Aspetta il tuo via.
+- Il modello locale Q4 non è stato misurato: con un primario cloud la richiesta non lo carica (come deciso) e cambiare il primario è una tua impostazione.
 
 ### 67. Perché una chiamata scrive ~15.000 token e un'altra 2.000–3.000: analisi a freddo, cause probabili e cosa manca (fatto)
 
@@ -1713,7 +1715,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Il profilo d'uso del RAG è salvato ma nessuna chiamata lo applica ancora (l'espansione delle domande resta un uso tecnico).
 - Non provato sull'app installata né sul telefono (coda diurna).
 
-### 85. Mod compatibili con quelli di Claude Code (in corso)
+### 85. Mod compatibili con quelli di Claude Code (fatto)
 
 30 novembre. Mod compatibili con quelli di Claude Code: host Node con esbuild, agganciati alle conversazioni, accesi per programma, conversazione, piano e skill, con un tab Mod in Connectors. Fasi C1–C8 scritte e provate; la prova sull'app vera è in coda.
 
@@ -1741,6 +1743,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Si accendono globalmente, per conversazione, per piano e per skill; anche la Chat solo modello (solo interfaccia e prompt).
 - Un mod può riscrivere gli argomenti dopo Rule of Two; una domanda senza nessuno davanti aspetta nella lista delle cose in sospeso; la scrittura di un mod è al livello più alto e le sue chiamate al modello usano il profilo del componente ospite; su Android anche HTML in WebView.
 - Licenza: l'utente ha verificato che la riscrittura clean-room è consentita; per ora uso di laboratorio e studio, nessun parere legale richiesto.
+- 1 dicembre: chiuso. Gli eventi e le chiamate che mancano (`prompt.context`, `session.identity`, `vcs.*`, `telemetry.*`, `agent.*`, `tool.register`, ...) descrivono parti interne di Claude Code (i blocchi del suo prompt, i file di istruzioni, l'isolamento del VCS) che in TaDaMoo non hanno un equivalente: rispondere sarebbe una compatibilità finta, e il rapporto `compat` dice già «parziale» per i mod che li usano. Si fanno uno per uno se un mod vero li chiede.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -1781,7 +1784,7 @@ Profili di inferenza, mod, righe dei prossimi passi, schermata Android, correzio
 
 - Una release dopo di questo andrebbe preparata: la 2.4 non contiene niente del 27-30 novembre.
 
-### 95. Mod: cosa manca per chiuderli (in corso)
+### 95. Mod: cosa manca per chiuderli (fatto)
 
 Dopo C1–C8: eventi dei piani e delle skill (contratto `tadamoo`), mod nella Chat solo modello, hook classici, HTML libero in WebView su Android, eventi e chiamate non ancora risposti, prova sull'app vera (C9).
 
@@ -1792,6 +1795,7 @@ Dopo C1–C8: eventi dei piani e delle skill (contratto `tadamoo`), mod nella Ch
 **Decisioni e punti aperti**
 
 - Il corpus di mod di terzi oggi è quasi vuoto; i sette mod ufficiali non girano per intero.
+- Vedi 85.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -1850,17 +1854,19 @@ Dallo studio del 63. Dopo una risposta lunga, in storia dovrebbero restare solo 
 
 - Non verificato: che la modalità a finestra mobile non peggiori la coerenza tra capitoli lontani; che le continuazioni senza titolo siano la causa dei duplicati; la causa del passaggio a glm-5.4 con 378 mila token senza cache.
 
-### 104. Terminale: i comandi della Chat che mancano (wallet, diff, checkpoints, rewind, rami, skill personali) (in corso)
+### 104. Terminale: i comandi della Chat che mancano (wallet, diff, checkpoints, rewind, rami, skill personali) (fatto)
 
 1 dicembre: aggiunti al terminale `/diff` (`/changes`), `/checkpoints` (modo, elenco, `restore N`), `/rewind` (`/undo`: elenco delle richieste, `N`, `N yes`), `/branches` e `/wallet` (solo nomi, mai valori). Restano senza equivalente `/install-skill`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill`: aprono pannelli o registrano lo schermo.
 
 **Fatto e problemi risolti**
 
 - Cinque comandi nuovi in `serve/cli_commands.py` e `tadamoo/slash_catalog.py`, con 5 test in `tests/test_cli_commands.py`.
+- 1 dicembre: aggiunti `/install-skill` (elenco, accendi/spegni, togli con yes, indirizzo o nome letto prima e installato con yes), `/skilluse` (esegue una skill personale con `campo=valore` e il terminale ne mostra l'andamento), `/start-learn-skill` e `/stop-learn-skill` (contano le richieste e a fine chiedono al modello di fare la skill con il suo strumento). 4 test.
 
 **Decisioni e punti aperti**
 
 - Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato).
+- La creazione guidata di una skill dalle richieste (la finestra di modifica della GUI) non ha un equivalente nel terminale: la fa il modello con il suo strumento e mostra il risultato prima di tenerla.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

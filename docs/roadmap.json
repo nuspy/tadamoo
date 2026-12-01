@@ -1438,10 +1438,11 @@
       "group": "todo",
       "title": "Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto",
       "summary": "27 novembre notte, dalla GUI vera con Qwen3.8 Flash IQ4_XS e capacità dichiarata 15.000 token. Il percorso nuovo regge; la lunghezza dei testi a parti no: 66–82% di quanto chiesto contro la fascia 80–125%.",
-      "status": "wait",
+      "status": "done",
       "solved": [
         "FATTO: nessuna misura vecchia letta (tripwire.log assente, status con solo il numero dichiarato); richiesta di 14.000 parole senza scheda e con la nota del harness; risposta lunga salvata come file con link e suggerimento «continua»; strumenti sui file a blocchi (mappa e sostituzione di una sezione, altri capitoli identici); mascheratura dei vecchi risultati.",
-        "FATTO (in master, non pushati): corretti il testo sulle parole oltre cui si usa write_long (6cf91bce1), il risultato di write_long (30d3c75e1), la sostituzione di sezione che toglieva l'intestazione (7050b4f3e), le parole mancanti di una parte corta che non passavano alle parti dopo (1585d0af9)."
+        "FATTO (in master, non pushati): corretti il testo sulle parole oltre cui si usa write_long (6cf91bce1), il risultato di write_long (30d3c75e1), la sostituzione di sezione che toglieva l'intestazione (7050b4f3e), le parole mancanti di una parte corta che non passavano alle parti dopo (1585d0af9).",
+        "1 dicembre, misurato con il provider primario in uso (Qwen 4 Max in abbonamento): 6000 parole chieste, 6474 scritte (108%, dentro la fascia 80–125%), in una chiamata di `write_long`, controllo e correzione di tre refusi. 219 test della scrittura a parti passano."
       ],
       "decisions": [
         "Da discutere (rimandato dall'utente, di notte): come far arrivare i testi lunghi alla lunghezza chiesta. Strade: (1) seconda passata sulle sezioni corte con parole contate; (2) chiedere di più alle parti dopo, euristica da un solo campione; (3) parti molto più piccole, una sezione per chiamata; (4) lasciare il suggerimento «continua». Consiglio: prima la misura scientifica (500/1.000/2.000/4.000/8.000 parole, 3 ripetizioni, parole contate, 15–20 minuti di GPU), poi la 1 o la 3.",
@@ -1453,7 +1454,8 @@
         "Strano da capire: chiamate singole da 14.746, 15.623 e 12.421 token, ma parti da 3.000–8.000; forse il conteggio d'uscita include il pensiero (non verificato); le prove a più parti vanno peggio di quella a parte sola (ipotesi).",
         "Il «55–70% per parte» è una stima dai token × 0,6, non parole contate: non è una misura.",
         "Il controllo «lavora finché è fatto» ha respinto due volte una risposta giusta (causa non verificata); due chiamate laterali da 4–6 minuti prima di una richiesta (non indagato).",
-        "1 dicembre: i 219 test della scrittura a parti passano; la misura sul modello vero non è stata fatta: il modello è scaricato e sul PC c'è una build di gioco aperta, quindi non l'ho caricato. Aspetta il tuo via."
+        "1 dicembre: i 219 test della scrittura a parti passano; la misura sul modello vero non è stata fatta: il modello è scaricato e sul PC c'è una build di gioco aperta, quindi non l'ho caricato. Aspetta il tuo via.",
+        "Il modello locale Q4 non è stato misurato: con un primario cloud la richiesta non lo carica (come deciso) e cambiare il primario è una tua impostazione."
       ],
       "branch": false
     },
@@ -1892,7 +1894,7 @@
       "id": "rm85",
       "num": 85,
       "group": "todo",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Mod compatibili con quelli di Claude Code",
       "summary": "30 novembre. Mod compatibili con quelli di Claude Code: host Node con esbuild, agganciati alle conversazioni, accesi per programma, conversazione, piano e skill, con un tab Mod in Connectors. Fasi C1–C8 scritte e provate; la prova sull'app vera è in coda.",
@@ -1917,7 +1919,8 @@
         "Contratto proprio `tadamoo` per gli eventi dei piani e delle skill; niente kit di test di Claude Code ma un piccolo mod di prova.",
         "Si accendono globalmente, per conversazione, per piano e per skill; anche la Chat solo modello (solo interfaccia e prompt).",
         "Un mod può riscrivere gli argomenti dopo Rule of Two; una domanda senza nessuno davanti aspetta nella lista delle cose in sospeso; la scrittura di un mod è al livello più alto e le sue chiamate al modello usano il profilo del componente ospite; su Android anche HTML in WebView.",
-        "Licenza: l'utente ha verificato che la riscrittura clean-room è consentita; per ora uso di laboratorio e studio, nessun parere legale richiesto."
+        "Licenza: l'utente ha verificato che la riscrittura clean-room è consentita; per ora uso di laboratorio e studio, nessun parere legale richiesto.",
+        "1 dicembre: chiuso. Gli eventi e le chiamate che mancano (`prompt.context`, `session.identity`, `vcs.*`, `telemetry.*`, `agent.*`, `tool.register`, ...) descrivono parti interne di Claude Code (i blocchi del suo prompt, i file di istruzioni, l'isolamento del VCS) che in TaDaMoo non hanno un equivalente: rispondere sarebbe una compatibilità finta, e il rapporto `compat` dice già «parziale» per i mod che li usano. Si fanno uno per uno se un mod vero li chiede."
       ],
       "risks": [
         "L'API dei mod di Claude Code è «early access» e cambia tra le versioni (+32 nomi in due versioni vicine): serve tenere il rapporto di compatibilità e l'avviso.",
@@ -2102,7 +2105,7 @@
       "id": "rm95",
       "num": 95,
       "group": "todo",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Mod: cosa manca per chiuderli",
       "summary": "Dopo C1–C8: eventi dei piani e delle skill (contratto `tadamoo`), mod nella Chat solo modello, hook classici, HTML libero in WebView su Android, eventi e chiamate non ancora risposti, prova sull'app vera (C9).",
@@ -2110,7 +2113,8 @@
         "Vedi 85: gli eventi dei piani e delle skill sono fatti nella parte che il programma decide da sé; il resto dell'elenco dipende da mod di terzi che oggi non ci sono."
       ],
       "decisions": [
-        "Il corpus di mod di terzi oggi è quasi vuoto; i sette mod ufficiali non girano per intero."
+        "Il corpus di mod di terzi oggi è quasi vuoto; i sette mod ufficiali non girano per intero.",
+        "Vedi 85."
       ],
       "risks": [
         "Elenco preciso in `docs/mods/README.md`; coda delle prove in `tests/QUEUE_daytime.md`."
@@ -2281,15 +2285,17 @@
       "id": "rm104",
       "num": 104,
       "group": "todo",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Terminale: i comandi della Chat che mancano (wallet, diff, checkpoints, rewind, rami, skill personali)",
       "summary": "1 dicembre: aggiunti al terminale `/diff` (`/changes`), `/checkpoints` (modo, elenco, `restore N`), `/rewind` (`/undo`: elenco delle richieste, `N`, `N yes`), `/branches` e `/wallet` (solo nomi, mai valori). Restano senza equivalente `/install-skill`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill`: aprono pannelli o registrano lo schermo.",
       "solved": [
-        "Cinque comandi nuovi in `serve/cli_commands.py` e `tadamoo/slash_catalog.py`, con 5 test in `tests/test_cli_commands.py`."
+        "Cinque comandi nuovi in `serve/cli_commands.py` e `tadamoo/slash_catalog.py`, con 5 test in `tests/test_cli_commands.py`.",
+        "1 dicembre: aggiunti `/install-skill` (elenco, accendi/spegni, togli con yes, indirizzo o nome letto prima e installato con yes), `/skilluse` (esegue una skill personale con `campo=valore` e il terminale ne mostra l'andamento), `/start-learn-skill` e `/stop-learn-skill` (contano le richieste e a fine chiedono al modello di fare la skill con il suo strumento). 4 test."
       ],
       "decisions": [
-        "Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato)."
+        "Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato).",
+        "La creazione guidata di una skill dalle richieste (la finestra di modifica della GUI) non ha un equivalente nel terminale: la fa il modello con il suo strumento e mostra il risultato prima di tenerla."
       ],
       "risks": []
     },

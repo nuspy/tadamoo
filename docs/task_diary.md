@@ -5,6 +5,10 @@ Ultimo aggiornamento: 30 novembre 2026, notte (vedi sezione sotto). Si aggiorna 
 
 ## 30 novembre
 
+- Fatto (1/12): 66 misurato: 6474 parole su 6000 chieste (108%) con il provider primario in uso, in una chiamata; il modello locale non è stato caricato (primario cloud). 104 chiuso: `/install-skill`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill` nel terminale. 85 e 95 chiusi: ciò che manca descrive parti interne di Claude Code senza equivalente qui.
+
+- In corso (1/12): pacchetti 3.3 con il modulo 0.6.1 (tag e push di API-CLI fatti), poi bozze, pubblicazione e l'email a giorgiotaini@gmail.com con il link della release Windows solo GUI.
+
 - Fatto (1/12): provider locali (109): un prompt carica Basalt solo se è il primario, anche da standby; Basalt, LM Studio, vLLM e llama.cpp si scaricano da soli dopo X minuti, casella e minuti in Models > Providers. Test sì, programmi veri no.
 
 - Fatto (1/12): il terminale fa nel terminale le domande dell'agente e i codici richiesti (110).

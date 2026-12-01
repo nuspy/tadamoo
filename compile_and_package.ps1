@@ -82,7 +82,7 @@ param(
     [switch]$NoSetup,
     [switch]$SkipVendored,
     [string]$VendoredArchive = '',
-    [string]$TerminalModuleRef = 'v0.6.0',
+    [string]$TerminalModuleRef = 'v0.6.1',
     [string]$TerminalModulePath = '',
     [string]$RustToolchain = '',
     [string]$CudaRoot = '',
