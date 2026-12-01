@@ -11,7 +11,7 @@ request, before any route, for every method and for WebSocket upgrades.
 
 - an IP address (`127.0.0.1`, `192.168.1.20`, `100.x.y.z`, `[::1]`, any other);
 - `localhost` or a name ending in `.localhost`;
-- the PC's own name, as `hostname` prints it (for example `PLUTO-MAX`, in any case);
+- the PC's own name, as `hostname` prints it (for example `MY-PC`, in any case);
 - a name listed in `server.allowed-hosts`.
 
 Any other name is refused with `403` and `"code": "host_not_allowed"`. A request without `Host` (HTTP/1.0) passes.
@@ -41,15 +41,15 @@ callAPIcall's routes (`docs/voice/api.md`) answer the refusal in their own shape
 By IP address and by the PC's own name nothing is needed. For any other name, list it in the `--config` file:
 
 ```json
-{"server": {"allowed-hosts": ["pluto-max.tail1234.ts.net", "pluto-max.lan"]}}
+{"server": {"allowed-hosts": ["my-pc.tail1234.ts.net", "my-pc.lan"]}}
 ```
 
 or give `--allowed-hosts NAME` on the command line, once per name. Names only: no scheme, port, path or wildcard; an IP address is always
 allowed and is refused in the list. The change applies when the server is started again.
 
 - **Tailscale MagicDNS**: the name is `<machine>.<tailnet>.ts.net`; `tailscale status --json` shows it as `Self.DNSName` (without the
-  final dot). The short MagicDNS name (`pluto-max`) is usually the PC's own name and passes already.
-- **The LAN**: a router's name such as `pluto-max.lan`, `pluto-max.home` or `pluto-max.fritz.box` must be listed; the bare name passes.
+  final dot). The short MagicDNS name (`my-pc`) is usually the PC's own name and passes already.
+- **The LAN**: a router's name such as `my-pc.lan`, `my-pc.home` or `my-pc.fritz.box` must be listed; the bare name passes.
 - **Docker**: a container that calls `http://host.docker.internal:7232/api/...` needs `host.docker.internal` in the list
   (`/v1/*` works without it).
 - **A reverse proxy or tunnel that rewrites `Host`** to `127.0.0.1`: list the public name, so the page's `Origin` is accepted.

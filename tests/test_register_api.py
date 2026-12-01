@@ -174,7 +174,7 @@ def test_the_address_of_the_remote_has_no_credentials_and_keeps_its_scheme():
     assert register_api.web_url("https://nuspy:SECRET@github.com/nuspy/tadamoo.git") == "https://github.com/nuspy/tadamoo"
     assert register_api.web_url("git@github.com:nuspy/tadamoo.git") == "https://github.com/nuspy/tadamoo"
     assert register_api.web_url("ssh://git@github.com/nuspy/tadamoo.git") == "https://github.com/nuspy/tadamoo"
-    assert register_api.web_url("http://nuspy@100.84.254.116:8086/git/nuspy/x.git") == "http://100.84.254.116:8086/git/nuspy/x"
+    assert register_api.web_url("http://nuspy@100.64.0.20:8086/git/nuspy/x.git") == "http://100.64.0.20:8086/git/nuspy/x"
     assert register_api.web_url("C:/somewhere/else") == "" and register_api.web_url("") == ""
 
 

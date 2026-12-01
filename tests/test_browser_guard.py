@@ -25,7 +25,7 @@ needs_browser = pytest.mark.skipif(find_browser() is None, reason="needs Edge or
 
 
 def test_an_address_that_is_not_on_the_internet_is_blocked():
-    for host in ("127.0.0.1", "10.1.2.3", "192.168.0.7", "169.254.1.1", "100.84.254.116", "0.0.0.0", "::1", "fe80::1", "::ffff:127.0.0.1"):
+    for host in ("127.0.0.1", "10.1.2.3", "192.168.0.7", "169.254.1.1", "100.64.0.20", "0.0.0.0", "::1", "fe80::1", "::ffff:127.0.0.1"):
         assert blocked_host(host) is True, host
     assert blocked_host("8.8.8.8") is False
     assert blocked_host("no-such-host.invalid") is None

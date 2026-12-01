@@ -391,7 +391,7 @@ def project_preamble(cfg: Config, project_id: str | None) -> str:
         return ""
     if not is_safe_artifact_id(project_id):
         # project_id finisce in un path su disco E nel prompt dell'agente: un
-        # "..\..\Users\atain" supererebbe la root. Rifiuta gli id non sicuri.
+        # "..\..\Users\name" supererebbe la root. Rifiuta gli id non sicuri.
         log.warning("project_id non valido rifiutato: %r", project_id)
         return ""
     root = Path(cfg.knowledge_root)

@@ -33,7 +33,7 @@ class FakeRaspberry {
         return json({
           'pc': 'acceso',
           'pc_dettagli': {
-            'nome': 'PLUTO-MAX',
+            'nome': 'MY-PC',
             'acceso_da_ore': 1.9,
             'cpu': {'nome': 'Intel Core i9', 'uso_percento': 3, 'frequenza_mhz': 3200, 'core': 24, 'thread': 32, 'temperatura_c': null},
             'ram': {'totale_gb': 127.7, 'usata_gb': 25.3, 'libera_gb': 102.4, 'uso_percento': 19.8},
@@ -61,23 +61,22 @@ class FakeRaspberry {
 void main() {
   Future<void> noWait(Duration _) async {}
 
-  test('the address is name:port or a full address; empty gives the two defaults and a wrong one gives none', () {
-    expect([for (final u in PcPower.parse('')) u.toString()], ['http://raspstart:8787', 'http://100.115.57.1:8787']);
+  test('the address is name:port or a full address; empty gives the default and a wrong one gives none', () {
+    expect([for (final u in PcPower.parse('')) u.toString()], ['http://raspstart:8787']);
     expect([for (final u in PcPower.parse('pi.local:9000')) u.toString()], ['http://pi.local:9000']);
     expect([for (final u in PcPower.parse('https://pi.example.com')) u.toString()], ['https://pi.example.com']);
     expect(PcPower.parse('ftp://x'), isEmpty);
   });
 
-  test('the status reads on, off and the Raspberry not answering; the second address is tried when the first one does not answer', () async {
+  test('the status reads on, off and the Raspberry not answering', () async {
     final seen = <Uri>[];
     expect(
         await http.runWithClient(() => PcPower().status(), () => MockClient((r) async {
               seen.add(r.url);
-              if (r.url.host == 'raspstart') throw http.ClientException('no route');
               return json({'pc': 'acceso'});
             })),
         PcState.on);
-    expect([for (final u in seen) u.host], ['raspstart', '100.115.57.1']);
+    expect([for (final u in seen) u.host], ['raspstart']);
     expect(await http.runWithClient(() => PcPower().status(), () => MockClient((r) async => json({'pc': 'spento o irraggiungibile'}))), PcState.off);
     expect(await http.runWithClient(() => PcPower().status(), () => MockClient((r) async => throw http.ClientException('down'))), PcState.unknown);
   });

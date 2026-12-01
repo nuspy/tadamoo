@@ -370,7 +370,7 @@ def test_for_a_person_on_another_device_the_file_comes_with_the_address_they_rea
     register_attachment_tools(registry, store, at.OutputStore(tmp_path / "out"), "s1", lambda p: tmp_path / p, address=lambda: where["address"])
     here = registry.execute("write_output_file", {"name": "a.md", "content": "# Titolo"})
     assert "not at this PC" not in here
-    where["address"] = "http://100.110.144.5:7232/"
+    where["address"] = "http://100.64.0.21:7232/"
     away = registry.execute("write_output_file", {"name": "b.md", "content": "# Titolo"})
     out_id = away.split("[file:")[1].split(":")[0]
-    assert f"http://100.110.144.5:7232/api/outputs/s1/{out_id}" in away and "tadamoo-file:" in away
+    assert f"http://100.64.0.21:7232/api/outputs/s1/{out_id}" in away and "tadamoo-file:" in away

@@ -24,7 +24,7 @@ from serve.util.text import ByteTokenizer  # noqa: E402
 from serve.tests import cfgv2  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-PC = "pluto-max"
+PC = "my-pc"
 
 
 def refused(method="POST", path="/api/voice/service/call", host_rule=True, proven=False, allowed=(), origins=(), **headers):
@@ -36,11 +36,11 @@ def refused(method="POST", path="/api/voice/service/call", host_rule=True, prove
 class Matrix(unittest.TestCase):
     def test_host_names_that_no_other_site_can_point_here_pass(self):
         for host in ("127.0.0.1:7232", "127.0.0.1", "[::1]:7232", "[::1]", "::1", "192.168.1.20:7232", "100.84.1.2:7232", "[fe80::1%25eth0]:7232",
-                     "localhost:7232", "LOCALHOST", "app.localhost:7232", "PLUTO-MAX:7232", "pluto-max.:7232", ""):
+                     "localhost:7232", "LOCALHOST", "app.localhost:7232", "MY-PC:7232", "my-pc.:7232", ""):
             self.assertIsNone(refused("GET", "/", Host=host), host)
 
     def test_a_dns_name_is_refused_unless_listed(self):
-        for host in ("evil.example.com:7232", "box.lan:7232", "pluto-max.evil.example.com", "localhost.evil.example.com", "2130706433:7232"):
+        for host in ("evil.example.com:7232", "box.lan:7232", "my-pc.evil.example.com", "localhost.evil.example.com", "2130706433:7232"):
             self.assertEqual(refused("GET", "/api/logs", Host=host), "host_not_allowed", host)
         self.assertIsNone(refused("GET", "/api/logs", allowed=("mypc.tail1234.ts.net",), Host="mypc.tail1234.ts.net:7232"))
         self.assertIsNone(refused("GET", "/api/logs", host_rule=False, Host="evil.example.com"))      # the phones' listener, or a server with a key
@@ -61,7 +61,7 @@ class Matrix(unittest.TestCase):
         self.assertIsNone(refused(Host="127.0.0.1:7232", Origin="http://127.0.0.1:7232", Sec_Fetch_Site="same-origin"))
         self.assertIsNone(refused(Host="localhost:7232", Origin="http://127.0.0.1:7232"))       # the other loopback spelling, same port
         self.assertIsNone(refused(Host="[::1]:7232", Origin="http://[::1]:7232"))
-        self.assertIsNone(refused(Host="pluto-max:7232", Origin="http://PLUTO-MAX:7232"))
+        self.assertIsNone(refused(Host="my-pc:7232", Origin="http://MY-PC:7232"))
         self.assertIsNone(refused(Host="192.168.1.20:7232", Origin="http://192.168.1.20:7232"))
         self.assertIsNone(refused(Host="mypc.ts.net", Origin="https://mypc.ts.net", allowed=("mypc.ts.net",)))
         self.assertIsNone(refused(Host="127.0.0.1:7232", Origin="https://mypc.ts.net", allowed=("mypc.ts.net",)))     # a proxy that rewrites Host
@@ -84,9 +84,9 @@ class Matrix(unittest.TestCase):
         ap = build_parser()
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d) / "config.json"
-            tmp.write_text(cfgv2.dumps({"server": {"allowed_hosts": ["mypc.tail1234.ts.net", "PLUTO-MAX.lan"]}}), encoding="utf-8")
+            tmp.write_text(cfgv2.dumps({"server": {"allowed_hosts": ["mypc.tail1234.ts.net", "MY-PC.lan"]}}), encoding="utf-8")
             argv = load_config_file(str(tmp), ap).server_argv
-            self.assertEqual(ap.parse_args(argv).allowed_hosts, ["mypc.tail1234.ts.net", "pluto-max.lan"])
+            self.assertEqual(ap.parse_args(argv).allowed_hosts, ["mypc.tail1234.ts.net", "my-pc.lan"])
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 ap.parse_args(["--allowed-hosts", "http://mypc/"])
 

@@ -28,8 +28,8 @@ enum WakePhase { sending, waitingPc, waitingServer, done, noRaspberry, wakeFaile
 class PcPower {
   PcPower({String address = ''}) : bases = parse(address);
 
-  /// The two equivalent addresses of the Raspberry, tried in order when none was written.
-  static const defaultAddresses = ['http://raspstart:8787', 'http://100.115.57.1:8787'];
+  /// The address of the Raspberry when none was written: its name on the Tailscale network.
+  static const defaultAddresses = ['http://raspstart:8787'];
 
   final List<Uri> bases;
 

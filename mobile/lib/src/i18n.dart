@@ -205,7 +205,7 @@ class Texts {
     'pc.end.cancelled': ['Annullato.', 'Cancelled.'],
     'pc.address.title': ['Raspberry', 'Raspberry'],
     'pc.address': ['Indirizzo del Raspberry (facoltativo)', 'Raspberry address (optional)'],
-    'pc.address.help': ['Vuoto: raspstart:8787 e poi 100.115.57.1:8787.', 'Empty: raspstart:8787, then 100.115.57.1:8787.'],
+    'pc.address.help': ['Vuoto: raspstart:8787.', 'Empty: raspstart:8787.'],
     'pc.address.bad': ['L\'indirizzo è nome:porta oppure http://nome:porta.', 'The address is name:port or http://name:port.'],
     'pc.offer.title': ['Il PC non risponde', 'The PC does not answer'],
     'pc.offer.body': ['Il PC risulta spento. Vuoi accenderlo? Poi aspetto che si avvii e controllo il collegamento.', 'The PC seems to be off. Switch it on? Then I wait for it to start and check the connection.'],

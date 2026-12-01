@@ -52,7 +52,7 @@
     </Shortcuts>
     <Serials isDialogEnabled="false" count="1000" mask ="#####-#####-#####-#####"/>
     <SplashScreen isDialogEnabled="true" delayTime="2">
-      <Image filePath="C:\Users\atain\Pictures\NC_2_Szintvalaszto2.png"/>
+      <Image filePath="C:\Users\name\Pictures\NC_2_Szintvalaszto2.png"/>
       <Sound isEnabled="false" filePath=""/>
     </SplashScreen>
     <License isDialogEnabled="true">
