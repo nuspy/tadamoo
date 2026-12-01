@@ -2,15 +2,15 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 30/11/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 59 |
-| in corso | 7 |
-| decisione aperta | 5 |
+| fatto | 63 |
+| in corso | 10 |
+| decisione aperta | 4 |
 | in attesa | 18 |
-| non iniziato | 16 |
+| non iniziato | 13 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -1128,6 +1128,41 @@ Richiesta del 30 novembre sera, fatta lo stesso giorno. Le sessioni avviate da `
 
 - Non provato in una console vera (editor, colori della storia lunga) né sul servizio in uso, che ha ancora il codice vecchio fino al riavvio. L'app Android non ha un elenco di sessioni di Agentic coding: nulla da raggruppare lì.
 
+### 106. Agentic coding sa di poter andare sul web: il prompt lo dice, non dice che non può (in corso)
+
+Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una pagina, `search_web` cerca), ma il blocco «cosa sai di te» elencava solo «no browser tools» tra le cose non disponibili e il modello ne deduceva di non poter andare online. Ora il prompt dice che può usare il web, e la voce sul browser nomina solo ciò che manca davvero. Vale per le sessioni nuove, dopo il riavvio del servizio.
+
+**Fatto e problemi risolti**
+
+- Nuova riga nel blocco «About yourself» (`tadamoo/awareness.py`, `web_line`): «You can use the web», con i nomi degli strumenti davvero registrati (`search_web` solo se c'è un motore di ricerca) e l'ordine di non dire che non può andare online.
+- La voce sul browser ora dice «no interactive browser (clicking, forms, signing in)»: manca solo il browser che clicca e compila, non il web.
+- Test: la riga nomina solo gli strumenti che esistono e compare nel prompt dell'agente costruito (`tests/test_awareness.py`).
+
+**Decisioni e punti aperti**
+
+- Scelta mia: la riga è costruita dagli strumenti registrati, come quella sui documenti, così non nomina mai uno strumento assente.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non provato con il modello vero: il servizio in uso ha ancora il codice vecchio fino al riavvio. Se una sessione in cui il browser è spento rifiuta ancora un sito, il rifiuto viene da un'altra regola (permessi o rete privata), non dal prompt.
+
+### 107. Terminale: `tadamoo --continue` e `tadamoo "compito"` finivano in -Effort; l'incolla di più righe inviava (in corso)
+
+1 dicembre, segnalato da te. Nel modulo 0.6.0 nessun parametro di `Invoke-TaDaMoo` aveva `Position`: la prima parola dopo il comando andava in `-Effort` (che accetta solo none…auto) e dava «Cannot validate argument». Ora `$Task` è in posizione 0. In più ogni a capo di un testo incollato ora è una riga nuova nel prompt e non invia; un Tab incollato diventa 4 spazi. Modulo 0.6.1 committato in locale in `C:\Projects\API-CLI`.
+
+**Fatto e problemi risolti**
+
+- Provato in pwsh e in Windows PowerShell che `--continue`, `--continua`, un compito, più parole e `-Effort high compito` si legano ai parametri giusti.
+- Nuovo controllo in `tests/terminal_slash_check.ps1` (29 controlli) per le righe incollate e per un Enter premuto da una persona.
+
+**Decisioni e punti aperti**
+
+- Un Enter è parte di un incolla se arriva senza attesa dopo l'ultimo disegno dell'editor o con altri tasti già in coda; solo sulla console vera, non nei controlli con tasti dati a mano.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Né la correzione dei parametri né l'incolla sono provate in una console vera da una persona. Il modulo 0.6.0 è dentro i pacchetti 3.2 già compilati (bozze non pubblicate): vanno rifatti con 0.6.1 prima di pubblicare. Tag e push di API-CLI aspettano il tuo via.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -1203,13 +1238,14 @@ Studio del codice di bytedance/deer-flow (docs/study-deerflow.md): dove fa megli
 
 - Da decidere quali adottare. In ordine di costo: 1 controllo delle versioni più CHANGELOG (e allineare pubspec, VERSION e note), 2 AGENTS.md per modulo, 3 contratti JSON condivisi, poi le idee da misurare (Retry-After e interruttore, citazioni dei subagenti, riparazione della cronologia, compattazione a pezzi, segno «letto» nei messaggi).
 
-### 56. Link ai file consegnati non cliccabili nelle risposte (sessione demonology) (non iniziato)
+### 56. Link ai file consegnati non cliccabili nelle risposte (sessione demonology) (fatto)
 
 Alle 10:09 e 10:12 del 26 novembre il modello ha scritto [nome](file:ID:nome) invece di [nome](tadamoo-file:ID): la pagina trasforma in bottone solo tadamoo-file, quindi il resto restava testo. Alle 10:06 e 11:01 il formato era giusto e il bottone c'era.
 
 **Fatto e problemi risolti**
 
 - Causa trovata nei log e nel codice (serve/web/chat.js riga 62 trasforma solo tadamoo-file:ID). Il risultato di publish_output_file (tadamoo/attachment_tools.py finish) mostra solo l'etichetta [file:ID:nome] e non dice come scrivere il link; la regola sta solo nel paragrafo fisso FILES_GUIDANCE (tadamoo/visuals.py) e il modello ha copiato la forma dell'etichetta.
+- Già fatto il 26 novembre (commit 741d4fda6): il risultato di `publish_output_file` dice la riga esatta da scrivere e la pagina trasforma in bottone anche la forma `[nome](file:ID:nome)`. La roadmap non era stata aggiornata.
 
 **Decisioni e punti aperti**
 
@@ -1219,7 +1255,7 @@ Alle 10:09 e 10:12 del 26 novembre il modello ha scritto [nome](file:ID:nome) in
 
 - Se si fa solo (b) il modello continua a scrivere una forma sbagliata e funziona per caso; se si fa solo (a) un errore futuro resta testo.
 
-### 57. Controllo «lavora finché non è fatto»: richiami inutili dopo la consegna (sessione demonology) (non iniziato)
+### 57. Controllo «lavora finché non è fatto»: richiami inutili dopo la consegna (sessione demonology) (fatto)
 
 Dopo la consegna del link il controllo di completamento ha rimandato il modello al lavoro tre volte nella sessione, tutte su motivi sbagliati; l'ultima (11:02) ha portato a rileggere il dossier e a riscriverlo intero (write_file di 27,9 KB, annullato prima di partire).
 
@@ -1228,6 +1264,7 @@ Dopo la consegna del link il controllo di completamento ha rimandato il modello 
 - 11:02: la richiesta «Rimandamelo» è sotto 80 caratteri, quindi _request_words (tadamoo/agent_loop.py) le aggiunge la richiesta precedente (il compito lungo); il lettore ha visto «Ricrea…» e ha detto che il modello non aveva ricreato il contenuto.
 - 10:06 e 10:09: il lettore ha letto «0 file writes or edits» perché _work_line conta write_output_file ma non publish_output_file né i file scritti da script o download: ha detto che il file non c'era, mentre era stato consegnato.
 - 10:06: l'elenco dei compiti restava aperto (todo_write non aggiornato) e ha causato il primo richiamo.
+- Già fatto il 26 novembre (commit 741d4fda6): un file consegnato conta come scritto nella riga del lavoro, la richiesta precedente di un messaggio breve è solo contesto, la nota sull'elenco dei compiti chiede di segnare ciò che è fatto.
 
 **Decisioni e punti aperti**
 
@@ -1657,7 +1694,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Mancano gli eventi dei piani e delle skill (contratto `tadamoo`), i mod nella Chat solo modello, gli hook classici, l'HTML libero in WebView su Android e vari eventi e chiamate (elenco in `docs/mods/README.md`).
 - Non provato sull'app installata, sul telefono e con una GPU: tutto è in coda diurna.
 
-### 93. Test che falliscono anche senza le mie modifiche (12) (non iniziato)
+### 93. Test che falliscono anche senza le mie modifiche (12) (fatto)
 
 Verificato sull'ultimo commit in un albero a parte: 9 test falliscono anche lì (`test_darkweb_runtime` ×6 perché la porta è occupata dal servizio acceso, `test_cold_tools`, `test_digest`, `test_lessons_wiring`); altri 3 erano già noti: due di `test_newscast_plan` (46 domande invece di 45) e `test_requirements_cover_imports` (`pynvml` contro `nvidia-ml-py`, del VRAM Explorer).
 
@@ -1665,14 +1702,19 @@ Verificato sull'ultimo commit in un albero a parte: 9 test falliscono anche lì 
 
 - Provato su `HEAD` in un worktree separato: stesso esito per i 9, quindi non vengono da questo lavoro.
 - I due test della roadmap fallivano già (stato `todo` non valido): corretti.
+- 1 dicembre: i 12 test passano (69 in `test_darkweb_runtime`, `test_cold_tools`, `test_digest`, `test_lessons_wiring`, `test_newscast_plan`, più i 3 di `test_requirements_cover_imports`); li aveva sistemati il commit cd6b707f4 del 30 novembre.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il giro completo è stato fatto a pezzi con un limite di tempo, perché un giro unico era rimasto bloccato: l'esito per area è nel diario.
 
-### 94. Tutto il lavoro del 29-30 novembre è da committare (decisione aperta)
+### 94. Tutto il lavoro del 29-30 novembre è da committare (fatto)
 
 Profili di inferenza, mod, righe dei prossimi passi, schermata Android, correzioni del telegiornale e del terminale sono in modifiche non committate; il servizio acceso non le usa finché non lo riavvii.
+
+**Fatto e problemi risolti**
+
+- 1 dicembre: controllato, tutti i file tracciati sono committati e master è uguale a origin/master. Restano fuori solo file non tracciati che non sono nostri (copie di configurazione, `target/` di agent-browser, `unsloth_compiled_cache/`).
 
 **Decisioni e punti aperti**
 
@@ -1739,13 +1781,29 @@ Dallo studio del 63. Dopo una risposta lunga, in storia dovrebbero restare solo 
 
 - Non verificato: che la modalità a finestra mobile non peggiori la coerenza tra capitoli lontani; che le continuazioni senza titolo siano la causa dei duplicati; la causa del passaggio a glm-5.4 con 378 mila token senza cache.
 
-### 104. Terminale: i comandi della Chat che mancano (wallet, diff, checkpoints, rewind, rami, skill personali) (non iniziato)
+### 104. Terminale: i comandi della Chat che mancano (wallet, diff, checkpoints, rewind, rami, skill personali) (in corso)
 
-Restano senza equivalente nel terminale i comandi che nella GUI aprono un pannello: portafoglio, differenze del lavoro, checkpoint, ritorno a una richiesta, albero dei rami, esecuzione e registrazione delle skill personali, installazione di skill.
+1 dicembre: aggiunti al terminale `/diff` (`/changes`), `/checkpoints` (modo, elenco, `restore N`), `/rewind` (`/undo`: elenco delle richieste, `N`, `N yes`), `/branches` e `/wallet` (solo nomi, mai valori). Restano senza equivalente `/install-skill`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill`: aprono pannelli o registrano lo schermo.
+
+**Fatto e problemi risolti**
+
+- Cinque comandi nuovi in `serve/cli_commands.py` e `tadamoo/slash_catalog.py`, con 5 test in `tests/test_cli_commands.py`.
 
 **Decisioni e punti aperti**
 
 - Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato).
+
+### 108. Avvio di TaDaMoo: se è già acceso (servizio o processo) apre solo la finestra; scarica modello in Models e Administrator; in Administrator solo accendi/spegni Basalt; Basalt spento si avvia da solo quando serve un modello (non iniziato)
+
+Richiesta del 1 dicembre. (1) Lanciando `tadamoo`, se il servizio è già acceso, come servizio o come processo normale (entrambi i casi), si apre solo la GUI. (2) Nella scheda Models e in Settings > Administrator (entrambi i posti) il bottone «Scarica modello». (3) In Administrator solo accendi/spegni Basalt. (4) Se Basalt è spento si avvia da solo quando un modello deve essere caricato.
+
+**Decisioni e punti aperti**
+
+- Lo spegnimento resta una scelta tua: l'avvio da solo scatta solo a una richiesta di caricamento, mai da sé.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il servizio acceso ora non va riavviato: la prova del lancio con servizio già acceso si fa sul servizio vero ma senza fermarlo.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

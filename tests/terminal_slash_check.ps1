@@ -106,6 +106,25 @@ function Keys($items) { $q = New-Object System.Collections.Queue; foreach ($i in
         Must ((Line ((Key 'ab') + (Mod 'Enter' $true $false) + (Key 'cd') + (Special 'Enter'))) -eq "ab`ncd") 'shift+enter'
         Must ((Line ((Key 'ab\') + (Special 'Enter') + (Key 'cd') + (Special 'Enter'))) -eq "ab`ncd") 'backslash'
     }
+    Add-Check 'the line breaks of a pasted text are new lines and send nothing; an Enter pressed by a person, after a wait, sends' {
+        $ed = New-TaDaMooEditor; $ed.Detect = $true
+        $now = { [Diagnostics.Stopwatch]::GetTimestamp() }
+        $late = { [Diagnostics.Stopwatch]::GetTimestamp() - [Diagnostics.Stopwatch]::Frequency }        # a second ago: nobody is pasting
+        $press = { param($ch, $k) $r = Update-TaDaMooEditor $ed (New-Object ConsoleKeyInfo($ch, $k, $false, $false, $false)); $r }
+        $enter = [ConsoleKey]::Enter
+        foreach ($c in 'riga uno'.ToCharArray()) { $ed.ShownAt = & $now; $null = & $press $c ([ConsoleKey]::A) }
+        $ed.ShownAt = & $now; Must ((& $press ([char]13) $enter) -eq 'none') 'the first line break of a paste sent the text'
+        $ed.ShownAt = & $now; Must ((& $press ([char]10) $enter) -eq 'none') 'the line feed after it sent the text'
+        foreach ($c in 'riga due'.ToCharArray()) { $ed.ShownAt = & $now; $null = & $press $c ([ConsoleKey]::A) }
+        $ed.ShownAt = & $now; $null = & $press ([char]9) ([ConsoleKey]::Tab)
+        $ed.ShownAt = & $now; Must ((& $press ([char]13) $enter) -eq 'none') 'the last line break of a paste sent the text'
+        Must ($ed.Buf -eq ("riga uno`nriga due    `n")) ('the text: ' + ($ed.Buf -replace "`n", '|'))
+        $ed.ShownAt = & $late; Must ((& $press ([char]13) $enter) -eq 'submit') 'an Enter pressed after a wait did not send'
+        $empty = New-TaDaMooEditor; $empty.Detect = $true; $empty.ShownAt = & $now
+        Must ((Update-TaDaMooEditor $empty (New-Object ConsoleKeyInfo([char]13, $enter, $false, $false, $false))) -eq 'submit') 'an Enter on an empty line is not a paste'
+        $keys = Keys ((Key 'ab') + (Special 'Enter'))
+        Must ((Line ((Key 'ab') + (Special 'Enter'))) -eq 'ab') 'keys handed in by a check are never taken for a paste'
+    }
     Add-Check 'the arrows move between the characters and text is put in at the cursor' {
         $got = Line ((Key 'hello world') + (Left 5) + (Key 'X') + (Special 'Enter'))
         Must ($got -eq 'hello Xworld') ("got: [$got]")

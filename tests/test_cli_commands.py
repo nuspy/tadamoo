@@ -132,3 +132,86 @@ def test_the_words_of_the_process_answers_read_in_both_languages():
     assert sc.render("compact", {"done": False, "reason": "busy"}, "it") == ["Non ora: la conversazione sta lavorando."]
     assert sc.render("tasks", {"available": True, "tasks": [{"id": "t1", "state": "open", "title": "Fare", "depth": 0}]}, "it")[1] == "  t1 [open] Fare"
     assert sc.render("reload-skills", {"done": True, "skills": ["a"], "added": ["a"], "removed": []}, "it")[0] == "Skill rilette (1)"
+
+
+class Worked(Mgr):
+    """A conversation that works in a copy of its folder, has asked twice, has branches and an action that cannot be undone."""
+
+    def __init__(self):
+        super().__init__()
+        self.gone_back = None
+        self.impact = {"needs_yes": False, "removes": {"requests": 1}, "not_undone": []}
+
+    def history(self, sid):
+        return {"turns": 2, "messages": [{"role": "user", "content": "prima  richiesta"}, {"role": "assistant", "content": "ok"}, {"role": "user", "content": "seconda"}, {"role": "assistant", "content": "ok"}]}
+
+    def copy_changes(self, sid):
+        return {"changes": [{"path": "a.py", "status": "modified"}, {"path": "b.txt", "status": "added"}]}
+
+    def copy_diff(self, sid, path):
+        return {"path": path, "diff": f"--- {path}\n+nuova riga"}
+
+    def back_impact(self, sid, turn):
+        return self.impact
+
+    def go_back(self, sid, turn):
+        self.gone_back = turn
+
+    def tree(self):
+        return {"roots": [{"id": "s", "title": "Radice", "turns": 2, "children": [{"id": "k", "title": "Ramo", "turns": 1, "branched_from": {"session": "s", "turn": 1, "request": "prima"}, "children": []}]}]}
+
+
+def test_diff_lists_what_the_conversation_changed_in_its_copy_and_shows_one_file():
+    mgr = Worked()
+    cli = CliCommands(lambda: mgr, lambda: Inference())
+    assert cli.run("s", "/diff", "it")["lines"] == ["1. cambiato  a.py", "2. nuovo  b.txt", "Scrivi /diff <numero> per vedere le righe di un file."]
+    assert cli.run("s", "/diff 2", "it")["lines"] == ["--- b.txt", "+nuova riga"] and cli.run("s", "/changes a.py", "en")["lines"][0] == "--- a.py"
+
+    class Plain(Worked):
+        def copy_changes(self, sid):
+            raise RunError("no copy", "no_copy")
+    assert "non in una copia" in CliCommands(lambda: Plain(), lambda: Inference()).run("s", "/diff", "it")["lines"][0]
+
+
+def test_rewind_lists_the_requests_goes_back_and_says_first_what_cannot_be_undone():
+    mgr = Worked()
+    cli = CliCommands(lambda: mgr, lambda: Inference())
+    assert cli.run("s", "/rewind", "it")["lines"][:2] == ["1. prima richiesta", "2. seconda"]
+    assert "da 1 a 2" in cli.run("s", "/rewind 5", "it")["lines"][0] and mgr.gone_back is None
+    cli.run("s", "/rewind 1", "it")
+    assert mgr.gone_back == 1
+    mgr.gone_back, mgr.impact = None, {"needs_yes": True, "removes": {"requests": 1}, "not_undone": [{"what": "git push"}]}
+    said = cli.run("s", "/undo 1", "it")["lines"]
+    assert mgr.gone_back is None and "  - git push" in said and said[-1] == "Per tornare lo stesso: /rewind 1 yes"
+    cli.run("s", "/rewind 1 yes", "it")
+    assert mgr.gone_back == 1
+
+
+def test_branches_shows_the_tree_with_the_request_each_branch_comes_from_and_marks_the_open_one():
+    mgr = Worked()
+    lines = CliCommands(lambda: mgr, lambda: Inference()).run("k", "/branches", "it")["lines"]
+    assert lines[0] == "Radice  (2 turni)" and lines[1] == "  Ramo  (1 turni)  dopo la richiesta 1 «prima»  *"
+
+
+def test_checkpoints_say_the_mode_list_and_restore_by_number(tmp_path, monkeypatch):
+    from serve import checkpoints_api
+    seen = {}
+    monkeypatch.setattr(checkpoints_api, "listing", lambda rec: {"mode": "on", "checkpoints": [{"id": "c1", "time": 0, "description": "prima", "files": 2}, {"id": "c2", "time": 0, "description": "dopo", "files": 1}]})
+    monkeypatch.setattr(checkpoints_api, "restore", lambda rec, cid: seen.update(restored=cid) or {"safety_checkpoint": "c3", "not_undone": [{"what": "git push"}]})
+    monkeypatch.setattr(checkpoints_api, "set_mode", lambda mode: seen.update(mode=mode))
+    cli = CliCommands(lambda: Worked(), lambda: Inference())
+    lines = cli.run("s", "/checkpoints", "it")["lines"]
+    assert lines[0].startswith("Punti di ripristino: on") and lines[1].endswith("prima  (2 file)") and lines[-1].startswith("Scrivi /checkpoints restore")
+    cli.run("s", "/checkpoints soft", "it")
+    assert seen["mode"] == "soft"
+    out = cli.run("s", "/checkpoints restore 2", "it")["lines"]
+    assert seen["restored"] == "c2" and "punto c3" in out[0] and "  - git push" in out
+    assert "numero" in cli.run("s", "/checkpoints restore 9", "it")["lines"][0]
+
+
+def test_wallet_names_what_it_holds_and_never_a_value():
+    wallet = lambda: {"entries": [{"id": "e1", "label": "Posta", "kind": "login", "fields": {"password": "segreto"}}], "systems": [{"id": "p1", "label": "Carta", "waiver": {"until": 1}}],
+                      "rule_of_two": {"level": "auto"}, "browser": {"enabled": True}, "problems": []}
+    lines = CliCommands(lambda: Worked(), lambda: Inference(), wallet=wallet).run("s", "/wallet", "it")["lines"]
+    assert "  Posta  (login)" in lines and "  Carta  (esonero attivo)" in lines and "Rule of Two: auto" in lines and "Browser: acceso" in lines
+    assert not any("segreto" in l for l in lines)

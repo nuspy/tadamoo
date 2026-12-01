@@ -5,6 +5,15 @@ Ultimo aggiornamento: 30 novembre 2026, notte (vedi sezione sotto). Si aggiorna 
 
 ## 30 novembre
 
+- Fatto (1/12): controllati e chiusi 93 (i 12 test passano), 94 (tutto committato, master uguale a origin), 56 e 57 (già fatti il 26 novembre). 104: nel terminale ora ci sono `/diff`, `/checkpoints`, `/rewind`, `/branches` e `/wallet`; mancano i comandi che aprono pannelli o registrano lo schermo.
+
+- Fatto (1/12): errore mio nel modulo del terminale 0.6.0, segnalato da te: `tadamoo --continue` e `tadamoo "compito"` davano «Cannot validate argument on parameter 'Effort'». Corretto nel modulo 0.6.1 (commit locale in API-CLI, tag e push aspettano il tuo via). L'incolla di più righe ora fa righe nuove e non invia. Le bozze 3.2 contengono il modulo 0.6.0: vanno rifatte prima di pubblicare.
+
+- In coda (1/12, tuo): lanciando `tadamoo` con il servizio già acceso, come servizio o come processo, si apre solo la finestra; «Scarica modello» in Models e in Administrator; in Administrator solo accendi/spegni Basalt; Basalt spento si avvia da solo quando serve un modello (108).
+- Errore mio da dire (1/12): un controllo del modulo che ho lanciato ha parlato con il tuo servizio vero e ha avviato una richiesta di prova sul tuo modello. L'ho fermata subito e ho cancellato le due conversazioni di prova che aveva creato (`shrewd-chimes`, `imaginary-liposuction`); non ho toccato il servizio.
+
+- Fatto (1/12): Agentic coding sa di poter andare sul web. Il prompt diceva solo «no browser tools» tra le cose non disponibili e il modello ne deduceva di non poter andare online; ora dice «puoi usare il web» (`browse_url`, e `search_web` quando c'è un motore) e la voce sul browser nomina solo il browser che clicca e compila. Test passati. Vale per le sessioni nuove dopo il riavvio del servizio; non provato con il modello vero.
+
 - Fatto (1/12): release 3.2 (exciting-chair) compilata, su master (4c2bd3c78) e caricata come bozza su GitHub: setup Windows, solo GUI, APK, Linux completo e server Linux, con le dimensioni verificate. Le bozze 3.1, mai pubbliche, sono state cancellate. Resta da pubblicare (aspetta il tuo via) e da aggiornare l'app su questo PC dopo che chiudi TaDaMoo.
 
 - Fatto (30/11): sessioni del terminale in Agentic coding. Ogni conversazione di `tadamoo` ha un nome del generatore, resta salvata e compare con le altre della sua cartella; `tadamoo --continue` (o `--continua`) riprende l'ultima della cartella e mostra la storia; `/resume` e `/rename` funzionano dal terminale e da Agentic coding. Test passati. Non provato in una console vera. Va nella release 3.2 insieme al livello «medio».

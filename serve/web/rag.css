@@ -18,8 +18,10 @@
 .rg-root .btn { min-height: 44px; min-width: 44px; padding: 8px 16px; font-size: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .rg-root .rg-pick { width: 100%; justify-content: space-between; text-align: left; }
 .rg-pick.on { border-color: var(--accent); }
-.rg-pname { overflow-wrap: anywhere; font-weight: 600; }
-.rg-pcount { font-size: 13px; color: var(--fg-2); white-space: nowrap; }
+.rg-pname { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; font-weight: 600; }
+.rg-pcount { flex: none; font-size: 13px; color: var(--fg-2); white-space: nowrap; }
+.rg-root .rg-pick { height: auto; min-width: 0; gap: 8px; white-space: normal; }
+.rg-names > li { min-width: 0; }
 .rg-newbtn { width: 100%; }
 .rg-form { display: grid; gap: 12px; margin: 0 0 20px; }
 .rg-row { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }

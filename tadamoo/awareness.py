@@ -11,7 +11,7 @@ from tadamoo import persistence
 
 # optional features and the plain reason each is missing, in the order they are listed to the model
 FEATURES = (
-    ("browser", "no browser tools (the person has not enabled them)"),
+    ("browser", "no interactive browser (clicking, forms, signing in): the person has not enabled it"),
     ("computer", "no computer control (the screen, mouse and keyboard): the person has not enabled it"),
     ("vault", "no vault: it cannot sign in or fill in personal data"),
     ("phone", "no phone calls"),
@@ -52,6 +52,16 @@ def editing_line(names) -> str:
     return "- Changing documents that already exist: " + " ".join(parts)
 
 
+def web_line(names) -> str:
+    """What the model is told about the web: it can go there. Built from the tools that are registered, so it never names one that is not there."""
+    have = set(names)
+    if "browse_url" not in have:
+        return ""
+    search = "`search_web` finds pages and " if "search_web" in have else ""
+    return ("- You can use the web: " + search + "`browse_url` reads a page by its address. Use them whenever the answer is on the internet or the person gives a link, "
+            "and never say that you cannot go online.")
+
+
 def _band_text(exact: bool) -> str:
     """The share of a stated length within which a text is right, as the self model says it."""
     from serve import longform as lf
@@ -60,7 +70,7 @@ def _band_text(exact: bool) -> str:
 
 
 def self_model(*, model: str, window: int, mask_at: float, compaction_at: float, compaction: bool, max_turns: int, max_tokens: Optional[int],
-               max_seconds: Optional[float], absent: List[str], lessons: str, knowledge: bool = False, council: str = "", documents: bool = False, voice: str = "", editing: str = "", long_words: int = 0) -> str:
+               max_seconds: Optional[float], absent: List[str], lessons: str, knowledge: bool = False, council: str = "", documents: bool = False, voice: str = "", editing: str = "", web: str = "", long_words: int = 0) -> str:
     """The fixed block "what you are": the limits and the habits of the harness around the model, in plain sentences."""
     steps = f"{max_turns} steps per answer" if max_turns and max_turns > 0 else "no limit on the steps of an answer"
     budgets = [steps]
@@ -99,6 +109,8 @@ def self_model(*, model: str, window: int, mask_at: float, compaction_at: float,
     if documents:
         lines.append("- Documents that read_file cannot read well (scanned PDFs, PDFs with tables, images of text, Word, Excel and PowerPoint files) are read with `read_document` "
                      "(OCR and structure as Markdown with page markers, by range of pages); use it whenever the person asks to read or OCR a document.")
+    if web:
+        lines.append(web)
     if editing:
         lines.append(editing)
     if knowledge:

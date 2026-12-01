@@ -8,7 +8,7 @@ def test_the_block_says_the_limits_and_what_is_missing_and_never_changes_for_the
               absent=awareness.absent_features({"memory": True}), lessons="")
     text = awareness.self_model(**kw)
     assert "24000 tokens" in text and "70%" in text and "85%" in text and "read again" in text
-    assert "no browser tools" in text and "no project notes" not in text and "no limit on the steps" in text
+    assert "no interactive browser" in text and "no project notes" not in text and "no limit on the steps" in text
     assert awareness.self_model(**kw) == text
 
 
@@ -62,6 +62,21 @@ def test_the_editing_line_names_only_the_tools_that_exist():
     assert "`docx_edit`" in word and "footers" in word and "`pdf_edit`" not in word
     full = editing_line(["docx_outline", "docx_read", "docx_edit", "xlsx_outline", "xlsx_read", "xlsx_edit", "pptx_outline", "pptx_read", "pptx_edit", "pdf_outline", "pdf_edit"])
     assert all(f"`{n}`" in full for n in ("xlsx_edit", "pptx_edit", "pdf_edit", "pdf_find")) and "no tools here to change a PDF" not in full and "document-editing" in full
+
+
+def test_the_web_line_says_the_agent_can_go_online_and_names_only_the_tools_that_exist(tmp_path):
+    from tadamoo.awareness import web_line
+    assert web_line([]) == ""
+    read = web_line(["browse_url"])
+    assert "`browse_url`" in read and "`search_web`" not in read and "never say that you cannot go online" in read
+    both = web_line(["browse_url", "search_web"])
+    assert "`search_web`" in both and "`browse_url`" in both
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    built = build_agent(AgentConfig(workspace=str(ws), data_dir=str(tmp_path / "data"), use_memory=False, use_checkpoints=False, permission_mode="default", max_turns=7),
+                        client=object())
+    system = built.agent.messages[0]["content"]
+    assert "You can use the web" in system and "no interactive browser" in system
 
 
 def test_every_editing_tool_is_registered_and_known_to_the_permission_and_checkpoint_lists(tmp_path):

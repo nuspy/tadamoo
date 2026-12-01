@@ -24,8 +24,8 @@ def same_folder(a: Any, b: Any) -> bool:
 class CliCommands:
     def __init__(self, sessions: Callable[[], Any], inference: Callable[[], Any], plans: Optional[Callable[[], List[Dict[str, Any]]]] = None,
                  skills: Optional[Callable[[], List[Dict[str, Any]]]] = None, personal: Optional[Callable[[], List[Dict[str, Any]]]] = None,
-                 model: Optional[Callable[[], str]] = None) -> None:
-        self.sessions, self.inference, self.plans, self.skills, self.personal, self.model = sessions, inference, plans, skills, personal, model
+                 model: Optional[Callable[[], str]] = None, wallet: Optional[Callable[[], Dict[str, Any]]] = None) -> None:
+        self.sessions, self.inference, self.plans, self.skills, self.personal, self.model, self.wallet = sessions, inference, plans, skills, personal, model, wallet
 
     # -- the list the terminal draws its menu from --------------------------------------------------------------------------------------------
 
@@ -168,6 +168,118 @@ class CliCommands:
             return self._out([self._say(lang, "Non c'è ancora niente da copiare.", "There is nothing to copy yet.")])
         child = mgr.branch(sid, turns)
         return self._out([self._say(lang, "Ramo creato: la conversazione è questa.", "Branch made: this is the conversation now.")], action="switch", value=child["id"])
+
+    def _k_branches(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
+        """Every conversation under the one it was branched from, with the request it was branched after; the open one is marked."""
+        lines: List[str] = []
+
+        def walk(node: Dict[str, Any], depth: int) -> None:
+            origin = node.get("branched_from") or {}
+            after = self._say(lang, f"dopo la richiesta {origin.get('turn')}", f"after request {origin.get('turn')}") if origin.get("turn") else ""
+            asked = f" «{origin['request']}»" if origin.get("request") else ""
+            lines.append("  " * depth + f"{node.get('title') or node['id']}  ({node.get('turns') or 0} " + self._say(lang, "turni", "turns") + ")"
+                         + (f"  {after}{asked}" if after else "") + ("  *" if node["id"] == sid else ""))
+            for child in node.get("children") or []:
+                walk(child, depth + 1)
+
+        for root in self.sessions().tree().get("roots") or []:
+            walk(root, 0)
+        return self._out(lines or [self._say(lang, "Nessuna conversazione.", "No conversation.")])
+
+    def _k_rewind(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
+        """The person's requests, numbered; a number takes the conversation back to the end of that request. What cannot be undone is said first, and `yes` goes on anyway."""
+        mgr = self.sessions()
+        asked = [" ".join(str(m.get("content") or "").split()) for m in mgr.history(sid).get("messages", []) if m.get("role") == "user"]
+        number, _, answer = rest.partition(" ")
+        if not number.isdigit():
+            if not asked:
+                return self._out([self._say(lang, "Non c'è ancora niente a cui tornare.", "There is nothing to go back to yet.")])
+            return self._out([f"{i}. {text[:70]}" for i, text in enumerate(asked, 1)]
+                             + [self._say(lang, "Scrivi /rewind <numero> per tornare alla fine di una richiesta.", "Write /rewind <number> to go back to the end of a request.")])
+        n = int(number)
+        if not 1 <= n <= len(asked):
+            return self._out([self._say(lang, f"Scegli un numero da 1 a {len(asked)}.", f"Choose a number from 1 to {len(asked)}.")])
+        try:
+            impact = mgr.back_impact(sid, n)
+            if impact.get("needs_yes") and answer.strip().lower() not in ("yes", "si", "sì"):
+                lines = [self._say(lang, f"Tornare alla richiesta {n} toglie {impact['removes']['requests']} richieste. Queste azioni restano fatte:",
+                                   f"Going back to request {n} takes off {impact['removes']['requests']} requests. These actions stay done:")]
+                lines += ["  - " + str((a.get("what") or a.get("tool")) if isinstance(a, dict) else a) for a in (impact.get("not_undone") or [])[:10]]
+                return self._out(lines + [self._say(lang, f"Per tornare lo stesso: /rewind {n} yes", f"To go back anyway: /rewind {n} yes")])
+            mgr.go_back(sid, n)
+        except RunError as exc:
+            return self._out([sc.words(lang, "error", str(exc))])
+        return self._out([self._say(lang, f"Conversazione tornata alla fine della richiesta {n}. Una copia di com'era resta nella cartella della conversazione; i file cambiati non sono rimessi: vedi /checkpoints.",
+                                    f"The conversation went back to the end of request {n}. A copy of how it was stays in the conversation's folder; changed files are not put back: see /checkpoints.")])
+
+    def _k_checkpoints(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
+        """The mode and the list of file checkpoints; a mode word sets the mode, `restore <number>` puts the files back."""
+        from serve import checkpoints_api
+        word, _, arg = rest.partition(" ")
+        word = word.lower()
+        rec = self.sessions().get(sid)
+        try:
+            if word in ("restore", "ripristina"):
+                checkpoints_api._idle(rec)
+                rows = checkpoints_api.listing(rec)["checkpoints"]
+                if not arg.strip().isdigit() or not 1 <= int(arg) <= len(rows):
+                    return self._out([self._say(lang, "Scrivi /checkpoints restore <numero> con un numero dell'elenco.", "Write /checkpoints restore <number> with a number from the list.")])
+                got = checkpoints_api.restore(rec, rows[int(arg) - 1]["id"])
+                lines = [self._say(lang, f"File rimessi com'erano al punto {arg}; lo stato di prima è tenuto come punto {got.get('safety_checkpoint')}.",
+                                   f"Files put back as they were at point {arg}; the state before is kept as point {got.get('safety_checkpoint')}.")]
+                if got.get("not_undone"):
+                    lines.append(self._say(lang, "Restano fatte:", "Stay done:"))
+                    lines += ["  - " + str(a.get("what") or a.get("tool")) for a in got["not_undone"][:10]]
+                return self._out(lines)
+            if word:
+                checkpoints_api.set_mode(word)
+            got = checkpoints_api.listing(rec)
+        except RunError as exc:
+            return self._out([sc.words(lang, "error", str(exc))])
+        lines = [self._say(lang, f"Punti di ripristino: {got.get('mode')} (on, soft, off, default).", f"Checkpoints: {got.get('mode')} (on, soft, off, default).")]
+        for i, c in enumerate(got["checkpoints"], 1):
+            when = time.strftime("%d/%m %H:%M", time.localtime(c["time"])) if isinstance(c.get("time"), (int, float)) and c["time"] else str(c.get("time") or "")
+            lines.append(f"{i}. {when}  {c.get('description') or ''}  ({c.get('files')} file)")
+        if got["checkpoints"]:
+            lines.append(self._say(lang, "Scrivi /checkpoints restore <numero> per rimettere i file a uno.", "Write /checkpoints restore <number> to put the files back to one."))
+        return self._out(lines)
+
+    def _k_diff(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
+        """What the conversation changed in its copy of the folder; a number or a path shows the lines of one file."""
+        mgr = self.sessions()
+        status = {"added": self._say(lang, "nuovo", "added"), "modified": self._say(lang, "cambiato", "modified"), "deleted": self._say(lang, "tolto", "deleted")}
+        try:
+            rows = mgr.copy_changes(sid)["changes"]
+            if rest:
+                path = rows[int(rest) - 1]["path"] if rest.isdigit() and 1 <= int(rest) <= len(rows) else rest
+                text = mgr.copy_diff(sid, path)["diff"]
+                return self._out(text.splitlines() or [self._say(lang, "Nessuna differenza.", "No difference.")])
+        except RunError as exc:
+            if exc.code == "no_copy":
+                return self._out([self._say(lang, "Questa conversazione lavora nella cartella stessa, non in una copia: non c'è niente da confrontare.",
+                                            "This conversation works in the folder itself, not in a copy: there is nothing to compare.")])
+            return self._out([sc.words(lang, "error", str(exc))])
+        if not rows:
+            return self._out([self._say(lang, "Nessuna modifica.", "No changes.")])
+        return self._out([f"{i}. {status.get(r.get('status'), r.get('status'))}  {r['path']}" for i, r in enumerate(rows, 1)]
+                         + [self._say(lang, "Scrivi /diff <numero> per vedere le righe di un file.", "Write /diff <number> to see the lines of a file.")])
+
+    def _k_wallet(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
+        """What the wallet holds, as names only: the entries, the payment systems and the permission levels. A value is never printed here."""
+        if self.wallet is None:
+            return self._out([self._say(lang, "Il portafoglio non è disponibile.", "The wallet is not available.")])
+        got = self.wallet()
+        lines = [self._say(lang, "Voci:", "Entries:")]
+        lines += [f"  {e.get('label') or e.get('id')}  ({e.get('kind')})" for e in got.get("entries") or []] or ["  -"]
+        lines.append(self._say(lang, "Sistemi di pagamento:", "Payment systems:"))
+        lines += [f"  {s.get('label') or s.get('name') or s.get('id')}" + ("  " + self._say(lang, "(esonero attivo)", "(waiver active)") if s.get("waiver") else "") for s in got.get("systems") or []] or ["  -"]
+        if got.get("rule_of_two"):
+            lines.append(f"Rule of Two: {got['rule_of_two'].get('level')}")
+        browser = got.get("browser") or {}
+        if "enabled" in browser:
+            lines.append(self._say(lang, "Browser: " + ("acceso" if browser.get("enabled") else "spento"), "Browser: " + ("on" if browser.get("enabled") else "off")))
+        lines += [str(p) for p in got.get("problems") or []]
+        return self._out(lines)
 
     def _k_resume(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
         """The conversations of this conversation's folder, newest use first (`/resume all`: of every folder); a number moves to one, and the terminal

@@ -3,7 +3,8 @@ written, and the words that show what the conversation's process answers.
 
 A command is of a kind, which says who carries it out (serve/cli_commands.py):
 
-    help, settings, model, effort, mode, plan, rename, branch, stop, council, rag, plans, skills   the server, from the conversation's record
+    help, settings, model, effort, mode, plan, rename, branch, branches, rewind, checkpoints, diff, wallet,
+    stop, council, rag, plans, skills                                                               the server, from the conversation's record
     slash                                                                                           the conversation's process (tadamoo/commands.py)
     ask                                                                                             a request the model is given, worded here
     new_session, copy, export, resume                                                               the terminal itself
@@ -42,6 +43,11 @@ COMMANDS: Dict[str, tuple] = {
     "export": ((), "", "export", "Salva la conversazione come file di testo nella cartella corrente", "Save the conversation as a text file in the current folder"),
     "rename": ((), "<nome>", "rename", "Rinomina la conversazione", "Rename the conversation"),
     "branch": (("fork",), "", "branch", "Crea un ramo della conversazione da qui e passa a quello", "Make a branch of the conversation from here and move to it"),
+    "branches": ((), "", "branches", "L'albero dei rami: da quale conversazione e da quale richiesta nasce ciascuna", "The tree of branches: which conversation each one comes from, and at which request"),
+    "rewind": (("undo", "checkpoint"), "[numero [yes]]", "rewind", "Elenca le tue richieste; con un numero la conversazione torna a quella richiesta (yes se qualcosa non si può disfare)", "List your requests; with a number the conversation goes back to that request (yes if something cannot be undone)"),
+    "checkpoints": ((), "[on|soft|off|default | restore <numero>]", "checkpoints", "I punti di ripristino dei file: l'elenco, come si fanno, o rimette i file a uno", "The file checkpoints: the list, how they are made, or put the files back to one"),
+    "diff": (("changes",), "[numero | percorso]", "diff", "Le modifiche di questa conversazione nella sua copia della cartella; con un numero o un percorso, le righe di quel file", "What this conversation changed in its copy of the folder; with a number or a path, the lines of that file"),
+    "wallet": ((), "", "wallet", "Cosa c'è nel portafoglio: voci, sistemi di pagamento e permessi (mai i valori)", "What the wallet holds: entries, payment systems and permissions (never the values)"),
     "resume": (("sessions",), "[numero | all]", "resume", "Elenca le conversazioni di questa cartella (all: di tutte), o passa a una (il numero dell'elenco) e ne mostra la storia", "List the conversations of this folder (all: of every folder), or move to one (its number in the list) and show its history"),
     "stop": ((), "", "stop", "Ferma il lavoro in corso", "Stop the work in progress"),
     "plans": ((), "", "plans", "I piani", "The plans"),
