@@ -381,5 +381,19 @@
     const s = await api("api/models/download");
     if (s.r.ok) { job = s.j; paintJob(); if (job.phase === "running" || job.phase === "verifying") watch(); }
   }
+  /* "Download a model" from Models and from Admin: the Models tab, the Qwen Loader, the download list open and in view. */
+  window.openModelDownload = () => {
+    if (document.body.dataset.view !== "loader") location.hash = "loader";
+    const qwen = document.getElementById("sub-qwen");
+    if (qwen && qwen.getAttribute("aria-selected") !== "true") qwen.click();
+    setTimeout(() => {
+      const d = $("#ld-download details.dlpanel");
+      if (d) d.open = true;
+      const box = $("#ld-download");
+      if (box) box.scrollIntoView({ block: "start" });
+    }, 150);
+  };
+  const open = document.getElementById("vl-download");
+  if (open) open.onclick = window.openModelDownload;
   load();
 })();

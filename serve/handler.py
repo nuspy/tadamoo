@@ -856,6 +856,8 @@ def make_handler(svc: Service, remote: bool = False):
             elif path == "/api/server-key":
                 if self._authorized():
                     self._json(200, server_key.view(svc, self._key_store()))
+            elif path == "/api/admin/engine":
+                self._admin_engine(False)
             elif path == "/api/computer":
                 if self._authorized():
                     self._json(200, computer_api.view(ComputerPrefs(userdata.path("computer.json"))))
@@ -1429,6 +1431,9 @@ def make_handler(svc: Service, remote: bool = False):
                 return
             if path == "/api/admin/voice-service/restart":
                 self._admin_voice_restart_post()
+                return
+            if path == "/api/admin/engine":
+                self._admin_engine(True)
                 return
             if path in ("/api/computer", "/api/computer/install"):
                 self._computer_post(path)
@@ -2521,6 +2526,45 @@ def make_handler(svc: Service, remote: bool = False):
             out["voice_service_restarted"] = voice_restarted
             self._json(200, out)
             print(f"[server] restarting now ({out['way']}), asked from a client", flush=True)
+
+        def _admin_engine(self, post: bool):
+            """GET /api/admin/engine: whether Basalt (the engine) is on. POST /api/admin/engine {"on": true|false}: on makes the Loader's automatic load (the Machine Default,
+            voice functions first), off ends the engine between requests (a busy one is not stopped). Any request for a model starts it again when it is off."""
+            raw = b""
+            if post:
+                try:
+                    raw = self._body(settings.BODY_MAX)
+                except BadBody as e:
+                    return self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            if not self._authorized():
+                return
+            if not post:
+                return self._json(200, {"on": bool(svc.loaded() or engine_host.HOST.active()), "loading": bool(svc.loading), "standby": bool(getattr(svc, "standby", False))})
+            try:
+                req = json.loads(raw or b"{}")
+            except ValueError:
+                return self._json(400, {"error": {"type": "invalid_request_error", "message": "the body is not valid JSON"}})
+            on = req.get("on") if isinstance(req, dict) else None
+            if not isinstance(on, bool):
+                return self._json(400, {"error": {"type": "invalid_request_error", "message": "on: true or false"}})
+            try:
+                if on:
+                    if not settings.is_loopback(self.client_address[0]) or self.remote_listener:
+                        return self._json(403, {"error": {"type": "forbidden", "message": "Basalt is turned on from the PC the server runs on"}})
+                    if svc.loaded() and not svc.loading:
+                        return self._json(200, {"status": "loaded"})
+                    engine_host.HOST.stop()
+                    out = loader_api.autoload(svc)
+                    return self._json(200 if out.get("status") == "saved" else 202, out)
+                if engine_host.HOST.active():
+                    engine_host.HOST.stop()
+                    return self._json(200, {"status": "unloaded"})
+                r = svc.unload()
+                return self._json(409 if r == "busy" else 200, {"status": r})
+            except loader_api.Refused as e:
+                return self._json(e.status, e.body)
+            except EngineStuck as e:
+                return self._json(503, {"error": {"type": "server_error", "message": str(e)}})
 
         def _admin_voice_restart_post(self):
             """POST /api/admin/voice-service/restart {}: asks the voice service alone to restart, without touching this server. {"restarted": bool} -

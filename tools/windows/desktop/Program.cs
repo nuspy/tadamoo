@@ -44,7 +44,8 @@ static class Program
             MessageBox.Show("Elevated: " + AdminChoice.IsElevated(), AppName);
             return 0;
         }
-        if (!opt.TestMock && !opt.TestExit && !opt.GuiOnly && AdminChoice.Relaunch(args)) return 0;
+        // a server that is already on (a service or an ordinary process) is only shown: no question about the administrator, no second server
+        if (!opt.TestMock && !opt.TestExit && !opt.GuiOnly && Native.RunningServers().Count == 0 && AdminChoice.Relaunch(args)) return 0;
         string suffix = opt.TestMock ? ".test" : opt.GuiOnly ? ".gui" : "";       // the window alone does not take the full app's place on a PC that has both
         using var mutex = new Mutex(true, MutexName + suffix, out bool first);
         if (!first)
@@ -74,7 +75,7 @@ sealed class Options
     public bool GuiOnly;
     public int Port;
     public double VramLibera = -1;
-    public bool Load, Attach, TestAdmin, TestMock, TestExit, TestFolderPrompt, TestNoWebView, TestNoWizard, TestFallback, TestWindow;
+    public bool Load, TestAdmin, TestMock, TestExit, TestFolderPrompt, TestNoWebView, TestNoWizard, TestFallback, TestWindow;
 
     public static Options Parse(string[] args)
     {
@@ -105,7 +106,6 @@ sealed class Options
                 case "--gui-only": o.GuiOnly = true; break;
                 case "--server": o.ServerName = Next(); break;
                 case "--load": o.Load = true; break;
-                case "--attach": o.Attach = true; break;
                 case "--model": o.Model = Next(); break;
                 case "--test-folder-prompt": o.TestFolderPrompt = o.TestFallback = o.TestMock = true; break;
                 case "--test-models-dir": o.TestModelsDir = Next(); break;

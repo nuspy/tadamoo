@@ -451,23 +451,8 @@ sealed class MainForm : Form
         var running = opt.TestMock ? new List<(int, JsonElement)>() : await Task.Run(Native.RunningServers);
         if (running.Count > 0)
         {
-            var (p, h) = running[0];
-            if (opt.Attach) { pageView = "chat"; ShowServer(p, false); return; }
-            string model = h.TryGetProperty("model", out var m) ? m.GetString() : "?";
-            string last = opt.Model ?? ReadState("last_model");
-            string want = last != null ? Path.GetFileNameWithoutExtension(last) : Tr.T("un altro modello", "another model");
-            var attach = new TaskDialogButton(Tr.T("Collegati al server in esecuzione", "Connect to the running server"));
-            var change = new TaskDialogButton(Tr.T($"Cambia modello: chiudi il server attuale e scegli «{want}» nel Loader", $"Change model: close the running server and choose “{want}” in the Loader"));
-            var page = new TaskDialogPage
-            {
-                Caption = Program.AppName, Heading = Tr.T($"{Program.AppName} è già acceso sulla porta {p}", $"{Program.AppName} is already running on port {p}"),
-                Text = Tr.T($"Modello in uso: {model}. Puoi usare questo server, oppure chiuderlo (solo lui e i suoi processi) e caricare un altro modello dal Loader.", $"Model in use: {model}. You can use this server, or close it (only it and its processes) and load another model from the Loader."),
-                Buttons = { attach, change, TaskDialogButton.Cancel }, Icon = TaskDialogIcon.Information,
-            };
-            var choice = TaskDialog.ShowDialog(this, page);
-            if (choice == attach) { pageView = "chat"; ShowServer(p, false); return; }
-            if (choice != change) { exiting = true; Close(); return; }
-            await StopExternal(p);
+            pageView = "chat"; ShowServer(running[0].Item1, false);      // already on, as a service or as a process: the window only shows it
+            return;
         }
         if (opt.TestFallback) { await Fallback(Tr.T("prova: il server web non parte (--test-fallback)", "test: the web server does not start (--test-fallback)")); return; }
         await StartWeb(true);

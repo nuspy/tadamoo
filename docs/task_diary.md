@@ -5,6 +5,10 @@ Ultimo aggiornamento: 30 novembre 2026, notte (vedi sezione sotto). Si aggiorna 
 
 ## 30 novembre
 
+- Fatto (1/12, da provare sull'app vera): avvio di TaDaMoo con il server già acceso, come servizio o come processo: l'app si collega e basta, senza finestra di scelta e senza domanda sull'amministratore. «Scarica modello» in Models e in Admin; in Admin una scheda per accendere e spegnere Basalt. Il servizio acceso non è stato toccato (108).
+
+- Decisione tua in attesa (1/12): il prompt che carica il modello e lo scarico dopo X minuti per Basalt, LM Studio, vLLM e llama.cpp, impostabili in Models > Providers. Servono due scelte tue (server in standby che risponde a un prompt; come si avviano e si fermano LM Studio e vLLM). Dettagli in 109.
+
 - Fatto (1/12): controllati e chiusi 93 (i 12 test passano), 94 (tutto committato, master uguale a origin), 56 e 57 (già fatti il 26 novembre). 104: nel terminale ora ci sono `/diff`, `/checkpoints`, `/rewind`, `/branches` e `/wallet`; mancano i comandi che aprono pannelli o registrano lo schermo.
 
 - Fatto (1/12): errore mio nel modulo del terminale 0.6.0, segnalato da te: `tadamoo --continue` e `tadamoo "compito"` davano «Cannot validate argument on parameter 'Effort'». Corretto nel modulo 0.6.1 (commit locale in API-CLI, tag e push aspettano il tuo via). L'incolla di più righe ora fa righe nuove e non invia. Le bozze 3.2 contengono il modulo 0.6.0: vanno rifatte prima di pubblicare.

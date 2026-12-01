@@ -7,10 +7,10 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | Stato | Nodi |
 |---|---|
 | fatto | 63 |
-| in corso | 10 |
-| decisione aperta | 4 |
+| in corso | 11 |
+| decisione aperta | 5 |
 | in attesa | 18 |
-| non iniziato | 13 |
+| non iniziato | 12 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -1163,6 +1163,24 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Né la correzione dei parametri né l'incolla sono provate in una console vera da una persona. Il modulo 0.6.0 è dentro i pacchetti 3.2 già compilati (bozze non pubblicate): vanno rifatti con 0.6.1 prima di pubblicare. Tag e push di API-CLI aspettano il tuo via.
 
+### 108. Avvio di TaDaMoo con il server già acceso, «Scarica modello» in Models e in Admin, accendi/spegni Basalt in Admin (in corso)
+
+1 dicembre. Fatto in codice, da provare sull'app vera: (1) lanciando l'app con il server già acceso (servizio o processo) si collega e basta, senza la finestra delle tre scelte e senza la domanda sull'amministratore; l'opzione `--attach` e l'interruttore `-Attach` dello script non servono più e sono tolti. (2) Il pulsante «Scarica modello» in Models (in alto) e in Settings > Admin apre l'elenco dei download. (3) In Admin una scheda «Basalt (il motore)» con lo stato e un solo pulsante accendi/spegni (`GET|POST /api/admin/engine`). (4) Spento, Basalt riparte da solo a una richiesta di caricamento: vale, tranne per un server avviato in attesa (standby), vedi 109.
+
+**Fatto e problemi risolti**
+
+- Desktop: `Native.RunningServers()` prima della domanda sull'amministratore e collegamento diretto in `Begin()`; compila senza errori.
+- Admin: `GET|POST /api/admin/engine` (spegni: scarico tra una richiesta e l'altra, rifiutato se risponde; accendi: il caricamento automatico del Loader, solo dal PC del server) con 4 test; pulsanti e testi in italiano e inglese.
+
+**Decisioni e punti aperti**
+
+- Lo spegnimento resta una scelta tua: l'avvio da solo scatta solo a una richiesta di caricamento, mai da sé.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non provato sull'app installata né con il motore vero: spegnere Basalt dal vivo ferma il modello del servizio in uso, quindi la prova la fai tu quando vuoi. Il servizio acceso non è stato toccato.
+- Un server avviato in standby (il servizio all'avvio del PC) risponde ancora «carica dal Loader» alle richieste: vedi 109.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -1793,17 +1811,24 @@ Dallo studio del 63. Dopo una risposta lunga, in storia dovrebbero restare solo 
 
 - Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato).
 
-### 108. Avvio di TaDaMoo: se è già acceso (servizio o processo) apre solo la finestra; scarica modello in Models e Administrator; in Administrator solo accendi/spegni Basalt; Basalt spento si avvia da solo quando serve un modello (non iniziato)
+### 109. Provider locali (Basalt, LM Studio, vLLM, llama.cpp): il prompt carica il modello, dopo X minuti di inattività lo scarica; impostazioni in Models > Providers (decisione aperta)
 
-Richiesta del 1 dicembre. (1) Lanciando `tadamoo`, se il servizio è già acceso, come servizio o come processo normale (entrambi i casi), si apre solo la GUI. (2) Nella scheda Models e in Settings > Administrator (entrambi i posti) il bottone «Scarica modello». (3) In Administrator solo accendi/spegni Basalt. (4) Se Basalt è spento si avvia da solo quando un modello deve essere caricato.
+Richiesta del 1 dicembre. Se il provider primario è Basalt o uno locale, ogni prompt (Chat, Agentic coding, client `tadamoo`, `§§` nel terminale normale) carica il modello e, a catena, avvia Basalt. Dopo X minuti di inattività il modello si scarica da solo, da Basalt e dai locali. Il tempo X e la casella «scarica da solo» si impostano in Models > Providers, per provider.
+
+**Fatto e problemi risolti**
+
+- Esiste già: Basalt si ricarica da solo a una richiesta quando è stato scaricato (`--idle-unload` in secondi, scarico tra una richiesta e l'altra), ma l'impostazione non è in Models > Providers.
 
 **Decisioni e punti aperti**
 
-- Lo spegnimento resta una scelta tua: l'avvio da solo scatta solo a una richiesta di caricamento, mai da sé.
+- Da decidere con te, perché cambia cosa succede al servizio acceso all'avvio del PC: oggi un server avviato in standby (nessun modello caricato all'avvio) risponde «carica dal Loader» a un prompt. Proposta: un prompt lo carica (il Machine Default), l'avvio del PC continua a non caricare nulla.
+- Da decidere: come si scarica LM Studio (ha il suo scarico via API) e vLLM (nessuno scarico: solo fermare il processo, che oggi non avviamo noi). Proposta: LM Studio con la sua API; llama.cpp lo avviamo e fermiamo noi; vLLM solo se ci dai il comando (o il servizio Windows, per esempio «vLLMManager») per avviarlo e fermarlo.
+- Proposta: l'attesa è per provider (Basalt, LM Studio, vLLM, llama.cpp), minuti, 0 = mai; il conteggio parte dall'ultima richiesta di quel provider; mai scaricare con una richiesta in corso.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
-- Il servizio acceso ora non va riavviato: la prova del lancio con servizio già acceso si fa sul servizio vero ma senza fermarlo.
+- Con lo scarico automatico la prima richiesta dopo una pausa aspetta il caricamento da freddo: va detto all'utente nella barra di stato.
+- LM Studio e vLLM non si possono provare senza il tuo permesso: avviano e fermano programmi tuoi.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

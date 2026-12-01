@@ -54,3 +54,43 @@ class AdminRestartApiTest(PlansApiBase):
             code, _ = self.call("POST", "/api/admin/voice-service/restart", {}, headers={"Authorization": "Bearer wrong"})
         self.assertEqual(code, 401)
         self.assertEqual(fake.call_count, 0)
+
+
+class AdminEngineApiTest(PlansApiBase):
+    """Basalt on and off from Settings > Admin: the state, the load of the Machine Default and the unload between requests; nothing real is started or stopped here."""
+    api_key = KEY
+
+    def headers(self):
+        return {"Authorization": f"Bearer {KEY}"}
+
+    def test_the_state_is_read_with_the_key_only(self):
+        code, res = self.call("GET", "/api/admin/engine", headers=self.headers())
+        self.assertEqual(code, 200)
+        self.assertEqual(sorted(res), ["loading", "on", "standby"])
+        self.assertEqual(self.call("GET", "/api/admin/engine", headers={"Authorization": "Bearer wrong"})[0], 401)
+
+    def test_off_unloads_between_requests_and_a_busy_engine_is_not_stopped(self):
+        from serve import engine_host
+        from serve.service import Service
+        with mock.patch.object(engine_host.HOST, "active", lambda: False), mock.patch.object(Service, "unload", lambda self, idle_for=None: "unloaded"):
+            code, res = self.call("POST", "/api/admin/engine", {"on": False}, headers=self.headers())
+        self.assertEqual((code, res["status"]), (200, "unloaded"))
+        with mock.patch.object(engine_host.HOST, "active", lambda: False), mock.patch.object(Service, "unload", lambda self, idle_for=None: "busy"):
+            code, res = self.call("POST", "/api/admin/engine", {"on": False}, headers=self.headers())
+        self.assertEqual((code, res["status"]), (409, "busy"))
+
+    def test_on_makes_the_automatic_load_unless_it_is_already_loaded(self):
+        from serve import engine_host, loader_api
+        from serve.service import Service
+        fake = mock.MagicMock(return_value={"status": "loading"})
+        with mock.patch.object(Service, "loaded", lambda self: False), mock.patch.object(engine_host.HOST, "stop", lambda: None), mock.patch.object(loader_api, "autoload", fake):
+            code, res = self.call("POST", "/api/admin/engine", {"on": True}, headers=self.headers())
+        self.assertEqual((code, res["status"], fake.call_count), (202, "loading", 1))
+        fake.reset_mock()
+        with mock.patch.object(Service, "loaded", lambda self: True), mock.patch.object(loader_api, "autoload", fake):
+            code, res = self.call("POST", "/api/admin/engine", {"on": True}, headers=self.headers())
+        self.assertEqual((code, res["status"], fake.call_count), (200, "loaded", 0))
+
+    def test_a_body_without_on_and_a_wrong_key_are_refused(self):
+        self.assertEqual(self.call("POST", "/api/admin/engine", {"on": "yes"}, headers=self.headers())[0], 400)
+        self.assertEqual(self.call("POST", "/api/admin/engine", {"on": False}, headers={"Authorization": "Bearer wrong"})[0], 401)

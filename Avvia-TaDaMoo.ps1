@@ -22,8 +22,8 @@
       -server   il solo server, staccato dalla finestra, senza app né browser: lo script ritorna quando il modello è
                 carico (o se non parte). Serve agli agenti; si ferma con Ferma-TaDaMoo.ps1 --port N.
 
-    Se un server TaDaMoo Win+GUI di questa cartella è già acceso non ne avvia un altro: con -gui apre l'app (che
-    chiede se collegarsi o cambiare modello), con -browser apre il browser su quel server. Con -server confronta i
+    Se un server TaDaMoo Win+GUI di questa cartella è già acceso non ne avvia un altro: con -gui apre l'app, che si
+    collega a quel server (servizio o processo) senza chiedere, con -browser apre il browser su quel server. Con -server confronta i
     parametri di caricamento chiesti (risolti come per un avvio nuovo: senza --config il profilo predefinito) con
     quelli del server acceso: se sono gli stessi si collega e ritorna; se cambiano li elenca e chiede, in una
     finestra (o nella console senza desktop), se riusare il server avviato o riavviarlo con i nuovi parametri.
@@ -69,8 +69,7 @@ param(
     [switch]$PerApp,
     # il server parte senza caricare il modello (il Loader o l'app lo caricano dopo)
     [switch]$Standby,
-    # -gui: l'app si collega al server già acceso senza chiedere; -Sorveglia: lo script resta e rilancia l'app se si chiude con un errore
-    [switch]$Attach,
+    # -Sorveglia: lo script resta e rilancia l'app se si chiude con un errore
     [switch]$Sorveglia,
     # nomi vecchi, ancora accettati: -Sfondo e -SoloServer ora sono -server
     [switch]$Sfondo,
@@ -369,7 +368,6 @@ if ($Gui) {
     if ($Config) { $argApp += @('--config', $Config) }
     if ($Model) { $argApp += @('--model', $Model) }
     if ($Load) { $argApp += '--load' }
-    if ($Attach) { $argApp += '--attach' }
     if ($Port) { $argApp += @('--port', "$Port") }
     if ($RiservaMib -ge 0) { $argApp += @('--vram-libera', ([double]$RiservaMib / 1024).ToString([Globalization.CultureInfo]::InvariantCulture)) }
     if ($langArg) { $argApp += @('--lang', $Lingua) }
@@ -384,7 +382,7 @@ if ($Gui) {
     $mostra = ($argApp | ForEach-Object { if ($_ -match '\s') { """$_""" } else { $_ } }) -join ' '
     Scrivi "TaDaMoo Win+GUI - app $(if ($Prova) { T '(PROVA: non parte nulla)' '(DRY RUN: nothing starts)' })" Cyan
     Scrivi "  app:        $exeApp $mostra"
-    if ($accesi.Count) { Scrivi "  $(T "TaDaMoo Win+GUI è già acceso sulla porta ${porta}: l'app chiede se collegarsi o cambiare modello." "TaDaMoo Win+GUI is already running on port ${porta}: the app asks whether to connect or change the model.")" Yellow }
+    if ($accesi.Count) { Scrivi "  $(T "TaDaMoo Win+GUI è già acceso sulla porta ${porta}: l'app si collega a quel server." "TaDaMoo Win+GUI is already running on port ${porta}: the app connects to that server.")" Yellow }
     Scrivi "  $(T 'indirizzo: ' 'address:   ') http://127.0.0.1:$porta/  $(T '(il browser non si apre: l''indirizzo resta disponibile)' '(the browser does not open: the address stays available)')"
     Scrivi "  $(T 'L''app avvia il server senza caricare il modello e mostra il Loader; si chiude dall''icona vicino all''orologio (Spegni).' 'The app starts the server without loading the model and shows the Loader; it closes from the icon near the clock (Spegni).')"
     if ($Prova) { Scrivi (T 'PROVA completata: nessun processo avviato.' 'DRY RUN done: no process started.') Green; Esci 0 }
