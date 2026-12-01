@@ -249,7 +249,8 @@ try {
     # ------------------------------------------------------------------ stage: binaries and runtime libraries
     if ($NoEngine) {
         Info 'bin: none (-NoEngine): the harness has no inference engine'
-        New-Item -ItemType Directory -Force (Join-Path $Stage 'licenses') | Out-Null
+        $lic = Join-Path $Stage 'licenses'
+        New-Item -ItemType Directory -Force $lic | Out-Null
     } else {
         $bin = Join-Path $Stage 'bin'
         New-Item -ItemType Directory -Force $bin | Out-Null
