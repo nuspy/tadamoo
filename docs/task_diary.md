@@ -5,6 +5,14 @@ Ultimo aggiornamento: 30 novembre 2026, notte (vedi sezione sotto). Si aggiorna 
 
 ## 30 novembre
 
+- Fatto (1/12): provider locali (109): un prompt carica Basalt solo se è il primario, anche da standby; Basalt, LM Studio, vLLM e llama.cpp si scaricano da soli dopo X minuti, casella e minuti in Models > Providers. Test sì, programmi veri no.
+
+- Fatto (1/12): il terminale fa nel terminale le domande dell'agente e i codici richiesti (110).
+
+- Fatto (1/12): 98 chiuso (stato non è memoria, parole intere fino a sette lettere con quota della richiesta, ultimo rank saltato in `self_status`); 97 verificato da `oracle`, tutto già fatto; 84 la migrazione dei dati veri è avvenuta (24 su 24); 85 e 95 eventi `skill.*` e `plan.start` fatti, il resto dell'elenco no.
+
+- In attesa del tuo via (1/12): 66, la misura dei testi lunghi con il modello vero: il modello è scaricato e c'è una build di gioco aperta. Dopo il 66 si fanno i pacchetti 3.3 con il modulo 0.6.1, tag e push di API-CLI.
+
 - Fatto (1/12, da provare sull'app vera): avvio di TaDaMoo con il server già acceso, come servizio o come processo: l'app si collega e basta, senza finestra di scelta e senza domanda sull'amministratore. «Scarica modello» in Models e in Admin; in Admin una scheda per accendere e spegnere Basalt. Il servizio acceso non è stato toccato (108).
 
 - Decisione tua in attesa (1/12): il prompt che carica il modello e lo scarico dopo X minuti per Basalt, LM Studio, vLLM e llama.cpp, impostabili in Models > Providers. Servono due scelte tue (server in standby che risponde a un prompt; come si avviano e si fermano LM Studio e vLLM). Dettagli in 109.

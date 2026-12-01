@@ -6,11 +6,11 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 63 |
-| in corso | 11 |
-| decisione aperta | 5 |
-| in attesa | 18 |
-| non iniziato | 12 |
+| fatto | 66 |
+| in corso | 13 |
+| decisione aperta | 4 |
+| in attesa | 19 |
+| non iniziato | 8 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -1181,6 +1181,41 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 - Non provato sull'app installata né con il motore vero: spegnere Basalt dal vivo ferma il modello del servizio in uso, quindi la prova la fai tu quando vuoi. Il servizio acceso non è stato toccato.
 - Un server avviato in standby (il servizio all'avvio del PC) risponde ancora «carica dal Loader» alle richieste: vedi 109.
 
+### 109. Provider locali (Basalt, LM Studio, vLLM, llama.cpp): il prompt carica il modello, dopo X minuti di inattività lo scarica; impostazioni in Models > Providers (in corso)
+
+1 dicembre. Fatto e provato con test (9 nuovi), non sul servizio vero. Se il provider primario è Basalt, un prompt carica il Machine Default (anche da un server in standby, e anche dal client `tadamoo`, da `§§` e da Agentic coding, che passano dallo stesso punto); con un primario fuori dal PC il prompt va lì e la GPU resta libera. In Models > Providers, per Basalt, LM Studio, vLLM e llama.cpp: casella «scarica da solo» e minuti senza richieste.
+
+**Fatto e problemi risolti**
+
+- Esiste già: Basalt si ricarica da solo a una richiesta quando è stato scaricato (`--idle-unload` in secondi, scarico tra una richiesta e l'altra), ma l'impostazione non è in Models > Providers.
+- LM Studio: ogni richiesta porta `ttl` (secondi) e lo scarico lo fa lui. vLLM: `POST /sleep?level=1` e `/wake_up` (solo se avviato con la modalità sleep), altrimenti si chiude il suo processo (solo se la riga di comando contiene «vllm») e, con il comando di avvio dato nel provider, riparte da solo. llama.cpp: lo ferma e lo riavvia il server. Basalt: scarico tra una richiesta e l'altra.
+- Ricerca fatta online per LM Studio (TTL e `lms unload`) e vLLM (sleep mode): la fonte è nella documentazione dei due programmi.
+
+**Decisioni e punti aperti**
+
+- Da decidere con te, perché cambia cosa succede al servizio acceso all'avvio del PC: oggi un server avviato in standby (nessun modello caricato all'avvio) risponde «carica dal Loader» a un prompt. Proposta: un prompt lo carica (il Machine Default), l'avvio del PC continua a non caricare nulla.
+- Da decidere: come si scarica LM Studio (ha il suo scarico via API) e vLLM (nessuno scarico: solo fermare il processo, che oggi non avviamo noi). Proposta: LM Studio con la sua API; llama.cpp lo avviamo e fermiamo noi; vLLM solo se ci dai il comando (o il servizio Windows, per esempio «vLLMManager») per avviarlo e fermarlo.
+- Proposta: l'attesa è per provider (Basalt, LM Studio, vLLM, llama.cpp), minuti, 0 = mai; il conteggio parte dall'ultima richiesta di quel provider; mai scaricare con una richiesta in corso.
+- Deciso da te: il prompt carica il Machine Default solo se il primario è Basalt; con un provider cloud primario va al cloud.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Con lo scarico automatico la prima richiesta dopo una pausa aspetta il caricamento da freddo: va detto all'utente nella barra di stato.
+- LM Studio e vLLM non si possono provare senza il tuo permesso: avviano e fermano programmi tuoi.
+- Non provato con LM Studio, vLLM e llama.cpp veri: avviano e fermano programmi tuoi. Il servizio acceso ha ancora il codice vecchio fino al riavvio.
+
+### 110. Terminale: le domande dell'agente si fanno nel terminale, non nella pagina (in corso)
+
+1 dicembre. Una card di domande dell'agente (`ask_user`) e un codice richiesto (secondo fattore) ora si rispondono nel terminale: numeri per le opzioni, Invio per la consigliata, `0` salta tutto, `c` risponde nella chat; la risposta torna al server come la manda la pagina. Prima il terminale scriveva «answer it in the TaDaMoo page».
+
+**Fatto e problemi risolti**
+
+- `ConvertTo-TaDaMooCardAnswer` nel modulo 0.6.1, con un controllo nuovo in `tests/terminal_slash_check.ps1` (30 controlli, pwsh e Windows PowerShell).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non provato con una domanda vera dell'agente in una console vera.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -1353,7 +1388,7 @@ L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo s
 - Deciso dall'utente: MAX_CONTINUATIONS = 2 dell'agente resta; il tooltip delle lingue resta com'è (i valori di Claude); la release 2.5 non conta, si rifarà.
 - Da fare dopo: la strada «in un colpo solo» ha ancora chiamate tecniche attorno alla risposta (smistamento della richiesta, controllo «lavora finché è fatto», revisione dopo il lavoro con strumenti, suggerimenti, compattazione); da esaminare quali tenere.
 
-### 66. Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto (non iniziato)
+### 66. Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto (in attesa)
 
 27 novembre notte, dalla GUI vera con Qwen3.8 Flash IQ4_XS e capacità dichiarata 15.000 token. Il percorso nuovo regge; la lunghezza dei testi a parti no: 66–82% di quanto chiesto contro la fascia 80–125%.
 
@@ -1374,6 +1409,7 @@ L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo s
 - Strano da capire: chiamate singole da 14.746, 15.623 e 12.421 token, ma parti da 3.000–8.000; forse il conteggio d'uscita include il pensiero (non verificato); le prove a più parti vanno peggio di quella a parte sola (ipotesi).
 - Il «55–70% per parte» è una stima dai token × 0,6, non parole contate: non è una misura.
 - Il controllo «lavora finché è fatto» ha respinto due volte una risposta giusta (causa non verificata); due chiamate laterali da 4–6 minuti prima di una richiesta (non indagato).
+- 1 dicembre: i 219 test della scrittura a parti passano; la misura sul modello vero non è stata fatta: il modello è scaricato e sul PC c'è una build di gioco aperta, quindi non l'ho caricato. Aspetta il tuo via.
 
 ### 67. Perché una chiamata scrive ~15.000 token e un'altra 2.000–3.000: analisi a freddo, cause probabili e cosa manca (fatto)
 
@@ -1644,7 +1680,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Il cambio di LoRA a caldo non è verificato: dipende dalla gestione dei lotti di LTX Studio.
 - Lo scarico automatico del server Qwen prima dei video non è verificato.
 
-### 84. Profili di inferenza completi per ogni componente (in corso)
+### 84. Profili di inferenza completi per ogni componente (fatto)
 
 30 novembre. Ogni componente (conversazione, piano, skill, archivio RAG) salva solo il riferimento a un profilo completo e le sue differenze; il profilo si legge dal vivo a ogni chiamata. Fasi F0–F6 scritte, F7 (prova sull'app vera) in coda.
 
@@ -1658,6 +1694,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - F5: council, documenti, immagini e riscrittura lunga ereditano dal chiamante; skill e piani si scrivono al livello massimo; l'esecuzione di una skill segue il suo profilo; ogni archivio RAG ha due profili (costruzione e uso).
 - F6: API unica `/api/inference/component/TIPO/ID`; pannello web con le differenze in rosso, etichetta e ritorno al profilo; schermata nativa Android per la conversazione aperta.
 - Test: 21 sui profili, 36 su conversazioni e piani, prova nel browser vero del pannello passata, test Flutter passati.
+- 1 dicembre: la migrazione dei dati veri è già avvenuta sul servizio acceso (24 conversazioni su 24 con il riferimento al profilo, i profili si caricano). Resta la prova a vista del pannello sull'app installata (coda diurna); il profilo d'uso del RAG resta salvato e non applicato, per scelta.
 
 **Decisioni e punti aperti**
 
@@ -1692,6 +1729,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - C7: «Crea un mod» dalla Chat (`make_mod`, `turn_on_mod`): il modello scrive al livello massimo, il mod si costruisce e si carica una volta per controllo, resta spento finché non lo accendi.
 - C8: controllo automatico una volta al giorno dell'API di Claude Code e dei mod installati; autocontrollo `python -m tadamoo.mods selftest` (51 su 51) e test che nessuna capacità dichiarata resti senza prova.
 - Test nuovi: circa 70 (host, ponte, sessione, chiamate, disegno, registro, installazione, rotte sul server vero, «Crea un mod», autocontrollo) più i test Flutter.
+- 1 dicembre: `skill.start`, `skill.end` e `plan.start` arrivano ai mod della conversazione (contratto del programma); autocontrollo 55 su 55, 191 test di mod e sessione.
 
 **Decisioni e punti aperti**
 
@@ -1711,6 +1749,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Il contesto isolato di Node non è un muro: la rete non è chiusa; file, processi e pagine dei mod passano da Python con le regole degli strumenti.
 - Mancano gli eventi dei piani e delle skill (contratto `tadamoo`), i mod nella Chat solo modello, gli hook classici, l'HTML libero in WebView su Android e vari eventi e chiamate (elenco in `docs/mods/README.md`).
 - Non provato sull'app installata, sul telefono e con una GPU: tutto è in coda diurna.
+- Restano non risposti: `plan.*` diversi da `plan.start`, i mod nella Chat solo modello, gli hook classici, l'HTML libero in WebView su Android, `tool.register`, `agent.*`, `prompt.context`, `telemetry.*`, `env.set`, `vcs.*`, `process.spawn` e il resto dell'elenco in `docs/mods/README.md`; la prova C9 sull'app vera.
 
 ### 93. Test che falliscono anche senza le mie modifiche (12) (fatto)
 
@@ -1742,9 +1781,13 @@ Profili di inferenza, mod, righe dei prossimi passi, schermata Android, correzio
 
 - Una release dopo di questo andrebbe preparata: la 2.4 non contiene niente del 27-30 novembre.
 
-### 95. Mod: cosa manca per chiuderli (non iniziato)
+### 95. Mod: cosa manca per chiuderli (in corso)
 
 Dopo C1–C8: eventi dei piani e delle skill (contratto `tadamoo`), mod nella Chat solo modello, hook classici, HTML libero in WebView su Android, eventi e chiamate non ancora risposti, prova sull'app vera (C9).
+
+**Fatto e problemi risolti**
+
+- Vedi 85: gli eventi dei piani e delle skill sono fatti nella parte che il programma decide da sé; il resto dell'elenco dipende da mod di terzi che oggi non ci sono.
 
 **Decisioni e punti aperti**
 
@@ -1754,17 +1797,25 @@ Dopo C1–C8: eventi dei piani e delle skill (contratto `tadamoo`), mod nella Ch
 
 - Elenco preciso in `docs/mods/README.md`; coda delle prove in `tests/QUEUE_daytime.md`.
 
-### 97. Scrittura a parti: non partire da sola, non scendere a spirale, una cosa per volta (non iniziato)
+### 97. Scrittura a parti: non partire da sola, non scendere a spirale, una cosa per volta (fatto)
 
 Dallo studio del 63. Proposte, non applicate: (1) l'avvio automatico deve rispettare «prima fammi domande», «parti al mio via», ricerca e piano prima; (2) il target di una parte non deve scendere a ogni parte corta senza risalire; (3) una parte di continuazione deve ricevere solo la sua porzione e un titolo; (4) due file (inglese e italiano) o due testi separati; (5) il nome del file dato dall'utente; (6) la revisione a pezzi piccoli e le correzioni una per una costano circa 480 chiamate e non tolgono i duplicati.
+
+**Fatto e problemi risolti**
+
+- 1 dicembre, verificato nel codice da `oracle`: tutti e sei i punti erano già fatti (avvio che rispetta «prima domande», `next_size` che risale, ripartizione con titolo, un file per lingua, nome del file dato, correzioni senza duplicati).
 
 **Decisioni e punti aperti**
 
 - Da decidere con te quali di queste fare e in che ordine.
 
-### 98. Memorie: ambito per sessione, soglie di lettura, supposizioni, accumulo (non iniziato)
+### 98. Memorie: ambito per sessione, soglie di lettura, supposizioni, accumulo (fatto)
 
 Dallo studio del 63. Proposte di oracle, non applicate: dare un ambito alle note di progetto (una cartella o un database per conversazione, oppure l'id della sessione nella nota) e non salvare note di «stato» come memoria; non iniettare nulla sotto un numero di parole significative e togliere la regola «few and covers»; soglia relativa alla richiesta e parole intere per le memorie personali; non iniettare in automatico le supposizioni (guess); sostituire l'iniezione precedente invece di aggiungerne una nuova a ogni turno; scrivere in un registro quando `memory_rank` non parte.
+
+**Fatto e problemi risolti**
+
+- 1 dicembre: `remember` dice che lo stato non è una nota; le memorie personali si cercano su parole fino a sette lettere e servono una quota della richiesta (non meno di due parole); l'ultimo rank saltato è in `self_status`. Gli altri tre punti erano già fatti (verifica di `oracle`).
 
 **Decisioni e punti aperti**
 
@@ -1810,25 +1861,6 @@ Dallo studio del 63. Dopo una risposta lunga, in storia dovrebbero restare solo 
 **Decisioni e punti aperti**
 
 - Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato).
-
-### 109. Provider locali (Basalt, LM Studio, vLLM, llama.cpp): il prompt carica il modello, dopo X minuti di inattività lo scarica; impostazioni in Models > Providers (decisione aperta)
-
-Richiesta del 1 dicembre. Se il provider primario è Basalt o uno locale, ogni prompt (Chat, Agentic coding, client `tadamoo`, `§§` nel terminale normale) carica il modello e, a catena, avvia Basalt. Dopo X minuti di inattività il modello si scarica da solo, da Basalt e dai locali. Il tempo X e la casella «scarica da solo» si impostano in Models > Providers, per provider.
-
-**Fatto e problemi risolti**
-
-- Esiste già: Basalt si ricarica da solo a una richiesta quando è stato scaricato (`--idle-unload` in secondi, scarico tra una richiesta e l'altra), ma l'impostazione non è in Models > Providers.
-
-**Decisioni e punti aperti**
-
-- Da decidere con te, perché cambia cosa succede al servizio acceso all'avvio del PC: oggi un server avviato in standby (nessun modello caricato all'avvio) risponde «carica dal Loader» a un prompt. Proposta: un prompt lo carica (il Machine Default), l'avvio del PC continua a non caricare nulla.
-- Da decidere: come si scarica LM Studio (ha il suo scarico via API) e vLLM (nessuno scarico: solo fermare il processo, che oggi non avviamo noi). Proposta: LM Studio con la sua API; llama.cpp lo avviamo e fermiamo noi; vLLM solo se ci dai il comando (o il servizio Windows, per esempio «vLLMManager») per avviarlo e fermarlo.
-- Proposta: l'attesa è per provider (Basalt, LM Studio, vLLM, llama.cpp), minuti, 0 = mai; il conteggio parte dall'ultima richiesta di quel provider; mai scaricare con una richiesta in corso.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Con lo scarico automatico la prima richiesta dopo una pausa aspetta il caricamento da freddo: va detto all'utente nella barra di stato.
-- LM Studio e vLLM non si possono provare senza il tuo permesso: avviano e fermano programmi tuoi.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
