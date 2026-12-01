@@ -12,7 +12,7 @@ from typing import Any, Dict, List
 
 # events of the conversation raised by the bridge
 EVENTS = frozenset({
-    "tool.call", "tool.check", "prompt.submit", "prompt.compose", "session.start", "session.end", "turn.start", "turn.complete", "command.run", "ui.render",
+    "tool.call", "tool.check", "prompt.submit", "prompt.compose", "session.start", "session.end", "turn.start", "turn.complete", "skill.start", "skill.end", "plan.start", "command.run", "ui.render",
 })
 # the calls on `$` that are answered (each one is also an event a mod may hook)
 CALLS = frozenset({

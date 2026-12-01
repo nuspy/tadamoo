@@ -177,6 +177,20 @@ def server_health(endpoint: str, api_key: Optional[str], timeout: float = 5.0) -
             "auto_load": bool(data.get("auto_load")), "parallel": int((data.get("concurrency") or {}).get("serving") or 1)}
 
 
+class _WatchedSet(set):
+    """The plans a conversation started: one added to it is told to the mods (`plan.start`); the ones read back from disk are not."""
+
+    def __init__(self, on_add: Callable[[str], Any]) -> None:
+        super().__init__()
+        self.on_add = on_add
+
+    def add(self, item: Any) -> None:
+        new = item not in self
+        super().add(item)
+        if new:
+            self.on_add(item)
+
+
 @dataclass
 class Task:
     """One request being worked on. The person's own conversation is the main agent's; an urgent or parallel request, which has
@@ -336,7 +350,7 @@ class Session:
         self.endpoint, self.api_key = "", None
         self._window: Optional[Tuple[int, float]] = None
         self._announced: set = set()                            # what the planner already woke the conversation about
-        self._started_plans: set = set()                        # the plans this conversation created or started: the planner writes to it only about these
+        self._started_plans: set = _WatchedSet(lambda pid: self.mods.plan_start(pid) if self.mods is not None else None)                        # the plans this conversation created or started: the planner writes to it only about these
         self._delta_lock = threading.Lock()
         self._delta_kind, self._delta_turn, self._delta_text, self._delta_at = "", "", [], time.monotonic()
         self.current = _Current(self)
@@ -386,7 +400,7 @@ class Session:
             self.topic.words = [w for w in kept.get("words") or [] if isinstance(w, str)]
             self.topic.label = str(kept.get("label") or "")
             self._announced = {str(k) for k in data.get("announced", [])}
-            self._started_plans = {str(k) for k in data.get("started_plans", [])}
+            self._started_plans.update(str(k) for k in data.get("started_plans", []))
             self.queue = [m for m in data.get("pending", []) if isinstance(m, dict) and m.get("text")]
             self._parked = {str(i["id"]): i for i in data.get("parked", []) if isinstance(i, dict) and i.get("id")}
             count = len(data["messages"])
@@ -1001,7 +1015,11 @@ class Session:
         from tadamoo.agent_loop import AgentTurn
         from tadamoo.personal_skills.hosting import SkillRun, result_text
         agent, skill = task.agent, task.skill or {}
+        if self.mods is not None:
+            self.mods.skill_start(str(skill.get("name") or ""), dict(skill.get("values") or {}))
         result = SkillRun(self, task, skill).execute()
+        if self.mods is not None:
+            self.mods.skill_end(str(skill.get("name") or ""), not result.error, str(getattr(result, "error", "") or ""))
         text = result_text(str(skill.get("name") or "skill"), result)
         agent.stop_reason = al.CANCELLED if result.error == "stopped" else al.FINAL
         agent.error = ""

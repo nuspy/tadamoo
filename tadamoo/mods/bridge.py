@@ -190,6 +190,17 @@ class ModBridge:
             return sections
         return [{"id": str(x.get("id")), "text": str(x.get("text", "")), "scope": "shared" if x.get("scope") == "shared" else "session"} for x in got if isinstance(x, dict) and x.get("id")]
 
+    def skill_start(self, name: str, values: Dict[str, Any]) -> None:
+        """A personal skill starts in this conversation (the `tadamoo` contract: Claude Code has no skills of this kind)."""
+        self._event("skill.start", {"name": name, "values": values})
+
+    def skill_end(self, name: str, ok: bool, text: str) -> None:
+        self._event("skill.end", {"name": name, "ok": bool(ok), "text": text})
+
+    def plan_start(self, plan_id: str) -> None:
+        """This conversation created or started a plan."""
+        self._event("plan.start", {"planId": plan_id})
+
     def turn_start(self, turn_id: str, text: str) -> None:
         self._event("turn.start", {"text": text, "turnId": turn_id})
 
@@ -215,7 +226,7 @@ class ModBridge:
             return run(payload)
         if event == "tool.check":
             return {"decision": "allow"}
-        if event in ("session.start", "session.end", "turn.start", "turn.complete"):
+        if event in ("session.start", "session.end", "turn.start", "turn.complete", "skill.start", "skill.end", "plan.start"):
             return {"cwd": self.workspace} if event == "session.start" else {"turnId": payload.get("turnId", "")} if event == "turn.start" else {"text": payload.get("text", "")} if event == "turn.complete" else {}
         if event == "prompt.submit":
             return {"text": payload.get("text", ""), **({"context": payload["context"]} if payload.get("context") else {})}

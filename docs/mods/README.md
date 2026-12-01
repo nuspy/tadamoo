@@ -28,7 +28,7 @@ capability that is implemented behaves as in Claude Code.
 - `tool.call`: the loop's checks come first (Rule of Two, hooks of the person, validation); the chain then ends at the loop's own permission, checkpoint, execution and audit. A mod may
   refuse (`{deny}`), rewrite the arguments (a rewrite is validated again) or answer by itself (the tool does not run). `tool.check` may tighten the permission (`deny`, `ask`).
 - `prompt.submit` may rewrite the text, add context blocks, or drop the prompt (`mod_dropped`); `prompt.compose` the sections of the system prompt; `session.start`, `session.end`,
-  `turn.start`, `turn.complete` are told; a command a mod registers runs its `command.run` hook.
+  `turn.start`, `turn.complete` are told, and so are `skill.start` and `skill.end` (a personal skill runs in the conversation) and `plan.start` (it created or started a plan), a contract of the program's own; a command a mod registers runs its `command.run` hook.
 - A call on `$` goes to Python with the rules of the tools: files only inside the workspace (read), the mod's own folder (read) and its data folder; a write to the workspace and a
   command and a page fetch go through the agent's own tools (`write_file`, `shell_command`, `browse_url`), so the permission of the conversation decides; the model answers with the
   profile of the conversation; what a mod keeps is in `userdata/mods/.data/<id>/`.
@@ -49,4 +49,4 @@ install, search, how much of each runs here, remove and the update notice (`/api
   network goes through Python.
 - Not answered yet: the events `tool.register`, `agent.*`, `prompt.context`, `prompt.section`, `session.identity`, `telemetry.*`, `classic.*` (the settings hooks), `ui.focus`,
   `ui.scroll`, `turn.step`; the calls `env.set`, `vcs.*`, `http.fetch` other than a plain GET, `process.spawn`; `Client` and HTML drawn by a mod (on Android, in a WebView);
-  the events of plans and skills (`plan.*`, `skill.*`, a contract of its own); mods in the model-only Chat (it has no process); a mod's own `userConfig` screen.
+  `plan.*` other than `plan.start`; mods in the model-only Chat (it has no process); a mod's own `userConfig` screen.

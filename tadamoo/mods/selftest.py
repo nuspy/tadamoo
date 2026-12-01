@@ -32,6 +32,9 @@ export const register = on => {
   on('turn.start', ($, e, next) => next(e))
   on('turn.complete', ($, e, next) => next(e))
   on('session.end', ($, e, next) => next(e))
+  on('skill.start', ($, e, next) => next(e))
+  on('skill.end', ($, e, next) => next(e))
+  on('plan.start', ($, e, next) => next(e))
   on('ui.render', { component: 'Pane', requestId: 'self' }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
     return { component: 'Box', props: {}, children: [{ component: 'Text', props: {}, children: ['cell ' + (await read($, cell))] }] }
@@ -87,7 +90,7 @@ export const register = on => {
 """
 
 PROBED = frozenset({
-    "tool.call", "tool.check", "prompt.submit", "prompt.compose", "session.start", "session.end", "turn.start", "turn.complete", "command.run", "ui.render",
+    "tool.call", "tool.check", "prompt.submit", "prompt.compose", "session.start", "session.end", "turn.start", "turn.complete", "skill.start", "skill.end", "plan.start", "command.run", "ui.render",
     "ui.status", "ui.toast", "ui.notice", "ui.log", "ui.open", "ui.close", "ui.panes", "ui.invalidate", "ui.resolve",
     "session.cwd", "session.root", "session.id", "session.surface", "session.surfaces", "session.version", "session.messages", "session.turns", "session.model", "session.usage",
     "tool.list", "fs.ancestors", "clock.after", "clock.every", "env.get", "settings.read", "command.register", "command.list",
@@ -144,6 +147,7 @@ def run() -> List[Dict[str, Any]]:
             ok("prompt.compose adds a section", sections[-1] == {"id": "selftest:s", "text": "SELFTEST", "scope": "session"})
             ok("tool.check passes", bridge.tool_check("1", "read_file", {"path": "a.txt"})["decision"] == "allow")
             ok("turn.start and turn.complete are heard", bridge.turn_start("t", "x") is None and bridge.turn_complete("t", "answer", "x") is None)
+            ok("skill.start, skill.end and plan.start are heard", bridge.skill_start("s", {}) is None and bridge.skill_end("s", True, "done") is None and bridge.plan_start("p1") is None)
             ok("ui.render draws a pane", _wait(lambda: "pane:self" in bridge.trees), list(bridge.trees))
             got = json.loads(bridge.run_command("selftest", "") or "{}")
             for name in sorted(compat.CALLS - {"ui.open", "ui.render"}):
