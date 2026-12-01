@@ -2063,7 +2063,8 @@ def make_handler(svc: Service, remote: bool = False):
                 return str(rows[0].get("id")) if rows else ""
             return CliCommands(self._agent_sessions, lambda: api, plans=lambda: self._plan_service().list(), model=model,
                                skills=lambda: [e for e in self._caps().overview().get("entries", []) if e.get("kind") == "skill" and e.get("state") != "off"],
-                               personal=lambda: self._agent_sessions().skills.list(), wallet=lambda: self._wallet().overview())
+                               personal=lambda: self._agent_sessions().skills.list(), wallet=lambda: self._wallet().overview(),
+                               skills_route=lambda method, path, req: self._skills_api().route(method, path, req))
 
         def _inference(self, path, post=False):
             """GET /api/inference/profiles, GET|POST /api/inference/component/<kind>/<id> (serve/inference_api.py)."""

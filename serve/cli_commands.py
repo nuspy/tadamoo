@@ -24,8 +24,12 @@ def same_folder(a: Any, b: Any) -> bool:
 class CliCommands:
     def __init__(self, sessions: Callable[[], Any], inference: Callable[[], Any], plans: Optional[Callable[[], List[Dict[str, Any]]]] = None,
                  skills: Optional[Callable[[], List[Dict[str, Any]]]] = None, personal: Optional[Callable[[], List[Dict[str, Any]]]] = None,
-                 model: Optional[Callable[[], str]] = None, wallet: Optional[Callable[[], Dict[str, Any]]] = None) -> None:
+                 model: Optional[Callable[[], str]] = None, wallet: Optional[Callable[[], Dict[str, Any]]] = None,
+                 skills_route: Optional[Callable[[str, str, Dict[str, Any]], tuple]] = None) -> None:
         self.sessions, self.inference, self.plans, self.skills, self.personal, self.model, self.wallet = sessions, inference, plans, skills, personal, model, wallet
+        self.skills_route = skills_route
+        self._waiting: Dict[str, Dict[str, Any]] = {}          # conversation id -> what /install-skill read and waits for a yes
+        self._learning: Dict[str, int] = {}                    # conversation id -> the request from which a skill is learned
 
     # -- the list the terminal draws its menu from --------------------------------------------------------------------------------------------
 
@@ -280,6 +284,113 @@ class CliCommands:
             lines.append(self._say(lang, "Browser: " + ("acceso" if browser.get("enabled") else "spento"), "Browser: " + ("on" if browser.get("enabled") else "off")))
         lines += [str(p) for p in got.get("problems") or []]
         return self._out(lines)
+
+    def _k_installskill(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
+        """The panel of Settings > Skills as lines: the list, on and off, remove, an address or a built-in name read first (what it brings and weighs) and installed with `yes`."""
+        if self.skills_route is None:
+            return self._out([self._say(lang, "Le skill non sono disponibili.", "Skills are not available.")])
+        route, say = self.skills_route, self._say
+        words = rest.split()
+        verb = words[0].lower() if words else ""
+        yes = lambda w: w.lower() in ("yes", "si", "sì")
+
+        def fail(body: Dict[str, Any]) -> Dict[str, Any]:
+            return self._out([sc.words(lang, "error", str((body.get("error") or {}).get("message") or "?"))])
+        if not words or verb in ("list", "lista", "ls"):
+            code, body = route("GET", "/api/skills", {})
+            rows = body.get("skills") or []
+            return self._out([f"{r.get('name')}  [{r.get('state')}]" for r in rows] + [say(lang, "Scrivi /install-skill <indirizzo o nome> per installarne una.", "Write /install-skill <address or name> to install one.")]
+                             if rows else [say(lang, "Nessuna skill.", "No skill.")])
+        if verb in ("on", "off", "enable", "disable") and len(words) > 1:
+            on = verb in ("on", "enable")
+            code, body = route("POST", "/api/skills/" + ("enable" if on else "disable"), {"name": " ".join(words[1:])})
+            return self._out([say(lang, "Accesa." if on else "Spenta.", "Turned on." if on else "Turned off.")]) if code == 200 else fail(body)
+        if verb in ("remove", "delete", "togli") and len(words) > 1:
+            if not yes(words[-1]) or len(words) < 3:
+                return self._out([say(lang, f"Togliere «{' '.join(words[1:])}» non si disfa. Per farlo: /install-skill remove {' '.join(words[1:])} yes",
+                                      f"Removing “{' '.join(words[1:])}” cannot be undone. To do it: /install-skill remove {' '.join(words[1:])} yes")])
+            code, body = route("POST", "/api/skills/remove", {"name": " ".join(words[1:-1])})
+            return self._out([say(lang, "Tolta.", "Removed.")]) if code == 200 else fail(body)
+        if verb == "update" and len(words) > 1:
+            code, body = route("POST", "/api/skills/update", {"name": " ".join(words[1:])})
+            return self._out([say(lang, "Aggiornamento controllato: " + str(body)[:200], "Update checked: " + str(body)[:200])]) if code == 200 else fail(body)
+        waiting = self._waiting.get(sid)
+        if len(words) == 1 and yes(verb):
+            if not waiting:
+                return self._out([say(lang, "Non c'è niente da installare: scrivi prima un indirizzo o un nome.", "Nothing waits to be installed: write an address or a name first.")])
+            self._waiting.pop(sid, None)
+            code, body = route("POST", "/api/skills/install", waiting["request"])
+            return self._out([say(lang, "Installazione avviata: /install-skill list dice come va.", "Installing: /install-skill list says how it goes.")]) if code == 200 else fail(body)
+        if verb == "discard":
+            if waiting and waiting.get("token"):
+                route("POST", "/api/skills/discard", {"token": waiting["token"]})
+            self._waiting.pop(sid, None)
+            return self._out([say(lang, "Lasciata.", "Dropped.")])
+        code, body = route("GET", "/api/skills", {})
+        built = next((r for r in body.get("skills") or [] if str(r.get("name") or "").lower() == rest.lower()), None)
+        if built is not None:
+            if built.get("state") != "not_installed":
+                return self._out([say(lang, f"{built['name']} è già installata.", f"{built['name']} is installed already.")])
+            self._waiting[sid] = {"request": {"names": [built["name"]]}}
+            return self._out([f"{built['name']}", say(lang, "Per installarla: /install-skill yes", "To install it: /install-skill yes")])
+        code, plan = route("POST", "/api/skills/plan", {"address": rest})
+        if code != 200:
+            return fail(plan)
+        lines, ok = [], []
+        for c in plan.get("candidates") or []:
+            lines.append(f"{c.get('name')}  ({c.get('kind')})" + (f"  {c.get('description')}" if c.get("description") else ""))
+            for w in (c.get("warnings") or []):
+                lines.append(f"  ! {w}")
+            for b in (c.get("blockers") or []):
+                lines.append(say(lang, f"  non si può installare: {b}", f"  cannot be installed: {b}"))
+            if c.get("error"):
+                lines.append(f"  {c['error']}")
+            elif not c.get("blockers"):
+                ok.append(c["id"])
+        if not ok:
+            return self._out(lines or [say(lang, "Non ho trovato skill a quell'indirizzo.", "No skill found at that address.")])
+        self._waiting[sid] = {"request": {"token": plan.get("token"), "only": ok}, "token": plan.get("token")}
+        return self._out(lines + [say(lang, "Quello che portano è sopra: per installare /install-skill yes, per lasciare /install-skill discard.",
+                                       "What they bring is above: to install /install-skill yes, to drop /install-skill discard.")])
+
+    def _k_skilluse(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
+        """A personal skill runs in this conversation; the values are `field=value` words. The terminal goes on to show the run."""
+        rows = self.personal() if self.personal else []
+        if not rest.strip():
+            return self._out([f"{r.get('slug') or r.get('id')}  -  {r.get('name') or ''}  {r.get('description') or ''}".rstrip() for r in rows]
+                             or [self._say(lang, "Nessuna skill personale.", "No personal skill.")])
+        import shlex
+        try:
+            words = shlex.split(rest)
+        except ValueError:
+            words = rest.split()
+        wanted = words[0].lower()
+        row = next((r for r in rows if wanted in (str(r.get("slug") or "").lower(), str(r.get("name") or "").lower())), None)
+        if row is None:
+            return self._out([self._say(lang, f"Nessuna skill personale chiamata «{words[0]}».", f"No personal skill called “{words[0]}”.")])
+        values = {w.split("=", 1)[0]: w.split("=", 1)[1] for w in words[1:] if "=" in w}
+        try:
+            self.sessions().run_skill(sid, row.get("slug") or row.get("id"), values)
+        except RunError as exc:
+            return self._out([sc.words(lang, "error", str(exc))])
+        return self._out([self._say(lang, f"Skill avviata: {row.get('name') or row.get('slug')}", f"Skill started: {row.get('name') or row.get('slug')}")], action="follow")
+
+    def _k_learnstart(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
+        asked = [m for m in self.sessions().history(sid).get("messages", []) if m.get("role") == "user"]
+        self._learning[sid] = len(asked) + 1
+        return self._out([self._say(lang, f"Da ora le richieste (dalla {self._learning[sid]}) servono per una skill personale: /stop-learn-skill quando hai finito.",
+                                    f"From now the requests (from number {self._learning[sid]}) are for a personal skill: /stop-learn-skill when you are done.")])
+
+    def _k_learnstop(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
+        start = self._learning.pop(sid, 0)
+        asked = [m for m in self.sessions().history(sid).get("messages", []) if m.get("role") == "user"]
+        if not start:
+            return self._out([self._say(lang, "Non stai imparando una skill: scrivi prima /start-learn-skill.", "No skill is being learned: write /start-learn-skill first.")])
+        if len(asked) < start:
+            return self._out([self._say(lang, "Dopo /start-learn-skill non hai fatto richieste.", "You made no request after /start-learn-skill.")])
+        return self._out([self._say(lang, f"Chiedo una skill dalle richieste da {start} a {len(asked)}.", f"Asking for a skill from requests {start} to {len(asked)}.")],
+                         send=(f"Make a personal skill from my requests number {start} to {len(asked)} of this conversation: what I asked and what you did to answer. "
+                               "Use your tool for personal skills; give it a short name, say which values it takes (the parameters) and show me the result before you keep it."))
 
     def _k_resume(self, sid: str, name: str, rest: str, lang: str) -> Dict[str, Any]:
         """The conversations of this conversation's folder, newest use first (`/resume all`: of every folder); a number moves to one, and the terminal

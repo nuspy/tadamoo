@@ -4,7 +4,8 @@ written, and the words that show what the conversation's process answers.
 A command is of a kind, which says who carries it out (serve/cli_commands.py):
 
     help, settings, model, effort, mode, plan, rename, branch, branches, rewind, checkpoints, diff, wallet,
-    stop, council, rag, plans, skills                                                               the server, from the conversation's record
+    stop, council, rag, plans, skills, installskill, skilluse                                       the server, from the conversation's record
+    learnstart, learnstop                                                                           the terminal's own count of the requests, then a request the model is given
     slash                                                                                           the conversation's process (tadamoo/commands.py)
     ask                                                                                             a request the model is given, worded here
     new_session, copy, export, resume                                                               the terminal itself
@@ -49,6 +50,10 @@ COMMANDS: Dict[str, tuple] = {
     "diff": (("changes",), "[numero | percorso]", "diff", "Le modifiche di questa conversazione nella sua copia della cartella; con un numero o un percorso, le righe di quel file", "What this conversation changed in its copy of the folder; with a number or a path, the lines of that file"),
     "wallet": ((), "", "wallet", "Cosa c'è nel portafoglio: voci, sistemi di pagamento e permessi (mai i valori)", "What the wallet holds: entries, payment systems and permissions (never the values)"),
     "resume": (("sessions",), "[numero | all]", "resume", "Elenca le conversazioni di questa cartella (all: di tutte), o passa a una (il numero dell'elenco) e ne mostra la storia", "List the conversations of this folder (all: of every folder), or move to one (its number in the list) and show its history"),
+    "install-skill": ((), "[lista | on|off nome | remove nome yes | indirizzo | nome | yes]", "installskill", "Le skill installabili: l'elenco, accendi o spegni, togli, o un indirizzo o un nome da installare (poi yes)", "The installable skills: the list, on or off, remove, or an address or a name to install (then yes)"),
+    "skilluse": ((), "[nome [campo=valore ...]]", "skilluse", "Esegue una skill personale in questa conversazione con i valori dati; senza nome le elenca", "Run a personal skill in this conversation with the values given; with no name it lists them"),
+    "start-learn-skill": ((), "", "learnstart", "Da ora le tue richieste serviranno a fare una skill personale", "From now your requests are the ones a personal skill is made from"),
+    "stop-learn-skill": ((), "", "learnstop", "Chiede di fare una skill personale dalle richieste fatte da /start-learn-skill", "Ask for a personal skill made from the requests since /start-learn-skill"),
     "stop": ((), "", "stop", "Ferma il lavoro in corso", "Stop the work in progress"),
     "plans": ((), "", "plans", "I piani", "The plans"),
     "skills": (("personal-skills",), "", "skills", "L'elenco delle skill personali", "The list of personal skills"),

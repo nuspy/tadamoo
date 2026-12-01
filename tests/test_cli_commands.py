@@ -215,3 +215,67 @@ def test_wallet_names_what_it_holds_and_never_a_value():
     lines = CliCommands(lambda: Worked(), lambda: Inference(), wallet=wallet).run("s", "/wallet", "it")["lines"]
     assert "  Posta  (login)" in lines and "  Carta  (esonero attivo)" in lines and "Rule of Two: auto" in lines and "Browser: acceso" in lines
     assert not any("segreto" in l for l in lines)
+
+
+class Skills:
+    """What the panel of Settings > Skills asks of the server, answered from a table."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, method, path, req):
+        self.calls.append((method, path, req))
+        if (method, path) == ("GET", "/api/skills"):
+            return 200, {"skills": [{"name": "ocr", "state": "not_installed"}, {"name": "notes", "state": "on"}]}
+        if path == "/api/skills/plan":
+            return 200, {"token": "tok", "candidates": [{"id": "c1", "name": "found", "kind": "skill", "description": "does a thing", "warnings": ["runs a script"]},
+                                                         {"id": "c2", "name": "bad", "kind": "plugin", "blockers": ["needs a program"]}]}
+        return 200, {}
+
+
+def test_install_skill_lists_turns_on_and_off_and_asks_before_it_removes():
+    route = Skills()
+    cli = CliCommands(lambda: Worked(), lambda: Inference(), skills_route=route)
+    assert cli.run("s", "/install-skill", "it")["lines"][:2] == ["ocr  [not_installed]", "notes  [on]"]
+    assert cli.run("s", "/install-skill off notes", "it")["lines"] == ["Spenta."] and route.calls[-1] == ("POST", "/api/skills/disable", {"name": "notes"})
+    assert "non si disfa" in cli.run("s", "/install-skill remove notes", "it")["lines"][0] and route.calls[-1][1] == "/api/skills/disable"
+    cli.run("s", "/install-skill remove notes yes", "it")
+    assert route.calls[-1] == ("POST", "/api/skills/remove", {"name": "notes"})
+
+
+def test_install_skill_reads_an_address_first_and_installs_only_what_can_be_installed_after_a_yes():
+    route = Skills()
+    cli = CliCommands(lambda: Worked(), lambda: Inference(), skills_route=route)
+    assert "Nothing waits" in cli.run("s", "/install-skill yes", "en")["lines"][0]
+    said = cli.run("s", "/install-skill https://example.org/skills", "en")["lines"]
+    assert said[0] == "found  (skill)  does a thing" and "  ! runs a script" in said and any("cannot be installed: needs a program" in l for l in said)
+    assert not any(c[1] == "/api/skills/install" for c in route.calls)
+    cli.run("s", "/install-skill yes", "en")
+    assert route.calls[-1] == ("POST", "/api/skills/install", {"token": "tok", "only": ["c1"]})
+    cli.run("s", "/install-skill ocr", "en")                                               # a built-in skill: named, read, then a yes
+    cli.run("s", "/install-skill yes", "en")
+    assert route.calls[-1] == ("POST", "/api/skills/install", {"names": ["ocr"]})
+
+
+def test_a_personal_skill_runs_with_its_values_and_the_terminal_goes_on_to_show_it():
+    ran = {}
+
+    class WithSkills(Worked):
+        def run_skill(self, sid, slug, values):
+            ran.update(slug=slug, values=values)
+    cli = CliCommands(lambda: WithSkills(), lambda: Inference(), personal=lambda: [{"slug": "report", "name": "Report", "description": "d"}])
+    assert cli.run("s", "/skilluse", "it")["lines"] == ["report  -  Report  d"]
+    out = cli.run("s", '/skilluse report day="ieri sera" n=3', "it")
+    assert out["action"] == "follow" and ran == {"slug": "report", "values": {"day": "ieri sera", "n": "3"}}
+    assert "Nessuna skill personale" in cli.run("s", "/skilluse nope", "it")["lines"][0]
+
+
+def test_learning_a_skill_counts_the_requests_and_asks_the_model_for_it_at_the_end():
+    cli = CliCommands(lambda: Worked(), lambda: Inference())
+    assert "Non stai imparando" in cli.run("s", "/stop-learn-skill", "it")["lines"][0]
+    assert "dalla 3" in cli.run("s", "/start-learn-skill", "it")["lines"][0]
+    assert "non hai fatto richieste" in cli.run("s", "/stop-learn-skill", "it")["lines"][0]
+    cli.run("s", "/start-learn-skill", "it")
+    cli._learning["s"] = 1
+    out = cli.run("s", "/stop-learn-skill", "it")
+    assert "from 1 to 2" not in out["send"] and out["send"].startswith("Make a personal skill from my requests number 1 to 2")
