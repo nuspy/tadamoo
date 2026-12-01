@@ -28,6 +28,8 @@ class Config:
     phone_id: str = ""                     # ANDROID_ID: fissa QUALE telefono usare
     phone_bt_name: str = ""                # forza il nome BT dell'endpoint HFP
     adb_exe: str = ""                      # percorso di adb, se non e' nel PATH
+    phone_control: str = "auto"            # auto (adb se vede il telefono, se no l'app) | adb | app
+    phone_adb_address: str = ""            # host[:porta] del telefono per adb in rete (Wi-Fi o Tailscale)
 
     # --- Audio HFP (endpoint Bluetooth del telefono su Windows) ---
     # None = autodetect (cerca "Hands-Free HF Audio" del telefono target).

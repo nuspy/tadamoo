@@ -33,7 +33,8 @@ class Base(unittest.TestCase):
 
 
 CAREFUL = {"transport": "off", "outgoing_approval": "manual", "ai_disclosure_on_start": True, "incoming_auto_answer": False, "on_behalf_of": "",
-           "premium_prefixes": list(vs.DEFAULT_PREMIUM_PREFIXES), "auto_contacts_only": False, "contacts": [], "phone_calls": False, "archives": []}
+           "premium_prefixes": list(vs.DEFAULT_PREMIUM_PREFIXES), "auto_contacts_only": False, "contacts": [], "phone_calls": False, "archives": [],
+           "android_control": "auto", "adb_address": ""}
 
 
 class TelephonySettingsTest(Base):
@@ -87,6 +88,22 @@ class TelephonySettingsTest(Base):
         got = settings_bridge.load(self.root / "data" / "voice.json").telephony
         self.assertEqual((got.transport, got.outgoing_approval, got.ai_disclosure_on_start, got.incoming_auto_answer, got.on_behalf_of),
                          ("android", "auto", False, True, "Mario"))
+
+    def test_the_android_control_and_the_adb_address_are_stored_checked_and_reach_the_service(self):
+        from voice import settings_bridge
+        from callbridge import adb_phone
+        from callbridge.config import Config
+        self.assertEqual(vs.ANDROID_CONTROLS, adb_phone.CONTROL_MODES)
+        vs.set_telephony({"android_control": "adb", "adb_address": " 100.101.102.103:5555 "})
+        cfg = Config()
+        settings_bridge.apply(cfg, settings_bridge.load(self.root / "data" / "voice.json"))
+        self.assertEqual((cfg.phone_control, cfg.phone_adb_address), ("adb", "100.101.102.103:5555"))
+        for bad in ({"android_control": "usb"}, {"adb_address": "1.2.3.4; reboot"}, {"adb_address": 5}, {"adb_address": "x" * 81}):
+            with self.assertRaises(vs.VoiceSettingsError):
+                vs.set_telephony(bad)
+        self.assertEqual(vs.telephony()["adb_address"], "100.101.102.103:5555")
+        vs.set_telephony({"adb_address": ""})
+        self.assertEqual(vs.telephony()["adb_address"], "")
 
     def test_the_values_the_server_accepts_are_the_ones_the_service_accepts(self):
         from callbridge import call_policy
@@ -181,7 +198,7 @@ class PageTest(unittest.TestCase):
 
     def test_the_card_has_every_control_and_a_warning_for_each_risky_choice(self):
         for control in ("vo-tel-transport", "vo-tel-approval", "vo-tel-disclosure", "vo-tel-answer", "vo-tel-behalf", "vo-tel-save", "vo-tel-refresh", "vo-tel-contacts-only", "vo-tel-contacts",
-                        "vo-tel-premium", "vo-tel-lists-save", "vo-tel-phone"):
+                        "vo-tel-premium", "vo-tel-lists-save", "vo-tel-phone", "vo-tel-control", "vo-tel-adb", "vo-tel-adb-save"):
             self.assertIn(control, JS)
         for key in ("vo.tel.approval.warn", "vo.tel.disclosure.warn", "vo.tel.answer.warn", "vo.tel.premium.warn", "vo.tel.phone.warn"):
             self.assertIn(f'T("{key}")', JS)

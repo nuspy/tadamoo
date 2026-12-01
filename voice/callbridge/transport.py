@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 
 from .config import Config
-from .phone_client import PhoneControlClient
+from .adb_phone import AdbPhoneControl, make_phone
 
 log = logging.getLogger("callbridge.transport")
 
@@ -118,13 +118,16 @@ def detect_gsm(cfg: Config, existing=None) -> TransportInfo:
 
 
 def detect_android(cfg: Config) -> TransportInfo:
-    """Rileva il telefono Android via raggiungibilità dell'app di controllo."""
-    phone = PhoneControlClient(cfg)
+    """Rileva il telefono Android: adb (cavo o rete) o l'app di controllo, secondo `phone_control`."""
+    phone = make_phone(cfg)
     try:
         ok = bool(phone.health())
     except Exception:  # noqa: BLE001
         ok = False
-    return TransportInfo("android", ok, ok, {"host": cfg.base_url()})
+    adb = getattr(phone, "adb", phone)
+    if isinstance(adb, AdbPhoneControl) and ok and getattr(phone, "_cur", adb) is adb:
+        return TransportInfo("android", ok, ok, {"control": "adb", "device": adb.serial})
+    return TransportInfo("android", ok, ok, {"control": "app", "host": cfg.base_url()})
 
 
 def select(cfg: Config, existing_gsm=None) -> tuple[str | None, dict[str, TransportInfo]]:

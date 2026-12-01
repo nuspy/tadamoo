@@ -10,6 +10,7 @@
   const POLL_MS = 3000;
   const TRANSPORTS = { off: () => T("vo.tel.transport.off"), auto: () => T("vo.tel.transport.auto"), gsm: () => T("vo.tel.transport.gsm"), android: () => T("vo.tel.transport.android") };
   const APPROVALS = { manual: () => T("vo.tel.approval.manual"), auto: () => T("vo.tel.approval.auto") };
+  const CONTROLS = { auto: () => T("vo.tel.control.auto"), adb: () => T("vo.tel.control.adb"), app: () => T("vo.tel.control.app") };
   let TEL = null, telMsg = { text: "", bad: false }, telLive = { pending: [], rows: [], down: false, voice: { active: false } }, telTimer = 0;
   let telVoiceConfirm = { busy: false, msg: "", bad: false, pick: "" }, telContactsCache = null;
 
@@ -63,7 +64,7 @@
   }
   async function saveTel(change) {
     const r = await api("POST", "api/voice/telephony", change);
-    if (r.ok) { TEL = r.data; telMsg = { text: change.on_behalf_of !== undefined || change.contacts !== undefined ? T("vo.tel.saved") : "", bad: false }; } else telMsg = { text: errText(r), bad: true };
+    if (r.ok) { TEL = r.data; telMsg = { text: change.on_behalf_of !== undefined || change.contacts !== undefined || change.adb_address !== undefined ? T("vo.tel.saved") : "", bad: false }; } else telMsg = { text: errText(r), bad: true };
     paint();
   }
   function telSelect(id, label, options, value, key) {
@@ -89,6 +90,7 @@
     box.append(h, el("p", "vo-help", T("vo.tel.intro")));
     if (!TEL) { box.append(note(telMsg.text, telMsg.bad)); return box; }
     box.append(telSelect("vo-tel-transport", T("vo.tel.transport"), Object.keys(TRANSPORTS).map(v => [v, TRANSPORTS[v]()]), TEL.transport, "transport"));
+    if (TEL.transport === "auto" || TEL.transport === "android") box.append(androidForm());
     box.append(telSelect("vo-tel-approval", T("vo.tel.approval"), Object.keys(APPROVALS).map(v => [v, APPROVALS[v]()]), TEL.outgoing_approval, "outgoing_approval"),
       el("p", "vo-help", T("vo.tel.approval.help")));
     if (window.VoiceArchives) box.append(window.VoiceArchives.picker({ id: "vo-tel-archives", label: T("va.calls.label"), help: T("va.calls.help"), ids: TEL.archives || [],
@@ -106,6 +108,18 @@
     form.append(field("vo-tel-behalf", T("vo.tel.behalf"), who), btn(T("vo.tel.save"), "primary", () => saveTel({ on_behalf_of: who.value.trim() }), "vo-tel-save"));
     box.append(form, listsForm(), note(telMsg.text, telMsg.bad), telLiveBox());
     return box;
+  }
+  function androidForm() {
+    const form = el("div", "vo-form vo-android"), addr = el("input");
+    form.append(telSelect("vo-tel-control", T("vo.tel.control"), Object.keys(CONTROLS).map(v => [v, CONTROLS[v]()]), TEL.android_control || "auto", "android_control"),
+      el("p", "vo-help", T("vo.tel.control.help")));
+    if (TEL.android_control !== "app") {
+      addr.type = "text"; addr.value = TEL.adb_address || ""; addr.maxLength = 80; addr.autocomplete = "off"; addr.spellcheck = false; addr.inputMode = "url";
+      addr.placeholder = "100.101.102.103:5555";
+      form.append(field("vo-tel-adb", T("vo.tel.adb"), addr), btn(T("vo.tel.save"), "primary", () => saveTel({ adb_address: addr.value.trim() }), "vo-tel-adb-save"),
+        el("p", "vo-help", T("vo.tel.adb.help")));
+    }
+    return form;
   }
   const linesOf = area => area.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   function listsForm() {

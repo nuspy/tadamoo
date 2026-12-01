@@ -5,6 +5,8 @@ Ultimo aggiornamento: 30 novembre 2026, notte (vedi sezione sotto). Si aggiorna 
 
 ## 30 novembre
 
+- Fatto (1/12, da provare con il telefono vero): telefonate dell'agente con il telefono Android comandato via adb (33). La voce passa dal Bluetooth al PC, l'agente ascolta e parla con il suo STT e TTS; adb compone, risponde, riaggancia e legge lo stato, senza app sul telefono. Prima il cavo, poi la rete (Wi-Fi o Tailscale), indirizzo imparato dal cavo. Impostazioni in Voce/Avatar > Telefono. Nessuna telefonata vera fatta. Voce su richiesta (STT e TTS): non fatta, nessuna preferenza tua.
+
 - Fatto (1/12): release 3.3 (exciting-chair) pubblicata su GitHub, cinque pacchetti (Windows completo, harness Windows senza motore, Android, Linux completo, server Linux, «Latest»), tag su 83a30ad9e; le bozze 3.2 cancellate. Sito tadamoo.com: cambiati solo i cinque link delle release (copia della pagina tenuta sul server). Email a mio padre inviata con le istruzioni passo per passo e la configurazione del provider.
 
 - Fatto (1/12): pacchetti 3.3 rifatti dai sorgenti puliti: setup Windows completo, harness Windows senza motore (sostituisce «solo GUI», 112), APK, Linux completo e server Linux. Prima della pubblicazione: bozze su GitHub, poi pubblicazione, i link del sito tadamoo.com e l'email a mio padre con le istruzioni.

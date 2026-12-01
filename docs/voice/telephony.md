@@ -8,7 +8,7 @@ in `voice/callbridge/call_policy.py` (the decisions and the audit) and `voice/ca
 | Transport | Link | Code |
 |---|---|---|
 | `gsm` | USB modem (SIM800C) on a serial port; the audio goes by file, one turn at a time | `gsm_modem.py`, `gsm_call.py`, `gsm_audio.py` |
-| `android` | a phone over Bluetooth hands-free; the dialer app on the phone is told what to do over the network | `orchestrator.py`, `phone_client.py`, `phone_discovery.py`, `audio_hfp.py`, `ks_native.py` |
+| `android` | a phone over Bluetooth hands-free; adb, or the dialer app on the phone, dials, answers and hangs up | `orchestrator.py`, `adb_phone.py`, `phone_client.py`, `phone_discovery.py`, `audio_hfp.py`, `ks_native.py` |
 
 `transport` in the settings is `off` (the default), `auto` (the modem when it is registered on the network, else the phone), `gsm` or `android`
 (`transport.py`). The choice is made again at every call. While telephony is off no serial port, phone or network link is opened and every call
@@ -27,6 +27,8 @@ route answers 409 `telephony_off`. When incoming auto-answer is on, the modem is
 | `premium_prefixes` | list of digit prefixes, up to 200 | the built-in list (IT, US/CA, UK, FR, DE, satellite and international premium) | numbers the agent and programs never call; `[]` turns the block off |
 | `auto_contacts_only` | true, false | false | with `auto`, only the numbers in `contacts` are approved without asking; any other number asks as in `manual` |
 | `contacts` | list of numbers (6 to 15 digits), up to 500 | empty | the numbers `auto_contacts_only` trusts |
+| `android_control` | `auto`, `adb`, `app` | `auto` | what dials and answers on the Android phone: adb when it sees the phone, else the dialer app |
+| `adb_address` | `host` or `host:port`, 80 characters | empty | the phone's address for adb over the network (Wi-Fi or Tailscale); no port means 5555 |
 
 Settings > Voice has a card for them; the server writes the file atomically and refuses a value outside the list (`serve/voice_settings.py`).
 A damaged value reads as its default. The service reads the file again when it changes.
@@ -112,6 +114,22 @@ The phone tools (`tadamoo/integrations/telephony_tools.py`) ask the person befor
 place a call again after a doubtful answer. What the other side says (`phone_listen`) and the transcript that `phone_hangup` returns are
 fenced as untrusted data and taint the session.
 
+## adb instead of the dialer app
+
+`adb_phone.py` has the dialer app's interface (state, dial, answer, hang up, Bluetooth name) and needs nothing on the phone but USB debugging on and
+this PC accepted once. The call's voice still goes over Bluetooth hands-free to this PC, to the agent's speech recognition and voice; adb only
+drives the call, so the phone must be within Bluetooth range of the PC for a call to have sound.
+
+- **Which phone.** The cable first. Without it, `adb_address`, or the address learned from the cable: with the phone on the cable and no network
+  link, the service reads the phone's Tailscale address (100.64.0.0/10) and runs `adb tcpip 5555` (at most every ten minutes, never during a call),
+  so the phone stays reachable without the cable until it restarts. The learned address is kept in `voice/.phone_adb.json`. A phone that does not
+  answer is tried again after a pause that doubles from 30 s to 10 minutes for the polls; dialing, answering and hanging up try at once.
+- **Commands.** Dial: `am start -a android.intent.action.CALL -d tel:<number>` (digits, `+`, `*`, `#` only, `#` as `%23`). Answer:
+  `input keyevent KEYCODE_CALL`. Hang up: `input keyevent KEYCODE_ENDCALL`. State: `dumpsys telephony.registry`, the precise state when the phone
+  gives it (dialing, ringing on the other side, active, incoming), else the simple one; with two SIMs the busiest line counts; the caller's number is
+  `mCallIncomingNumber`.
+- **adb itself** is looked for in `adb_exe`, on `PATH`, then under `ANDROID_HOME`, `ANDROID_SDK_ROOT` and the usual SDK folders.
+
 ## The dialer app
 
 The phone side of the `android` transport is `android/dialer/` (Kotlin, built with Gradle; no build output and no wrapper in the repository, see its
@@ -121,5 +139,5 @@ desktop app is meant to set it from the credential store; that wiring is not don
 
 ## Tests
 
-`voice/tests/test_call_policy.py`, `test_external_policy.py`, `test_telephony_audit.py` (a router that places nothing, a fake clock, no serial port,
+`voice/tests/test_call_policy.py`, `test_external_policy.py`, `test_telephony_audit.py`, `test_adb_phone.py` (a fake adb; a router that places nothing, a fake clock, no serial port,
 no network), `serve/tests/test_voice_telephony_settings.py`, `tests/test_phone_service_rules.py`. A real modem or phone is not exercised.

@@ -17,6 +17,7 @@ from .audio_hfp import find_hfp_devices, negotiate_sample_rate
 from .config import Config
 from .handy_client import HandyControlClient, HandyError
 from .lang_map import voice_lang_for_number
+from .adb_phone import make_phone
 from .phone_client import PhoneControlClient, PhoneError
 from .streaming import StreamingSession
 
@@ -74,7 +75,7 @@ class CallBridge:
         # sospensione (lo mostra /components/status).
         self.watcher_sospeso = False
         self.gate = None                   # CallService: decide se rispondere e come aprire la chiamata
-        self.phone = PhoneControlClient(config)
+        self.phone = make_phone(config)
         self.handy = HandyControlClient(config)
         self._session: CallSession | None = None
         self._session_busy = False  # slot prenotato durante il setup (guarda _session_lock)

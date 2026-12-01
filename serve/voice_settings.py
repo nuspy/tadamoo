@@ -10,7 +10,8 @@
                   "copilot_replies": 1..6, "copilot_audio_reply": true|false, "copilot_hide_from_capture": true|false},
      "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "ai_disclosure_on_start": true|false,
                    "incoming_auto_answer": true|false, "on_behalf_of": "<name>", "premium_prefixes": ["+39 89", "0900"],
-                   "auto_contacts_only": true|false, "contacts": ["+39 333 1234567"], "phone_calls": true|false},
+                   "auto_contacts_only": true|false, "contacts": ["+39 333 1234567"], "phone_calls": true|false,
+                   "android_control": "auto|adb|app", "adb_address": "<host[:port]>"},
      "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"}}
@@ -363,8 +364,11 @@ def write_server_address(port: int) -> None:
 # ---------------------------------------------------------------------------------------- telephony
 TRANSPORTS = ("off", "auto", "gsm", "android")
 APPROVALS = ("manual", "auto")                   # who approves a call the agent or a program starts: the person, or nobody
+ANDROID_CONTROLS = ("auto", "adb", "app")        # what places and answers calls on the Android phone: adb when it sees the phone else the app, adb, the app
+ADB_ADDRESS_MAX = 80
+_ADB_ADDRESS_RE = re.compile(r"^[A-Za-z0-9._\-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:]+\](:[0-9]{1,5})?$")
 _TELEPHONY_KEYS = ("transport", "outgoing_approval", "ai_disclosure_on_start", "incoming_auto_answer", "on_behalf_of", "premium_prefixes",
-                   "auto_contacts_only", "contacts", "phone_calls", "archives")
+                   "auto_contacts_only", "contacts", "phone_calls", "archives", "android_control", "adb_address")
 ON_BEHALF_MAX = 80
 # Numbers the agent and programs never call (the service's own list: voice/callbridge/call_policy.py). A `+` entry is read against a number
 # with a country code, the others against a national one.
@@ -416,7 +420,9 @@ def telephony() -> dict:
             "auto_contacts_only": stored.get("auto_contacts_only") is True,
             "phone_calls": stored.get("phone_calls") is True,
             "contacts": _stored_list(stored.get("contacts"), _CONTACT_RE, MAX_CONTACTS, []),
-            "archives": archive_ids(stored.get("archives"))}
+            "archives": archive_ids(stored.get("archives")),
+            "android_control": stored.get("android_control") if stored.get("android_control") in ANDROID_CONTROLS else "auto",
+            "adb_address": stored.get("adb_address") if isinstance(stored.get("adb_address"), str) and _ADB_ADDRESS_RE.match(stored.get("adb_address")) else ""}
 
 
 def check_telephony(req) -> dict:
@@ -460,6 +466,16 @@ def check_telephony(req) -> dict:
         out["contacts"] = contacts
     if "archives" in req:
         out["archives"] = check_archive_ids("archives", req["archives"])
+    if "android_control" in req:
+        if req["android_control"] not in ANDROID_CONTROLS:
+            raise VoiceSettingsError("android_control", "The Android control is auto, adb or app.", "Il comando del telefono Android è auto, adb o app.")
+        out["android_control"] = req["android_control"]
+    if "adb_address" in req:
+        address = req["adb_address"].strip() if isinstance(req["adb_address"], str) else None
+        if address is None or len(address) > ADB_ADDRESS_MAX or (address and not _ADB_ADDRESS_RE.match(address)):
+            raise VoiceSettingsError("adb_address", "Give the phone's address as host or host:port (for example 100.101.102.103:5555), or nothing.",
+                                     "Scrivi l'indirizzo del telefono come host o host:porta (per esempio 100.101.102.103:5555), oppure niente.")
+        out["adb_address"] = address
     return out
 
 
