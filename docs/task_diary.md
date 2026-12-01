@@ -13,7 +13,7 @@ Ultimo aggiornamento: 30 novembre 2026, notte (vedi sezione sotto). Si aggiorna 
 
 - Decisione tua in attesa (1/12): sicurezza di ingressi e uscite (111), analisi di `oracle` in `D:\tmp\security_analysis\`.
 
-- Da fare quando chiudi TaDaMoo (1/12): l'app di sviluppo in `tools\windows\desktop\publish` è del 26 novembre; va sostituita con quella nuova (lo script la salta sempre perché l'app è aperta). Il modulo del terminale in `tools\terminal\PSLLMKit` era alla 0.5.0: aggiornato alla 0.6.1.
+- Fatto (1/12): l'app di sviluppo in `tools\windows\desktop\publish` era del 26 novembre (lo script la salta sempre perché l'app è aperta): sostituita con quella 3.3 dopo che hai chiuso TaDaMoo. Il modulo del terminale in `tools\terminal\PSLLMKit` era alla 0.5.0: aggiornato alla 0.6.1.
 
 - Fatto (1/12): 66 misurato: 6474 parole su 6000 chieste (108%) con il provider primario in uso, in una chiamata; il modello locale non è stato caricato (primario cloud). 104 chiuso: `/install-skill`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill` nel terminale. 85 e 95 chiusi: ciò che manca descrive parti interne di Claude Code senza equivalente qui.
 
