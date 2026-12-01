@@ -171,6 +171,7 @@ class Service:
         self.started_at = time.time()
         self.loading = False                             # --listen-first: the model loads behind the HTTP server
         self.standby = False                             # --standby: no engine until the Loader's Load
+        self.standby_wake = None                         # asked by a request that finds the server in standby: loads the Machine Default, True when it is there
         self.exit_request = threading.Event()            # --relaunch-on-model-change: end so the owner starts again
         self.status_lock = threading.Lock()
         self.side_stats: dict[str, dict] = {}          # the technical session's work, by the use the harness named in the call
@@ -570,7 +571,7 @@ class Service:
         """Start the engine if unloaded (POST /load and every generation request); may raise GpuBusy."""
         # keeps the idle thread from unloading before this request starts
         self.last_request_at = time.time()
-        if getattr(self, "standby", False):
+        if getattr(self, "standby", False) and not (self.standby_wake is not None and self.standby_wake()):
             raise EngineStarting(STANDBY_MESSAGE)
         if self.loaded() and not self._vision_down() and getattr(self.engine, "asleep", False) is not True:
             return

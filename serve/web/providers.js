@@ -322,6 +322,11 @@
     key.type = "password"; key.autocomplete = "off"; key.spellcheck = false;
     cap.type = "number"; cap.min = "0"; cap.step = "1000"; cap.inputMode = "numeric";
     const ctx = h("input"), out = h("input"), reply = h("input");
+    const auto = h("input"), idleMin = h("input"), startCmd = h("input");                     // unload by itself when idle: for the models that run on this PC
+    auto.type = "checkbox"; idleMin.type = "number"; idleMin.min = "1"; idleMin.max = "1440"; idleMin.step = "1"; idleMin.inputMode = "numeric";
+    startCmd.type = "text"; startCmd.autocomplete = "off"; startCmd.spellcheck = false;
+    idleMin.value = existing && existing.idle_minutes ? existing.idle_minutes : 10;
+    if (existing) { auto.checked = !!existing.auto_unload; startCmd.value = existing.start_command || ""; }
     [ctx, out, reply].forEach(i => { i.type = "number"; i.min = "0"; i.step = "1000"; i.inputMode = "numeric"; });
     [name, url, model].forEach(i => { i.type = "text"; i.autocomplete = "off"; i.spellcheck = false; });
     if (existing) { ctx.value = existing.context_window || ""; out.value = existing.max_output || ""; reply.value = existing.reply_length || ""; }
@@ -330,7 +335,12 @@
     const profileField = field("pv-profile", T("pv.f.profile"), profile, T("pv.f.profile.help"));
     const here = () => type.value === "basalt";
     const limitFields = [field("pv-ctx", T("pv.f.ctx"), ctx, T("pv.f.ctx.help")), field("pv-out", T("pv.f.out"), out, T("pv.f.out.help")), field("pv-reply", T("pv.f.reply"), reply, T("pv.f.reply.help"))];
-    type.onchange = () => { hint(); profileField.hidden = !here(); limitFields.forEach(x => { x.hidden = here(); }); }; hint(); profileField.hidden = !here(); limitFields.forEach(x => { x.hidden = here(); });
+    const canIdle = () => ["basalt", "lmstudio", "vllm", "llamacpp"].includes(type.value);
+    const startField = field("pv-startcmd", T("pv.f.startcmd"), startCmd, T("pv.f.startcmd.help"));
+    const idleFields = [h("label", "pv-field pv-check", auto, h("span", "", T("pv.f.auto"))), field("pv-idle", T("pv.f.idle"), idleMin, T("pv.f.idle.help")), startField];
+    const idleShow = () => { idleFields.forEach(x => { x.hidden = !canIdle(); }); startField.hidden = type.value !== "vllm"; };
+    const idleBody = () => canIdle() ? { auto_unload: auto.checked, idle_minutes: idleMin.value === "" ? 10 : idleMin.value, ...(type.value === "vllm" ? { start_command: startCmd.value } : {}) } : {};
+    type.onchange = () => { hint(); profileField.hidden = !here(); limitFields.forEach(x => { x.hidden = here(); }); idleShow(); }; hint(); profileField.hidden = !here(); limitFields.forEach(x => { x.hidden = here(); }); idleShow();
     /* the models of the provider: loaded with the address and key as they are in the form (or the saved key), picked from a list, or typed */
     const pick = h("select", "pv-pick"); pick.hidden = true; pick.setAttribute("aria-label", T("pv.f.model"));
     pick.onchange = () => { if (pick.value) model.value = pick.value; };
@@ -358,7 +368,7 @@
     const modelRow = h("div", "pv-modelrow", model, loadBtn);
     f.append(field("pv-type", T("pv.f.type"), type), field("pv-name", T("pv.f.name"), name), field("pv-url", T("pv.f.url"), url, T("pv.f.url.help")),
       field("pv-model", T("pv.f.model"), modelRow, loadNote), h("div", "pv-pickrow", pick), field("pv-key", T("pv.f.key"), key, T("pv.f.key.help")),
-      profileField, field("pv-level", T("pv.f.level"), level), field("pv-cap", T("pv.f.cap"), cap, T("pv.f.cap.help")), ...limitFields);
+      profileField, field("pv-level", T("pv.f.level"), level), field("pv-cap", T("pv.f.cap"), cap, T("pv.f.cap.help")), ...limitFields, ...idleFields);
     syncLoad();
     const testNote = h("p", "setnote pv-testnote"); testNote.setAttribute("role", "status"); testNote.setAttribute("aria-live", "polite");
     const testBtn = btn(T("pv.f.test"), "", async () => {                                // one small request with the form's values; nothing is saved
@@ -370,7 +380,7 @@
       testNote.textContent = ok ? T("pv.f.test.ok", r.data.ms) : T("pv.f.test.bad", (r.data && r.data.error && r.data.error.message) || (r.data && r.data.error) || explain(r));
     });
     f.append(h("div", "pv-actions", btn(existing ? T("pv.save") : T("pv.add"), "primary", async () => {
-      const body = { type: type.value, name: name.value, base_url: url.value, model: model.value, api_key: key.value, reasoning_level: level.value, daily_token_cap: cap.value === "" ? 0 : cap.value, profile: here() ? profile.value : "", context_window: here() ? 0 : ctx.value, max_output: here() ? 0 : out.value, reply_length: here() ? 0 : reply.value };
+      const body = { ...idleBody(), type: type.value, name: name.value, base_url: url.value, model: model.value, api_key: key.value, reasoning_level: level.value, daily_token_cap: cap.value === "" ? 0 : cap.value, profile: here() ? profile.value : "", context_window: here() ? 0 : ctx.value, max_output: here() ? 0 : out.value, reply_length: here() ? 0 : reply.value };
       const r = existing ? await call("POST", `api/llm/providers/${existing.id}`, body) : await call("POST", "api/llm/providers", body);
       if (r.ok) { editing = ""; key.value = ""; say(T("pv.saved")); await refresh(); } else say(explain(r), true);
     }), testBtn, existing ? btn(T("pv.cancel"), "ghost", () => { editing = ""; draw(); }) : null), testNote);

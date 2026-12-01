@@ -347,6 +347,13 @@ class LlamaCpp:
                 "base_url": f"http://127.0.0.1:{cfg['port']}/v1", "model_name": cfg.get("alias") or "", "context_per_slot": cfg.get("ctx"),
                 "pid": getattr(self.proc, "pid", None) if self._alive() else None, "plan": self.plan, "job": self.job, "log_tail": self._tail() if state == "error" else ""}
 
+    def start_saved(self) -> Dict[str, Any]:
+        """Runs llama-server again with the settings saved by the last start (after it was stopped for being idle)."""
+        saved = self.host.load_settings()
+        if not saved.get("model"):
+            raise LlamaError(409, "nothing_saved", "No llama-server start was saved yet: start it from the Loader first.")
+        return self.start({k: saved[k] for k in ("model", *DEFAULTS) if k in saved})
+
     def start_if_saved(self) -> bool:
         """At server start: run the program again when the person asked for that. False when it did not start."""
         saved = self.host.load_settings()

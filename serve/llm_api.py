@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, List, Optional
 from tadamoo import council, side_uses
 from tadamoo.llm import functions
 from tadamoo.llm import probe
-from tadamoo.llm.store import LOCAL_EXPLICIT, PRIMARY, Ledger, SecureRegistry, is_local, runs_here
+from tadamoo.llm.store import IDLE_DEFAULT_MINUTES, IDLE_KINDS, LOCAL_EXPLICIT, PRIMARY, Ledger, SecureRegistry, is_local, runs_here
 from tadamoo.llmswitch import reasoning
 from tadamoo.llmswitch.providers import TYPES
 
@@ -46,6 +46,8 @@ class LlmApi:
         return {**public, "daily_token_cap": cap, "profile": prov.get("profile") or "",
                 "context_window": int(prov.get("context_window") or 0), "max_output": int(prov.get("max_output") or 0),
                 "reply_length": int(prov.get("reply_length") or 0),
+                "can_unload": (prov.get("type") or "") in IDLE_KINDS, "auto_unload": bool(prov.get("auto_unload")),
+                "idle_minutes": prov.get("idle_minutes") or IDLE_DEFAULT_MINUTES, "start_command": prov.get("start_command") or "",
                 "this_server": bool(TYPES.get(prov.get("type") or "", {}).get("this_server")), "used_today": self.ledger.used(prov["id"]),
                 "is_local": is_local(prov, self.registry.local_hosts), "runs_here": runs_here(prov, self.registry.local_hosts),
                 "agent_only": TYPES.get(prov.get("type") or "", {}).get("api") == "cli",
@@ -213,6 +215,7 @@ class LlmApi:
             self.registry.set_cap(prov["id"], self._cap(body["daily_token_cap"]))
         if body.get("profile") and TYPES[body["type"]].get("this_server"):
             self.registry.set_profile(prov["id"], str(body["profile"]))
+        self._idle(prov["id"], body)
         if body.get("context_window") or body.get("max_output") or body.get("reply_length"):
             self.registry.set_limits(prov["id"], self._tokens(body.get("context_window"), "context_window"), self._tokens(body.get("max_output"), "max_output"),
                                      self._tokens(body.get("reply_length"), "reply_length"))
@@ -241,6 +244,20 @@ class LlmApi:
             raise LlmError("The daily cap is a number of tokens (0 for no cap).", "bad_cap")
         return n
 
+    def _idle(self, pid: str, body: Dict[str, Any]) -> None:
+        """The settings of the unload when idle, when the body has any: the box, the minutes and (vLLM) the command that starts it again."""
+        if not any(k in body for k in ("auto_unload", "idle_minutes", "start_command")):
+            return
+        try:
+            minutes = body.get("idle_minutes")
+            self.registry.set_idle(pid, bool(body["auto_unload"]) if "auto_unload" in body else None,
+                                   float(minutes) if minutes not in (None, "") else None,
+                                   str(body.get("start_command") or "") if "start_command" in body else None)
+        except KeyError:
+            raise LlmError("That provider is not there any more.", "gone") from None
+        except (TypeError, ValueError) as exc:
+            raise LlmError(str(exc) if "minutes" in str(exc) or "command" in str(exc) or "PC" in str(exc) else "The minutes are a number from 1 to 1440.", "bad_idle") from None
+
     def update_provider(self, pid: str, body: Dict[str, Any]) -> Dict[str, Any]:
         changes = {k: body[k] for k in ("name", "base_url", "model", "embed_model", "reasoning_level") if k in body}
         if isinstance(body.get("api_key"), str) and body["api_key"].strip():
@@ -253,6 +270,7 @@ class LlmApi:
             self.registry.set_cap(pid, self._cap(body["daily_token_cap"]))
         if "profile" in body:
             self.registry.set_profile(pid, str(body["profile"] or ""))
+        self._idle(pid, body)
         if "context_window" in body or "max_output" in body or "reply_length" in body:
             prov = self.registry._find(self.registry.load(), pid) or {}
             self.registry.set_limits(pid, self._tokens(body["context_window"], "context_window") if "context_window" in body else int(prov.get("context_window") or 0),

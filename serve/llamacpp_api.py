@@ -37,6 +37,8 @@ def route_post(path: str, req: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
             return 200, mgr.set_path(req.get("path"))
         if action == "start":
             return 202, mgr.start({k: v for k, v in req.items() if k in ("model", "port", "ctx", "ngl", "parallel", "alias", "autostart")})
+        if action == "start-saved":
+            return 202, mgr.start_saved()
         if action == "stop":
             return 200, mgr.stop()
         if action == "update/check":

@@ -27,7 +27,7 @@ from tadamoo.llm.credentials import CredentialStore, default_store
 # Two types TaDaMoo adds to llmswitch's own: the model loaded in this server, and Jev, which judges but does not chat.
 TYPES.setdefault("basalt", {
     "label": "TaDaMoo (this server)", "auth": "none", "api": "openai", "local": True, "this_server": True, "base_url": "",
-    "note": "The model loaded in this TaDaMoo. It is used as it is: nothing is loaded or unloaded for it from here.",
+    "note": "The model loaded in this TaDaMoo. A prompt loads the Machine Default when it is not loaded and this is the Primary model; it can unload by itself when idle.",
 })
 TYPES.setdefault("jev", {
     "label": "Jev (TypeSafe AI)", "auth": "api_key", "api": "judge", "local": False, "base_url": "https://api.typesafe.ai/v1",
@@ -39,6 +39,8 @@ LOCAL_EXPLICIT = "@local"                          # "From Local Engine" chosen 
 SECRET_FIELDS = ("api_key",)
 OAUTH_FIELDS = ("access_token", "refresh_token", "id_token")
 CHAT_APIS = {"openai", "lmstudio", "vllm", "gemini", "anthropic"}
+IDLE_KINDS = ("basalt", "lmstudio", "vllm", "llamacpp")      # the providers that run on this PC and can be unloaded when nobody uses them
+IDLE_DEFAULT_MINUTES = 10
 
 
 def data_dir() -> Path:
@@ -269,6 +271,34 @@ class SecureRegistry(Registry):
             self.save(data)
             return prov
 
+    def set_idle(self, pid: str, auto_unload: Optional[bool] = None, minutes: Optional[float] = None, start_command: Optional[str] = None) -> Dict[str, Any]:
+        """Whether this provider is unloaded by itself after `minutes` without a request (IDLE_KINDS only), and the command that starts a vLLM again after it was closed."""
+        with self._lock:
+            data = self.load()
+            prov = self._find(data, pid)
+            if prov is None:
+                raise KeyError(pid)
+            if prov.get("type") not in IDLE_KINDS:
+                raise ValueError("Only the models that run on this PC are unloaded when idle.")
+            if auto_unload is not None:
+                if auto_unload:
+                    prov["auto_unload"] = True
+                else:
+                    prov.pop("auto_unload", None)
+            if minutes is not None:
+                if not 1 <= float(minutes) <= 1440:
+                    raise ValueError("The minutes are from 1 to 1440.")
+                prov["idle_minutes"] = float(minutes) if float(minutes) != int(float(minutes)) else int(minutes)
+            if start_command is not None:
+                if len(start_command) > 500 or "\n" in start_command:
+                    raise ValueError("The start command is one line of at most 500 characters.")
+                if start_command.strip():
+                    prov["start_command"] = start_command.strip()
+                else:
+                    prov.pop("start_command", None)
+            self.save(data)
+            return prov
+
     def set_limits(self, pid: str, context_window: int = 0, max_output: int = 0, reply_length: int = 0) -> Dict[str, Any]:
         """The context window, the most output and the length of a reply of a provider's model, in tokens (0: not stated). The agent plans its
         context by the first, the client keeps a reply inside the second and a text goes in parts of what the third gives (see tadamoo/llm/profile.py)."""
@@ -316,6 +346,11 @@ class SecureRegistry(Registry):
         """The provider id of the Primary model, or "" when it is the local engine (whatever is loaded there now)."""
         pid = str(self._extra("primary", "") or "")
         return pid if pid and self._find(self.load(), pid) is not None else ""
+
+    def basalt_primary(self) -> bool:
+        """Whether the Primary model is the local engine of this server (no provider chosen, or the provider "this server"): a prompt then loads it when it is not loaded."""
+        pid = self.primary()
+        return not pid or bool(TYPES.get((self._find(self.load(), pid) or {}).get("type") or "", {}).get("this_server"))
 
     def default_primary(self) -> bool:
         """Whether a function with no choice of its own follows the Primary model."""
@@ -527,11 +562,30 @@ class Ledger:
             data = self._load()
             day = data.setdefault(self._today(), {})
             day[pid] = int(day.get(pid, 0)) + int(tokens)
-            data = {k: v for k, v in data.items() if k >= time.strftime("%Y-%m-%d", time.localtime(self.clock() - 14 * 86400))}
+            data = {k: v for k, v in data.items() if k == "@last" or k >= time.strftime("%Y-%m-%d", time.localtime(self.clock() - 14 * 86400))}
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data), encoding="utf-8")
             os.replace(tmp, self.path)
+
+    def touch(self, pid: str) -> None:
+        """The provider was asked now: the idle time of the ones that unload by themselves counts from here. It is kept next to the tokens, in the same file."""
+        if not pid:
+            return
+        with self._lock:
+            data = self._load()
+            data.setdefault("@last", {})[pid] = self.clock()
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data), encoding="utf-8")
+            os.replace(tmp, self.path)
+
+    def last_used(self, pid: str) -> float:
+        """When the provider was last asked (seconds since the epoch), 0 when never."""
+        try:
+            return float((self._load().get("@last") or {}).get(pid) or 0)
+        except (TypeError, ValueError):
+            return 0.0
 
     def over_cap(self, prov: Dict[str, Any]) -> Optional[str]:
         cap = int(prov.get("daily_token_cap") or 0)

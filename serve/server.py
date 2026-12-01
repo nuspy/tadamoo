@@ -346,6 +346,9 @@ def main() -> int:
     print(f"[server] request log: {state} (--request-log on|off, --request-log-mib N)", flush=True)
     svc.settings_info = settings_info(a, words)
     svc.standby = standby
+    from serve import local_power
+    from tadamoo import llm as tadamoo_llm
+    svc.standby_wake = lambda: local_power.wake_default(svc, tadamoo_llm.registry())          # a prompt in standby loads the Machine Default when the chat is on the local engine
     svc.relaunch_on_model_change = bool(a.relaunch_on_model_change)
     try:
         facts = loader.model_facts(a.model) if a.model else dict(loader.DEMO_FACTS)
@@ -392,6 +395,8 @@ def main() -> int:
     threading.Thread(target=billion_context.start, args=(httpd.server_address[1], lambda: chatctx._limit(svc)), daemon=True, name="billion-context-start").start()
     threading.Thread(target=llamacpp_api.start_if_enabled, daemon=True, name="llamacpp-start").start()   # only when the person left it set to start with TaDaMoo
     svc.start_idle_unload()
+    from serve import llamacpp as llamacpp_mod
+    local_power.Power(tadamoo_llm.registry(), tadamoo_llm.store.Ledger(), svc, llamacpp_mod.get).start()          # the models set to unload when idle (Models > Providers)
     here = "127.0.0.1" if a.host in ("0.0.0.0", "", "::") else a.host
 
     def say_ready():

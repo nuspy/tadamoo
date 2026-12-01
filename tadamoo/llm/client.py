@@ -18,7 +18,7 @@ import requests
 from tadamoo.client import TadamooError, _collect_stream
 from serve.longform import GENERAL_REPLY_TOKENS
 from tadamoo import side_uses
-from tadamoo.llm import functions
+from tadamoo.llm import functions, power
 from tadamoo.llm.profile import RouteProfile, route_profile
 from tadamoo.llm.usage import UsageLog, counts
 from tadamoo.llm.store import Ledger, SecureRegistry, is_local, runs_here
@@ -282,7 +282,7 @@ class RoutedClient:
                 pid = None                                   # "TaDaMoo (this server)" is the loaded model, whatever the way it is named
             nothing_loaded = False
             if pid is None and self._wants_local_engine():
-                if not self._nothing_loaded():
+                if not self._nothing_loaded() or self._bring_up_local():
                     _told.pop(self.function, None)
                 else:
                     target = self.registry.fallback_target(self.function, skip=tuple(tried))
@@ -331,6 +331,17 @@ class RoutedClient:
         status = self.loader.status() if self.loader is not None else None
         return status is not None and not status.get("loaded") and not status.get("loading")
 
+    def _bring_up_local(self) -> bool:
+        """The local engine is where this function goes and no model is in it: the model is loaded for this call (the route's profile, else the Machine Default) and the call
+        waits for it, so a prompt starts Basalt by itself. False when it could not be loaded (another program holds the GPU, a heavy job put it aside): then the fallback is looked at."""
+        if self.loader is None or not self.registry.basalt_primary():          # with a provider outside the PC as the Primary model, the call goes there and the GPU stays free
+            return False
+        try:
+            self.loader.ensure(self._route_here())
+        except TadamooError:
+            return False
+        return not self._nothing_loaded()
+
     def _tell_fallback(self, pid: str) -> None:
         """One terse line in the log when a function starts to fall back to a provider, or to another one."""
         name = (self.registry._find(self.registry.load(), pid) or {}).get("name") or pid
@@ -354,6 +365,7 @@ class RoutedClient:
         api = spec.get("api", "")
         if api == "cli":
             return self._cli(prov, messages)
+        power.before_call(prov, self.ledger, str(getattr(self.local, "base_url", "") or ""), getattr(self.local, "api_key", None))      # a model that unloaded when idle is brought back
         resolved = self.registry.endpoint_for(self.function, carica=False)
         if resolved is None:
             raise NotAllowed(f"{self.function} has no provider")
@@ -365,6 +377,9 @@ class RoutedClient:
         if api == "anthropic":
             return self._anthropic(prov, base, key, model, messages, tools, temperature, max_tokens, timeout, on_delta, profile, response_format, extra)
         body: Dict[str, Any] = {"model": model, "messages": messages}
+        ttl = power.lmstudio_ttl(prov)
+        if ttl:
+            body["ttl"] = ttl                                # LM Studio unloads the model after this many idle seconds, by itself
         if temperature is not None:
             body["temperature"] = temperature
         if tools:
