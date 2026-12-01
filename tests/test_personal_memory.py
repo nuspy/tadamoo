@@ -244,6 +244,6 @@ def test_the_tool_searches_recent_notes_and_all_of_them_when_asked(tmp_path):
 
 
 def test_words_are_cut_so_that_forms_of_a_word_meet():
-    assert stems("ristorante") == stems("ristoranti") == ["risto"]
-    assert stems("Milano") == stems("Milan") == ["milan"]
+    assert stems("ristorante") == stems("ristoranti") == ["ristora"]
+    assert stems("Milano") == ["milano"] and stems("Milan") == ["milan"]               # a word is whole up to seven letters
     assert stems("the cat and the dog") == ["cat", "dog"]                                 # the small words are dropped

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Optional
 
-from tadamoo import persistence
+from tadamoo import memory_rank, persistence
 
 # optional features and the plain reason each is missing, in the order they are listed to the model
 FEATURES = (
@@ -160,6 +160,7 @@ def status_of(agent: Any, window: int, extra: Optional[Dict[str, Any]] = None) -
         "instructions_waiting": list(getattr(perms, "instructions", [])) if perms is not None else [],
         "mission": dict(getattr(agent, "mission", {}) or {}), "work_until_done": persistence.enabled(),
         "role": getattr(getattr(agent, "role", None), "id", "general"), "level": getattr(getattr(perms, "level", None), "value", ""),
+        "memory_rank": dict(memory_rank.LAST),
     }
     out.update(extra or {})
     return out

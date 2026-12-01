@@ -64,11 +64,11 @@ class PersonalMemoryError(Exception):
 
 
 def stems(text: str) -> List[str]:
-    """The words of a text cut to five letters, so that 'ristorante' meets 'ristoranti' and 'Milano' meets 'Milan'."""
+    """The words of a text cut to seven letters (a shorter word whole), so that 'ristorante' meets 'ristoranti' and 'Milano' is not taken for 'Milan'."""
     out = []
     for w in _WORD.findall(text.lower()):
         if w not in _STOP and w not in STOP_WORDS:
-            out.append(w[:5])
+            out.append(w[:7])
     return out
 
 
@@ -519,7 +519,7 @@ class PersonalMemory:
             if common:
                 score = sum(math.log(1 + len(items) / df[w]) for w in common)
                 rare = len(items) >= 10 and any(df[w] <= 2 and len(w) >= 4 for w in common)     # one rare word counts only among many notes
-                found[item["id"]] = {"hits": len(common), "score": score, "strong": len(common) >= 2 or rare}
+                found[item["id"]] = {"hits": len(common), "score": score, "strong": len(common) >= max(2, math.ceil(len(query) * 0.25)) or rare}
         return found
 
     def search(self, query: str, limit: int = 5, older: bool = False, kind: Optional[str] = None) -> List[Dict[str, Any]]:

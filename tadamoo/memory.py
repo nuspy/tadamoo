@@ -301,7 +301,7 @@ def register_memory_tools(registry: Any, store: MemoryStore) -> None:
 
     registry.register(
         name="remember",
-        description="Keeps a short note about this project (a decision, a convention, a fact that will matter later) for future conversations.",
+        description="Keeps a short note about this project (a decision, a convention, a fact that will matter later) for future conversations. Not the state or the progress of the current work: that lives in [state].",
         parameters={"type": "object", "properties": {
             "content": {"type": "string", "description": "The note, one or two sentences"},
             "category": {"type": "string", "description": "A word to group notes, e.g. build, decision, preference", "default": "general"}},

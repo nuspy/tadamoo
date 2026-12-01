@@ -9,12 +9,19 @@ from __future__ import annotations
 from tadamoo import function_levels
 import json
 import logging
+import time
 from typing import Any, Dict, List, Optional
 
 from tadamoo import side_uses
 from tadamoo.side import side_extra_for
 
 log = logging.getLogger("tadamoo.memory_rank")
+LAST: Dict[str, Any] = {"at": 0.0, "reason": ""}      # the last time the ranking did not run and why, for `self_status`
+
+
+def _note(reason: str) -> None:
+    LAST["at"], LAST["reason"] = time.time(), reason
+    log.info("memory rank: %s", reason)
 
 NOTE_CHARS = 400                 # a note is shown to the session up to this
 ANSWER_TOKENS = 60
@@ -34,7 +41,7 @@ def pick(client: Any, request: str, notes: List[Dict[str, Any]], keep: int) -> O
     body = json.dumps({"request": request[:1500], "notes": shown}, ensure_ascii=False)
     extra = side_extra_for(client, "memory_rank", len(body) + len(SYSTEM), ANSWER_TOKENS)
     if not extra:
-        log.info("memory rank: not run: no technical session for it; the word match stands")
+        _note("not run: no technical session for it; the word match stands")
         return None
     try:
         reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
@@ -43,7 +50,7 @@ def pick(client: Any, request: str, notes: List[Dict[str, Any]], keep: int) -> O
         data = json.loads((reply["choices"][0]["message"].get("content") or "").strip())
         numbers = data["use"]
     except Exception as exc:                          # any failure of an extra call is a skipped call, never an error for the person
-        log.info("memory rank: skipped: %s", type(exc).__name__)
+        _note(f"skipped: {type(exc).__name__}")
         return None
     if not isinstance(numbers, list):
         return None
