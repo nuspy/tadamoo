@@ -1,5 +1,5 @@
 "use strict";
-/* Settings > Voice: one card per helper service (diarization, voice activity, embeddings). A card chooses the model (engine, weight, license,
+/* Settings > Voice: one card per helper service (diarization, voice activity, embeddings, the wake phrase's audio features). A card chooses the model (engine, weight, license,
    languages), where it is loaded (device, VRAM or RAM) and says whether it is installed; a model that is not installed offers "Download and
    install" (voicedl.js). Speech to text, speech synthesis and the avatar are not here: they are set in Models > Voice services, the one place
    where the voice functions are chosen and loaded. The models folder is set here; changing it moves nothing. Everything the server says
@@ -12,6 +12,7 @@
   const SERVICES = {
     stt: () => T("vo.svc.stt"), tts: () => T("vo.svc.tts"), avatar: () => T("vo.svc.avatar"),
     diarization: () => T("vo.svc.diarization"), vad: () => T("vo.svc.vad"), embedding: () => T("vo.svc.embedding"),
+    wake: () => T("vo.svc.wake"),
   };
   const VERIFY = {
     license: () => T("vo.vf.license"), size: () => T("vo.vf.size"), sha256: () => T("vo.vf.sha256"), source: () => T("vo.vf.source"),
@@ -41,7 +42,7 @@
     } catch (e) { return { ok: false, status: 0, data: {} }; }
   }
 
-  const dl = VoiceDownload({ models: () => S, ids: ["diarization", "vad", "embedding"], root: host, runId: "vo-run", repaint: () => paint(), refresh: () => refresh(), active });
+  const dl = VoiceDownload({ models: () => S, ids: ["diarization", "vad", "embedding", "wake"], root: host, runId: "vo-run", repaint: () => paint(), refresh: () => refresh(), active });
 
   /* ---- loading and drawing ---- */
   async function refresh() {

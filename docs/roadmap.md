@@ -7,9 +7,9 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | Stato | Nodi |
 |---|---|
 | fatto | 83 |
-| in corso | 3 |
+| in corso | 2 |
 | decisione aperta | 5 |
-| in attesa | 18 |
+| in attesa | 19 |
 | non iniziato | 6 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1965,30 +1965,6 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - I rischi più seri secondo l'analisi: `/v1` usabile da ogni pagina web e, con la funzione per i programmi esterni sul primario cloud, a spese del provider; il modulo del terminale senza chiave quando è acceso; un proxy locale che fa sembrare «questo PC» ogni client; una chiave del telefono che vale una shell (livello auto). Alcuni punti sono ipotesi da provare (il proxy di billion-context).
 - Fuori da TaDaMoo: un `tailscale serve` sulla 8443 inoltra a 127.0.0.1:8080, la porta vietata; PostgreSQL ascolta su tutte le interfacce.
 
-### 114. «Hey Shan»: una frase che avvia da sola la chat vocale o l'avatar (in corso)
-
-2 dicembre, su tua richiesta: come «Hey Google», il sistema sente la frase e avvia una delle quattro forme delle scorciatoie Ctrl+Maiusc+F1/F2/F4/F5 (diretto o agente, solo voce o con l'avatar). Si imposta in Impostazioni > Voce/Avatar > Comune: cosa avviare (o spento), la frase, l'addestramento. Ascolto a cascata per non tenere lo STT grande sempre acceso: soglia di rumore, poi rilevamento della voce (Silero, già installato), poi un modello piccolo che cerca solo la frase; lo STT parte dopo la frase. Niente costruito.
-
-**Fatto e problemi risolti**
-
-- Misurato il 2 dicembre sul Intel GNA 3.0 del i9-14900K (OpenVINO 2023.3, contatori RAPL di Windows, blocchi alternati con il riposo): sullo stesso lavoro (circa 40 milioni di moltiplicazioni-somme, quanto openWakeWord ogni 80 ms) la CPU spende 15,6 mJ per inferenza (0,5 ms, un core al 99%), il GNA 7,8 mJ (2,1 ms, il programma usa il 9% di un core mentre aspetta). In tempo reale (12,5 inferenze al secondo) sono 0,2 W contro 0,1 W, calcolati; la misura diretta non li distingue dal rumore del PC (oscillazioni di qualche watt). openWakeWord sulla CPU: 0,84 ms e 26 mJ per pezzo da 80 ms, circa 0,33 W ascoltando senza sosta.
-
-**Decisioni e punti aperti**
-
-- Deciso da te il 2 dicembre: openWakeWord.
-- Deciso da te: di base l'addestramento solo sulla voce del proprietario (sue registrazioni della frase); l'addestramento per uso generico (voci sintetiche) solo se scelto apposta.
-- Deciso da te: filtro facoltativo «solo la mia voce» con il riconoscimento già fatto (tadamoo/speech/voiceid.py: timbro e tono), sicurezza bassa.
-- Deciso da te: tutto si imposta accanto alla scelta di cosa avviare, in Voce/Avatar > Comune.
-- Deciso da te: niente insieme di confronto da 17 GB (solo per l'addestramento, non commerciale); un insieme piccolo nostro da dati liberi, meno pretese sullo scarto, prove prima di decidere quante ore.
-- Da decidere: CPU adesso per tutti; GNA solo come scelta in più per i portatili, dato che sul desktop il guadagno è circa 0,1 W mentre c'è voce.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Addestrato solo sulla tua voce il modello impara la frase detta da te, ma non esclude con certezza le altre voci: a chiudere è il filtro della voce.
-- Con poche registrazioni sbaglia di più (frase persa quando sei lontano o raffreddato, qualche attivazione falsa) rispetto all'addestramento con migliaia di voci sintetiche.
-- Il microfono resta aperto: Windows mostra il microfono in uso.
-- Il modello di openWakeWord non entra nel GNA così com'è (convoluzioni con 1 canale e larghezze sotto 16, operazione Max): servirebbe rifarlo per il GNA. Il plugin GNA esiste solo in OpenVINO 2023.3 (tolto dalla 2024.0); la libreria GNA è open source LGPL 2.1 e archiviata, il gna.dll del pacchetto OpenVINO ha licenza Intel proprietaria.
-
 ### 115. Modalità codice per gli strumenti (Code Mode / chiamata degli strumenti tramite codice) (decisione aperta)
 
 2 dicembre, su tua richiesta: invece di chiamare gli strumenti uno alla volta, tornando ogni volta dal modello con i risultati intermedi nel contesto e con l'elenco intero degli strumenti nel prompt, il modello vede gli strumenti come funzioni tipizzate, scrive uno script che li concatena e lo script gira in un ambiente isolato; al modello torna solo il risultato. Idea di Cloudflare (Code Mode), di Anthropic (code execution with MCP, programmatic tool calling) e di Block (Goose). Per noi lo script sarebbe in Python, che sappiamo già eseguire. Niente costruito.
@@ -2210,3 +2186,30 @@ Prova del LoRA su GPU (da riprendere, aspetta il tuo via), test del progetto Ras
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Nessuno di questi parte senza una tua parola.
+
+### 114. «Hey Shan»: una frase che avvia da sola la chat vocale o l'avatar (in attesa)
+
+2 dicembre, su tua richiesta: come «Hey Google», il sistema sente la frase e avvia una delle quattro forme delle scorciatoie Ctrl+Maiusc+F1/F2/F4/F5 (diretto o agente, solo voce o con l'avatar). Si imposta in Impostazioni > Voce/Avatar > Comune: cosa avviare (o spento), la frase, l'addestramento. Ascolto a cascata per non tenere lo STT grande sempre acceso: soglia di rumore, poi rilevamento della voce (Silero, già installato), poi un modello piccolo che cerca solo la frase; lo STT parte dopo la frase. Niente costruito.
+
+**Fatto e problemi risolti**
+
+- Misurato il 2 dicembre sul Intel GNA 3.0 del i9-14900K (OpenVINO 2023.3, contatori RAPL di Windows, blocchi alternati con il riposo): sullo stesso lavoro (circa 40 milioni di moltiplicazioni-somme, quanto openWakeWord ogni 80 ms) la CPU spende 15,6 mJ per inferenza (0,5 ms, un core al 99%), il GNA 7,8 mJ (2,1 ms, il programma usa il 9% di un core mentre aspetta). In tempo reale (12,5 inferenze al secondo) sono 0,2 W contro 0,1 W, calcolati; la misura diretta non li distingue dal rumore del PC (oscillazioni di qualche watt). openWakeWord sulla CPU: 0,84 ms e 26 mJ per pezzo da 80 ms, circa 0,33 W ascoltando senza sosta.
+- Fatto il 2 dicembre: pacchetto voice/callbridge/wakeword (caratteristiche calcolate come dal vivo, rete 1536-64-64-1 in numpy, addestramento con torch su CPU), voice/wake_service.py con le route /wake/*, impostazioni wake in voice.json e /api/voice/wake, modello openwakeword-features nel catalogo, scheda in Voce/Avatar > Comune; test lato server e lato voce passati; documentazione docs/voice/wake.md.
+
+**Decisioni e punti aperti**
+
+- Deciso da te il 2 dicembre: openWakeWord.
+- Deciso da te: di base l'addestramento solo sulla voce del proprietario (sue registrazioni della frase); l'addestramento per uso generico (voci sintetiche) solo se scelto apposta.
+- Deciso da te: filtro facoltativo «solo la mia voce» con il riconoscimento già fatto (tadamoo/speech/voiceid.py: timbro e tono), sicurezza bassa.
+- Deciso da te: tutto si imposta accanto alla scelta di cosa avviare, in Voce/Avatar > Comune.
+- Deciso da te: niente insieme di confronto da 17 GB (solo per l'addestramento, non commerciale); un insieme piccolo nostro da dati liberi, meno pretese sullo scarto, prove prima di decidere quante ore.
+- Da decidere: CPU adesso per tutti; GNA solo come scelta in più per i portatili, dato che sul desktop il guadagno è circa 0,1 W mentre c'è voce.
+- Deciso da te il 2 dicembre: CPU per tutti adesso; il GNA non si usa.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Addestrato solo sulla tua voce il modello impara la frase detta da te, ma non esclude con certezza le altre voci: a chiudere è il filtro della voce.
+- Con poche registrazioni sbaglia di più (frase persa quando sei lontano o raffreddato, qualche attivazione falsa) rispetto all'addestramento con migliaia di voci sintetiche.
+- Il microfono resta aperto: Windows mostra il microfono in uso.
+- Il modello di openWakeWord non entra nel GNA così com'è (convoluzioni con 1 canale e larghezze sotto 16, operazione Max): servirebbe rifarlo per il GNA. Il plugin GNA esiste solo in OpenVINO 2023.3 (tolto dalla 2024.0); la libreria GNA è open source LGPL 2.1 e archiviata, il gna.dll del pacchetto OpenVINO ha licenza Intel proprietaria.
+- Non provato con la voce vera né con il microfono vero; senza un insieme di parlato esterno le attivazioni false si correggono con «Non l'ho detto» e un nuovo addestramento.

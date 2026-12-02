@@ -6,7 +6,7 @@ Settings > Voice chooses the model each voice service uses, says where it is loa
 
 ## Services and the catalog
 
-Services: `stt`, `tts`, `avatar`, `diarization`, `vad`, `embedding`. Every catalog entry has an id, a service, an engine, a name, a
+Services: `stt`, `tts`, `avatar`, `diarization`, `vad`, `embedding`, `wake`. Every catalog entry has an id, a service, an engine, a name, a
 family, an approximate size (display only), a license (id, name, English and Italian text), `noncommercial`, languages, notes, the
 text of its environment requirement, its sources and its `probe` files.
 
@@ -18,6 +18,7 @@ text of its environment requirement, its sources and its `probe` files.
 | `diarization` | sherpa-onnx (pyannote segmentation and CAM++) |
 | `vad` | Silero VAD v4 |
 | `embedding` | Multilingual E5 small (proposed for the internal RAG, which does not read it yet) |
+| `wake` | openWakeWord audio features (the wake phrase, [wake.md](wake.md)) |
 
 Each entry was read from the voice service's own code. What that code does not say is not guessed: the entry has `verify` (the
 fields still to check: `license`, `size`, `sha256`, `source`, `license-card`, `face-parse`, `dac-local`) and the page shows it. XTTS v2 has the
@@ -37,6 +38,7 @@ Hugging Face copies give for a file of the same size (it is checked at download,
 | Kokoro | kokoro-onnx release `model-files-v1.0`: `kokoro-v1.0.fp16.onnx`, `voices-v1.0.bin` | Apache-2.0 (hexgrad's weights), MIT (the conversion's code) |
 | Piper | `rhasspy/piper-voices`: Riccardo x_low, Serena medium (Italian), LJ Speech medium (en_US), Cori medium (en_GB), each `.onnx` + `.onnx.json` | each voice follows its dataset: M-AILABS (BSD-style), CC BY 4.0, public domain |
 | Silero VAD v4 | `files/silero_vad.onnx` at the commit of the `v4.0` tag of `snakers4/silero-vad`, saved as `silero_vad_v4.onnx` | MIT |
+| openWakeWord audio features | `melspectrogram.onnx` and `embedding_model.onnx` of the v0.5.1 release of `dscripka/openWakeWord` | Apache-2.0 |
 | Diarization | `csukuangfj/sherpa-onnx-pyannote-segmentation-3-0` (`model.onnx`) and the CAM++ file of the sherpa-onnx release | MIT (pyannote) and Apache-2.0 (CAM++) |
 | MuseTalk | 11 files: MuseTalk v1.5, sd-vae-ft-mse, whisper-tiny, DWPose, `vivym/face-parsing-bisenet`, ResNet-18 (pytorch.org), S3FD (its author's server) | `noncommercial`: see below |
 | Chatterbox | `ResembleAI/chatterbox`: the six files `ChatterboxMultilingualTTS.from_local` of chatterbox-tts 0.1.7 reads (v3 and English-only files left out) | MIT |

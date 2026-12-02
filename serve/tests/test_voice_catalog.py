@@ -100,7 +100,7 @@ class GroundingTest(unittest.TestCase):
         packs = {e["id"] for e in vc.CATALOG if e["kind"] == "engine-pack"}                  # their sizes are those of the pinned blobs
         self.assertTrue(SIZED <= sized)                                                       # the pinned entries carry the bytes of their files
         self.assertEqual(sized - packs - SIZED, {f"whisper-{n}" for n in ("tiny", "base", "small", "medium", "large-v3")} | {
-            "kokoro", "piper", "musetalk-v15", "sherpa-diarization", "wav2lip-int8", "silero-vad-v4", "multilingual-e5-small"})
+            "kokoro", "piper", "musetalk-v15", "sherpa-diarization", "wav2lip-int8", "silero-vad-v4", "multilingual-e5-small", "openwakeword-features"})
         for e in vc.CATALOG:
             if e["size"] is None and e["kind"] == "model":
                 self.assertIn("size", e["verify"], e["id"])

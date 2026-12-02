@@ -14,7 +14,9 @@
                    "android_control": "auto|adb|app", "adb_address": "<host[:port]>"},
      "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
-     "dictation": {"enabled": true|false, "hotkey": "alt+space"}}
+     "dictation": {"enabled": true|false, "hotkey": "alt+space"},
+     "wake": {"action": "off|direct_voice|harness_voice|direct_avatar|harness_avatar", "phrase": "Hey Shan", "owner_only": true|false,
+              "generic": true|false, "sensitivity": 0.05..0.95}}
 A missing value has a default: the folder is `voice/` inside the first models folder of Basalt (else `voice-models/` in the data folder), a
 service uses the default model of serve/voice_catalog.py, on the GPU the service picks (`auto`) in VRAM, or on the CPU in RAM for the
 services that run there. Changing the folder moves nothing: a model is looked for where the folder is now. The file is replaced whole."""
@@ -34,7 +36,7 @@ from serve import models, userdata, voice_catalog
 FILE = "voice.json"
 MEMORY = ("vram", "ram")
 _DEVICE_RE = re.compile(r"^(auto|cpu|cuda:[0-9]{1,2})$")
-CPU_SERVICES = ("diarization", "vad", "embedding")          # these run on the CPU unless the person says otherwise
+CPU_SERVICES = ("diarization", "vad", "embedding", "wake")  # these run on the CPU unless the person says otherwise
 _lock = threading.Lock()
 log = logging.getLogger("serve.voice_settings")
 
@@ -1003,3 +1005,61 @@ def set_dictation(req) -> dict:
         data["dictation"] = stored
         _write(data)
     return dictation()
+
+
+# ---------------------------------------------------------------------------------------- wake phrase
+WAKE_DEFAULT = {"action": "off", "phrase": "Hey Shan", "owner_only": False, "generic": False, "sensitivity": 0.5}    # voice/settings_bridge.py holds the same (a test compares)
+WAKE_ACTIONS = ("off", "direct_voice", "harness_voice", "direct_avatar", "harness_avatar")
+WAKE_PHRASE_MAX = 40
+
+
+def wake() -> dict:
+    """The wake phrase (Settings > Voice/Avatar > Common), as the voice service reads it: a missing or bad value is the default."""
+    stored = _read().get("wake")
+    stored = stored if isinstance(stored, dict) else {}
+    try:
+        return {**WAKE_DEFAULT, **check_wake(stored)}
+    except VoiceSettingsError:
+        return dict(WAKE_DEFAULT)
+
+
+def check_wake(req) -> dict:
+    """The fields of a request to change, checked; only the ones named are returned."""
+    if not isinstance(req, dict):
+        raise VoiceSettingsError("body", "Send a JSON object.", "Manda un oggetto JSON.")
+    for key in req:
+        if key not in WAKE_DEFAULT:
+            raise VoiceSettingsError("field", f"Unknown field: {key}.", f"Campo sconosciuto: {key}.")
+    out: dict = {}
+    if "action" in req:
+        if req["action"] not in WAKE_ACTIONS:
+            raise VoiceSettingsError("action", f"action is one of {', '.join(WAKE_ACTIONS)}.", f"action è uno tra {', '.join(WAKE_ACTIONS)}.")
+        out["action"] = req["action"]
+    if "phrase" in req:
+        phrase = " ".join(req["phrase"].split()) if isinstance(req["phrase"], str) else ""
+        if not phrase or len(phrase) > WAKE_PHRASE_MAX:
+            raise VoiceSettingsError("phrase", f"The phrase is a text of 1 to {WAKE_PHRASE_MAX} characters.",
+                                     f"La frase è un testo da 1 a {WAKE_PHRASE_MAX} caratteri.")
+        out["phrase"] = phrase
+    for key in ("owner_only", "generic"):
+        if key in req:
+            if not isinstance(req[key], bool):
+                raise VoiceSettingsError(key, f"{key} is true or false.", f"{key} è true o false.")
+            out[key] = req[key]
+    if "sensitivity" in req:
+        s = req["sensitivity"]
+        if isinstance(s, bool) or not isinstance(s, (int, float)) or not 0.05 <= s <= 0.95:
+            raise VoiceSettingsError("sensitivity", "sensitivity is a number from 0.05 to 0.95.", "sensitivity è un numero da 0,05 a 0,95.")
+        out["sensitivity"] = round(float(s), 2)
+    return out
+
+
+def set_wake(req) -> dict:
+    changes = check_wake(req)
+    with _lock:
+        data = _read(strict=True)
+        stored = data.get("wake") if isinstance(data.get("wake"), dict) else {}
+        stored.update(changes)
+        data["wake"] = stored
+        _write(data)
+    return wake()

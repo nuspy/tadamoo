@@ -512,6 +512,13 @@ class Config:
     # Dopo l'incolla il testo dettato resta negli appunti (come un Ctrl+C) e
     # compare nella cronologia; false = si rimette il contenuto di prima.
     dictation_keep_clipboard: bool = True
+    # Frase di attivazione ("Hey Shan", voice/callbridge/wakeword): cosa avvia quando la sente (off, direct_voice, harness_voice,
+    # direct_avatar, harness_avatar), la frase, solo la voce del proprietario, addestramento anche con voci sintetiche, sensibilita' 0..1.
+    wake_action: str = "off"
+    wake_phrase: str = "Hey Shan"
+    wake_owner_only: bool = False
+    wake_generic: bool = False
+    wake_sensitivity: float = 0.5
 
     # --- Comportamento ---
     poll_status_interval_s: float = 1.0    # frequenza polling /status del telefono

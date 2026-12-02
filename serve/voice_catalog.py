@@ -16,9 +16,9 @@ import re
 
 from serve import voice_engine_weights as packs
 
-SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "embedding")
+SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "embedding", "wake")
 DEFAULTS = {"stt": "whisper-small", "tts": "kokoro", "avatar": "musetalk-v15", "diarization": "sherpa-diarization", "vad": "silero-vad-v4",
-            "embedding": ""}
+            "embedding": "", "wake": "openwakeword-features"}
 MARKER = ".basalt-model.json"
 GIB = 2 ** 30
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,40}$")
@@ -131,6 +131,7 @@ _WHISPER_VENV = _t("Runs inside the voice service with torch (openai-whisper); a
 
 _KOKORO_BASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
 _SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+_OWW = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/"
 _SILERO = "https://raw.githubusercontent.com/snakers4/silero-vad/915dd3d639b8333a52e001af095f87c5b7f1e0ac/files/silero_vad.onnx"     # the v4.0 tag
 _CAMPP = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
 _SEG_DIR = "sherpa-onnx-pyannote-segmentation-3-0"
@@ -629,6 +630,15 @@ CATALOG = [_whisper(s) for s in _WHISPER] + [
                     "Il modello di embedding proposto per il RAG interno (per ora nulla lo usa): piccolo, multilingue con italiano e inglese, MIT, addestrato per il recupero. Scelto al posto di "
                     "paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0, stessa dimensione ma tagliato a 128 token e addestrato per parafrasi, non per recupero) e di BAAI/bge-m3 (MIT, "
                     "circa 2,3 GB di pesi). Si installa il file ONNX a piena precisione; lo stesso repository ha un file int8 da 118 MB per CPU con AVX-512 VNNI.")),
+    _entry("openwakeword-features", "wake", "openwakeword", "openWakeWord audio features", "openwakeword", "apache-2.0",
+           [_url(_OWW + "melspectrogram.onnx", "melspectrogram.onnx", "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f", 1_087_958),
+            _url(_OWW + "embedding_model.onnx", "embedding_model.onnx", "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f", 1_326_578)],
+           size=2_414_536, verify=("sha256",), probe=["melspectrogram.onnx", "embedding_model.onnx"],
+           venv=_t("Runs inside the voice service with onnxruntime, on the CPU.", "Gira dentro il servizio vocale con onnxruntime, sulla CPU."),
+           notes=_t("The audio features of the wake phrase (Settings > Voice/Avatar > Common, Hey Shan): the mel spectrogram and the speech embedding of the v0.5.1 release of "
+                    "dscripka/openWakeWord (Apache 2.0). The network that recognises the phrase is trained on this PC from your own recordings.",
+                    "Le caratteristiche audio della frase di attivazione (Impostazioni > Voce/Avatar > Comune, Hey Shan): lo spettrogramma mel e l'embedding del parlato della release "
+                    "v0.5.1 di dscripka/openWakeWord (Apache 2.0). La rete che riconosce la frase si addestra su questo PC con le tue registrazioni.")),
 ]
 CATALOG += ENGINE_PACKS
 # The voice code names no embedding model (it asks the LLM server for embeddings); the one entry is a proposal for the internal RAG, which does not read it yet.

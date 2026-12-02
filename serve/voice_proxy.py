@@ -12,7 +12,7 @@ from serve import voice_service
 HOLD_MODES = ("half", "full")
 BRAINS = ("harness", "direct", "")
 SAY_MAX = 300
-TIMEOUTS = {"/meetbot/join": 60.0, "/brain/say": 40.0, "/session/start": 60.0, "/avatar/speak": 120.0}      # a sentence is synthesised and played; a session loads what it needs
+TIMEOUTS = {"/meetbot/join": 60.0, "/brain/say": 40.0, "/session/start": 60.0, "/avatar/speak": 120.0, "/wake/record": 20.0}      # a sentence is synthesised and played; a session loads what it needs
 WIZARD_TIMEOUT_S = 120.0                                    # making an avatar: the face is found, the clip and the voice sample are copied
 AVATAR_NAME = r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}"
 DRAFT = r"[0-9a-f]{32}"
@@ -214,6 +214,15 @@ def _plan_item(required: tuple) -> Callable[[Any], dict]:
     return check
 
 
+def _wake_kind(*allowed: str) -> Callable[[Any], dict]:
+    def check(body: Any) -> dict:
+        body = _fields(body, ("kind",), ("kind",))
+        if body["kind"] not in allowed:
+            raise Refused(400, "bad_request", f"kind is one of {', '.join(allowed)}.")
+        return body
+    return check
+
+
 def _join_now(body: Any) -> dict:
     body = _fields(body, ("rights_confirmed",), ("rights_confirmed",))
     if body["rights_confirmed"] is not True:
@@ -280,6 +289,12 @@ ROUTES: dict[tuple[str, str], Callable[[Any], Any]] = {
     ("POST", "/copilot/toggle"): _none,
     ("GET", "/calendar/status"): _none,
     ("GET", "/calendar/events"): _none,
+    # the wake phrase: its takes, its training and the last false alarm
+    ("GET", "/wake/status"): _none,
+    ("POST", "/wake/record"): _wake_kind("pos", "neg"),
+    ("POST", "/wake/train"): _none,
+    ("POST", "/wake/false-alarm"): _none,
+    ("POST", "/wake/clear"): _wake_kind("pos", "neg", "all"),
 }
 #: (method, pattern of the service route) for the routes that carry an id: the person's answer to a call a program asked for
 PATTERNS: list[tuple[str, "re.Pattern[str]", Callable[[Any], Any]]] = [

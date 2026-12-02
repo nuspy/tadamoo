@@ -8,7 +8,7 @@ again when the file changes. Every route but /health needs `Authorization: Beare
 models folder and never downloaded (voice/callbridge/models_store.py). When the server listens it prints one JSON line on stdout,
 `{"ready": true, "port": P, "pid": N}`, and writes `{host, port, pid, started, gateway_port}` to I; I is removed again on a clean stop.
 The phone's voice gateway (voice/gateway.py) starts with the service, on loopback, on a port the service chooses.
-The dictation hotkey and the clipboard history (voice/desktop_features.py) start once the server listens, and the main thread runs the overlay window
+The dictation hotkey, the clipboard history (voice/desktop_features.py) and the wake phrase (voice/wake_service.py) start once the server listens, and the main thread runs the overlay window
 of the desktop until the service stops; `--no-desktop` leaves them, and the overlay, out."""
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from callbridge.config import Config  # noqa: E402
 
 from callbridge.brains import make_brain  # noqa: E402
 
-from voice import avatar_routes, brain_service, desktop_features, functions, gateway, settings_bridge, speech_routes  # noqa: E402
+from voice import avatar_routes, brain_service, desktop_features, functions, gateway, settings_bridge, speech_routes, wake_service  # noqa: E402
 from voice.avatar_service import AvatarService  # noqa: E402
 from voice.meetings_service import MeetingsService  # noqa: E402
 
@@ -78,6 +78,7 @@ class State:
         self.calls = None                               # the CallService, set by build_app
         self.meetings = None                            # the MeetingsService (meetings and copilot), set by build_app
         self.desktop = None                             # the desktop_features.Features (dictation, clipboard history), set by serve
+        self.wake = None                                # the wake_service.WakeService (the wake phrase), set by build_app; it listens once serve starts it
         self.session = brain_service.Session(self)
         self.refresh(force=True)
 
@@ -106,6 +107,8 @@ class State:
         self.session.sync_hotkeys(self.settings.brain.hotkeys)
         if self.desktop is not None:
             threading.Thread(target=self.desktop.sync, name="voice-desktop-sync", daemon=True).start()
+        if self.wake is not None and self.desktop is not None:
+            threading.Thread(target=self.wake.sync, name="voice-wake-sync", daemon=True).start()
         if self.calls is not None:
             threading.Thread(target=self.calls.sync, name="voice-telephony", daemon=True).start()    # opening the modem can take seconds
 
@@ -159,6 +162,8 @@ def build_app(settings_path, token: str, default_models_dir: str = "", host: str
     app.config["CB_MEETINGS"] = state.meetings
     app.config["CB_COPILOT"] = state.meetings.copilot
     brain_service.register(app, state)
+    state.wake = wake_service.WakeService(state)
+    wake_service.register(app, state.wake)
     if with_gateway:
         state.gateway = gateway.Gateway(gateway.Host(state, token))
         gateway.register(app, state.gateway)
@@ -248,6 +253,7 @@ def serve(args) -> int:
     try:
         if not args.no_desktop:
             state.desktop = desktop_features.start(state.config, stop)
+            threading.Thread(target=state.wake.sync, name="voice-wake-sync", daemon=True).start()
             state.desktop.run_ui(stop)                  # the overlay loop on this thread, or a plain wait
         else:
             while not stop.wait(0.5):
@@ -255,6 +261,7 @@ def serve(args) -> int:
     finally:
         if state.desktop is not None:
             state.desktop.stop()                        # hotkeys off before the servers go
+        state.wake.stop()
         if state.gateway is not None:
             state.gateway.stop()
         state.meetings.stop()

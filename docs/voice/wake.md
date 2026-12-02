@@ -1,0 +1,61 @@
+# Wake phrase
+
+Saying a phrase ("Hey Shan" by default) opens a voice session by itself, the same way its hotkey would. It is set in
+Settings > Voice/Avatar > Common, under the hotkeys (`serve/web/voicewake.js`), and runs in the voice service (`voice/wake_service.py`,
+`voice/callbridge/wakeword/`). Everything runs on the CPU.
+
+## Settings
+
+voice.json `wake` (`GET`/`POST /api/voice/wake`, `serve/voice_settings.py`; the service reads it in `voice/settings_bridge.py`):
+
+- `action`: `off`, `direct_voice`, `harness_voice`, `direct_avatar`, `harness_avatar`, the four forms of Ctrl+Shift+F1, F2, F4, F5. A hit calls
+  `start_session("half", avatar, brain)`; nothing starts while a session is already open.
+- `phrase`: 1 to 40 characters. Each phrase has its own folder of takes and its own network.
+- `owner_only`: after a hit, the last 2.5 s must match the contact marked as the owner (`is_self` in Contacts) through
+  `tadamoo/speech/voiceid.py`. Without the owner's microphone voice nothing opens and the hit says `no_owner_voice`. A training enrols the takes
+  as the owner's voice when the owner's contact has none yet.
+- `generic`: synthetic voices of the loaded TTS join the takes of the phrase, so other people can use it too. Off by default: the phrase is learned
+  from the owner's takes only.
+- `sensitivity`: 0.05 to 0.95; the network's threshold is `1 - sensitivity`.
+
+## Listening
+
+`voice/callbridge/wakeword/listener.py`, one 80 ms chunk at a time:
+
+1. The level against the room's floor (the quietest recent level, down at once, up slowly). Below three times the floor nothing else runs.
+2. Silero voice detection (the `vad` model; without it every loud chunk counts as voice).
+3. openWakeWord's features and the network, only while there is voice and for one second after. The last 3 s of audio are kept, so the
+   features start with the beginning of the phrase.
+4. With `owner_only`, the voice check on the clip of the hit.
+
+The listener pauses while a session, a dictation, a recording or a training runs, and waits 3 s after a hit. It runs only with an action, the
+features model installed and the phrase trained; `/wake/status` says which is missing (`why_not`).
+
+## Features and network
+
+The `wake` voice model `openwakeword-features` (Settings > Voice/Avatar > Voice, Apache 2.0, about 2.4 MB): `melspectrogram.onnx` and
+`embedding_model.onnx` of openWakeWord v0.5.1. The mel model scales each piece of audio by its own loudest value, so training and listening cut
+the audio the same way, 80 ms at a time with 30 ms before it (`Features.live`, `Stream`). The network reads the last 16 embeddings (1.28 s):
+1536 -> 64 -> 64 -> 1, trained with torch and run with numpy (`head.py`).
+
+## Training
+
+`voice/callbridge/wakeword/train.py`, from the takes in `<user data>/voice/wakeword/<phrase slug>/`:
+
+- positives: each take of the phrase (at least 20), trimmed and varied 40 times (speed 0.88-1.12, level, room echo, background noise from the
+  person's other recordings or synthetic noise), placed to end in the last 0.4 s of a 2.08 s clip; with `generic`, 60 synthetic readings too;
+- negatives: the other recordings (5 s of speech or of the room each, and the clips of hits marked "I did not say it"), the same with echo and
+  noise, synthetic noise, the first half of each take, and, with a TTS loaded, phrases that sound close;
+- a tenth of the takes and of the negatives are kept aside: `meta.json` gives the share of unseen takes recognised and of negatives that fired.
+
+No external speech dataset is used. False alarms marked in the card become negatives for the next training.
+
+## Routes of the voice service
+
+Through the server's proxy (`serve/voice_proxy.py`):
+
+- `GET /wake/status`
+- `POST /wake/record {"kind": "pos"|"neg"}`: one take of the phrase (409 `no_voice` when nobody spoke within 6 s), or 5 s of other sound
+- `POST /wake/train`: in the background
+- `POST /wake/false-alarm`: the clip of the last hit joins the negatives
+- `POST /wake/clear {"kind": "pos"|"neg"|"all"}`

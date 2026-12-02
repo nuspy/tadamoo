@@ -319,7 +319,9 @@ class ProxyTests(ServerBase):
                                  "GET /avatar/train/status", "POST /avatar/train/cancel", "POST /avatar/engines/python",
                                  # meetings, the copilot and the calendar (serve/tests/test_voice_meetings_page.py)
                                  "GET /meetbot/status", "POST /meetbot/join", "POST /meetbot/leave", "GET /meetings/list", "GET /meetings/plan", "POST /meetings/plan", "GET /copilot/state", "POST /copilot/toggle",
-                                 "GET /calendar/status", "GET /calendar/events"]))
+                                 "GET /calendar/status", "GET /calendar/events",
+                                 # the wake phrase (serve/tests/test_voice_wake.py)
+                                 "GET /wake/status", "POST /wake/record", "POST /wake/train", "POST /wake/false-alarm", "POST /wake/clear"]))
 
 
 if __name__ == "__main__":

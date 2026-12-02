@@ -34,10 +34,10 @@ MARKER = ".basalt-model.json"
 VOICES = "voices"
 OFFLINE_ENV = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1"}
 
-SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "embedding")
+SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "embedding", "wake")
 DEFAULTS = {"stt": "whisper-small", "tts": "kokoro", "avatar": "musetalk-v15", "diarization": "sherpa-diarization",
-            "vad": "silero-vad-v4", "embedding": ""}
-CPU_SERVICES = ("diarization", "vad", "embedding")
+            "vad": "silero-vad-v4", "embedding": "", "wake": "openwakeword-features"}
+CPU_SERVICES = ("diarization", "vad", "embedding", "wake")
 
 _SEG = "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"
 _CAMPP = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
@@ -74,6 +74,7 @@ MODELS = {
     "sherpa-diarization": ("diarization", "sherpa-onnx", "sherpa-onnx diarization", (_SEG, _CAMPP)),
     "silero-vad-v4": ("vad", "silero", "Silero VAD v4", ("silero_vad_v4.onnx",)),
     "multilingual-e5-small": ("embedding", "e5", "Multilingual E5 small", ("onnx/model.onnx", "onnx/tokenizer.json")),
+    "openwakeword-features": ("wake", "openwakeword", "openWakeWord audio features", ("melspectrogram.onnx", "embedding_model.onnx")),
 }
 
 # Where an engine pack goes when it is not `<service>/<id>` (serve/voice_catalog.py `folder`).
@@ -190,6 +191,13 @@ def silero_path(base: str | None = None) -> str:
     where = folder("vad", "silero-vad-v4", base)
     path = os.path.join(where, "silero_vad_v4.onnx") if where else ""
     return path if path and os.path.isfile(path) else ""
+
+
+def wake_features_dir(base: str | None = None) -> str:
+    """The folder of openWakeWord's two feature models when both are there, else ""."""
+    where = folder("wake", "openwakeword-features", base)
+    files = MODELS["openwakeword-features"][3]
+    return where if where and all(os.path.isfile(os.path.join(where, f)) for f in files) else ""
 
 
 # Environment of the helper processes of each service ({service: {name: value}}), set once by the service.

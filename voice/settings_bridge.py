@@ -16,7 +16,9 @@ The file is the one serve/voice_settings.py writes:
                 "engines": {"pc|web|android|esp32": "<engine id>"}, "resolution": {"pc|web|android|esp32": <height>}, "fps_hint": 5..60},
      "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
-     "dictation": {"enabled": true|false, "hotkey": "alt+space"}}
+     "dictation": {"enabled": true|false, "hotkey": "alt+space"},
+     "wake": {"action": "off|direct_voice|harness_voice|direct_avatar|harness_avatar", "phrase": "Hey Shan", "owner_only": true|false,
+              "generic": true|false, "sensitivity": 0.05..0.95}}
 This module reads it without importing `serve` or `tadamoo` (the service has its own interpreter). A missing, unreadable or damaged file,
 or a bad value in it, gives the defaults: the service never fails because of its settings.
 
@@ -137,6 +139,21 @@ class Dictation:
     hotkey: str = "alt+space"
 
 
+WAKE_ACTIONS = ("off", "direct_voice", "harness_voice", "direct_avatar", "harness_avatar")
+WAKE_PHRASE_MAX = 40
+
+
+@dataclass(frozen=True)
+class Wake:
+    """The phrase that opens a voice session by itself (voice/callbridge/wakeword): what it opens, the phrase, whether only the owner's voice
+    counts, whether synthetic voices join the training, and how readily it fires."""
+    action: str = "off"
+    phrase: str = "Hey Shan"
+    owner_only: bool = False
+    generic: bool = False
+    sensitivity: float = 0.5
+
+
 def hotkey_ok(value) -> bool:
     """A hotkey the desktop layer knows, with a modifier (or an F key): a bare letter would swallow typing."""
     if not isinstance(value, str) or len(value) > 40:
@@ -160,6 +177,7 @@ class Settings:
     interruptions: Interruptions = Interruptions()
     language: LanguageSettings = LanguageSettings()
     dictation: Dictation = Dictation()
+    wake: Wake = Wake()
     venvs_dir: str = ""
     avatar_python: str = ""
 
@@ -260,6 +278,16 @@ def _dictation(stored) -> Dictation:
     return Dictation(stored.get("enabled") is not False, hotkey.strip().lower() if hotkey_ok(hotkey) else Dictation.hotkey)
 
 
+def _wake(stored) -> Wake:
+    stored = stored if isinstance(stored, dict) else {}
+    action = stored.get("action") if stored.get("action") in WAKE_ACTIONS else Wake.action
+    phrase = stored.get("phrase")
+    phrase = " ".join(phrase.split()) if isinstance(phrase, str) and 0 < len(phrase.strip()) <= WAKE_PHRASE_MAX else Wake.phrase
+    s = stored.get("sensitivity")
+    sensitivity = float(s) if isinstance(s, (int, float)) and not isinstance(s, bool) and 0.05 <= s <= 0.95 else Wake.sensitivity
+    return Wake(action, phrase, stored.get("owner_only") is True, stored.get("generic") is True, sensitivity)
+
+
 def load(path, default_models_dir: str = "") -> Settings:
     """The settings in `path`; a value that is missing or invalid takes its default.
 
@@ -279,7 +307,7 @@ def load(path, default_models_dir: str = "") -> Settings:
                     str(Path(path).resolve().parent / "call-audit.jsonl"), _avatar(data.get("avatar")),
                     str(Path(path).resolve().parent / "voice" / "avatars"),
                     _meetings(data.get("meetings")), str(Path(path).resolve().parent / "meetings-audit.jsonl"), Interruptions.parse(data.get("interruptions")),
-                    LanguageSettings.parse(data.get("language")), _dictation(data.get("dictation")), venvs_dir, avatar_python)
+                    LanguageSettings.parse(data.get("language")), _dictation(data.get("dictation")), _wake(data.get("wake")), venvs_dir, avatar_python)
 
 
 def is_enabled(choice: Choice, models_dir: str) -> bool:
@@ -348,6 +376,8 @@ def overrides(settings: Settings) -> dict:
     out.update(language_follow=lang.follow, language_enabled=list(lang.enabled), language_threshold=lang.threshold, language_short_s=lang.short_s,
                language_voices=dict(lang.voices))
     out.update(dictation_enabled=settings.dictation.enabled, dictation_hotkey=settings.dictation.hotkey)
+    w = settings.wake
+    out.update(wake_action=w.action, wake_phrase=w.phrase, wake_owner_only=w.owner_only, wake_generic=w.generic, wake_sensitivity=w.sensitivity)
     m = settings.meetings
     out.update(meetings_speak=m.speak, meetings_camera=m.camera, meetings_proactive=m.proactive, meetings_consent_mode=m.consent_mode, meetings_consent_window_s=m.consent_window_s,
                meetings_on_behalf_of=m.on_behalf_of, meetings_display_name=m.display_name, meetings_virtual_mic=m.virtual_mic, meetings_wake_phrase=m.wake_phrase,
