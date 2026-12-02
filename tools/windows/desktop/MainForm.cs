@@ -23,8 +23,9 @@ sealed class MainForm : Form
 
     readonly Options opt;
     readonly EventWaitHandle showEvent;
-    readonly NotifyIcon tray;
-    readonly VoiceService voice;    // the voice service: this app's own process, in a job of its own
+    readonly NotifyIcon tray;       // shown only while the tray program (TaDaMooTray.exe) is not running: one TaDaMoo icon
+    readonly VoiceService voice;    // the voice service: this app's own process, in a job of its own; the tray program's when it runs
+    readonly bool trayOwner;        // no tray program: this window keeps the icon, the voice service and the close-to-tray
     WebView2 web = NewWeb();         // made again when its engine ends (OnProcessFailed)
     static WebView2 NewWeb() => new() { Dock = DockStyle.Fill, Visible = false, DefaultBackgroundColor = Color.FromArgb(14, 17, 20) };
     readonly TableLayoutPanel start = new() { Dock = DockStyle.Fill, Padding = new Padding(32, 24, 32, 24), BackColor = Bg };
@@ -84,7 +85,8 @@ sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         cfgPath = opt.ConfigFile != null ? Path.GetFullPath(opt.ConfigFile) : Path.Combine(opt.Repo ?? "", "tadamoo_config.json");
         if (!opt.GuiOnly) EnsureConfig();
-        voice = opt.GuiOnly ? null : new VoiceService(opt.Repo, WebPort);
+        trayOwner = !Supervisor.TrayRunning();
+        voice = opt.GuiOnly || !trayOwner ? null : new VoiceService(opt.Repo, WebPort);
         string data = Environment.GetEnvironmentVariable("TADAMOO_DATA");
         statePath = opt.TestMock ? Path.Combine(Path.GetTempPath(), "tadamoo-desktop-test", "desktop.json")
                   : Path.Combine(string.IsNullOrEmpty(data) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaDaMoo") : data, "desktop.json");
@@ -109,7 +111,7 @@ sealed class MainForm : Form
         menu.Items.Add(voiceItem);
         menu.Opening += (_, _) => { if (voice != null) voiceItem.Text = voice.StatusText; foreach (var i in localItems) i.Enabled = remote == null && !opt.GuiOnly; };
         menu.Items.Add(Tr.T("Spegni", "Turn off"), null, async (_, _) => await TurnOff(true));
-        tray = new NotifyIcon { Icon = Icon, Text = Program.TitleWithRelease.Length > 63 ? Program.AppName : Program.TitleWithRelease, ContextMenuStrip = menu, Visible = true };
+        tray = new NotifyIcon { Icon = Icon, Text = Program.TitleWithRelease.Length > 63 ? Program.AppName : Program.TitleWithRelease, ContextMenuStrip = menu, Visible = trayOwner };
         tray.DoubleClick += (_, _) => ShowWindow();
         tray.BalloonTipClicked += (_, _) => OpenActionsTab();
         tray.BalloonTipClosed += (_, _) => openActionsOnClick = false;
@@ -455,6 +457,11 @@ sealed class MainForm : Form
             return;
         }
         if (opt.TestFallback) { await Fallback(Tr.T("prova: il server web non parte (--test-fallback)", "test: the web server does not start (--test-fallback)")); return; }
+        if (!opt.TestMock && await Task.Run(() => Supervisor.Ask("start")) != null)
+        {
+            pageView = "chat"; ShowServer(WebPort(), true);           // the supervisor starts it: the window shows it when it answers
+            return;
+        }
         await StartWeb(true);
     }
 
@@ -1238,7 +1245,7 @@ sealed class MainForm : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         SaveWindow();
-        if (!exiting && e.CloseReason == CloseReason.UserClosing && (web.Visible || ours))
+        if (!exiting && trayOwner && e.CloseReason == CloseReason.UserClosing && (web.Visible || ours))
         {
             e.Cancel = true;                               // the server keeps running: the window goes to the tray
             Hide();
@@ -1296,7 +1303,8 @@ sealed class MainForm : Form
         poll.Stop();
         Cursor = Cursors.WaitCursor;
         double before = Native.AvailableRamGiB();
-        if (serverPort != 0)
+        if (serverPort != 0 && !ours && await Task.Run(() => Supervisor.Ask("stop", 120000)) != null) { }   // the supervisor unloads and stops it, and keeps it stopped
+        else if (serverPort != 0)
         {
             int port = serverPort;
             await Task.Run(() => Native.UnloadServer(port));       // up to 90 s: off the window's thread, so the window stays alive

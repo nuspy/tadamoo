@@ -8,8 +8,8 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 |---|---|
 | fatto | 83 |
 | in corso | 4 |
-| decisione aperta | 5 |
-| in attesa | 19 |
+| decisione aperta | 4 |
+| in attesa | 20 |
 | non iniziato | 6 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1996,13 +1996,14 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Trovato da Oracle: switch_visuals cambia la lista degli strumenti a chat aperta, contro la regola degli strumenti a freddo (cache del prefisso).
 - Trovato il 2 dicembre: tests/test_cold_tools.py chiede che l'elenco con gli strumenti a freddo sia sotto l'80% di quello pieno; oggi è all'80,4% anche senza Code Mode: il risparmio è sceso.
 
-### 116. Gestore di TaDaMoo al posto del servizio Windows: avvio, riavvio se cade, comandi senza amministratore (decisione aperta)
+### 116. Gestore di TaDaMoo al posto del servizio Windows: avvio, riavvio se cade, comandi senza amministratore (in attesa)
 
 2 dicembre, su tua richiesta. Oggi TaDaMoo è il servizio NSSM `TaDaMoo` (account .tain, sessione 0, avvio automatico): fermarlo o riavviarlo chiede un PowerShell da amministratore, il processo non si vede bene, la GUI deve agganciarsi. Proposta: un gestore piccolo che parte con il sistema, avvia il server, lo riavvia quando cade per errore o per sbaglio, e risponde a comandi dati da utente normale (spegni, riavvia, spegni fino al prossimo avvio, avvio automatico sì o no) attraverso un canale locale protetto per il tuo utente. Niente costruito.
 
 **Fatto e problemi risolti**
 
 - Fase 1 fatta il 2 dicembre: TaDaMooSupervisor.exe (tools/windows/supervisor), servizio al posto di NSSM con riavvio dopo una caduta, spegnimento fino ad Avvia, avvio automatico, comandi dal canale senza amministratore; provato in console con un server finto (tests/test_supervisor.py). Da installare con un PowerShell da amministratore (docs/windows-supervisor.md).
+- Fasi 2-4 fatte il 2 dicembre (da installare: Install-Supervisor.ps1 da un PowerShell da amministratore, una volta): aiutante elevato nel gestore (comandi run e cancel sul canale; al livello admin shell_command e run_code passano di lì quando TaDaMoo non è elevato); icona unica TaDaMooTray.exe (tools/windows/tray) che parte al login, avvia il servizio voce, ha accendi/spegni/riavvia/avvio automatico, carica un modello locale come principale, scarica tutto tornando al cloud di prima, sceglie il principale, chiede di scaricare il modello locale quando il principale è nel cloud; l'app TaDaMoo.exe resta solo la finestra quando l'icona c'è e chiede al gestore di accendere o spegnere. Test: tests/test_supervisor.py (3).
 
 **Decisioni e punti aperti**
 

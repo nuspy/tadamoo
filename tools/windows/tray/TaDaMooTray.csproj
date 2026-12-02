@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>TaDaMooTray</AssemblyName>
+    <RootNamespace>TaDaMooTray</RootNamespace>
+    <ApplicationIcon>..\desktop\tadamoo.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Product>TaDaMoo tray icon</Product>
+    <Description>The one TaDaMoo icon in the tray: the supervisor's commands, the local model and the primary provider, and the voice service</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\desktop\Tr.cs" Link="Tr.cs" />
+    <Compile Include="..\desktop\VoiceService.cs" Link="VoiceService.cs" />
+    <EmbeddedResource Include="..\desktop\tadamoo.ico" Link="tadamoo.ico" />
+  </ItemGroup>
+
+</Project>

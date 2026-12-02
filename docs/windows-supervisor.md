@@ -2,6 +2,7 @@
 
 `tools/windows/supervisor` builds `TaDaMooSupervisor.exe`, the Windows service that takes NSSM's place: it starts with the system, before
 anyone logs in, runs the server, starts it again when it falls, and takes commands from the person's own programs without administrator rights.
+`tools/windows/tray` builds `TaDaMooTray.exe`, the one TaDaMoo icon in the tray, which talks to it.
 
 ## What it does
 
@@ -18,7 +19,8 @@ anyone logs in, runs the server, starts it again when it falls, and takes comman
 
 ## Commands
 
-On the named pipe `\\.\pipe\tadamoo-supervisor`, one JSON line each way, open to the account the service runs as and to SYSTEM:
+On the named pipe `\\.\pipe\tadamoo-supervisor`, one JSON line each way, open to the account the service runs as and to SYSTEM; each call
+is served on its own thread:
 
 ```
 TaDaMooSupervisor.exe status | start | stop | restart | autostart on|off
@@ -26,20 +28,45 @@ TaDaMooSupervisor.exe status | start | stop | restart | autostart on|off
 
 `--console` runs it in a console for a test; `--service` is how the service manager starts it.
 
-## Settings (`supervisor.json`)
+## The elevated helper
 
-`autostart` (true), `root` (the folder of `Avvia-TaDaMoo.ps1`, found from the exe when empty), `exe` and `args` (the command, the launcher by
-default) and `port` (7232).
+The service runs with the full rights of its account, and no UAC prompt stands between it and a program it starts. On the same pipe:
+
+- `{"cmd": "run", "argv": [...]}` (or `"exe"` and `"args"` as a raw command line), with `cwd`, `env`, `timeout_s`, `stdin`, `max_output` and `id`:
+  the program runs elevated; the answer has `exit_code`, `stdout`, `stderr`, `timed_out`, `cancelled`, `truncated` and `seconds`;
+- `{"cmd": "cancel", "id": ...}` ends that run.
+
+`tadamoo/elevated.py` is the Python side. At the `admin` level of code (Settings > Wallet, `tadamoo/exec_level.py`), when the process that
+runs the tool is not elevated (the server started as a normal program, the `tadamoo` terminal), `shell_command` and `run_code` hand the
+command to the helper. A server the service started is elevated already and runs it itself. Without the supervisor nothing changes.
+
+## The tray icon
+
+`TaDaMooTray.exe` starts at the person's login (the user's Run key, written by the icon itself) and runs the voice service, which needs the
+person's session. Its menu:
+
+- the state (on, starting, fell, off), the loaded model and the primary provider; **Open TaDaMoo** (the window, `TaDaMoo.exe`);
+- **Turn on**, **Turn off**, **Restart**, **Start with the PC** (the supervisor's commands);
+- **Local model:** load the Machine Default, or one of the ready models, and make it the primary provider; unload the models and stop the
+  engines, going back to the cloud provider that was primary before (kept in `tray.json`);
+- **Primary provider:** the local engine or any provider of Models > Providers;
+- the voice service's state and **Restart the voice service**; **Close the icon** (TaDaMoo stays on).
+
+Every command but Turn off starts TaDaMoo first when it is off. With a cloud primary and a local model loaded, a window asks once whether to
+unload it and stop the engine. A fall of the server shows a balloon.
+
+While the icon runs, the window (`TaDaMoo.exe`) has no icon of its own and no voice service, and closing it closes only the window. With
+the supervisor installed, the window asks it to start a server that is off instead of starting one itself, and its Turn off goes through it.
 
 ## Install in place of NSSM
 
 Once, from an elevated PowerShell (the account and password of the existing `TaDaMoo` service stay as they are):
 
 ```
-dotnet build -c Release -o bin\out tools\windows\supervisor
-Stop-Service TaDaMoo
-sc.exe config TaDaMoo binPath= "\"E:\Projects\basalt\tools\windows\supervisor\bin\out\TaDaMooSupervisor.exe\" --service"
-Start-Service TaDaMoo
+tools\windows\supervisor\Install-Supervisor.ps1
 ```
 
-Tests: `tests/test_supervisor.py`, the exe in console mode with a stand-in server.
+It builds both programs, points the service at `TaDaMooSupervisor.exe --service`, starts it again and starts the icon with the person's
+normal rights.
+
+Tests: `tests/test_supervisor.py`, the exe in console mode with a stand-in server, the helper's runs and the `admin` level through it.

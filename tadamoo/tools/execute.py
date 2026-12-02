@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from tadamoo import exec_level
+from tadamoo import elevated, exec_level
 from tadamoo.sandbox import DEFAULT_MAX_PROCESSES, MAX_TIMEOUT, _Capped, guard, kill_tree, safe_environment
 from tadamoo.sandbox.jobs import CREATE_SUSPENDED, CommandJob
 from tadamoo.tools.registry import EffectClass
@@ -147,6 +147,20 @@ def run_code(language: str, code: str, workspace: str | Path, runtimes: Dict[str
     else:
         env = safe_environment({**own, **guard.environment(places, os.environ.get("PYTHONPATH", ""))})
     started = time.monotonic()
+    if free and elevated.wanted():                       # the admin level, and only the supervisor can give it: the code runs there
+        job.close()
+        got = elevated.run(argv=build_command(runtime, script, workdir, workspace, places), cwd=str(workdir), env=env,
+                           timeout=None if limit == math.inf else limit, max_output=max_output_bytes, cancel=cancel)
+        files = _files_left(workdir, script)
+        if files:
+            script.unlink(missing_ok=True)
+        else:
+            shutil.rmtree(workdir, ignore_errors=True)
+            result["folder"] = ""
+        code_out = got.get("exit_code", -1)
+        return {**result, "exit_code": code_out, "stdout": got.get("stdout", ""), "stderr": got.get("stderr", "") + _existing_workspace_path(got.get("stderr", ""), workspace),
+                "success": code_out == 0, "timed_out": bool(got.get("timed_out")), "cancelled": bool(got.get("cancelled")),
+                "truncated": bool(got.get("truncated")), "seconds": round(time.monotonic() - started, 2), "files": files}
     try:
         proc = subprocess.Popen(build_command(runtime, script, workdir, workspace, places), cwd=str(workdir), env=env, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, **popen_args)

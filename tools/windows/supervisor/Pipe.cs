@@ -1,5 +1,5 @@
-// The supervisor's command channel: \\.\pipe\tadamoo-supervisor, one JSON line in, one JSON line out, then the pipe closes.
-// Only the account the supervisor runs as and SYSTEM may open it.
+// The supervisor's command channel: \\.\pipe\tadamoo-supervisor, one JSON line in, one JSON line out, then the pipe closes; each call is
+// served on its own thread. Only the account the supervisor runs as and SYSTEM may open it.
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -30,11 +30,27 @@ public sealed class Pipe
     {
         while (!stop.IsCancellationRequested)
         {
+            NamedPipeServerStream server = null;
             try
             {
-                using var server = NamedPipeServerStreamAcl.Create(Name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
-                                                                   PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 4096, 4096, Security());
+                server = NamedPipeServerStreamAcl.Create(Name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
+                                                         PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 4096, 4096, Security());
                 server.WaitForConnectionAsync(stop).GetAwaiter().GetResult();
+                var connected = server;
+                server = null;
+                new Thread(() => Serve(connected)) { IsBackground = true, Name = "supervisor-pipe-call" }.Start();   // a long run does not hold the others
+            }
+            catch (OperationCanceledException) { server?.Dispose(); return; }
+            catch (Exception e) { server?.Dispose(); log.Write($"pipe: {e.Message}"); Thread.Sleep(200); }
+        }
+    }
+
+    void Serve(NamedPipeServerStream server)
+    {
+        using (server)
+        {
+            try
+            {
                 var reader = new StreamReader(server, Encoding.UTF8, false, 4096, true);
                 var line = reader.ReadLine();
                 JsonObject answer;
@@ -48,8 +64,7 @@ public sealed class Pipe
                 server.Flush();
                 server.WaitForPipeDrain();
             }
-            catch (OperationCanceledException) { return; }
-            catch (Exception e) { log.Write($"pipe: {e.Message}"); Thread.Sleep(200); }
+            catch (Exception e) { log.Write($"pipe: {e.Message}"); }
         }
     }
 

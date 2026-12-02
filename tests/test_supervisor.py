@@ -96,3 +96,49 @@ def test_the_commands_the_crash_and_the_clean_exit(sup):
     assert ask("autostart", "off")["autostart"] is False
     assert json.loads((data / "supervisor.json").read_text())["autostart"] is False
     assert (data / "supervisor" / "supervisor.log").read_text(encoding="utf-8").count("server fell") >= 2
+
+
+def test_the_elevated_helper_runs_a_program_answers_meanwhile_and_stops_on_time_or_on_cancel(sup):
+    import threading
+    from tadamoo import elevated
+    work, _ = sup
+    got = elevated.run(argv=[sys.executable, "-c", "import os, sys; print(os.getcwd()); print(os.environ['PROBE']); print('err', file=sys.stderr); sys.exit(4)"],
+                       cwd=str(work), env={**os.environ, "PROBE": "yes"})
+    assert got["exit_code"] == 4 and got["stdout"].split() == [str(work), "yes"] and got["stderr"].strip() == "err"
+    assert elevated.run(command_line=f'"{sys.executable}" -c "print(7*6)"')["stdout"].strip() == "42"
+
+    long = threading.Thread(target=lambda: elevated.run(argv=[sys.executable, "-c", "import time; time.sleep(4)"]))
+    long.start()
+    time.sleep(0.5)
+    t0 = time.time()
+    assert ask("status")["running"] is True and time.time() - t0 < 3          # a run in progress does not hold the other calls
+    long.join()
+
+    late = elevated.run(argv=[sys.executable, "-c", "import time; time.sleep(30)"], timeout=1)
+    assert late["timed_out"] is True and late["exit_code"] == -1
+    stop = threading.Event()
+    threading.Timer(1.0, stop.set).start()
+    t0 = time.time()
+    gone = elevated.run(argv=[sys.executable, "-c", "import time; time.sleep(30)"], cancel=stop)
+    assert gone["cancelled"] is True and time.time() - t0 < 10
+
+
+def test_at_the_admin_level_a_command_goes_through_the_supervisor_when_this_process_is_not_elevated(sup, monkeypatch, tmp_path):
+    from tadamoo import elevated, exec_level
+    from tadamoo.sandbox import ProcessSandbox
+    from tadamoo.tools.execute import find_runtimes, run_code
+    calls = []
+    real = elevated.run
+    monkeypatch.setattr(elevated, "available", lambda: True)
+    monkeypatch.setattr(exec_level, "is_elevated", lambda: False)
+    monkeypatch.setattr(elevated, "run", lambda *a, **k: calls.append(k) or real(*a, **k))
+    exec_level.configure(lambda: "admin")
+    try:
+        res = ProcessSandbox(tmp_path).run("echo through", timeout=30)
+        assert res["success"] and res["stdout"].strip() == "through" and "/c" in calls[-1]["command_line"]
+        out = run_code("python", "print(6*7)", tmp_path, find_runtimes(sys.executable), timeout=30)
+        assert out["success"] and out["stdout"].strip() == "42" and len(calls) == 2
+        exec_level.configure(lambda: "free")
+        assert ProcessSandbox(tmp_path).run("echo here", timeout=30)["stdout"].strip() == "here" and len(calls) == 2
+    finally:
+        exec_level.configure(None)

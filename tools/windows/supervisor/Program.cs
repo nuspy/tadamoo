@@ -6,7 +6,8 @@
 //                                          one command to the running supervisor, its answer as JSON on stdout
 //
 // The commands travel on the named pipe \\.\pipe\tadamoo-supervisor (Pipe.cs), open to the account the supervisor runs as and to
-// SYSTEM: the person's own programs (the tray icon, Settings > Admin, the terminal) need no administrator rights to use it.
+// SYSTEM: the person's own programs (the tray icon, Settings > System, the terminal) need no administrator rights to use it. On the same
+// pipe `run` and `cancel` are the elevated helper (Elevated.cs): a program started with the service's full rights, without UAC.
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 

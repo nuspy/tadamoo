@@ -2561,12 +2561,13 @@
       "id": "rm116",
       "num": 116,
       "group": "todo",
-      "status": "decision",
+      "status": "wait",
       "branch": "",
       "title": "Gestore di TaDaMoo al posto del servizio Windows: avvio, riavvio se cade, comandi senza amministratore",
       "summary": "2 dicembre, su tua richiesta. Oggi TaDaMoo è il servizio NSSM `TaDaMoo` (account .\u0007tain, sessione 0, avvio automatico): fermarlo o riavviarlo chiede un PowerShell da amministratore, il processo non si vede bene, la GUI deve agganciarsi. Proposta: un gestore piccolo che parte con il sistema, avvia il server, lo riavvia quando cade per errore o per sbaglio, e risponde a comandi dati da utente normale (spegni, riavvia, spegni fino al prossimo avvio, avvio automatico sì o no) attraverso un canale locale protetto per il tuo utente. Niente costruito.",
       "solved": [
-        "Fase 1 fatta il 2 dicembre: TaDaMooSupervisor.exe (tools/windows/supervisor), servizio al posto di NSSM con riavvio dopo una caduta, spegnimento fino ad Avvia, avvio automatico, comandi dal canale senza amministratore; provato in console con un server finto (tests/test_supervisor.py). Da installare con un PowerShell da amministratore (docs/windows-supervisor.md)."
+        "Fase 1 fatta il 2 dicembre: TaDaMooSupervisor.exe (tools/windows/supervisor), servizio al posto di NSSM con riavvio dopo una caduta, spegnimento fino ad Avvia, avvio automatico, comandi dal canale senza amministratore; provato in console con un server finto (tests/test_supervisor.py). Da installare con un PowerShell da amministratore (docs/windows-supervisor.md).",
+        "Fasi 2-4 fatte il 2 dicembre (da installare: Install-Supervisor.ps1 da un PowerShell da amministratore, una volta): aiutante elevato nel gestore (comandi run e cancel sul canale; al livello admin shell_command e run_code passano di lì quando TaDaMoo non è elevato); icona unica TaDaMooTray.exe (tools/windows/tray) che parte al login, avvia il servizio voce, ha accendi/spegni/riavvia/avvio automatico, carica un modello locale come principale, scarica tutto tornando al cloud di prima, sceglie il principale, chiede di scaricare il modello locale quando il principale è nel cloud; l'app TaDaMoo.exe resta solo la finestra quando l'icona c'è e chiede al gestore di accendere o spegnere. Test: tests/test_supervisor.py (3)."
       ],
       "decisions": [
         "Deciso da te il 2 dicembre: il gestore parte prima del login (lavori, cron, piani e uso da remoto senza entrare in Windows).",

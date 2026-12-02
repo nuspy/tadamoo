@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
-from tadamoo import exec_level
+from tadamoo import elevated, exec_level
 
 from .jobs import CREATE_SUSPENDED, CommandJob
 
@@ -172,6 +172,13 @@ class ProcessSandbox:
         if wanted is None and not free:
             wanted = 30.0
         limit = math.inf if free and wanted is None else min(max(float(wanted), 1.0), MAX_TIMEOUT) if not free else max(float(wanted), 1.0)
+        if free and elevated.wanted():                   # the admin level, and only the supervisor can give it: the command runs there
+            shell = None if argv is not None else f'{os.environ.get("COMSPEC", "cmd.exe")} /c "{command}"'
+            got = elevated.run(argv=argv, command_line=shell, cwd=str(self.workspace_root), env={**os.environ, **(extra_env or {})},
+                               timeout=None if limit == math.inf else limit, stdin_text=stdin_text, max_output=self.max_output_bytes)
+            code = got.get("exit_code", -1)
+            return {**result, "exit_code": code, "stdout": got.get("stdout", ""), "stderr": got.get("stderr", ""), "success": code == 0,
+                    "timed_out": bool(got.get("timed_out")), "truncated": bool(got.get("truncated"))}
         popen_args: Dict[str, Any] = {}
         job = CommandJob(None, None) if free else CommandJob(self.max_memory_bytes, self.max_processes)
         if os.name == "nt":

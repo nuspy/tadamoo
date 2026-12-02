@@ -90,8 +90,9 @@ class WalletApi:
         return {"found": bool(find_browser()), **self._browser.read(), "agent_browser": {"found": bool(path), "where": where}}
 
     def _exec_view(self) -> Dict[str, Any]:
-        from tadamoo import exec_level
-        return {"level": self._exec.read(), "levels": list(exec_level.LEVELS), "elevated": exec_level.is_elevated()}
+        from tadamoo import elevated, exec_level
+        return {"level": self._exec.read(), "levels": list(exec_level.LEVELS),
+                "elevated": exec_level.is_elevated() or elevated.available()}   # the supervisor's helper runs admin code elevated too
 
     def set_exec_level(self, req: Dict[str, Any]) -> Dict[str, Any]:
         """How freely the code the model writes runs, in every conversation: a running one reads the choice again at its next command."""

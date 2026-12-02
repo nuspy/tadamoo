@@ -72,6 +72,8 @@ public sealed class Settings
 
 public sealed class Supervisor
 {
+    static readonly bool IsElevated = new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
+        .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
     static readonly int[] Backoff = { 2, 5, 10, 30, 60 };
     readonly object gate = new();
     readonly Settings settings;
@@ -228,6 +230,10 @@ public sealed class Supervisor
                 try { settings.Save(); } catch (Exception e) { return new JsonObject { ["error"] = $"not saved: {e.Message}" }; }
                 log.Write($"command: autostart {on}");
                 return Status();
+            case "run":
+                return Elevated.Run(req, log);
+            case "cancel":
+                return Elevated.Cancel(req);
             default:
                 return new JsonObject { ["error"] = $"unknown command: {cmd}" };
         }
@@ -243,7 +249,7 @@ public sealed class Supervisor
                 ["launcher_pid"] = pid, ["falls"] = crashes, ["last_exit"] = lastExit == int.MinValue ? null : lastExit,
                 ["started"] = running ? startedAt.ToString("o") : null,
                 ["next_start_s"] = !running && wantRunning ? Math.Max(0, (int)(nextStart - DateTime.UtcNow).TotalSeconds) : null,
-                ["health"] = healthAt == DateTime.MinValue ? null : healthOk, ["port"] = settings.Port,
+                ["health"] = healthAt == DateTime.MinValue ? null : healthOk, ["port"] = settings.Port, ["elevated"] = IsElevated,
             };
         }
     }
