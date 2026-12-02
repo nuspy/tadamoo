@@ -1501,7 +1501,7 @@ Richiesta del 30 novembre sera, fatta lo stesso giorno. Le sessioni avviate da `
 - La cartella della sessione del terminale entra tra quelle di Agentic coding: la colonna le raggruppa già per cartella, quindi più sessioni nella stessa cartella stanno sotto la stessa cartella.
 - Il terminale non cancella più la conversazione all'uscita né quando ne comincia un'altra: si cancella solo una in cui non è stato detto niente.
 - `tadamoo --continue` / `--continua` / `-Continue`: riprende l'ultima conversazione usata nella cartella (anche una aperta da Agentic coding) e mostra la storia con gli stessi colori; senza parametri se ne apre una nuova.
-- `/resume` elenca le conversazioni della cartella (`/resume all`: di tutte), `/resume <numero>` passa a una e ne mostra la storia; nella finestra Agentic coding `/resume` elenca quelle della cartella aperta. `/rename` rinomina.
+- `/resume` elenca le conversazioni della cartella (`/resume all`: di tutte), `/resume N` passa a una e ne mostra la storia; nella finestra Agentic coding `/resume` elenca quelle della cartella aperta. `/rename` rinomina.
 - Modulo API-CLI 0.6.0 (README aggiornato); test: nomi, creazione dal terminale, `/resume`, due nuovi controlli del terminale (28).
 
 **Decisioni e punti aperti**

@@ -2326,7 +2326,7 @@
         "La cartella della sessione del terminale entra tra quelle di Agentic coding: la colonna le raggruppa già per cartella, quindi più sessioni nella stessa cartella stanno sotto la stessa cartella.",
         "Il terminale non cancella più la conversazione all'uscita né quando ne comincia un'altra: si cancella solo una in cui non è stato detto niente.",
         "`tadamoo --continue` / `--continua` / `-Continue`: riprende l'ultima conversazione usata nella cartella (anche una aperta da Agentic coding) e mostra la storia con gli stessi colori; senza parametri se ne apre una nuova.",
-        "`/resume` elenca le conversazioni della cartella (`/resume all`: di tutte), `/resume <numero>` passa a una e ne mostra la storia; nella finestra Agentic coding `/resume` elenca quelle della cartella aperta. `/rename` rinomina.",
+        "`/resume` elenca le conversazioni della cartella (`/resume all`: di tutte), `/resume N` passa a una e ne mostra la storia; nella finestra Agentic coding `/resume` elenca quelle della cartella aperta. `/rename` rinomina.",
         "Modulo API-CLI 0.6.0 (README aggiornato); test: nomi, creazione dal terminale, `/resume`, due nuovi controlli del terminale (28)."
       ],
       "decisions": [
@@ -2439,7 +2439,8 @@
       ],
       "risks": [
         "Non provato con una domanda vera dell'agente in una console vera."
-      ]
+      ],
+      "decisions": []
     },
     {
       "id": "rm111",
@@ -2474,7 +2475,8 @@
       ],
       "risks": [
         "Il setup non è stato installato su un PC vero: lo prova tuo padre, poi tu."
-      ]
+      ],
+      "decisions": []
     },
     {
       "id": "rm113",
@@ -2489,7 +2491,8 @@
       ],
       "risks": [
         "Gli indirizzi e l'email restano nella storia pubblica dei commit di GitHub. Restano nei file solo l'email di contatto pubblica (LICENSE, README) e indirizzi d'esempio."
-      ]
+      ],
+      "solved": []
     },
     {
       "id": "rm114",
@@ -2510,7 +2513,8 @@
         "Addestrato solo sulla tua voce il modello impara la frase detta da te, ma non esclude con certezza le altre voci: a chiudere è il filtro della voce.",
         "Con poche registrazioni sbaglia di più (frase persa quando sei lontano o raffreddato, qualche attivazione falsa) rispetto all'addestramento con migliaia di voci sintetiche.",
         "Il microfono resta aperto: Windows mostra il microfono in uso."
-      ]
+      ],
+      "solved": []
     },
     {
       "id": "rm115",
@@ -2532,7 +2536,8 @@
         "Ogni modello deve scrivere script corretti: da provare sui modelli che usi (Flash-Next in locale, Qwen in cloud) prima di farne il modo normale.",
         "I permessi per strumento, le approvazioni e la regola del due devono continuare a valere anche per le chiamate fatte dallo script.",
         "Con uno script si vede meno passo per passo cosa fa l'agente: serve il registro delle chiamate."
-      ]
+      ],
+      "solved": []
     }
   ]
 }
