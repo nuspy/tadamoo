@@ -113,6 +113,7 @@ class Experiment:
     task_id: Callable[[Any], str] = lambda t: t.id
     default_k: int = 5
     needs_model: bool = True
+    gpu: bool = True                                     # the model runs on this PC's GPU: every number is labelled with its power limit
     extra_report: Optional[Callable[[Sequence[CaseTrial]], List[str]]] = None       # lines the experiment adds after the decision
     opt_in: Sequence[str] = ()                           # task ids that run only when named with --only
 
@@ -291,6 +292,8 @@ def _num(v: Optional[float], name: str) -> str:
 def power_label(ctx: Context) -> str:
     if ctx.plumbing:
         return "none: a plumbing run with a scripted server and no model (the numbers are checks of the code, not measurements of the model)"
+    if not ctx.power_limit_w and ctx.extra.get("cloud"):
+        return "not applicable: the model runs at a cloud provider"
     return f"{ctx.power_limit_w:g} W" if ctx.power_limit_w else "NOT RECORDED (pass --gpu-power-limit-w): the numbers are not comparable without it"
 
 
