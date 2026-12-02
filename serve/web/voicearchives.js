@@ -1,5 +1,5 @@
 "use strict";
-/* The knowledge archives a voice function draws on: a checklist (Settings > Voice, a planned meeting) and the question the voice service puts to the person when
+/* The knowledge archives a voice function draws on: a checklist (Voice and avatar, a planned meeting) and the question the voice service puts to the person when
    something an archive says is about to reach other people (a dialog that opens on any page). Archives are stored by id and shown by name; everything the server says
    enters the page as text. The list is `GET api/rag/catalog`. */
 (() => {

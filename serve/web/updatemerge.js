@@ -1,5 +1,5 @@
 "use strict";
-/* The update of an installed skill, plugin or MCP server that keeps what the person changed. One window for Settings > Imported, Settings > Skills and Connectors:
+/* The update of an installed skill, plugin or MCP server that keeps what the person changed. One window for Connectors (Imported, Skills and the rest):
    what the update does in plain words, the three versions of every file that differs (installed, new, merged), a choice for each file both sides changed in the same
    place, the person's instructions to the assistant for how to change the merge, and the three ways out: apply the merge, replace with the new version, cancel.
    The owner of the item gives the window two calls (`load(instructions)` reads the update, `apply(body)` does it); everything the server says is put in as text. */

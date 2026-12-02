@@ -148,6 +148,20 @@
     return window.VoiceArchives.picker({ id: "vb-archives", label: T("va.brain.label"), help: T("va.brain.help"), ids: B.archives || [],
       onSave: async ids => { const r = await api("POST", "api/voice/brain", { archives: ids }); if (r.ok) B = r.data; } });       // no repaint: the checklist keeps its focus
   }
+  /* where an archive that asks by voice asks (headphones): kept with the meetings' settings, set here beside the archives */
+  let privOut = null;
+  function privateOutput() {
+    const lab = el("label", "", T("vm.set.private")), input = el("input"), row = el("div", "vt-field");
+    input.id = "vb-private-output"; lab.htmlFor = input.id; input.type = "text"; input.maxLength = 80; input.autocomplete = "off";
+    input.value = privOut || "";
+    input.onchange = async () => { const r = await api("POST", "api/voice/meetings", { private_output: input.value }); if (r.ok) privOut = r.data.private_output || ""; };
+    if (privOut === null) {
+      privOut = "";
+      api("GET", "api/voice/meetings").then(r => { if (r.ok) { privOut = r.data.private_output || ""; if (document.activeElement !== input) input.value = privOut; } });
+    }
+    row.append(lab, input, el("p", "vt-help", T("vm.set.private.help")));
+    return row;
+  }
   /* the voice the Chat reads its answers with: kept by this browser, like the reader itself (chatvoice.js) */
   const READER_KEY = "tadamoo.chat.voice";
   let readerVoices = null;
@@ -178,7 +192,7 @@
     h.id = "vb-h2"; who.setAttribute("aria-labelledby", h.id);
     who.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), personaPick(), permission(), hotkeys(), note(brainMsg.text, brainMsg.bad));
     const grid = el("div", "vt-grid"), left = el("div", "vt-col"), right = el("div", "vt-col");
-    left.append(who, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []), ...(window.VoiceArchives ? [archivesPick()] : []));
+    left.append(who, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []), ...(window.VoiceArchives ? [archivesPick(), privateOutput()] : []));
     right.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []),
       ...(window.VoiceDictation ? [window.VoiceDictation.settingsCard(api)] : []), readerCard());
     grid.append(left, right);

@@ -1,6 +1,6 @@
 "use strict";
 /* Skills: install new ones (from the list that comes with the program, a folder, a GitHub address or a web page), turn them on or off, update and remove them.
-   One component, drawn in two places: Settings > Skills and, through the /install-skill command, inside a conversation. It only calls /api/skills; the work
+   One component, drawn in two places: Connectors > Skills and, through the /install-skill command, inside a conversation. It only calls /api/skills; the work
    (and what an address holds, the models, the progress of a long installation) is the server's. Everything the server says is put in the page as text. */
 (() => {
   const POLL_MS = 1500;

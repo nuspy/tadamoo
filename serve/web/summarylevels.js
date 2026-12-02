@@ -1,5 +1,5 @@
 "use strict";
-/* Settings > Inference > Summarise a text: a text pasted or read from a file, one of four levels, and the summary written in the technical session
+/* Settings > Assistant > Summarise a text: a text pasted or read from a file, one of four levels, and the summary written in the technical session
    (POST api/summarize). The work can take minutes for a long text; the stop button of the technical session ends it. Everything the server says is put in the page as text. */
 (() => {
   const root = document.getElementById("sl-root");

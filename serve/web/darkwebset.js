@@ -1,5 +1,5 @@
 "use strict";
-/* Settings > Inference > Dark web: the switch of the dark web option, what it may do (search, read) and its Tor. Off until it is switched on; it applies to the conversations started after.
+/* Settings > Assistant > Dark web: the switch of the dark web option, what it may do (search, read) and its Tor. Off until it is switched on; it applies to the conversations started after.
    The Tor bundle is downloaded only when its button is pressed (official file, hash and signature checked first). Everything the server says is put in the page as text. */
 (() => {
   const root = document.getElementById("dw-root");

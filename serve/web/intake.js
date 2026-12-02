@@ -1,5 +1,5 @@
 "use strict";
-/* Settings > Inference > Questions and suggestions: whether the next-message suggestions are offered, and up to how long a conversation the
+/* Settings > Assistant > Questions and suggestions: whether the next-message suggestions are offered, and up to how long a conversation the
    extra model calls are made. The look at a request is the Prompt analysis switch (promptswitch.js), which this page keeps in step. Saved on
    this PC; a conversation started afterwards uses them. Everything the server says is put in the page as text. */
 (() => {

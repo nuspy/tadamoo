@@ -138,7 +138,7 @@ static class ServerCheck
             using var h = await http.SendAsync(Get(b + "/health", ""));
             string body = await h.Content.ReadAsStringAsync();
             if ((int)h.StatusCode == 403 && body.Contains("host_not_allowed"))
-                return (false, Tr.T("Il server risponde ma rifiuta questo nome (regola Host): aggiungilo ai nomi ammessi in Impostazioni > Rete, sul server.", "The server answers but refuses this name (Host rule): add it to the allowed host names in Settings > Network, on the server."));
+                return (false, Tr.T("Il server risponde ma rifiuta questo nome (regola Host): aggiungilo ai nomi ammessi in Impostazioni > Rete e accesso, sul server.", "The server answers but refuses this name (Host rule): add it to the allowed host names in Settings > Network and access, on the server."));
             if (!h.IsSuccessStatusCode) return (false, Tr.T($"{b} risponde con l'errore {(int)h.StatusCode}.", $"{b} answers with error {(int)h.StatusCode}."));
             var j = JsonDocument.Parse(body).RootElement;
             if (!j.TryGetProperty("service", out var s) || s.GetString() != "tadamoo")

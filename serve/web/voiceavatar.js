@@ -1,5 +1,5 @@
 "use strict";
-/* The Avatar card of the Voice tab and the camera setting of Settings > Voice. The card shows the avatar function and the personality's avatar,
+/* The Avatar card of the Voice tab and the camera setting of Voice and avatar > Avatar. The card shows the avatar function and the personality's avatar,
    the rendered picture (an MJPEG stream relayed by the server), a sentence to try, the avatars on this PC (prepare a clip, load one, give it to a
    personality, delete) and the guided creation of a new one: name, photo (the only thing needed: the avatar for the phone and the ESP32 is made from
    it at once, with no GPU), an optional voice sample, an optional short video (real mouth shapes and the emergency video from the PC), then the
@@ -524,7 +524,7 @@
     actions.append(done);
   }
 
-  // ---------------------------------------------------------------- Settings > Voice: the camera
+  // ---------------------------------------------------------------- Voice and avatar > Avatar: the camera
   function settingsCard(apiFn) {
     const api = apiFn, box = el("section", "vt-card"), h = el("h3", "vt-h", T("va.cam.title"));
     h.id = "vb-h-avatar"; box.setAttribute("aria-labelledby", h.id);

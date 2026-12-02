@@ -295,7 +295,8 @@ const chatSettings = (() => {
   function drawPresets(sel) {
     const box = $("#cs-preset"), all = presets(), names = Object.keys(all).sort((a, b) => a.localeCompare(b));
     box.replaceChildren(Object.assign(document.createElement("option"), { value: "", textContent: T("cs.preset.none") }),
-      ...names.map(n => Object.assign(document.createElement("option"), { value: n, textContent: all[n].summary ? `${n} — ${all[n].summary}` : n })));
+      ...names.map(n => { const shown = n === MACHINE ? T("cs.preset.machine") : n;        // the saved name stays, the shown one is not the load profile's
+        return Object.assign(document.createElement("option"), { value: n, textContent: all[n].summary ? `${shown} — ${all[n].summary}` : shown }); }));
     box.value = names.includes(sel) ? sel : "";
     $("#cs-preset-del").disabled = $("#cs-preset-rename").disabled = !box.value;
   }

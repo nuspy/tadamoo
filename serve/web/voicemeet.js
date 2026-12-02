@@ -333,7 +333,6 @@
       }
       box.pickers = pickers;
     }
-    add("private_output", T("vm.set.private"), T("vm.set.private.help"), () => { const [i] = text("private_output", "", 80); return [i, i]; });
     boolBox("copilot_audio_reply", "vm.set.audio", "vm.set.audio.help");
     boolBox("copilot_hide_from_capture", "vm.set.hide", "vm.set.hide.help");
     box.append(msg);

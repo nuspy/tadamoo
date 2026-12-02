@@ -37,7 +37,7 @@
     { group: "cache", name: "engine.conversation-cache-mib", kind: "int", min: 0, max: 16777216, step: 256 },
     { group: "cache", name: "engine.conversation-cache-slots", kind: "int", min: 0, max: 4096, step: 1 },
     { group: "cache", name: "engine.conversation-cache-min-free-mib", kind: "int", min: 0, max: 16777216, step: 256 },
-    { group: "server", name: "server.port", kind: "int", min: 1, max: 65535, step: 1 },
+    { group: "server", name: "server.port", kind: "int", min: 1, max: 65535, step: 1, readonly: true },   // set in Settings > Network and access
     { group: "server", name: "server.vision", kind: "choice", options: ["off", "dynamic", "cpu", "0"] },
     { group: "server", name: "server.vision-projector", kind: "choice", options: ["embedded"] },   // the options come with each plan
     { group: "server", name: "server.vision-hold", kind: "choice", options: ["keep", "release"] },
@@ -102,9 +102,15 @@
           const range = `${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""} step="${f.step}"`;
           d.innerHTML = `<label for="${id}">${esc(T("f." + key))}</label>` +
             `<input id="${id}" type="${num ? "number" : "text"}" ${num ? `inputmode="${f.kind === "num" ? "decimal" : "numeric"}"${range}` : 'autocapitalize="off" spellcheck="false"'}` +
-            `${f.list ? ` list="${id}-l"` : ""} aria-describedby="${help}">${list}`;
+            `${f.list ? ` list="${id}-l"` : ""}${f.readonly ? " readonly" : ""} aria-describedby="${help}">${list}`;
         }
         d.insertAdjacentHTML("beforeend", `<p class="help" id="${help}">${esc(T("h." + key))}</p>`);
+        if (f.readonly) {
+          const go = document.createElement("button");
+          go.type = "button"; go.className = "btn ghost"; go.textContent = T("ld.ro.change");
+          go.onclick = () => window.openPage("settings", "network");
+          d.append(go);
+        }
         if (f.name === RX) d.insertAdjacentHTML("beforeend", '<div class="rx-note" id="rx-note" role="status" aria-live="polite"></div>');
         if (f.name === SIDE) d.insertAdjacentHTML("beforeend", '<div class="rx-note" id="side-note" role="status" aria-live="polite" hidden></div>');
         d.insertAdjacentHTML("beforeend", `<p class="help unsup" hidden>${esc(T(f.windows ? "ld.windows" : "ld.unsupported"))}</p>`);

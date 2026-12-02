@@ -1,5 +1,5 @@
 "use strict";
-/* Settings > Inference > Technical session, and the dialog that lists every use of it (GET/POST api/side-uses): for each use the switch,
+/* Settings > Assistant > Technical session, and the dialog that lists every use of it (GET/POST api/side-uses): for each use the switch,
    its numbers, its own instructions for the model (never the conversation's), the work counted so far, and the way back to the defaults.
    While the dialog is open the counters and the jobs running are refreshed; the list itself is drawn again only after a change, so what
    is being typed is not lost. Everything the server says is put in the page as text. */

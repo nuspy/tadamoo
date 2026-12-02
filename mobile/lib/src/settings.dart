@@ -49,7 +49,7 @@ class AppSettings extends ChangeNotifier {
   /// False when the key is in the plain preferences because the secure store failed; the Settings page tells the person.
   bool get keyIsSecure => _keyIsSecure;
 
-  /// "100.64.1.2:7232" or a full address; the key made for this phone on the PC (Settings > Phones).
+  /// "100.64.1.2:7232" or a full address; the key made for this phone on the PC (Settings > Network and access).
   String get address => _prefs.getString('address') ?? '';
   String get key => _key;
   String get deviceName => _prefs.getString('name') ?? '';

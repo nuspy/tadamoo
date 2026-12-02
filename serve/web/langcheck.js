@@ -1,6 +1,6 @@
 "use strict";
 /* Grammar and language check. Two parts that share the list language -> model (GET/POST api/language-check):
-   1. Settings > Inference > Language check: the list (a language, a provider of the Providers page that runs here, optionally a model name) and the switch for
+   1. Settings > Assistant > Language check: the list (a language, a provider of the Providers page that runs here, optionally a model name) and the switch for
       the automatic offer after a translation.
    2. In the Chat, under an answer: a "Check grammar" button with a language menu, and, when the request was a translation into a language that has a model,
       the offer to check it. The corrected text is shown under the answer to copy; the answer itself is not changed.
