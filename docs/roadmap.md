@@ -6,10 +6,10 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 83 |
-| in corso | 4 |
+| fatto | 87 |
+| in corso | 3 |
 | decisione aperta | 4 |
-| in attesa | 20 |
+| in attesa | 17 |
 | non iniziato | 6 |
 
 ## Il motore: adapter fusi all'avvio
@@ -621,6 +621,64 @@ Fatto il 24 novembre nel ramo feat/external-provider (commit 0feb7851), NON unit
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Non provato con un fornitore vero né con la pagina nel browser con una scelta fatta: i test usano fornitori finti e la tabella è guidata dai dati del server.
+
+### 46. Il terminale come interfaccia: una riga con un prefisso va all'harness (fatto)
+
+24 novembre. Il § e §§ nel terminale: server, modulo PowerShell di API-CLI, sezione Settings > General «Riga di comando» e setup fatti e uniti in master. Da provare con le tue mani il gancio su Invio e il prompt.
+
+**Fatto e problemi risolti**
+
+- Verificato: il terminale che ricordavi è PSLLMKit del progetto API-CLI (C:\Projects\API-CLI, con la War Room): un modulo PowerShell che fa girare un CLI (claude, codex, gemini, droid) come server HTTP o lo chiama direttamente. Non è un terminale e va nella direzione opposta: noi vogliamo un client verso il nostro server, che esiste già.
+- Verificato sulla macchina: PSReadLine 2.4.5 (PowerShell 7) e 2.0.0 (PowerShell 5.1) permettono di intercettare Invio prima che la riga venga eseguita; Windows Terminal (wt.exe) è solo il contenitore e non intercetta niente. La parte che serve sta quindi nella shell, non nel terminale.
+- Verificato (24 novembre): `python -m tadamoo session` è già un processo di conversazione di lunga durata che parla a righe di JSON (send, answer, cancel, mode… e gli eventi delta, ask, done): su di esso si costruisce un solo client da terminale, usato dal § e dal comando `tadamoo` (task 47).
+- Fatto il 24 novembre: la sezione «Riga di comando» in Settings > General (prefisso, colore, server, chiave, livello) scrive terminal.json che il modulo legge; il modulo si prende da GitHub (nuspy/API-CLI, tag v0.4.0) quando si compila il setup; il setup chiede se installare la riga di comando e scrive un blocco nei profili di PowerShell e due profili nel menu di Windows Terminal.
+- Unito in master (24 novembre); API-CLI sulla porta 37421, licenza uguale a TaDaMoo, tutto su master (8ed7972).
+- 30 novembre: provato da te, funziona; il risultato che si legge nel terminale è un po' disordinato (da ripulire).
+- Provato da te il 2 dicembre in una console vera: funziona («sono fantastici»). Chiuso.
+
+**Decisioni e punti aperti**
+
+- Deciso da te (24 novembre): prefisso §, configurabile in Settings; solo PowerShell; un prompt per riga, nessun limite su quello che l'harness può fare; § = sessione nuova e vecchia cancellata; §§ = stessa sessione più il contenuto del terminale dall'ultima riga § o §§; componente del setup, scelto quando si sceglie la riga di comando.
+- Da confermare: «dall'ultima riga § o §§» è la mia lettura. Da decidere: il livello di permesso delle sessioni da terminale e dove compaiono le richieste di approvazione; il posto nelle impostazioni (proposta: Settings > General, una sezione «Riga di comando», in un file `terminal.json` che il modulo legge anche a server spento).
+- Cambiato il 24 novembre: il § vive nel modulo di API-CLI (task 48), che parla con l'API HTTP delle conversazioni; niente client Python.
+- Aggiunto il 24 novembre: i comandi che cambiano lo stato della shell sono ridigitati nel terminale (task 47); il loro risultato torna all'agente con il §§.
+- Aggiunto il 24 novembre: il risultato atteso e il riepilogo finale dell'agente si stampano sotto la riga § in un colore diverso, configurabile nella stessa sezione delle impostazioni; predefinito blu elettrico (#2E7BFF, che su sfondo scuro ha contrasto circa 5:1; il #1F51FF puro ne ha circa 3,5:1). Le righe degli strumenti restano in grigio. Una barra a sinistra della riga tiene il testo riconoscibile anche senza colore.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Plausibile, non provato: Start-Transcript registra l'uscita della shell per ricavare il testo tra le righe § (in PowerShell 7 include l'uscita dei programmi nativi; in 5.1 va provato; i programmi a schermo intero come vim non si registrano). Prova più economica: un modulo di 40 righe con Start-Transcript e un Invio intercettato da PSReadLine.
+- Il file del modulo deve essere UTF-8 con BOM, o PowerShell 5.1 legge male il § (due byte).
+- Il gancio su Invio, il prompt e il colore non sono stati provati con le tue mani su un terminale vero.
+- Da chiarire: se il tasto che hai riassegnato per l'invio è registrato nel profilo di Windows Terminal.
+
+### 47. Il comando `tadamoo`: un agente TaDaMoo in qualunque cartella, come Claude Code (fatto)
+
+24 novembre. Il comando `tadamoo` in qualunque cartella: fatto nel modulo di API-CLI con `terminal_run` lato server; da provare con le tue mani.
+
+**Fatto e problemi risolti**
+
+- Verificato: oggi `python -m tadamoo` fa solo il compito singolo (`-p` obbligatorio) e il comando `tadamoo` non esiste nel PATH di questa macchina; il processo di conversazione `python -m tadamoo session` esiste già e basta per la parte interattiva.
+- Fatto il 24 novembre (ramo feat/terminal-cli, commit 2f0adeff, non unito): il server accetta `terminal` con un messaggio, dà all'agente la nota `[terminal]` e lo strumento `terminal_run`, ed emette l'evento `terminal_command`; 12 test nuovi, compreso il processo di conversazione vero.
+- Fatto il 24 novembre: oltre al server (terminal_run), il comando `tadamoo` e le domande di permesso nel terminale sono nel modulo; il comando che l'agente propone resta sul prompt in attesa del tuo Invio.
+- Il comando proposto per la tua shell compare già scritto sulla riga, lo controlli e premi Invio; l'agente sa in quale cartella è.
+- 30 novembre: provato da te, parte e va bene.
+- Provato da te il 2 dicembre in una console vera: funziona («sono fantastici»). Chiuso.
+
+**Decisioni e punti aperti**
+
+- Deciso da te (24 novembre): entrambe le cose. L'agente lavora nella cartella del terminale con i suoi strumenti, in un processo suo (come Claude Code); in più, alla fine, può far eseguire alla tua shell qualunque cosa la shell sappia fare (cd, variabili d'ambiente, ambienti virtuali, creare cartelle, aprire SSH): i comandi vengono «ridigitati» nel tuo terminale dal modulo.
+- Il client è il modulo PowerShell di API-CLI (task 48), non un programma Python.
+- Deciso da te (24 novembre): il comando che l'agente vuole far eseguire alla tua shell viene scritto già pronto su una nuova riga: tu lo controlli e premi Invio, oppure lo modifichi e poi premi Invio. Non parte da solo.
+- Il terminale dice all'agente in quale cartella si trova (a ogni riga § e §§, perché con un cd può essere cambiata) e che shell è; l'agente ottiene l'elenco dei file e delle cartelle con i suoi strumenti, non passando dal terminale.
+- Deciso da te (24 novembre): gli strumenti dell'agente partono da soli; solo il comando per la tua shell resta scritto in attesa del tuo Invio. Una richiesta come «crea la cartella ciao e entraci» diventa una sola riga (`mkdir ciao; cd ciao`): niente coda di comandi, la riga usa la sintassi della shell che il terminale ha dichiarato (in PowerShell 5.1 niente `&&`).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Plausibile, non provato: per ridigitare i comandi nella tua sessione il modulo mette la riga nel buffer di PSReadLine (Insert e AcceptLine) quando la shell torna al prompt, senza Invio; così, dopo il tuo Invio, il comando gira nell'ambito globale, finisce nella cronologia, e `cd`, variabili e attivazione di ambienti virtuali valgono davvero. Prova più economica: 20 righe con un gancio sul prompt che scrive `cd C:\prova`, in PowerShell 7.7 (PSReadLine 2.4.5) e in 5.1 (2.0.0), in una finestra vera di Windows Terminal.
+- Serve uno strumento nuovo per le sessioni da terminale (`terminal_run`) e un evento nuovo nelle conversazioni (`terminal_command`) che il modulo legge; l'uscita dei comandi ridigitati resta nel testo del terminale, che il §§ riporta all'agente.
+- Dopo `ssh host` il comando successivo si scrive solo quando il prompt torna, cioè dopo l'uscita da SSH; comandi da eseguire dentro la sessione SSH non sono coperti dalla prima versione.
+- Non provato su un terminale vero.
+- La riga con i token letti e scritti lampeggia mentre l'agente scrive: deve restare ferma e cambiare solo il numero (da correggere; serve sapere in quale finestra la vedi).
 
 ### 48. API-CLI diventa l'unico prodotto da terminale: § , comando tadamoo e War Room (fatto)
 
@@ -1630,6 +1688,51 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Gli indirizzi e l'email restano nella storia pubblica dei commit di GitHub. Restano nei file solo l'email di contatto pubblica (LICENSE, README) e indirizzi d'esempio.
 
+### 116. Gestore di TaDaMoo al posto del servizio Windows: avvio, riavvio se cade, comandi senza amministratore (fatto)
+
+2 dicembre, su tua richiesta. Oggi TaDaMoo è il servizio NSSM `TaDaMoo` (account .tain, sessione 0, avvio automatico): fermarlo o riavviarlo chiede un PowerShell da amministratore, il processo non si vede bene, la GUI deve agganciarsi. Proposta: un gestore piccolo che parte con il sistema, avvia il server, lo riavvia quando cade per errore o per sbaglio, e risponde a comandi dati da utente normale (spegni, riavvia, spegni fino al prossimo avvio, avvio automatico sì o no) attraverso un canale locale protetto per il tuo utente. Niente costruito.
+
+**Fatto e problemi risolti**
+
+- Fase 1 fatta il 2 dicembre: TaDaMooSupervisor.exe (tools/windows/supervisor), servizio al posto di NSSM con riavvio dopo una caduta, spegnimento fino ad Avvia, avvio automatico, comandi dal canale senza amministratore; provato in console con un server finto (tests/test_supervisor.py). Da installare con un PowerShell da amministratore (docs/windows-supervisor.md).
+- Fasi 2-4 fatte il 2 dicembre (da installare: Install-Supervisor.ps1 da un PowerShell da amministratore, una volta): aiutante elevato nel gestore (comandi run e cancel sul canale; al livello admin shell_command e run_code passano di lì quando TaDaMoo non è elevato); icona unica TaDaMooTray.exe (tools/windows/tray) che parte al login, avvia il servizio voce, ha accendi/spegni/riavvia/avvio automatico, carica un modello locale come principale, scarica tutto tornando al cloud di prima, sceglie il principale, chiede di scaricare il modello locale quando il principale è nel cloud; l'app TaDaMoo.exe resta solo la finestra quando l'icona c'è e chiede al gestore di accendere o spegnere. Test: tests/test_supervisor.py (3).
+- Installato da te il 2 dicembre (Install-Supervisor.ps1): servizio TaDaMoo sul gestore, icona all'accesso. Corretto lo stesso giorno: a server spento il menu del fornitore principale elenca tutti i fornitori.
+
+**Decisioni e punti aperti**
+
+- Deciso da te il 2 dicembre: il gestore parte prima del login (lavori, cron, piani e uso da remoto senza entrare in Windows).
+- Deciso da te: icona nascosta nella barra per il gestore: spegni, riavvia, avvio automatico sì/no, accendi, stato.
+- Deciso da te: l'icona di TaDaMoo resta e aggiunge: caricare o scaricare un modello locale e metterlo come fornitore principale; scaricare i modelli e spegnere i motori, tornando al modello in cloud usato prima; scegliere il fornitore principale; con un principale in cloud e un modello locale caricato, una finestra chiede se scaricare il modello e spegnere il motore.
+- Deciso da te: cliccare l'icona di TaDaMoo con TaDaMoo già acceso apre solo la finestra e si collega, nessuna seconda istanza.
+- Deciso da te: un aiutante elevato sempre disponibile, senza UAC, per il livello admin degli script e per ogni operazione da amministratore; TaDaMoo deve avere il massimo accesso al sistema operativo.
+- Deciso da te: una sola icona nella barra, quella del gestore, con anche i comandi di TaDaMoo; se TaDaMoo è spento, ogni comando tranne Spegni lo accende prima. L'app di TaDaMoo resta solo la finestra; il servizio voce lo avvia il programmino dell'icona.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Prima del login non esiste un desktop: server e gestore girano nella sessione 0; le icone nella barra sono un programma piccolo che parte al tuo accesso e parla col gestore.
+- Installare il nuovo servizio richiede una volta i diritti di amministratore (UAC davanti a te).
+- Un agente con diritti pieni da amministratore che legge pagine web: un'istruzione nascosta può arrivare a tutto il sistema; i livelli di permesso restano il cancello, come oggi.
+- Trovato il 2 dicembre: il riavvio usava il codice 75 come il cambio di modello del Loader e ripartiva caricando il modello; corretto con il codice 76 (tadamoo/restart.py, Avvia-TaDaMoo.ps1). Il gestore nuovo deve tenere distinti i due casi.
+
+### 117. Revisione dei menu delle Impostazioni: ogni impostazione in un solo posto, sottomenu coerenti (fatto)
+
+2 dicembre, su tua richiesta: molte funzioni compaiono in troppi posti e il sotto-sottomenu di Voce/Avatar (Comune, Voce, Telefono, Avatar, Riunioni, Chat) non è coerente con il sottomenu sopra. Prima l'inventario di tutte le funzioni per sottomenu e sotto-sottomenu, poi i doppioni (stesso parametro in più posti: uno solo), le differenze vere di uso tenute, e una proposta ad albero con tabelle e motivi. Passato alla sessione Oracle; la proposta va in docs/plans/settings_review/.
+
+**Fatto e problemi risolti**
+
+- Proposta di Oracle consegnata il 2 dicembre (docs/plans/settings_review/, 9 file): oggi 15 voci, circa 250 impostazioni (stima), 12 parametri in più posti (8 verificati, 4 probabili), 22 concetti sparsi (il livello di permesso in 6 posti), 8 sezioni fuori posto. Proposta: 10 voci in Impostazioni, nessun terzo livello, la voce come scheda «Voce e avatar» con 5 sottoschede, una pagina Permessi, Connettori, Modelli, Conoscenza, Contatti e Piani con le loro impostazioni.
+- Fatto il 2 dicembre (da provare nel browser vero da te; nessuna rotta né dato salvato cambia): Impostazioni con 9 voci (Generale, Assistente, Permessi, Personalità, Memorie, Ricerca web, Rete e accesso, Sistema, Portafoglio); scheda «Voce e avatar» con Prova, Conversazione vocale, Avatar, Riunioni, Telefonate; nuova scheda «Canali di messaggi» (Telegram, Riga di comando); Benchmark, cartelle dei modelli, motore Basalt, analisi visiva e modelli vocali di supporto in Modelli; Skill, App MCP, Importati, fonti e ricerca online in Connettori; Conoscenza e Piani con la loro sottoscheda di impostazioni; VRAM prestata in Monitor > VRAM Explorer; pagina Permessi con i livelli di ogni canale (altrove in sola lettura); analisi del prompt in sola lettura in Assistente; «Valori di partenza delle conversazioni» al posto del secondo «Machine Default»; voce del lettore della Chat impostabile; livello di ragionamento tolto ai provider locali.
+- Chiuso il 2 dicembre: rubrica delle telefonate in Contatti; uscita privata accanto agli archivi della voce; porta del Loader in sola lettura con il collegamento a Rete e accesso; preset di inferenza mostrato come «Valori di partenza di questo PC»; nomi allineati nell'app Android e nella finestra desktop; ogni testo che nominava un posto vecchio nomina quello nuovo. Tolti anche i documenti di riferimento, l'embedding E5 del servizio voce e i documenti delle personalità.
+
+**Decisioni e punti aperti**
+
+- Deciso da te: un parametro si imposta in un solo posto; più posti solo per usi davvero diversi (voce del telefono, dell'avatar, della chat vocale, del lettore delle risposte); un sotto-sottomenu esiste solo se serve e con le sole voci del suo sottomenu.
+- Decise da te il 2 dicembre (docs/plans/settings_review/08_risposte.md): scheda «Voce e avatar» con 5 sottoschede; analisi del prompt nella barra della Chat; Telegram in un canale delle chat web con scheda propria; ragionamento dei motori locali nel Loader, dei fornitori in cloud in Providers; voce del lettore della Chat predefinita ma impostabile; Permessi come proposto; «Machine Default» resta il nome del profilo di caricamento. Riassumi un testo: non deciso. Refactor da fare, controllando che nessuna impostazione vada persa.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Restano: rubrica delle telefonate da unire a Contatti; uscita privata delle riunioni ancora in Riunioni; porta del server nel Loader non ancora in sola lettura; nomi nelle app Android e desktop da allineare.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -1665,6 +1768,7 @@ In attesa (23 novembre): l'utente vuole provare a farlo con una LoRA; ci si pens
 
 - Deciso da te: cavo e rete tutti e due; il telefono sempre disponibile a TaDaMoo.
 - Voce su richiesta: deciso da te il 1 dicembre, STT e TTS si caricano da soli quando serve una telefonata (oggi il caricamento su richiesta esiste solo per l'avatar). In coda.
+- Deciso da te il 2 dicembre: le prove vere si fanno il 3 dicembre con un cellulare in prestito, solo con il tuo via.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -1988,6 +2092,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Da decidere (sette domande): script solo di chiamate a strumenti o Python libero; memorie iniettate o richiamate; ai() negli script; acceso di default o per rotta; via alla GPU per l'A/B su Flash-Next; soglie di «buono quanto prima»; testo intero degli script salvato o solo l'impronta.
 - Deciso da te il 2 dicembre: Code Mode si fa prima del refactor delle Impostazioni, con un'interfaccia sola per Memorie, Skill, MCP, Plugin e Mod.
 - Tue risposte del 2 dicembre (docs/plans/code_mode/07_risposte.md): Python libero come run_code; memorie «a metà strada» subito (2 note dentro, le altre contate); ai() subito; dopo l'A/B acceso per tutti e spegnibile; A/B su Flash-Next nella coda diurna; soglie: nessun compito che oggi riesce fallisce, chiamate e token scendono nelle catene, uguale nei compiti semplici, errori non salgono, stesse domande di permesso; codice intero. Interfaccia unica e tutto il resto subito.
+- Deciso da te il 2 dicembre: il 3 dicembre si toglie la descrizione di run_script dal prompt di base e si rifà il confronto su Qwen.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -1997,49 +2102,6 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Trovato da Oracle: switch_visuals cambia la lista degli strumenti a chat aperta, contro la regola degli strumenti a freddo (cache del prefisso).
 - Trovato il 2 dicembre: tests/test_cold_tools.py chiede che l'elenco con gli strumenti a freddo sia sotto l'80% di quello pieno; oggi è all'80,4% anche senza Code Mode: il risparmio è sceso.
 - Trovato con l'A/B del 2 dicembre: le conversazioni passate non vanno a un fornitore in cloud (tadamoo/past.py), quindi i compiti che le cercano non si misurano su Qwen; e la descrizione di run_script nel prompt costa più di quanto Qwen risparmi, visto che quasi non scrive script.
-
-### 116. Gestore di TaDaMoo al posto del servizio Windows: avvio, riavvio se cade, comandi senza amministratore (in attesa)
-
-2 dicembre, su tua richiesta. Oggi TaDaMoo è il servizio NSSM `TaDaMoo` (account .tain, sessione 0, avvio automatico): fermarlo o riavviarlo chiede un PowerShell da amministratore, il processo non si vede bene, la GUI deve agganciarsi. Proposta: un gestore piccolo che parte con il sistema, avvia il server, lo riavvia quando cade per errore o per sbaglio, e risponde a comandi dati da utente normale (spegni, riavvia, spegni fino al prossimo avvio, avvio automatico sì o no) attraverso un canale locale protetto per il tuo utente. Niente costruito.
-
-**Fatto e problemi risolti**
-
-- Fase 1 fatta il 2 dicembre: TaDaMooSupervisor.exe (tools/windows/supervisor), servizio al posto di NSSM con riavvio dopo una caduta, spegnimento fino ad Avvia, avvio automatico, comandi dal canale senza amministratore; provato in console con un server finto (tests/test_supervisor.py). Da installare con un PowerShell da amministratore (docs/windows-supervisor.md).
-- Fasi 2-4 fatte il 2 dicembre (da installare: Install-Supervisor.ps1 da un PowerShell da amministratore, una volta): aiutante elevato nel gestore (comandi run e cancel sul canale; al livello admin shell_command e run_code passano di lì quando TaDaMoo non è elevato); icona unica TaDaMooTray.exe (tools/windows/tray) che parte al login, avvia il servizio voce, ha accendi/spegni/riavvia/avvio automatico, carica un modello locale come principale, scarica tutto tornando al cloud di prima, sceglie il principale, chiede di scaricare il modello locale quando il principale è nel cloud; l'app TaDaMoo.exe resta solo la finestra quando l'icona c'è e chiede al gestore di accendere o spegnere. Test: tests/test_supervisor.py (3).
-
-**Decisioni e punti aperti**
-
-- Deciso da te il 2 dicembre: il gestore parte prima del login (lavori, cron, piani e uso da remoto senza entrare in Windows).
-- Deciso da te: icona nascosta nella barra per il gestore: spegni, riavvia, avvio automatico sì/no, accendi, stato.
-- Deciso da te: l'icona di TaDaMoo resta e aggiunge: caricare o scaricare un modello locale e metterlo come fornitore principale; scaricare i modelli e spegnere i motori, tornando al modello in cloud usato prima; scegliere il fornitore principale; con un principale in cloud e un modello locale caricato, una finestra chiede se scaricare il modello e spegnere il motore.
-- Deciso da te: cliccare l'icona di TaDaMoo con TaDaMoo già acceso apre solo la finestra e si collega, nessuna seconda istanza.
-- Deciso da te: un aiutante elevato sempre disponibile, senza UAC, per il livello admin degli script e per ogni operazione da amministratore; TaDaMoo deve avere il massimo accesso al sistema operativo.
-- Deciso da te: una sola icona nella barra, quella del gestore, con anche i comandi di TaDaMoo; se TaDaMoo è spento, ogni comando tranne Spegni lo accende prima. L'app di TaDaMoo resta solo la finestra; il servizio voce lo avvia il programmino dell'icona.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Prima del login non esiste un desktop: server e gestore girano nella sessione 0; le icone nella barra sono un programma piccolo che parte al tuo accesso e parla col gestore.
-- Installare il nuovo servizio richiede una volta i diritti di amministratore (UAC davanti a te).
-- Un agente con diritti pieni da amministratore che legge pagine web: un'istruzione nascosta può arrivare a tutto il sistema; i livelli di permesso restano il cancello, come oggi.
-- Trovato il 2 dicembre: il riavvio usava il codice 75 come il cambio di modello del Loader e ripartiva caricando il modello; corretto con il codice 76 (tadamoo/restart.py, Avvia-TaDaMoo.ps1). Il gestore nuovo deve tenere distinti i due casi.
-
-### 117. Revisione dei menu delle Impostazioni: ogni impostazione in un solo posto, sottomenu coerenti (in corso)
-
-2 dicembre, su tua richiesta: molte funzioni compaiono in troppi posti e il sotto-sottomenu di Voce/Avatar (Comune, Voce, Telefono, Avatar, Riunioni, Chat) non è coerente con il sottomenu sopra. Prima l'inventario di tutte le funzioni per sottomenu e sotto-sottomenu, poi i doppioni (stesso parametro in più posti: uno solo), le differenze vere di uso tenute, e una proposta ad albero con tabelle e motivi. Passato alla sessione Oracle; la proposta va in docs/plans/settings_review/.
-
-**Fatto e problemi risolti**
-
-- Proposta di Oracle consegnata il 2 dicembre (docs/plans/settings_review/, 9 file): oggi 15 voci, circa 250 impostazioni (stima), 12 parametri in più posti (8 verificati, 4 probabili), 22 concetti sparsi (il livello di permesso in 6 posti), 8 sezioni fuori posto. Proposta: 10 voci in Impostazioni, nessun terzo livello, la voce come scheda «Voce e avatar» con 5 sottoschede, una pagina Permessi, Connettori, Modelli, Conoscenza, Contatti e Piani con le loro impostazioni.
-- Fatto il 2 dicembre (da provare nel browser vero da te; nessuna rotta né dato salvato cambia): Impostazioni con 9 voci (Generale, Assistente, Permessi, Personalità, Memorie, Ricerca web, Rete e accesso, Sistema, Portafoglio); scheda «Voce e avatar» con Prova, Conversazione vocale, Avatar, Riunioni, Telefonate; nuova scheda «Canali di messaggi» (Telegram, Riga di comando); Benchmark, cartelle dei modelli, motore Basalt, analisi visiva e modelli vocali di supporto in Modelli; Skill, App MCP, Importati, fonti e ricerca online in Connettori; Conoscenza e Piani con la loro sottoscheda di impostazioni; VRAM prestata in Monitor > VRAM Explorer; pagina Permessi con i livelli di ogni canale (altrove in sola lettura); analisi del prompt in sola lettura in Assistente; «Valori di partenza delle conversazioni» al posto del secondo «Machine Default»; voce del lettore della Chat impostabile; livello di ragionamento tolto ai provider locali.
-
-**Decisioni e punti aperti**
-
-- Deciso da te: un parametro si imposta in un solo posto; più posti solo per usi davvero diversi (voce del telefono, dell'avatar, della chat vocale, del lettore delle risposte); un sotto-sottomenu esiste solo se serve e con le sole voci del suo sottomenu.
-- Decise da te il 2 dicembre (docs/plans/settings_review/08_risposte.md): scheda «Voce e avatar» con 5 sottoschede; analisi del prompt nella barra della Chat; Telegram in un canale delle chat web con scheda propria; ragionamento dei motori locali nel Loader, dei fornitori in cloud in Providers; voce del lettore della Chat predefinita ma impostabile; Permessi come proposto; «Machine Default» resta il nome del profilo di caricamento. Riassumi un testo: non deciso. Refactor da fare, controllando che nessuna impostazione vada persa.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Restano: rubrica delle telefonate da unire a Contatti; uscita privata delle riunioni ancora in Riunioni; porta del server nel Loader non ancora in sola lettura; nomi nelle app Android e desktop da allineare.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
@@ -2111,62 +2173,6 @@ Misurato sul modello vero (23 novembre): con il fork CUDA un passo a contesto 12
 - Prima misura sul modello vero (contesto 128, pesi in RAM, calcolo su CUDA): si ferma subito con «out of memory»: il fork prova a riservare 72 GiB di buffer di calcolo sulla GPU (probabilmente le matrici degli esperti dequantizzate per il passo all'indietro). Da risolvere prima di avere un tempo: meno moduli addestrati, parte degli strati su GPU, o un buffer per strato.
 - La RTX 5090 ha circa 2,7 GB occupati: prima di addestrare va controllato cosa c'è caricato.
 
-### 46. Il terminale come interfaccia: una riga con un prefisso va all'harness (in attesa)
-
-24 novembre. Il § e §§ nel terminale: server, modulo PowerShell di API-CLI, sezione Settings > General «Riga di comando» e setup fatti e uniti in master. Da provare con le tue mani il gancio su Invio e il prompt.
-
-**Fatto e problemi risolti**
-
-- Verificato: il terminale che ricordavi è PSLLMKit del progetto API-CLI (C:\Projects\API-CLI, con la War Room): un modulo PowerShell che fa girare un CLI (claude, codex, gemini, droid) come server HTTP o lo chiama direttamente. Non è un terminale e va nella direzione opposta: noi vogliamo un client verso il nostro server, che esiste già.
-- Verificato sulla macchina: PSReadLine 2.4.5 (PowerShell 7) e 2.0.0 (PowerShell 5.1) permettono di intercettare Invio prima che la riga venga eseguita; Windows Terminal (wt.exe) è solo il contenitore e non intercetta niente. La parte che serve sta quindi nella shell, non nel terminale.
-- Verificato (24 novembre): `python -m tadamoo session` è già un processo di conversazione di lunga durata che parla a righe di JSON (send, answer, cancel, mode… e gli eventi delta, ask, done): su di esso si costruisce un solo client da terminale, usato dal § e dal comando `tadamoo` (task 47).
-- Fatto il 24 novembre: la sezione «Riga di comando» in Settings > General (prefisso, colore, server, chiave, livello) scrive terminal.json che il modulo legge; il modulo si prende da GitHub (nuspy/API-CLI, tag v0.4.0) quando si compila il setup; il setup chiede se installare la riga di comando e scrive un blocco nei profili di PowerShell e due profili nel menu di Windows Terminal.
-- Unito in master (24 novembre); API-CLI sulla porta 37421, licenza uguale a TaDaMoo, tutto su master (8ed7972).
-- 30 novembre: provato da te, funziona; il risultato che si legge nel terminale è un po' disordinato (da ripulire).
-
-**Decisioni e punti aperti**
-
-- Deciso da te (24 novembre): prefisso §, configurabile in Settings; solo PowerShell; un prompt per riga, nessun limite su quello che l'harness può fare; § = sessione nuova e vecchia cancellata; §§ = stessa sessione più il contenuto del terminale dall'ultima riga § o §§; componente del setup, scelto quando si sceglie la riga di comando.
-- Da confermare: «dall'ultima riga § o §§» è la mia lettura. Da decidere: il livello di permesso delle sessioni da terminale e dove compaiono le richieste di approvazione; il posto nelle impostazioni (proposta: Settings > General, una sezione «Riga di comando», in un file `terminal.json` che il modulo legge anche a server spento).
-- Cambiato il 24 novembre: il § vive nel modulo di API-CLI (task 48), che parla con l'API HTTP delle conversazioni; niente client Python.
-- Aggiunto il 24 novembre: i comandi che cambiano lo stato della shell sono ridigitati nel terminale (task 47); il loro risultato torna all'agente con il §§.
-- Aggiunto il 24 novembre: il risultato atteso e il riepilogo finale dell'agente si stampano sotto la riga § in un colore diverso, configurabile nella stessa sezione delle impostazioni; predefinito blu elettrico (#2E7BFF, che su sfondo scuro ha contrasto circa 5:1; il #1F51FF puro ne ha circa 3,5:1). Le righe degli strumenti restano in grigio. Una barra a sinistra della riga tiene il testo riconoscibile anche senza colore.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Plausibile, non provato: Start-Transcript registra l'uscita della shell per ricavare il testo tra le righe § (in PowerShell 7 include l'uscita dei programmi nativi; in 5.1 va provato; i programmi a schermo intero come vim non si registrano). Prova più economica: un modulo di 40 righe con Start-Transcript e un Invio intercettato da PSReadLine.
-- Il file del modulo deve essere UTF-8 con BOM, o PowerShell 5.1 legge male il § (due byte).
-- Il gancio su Invio, il prompt e il colore non sono stati provati con le tue mani su un terminale vero.
-- Da chiarire: se il tasto che hai riassegnato per l'invio è registrato nel profilo di Windows Terminal.
-
-### 47. Il comando `tadamoo`: un agente TaDaMoo in qualunque cartella, come Claude Code (in attesa)
-
-24 novembre. Il comando `tadamoo` in qualunque cartella: fatto nel modulo di API-CLI con `terminal_run` lato server; da provare con le tue mani.
-
-**Fatto e problemi risolti**
-
-- Verificato: oggi `python -m tadamoo` fa solo il compito singolo (`-p` obbligatorio) e il comando `tadamoo` non esiste nel PATH di questa macchina; il processo di conversazione `python -m tadamoo session` esiste già e basta per la parte interattiva.
-- Fatto il 24 novembre (ramo feat/terminal-cli, commit 2f0adeff, non unito): il server accetta `terminal` con un messaggio, dà all'agente la nota `[terminal]` e lo strumento `terminal_run`, ed emette l'evento `terminal_command`; 12 test nuovi, compreso il processo di conversazione vero.
-- Fatto il 24 novembre: oltre al server (terminal_run), il comando `tadamoo` e le domande di permesso nel terminale sono nel modulo; il comando che l'agente propone resta sul prompt in attesa del tuo Invio.
-- Il comando proposto per la tua shell compare già scritto sulla riga, lo controlli e premi Invio; l'agente sa in quale cartella è.
-- 30 novembre: provato da te, parte e va bene.
-
-**Decisioni e punti aperti**
-
-- Deciso da te (24 novembre): entrambe le cose. L'agente lavora nella cartella del terminale con i suoi strumenti, in un processo suo (come Claude Code); in più, alla fine, può far eseguire alla tua shell qualunque cosa la shell sappia fare (cd, variabili d'ambiente, ambienti virtuali, creare cartelle, aprire SSH): i comandi vengono «ridigitati» nel tuo terminale dal modulo.
-- Il client è il modulo PowerShell di API-CLI (task 48), non un programma Python.
-- Deciso da te (24 novembre): il comando che l'agente vuole far eseguire alla tua shell viene scritto già pronto su una nuova riga: tu lo controlli e premi Invio, oppure lo modifichi e poi premi Invio. Non parte da solo.
-- Il terminale dice all'agente in quale cartella si trova (a ogni riga § e §§, perché con un cd può essere cambiata) e che shell è; l'agente ottiene l'elenco dei file e delle cartelle con i suoi strumenti, non passando dal terminale.
-- Deciso da te (24 novembre): gli strumenti dell'agente partono da soli; solo il comando per la tua shell resta scritto in attesa del tuo Invio. Una richiesta come «crea la cartella ciao e entraci» diventa una sola riga (`mkdir ciao; cd ciao`): niente coda di comandi, la riga usa la sintassi della shell che il terminale ha dichiarato (in PowerShell 5.1 niente `&&`).
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Plausibile, non provato: per ridigitare i comandi nella tua sessione il modulo mette la riga nel buffer di PSReadLine (Insert e AcceptLine) quando la shell torna al prompt, senza Invio; così, dopo il tuo Invio, il comando gira nell'ambito globale, finisce nella cronologia, e `cd`, variabili e attivazione di ambienti virtuali valgono davvero. Prova più economica: 20 righe con un gancio sul prompt che scrive `cd C:\prova`, in PowerShell 7.7 (PSReadLine 2.4.5) e in 5.1 (2.0.0), in una finestra vera di Windows Terminal.
-- Serve uno strumento nuovo per le sessioni da terminale (`terminal_run`) e un evento nuovo nelle conversazioni (`terminal_command`) che il modulo legge; l'uscita dei comandi ridigitati resta nel testo del terminale, che il §§ riporta all'agente.
-- Dopo `ssh host` il comando successivo si scrive solo quando il prompt torna, cioè dopo l'uscita da SSH; comandi da eseguire dentro la sessione SSH non sono coperti dalla prima versione.
-- Non provato su un terminale vero.
-- La riga con i token letti e scritti lampeggia mentre l'agente scrive: deve restare ferma e cambiare solo il numero (da correggere; serve sapere in quale finestra la vedi).
-
 ### 52. Skill nei piani: per passo o per tutto il piano (in attesa)
 
 25 novembre. Skill nei piani: per passo o per tutto il piano. Controllato il 30 novembre: è già in master (commit 0055a8c73), i 4 test passano; non è stato provato su un piano vero né sulla pagina nel browser. IMPORTANTE.
@@ -2175,6 +2181,7 @@ Misurato sul modello vero (23 novembre): con il fork CUDA un passo a contesto 12
 
 - Costruito (25 novembre): campo skills sul passo azione e sul profilo del piano, risoluzione in tadamoo/planner/skills.py, consegna in plan_step_start (quelle del piano una sola volta per conversazione), selettore nella pagina Piani, test in tests/test_planner_skills.py. Non provato ancora su un piano vero con il modello e sulla pagina nel browser.
 - Verificato il 30 novembre: nel ramo master, nessuna unione da fare.
+- 2 dicembre: dopo una compattazione del contesto le skill del piano si ridanno al passo successivo (test passati). Manca la prova con un piano vero e Qwen.
 
 **Decisioni e punti aperti**
 

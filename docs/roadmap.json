@@ -658,7 +658,8 @@
       ],
       "decisions": [
         "Deciso da te: cavo e rete tutti e due; il telefono sempre disponibile a TaDaMoo.",
-        "Voce su richiesta: deciso da te il 1 dicembre, STT e TTS si caricano da soli quando serve una telefonata (oggi il caricamento su richiesta esiste solo per l'avatar). In coda."
+        "Voce su richiesta: deciso da te il 1 dicembre, STT e TTS si caricano da soli quando serve una telefonata (oggi il caricamento su richiesta esiste solo per l'avatar). In coda.",
+        "Deciso da te il 2 dicembre: le prove vere si fanno il 3 dicembre con un cellulare in prestito, solo con il tuo via."
       ],
       "risks": [
         "Nessuna telefonata vera fatta (serve il tuo via): non provati comporre, rispondere e riagganciare.",
@@ -919,9 +920,9 @@
     {
       "id": "rm46",
       "num": 46,
-      "group": "wait",
+      "group": "done",
       "title": "Il terminale come interfaccia: una riga con un prefisso va all'harness",
-      "status": "wait",
+      "status": "done",
       "summary": "24 novembre. Il § e §§ nel terminale: server, modulo PowerShell di API-CLI, sezione Settings > General «Riga di comando» e setup fatti e uniti in master. Da provare con le tue mani il gancio su Invio e il prompt.",
       "solved": [
         "Verificato: il terminale che ricordavi è PSLLMKit del progetto API-CLI (C:\\Projects\\API-CLI, con la War Room): un modulo PowerShell che fa girare un CLI (claude, codex, gemini, droid) come server HTTP o lo chiama direttamente. Non è un terminale e va nella direzione opposta: noi vogliamo un client verso il nostro server, che esiste già.",
@@ -929,7 +930,8 @@
         "Verificato (24 novembre): `python -m tadamoo session` è già un processo di conversazione di lunga durata che parla a righe di JSON (send, answer, cancel, mode… e gli eventi delta, ask, done): su di esso si costruisce un solo client da terminale, usato dal § e dal comando `tadamoo` (task 47).",
         "Fatto il 24 novembre: la sezione «Riga di comando» in Settings > General (prefisso, colore, server, chiave, livello) scrive terminal.json che il modulo legge; il modulo si prende da GitHub (nuspy/API-CLI, tag v0.4.0) quando si compila il setup; il setup chiede se installare la riga di comando e scrive un blocco nei profili di PowerShell e due profili nel menu di Windows Terminal.",
         "Unito in master (24 novembre); API-CLI sulla porta 37421, licenza uguale a TaDaMoo, tutto su master (8ed7972).",
-        "30 novembre: provato da te, funziona; il risultato che si legge nel terminale è un po' disordinato (da ripulire)."
+        "30 novembre: provato da te, funziona; il risultato che si legge nel terminale è un po' disordinato (da ripulire).",
+        "Provato da te il 2 dicembre in una console vera: funziona («sono fantastici»). Chiuso."
       ],
       "decisions": [
         "Deciso da te (24 novembre): prefisso §, configurabile in Settings; solo PowerShell; un prompt per riga, nessun limite su quello che l'harness può fare; § = sessione nuova e vecchia cancellata; §§ = stessa sessione più il contenuto del terminale dall'ultima riga § o §§; componente del setup, scelto quando si sceglie la riga di comando.",
@@ -949,16 +951,17 @@
     {
       "id": "rm47",
       "num": 47,
-      "group": "wait",
+      "group": "done",
       "title": "Il comando `tadamoo`: un agente TaDaMoo in qualunque cartella, come Claude Code",
-      "status": "wait",
+      "status": "done",
       "summary": "24 novembre. Il comando `tadamoo` in qualunque cartella: fatto nel modulo di API-CLI con `terminal_run` lato server; da provare con le tue mani.",
       "solved": [
         "Verificato: oggi `python -m tadamoo` fa solo il compito singolo (`-p` obbligatorio) e il comando `tadamoo` non esiste nel PATH di questa macchina; il processo di conversazione `python -m tadamoo session` esiste già e basta per la parte interattiva.",
         "Fatto il 24 novembre (ramo feat/terminal-cli, commit 2f0adeff, non unito): il server accetta `terminal` con un messaggio, dà all'agente la nota `[terminal]` e lo strumento `terminal_run`, ed emette l'evento `terminal_command`; 12 test nuovi, compreso il processo di conversazione vero.",
         "Fatto il 24 novembre: oltre al server (terminal_run), il comando `tadamoo` e le domande di permesso nel terminale sono nel modulo; il comando che l'agente propone resta sul prompt in attesa del tuo Invio.",
         "Il comando proposto per la tua shell compare già scritto sulla riga, lo controlli e premi Invio; l'agente sa in quale cartella è.",
-        "30 novembre: provato da te, parte e va bene."
+        "30 novembre: provato da te, parte e va bene.",
+        "Provato da te il 2 dicembre in una console vera: funziona («sono fantastici»). Chiuso."
       ],
       "decisions": [
         "Deciso da te (24 novembre): entrambe le cose. L'agente lavora nella cartella del terminale con i suoi strumenti, in un processo suo (come Claude Code); in più, alla fine, può far eseguire alla tua shell qualunque cosa la shell sappia fare (cd, variabili d'ambiente, ambienti virtuali, creare cartelle, aprire SSH): i comandi vengono «ridigitati» nel tuo terminale dal modulo.",
@@ -1105,7 +1108,8 @@
       "status": "wait",
       "solved": [
         "Costruito (25 novembre): campo skills sul passo azione e sul profilo del piano, risoluzione in tadamoo/planner/skills.py, consegna in plan_step_start (quelle del piano una sola volta per conversazione), selettore nella pagina Piani, test in tests/test_planner_skills.py. Non provato ancora su un piano vero con il modello e sulla pagina nel browser.",
-        "Verificato il 30 novembre: nel ramo master, nessuna unione da fare."
+        "Verificato il 30 novembre: nel ramo master, nessuna unione da fare.",
+        "2 dicembre: dopo una compattazione del contesto le skill del piano si ridanno al passo successivo (test passati). Manca la prova con un piano vero e Qwen."
       ],
       "decisions": [
         "Oggi i passi per l'agente di un piano girano in una conversazione normale condivisa (la sessione tecnica legge solo le attese): le skill di un passo restano nella cronologia dopo il passo, e lo limita solo il testo («solo per questo passo»). Se un passo avrà una conversazione sua, riceverà le stesse liste all'avvio.",
@@ -2543,7 +2547,8 @@
         "Stima corretta da Oracle: al massimo circa 400 giri di modello in meno a settimana (7% delle chiamate dell'executor), realisticamente la metà; ogni giro tolto vale circa 3.200 token non in cache, 975 generati e la sua attesa. La mia prima stima (22%) contava le chiamate, non i giri.",
         "Da decidere (sette domande): script solo di chiamate a strumenti o Python libero; memorie iniettate o richiamate; ai() negli script; acceso di default o per rotta; via alla GPU per l'A/B su Flash-Next; soglie di «buono quanto prima»; testo intero degli script salvato o solo l'impronta.",
         "Deciso da te il 2 dicembre: Code Mode si fa prima del refactor delle Impostazioni, con un'interfaccia sola per Memorie, Skill, MCP, Plugin e Mod.",
-        "Tue risposte del 2 dicembre (docs/plans/code_mode/07_risposte.md): Python libero come run_code; memorie «a metà strada» subito (2 note dentro, le altre contate); ai() subito; dopo l'A/B acceso per tutti e spegnibile; A/B su Flash-Next nella coda diurna; soglie: nessun compito che oggi riesce fallisce, chiamate e token scendono nelle catene, uguale nei compiti semplici, errori non salgono, stesse domande di permesso; codice intero. Interfaccia unica e tutto il resto subito."
+        "Tue risposte del 2 dicembre (docs/plans/code_mode/07_risposte.md): Python libero come run_code; memorie «a metà strada» subito (2 note dentro, le altre contate); ai() subito; dopo l'A/B acceso per tutti e spegnibile; A/B su Flash-Next nella coda diurna; soglie: nessun compito che oggi riesce fallisce, chiamate e token scendono nelle catene, uguale nei compiti semplici, errori non salgono, stesse domande di permesso; codice intero. Interfaccia unica e tutto il resto subito.",
+        "Deciso da te il 2 dicembre: il 3 dicembre si toglie la descrizione di run_script dal prompt di base e si rifà il confronto su Qwen."
       ],
       "risks": [
         "Ogni modello deve scrivere script corretti: da provare sui modelli che usi (Flash-Next in locale, Qwen in cloud) prima di farne il modo normale.",
@@ -2562,14 +2567,15 @@
     {
       "id": "rm116",
       "num": 116,
-      "group": "todo",
-      "status": "wait",
+      "group": "done",
+      "status": "done",
       "branch": "",
       "title": "Gestore di TaDaMoo al posto del servizio Windows: avvio, riavvio se cade, comandi senza amministratore",
       "summary": "2 dicembre, su tua richiesta. Oggi TaDaMoo è il servizio NSSM `TaDaMoo` (account .\u0007tain, sessione 0, avvio automatico): fermarlo o riavviarlo chiede un PowerShell da amministratore, il processo non si vede bene, la GUI deve agganciarsi. Proposta: un gestore piccolo che parte con il sistema, avvia il server, lo riavvia quando cade per errore o per sbaglio, e risponde a comandi dati da utente normale (spegni, riavvia, spegni fino al prossimo avvio, avvio automatico sì o no) attraverso un canale locale protetto per il tuo utente. Niente costruito.",
       "solved": [
         "Fase 1 fatta il 2 dicembre: TaDaMooSupervisor.exe (tools/windows/supervisor), servizio al posto di NSSM con riavvio dopo una caduta, spegnimento fino ad Avvia, avvio automatico, comandi dal canale senza amministratore; provato in console con un server finto (tests/test_supervisor.py). Da installare con un PowerShell da amministratore (docs/windows-supervisor.md).",
-        "Fasi 2-4 fatte il 2 dicembre (da installare: Install-Supervisor.ps1 da un PowerShell da amministratore, una volta): aiutante elevato nel gestore (comandi run e cancel sul canale; al livello admin shell_command e run_code passano di lì quando TaDaMoo non è elevato); icona unica TaDaMooTray.exe (tools/windows/tray) che parte al login, avvia il servizio voce, ha accendi/spegni/riavvia/avvio automatico, carica un modello locale come principale, scarica tutto tornando al cloud di prima, sceglie il principale, chiede di scaricare il modello locale quando il principale è nel cloud; l'app TaDaMoo.exe resta solo la finestra quando l'icona c'è e chiede al gestore di accendere o spegnere. Test: tests/test_supervisor.py (3)."
+        "Fasi 2-4 fatte il 2 dicembre (da installare: Install-Supervisor.ps1 da un PowerShell da amministratore, una volta): aiutante elevato nel gestore (comandi run e cancel sul canale; al livello admin shell_command e run_code passano di lì quando TaDaMoo non è elevato); icona unica TaDaMooTray.exe (tools/windows/tray) che parte al login, avvia il servizio voce, ha accendi/spegni/riavvia/avvio automatico, carica un modello locale come principale, scarica tutto tornando al cloud di prima, sceglie il principale, chiede di scaricare il modello locale quando il principale è nel cloud; l'app TaDaMoo.exe resta solo la finestra quando l'icona c'è e chiede al gestore di accendere o spegnere. Test: tests/test_supervisor.py (3).",
+        "Installato da te il 2 dicembre (Install-Supervisor.ps1): servizio TaDaMoo sul gestore, icona all'accesso. Corretto lo stesso giorno: a server spento il menu del fornitore principale elenca tutti i fornitori."
       ],
       "decisions": [
         "Deciso da te il 2 dicembre: il gestore parte prima del login (lavori, cron, piani e uso da remoto senza entrare in Windows).",
@@ -2589,14 +2595,15 @@
     {
       "id": "rm117",
       "num": 117,
-      "group": "todo",
-      "status": "run",
+      "group": "done",
+      "status": "done",
       "branch": "",
       "title": "Revisione dei menu delle Impostazioni: ogni impostazione in un solo posto, sottomenu coerenti",
       "summary": "2 dicembre, su tua richiesta: molte funzioni compaiono in troppi posti e il sotto-sottomenu di Voce/Avatar (Comune, Voce, Telefono, Avatar, Riunioni, Chat) non è coerente con il sottomenu sopra. Prima l'inventario di tutte le funzioni per sottomenu e sotto-sottomenu, poi i doppioni (stesso parametro in più posti: uno solo), le differenze vere di uso tenute, e una proposta ad albero con tabelle e motivi. Passato alla sessione Oracle; la proposta va in docs/plans/settings_review/.",
       "solved": [
         "Proposta di Oracle consegnata il 2 dicembre (docs/plans/settings_review/, 9 file): oggi 15 voci, circa 250 impostazioni (stima), 12 parametri in più posti (8 verificati, 4 probabili), 22 concetti sparsi (il livello di permesso in 6 posti), 8 sezioni fuori posto. Proposta: 10 voci in Impostazioni, nessun terzo livello, la voce come scheda «Voce e avatar» con 5 sottoschede, una pagina Permessi, Connettori, Modelli, Conoscenza, Contatti e Piani con le loro impostazioni.",
-        "Fatto il 2 dicembre (da provare nel browser vero da te; nessuna rotta né dato salvato cambia): Impostazioni con 9 voci (Generale, Assistente, Permessi, Personalità, Memorie, Ricerca web, Rete e accesso, Sistema, Portafoglio); scheda «Voce e avatar» con Prova, Conversazione vocale, Avatar, Riunioni, Telefonate; nuova scheda «Canali di messaggi» (Telegram, Riga di comando); Benchmark, cartelle dei modelli, motore Basalt, analisi visiva e modelli vocali di supporto in Modelli; Skill, App MCP, Importati, fonti e ricerca online in Connettori; Conoscenza e Piani con la loro sottoscheda di impostazioni; VRAM prestata in Monitor > VRAM Explorer; pagina Permessi con i livelli di ogni canale (altrove in sola lettura); analisi del prompt in sola lettura in Assistente; «Valori di partenza delle conversazioni» al posto del secondo «Machine Default»; voce del lettore della Chat impostabile; livello di ragionamento tolto ai provider locali."
+        "Fatto il 2 dicembre (da provare nel browser vero da te; nessuna rotta né dato salvato cambia): Impostazioni con 9 voci (Generale, Assistente, Permessi, Personalità, Memorie, Ricerca web, Rete e accesso, Sistema, Portafoglio); scheda «Voce e avatar» con Prova, Conversazione vocale, Avatar, Riunioni, Telefonate; nuova scheda «Canali di messaggi» (Telegram, Riga di comando); Benchmark, cartelle dei modelli, motore Basalt, analisi visiva e modelli vocali di supporto in Modelli; Skill, App MCP, Importati, fonti e ricerca online in Connettori; Conoscenza e Piani con la loro sottoscheda di impostazioni; VRAM prestata in Monitor > VRAM Explorer; pagina Permessi con i livelli di ogni canale (altrove in sola lettura); analisi del prompt in sola lettura in Assistente; «Valori di partenza delle conversazioni» al posto del secondo «Machine Default»; voce del lettore della Chat impostabile; livello di ragionamento tolto ai provider locali.",
+        "Chiuso il 2 dicembre: rubrica delle telefonate in Contatti; uscita privata accanto agli archivi della voce; porta del Loader in sola lettura con il collegamento a Rete e accesso; preset di inferenza mostrato come «Valori di partenza di questo PC»; nomi allineati nell'app Android e nella finestra desktop; ogni testo che nominava un posto vecchio nomina quello nuovo. Tolti anche i documenti di riferimento, l'embedding E5 del servizio voce e i documenti delle personalità."
       ],
       "decisions": [
         "Deciso da te: un parametro si imposta in un solo posto; più posti solo per usi davvero diversi (voce del telefono, dell'avatar, della chat vocale, del lettore delle risposte); un sotto-sottomenu esiste solo se serve e con le sole voci del suo sottomenu.",
