@@ -91,7 +91,6 @@ class SettingsTest(Base):
 
 class RoutesTest(Base):
     def test_the_server_carries_the_settings(self):
-        self.assertIn('"/api/voice/wake": voice_settings.set_wake', HANDLER)
         self.assertIn('return self._json(200, voice_settings.wake())', HANDLER)
 
     def test_the_page_may_call_only_the_wake_routes_it_needs_with_their_bodies(self):
@@ -112,6 +111,31 @@ class RoutesTest(Base):
                     voice_proxy.call({"method": "POST", "path": path, "body": body})
         record = [s for s in sent if s[1] == "/wake/record"][0]
         self.assertGreater(record[3], 9)                                          # a take waits up to 6 s for the voice, then up to 3 s
+
+
+class AutoDownloadTest(Base):
+    def test_the_features_download_by_themselves_wait_for_a_busy_download_and_stop_when_installed(self):
+        from serve import downloads, models, voice_api
+        files = [{"have": False}, {"have": False}]
+        plan = {"files": files, "token": "t", "remaining_bytes": 2414536}
+        started, busy = [], [True]
+
+        def start(entry_id, dest, token, confirm, ack, folders=None, noncommercial=None):
+            if busy[0]:
+                busy[0] = False
+                raise models.Refused(409, {"error": {"code": "busy", "message": "a download is already running"}})
+            started.append((entry_id, token, confirm, ack))
+            return {}
+        with mock.patch.object(downloads, "plan", lambda *a, **k: plan), mock.patch.object(downloads.DOWNLOADS, "start", start):
+            self.assertEqual(voice_api.ensure_wake_features(tries=3, sleep=lambda s: None), "started")
+            self.assertEqual(started, [("openwakeword-features", "t", True, True)])
+            for f in files:
+                f["have"] = True
+            self.assertEqual(voice_api.ensure_wake_features(sleep=lambda s: None), "installed")
+
+    def test_saving_the_settings_and_starting_the_server_ask_for_it(self):
+        self.assertIn('"/api/voice/wake": voice_api.set_wake', HANDLER)
+        self.assertIn("voice_api.ensure_wake_features_soon()", (WEB.parent / "server.py").read_text(encoding="utf-8"))
 
 
 class PageTest(unittest.TestCase):

@@ -389,8 +389,9 @@ def main() -> int:
     if ANY_ORIGIN in svc.allowed_origins:
         print("[server] allowed-origins is *: pages of any website may use this server", file=sys.stderr, flush=True)
     httpd = serve(svc, host=a.host, port=a.port)
-    from serve import billion_context, chatctx, llamacpp_api, voice_settings
+    from serve import billion_context, chatctx, llamacpp_api, voice_api, voice_settings
     threading.Thread(target=voice_settings.ensure_models_dir, daemon=True, name="voice-models-dir").start()    # the voice service reads the same folder from voice.json
+    voice_api.ensure_wake_features_soon()                                                                 # the wake phrase's 2.4 MB of features, when missing
     threading.Thread(target=voice_settings.write_server_address, args=(httpd.server_address[1],), daemon=True, name="voice-server-address").start()    # and finds this server
     threading.Thread(target=billion_context.start, args=(httpd.server_address[1], lambda: chatctx._limit(svc)), daemon=True, name="billion-context-start").start()
     threading.Thread(target=llamacpp_api.start_if_enabled, daemon=True, name="llamacpp-start").start()   # only when the person left it set to start with TaDaMoo

@@ -2223,6 +2223,7 @@ Prova del LoRA su GPU (da riprendere, aspetta il tuo via), test del progetto Ras
 - Deciso da te: niente insieme di confronto da 17 GB (solo per l'addestramento, non commerciale); un insieme piccolo nostro da dati liberi, meno pretese sullo scarto, prove prima di decidere quante ore.
 - Da decidere: CPU adesso per tutti; GNA solo come scelta in più per i portatili, dato che sul desktop il guadagno è circa 0,1 W mentre c'è voce.
 - Deciso da te il 2 dicembre: CPU per tutti adesso; il GNA non si usa.
+- Deciso da te il 2 dicembre: le caratteristiche audio si scaricano da sole (all'avvio del server se mancano e quando si salvano le impostazioni della frase), unica eccezione alla regola dei download a mano. Scaricate sul tuo PC il 2 dicembre.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
