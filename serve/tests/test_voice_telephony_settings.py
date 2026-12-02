@@ -33,7 +33,7 @@ class Base(unittest.TestCase):
 
 
 CAREFUL = {"transport": "off", "outgoing_approval": "manual", "ai_disclosure_on_start": True, "incoming_auto_answer": False, "on_behalf_of": "",
-           "premium_prefixes": list(vs.DEFAULT_PREMIUM_PREFIXES), "auto_contacts_only": False, "contacts": [], "phone_calls": False, "archives": [],
+           "premium_prefixes": list(vs.DEFAULT_PREMIUM_PREFIXES), "auto_contacts_only": False, "phone_calls": False, "archives": [],
            "android_control": "auto", "adb_address": ""}
 
 
@@ -113,17 +113,17 @@ class TelephonySettingsTest(Base):
     def test_the_premium_defaults_are_the_services_defaults(self):
         from callbridge import call_policy
         self.assertEqual(vs.DEFAULT_PREMIUM_PREFIXES, call_policy.DEFAULT_PREMIUM_PREFIXES)
-        self.assertEqual((vs.MAX_PREMIUM_PREFIXES, vs.MAX_CONTACTS), (call_policy.MAX_PREMIUM_PREFIXES, call_policy.MAX_CONTACTS))
+        self.assertEqual(vs.MAX_PREMIUM_PREFIXES, call_policy.MAX_PREMIUM_PREFIXES)
 
-    def test_the_premium_list_and_the_contacts_are_stored_cleaned_and_reach_the_service(self):
+    def test_the_premium_list_and_the_contacts_limit_are_stored_cleaned_and_reach_the_service(self):
         from voice import settings_bridge
         from callbridge.config import Config
-        out = vs.set_telephony({"premium_prefixes": ["+39 89", "0900", "0900"], "auto_contacts_only": True, "contacts": ["+39 333 123-4567", "3407654321"]})
-        self.assertEqual((out["premium_prefixes"], out["auto_contacts_only"], out["contacts"]), (["+3989", "0900"], True, ["+393331234567", "3407654321"]))
+        out = vs.set_telephony({"premium_prefixes": ["+39 89", "0900", "0900"], "auto_contacts_only": True})
+        self.assertEqual((out["premium_prefixes"], out["auto_contacts_only"]), (["+3989", "0900"], True))
+        self.assertNotIn("contacts", out)                                                         # the address book is the Contacts tab
         cfg = Config()
         settings_bridge.apply(cfg, settings_bridge.load(self.root / "data" / "voice.json"))
-        self.assertEqual((cfg.call_premium_prefixes, cfg.call_auto_contacts_only, cfg.call_contacts),
-                         (["+3989", "0900"], True, ["+393331234567", "3407654321"]))
+        self.assertEqual((cfg.call_premium_prefixes, cfg.call_auto_contacts_only), (["+3989", "0900"], True))
         self.assertEqual(vs.set_telephony({"premium_prefixes": []})["premium_prefixes"], [])         # an empty list is the person's choice
         cfg = Config()
         settings_bridge.apply(cfg, settings_bridge.load(self.root / "data" / "voice.json"))
@@ -132,8 +132,7 @@ class TelephonySettingsTest(Base):
     def test_a_bad_premium_list_or_contact_list_changes_nothing(self):
         vs.set_telephony({"transport": "auto"})
         for bad in ({"premium_prefixes": "0900"}, {"premium_prefixes": ["0900", "abc"]}, {"premium_prefixes": [5]}, {"premium_prefixes": ["1" * 16]},
-                    {"premium_prefixes": ["1"] * 201}, {"contacts": ["12345"]}, {"contacts": "+393331234567"}, {"contacts": ["+39 333;ATH"]},
-                    {"auto_contacts_only": "yes"}):
+                    {"premium_prefixes": ["1"] * 201}, {"auto_contacts_only": "yes"}):
             with self.assertRaises(vs.VoiceSettingsError):
                 vs.set_telephony(bad)
         self.assertEqual(self.stored()["telephony"], {"transport": "auto"})
@@ -141,11 +140,10 @@ class TelephonySettingsTest(Base):
     def test_a_damaged_premium_list_in_the_file_reads_as_the_default_and_bad_entries_are_dropped(self):
         (self.root / "data").mkdir(parents=True)
         path = self.root / "data" / "voice.json"
-        path.write_text(json.dumps({"telephony": {"premium_prefixes": "x", "contacts": 5, "auto_contacts_only": "true"}}), encoding="utf-8")
+        path.write_text(json.dumps({"telephony": {"premium_prefixes": "x", "auto_contacts_only": "true"}}), encoding="utf-8")
         self.assertEqual(vs.telephony(), CAREFUL)
-        path.write_text(json.dumps({"telephony": {"premium_prefixes": ["0900", "zz", 3], "contacts": ["+393331234567", "1"]}}), encoding="utf-8")
-        got = vs.telephony()
-        self.assertEqual((got["premium_prefixes"], got["contacts"]), (["0900"], ["+393331234567"]))
+        path.write_text(json.dumps({"telephony": {"premium_prefixes": ["0900", "zz", 3]}}), encoding="utf-8")
+        self.assertEqual(vs.telephony()["premium_prefixes"], ["0900"])
 
     def test_the_clients_disclosure_markers_are_accepted_by_the_service(self):
         from callbridge.call_policy import has_disclosure
@@ -197,7 +195,7 @@ class PageTest(unittest.TestCase):
             self.assertNotIn(banned, JS)
 
     def test_the_card_has_every_control_and_a_warning_for_each_risky_choice(self):
-        for control in ("vo-tel-transport", "vo-tel-approval", "vo-tel-disclosure", "vo-tel-answer", "vo-tel-behalf", "vo-tel-save", "vo-tel-refresh", "vo-tel-contacts-only", "vo-tel-contacts",
+        for control in ("vo-tel-transport", "vo-tel-approval", "vo-tel-disclosure", "vo-tel-answer", "vo-tel-behalf", "vo-tel-save", "vo-tel-refresh", "vo-tel-contacts-only", "vo-tel-contacts-open",
                         "vo-tel-premium", "vo-tel-lists-save", "vo-tel-phone", "vo-tel-control", "vo-tel-adb", "vo-tel-adb-save"):
             self.assertIn(control, JS)
         for key in ("vo.tel.approval.warn", "vo.tel.disclosure.warn", "vo.tel.answer.warn", "vo.tel.premium.warn", "vo.tel.phone.warn"):

@@ -52,7 +52,6 @@ DEFAULT_PREMIUM_PREFIXES = (
     "+49900", "+49137", "+49190", "0900", "0137", "0190",                # DE: 0900, 0137, 0190
     "+870", "+871", "+872", "+873", "+874", "+881", "+882", "+883", "+979")      # satellite, international networks, international premium rate
 MAX_PREMIUM_PREFIXES = 200
-MAX_CONTACTS = 500
 _PREFIX = re.compile(r"^\+?[0-9]{1,15}$")
 _STRICT = re.compile(r"^\+?[0-9]{6,15}$")
 _CALLEE_DIGITS = re.compile(r"[^0-9]")
@@ -328,9 +327,21 @@ class CallRecord:
         return self._policy._finish(self, outcome)
 
 
+def contact_numbers() -> list[str]:
+    """The phone numbers of the Contacts tab (tadamoo/contacts.py, userdata contacts.json): the address book automatic calls may reach."""
+    try:
+        from serve import userdata
+        from tadamoo.contacts import ContactStore
+        data = ContactStore(userdata.path("contacts.json")).load()
+    except Exception:  # noqa: BLE001 - no address book: no number counts as a contact
+        return []
+    return [p["number"] for c in data.get("contacts", []) for p in c.get("phones", []) if isinstance(p, dict) and p.get("number")]
+
+
 class Policy:
-    def __init__(self, cfg, audit: CallAudit | None = None, clock=time.time, monotonic=time.monotonic) -> None:
+    def __init__(self, cfg, audit: CallAudit | None = None, clock=time.time, monotonic=time.monotonic, book=contact_numbers) -> None:
         self.cfg = cfg
+        self.book = book
         self.audit = audit or CallAudit(getattr(cfg, "call_audit_file", ""), clock)
         self.approvals = Approvals(monotonic)
         self.monotonic = monotonic
@@ -365,8 +376,8 @@ class Policy:
 
     @property
     def contacts(self) -> list[str]:
-        raw = getattr(self.cfg, "call_contacts", ())
-        return [c for c in raw if isinstance(c, str)] if isinstance(raw, (list, tuple)) else []
+        """The numbers of the Contacts tab, read again at every call."""
+        return [c for c in self.book() if isinstance(c, str)]
 
     def telephony_on(self) -> bool:
         return (self.cfg.call_transport or "off").lower() != "off"

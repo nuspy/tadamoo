@@ -18,6 +18,9 @@ document.documentElement.lang = LANG;
 
 const STRINGS = {
   en: {
+    "ct.calls.book": "The phone numbers saved here are also the address book of the phone calls: with «Approve without asking only the numbers in my contacts» on (Voice and avatar > Phone calls), the agent calls these numbers without asking.",
+    "vo.tel.contacts.where": "The address book of the calls is the Contacts tab: the numbers saved with your contacts.",
+    "vo.tel.contacts.open": "Open Contacts",
     "cx.sub.imported": "Imported",
     "pm.ch.phones": "Phones",
     "vt.reader.title": "The Chat's reader",
@@ -3911,9 +3914,9 @@ const STRINGS = {
     "vo.tel.answer.help": "Off by default. When on, the AI answers a call that rings and says in its first sentence that it is an AI.",
     "vo.tel.answer.warn": "Anyone who calls can now talk to the AI. It has no tools and cannot act on your files or accounts.",
     "vo.tel.contacts.only": "Approve without asking only the numbers in my contacts",
-    "vo.tel.contacts.only.help": "Off by default. When on, an automatic approval applies only to the numbers listed below; any other number asks you as in manual mode.",
-    "vo.tel.contacts": "My contacts (one number per line)",
-    "vo.tel.contacts.help": "Numbers with or without the country code, for example +39 333 1234567.",
+    "vo.tel.contacts.only.help": "Off by default. When on, an automatic approval applies only to the numbers of the Contacts tab; any other number asks you as in manual mode.",
+    
+    
     "vo.tel.premium": "Premium-rate prefixes the agent and programs never call (one per line)",
     "vo.tel.premium.help": "A prefix with a leading + is read against a number with a country code, the others against a national number. You can still dial any number yourself.",
     "vo.tel.premium.warn": "The list is empty: the agent and programs can now call premium-rate numbers, at your cost.",
@@ -5683,6 +5686,9 @@ const STRINGS = {
     "rd.comp.done": "{0} {1} is installed. Connect again to use it.", "rd.comp.failed": "{0} could not be installed: {1}",
   },
   it: {
+    "ct.calls.book": "I numeri salvati qui sono anche la rubrica delle telefonate: con «Approva senza chiedere solo i numeri della mia rubrica» acceso (Voce e avatar > Telefonate), l'agente chiama questi numeri senza chiedere.",
+    "vo.tel.contacts.where": "La rubrica delle telefonate è la scheda Contatti: i numeri salvati con i tuoi contatti.",
+    "vo.tel.contacts.open": "Apri Contatti",
     "cx.sub.imported": "Importati",
     "pm.ch.phones": "Telefoni",
     "vt.reader.title": "Il lettore della Chat",
@@ -9576,9 +9582,9 @@ const STRINGS = {
     "vo.tel.answer.help": "Spento di default. Se è acceso, l'IA risponde a una chiamata che squilla e nella prima frase dice di essere un'IA.",
     "vo.tel.answer.warn": "Ora chiunque chiami può parlare con l'IA. Non ha strumenti e non può agire sui tuoi file o sui tuoi account.",
     "vo.tel.contacts.only": "Approva senza chiedere solo i numeri della mia rubrica",
-    "vo.tel.contacts.only.help": "Spento di default. Se acceso, l'approvazione automatica vale solo per i numeri elencati qui sotto; ogni altro numero lo chiede a te come in modalità manuale.",
-    "vo.tel.contacts": "La mia rubrica (un numero per riga)",
-    "vo.tel.contacts.help": "Numeri con o senza prefisso internazionale, per esempio +39 333 1234567.",
+    "vo.tel.contacts.only.help": "Spento di default. Se acceso, l'approvazione automatica vale solo per i numeri della scheda Contatti; ogni altro numero lo chiede a te come in modalità manuale.",
+    
+    
     "vo.tel.premium": "Prefissi a tariffa speciale che l'agente e i programmi non chiamano mai (uno per riga)",
     "vo.tel.premium.help": "Un prefisso con il + davanti vale per un numero con prefisso internazionale, gli altri per un numero nazionale. Puoi comunque comporre tu qualsiasi numero.",
     "vo.tel.premium.warn": "L'elenco è vuoto: l'agente e i programmi possono ora chiamare numeri a tariffa speciale, a tuo carico.",

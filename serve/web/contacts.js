@@ -358,7 +358,7 @@
     const frag = document.createDocumentFragment();
     const st = statusLine();
     if (st) frag.append(st);
-    frag.append(contactsPanel(), typesPanel(), categoriesPanel());
+    frag.append(el("p", "help", T("ct.calls.book")), contactsPanel(), typesPanel(), categoriesPanel());   // the numbers here are the phone calls' address book
     root.replaceChildren(frag);
   }
 

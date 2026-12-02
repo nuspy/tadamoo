@@ -10,7 +10,7 @@
                   "copilot_replies": 1..6, "copilot_audio_reply": true|false, "copilot_hide_from_capture": true|false},
      "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "ai_disclosure_on_start": true|false,
                    "incoming_auto_answer": true|false, "on_behalf_of": "<name>", "premium_prefixes": ["+39 89", "0900"],
-                   "auto_contacts_only": true|false, "contacts": ["+39 333 1234567"], "phone_calls": true|false,
+                   "auto_contacts_only": true|false, "phone_calls": true|false,
                    "android_control": "auto|adb|app", "adb_address": "<host[:port]>"},
      "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
@@ -370,7 +370,7 @@ ANDROID_CONTROLS = ("auto", "adb", "app")        # what places and answers calls
 ADB_ADDRESS_MAX = 80
 _ADB_ADDRESS_RE = re.compile(r"^[A-Za-z0-9._\-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:]+\](:[0-9]{1,5})?$")
 _TELEPHONY_KEYS = ("transport", "outgoing_approval", "ai_disclosure_on_start", "incoming_auto_answer", "on_behalf_of", "premium_prefixes",
-                   "auto_contacts_only", "contacts", "phone_calls", "archives", "android_control", "adb_address")
+                   "auto_contacts_only", "phone_calls", "archives", "android_control", "adb_address")
 ON_BEHALF_MAX = 80
 # Numbers the agent and programs never call (the service's own list: voice/callbridge/call_policy.py). A `+` entry is read against a number
 # with a country code, the others against a national one.
@@ -382,9 +382,7 @@ DEFAULT_PREMIUM_PREFIXES = (
     "+49900", "+49137", "+49190", "0900", "0137", "0190",
     "+870", "+871", "+872", "+873", "+874", "+881", "+882", "+883", "+979")
 MAX_PREMIUM_PREFIXES = 200
-MAX_CONTACTS = 500
 _PREFIX_RE = re.compile(r"^\+?[0-9]{1,15}$")
-_CONTACT_RE = re.compile(r"^\+?[0-9]{6,15}$")
 _SEPARATORS = re.compile(r"[\s\-().]")
 
 
@@ -421,7 +419,6 @@ def telephony() -> dict:
             "premium_prefixes": _stored_list(stored.get("premium_prefixes"), _PREFIX_RE, MAX_PREMIUM_PREFIXES, list(DEFAULT_PREMIUM_PREFIXES)),
             "auto_contacts_only": stored.get("auto_contacts_only") is True,
             "phone_calls": stored.get("phone_calls") is True,
-            "contacts": _stored_list(stored.get("contacts"), _CONTACT_RE, MAX_CONTACTS, []),
             "archives": archive_ids(stored.get("archives")),
             "android_control": stored.get("android_control") if stored.get("android_control") in ANDROID_CONTROLS else "auto",
             "adb_address": stored.get("adb_address") if isinstance(stored.get("adb_address"), str) and _ADB_ADDRESS_RE.match(stored.get("adb_address")) else ""}
@@ -460,12 +457,6 @@ def check_telephony(req) -> dict:
             raise VoiceSettingsError("premium_prefixes", f"Give a list of at most {MAX_PREMIUM_PREFIXES} prefixes of digits, each with an optional leading +.",
                                      f"Scrivi un elenco di al massimo {MAX_PREMIUM_PREFIXES} prefissi di sole cifre, ciascuno con un + iniziale facoltativo.")
         out["premium_prefixes"] = prefixes
-    if "contacts" in req:
-        contacts = _number_list(req["contacts"], _CONTACT_RE, MAX_CONTACTS)
-        if contacts is None:
-            raise VoiceSettingsError("contacts", f"Give a list of at most {MAX_CONTACTS} numbers of 6 to 15 digits, each with an optional leading +.",
-                                     f"Scrivi un elenco di al massimo {MAX_CONTACTS} numeri di 6-15 cifre, ciascuno con un + iniziale facoltativo.")
-        out["contacts"] = contacts
     if "archives" in req:
         out["archives"] = check_archive_ids("archives", req["archives"])
     if "android_control" in req:

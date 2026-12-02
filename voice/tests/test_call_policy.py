@@ -11,9 +11,9 @@ NUMBER = "+39 333 1234567"
 GREETING = outgoing_greeting("Mario Rossi", "it", "Chiamo per un appuntamento.")
 
 
-def make(tmp_path, router=None, **over):
+def make(tmp_path, router=None, book=lambda: [], **over):
     cfg = config(tmp_path, **over)
-    policy = Policy(cfg)
+    policy = Policy(cfg, book=book)
     svc = CallService(cfg, bridge_stub(), policy, brain_factory=FakeBrain, router_factory=lambda: router or FakeRouter())
     return cfg, policy, svc
 
@@ -370,7 +370,7 @@ def test_contacts_match_with_or_without_the_country_code():
 
 
 def test_auto_can_be_limited_to_the_contacts_and_other_numbers_ask(tmp_path):
-    _, policy, _ = make(tmp_path, outgoing_approval="auto", call_auto_contacts_only=True, call_contacts=["+39 333 1234567"])
+    _, policy, _ = make(tmp_path, outgoing_approval="auto", call_auto_contacts_only=True, book=lambda: ["+39 333 1234567"])
     d = policy.authorize("program", NUMBER, GREETING)
     assert d.ok and d.approval == "auto"
     d = policy.authorize("program", "+39 340 7654321", GREETING)
@@ -384,6 +384,21 @@ def test_auto_can_be_limited_to_the_contacts_and_other_numbers_ask(tmp_path):
 def test_the_contacts_limit_is_off_by_default_and_auto_then_approves_any_number(tmp_path):
     from callbridge.config import Config
     c = Config()
-    assert c.call_auto_contacts_only is False and c.call_contacts == [] and c.call_premium_prefixes == list(DEFAULT_PREMIUM_PREFIXES)
+    assert c.call_auto_contacts_only is False and not hasattr(c, "call_contacts") and c.call_premium_prefixes == list(DEFAULT_PREMIUM_PREFIXES)
     _, policy, _ = make(tmp_path, outgoing_approval="auto")
     assert policy.authorize("program", "+39 340 7654321", GREETING).approval == "auto"
+
+
+def test_the_contacts_are_the_numbers_of_the_contacts_tab(tmp_path, monkeypatch):
+    from serve import userdata
+    from tadamoo.contacts import ContactStore
+    from callbridge.call_policy import contact_numbers
+    monkeypatch.setattr(userdata, "path", lambda name: str(tmp_path / name))
+    assert contact_numbers() == []
+    store = ContactStore(tmp_path / "contacts.json")
+    store.add_contact("Martina", phones=[{"number": "+39 333 1234567", "label": "mobile"}])
+    store.add_contact("Luca", phones=["3407654321", "+44 20 7946 0000"])
+    assert contact_numbers() == ["+393331234567", "3407654321", "+442079460000"]
+    _, policy, _ = make(tmp_path, outgoing_approval="auto", call_auto_contacts_only=True, book=contact_numbers)
+    assert policy.authorize("program", "333 1234567", GREETING).approval == "auto"      # read again at every call: a new contact counts at once
+    assert policy.authorize("program", "+39 345 0000000", GREETING).status == 202

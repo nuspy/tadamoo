@@ -1,8 +1,8 @@
 "use strict";
 /* Voice and avatar > Phone calls: the rules for real phone calls the voice service makes or takes (transport, approval, who may be called,
    the disclosure and auto-answer policy) and what is live now (pending approvals, the recent log, who is on the line). Split out of
-   voice.js, which keeps only the helper models. The allow-list of numbers here is its own list, not the Contacts tab's: unifying the two
-   is a separate question, not done here. Everything the server says enters the page as text. */
+   voice.js, which keeps only the helper models. The numbers automatic calls may reach are the Contacts tab's: this page links there.
+   Everything the server says enters the page as text. */
 (function () {
   const host = document.getElementById("vph-root");
   if (!host) return;
@@ -123,12 +123,11 @@
   }
   const linesOf = area => area.value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   function listsForm() {
-    const form = el("div", "vo-form vo-lists"), contacts = el("textarea"), prefixes = el("textarea");
-    contacts.rows = 4; contacts.value = TEL.contacts.join("\n"); contacts.autocomplete = "off"; contacts.spellcheck = false;
+    const form = el("div", "vo-form vo-lists"), prefixes = el("textarea");
     prefixes.rows = 6; prefixes.value = TEL.premium_prefixes.join("\n"); prefixes.autocomplete = "off"; prefixes.spellcheck = false;
-    form.append(field("vo-tel-contacts", T("vo.tel.contacts"), contacts), el("p", "vo-help", T("vo.tel.contacts.help")),
+    form.append(el("p", "vo-help", T("vo.tel.contacts.where")), btn(T("vo.tel.contacts.open"), "", () => view("contacts"), "vo-tel-contacts-open"),
       field("vo-tel-premium", T("vo.tel.premium"), prefixes), el("p", "vo-help", T("vo.tel.premium.help")),
-      btn(T("vo.tel.save"), "primary", () => saveTel({ contacts: linesOf(contacts), premium_prefixes: linesOf(prefixes) }), "vo-tel-lists-save"));
+      btn(T("vo.tel.save"), "primary", () => saveTel({ premium_prefixes: linesOf(prefixes) }), "vo-tel-lists-save"));
     if (!TEL.premium_prefixes.length) form.append(note(T("vo.tel.premium.warn"), true));
     return form;
   }

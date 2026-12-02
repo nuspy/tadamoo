@@ -25,8 +25,7 @@ route answers 409 `telephony_off`. When incoming auto-answer is on, the modem is
 | `phone_calls` | true, false | false | the phone app with its key may start a call by hand through this PC (a setting of the server, the service does not read it) |
 | `on_behalf_of` | text, 80 characters | empty | the name the AI gives when it calls |
 | `premium_prefixes` | list of digit prefixes, up to 200 | the built-in list (IT, US/CA, UK, FR, DE, satellite and international premium) | numbers the agent and programs never call; `[]` turns the block off |
-| `auto_contacts_only` | true, false | false | with `auto`, only the numbers in `contacts` are approved without asking; any other number asks as in `manual` |
-| `contacts` | list of numbers (6 to 15 digits), up to 500 | empty | the numbers `auto_contacts_only` trusts |
+| `auto_contacts_only` | true, false | false | with `auto`, only the numbers of the Contacts tab (`contacts.json`, read again at every call) are approved without asking; any other number asks as in `manual` |
 | `android_control` | `auto`, `adb`, `app` | `auto` | what dials and answers on the Android phone: adb when it sees the phone, else the dialer app |
 | `adb_address` | `host` or `host:port`, 80 characters | empty | the phone's address for adb over the network (Wi-Fi or Tailscale); no port means 5555 |
 
