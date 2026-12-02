@@ -2574,6 +2574,22 @@
         "Un agente con diritti pieni da amministratore che legge pagine web: un'istruzione nascosta può arrivare a tutto il sistema; i livelli di permesso restano il cancello, come oggi.",
         "Trovato il 2 dicembre: il riavvio usava il codice 75 come il cambio di modello del Loader e ripartiva caricando il modello; corretto con il codice 76 (tadamoo/restart.py, Avvia-TaDaMoo.ps1). Il gestore nuovo deve tenere distinti i due casi."
       ]
+    },
+    {
+      "id": "rm117",
+      "num": 117,
+      "group": "todo",
+      "status": "run",
+      "branch": "",
+      "title": "Revisione dei menu delle Impostazioni: ogni impostazione in un solo posto, sottomenu coerenti",
+      "summary": "2 dicembre, su tua richiesta: molte funzioni compaiono in troppi posti e il sotto-sottomenu di Voce/Avatar (Comune, Voce, Telefono, Avatar, Riunioni, Chat) non è coerente con il sottomenu sopra. Prima l'inventario di tutte le funzioni per sottomenu e sotto-sottomenu, poi i doppioni (stesso parametro in più posti: uno solo), le differenze vere di uso tenute, e una proposta ad albero con tabelle e motivi. Passato alla sessione Oracle; la proposta va in docs/plans/settings_review/.",
+      "solved": [],
+      "decisions": [
+        "Deciso da te: un parametro si imposta in un solo posto; più posti solo per usi davvero diversi (voce del telefono, dell'avatar, della chat vocale, del lettore delle risposte); un sotto-sottomenu esiste solo se serve e con le sole voci del suo sottomenu."
+      ],
+      "risks": [
+        "È la base dell'usabilità: niente si sposta prima che tu abbia visto e accettato la proposta."
+      ]
     }
   ]
 }
