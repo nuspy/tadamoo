@@ -1969,6 +1969,10 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 2 dicembre, su tua richiesta: come «Hey Google», il sistema sente la frase e avvia una delle quattro forme delle scorciatoie Ctrl+Maiusc+F1/F2/F4/F5 (diretto o agente, solo voce o con l'avatar). Si imposta in Impostazioni > Voce/Avatar > Comune: cosa avviare (o spento), la frase, l'addestramento. Ascolto a cascata per non tenere lo STT grande sempre acceso: soglia di rumore, poi rilevamento della voce (Silero, già installato), poi un modello piccolo che cerca solo la frase; lo STT parte dopo la frase. Niente costruito.
 
+**Fatto e problemi risolti**
+
+- Misurato il 2 dicembre sul Intel GNA 3.0 del i9-14900K (OpenVINO 2023.3, contatori RAPL di Windows, blocchi alternati con il riposo): sullo stesso lavoro (circa 40 milioni di moltiplicazioni-somme, quanto openWakeWord ogni 80 ms) la CPU spende 15,6 mJ per inferenza (0,5 ms, un core al 99%), il GNA 7,8 mJ (2,1 ms, il programma usa il 9% di un core mentre aspetta). In tempo reale (12,5 inferenze al secondo) sono 0,2 W contro 0,1 W, calcolati; la misura diretta non li distingue dal rumore del PC (oscillazioni di qualche watt). openWakeWord sulla CPU: 0,84 ms e 26 mJ per pezzo da 80 ms, circa 0,33 W ascoltando senza sosta.
+
 **Decisioni e punti aperti**
 
 - Deciso da te il 2 dicembre: openWakeWord.
@@ -1976,12 +1980,14 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Deciso da te: filtro facoltativo «solo la mia voce» con il riconoscimento già fatto (tadamoo/speech/voiceid.py: timbro e tono), sicurezza bassa.
 - Deciso da te: tutto si imposta accanto alla scelta di cosa avviare, in Voce/Avatar > Comune.
 - Deciso da te: niente insieme di confronto da 17 GB (solo per l'addestramento, non commerciale); un insieme piccolo nostro da dati liberi, meno pretese sullo scarto, prove prima di decidere quante ore.
+- Da decidere: CPU adesso per tutti; GNA solo come scelta in più per i portatili, dato che sul desktop il guadagno è circa 0,1 W mentre c'è voce.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Addestrato solo sulla tua voce il modello impara la frase detta da te, ma non esclude con certezza le altre voci: a chiudere è il filtro della voce.
 - Con poche registrazioni sbaglia di più (frase persa quando sei lontano o raffreddato, qualche attivazione falsa) rispetto all'addestramento con migliaia di voci sintetiche.
 - Il microfono resta aperto: Windows mostra il microfono in uso.
+- Il modello di openWakeWord non entra nel GNA così com'è (convoluzioni con 1 canale e larghezze sotto 16, operazione Max): servirebbe rifarlo per il GNA. Il plugin GNA esiste solo in OpenVINO 2023.3 (tolto dalla 2024.0); la libreria GNA è open source LGPL 2.1 e archiviata, il gna.dll del pacchetto OpenVINO ha licenza Intel proprietaria.
 
 ### 115. Modalità codice per gli strumenti (Code Mode / chiamata degli strumenti tramite codice) (decisione aperta)
 
