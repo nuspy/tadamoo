@@ -8,7 +8,7 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 |---|---|
 | fatto | 70 |
 | in corso | 12 |
-| decisione aperta | 5 |
+| decisione aperta | 6 |
 | in attesa | 19 |
 | non iniziato | 7 |
 
@@ -1923,6 +1923,19 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 - I rischi più seri secondo l'analisi: `/v1` usabile da ogni pagina web e, con la funzione per i programmi esterni sul primario cloud, a spese del provider; il modulo del terminale senza chiave quando è acceso; un proxy locale che fa sembrare «questo PC» ogni client; una chiave del telefono che vale una shell (livello auto). Alcuni punti sono ipotesi da provare (il proxy di billion-context).
 - Fuori da TaDaMoo: un `tailscale serve` sulla 8443 inoltra a 127.0.0.1:8080, la porta vietata; PostgreSQL ascolta su tutte le interfacce.
+
+### 114. «Hey Shan»: una frase che avvia da sola la chat vocale o l'avatar (decisione aperta)
+
+2 dicembre, su tua richiesta: come «Hey Google», il sistema sente la frase e avvia una delle quattro forme delle scorciatoie Ctrl+Maiusc+F1/F2/F4/F5 (diretto o agente, solo voce o con l'avatar). Si imposta in Impostazioni > Voce/Avatar > Comune: cosa avviare (o spento), la frase, l'addestramento. Ascolto a cascata per non tenere lo STT grande sempre acceso: soglia di rumore, poi rilevamento della voce (Silero, già installato), poi un modello piccolo che cerca solo la frase; lo STT parte dopo la frase. Niente costruito.
+
+**Decisioni e punti aperti**
+
+- Da decidere: motore della frase (openWakeWord addestrato in locale, oppure altro) e come addestrarlo (voci sintetiche, tue registrazioni, solo la tua voce).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Licenze dei dati usati per addestrare openWakeWord da verificare.
+- Il microfono resta aperto: Windows mostra il microfono in uso.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

@@ -2486,6 +2486,22 @@
       "risks": [
         "Gli indirizzi e l'email restano nella storia pubblica dei commit di GitHub. Restano nei file solo l'email di contatto pubblica (LICENSE, README) e indirizzi d'esempio."
       ]
+    },
+    {
+      "id": "rm114",
+      "num": 114,
+      "group": "todo",
+      "status": "decision",
+      "branch": "",
+      "title": "«Hey Shan»: una frase che avvia da sola la chat vocale o l'avatar",
+      "summary": "2 dicembre, su tua richiesta: come «Hey Google», il sistema sente la frase e avvia una delle quattro forme delle scorciatoie Ctrl+Maiusc+F1/F2/F4/F5 (diretto o agente, solo voce o con l'avatar). Si imposta in Impostazioni > Voce/Avatar > Comune: cosa avviare (o spento), la frase, l'addestramento. Ascolto a cascata per non tenere lo STT grande sempre acceso: soglia di rumore, poi rilevamento della voce (Silero, già installato), poi un modello piccolo che cerca solo la frase; lo STT parte dopo la frase. Niente costruito.",
+      "decisions": [
+        "Da decidere: motore della frase (openWakeWord addestrato in locale, oppure altro) e come addestrarlo (voci sintetiche, tue registrazioni, solo la tua voce)."
+      ],
+      "risks": [
+        "Licenze dei dati usati per addestrare openWakeWord da verificare.",
+        "Il microfono resta aperto: Windows mostra il microfono in uso."
+      ]
     }
   ]
 }
