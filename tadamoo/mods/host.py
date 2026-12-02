@@ -81,6 +81,7 @@ class ModHost:
             raise ModHostError("Node is not installed: the mods need it")
         self.stop()
         self._dirs = [str(Path(f).resolve()) for f in folders]
+        self.build_dir.mkdir(parents=True, exist_ok=True)          # a folder Node may read must be there when it starts, or Node does not grant it
         flags = ["--no-warnings", "--experimental-vm-modules", "--permission", f"--allow-fs-read={HOST.parent}", f"--allow-fs-read={self.build_dir}",
                  *[f"--allow-fs-read={d}" for d in self._dirs]]
         self.proc = subprocess.Popen([self.node, *flags, str(HOST)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
