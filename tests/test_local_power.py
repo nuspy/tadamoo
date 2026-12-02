@@ -188,6 +188,19 @@ def test_the_idle_pass_unloads_basalt_and_stops_llama_cpp_and_leaves_the_others(
     assert quiet not in [p["id"] for p in reg.load()["providers"] if p.get("auto_unload")]
 
 
+def test_the_engine_unloads_by_itself_when_no_provider_of_this_server_is_in_the_list(world):
+    _, _, reg, ledger, clock = world
+    seen = []
+    svc = types.SimpleNamespace(unload=lambda idle_for=None: seen.append(idle_for) or "unloaded")
+    watch = local_power.Power(reg, ledger, svc, clock=clock, log=lambda text: None)
+    assert watch.check() == ["basalt:unloaded"] and seen == [local_power.IDLE_DEFAULT_MINUTES * 60.0]
+    here = reg.add({"type": "basalt", "name": "Here"})["id"]               # a provider of this server with the box off: its choice wins
+    seen.clear()
+    assert watch.check() == [] and seen == []
+    reg.set_idle(here, auto_unload=True, minutes=3)
+    assert watch.check() == ["basalt:unloaded"] and seen == [180.0]
+
+
 def test_a_prompt_loads_basalt_when_it_is_the_primary_and_goes_to_the_cloud_when_it_is_not(world):
     cloud, local, reg, ledger, _ = world
     loader = Wakes(loaded=False)

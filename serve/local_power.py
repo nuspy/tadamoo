@@ -1,7 +1,8 @@
 """The models on this PC that unload by themselves when nobody uses them, and the server in standby that loads the Machine Default when a prompt comes.
 
 `Power.check` runs every half minute for the providers set to unload when idle (Models > Providers):
-* TaDaMoo (this server): the engine ends between requests, as `Service.unload` does, after the minutes set;
+* TaDaMoo (this server): the engine ends between requests, as `Service.unload` does, after the minutes set; with no provider "TaDaMoo (this server)" in the
+  list it still does, after the default minutes, so a model nobody uses never keeps the memory;
 * llama.cpp: llama-server, which this server started, is stopped;
 * vLLM: it is put to sleep (`/sleep`), which frees the GPU and keeps the server, or, when it was not started with sleep mode, closed;
 * LM Studio keeps its own timer: every request carries `ttl` (tadamoo/llm/power.py), so nothing is done here.
@@ -18,6 +19,7 @@ from tadamoo.llm import power
 from tadamoo.llm.store import IDLE_DEFAULT_MINUTES
 
 CHECK_EVERY_S = 30.0
+THIS_SERVER = {"id": "", "type": "basalt", "name": "TaDaMoo (this server)", "auto_unload": True, "idle_minutes": IDLE_DEFAULT_MINUTES}
 
 
 class Power:
@@ -38,7 +40,10 @@ class Power:
     def check(self) -> List[str]:
         """One pass; the actions taken, as short words (for the log and the tests)."""
         done: List[str] = []
-        for prov in self.registry.load().get("providers", []):
+        provs = list(self.registry.load().get("providers", []))
+        if not any(p.get("type") == "basalt" for p in provs):
+            provs.append(THIS_SERVER)
+        for prov in provs:
             if not prov.get("auto_unload"):
                 continue
             kind, idle = prov.get("type"), self._idle_s(prov)
