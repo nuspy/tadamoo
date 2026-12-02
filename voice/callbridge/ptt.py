@@ -787,6 +787,10 @@ class PushToTalkManager:
         if opening:
             session.first_utterance = str(opening.get("text") or "")
             session.greeting = str(opening.get("greet") or "")
+            try:
+                session_brain.reset_session()                # a session opened by the wake phrase starts a conversation of its own
+            except Exception as e:  # noqa: BLE001
+                log.warning("Push-to-talk: nuova conversazione non avviata: %s", e)
         with self._lock:
             self._session = session
             self._brain = session_brain

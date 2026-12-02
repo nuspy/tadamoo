@@ -17,7 +17,7 @@ The file is the one serve/voice_settings.py writes:
      "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
-     "wake": {"action": "off|direct_voice|harness_voice|direct_avatar|harness_avatar", "phrase": "Hey Shan", "owner_only": true|false,
+     "wake": {"action": "off|voice|avatar|direct_voice|harness_voice|direct_avatar|harness_avatar", "phrase": "Hey Shan", "owner_only": true|false,
               "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600}}
 This module reads it without importing `serve` or `tadamoo` (the service has its own interpreter). A missing, unreadable or damaged file,
 or a bad value in it, gives the defaults: the service never fails because of its settings.
@@ -139,7 +139,7 @@ class Dictation:
     hotkey: str = "alt+space"
 
 
-WAKE_ACTIONS = ("off", "direct_voice", "harness_voice", "direct_avatar", "harness_avatar")
+WAKE_ACTIONS = ("off", "voice", "avatar", "direct_voice", "harness_voice", "direct_avatar", "harness_avatar")
 WAKE_PHRASE_MAX = 40
 WAKE_IDLE_RANGE = (5, 600)
 

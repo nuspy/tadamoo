@@ -314,6 +314,18 @@ class StreamingSession:
         r = " ".join(self._words(self._last_response))
         if u in r:                      # eco verbatim (anche parziale)
             return True
+        # La coda di una risposta che rientra storpiata all'inizio ("... e io li' a cercare domini esotici"): una sequenza
+        # di almeno 5 parole di fila della risposta che copre almeno meta' dell'enunciato.
+        rw_ = self._words(self._last_response)
+        best = 0
+        for i in range(len(uw)):
+            for j in range(len(rw_)):
+                k = 0
+                while i + k < len(uw) and j + k < len(rw_) and uw[i + k] == rw_[j + k]:
+                    k += 1
+                best = max(best, k)
+        if best >= 5 and best * 2 >= len(uw):
+            return True
         last = set(self._words(self._last_response))
         overlap = sum(1 for w in uw if w in last) / len(uw)
         if overlap >= 0.85 and len(uw) >= 6:
@@ -454,7 +466,7 @@ class StreamingSession:
     def _brain(self, stt: HandySttClient, tts: HandyTtsClient) -> None:
         """Enunciato STT -> cervello (streaming) -> Handy TTS, con barge-in."""
         if self.greeting:                                    # "Dimmi", or "Va bene, ci penso io" before the request said with the phrase
-            self._deliver_response(tts, self.greeting, stt)
+            self._say_alone(tts, stt, self.greeting)
         if self.first_utterance:
             stt.utterances.put(self.first_utterance)
         while not self._stop.is_set():
@@ -577,6 +589,24 @@ class StreamingSession:
                     self._cooldown.clear()
                     self._listening.set()
                     log.debug("Ascolto attivo")
+
+    def _say_alone(self, tts: HandyTtsClient, stt, text: str) -> None:
+        """Dice `text` con il microfono muto, come una risposta: in half-duplex, poi la stessa pausa e lo scarto dell'eco di fine turno."""
+        if not self.half_duplex:
+            self._deliver_response(tts, text, stt)
+            return
+        self._listening.clear()
+        self._processing.set()
+        try:
+            self._deliver_response(tts, text, stt)
+        finally:
+            self._processing.clear()
+            self._cooldown.set()
+            self._stop.wait(self.cfg.ptt_post_tts_pause_s + self.cfg.ptt_listen_warmup_s)
+            drain_queue(stt.utterances)
+            self._take_language_info(stt)
+            self._cooldown.clear()
+            self._listening.set()
 
     def _prepara_turno(self, utterance: str) -> None:
         """Aggancio all'INIZIO del turno, prima di interrogare il modello.

@@ -109,6 +109,20 @@ def test_a_steady_noise_becomes_the_floor():
     assert c.stats["loud"] - before < 3
 
 
+def test_the_tail_of_an_answer_heard_back_is_an_echo_and_a_real_question_is_not():
+    from callbridge.streaming import StreamingSession
+    s = StreamingSession.__new__(StreamingSession)
+    s._last_response = "Aaah, Carlo Magno! Il microfono ti aveva trasformato dimmi di Carlo Magno in dinni.diante, e io lì a cercare domini esotici"
+    assert s._looks_like_echo("Uノretch u onto Dianthe e io lì a cercare domini esotici.")
+    assert not s._looks_like_echo("Raccontami di Carlo Magno e dei suoi figli")
+    assert not s._looks_like_echo("che ore sono adesso")
+
+
+def test_the_two_first_forms_follow_who_answers():
+    assert wl.ACTIONS["voice"] == ("", False) and wl.ACTIONS["avatar"] == ("", True)
+    assert set(sb.WAKE_ACTIONS) == {"off"} | set(wl.ACTIONS)
+
+
 def test_the_threshold_follows_the_sensitivity():
     assert wl.threshold(0.5) == 0.5 and wl.threshold(0.8) == pytest.approx(0.2) and wl.threshold(0.99) == 0.05 and wl.threshold(0.0) == 0.95
 
