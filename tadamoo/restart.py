@@ -20,7 +20,8 @@ Run = Callable[[Sequence[str]], Any]
 Spawn = Callable[[Sequence[str]], Any]
 
 
-RESTART_EXIT = 75         # the exit code of a restart asked under a supervisor: not a clean exit, so the supervisor starts the server again
+RESTART_EXIT = 76         # the exit code of a restart asked under a supervisor: not a clean exit, so the supervisor starts the server again as it was
+                          # started (in standby when it was); 75 is the Loader's "another model", which starts it again with that model loaded
 
 
 def _exit_soon(code: int = 0, seconds: float = 1.0) -> None:

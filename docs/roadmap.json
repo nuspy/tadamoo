@@ -2565,12 +2565,14 @@
         "Deciso da te: icona nascosta nella barra per il gestore: spegni, riavvia, avvio automatico sì/no, accendi, stato.",
         "Deciso da te: l'icona di TaDaMoo resta e aggiunge: caricare o scaricare un modello locale e metterlo come fornitore principale; scaricare i modelli e spegnere i motori, tornando al modello in cloud usato prima; scegliere il fornitore principale; con un principale in cloud e un modello locale caricato, una finestra chiede se scaricare il modello e spegnere il motore.",
         "Deciso da te: cliccare l'icona di TaDaMoo con TaDaMoo già acceso apre solo la finestra e si collega, nessuna seconda istanza.",
-        "Deciso da te: un aiutante elevato sempre disponibile, senza UAC, per il livello admin degli script e per ogni operazione da amministratore; TaDaMoo deve avere il massimo accesso al sistema operativo."
+        "Deciso da te: un aiutante elevato sempre disponibile, senza UAC, per il livello admin degli script e per ogni operazione da amministratore; TaDaMoo deve avere il massimo accesso al sistema operativo.",
+        "Deciso da te: una sola icona nella barra, quella del gestore, con anche i comandi di TaDaMoo; se TaDaMoo è spento, ogni comando tranne Spegni lo accende prima. L'app di TaDaMoo resta solo la finestra; il servizio voce lo avvia il programmino dell'icona."
       ],
       "risks": [
         "Prima del login non esiste un desktop: server e gestore girano nella sessione 0; le icone nella barra sono un programma piccolo che parte al tuo accesso e parla col gestore.",
         "Installare il nuovo servizio richiede una volta i diritti di amministratore (UAC davanti a te).",
-        "Un agente con diritti pieni da amministratore che legge pagine web: un'istruzione nascosta può arrivare a tutto il sistema; i livelli di permesso restano il cancello, come oggi."
+        "Un agente con diritti pieni da amministratore che legge pagine web: un'istruzione nascosta può arrivare a tutto il sistema; i livelli di permesso restano il cancello, come oggi.",
+        "Trovato il 2 dicembre: il riavvio usava il codice 75 come il cambio di modello del Loader e ripartiva caricando il modello; corretto con il codice 76 (tadamoo/restart.py, Avvia-TaDaMoo.ps1). Il gestore nuovo deve tenere distinti i due casi."
       ]
     }
   ]

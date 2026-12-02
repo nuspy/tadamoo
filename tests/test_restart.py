@@ -27,7 +27,7 @@ def test_under_a_supervisor_a_restart_only_exits_with_an_error_code_and_spawns_n
     calls = {"spawn": [], "exit": []}
     out = restart.restart(env={"TADAMOO_SUPERVISED": "1"}, run=lambda cmd: calls.__setitem__("ran", cmd), spawn=lambda cmd: calls["spawn"].append(cmd),
                           exit_soon=lambda code=0: calls["exit"].append(code))
-    assert out == {"way": "supervisor", "exit": restart.RESTART_EXIT} and calls["spawn"] == [] and calls["exit"] == [75] and "ran" not in calls
+    assert out == {"way": "supervisor", "exit": restart.RESTART_EXIT} and calls["spawn"] == [] and calls["exit"] == [76] and "ran" not in calls
     assert restart.supervised({"TADAMOO_SUPERVISED": "1"}) and not restart.supervised({"TADAMOO_SUPERVISED": "0"}) and not restart.supervised({})
     named = restart.restart(env={"TADAMOO_SUPERVISED": "1", "TADAMOO_SERVICE_NAME": "svc"}, run=lambda cmd: None, spawn=lambda cmd: None, exit_soon=lambda code=0: None, platform="win32")
     assert named["way"] == "service"              # a service named to the manager is still restarted through it

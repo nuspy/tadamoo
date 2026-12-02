@@ -87,7 +87,8 @@ $AttesaMaxS = 600         # 10 minuti per la prima risposta HTTP
 $AttesaCaricoS = 1800     # -server: 30 minuti perché il modello sia carico
 $AttesaRispostaS = 60     # -server con un server già acceso: il tempo per rispondere, poi lo si riusa
 if ($env:TADAMOO_ASK_TIMEOUT_S -match '^\d+$') { $AttesaRispostaS = [int]$env:TADAMOO_ASK_TIMEOUT_S }
-$RiavvioModello = 75      # codice d'uscita del server quando il Loader ha scelto un altro modello: si riavvia
+$RiavvioModello = 75      # codice d'uscita del server quando il Loader ha scelto un altro modello: si riavvia con quello
+$RiavvioServer = 76       # codice d'uscita di un riavvio chiesto al server (tadamoo/restart.py): si riavvia com'era partito, in standby se lo era
 
 function Scrivi([string]$Testo, [string]$Colore = 'Gray') { Write-Host $Testo -ForegroundColor $Colore }
 function GiB([double]$Byte) { '{0:N1} GiB' -f ($Byte / $GiB) }
@@ -645,6 +646,7 @@ function Avvia-Server {
     Scrivi ''
     return $id
 }
+$cmdLineIniziale = $cmdLine
 $idServer = Avvia-Server
 
 # ------------------------------------------------------------------ log dal vivo, attesa, browser
@@ -678,6 +680,16 @@ try {
             Scrivi (T 'Il Loader ha scelto un altro modello: riavvio TaDaMoo Win+GUI con quello (la pagina si ricollega da sola).' 'The Loader chose another model: TaDaMoo Win+GUI starts again with it (the page reconnects by itself).') Cyan
             $lettore.Dispose()
             $cmdLine = $cmdLine -replace ' --standby$', ' --listen-first'      # il modello scelto nel Loader si carica
+            $idServer = Avvia-Server
+            $lettore = Apri-Log
+            $t0 = Get-Date
+            continue
+        }
+        if ($codice -eq $RiavvioServer -and $legato) {
+            Mostra-Log
+            Scrivi (T 'Riavvio chiesto: TaDaMoo riparte com''era partito.' 'Restart asked: TaDaMoo starts again as it was started.') Cyan
+            $lettore.Dispose()
+            $cmdLine = $cmdLineIniziale                                        # un riavvio non carica un modello che all'avvio non c'era
             $idServer = Avvia-Server
             $lettore = Apri-Log
             $t0 = Get-Date
