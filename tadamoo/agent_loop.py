@@ -722,6 +722,41 @@ class AgentLoop:
         self.append({"role": "tool", "tool_call_id": call.call_id, "name": name, "content": text})
         return worked, text
 
+    def call_from_script(self, name: str, arguments: Dict[str, Any], parent: str, checkpointed: List[Any], script: str) -> "tuple[bool, str, bool]":
+        """A tool call made by a run_script script (tadamoo/scripting): the same gate as the model's own calls, at this conversation's
+        level, one checkpoint for the whole script, never taken for a loop. Nothing is added to the model's messages: the answer goes to the
+        script only. Shown under the script's own card (`parent`). Returns whether it worked, the answer, and whether it is content from outside."""
+        call = ParsedCall("scr_" + uuid.uuid4().hex[:10], name, arguments)
+        tool = self.tools.get(name)
+        self._emit({"type": "tool_start", "call_id": call.call_id, "name": name, "arguments": arguments, "parent": parent, "script": script,
+                    "effect": tool.effect.value if tool else None})
+        result = self._execute(call, checkpointed, loop_check=False)
+        text = self._stringify(name, result.output)
+        worked = result.decision == "executed" and not result.is_error
+        outside = bool(worked and self._from_outside(tool, arguments))
+        if worked:
+            text = self._screened(name, text, tool, arguments)
+        if result.feedback:
+            text += "\n[harness] " + result.feedback
+        self._emit({"type": "tool_end", "call_id": call.call_id, "name": name, "status": "completed" if worked else "failed",
+                    "decision": result.decision, "output": text[:2000], "parent": parent, "script": script})
+        return worked, text, outside
+
+    def current_call(self) -> str:
+        """The id of the tool call this thread is running, or ""."""
+        return getattr(_call_note, "call_id", "") or ""
+
+    def fence_script_result(self, text: str) -> str:
+        """A script's result that carries content from outside, fenced as data like a direct read of it."""
+        self.untrusted_since_user = True
+        return _fence_untrusted("run_script", text)
+
+    def record_script(self, script: str, code: str, res: Any, result_chars: int) -> None:
+        """One audit record for a whole script: a hash and a preview of its code, its calls, and how much stayed out of the context."""
+        import hashlib
+        self._audit("script_run", {"script": script, "code_sha256": hashlib.sha256(code.encode("utf-8")).hexdigest(), "code_preview": code[:300],
+                                   "calls": len(res.calls), "ok": bool(res.ok), "seconds": res.seconds, "result_chars": result_chars})
+
     def run_for_app(self, name: str, arguments: Dict[str, Any], origin: str) -> "tuple[bool, str]":
         """A tool call an MCP app made, not the model: it goes through the same gate (arguments checked, hooks, permissions, a checkpoint, the audit record) and is
         counted as outside content, but nothing is added to the model's messages: what it learns it learns from what the app says (docs/mcp-apps.md)."""
@@ -761,6 +796,7 @@ class AgentLoop:
         and run never sees it, and it never changes a decision; it is kept on the result for display."""
         args, description = self.tools.split_description(call.name, call.arguments)
         _call_note.text = description
+        _call_note.call_id = call.call_id
         try:
             result = (loop_check and self._repeated(call, args)) or self._guarded(call, args, checkpointed, loop_check)
         finally:

@@ -1969,6 +1969,10 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 2 dicembre, su tua richiesta: invece di chiamare gli strumenti uno alla volta, tornando ogni volta dal modello con i risultati intermedi nel contesto e con l'elenco intero degli strumenti nel prompt, il modello vede gli strumenti come funzioni tipizzate, scrive uno script che li concatena e lo script gira in un ambiente isolato; al modello torna solo il risultato. Idea di Cloudflare (Code Mode), di Anthropic (code execution with MCP, programmatic tool calling) e di Block (Goose). Per noi lo script sarebbe in Python, che sappiamo già eseguire. Niente costruito.
 
+**Fatto e problemi risolti**
+
+- Fase F1 fatta il 2 dicembre: run_script (tadamoo/scripting) con gli strumenti come funzioni Python, ogni chiamata dal cancello dell'agente al livello della conversazione (AgentLoop.call_from_script), nessun risultato intermedio nella conversazione, guardia che vieta allo script scritture, connessioni e programmi, codice tenuto in .tadamoo/run, audit script_run, tool_help con la firma Python per ogni strumento; interruttore code_mode nelle impostazioni di inferenza, spento di base; tests/test_code_mode.py su un agente vero.
+
 **Decisioni e punti aperti**
 
 - Deciso da te il 2 dicembre: vale per tutti i modelli, locali e in cloud (per esempio Qwen in cloud), non solo per Flash-Next.
@@ -1988,6 +1992,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - I permessi per strumento, le approvazioni e la regola del due devono continuare a valere anche per le chiamate fatte dallo script.
 - Con uno script si vede meno passo per passo cosa fa l'agente: serve il registro delle chiamate.
 - Trovato da Oracle: switch_visuals cambia la lista degli strumenti a chat aperta, contro la regola degli strumenti a freddo (cache del prefisso).
+- Trovato il 2 dicembre: tests/test_cold_tools.py chiede che l'elenco con gli strumenti a freddo sia sotto l'80% di quello pieno; oggi è all'80,4% anche senza Code Mode: il risparmio è sceso.
 
 ### 116. Gestore di TaDaMoo al posto del servizio Windows: avvio, riavvio se cade, comandi senza amministratore (decisione aperta)
 

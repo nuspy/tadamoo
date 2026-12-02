@@ -46,8 +46,9 @@ def test_tool_help_gives_the_whole_definition_of_a_cold_tool_and_names_the_cold_
     cold_tools.apply_cold(reg, ("docx_edit",))
     text = reg.execute("tool_help", {"name": "docx_edit"})
     assert LONG.strip() in text and json.dumps(FULL) in text
-    other = reg.execute("tool_help", {"name": "read_file"})
-    assert "not a cold tool" in other and "docx_edit" in other
+    other = reg.execute("tool_help", {"name": "read_file"})                     # a tool in the list is described too (run_script needs its signature)
+    assert other.startswith("read_file:") and "Python (in run_script): read_file(" in other
+    assert "There is no tool" in reg.execute("tool_help", {"name": "no_such_tool"})
 
 
 def test_a_wrong_call_to_a_cold_tool_is_refused_by_the_real_schema_and_says_where_to_look():

@@ -47,14 +47,23 @@ def apply_cold(registry: Any, names: Optional[tuple] = None) -> List[str]:
     cold = registry.set_cold(list(cold_names() if names is None else names))
     if not cold:
         return []
+    add_tool_help(registry)
+    return cold
+
+
+def add_tool_help(registry: Any) -> None:
+    """tool_help: the whole definition of any tool (description, JSON schema, Python signature for run_script). Added once."""
+    if registry.get("tool_help") is not None:
+        return
 
     def tool_help(name: str) -> str:
         tool = registry.get(str(name).strip())
-        if tool is None or not tool.cold:
-            return f"'{name}' is not a cold tool: its full definition is in the tool list. The cold tools: {', '.join(registry.cold_names())}."
+        if tool is None:
+            found, near = registry.resolve(str(name).strip())
+            hint = f" Did you mean {', '.join(near)}?" if near else ""
+            return f"There is no tool '{name}'.{hint}"
         return registry.describe(tool.name)
 
     registry.register("tool_help", "Gives the whole definition (description and parameters) of a tool whose list entry says to call tool_help first. Ask it before you use that tool the first time.",
                       {"type": "object", "properties": {"name": {"type": "string", "description": "The tool's name"}}, "required": ["name"]},
                       EffectClass.PURE, tool_help)
-    return cold

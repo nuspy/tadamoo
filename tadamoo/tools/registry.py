@@ -311,7 +311,9 @@ class ToolRegistry:
         tool = self.get(name)
         if tool is None:
             raise KeyError(f"Unknown tool: '{name}'")
-        return f"{tool.name}: {tool.description}\nParameters (JSON schema): {json.dumps(tool.parameters, ensure_ascii=False)}"
+        from tadamoo.scripting import python_signature
+        return (f"{tool.name}: {tool.description}\nParameters (JSON schema): {json.dumps(tool.parameters, ensure_ascii=False)}"
+                f"\nPython (in run_script): {python_signature(tool)}")
 
     def _cold_error(self, name: str, exc: "ToolArgumentError") -> "ToolArgumentError":
         tool = self.get(name)

@@ -2548,9 +2548,12 @@
         "Ogni modello deve scrivere script corretti: da provare sui modelli che usi (Flash-Next in locale, Qwen in cloud) prima di farne il modo normale.",
         "I permessi per strumento, le approvazioni e la regola del due devono continuare a valere anche per le chiamate fatte dallo script.",
         "Con uno script si vede meno passo per passo cosa fa l'agente: serve il registro delle chiamate.",
-        "Trovato da Oracle: switch_visuals cambia la lista degli strumenti a chat aperta, contro la regola degli strumenti a freddo (cache del prefisso)."
+        "Trovato da Oracle: switch_visuals cambia la lista degli strumenti a chat aperta, contro la regola degli strumenti a freddo (cache del prefisso).",
+        "Trovato il 2 dicembre: tests/test_cold_tools.py chiede che l'elenco con gli strumenti a freddo sia sotto l'80% di quello pieno; oggi è all'80,4% anche senza Code Mode: il risparmio è sceso."
       ],
-      "solved": []
+      "solved": [
+        "Fase F1 fatta il 2 dicembre: run_script (tadamoo/scripting) con gli strumenti come funzioni Python, ogni chiamata dal cancello dell'agente al livello della conversazione (AgentLoop.call_from_script), nessun risultato intermedio nella conversazione, guardia che vieta allo script scritture, connessioni e programmi, codice tenuto in .tadamoo/run, audit script_run, tool_help con la firma Python per ogni strumento; interruttore code_mode nelle impostazioni di inferenza, spento di base; tests/test_code_mode.py su un agente vero."
+      ]
     },
     {
       "id": "rm116",

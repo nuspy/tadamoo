@@ -1295,6 +1295,8 @@ class SessionManager:
             cmd += ["--effort", rec["effort"]]
         if (rec.get("inference") or {}).get("cold_tools") is False:
             cmd.append("--no-cold-tools")
+        if (rec.get("inference") or {}).get("code_mode") is True:
+            cmd.append("--code-mode")
         for flag in ("images", "charts"):
             if rec.get(flag):
                 cmd += [f"--{flag}", rec[flag]]
