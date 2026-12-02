@@ -164,7 +164,7 @@
     const common = panel("vbs-panel-common", "common"), h = el("h3", "vt-h", T("vt.set.title"));
     h.id = "vb-h2"; common.setAttribute("aria-labelledby", h.id);
     common.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), personaPick(), permission(), hotkeys(),
-      ...(window.VoiceArchives ? [archivesPick()] : []), note(brainMsg.text, brainMsg.bad), ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []));
+      ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []), ...(window.VoiceArchives ? [archivesPick()] : []), note(brainMsg.text, brainMsg.bad));
     const voice = panel("vbs-panel-voice", "voice");
     voice.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []),
       ...(window.VoiceDictation ? [window.VoiceDictation.settingsCard(api)] : []));

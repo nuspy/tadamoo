@@ -35,6 +35,7 @@
   }
 
   function paint() {
+    ui.title.textContent = T("vw.title", cfg ? cfg.phrase : "Hey Shan");
     if (cfg) {
       ui.action.value = cfg.action;
       if (document.activeElement !== ui.phrase) ui.phrase.value = cfg.phrase;
@@ -103,8 +104,9 @@
   function field(cls) { return el("div", "vw-field" + (cls ? " " + cls : "")); }
 
   function build(api) {
-    const box = el("section", "vt-card"), h = el("h3", "vt-h", T("vw.title"));
+    const box = el("section", "vt-card vw-card"), h = el("h3", "vt-h", T("vw.title", "Hey Shan"));
     h.id = "vw-h"; box.setAttribute("aria-labelledby", h.id);
+    const badge = el("p", "vw-badge", T("vw.badge"));
 
     const fa = field(), la = el("label", "", T("vw.action")), action = el("select");
     la.htmlFor = "vw-action"; action.id = "vw-action";
@@ -157,8 +159,8 @@
     lv.append(live, hit, falseBtn);
 
     const status = el("p", "vt-note"); status.id = "vw-note"; status.hidden = true;
-    box.append(h, el("p", "vt-help", T("vw.intro")), fa, fp, fo, fg, fs, tr, lv, status);
-    Object.assign(ui, { action, phrase, owner, generic, sens, sensVal, count, recPos, recNeg, train, clear, job, live, hit, falseBtn, note: status });
+    box.append(badge, h, el("p", "vt-help", T("vw.intro")), fa, fp, fo, fg, fs, tr, lv, status);
+    Object.assign(ui, { title: h, action, phrase, owner, generic, sens, sensVal, count, recPos, recNeg, train, clear, job, live, hit, falseBtn, note: status });
     return box;
   }
 

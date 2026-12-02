@@ -1,4 +1,6 @@
 /* The "Wake phrase" card of Settings > Voice/Avatar > Common. Mobile first: one column, every target 44px or more, nothing wider than the screen. */
+.vw-card { border: 2px solid var(--accent); }
+.vw-badge { margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
 .vw-field { display: grid; gap: 4px; min-width: 0; margin: 0 0 12px; }
 .vw-field > label:not(.vt-check) { font-weight: 600; color: var(--fg); }
 .vw-field .vt-check { min-height: 44px; align-items: center; }

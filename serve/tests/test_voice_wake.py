@@ -149,7 +149,7 @@ class PageTest(unittest.TestCase):
     def test_every_string_is_in_both_languages(self):
         keys = {k for k in re.findall(r'T\("(vw\.[a-z0-9.]+)"', JS) if not k.endswith(".")} | {"vw.a." + a for a in vs.WAKE_ACTIONS}
         keys |= {"vw.why.off", "vw.why.features", "vw.why.train", "vw.why.start", "vw.hit.opened", "vw.hit.notowner", "vw.hit.noowner", "vw.hit.busy"}
-        it_start = I18N.index('"vw.title": "Frase di attivazione"')
+        it_start = I18N.index('"vw.title": "Avvio automatico')
         en, it = I18N[:it_start], I18N[it_start - 200:]
         for k in sorted(keys):
             self.assertTrue(f'"{k}":' in en and f'"{k}":' in it, k)
