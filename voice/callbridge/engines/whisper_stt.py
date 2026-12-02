@@ -505,6 +505,7 @@ class NativeSttClient:
         self._vad_path = _find_silero(vad_model)
         self.utterances: queue.Queue[str] = queue.Queue()
         self.speech_events: queue.Queue[str] = queue.Queue()
+        self.voice_at = 0.0                                 # the last frame the VAD took for voice (monotonic): someone is still speaking
         self._in: queue.Queue[np.ndarray] = queue.Queue()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -626,6 +627,7 @@ class NativeSttClient:
                 if is_speech:
                     speech_frames += 1
                     silence_frames = 0
+                    self.voice_at = time.monotonic()
                     if not in_speech and speech_frames >= start_need:
                         # L'attacco sta nel preroll: si antepone, cosi' la
                         # prima sillaba entra nella trascrizione.

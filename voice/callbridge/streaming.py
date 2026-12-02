@@ -51,6 +51,7 @@ log = logging.getLogger("callbridge.streaming")
 
 UPLINK_AHEAD_S = 0.4           # audio accodato alle casse oltre quello che suonano
 UPLINK_PREBUFFER_S = 0.8       # voce pronta prima di partire quando il motore sta ancora generando
+STUCK_S = 8.0                  # a reply whose audio has not moved this long is over: the microphone opens again
 
 
 def _pending(audio) -> float:
@@ -287,6 +288,11 @@ class StreamingSession:
         return True
 
     @property
+    def last_voice(self) -> float:
+        """When the person's voice was last heard by the VAD, even before the utterance ends and is transcribed."""
+        return float(getattr(getattr(self, "_stt_client", None), "voice_at", 0.0) or 0.0)
+
+    @property
     def phase(self) -> str:
         """Fase corrente, derivata dagli Event interni. API pubblica cosi' GUI
         e overlay non leggono attributi privati (_tts_active/_processing/...):
@@ -360,6 +366,7 @@ class StreamingSession:
         from .engines import make_stt_client, make_tts_client
         ls = self._lang_session
         stt = make_stt_client(self.cfg, follow=ls is not None and ls.settings.follow and not ls.stt_fixed)
+        self._stt_client = stt
         tts = make_tts_client(self.cfg)
         try:
             stt.start()
@@ -903,9 +910,22 @@ class StreamingSession:
         else:
             return  # nessun audio prodotto (risposta vuota)
         last_active = time.monotonic()
+        io = getattr(self, "_audio_io", None)
+        moved, left = time.monotonic(), _pending(io) if io is not None else 0.0
         while not self._stop.is_set():
             if self._tts_occupato(tts):
                 last_active = time.monotonic()
+                now_left = _pending(io) if io is not None else 0.0
+                if now_left != left or not tts.audio.empty():
+                    moved, left = time.monotonic(), now_left
+                elif time.monotonic() - moved >= STUCK_S:           # nothing plays and nothing comes: the listening opens again
+                    busy = getattr(tts, "busy", None)
+                    log.warning("Riproduzione ferma da %.0f s (in coda %.2f s, sintesi %s): il microfono si riapre",
+                                STUCK_S, now_left, "in corso" if callable(busy) and busy() else "ferma")
+                    if io is not None and hasattr(io, "clear_out"):
+                        io.clear_out()
+                    self._tts_active.clear()
+                    return
             elif time.monotonic() - last_active >= quiet:
                 return
             time.sleep(0.05)

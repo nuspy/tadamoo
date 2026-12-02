@@ -102,6 +102,9 @@ class WakeService:
     def _busy(self) -> bool:
         if self.recording or self.job["phase"] == "running":
             return True
+        speaker = getattr(self.state, "speaker", None)
+        if speaker is not None and speaker.speaking():               # Shan's own voice from the speakers is not the phrase
+            return True
         try:
             from callbridge import dictation
             d = dictation.current()

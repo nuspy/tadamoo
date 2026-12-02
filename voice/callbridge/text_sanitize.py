@@ -82,6 +82,24 @@ _INSTRUCTION_ECHO = re.compile(
 # punto". Servono almeno DUE segni, altrimenti si mangerebbe il punto fermo.
 _SOSPENSIONE = r"(?:[.…](?:[ \t]*[.…])+|…)"
 
+# Punti che il TTS pronuncia «punto»: le migliaia (40.000), le abbreviazioni
+# (a.C., d.C., ecc.) e i trattini lunghi tra parole, che diventano una pausa.
+_THOUSANDS = re.compile(r"(?<=\d)\.(?=\d{3}(?!\d))")
+_ABBREVIATIONS = ((re.compile(r"\ba\.\s?C\."), "avanti Cristo"), (re.compile(r"\bd\.\s?C\."), "dopo Cristo"),
+                  (re.compile(r"\becc\.(?=\s|$)"), "eccetera"), (re.compile(r"\betc\.(?=\s|$)"), "etcetera"))
+_DASH_BETWEEN = re.compile(r"\s+[–—]\s+")
+_RANGE = re.compile(r"(?<=\d)\s?[–—]\s?(?=\d)")
+
+
+def _spoken_marks(t: str) -> str:
+    while _THOUSANDS.search(t):
+        t = _THOUSANDS.sub("", t)
+    for rule, words in _ABBREVIATIONS:              # the abbreviation's dot also ended the sentence when a capital or the end follows
+        t = rule.sub(lambda m, w=words: w + ("." if re.match(r"\s*(?:$|[A-ZÀ-Þ])", t[m.end():]) else ""), t)
+    t = _RANGE.sub("-", t)
+    return _DASH_BETWEEN.sub(", ", t)
+
+
 _TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$")
 
 _SENT_END = re.compile(r"[.!?…：:;\n]")
@@ -262,6 +280,7 @@ def sanitize_for_tts(text: str) -> str:
     t = _STRAY.sub(" ", t)
     t = _SYS_MARKER.sub(" ", t)        # [OUT-OF-BAND USER MESSAGE] & simili
     t = _EMOJI.sub(" ", t)             # emoji/simboli: il TTS li leggerebbe
+    t = _spoken_marks(t)               # punti di migliaia e abbreviazioni: il TTS direbbe «punto»
     t = _TEXT_EMOTICON.sub(" ", t)     # faccine testuali :-) ;) :D
     # blocchi e inline di codice
     t = re.sub(r"```.*?```", " ", t, flags=re.S)

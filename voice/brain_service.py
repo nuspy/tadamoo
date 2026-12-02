@@ -13,11 +13,13 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 
 log = logging.getLogger("voice.brain")
 
 SAY_MAX_CHARS = 300
+SAY_TAIL_S = 4.0                 # after a sentence the wake phrase stays deaf this long: the next piece of a long text follows
 
 
 class Busy(Exception):
@@ -151,6 +153,11 @@ class Speaker:
         self._synth = synth
         self._play = play
         self._busy = threading.Lock()
+        self._ended = 0.0                                            # when the last sentence finished playing (monotonic)
+
+    def speaking(self, tail_s: float = SAY_TAIL_S) -> bool:
+        """Whether a sentence is playing or ended less than `tail_s` ago: a text said in pieces (voice_say) leaves short gaps between them."""
+        return self._busy.locked() or time.monotonic() - self._ended < tail_s
 
     def _default_synth(self, text: str, preview: dict | None = None):
         from callbridge import engines
@@ -193,6 +200,7 @@ class Speaker:
             (self._play or self._default_play)(samples, rate)
             return {"status": "spoken", "duration_ms": int(1000 * len(samples) / rate)}
         finally:
+            self._ended = time.monotonic()
             self._busy.release()
 
 
@@ -200,6 +208,7 @@ def register(app, state, speaker: Speaker | None = None) -> None:
     from flask import jsonify, request
 
     speaker = speaker or Speaker(state)
+    state.speaker = speaker                                          # the wake phrase does not listen to what this PC says
 
     @app.get("/brain/state")
     def brain_state():

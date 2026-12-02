@@ -827,7 +827,7 @@ class PushToTalkManager:
             now = time.monotonic()
             if session.phase != "listening":
                 last = now
-            last = max(last, session.last_heard)
+            last = max(last, session.last_heard, getattr(session, "last_voice", 0.0))
             if now - last < idle_s:
                 continue
             log.info("Push-to-talk: sessione chiusa dopo %.0f s senza parlare", idle_s)
