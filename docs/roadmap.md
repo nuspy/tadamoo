@@ -6,11 +6,11 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 70 |
-| in corso | 12 |
-| decisione aperta | 6 |
-| in attesa | 19 |
-| non iniziato | 8 |
+| fatto | 83 |
+| in corso | 3 |
+| decisione aperta | 4 |
+| in attesa | 18 |
+| non iniziato | 7 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -557,6 +557,25 @@ Il registro dell'harness è ora anche la mappa dello sviluppo: gruppi, cronologi
 
 - Il diario `docs/task_diary.md` resta scritto a mano (è il racconto dei giorni): da lì in poi le liste dei task si leggono in `docs/roadmap.md`.
 
+### 39. Registro: link a commit e rami, vista per telefono (fatto)
+
+Punto 7 del registro, approvato il 23 novembre: ogni task porta ramo e commit; la scheda Tasks si vede anche nell'app Android, in sola lettura.
+
+**Fatto e problemi risolti**
+
+- Fatto (23 novembre sera, commit f0a13eaa e 60b4b487): ogni task del registro porta il ramo git e i commit (campi `git_branch` e `commits`, aggiornabili da `/api/register/update`; i commit si scartano se non sono id esadecimali). Nella scheda Tasks del web ramo e commit sono collegamenti alla pagina del `origin` del progetto (senza credenziali, schema http/https mantenuto), testo semplice se il progetto non ha un remoto. Passano anche nel file `docs/roadmap.json` e nel testo `docs/roadmap.md`, e un file che non ne parla non cancella quelli del registro.
+- Android: il registro è la terza parte, in sola lettura, della scheda Azioni (la barra in basso resta di 5 voci): per ogni progetto i task aperti con stato, fatto e mancante, ramo e commit che aprono la pagina del remoto. Nessun pulsante di modifica.
+- Provato: 48 test del registro e della mappa, la scheda Tasks in un browser vero a tre larghezze (con il controllo dei collegamenti), 388 test dell'app Android (tre nuovi). Non provato su un telefono vero.
+
+**Decisioni e punti aperti**
+
+- Approvato dall'utente. Condizione: non ricompilare l'app in funzione (TaDaMoo sta facendo compiti): il codice si scrive e si prova in un ramo, con un server di prova su una porta a parte; niente eseguibile, niente APK.
+- Prima parte: nome del ramo e commit nel registro e nella scheda Tasks (copia, apri le modifiche). Seconda parte: la scheda Tasks in Flutter, solo lettura.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non scrivere il file dei task del progetto Basalt prima del riavvio di TaDaMoo.
+
 ### 41. Il modello non si preoccupa più del contesto (fatto)
 
 L'harness ora dice al modello che il contesto si compatta da solo e che quello che resta non è significativo (web, desktop e Android: stessa strada).
@@ -764,6 +783,42 @@ Fatto il 24 novembre nel ramo feat/external-provider (commit 0feb7851), NON unit
 - Resta da vedere nell'uso: una sessione lunga con molte richieste dopo una ricrescita, e il caso di una cessione (prestito) seguita da ricrescita mentre una richiesta è in corso.
 - La VRAM che un altro programma tiene senza prestarla non viene ripresa dal motore: resta sua finché la libera.
 
+### 56. Link ai file consegnati non cliccabili nelle risposte (sessione demonology) (fatto)
+
+Alle 10:09 e 10:12 del 26 novembre il modello ha scritto [nome](file:ID:nome) invece di [nome](tadamoo-file:ID): la pagina trasforma in bottone solo tadamoo-file, quindi il resto restava testo. Alle 10:06 e 11:01 il formato era giusto e il bottone c'era.
+
+**Fatto e problemi risolti**
+
+- Causa trovata nei log e nel codice (serve/web/chat.js riga 62 trasforma solo tadamoo-file:ID). Il risultato di publish_output_file (tadamoo/attachment_tools.py finish) mostra solo l'etichetta [file:ID:nome] e non dice come scrivere il link; la regola sta solo nel paragrafo fisso FILES_GUIDANCE (tadamoo/visuals.py) e il modello ha copiato la forma dell'etichetta.
+- Già fatto il 26 novembre (commit 741d4fda6): il risultato di `publish_output_file` dice la riga esatta da scrivere e la pagina trasforma in bottone anche la forma `[nome](file:ID:nome)`. La roadmap non era stata aggiornata.
+
+**Decisioni e punti aperti**
+
+- Da decidere con l'utente: (a) mettere nel risultato dello strumento la riga esatta da scrivere, (b) far accettare alla pagina anche file:ID[:nome] come bottone, oppure entrambe.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Se si fa solo (b) il modello continua a scrivere una forma sbagliata e funziona per caso; se si fa solo (a) un errore futuro resta testo.
+
+### 57. Controllo «lavora finché non è fatto»: richiami inutili dopo la consegna (sessione demonology) (fatto)
+
+Dopo la consegna del link il controllo di completamento ha rimandato il modello al lavoro tre volte nella sessione, tutte su motivi sbagliati; l'ultima (11:02) ha portato a rileggere il dossier e a riscriverlo intero (write_file di 27,9 KB, annullato prima di partire).
+
+**Fatto e problemi risolti**
+
+- 11:02: la richiesta «Rimandamelo» è sotto 80 caratteri, quindi _request_words (tadamoo/agent_loop.py) le aggiunge la richiesta precedente (il compito lungo); il lettore ha visto «Ricrea…» e ha detto che il modello non aveva ricreato il contenuto.
+- 10:06 e 10:09: il lettore ha letto «0 file writes or edits» perché _work_line conta write_output_file ma non publish_output_file né i file scritti da script o download: ha detto che il file non c'era, mentre era stato consegnato.
+- 10:06: l'elenco dei compiti restava aperto (todo_write non aggiornato) e ha causato il primo richiamo.
+- Già fatto il 26 novembre (commit 741d4fda6): un file consegnato conta come scritto nella riga del lavoro, la richiesta precedente di un messaggio breve è solo contesto, la nota sull'elenco dei compiti chiede di segnare ciò che è fatto.
+
+**Decisioni e punti aperti**
+
+- Da decidere con l'utente: contare publish_output_file e le scritture da comandi nella riga del lavoro; non agganciare la richiesta precedente quando il messaggio breve chiede una cosa nuova e piccola (reinvio, correzione di un link); ricordare al modello di aggiornare l'elenco dei compiti.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Un controllo più permissivo può lasciar passare lavori davvero incompleti: va provato su richieste vere.
+
 ### 58. APK: impostazioni di inferenza (ingranaggio) mostrano l'errore «missing or wrong API key» (fatto)
 
 Segnalato dall'utente il 26 novembre. Dal codice (non provato sul telefono): la WebView apre /?key=... sul listener per i telefoni, che chiede la chiave in ogni richiesta (do_GET, serve/handler.py) e la legge solo dalle intestazioni Authorization o x-api-key, mai da ?key=; la WebView non le invia né per la pagina né per app.js e i CSS, quindi la pagina stessa riceve 401.
@@ -835,6 +890,86 @@ Richiesta dell'utente (26 novembre): nella pagina Models > Providers i provider 
 
 - Non verificata a vista nella pagina vera (solo test e controllo DOM esistente); l'app in uso gira ancora da master.
 
+### 61. Risposte lunghe a parti: soglia dal limite misurato (22k token?) contro il comportamento reale del modello (chiude a 1,5-3k) (fatto)
+
+Verifica chiesta dall'utente (26 novembre): non esiste un limite fisso di 4000 token. Soglia 3000 token se il modello non è misurato, altrimenti 60% di length.limit_tokens; parti da ~2000 parole (~3000 token) con tetto ~7000 token (2000 x 1,6 x 2,2); il «4k» viene dal consiglio di Gemini Neon (non misurato) e dalle misure nostre: first_stop 1560 token (IQ4_XS) e 3192 (IQ3_S); studio: chiesto 10000 parole il modello chiude mediamente a 5045, 6000 a 3285, 3000 a 2073, sempre finish=stop.
+
+**Fatto e problemi risolti**
+
+- Il comportamento è del modello (chiude il turno da solo), non un limite di finestra o di uscita: non contraddice 1M di contesto e 131k di uscita, che sono tetti e non scelte del modello.
+- Dal record misurato del motore locale (IQ4_XS): limit_tokens = max(reliable 30000, observed_max 37092) = 37092 -> soglia = 60% = 22255 token (circa 14800 parole in italiano). Il reliable_tokens somma 19-34 pezzi continuati da ~1k token e observed_max conta il ragionamento: sono molto più della risposta in un turno (first_stop 1560-3192; studio ~5000 parole). Se confermato dal server vivo, una relazione da 5000 parole (~7500 token) NON verrebbe divisa in parti.
+- MISURA DAL VIVO (26 novembre, motore locale IQ4_XS, RTX 5090 a 600 W, 40 prove dirette sul server, richiesta in italiano di una relazione con introduzione, sezioni e conclusione, 5 campioni per cella, token della risposta contati sul solo testo con il tokenizer del server, ragionamento a parte): tutte finite con stop, nessuna con length. Parole scritte / chieste (mediana), ragionamento acceso: 1000 -> 1,06; 2000 -> 1,19; 4000 -> 1,17; 8000 -> 0,75 (5528-11109 parole, risposta 9017-15450 token). Ragionamento spento: 1,14; 1,06; 0,97; 0,81. Quindi fino a 4000 parole il modello scrive quanto chiesto in un solo turno; a 8000 ne scrive il 75-81%; il punto di rottura sta fra 4000 e 8000 parole (circa 6000-12000 token), non a 3000 né a 4000 token. La soglia di 3000 token (modello non misurato) divide troppo presto; quella da misura (22255 token, circa 14800 parole) troppo tardi. Mancano: 6000, 10000, 12000, 16000 parole e la via del harness (temperatura 0).
+- UNITO in master e nella release 2.4 (26 novembre): soglia a 10000 token e conversione italiana 1,6. Restano da misurare il guardiano dei passaggi ripetuti (una prova da 16000 parole chiusa per lunghezza a 19894 token) e la via del harness: col prompt di sistema del harness il modello a volte risponde con una chiamata a strumenti o con un testo corto (5 prove su 12).
+- FATTO (27 novembre, master 02cc8d9d0, non pushato): la capacità di una risposta (lunghezza in token dichiarata a mano per modello o provider, altrimenti misurata, altrimenti 10000, per le parole per token) dimensiona parte, minimo di una parte, massimo di parti, continuazioni, tetto di uscita del segmento, prompt del piano, pezzi del controllo e lunghezza di default. Le parole per token sono un'impostazione della conversazione (Settings > Inference, icona «i» con le fasce per lingua), 60 se vuoto; tolte dal record del modello e dal form dei provider.
+- FATTO: una lunghezza data è un ordine di grandezza (0,8-1,25 volte), stretta (0,97-1,03) se la richiesta dice «esattamente»; l'evento verify porta band e within_band.
+- Impostata a mano a 15000 la lunghezza del modello Qwen3.8 Flash IQ4_XS (record nei dati utente); il server già acceso la rilegge al prossimo caricamento.
+- Resta fisso solo VERIFY_TOKENS = 1500 (risposta corta del controllo), non una soglia di parole. Le continuazioni sono ora 3 (erano 2).
+
+**Decisioni e punti aperti**
+
+- Da verificare sul server vivo (GET /v1/status, length.limit_tokens) e da decidere con l'utente: basare la soglia su first_stop_tokens e sul rapporto chiesto/scritto misurato, non su reliable_tokens e observed_max (ragionamento compreso); e non applicare la misura del motore locale a una conversazione su un provider cloud.
+- Soglia per le parti: da fissare su una misura più fine (6000-16000 parole, più campioni, via harness) e basata sul rapporto scritto/chiesto, non su reliable_tokens né observed_max.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Soglia troppo bassa = parti inutili e più chiamate; troppo alta = il turno chiude a metà del testo.
+
+### 62. Strumenti sui file a blocchi: mappa, sezioni, intervallo di parole e copia da una risposta senza riscriverla (fatto)
+
+Richiesta dell'utente (27 novembre) dopo la sessione «Progetta un sistema su aws…»: per scrivere in un file la risposta appena data servivano 22 chiamate, perché nessuno strumento copia un testo già scritto e edit_file chiede di ricopiare il vecchio testo. Estesi i tre strumenti esistenti (nessuno nuovo).
+
+**Fatto e problemi risolti**
+
+- FATTO (master 2bc2dc5db, non pushato): read_file con outline (mappa con versione), section (per titolo) e words=[da, a] (le righe che contengono quelle parole).
+- FATTO: edit_file con lines (serve la versione) o section e action replace, delete, insert_after, insert_before, move_after; il testo da text o da source. Una versione diversa è rifiutata e la risposta porta la mappa attuale.
+- FATTO: write_file ed edit_file prendono source: l'ultima risposta della conversazione («last», «2») o un file, con section, lines o words per una parte; il harness copia, il modello non riscrive. Restano i controlli di write_file (metà del testo chiede overwrite), proprietari, sintassi, fine riga.
+- Test: 20 nuovi in tests/test_file_pieces.py, 69 degli strumenti esistenti e 425 delle suite che toccano i tre strumenti passano; tests/test_cold_tools.py::test_the_real_stack_lists_fewer_characters_with_the_switch falliva già su master (28615 contro 36223 caratteri).
+
+**Decisioni e punti aperti**
+
+- Estendere i tre strumenti invece di crearne di nuovi (deciso dall'utente il 27 novembre): ogni strumento in più costa token fissi; i nuovi parametri aggiungono circa 2200 caratteri (circa 550 token) alla lista, quindi la cache del prefisso si ricalcola alla prima richiesta delle conversazioni aperte.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- words=[da, a] torna righe intere: con paragrafi molto lunghi l'intervallo restituito è più ampio di quello chiesto.
+- section e move_after presuppongono titoli Markdown; su testi senza titoli funzionano solo le righe.
+
+### 63. Efficienza della chat di TaDaMoo: troppe richieste, memorie fuori tema, contaminazione tra sessioni (studio) (fatto)
+
+30 novembre, studio a freddo con la sessione oracle, nessuna modifica. Causa principale della «contaminazione»: tutte le chat senza progetto condividono la stessa cartella di lavoro, e da lì vengono il database delle note, la cartella degli artifacts e l'audit. Il costo più grosso: il libro intero resta nella storia e ogni passo rimanda circa 340.000 token.
+
+**Fatto e problemi risolti**
+
+- La risposta in un colpo solo era di 13.489 parole (il modello satura attorno ai 13-16k token a risposta) contro le 30.854 del file costruito a pezzi, che il modello ha salvato come backup in chat-workspace/.tadamoo/artifacts/codice_delle_ceneri_30k.md prima di sovrascrivere il file.
+- Risolto il caso con gli strumenti a blocchi (task 62): write_file(path, source={message: last}) è una sola chiamata.
+- Sessione del libro, fatti verificati nei dati: alle 22:13:07 il PRIMO messaggio ha avviato da solo la scrittura a parti (34 parti, 200.000 parole) anche se l'utente aveva chiesto di fargli prima domande, fare ricerca e piano e partire solo al suo via; in 4 ore e 9 minuti 94 parti, 6 riprogrammazioni, 165.419 parole, poi una revisione di 2 ore e 20 minuti con 583 chiamate (289 correzioni applicate, 114 no).
+- Perché i capitoli in fondo sono magri: quando una parte esce sotto il target, il programma riduce il target di tutte le parti rimaste (da 5926 a 1194 parole) e non lo rialza mai; la richiesta di ogni parte ripete l'intero compito del capitolo («Scrivi il Capitolo 13… 5926 parole per lingua») e le parti di continuazione senza titolo («untitled») fanno ricominciare il capitolo: da qui i capitoli duplicati (18, 19, 22, 23).
+- L'inglese non è stato scritto: il compito di ogni parte chiedeva due file, ma il motore produce un solo testo. Il file ha preso il nome dal primo titolo (`capitolo_1_introduzione…`), non quello chiesto.
+- Fatti verificati da oracle (file e righe): le note di progetto di tutte le chat stanno nello stesso database (`tadamoo/memory.py:69`, `serve/handler.py:4550`): 33 note, tra cui Rasputin, ER100, telegiornale, PSLLMKit; escono a ogni messaggio (`session.py:830`, `stack.py:496`) e si accumulano nella storia.
+- I piani di tutte le conversazioni vanno in testa a ogni conversazione (`plans_summary`, `session.py:745`); le note di progetto sono marcate non fidate e pesano sulla Rule of Two.
+- Perché «stato??» porta PSLLMKit ed ER100: una richiesta di una o tre parole fa passare ogni nota che le contiene, anche sotto la soglia (`memory.py:238-257`, regola «few and covers»); il filtro `memory_rank` non è partito perché la sessione tecnica non c'era (`side.py:52`).
+- Memorie personali: parole tagliate alle prime 5 lettere («passa» = «passaggi», «files» dentro «Program Files»); su richieste lunghe bastano 2 parole in comune e ne escono 13, quasi tutte supposizioni (guess).
+- L'agente ha letto da solo la cronologia del telegiornale con un comando di shell (messaggi 49-57): il sistema non l'ha iniettata. L'audit è per cartella di lavoro e non porta l'id della sessione.
+- Chiamate: fase libro 714 chiamate e 38,8 milioni di token di prompt (36,8 in cache); dopo il libro 36 chiamate per 3 domande brevi, ognuna con 336-360 mila token di prompt, perché il libro (1,13 milioni di caratteri) resta come messaggio dell'assistente e la compattazione parte solo dall'80% di una finestra di 891.808.
+- Le 583 chiamate del longform: circa 102 per le parti, circa 95 per la verifica a pezzi piccoli (dopo i replan `part_max` è sceso a 1100-1200 parole), circa 385 per le correzioni una per una (289 applicate, 114 no).
+- Avvio automatico: `detect_long_request` (`longform.py:280-302`) guarda solo il numero di parole e un verbo di scrittura; la deroga «prima lavora/ricerca» esiste solo sul percorso esplicito (`session.py:1588`), non su quello automatico (`1601-1604`).
+- Verificato il 2 dicembre: lo studio è chiuso; le correzioni sono il piano 103, applicato il 30 novembre.
+
+**Decisioni e punti aperti**
+
+- Da decidere con l'utente: fare il fold a risposta finita (contesto sopra soglia) invece che alla richiesta successiva, per non far cadere due minuti di compattazione sull'attesa.
+- Da decidere con l'utente: salvare in automatico come file, con il link, ogni risposta finale molto lunga.
+- Nessun limite al ragionamento per passaggio (regola dell'utente): si riduce con meno passaggi.
+- Nessuna modifica per ora: solo studio (ordine dell'utente, 30 novembre).
+- Piano di correzione scritto con oracle: vedi il task 103.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il server in uso partiva da prima del merge dei task 56, 57, 59: probabile che quella sessione ne fosse senza (non verificato).
+- Il ragionamento dell'agente non è salvato nella cronologia: per il ragionamento serve la registrazione del server.
+- Non verificato: il contenuto delle memorie personali (file cifrato), l'attribuzione di ogni riga del registro dei consumi a una sessione, le chiamate al motore locale, il codice degli slot di Basalt (qui la sessione girava su Qwen esterno).
+- Probabile ma non provato: i capitoli duplicati nascono dalle parti di continuazione senza titolo, che ricevono l'intera istruzione della sezione (`resplit`, `longform.py:849-891`).
+
 ### 64. Capacità di una risposta = una sola inferenza: la vecchia misura è ritirata e resta solo il numero dichiarato (fatto)
 
 Decisione dell'utente (27 novembre): la capacità di lunghezza è quanto una singola chiamata al modello scrive (solo risposta, senza pensiero); il harness può concatenare chiamate senza fine, quindi un prompt non ha capacità. La misura per continuazioni (testo senza fine, «vai avanti» fino a 30.000 token) misurava un'altra cosa ed è considerata inaffidabile: nessun dato che ne deriva è usabile.
@@ -855,6 +990,70 @@ Decisione dell'utente (27 novembre): la capacità di lunghezza è quanto una sin
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - La release 2.5 pubblicata (nuspy/tadamoo) contiene ancora la vecchia misura, il tetto sul prompt, RETRY_TOKENS e il 4096: il codice nuovo è solo in master.
+
+### 65. Numeri del harness che non derivavano dalla capacità o che l'utente non aveva deciso: tolti o adeguati (fatto)
+
+L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo sulla capacità di risposta o che spariscano. Trovati nel codice, tutti scelti da sessioni di Claude precedenti senza una sua decisione registrata.
+
+**Fatto e problemi risolti**
+
+- FATTO (27 novembre, master 90547f99a e da9aad2cf, non pushati): i tre testi che il modello legge dicono una sola chiamata a write_long per un testo intero, qualunque sia la lunghezza: il harness lo divide.
+- FATTO: tolto il «quarto» della capacità (minimo di parte, piano da 4 a 13 parti, continuazioni derivate): un testo ha esattamente le parti che gli servono quando una parte tiene quanto una risposta (totale / capacità, arrotondato per eccesso); un piano con un altro numero di parti si chiede una volta in più e poi si usano parti uguali.
+- FATTO: il controllo del testo scritto a parti si fa una volta sola e ogni correzione trovata viene applicata (via i 2 giri, le 10 correzioni per giro e le 6 per lettura).
+- FATTO: nessun tetto di uscita nostro su una parte, un piano, una stima, un controllo o una correzione; una parte tagliata dal server si fa proseguire finché finisce, e una continuazione che non aggiunge nulla o ripete l'ultimo pezzo la ferma.
+- FATTO: la soglia della risposta finale molto lunga salvata come file è la capacità in parole.
+
+**Decisioni e punti aperti**
+
+- Deciso dall'utente: MAX_CONTINUATIONS = 2 dell'agente resta; il tooltip delle lingue resta com'è (i valori di Claude); la release 2.5 non conta, si rifarà.
+- Da fare dopo: la strada «in un colpo solo» ha ancora chiamate tecniche attorno alla risposta (smistamento della richiesta, controllo «lavora finché è fatto», revisione dopo il lavoro con strumenti, suggerimenti, compattazione); da esaminare quali tenere.
+
+### 66. Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto (fatto)
+
+27 novembre notte, dalla GUI vera con Qwen3.8 Flash IQ4_XS e capacità dichiarata 15.000 token. Il percorso nuovo regge; la lunghezza dei testi a parti no: 66–82% di quanto chiesto contro la fascia 80–125%.
+
+**Fatto e problemi risolti**
+
+- FATTO: nessuna misura vecchia letta (tripwire.log assente, status con solo il numero dichiarato); richiesta di 14.000 parole senza scheda e con la nota del harness; risposta lunga salvata come file con link e suggerimento «continua»; strumenti sui file a blocchi (mappa e sostituzione di una sezione, altri capitoli identici); mascheratura dei vecchi risultati.
+- FATTO (in master, non pushati): corretti il testo sulle parole oltre cui si usa write_long (6cf91bce1), il risultato di write_long (30d3c75e1), la sostituzione di sezione che toglieva l'intestazione (7050b4f3e), le parole mancanti di una parte corta che non passavano alle parti dopo (1585d0af9).
+- 1 dicembre, misurato con il provider primario in uso (Qwen 4 Max in abbonamento): 6000 parole chieste, 6474 scritte (108%, dentro la fascia 80–125%), in una chiamata di `write_long`, controllo e correzione di tre refusi. 219 test della scrittura a parti passano.
+
+**Decisioni e punti aperti**
+
+- Da discutere (rimandato dall'utente, di notte): come far arrivare i testi lunghi alla lunghezza chiesta. Strade: (1) seconda passata sulle sezioni corte con parole contate; (2) chiedere di più alle parti dopo, euristica da un solo campione; (3) parti molto più piccole, una sezione per chiamata; (4) lasciare il suggerimento «continua». Consiglio: prima la misura scientifica (500/1.000/2.000/4.000/8.000 parole, 3 ripetizioni, parole contate, 15–20 minuti di GPU), poi la 1 o la 3.
+- Ipotesi dell'utente da mettere alla prova (27 novembre): forse è proprio il target di lunghezza dichiarato a far scrivere meno. Dai dati già salvati: la lunghezza segue il target (una parte da 10.000 chieste: 8.241 parole; due da 5.000: 7.729 in tutto; quattro da 2.500: 6.934 in tutto), quindi il numero comanda, ma con uno scarto stabile del 70–80%. Due meccanismi possibili, non verificati: il modello si ferma quando crede di aver raggiunto il numero e conta le parole peggio dei token (in italiano una parola vale più token); il numero fa chiudere il testo prima di quanto farebbe da solo. Le cinque prove non separano le cause (cambiano insieme richiesta, numero di parti e lunghezza). Bracci da aggiungere alla misura scientifica (idea dell'utente: il modello non sa contare le parole, sa però il livello di dettaglio), tutti sullo stesso argomento, 3 ripetizioni, parole contate dopo: (A) nessun riferimento alla lunghezza, per vedere la lunghezza naturale; (B) il numero di parole chiesto (500, 1.000, 2.000, 4.000, 8.000); (C) il numero gonfiato di 1,5 volte; (D) formulazioni qualitative che non dicono la lunghezza, ognuna provata a parte, in due famiglie. D1, completezza e precisione: «il più completo possibile», «il più dettagliato possibile», «con il massimo livello di precisione», «con descrizioni ampie ed esaurienti», «il più lungo possibile». D2, profondità e ampiezza (aggiunta dall'utente il 27 novembre): quanto deve essere approfondita la risposta, quanto dettagliata, quanto estesa nelle cose che analizza e nelle loro conseguenze, quanto bene deve descrivere ogni cosa. Scopo: vedere che capacità reali ha il modello con questi segnali e, da lì, decidere come cambiare i prompt e il comportamento del harness quando una chiamata deve produrre molti token. Da verificare se la formulazione dà più dettaglio ma non una lunghezza prevedibile; il conteggio resta a posteriori, fatto dal harness. Proposta mia non ancora accettata: braccio E, lunghezza guidata dalla struttura (per esempio 12 sezioni da 4 paragrafi).
+- Da tenere presente: gli altri modelli locali e i provider nel cloud si comportano in modo diverso; nessun numero nel codice per un solo modello.
+- Accettate le prove A, B, C, D1, D2; «accetto» letto anche per la E (struttura guidata), da correggere se non era così. Non partono con la GPU occupata e prima di lanciarle avviso.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Strano da capire: chiamate singole da 14.746, 15.623 e 12.421 token, ma parti da 3.000–8.000; forse il conteggio d'uscita include il pensiero (non verificato); le prove a più parti vanno peggio di quella a parte sola (ipotesi).
+- Il «55–70% per parte» è una stima dai token × 0,6, non parole contate: non è una misura.
+- Il controllo «lavora finché è fatto» ha respinto due volte una risposta giusta (causa non verificata); due chiamate laterali da 4–6 minuti prima di una richiesta (non indagato).
+- 1 dicembre: i 219 test della scrittura a parti passano; la misura sul modello vero non è stata fatta: il modello è scaricato e sul PC c'è una build di gioco aperta, quindi non l'ho caricato. Aspetta il tuo via.
+- Il modello locale Q4 non è stato misurato: con un primario cloud la richiesta non lo carica (come deciso) e cambiare il primario è una tua impostazione.
+
+### 67. Perché una chiamata scrive ~15.000 token e un'altra 2.000–3.000: analisi a freddo, cause probabili e cosa manca (fatto)
+
+Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono riscritture di una bozza nel prompt o giri dell'agente pieni di pensiero; le parti da zero finiscono da sole dopo 3.300–4.900 parole.
+
+**Fatto e problemi risolti**
+
+- FATTO: classificate le chiamate grandi (14.746 e 12.421 = riscrittura di una bozza di 7.000–7.700 parole; 15.623 = pensiero dell'agente, parte visibile ~1.500 token).
+- FATTO (nel codice): le parti non hanno pensiero, nessun tetto nostro, stanno nello slot principale e non ricevono end_turn_bias; la sessione tecnica non è sul loro percorso.
+- FATTO: lo studio vecchio (docs/harness-study/long-answers.md) dava già il 50% senza sessione tecnica: oggi 55–70% con la sessione tecnica accesa e IQ4_XS.
+- FATTO (accettato dall'utente): ogni parte è salvata nell'audit del Chat (`long_part`: richiesta, parole chieste e scritte, motivo di fine, chiamate, token) e il ricalcolo come `long_replan`; vale da ora in poi.
+
+**Decisioni e punti aperti**
+
+- Da fare con la GPU, dopo il tuo OK: la misura scientifica (parole scritte in funzione di parole chieste) e, se vuoi la prova diretta, la stessa con --side-slot 0 per escludere la sessione tecnica.
+- Cambia il giudizio sulle strade: la seconda passata che amplia le sezioni corte darebbe solo +6% (la riscrittura segue la lunghezza del sorgente); le parti piccole (richiesta sotto 3.500–4.500 parole) sono rispettate.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il ricalcolo dopo una parte corta fa avvitare le parti (5.647 → 3.089 → 3.085 token): difetto del harness, non ancora corretto.
+- L'ultima parte esce sempre corta (~45% in due prove su due): le si dice di chiudere il testo.
+- Tutte le parole per parte sono stime (token × 0,59), non conteggi; la differenza tra «tetto per turno» e «sotto-consegna proporzionale» non è distinguibile con questi dati.
 
 ### 74. Un'API di LTX Studio fatta per il videonews, con lavoro a lotti (fatto)
 
@@ -940,6 +1139,78 @@ Decisione dell'utente (27 novembre): la capacità di lunghezza è quanto una sin
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Non visto su un video vero: ampiezza di spinta e roll da giudicare dall'utente. I file di tadamoo/newscast non sono nel repository di Basalt.
+
+### 84. Profili di inferenza completi per ogni componente (fatto)
+
+30 novembre. Ogni componente (conversazione, piano, skill, archivio RAG) salva solo il riferimento a un profilo completo e le sue differenze; il profilo si legge dal vivo a ogni chiamata. Fasi F0–F6 scritte, F7 (prova sull'app vera) in coda.
+
+**Fatto e problemi risolti**
+
+- F0: ID stabili e versione per ogni preset, Machine Default fisso (non rinominabile, cancellarlo rimette i valori del programma), risolutore unico `serve/inference_profiles.py`, sette livelli di ragionamento unificati ovunque, mappatura al livello più vicino (a parità il più alto).
+- F1: le conversazioni salvano riferimento più differenze; migrazione dei record esistenti al prossimo avvio; salvare un profilo avvisa i processi in esecuzione.
+- F2: i piani salvano riferimento più differenze; la conversazione che esegue un piano lo segue dal vivo; il livello per passo resta sopra a tutto.
+- F3: livelli per provider (elenco dichiarabile) e «salvato / usato / disponibili» nella risposta.
+- F4: i comandi lanciati da una conversazione ricevono il profilo intero (`TADAMOO_INFERENCE`) e lo rileggono a ogni chiamata; il telegiornale non usa più `TADAMOO_EFFORT`.
+- F5: council, documenti, immagini e riscrittura lunga ereditano dal chiamante; skill e piani si scrivono al livello massimo; l'esecuzione di una skill segue il suo profilo; ogni archivio RAG ha due profili (costruzione e uso).
+- F6: API unica `/api/inference/component/TIPO/ID`; pannello web con le differenze in rosso, etichetta e ritorno al profilo; schermata nativa Android per la conversazione aperta.
+- Test: 21 sui profili, 36 su conversazioni e piani, prova nel browser vero del pannello passata, test Flutter passati.
+- 1 dicembre: la migrazione dei dati veri è già avvenuta sul servizio acceso (24 conversazioni su 24 con il riferimento al profilo, i profili si caricano). Resta la prova a vista del pannello sull'app installata (coda diurna); il profilo d'uso del RAG resta salvato e non applicato, per scelta.
+
+**Decisioni e punti aperti**
+
+- Nessun avviso sull'impatto quando si cambia un profilo; propaga dal vivo.
+- Non impostato e impostato a vuoto sono distinti (`null` esplicito).
+- Tutti i profili sono completi; il Machine Default è un profilo vero.
+- A parità di distanza tra due livelli si va al più alto; il livello salvato non cambia mai, si mappa solo alla chiamata.
+- La scrittura di skill e piani è sempre al livello massimo, non configurabile; l'esecuzione di una skill parte dal Machine Default.
+- Il RAG ha due profili per archivio (costruzione e uso); l'espansione delle domande resta un uso tecnico.
+- La Chat solo modello non salva niente; documenti e immagini non hanno un profilo loro.
+- Su Android le due icone restano separate.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- La migrazione dei dati veri avviene al prossimo avvio del servizio e non è stata provata su dati veri: copia di `agent_sessions.json`, dei piani e di `presets.json` prima.
+- Il profilo d'uso del RAG è salvato ma nessuna chiamata lo applica ancora (l'espansione delle domande resta un uso tecnico).
+- Non provato sull'app installata né sul telefono (coda diurna).
+
+### 85. Mod compatibili con quelli di Claude Code (fatto)
+
+30 novembre. Mod compatibili con quelli di Claude Code: host Node con esbuild, agganciati alle conversazioni, accesi per programma, conversazione, piano e skill, con un tab Mod in Connectors. Fasi C1–C8 scritte e provate; la prova sull'app vera è in coda.
+
+**Fatto e problemi risolti**
+
+- Studio e ricerca con la sessione `oracle`: architettura scelta (un host Node per conversazione), catena `on/next/.catch`, scambio JSON rientrante con Python.
+- C1: host in `tadamoo/mods/`; esbuild 0.28.2 scaricato con il tuo permesso in `addons/esbuild` (MIT, integrità verificata); ogni mod impacchettato in un file (TypeScript, JSX, `./x.js` per `x.ts`); tutti e 7 i mod ufficiali si caricano.
+- C2: ponte nel ciclo dell'agente: `tool.call` (rifiuto, riscrittura validata di nuovo, risposta del mod), `tool.check`, `prompt.submit` (riscrittura, contesto, rifiuto), `prompt.compose`, sessione e turni, comandi slash registrati dai mod; strumenti con i nomi di Claude Code (PowerShell, Read, Write, Edit).
+- C3: chiamate su `$` con le regole degli strumenti: file nel workspace e nella cartella del mod, scrittura e comandi e pagine dai suoi strumenti con i permessi, archivio proprio del mod, stato, orologio e timer, modello con il profilo della conversazione, informazioni della conversazione.
+- C4: pannelli e riga sopra il prompt come alberi di elementi disegnati dalla pagina web e dall'app Android (Flutter), stato e avvisi, bottoni che rispondono al mod.
+- C5: acceso per programma, conversazione, piano e skill (ognuno salva solo le differenze); la conversazione di un piano lo segue; una skill applica i suoi mod mentre gira.
+- C6: tab Mod in Connectors: elenco con interruttore, installazione da cartella o da GitHub (marketplace), «quanto gira qui» per ogni mod, Togli, avviso di aggiornamenti.
+- C7: «Crea un mod» dalla Chat (`make_mod`, `turn_on_mod`): il modello scrive al livello massimo, il mod si costruisce e si carica una volta per controllo, resta spento finché non lo accendi.
+- C8: controllo automatico una volta al giorno dell'API di Claude Code e dei mod installati; autocontrollo `python -m tadamoo.mods selftest` (51 su 51) e test che nessuna capacità dichiarata resti senza prova.
+- Test nuovi: circa 70 (host, ponte, sessione, chiamate, disegno, registro, installazione, rotte sul server vero, «Crea un mod», autocontrollo) più i test Flutter.
+- 1 dicembre: `skill.start`, `skill.end` e `plan.start` arrivano ai mod della conversazione (contratto del programma); autocontrollo 55 su 55, 191 test di mod e sessione.
+
+**Decisioni e punti aperti**
+
+- Compatibili, non «stesso concetto»: bridge/adattatore con runtime JavaScript e aggiornamenti regolari alle versioni nuove (controllo automatico che avvisa).
+- Compatibilità a gradi: ogni capacità implementata è fedele al 100%, un mod che ne usa una mancante è «parzialmente compatibile» con l'elenco.
+- Versione di riferimento: la più recente del repository di Claude Code. Un Node per ogni conversazione con mod attivi.
+- Sui comandi di shell i mod vedono PowerShell (Windows); le modifiche a blocco di `edit_file` si mostrano sempre come «Edit».
+- Contratto proprio `tadamoo` per gli eventi dei piani e delle skill; niente kit di test di Claude Code ma un piccolo mod di prova.
+- Si accendono globalmente, per conversazione, per piano e per skill; anche la Chat solo modello (solo interfaccia e prompt).
+- Un mod può riscrivere gli argomenti dopo Rule of Two; una domanda senza nessuno davanti aspetta nella lista delle cose in sospeso; la scrittura di un mod è al livello più alto e le sue chiamate al modello usano il profilo del componente ospite; su Android anche HTML in WebView.
+- Licenza: l'utente ha verificato che la riscrittura clean-room è consentita; per ora uso di laboratorio e studio, nessun parere legale richiesto.
+- 1 dicembre: chiuso. Gli eventi e le chiamate che mancano (`prompt.context`, `session.identity`, `vcs.*`, `telemetry.*`, `agent.*`, `tool.register`, ...) descrivono parti interne di Claude Code (i blocchi del suo prompt, i file di istruzioni, l'isolamento del VCS) che in TaDaMoo non hanno un equivalente: rispondere sarebbe una compatibilità finta, e il rapporto `compat` dice già «parziale» per i mod che li usano. Si fanno uno per uno se un mod vero li chiede.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- L'API dei mod di Claude Code è «early access» e cambia tra le versioni (+32 nomi in due versioni vicine): serve tenere il rapporto di compatibilità e l'avviso.
+- Il corpus di mod di terzi oggi è quasi vuoto: i soli pubblici sono i 7 di Anthropic, e nessuno gira per intero qui (rapporto: `python -m tadamoo.mods report CARTELLA`).
+- Il contesto isolato di Node non è un muro: la rete non è chiusa; file, processi e pagine dei mod passano da Python con le regole degli strumenti.
+- Mancano gli eventi dei piani e delle skill (contratto `tadamoo`), i mod nella Chat solo modello, gli hook classici, l'HTML libero in WebView su Android e vari eventi e chiamate (elenco in `docs/mods/README.md`).
+- Non provato sull'app installata, sul telefono e con una GPU: tutto è in coda diurna.
+- Restano non risposti: `plan.*` diversi da `plan.start`, i mod nella Chat solo modello, gli hook classici, l'HTML libero in WebView su Android, `tool.register`, `agent.*`, `prompt.context`, `telemetry.*`, `env.set`, `vcs.*`, `process.spawn` e il resto dell'elenco in `docs/mods/README.md`; la prova C9 sull'app vera.
 
 ### 86. Prossimi passi come righe, schermata Android, finestra del terminale (fatto)
 
@@ -1033,7 +1304,90 @@ Sessione tecnica sempre senza ragionamento e fuori dalla skill; il livello chies
 
 - Una chiamata in errore della ricerca stock è salvata come «niente trovato»: da decidere se contarla così.
 
-### 100. Terminale `tadamoo`: i comandi con la barra della Chat, con menu e descrizione (in corso)
+### 93. Test che falliscono anche senza le mie modifiche (12) (fatto)
+
+Verificato sull'ultimo commit in un albero a parte: 9 test falliscono anche lì (`test_darkweb_runtime` ×6 perché la porta è occupata dal servizio acceso, `test_cold_tools`, `test_digest`, `test_lessons_wiring`); altri 3 erano già noti: due di `test_newscast_plan` (46 domande invece di 45) e `test_requirements_cover_imports` (`pynvml` contro `nvidia-ml-py`, del VRAM Explorer).
+
+**Fatto e problemi risolti**
+
+- Provato su `HEAD` in un worktree separato: stesso esito per i 9, quindi non vengono da questo lavoro.
+- I due test della roadmap fallivano già (stato `todo` non valido): corretti.
+- 1 dicembre: i 12 test passano (69 in `test_darkweb_runtime`, `test_cold_tools`, `test_digest`, `test_lessons_wiring`, `test_newscast_plan`, più i 3 di `test_requirements_cover_imports`); li aveva sistemati il commit cd6b707f4 del 30 novembre.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il giro completo è stato fatto a pezzi con un limite di tempo, perché un giro unico era rimasto bloccato: l'esito per area è nel diario.
+
+### 94. Tutto il lavoro del 29-30 novembre è da committare (fatto)
+
+Profili di inferenza, mod, righe dei prossimi passi, schermata Android, correzioni del telegiornale e del terminale sono in modifiche non committate; il servizio acceso non le usa finché non lo riavvii.
+
+**Fatto e problemi risolti**
+
+- 1 dicembre: controllato, tutti i file tracciati sono committati e master è uguale a origin/master. Restano fuori solo file non tracciati che non sono nostri (copie di configurazione, `target/` di agent-browser, `unsloth_compiled_cache/`).
+
+**Decisioni e punti aperti**
+
+- Si committa solo quando lo chiedi, con percorsi espliciti.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Una release dopo di questo andrebbe preparata: la 2.4 non contiene niente del 27-30 novembre.
+
+### 95. Mod: cosa manca per chiuderli (fatto)
+
+Dopo C1–C8: eventi dei piani e delle skill (contratto `tadamoo`), mod nella Chat solo modello, hook classici, HTML libero in WebView su Android, eventi e chiamate non ancora risposti, prova sull'app vera (C9).
+
+**Fatto e problemi risolti**
+
+- Vedi 85: gli eventi dei piani e delle skill sono fatti nella parte che il programma decide da sé; il resto dell'elenco dipende da mod di terzi che oggi non ci sono.
+
+**Decisioni e punti aperti**
+
+- Il corpus di mod di terzi oggi è quasi vuoto; i sette mod ufficiali non girano per intero.
+- Vedi 85.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Elenco preciso in `docs/mods/README.md`; coda delle prove in `tests/QUEUE_daytime.md`.
+
+### 97. Scrittura a parti: non partire da sola, non scendere a spirale, una cosa per volta (fatto)
+
+Dallo studio del 63. Proposte, non applicate: (1) l'avvio automatico deve rispettare «prima fammi domande», «parti al mio via», ricerca e piano prima; (2) il target di una parte non deve scendere a ogni parte corta senza risalire; (3) una parte di continuazione deve ricevere solo la sua porzione e un titolo; (4) due file (inglese e italiano) o due testi separati; (5) il nome del file dato dall'utente; (6) la revisione a pezzi piccoli e le correzioni una per una costano circa 480 chiamate e non tolgono i duplicati.
+
+**Fatto e problemi risolti**
+
+- 1 dicembre, verificato nel codice da `oracle`: tutti e sei i punti erano già fatti (avvio che rispetta «prima domande», `next_size` che risale, ripartizione con titolo, un file per lingua, nome del file dato, correzioni senza duplicati).
+
+**Decisioni e punti aperti**
+
+- Da decidere con te quali di queste fare e in che ordine.
+
+### 98. Memorie: ambito per sessione, soglie di lettura, supposizioni, accumulo (fatto)
+
+Dallo studio del 63. Proposte di oracle, non applicate: dare un ambito alle note di progetto (una cartella o un database per conversazione, oppure l'id della sessione nella nota) e non salvare note di «stato» come memoria; non iniettare nulla sotto un numero di parole significative e togliere la regola «few and covers»; soglia relativa alla richiesta e parole intere per le memorie personali; non iniettare in automatico le supposizioni (guess); sostituire l'iniezione precedente invece di aggiungerne una nuova a ogni turno; scrivere in un registro quando `memory_rank` non parte.
+
+**Fatto e problemi risolti**
+
+- 1 dicembre: `remember` dice che lo stato non è una nota; le memorie personali si cercano su parole fino a sette lettere e servono una quota della richiesta (non meno di due parole); l'ultimo rank saltato è in `self_status`. Gli altri tre punti erano già fatti (verifica di `oracle`).
+
+**Decisioni e punti aperti**
+
+- Da decidere con te: come si scrivono, come si leggono, quando si inseriscono.
+
+### 99. Il libro scritto resta nella storia della conversazione: ogni passo lo rimanda (fatto)
+
+Dallo studio del 63. Dopo una risposta lunga, in storia dovrebbero restare solo un segnaposto con il percorso del file e un riassunto; oggi restano 1,13 milioni di caratteri e ogni passo rimanda circa 340.000 token. È lo spreco evitabile più grosso.
+
+**Fatto e problemi risolti**
+
+- Verificato il 2 dicembre: fatto il 30 novembre (7f685facb e codice collegato): dopo un testo lungo la storia tiene la mappa, dove sta e come finisce; il modello rilegge le parti con read_file.
+
+**Decisioni e punti aperti**
+
+- Da decidere con te: segnaposto al posto del testo lungo, e se compattare prima dell'80%.
+
+### 100. Terminale `tadamoo`: i comandi con la barra della Chat, con menu e descrizione (fatto)
 
 30 novembre. Nel `tadamoo` e dopo il prefisso § tutti i comandi con la barra della Chat, con menu a scorrimento e una breve descrizione in italiano; ogni comando fa nel terminale quello che fa nella GUI, niente apre il browser. Fatto e provato con tasti finti in PowerShell 7 e 5.1 e contro un server vero; da provare con le tue mani in una console vera. 30 novembre sera: prompt su più righe, frecce, parole, cronologia, scrittura mentre l'agente lavora e testo a colori.
 
@@ -1064,7 +1418,7 @@ Sessione tecnica sempre senza ragionamento e fuori dalla skill; il livello chies
 - Ho letto «/+Invio» come barra rovesciata+Invio (come in Claude Code); se intendevi la barra normale dimmelo: confligge con i comandi.
 - Non so perché il server non abbia risposto per 60 secondi su una rotta che prende solo un lock: se succede ancora, serve il log del servizio di quel momento.
 
-### 101. Livello di ragionamento delle funzioni (feature) e dei comandi da terminale (in corso)
+### 101. Livello di ragionamento delle funzioni (feature) e dei comandi da terminale (fatto)
 
 30 novembre. Il livello di ragionamento di ogni funzione (31) è un'impostazione del profilo come le altre: valore del programma (none; max per scrivere skill e mod), poi quello del profilo, poi la differenza del componente che chiama; sezione «Funzioni» nel pannello della pagina e nella schermata Android; dal terminale `/settings` e `/effort`.
 
@@ -1101,7 +1455,43 @@ Sessione tecnica sempre senza ragionamento e fuori dalla skill; il livello chies
 - Le note di progetto diventano per conversazione (non più condivise tra le chat); le memorie personali restano globali.
 - Cancellare una conversazione non cancella la sua cartella di lavoro (ci sono i tuoi file).
 
-### 105. Sessioni del terminale in Agentic coding: più sessioni per cartella, /resume, --continua, nomi generati e rinominabili (in corso)
+### 103. Piano di correzione dello studio 63 (fasi F0-F3), da decidere (fatto)
+
+30 novembre, piano scritto con la sessione oracle, nulla applicato. F0 misura (id di sessione e di richiesta in audit e consumi); F1 quick win in 3 worktree (memorie, avvio e nome del libro, segnaposto nella storia); F2 strutturale (parti a finestra mobile, niente spirale, continuazioni, revisione raggruppata, stato con i file consegnati); F3 (ambito delle note, soglie di compattazione assolute, seconda lingua come adattamento). Stima per lo stesso libro: 583 chiamate → circa 110-140, prompt 38 milioni → 2-4 milioni di token.
+
+**Fatto e problemi risolti**
+
+- Fatto dello studio: il longform rimanda il libro intero a ogni parte (15 milioni di token di prompt solo per le 94 parti, da 4.167 a 330.280 per parte) finché non passa alla modalità a finestra mobile al 60% della finestra.
+- Il segnaposto al posto del libro nella storia porterebbe le 36 chiamate seguenti da circa 340.000 a circa 10.000 token l'una (-97%).
+- Verificato il 2 dicembre: il piano è stato applicato il 30 novembre in master (F0 ecff81488 id di conversazione e richiesta in audit e consumi; parti senza spirale e correzioni insieme bdc766ada, d1de321ae; lunghezza chiesta ed avvio eacdd101b; testi lunghi come file nella storia 7f685facb; note per argomento 2c564905d, d2d645c7e, e9e3a2701, 27565469e; cartella e stato per conversazione 0eca699e4, 3dbe04620). Il ramo fix/chat-efficiency non ha commit propri.
+
+**Decisioni e punti aperti**
+
+- 1. Testo lungo: scheda di conferma sempre (accettata da sola se nessuno guarda), invece di partire da sola? Raccomandato: sì.
+- 2. Dopo un testo lungo, in storia solo segnaposto e file, con la pagina che mostra il testo dal file? Raccomandato: sì.
+- 3. Compattazione: oltre all'80% della finestra, una soglia in token assoluti (partenza da 150-200 mila) e una per il singolo messaggio enorme (20 mila)? Raccomandato: sì.
+- 4. Note di progetto: database per conversazione (fatto per le nuove chat dal task 102) o condiviso con filtro? Raccomandato: per conversazione.
+- 5. Revisione del longform: solo correzioni raggruppate per pezzo, senza tetto; seconda lingua come adattamento dal testo finito. Raccomandato: sì.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non verificato: che la modalità a finestra mobile non peggiori la coerenza tra capitoli lontani; che le continuazioni senza titolo siano la causa dei duplicati; la causa del passaggio a glm-5.4 con 378 mila token senza cache.
+
+### 104. Terminale: i comandi della Chat che mancano (wallet, diff, checkpoints, rewind, rami, skill personali) (fatto)
+
+1 dicembre: aggiunti al terminale `/diff` (`/changes`), `/checkpoints` (modo, elenco, `restore N`), `/rewind` (`/undo`: elenco delle richieste, `N`, `N yes`), `/branches` e `/wallet` (solo nomi, mai valori). Restano senza equivalente `/install-skill`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill`: aprono pannelli o registrano lo schermo.
+
+**Fatto e problemi risolti**
+
+- Cinque comandi nuovi in `serve/cli_commands.py` e `tadamoo/slash_catalog.py`, con 5 test in `tests/test_cli_commands.py`.
+- 1 dicembre: aggiunti `/install-skill` (elenco, accendi/spegni, togli con yes, indirizzo o nome letto prima e installato con yes), `/skilluse` (esegue una skill personale con `campo=valore` e il terminale ne mostra l'andamento), `/start-learn-skill` e `/stop-learn-skill` (contano le richieste e a fine chiedono al modello di fare la skill con il suo strumento). 4 test.
+
+**Decisioni e punti aperti**
+
+- Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato).
+- La creazione guidata di una skill dalle richieste (la finestra di modifica della GUI) non ha un equivalente nel terminale: la fa il modello con il suo strumento e mostra il risultato prima di tenerla.
+
+### 105. Sessioni del terminale in Agentic coding: più sessioni per cartella, /resume, --continua, nomi generati e rinominabili (fatto)
 
 Richiesta del 30 novembre sera, fatta lo stesso giorno. Le sessioni avviate da `tadamoo` ora restano, con un nome del generatore, e stanno nell'elenco di Agentic coding con le altre della stessa cartella; `tadamoo --continue` (o `--continua`) riprende l'ultima della cartella e mostra la storia; `/resume` e `/rename` funzionano dal terminale e dalla finestra. Da provare in una console vera e con il servizio riavviato.
 
@@ -1128,7 +1518,7 @@ Richiesta del 30 novembre sera, fatta lo stesso giorno. Le sessioni avviate da `
 
 - Non provato in una console vera (editor, colori della storia lunga) né sul servizio in uso, che ha ancora il codice vecchio fino al riavvio. L'app Android non ha un elenco di sessioni di Agentic coding: nulla da raggruppare lì.
 
-### 106. Agentic coding sa di poter andare sul web: il prompt lo dice, non dice che non può (in corso)
+### 106. Agentic coding sa di poter andare sul web: il prompt lo dice, non dice che non può (fatto)
 
 Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una pagina, `search_web` cerca), ma il blocco «cosa sai di te» elencava solo «no browser tools» tra le cose non disponibili e il modello ne deduceva di non poter andare online. Ora il prompt dice che può usare il web, e la voce sul browser nomina solo ciò che manca davvero. Vale per le sessioni nuove, dopo il riavvio del servizio.
 
@@ -1146,7 +1536,7 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Non provato con il modello vero: il servizio in uso ha ancora il codice vecchio fino al riavvio. Se una sessione in cui il browser è spento rifiuta ancora un sito, il rifiuto viene da un'altra regola (permessi o rete privata), non dal prompt.
 
-### 107. Terminale: `tadamoo --continue` e `tadamoo "compito"` finivano in -Effort; l'incolla di più righe inviava (in corso)
+### 107. Terminale: `tadamoo --continue` e `tadamoo "compito"` finivano in -Effort; l'incolla di più righe inviava (fatto)
 
 1 dicembre, segnalato da te. Nel modulo 0.6.0 nessun parametro di `Invoke-TaDaMoo` aveva `Position`: la prima parola dopo il comando andava in `-Effort` (che accetta solo none…auto) e dava «Cannot validate argument». Ora `$Task` è in posizione 0. In più ogni a capo di un testo incollato ora è una riga nuova nel prompt e non invia; un Tab incollato diventa 4 spazi. Modulo 0.6.1 committato in locale in `C:\Projects\API-CLI`.
 
@@ -1163,7 +1553,7 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Né la correzione dei parametri né l'incolla sono provate in una console vera da una persona. Il modulo 0.6.0 è dentro i pacchetti 3.2 già compilati (bozze non pubblicate): vanno rifatti con 0.6.1 prima di pubblicare. Tag e push di API-CLI aspettano il tuo via.
 
-### 108. Avvio di TaDaMoo con il server già acceso, «Scarica modello» in Models e in Admin, accendi/spegni Basalt in Admin (in corso)
+### 108. Avvio di TaDaMoo con il server già acceso, «Scarica modello» in Models e in Admin, accendi/spegni Basalt in Admin (fatto)
 
 1 dicembre. Fatto in codice, da provare sull'app vera: (1) lanciando l'app con il server già acceso (servizio o processo) si collega e basta, senza la finestra delle tre scelte e senza la domanda sull'amministratore; l'opzione `--attach` e l'interruttore `-Attach` dello script non servono più e sono tolti. (2) Il pulsante «Scarica modello» in Models (in alto) e in Settings > Admin apre l'elenco dei download. (3) In Admin una scheda «Basalt (il motore)» con lo stato e un solo pulsante accendi/spegni (`GET|POST /api/admin/engine`). (4) Spento, Basalt riparte da solo a una richiesta di caricamento: vale, tranne per un server avviato in attesa (standby), vedi 109.
 
@@ -1181,7 +1571,7 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 - Non provato sull'app installata né con il motore vero: spegnere Basalt dal vivo ferma il modello del servizio in uso, quindi la prova la fai tu quando vuoi. Il servizio acceso non è stato toccato.
 - Un server avviato in standby (il servizio all'avvio del PC) risponde ancora «carica dal Loader» alle richieste: vedi 109.
 
-### 109. Provider locali (Basalt, LM Studio, vLLM, llama.cpp): il prompt carica il modello, dopo X minuti di inattività lo scarica; impostazioni in Models > Providers (in corso)
+### 109. Provider locali (Basalt, LM Studio, vLLM, llama.cpp): il prompt carica il modello, dopo X minuti di inattività lo scarica; impostazioni in Models > Providers (fatto)
 
 1 dicembre. Fatto e provato con test (9 nuovi), non sul servizio vero. Se il provider primario è Basalt, un prompt carica il Machine Default (anche da un server in standby, e anche dal client `tadamoo`, da `§§` e da Agentic coding, che passano dallo stesso punto); con un primario fuori dal PC il prompt va lì e la GPU resta libera. In Models > Providers, per Basalt, LM Studio, vLLM e llama.cpp: casella «scarica da solo» e minuti senza richieste.
 
@@ -1204,7 +1594,7 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 - LM Studio e vLLM non si possono provare senza il tuo permesso: avviano e fermano programmi tuoi.
 - Non provato con LM Studio, vLLM e llama.cpp veri: avviano e fermano programmi tuoi. Il servizio acceso ha ancora il codice vecchio fino al riavvio.
 
-### 110. Terminale: le domande dell'agente si fanno nel terminale, non nella pagina (in corso)
+### 110. Terminale: le domande dell'agente si fanno nel terminale, non nella pagina (fatto)
 
 1 dicembre. Una card di domande dell'agente (`ask_user`) e un codice richiesto (secondo fattore) ora si rispondono nel terminale: numeri per le opzioni, Invio per la consigliata, `0` salta tutto, `c` risponde nella chat; la risposta torna al server come la manda la pagina. Prima il terminale scriveva «answer it in the TaDaMoo page».
 
@@ -1216,7 +1606,7 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Non provato con una domanda vera dell'agente in una console vera.
 
-### 112. Windows: l'harness senza motore di inferenza prende il posto del pacchetto «solo GUI» (in corso)
+### 112. Windows: l'harness senza motore di inferenza prende il posto del pacchetto «solo GUI» (fatto)
 
 1 dicembre, su tua richiesta. Il pacchetto «solo GUI» non serviva a molto senza harness: ora c'è un setup con app, server, Python e componenti aggiuntivi, senza `bin\` (niente motore né librerie CUDA), 316 MB invece di 771. L'app, se non trova `bin\basalt.exe`, avvia da sola il server Python in standby e risponde tramite i provider. Si costruisce con `compile_and_package.ps1 -NoEngine`, stessa versione, progetto e cartella propri.
 
@@ -1228,7 +1618,7 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Il setup non è stato installato su un PC vero: lo prova tuo padre, poi tu.
 
-### 113. Nessun dato personale nel repository e nei pacchetti (in corso)
+### 113. Nessun dato personale nel repository e nei pacchetti (fatto)
 
 1 dicembre, su tua richiesta. Scansione dei file tracciati e dei pacchetti (cartelle dei setup Windows, archivio Linux, APK con i binari) contro i tuoi valori veri (chiavi, password, token, indirizzi) e contro i formati tipici. Nessuna chiave, password o token tuo. Tolti dai file: gli indirizzi Tailscale e di casa dei tuoi dispositivi, il nome del PC, il tuo utente in alcuni percorsi, un indirizzo email scritto per errore nel diario; l'app Android non porta più l'indirizzo del Raspberry (resta il nome `raspstart`).
 
@@ -1284,25 +1674,6 @@ In attesa (23 novembre): l'utente vuole provare a farlo con una LoRA; ci si pens
 - Rispondere con KEYCODE_CALL e leggere il numero da `dumpsys` dipendono dal telefono: da verificare sul Galaxy S25 Ultra.
 - Le chiamate in arrivo si ascoltano solo con «risposta automatica» accesa, come prima.
 
-### 39. Registro: link a commit e rami, vista per telefono (fatto)
-
-Punto 7 del registro, approvato il 23 novembre: ogni task porta ramo e commit; la scheda Tasks si vede anche nell'app Android, in sola lettura.
-
-**Fatto e problemi risolti**
-
-- Fatto (23 novembre sera, commit f0a13eaa e 60b4b487): ogni task del registro porta il ramo git e i commit (campi `git_branch` e `commits`, aggiornabili da `/api/register/update`; i commit si scartano se non sono id esadecimali). Nella scheda Tasks del web ramo e commit sono collegamenti alla pagina del `origin` del progetto (senza credenziali, schema http/https mantenuto), testo semplice se il progetto non ha un remoto. Passano anche nel file `docs/roadmap.json` e nel testo `docs/roadmap.md`, e un file che non ne parla non cancella quelli del registro.
-- Android: il registro è la terza parte, in sola lettura, della scheda Azioni (la barra in basso resta di 5 voci): per ogni progetto i task aperti con stato, fatto e mancante, ramo e commit che aprono la pagina del remoto. Nessun pulsante di modifica.
-- Provato: 48 test del registro e della mappa, la scheda Tasks in un browser vero a tre larghezze (con il controllo dei collegamenti), 388 test dell'app Android (tre nuovi). Non provato su un telefono vero.
-
-**Decisioni e punti aperti**
-
-- Approvato dall'utente. Condizione: non ricompilare l'app in funzione (TaDaMoo sta facendo compiti): il codice si scrive e si prova in un ramo, con un server di prova su una porta a parte; niente eseguibile, niente APK.
-- Prima parte: nome del ramo e commit nel registro e nella scheda Tasks (copia, apri le modifiche). Seconda parte: la scheda Tasks in Flutter, solo lettura.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Non scrivere il file dei task del progetto Basalt prima del riavvio di TaDaMoo.
-
 ### 42. App desktop: «Spegni» dall'icona nella barra (in attesa)
 
 Il 23 novembre «Spegni» non ha spento il server: la conferma comparisce dietro le altre finestre (la finestra principale proprietaria è nascosta), con due clic ne restano due, lo spegnimento gira sul thread della finestra e la blocca, e il server è un servizio Windows (NSSM) che l'app non considera.
@@ -1328,150 +1699,6 @@ Studio del codice di bytedance/deer-flow (docs/study-deerflow.md): dove fa megli
 **Decisioni e punti aperti**
 
 - Da decidere quali adottare. In ordine di costo: 1 controllo delle versioni più CHANGELOG (e allineare pubspec, VERSION e note), 2 AGENTS.md per modulo, 3 contratti JSON condivisi, poi le idee da misurare (Retry-After e interruttore, citazioni dei subagenti, riparazione della cronologia, compattazione a pezzi, segno «letto» nei messaggi).
-
-### 56. Link ai file consegnati non cliccabili nelle risposte (sessione demonology) (fatto)
-
-Alle 10:09 e 10:12 del 26 novembre il modello ha scritto [nome](file:ID:nome) invece di [nome](tadamoo-file:ID): la pagina trasforma in bottone solo tadamoo-file, quindi il resto restava testo. Alle 10:06 e 11:01 il formato era giusto e il bottone c'era.
-
-**Fatto e problemi risolti**
-
-- Causa trovata nei log e nel codice (serve/web/chat.js riga 62 trasforma solo tadamoo-file:ID). Il risultato di publish_output_file (tadamoo/attachment_tools.py finish) mostra solo l'etichetta [file:ID:nome] e non dice come scrivere il link; la regola sta solo nel paragrafo fisso FILES_GUIDANCE (tadamoo/visuals.py) e il modello ha copiato la forma dell'etichetta.
-- Già fatto il 26 novembre (commit 741d4fda6): il risultato di `publish_output_file` dice la riga esatta da scrivere e la pagina trasforma in bottone anche la forma `[nome](file:ID:nome)`. La roadmap non era stata aggiornata.
-
-**Decisioni e punti aperti**
-
-- Da decidere con l'utente: (a) mettere nel risultato dello strumento la riga esatta da scrivere, (b) far accettare alla pagina anche file:ID[:nome] come bottone, oppure entrambe.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Se si fa solo (b) il modello continua a scrivere una forma sbagliata e funziona per caso; se si fa solo (a) un errore futuro resta testo.
-
-### 57. Controllo «lavora finché non è fatto»: richiami inutili dopo la consegna (sessione demonology) (fatto)
-
-Dopo la consegna del link il controllo di completamento ha rimandato il modello al lavoro tre volte nella sessione, tutte su motivi sbagliati; l'ultima (11:02) ha portato a rileggere il dossier e a riscriverlo intero (write_file di 27,9 KB, annullato prima di partire).
-
-**Fatto e problemi risolti**
-
-- 11:02: la richiesta «Rimandamelo» è sotto 80 caratteri, quindi _request_words (tadamoo/agent_loop.py) le aggiunge la richiesta precedente (il compito lungo); il lettore ha visto «Ricrea…» e ha detto che il modello non aveva ricreato il contenuto.
-- 10:06 e 10:09: il lettore ha letto «0 file writes or edits» perché _work_line conta write_output_file ma non publish_output_file né i file scritti da script o download: ha detto che il file non c'era, mentre era stato consegnato.
-- 10:06: l'elenco dei compiti restava aperto (todo_write non aggiornato) e ha causato il primo richiamo.
-- Già fatto il 26 novembre (commit 741d4fda6): un file consegnato conta come scritto nella riga del lavoro, la richiesta precedente di un messaggio breve è solo contesto, la nota sull'elenco dei compiti chiede di segnare ciò che è fatto.
-
-**Decisioni e punti aperti**
-
-- Da decidere con l'utente: contare publish_output_file e le scritture da comandi nella riga del lavoro; non agganciare la richiesta precedente quando il messaggio breve chiede una cosa nuova e piccola (reinvio, correzione di un link); ricordare al modello di aggiornare l'elenco dei compiti.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Un controllo più permissivo può lasciar passare lavori davvero incompleti: va provato su richieste vere.
-
-### 61. Risposte lunghe a parti: soglia dal limite misurato (22k token?) contro il comportamento reale del modello (chiude a 1,5-3k) (fatto)
-
-Verifica chiesta dall'utente (26 novembre): non esiste un limite fisso di 4000 token. Soglia 3000 token se il modello non è misurato, altrimenti 60% di length.limit_tokens; parti da ~2000 parole (~3000 token) con tetto ~7000 token (2000 x 1,6 x 2,2); il «4k» viene dal consiglio di Gemini Neon (non misurato) e dalle misure nostre: first_stop 1560 token (IQ4_XS) e 3192 (IQ3_S); studio: chiesto 10000 parole il modello chiude mediamente a 5045, 6000 a 3285, 3000 a 2073, sempre finish=stop.
-
-**Fatto e problemi risolti**
-
-- Il comportamento è del modello (chiude il turno da solo), non un limite di finestra o di uscita: non contraddice 1M di contesto e 131k di uscita, che sono tetti e non scelte del modello.
-- Dal record misurato del motore locale (IQ4_XS): limit_tokens = max(reliable 30000, observed_max 37092) = 37092 -> soglia = 60% = 22255 token (circa 14800 parole in italiano). Il reliable_tokens somma 19-34 pezzi continuati da ~1k token e observed_max conta il ragionamento: sono molto più della risposta in un turno (first_stop 1560-3192; studio ~5000 parole). Se confermato dal server vivo, una relazione da 5000 parole (~7500 token) NON verrebbe divisa in parti.
-- MISURA DAL VIVO (26 novembre, motore locale IQ4_XS, RTX 5090 a 600 W, 40 prove dirette sul server, richiesta in italiano di una relazione con introduzione, sezioni e conclusione, 5 campioni per cella, token della risposta contati sul solo testo con il tokenizer del server, ragionamento a parte): tutte finite con stop, nessuna con length. Parole scritte / chieste (mediana), ragionamento acceso: 1000 -> 1,06; 2000 -> 1,19; 4000 -> 1,17; 8000 -> 0,75 (5528-11109 parole, risposta 9017-15450 token). Ragionamento spento: 1,14; 1,06; 0,97; 0,81. Quindi fino a 4000 parole il modello scrive quanto chiesto in un solo turno; a 8000 ne scrive il 75-81%; il punto di rottura sta fra 4000 e 8000 parole (circa 6000-12000 token), non a 3000 né a 4000 token. La soglia di 3000 token (modello non misurato) divide troppo presto; quella da misura (22255 token, circa 14800 parole) troppo tardi. Mancano: 6000, 10000, 12000, 16000 parole e la via del harness (temperatura 0).
-- UNITO in master e nella release 2.4 (26 novembre): soglia a 10000 token e conversione italiana 1,6. Restano da misurare il guardiano dei passaggi ripetuti (una prova da 16000 parole chiusa per lunghezza a 19894 token) e la via del harness: col prompt di sistema del harness il modello a volte risponde con una chiamata a strumenti o con un testo corto (5 prove su 12).
-- FATTO (27 novembre, master 02cc8d9d0, non pushato): la capacità di una risposta (lunghezza in token dichiarata a mano per modello o provider, altrimenti misurata, altrimenti 10000, per le parole per token) dimensiona parte, minimo di una parte, massimo di parti, continuazioni, tetto di uscita del segmento, prompt del piano, pezzi del controllo e lunghezza di default. Le parole per token sono un'impostazione della conversazione (Settings > Inference, icona «i» con le fasce per lingua), 60 se vuoto; tolte dal record del modello e dal form dei provider.
-- FATTO: una lunghezza data è un ordine di grandezza (0,8-1,25 volte), stretta (0,97-1,03) se la richiesta dice «esattamente»; l'evento verify porta band e within_band.
-- Impostata a mano a 15000 la lunghezza del modello Qwen3.8 Flash IQ4_XS (record nei dati utente); il server già acceso la rilegge al prossimo caricamento.
-- Resta fisso solo VERIFY_TOKENS = 1500 (risposta corta del controllo), non una soglia di parole. Le continuazioni sono ora 3 (erano 2).
-
-**Decisioni e punti aperti**
-
-- Da verificare sul server vivo (GET /v1/status, length.limit_tokens) e da decidere con l'utente: basare la soglia su first_stop_tokens e sul rapporto chiesto/scritto misurato, non su reliable_tokens e observed_max (ragionamento compreso); e non applicare la misura del motore locale a una conversazione su un provider cloud.
-- Soglia per le parti: da fissare su una misura più fine (6000-16000 parole, più campioni, via harness) e basata sul rapporto scritto/chiesto, non su reliable_tokens né observed_max.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Soglia troppo bassa = parti inutili e più chiamate; troppo alta = il turno chiude a metà del testo.
-
-### 62. Strumenti sui file a blocchi: mappa, sezioni, intervallo di parole e copia da una risposta senza riscriverla (fatto)
-
-Richiesta dell'utente (27 novembre) dopo la sessione «Progetta un sistema su aws…»: per scrivere in un file la risposta appena data servivano 22 chiamate, perché nessuno strumento copia un testo già scritto e edit_file chiede di ricopiare il vecchio testo. Estesi i tre strumenti esistenti (nessuno nuovo).
-
-**Fatto e problemi risolti**
-
-- FATTO (master 2bc2dc5db, non pushato): read_file con outline (mappa con versione), section (per titolo) e words=[da, a] (le righe che contengono quelle parole).
-- FATTO: edit_file con lines (serve la versione) o section e action replace, delete, insert_after, insert_before, move_after; il testo da text o da source. Una versione diversa è rifiutata e la risposta porta la mappa attuale.
-- FATTO: write_file ed edit_file prendono source: l'ultima risposta della conversazione («last», «2») o un file, con section, lines o words per una parte; il harness copia, il modello non riscrive. Restano i controlli di write_file (metà del testo chiede overwrite), proprietari, sintassi, fine riga.
-- Test: 20 nuovi in tests/test_file_pieces.py, 69 degli strumenti esistenti e 425 delle suite che toccano i tre strumenti passano; tests/test_cold_tools.py::test_the_real_stack_lists_fewer_characters_with_the_switch falliva già su master (28615 contro 36223 caratteri).
-
-**Decisioni e punti aperti**
-
-- Estendere i tre strumenti invece di crearne di nuovi (deciso dall'utente il 27 novembre): ogni strumento in più costa token fissi; i nuovi parametri aggiungono circa 2200 caratteri (circa 550 token) alla lista, quindi la cache del prefisso si ricalcola alla prima richiesta delle conversazioni aperte.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- words=[da, a] torna righe intere: con paragrafi molto lunghi l'intervallo restituito è più ampio di quello chiesto.
-- section e move_after presuppongono titoli Markdown; su testi senza titoli funzionano solo le righe.
-
-### 65. Numeri del harness che non derivavano dalla capacità o che l'utente non aveva deciso: tolti o adeguati (fatto)
-
-L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo sulla capacità di risposta o che spariscano. Trovati nel codice, tutti scelti da sessioni di Claude precedenti senza una sua decisione registrata.
-
-**Fatto e problemi risolti**
-
-- FATTO (27 novembre, master 90547f99a e da9aad2cf, non pushati): i tre testi che il modello legge dicono una sola chiamata a write_long per un testo intero, qualunque sia la lunghezza: il harness lo divide.
-- FATTO: tolto il «quarto» della capacità (minimo di parte, piano da 4 a 13 parti, continuazioni derivate): un testo ha esattamente le parti che gli servono quando una parte tiene quanto una risposta (totale / capacità, arrotondato per eccesso); un piano con un altro numero di parti si chiede una volta in più e poi si usano parti uguali.
-- FATTO: il controllo del testo scritto a parti si fa una volta sola e ogni correzione trovata viene applicata (via i 2 giri, le 10 correzioni per giro e le 6 per lettura).
-- FATTO: nessun tetto di uscita nostro su una parte, un piano, una stima, un controllo o una correzione; una parte tagliata dal server si fa proseguire finché finisce, e una continuazione che non aggiunge nulla o ripete l'ultimo pezzo la ferma.
-- FATTO: la soglia della risposta finale molto lunga salvata come file è la capacità in parole.
-
-**Decisioni e punti aperti**
-
-- Deciso dall'utente: MAX_CONTINUATIONS = 2 dell'agente resta; il tooltip delle lingue resta com'è (i valori di Claude); la release 2.5 non conta, si rifarà.
-- Da fare dopo: la strada «in un colpo solo» ha ancora chiamate tecniche attorno alla risposta (smistamento della richiesta, controllo «lavora finché è fatto», revisione dopo il lavoro con strumenti, suggerimenti, compattazione); da esaminare quali tenere.
-
-### 66. Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto (fatto)
-
-27 novembre notte, dalla GUI vera con Qwen3.8 Flash IQ4_XS e capacità dichiarata 15.000 token. Il percorso nuovo regge; la lunghezza dei testi a parti no: 66–82% di quanto chiesto contro la fascia 80–125%.
-
-**Fatto e problemi risolti**
-
-- FATTO: nessuna misura vecchia letta (tripwire.log assente, status con solo il numero dichiarato); richiesta di 14.000 parole senza scheda e con la nota del harness; risposta lunga salvata come file con link e suggerimento «continua»; strumenti sui file a blocchi (mappa e sostituzione di una sezione, altri capitoli identici); mascheratura dei vecchi risultati.
-- FATTO (in master, non pushati): corretti il testo sulle parole oltre cui si usa write_long (6cf91bce1), il risultato di write_long (30d3c75e1), la sostituzione di sezione che toglieva l'intestazione (7050b4f3e), le parole mancanti di una parte corta che non passavano alle parti dopo (1585d0af9).
-- 1 dicembre, misurato con il provider primario in uso (Qwen 4 Max in abbonamento): 6000 parole chieste, 6474 scritte (108%, dentro la fascia 80–125%), in una chiamata di `write_long`, controllo e correzione di tre refusi. 219 test della scrittura a parti passano.
-
-**Decisioni e punti aperti**
-
-- Da discutere (rimandato dall'utente, di notte): come far arrivare i testi lunghi alla lunghezza chiesta. Strade: (1) seconda passata sulle sezioni corte con parole contate; (2) chiedere di più alle parti dopo, euristica da un solo campione; (3) parti molto più piccole, una sezione per chiamata; (4) lasciare il suggerimento «continua». Consiglio: prima la misura scientifica (500/1.000/2.000/4.000/8.000 parole, 3 ripetizioni, parole contate, 15–20 minuti di GPU), poi la 1 o la 3.
-- Ipotesi dell'utente da mettere alla prova (27 novembre): forse è proprio il target di lunghezza dichiarato a far scrivere meno. Dai dati già salvati: la lunghezza segue il target (una parte da 10.000 chieste: 8.241 parole; due da 5.000: 7.729 in tutto; quattro da 2.500: 6.934 in tutto), quindi il numero comanda, ma con uno scarto stabile del 70–80%. Due meccanismi possibili, non verificati: il modello si ferma quando crede di aver raggiunto il numero e conta le parole peggio dei token (in italiano una parola vale più token); il numero fa chiudere il testo prima di quanto farebbe da solo. Le cinque prove non separano le cause (cambiano insieme richiesta, numero di parti e lunghezza). Bracci da aggiungere alla misura scientifica (idea dell'utente: il modello non sa contare le parole, sa però il livello di dettaglio), tutti sullo stesso argomento, 3 ripetizioni, parole contate dopo: (A) nessun riferimento alla lunghezza, per vedere la lunghezza naturale; (B) il numero di parole chiesto (500, 1.000, 2.000, 4.000, 8.000); (C) il numero gonfiato di 1,5 volte; (D) formulazioni qualitative che non dicono la lunghezza, ognuna provata a parte, in due famiglie. D1, completezza e precisione: «il più completo possibile», «il più dettagliato possibile», «con il massimo livello di precisione», «con descrizioni ampie ed esaurienti», «il più lungo possibile». D2, profondità e ampiezza (aggiunta dall'utente il 27 novembre): quanto deve essere approfondita la risposta, quanto dettagliata, quanto estesa nelle cose che analizza e nelle loro conseguenze, quanto bene deve descrivere ogni cosa. Scopo: vedere che capacità reali ha il modello con questi segnali e, da lì, decidere come cambiare i prompt e il comportamento del harness quando una chiamata deve produrre molti token. Da verificare se la formulazione dà più dettaglio ma non una lunghezza prevedibile; il conteggio resta a posteriori, fatto dal harness. Proposta mia non ancora accettata: braccio E, lunghezza guidata dalla struttura (per esempio 12 sezioni da 4 paragrafi).
-- Da tenere presente: gli altri modelli locali e i provider nel cloud si comportano in modo diverso; nessun numero nel codice per un solo modello.
-- Accettate le prove A, B, C, D1, D2; «accetto» letto anche per la E (struttura guidata), da correggere se non era così. Non partono con la GPU occupata e prima di lanciarle avviso.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Strano da capire: chiamate singole da 14.746, 15.623 e 12.421 token, ma parti da 3.000–8.000; forse il conteggio d'uscita include il pensiero (non verificato); le prove a più parti vanno peggio di quella a parte sola (ipotesi).
-- Il «55–70% per parte» è una stima dai token × 0,6, non parole contate: non è una misura.
-- Il controllo «lavora finché è fatto» ha respinto due volte una risposta giusta (causa non verificata); due chiamate laterali da 4–6 minuti prima di una richiesta (non indagato).
-- 1 dicembre: i 219 test della scrittura a parti passano; la misura sul modello vero non è stata fatta: il modello è scaricato e sul PC c'è una build di gioco aperta, quindi non l'ho caricato. Aspetta il tuo via.
-- Il modello locale Q4 non è stato misurato: con un primario cloud la richiesta non lo carica (come deciso) e cambiare il primario è una tua impostazione.
-
-### 67. Perché una chiamata scrive ~15.000 token e un'altra 2.000–3.000: analisi a freddo, cause probabili e cosa manca (fatto)
-
-Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono riscritture di una bozza nel prompt o giri dell'agente pieni di pensiero; le parti da zero finiscono da sole dopo 3.300–4.900 parole.
-
-**Fatto e problemi risolti**
-
-- FATTO: classificate le chiamate grandi (14.746 e 12.421 = riscrittura di una bozza di 7.000–7.700 parole; 15.623 = pensiero dell'agente, parte visibile ~1.500 token).
-- FATTO (nel codice): le parti non hanno pensiero, nessun tetto nostro, stanno nello slot principale e non ricevono end_turn_bias; la sessione tecnica non è sul loro percorso.
-- FATTO: lo studio vecchio (docs/harness-study/long-answers.md) dava già il 50% senza sessione tecnica: oggi 55–70% con la sessione tecnica accesa e IQ4_XS.
-- FATTO (accettato dall'utente): ogni parte è salvata nell'audit del Chat (`long_part`: richiesta, parole chieste e scritte, motivo di fine, chiamate, token) e il ricalcolo come `long_replan`; vale da ora in poi.
-
-**Decisioni e punti aperti**
-
-- Da fare con la GPU, dopo il tuo OK: la misura scientifica (parole scritte in funzione di parole chieste) e, se vuoi la prova diretta, la stessa con --side-slot 0 per escludere la sessione tecnica.
-- Cambia il giudizio sulle strade: la seconda passata che amplia le sezioni corte darebbe solo +6% (la riscrittura segue la lunghezza del sorgente); le parti piccole (richiesta sotto 3.500–4.500 parole) sono rispettate.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Il ricalcolo dopo una parte corta fa avvitare le parti (5.647 → 3.089 → 3.085 token): difetto del harness, non ancora corretto.
-- L'ultima parte esce sempre corta (~45% in due prove su due): le si dice di chiudere il testo.
-- Tutte le parole per parte sono stime (token × 0,59), non conteggi; la differenza tra «tetto per turno» e «sotto-consegna proporzionale» non è distinguibile con questi dati.
 
 ### 68. Videonews: scegliere nel piano come si generano i video (A locale, B skill LTX Studio, C API) (non iniziato)
 
@@ -1720,192 +1947,6 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 - Il cambio di LoRA a caldo non è verificato: dipende dalla gestione dei lotti di LTX Studio.
 - Lo scarico automatico del server Qwen prima dei video non è verificato.
 
-### 84. Profili di inferenza completi per ogni componente (fatto)
-
-30 novembre. Ogni componente (conversazione, piano, skill, archivio RAG) salva solo il riferimento a un profilo completo e le sue differenze; il profilo si legge dal vivo a ogni chiamata. Fasi F0–F6 scritte, F7 (prova sull'app vera) in coda.
-
-**Fatto e problemi risolti**
-
-- F0: ID stabili e versione per ogni preset, Machine Default fisso (non rinominabile, cancellarlo rimette i valori del programma), risolutore unico `serve/inference_profiles.py`, sette livelli di ragionamento unificati ovunque, mappatura al livello più vicino (a parità il più alto).
-- F1: le conversazioni salvano riferimento più differenze; migrazione dei record esistenti al prossimo avvio; salvare un profilo avvisa i processi in esecuzione.
-- F2: i piani salvano riferimento più differenze; la conversazione che esegue un piano lo segue dal vivo; il livello per passo resta sopra a tutto.
-- F3: livelli per provider (elenco dichiarabile) e «salvato / usato / disponibili» nella risposta.
-- F4: i comandi lanciati da una conversazione ricevono il profilo intero (`TADAMOO_INFERENCE`) e lo rileggono a ogni chiamata; il telegiornale non usa più `TADAMOO_EFFORT`.
-- F5: council, documenti, immagini e riscrittura lunga ereditano dal chiamante; skill e piani si scrivono al livello massimo; l'esecuzione di una skill segue il suo profilo; ogni archivio RAG ha due profili (costruzione e uso).
-- F6: API unica `/api/inference/component/TIPO/ID`; pannello web con le differenze in rosso, etichetta e ritorno al profilo; schermata nativa Android per la conversazione aperta.
-- Test: 21 sui profili, 36 su conversazioni e piani, prova nel browser vero del pannello passata, test Flutter passati.
-- 1 dicembre: la migrazione dei dati veri è già avvenuta sul servizio acceso (24 conversazioni su 24 con il riferimento al profilo, i profili si caricano). Resta la prova a vista del pannello sull'app installata (coda diurna); il profilo d'uso del RAG resta salvato e non applicato, per scelta.
-
-**Decisioni e punti aperti**
-
-- Nessun avviso sull'impatto quando si cambia un profilo; propaga dal vivo.
-- Non impostato e impostato a vuoto sono distinti (`null` esplicito).
-- Tutti i profili sono completi; il Machine Default è un profilo vero.
-- A parità di distanza tra due livelli si va al più alto; il livello salvato non cambia mai, si mappa solo alla chiamata.
-- La scrittura di skill e piani è sempre al livello massimo, non configurabile; l'esecuzione di una skill parte dal Machine Default.
-- Il RAG ha due profili per archivio (costruzione e uso); l'espansione delle domande resta un uso tecnico.
-- La Chat solo modello non salva niente; documenti e immagini non hanno un profilo loro.
-- Su Android le due icone restano separate.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- La migrazione dei dati veri avviene al prossimo avvio del servizio e non è stata provata su dati veri: copia di `agent_sessions.json`, dei piani e di `presets.json` prima.
-- Il profilo d'uso del RAG è salvato ma nessuna chiamata lo applica ancora (l'espansione delle domande resta un uso tecnico).
-- Non provato sull'app installata né sul telefono (coda diurna).
-
-### 85. Mod compatibili con quelli di Claude Code (fatto)
-
-30 novembre. Mod compatibili con quelli di Claude Code: host Node con esbuild, agganciati alle conversazioni, accesi per programma, conversazione, piano e skill, con un tab Mod in Connectors. Fasi C1–C8 scritte e provate; la prova sull'app vera è in coda.
-
-**Fatto e problemi risolti**
-
-- Studio e ricerca con la sessione `oracle`: architettura scelta (un host Node per conversazione), catena `on/next/.catch`, scambio JSON rientrante con Python.
-- C1: host in `tadamoo/mods/`; esbuild 0.28.2 scaricato con il tuo permesso in `addons/esbuild` (MIT, integrità verificata); ogni mod impacchettato in un file (TypeScript, JSX, `./x.js` per `x.ts`); tutti e 7 i mod ufficiali si caricano.
-- C2: ponte nel ciclo dell'agente: `tool.call` (rifiuto, riscrittura validata di nuovo, risposta del mod), `tool.check`, `prompt.submit` (riscrittura, contesto, rifiuto), `prompt.compose`, sessione e turni, comandi slash registrati dai mod; strumenti con i nomi di Claude Code (PowerShell, Read, Write, Edit).
-- C3: chiamate su `$` con le regole degli strumenti: file nel workspace e nella cartella del mod, scrittura e comandi e pagine dai suoi strumenti con i permessi, archivio proprio del mod, stato, orologio e timer, modello con il profilo della conversazione, informazioni della conversazione.
-- C4: pannelli e riga sopra il prompt come alberi di elementi disegnati dalla pagina web e dall'app Android (Flutter), stato e avvisi, bottoni che rispondono al mod.
-- C5: acceso per programma, conversazione, piano e skill (ognuno salva solo le differenze); la conversazione di un piano lo segue; una skill applica i suoi mod mentre gira.
-- C6: tab Mod in Connectors: elenco con interruttore, installazione da cartella o da GitHub (marketplace), «quanto gira qui» per ogni mod, Togli, avviso di aggiornamenti.
-- C7: «Crea un mod» dalla Chat (`make_mod`, `turn_on_mod`): il modello scrive al livello massimo, il mod si costruisce e si carica una volta per controllo, resta spento finché non lo accendi.
-- C8: controllo automatico una volta al giorno dell'API di Claude Code e dei mod installati; autocontrollo `python -m tadamoo.mods selftest` (51 su 51) e test che nessuna capacità dichiarata resti senza prova.
-- Test nuovi: circa 70 (host, ponte, sessione, chiamate, disegno, registro, installazione, rotte sul server vero, «Crea un mod», autocontrollo) più i test Flutter.
-- 1 dicembre: `skill.start`, `skill.end` e `plan.start` arrivano ai mod della conversazione (contratto del programma); autocontrollo 55 su 55, 191 test di mod e sessione.
-
-**Decisioni e punti aperti**
-
-- Compatibili, non «stesso concetto»: bridge/adattatore con runtime JavaScript e aggiornamenti regolari alle versioni nuove (controllo automatico che avvisa).
-- Compatibilità a gradi: ogni capacità implementata è fedele al 100%, un mod che ne usa una mancante è «parzialmente compatibile» con l'elenco.
-- Versione di riferimento: la più recente del repository di Claude Code. Un Node per ogni conversazione con mod attivi.
-- Sui comandi di shell i mod vedono PowerShell (Windows); le modifiche a blocco di `edit_file` si mostrano sempre come «Edit».
-- Contratto proprio `tadamoo` per gli eventi dei piani e delle skill; niente kit di test di Claude Code ma un piccolo mod di prova.
-- Si accendono globalmente, per conversazione, per piano e per skill; anche la Chat solo modello (solo interfaccia e prompt).
-- Un mod può riscrivere gli argomenti dopo Rule of Two; una domanda senza nessuno davanti aspetta nella lista delle cose in sospeso; la scrittura di un mod è al livello più alto e le sue chiamate al modello usano il profilo del componente ospite; su Android anche HTML in WebView.
-- Licenza: l'utente ha verificato che la riscrittura clean-room è consentita; per ora uso di laboratorio e studio, nessun parere legale richiesto.
-- 1 dicembre: chiuso. Gli eventi e le chiamate che mancano (`prompt.context`, `session.identity`, `vcs.*`, `telemetry.*`, `agent.*`, `tool.register`, ...) descrivono parti interne di Claude Code (i blocchi del suo prompt, i file di istruzioni, l'isolamento del VCS) che in TaDaMoo non hanno un equivalente: rispondere sarebbe una compatibilità finta, e il rapporto `compat` dice già «parziale» per i mod che li usano. Si fanno uno per uno se un mod vero li chiede.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- L'API dei mod di Claude Code è «early access» e cambia tra le versioni (+32 nomi in due versioni vicine): serve tenere il rapporto di compatibilità e l'avviso.
-- Il corpus di mod di terzi oggi è quasi vuoto: i soli pubblici sono i 7 di Anthropic, e nessuno gira per intero qui (rapporto: `python -m tadamoo.mods report CARTELLA`).
-- Il contesto isolato di Node non è un muro: la rete non è chiusa; file, processi e pagine dei mod passano da Python con le regole degli strumenti.
-- Mancano gli eventi dei piani e delle skill (contratto `tadamoo`), i mod nella Chat solo modello, gli hook classici, l'HTML libero in WebView su Android e vari eventi e chiamate (elenco in `docs/mods/README.md`).
-- Non provato sull'app installata, sul telefono e con una GPU: tutto è in coda diurna.
-- Restano non risposti: `plan.*` diversi da `plan.start`, i mod nella Chat solo modello, gli hook classici, l'HTML libero in WebView su Android, `tool.register`, `agent.*`, `prompt.context`, `telemetry.*`, `env.set`, `vcs.*`, `process.spawn` e il resto dell'elenco in `docs/mods/README.md`; la prova C9 sull'app vera.
-
-### 93. Test che falliscono anche senza le mie modifiche (12) (fatto)
-
-Verificato sull'ultimo commit in un albero a parte: 9 test falliscono anche lì (`test_darkweb_runtime` ×6 perché la porta è occupata dal servizio acceso, `test_cold_tools`, `test_digest`, `test_lessons_wiring`); altri 3 erano già noti: due di `test_newscast_plan` (46 domande invece di 45) e `test_requirements_cover_imports` (`pynvml` contro `nvidia-ml-py`, del VRAM Explorer).
-
-**Fatto e problemi risolti**
-
-- Provato su `HEAD` in un worktree separato: stesso esito per i 9, quindi non vengono da questo lavoro.
-- I due test della roadmap fallivano già (stato `todo` non valido): corretti.
-- 1 dicembre: i 12 test passano (69 in `test_darkweb_runtime`, `test_cold_tools`, `test_digest`, `test_lessons_wiring`, `test_newscast_plan`, più i 3 di `test_requirements_cover_imports`); li aveva sistemati il commit cd6b707f4 del 30 novembre.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Il giro completo è stato fatto a pezzi con un limite di tempo, perché un giro unico era rimasto bloccato: l'esito per area è nel diario.
-
-### 94. Tutto il lavoro del 29-30 novembre è da committare (fatto)
-
-Profili di inferenza, mod, righe dei prossimi passi, schermata Android, correzioni del telegiornale e del terminale sono in modifiche non committate; il servizio acceso non le usa finché non lo riavvii.
-
-**Fatto e problemi risolti**
-
-- 1 dicembre: controllato, tutti i file tracciati sono committati e master è uguale a origin/master. Restano fuori solo file non tracciati che non sono nostri (copie di configurazione, `target/` di agent-browser, `unsloth_compiled_cache/`).
-
-**Decisioni e punti aperti**
-
-- Si committa solo quando lo chiedi, con percorsi espliciti.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Una release dopo di questo andrebbe preparata: la 2.4 non contiene niente del 27-30 novembre.
-
-### 95. Mod: cosa manca per chiuderli (fatto)
-
-Dopo C1–C8: eventi dei piani e delle skill (contratto `tadamoo`), mod nella Chat solo modello, hook classici, HTML libero in WebView su Android, eventi e chiamate non ancora risposti, prova sull'app vera (C9).
-
-**Fatto e problemi risolti**
-
-- Vedi 85: gli eventi dei piani e delle skill sono fatti nella parte che il programma decide da sé; il resto dell'elenco dipende da mod di terzi che oggi non ci sono.
-
-**Decisioni e punti aperti**
-
-- Il corpus di mod di terzi oggi è quasi vuoto; i sette mod ufficiali non girano per intero.
-- Vedi 85.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Elenco preciso in `docs/mods/README.md`; coda delle prove in `tests/QUEUE_daytime.md`.
-
-### 97. Scrittura a parti: non partire da sola, non scendere a spirale, una cosa per volta (fatto)
-
-Dallo studio del 63. Proposte, non applicate: (1) l'avvio automatico deve rispettare «prima fammi domande», «parti al mio via», ricerca e piano prima; (2) il target di una parte non deve scendere a ogni parte corta senza risalire; (3) una parte di continuazione deve ricevere solo la sua porzione e un titolo; (4) due file (inglese e italiano) o due testi separati; (5) il nome del file dato dall'utente; (6) la revisione a pezzi piccoli e le correzioni una per una costano circa 480 chiamate e non tolgono i duplicati.
-
-**Fatto e problemi risolti**
-
-- 1 dicembre, verificato nel codice da `oracle`: tutti e sei i punti erano già fatti (avvio che rispetta «prima domande», `next_size` che risale, ripartizione con titolo, un file per lingua, nome del file dato, correzioni senza duplicati).
-
-**Decisioni e punti aperti**
-
-- Da decidere con te quali di queste fare e in che ordine.
-
-### 98. Memorie: ambito per sessione, soglie di lettura, supposizioni, accumulo (fatto)
-
-Dallo studio del 63. Proposte di oracle, non applicate: dare un ambito alle note di progetto (una cartella o un database per conversazione, oppure l'id della sessione nella nota) e non salvare note di «stato» come memoria; non iniettare nulla sotto un numero di parole significative e togliere la regola «few and covers»; soglia relativa alla richiesta e parole intere per le memorie personali; non iniettare in automatico le supposizioni (guess); sostituire l'iniezione precedente invece di aggiungerne una nuova a ogni turno; scrivere in un registro quando `memory_rank` non parte.
-
-**Fatto e problemi risolti**
-
-- 1 dicembre: `remember` dice che lo stato non è una nota; le memorie personali si cercano su parole fino a sette lettere e servono una quota della richiesta (non meno di due parole); l'ultimo rank saltato è in `self_status`. Gli altri tre punti erano già fatti (verifica di `oracle`).
-
-**Decisioni e punti aperti**
-
-- Da decidere con te: come si scrivono, come si leggono, quando si inseriscono.
-
-### 99. Il libro scritto resta nella storia della conversazione: ogni passo lo rimanda (non iniziato)
-
-Dallo studio del 63. Dopo una risposta lunga, in storia dovrebbero restare solo un segnaposto con il percorso del file e un riassunto; oggi restano 1,13 milioni di caratteri e ogni passo rimanda circa 340.000 token. È lo spreco evitabile più grosso.
-
-**Decisioni e punti aperti**
-
-- Da decidere con te: segnaposto al posto del testo lungo, e se compattare prima dell'80%.
-
-### 103. Piano di correzione dello studio 63 (fasi F0-F3), da decidere (decisione aperta)
-
-30 novembre, piano scritto con la sessione oracle, nulla applicato. F0 misura (id di sessione e di richiesta in audit e consumi); F1 quick win in 3 worktree (memorie, avvio e nome del libro, segnaposto nella storia); F2 strutturale (parti a finestra mobile, niente spirale, continuazioni, revisione raggruppata, stato con i file consegnati); F3 (ambito delle note, soglie di compattazione assolute, seconda lingua come adattamento). Stima per lo stesso libro: 583 chiamate → circa 110-140, prompt 38 milioni → 2-4 milioni di token.
-
-**Fatto e problemi risolti**
-
-- Fatto dello studio: il longform rimanda il libro intero a ogni parte (15 milioni di token di prompt solo per le 94 parti, da 4.167 a 330.280 per parte) finché non passa alla modalità a finestra mobile al 60% della finestra.
-- Il segnaposto al posto del libro nella storia porterebbe le 36 chiamate seguenti da circa 340.000 a circa 10.000 token l'una (-97%).
-
-**Decisioni e punti aperti**
-
-- 1. Testo lungo: scheda di conferma sempre (accettata da sola se nessuno guarda), invece di partire da sola? Raccomandato: sì.
-- 2. Dopo un testo lungo, in storia solo segnaposto e file, con la pagina che mostra il testo dal file? Raccomandato: sì.
-- 3. Compattazione: oltre all'80% della finestra, una soglia in token assoluti (partenza da 150-200 mila) e una per il singolo messaggio enorme (20 mila)? Raccomandato: sì.
-- 4. Note di progetto: database per conversazione (fatto per le nuove chat dal task 102) o condiviso con filtro? Raccomandato: per conversazione.
-- 5. Revisione del longform: solo correzioni raggruppate per pezzo, senza tetto; seconda lingua come adattamento dal testo finito. Raccomandato: sì.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Non verificato: che la modalità a finestra mobile non peggiori la coerenza tra capitoli lontani; che le continuazioni senza titolo siano la causa dei duplicati; la causa del passaggio a glm-5.4 con 378 mila token senza cache.
-
-### 104. Terminale: i comandi della Chat che mancano (wallet, diff, checkpoints, rewind, rami, skill personali) (fatto)
-
-1 dicembre: aggiunti al terminale `/diff` (`/changes`), `/checkpoints` (modo, elenco, `restore N`), `/rewind` (`/undo`: elenco delle richieste, `N`, `N yes`), `/branches` e `/wallet` (solo nomi, mai valori). Restano senza equivalente `/install-skill`, `/skilluse`, `/start-learn-skill`, `/stop-learn-skill`: aprono pannelli o registrano lo schermo.
-
-**Fatto e problemi risolti**
-
-- Cinque comandi nuovi in `serve/cli_commands.py` e `tadamoo/slash_catalog.py`, con 5 test in `tests/test_cli_commands.py`.
-- 1 dicembre: aggiunti `/install-skill` (elenco, accendi/spegni, togli con yes, indirizzo o nome letto prima e installato con yes), `/skilluse` (esegue una skill personale con `campo=valore` e il terminale ne mostra l'andamento), `/start-learn-skill` e `/stop-learn-skill` (contano le richieste e a fine chiedono al modello di fare la skill con il suo strumento). 4 test.
-
-**Decisioni e punti aperti**
-
-- Da decidere: quali valgono la pena in un terminale e in che forma (testo, elenco numerato).
-- La creazione guidata di una skill dalle richieste (la finestra di modifica della GUI) non ha un equivalente nel terminale: la fa il modello con il suo strumento e mostra il risultato prima di tenerla.
-
 ### 111. Sicurezza degli ingressi e delle uscite: chiave per ACP, GUI web solo dalla rete interna o da Tailscale (analisi fatta, da decidere) (decisione aperta)
 
 Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gli ingressi ACP e far raggiungere la GUI web solo dalla rete interna o dalla rete privata Tailscale. Prima un'analisi di tutti i punti di ingresso e di uscita: fatta da `oracle` in sola lettura (cinque file in `D:\tmp\security_analysis\`: riassunto, ingressi HTTP, altri ingressi, uscite, filtro per rete).
@@ -1924,7 +1965,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - I rischi più seri secondo l'analisi: `/v1` usabile da ogni pagina web e, con la funzione per i programmi esterni sul primario cloud, a spese del provider; il modulo del terminale senza chiave quando è acceso; un proxy locale che fa sembrare «questo PC» ogni client; una chiave del telefono che vale una shell (livello auto). Alcuni punti sono ipotesi da provare (il proxy di billion-context).
 - Fuori da TaDaMoo: un `tailscale serve` sulla 8443 inoltra a 127.0.0.1:8080, la porta vietata; PostgreSQL ascolta su tutte le interfacce.
 
-### 114. «Hey Shan»: una frase che avvia da sola la chat vocale o l'avatar (decisione aperta)
+### 114. «Hey Shan»: una frase che avvia da sola la chat vocale o l'avatar (in corso)
 
 2 dicembre, su tua richiesta: come «Hey Google», il sistema sente la frase e avvia una delle quattro forme delle scorciatoie Ctrl+Maiusc+F1/F2/F4/F5 (diretto o agente, solo voce o con l'avatar). Si imposta in Impostazioni > Voce/Avatar > Comune: cosa avviare (o spento), la frase, l'addestramento. Ascolto a cascata per non tenere lo STT grande sempre acceso: soglia di rumore, poi rilevamento della voce (Silero, già installato), poi un modello piccolo che cerca solo la frase; lo STT parte dopo la frase. Niente costruito.
 
@@ -2129,41 +2170,6 @@ Idea dell'utente (25 novembre, dalla risposta di Gemini): ripetere un blocco di 
 - Flash-Next ha 36 layer GDN con stato ricorrente (aggiornato una volta per token) e 12 di attenzione: un layer GDN ripetuto aggiorna lo stato due volte per lo stesso token, serve uno stato per (layer, iterazione). Il costo cresce con la frazione ripetuta, esperti compresi (un terzo della profondità ripetuto due volte: circa +33%).
 - Proposta a tappe: (0) opzione del motore che ripete una finestra di layer k volte con smorzamento, misurata con PPL/KLD e le 70 prove (serve la GPU e il tuo via); (1) allungare l'output con un orientamento in inferenza; (2) la LoRA solo se la tappa 0 promette, dopo la ripresa dell'addestramento LoRA su GPU (settimana del 30 novembre).
 - Decisione dell'utente: spendere le 70 prove (3-4 ore ciascuna) su [8,16) K=2, oppure chiudere la tappa 0. Su wikitext nessun beneficio misurato: se c'è, lo mostrano solo le 70 prove.
-
-### 63. Efficienza della chat di TaDaMoo: troppe richieste, memorie fuori tema, contaminazione tra sessioni (studio) (in attesa)
-
-30 novembre, studio a freddo con la sessione oracle, nessuna modifica. Causa principale della «contaminazione»: tutte le chat senza progetto condividono la stessa cartella di lavoro, e da lì vengono il database delle note, la cartella degli artifacts e l'audit. Il costo più grosso: il libro intero resta nella storia e ogni passo rimanda circa 340.000 token.
-
-**Fatto e problemi risolti**
-
-- La risposta in un colpo solo era di 13.489 parole (il modello satura attorno ai 13-16k token a risposta) contro le 30.854 del file costruito a pezzi, che il modello ha salvato come backup in chat-workspace/.tadamoo/artifacts/codice_delle_ceneri_30k.md prima di sovrascrivere il file.
-- Risolto il caso con gli strumenti a blocchi (task 62): write_file(path, source={message: last}) è una sola chiamata.
-- Sessione del libro, fatti verificati nei dati: alle 22:13:07 il PRIMO messaggio ha avviato da solo la scrittura a parti (34 parti, 200.000 parole) anche se l'utente aveva chiesto di fargli prima domande, fare ricerca e piano e partire solo al suo via; in 4 ore e 9 minuti 94 parti, 6 riprogrammazioni, 165.419 parole, poi una revisione di 2 ore e 20 minuti con 583 chiamate (289 correzioni applicate, 114 no).
-- Perché i capitoli in fondo sono magri: quando una parte esce sotto il target, il programma riduce il target di tutte le parti rimaste (da 5926 a 1194 parole) e non lo rialza mai; la richiesta di ogni parte ripete l'intero compito del capitolo («Scrivi il Capitolo 13… 5926 parole per lingua») e le parti di continuazione senza titolo («untitled») fanno ricominciare il capitolo: da qui i capitoli duplicati (18, 19, 22, 23).
-- L'inglese non è stato scritto: il compito di ogni parte chiedeva due file, ma il motore produce un solo testo. Il file ha preso il nome dal primo titolo (`capitolo_1_introduzione…`), non quello chiesto.
-- Fatti verificati da oracle (file e righe): le note di progetto di tutte le chat stanno nello stesso database (`tadamoo/memory.py:69`, `serve/handler.py:4550`): 33 note, tra cui Rasputin, ER100, telegiornale, PSLLMKit; escono a ogni messaggio (`session.py:830`, `stack.py:496`) e si accumulano nella storia.
-- I piani di tutte le conversazioni vanno in testa a ogni conversazione (`plans_summary`, `session.py:745`); le note di progetto sono marcate non fidate e pesano sulla Rule of Two.
-- Perché «stato??» porta PSLLMKit ed ER100: una richiesta di una o tre parole fa passare ogni nota che le contiene, anche sotto la soglia (`memory.py:238-257`, regola «few and covers»); il filtro `memory_rank` non è partito perché la sessione tecnica non c'era (`side.py:52`).
-- Memorie personali: parole tagliate alle prime 5 lettere («passa» = «passaggi», «files» dentro «Program Files»); su richieste lunghe bastano 2 parole in comune e ne escono 13, quasi tutte supposizioni (guess).
-- L'agente ha letto da solo la cronologia del telegiornale con un comando di shell (messaggi 49-57): il sistema non l'ha iniettata. L'audit è per cartella di lavoro e non porta l'id della sessione.
-- Chiamate: fase libro 714 chiamate e 38,8 milioni di token di prompt (36,8 in cache); dopo il libro 36 chiamate per 3 domande brevi, ognuna con 336-360 mila token di prompt, perché il libro (1,13 milioni di caratteri) resta come messaggio dell'assistente e la compattazione parte solo dall'80% di una finestra di 891.808.
-- Le 583 chiamate del longform: circa 102 per le parti, circa 95 per la verifica a pezzi piccoli (dopo i replan `part_max` è sceso a 1100-1200 parole), circa 385 per le correzioni una per una (289 applicate, 114 no).
-- Avvio automatico: `detect_long_request` (`longform.py:280-302`) guarda solo il numero di parole e un verbo di scrittura; la deroga «prima lavora/ricerca» esiste solo sul percorso esplicito (`session.py:1588`), non su quello automatico (`1601-1604`).
-
-**Decisioni e punti aperti**
-
-- Da decidere con l'utente: fare il fold a risposta finita (contesto sopra soglia) invece che alla richiesta successiva, per non far cadere due minuti di compattazione sull'attesa.
-- Da decidere con l'utente: salvare in automatico come file, con il link, ogni risposta finale molto lunga.
-- Nessun limite al ragionamento per passaggio (regola dell'utente): si riduce con meno passaggi.
-- Nessuna modifica per ora: solo studio (ordine dell'utente, 30 novembre).
-- Piano di correzione scritto con oracle: vedi il task 103.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Il server in uso partiva da prima del merge dei task 56, 57, 59: probabile che quella sessione ne fosse senza (non verificato).
-- Il ragionamento dell'agente non è salvato nella cronologia: per il ragionamento serve la registrazione del server.
-- Non verificato: il contenuto delle memorie personali (file cifrato), l'attribuzione di ogni riga del registro dei consumi a una sessione, le chiamate al motore locale, il codice degli slot di Basalt (qui la sessione girava su Qwen esterno).
-- Probabile ma non provato: i capitoli duplicati nascono dalle parti di continuazione senza titolo, che ricevono l'intera istruzione della sezione (`resplit`, `longform.py:849-891`).
 
 ### 91. Prova generale del telegiornale (30 novembre): esito e cosa blocca (in attesa)
 

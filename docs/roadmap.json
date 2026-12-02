@@ -775,7 +775,7 @@
     {
       "id": "rm39",
       "num": 39,
-      "group": "todo",
+      "group": "done",
       "title": "Registro: link a commit e rami, vista per telefono",
       "summary": "Punto 7 del registro, approvato il 23 novembre: ogni task porta ramo e commit; la scheda Tasks si vede anche nell'app Android, in sola lettura.",
       "status": "done",
@@ -1199,7 +1199,7 @@
     {
       "id": "rm56",
       "num": 56,
-      "group": "todo",
+      "group": "done",
       "title": "Link ai file consegnati non cliccabili nelle risposte (sessione demonology)",
       "summary": "Alle 10:09 e 10:12 del 26 novembre il modello ha scritto [nome](file:ID:nome) invece di [nome](tadamoo-file:ID): la pagina trasforma in bottone solo tadamoo-file, quindi il resto restava testo. Alle 10:06 e 11:01 il formato era giusto e il bottone c'era.",
       "status": "done",
@@ -1218,7 +1218,7 @@
     {
       "id": "rm57",
       "num": 57,
-      "group": "todo",
+      "group": "done",
       "title": "Controllo «lavora finché non è fatto»: richiami inutili dopo la consegna (sessione demonology)",
       "summary": "Dopo la consegna del link il controllo di completamento ha rimandato il modello al lavoro tre volte nella sessione, tutte su motivi sbagliati; l'ultima (11:02) ha portato a rileggere il dossier e a riscriverlo intero (write_file di 27,9 KB, annullato prima di partire).",
       "status": "done",
@@ -1316,7 +1316,7 @@
     {
       "id": "rm61",
       "num": 61,
-      "group": "todo",
+      "group": "done",
       "title": "Risposte lunghe a parti: soglia dal limite misurato (22k token?) contro il comportamento reale del modello (chiude a 1,5-3k)",
       "summary": "Verifica chiesta dall'utente (26 novembre): non esiste un limite fisso di 4000 token. Soglia 3000 token se il modello non è misurato, altrimenti 60% di length.limit_tokens; parti da ~2000 parole (~3000 token) con tetto ~7000 token (2000 x 1,6 x 2,2); il «4k» viene dal consiglio di Gemini Neon (non misurato) e dalle misure nostre: first_stop 1560 token (IQ4_XS) e 3192 (IQ3_S); studio: chiesto 10000 parole il modello chiude mediamente a 5045, 6000 a 3285, 3000 a 2073, sempre finish=stop.",
       "status": "done",
@@ -1342,7 +1342,7 @@
     {
       "id": "rm62",
       "num": 62,
-      "group": "todo",
+      "group": "done",
       "title": "Strumenti sui file a blocchi: mappa, sezioni, intervallo di parole e copia da una risposta senza riscriverla",
       "summary": "Richiesta dell'utente (27 novembre) dopo la sessione «Progetta un sistema su aws…»: per scrivere in un file la risposta appena data servivano 22 chiamate, perché nessuno strumento copia un testo già scritto e edit_file chiede di ricopiare il vecchio testo. Estesi i tre strumenti esistenti (nessuno nuovo).",
       "status": "done",
@@ -1364,10 +1364,10 @@
     {
       "id": "rm63",
       "num": 63,
-      "group": "wait",
+      "group": "done",
       "title": "Efficienza della chat di TaDaMoo: troppe richieste, memorie fuori tema, contaminazione tra sessioni (studio)",
       "summary": "30 novembre, studio a freddo con la sessione oracle, nessuna modifica. Causa principale della «contaminazione»: tutte le chat senza progetto condividono la stessa cartella di lavoro, e da lì vengono il database delle note, la cartella degli artifacts e l'audit. Il costo più grosso: il libro intero resta nella storia e ogni passo rimanda circa 340.000 token.",
-      "status": "wait",
+      "status": "done",
       "solved": [
         "La risposta in un colpo solo era di 13.489 parole (il modello satura attorno ai 13-16k token a risposta) contro le 30.854 del file costruito a pezzi, che il modello ha salvato come backup in chat-workspace/.tadamoo/artifacts/codice_delle_ceneri_30k.md prima di sovrascrivere il file.",
         "Risolto il caso con gli strumenti a blocchi (task 62): write_file(path, source={message: last}) è una sola chiamata.",
@@ -1381,7 +1381,8 @@
         "L'agente ha letto da solo la cronologia del telegiornale con un comando di shell (messaggi 49-57): il sistema non l'ha iniettata. L'audit è per cartella di lavoro e non porta l'id della sessione.",
         "Chiamate: fase libro 714 chiamate e 38,8 milioni di token di prompt (36,8 in cache); dopo il libro 36 chiamate per 3 domande brevi, ognuna con 336-360 mila token di prompt, perché il libro (1,13 milioni di caratteri) resta come messaggio dell'assistente e la compattazione parte solo dall'80% di una finestra di 891.808.",
         "Le 583 chiamate del longform: circa 102 per le parti, circa 95 per la verifica a pezzi piccoli (dopo i replan `part_max` è sceso a 1100-1200 parole), circa 385 per le correzioni una per una (289 applicate, 114 no).",
-        "Avvio automatico: `detect_long_request` (`longform.py:280-302`) guarda solo il numero di parole e un verbo di scrittura; la deroga «prima lavora/ricerca» esiste solo sul percorso esplicito (`session.py:1588`), non su quello automatico (`1601-1604`)."
+        "Avvio automatico: `detect_long_request` (`longform.py:280-302`) guarda solo il numero di parole e un verbo di scrittura; la deroga «prima lavora/ricerca» esiste solo sul percorso esplicito (`session.py:1588`), non su quello automatico (`1601-1604`).",
+        "Verificato il 2 dicembre: lo studio è chiuso; le correzioni sono il piano 103, applicato il 30 novembre."
       ],
       "decisions": [
         "Da decidere con l'utente: fare il fold a risposta finita (contesto sopra soglia) invece che alla richiesta successiva, per non far cadere due minuti di compattazione sull'attesa.",
@@ -1424,7 +1425,7 @@
     {
       "id": "rm65",
       "num": 65,
-      "group": "todo",
+      "group": "done",
       "title": "Numeri del harness che non derivavano dalla capacità o che l'utente non aveva deciso: tolti o adeguati",
       "summary": "L'utente (27 novembre) non conosceva questi numeri e chiede che si basino solo sulla capacità di risposta o che spariscano. Trovati nel codice, tutti scelti da sessioni di Claude precedenti senza una sua decisione registrata.",
       "status": "done",
@@ -1445,7 +1446,7 @@
     {
       "id": "rm66",
       "num": 66,
-      "group": "todo",
+      "group": "done",
       "title": "Prove dal vivo con il modello Q4: funziona, ma i testi lunghi escono più corti del chiesto",
       "summary": "27 novembre notte, dalla GUI vera con Qwen3.8 Flash IQ4_XS e capacità dichiarata 15.000 token. Il percorso nuovo regge; la lunghezza dei testi a parti no: 66–82% di quanto chiesto contro la fascia 80–125%.",
       "status": "done",
@@ -1472,7 +1473,7 @@
     {
       "id": "rm67",
       "num": 67,
-      "group": "todo",
+      "group": "done",
       "title": "Perché una chiamata scrive ~15.000 token e un'altra 2.000–3.000: analisi a freddo, cause probabili e cosa manca",
       "summary": "Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono riscritture di una bozza nel prompt o giri dell'agente pieni di pensiero; le parti da zero finiscono da sole dopo 3.300–4.900 parole.",
       "status": "done",
@@ -1868,7 +1869,7 @@
     {
       "id": "rm84",
       "num": 84,
-      "group": "todo",
+      "group": "done",
       "status": "done",
       "branch": "master",
       "title": "Profili di inferenza completi per ogni componente",
@@ -1903,7 +1904,7 @@
     {
       "id": "rm85",
       "num": 85,
-      "group": "todo",
+      "group": "done",
       "status": "done",
       "branch": "master",
       "title": "Mod compatibili con quelli di Claude Code",
@@ -2078,7 +2079,7 @@
     {
       "id": "rm93",
       "num": 93,
-      "group": "todo",
+      "group": "done",
       "status": "done",
       "branch": "master",
       "title": "Test che falliscono anche senza le mie modifiche (12)",
@@ -2096,7 +2097,7 @@
     {
       "id": "rm94",
       "num": 94,
-      "group": "todo",
+      "group": "done",
       "status": "done",
       "branch": "master",
       "title": "Tutto il lavoro del 29-30 novembre è da committare",
@@ -2114,7 +2115,7 @@
     {
       "id": "rm95",
       "num": 95,
-      "group": "todo",
+      "group": "done",
       "status": "done",
       "branch": "master",
       "title": "Mod: cosa manca per chiuderli",
@@ -2149,7 +2150,7 @@
     {
       "id": "rm97",
       "num": 97,
-      "group": "todo",
+      "group": "done",
       "status": "done",
       "branch": "master",
       "title": "Scrittura a parti: non partire da sola, non scendere a spirale, una cosa per volta",
@@ -2165,7 +2166,7 @@
     {
       "id": "rm98",
       "num": 98,
-      "group": "todo",
+      "group": "done",
       "status": "done",
       "branch": "master",
       "title": "Memorie: ambito per sessione, soglie di lettura, supposizioni, accumulo",
@@ -2181,12 +2182,14 @@
     {
       "id": "rm99",
       "num": 99,
-      "group": "todo",
-      "status": "none",
+      "group": "done",
+      "status": "done",
       "branch": "master",
       "title": "Il libro scritto resta nella storia della conversazione: ogni passo lo rimanda",
       "summary": "Dallo studio del 63. Dopo una risposta lunga, in storia dovrebbero restare solo un segnaposto con il percorso del file e un riassunto; oggi restano 1,13 milioni di caratteri e ogni passo rimanda circa 340.000 token. È lo spreco evitabile più grosso.",
-      "solved": [],
+      "solved": [
+        "Verificato il 2 dicembre: fatto il 30 novembre (7f685facb e codice collegato): dopo un testo lungo la storia tiene la mappa, dove sta e come finisce; il modello rilegge le parti con read_file."
+      ],
       "decisions": [
         "Da decidere con te: segnaposto al posto del testo lungo, e se compattare prima dell'80%."
       ],
@@ -2196,7 +2199,7 @@
       "id": "rm100",
       "num": 100,
       "group": "done",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Terminale `tadamoo`: i comandi con la barra della Chat, con menu e descrizione",
       "summary": "30 novembre. Nel `tadamoo` e dopo il prefisso § tutti i comandi con la barra della Chat, con menu a scorrimento e una breve descrizione in italiano; ogni comando fa nel terminale quello che fa nella GUI, niente apre il browser. Fatto e provato con tasti finti in PowerShell 7 e 5.1 e contro un server vero; da provare con le tue mani in una console vera. 30 novembre sera: prompt su più righe, frecce, parole, cronologia, scrittura mentre l'agente lavora e testo a colori.",
@@ -2229,7 +2232,7 @@
       "id": "rm101",
       "num": 101,
       "group": "done",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Livello di ragionamento delle funzioni (feature) e dei comandi da terminale",
       "summary": "30 novembre. Il livello di ragionamento di ogni funzione (31) è un'impostazione del profilo come le altre: valore del programma (none; max per scrivere skill e mod), poi quello del profilo, poi la differenza del componente che chiama; sezione «Funzioni» nel pannello della pagina e nella schermata Android; dal terminale `/settings` e `/effort`.",
@@ -2271,14 +2274,15 @@
     {
       "id": "rm103",
       "num": 103,
-      "group": "todo",
-      "status": "decision",
+      "group": "done",
+      "status": "done",
       "branch": "master",
       "title": "Piano di correzione dello studio 63 (fasi F0-F3), da decidere",
       "summary": "30 novembre, piano scritto con la sessione oracle, nulla applicato. F0 misura (id di sessione e di richiesta in audit e consumi); F1 quick win in 3 worktree (memorie, avvio e nome del libro, segnaposto nella storia); F2 strutturale (parti a finestra mobile, niente spirale, continuazioni, revisione raggruppata, stato con i file consegnati); F3 (ambito delle note, soglie di compattazione assolute, seconda lingua come adattamento). Stima per lo stesso libro: 583 chiamate → circa 110-140, prompt 38 milioni → 2-4 milioni di token.",
       "solved": [
         "Fatto dello studio: il longform rimanda il libro intero a ogni parte (15 milioni di token di prompt solo per le 94 parti, da 4.167 a 330.280 per parte) finché non passa alla modalità a finestra mobile al 60% della finestra.",
-        "Il segnaposto al posto del libro nella storia porterebbe le 36 chiamate seguenti da circa 340.000 a circa 10.000 token l'una (-97%)."
+        "Il segnaposto al posto del libro nella storia porterebbe le 36 chiamate seguenti da circa 340.000 a circa 10.000 token l'una (-97%).",
+        "Verificato il 2 dicembre: il piano è stato applicato il 30 novembre in master (F0 ecff81488 id di conversazione e richiesta in audit e consumi; parti senza spirale e correzioni insieme bdc766ada, d1de321ae; lunghezza chiesta ed avvio eacdd101b; testi lunghi come file nella storia 7f685facb; note per argomento 2c564905d, d2d645c7e, e9e3a2701, 27565469e; cartella e stato per conversazione 0eca699e4, 3dbe04620). Il ramo fix/chat-efficiency non ha commit propri."
       ],
       "decisions": [
         "1. Testo lungo: scheda di conferma sempre (accettata da sola se nessuno guarda), invece di partire da sola? Raccomandato: sì.",
@@ -2294,7 +2298,7 @@
     {
       "id": "rm104",
       "num": 104,
-      "group": "todo",
+      "group": "done",
       "status": "done",
       "branch": "master",
       "title": "Terminale: i comandi della Chat che mancano (wallet, diff, checkpoints, rewind, rami, skill personali)",
@@ -2313,7 +2317,7 @@
       "id": "rm105",
       "num": 105,
       "group": "done",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Sessioni del terminale in Agentic coding: più sessioni per cartella, /resume, --continua, nomi generati e rinominabili",
       "summary": "Richiesta del 30 novembre sera, fatta lo stesso giorno. Le sessioni avviate da `tadamoo` ora restano, con un nome del generatore, e stanno nell'elenco di Agentic coding con le altre della stessa cartella; `tadamoo --continue` (o `--continua`) riprende l'ultima della cartella e mostra la storia; `/resume` e `/rename` funzionano dal terminale e dalla finestra. Da provare in una console vera e con il servizio riavviato.",
@@ -2342,7 +2346,7 @@
       "id": "rm106",
       "num": 106,
       "group": "done",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Agentic coding sa di poter andare sul web: il prompt lo dice, non dice che non può",
       "summary": "Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una pagina, `search_web` cerca), ma il blocco «cosa sai di te» elencava solo «no browser tools» tra le cose non disponibili e il modello ne deduceva di non poter andare online. Ora il prompt dice che può usare il web, e la voce sul browser nomina solo ciò che manca davvero. Vale per le sessioni nuove, dopo il riavvio del servizio.",
@@ -2362,7 +2366,7 @@
       "id": "rm107",
       "num": 107,
       "group": "done",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Terminale: `tadamoo --continue` e `tadamoo \"compito\"` finivano in -Effort; l'incolla di più righe inviava",
       "summary": "1 dicembre, segnalato da te. Nel modulo 0.6.0 nessun parametro di `Invoke-TaDaMoo` aveva `Position`: la prima parola dopo il comando andava in `-Effort` (che accetta solo none…auto) e dava «Cannot validate argument». Ora `$Task` è in posizione 0. In più ogni a capo di un testo incollato ora è una riga nuova nel prompt e non invia; un Tab incollato diventa 4 spazi. Modulo 0.6.1 committato in locale in `C:\\Projects\\API-CLI`.",
@@ -2381,7 +2385,7 @@
       "id": "rm108",
       "num": 108,
       "group": "done",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Avvio di TaDaMoo con il server già acceso, «Scarica modello» in Models e in Admin, accendi/spegni Basalt in Admin",
       "summary": "1 dicembre. Fatto in codice, da provare sull'app vera: (1) lanciando l'app con il server già acceso (servizio o processo) si collega e basta, senza la finestra delle tre scelte e senza la domanda sull'amministratore; l'opzione `--attach` e l'interruttore `-Attach` dello script non servono più e sono tolti. (2) Il pulsante «Scarica modello» in Models (in alto) e in Settings > Admin apre l'elenco dei download. (3) In Admin una scheda «Basalt (il motore)» con lo stato e un solo pulsante accendi/spegni (`GET|POST /api/admin/engine`). (4) Spento, Basalt riparte da solo a una richiesta di caricamento: vale, tranne per un server avviato in attesa (standby), vedi 109.",
@@ -2401,7 +2405,7 @@
       "id": "rm109",
       "num": 109,
       "group": "done",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Provider locali (Basalt, LM Studio, vLLM, llama.cpp): il prompt carica il modello, dopo X minuti di inattività lo scarica; impostazioni in Models > Providers",
       "summary": "1 dicembre. Fatto e provato con test (9 nuovi), non sul servizio vero. Se il provider primario è Basalt, un prompt carica il Machine Default (anche da un server in standby, e anche dal client `tadamoo`, da `§§` e da Agentic coding, che passano dallo stesso punto); con un primario fuori dal PC il prompt va lì e la GPU resta libera. In Models > Providers, per Basalt, LM Studio, vLLM e llama.cpp: casella «scarica da solo» e minuti senza richieste.",
@@ -2426,7 +2430,7 @@
       "id": "rm110",
       "num": 110,
       "group": "done",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Terminale: le domande dell'agente si fanno nel terminale, non nella pagina",
       "summary": "1 dicembre. Una card di domande dell'agente (`ask_user`) e un codice richiesto (secondo fattore) ora si rispondono nel terminale: numeri per le opzioni, Invio per la consigliata, `0` salta tutto, `c` risponde nella chat; la risposta torna al server come la manda la pagina. Prima il terminale scriveva «answer it in the TaDaMoo page».",
@@ -2461,7 +2465,7 @@
       "id": "rm112",
       "num": 112,
       "group": "done",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Windows: l'harness senza motore di inferenza prende il posto del pacchetto «solo GUI»",
       "summary": "1 dicembre, su tua richiesta. Il pacchetto «solo GUI» non serviva a molto senza harness: ora c'è un setup con app, server, Python e componenti aggiuntivi, senza `bin\\` (niente motore né librerie CUDA), 316 MB invece di 771. L'app, se non trova `bin\\basalt.exe`, avvia da sola il server Python in standby e risponde tramite i provider. Si costruisce con `compile_and_package.ps1 -NoEngine`, stessa versione, progetto e cartella propri.",
@@ -2476,7 +2480,7 @@
       "id": "rm113",
       "num": 113,
       "group": "done",
-      "status": "run",
+      "status": "done",
       "branch": "master",
       "title": "Nessun dato personale nel repository e nei pacchetti",
       "summary": "1 dicembre, su tua richiesta. Scansione dei file tracciati e dei pacchetti (cartelle dei setup Windows, archivio Linux, APK con i binari) contro i tuoi valori veri (chiavi, password, token, indirizzi) e contro i formati tipici. Nessuna chiave, password o token tuo. Tolti dai file: gli indirizzi Tailscale e di casa dei tuoi dispositivi, il nome del PC, il tuo utente in alcuni percorsi, un indirizzo email scritto per errore nel diario; l'app Android non porta più l'indirizzo del Raspberry (resta il nome `raspstart`).",
@@ -2491,7 +2495,7 @@
       "id": "rm114",
       "num": 114,
       "group": "todo",
-      "status": "decision",
+      "status": "run",
       "branch": "",
       "title": "«Hey Shan»: una frase che avvia da sola la chat vocale o l'avatar",
       "summary": "2 dicembre, su tua richiesta: come «Hey Google», il sistema sente la frase e avvia una delle quattro forme delle scorciatoie Ctrl+Maiusc+F1/F2/F4/F5 (diretto o agente, solo voce o con l'avatar). Si imposta in Impostazioni > Voce/Avatar > Comune: cosa avviare (o spento), la frase, l'addestramento. Ascolto a cascata per non tenere lo STT grande sempre acceso: soglia di rumore, poi rilevamento della voce (Silero, già installato), poi un modello piccolo che cerca solo la frase; lo STT parte dopo la frase. Niente costruito.",
