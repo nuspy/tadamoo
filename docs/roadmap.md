@@ -8,7 +8,7 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 |---|---|
 | fatto | 83 |
 | in corso | 2 |
-| decisione aperta | 5 |
+| decisione aperta | 6 |
 | in attesa | 19 |
 | non iniziato | 6 |
 
@@ -1987,6 +1987,19 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - I permessi per strumento, le approvazioni e la regola del due devono continuare a valere anche per le chiamate fatte dallo script.
 - Con uno script si vede meno passo per passo cosa fa l'agente: serve il registro delle chiamate.
 - Trovato da Oracle: switch_visuals cambia la lista degli strumenti a chat aperta, contro la regola degli strumenti a freddo (cache del prefisso).
+
+### 116. Gestore di TaDaMoo al posto del servizio Windows: avvio, riavvio se cade, comandi senza amministratore (decisione aperta)
+
+2 dicembre, su tua richiesta. Oggi TaDaMoo è il servizio NSSM `TaDaMoo` (account .tain, sessione 0, avvio automatico): fermarlo o riavviarlo chiede un PowerShell da amministratore, il processo non si vede bene, la GUI deve agganciarsi. Proposta: un gestore piccolo che parte con il sistema, avvia il server, lo riavvia quando cade per errore o per sbaglio, e risponde a comandi dati da utente normale (spegni, riavvia, spegni fino al prossimo avvio, avvio automatico sì o no) attraverso un canale locale protetto per il tuo utente. Niente costruito.
+
+**Decisioni e punti aperti**
+
+- Da decidere: serve davvero prima del login (telefono, Telegram, app Android dopo un riavvio senza entrare in Windows)? Prima del login Windows esegue tutto nella sessione 0, quindi il gestore deve essere comunque un servizio; dopo il login può essere un programma tuo.
+- Da decidere: il livello «admin» degli script del modello oggi funziona perché il servizio gira con i tuoi diritti pieni; con il server da processo normale serve un aiutante elevato separato, oppure quel livello chiede l'UAC.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Prima del login non esiste un desktop: il server resta senza finestre in ogni caso; la GUI si collega via rete locale come oggi.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
