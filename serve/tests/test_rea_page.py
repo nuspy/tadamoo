@@ -1,4 +1,4 @@
-"""The REA box in the Agentic coding tab: wired into the page, every text in English and Italian, server strings only as text."""
+"""The REA dialog of the Agentic coding tab: wired into the page, every text in English and Italian, server strings only as text."""
 from __future__ import annotations
 
 import re
@@ -21,16 +21,14 @@ class Wiring(unittest.TestCase):
             self.assertIn(needle, HTML)
         self.assertNotIn('id="rea-on" checked', HTML)            # off by default
 
-    def test_the_box_folds_to_its_switch(self):
-        for needle in ('id="rea-toggle"', 'aria-expanded="false" aria-controls="rea-content"', 'id="rea-content" hidden'):
-            self.assertIn(needle, HTML)
-        box = HTML.split('id="rea-box"')[1].split("</section>")[0]
-        folded = box[box.index('<div id="rea-content"'):box.index('id="rea-msg"')]
-        self.assertEqual(folded.count("<div"), folded.count("</div>"))                  # the folded part is closed before the message    # messages and errors stay visible when folded
-
-    def test_the_box_is_shown_only_in_the_agent_tab(self):
-        self.assertRegex(CSS, r'body\[data-view="agent"\] \.rea \{ display: block')
-        self.assertRegex(CSS, r"\.rea \{ display: none")
+    def test_the_box_is_a_dialog_opened_by_the_rea_button_of_agentic_coding(self):
+        self.assertIn('<dialog class="psk wide rea" id="rea-box"', HTML)
+        row = HTML[HTML.index('id="ch-morepanel"'):HTML.index('id="forget-open"')]
+        self.assertTrue(row.index('id="wud-toggle"') < row.index('id="priv-toggle"') < row.index('id="rea-open"'))      # beside Work until done and Private
+        self.assertIn('aria-haspopup="dialog" aria-controls="rea-box"', HTML)
+        self.assertIn("showModal()", JS)
+        self.assertIn('id="rea-close"', HTML)
+        self.assertRegex(CSS, r'body:not\(\[data-view="agent"\]\) #rea-open \{ display: none')       # the button only in Agentic coding
 
     def test_touch_targets_are_large(self):
         self.assertIn("min-height: 44px", CSS)

@@ -1,7 +1,6 @@
-/* Reverse engineering (REA) box in the Agentic coding tab. Narrow first; shown only in the Agentic coding tab. */
-.rea { display: none; margin: 0 28px 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); min-width: 0; max-height: 45vh; overflow: auto; }
-body[data-view="agent"] .rea { display: block; }
-.rea-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+/* Reverse engineering (REA): a dialog opened by the REA button of Agentic coding. Narrow first. */
+body:not([data-view="agent"]) #rea-open { display: none; }
+.rea-content { padding: 12px 18px 16px; overflow: auto; max-height: calc(90vh - 64px); min-width: 0; }
 .rea-check { display: flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; flex: 1 1 auto; font: 600 15px/1.4 var(--font-sans); cursor: pointer; }
 .rea-check input { width: 24px; height: 24px; flex: none; }
 .rea-hint, .rea-line, .rea-mono { margin: 0 0 6px; font: 400 14px/1.5 var(--font-sans); color: var(--fg-2); overflow-wrap: anywhere; }
@@ -21,4 +20,4 @@ body[data-view="agent"] .rea { display: block; }
 .rea-chip.ok { border-color: var(--line); color: var(--fg-2); }
 .rea-cmd, .rea-out { display: block; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font: 400 13px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rea-out { max-height: 200px; overflow: auto; margin: 0; }
-@media (max-width: 700px) { .rea { margin: 0 12px 8px; } }
+@media (max-width: 700px) { .rea-content { padding: 10px 12px 14px; } }
