@@ -7,8 +7,8 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | Stato | Nodi |
 |---|---|
 | fatto | 83 |
-| in corso | 3 |
-| decisione aperta | 6 |
+| in corso | 2 |
+| decisione aperta | 7 |
 | in attesa | 19 |
 | non iniziato | 6 |
 
@@ -1992,6 +1992,10 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 2 dicembre, su tua richiesta. Oggi TaDaMoo è il servizio NSSM `TaDaMoo` (account .tain, sessione 0, avvio automatico): fermarlo o riavviarlo chiede un PowerShell da amministratore, il processo non si vede bene, la GUI deve agganciarsi. Proposta: un gestore piccolo che parte con il sistema, avvia il server, lo riavvia quando cade per errore o per sbaglio, e risponde a comandi dati da utente normale (spegni, riavvia, spegni fino al prossimo avvio, avvio automatico sì o no) attraverso un canale locale protetto per il tuo utente. Niente costruito.
 
+**Fatto e problemi risolti**
+
+- Fase 1 fatta il 2 dicembre: TaDaMooSupervisor.exe (tools/windows/supervisor), servizio al posto di NSSM con riavvio dopo una caduta, spegnimento fino ad Avvia, avvio automatico, comandi dal canale senza amministratore; provato in console con un server finto (tests/test_supervisor.py). Da installare con un PowerShell da amministratore (docs/windows-supervisor.md).
+
 **Decisioni e punti aperti**
 
 - Deciso da te il 2 dicembre: il gestore parte prima del login (lavori, cron, piani e uso da remoto senza entrare in Windows).
@@ -2008,13 +2012,18 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Un agente con diritti pieni da amministratore che legge pagine web: un'istruzione nascosta può arrivare a tutto il sistema; i livelli di permesso restano il cancello, come oggi.
 - Trovato il 2 dicembre: il riavvio usava il codice 75 come il cambio di modello del Loader e ripartiva caricando il modello; corretto con il codice 76 (tadamoo/restart.py, Avvia-TaDaMoo.ps1). Il gestore nuovo deve tenere distinti i due casi.
 
-### 117. Revisione dei menu delle Impostazioni: ogni impostazione in un solo posto, sottomenu coerenti (in corso)
+### 117. Revisione dei menu delle Impostazioni: ogni impostazione in un solo posto, sottomenu coerenti (decisione aperta)
 
 2 dicembre, su tua richiesta: molte funzioni compaiono in troppi posti e il sotto-sottomenu di Voce/Avatar (Comune, Voce, Telefono, Avatar, Riunioni, Chat) non è coerente con il sottomenu sopra. Prima l'inventario di tutte le funzioni per sottomenu e sotto-sottomenu, poi i doppioni (stesso parametro in più posti: uno solo), le differenze vere di uso tenute, e una proposta ad albero con tabelle e motivi. Passato alla sessione Oracle; la proposta va in docs/plans/settings_review/.
+
+**Fatto e problemi risolti**
+
+- Proposta di Oracle consegnata il 2 dicembre (docs/plans/settings_review/, 9 file): oggi 15 voci, circa 250 impostazioni (stima), 12 parametri in più posti (8 verificati, 4 probabili), 22 concetti sparsi (il livello di permesso in 6 posti), 8 sezioni fuori posto. Proposta: 10 voci in Impostazioni, nessun terzo livello, la voce come scheda «Voce e avatar» con 5 sottoschede, una pagina Permessi, Connettori, Modelli, Conoscenza, Contatti e Piani con le loro impostazioni.
 
 **Decisioni e punti aperti**
 
 - Deciso da te: un parametro si imposta in un solo posto; più posti solo per usi davvero diversi (voce del telefono, dell'avatar, della chat vocale, del lettore delle risposte); un sotto-sottomenu esiste solo se serve e con le sole voci del suo sottomenu.
+- Da decidere: 9 domande (posto della voce, analisi del prompt, Telegram, documenti di riferimento ed embedding, ragionamento del motore, Riassumi un testo, voce del lettore della Chat, cosa entra in Permessi, nome del Machine Default).
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
