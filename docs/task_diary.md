@@ -5,6 +5,7 @@ Ultimo aggiornamento: 2 dicembre 2026, sera (vedi sezione sotto). Si aggiorna a 
 
 ## 2 dicembre
 
+- Fatto (2/12): i test dei mod che fallivano dopo test_session.py avevano una causa vera: Node non concede di leggere una cartella che non esiste quando parte, e la cartella del build si creava dopo; un mod poteva non caricarsi anche nell'app. Ora la cartella si crea prima. Giro completo: 114 test passati.
 - In coda per domani 3/12 (tuo, da ricordarti): telefonate vere con un cellulare che ti fai prestare (33), partono solo con il tuo via; togliere la descrizione di run_script dal prompt di base e rifare il confronto E14 su Qwen (115).
 - Verificato (2/12): hai installato il gestore. Il servizio TaDaMoo ora è TaDaMooSupervisor.exe, l'icona TaDaMooTray.exe parte al tuo accesso, il server è ripartito alle 17:57 con il codice di oggi. Più tardi il gestore lo segnava «spento da te»: non l'ho riacceso.
 - Fatto (2/12, tua segnalazione): nel menu «Fornitore principale» dell'icona, a server spento, c'era solo il motore locale. Ora l'icona legge l'elenco dei fornitori dal file (solo nome e codice) e li propone tutti; la scelta accende TaDaMoo e lo imposta. Icona sostituita sul tuo PC.
