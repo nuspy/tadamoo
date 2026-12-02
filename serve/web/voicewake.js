@@ -11,7 +11,7 @@
     if (typeof e === "string") return e;
     return (e && ((LANG === "it" && e.message_it) || e.message)) || (r.status === 0 ? T("vw.e.offline") : `HTTP ${r.status}`);
   };
-  const ACTIONS = ["off", "voice", "avatar", "direct_voice", "harness_voice", "direct_avatar", "harness_avatar"];
+  const ACTIONS = ["off", "voice", "avatar"];
   const MIN_POS = 20, GOOD_POS = 30;
 
   let cfg = null, st = null, note = { text: "", bad: false }, busy = "", confirmClear = false, timer = null;

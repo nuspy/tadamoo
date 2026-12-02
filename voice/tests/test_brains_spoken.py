@@ -32,12 +32,6 @@ def test_plain_speech_removes_code_lines_markup_and_reasoning():
     assert "Title" in out and "Use bold" in out and "End of it" in out
 
 
-def test_first_sentences_cuts_on_a_word():
-    assert spoken.first_sentences("One. Two. Three.", 2) == "One. Two."
-    long = ("word " * 100).strip()
-    cut = spoken.first_sentences(long, 2, 50)
-    assert len(cut) <= 50 and not cut.endswith("wor")
-
 
 @pytest.mark.parametrize("name,lang", [("italiano", "it"), ("it", "it"), ("Italian", "it"), ("English", "en"), ("français", "en"), ("", "en")])
 def test_language_of(name, lang):

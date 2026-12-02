@@ -93,7 +93,7 @@ def test_an_answer_without_actions_is_spoken_without_code():
     (line,) = say(b, "capital?")
     assert line.startswith("Paris is the capital of France")
     assert "rm" not in line and "`" not in line and "```" not in line
-    assert len(re.split(r"(?<=[.!?])\s+", line)) <= 2 and len(line) <= 240          # two sentences at most
+    assert line.endswith("It is nice")                                               # the whole answer, not its first sentences
 
 
 def test_an_answer_that_is_only_code_sends_the_person_to_the_screen():

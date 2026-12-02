@@ -73,15 +73,6 @@ def plain_speech(text: str) -> str:
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 
 
-def first_sentences(text: str, count: int = 2, limit: int = 240) -> str:
-    """The first `count` sentences of already plain text, cut at `limit` characters on a word."""
-    parts = [p for p in _SENTENCE_END.split(text.strip()) if p]
-    out = " ".join(parts[:count])
-    if len(out) > limit:
-        out = out[:limit].rsplit(" ", 1)[0].rstrip(",;:") if " " in out[:limit] else out[:limit]
-    return out
-
-
 def language_of(name: str) -> str:
     """`it` or `en` from a language name or code (the voice session's reply language); English for anything else."""
     low = (name or "").strip().lower()
@@ -173,9 +164,8 @@ def _plural(forms: tuple, n: int) -> str:
 
 
 def what_was_done(facts: Facts, lang: str = "en") -> str:
-    """One sentence about what the turn did, from the counts. When nothing was done and the agent only answered, its answer made
-    speakable (code and markup removed, at most two sentences) is what is said; when that leaves nothing, a line that sends the person
-    to the screen."""
+    """One sentence about what the turn did, from the counts. When nothing was done and the agent only answered, its whole answer made
+    speakable (code and markup removed) is what is said; when that leaves nothing, a line that sends the person to the screen."""
     t = _TEXT[language_of(lang)]
     if facts.stop == "cancelled":
         return t["cancelled"]
@@ -197,7 +187,7 @@ def what_was_done(facts: Facts, lang: str = "en") -> str:
             parts.append(_plural(t["other"], facts.other_failures))
         bad = facts.file_failures or facts.test_failures or facts.command_failures or facts.other_failures
         return t["problems" if bad else "done"].format(parts=", ".join(parts))
-    speakable = first_sentences(plain_speech(facts.reply))
+    speakable = plain_speech(facts.reply)
     if speakable:
         return speakable
     return t["screen"] if facts.reply.strip() else t["nothing"]

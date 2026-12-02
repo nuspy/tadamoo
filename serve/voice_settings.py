@@ -15,7 +15,7 @@
      "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
-     "wake": {"action": "off|voice|avatar|direct_voice|harness_voice|direct_avatar|harness_avatar", "phrase": "Hey Shan", "owner_only": true|false,
+     "wake": {"action": "off|voice|avatar", "phrase": "Hey Shan", "owner_only": true|false,
               "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600}}
 A missing value has a default: the folder is `voice/` inside the first models folder of Basalt (else `voice-models/` in the data folder), a
 service uses the default model of serve/voice_catalog.py, on the GPU the service picks (`auto`) in VRAM, or on the CPU in RAM for the
@@ -1009,7 +1009,7 @@ def set_dictation(req) -> dict:
 
 # ---------------------------------------------------------------------------------------- wake phrase
 WAKE_DEFAULT = {"action": "off", "phrase": "Hey Shan", "owner_only": False, "generic": False, "sensitivity": 0.5, "idle_s": 30}    # voice/settings_bridge.py holds the same (a test compares)
-WAKE_ACTIONS = ("off", "voice", "avatar", "direct_voice", "harness_voice", "direct_avatar", "harness_avatar")
+WAKE_ACTIONS = ("off", "voice", "avatar")
 WAKE_PHRASE_MAX = 40
 WAKE_IDLE_RANGE = (5, 600)
 

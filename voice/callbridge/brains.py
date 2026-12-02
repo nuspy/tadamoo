@@ -298,7 +298,7 @@ class HarnessBrain:
         lang = self._lang
         for what, _ in self._wait(api):
             if what == "card":
-                said = self._facts.reply if full else spoken.first_sentences(spoken.plain_speech(self._facts.reply))
+                said = self._facts.reply if full else spoken.plain_speech(self._facts.reply)
                 said = said + "." if said and said[-1] not in ".!?…" else said
                 line = " ".join(x for x in (said, spoken.question_aloud(self._pending, lang)) if x)
                 self._pending, self._turn = None, ""                   # the card ends the turn: the next words are its answer

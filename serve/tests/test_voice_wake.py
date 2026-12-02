@@ -59,11 +59,11 @@ class SettingsTest(Base):
 
     def test_what_is_written_is_what_the_service_reads(self):
         _, _, sb = _bridge()
-        written = vs.set_wake({"action": "harness_avatar", "phrase": "  Ciao   Shan ", "owner_only": True, "generic": False, "sensitivity": 0.7})
-        self.assertEqual(written, {"action": "harness_avatar", "phrase": "Ciao Shan", "owner_only": True, "generic": False, "sensitivity": 0.7, "idle_s": 30})
+        written = vs.set_wake({"action": "avatar", "phrase": "  Ciao   Shan ", "owner_only": True, "generic": False, "sensitivity": 0.7})
+        self.assertEqual(written, {"action": "avatar", "phrase": "Ciao Shan", "owner_only": True, "generic": False, "sensitivity": 0.7, "idle_s": 30})
         w = sb.load(self.root / "data" / "voice.json").wake
-        self.assertEqual((w.action, w.phrase, w.owner_only, w.generic, w.sensitivity), ("harness_avatar", "Ciao Shan", True, False, 0.7))
-        self.assertEqual(vs.set_wake({"generic": True})["action"], "harness_avatar")          # only the fields named change
+        self.assertEqual((w.action, w.phrase, w.owner_only, w.generic, w.sensitivity), ("avatar", "Ciao Shan", True, False, 0.7))
+        self.assertEqual(vs.set_wake({"generic": True})["action"], "avatar")          # only the fields named change
 
     def test_bad_values_are_refused_and_a_bad_file_gives_the_defaults(self):
         for bad in ({"action": "on"}, {"phrase": ""}, {"phrase": "x" * 41}, {"phrase": 5}, {"owner_only": "yes"}, {"sensitivity": 1.0},

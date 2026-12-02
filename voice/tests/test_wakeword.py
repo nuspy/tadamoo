@@ -155,7 +155,7 @@ class FakeMic:
         pass
 
 
-def make_listener(action="harness_avatar", owner_only=False, session=None, owner_check=None, transcribe=None):
+def make_listener(action="avatar", owner_only=False, session=None, owner_check=None, transcribe=None):
     cfg = Config()
     cfg.wake_action, cfg.wake_owner_only, cfg.wake_sensitivity = action, owner_only, 0.5
     mics = []
@@ -175,15 +175,15 @@ def feed_live(listener, mic, audio):
     time.sleep(0.5)
 
 
-def test_a_hit_opens_the_chosen_form_as_its_hotkey_would():
+def test_a_hit_opens_the_chosen_form_with_the_brain_of_who_answers():
     session = FakeSession()
-    listener, mics = make_listener("harness_avatar", session=session)
+    listener, mics = make_listener("avatar", session=session)
     listener.start()
     try:
         feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(2.5, seed=1)]))
     finally:
         listener.stop()
-    assert session.started == [("half", True, "harness")]
+    assert session.started == [("half", True, "")]
     assert listener.last_hit["result"] == "opened" and listener.status()["hits"] == 1
     assert session.opening["text"] == "" and session.opening["greet"] in ("Yes?", "Dimmi.") and session.opening["idle_close_s"] == 30.0   # it greets
 
@@ -194,13 +194,13 @@ def test_what_is_said_after_the_phrase_is_the_first_request():
     def transcribe(audio):
         heard.append(len(audio) / RATE)
         return "Shan, what time is it?"
-    listener, mics = make_listener("direct_voice", session=session, transcribe=transcribe)
+    listener, mics = make_listener("voice", session=session, transcribe=transcribe)
     listener.start()
     try:
         feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(0.3, seed=1), tone(1.2, 0.2, 330), quiet(3, seed=2)]))
     finally:
         listener.stop()
-    assert session.started == [("half", False, "direct")]
+    assert session.started == [("half", False, "")]
     assert session.opening["text"] == "what time is it?" and session.opening["greet"] in ("Okay, on it.", "Va bene, ci penso io.")
     assert heard and heard[0] >= 1.0
 
@@ -216,7 +216,7 @@ def test_nothing_is_heard_while_a_session_runs_and_a_stranger_opens_nothing():
     assert busy.started == [] and listener.hits == 0
 
     session = FakeSession()
-    listener, mics = make_listener("direct_voice", owner_only=True, session=session, owner_check=lambda clip: (False, "not_owner"))
+    listener, mics = make_listener("voice", owner_only=True, session=session, owner_check=lambda clip: (False, "not_owner"))
     listener.start()
     try:
         feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(2.5, seed=1)]))
@@ -283,11 +283,11 @@ def test_training_saves_a_network_the_listener_loads(tmp_path):
 def test_the_settings_reach_the_config(tmp_path):
     import json
     path = tmp_path / "voice.json"
-    path.write_text(json.dumps({"wake": {"action": "direct_avatar", "phrase": " Ciao  Shan ", "owner_only": True, "generic": True, "sensitivity": 0.7}}),
+    path.write_text(json.dumps({"wake": {"action": "avatar", "phrase": " Ciao  Shan ", "owner_only": True, "generic": True, "sensitivity": 0.7}}),
                     encoding="utf-8")
     cfg = Config()
     sb.apply(cfg, sb.load(path))
-    assert (cfg.wake_action, cfg.wake_phrase, cfg.wake_owner_only, cfg.wake_generic, cfg.wake_sensitivity, cfg.wake_idle_s) == ("direct_avatar", "Ciao Shan", True, True, 0.7, 30)
+    assert (cfg.wake_action, cfg.wake_phrase, cfg.wake_owner_only, cfg.wake_generic, cfg.wake_sensitivity, cfg.wake_idle_s) == ("avatar", "Ciao Shan", True, True, 0.7, 30)
     path.write_text(json.dumps({"wake": {"action": "always", "sensitivity": 2}}), encoding="utf-8")
     sb.apply(cfg, sb.load(path))
     assert (cfg.wake_action, cfg.wake_sensitivity) == ("off", 0.5)
@@ -333,7 +333,7 @@ def test_the_service_says_what_is_missing_and_records_takes(tmp_path, monkeypatc
     monkeypatch.setattr(store_mod, "base_dir", lambda: tmp_path / "wake")
     svc = WakeService(FakeState(tmp_path), open_mic=lambda cb: FakeMic(cb))
     assert svc.status()["why_not"] == "off"
-    svc.state.config.wake_action = "direct_voice"
+    svc.state.config.wake_action = "voice"
     assert svc.status()["why_not"] == "no_features"
     svc._vad = lambda: None
 

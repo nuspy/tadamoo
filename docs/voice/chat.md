@@ -33,7 +33,7 @@ higher level is refused (`403`, `level_above_channel`), and the token does not o
 files written or edited, test runs (a command that starts a test runner) and whether they failed, other commands and failures. The sentence is
 `Done: 2 files changed, tests passed.`, `Finished with problems: 1 file changed, tests failed.`, in English or Italian (the session's language).
 When nothing was done and the agent only answered, its answer made speakable is spoken: fenced and inline code, indented and command lines,
-markup and `<think>` are removed, two sentences at most; an answer that is only code sends the person to the screen. The full text, the
+markup, tables as bars and `<think>` are removed, and the whole answer is said; an answer that is only code sends the person to the screen. The full text, the
 sentence spoken and the personality that answered are in `last` of `GET /brain/state`, which the Voice tab shows.
 
 **Approvals.** The same questions as in the Chat, with one rule for the voice: only a file change (`write_file`, `edit_file`) is asked by voice

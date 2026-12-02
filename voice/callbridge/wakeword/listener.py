@@ -23,9 +23,8 @@ from .head import Head
 
 log = logging.getLogger("callbridge.wakeword")
 
-# brain "" follows "Who answers" (Settings > Voice/Avatar > Common); the other four are the forms of the hotkeys
-ACTIONS = {"voice": ("", False), "avatar": ("", True), "direct_voice": ("direct", False), "harness_voice": ("harness", False),
-           "direct_avatar": ("direct", True), "harness_avatar": ("harness", True)}
+# the brain follows "Who answers" (Settings > Voice/Avatar > Common); the action says only whether the avatar comes too
+ACTIONS = {"voice": ("", False), "avatar": ("", True)}
 RING_S = 3.0
 HANGOVER_S = 1.0
 COOLDOWN_S = 3.0
