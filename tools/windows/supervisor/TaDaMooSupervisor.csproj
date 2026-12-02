@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>TaDaMooSupervisor</AssemblyName>
+    <RootNamespace>TaDaMooSupervisor</RootNamespace>
+    <ApplicationIcon>..\desktop\tadamoo.ico</ApplicationIcon>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Product>TaDaMoo Supervisor</Product>
+    <Description>Starts the TaDaMoo server with the system, starts it again when it falls, and takes the commands of its tray icon</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\TaDaMooLauncher.cs" Link="TaDaMooLauncher.cs" />
+  </ItemGroup>
+
+</Project>

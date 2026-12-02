@@ -20,6 +20,8 @@ __pycache__/
 /tools/windows/desktop/bin/
 /tools/windows/desktop/obj/
 /tools/windows/desktop/publish/
+/tools/windows/supervisor/bin/
+/tools/windows/supervisor/obj/
 /tools/windows/setup/bin/
 /tools/windows/setup/obj/
 /dist/

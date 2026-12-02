@@ -1,0 +1,98 @@
+"""The supervisor (tools/windows/supervisor) run for real in console mode, with a stand-in server: a crash is started again, a clean exit stays
+stopped, Stop holds until Start, Restart starts it again, the autostart choice is kept, and the commands travel on the named pipe. It needs
+Windows and the built exe (dotnet build -c Release -o bin/out in tools/windows/supervisor); otherwise it is skipped. The real server is never
+touched: the stand-in listens nowhere and the port is one nobody uses."""
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+EXE = Path(__file__).resolve().parents[1] / "tools" / "windows" / "supervisor" / "bin" / "out" / "TaDaMooSupervisor.exe"
+pytestmark = pytest.mark.skipif(sys.platform != "win32" or not EXE.exists(), reason="Windows and the built supervisor")
+
+FAKE = r'''
+import sys, time, pathlib
+d = pathlib.Path(sys.argv[1])
+n = len(list(d.glob("start-*")))
+(d / f"start-{n}").write_text("x")
+mode = (d / "mode").read_text().strip() if (d / "mode").exists() else "run"
+if mode == "crash":
+    sys.exit(3)
+if mode == "clean":
+    sys.exit(0)
+while True:
+    time.sleep(0.2)
+'''
+
+
+def ask(*args):
+    out = subprocess.run([str(EXE), *args], capture_output=True, text=True, timeout=120)
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+def wait(cond, secs=20):
+    end = time.time() + secs
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.3)
+    return False
+
+
+@pytest.fixture
+def sup(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    (tmp_path / "fake.py").write_text(FAKE)
+    (data / "supervisor.json").write_text(json.dumps({"autostart": True, "root": str(tmp_path), "exe": sys.executable,
+                                                       "args": f'"{tmp_path / "fake.py"}" "{work}"', "port": 59871}))
+    env = {**os.environ, "TADAMOO_DATA": str(data)}
+    proc = subprocess.Popen([str(EXE), "--console"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+    try:
+        assert wait(lambda: ask("status").get("running") is True)
+        yield work, data
+    finally:
+        proc.send_signal(subprocess.signal.CTRL_BREAK_EVENT)
+        try:
+            proc.wait(15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
+def starts(work):
+    return len(list(work.glob("start-*")))
+
+
+def test_the_commands_the_crash_and_the_clean_exit(sup):
+    work, data = sup
+    assert wait(lambda: starts(work) == 1)
+    st = ask("stop")
+    assert st["state"] == "stopped_by_you" and st["running"] is False
+    time.sleep(3)
+    assert starts(work) == 1                                            # stopped by the person: not started again
+    assert ask("start")["want_running"] is True
+    assert wait(lambda: starts(work) == 2 and ask("status")["running"])
+    assert ask("restart")["want_running"] is True
+    assert wait(lambda: starts(work) == 3 and ask("status")["running"])
+
+    (work / "mode").write_text("crash")                                 # the next start falls at once: started again after 2, 5... s
+    ask("restart")
+    assert wait(lambda: ask("status")["falls"] >= 2, 30)
+    assert starts(work) >= 5 and ask("status")["last_exit"] == 3
+
+    (work / "mode").write_text("clean")
+    assert wait(lambda: ask("status")["state"] == "stopped", 40)        # a clean exit stays stopped
+    n = starts(work)
+    time.sleep(4)
+    assert starts(work) == n
+
+    assert ask("autostart", "off")["autostart"] is False
+    assert json.loads((data / "supervisor.json").read_text())["autostart"] is False
+    assert (data / "supervisor" / "supervisor.log").read_text(encoding="utf-8").count("server fell") >= 2
