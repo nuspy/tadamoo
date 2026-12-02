@@ -49,6 +49,16 @@ from .voice_commands import LANG_TABLE, code_for_kokoro_lang, parse_command, tab
 log = logging.getLogger("callbridge.streaming")
 
 
+UPLINK_AHEAD_S = 0.4           # audio accodato alle casse oltre quello che suonano
+UPLINK_PREBUFFER_S = 0.8       # voce pronta prima di partire quando il motore sta ancora generando
+
+
+def _pending(audio) -> float:
+    """Secondi di voce accodati alle casse e non ancora suonati; 0 per un'uscita che non lo dice."""
+    p = getattr(audio, "pending_s", None)
+    return float(p()) if callable(p) else 0.0
+
+
 def _rms(samples: np.ndarray) -> float:
     """Energia RMS di un blocco audio float32."""
     if samples.size == 0:
@@ -910,6 +920,9 @@ class StreamingSession:
         riaprire il microfono mentre le casse stavano ancora per parlare."""
         if self._tts_active.is_set() or not tts.audio.empty():
             return True
+        io = getattr(self, "_audio_io", None)
+        if io is not None and _pending(io) > 0.0:
+            return True
         occupato = getattr(tts, "busy", None)
         try:
             return bool(occupato()) if callable(occupato) else False
@@ -917,12 +930,24 @@ class StreamingSession:
             return False
 
     def _uplink(self, audio: HfpAudioIO, tts: HandyTtsClient) -> None:
-        """Handy TTS -> (resample -> rate audio) -> audio out."""
+        """Handy TTS -> (resample -> rate audio) -> audio out.
+
+        L'audio va alle casse al loro ritmo: al massimo UPLINK_AHEAD_S accodati, cosi' `_tts_active` resta acceso finche' le casse
+        suonano davvero (il microfono in half-duplex si riapre solo dopo) e un'interruzione taglia subito. Quando le casse sono ferme
+        e il motore sta ancora generando, si aspetta di avere UPLINK_PREBUFFER_S di voce prima di partire: una sintesi a pezzi un po'
+        piu' lenta del tempo reale (XTTS in streaming) non lascia buchi nella frase."""
+        self._audio_io = audio
+        hold: list = []
+        hold_s = 0.0
         while not self._stop.is_set():
             try:
-                seg = tts.audio.get(timeout=0.5)
+                seg = tts.audio.get(timeout=0.05 if hold else 0.2)
             except queue.Empty:
-                self._tts_active.clear()
+                if hold:                                 # niente altro in arrivo a breve: si suona quel che c'e'
+                    pcm, hold, hold_s = np.concatenate(hold), [], 0.0
+                    self._suona(audio, pcm)
+                elif _pending(audio) <= 0.0:
+                    self._tts_active.clear()
                 continue
 
             # Scarta i segmenti ancora in sintesi per una risposta gia' abortita
@@ -935,23 +960,36 @@ class StreamingSession:
             pcm = seg.samples
             if seg.sample_rate != self.audio_rate:
                 pcm = resample(pcm, seg.sample_rate, self.audio_rate)
-            # Scrive a blocchi controllando stop e barge-in: chiusura reattiva
-            # e interruzione immediata della risposta.
-            block = audio.block_frames
-            for i in range(0, len(pcm), block):
-                if self._stop.is_set() or self._barge_in.is_set():
-                    break
-                # Rilascio del ducking: se nessuno parla piu' da 2,5s era un
-                # rumore, e la voce risale.
-                if (self._duck.abbassato
-                        and time.monotonic() - self._ultimo_parlato > 2.5):
-                    self._duck.rialza()
-                try:
-                    audio.write(self._duck.applica(pcm[i:i + block],
-                                                   self.audio_rate))
-                except Exception as e:  # noqa: BLE001 - stream chiuso o errore device
-                    log.warning("uplink: scrittura fallita: %s", e)
-                    return
+            dur = len(pcm) / float(self.audio_rate)
+            busy = getattr(tts, "busy", None)
+            generating = bool(busy()) if callable(busy) else False
+            if _pending(audio) < 0.05 and hold_s + dur < UPLINK_PREBUFFER_S and (generating or not tts.audio.empty()):
+                hold.append(pcm)
+                hold_s += dur
+                continue
+            if hold:
+                pcm, hold, hold_s = np.concatenate([*hold, pcm]), [], 0.0
+            self._suona(audio, pcm)
+
+    def _suona(self, audio: HfpAudioIO, pcm: np.ndarray) -> None:
+        """Scrive `pcm` a blocchi al ritmo delle casse, controllando stop e barge-in: chiusura reattiva e interruzione immediata."""
+        block = audio.block_frames
+        for i in range(0, len(pcm), block):
+            if self._stop.is_set() or self._barge_in.is_set():
+                break
+            while _pending(audio) > UPLINK_AHEAD_S and not (self._stop.is_set() or self._barge_in.is_set()):
+                time.sleep(0.02)
+            # Rilascio del ducking: se nessuno parla piu' da 2,5s era un
+            # rumore, e la voce risale.
+            if (self._duck.abbassato
+                    and time.monotonic() - self._ultimo_parlato > 2.5):
+                self._duck.rialza()
+            try:
+                audio.write(self._duck.applica(pcm[i:i + block],
+                                               self.audio_rate))
+            except Exception as e:  # noqa: BLE001 - stream chiuso o errore device
+                log.warning("uplink: scrittura fallita: %s", e)
+                return
 
     def _interrupt_tts(self, tts: HandyTtsClient) -> None:
         """Aborta la riproduzione TTS in corso e svuota la coda dei segmenti."""
@@ -960,6 +998,9 @@ class StreamingSession:
         # il testo abortito (che arriveranno DOPO questo drain) porteranno la
         # generazione vecchia e verranno scartati da _uplink.
         tts.bump_generation()
+        io = getattr(self, "_audio_io", None)
+        if io is not None and hasattr(io, "clear_out"):
+            io.clear_out()                           # il pezzo gia' accodato alle casse non si sente piu'
         drained = drain_queue(tts.audio)
         if drained:
             log.debug("Barge-in: scartati %d segmenti audio in coda", drained)

@@ -283,6 +283,20 @@ class HfpAudioIO:
             x = self._aec.pulisci_float(x, self.sample_rate)
         return x
 
+    def pending_s(self) -> float:
+        """Secondi di uplink gia' accodati e non ancora suonati."""
+        with self._out_lock:
+            n = len(self._out_bytes) // 2 if self._ks else len(self._out_buf)
+        return n / float(self.sample_rate or 16000)
+
+    def clear_out(self) -> None:
+        """Scarta l'uplink non ancora suonato (interruzione della risposta)."""
+        with self._out_lock:
+            if self._ks:
+                self._out_bytes = bytearray()
+            else:
+                self._out_buf = np.zeros(0, dtype=np.float32)
+
     def write(self, samples: np.ndarray) -> None:
         """Accoda un blocco di uplink (lo consuma il callback). float32 mono."""
         if self._aec is not None:

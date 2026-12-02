@@ -425,8 +425,10 @@ class Config:
     stt_endpoint_silence_s: float = 0.75   # silenzio che CHIUDE il turno
     # Chunking del parlato: a ogni micro-pausa di questa durata il pezzo
     # gia' detto parte in trascrizione mentre l'utente continua, cosi' quando
-    # scatta l'endpoint resta da trascrivere solo la coda. 0 = disattivato.
-    stt_chunk_silence_s: float = 0.35
+    # scatta l'endpoint resta da trascrivere solo la coda. 0 = disattivato:
+    # l'enunciato si trascrive intero, come la dettatura, che capisce meglio
+    # (un pezzo di 2-3 s perde il contesto della frase) e su GPU resta veloce.
+    stt_chunk_silence_s: float = 0.0
     stt_chunk_min_s: float = 2.0      # sotto questo parlato non si spezza
     stt_min_utterance_s: float = 0.3       # scarta enunciati piu' corti
     # Cartella modelli Kokoro per il TTS nativo ("" = autodetect da Handy/AppData).
