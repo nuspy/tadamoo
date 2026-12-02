@@ -10,7 +10,7 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | in corso | 12 |
 | decisione aperta | 6 |
 | in attesa | 19 |
-| non iniziato | 7 |
+| non iniziato | 8 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -1941,6 +1941,20 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Addestrato solo sulla tua voce il modello impara la frase detta da te, ma non esclude con certezza le altre voci: a chiudere è il filtro della voce.
 - Con poche registrazioni sbaglia di più (frase persa quando sei lontano o raffreddato, qualche attivazione falsa) rispetto all'addestramento con migliaia di voci sintetiche.
 - Il microfono resta aperto: Windows mostra il microfono in uso.
+
+### 115. Modalità codice per gli strumenti (Code Mode / chiamata degli strumenti tramite codice) (non iniziato)
+
+2 dicembre, su tua richiesta: invece di chiamare gli strumenti uno alla volta, tornando ogni volta dal modello con i risultati intermedi nel contesto e con l'elenco intero degli strumenti nel prompt, il modello vede gli strumenti come funzioni tipizzate, scrive uno script che li concatena e lo script gira in un ambiente isolato; al modello torna solo il risultato. Idea di Cloudflare (Code Mode), di Anthropic (code execution with MCP, programmatic tool calling) e di Block (Goose). Per noi lo script sarebbe in Python, che sappiamo già eseguire. Niente costruito.
+
+**Decisioni e punti aperti**
+
+- Primo passo: misurare i token che gli strumenti occupano oggi nel prompt dell'harness, nei connettori MCP e nei nodi del planner; poi scegliere dove provarla.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il modello locale deve scrivere script corretti: da provare su Flash-Next prima di farne il modo normale.
+- I permessi per strumento, le approvazioni e la regola del due devono continuare a valere anche per le chiamate fatte dallo script.
+- Con uno script si vede meno passo per passo cosa fa l'agente: serve il registro delle chiamate.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
