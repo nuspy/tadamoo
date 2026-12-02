@@ -24,6 +24,14 @@ def _run(tmp_path, token_text="tok", extra=()):
     return proc, info
 
 
+def _service_pid(proc, pid):
+    """The pid the service gives when it is the process started or, on Windows, the child a virtual environment's python.exe starts."""
+    if pid != proc.pid:
+        import psutil
+        assert pid in {c.pid for c in psutil.Process(proc.pid).children()}, (pid, proc.pid)
+    return pid
+
+
 def _get(url, token=None):
     """(status, json body) of a GET; the body is None when it is not JSON."""
     req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token} if token else {})
@@ -65,15 +73,16 @@ def test_starts_serves_and_stops_cleanly(tmp_path):
     proc, info = _run(tmp_path, "real-token")
     try:
         ready = json.loads(proc.stdout.readline())
-        assert ready == {"ready": True, "port": ready["port"], "pid": proc.pid} and ready["port"] > 0
+        pid = _service_pid(proc, ready.get("pid"))
+        assert ready == {"ready": True, "port": ready["port"], "pid": pid} and ready["port"] > 0
         written = json.loads(info.read_text(encoding="utf-8"))
-        assert written["host"] == "127.0.0.1" and written["port"] == ready["port"] and written["pid"] == proc.pid and written["started"]
+        assert written["host"] == "127.0.0.1" and written["port"] == ready["port"] and written["pid"] == pid and written["started"]
         base = f"http://127.0.0.1:{ready['port']}"
         assert _get(base + "/health") == (200, {"status": "ok"})
         assert _get(base + "/status")[0] == 401
         assert _get(base + "/status", "wrong")[0] == 401
         code, body = _get(base + "/status", "real-token")
-        assert code == 200 and body["state"] == "standby" and body["pid"] == proc.pid
+        assert code == 200 and body["state"] == "standby" and body["pid"] == pid
         assert body["offline"] is True and all(not s["installed"] for s in body["services"].values())
     finally:
         _stop(proc)

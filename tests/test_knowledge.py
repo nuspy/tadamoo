@@ -55,9 +55,9 @@ def test_local_search_finds_passages_by_their_words_and_identifiers():
 
 
 def test_long_documents_are_split_in_passages_that_keep_their_source():
-    kb = LocalKnowledge({"long.md": "\n\n".join(f"Paragraph {i} " + "word " * 60 for i in range(12))}, chunk_chars=500)
+    kb = LocalKnowledge({"long.md": "\n\n".join(f"Lighthouse {i} " + "word " * 60 for i in range(12))}, chunk_chars=500)
     try:
-        hits = kb.search("Paragraph 7")
+        hits = kb.search("Lighthouse 7")                                   # "paragraph" is a word of how a text is asked, not of its subject
         assert hits and all(h.startswith("[long.md#") for h in hits)
         assert kb.store.conn.execute("select count(*) from memories").fetchone()[0] > 3
     finally:

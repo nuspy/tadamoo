@@ -61,7 +61,7 @@ def test_every_string_of_the_page_exists_in_english_and_italian_and_the_page_is_
     for key in used:
         assert i18n.count(f'"{key}":') == 2, key                                                                       # once in English and once in Italian
     html = (web / "index.html").read_text(encoding="utf-8")
-    assert 'src="web/terminal.js"' in html and 'id="tm-root"' in html and 'data-sub="general" id="tm-section"' in html
+    assert 'src="web/terminal.js"' in html and 'id="tm-root"' in html and 'data-sub="terminal" id="tm-section"' in html
     assert "innerHTML" not in source                                                                                    # what the server says is put in as text
 
 

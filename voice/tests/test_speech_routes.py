@@ -187,6 +187,7 @@ def test_transcribe_with_the_real_shared_engine_over_the_stand_in_helper_reports
 
 def test_the_handy_compat_transcribe_route_reports_the_language_too(tmp_path, monkeypatch):
     import asyncio
+    pytest.importorskip("aiohttp")                                   # the voice service's own dependency (requirements.txt), not every venv's
     from aiohttp.test_utils import TestClient, TestServer
     from callbridge import handy_compat
     stt = Stt()

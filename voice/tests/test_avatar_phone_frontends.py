@@ -117,6 +117,7 @@ def test_a_frame_waits_for_the_voice_it_needs_and_a_short_voice_has_no_frames():
 # ---------------------------------------------------------------------------------------------- Ultralight with wenet
 @pytest.fixture(scope="module")
 def fbank(tmp_path_factory):
+    pytest.importorskip("onnx")                                       # the graph is built with onnx, which only the phone export needs
     import onnxruntime as ort
     path = tmp_path_factory.mktemp("fbank") / "fbank.onnx"
     n = pe.build_fbank_onnx(path)
