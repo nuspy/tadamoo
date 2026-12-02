@@ -7,8 +7,8 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | Stato | Nodi |
 |---|---|
 | fatto | 83 |
-| in corso | 2 |
-| decisione aperta | 7 |
+| in corso | 4 |
+| decisione aperta | 5 |
 | in attesa | 19 |
 | non iniziato | 6 |
 
@@ -1965,7 +1965,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - I rischi più seri secondo l'analisi: `/v1` usabile da ogni pagina web e, con la funzione per i programmi esterni sul primario cloud, a spese del provider; il modulo del terminale senza chiave quando è acceso; un proxy locale che fa sembrare «questo PC» ogni client; una chiave del telefono che vale una shell (livello auto). Alcuni punti sono ipotesi da provare (il proxy di billion-context).
 - Fuori da TaDaMoo: un `tailscale serve` sulla 8443 inoltra a 127.0.0.1:8080, la porta vietata; PostgreSQL ascolta su tutte le interfacce.
 
-### 115. Modalità codice per gli strumenti (Code Mode / chiamata degli strumenti tramite codice) (decisione aperta)
+### 115. Modalità codice per gli strumenti (Code Mode / chiamata degli strumenti tramite codice) (in corso)
 
 2 dicembre, su tua richiesta: invece di chiamare gli strumenti uno alla volta, tornando ogni volta dal modello con i risultati intermedi nel contesto e con l'elenco intero degli strumenti nel prompt, il modello vede gli strumenti come funzioni tipizzate, scrive uno script che li concatena e lo script gira in un ambiente isolato; al modello torna solo il risultato. Idea di Cloudflare (Code Mode), di Anthropic (code execution with MCP, programmatic tool calling) e di Block (Goose). Per noi lo script sarebbe in Python, che sappiamo già eseguire. Niente costruito.
 
@@ -1980,6 +1980,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Piano di Oracle (2 dicembre) in docs/plans/code_mode/: F0 misura (dimensione dei risultati nell'audit, tempi nel log d'uso), F1 run_script con le firme Python e le chiamate sotto la card dello script, F2 fonti come funzioni (note, progetti, sessioni, piani, MCP, skill), F3 catalogo che si aggiorna da solo senza cambiare l'elenco a chat aperta, F4 confronto A/B su quattro classi di compiti, F5 dieta del prompt dopo l'A/B.
 - Stima corretta da Oracle: al massimo circa 400 giri di modello in meno a settimana (7% delle chiamate dell'executor), realisticamente la metà; ogni giro tolto vale circa 3.200 token non in cache, 975 generati e la sua attesa. La mia prima stima (22%) contava le chiamate, non i giri.
 - Da decidere (sette domande): script solo di chiamate a strumenti o Python libero; memorie iniettate o richiamate; ai() negli script; acceso di default o per rotta; via alla GPU per l'A/B su Flash-Next; soglie di «buono quanto prima»; testo intero degli script salvato o solo l'impronta.
+- Deciso da te il 2 dicembre: Code Mode si fa prima del refactor delle Impostazioni, con un'interfaccia sola per Memorie, Skill, MCP, Plugin e Mod.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -2012,7 +2013,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Un agente con diritti pieni da amministratore che legge pagine web: un'istruzione nascosta può arrivare a tutto il sistema; i livelli di permesso restano il cancello, come oggi.
 - Trovato il 2 dicembre: il riavvio usava il codice 75 come il cambio di modello del Loader e ripartiva caricando il modello; corretto con il codice 76 (tadamoo/restart.py, Avvia-TaDaMoo.ps1). Il gestore nuovo deve tenere distinti i due casi.
 
-### 117. Revisione dei menu delle Impostazioni: ogni impostazione in un solo posto, sottomenu coerenti (decisione aperta)
+### 117. Revisione dei menu delle Impostazioni: ogni impostazione in un solo posto, sottomenu coerenti (in corso)
 
 2 dicembre, su tua richiesta: molte funzioni compaiono in troppi posti e il sotto-sottomenu di Voce/Avatar (Comune, Voce, Telefono, Avatar, Riunioni, Chat) non è coerente con il sottomenu sopra. Prima l'inventario di tutte le funzioni per sottomenu e sotto-sottomenu, poi i doppioni (stesso parametro in più posti: uno solo), le differenze vere di uso tenute, e una proposta ad albero con tabelle e motivi. Passato alla sessione Oracle; la proposta va in docs/plans/settings_review/.
 
@@ -2023,7 +2024,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 **Decisioni e punti aperti**
 
 - Deciso da te: un parametro si imposta in un solo posto; più posti solo per usi davvero diversi (voce del telefono, dell'avatar, della chat vocale, del lettore delle risposte); un sotto-sottomenu esiste solo se serve e con le sole voci del suo sottomenu.
-- Da decidere: 9 domande (posto della voce, analisi del prompt, Telegram, documenti di riferimento ed embedding, ragionamento del motore, Riassumi un testo, voce del lettore della Chat, cosa entra in Permessi, nome del Machine Default).
+- Decise da te il 2 dicembre (docs/plans/settings_review/08_risposte.md): scheda «Voce e avatar» con 5 sottoschede; analisi del prompt nella barra della Chat; Telegram in un canale delle chat web con scheda propria; ragionamento dei motori locali nel Loader, dei fornitori in cloud in Providers; voce del lettore della Chat predefinita ma impostabile; Permessi come proposto; «Machine Default» resta il nome del profilo di caricamento. Riassumi un testo: non deciso. Refactor da fare, controllando che nessuna impostazione vada persa.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 

@@ -2528,7 +2528,7 @@
       "id": "rm115",
       "num": 115,
       "group": "todo",
-      "status": "decision",
+      "status": "run",
       "branch": "",
       "title": "Modalità codice per gli strumenti (Code Mode / chiamata degli strumenti tramite codice)",
       "summary": "2 dicembre, su tua richiesta: invece di chiamare gli strumenti uno alla volta, tornando ogni volta dal modello con i risultati intermedi nel contesto e con l'elenco intero degli strumenti nel prompt, il modello vede gli strumenti come funzioni tipizzate, scrive uno script che li concatena e lo script gira in un ambiente isolato; al modello torna solo il risultato. Idea di Cloudflare (Code Mode), di Anthropic (code execution with MCP, programmatic tool calling) e di Block (Goose). Per noi lo script sarebbe in Python, che sappiamo già eseguire. Niente costruito.",
@@ -2541,7 +2541,8 @@
         "Misurato il 2 dicembre (settimana 24/11-1/12): 51 strumenti, circa 10.000 token di definizioni; 931 chiamate a strumenti nell'harness, 582 (62%) in 69 catene di sole letture, 5,5 di fila in media; l'executor su Qwen ha fatto 2.273 richieste da 106.000 token di prompt in media (97% in cache).",
         "Piano di Oracle (2 dicembre) in docs/plans/code_mode/: F0 misura (dimensione dei risultati nell'audit, tempi nel log d'uso), F1 run_script con le firme Python e le chiamate sotto la card dello script, F2 fonti come funzioni (note, progetti, sessioni, piani, MCP, skill), F3 catalogo che si aggiorna da solo senza cambiare l'elenco a chat aperta, F4 confronto A/B su quattro classi di compiti, F5 dieta del prompt dopo l'A/B.",
         "Stima corretta da Oracle: al massimo circa 400 giri di modello in meno a settimana (7% delle chiamate dell'executor), realisticamente la metà; ogni giro tolto vale circa 3.200 token non in cache, 975 generati e la sua attesa. La mia prima stima (22%) contava le chiamate, non i giri.",
-        "Da decidere (sette domande): script solo di chiamate a strumenti o Python libero; memorie iniettate o richiamate; ai() negli script; acceso di default o per rotta; via alla GPU per l'A/B su Flash-Next; soglie di «buono quanto prima»; testo intero degli script salvato o solo l'impronta."
+        "Da decidere (sette domande): script solo di chiamate a strumenti o Python libero; memorie iniettate o richiamate; ai() negli script; acceso di default o per rotta; via alla GPU per l'A/B su Flash-Next; soglie di «buono quanto prima»; testo intero degli script salvato o solo l'impronta.",
+        "Deciso da te il 2 dicembre: Code Mode si fa prima del refactor delle Impostazioni, con un'interfaccia sola per Memorie, Skill, MCP, Plugin e Mod."
       ],
       "risks": [
         "Ogni modello deve scrivere script corretti: da provare sui modelli che usi (Flash-Next in locale, Qwen in cloud) prima di farne il modo normale.",
@@ -2581,7 +2582,7 @@
       "id": "rm117",
       "num": 117,
       "group": "todo",
-      "status": "decision",
+      "status": "run",
       "branch": "",
       "title": "Revisione dei menu delle Impostazioni: ogni impostazione in un solo posto, sottomenu coerenti",
       "summary": "2 dicembre, su tua richiesta: molte funzioni compaiono in troppi posti e il sotto-sottomenu di Voce/Avatar (Comune, Voce, Telefono, Avatar, Riunioni, Chat) non è coerente con il sottomenu sopra. Prima l'inventario di tutte le funzioni per sottomenu e sotto-sottomenu, poi i doppioni (stesso parametro in più posti: uno solo), le differenze vere di uso tenute, e una proposta ad albero con tabelle e motivi. Passato alla sessione Oracle; la proposta va in docs/plans/settings_review/.",
@@ -2590,7 +2591,7 @@
       ],
       "decisions": [
         "Deciso da te: un parametro si imposta in un solo posto; più posti solo per usi davvero diversi (voce del telefono, dell'avatar, della chat vocale, del lettore delle risposte); un sotto-sottomenu esiste solo se serve e con le sole voci del suo sottomenu.",
-        "Da decidere: 9 domande (posto della voce, analisi del prompt, Telegram, documenti di riferimento ed embedding, ragionamento del motore, Riassumi un testo, voce del lettore della Chat, cosa entra in Permessi, nome del Machine Default)."
+        "Decise da te il 2 dicembre (docs/plans/settings_review/08_risposte.md): scheda «Voce e avatar» con 5 sottoschede; analisi del prompt nella barra della Chat; Telegram in un canale delle chat web con scheda propria; ragionamento dei motori locali nel Loader, dei fornitori in cloud in Providers; voce del lettore della Chat predefinita ma impostabile; Permessi come proposto; «Machine Default» resta il nome del profilo di caricamento. Riassumi un testo: non deciso. Refactor da fare, controllando che nessuna impostazione vada persa."
       ],
       "risks": [
         "È la base dell'usabilità: niente si sposta prima che tu abbia visto e accettato la proposta."
