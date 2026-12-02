@@ -2560,11 +2560,16 @@
       "summary": "2 dicembre, su tua richiesta. Oggi TaDaMoo è il servizio NSSM `TaDaMoo` (account .\u0007tain, sessione 0, avvio automatico): fermarlo o riavviarlo chiede un PowerShell da amministratore, il processo non si vede bene, la GUI deve agganciarsi. Proposta: un gestore piccolo che parte con il sistema, avvia il server, lo riavvia quando cade per errore o per sbaglio, e risponde a comandi dati da utente normale (spegni, riavvia, spegni fino al prossimo avvio, avvio automatico sì o no) attraverso un canale locale protetto per il tuo utente. Niente costruito.",
       "solved": [],
       "decisions": [
-        "Da decidere: serve davvero prima del login (telefono, Telegram, app Android dopo un riavvio senza entrare in Windows)? Prima del login Windows esegue tutto nella sessione 0, quindi il gestore deve essere comunque un servizio; dopo il login può essere un programma tuo.",
-        "Da decidere: il livello «admin» degli script del modello oggi funziona perché il servizio gira con i tuoi diritti pieni; con il server da processo normale serve un aiutante elevato separato, oppure quel livello chiede l'UAC."
+        "Deciso da te il 2 dicembre: il gestore parte prima del login (lavori, cron, piani e uso da remoto senza entrare in Windows).",
+        "Deciso da te: icona nascosta nella barra per il gestore: spegni, riavvia, avvio automatico sì/no, accendi, stato.",
+        "Deciso da te: l'icona di TaDaMoo resta e aggiunge: caricare o scaricare un modello locale e metterlo come fornitore principale; scaricare i modelli e spegnere i motori, tornando al modello in cloud usato prima; scegliere il fornitore principale; con un principale in cloud e un modello locale caricato, una finestra chiede se scaricare il modello e spegnere il motore.",
+        "Deciso da te: cliccare l'icona di TaDaMoo con TaDaMoo già acceso apre solo la finestra e si collega, nessuna seconda istanza.",
+        "Deciso da te: un aiutante elevato sempre disponibile, senza UAC, per il livello admin degli script e per ogni operazione da amministratore; TaDaMoo deve avere il massimo accesso al sistema operativo."
       ],
       "risks": [
-        "Prima del login non esiste un desktop: il server resta senza finestre in ogni caso; la GUI si collega via rete locale come oggi."
+        "Prima del login non esiste un desktop: server e gestore girano nella sessione 0; le icone nella barra sono un programma piccolo che parte al tuo accesso e parla col gestore.",
+        "Installare il nuovo servizio richiede una volta i diritti di amministratore (UAC davanti a te).",
+        "Un agente con diritti pieni da amministratore che legge pagine web: un'istruzione nascosta può arrivare a tutto il sistema; i livelli di permesso restano il cancello, come oggi."
       ]
     }
   ]
