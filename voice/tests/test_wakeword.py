@@ -305,6 +305,10 @@ def test_the_voice_is_made_ready_by_asking_the_server_for_what_is_not_loaded(tmp
     assert svc.voice_ready(sleep=lambda s: None) is True
     assert asked == [("/api/voice/functions/apply", {"only": "tts", "confirm": True})]
     assert svc.voice_ready(sleep=lambda s: None) is True and len(asked) == 1          # loaded: nothing asked
+    live["stt"] = live["tts"] = "unloaded"
+    asked.clear()
+    assert svc.voice_ready(sleep=lambda s: None) is True
+    assert [b["only"] for _, b in asked] == ["stt", "tts"]                          # one at a time
     live["tts"] = "unloaded"
     Api.post = lambda self, path, body=None: asked.append((path, body)) or {}         # the load never comes
     assert svc.voice_ready(wait_s=0.0, sleep=lambda s: None) is False

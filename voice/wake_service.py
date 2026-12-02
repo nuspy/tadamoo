@@ -25,6 +25,7 @@ log = logging.getLogger("voice.wake")
 
 RECORD_MAX_S = {"pos": 300, "neg": 900}
 VOICE_READY_S = 180.0                     # how long a session waits for the voice to load
+ASK_AGAIN_S = 15.0
 NEG_PIECE_S = 60
 TAKE_MIN_S, TAKE_MAX_S = 0.3, 3.0         # a repetition of the phrase is this long
 TAKE_GAP_S = 0.3                           # a pause shorter than this does not split a repetition
@@ -163,23 +164,26 @@ class WakeService:
 
     def voice_ready(self, wait_s: float = VOICE_READY_S, sleep=time.sleep) -> bool:
         """STT and TTS loaded, asking TaDaMoo's server for the ones that are not; True once both are, False when they did not load in time."""
-        missing = [n for n in ("stt", "tts") if not self._loaded(n)]
-        if not missing:
+        if all(self._loaded(n) for n in ("stt", "tts")):
             return True
         from callbridge.tadamoo_api import TadamooApi
         api = TadamooApi(self.cfg.tadamoo_base_url, self.cfg.tadamoo_token, timeout=20)
-        for name in missing:
-            try:
-                api.post("/api/voice/functions/apply", {"only": name, "confirm": True})
-                log.info("wake phrase: the voice function %s was not loaded: asked TaDaMoo to load it", name)
-            except Exception as e:  # noqa: BLE001 (another load running: waiting below is enough)
-                log.info("wake phrase: loading %s: %s", name, e)
         end = time.monotonic() + wait_s
-        while time.monotonic() < end:
-            if all(self._loaded(n) for n in ("stt", "tts")):
-                return True
-            sleep(1.0)
-        return False
+        for name in ("stt", "tts"):                            # one at a time: the server runs one load of the voice functions at once
+            asked = 0.0
+            while not self._loaded(name):
+                now = time.monotonic()
+                if now >= end:
+                    return False
+                if now - asked >= ASK_AGAIN_S:                 # asked again while another load holds the server
+                    asked = now
+                    try:
+                        api.post("/api/voice/functions/apply", {"only": name, "confirm": True})
+                        log.info("wake phrase: the voice function %s was not loaded: asked TaDaMoo to load it", name)
+                    except Exception as e:  # noqa: BLE001
+                        log.info("wake phrase: loading %s: %s", name, e)
+                sleep(1.0)
+        return True
 
     def stop(self) -> None:
         with self._lock:
