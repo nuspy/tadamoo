@@ -69,13 +69,34 @@ sealed class TrayApp : ApplicationContext
                     modelsAt = DateTime.UtcNow;
                 }
             }
-            sup = s; health = h; llm = l;
-            RememberCloud();
+            sup = s; health = h; llm = l ?? StoredProviders();
+            if (l != null) RememberCloud();
             Notice();
             icon.Text = Clip("TaDaMoo: " + StateText());
             await AskToUnload();
         }
         finally { reading = false; }
+    }
+
+    /// <summary>With the server off, the providers as the file keeps them (id and name only), so the menu offers them all.</summary>
+    static JsonElement? StoredProviders()
+    {
+        try
+        {
+            var f = Path.Combine(VoiceService.DataDir(), "llm_providers.json");
+            if (!File.Exists(f)) return null;
+            var d = JsonNode.Parse(File.ReadAllText(f));
+            var list = new JsonArray();
+            foreach (var p in d?["providers"] as JsonArray ?? new JsonArray())
+            {
+                if (p?["id"] is not JsonValue iv || !iv.TryGetValue(out string id) || p["judge_only"] is JsonValue j && j.TryGetValue(out bool jo) && jo) continue;
+                var name = p["name"] is JsonValue nv && nv.TryGetValue(out string n) && n.Length > 0 ? n : id;
+                list.Add(new JsonObject { ["id"] = id, ["name"] = name });
+            }
+            var primary = d?["primary"] is JsonValue pv && pv.TryGetValue(out string ps) ? ps : "";
+            return JsonSerializer.SerializeToElement(new JsonObject { ["providers"] = list, ["primary"] = new JsonObject { ["id"] = primary } });
+        }
+        catch (Exception) { return null; }
     }
 
     static string Str(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
@@ -210,7 +231,7 @@ sealed class TrayApp : ApplicationContext
             it.Checked = now == id;
             m.DropDownItems.Add(it);
         }
-        if (llm == null) m.DropDownItems.Add(new ToolStripMenuItem(Tr.T("(TaDaMoo è spento: si accende alla scelta)", "(TaDaMoo is off: it is turned on by the choice)")) { Enabled = false });
+        if (health == null) m.DropDownItems.Add(new ToolStripMenuItem(Tr.T("(TaDaMoo è spento: si accende alla scelta)", "(TaDaMoo is off: it is turned on by the choice)")) { Enabled = false });
         return m;
     }
 
