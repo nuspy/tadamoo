@@ -171,13 +171,13 @@
     server("tasks", rest);
   }
 
-  /* ---- /install-skill: the panel of Settings > Skills (serve/web/skills.js), in the conversation; with no conversation, the Settings tab itself ---- */
+  /* ---- /install-skill: the panel of Connectors > Skills (serve/web/skills.js), in the conversation; with no conversation, the Connectors tab itself ---- */
   function installSkill(rest) {
     const S = window.skillsUi;
     if (!S) return;
     if (!(A() && A().active())) {
-      goTo("settings");
-      setTimeout(() => { const b = $("#sub-skills"); if (b) b.click(); S.openTab(rest); }, 0);
+      if (window.connectorsUi) window.connectorsUi.open("skill"); else goTo("connectors");
+      setTimeout(() => S.openTab(rest), 0);
       return;
     }
     const host = mk("div", "sk-chat"), panel = S.mount(host, { origin: "chat", compact: true });

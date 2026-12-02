@@ -46,7 +46,7 @@ class WiringTest(unittest.TestCase):
         self.assertIn('id="iq-root"', HTML)
         self.assertIn('src="web/intake.js"', HTML)
         section = HTML[HTML.index('id="iq-section"') - 80:HTML.index('id="iq-root"')]
-        self.assertIn('data-sub="inference"', section)
+        self.assertIn('data-sub="assistant"', section)
 
     def test_what_the_agent_wrote_enters_the_page_as_text_only(self):
         for name, js in (("askcard.js", CARD), ("intake.js", INTAKE)):

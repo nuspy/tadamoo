@@ -91,7 +91,7 @@ nobody can answer, the refusal lists the exact commands that can run.
 
 ### With the verify gate
 
-The gate (Settings > General > Checks before an answer ends, off by default) runs the commands of the Settings list and the accepted
+The gate (Settings > Assistant > Checks before an answer ends, off by default) runs the commands of the Settings list and the accepted
 checks marked "run before an answer ends" for the folder. They reach a running conversation at once (`BuiltAgent.set_checks`). With
 the gate off the ticked checks only wait; the card says so.
 

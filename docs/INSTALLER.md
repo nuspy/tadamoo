@@ -52,7 +52,7 @@ and the internet the first time (Python installer from python.org, wheels from P
      copies, talking head, video editing, speech, news research and a production are separate entries) and imports
      the chosen ones with `python -m tadamoo.skillmanager install ... --no-models` (copies in the user data folder; a failure is
      only logged). `--skills all|none|NAME,NAME` answers instead of the page; with `--no-ui` and no `--skills` the
-     ticked-by-default ones are installed. The models of a skill are not downloaded here: Settings > Skills says what each one
+     ticked-by-default ones are installed. The models of a skill are not downloaded here: Connectors > Skills says what each one
      weighs and downloads the missing ones when the person presses the button (`docs/skills-manager.md`);
   6. creates `logs\` writable for users and lets users **create** files in the folder root (`tadamoo.pid`,
      `tadamoo_config.json`); programs, scripts and libraries stay read-only for users;

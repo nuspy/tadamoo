@@ -1,6 +1,6 @@
 "use strict";
 /* Imported: skills, plugins, MCP servers and plans. TaDaMoo works on COPIES it keeps in its own folder; the original is read once, when it is imported
-   or re-imported, and never changed. This is the list of what was imported (Settings > Capabilities, and the Import plan button of the Plans tab), with
+   or re-imported, and never changed. This is the list of what was imported (Connectors > Imported, and the Import plan button of the Plans tab), with
    Import (a path, a Verify step that shows what will be copied), Re-import (what changed, replaced only on confirmation) and Delete (removes the copy).
    Everything the server says is put in the page as text. */
 (() => {
@@ -240,6 +240,5 @@
     body.replaceChildren(h("p", "setnote", T("im.help")), h("p", "setnote", T("im.where", state.where.copies)), n, ...KINDS.map(section));
   }
 
-  document.addEventListener("tadamoo:view", e => { if (e.detail === "settings") load(); });
-  if (document.body.dataset.view === "settings") load();
+  document.addEventListener("tadamoo:cx-sub", e => { if (e.detail === "imported") load(); });
 })();

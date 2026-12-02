@@ -1,6 +1,6 @@
 "use strict";
 /* The Optimize prompt option: before a message reaches the model, the technical session rewrites it as a clearer instruction (tadamoo/optimize.py).
-   There is one value; every place that hosts the box (the Chat toolbar, Settings > Inference) shows it, and it is saved through api/intake. The box
+   There is one value; every place that hosts the box (the Chat toolbar) shows it, Settings > Assistant shows it read only (#po-ro), and it is saved through api/intake. The box
    can be ticked only while the server reports a technical session (v1/status, concurrency.side_slot): otherwise it is disabled, says why next to
    it, and its tooltip says how to turn the session on. A value saved while the session was there is kept when it goes, and the box then stays
    clickable for one thing only: switching it off. A host is an element with class "po" and the attribute data-po. */
@@ -53,7 +53,10 @@
     const status = host.querySelector(".po-status");
     status.textContent = note; status.dataset.bad = noteBad ? "1" : "";
   }
-  const paint = () => hosts.forEach(paintOne);
+  const paint = () => {
+    hosts.forEach(paintOne);
+    document.querySelectorAll("#po-ro").forEach(ro => { ro.textContent = `${T("po.title")}: ${T(on ? "po.ro.on" : "po.ro.off")}`; });
+  };
 
   /* ---- the value ---- */
   async function choose(want) {

@@ -1436,6 +1436,7 @@
     }
     tookLevel(r.json.levels.chat);
   }
+  document.addEventListener("tadamoo:permission-level", loadLevel);            // changed in Settings > Permissions
   async function setChatLevel(m) {
     const r = await levelCall("POST", { channel: "chat", level: m });
     if (!r.ok) { permNote(T("lvl.e.save", errText(r))); paintPerm(); return false; }

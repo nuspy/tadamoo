@@ -3,10 +3,10 @@
 The definitions of the tools are most of the prompt's fixed part. With the option on (the default) the rare tools are listed with their first sentence and the skeleton of their schema (names and types of the parameters, no descriptions), and the model asks `tool_help`
 for the rest before it uses one. The first A/B below says it loses nothing; it is on by default.
 
-- **The switch:** Settings > General > Inference settings, "Load rare tools on demand (ColdLoad)" (the setting `cold_tools`, kept by the inference presets); `--no-cold-tools` on
+- **The switch:** Settings > Assistant > Starting values of the conversations, "Load rare tools on demand (ColdLoad)" (the setting `cold_tools`, kept by the inference presets); `--no-cold-tools` on
   the agent and on `python -m tadamoo.eval`. A conversation keeps the value it started with.
 - **Which tools:** `tadamoo/cold_tools.py`. `BASE` (`repo_diagram` and the task writers, owned by no skill) is cold whenever the option is on; the rest is each skill's own
-  **HotLoad / ColdLoad** switch (Settings > Skills, on every installed skill; `POST /api/skills/load`), kept as `load` in `skills/choices.json`. The catalogue
+  **HotLoad / ColdLoad** switch (Connectors > Skills, on every installed skill; `POST /api/skills/load`), kept as `load` in `skills/choices.json`. The catalogue
   (`skills/builtin.json`) says, per skill, its `load` before the person chooses and its `cold_tools`: today `document-editing` is ColdLoad (the Word, Excel,
   PowerPoint and PDF writers) and the media skills are HotLoad. A tool that two skills list (`generate_image`) is cold only when both are; a skill without tools of its own
   (`speech-synthesis`, `talking-head`, `video-editing`) has a switch that changes nothing, and the page says so.

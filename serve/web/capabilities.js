@@ -1,12 +1,16 @@
 "use strict";
-/* Settings > Capabilities and visual analysis: the skills, plugins and MCP servers found on this PC as a tree (usable unless the person
-   turns them off), and the choice for visual analysis. Also here: the settings of the search online (which sources are asked, the
-   minimum score and the weights, whether the best candidate above the minimum is installed without asking), the install requests the
-   agent queued (the person installs one candidate or rejects the request), and the list of what TaDaMoo installed, with Remove.
-   Everything the server says is put in the page as text. */
+/* The capabilities found on this PC, drawn where each belongs: the visual analysis in Models > Providers; the skills and MCP servers found here as a
+   tree (usable unless the person turns them off) in Connectors > Skills and > MCP servers, by kind; the MCP apps in Connectors > MCP apps; and in
+   Connectors > Sources and search online the skill folders, the settings of the search online (which sources are asked, the minimum score and the
+   weights, whether the best candidate above the minimum is installed without asking), the install requests the agent queued (the person installs
+   one candidate or rejects the request), the list of what TaDaMoo installed, with Remove, and the other entries of the tree. What an MCP app may do
+   when it calls a tool is set in Settings > Permissions. Everything the server says is put in the page as text. */
 (() => {
-  const body = document.getElementById("st-caps-body");
-  if (!body) return;
+  const hosts = { visual: document.getElementById("cp-host-visual"), tree: document.getElementById("cp-host-tree"),
+                  apps: document.getElementById("cp-host-apps"), sources: document.getElementById("cp-host-sources") };
+  if (!hosts.tree) return;
+  const TREE_KINDS = { skill: ["skill"], mcp_server: ["mcp"] };                  // the sub-tab of Connectors that shows each kind; the rest under Sources
+  let cxSub = "skill";
   let state = null, filter = "", note = "", noteBad = false, review = null, requests = [], visionOn = null, signed = {}, waiting = 0, online = null, armed = 0, armTimer = 0;
   const opened = new Set();
 
@@ -34,7 +38,7 @@
     return k && T(k) !== k ? T(k) : (e.message || `HTTP ${r.status}`);
   };
   const say = (t, bad) => { note = t; noteBad = !!bad; paintNote(); };
-  function paintNote() { const n = body.querySelector(".cp-note"); if (n) { n.textContent = note; n.dataset.bad = noteBad ? "1" : ""; n.hidden = !note; } }
+  function paintNote() { Object.values(hosts).forEach(x => { const n = x && x.querySelector(".cp-note"); if (n) { n.textContent = note; n.dataset.bad = noteBad ? "1" : ""; n.hidden = !note; } }); }
 
   async function loadSignins() {
     const a = await call("GET", "api/mcp/auth");
@@ -66,7 +70,7 @@
     if (o.ok) online = o.data;
     const q = await call("GET", "api/capabilities/requests");
     if (q.ok) requests = q.data.requests || [];
-    if (r.ok) { state = r.data; draw(); } else if (!state) body.replaceChildren(h("p", "setnote warnnote", why(r)));
+    if (r.ok) { state = r.data; draw(); } else if (!state) Object.values(hosts).forEach(x => { if (x) x.replaceChildren(h("p", "setnote warnnote", why(r))); });
     try {
       const m = await fetch("v1/models", { cache: "no-store", headers: authHeaders() });
       if (m.ok) { const j = await m.json(); visionOn = (j.data || []).some(x => ((x.architecture || {}).input_modalities || []).includes("image")); draw(); }
@@ -114,7 +118,7 @@
     });
     return h("div", "cp-visual cp-apps", h("b", "", T("ma.set.title")), h("p", "setnote", T("ma.set.hint")),
       choose(T("ma.set.display"), "display", [["panel", T("ma.set.display.panel")], ["dialog", T("ma.set.display.dialog")]], s.display || "panel"),
-      choose(T("ma.set.calls"), "tool_calls", [["run", T("ma.set.calls.run")], ["ask", T("ma.set.calls.ask")], ["refuse", T("ma.set.calls.refuse")]], s.tool_calls || "run"),
+      h("p", "setnote", T("ma.set.calls") + ": " + T("ma.set.calls." + (s.tool_calls || "run"))), btn(T("pm.change"), "", () => openPage("settings", "permissions")),
       h("b", "", T("ma.set.known")), rows.length ? h("ul", "cp-applist", rows) : h("p", "setnote", T("ma.set.none")));
   }
 
@@ -238,9 +242,11 @@
     return row;
   }
 
-  function tree() {
+  const ownKind = e => Object.entries(TREE_KINDS).some(([, kinds]) => kinds.includes(e.kind));
+  function tree(where) {                                                       // where: a sub-tab of Connectors, or "sources" for the other kinds
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-    const match = e => !words.length || words.every(w => `${e.name} ${e.description} ${e.id} ${e.node}`.toLowerCase().includes(w));
+    const kinds = TREE_KINDS[where];
+    const match = e => (kinds ? kinds.includes(e.kind) : !ownKind(e)) && (!words.length || words.every(w => `${e.name} ${e.description} ${e.id} ${e.node}`.toLowerCase().includes(w)));
     const sec = h("div", "cp-tree");
     Object.entries(state.roots).forEach(([root, info]) => {
       const mine = state.entries.filter(e => e.node.split("/")[0] === root && match(e));
@@ -254,17 +260,26 @@
     return sec;
   }
 
+  function noteLine() { const n = h("p", "setnote cp-note", note); n.setAttribute("role", "status"); n.hidden = !note; n.dataset.bad = noteBad ? "1" : ""; return n; }
+  function treeBlock(where) {
+    const search = h("input"); search.type = "search"; search.value = filter; search.placeholder = T("cp.search"); search.setAttribute("aria-label", T("cp.search"));
+    search.oninput = () => {
+      filter = search.value; const pos = search.selectionStart, host = search.closest(".stcaps-body"); draw();
+      const s = host && host.querySelector("input[type=search]"); if (s) { s.focus(); s.setSelectionRange(pos, pos); }
+    };
+    return [h("div", "cp-bar", search, btn(T("cp.rescan"), "", async () => { const r = await call("POST", "api/capabilities/rescan", {}); if (r.ok) { state = r.data; say(T("cp.rescanned", state.entries.length)); } else say(why(r), true); draw(); }, T("cp.rescan.tip"))),
+      h("p", "setnote", T("cp.top", state.tree_top)), h("p", "setnote", T("cp.actions.help")), tree(where)];
+  }
   function draw() {
     if (!state) return;
-    const search = h("input"); search.type = "search"; search.value = filter; search.placeholder = T("cp.search"); search.setAttribute("aria-label", T("cp.search"));
-    search.oninput = () => { filter = search.value; const pos = search.selectionStart; draw(); const s = body.querySelector("input[type=search]"); if (s) { s.focus(); s.setSelectionRange(pos, pos); } };
-    const n = h("p", "setnote cp-note", note); n.setAttribute("role", "status"); n.hidden = !note; n.dataset.bad = noteBad ? "1" : "";
-    body.replaceChildren(h("p", "setnote", T("cp.help")), n, visualBox(), foldersBox(), appsBox(), requestsBox(), online ? onlineBox() : null,
-      h("div", "cp-bar", search, btn(T("cp.rescan"), "", async () => { const r = await call("POST", "api/capabilities/rescan", {}); if (r.ok) { state = r.data; say(T("cp.rescanned", state.entries.length)); } else say(why(r), true); draw(); }, T("cp.rescan.tip"))),
-      h("p", "setnote", T("cp.top", state.tree_top)), h("p", "setnote", T("cp.actions.help")), tree());
+    if (hosts.visual) hosts.visual.replaceChildren(noteLine(), visualBox());
+    if (hosts.apps) hosts.apps.replaceChildren(noteLine(), appsBox());
+    hosts.tree.replaceChildren(h("p", "setnote", T("cp.help")), noteLine(), ...treeBlock(TREE_KINDS[cxSub] ? cxSub : "skill"));
+    if (hosts.sources) hosts.sources.replaceChildren(noteLine(), foldersBox(), requestsBox(), online ? onlineBox() : null, h("h3", "", T("cp.found.other")), ...treeBlock("sources"));
   }
 
   document.addEventListener("tadamoo:capabilities-changed", load);                  // something was imported, re-imported or deleted (imported.js)
-  document.addEventListener("tadamoo:view", e => { if (e.detail === "settings") load(); });
-  if (document.body.dataset.view === "settings") load();
+  document.addEventListener("tadamoo:view", e => { if (e.detail === "connectors" || e.detail === "loader") load(); });
+  document.addEventListener("tadamoo:cx-sub", e => { cxSub = e.detail; draw(); });
+  if (["connectors", "loader"].includes(document.body.dataset.view)) load();
 })();

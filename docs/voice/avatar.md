@@ -95,7 +95,7 @@ in this order: name, photo, voice sample (optional), short video (optional). The
 - Browser preview: `GET /avatar/preview.mjpg` is `multipart/x-mixed-replace`; the server relays it as `/api/voice/avatar/preview.mjpg`
   (this PC only, no token to the browser). Frames are encoded to JPEG only while someone watches, at most 15 a second, for up to 4 viewers.
   The Voice tab shows it in an `<img>` (read with `fetch` when an API key is set). The OpenCV window of the old worker is gone.
-- Virtual camera: `voice.json` `avatar.virtual_camera` (default false; Settings > Voice > Avatar output) with pyvirtualcam, on Windows and
+- Virtual camera: `voice.json` `avatar.virtual_camera` (default false; Voice and avatar > Avatar > Avatar output) with pyvirtualcam, on Windows and
   Linux only (other systems say unsupported). It opens on the first frame once the avatar is loaded and closes when the setting goes off or the
   avatar stops. It installs no driver: OBS Virtual Camera (Windows) or v4l2loopback (Linux) must be there. The `pyvirtualcam` wheel is put into the
   service's Python by pip, once, in the background and without asking, the first time the camera is asked for and the package is missing; the reason

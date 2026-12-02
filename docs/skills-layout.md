@@ -4,7 +4,7 @@
 
 The skills that ship with the program are written in the repository's `skills/` folder, with the list `skills/builtin.json`. The harness does not read that folder: the skill manager
 (`docs/skills-manager.md`) installs what the person chooses by making copies of it with the importer (`docs/import.md`) in `%APPDATA%\TaDaMoo\` (the skills in the capabilities space, the
-personal skills in `personal-skills\`, the plans in the planner), and the harness runs from the copies. A skill is installed, turned off or removed in Settings > Skills, with
+personal skills in `personal-skills\`, the plans in the planner), and the harness runs from the copies. A skill is installed, turned off or removed in Connectors > Skills, with
 `/install-skill`, or with `python -m tadamoo.skillmanager`; nothing is installed that was not asked for. Skills from elsewhere (a folder, a GitHub address, a web page) are installed the
 same way. Never in a temporary folder. `E:\AI\skill` (singular) is a third-party repository and is not touched.
 

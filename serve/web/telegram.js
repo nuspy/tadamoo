@@ -1,20 +1,20 @@
 "use strict";
-/* Telegram: Settings > Voice has the bot's section (the token, which is write-only, the switch, the permission level, the allow-list, the senders that
-   were ignored, the home channel, the import from Hermes), and the header of Chat and Code has the button that moves the open conversation to a chat
-   of Telegram and brings it back. The permission level is Telegram's own, kept by the server (/api/permission-level). Everything the server says
-   enters the page as text. */
+/* Telegram: Message channels > Telegram has the bot's section (the token, which is write-only, the switch, the allow-list, the senders that were
+   ignored, the home channel, the import from Hermes, and the permission level read only: it is set in Settings > Permissions), and the header of
+   Chat and Code has the button that moves the open conversation to a chat of Telegram and brings it back. Everything the server says enters the
+   page as text. */
 (function () {
   const host = document.getElementById("tgm-root"), moveBtn = document.getElementById("tgm-move");
   if (!host || !moveBtn) return;
 
   const POLL_MS = 3000, HEADER_MS = 15000;
-  let S = null, L = null, failed = "", timer = 0, busy = false, last = 0;
-  const ui = { token: "", tokenBad: false, level: "", levelBad: false, allow: "", allowBad: false, home: "", homeBad: false, imp: "", impBad: false, test: "", testBad: false, send: "", sendBad: false };
+  let S = null, failed = "", timer = 0, busy = false, last = 0;
+  const ui = { token: "", tokenBad: false, allow: "", allowBad: false, home: "", homeBad: false, imp: "", impBad: false, test: "", testBad: false, send: "", sendBad: false };
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; return b; };
   const why = r => (r.status === 0 ? T("tgm.e.offline") : ((r.data && r.data.error && r.data.error.message) || `HTTP ${r.status}`));
-  const here = () => document.body.dataset.view === "settings" && !document.getElementById("view-settings").hidden && !document.getElementById("tgm-section").hidden;
+  const here = () => document.body.dataset.view === "channels" && !document.getElementById("view-channels").hidden && !document.getElementById("tgm-section").hidden;
 
   async function api(method, path, body) {
     try {
@@ -84,21 +84,10 @@
     return box;
   }
 
-  function levelBox() {
-    const box = el("div", "tgm-box"), sel = el("select");
-    sel.id = "tgm-level";
-    S.modes.forEach(m => { const o = el("option", "", T("ag.mode." + m)); o.value = m; sel.append(o); });
-    sel.value = S.mode;
-    sel.onchange = async () => {
-      const r = await api("POST", "api/permission-level", { channel: "telegram", level: sel.value });
-      ui.level = r.ok ? "" : T("lvl.e.save", why(r)); ui.levelBad = !r.ok;
-      if (r.ok) { L = r.data; S.mode = r.data.level; }
-      paint();
-    };
-    const where = L ? T("lvl.where.telegram", T("ag.mode." + L.levels.chat), T("ag.mode." + L.levels.voice)) : "";
-    box.append(el("h3", "tgm-h", T("tgm.level")), named(T("tgm.level"), sel), el("p", "tgm-help", T("ag.mode." + S.mode + ".d")),
-               ...(where ? [el("p", "tgm-help", where)] : []), el("p", "tgm-help", T("tgm.level.help") + " " + T("lvl.risk")),
-               ...(S.mode === "auto" ? [note("tgm-level-risk", T("ag.auto.risk"), true)] : []), note("tgm-level-note", ui.level, ui.levelBad));
+  function levelBox() {                                                          // the level is set in Settings > Permissions; here it is only shown
+    const box = el("div", "tgm-box"), go = btn(T("pm.change"), "", () => openPage("settings", "permissions"));
+    go.id = "tgm-level-open";
+    box.append(el("h3", "tgm-h", T("tgm.level")), el("p", "tgm-help", T("pm.now", T("ag.mode." + S.mode))), go);
     return box;
   }
 
@@ -206,10 +195,9 @@
   async function refresh() {
     if (busy) return;
     busy = true;
-    const [r, l] = await Promise.all([api("GET", "api/telegram"), api("GET", "api/permission-level")]);
+    const r = await api("GET", "api/telegram");
     busy = false;
     if (r.ok) { S = r.data; failed = ""; } else failed = why(r);
-    L = l.ok ? l.data : null;
     last = Date.now();
     paint();
     paintMove();
@@ -264,8 +252,7 @@
   document.addEventListener("tadamoo:conversation", () => setTimeout(paintMove, 0));
   document.addEventListener("tadamoo:view", () => { setTimeout(paintMove, 0); if (Date.now() - last > HEADER_MS) refresh(); });
   document.addEventListener("tadamoo:lang", () => { paint(); paintMove(); });
-  document.addEventListener("tadamoo:sub", e => { if (e.detail === "voice") { refresh(); tick(); } });
-  document.addEventListener("tadamoo:voicesub", e => { if (e.detail === "chat") { refresh(); tick(); } else clearTimeout(timer); });
+  document.addEventListener("tadamoo:sub", e => { if (e.detail === "channels:telegram") { refresh(); tick(); } else clearTimeout(timer); });
   setInterval(() => { paintMove(); const v = document.body.dataset.view; if ((v === "chat" || v === "agent") && Date.now() - last > HEADER_MS) refresh(); }, 2000);
   window.telegramUi = { paint: paintMove, refresh };
   refresh();

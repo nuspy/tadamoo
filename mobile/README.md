@@ -24,7 +24,7 @@ A phone version of the TaDaMoo conversation page, built with Flutter for Android
 
 ## Set up
 
-1. On the PC, in the TaDaMoo app: *Settings > Phones*. Install and connect Tailscale there, turn phones on, give the phone a name and press *Make a key*. A QR code appears.
+1. On the PC, in the TaDaMoo app: *Settings > Network and access > Phones*. Install and connect Tailscale there, turn phones on, give the phone a name and press *Make a key*. A QR code appears.
 2. On the phone: install **Tailscale** from the Play Store and sign in with the same account as on the PC.
 3. Install `TaDaMoo-mobile.apk` on the phone (allow installing from this source when Android asks), open it, go to *Settings*, press *Scan the QR code*. The address and the key are filled in and the link is tested. You can also type them.
 

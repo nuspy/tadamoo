@@ -1,7 +1,7 @@
 # Wake phrase
 
 Saying a phrase ("Hey Shan" by default) opens a voice session by itself, the same way its hotkey would. It is set in
-Settings > Voice/Avatar > Common, under the hotkeys (`serve/web/voicewake.js`), and runs in the voice service (`voice/wake_service.py`,
+Voice and avatar > Voice conversation, under the hotkeys (`serve/web/voicewake.js`), and runs in the voice service (`voice/wake_service.py`,
 `voice/callbridge/wakeword/`). Everything runs on the CPU.
 
 ## Settings
@@ -33,7 +33,7 @@ features model installed and the phrase trained; `/wake/status` says which is mi
 
 ## Features and network
 
-The `wake` voice model `openwakeword-features` (Settings > Voice/Avatar > Voice, Apache 2.0, about 2.4 MB): `melspectrogram.onnx` and
+The `wake` voice model `openwakeword-features` (Voice and avatar > Voice conversation, Apache 2.0, about 2.4 MB): `melspectrogram.onnx` and
 `embedding_model.onnx` of openWakeWord v0.5.1. The mel model scales each piece of audio by its own loudest value, so training and listening cut
 the audio the same way, 80 ms at a time with 30 ms before it (`Features.live`, `Stream`). The network reads the last 16 embeddings (1.28 s):
 1536 -> 64 -> 64 -> 1, trained with torch and run with numpy (`head.py`).

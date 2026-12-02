@@ -1,7 +1,8 @@
 "use strict";
-/* The strip of pages under a tab: Monitor (Server LLM, Hardware, LOGS, Security, VRAM Explorer) and Settings (General, Inference, Models, Skills, Cloud and
-   privacy, Phones, Memories, Wallet). Hardware, LOGS and Wallet are still views of their own, so the scripts that serve them keep
-   working; the strip only chooses which one shows. The Settings groups are sections of one view. */
+/* The strip of pages under a tab: Monitor (Server LLM, Hardware, LOGS, Security, VRAM Explorer), Settings (General, Assistant, Permissions,
+   Personalities, Memories, Web search, Network and access, System, Wallet), Voice and avatar (Try it, Voice conversation, Avatar, Meetings,
+   Phone calls), Plans (the plans, the cloud filter), Knowledge (the archives, the general settings) and Message channels (Telegram, Command line). Hardware, LOGS and Wallet are still views of their own, so the scripts that
+   serve them keep working; the strip only chooses which one shows. The other pages of a group are sections of one view, picked by data-sub. */
 (function () {
   const GROUPS = {
     stats: [
@@ -18,35 +19,45 @@
       { id: "run", view: "canary", label: () => T("sub.cn.run") }],
     settings: [
       { id: "general", view: "settings", label: () => T("sub.general") },
-      { id: "inference", view: "settings", label: () => T("sub.inference") },
-      { id: "models", view: "settings", label: () => T("sub.models") },
-      { id: "skills", view: "settings", label: () => T("sub.skills") },
-      { id: "knowledge", view: "settings", label: () => T("sub.knowledge") },
-      { id: "privacy", view: "settings", label: () => T("sub.privacy") },
-      { id: "mobile", view: "settings", label: () => T("sub.mobile") },
-      { id: "network", view: "settings", label: () => T("sub.network") },
-      { id: "memories", view: "settings", label: () => T("sub.memories") },
+      { id: "assistant", view: "settings", label: () => T("sub.assistant") },
+      { id: "permissions", view: "settings", label: () => T("sub.permissions") },
       { id: "personas", view: "settings", label: () => T("sub.personas") },
+      { id: "memories", view: "settings", label: () => T("sub.memories") },
       { id: "websearch", view: "settings", label: () => T("sub.websearch") },
-      { id: "voice", view: "settings", label: () => T("sub.voice") },
-      { id: "benchmarks", view: "settings", label: () => T("sub.benchmarks") },
-      { id: "admin", view: "settings", label: () => T("sub.admin") },
+      { id: "network", view: "settings", label: () => T("sub.network") },
+      { id: "system", view: "settings", label: () => T("sub.system") },
       { id: "wallet", view: "wallet", label: () => T("tab.wallet") }],
+    voice: [
+      { id: "try", view: "voice", label: () => T("sub.v.try") },
+      { id: "conversation", view: "voice", label: () => T("sub.v.conversation") },
+      { id: "avatar", view: "voice", label: () => T("sub.v.avatar") },
+      { id: "meetings", view: "voice", label: () => T("sub.v.meetings") },
+      { id: "calls", view: "voice", label: () => T("sub.v.calls") }],
+    plans: [
+      { id: "board", view: "plans", label: () => T("sub.pl.board") },
+      { id: "cloud", view: "plans", label: () => T("sub.pl.cloud") }],
+    rag: [
+      { id: "archives", view: "rag", label: () => T("sub.rg.archives") },
+      { id: "ragset", view: "rag", label: () => T("sub.rg.settings") }],
+    channels: [
+      { id: "telegram", view: "channels", label: () => T("sub.ch.telegram") },
+      { id: "terminal", view: "channels", label: () => T("sub.ch.terminal") }],
   };
+  // the views whose pages are sections of the view itself, and the page each one shows now
+  const SUB_OF = { settings: "general", canary: "results", voice: "try", channels: "telegram", plans: "board", rag: "archives" };
   const strip = document.getElementById("viewsub");
-  const settingsView = document.getElementById("view-settings");
-  let settingsSub = "general", canarySub = "results";
 
   const groupOf = v => TAB_OF[v] || (GROUPS[v] ? v : "");
-  const activeId = (group, v) => group === "settings" && v === "settings" ? settingsSub : group === "canary" && v === "canary" ? canarySub : v;
+  const activeId = (group, v) => SUB_OF[v] !== undefined && group === v ? SUB_OF[v] : v;
 
-  function showSettingsSub() {
-    settingsView.querySelectorAll(":scope > section.sec").forEach(sec => { sec.hidden = (sec.dataset.sub || "general") !== settingsSub; });
+  function showSub(v) {
+    const page = document.getElementById("view-" + v), first = GROUPS[v][0].id;
+    if (!page) return;
+    page.querySelectorAll(":scope > [data-sub]").forEach(sec => { sec.hidden = (sec.dataset.sub || first) !== SUB_OF[v]; });
   }
 
   function choose(item) {
-    if (item.view === "settings") settingsSub = item.id;
-    if (item.view === "canary") canarySub = item.id;
+    if (SUB_OF[item.view] !== undefined && GROUPS[item.view]) SUB_OF[item.view] = item.id;
     if (viewOn !== item.view) view(item.view);
     else paint();
   }
@@ -69,8 +80,9 @@
       b.addEventListener("click", () => choose(item));
       return b;
     }));
-    if (viewOn === "settings") showSettingsSub();
-    document.dispatchEvent(new CustomEvent("tadamoo:sub", { detail: viewOn === "settings" ? settingsSub : viewOn === "canary" ? "canary:" + canarySub : viewOn }));
+    if (group === viewOn && viewOn !== "canary" && SUB_OF[viewOn] !== undefined) showSub(viewOn);
+    const sub = SUB_OF[viewOn];
+    document.dispatchEvent(new CustomEvent("tadamoo:sub", { detail: viewOn === "settings" ? sub : sub !== undefined && group === viewOn ? viewOn + ":" + sub : viewOn }));
   }
 
   // arrow keys move along the strip, Home and End go to the ends
@@ -83,6 +95,12 @@
     next.click();
     document.getElementById(next.id).focus();
   });
+
+  // opens a page of a group from anywhere: the read-only values elsewhere point here with their «Change» button
+  window.openPage = (v, id) => {
+    const item = (GROUPS[v] || []).find(x => x.id === id);
+    if (item) choose(item); else view(v);
+  };
 
   document.addEventListener("tadamoo:view", paint);
   document.addEventListener("tadamoo:lang", paint);

@@ -224,7 +224,7 @@ class PageTest(unittest.TestCase):
     def test_the_page_polls_for_waiting_calls_only_while_its_own_sub_tab_is_shown(self):
         self.assertIn("function poll()", JS)
         self.assertIn("clearTimeout(telTimer)", JS)
-        self.assertIn('e.detail === "phone"', JS)
+        self.assertIn('e.detail === "voice:calls"', JS)
 
     def test_no_emoji_in_the_new_texts(self):
         for text in re.findall(r'"vo\.tel\.[a-z.]+": "([^"]*)"', I18N):

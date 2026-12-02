@@ -1,5 +1,5 @@
 "use strict";
-/* Settings > Voice/Avatar > Phone: the rules for real phone calls the voice service makes or takes (transport, approval, who may be called,
+/* Voice and avatar > Phone calls: the rules for real phone calls the voice service makes or takes (transport, approval, who may be called,
    the disclosure and auto-answer policy) and what is live now (pending approvals, the recent log, who is on the line). Split out of
    voice.js, which keeps only the helper models. The allow-list of numbers here is its own list, not the Contacts tab's: unifying the two
    is a separate question, not done here. Everything the server says enters the page as text. */
@@ -17,7 +17,7 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick, id) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (id) b.id = id; return b; };
   const errText = r => r.status === 0 ? T("vo.e.offline") : (r.data && r.data.error && (LANG === "it" && r.data.error.message_it ? r.data.error.message_it : r.data.error.message)) || `HTTP ${r.status}`;
-  const active = () => document.body.dataset.view === "settings" && !document.getElementById("view-settings").hidden && !document.getElementById("vph-section").hidden;
+  const active = () => document.body.dataset.view === "voice" && !document.getElementById("view-voice").hidden && !document.getElementById("vph-section").hidden;
   const chip = (text, cls) => el("span", "vo-chip " + (cls || ""), text);
   function note(text, bad) {
     const n = el("p", "vo-note", text);
@@ -212,7 +212,7 @@
     loadTelLive().then(() => { repaintTelLive(); telTimer = setTimeout(poll, POLL_MS); });
   }
 
-  document.addEventListener("tadamoo:voicesub", e => { if (e.detail === "phone") refresh().then(poll); else clearTimeout(telTimer); });
+  document.addEventListener("tadamoo:sub", e => { if (e.detail === "voice:calls") refresh().then(poll); else clearTimeout(telTimer); });
   document.addEventListener("tadamoo:lang", () => { if (TEL) paint(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && active()) poll(); });
   if (active()) refresh().then(poll);

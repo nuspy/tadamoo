@@ -207,12 +207,12 @@ class WiringTest(unittest.TestCase):
         self.assertLess(head.index('id="ps-chat"'), head.index('id="po-chat"'))
         self.assertLess(head.index('id="po-chat"'), head.index('id="chatmode-label"'))
         section = HTML[HTML.index('id="ps-section"'):HTML.index('id="iq-section"')]
-        self.assertIn('<div class="po" id="po-set" data-po></div>', section)
-        self.assertLess(section.index('id="ps-set"'), section.index('id="po-set"'))
+        self.assertNotIn("data-po", section)                                                             # Settings > Assistant shows it read only
+        self.assertLess(section.index('id="ps-ro"'), section.index('id="po-ro"'))
         self.assertIn('data-t="po.tip"', section)                                                        # the same words are on the page for touch screens
         self.assertLess(HTML.index("web/promptswitch.js"), HTML.index("web/optimize.js"))
         self.assertLess(HTML.index("web/optimize.js"), HTML.index("web/intake.js"))
-        self.assertGreaterEqual(len(re.findall(r'data-sub="inference"', HTML)), 3)
+        self.assertGreaterEqual(len(re.findall(r'data-sub="assistant"', HTML)), 3)
 
     def test_the_model_only_chat_hides_it_and_the_pages_keep_it_in_step(self):
         self.assertIn('$("#po-chat").hidden = !on', AGENTCHAT)

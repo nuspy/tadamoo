@@ -1125,7 +1125,7 @@ rules on the way out: [longform.md](longform.md#pieces-and-seams).
 
 While the session is on the engine is in batch mode: `end_turn_bias`, `logit_bias` and relaxed drafting are unavailable and a request
 alone is no longer on the pure single-stream path. The Loader says so next to the setting, in English and Italian. It is on by default
-(owner's decision); the Loader turns it off with 0 and sets its size, and Settings > Inference shows the size read-only.
+(owner's decision); the Loader turns it off with 0 and sets its size, and Settings > Assistant shows the size read-only.
 
 ### The uses of the session
 
@@ -1147,7 +1147,7 @@ when it does not fit, and the digest halves the part. Every use sends its own sy
 conversation's. The prompts of `chat_summary`, `chat_abstract` and `code_abstract`, whose answer is free text, can be replaced in Settings; the others are
 read by their form and cannot. Numbers are checked against a range and fall back to their default when the file holds a bad one.
 
-Settings > Inference > Technical session > *Manage uses* lists them (`serve/web/sideuses.js`): the switch, the numbers, the prompt, the
+Settings > Assistant > Technical session > *Manage uses* lists them (`serve/web/sideuses.js`): the switch, the numbers, the prompt, the
 counters, *Restore this one* and *Restore all defaults*. With no session the dialog is shown greyed. A text read in parts is a *job*
 (`side_uses.job`): it writes a small file in `side_jobs/` while it runs, so the dialog lists it with its part number from any process,
 and *Stop* (`side_stop.json`) ends it at its next call; the summary of a stopped compaction is then made without the model.
@@ -1285,7 +1285,7 @@ wide, not for phones.
   and the copy of a git folder are the Chat's. The Chat tab lists only the conversations with no folder (the server's `chat-workspace`), the
   Agentic coding tab only those of the folders. Each tab goes back to its own last conversation. A conversation sends each file edit to the Changes
   panel (`--report-changes`), which opens beside the conversation with the *Changes* button.
-- **Questions and suggestions**: `ask_user` v2 (a card with choices, a row of your own and a recommended option), a look at each request before the agent works (cleaning, a note of assumptions, at most one structured question card, large requests recorded as tasks) and next-message chips that only fill the box, and an Optimize prompt checkbox that has the technical session rewrite each message before the model reads it (the chat keeps the person's words, and a note under the message shows the rewrite). Settings > Inference (the Prompt analysis switch and the checkbox are also in the Chat toolbar). See [intake.md](intake.md).
+- **Questions and suggestions**: `ask_user` v2 (a card with choices, a row of your own and a recommended option), a look at each request before the agent works (cleaning, a note of assumptions, at most one structured question card, large requests recorded as tasks) and next-message chips that only fill the box, and an Optimize prompt checkbox that has the technical session rewrite each message before the model reads it (the chat keeps the person's words, and a note under the message shows the rewrite). Settings > Assistant (the Prompt analysis switch and the checkbox are also in the Chat toolbar). See [intake.md](intake.md).
 - **Target Loop**: a button next to Send in the Chat and in the Agentic coding tab opens a dialog with a large text box (and list tools that every prompt box now has: numbered and bulleted lists, Enter for the next item, Tab to indent, Ctrl+Enter to send). The target is split into items to check and tasks, which are done one by one in the conversation and judged against the evidence until all are met, it stalls, or you stop it; achieved parts are struck through in red, with notes and the history of the session's targets. See [target-loop.md](target-loop.md).
 - **Plans**: the graph (drawn with status as icon and word as well as colour), an ordered list that works by keyboard,
   proposed changes shown on the graph before they are applied, approve and reject, tasks handed to you, a box to judge events.
@@ -1446,16 +1446,16 @@ budget among roles and run a mock; nothing uses it and `spawn_subagent` does not
 ## Phones and several API keys
 
 `serve/remote.py`. The server has the one key of `--api-key` (kept as it was) and, besides it, any number of **device keys**: each has a name (the phone it is for), is made on this PC in
-*Settings > Phones*, and is checked by its SHA-256 hash in `api-keys.json` of the user data folder. The key itself is kept in the same file encrypted (AES-256-GCM under a key derived from the vault's device key, with the key's id as associated data), so its code can be shown again (`keys/show`, this PC only); a key made before that, or where `cryptography` is missing, is shown once only. A key is taken away on its own and stops working at once. On the server's own address nothing changes: the master key, when there is one, and no key otherwise. A device key counts only on the **listener for phones** described below, where every request
+*Settings > Network and access > Phones*, and is checked by its SHA-256 hash in `api-keys.json` of the user data folder. The key itself is kept in the same file encrypted (AES-256-GCM under a key derived from the vault's device key, with the key's id as associated data), so its code can be shown again (`keys/show`, this PC only); a key made before that, or where `cryptography` is missing, is shown once only. A key is taken away on its own and stops working at once. On the server's own address nothing changes: the master key, when there is one, and no key otherwise. A device key counts only on the **listener for phones** described below, where every request
 needs the master key or a device key, as `Authorization: Bearer ...` or `x-api-key`.
-A device key **ends** only when the person chose a length when making it (30, 90, 365 days; the default is never, with the risk written under the box), and *Renew* in *Settings > Phones* gives it a new end; a phone whose key ran out is refused with `key_expired`
+A device key **ends** only when the person chose a length when making it (30, 90, 365 days; the default is never, with the risk written under the box), and *Renew* in *Settings > Network and access > Phones* gives it a new end; a phone whose key ran out is refused with `key_expired`
 and the name of the key. Keys made before this have no end and show so. By default a phone chooses for itself, as the person does at the PC
 (`remote.json`: `phone_chooses`, on). With it off, a conversation, run or routine started or switched from a phone gets the person's limits
 (`max_mode`, default `auto`, and `rules`, any number of them): a mode above the limit is refused with `phone_mode_limit`, a rule sent by the phone with
 `phone_rules`, and the PC's own rules take the place of the phone's. A holder of a stolen key can still answer the
 questions of the conversations it starts, so the limit keeps a phone from starting unattended work, not from using what the phone is for.
 
-A phone comes through a second listener, which binds to the address the person chose in *Settings > Phones > Listen on* (`remote.json`: `listen`): **this PC's Tailscale address** (the default, followed as Tailscale moves it), every interface (`0.0.0.0`) or one IPv4 address typed by hand. `remote.json` also keeps whether it is on; it starts
+A phone comes through a second listener, which binds to the address the person chose in *Settings > Network and access > Phones > Listen on* (`remote.json`: `listen`): **this PC's Tailscale address** (the default, followed as Tailscale moves it), every interface (`0.0.0.0`) or one IPv4 address typed by hand. `remote.json` also keeps whether it is on; it starts
 with the server. It is off until the person turns it on. Every request to it needs the master key or a device key, the page itself included. With a valid key a phone reaches every route that a client on this PC reaches with the same credentials: the model (`/v1/`), the
 conversations, attached files and the files the agent made, the routines, the plans, the personal skills, the capabilities' on/off list and install requests (`/api/capabilities/settings`, `requests/approve`, `requests/reject`; the other capability changes stay on this PC), `GET /api/remote/hello` (which tells the app that its address and key are good, and the name of the key), `GET /api/remote/peers` and `GET /api/files/roots|list|read`, which let the app browse and read any folder or file of this PC (the roots offered first are the folders added in the Agentic coding tab and the Chat's own folder, then the drives; nothing is hidden or cut; `serve/files_api.py`). A phone also works in any folder. The routes that answer only to a client on this PC (`settings.is_loopback`: the vault, the wallet, the settings, the loading of models, phone setup) refuse a phone, whose address is never this PC's. The control secret is not asked
 of a phone, whose own key is the proof. The client's address is not checked, so a key works from anywhere the listener can be reached.
@@ -1469,7 +1469,7 @@ processes it started; `serve/util/peer.py`). The same client is refused when it 
 agent's tools cannot open. What stays open: a process the agent starts outside its own tree (a scheduled task, a service) is not seen as the
 agent's, and a program that reads the file as this user, outside the agent's tools, can use it.
 
-*Settings > Phones* does the setup: it shows whether Tailscale is installed (`tailscale status --json`), installs it with `winget` when asked (`POST /api/remote/tailscale/install`; with no
+*Settings > Network and access > Phones* does the setup: it shows whether Tailscale is installed (`tailscale status --json`), installs it with `winget` when asked (`POST /api/remote/tailscale/install`; with no
 winget it points to tailscale.com/download), connects it (`tailscale/up`; when a sign-in is needed the page shows the address to open), turns phones on or off (`enable`, `disable`), and makes
 (`keys/create`) and takes away (`keys/revoke`, asked twice) the keys, and chooses where the listener binds (`listen`). A key is shown with a **QR code** (when it is made and, from the list, any time after) that holds `{"v":1,"url":"http://<address>:<port>"`,"key":"bsk_...","name":"..."}`
 for the app. All these routes work only from this PC. The phone needs Tailscale too (Play Store), signed in to the same account. The app's settings (the address, the key, the preferences) survive an update; for an uninstall and reinstall the app allows Android's backup of that one settings file only (`res/xml/backup_rules.xml`, `data_extraction_rules.xml`), which restores it when the phone's backup and automatic restore are on. Without it, the key is shown again from the PC and scanned once.

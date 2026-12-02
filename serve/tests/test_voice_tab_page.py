@@ -21,13 +21,14 @@ DYNAMIC = {"vt.st.": ("loaded", "unloaded", "loading", "error", "unknown"), "vt.
 class VoiceTabPageTest(unittest.TestCase):
     def test_the_tab_the_panel_and_the_settings_card_are_in_the_page(self):
         self.assertEqual(HTML.count('id="tab-voice"'), 1)
-        self.assertRegex(HTML, r'<button class="tab" role="tab" id="tab-voice" data-view="voice" aria-controls="view-voice" aria-selected="false" tabindex="-1" data-t="tab.voice">Voice</button>')
+        self.assertRegex(HTML, r'<button class="tab" role="tab" id="tab-voice" data-view="voice" aria-controls="view-voice" aria-selected="false" tabindex="-1" data-t="tab.voice">Voice and avatar</button>')
         self.assertRegex(HTML, r'<div class="view vt" id="view-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>')
         self.assertIn('id="vt-root"', HTML)
         # the Settings and Models sub-tabs keep their own ids: the new ones are view-voice and tab-voice
         self.assertEqual(HTML.count('id="view-voice"'), 1)
-        self.assertIn('id="vb-section"', HTML)
-        self.assertRegex(HTML.split('id="vb-section"')[0].rsplit("<section", 1)[1], r'data-sub="voice"')
+        voice = HTML[HTML.index('id="view-voice"'):HTML.index('id="view-contacts"')]
+        for page, sec in (("try", "vt-section"), ("conversation", "vb-section"), ("avatar", "va-section"), ("meetings", "vm-section"), ("calls", "vph-section")):
+            self.assertRegex(voice, rf'data-sub="{page}" id="{sec}"')
         self.assertIn('<link rel="stylesheet" href="web/voicetab.css">', HTML)
         self.assertIn('<script defer src="web/voicetab.js"></script>', HTML)
 
@@ -59,19 +60,18 @@ class VoiceTabPageTest(unittest.TestCase):
         for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "dangerouslySet"):
             self.assertNotIn(banned, JS)
 
-    def test_the_voice_level_is_the_servers_setting_with_the_chats_words(self):
+    def test_the_voice_level_is_the_servers_setting_shown_here_and_set_in_settings_permissions(self):
+        perms = (WEB / "permissions.js").read_text(encoding="utf-8")
         self.assertNotIn('"tadamoo.chat.perm"', JS)                                   # the browser holds no level of its own
-        self.assertIn('api("POST", "api/permission-level", { channel: "voice", level: m })', JS)
         self.assertIn('api("GET", "api/permission-level")', JS)
+        self.assertNotIn('api("POST", "api/permission-level"', JS)                    # set only in Settings > Permissions
+        self.assertIn('levelCard("voice")', perms)
+        self.assertIn('openPage("settings", "permissions")', JS)
         self.assertNotIn("permission:", JS)                                           # never sent with the brain's settings
-        self.assertIn('T("lvl.where.voice"', JS)
-        self.assertIn('T("lvl.risk")', JS)
-        self.assertRegex(JS, r'PERMS = \["plan", "read_only", "default", "auto"\]')
         for mode in ("plan", "read_only", "default", "auto"):
             self.assertEqual(I18N.count(f'"ag.mode.{mode}":'), 2, mode)                 # the Chat's words, not new ones
             self.assertEqual(I18N.count(f'"ag.mode.{mode}.d":'), 2, mode)
-        self.assertEqual(JS.count("permission()"), 2)                                  # defined once, called once: only in Settings > Voice/Avatar > Common
-        self.assertIn('T("ag.auto.risk")', JS)
+        self.assertEqual(JS.count("permission()"), 2)                                  # defined once, called once: in Voice conversation
 
     def test_the_talk_buttons_work_only_with_the_functions_loaded_and_say_why(self):
         self.assertIn('hold.disabled = !!reason', JS)
@@ -131,7 +131,8 @@ class VoiceTabPageTest(unittest.TestCase):
             self.assertIsNone(re.search("[\U0001F300-\U0001FAFF☀-➿]", key[1]), key[0])
 
     def test_the_avatar_card_is_drawn_by_its_own_script(self):
-        self.assertIn("window.VoiceAvatar.mount(parts.avatar.s, avatarCtx)", JS)
+        self.assertIn("window.VoiceAvatar.mount(avatar, avatarCtx)", JS)
+        self.assertIn('pageWithSettings(avatarRoot, "avatar")', JS)
         self.assertIn("window.VoiceAvatar.update()", JS)
         self.assertNotIn("vt.avatar.off", JS)
 

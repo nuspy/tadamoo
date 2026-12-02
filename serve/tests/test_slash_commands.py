@@ -92,9 +92,9 @@ class SlashCommandsTest(unittest.TestCase):
         self.assertTrue(all(m["compact"] for m in mounts))
         self.assertEqual(len(notes), 3)                                                       # one note each, holding the panel
 
-    def test_without_a_conversation_install_skill_opens_the_settings_tab_with_the_same_words(self):
-        done, hash_, clicks, told, mounted = self.r["skillNoChat"]
-        self.assertEqual((done, hash_, clicks, told, mounted), (True, "settings", 1, ["video-modification"], 0))
+    def test_without_a_conversation_install_skill_opens_the_connectors_tab_with_the_same_words(self):
+        done, hash_, told, mounted = self.r["skillNoChat"]
+        self.assertEqual((done, hash_, told, mounted), (True, "connectors", ["video-modification"], 0))
 
     def test_what_the_panel_changed_reaches_the_conversation_that_asked_for_it(self):
         self.assertEqual(self.r["skillReload"], [["reload-skills", ""]])                  # from the chat; the Settings tab's change does not touch the conversation

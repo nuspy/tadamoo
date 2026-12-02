@@ -1,10 +1,10 @@
 "use strict";
-/* Settings > Admin: restarts the server from the page, the same way whatever started it would (a plain process started again, or a named service
+/* Settings > System > Restarts: restarts the server from the page, the same way whatever started it would (a plain process started again, or a named service
    stopped and started through its own manager) - it asks the voice service to restart too, when one is running. A second, separate box restarts
    just the voice service, a different process started by the desktop app, without touching the server or the app. Asks once before doing
-   either: there is no undo for a restart. */
+   either: there is no undo for a restart. The switch of the Basalt engine is drawn in Models > Qwen Loader. */
 (() => {
-  const root = document.getElementById("adm-root");
+  const root = document.getElementById("adm-root"), engineRoot = document.getElementById("ld-engine-root");
   if (!root) return;
   let busy = false, note = "", bad = false;
   let voiceBusy = false, voiceNote = "", voiceBad = false;
@@ -96,7 +96,7 @@
     if (voiceNote) { const p = el("p", "setnote", voiceNote); p.setAttribute("role", "status"); p.dataset.bad = voiceBad ? "1" : ""; voiceBox.append(p); }
 
     const engineBox = el("div", "adm-box");
-    engineBox.append(el("h3", "", T("adm.engine.title")), el("p", "setnote", T("adm.engine.help")));
+    engineBox.append(el("p", "setnote", T("adm.engine.help")));                    // its title is the section's, in Models > Qwen Loader
     if (engine) {
       const state = el("p", "setnote", T(engine.loading ? "adm.engine.state.loading" : engine.on ? "adm.engine.state.on" : "adm.engine.state.off"));
       state.setAttribute("role", "status");
@@ -107,14 +107,12 @@
     }
     if (engineNote) { const p = el("p", "setnote", engineNote); p.setAttribute("role", "status"); p.dataset.bad = engineBad ? "1" : ""; engineBox.append(p); }
 
-    const modelsBox = el("div", "adm-box");
-    modelsBox.append(el("h3", "", T("adm.dl.title")), el("p", "setnote", T("adm.dl.help")));
-    modelsBox.append(btn(T("dl.open"), "", () => { if (window.openModelDownload) window.openModelDownload(); }));
-
-    root.replaceChildren(box, engineBox, modelsBox, voiceBox);
+    root.replaceChildren(box, voiceBox);
+    if (engineRoot) engineRoot.replaceChildren(engineBox);
   }
 
-  document.addEventListener("tadamoo:view", e => { if (e.detail === "settings") { draw(); readEngine(); } });
-  document.addEventListener("tadamoo:lang", () => { if (document.body.dataset.view === "settings") draw(); });
-  if (document.body.dataset.view === "settings") { draw(); readEngine(); }
+  const here = () => ["settings", "loader"].includes(document.body.dataset.view);
+  document.addEventListener("tadamoo:view", () => { if (here()) { draw(); readEngine(); } });
+  document.addEventListener("tadamoo:lang", () => { if (here()) draw(); });
+  if (here()) { draw(); readEngine(); }
 })();

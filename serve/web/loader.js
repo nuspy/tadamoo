@@ -110,7 +110,7 @@
         d.insertAdjacentHTML("beforeend", `<p class="help unsup" hidden>${esc(T(f.windows ? "ld.windows" : "ld.unsupported"))}</p>`);
         grid.append(d);
       }
-      if (g === "server") fs.querySelector(".fields").append(secretRow());
+      if (g === "server") { const host = document.getElementById("cs-root"); if (host) host.replaceChildren(secretRow()); }   // drawn in Settings > Network and access
       return fs;
     }));
   }
@@ -686,55 +686,12 @@
     box.addEventListener("change", e => { if (e.target.dataset.pf === "import" && e.target.files[0]) { importProfiles(box, e.target.files[0]); e.target.value = ""; } });
   }
 
-  /* ---- the Settings view: what runs now and the load profile it matches; "Open the Loader" opens this view on
-     that profile (the form already holds the config file's values, which are the running ones) ---- */
-  const samePath = (a, b) => !!a && !!b && a.replace(/\\/g, "/").toLowerCase() === b.replace(/\\/g, "/").toLowerCase();
-  function eff(f, v) {
-    const x = v ?? ((INFO && INFO.defaults) || {})[f.name] ?? fallback[f.name] ?? (f.kind === "bool" ? false : null);
-    return x == null ? "" : String(x);
-  }
-  function matchProfile(values) {
-    if (!PROF || !values) return null;
-    const fields = FIELDS.filter(f => !f.virtual);
-    const list = [...PROF.load].sort((a, b) => (b.name === PROF.default) - (a.name === PROF.default));
-    return list.find(p => {
-      const pv = p.values || {};
-      if (p.model && INFO.config_model && !samePath(p.model, INFO.config_model)) return false;
-      // a profile without a port keeps the file's (the Loader's Use leaves the field as it is)
-      return fields.every(f => (f.name === "server.port" && pv[f.name] == null) || eff(f, pv[f.name]) === eff(f, values[f.name]));
-    }) || null;
-  }
-  const ctxText = n => { const v = Number(n); return Number.isFinite(v) && v >= 1024 && v % 1024 === 0 ? `${nfmt(v / 1024)}K` : nfmt(v); };
-  function renderSettings() {
-    const run = $("#st-run");
-    if (!run || !INFO) return;
-    const live = !INFO.standby && INFO.running && Object.keys(INFO.running).length;
-    const v = live ? INFO.running : (INFO.values || {});
-    const val = name => v[name] ?? ((INFO.defaults || {})[name]) ?? fallback[name];
-    const spec = Number(val("engine.spec") || 0), par = Number(val("server.parallel") || 1);
-    const parts = [(INFO.model && INFO.model.name) || "", ctxText(val("engine.max-context")), val("engine.kv"),
-      spec >= 2 ? `spec ${spec}` : T("st.load.nomtp"), par > 1 ? T("st.load.slots", par) : "",
-      T("st.load.free", toGB(val("engine.vram-reserve-mib")))].filter(Boolean);
-    run.textContent = live ? T("st.load.running", parts.join(" · ")) : `${T("st.load.none")} ${T("st.load.next", parts.join(" · "))}`;
-    const p = matchProfile(INFO.values);
-    const prof = p ? T("st.load.profile", p.name + (p.name === PROF.default ? ` (${T("ld.profile.isdefault")})` : "")) : T("st.load.custom");
-    $("#st-run-file").textContent = `${prof} · ${INFO.config ? T("st.load.file", INFO.config) : T("ld.ro.no_config")}`;
-  }
-  function openLoader() {
-    const p = matchProfile(INFO && INFO.values);
-    view("loader");
-    const sel = $("#ld-prof select");
-    if (sel && p) { sel.value = p.name; sel.dispatchEvent(new Event("change")); }
-    (sel || $("#tab-loader")).focus();
-  }
-  $("#st-open-loader").addEventListener("click", openLoader);
 
   /* ---- reading ---- */
   async function refreshProfiles() {
     const m = modelNow();
     try { PROF = await get("api/profiles" + (m ? "?model=" + encodeURIComponent(m) : "")); } catch (e) { PROF = null; }
     profileBar("#ld-prof");
-    renderSettings();
   }
   async function refresh() {
     try {

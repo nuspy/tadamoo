@@ -8,7 +8,7 @@ conversation) never wait for any of it.
 
 ## Settings
 
-Settings > Inference holds them: the **Prompt analysis** switch first, then Questions and suggestions. Each control is explained on the page;
+Settings > Assistant holds them: the **Prompt analysis** switch first, then Questions and suggestions. Each control is explained on the page;
 the values are saved on this PC (`intake.json` in the data folder, read again after a restart of the server or the app, `/api/intake`) and a conversation started afterwards uses them (`--intake`, `--side-call-tokens`,
 `--suggestions`, `--optimize-prompt` of `python -m tadamoo session`).
 
@@ -22,7 +22,7 @@ the values are saved on this PC (`intake.json` in the data folder, read again af
 ### The Prompt analysis switch
 
 Three buttons in a row (`role="radiogroup"`, arrow keys, Home and End move and choose; 30 px high, visible focus, the chosen one has a tick
-as well as a colour). It is drawn in two places that always show the same value: Settings > Inference, and the Chat toolbar, which the
+as well as a colour). It is drawn in two places that always show the same value: Settings > Assistant, and the Chat toolbar, which the
 Chat and the Agentic coding tab share (hidden in the model-only chat, which has no look at a request). A change in one is shown in the other at
 once and saved after a short pause through `POST /api/intake` (so arrowing across the three saves where it stops); a refused save puts the
 old value back with the reason. Saving also tells the running conversations (`update_intake`, the process command `intake`), so the next
@@ -81,7 +81,7 @@ Only for a message the person wrote (not a planner note, a command, a Target Loo
 
 ## Optimize prompt
 
-A checkbox beside the Prompt analysis switch (Settings > Inference, and the Chat and Agent toolbar, always the same value; saved as `optimize_prompt`
+A checkbox beside the Prompt analysis switch (Settings > Assistant, and the Chat and Agent toolbar, always the same value; saved as `optimize_prompt`
 in `intake.json`, told to running conversations by the process command `optimize`, started with `--optimize-prompt on`). When it is on, the
 message the person sends is rewritten by one short call before the model reads it. It works with the analysis in any state, including Off.
 

@@ -22,7 +22,7 @@ class PlansPageTest(unittest.TestCase):
             self.assertIn(route, JS)
         self.assertIn("S.delArmed !== p.plan_id", JS)                                  # a delete asks twice
         self.assertIn('keep(COL_KEY, open ? "1" : "0")', JS)                           # the column opens and shuts like the Chat's
-        self.assertRegex(HTML, r'id="view-plans"[^>]*>\s*<div class="chatrow plrow" id="plans-root">')
+        self.assertRegex(HTML, r'id="view-plans"[^>]*>\s*<div class="chatrow plrow" data-sub="board" id="plans-root">')
 
     def test_the_four_parts_and_the_parameters_are_tabs_in_the_order_asked_and_none_is_a_folding_box(self):
         self.assertIn('const TABS = ["aims", "details", "events", "params", "define"];', JS)

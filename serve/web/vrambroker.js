@@ -1,5 +1,5 @@
 "use strict";
-/* Settings > General > VRAM lent: one line that says whether the model's expert cache has lent VRAM to a heavy function now, and what is free.
+/* Monitor > VRAM Explorer > VRAM lent: one line that says whether the model's expert cache has lent VRAM to a heavy function now, and what is free.
    Read only; the hold time and the switch are changed through the server's route. Everything the server says is put in the page as text. */
 (() => {
   const root = document.getElementById("vq-root");
@@ -28,9 +28,9 @@
     p.setAttribute("role", "status");
     p.textContent = text(await read());
     root.replaceChildren(p);
-    if (document.body.dataset.view === "settings") timer = setTimeout(draw, 5000);
+    if (document.body.dataset.view === "vram") timer = setTimeout(draw, 5000);
   }
-  document.addEventListener("tadamoo:view", e => { if (e.detail === "settings") draw(); else clearTimeout(timer); });
-  document.addEventListener("tadamoo:lang", () => { if (document.body.dataset.view === "settings") draw(); });
-  if (document.body.dataset.view === "settings") draw();
+  document.addEventListener("tadamoo:view", e => { if (e.detail === "vram") draw(); else clearTimeout(timer); });
+  document.addEventListener("tadamoo:lang", () => { if (document.body.dataset.view === "vram") draw(); });
+  if (document.body.dataset.view === "vram") draw();
 })();

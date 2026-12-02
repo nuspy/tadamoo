@@ -100,8 +100,8 @@ async function main() {
         await waitFor(`qa("#cx-root .cx-item").length === 2`, "all again");
       });
 
-      await check(`${vname}: the Providers sub-tab lists the providers, adds a folder, switches it off and removes it, as the server then holds`, async () => {
-        await ev(`[...qa("#cx-subtabs button")].find(b => b.textContent === "Providers").click(); return 1;`);
+      await check(`${vname}: the Sources and search online sub-tab lists the providers, adds a folder, switches it off and removes it, as the server then holds`, async () => {
+        await ev(`[...qa("#cx-subtabs button")].find(b => b.textContent === "Sources and search online").click(); return 1;`);
         await waitFor(`qa("#cx-root .cx-item").length >= 0 && !!q("#cx-pr")`, "the providers form");
         const OFFER = path.join(FOLDER, "..", "offered");
         fs.mkdirSync(path.join(OFFER, "gamma-skill"), { recursive: true });
@@ -148,10 +148,10 @@ async function main() {
         await waitFor(`qa('#cx-root [id^="cx-uninstall-"]')[0].textContent.startsWith("Press again")`, "the uninstall asks again");
         await ev(`qa('#cx-root [id^="cx-uninstall-"]')[0].click(); return 1;`);
         await until(async () => !(await get("api/capabilities")).entries.some(e => e.origin === "tadamoo"), "the skill removed again");
-        await ev(`[...qa("#cx-subtabs button")].find(b => b.textContent === "Providers").click(); return 1;`);
+        await ev(`[...qa("#cx-subtabs button")].find(b => b.textContent === "Sources and search online").click(); return 1;`);
         await waitFor(`!!q("#cx-orig-dir")`, "the originals folder field");
         await fits("providers with originals");
-        await ev(`[...qa("#cx-subtabs button")].find(b => b.textContent === "Providers").click(); return 1;`);
+        await ev(`[...qa("#cx-subtabs button")].find(b => b.textContent === "Sources and search online").click(); return 1;`);
         await waitFor(`!!q("#cx-pr")`, "the providers form again");
         await press2("Switch off");
         await waitFor(`qa("#cx-root .cx-item")[0].textContent.includes("Off")`, "provider shown off");

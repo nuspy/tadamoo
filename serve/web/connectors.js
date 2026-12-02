@@ -1,11 +1,14 @@
 "use strict";
 /* Connectors: skills, MCP servers, MCP apps and plugins on this PC, and the personal skills, in one list. One filter, a switch for personal / external / all, a
-   sub-tab for each kind, and two bands (installed above, installable below). Text from skills and servers enters the page as text only. */
+   sub-tab for each kind, and two bands (installed above, installable below). Under the bands each sub-tab shows its own settings, sections of the page
+   marked data-cx (what was found on this PC, the personal skills, the MCP apps, the imported ones, the sources and the search online), filled by their
+   own scripts, which hear tadamoo:cx-sub. Text from skills and servers enters the page as text only. */
 (function () {
   const root = document.getElementById("cx-root");
   if (!root) return;
 
-  const SUBTABS = ["skill", "mcp_server", "mcp_app", "plugin", "mods", "providers"];
+  const SUBTABS = ["skill", "mcp_server", "mcp_app", "plugin", "mods", "imported", "providers"];
+  const OWN_PAGE = ["providers", "mods", "imported"];                          // sub-tabs without the bands of connectors
   const S = { sub: "skill", scope: "all", query: "", state: "", data: null, detail: "", tree: null, busy: false, off: null, reviews: {}, armed: "", installing: "", failed: {}, originals: null, updates: null, checking: false, nvidia: null, githubToken: null };
   let armTimer = 0;
   const ARM_MS = 4000;
@@ -149,9 +152,15 @@
     return host;
   }
 
+  function showMore() {
+    root.querySelectorAll(".cx-more").forEach(m => { m.hidden = !m.dataset.cx.split(" ").includes(S.sub); });
+    document.dispatchEvent(new CustomEvent("tadamoo:cx-sub", { detail: S.sub }));
+  }
+
   async function load() {
+    showMore();
     if (S.sub === "providers") { await loadProviders(); return; }
-    if (S.sub === "mods") { say(""); draw(); return; }
+    if (S.sub === "mods" || S.sub === "imported") { say(""); draw(); return; }
     const q = new URLSearchParams({ scope: S.scope, kind: S.sub, q: S.query });
     if (S.state) q.set("state", S.state);
     const [view, caps] = await Promise.all([api("GET", "api/connectors?" + q), api("GET", "api/capabilities")]);
@@ -525,9 +534,10 @@
     });
     const host = document.getElementById("cx-bands");
     host.replaceChildren();
-    document.getElementById("cx-top").hidden = S.sub === "providers" || S.sub === "mods";
+    document.getElementById("cx-top").hidden = OWN_PAGE.includes(S.sub);
     if (S.sub === "providers") { host.append(providersView()); return; }
     if (S.sub === "mods") { host.append(modsTab.view()); return; }
+    if (S.sub === "imported") return;
     if (!d) return;
     const chk = btn(S.checking ? T("cx.upd.checking") : T("cx.upd.check"), "", checkUpdates, T("cx.upd.check.tip")); chk.id = "cx-upd-check"; chk.disabled = S.checking;
     host.append(chk, band(T("cx.installed"), d.installed, T("cx.none")), band(T("cx.available"), d.available, T("cx.available.none")));
@@ -543,4 +553,5 @@
   const page = document.getElementById("view-connectors");
   new MutationObserver(() => { if (!page.hidden) load(); }).observe(page, { attributes: true, attributeFilter: ["hidden"] });
   if (!page.hidden) load();
+  window.connectorsUi = { open: sub => { if (SUBTABS.includes(sub)) { S.sub = sub; S.detail = ""; S.tree = null; } view("connectors"); load(); } };
 })();

@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="web/websearch.css">
 <link rel="stylesheet" href="web/voice.css">
 <link rel="stylesheet" href="web/voicetab.css">
+<link rel="stylesheet" href="web/permissions.css">
 <link rel="stylesheet" href="web/contacts.css">
 <link rel="stylesheet" href="web/voiceavatar.css">
 <link rel="stylesheet" href="web/voicemeet.css">
@@ -198,7 +199,7 @@
 <script defer src="web/voicetab.js"></script>
 <script defer src="web/contacts.js"></script>
 <script defer src="web/telegram.js"></script>
-<script defer src="web/voicesubtabs.js"></script>
+<script defer src="web/permissions.js"></script>
 <script defer src="web/wallet.js"></script>
 <script defer src="web/netwatch.js"></script>
 <script defer src="web/vramexplorer.js"></script>
@@ -224,8 +225,9 @@
     <button class="tab" role="tab" id="tab-loader" data-view="loader" aria-controls="view-loader" aria-selected="false" tabindex="-1" data-t="tab.loader">Models</button>
     <button class="tab" role="tab" id="tab-connectors" data-view="connectors" aria-controls="view-connectors" aria-selected="false" tabindex="-1" data-t="tab.connectors">Connectors</button>
     <button class="tab" role="tab" id="tab-rag" data-view="rag" aria-controls="view-rag" aria-selected="false" tabindex="-1" data-t="tab.rag">Knowledge</button>
-    <button class="tab" role="tab" id="tab-voice" data-view="voice" aria-controls="view-voice" aria-selected="false" tabindex="-1" data-t="tab.voice">Voice</button>
+    <button class="tab" role="tab" id="tab-voice" data-view="voice" aria-controls="view-voice" aria-selected="false" tabindex="-1" data-t="tab.voice">Voice and avatar</button>
     <button class="tab" role="tab" id="tab-contacts" data-view="contacts" aria-controls="view-contacts" aria-selected="false" tabindex="-1" data-t="tab.contacts">Contacts</button>
+    <button class="tab" role="tab" id="tab-channels" data-view="channels" aria-controls="view-channels" aria-selected="false" tabindex="-1" data-t="tab.channels">Message channels</button>
     <button class="tab" role="tab" id="tab-canary" data-view="canary" aria-controls="view-canary" aria-selected="false" tabindex="-1" data-t="tab.canary">Canary</button>
     <button class="tab" role="tab" id="tab-tasks" data-view="tasks" aria-controls="view-tasks" aria-selected="false" tabindex="-1" data-t="tab.tasks">Tasks</button>
     <button class="tab" role="tab" id="tab-settings" data-view="settings" aria-controls="view-settings" aria-selected="false" tabindex="-1" data-t="tab.settings">Settings</button>
@@ -983,7 +985,11 @@
   </div>
 
   <div class="view plans" id="view-plans" role="tabpanel" aria-labelledby="tab-plans" hidden>
-    <div class="chatrow plrow" id="plans-root"></div>
+    <div class="chatrow plrow" data-sub="board" id="plans-root"></div>
+    <section class="sec stplanner" data-sub="cloud" id="st-planner" aria-labelledby="st-planner-h">
+      <div class="sh"><b id="st-planner-h" data-t="pl.set">Cloud filter and privacy</b></div>
+      <div id="st-planner-body"></div>
+    </section>
   </div>
 
   <div class="view connectors" id="view-connectors" role="tabpanel" aria-labelledby="tab-connectors" hidden>
@@ -1001,6 +1007,36 @@
       <div class="cx-subtabs" id="cx-subtabs" role="tablist"></div>
       <p class="cx-status" id="cx-status" role="status"></p>
       <div id="cx-bands"></div>
+      <div class="cx-more" data-cx="skill mcp_server">
+        <section class="sec stcaps" aria-labelledby="cp-tree-h">
+          <div class="sh"><b id="cp-tree-h" data-t="cp.found">Found on this PC</b></div>
+          <div class="pad stcaps-body" id="cp-host-tree"></div>
+        </section>
+      </div>
+      <div class="cx-more" data-cx="skill">
+        <section class="sec stskills" id="sk-section" aria-labelledby="sk-h">
+          <div class="sh"><b id="sk-h" data-t="sk.title">Skills</b></div>
+          <div class="pad sk-root" id="sk-root"></div>
+        </section>
+      </div>
+      <div class="cx-more" data-cx="mcp_app">
+        <section class="sec stcaps" aria-labelledby="cp-apps-h">
+          <div class="sh"><b id="cp-apps-h" data-t="ma.set.title">MCP apps</b></div>
+          <div class="pad stcaps-body" id="cp-host-apps"></div>
+        </section>
+      </div>
+      <div class="cx-more" data-cx="imported">
+        <section class="sec stimported" id="st-imp" aria-labelledby="st-imp-h">
+          <div class="sh"><b id="st-imp-h" data-t="im.title">Imported: skills, plugins, MCP servers and plans</b></div>
+          <div id="st-imp-body" class="stcaps-body"></div>
+        </section>
+      </div>
+      <div class="cx-more" data-cx="providers">
+        <section class="sec stcaps" aria-labelledby="cp-src-h">
+          <div class="sh"><b id="cp-src-h" data-t="cp.sources">Skill folders, search online and the agent's requests</b></div>
+          <div class="pad stcaps-body" id="cp-host-sources"></div>
+        </section>
+      </div>
     </div>
   </div>
 
@@ -1077,6 +1113,10 @@
       <div class="sh"><b id="vx-h">Processes</b><span class="cnt" id="vx-count"></span></div>
       <div class="vx" id="vx-root"></div>
     </section>
+    <section class="sec stvrambroker" id="vq-section" aria-labelledby="vq-h">
+      <div class="sh"><b id="vq-h" data-t="vq.title">VRAM lent to other functions</b></div>
+      <div class="pad" id="vq-root"></div>
+    </section>
   </div>
   <div class="view hw" id="view-hardware" role="tabpanel" aria-labelledby="sub-hardware" hidden>
     <div class="hwgrid">
@@ -1120,17 +1160,41 @@
       <button type="button" class="btn subtab" role="tab" id="sub-converter" aria-selected="false" aria-controls="ld-converter" data-t="pv.sub.converter">Model converter</button>
       <button type="button" class="btn subtab" role="tab" id="sub-llamacpp" aria-selected="false" aria-controls="ld-llamacpp" data-t="pv.sub.llamacpp">llama.cpp</button>
       <button type="button" class="btn subtab" role="tab" id="sub-voicesvc" aria-selected="false" aria-controls="ld-voicesvc" data-t="vl.sub">Voice services</button>
+      <button type="button" class="btn subtab" role="tab" id="sub-bench" aria-selected="false" aria-controls="ld-bench" data-t="sub.benchmarks">Benchmarks</button>
     </div>
     <div class="pv" id="ld-providers" role="tabpanel" aria-labelledby="sub-providers" hidden></div>
+    <div class="pv" id="ld-providers-extra" hidden>
+      <section class="sec stcaps" aria-labelledby="cp-visual-h">
+        <div class="sh"><b id="cp-visual-h" data-t="cp.visual">Visual analysis</b></div>
+        <div class="pad stcaps-body" id="cp-host-visual"></div>
+      </section>
+    </div>
     <div class="pv us" id="ld-usage" role="tabpanel" aria-labelledby="sub-usage" hidden></div>
     <div id="ld-converter" role="tabpanel" aria-labelledby="sub-converter" hidden></div>
     <div class="eng-panel" id="ld-llamacpp" role="tabpanel" aria-labelledby="sub-llamacpp" hidden></div>
     <div class="vl" id="ld-voicesvc" role="tabpanel" aria-labelledby="sub-voicesvc" hidden></div>
+    <div class="vl" id="ld-voicesvc-more" hidden>
+      <section class="sec stvoice" id="vo-section" aria-labelledby="vo-h">
+        <div class="sh"><b id="vo-h" data-t="vo.title">Voice models</b></div>
+        <div class="pad vo-root" id="vo-root"></div>
+      </section>
+    </div>
+    <div id="ld-bench" role="tabpanel" aria-labelledby="sub-bench" hidden>
+      <section class="sec stbench" id="bn-section" aria-labelledby="bn-h">
+        <div class="sh"><b id="bn-h" data-t="bn.title">Benchmarks</b></div>
+        <div class="pad" id="bn-root"></div>
+      </section>
+    </div>
     <div id="ld-qwen" role="tabpanel" aria-labelledby="sub-qwen">
     <p class="sec setnote warnnote ldgpu" id="ld-gpu" role="alert" hidden></p>
     <p class="sec setnote ldstandby" id="ld-standby" data-t="ld.standby" role="status" hidden></p>
     <section class="sec ldmodels" id="ld-models" aria-label="Model"></section>
     <section class="sec lddownload" id="ld-download" aria-label="Download models"></section>
+    <section class="sec stmodels" id="st-models" aria-label="Models folders"></section>
+    <section class="sec ldengine" id="ld-engine" aria-labelledby="ld-engine-h">
+      <div class="sh"><b id="ld-engine-h" data-t="adm.engine.title">Basalt engine</b></div>
+      <div class="pad" id="ld-engine-root"></div>
+    </section>
     <div class="ldgrid">
       <form class="sec ldform" id="ld-form" novalidate>
         <div class="sh"><b data-t="ld.title">Load the model</b><span class="grow"></span><span class="ldmodel" id="ld-model"></span></div>
@@ -1152,9 +1216,25 @@
     <div class="wl-grid" id="wl-root"></div>
   </div>
   <div class="view vt" id="view-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
-    <section class="sec vt-sec" aria-labelledby="vt-h">
-      <div class="sh"><b id="vt-h" data-t="vt.title">Voice</b></div>
+    <section class="sec vt-sec" data-sub="try" id="vt-section" aria-labelledby="vt-h">
+      <div class="sh"><b id="vt-h" data-t="vt.title">Try the voice</b></div>
       <div class="pad vt-root" id="vt-root"></div>
+    </section>
+    <section class="sec vt-sec" data-sub="conversation" id="vb-section" aria-labelledby="vb-h">
+      <div class="sh"><b id="vb-h" data-t="sub.v.conversation">Voice conversation</b></div>
+      <div class="pad vb-root" id="vb-root"></div>
+    </section>
+    <section class="sec vt-sec" data-sub="avatar" id="va-section" aria-labelledby="va-h">
+      <div class="sh"><b id="va-h" data-t="sub.v.avatar">Avatar</b></div>
+      <div class="pad vt-root vb-root" id="va-root"></div>
+    </section>
+    <section class="sec vt-sec" data-sub="meetings" id="vm-section" aria-labelledby="vm-h">
+      <div class="sh"><b id="vm-h" data-t="sub.v.meetings">Meetings</b></div>
+      <div class="pad vt-root vb-root" id="vm-root"></div>
+    </section>
+    <section class="sec vt-sec" data-sub="calls" id="vph-section" aria-labelledby="vph-h">
+      <div class="sh"><b id="vph-h" data-t="sub.v.calls">Phone calls</b></div>
+      <div class="pad vo-root" id="vph-root"></div>
     </section>
   </div>
   <div class="view ct" id="view-contacts" role="tabpanel" aria-labelledby="tab-contacts" hidden>
@@ -1163,10 +1243,24 @@
       <div class="pad ct-root" id="ct-root"></div>
     </section>
   </div>
+  <div class="view chn" id="view-channels" role="tabpanel" aria-labelledby="tab-channels" hidden>
+    <section class="sec stvoice" data-sub="telegram" id="tgm-section" aria-labelledby="tgm-h">
+      <div class="sh"><b id="tgm-h" data-t="tgm.title">Telegram</b></div>
+      <div class="pad tgm-root" id="tgm-root"></div>
+    </section>
+    <section class="sec stterminal" data-sub="terminal" id="tm-section" aria-labelledby="tm-h">
+      <div class="sh"><b id="tm-h" data-t="tm.title">Command line</b></div>
+      <div class="pad" id="tm-root"></div>
+    </section>
+  </div>
   <div class="view rg" id="view-rag" role="tabpanel" aria-labelledby="tab-rag" hidden>
-    <section class="sec rg-sec" aria-labelledby="rg-h">
+    <section class="sec rg-sec" data-sub="archives" aria-labelledby="rg-h">
       <div class="sh"><b id="rg-h" data-t="rg.title">Knowledge</b></div>
       <div class="pad rg-root" id="rg-root"></div>
+    </section>
+    <section class="sec stknowledgeset" data-sub="ragset" id="rgset-section" aria-labelledby="rgset-h">
+      <div class="sh"><b id="rgset-h" data-t="rgset.title">Knowledge: general settings</b></div>
+      <div class="pad" id="rgset-root"></div>
     </section>
   </div>
   <div class="view tasks" id="view-tasks" role="tabpanel" aria-labelledby="tab-tasks" hidden>
@@ -1204,37 +1298,15 @@
         <p class="help" id="st-ui-note" role="status" aria-live="polite"></p>
       </div>
     </section>
-    <section class="sec stload" data-sub="models" id="st-load" aria-labelledby="st-load-h">
-      <div class="sh"><b id="st-load-h" data-t="st.load.title">Loading parameters</b></div>
-      <div class="stload-body">
-        <p class="stload-help" data-t="st.load.help"></p>
-        <p class="stload-run" id="st-run" role="status" aria-live="polite"></p>
-        <p class="stload-file" id="st-run-file"></p>
-        <div class="stload-act"><button type="button" class="btn primary" id="st-open-loader" data-t="ld.open">Open the Loader</button></div>
-      </div>
-    </section>
-    <section class="sec stmodels" data-sub="models" id="st-models" aria-label="Models folders"></section>
-    <section class="sec stplanner" data-sub="privacy" id="st-planner" aria-labelledby="st-planner-h">
-      <div class="sh"><b id="st-planner-h" data-t="pl.set">Cloud filter and privacy</b></div>
-      <div id="st-planner-body"></div>
-    </section>
-    <section class="sec stcaps" data-sub="models" id="st-caps" aria-labelledby="st-caps-h">
-      <div class="sh"><b id="st-caps-h" data-t="cp.title">Capabilities and visual analysis</b></div>
-      <div id="st-caps-body" class="stcaps-body"></div>
-    </section>
-    <section class="sec stimported" data-sub="models" id="st-imp" aria-labelledby="st-imp-h">
-      <div class="sh"><b id="st-imp-h" data-t="im.title">Imported: skills, plugins, MCP servers and plans</b></div>
-      <div id="st-imp-body" class="stcaps-body"></div>
-    </section>
-    <section class="sec stskills" data-sub="skills" id="sk-section" aria-labelledby="sk-h">
-      <div class="sh"><b id="sk-h" data-t="sk.title">Skills</b></div>
-      <div class="pad sk-root" id="sk-root"></div>
-    </section>
     <section class="sec stnetwork" data-sub="network" id="nw-section" aria-labelledby="nw-h">
       <div class="sh"><b id="nw-h" data-t="sub.network">Network</b></div>
       <div class="pad nw-root" id="nw-root"></div>
     </section>
-    <section class="sec stmobile" data-sub="mobile" id="mb-section" aria-labelledby="mb-h">
+    <section class="sec stsecret" data-sub="network" id="cs-section" aria-labelledby="cs-h">
+      <div class="sh"><b id="cs-h" data-t="cs.title">Secret for changes</b></div>
+      <div class="pad" id="cs-root"></div>
+    </section>
+    <section class="sec stmobile" data-sub="network" id="mb-section" aria-labelledby="mb-h">
       <div class="sh"><b id="mb-h" data-t="mb.title">Phones</b></div>
       <div class="pad" id="mb-root"></div>
     </section>
@@ -1250,57 +1322,36 @@
       <div class="sh"><b id="ls-h" data-t="ls.title">Lessons from earlier tasks</b></div>
       <div class="pad" id="ls-root"></div>
     </section>
+    <section class="sec stperms" data-sub="permissions" id="pm-section" aria-labelledby="pm-h">
+      <div class="sh"><b id="pm-h" data-t="pm.title">Permissions</b></div>
+      <div class="pad pm-root" id="pm-root"></div>
+    </section>
     <section class="sec stpersonas" data-sub="personas" id="pe-section" aria-labelledby="pe-h">
       <div class="sh"><b id="pe-h" data-t="pe.title">Personalities</b></div>
       <div class="pad pe-root" id="pe-root"></div>
+    </section>
+    <section class="sec stvoice" data-sub="personas" id="vi-section" aria-labelledby="vo-im-h">
+      <div class="pad vo-root" id="vi-root"></div>
     </section>
     <section class="sec stwebsearch" data-sub="websearch" id="ws-section" aria-labelledby="ws-h">
       <div class="sh"><b id="ws-h" data-t="ws.title">Web search</b></div>
       <div class="pad ws-root" id="ws-root"></div>
     </section>
-    <div class="subtabs" role="tablist" aria-label="Voice/Avatar" data-sub="voice" id="vbs-tabs">
-      <button type="button" class="btn subtab" role="tab" id="vbs-common" aria-selected="true" data-vbs="common" data-t="vbs.common">Common</button>
-      <button type="button" class="btn subtab" role="tab" id="vbs-voice" aria-selected="false" data-vbs="voice" data-t="vbs.voice">Voice</button>
-      <button type="button" class="btn subtab" role="tab" id="vbs-phone" aria-selected="false" data-vbs="phone" data-t="vbs.phone">Phone</button>
-      <button type="button" class="btn subtab" role="tab" id="vbs-avatar" aria-selected="false" data-vbs="avatar" data-t="vbs.avatar">Avatar</button>
-      <button type="button" class="btn subtab" role="tab" id="vbs-meetings" aria-selected="false" data-vbs="meetings" data-t="vbs.meetings">Meetings</button>
-      <button type="button" class="btn subtab" role="tab" id="vbs-chat" aria-selected="false" data-vbs="chat" data-t="vbs.chat">Chat</button>
-    </div>
-    <section class="sec stvoice" data-sub="voice" id="vb-section" aria-labelledby="vb-h">
-      <div class="sh"><b id="vb-h" data-t="vbs.title">Voice/Avatar</b></div>
-      <div class="pad vb-root" id="vb-root"></div>
-    </section>
-    <section class="sec stvoice" data-sub="voice" id="vo-section" aria-labelledby="vo-h">
-      <div class="sh"><b id="vo-h" data-t="vo.title">Voice models</b></div>
-      <div class="pad vo-root" id="vo-root"></div>
-    </section>
-    <section class="sec stvoice" data-sub="voice" id="vph-section" aria-labelledby="vph-h">
-      <div class="sh"><b id="vph-h" data-t="vbs.phone">Phone</b></div>
-      <div class="pad vo-root" id="vph-root"></div>
-    </section>
-    <section class="sec stvoice" data-sub="voice" id="tgm-section" aria-labelledby="tgm-h">
-      <div class="sh"><b id="tgm-h" data-t="tgm.title">Telegram</b></div>
-      <div class="pad tgm-root" id="tgm-root"></div>
-    </section>
-    <section class="sec stbench" data-sub="benchmarks" id="bn-section" aria-labelledby="bn-h">
-      <div class="sh"><b id="bn-h" data-t="bn.title">Benchmarks</b></div>
-      <div class="pad" id="bn-root"></div>
-    </section>
-    <section class="sec stpromptswitch" data-sub="inference" id="ps-section" aria-labelledby="ps-h">
+    <section class="sec stpromptswitch" data-sub="assistant" id="ps-section" aria-labelledby="ps-h">
       <div class="sh"><b id="ps-h" data-t="ps.title">Prompt analysis</b></div>
       <div class="pad">
         <p class="setnote" data-t="ps.intro"></p>
-        <div class="ps" id="ps-set" data-panel="ps-set-panel" data-label="off"></div>
-        <div class="ps-panel" id="ps-set-panel" hidden></div>
-        <div class="po" id="po-set" data-po></div>
+        <p class="setnote" id="ps-ro" role="status"></p>
+        <p class="setnote" id="po-ro" role="status"></p>
         <p class="setnote po-help" data-t="po.tip"></p>
+        <div class="kn-actions"><button type="button" class="btn" id="ps-open-chat" data-t="ps.open">Change in the Chat bar</button></div>
       </div>
     </section>
-    <section class="sec stintake" data-sub="inference" id="iq-section" aria-labelledby="iq-h">
+    <section class="sec stintake" data-sub="assistant" id="iq-section" aria-labelledby="iq-h">
       <div class="sh"><b id="iq-h" data-t="iq.title">Questions and suggestions</b></div>
       <div class="pad" id="iq-root"></div>
     </section>
-    <section class="sec stsideuses" data-sub="inference" id="su-section" aria-labelledby="su-h">
+    <section class="sec stsideuses" data-sub="assistant" id="su-section" aria-labelledby="su-h">
       <div class="sh"><b id="su-h" data-t="su.title">Technical session: what uses it</b></div>
       <div class="pad">
         <p class="setnote" id="su-state" role="status" aria-live="polite"></p>
@@ -1308,7 +1359,7 @@
         <div class="kn-actions"><button type="button" class="btn primary" id="su-open" data-t="su.open">Manage uses…</button></div>
       </div>
     </section>
-    <section class="sec stlangcheck" data-sub="inference" id="lk-section" aria-labelledby="lk-h">
+    <section class="sec stlangcheck" data-sub="assistant" id="lk-section" aria-labelledby="lk-h">
       <div class="sh"><b id="lk-h" data-t="lk.title">Language check</b></div>
       <div class="pad lkbox" id="lk-root">
         <p class="setnote kn-help" data-t="lk.help"></p>
@@ -1325,7 +1376,7 @@
         <p class="setnote" id="lk-note" role="status" aria-live="polite"></p>
       </div>
     </section>
-    <section class="sec stsummary" data-sub="inference" id="sl-section" aria-labelledby="sl-h">
+    <section class="sec stsummary" data-sub="assistant" id="sl-section" aria-labelledby="sl-h">
       <div class="sh"><b id="sl-h" data-t="sm.title">Summarise a text</b></div>
       <div class="pad slbox" id="sl-root">
         <p class="setnote kn-help" data-t="sm.help"></p>
@@ -1351,15 +1402,11 @@
         </div>
       </div>
     </section>
-    <section class="sec stgate" data-sub="general" id="gt-section" aria-labelledby="gt-h">
+    <section class="sec stgate" data-sub="assistant" id="gt-section" aria-labelledby="gt-h">
       <div class="sh"><b id="gt-h" data-t="gt.title">Checks before an answer ends</b></div>
       <div class="pad" id="gt-root"></div>
     </section>
-    <section class="sec stterminal" data-sub="general" id="tm-section" aria-labelledby="tm-h">
-      <div class="sh"><b id="tm-h" data-t="tm.title">Command line</b></div>
-      <div class="pad" id="tm-root"></div>
-    </section>
-    <section class="sec stinference" data-sub="general" id="inf-section" aria-labelledby="inf-h">
+    <section class="sec stinference" data-sub="assistant" id="inf-section" aria-labelledby="inf-h">
       <div class="sh"><b id="inf-h" data-t="inf.title">Inference settings: the machine default</b></div>
       <div class="pad">
         <p class="setnote kn-help" data-t="inf.help"></p>
@@ -1367,17 +1414,22 @@
         <div id="inf-host" class="infhost"></div>
       </div>
     </section>
-    <section class="sec stvrambroker" data-sub="general" id="vq-section" aria-labelledby="vq-h">
-      <div class="sh"><b id="vq-h" data-t="vq.title">VRAM lent to other functions</b></div>
-      <div class="pad" id="vq-root"></div>
-    </section>
-    <section class="sec stheavyjobs" data-sub="general" id="hv-section" aria-labelledby="hv-h">
+    <section class="sec stheavyjobs" data-sub="system" id="hv-section" aria-labelledby="hv-h">
       <div class="sh"><b id="hv-h" data-t="hv.title">Heavy jobs: images and video</b></div>
       <div class="pad" id="hv-root"></div>
     </section>
-    <section class="sec stmedia" data-sub="general" id="md-section" aria-labelledby="md-h">
+    <section class="sec stmedia" data-sub="system" id="md-section" aria-labelledby="md-h">
       <div class="sh"><b id="md-h" data-t="md.title">Pictures and video</b></div>
       <div class="pad" id="md-root"></div>
+    </section>
+    <section class="sec ststart" data-sub="general" id="st-start" aria-labelledby="st-start-h">
+      <div class="sh"><b id="st-start-h" data-t="st.start.title">Start</b></div>
+      <div class="stprefs-body">
+        <div class="field check">
+          <label for="st-wizard"><input id="st-wizard" type="checkbox" aria-describedby="st-wizard-h"><span data-t="st.wizard">Offer the configuration wizard at start</span></label>
+          <p class="help" id="st-wizard-h" data-t="st.wizard.help"></p>
+        </div>
+      </div>
     </section>
     <section class="sec stsessionsbase" data-sub="general" id="sb-section" aria-labelledby="sb-h">
       <div class="sh"><b id="sb-h" data-t="sb.title">Where the conversations are kept</b></div>
@@ -1388,8 +1440,8 @@
         <div id="sb-root-agent"></div>
       </div>
     </section>
-    <section class="sec stprefs" data-sub="general" id="st-prefs" aria-labelledby="st-prefs-h">
-      <div class="sh"><b id="st-prefs-h" data-t="st.prefs.title">Memory and start</b></div>
+    <section class="sec stprefs" data-sub="system" id="st-prefs" aria-labelledby="st-prefs-h">
+      <div class="sh"><b id="st-prefs-h" data-t="st.prefs.title">Memory left to other programs</b></div>
       <form class="stprefs-body" id="st-share-form" novalidate>
         <div class="field">
           <label for="st-share" data-t="st.share">RAM and commit left free for other programs (%)</label>
@@ -1403,17 +1455,9 @@
           <p class="help" id="st-pfmax-h" data-t="st.pfmax.help"></p>
           <p class="setstatus" id="st-pfmax-msg" role="status" aria-live="polite"></p>
         </div>
-        <div class="field check">
-          <label for="st-wizard"><input id="st-wizard" type="checkbox" aria-describedby="st-wizard-h"><span data-t="st.wizard">Offer the configuration wizard at start</span></label>
-          <p class="help" id="st-wizard-h" data-t="st.wizard.help"></p>
-        </div>
       </form>
     </section>
-    <section class="sec stknowledgeset" data-sub="knowledge" id="rgset-section" aria-labelledby="rgset-h">
-      <div class="sh"><b id="rgset-h" data-t="rgset.title">Knowledge: general settings</b></div>
-      <div class="pad" id="rgset-root"></div>
-    </section>
-    <section class="sec stadmin" data-sub="admin" id="adm-section" aria-labelledby="adm-h">
+    <section class="sec stadmin" data-sub="system" id="adm-section" aria-labelledby="adm-h">
       <div class="sh"><b id="adm-h" data-t="adm.title">Admin</b></div>
       <div class="pad" id="adm-root"></div>
     </section>

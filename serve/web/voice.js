@@ -1,11 +1,11 @@
 "use strict";
-/* Settings > Voice: one card per helper service (diarization, voice activity, embeddings, the wake phrase's audio features). A card chooses the model (engine, weight, license,
+/* Models > Voice services, under the three functions: one card per helper service (diarization, voice activity, embeddings, the wake phrase's audio features). A card chooses the model (engine, weight, license,
    languages), where it is loaded (device, VRAM or RAM) and says whether it is installed; a model that is not installed offers "Download and
    install" (voicedl.js). Speech to text, speech synthesis and the avatar are not here: they are set in Models > Voice services, the one place
-   where the voice functions are chosen and loaded. The models folder is set here; changing it moves nothing. Everything the server says
-   enters the page as text. */
+   where the voice functions are chosen and loaded. The models folder is set here; changing it moves nothing. The import from callAPIcall makes
+   personalities and voices, so it is drawn in Settings > Personalities. Everything the server says enters the page as text. */
 (function () {
-  const host = document.getElementById("vo-root");
+  const host = document.getElementById("vo-root"), importHost = document.getElementById("vi-root");
   if (!host) return;
 
   const POLL_MS = 1000, GIB = 1e9, MIB = 1e6;
@@ -29,7 +29,7 @@
   const btn = (text, cls, onclick, id) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (id) b.id = id; return b; };
   const pick = o => (o && (LANG === "it" ? o.it : o.en)) || (o && o.en) || "";
   const errText = r => r.status === 0 ? T("vo.e.offline") : (r.data && r.data.error && (LANG === "it" && r.data.error.message_it ? r.data.error.message_it : r.data.error.message)) || `HTTP ${r.status}`;
-  const active = () => document.body.dataset.view === "settings" && !document.getElementById("view-settings").hidden && !document.getElementById("vo-section").hidden;
+  const active = () => document.body.dataset.view === "loader" && !document.getElementById("view-loader").hidden && !document.getElementById("ld-voicesvc-more").hidden;
   const gb = n => n >= GIB / 10 ? T("vo.size.gb", (n / GIB).toFixed(1)) : T("vo.size.mb", Math.max(1, Math.round(n / MIB)));
   const mdl = (svc, id) => svc.models.find(m => m.id === id);
 
@@ -57,7 +57,7 @@
     const list = el("div", "vo-list");
     S.services.filter(svc => !FUNCTIONS.includes(svc.id)).forEach(svc => list.append(card(svc)));
     host.replaceChildren(el("p", "vo-intro", T("vo.intro")), functionsBox(), folderBox(), dl.runBox(), list);
-    host.append(importBox());
+    if (importHost) importHost.replaceChildren(importBox());
     if (focus) { const f = document.getElementById(focus); if (f) f.focus(); }
   }
   function note(text, bad) {
@@ -259,11 +259,11 @@
   }
 
   /* ---- when the tab is shown ---- */
-  document.addEventListener("tadamoo:sub", e => {
-    if (e.detail !== "voice") { dl.stop(); return; }
+  document.addEventListener("basalt:models-sub", e => {
+    if (e.detail !== "voicesvc") { dl.stop(); return; }
     refresh().then(() => dl.poll());
   });
-  document.addEventListener("tadamoo:voicesub", e => { if (e.detail === "voice") refresh().then(() => dl.poll()); else dl.stop(); });
+  document.addEventListener("tadamoo:sub", e => { if (e.detail === "personas") refresh(); });
   document.addEventListener("tadamoo:lang", () => { if (S) paint(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && active()) dl.poll(); });
   if (active()) refresh();

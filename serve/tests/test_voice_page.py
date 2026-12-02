@@ -1,4 +1,4 @@
-"""Settings > Voice: the page that chooses the voice models, says where they load and installs them on request."""
+"""Models > Voice services, under the three functions: the page that chooses the voice models, says where they load and installs them on request."""
 import re
 import unittest
 from pathlib import Path
@@ -15,12 +15,14 @@ HANDLER = (WEB.parent / "handler.py").read_text(encoding="utf-8")
 
 class VoicePageTest(unittest.TestCase):
     def test_the_page_is_a_part_of_settings_with_its_script_style_and_tab(self):
-        self.assertRegex(HTML, r'<section class="sec stvoice" data-sub="voice" id="vo-section" aria-labelledby="vo-h"')
-        self.assertIn('id="vo-root"', HTML)
+        models = HTML[HTML.index('id="view-loader"'):HTML.index('id="view-wallet"')]
+        self.assertRegex(models, r'<div class="vl" id="ld-voicesvc-more" hidden>\s*<section class="sec stvoice" id="vo-section" aria-labelledby="vo-h"')
+        self.assertIn('id="vo-root"', models)
+        self.assertIn('id="vi-root"', HTML[HTML.index('id="view-settings"'):])                # the import from callAPIcall, in Settings > Personalities
         self.assertIn('<script defer src="web/voice.js"></script>', HTML)
         self.assertIn('href="web/voice.css"', HTML)
-        self.assertIn('{ id: "voice", view: "settings", label: () => T("sub.voice") }', SUBTABS)
-        self.assertIn('settingsAt("vo-h", "voice")', (WEB / "shell.js").read_text(encoding="utf-8"))
+        self.assertNotIn('id: "voice", view: "settings"', SUBTABS)
+        self.assertIn('modelsAt("voicesvc", "vo-h")', (WEB / "shell.js").read_text(encoding="utf-8"))
 
     def test_every_route_of_the_server_is_used_and_the_data_loads_when_the_tab_is_shown(self):
         for route in ('"api/voice/models"', '"api/voice/select"', '"api/voice/placement"', '"api/voice/models-dir"'):
@@ -30,8 +32,8 @@ class VoicePageTest(unittest.TestCase):
         for route in ("/api/voice/models", "/api/voice/download/plan", "/api/voice/download/status", "/api/voice/select", "/api/voice/placement",
                       "/api/voice/models-dir", "/api/voice/download", "/api/voice/download/cancel"):
             self.assertIn(f'"{route}"', HANDLER)
-        self.assertIn('"tadamoo:sub"', JS)
-        self.assertIn('e.detail !== "voice"', JS)
+        self.assertIn('"basalt:models-sub"', JS)
+        self.assertIn('e.detail !== "voicesvc"', JS)
         self.assertIn("authHeaders()", JS)
         self.assertNotRegex(JS, r'fetch\(\s*["`]/')
         self.assertNotRegex(DL, r'fetch\(\s*["`]/')
@@ -66,7 +68,7 @@ class VoicePageTest(unittest.TestCase):
 
     def test_the_text_keys_exist_twice_in_the_translations(self):
         keys = set(re.findall(r'\bT\(\s*"([\w.]+)"', JS)) | set(re.findall(r'data-t="(vo\.[\w.]+)"', HTML))
-        keys |= {"sub.voice", "pal.set.voice"}
+        keys |= {"vl.sub", "pal.set.voice"}
         self.assertGreater(len(keys), 60)
         for key in sorted(keys):
             self.assertEqual(I18N.count(f'"{key}":'), 2, key)

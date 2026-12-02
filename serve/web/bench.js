@@ -1,5 +1,5 @@
 "use strict";
-/* Settings > Benchmarks: public benchmarks run against the harness with the model this server has loaded. The list with its status and checks, the
+/* Models > Benchmarks: public benchmarks run against the harness with the model this server has loaded. The list with its status and checks, the
    import (with a confirmation), the start form, live progress, the failure report, the rank preview and the two-step publish desk. Nothing here
    reaches the network: the server imports the benchmark; the board's results file is pasted by the person. Everything shown enters the page as text. */
 (function () {
@@ -433,6 +433,9 @@
 
   host.append(hostTop, hostList, hostRun, hostResults, hostDesk);
   paintAll();
-  document.addEventListener("tadamoo:sub", e => { visible = e.detail === "benchmarks"; if (visible) load(); else clearTimeout(timer); });
+  document.addEventListener("basalt:models-sub", e => { visible = e.detail === "bench"; if (visible) load(); else clearTimeout(timer); });
+  const shown = () => document.body.dataset.view === "loader" && !document.getElementById("ld-bench").hidden;
+  document.addEventListener("tadamoo:view", () => { visible = shown(); if (visible) load(); else clearTimeout(timer); });
+  if (shown()) { visible = true; load(); }
   document.addEventListener("tadamoo:lang", () => { if (S) paintAll(); });
 })();

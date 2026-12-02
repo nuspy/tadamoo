@@ -5,7 +5,7 @@ A model made for one language corrects the grammar, spelling, punctuation and wo
 
 ## The list
 
-Settings > Inference > *Language check*: for each language, a provider of the Providers page and, if the provider serves several models, the model name. The list is
+Settings > Assistant > *Language check*: for each language, a provider of the Providers page and, if the provider serves several models, the model name. The list is
 `language_check.json` in the user data folder. The provider must run on this PC or its network (a llama.cpp, LM Studio or vLLM server, or any local OpenAI-compatible
 one): the text of a conversation goes to it, so a cloud provider cannot be chosen. A language with no entry is not checked.
 

@@ -1,4 +1,5 @@
-"""The pages under a tab: Monitor holds Server LLM, Hardware, LOGS, Security and the VRAM Explorer; Settings holds General, Models, Cloud and privacy and the Wallet."""
+"""The pages under a tab: Monitor holds Server LLM, Hardware, LOGS, Security and the VRAM Explorer; Settings holds General, Assistant, Permissions,
+Personalities, Memories, Web search, Network and access, System and the Wallet; Voice and avatar and Message channels have pages of their own."""
 import re
 import unittest
 from pathlib import Path
@@ -25,7 +26,9 @@ class ViewSubtabsTest(unittest.TestCase):
         for banned in ("innerHTML", "insertAdjacentHTML", "eval("):
             self.assertNotIn(banned, SUB)
         self.assertRegex(SUB, r"stats: \[[^\]]*sub\.server[^\]]*tab\.hardware[^\]]*tab\.logs")
-        self.assertRegex(SUB, r"settings: \[[^\]]*sub\.general[^\]]*sub\.models[^\]]*sub\.privacy[^\]]*tab\.wallet")
+        self.assertRegex(SUB, r"settings: \[[^\]]*sub\.general[^\]]*sub\.assistant[^\]]*sub\.permissions[^\]]*sub\.personas[^\]]*sub\.memories[^\]]*sub\.websearch[^\]]*sub\.network[^\]]*sub\.system[^\]]*tab\.wallet")
+        self.assertRegex(SUB, r"voice: \[[^\]]*sub\.v\.try[^\]]*sub\.v\.conversation[^\]]*sub\.v\.avatar[^\]]*sub\.v\.meetings[^\]]*sub\.v\.calls")
+        self.assertRegex(SUB, r"channels: \[[^\]]*sub\.ch\.telegram[^\]]*sub\.ch\.terminal")
 
     def test_every_settings_section_belongs_to_a_page_and_the_old_index_is_gone(self):
         self.assertNotIn("st-index", HTML)
@@ -33,7 +36,17 @@ class ViewSubtabsTest(unittest.TestCase):
         sections = re.findall(r'<section class="sec [^>]*>', block)
         self.assertGreaterEqual(len(sections), 7)
         for tag in sections:
-            self.assertRegex(tag, r'data-sub="(general|inference|models|privacy|mobile|memories|personas|websearch|voice|benchmarks|network|skills|knowledge|admin)"', tag)
+            self.assertRegex(tag, r'data-sub="(general|assistant|permissions|personas|memories|websearch|network|system)"', tag)
+
+    def test_every_page_of_voice_and_of_the_channels_is_a_section_of_its_view(self):
+        voice = HTML[HTML.index('id="view-voice"'):HTML.index('id="view-contacts"')]
+        for sub in ("try", "conversation", "avatar", "meetings", "calls"):
+            self.assertIn(f'data-sub="{sub}"', voice)
+        channels = HTML[HTML.index('id="view-channels"'):HTML.index('id="view-rag"')]
+        for sub in ("telegram", "terminal"):
+            self.assertIn(f'data-sub="{sub}"', channels)
+        self.assertIn('id="tab-channels" data-view="channels"', HTML)
+        self.assertIn('"channels"', re.search(r"const VIEWS = \[([^\]]*)\]", APP).group(1))
 
     def test_the_monitor_has_no_tasks_or_changes_panel_and_the_requests_list_is_long(self):
         monitor = HTML[HTML.index('id="view-stats"'):HTML.index('id="view-plans"')]
@@ -43,7 +56,7 @@ class ViewSubtabsTest(unittest.TestCase):
         self.assertGreaterEqual(REQUESTS_SHOWN, 100)
 
     def test_the_labels_exist_in_both_languages(self):
-        for key in ("sub.server", "sub.general", "sub.models", "sub.privacy"):
+        for key in ("sub.server", "sub.general", "sub.assistant", "sub.permissions", "sub.system", "sub.v.try", "sub.v.calls", "sub.ch.telegram", "tab.channels"):
             self.assertEqual(I18N.count(f'"{key}":'), 2, key)
 
 

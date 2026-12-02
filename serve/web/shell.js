@@ -60,7 +60,13 @@
     tabs().forEach((t, i) => { nth[t.dataset.view] = i + 1; });
     const go = (v, key) => ({ label: T("pal.go", T("tab." + v)), hint: key, group: T("pal.g.views"), run: () => goto(v) });
     const click = id => () => { const b = document.getElementById(id); if (b) b.click(); };
-    const settingsAt = (id, sub) => () => goto("settings", () => {
+    // a page of a tab (subtabs.js), then the heading of the section
+    const pageAt = (v, sub, id) => () => {
+      openPage(v, sub);
+      setTimeout(() => { const h = document.getElementById(id); if (h) h.scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" }); }, 0);
+    };
+    const settingsAt = (id, sub) => pageAt("settings", sub, id);
+    const modelsAt = (sub, id) => () => goto("loader", () => {
       const b = document.getElementById("sub-" + sub); if (b) b.click();
       const h = document.getElementById(id); if (h) h.scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" });
     });
@@ -78,18 +84,22 @@
       { label: T("pal.plan.new"), group: T("pal.g.actions"), run: () => goto("plans", () => { const shut = document.querySelector("#pl-col.shut #pl-toggle"); if (shut) shut.click(); const d = document.getElementById("pl-new"); if (d) { d.open = true; const i = document.getElementById("pl-new-title"); if (i) i.focus(); } }) },
       { label: T("pal.set.lang"), group: T("pal.g.settings"), run: settingsAt("st-lang-h", "general") },
       { label: T("pal.set.ui"), group: T("pal.g.settings"), run: settingsAt("st-ui-h", "general") },
-      { label: T("pal.set.folders"), group: T("pal.g.settings"), run: settingsAt("st-models", "models") },
-      { label: T("pal.set.skills"), group: T("pal.g.settings"), run: settingsAt("sk-h", "skills") },
-      { label: T("pal.set.cloud"), group: T("pal.g.settings"), run: settingsAt("st-planner-h", "privacy") },
-      { label: T("pal.set.mobile"), group: T("pal.g.settings"), run: settingsAt("mb-h", "mobile") },
+      { label: T("pal.set.folders"), group: T("pal.g.settings"), run: modelsAt("qwen", "st-models") },
+      { label: T("pal.set.skills"), group: T("pal.g.settings"), run: () => { if (window.connectorsUi) window.connectorsUi.open("skill"); } },
+      { label: T("pal.set.cloud"), group: T("pal.g.settings"), run: pageAt("plans", "cloud", "st-planner-h") },
+      { label: T("pal.set.mobile"), group: T("pal.g.settings"), run: settingsAt("mb-h", "network") },
+      { label: T("pal.set.network"), group: T("pal.g.settings"), run: settingsAt("nw-h", "network") },
+      { label: T("pal.set.assistant"), group: T("pal.g.settings"), run: settingsAt("inf-h", "assistant") },
+      { label: T("pal.set.permissions"), group: T("pal.g.settings"), run: settingsAt("pm-h", "permissions") },
+      { label: T("pal.set.system"), group: T("pal.g.settings"), run: settingsAt("adm-h", "system") },
       { label: T("pal.set.memories"), group: T("pal.g.settings"), run: settingsAt("me-h", "memories") },
       { label: T("pal.set.personas"), group: T("pal.g.settings"), run: settingsAt("pe-h", "personas") },
       { label: T("pal.set.lessons"), group: T("pal.g.settings"), run: settingsAt("ls-h", "memories") },
       { label: T("pal.set.websearch"), group: T("pal.g.settings"), run: settingsAt("ws-h", "websearch") },
-      { label: T("pal.set.voice"), group: T("pal.g.settings"), run: settingsAt("vo-h", "voice") },
-      { label: T("pal.set.telegram"), group: T("pal.g.settings"), run: settingsAt("tgm-h", "voice") },
-      { label: T("pal.set.bench"), group: T("pal.g.settings"), run: settingsAt("bn-h", "benchmarks") },
-      { label: T("pal.set.prompt"), group: T("pal.g.settings"), run: settingsAt("ps-h", "inference") },
+      { label: T("pal.set.voice"), group: T("pal.g.settings"), run: modelsAt("voicesvc", "vo-h") },
+      { label: T("pal.set.telegram"), group: T("pal.g.settings"), run: pageAt("channels", "telegram", "tgm-h") },
+      { label: T("pal.set.bench"), group: T("pal.g.settings"), run: modelsAt("bench", "bn-h") },
+      { label: T("pal.set.prompt"), group: T("pal.g.settings"), run: settingsAt("ps-h", "assistant") },
       { label: T("pal.addr"), group: T("pal.g.actions"), run: async () => { try { await navigator.clipboard.writeText(location.origin + "/"); } catch (e) { /* the clipboard may be blocked */ } } },
     ];
   }

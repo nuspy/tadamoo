@@ -1,5 +1,5 @@
 "use strict";
-/* Settings > Knowledge: the general settings of the knowledge archives (one copy for the whole app, not per project): how Docling reads, semantic
+/* Knowledge > General settings: the general settings of the knowledge archives (one copy for the whole app, not per project): how Docling reads, semantic
    search and its own embeddings environment, where images are kept, and our own PostgreSQL. The per-project parts (projects, archives, documents,
    sources, try a question) stay on the Knowledge tab itself. Everything the server returns enters the page as text. */
 (() => {
@@ -131,7 +131,6 @@
     root.replaceChildren(status, ...[settingsBlock(), semanticBlock(), window.RagImages ? window.RagImages.block(draw) : "", window.RagPostgres ? window.RagPostgres.block(draw) : ""].filter(Boolean).map(box));
   }
 
-  document.addEventListener("tadamoo:view", e => { if (e.detail === "settings") load(); });
-  document.addEventListener("tadamoo:lang", () => { if (document.body.dataset.view === "settings" && G) draw(); });
-  if (document.body.dataset.view === "settings") load();
+  document.addEventListener("tadamoo:sub", e => { if (e.detail === "rag:ragset") load(); });
+  document.addEventListener("tadamoo:lang", () => { if (document.body.dataset.view === "rag" && G) draw(); });
 })();

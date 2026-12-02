@@ -9,7 +9,7 @@ server's setting tuned. When the source moves on, replacing the copy would lose 
 | new | the source read again |
 | original | the source as it was when the copy was made or last brought up to date, kept apart and never edited |
 
-Skills, plugins and MCP servers imported from a folder (Settings > Imported, Settings > Skills, `python -m tadamoo.importer`, `python -m tadamoo.skillmanager`) and skills installed
+Skills, plugins and MCP servers imported from a folder (Settings > Imported, Connectors > Skills, `python -m tadamoo.importer`, `python -m tadamoo.skillmanager`) and skills installed
 from GitHub (Connectors) all go through it. The source can be anything those can read: a folder, a GitHub address, a web address, the program's own folder.
 
 ## What the merge does with each file

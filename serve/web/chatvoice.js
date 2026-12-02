@@ -2,7 +2,8 @@
 /* Voice in the Chat and in Agentic coding: speak instead of typing, and have the answer read aloud.
    - Microphone: tap to talk, it stops by itself when you stop talking (or tap again); what was said is written in the message box by the speech-to-text of the voice
      service (POST transcribe, a 16 kHz WAV made here) and sent when "Send when I stop talking" is on.
-   - Read answers aloud: the finished answer is cleaned of code, links and marks and said by the text-to-speech of the voice service (POST tts/test), in parts.
+   - Read answers aloud: the finished answer is cleaned of code, links and marks and said by the text-to-speech of the voice service (POST tts/test), in parts,
+     with the voice chosen in Voice and avatar > Voice conversation (kept by this browser; none chosen: the service's own default).
    - Hands-free conversation: listen, send, wait for the answer, say it, listen again, until it is turned off, or two silences in a row.
    The microphone is the browser's (needs this page on localhost or https); the voice engines are the PC's. The pure parts are at the end and are tested in node. */
 (() => {
@@ -194,8 +195,10 @@
   }
 
   /* ---- speaking ---- */
+  const readerVoice = () => { try { return localStorage.getItem("tadamoo.chat.voice") || ""; } catch (e) { return ""; } };
   async function synth(part) {
-    const body = { text: part, ...(ttsLang() ? { lang: ttsLang() } : {}) };
+    const voice = readerVoice();
+    const body = { text: part, ...(ttsLang() ? { lang: ttsLang() } : {}), ...(voice ? { voice } : {}) };
     const r = await fetch("tts/test", { method: "POST", headers: headers({ "Content-Type": "application/json" }), body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.status === "error" || !j.audio_b64) throw new Error(messageOf(j) || `HTTP ${r.status}`);

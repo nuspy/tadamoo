@@ -1756,8 +1756,7 @@
     if (id && id !== S.id && S.plans.some(p => p.plan_id === id)) { setTab("define", true); await choose(id); }
   }
   document.addEventListener("tadamoo:view", e => {
-    if (e.detail === "settings") loadSettings();
-    if (e.detail === "plans") enter();
+    if (e.detail === "plans") { loadSettings(); enter(); }
     else { if (S.ready) stopStream(); if (chatSettings.editing() === "plan") chatSettings.endEdit(); }
   });
   document.addEventListener("DOMContentLoaded", loadSettings);

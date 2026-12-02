@@ -1,27 +1,28 @@
 "use strict";
-/* The Voice tab: try the voice, nothing to set up here. A place to try it (Hold to talk, Speak a test sentence), the last exchange, the
-   voice service's own up/down state (read only: it is chosen and loaded in Models > Voice services), and the Avatar card (voiceavatar.js -
-   the picture, the avatars, the creation of a new one). Who answers (direct, or the agent), the personality, the permission level and the
-   hotkeys are set once, in Settings > Voice/Avatar > Common - this file builds that panel too (paintSettings), since it owns the same
-   api/voice/brain and api/permission-level state. The microphone and the speakers are the PC's, and the voice service owns them; the page
-   only asks the server, which forwards a fixed list of requests (serve/voice_proxy.py). Everything the server says enters the page as text. */
+/* The Voice and avatar tab, five pages under the strip (subtabs.js): Try it (Hold to talk, Speak a test sentence, the last exchange, the voice
+   service's own up/down state - read only: it is chosen and loaded in Models > Voice services), Voice conversation (who answers, direct or the
+   agent, the personality, the hotkeys, the wake phrase, the archives, barge-in, the spoken language, dictation; the permission level is only shown,
+   it is set in Settings > Permissions), Avatar (voiceavatar.js - the avatars, the creation of a new one - with the avatar's output, engines and
+   acceleration), Meetings (voicemeet.js with its settings) and Phone calls (telephony.js). The microphone and the speakers are the PC's, and the
+   voice service owns them; the page only asks the server, which forwards a fixed list of requests (serve/voice_proxy.py). Everything the server
+   says enters the page as text. */
 (function () {
   const root = document.getElementById("vt-root"), setRoot = document.getElementById("vb-root");
+  const avatarRoot = document.getElementById("va-root"), meetRoot = document.getElementById("vm-root");
   if (!root) return;
 
-  const POLL_MS = 2500, PERMS = ["plan", "read_only", "default", "auto"];
+  const POLL_MS = 2500;
   const MODES = ["direct", "harness"];
   let B = null, L = null, personas = [], personasOk = false, timer = 0, loadFailed = "";
   let live = { up: false, reason: "", fns: null, state: null };
   let talk = { down: false, starting: false, active: false, msg: "", bad: false }, say = { busy: false, msg: "", bad: false };
-  let sayText = "", talkSig = "", brainMsg = { text: "", bad: false }, levelMsg = { text: "", bad: false };
+  let sayText = "", talkSig = "", brainMsg = { text: "", bad: false }, levelMsg = "";
   let voiceConfirm = { busy: false, msg: "", bad: false, pick: "" }, contactsCache = null;
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick, id) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (id) b.id = id; return b; };
   const errText = r => r.status === 0 ? T("vt.e.offline") : (r.data && r.data.error && (LANG === "it" && r.data.error.message_it ? r.data.error.message_it : r.data.error.message)) || `HTTP ${r.status}`;
   const active = () => document.body.dataset.view === "voice" && !document.getElementById("view-voice").hidden;
-  const settingsActive = () => !!setRoot && document.body.dataset.view === "settings" && !document.getElementById("vb-section").hidden;
 
   async function api(method, path, body) {
     try {
@@ -33,33 +34,43 @@
   }
   const svc = (method, path, body) => api("POST", "api/voice/service/call", { method, path, ...(body ? { body } : {}) });
 
-  /* ---- the skeleton: five cards, each repainted on its own ---- */
-  const parts = {};
+  /* ---- the skeleton: the cards, each repainted on its own; the avatar's and the meetings' have a page each ---- */
+  const parts = {}, setHosts = {};
+  function card(id, host) {
+    const key = { talk: "vt.talk", last: "vt.last", service: "vt.service", avatar: "vt.avatar", meetings: "vt.meetings" }[id];
+    const s = el("section", "vt-card"), h = el("h3", "vt-h", T(key));
+    h.id = "vt-h-" + id; s.id = "vt-card-" + id; s.setAttribute("aria-labelledby", h.id);
+    s.append(h);
+    parts[id] = { s, h };
+    host.append(s);
+    return s;
+  }
+  function pageWithSettings(host, id) {                                  // the live card on the left, its settings on the right
+    if (!host) return null;
+    const grid = el("div", "vt-grid"), col = el("div", "vt-col vt-col-avatar"), set = el("div", "vt-col vb-set");
+    set.id = "vt-set-" + id;
+    host.replaceChildren(grid);
+    grid.append(col, set);
+    card(id, col);
+    setHosts[id] = set;
+    return parts[id].s;
+  }
   function build() {
     root.replaceChildren();
     root.append(el("p", "vt-intro", T("vt.intro")));
     const status = el("p", "sr"); status.id = "vt-live"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
     root.append(status);
-    // Coherent groups, each its own column while there is room for one: talk+last (try it and what came of it),
-    // service+meetings (status cards), avatar (always alone, never sharing a column). Who answers, the permission
-    // level and the hotkeys are not tried here: they are set once, in Settings > Voice/Avatar > Common.
-    const groups = [["talk", "last"], ["service", "meetings"], ["avatar"]];
+    // two columns while there is room: talk+last (try it and what came of it), the service's state
     const grid = el("div", "vt-grid");
-    for (const ids of groups) {
-      const col = el("div", "vt-col" + (ids[0] === "avatar" ? " vt-col-avatar" : ""));
-      for (const id of ids) {
-        const key = { brain: "vt.brain", talk: "vt.talk", last: "vt.last", service: "vt.service", avatar: "vt.avatar", meetings: "vt.meetings" }[id];
-        const s = el("section", "vt-card"), h = el("h3", "vt-h", T(key));
-        h.id = "vt-h-" + id; s.id = "vt-card-" + id; s.setAttribute("aria-labelledby", h.id);
-        s.append(h);
-        parts[id] = { s, h };
-        col.append(s);
-      }
+    for (const ids of [["talk", "last"], ["service"]]) {
+      const col = el("div", "vt-col");
+      ids.forEach(id => card(id, col));
       grid.append(col);
     }
     root.append(grid);
-    if (window.VoiceAvatar) window.VoiceAvatar.mount(parts.avatar.s, avatarCtx);
-    if (window.VoiceMeet) window.VoiceMeet.mount(parts.meetings.s, avatarCtx);
+    const avatar = pageWithSettings(avatarRoot, "avatar"), meetings = pageWithSettings(meetRoot, "meetings");
+    if (window.VoiceAvatar && avatar) window.VoiceAvatar.mount(avatar, avatarCtx);
+    if (window.VoiceMeet && meetings) window.VoiceMeet.mount(meetings, avatarCtx);
   }
   const body = id => { const h = parts[id].h; while (h.nextSibling) h.nextSibling.remove(); return parts[id].s; };
   const chip = (text, cls) => el("span", "vt-chip " + (cls || ""), text);
@@ -107,35 +118,15 @@
     if (!personasOk) row.append(el("p", "vt-help", T("vt.persona.offline")));
     return row;
   }
-  function permission() {
-    const set = el("fieldset", "vt-seg");
-    set.append(el("legend", "vt-legend", T("vt.perm")));
-    if (!L) { set.append(el("p", "vt-help", levelMsg.text || T("vt.loading"))); return set; }
-    const level = L.levels.voice;
-    for (const m of PERMS) {
-      const lab = el("label", "vt-opt"), input = el("input"), txt = el("span", "vt-opt-t");
-      input.type = "radio"; input.name = "vb-perm"; input.value = m; input.id = "vb-perm-" + m; input.checked = level === m;
-      input.onchange = () => saveLevel(m);
-      txt.append(el("b", "", T("ag.mode." + m)), el("span", "vt-opt-d", T("ag.mode." + m + ".d")));
-      lab.append(input, txt);
-      set.append(lab);
-    }
-    set.append(el("p", "vt-help", T("lvl.where.voice", T("ag.mode." + L.levels.chat), T("ag.mode." + L.levels.telegram))),
-               el("p", "vt-help", T("vt.perm.help") + " " + T("lvl.risk")));
-    if (level === "auto") set.append(note(T("ag.auto.risk"), true));
-    set.append(note(levelMsg.text, levelMsg.bad));
-    return set;
+  function permission() {                                                 // set in Settings > Permissions; shown here
+    const wrap = el("div", "vt-field");
+    wrap.append(el("b", "", T("vt.perm")), el("p", "vt-help", L ? T("pm.now", T("ag.mode." + L.levels.voice)) : (levelMsg || T("vt.loading"))),
+      btn(T("pm.change"), "ghost", () => openPage("settings", "permissions"), "vb-perm-open"));
+    return wrap;
   }
   async function loadLevels() {
     const r = await api("GET", "api/permission-level");
-    if (r.ok) { L = r.data; levelMsg = { text: "", bad: false }; } else levelMsg = { text: T("lvl.e.load", errText(r)), bad: true };
-  }
-  async function saveLevel(m) {
-    const r = await api("POST", "api/permission-level", { channel: "voice", level: m });
-    if (r.ok) { L = r.data; levelMsg = { text: T("vt.saved"), bad: false }; } else levelMsg = { text: T("lvl.e.save", errText(r)), bad: true };
-    paintSettings();
-    const f = document.getElementById("vb-perm-" + m);
-    if (f && document.body.contains(f) && !document.activeElement.matches("input, select, button")) f.focus();
+    if (r.ok) { L = r.data; levelMsg = ""; } else levelMsg = T("lvl.e.load", errText(r));
   }
   function hotkeys() {
     const wrap = el("div", "vt-field"), row = el("label", "vt-check"), input = el("input");
@@ -157,23 +148,44 @@
     return window.VoiceArchives.picker({ id: "vb-archives", label: T("va.brain.label"), help: T("va.brain.help"), ids: B.archives || [],
       onSave: async ids => { const r = await api("POST", "api/voice/brain", { archives: ids }); if (r.ok) B = r.data; } });       // no repaint: the checklist keeps its focus
   }
-  function panel(id, sub) { const p = el("div", "vbs-panel"); p.id = id; p.hidden = (document.body.dataset.vbsSub || "common") !== sub; return p; }
+  /* the voice the Chat reads its answers with: kept by this browser, like the reader itself (chatvoice.js) */
+  const READER_KEY = "tadamoo.chat.voice";
+  let readerVoices = null;
+  function readerCard() {
+    const s = el("section", "vt-card"), h = el("h3", "vt-h", T("vt.reader.title")), sel = el("select"), lab = el("label", "", T("vt.reader.voice"));
+    h.id = "vt-reader-h"; s.setAttribute("aria-labelledby", h.id);
+    sel.id = "vb-reader-voice"; lab.htmlFor = sel.id;
+    let now = "";
+    try { now = localStorage.getItem(READER_KEY) || ""; } catch (e) { /* no storage: the default */ }
+    sel.append(new Option(T("vt.reader.default"), ""));
+    (readerVoices || []).forEach(v => sel.append(new Option(v.lang ? `${v.voice} (${v.lang})` : v.voice, v.voice)));
+    if (now && !(readerVoices || []).some(v => v.voice === now)) sel.append(new Option(now, now));
+    sel.value = now;
+    sel.onchange = () => { try { if (sel.value) localStorage.setItem(READER_KEY, sel.value); else localStorage.removeItem(READER_KEY); } catch (e) { /* kept for this page only */ } };
+    const row = el("div", "vt-field");
+    row.append(lab, sel);
+    s.append(h, el("p", "vt-help", T("vt.reader.help")), row);
+    if (readerVoices === null) {
+      readerVoices = [];
+      api("GET", "tts/voices").then(r => { if (r.ok && Array.isArray(r.data.voices)) { readerVoices = r.data.voices; paintSettings(); } });
+    }
+    return s;
+  }
   function paintSettings() {
     if (!setRoot) return;
     if (!B) { setRoot.replaceChildren(el("p", "vt-help", loadFailed || T("vt.loading"))); return; }
-    const common = panel("vbs-panel-common", "common"), h = el("h3", "vt-h", T("vt.set.title"));
-    h.id = "vb-h2"; common.setAttribute("aria-labelledby", h.id);
-    common.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), personaPick(), permission(), hotkeys(),
-      ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []), ...(window.VoiceArchives ? [archivesPick()] : []), note(brainMsg.text, brainMsg.bad));
-    const voice = panel("vbs-panel-voice", "voice");
-    voice.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []),
-      ...(window.VoiceDictation ? [window.VoiceDictation.settingsCard(api)] : []));
-    const avatar = panel("vbs-panel-avatar", "avatar");
-    avatar.append(...(window.VoiceAvatar ? [window.VoiceAvatar.settingsCard(api)] : []), ...(window.VoiceEngines ? [window.VoiceEngines.settingsCard(api)] : []),
-      ...(window.VoiceEnhance ? [window.VoiceEnhance.settingsCard(api)] : []));
-    const meetings = panel("vbs-panel-meetings", "meetings");
-    meetings.append(...(window.VoiceMeet ? [window.VoiceMeet.settingsCard(api)] : []));
-    setRoot.replaceChildren(common, voice, avatar, meetings);
+    const who = el("section", "vt-card"), h = el("h3", "vt-h", T("vt.set.title"));
+    h.id = "vb-h2"; who.setAttribute("aria-labelledby", h.id);
+    who.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), personaPick(), permission(), hotkeys(), note(brainMsg.text, brainMsg.bad));
+    const grid = el("div", "vt-grid"), left = el("div", "vt-col"), right = el("div", "vt-col");
+    left.append(who, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []), ...(window.VoiceArchives ? [archivesPick()] : []));
+    right.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []),
+      ...(window.VoiceDictation ? [window.VoiceDictation.settingsCard(api)] : []), readerCard());
+    grid.append(left, right);
+    setRoot.replaceChildren(grid);
+    if (setHosts.avatar) setHosts.avatar.replaceChildren(...(window.VoiceAvatar ? [window.VoiceAvatar.settingsCard(api)] : []),
+      ...(window.VoiceEngines ? [window.VoiceEngines.settingsCard(api)] : []), ...(window.VoiceEnhance ? [window.VoiceEnhance.settingsCard(api)] : []));
+    if (setHosts.meetings) setHosts.meetings.replaceChildren(...(window.VoiceMeet ? [window.VoiceMeet.settingsCard(api)] : []));
   }
 
   /* ---- try it ---- */
@@ -322,21 +334,21 @@
   }
   function tick() {
     clearTimeout(timer);
-    if (!active() && !settingsActive()) return;
+    if (!active()) return;
     refreshLive().finally(() => { timer = setTimeout(tick, POLL_MS); });
   }
 
-  const translate = () => { applyT(document.getElementById("view-voice")); applyT(document.getElementById("vb-section")); };
+  const translate = () => applyT(document.getElementById("view-voice"));
   sayText = T("vt.say.sample");
   translate();
   build();
   paintAll();
   document.addEventListener("tadamoo:view", e => {
-    if (e.detail === "voice") { loadSettings(); tick(); } else if (e.detail !== "settings") clearTimeout(timer);
+    if (e.detail === "voice") { loadSettings(); tick(); } else clearTimeout(timer);
   });
-  document.addEventListener("tadamoo:sub", e => { if (e.detail === "voice") { loadSettings(); tick(); } });
+  document.addEventListener("tadamoo:permission-level", () => { if (active()) loadSettings(); });
   document.addEventListener("tadamoo:lang", () => { sayText = T("vt.say.sample"); translate(); build(); paintAll(); });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) release(); else if (active() || settingsActive()) tick(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) release(); else if (active()) tick(); });
   window.addEventListener("blur", () => release());
   if (active()) { loadSettings(); tick(); }
 })();

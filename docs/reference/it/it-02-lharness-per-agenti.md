@@ -200,7 +200,7 @@ nell'appunto.
   nessuno); va a una conversazione di modifica dell'harness, e una modifica sotto il livello Automatico richiede il tuo sì. Le
   schede lampeggiano, con un puntino e una nota parlata, quando è uscito qualcosa di nuovo dall'ultima volta che le hai
   aperte. I comandi di ricarica sono `/reload-mcp`, `/reload-skills` e `/reload-plugins`. Le skill si installano (dalla lista inclusa nel programma, da una cartella, da un
-  indirizzo GitHub o da una pagina web), si attivano o disattivano e si rimuovono in Impostazioni > Skill o con `/install-skill`. Il lavoro aperto dell'agente (lavori lunghi con i loro sotto-compiti, tenuti nella cartella del progetto e cancellati a lavoro finito) sta nella scheda Compiti e in `/tasks`. La cartella che contiene le
+  indirizzo GitHub o da una pagina web), si attivano o disattivano e si rimuovono in Connettori > Skill o con `/install-skill`. Il lavoro aperto dell'agente (lavori lunghi con i loro sotto-compiti, tenuti nella cartella del progetto e cancellati a lavoro finito) sta nella scheda Compiti e in `/tasks`. La cartella che contiene le
   conversazioni si può spostare dalle Impostazioni (una copia verificata che conserva l'originale, rifiutata mentre una
   conversazione è in esecuzione).
 - **Ricerca e navigazione web.** Impostazioni > Ricerca web sceglie il motore di ricerca (DuckDuckGo senza chiave per

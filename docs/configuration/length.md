@@ -15,7 +15,7 @@ Only the number written by hand counts:
 
 `GET /v1/status` returns `length.limit_tokens` (the number the model in use is read with; 0 when none is written), `length.manual_limit_tokens` and
 the model's identity. The words a token makes are not part of a record: the language decides them, so they are set for each conversation in
-Settings > Inference (60 when empty).
+Settings > Assistant (60 when empty).
 
 ## What an old method measured
 

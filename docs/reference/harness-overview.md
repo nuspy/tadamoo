@@ -185,7 +185,7 @@ the note.
   to one editing conversation of the harness, and a change below the Automatic level needs your yes. The tabs blink, with a
   dot and a spoken note, when something new came out since you last opened them. The reload commands are `/reload-mcp`,
   `/reload-skills` and `/reload-plugins`. Skills are installed (from the list that comes with the program, a folder, a GitHub address or a web page), turned on or off and
-  removed in Settings > Skills or with `/install-skill`. The work the agent has open (long jobs with their subtasks, kept in the project folder, deleted when done) is in the Tasks tab and `/tasks`. The folder that holds the conversations can be moved from Settings (a verified
+  removed in Connectors > Skills or with `/install-skill`. The work the agent has open (long jobs with their subtasks, kept in the project folder, deleted when done) is in the Tasks tab and `/tasks`. The folder that holds the conversations can be moved from Settings (a verified
   copy that keeps the original, refused while a conversation runs).
 - **Web search and browsing.** Settings > Web search chooses the search provider (DuckDuckGo with no key by default, SearXNG,
   Brave, Tavily, Exa, open-websearch) and the page reader (Firecrawl, Playwright, others), local or cloud, with keys in the

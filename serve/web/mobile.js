@@ -1,13 +1,13 @@
 "use strict";
-/* Settings > Phones: install and connect Tailscale, allow phones, make and take away the keys of the phones, and show a key as a QR code for the app to read.
+/* Settings > Network and access > Phones: install and connect Tailscale, allow phones, make and take away the keys of the phones, and show a key as a QR code for the app to read.
    A key's code is shown when it is made and can be shown again from the list (the server keeps the key encrypted); one made before that
-   is shown once only. Everything shown enters the page as text. */
+   is shown once only. What a phone may start is set in Settings > Permissions. Everything shown enters the page as text. */
 (function () {
   const host = document.getElementById("mb-root");
   if (!host) return;
 
   const POLL_MS = 3000;
-  let S = null, shown = null, armed = "", timer = 0, note = "", upInfo = null, armTimer = 0, days = "", limitsNote = "", listenNote = "", listenDraft = null;
+  let S = null, shown = null, armed = "", timer = 0, note = "", upInfo = null, armTimer = 0, days = "", listenNote = "", listenDraft = null;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick, tip) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (tip) b.title = tip; return b; };
   const errText = r => (r.data && r.data.error && r.data.error.message) || `HTTP ${r.status}`;
@@ -152,27 +152,10 @@
     return box;
   }
 
-  function limitsBlock() {
+  function limitsBlock() {                                    // set in Settings > Permissions; here only what holds now
     const box = el("div", "mb-block mb-limits"), L = S.limits;
-    box.append(el("h3", "", T("mb.lim.title")), el("p", "help", T("mb.lim.help")));
-    const chooses = el("input"), choosesLab = el("label", "mb-check", T("mb.lim.chooses"));
-    chooses.type = "checkbox"; chooses.id = "mb-chooses"; chooses.checked = !!L.phone_chooses; choosesLab.htmlFor = chooses.id; choosesLab.prepend(chooses);
-    const mode = el("select"), modeLab = el("label", "", T("mb.lim.mode")), rules = el("textarea"), rulesLab = el("label", "", T("mb.lim.rules"));
-    mode.id = "mb-maxmode"; modeLab.htmlFor = mode.id; rules.id = "mb-rules"; rulesLab.htmlFor = rules.id;
-    L.modes.forEach(m => { const o = el("option", "", T("mb.mode." + m)); o.value = m; mode.append(o); });
-    mode.value = L.max_mode; rules.value = L.rules.join("\n"); rules.rows = 3; rules.spellcheck = false; rules.placeholder = "shell_command:pytest *";
-    const help = el("p", "help", T("mb.lim.mode.help." + L.max_mode));
-    mode.onchange = () => { help.textContent = T("mb.lim.mode.help." + mode.value); };
-    const fixed = el("div", "mb-fixed");                       // what applies only while phones may not choose
-    const lock = () => { fixed.hidden = chooses.checked; };
-    chooses.onchange = lock; lock();
-    const save = btn(T("mb.lim.save"), "primary", async () => {
-      const r = await api("POST", "api/remote/limits", { phone_chooses: chooses.checked, max_mode: mode.value, rules: rules.value.split("\n").map(x => x.trim()).filter(Boolean) });
-      limitsNote = r.ok ? T("mb.lim.saved") : errText(r); if (r.ok) S = r.data; paint();
-    }, T("mb.lim.save.tip"));
-    fixed.append(modeLab, mode, help, rulesLab, rules, el("p", "help", T("mb.lim.rules.help")));
-    box.append(choosesLab, el("p", "help", T("mb.lim.chooses.help")), fixed, save);
-    if (limitsNote) box.append(el("p", "mb-ok", limitsNote));
+    const now = L.phone_chooses ? T("mb.lim.chooses") : T("mb.mode." + L.max_mode);
+    box.append(el("h3", "", T("mb.lim.title")), el("p", "help", T("pm.now", now)), btn(T("pm.change"), "", () => openPage("settings", "permissions")));
     return box;
   }
 
@@ -217,7 +200,7 @@
     if (shown) qrBlock().then(b => { const slot = host.querySelector(".mb-slot"); if (slot) slot.replaceWith(b); });
   }
 
-  document.addEventListener("tadamoo:sub", e => { if (e.detail === "mobile") { refresh(); poll(); } else clearTimeout(timer); });
+  document.addEventListener("tadamoo:sub", e => { if (e.detail === "network") { refresh(); poll(); } else clearTimeout(timer); });
   document.addEventListener("tadamoo:view", e => { if (e.detail !== "settings") clearTimeout(timer); });
   document.addEventListener("visibilitychange", poll);
   applyT(document.getElementById("mb-section"));

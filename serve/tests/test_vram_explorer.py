@@ -364,7 +364,7 @@ class Page(unittest.TestCase):
         self.assertIn('{ id: "vram", view: "vram"', subtabs)
         app = (web / "app.js").read_text(encoding="utf-8")
         self.assertIn('vram: "stats"', app)
-        self.assertIn('"vram"]', app)
+        self.assertIn('"vram"', app.split("const VIEWS = [")[1].split("]")[0])
         i18n = (web / "i18n.js").read_text(encoding="utf-8")
         self.assertEqual(i18n.count('"tab.vram"'), 2)                   # English and Italian
 

@@ -5,8 +5,8 @@ What is installed is the person's choice, made in one place and reachable three 
 
 | Where | How |
 |---|---|
-| The app | *Settings > Skills*: one card for each skill, with its state, what it needs, what it downloads, and a button for each action |
-| A conversation (Chat, agent sessions) | `/install-skill` draws the same panel in the conversation. Words: `/install-skill` or `list`, `/install-skill <address or a built-in name>`, `/install-skill on\|off\|remove\|update <name>`. Without a conversation it opens *Settings > Skills* |
+| The app | *Connectors > Skills*: one card for each skill, with its state, what it needs, what it downloads, and a button for each action |
+| A conversation (Chat, agent sessions) | `/install-skill` draws the same panel in the conversation. Words: `/install-skill` or `list`, `/install-skill <address or a built-in name>`, `/install-skill on\|off\|remove\|update <name>`. Without a conversation it opens *Connectors > Skills* |
 | A shell | `python -m tadamoo.skillmanager list \| plan \| install \| remove \| enable \| disable \| update \| models` |
 
 `skills/builtin.json` is only the data of what ships with the program (name, kind, title and summary in English and Italian, what it requires, whether the setup ticks it, about how
@@ -18,7 +18,7 @@ A skill is **not installed**, **installed** (on) or **installed and off**. The c
 skill that is not installed has none): its kind, its source (`builtin`, `folder`, `github` or `web`, with the address and, for a repository, the folder in it), whether it is on, the
 version and content hash it was installed with, when, and what is known about its models (`ready`, `missing`, `unknown`). The manager reads the importer's records and the places
 that hide a skill each time and makes the file agree with them: a skill imported before the manager existed is taken in as installed, one removed in the Imported tab is dropped,
-and a skill turned off in *Settings > Capabilities* shows as off here.
+and a skill turned off in *Connectors* shows as off here.
 
 **Off** means the harness no longer sees it: its id (`skill:<name>`) goes in the `off` list of the capability settings, which the capability index already honours (it is left out of
 every search and cannot be loaded), and a personal skill of the same name has its folder renamed with a `.off` ending, out of the list of personal skills. Nothing is deleted and

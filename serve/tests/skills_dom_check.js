@@ -46,7 +46,7 @@ async function main() {
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
       if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
-    const openTab = async () => { await waitFor(`!!q("#tab-settings") && typeof view === "function"`, "the page"); await ev(`q("#tab-settings").click(); return 1;`); await waitFor(`!!q("#sub-skills")`, "the Skills sub-tab"); await ev(`q("#sub-skills").click(); return 1;`); await waitFor(`qa("#sk-root .sk-item").length > 3`, "the list of skills"); };
+    const openTab = async () => { await waitFor(`!!q("#tab-connectors") && typeof view === "function"`, "the page"); await ev(`window.connectorsUi.open("skill"); return 1;`); await waitFor(`!q('.cx-more[data-cx="skill"]').hidden`, "the Skills sub-tab of Connectors"); await waitFor(`qa("#sk-root .sk-item").length > 3`, "the list of skills"); };
     const capState = async id => ((await get("api/capabilities")).entries.find(e => e.id === id) || {}).state;
 
     for (const [vname, w, h, mobile] of VIEWPORTS) {
@@ -122,11 +122,11 @@ async function main() {
         await waitFor(`!q("#amsgs .sk-chat .sk-found")`, "the preview closed");
       });
 
-      await check(`${vname}: /install-skill with no conversation opens Settings > Skills, and a skill with no models is installed from its preview`, async () => {
+      await check(`${vname}: /install-skill with no conversation opens Connectors > Skills, and a skill with no models is installed from its preview`, async () => {
         const about = (await get("api/skills")).skills.find(r => r.name === "gamma-skill");
         if (about.has_models || about.state !== "not_installed") throw new Error("the test skill must have no models and not be installed: " + JSON.stringify(about));
         await ev(`q("#tab-chat").click(); const s = q("#chatmode"); s.value = "direct"; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(300); const p = q("#prompt"); p.value = "/install-skill gamma-skill"; p.dispatchEvent(new Event("input", { bubbles: true })); q("#send").click(); return 1;`);
-        await waitFor(`q("#sub-skills") && q("#sub-skills").getAttribute("aria-selected") === "true" && !!q("#sk-root .sk-found")`, "the Skills tab with the preview", 40);
+        await waitFor(`document.body.dataset.view === "connectors" && !q('.cx-more[data-cx="skill"]').hidden && !!q("#sk-root .sk-found")`, "the Skills tab with the preview", 40);
         const t = await ev(`return q("#sk-root .sk-found").textContent`);
         if (!/Install “Gamma skill”\?/.test(t) || !/Nothing else to download/.test(t)) throw new Error("preview: " + t);
         await fits("preview in the tab");

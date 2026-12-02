@@ -42,8 +42,11 @@
 
   /* ---- the two sub-tabs ---- */
   function sub(which) {
-    const prov = which === "providers", cv = which === "converter", lc = which === "llamacpp", vc = which === "voicesvc", us = which === "usage";
-    panel.hidden = !prov; qwen.hidden = prov || cv || lc || vc || us;
+    const prov = which === "providers", cv = which === "converter", lc = which === "llamacpp", vc = which === "voicesvc", us = which === "usage", bn = which === "bench";
+    panel.hidden = !prov; qwen.hidden = prov || cv || lc || vc || us || bn;
+    for (const [id, on] of [["ld-providers-extra", prov], ["ld-voicesvc-more", vc], ["ld-bench", bn]]) { const p = document.getElementById(id); if (p) p.hidden = !on; }
+    const bnTab = document.getElementById("sub-bench");
+    if (bnTab) bnTab.setAttribute("aria-selected", String(bn));
     const usPanel = document.getElementById("ld-usage");
     if (usPanel) usPanel.hidden = !us;
     const usTab = document.getElementById("sub-usage");
@@ -56,7 +59,7 @@
     const lcPanel = document.getElementById("ld-llamacpp");
     if (lcPanel) lcPanel.hidden = !lc;
     document.getElementById("sub-providers").setAttribute("aria-selected", String(prov));
-    document.getElementById("sub-qwen").setAttribute("aria-selected", String(!prov && !cv && !lc && !vc && !us));
+    document.getElementById("sub-qwen").setAttribute("aria-selected", String(!prov && !cv && !lc && !vc && !us && !bn));
     const tab = document.getElementById("sub-converter");
     if (tab) tab.setAttribute("aria-selected", String(cv));
     const lcTab = document.getElementById("sub-llamacpp");
@@ -73,6 +76,8 @@
   if (lcTabBtn) lcTabBtn.onclick = () => sub("llamacpp");
   const vcTabBtn = document.getElementById("sub-voicesvc");
   if (vcTabBtn) vcTabBtn.onclick = () => sub("voicesvc");
+  const bnTabBtn = document.getElementById("sub-bench");
+  if (bnTabBtn) bnTabBtn.onclick = () => sub("bench");
   const usTabBtn = document.getElementById("sub-usage");
   if (usTabBtn) usTabBtn.onclick = () => sub("usage");
 
@@ -338,7 +343,8 @@
     const canIdle = () => ["basalt", "lmstudio", "vllm", "llamacpp"].includes(type.value);
     const startField = field("pv-startcmd", T("pv.f.startcmd"), startCmd, T("pv.f.startcmd.help"));
     const idleFields = [h("label", "pv-field pv-check", auto, h("span", "", T("pv.f.auto"))), field("pv-idle", T("pv.f.idle"), idleMin, T("pv.f.idle.help")), startField];
-    const idleShow = () => { idleFields.forEach(x => { x.hidden = !canIdle(); }); startField.hidden = type.value !== "vllm"; };
+    const levelField = field("pv-level", T("pv.f.level"), level);              // a model run on this PC takes its reasoning level from where it is loaded
+    const idleShow = () => { idleFields.forEach(x => { x.hidden = !canIdle(); }); startField.hidden = type.value !== "vllm"; levelField.hidden = canIdle(); };
     const idleBody = () => canIdle() ? { auto_unload: auto.checked, idle_minutes: idleMin.value === "" ? 10 : idleMin.value, ...(type.value === "vllm" ? { start_command: startCmd.value } : {}) } : {};
     type.onchange = () => { hint(); profileField.hidden = !here(); limitFields.forEach(x => { x.hidden = here(); }); idleShow(); }; hint(); profileField.hidden = !here(); limitFields.forEach(x => { x.hidden = here(); }); idleShow();
     /* the models of the provider: loaded with the address and key as they are in the form (or the saved key), picked from a list, or typed */
@@ -368,7 +374,7 @@
     const modelRow = h("div", "pv-modelrow", model, loadBtn);
     f.append(field("pv-type", T("pv.f.type"), type), field("pv-name", T("pv.f.name"), name), field("pv-url", T("pv.f.url"), url, T("pv.f.url.help")),
       field("pv-model", T("pv.f.model"), modelRow, loadNote), h("div", "pv-pickrow", pick), field("pv-key", T("pv.f.key"), key, T("pv.f.key.help")),
-      profileField, field("pv-level", T("pv.f.level"), level), field("pv-cap", T("pv.f.cap"), cap, T("pv.f.cap.help")), ...limitFields, ...idleFields);
+      profileField, levelField, field("pv-cap", T("pv.f.cap"), cap, T("pv.f.cap.help")), ...limitFields, ...idleFields);
     syncLoad();
     const testNote = h("p", "setnote pv-testnote"); testNote.setAttribute("role", "status"); testNote.setAttribute("aria-live", "polite");
     const testBtn = btn(T("pv.f.test"), "", async () => {                                // one small request with the form's values; nothing is saved
@@ -380,7 +386,7 @@
       testNote.textContent = ok ? T("pv.f.test.ok", r.data.ms) : T("pv.f.test.bad", (r.data && r.data.error && r.data.error.message) || (r.data && r.data.error) || explain(r));
     });
     f.append(h("div", "pv-actions", btn(existing ? T("pv.save") : T("pv.add"), "primary", async () => {
-      const body = { ...idleBody(), type: type.value, name: name.value, base_url: url.value, model: model.value, api_key: key.value, reasoning_level: level.value, daily_token_cap: cap.value === "" ? 0 : cap.value, profile: here() ? profile.value : "", context_window: here() ? 0 : ctx.value, max_output: here() ? 0 : out.value, reply_length: here() ? 0 : reply.value };
+      const body = { ...idleBody(), type: type.value, name: name.value, base_url: url.value, model: model.value, api_key: key.value, reasoning_level: canIdle() ? "inherit" : level.value, daily_token_cap: cap.value === "" ? 0 : cap.value, profile: here() ? profile.value : "", context_window: here() ? 0 : ctx.value, max_output: here() ? 0 : out.value, reply_length: here() ? 0 : reply.value };
       const r = existing ? await call("POST", `api/llm/providers/${existing.id}`, body) : await call("POST", "api/llm/providers", body);
       if (r.ok) { editing = ""; key.value = ""; say(T("pv.saved")); await refresh(); } else say(explain(r), true);
     }), testBtn, existing ? btn(T("pv.cancel"), "ghost", () => { editing = ""; draw(); }) : null), testNote);
@@ -417,6 +423,6 @@
   document.addEventListener("tadamoo:view", e => { if (e.detail === "loader" && !panel.hidden) refresh(); });
   applyT(view.querySelector(".subtabs"));
   const saved = load(SUB_KEY, "qwen");
-  sub(["providers", "converter", "llamacpp", "voicesvc", "usage"].includes(saved) ? saved : "qwen");
+  sub(["providers", "converter", "llamacpp", "voicesvc", "usage", "bench"].includes(saved) ? saved : "qwen");
   if (saved.startsWith("engine:")) keep(SUB_KEY, saved);                       // engines.js restores its own tab
 })();

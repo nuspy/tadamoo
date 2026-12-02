@@ -59,7 +59,7 @@
       const t = document.getElementById("sub-" + name);
       if (t) t.setAttribute("aria-selected", "false");
     }
-    for (const pid of ["ld-providers", "ld-usage", "ld-qwen", "ld-converter", "ld-llamacpp", "ld-voicesvc"]) { const p = document.getElementById(pid); if (p) p.hidden = true; }
+    for (const pid of ["ld-providers", "ld-providers-extra", "ld-usage", "ld-qwen", "ld-converter", "ld-llamacpp", "ld-voicesvc", "ld-voicesvc-more", "ld-bench"]) { const p = document.getElementById(pid); if (p) p.hidden = true; }
     keep(SUB_KEY, "engine:" + id);
   }
 

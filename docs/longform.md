@@ -61,7 +61,7 @@ engine: the estimate decides whether the text is long, and if so it is written i
 itself is never cut.
 
 The parts come first. Only when the estimate says the text is short does the old second try follow: one more call at a lower thinking level with a
-note to answer shortly. That second try is a switch in Settings > Inference > Questions and suggestions ("Ask again at a lower thinking level", on by
+note to answer shortly. That second try is a switch in Settings > Assistant > Questions and suggestions ("Ask again at a lower thinking level", on by
 default, for conversations started afterwards); with it off the answer stays empty.
 
 ## The segmented mode
@@ -72,7 +72,7 @@ holds, see [the capacity](#the-capacity-of-a-reply)), and the segments are put t
 ### The capacity of a reply
 
 Every size below comes from one number, the **capacity**: the tokens one reply of the model in use holds, times the **words a token makes** (a
-percent). The tokens are the reply length written by hand for the model or the provider ([length](configuration/length.md)), else 10,000. The percent is a setting of the conversation (Settings > Inference, "Words per token", with an "i" that lists typical values by
+percent). The tokens are the reply length written by hand for the model or the provider ([length](configuration/length.md)), else 10,000. The percent is a setting of the conversation (Settings > Assistant, "Words per token", with an "i" that lists typical values by
 language), 60 when empty, because a language and a tokenizer decide it. Their product is the words one part holds (`serve.longform.Capacity`); the
 same place turns words into tokens (`tokens_for`). A text over those words is written in parts, each of at most that many words, and the number of parts
 is the words over that, rounded up. Nothing else is derived from it: no least size of a part, no most parts (only one the person writes, `max_segments`),

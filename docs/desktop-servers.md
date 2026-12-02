@@ -11,7 +11,7 @@ user's Windows account (DPAPI). The last server shown is taken up again at the n
 - **Prova / Test**: asks `/health` and `/api/server-key`, and says in words whether the address answers, whether it is a TaDaMoo server, whether the Host rule lets this name through (and what to do if not) and
   whether the key is accepted. It also says when the server has no engine.
 - **Edit** changes the name, the address and the key (it can be shown), and tests before saving.
-- **Change the key on the server** asks for the current key and the new one (twice) and posts `/api/server-key` ([deploy.md](deploy.md)); the entry keeps the new key. The page's Settings > Network does the same
+- **Change the key on the server** asks for the current key and the new one (twice) and posts `/api/server-key` ([deploy.md](deploy.md)); the entry keeps the new key. The page's Settings > Network and access does the same
   and tells the window (`serverKey` message), so the entry follows whichever way the key was changed.
 
 A remote server opens in the window with its key already given to the page (a script that runs before the page: `sessionStorage` key and `window.__tadamooRemote`). A remote server has **no Loader tab**, and the

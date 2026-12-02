@@ -103,13 +103,13 @@ const notes = () => log.notes.splice(0).map(n => n.text);
   const shown = (data) => { ctx.document.dispatchEvent({ type: "tadamoo:command", detail: { name: "tasks", ok: true, data } }); return notes(); };
   out.tasksShown = [shown({ available: true, added: "", count: 2, tasks: [{ id: "t-1", title: "Move the site", state: "running", depth: 0, mine: true, done: "", missing: "DNS" }, { id: "t-2", title: "DNS", state: "waiting", depth: 1, mine: false, done: "", missing: "" }] }),
     shown({ available: true, added: "t-9", tasks: [], count: 0 }), shown({ available: true, added: "", tasks: [], count: 0 }), shown({ available: false })];
-  // /install-skill: with a conversation the panel of Settings > Skills is drawn in it and told the words; without one the Settings tab opens and is told
+  // /install-skill: with a conversation the panel of Connectors > Skills is drawn in it and told the words; without one the Connectors tab opens and is told
   out.menu = slash.candidates("install").map(c => c.name);
   out.skillCmd = [slash.run("/install-skill https://github.com/o/r"), slash.run("/install-skill off news-research"), slash.run("/install-skill"), log.mounts.splice(0), log.skillCmds.splice(0), notes()];
   agentChat._active = false;
   out.skillNoChat = [slash.run("/install-skill video-modification")];
   await new Promise(r => setTimeout(r, 10));
-  out.skillNoChat.push(ctx.location.hash, $("#sub-skills").clicks, log.tab.splice(0), log.mounts.length);
+  out.skillNoChat.push(ctx.location.hash, log.tab.splice(0), log.mounts.length);
   agentChat._active = true;
   // what changed in the panel reaches the conversation that asked, and not one that did not
   log.server.splice(0);

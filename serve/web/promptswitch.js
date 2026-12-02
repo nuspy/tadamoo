@@ -1,7 +1,7 @@
 "use strict";
 /* The Prompt analysis switch: how a request is looked at before the model works (off, rules, full). There is one value; every place that
-   hosts the switch (the Chat toolbar, Settings > Inference) shows it, and a change in one is drawn in all at once and saved through
-   api/intake. A host is an element with class "ps" and the id of its explanation panel in data-panel. */
+   hosts the switch (the Chat toolbar) shows it, and a change in one is drawn in all at once and saved through api/intake. A host is an element
+   with class "ps" and the id of its explanation panel in data-panel. Settings > Assistant shows the saved value read only (#ps-ro). */
 (() => {
   const MODES = ["off", "rules", "full"], DEFAULT = "off", SAVE_DELAY_MS = 300;
   const hosts = [];
@@ -79,7 +79,10 @@
     status.textContent = note; status.dataset.bad = noteBad ? "1" : "";
     paintPanel(host);
   }
-  const paint = () => hosts.forEach(paintOne);
+  const paint = () => {
+    hosts.forEach(paintOne);
+    document.querySelectorAll("#ps-ro").forEach(ro => { ro.textContent = `${T("ps.title")}: ${T("ps." + saved)}`; });
+  };
 
   /* ---- the value ---- */
   async function flush() {
@@ -128,6 +131,8 @@
     });
   });
 
+  const toChat = document.getElementById("ps-open-chat");
+  if (toChat) toChat.onclick = () => view("chat");
   window.PromptSwitch = { mode: () => mode, sync, choose };
   paint();
   load();

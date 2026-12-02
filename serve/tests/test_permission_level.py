@@ -239,14 +239,14 @@ class PageTests(unittest.TestCase):
     def test_the_words_of_the_levels_are_in_both_languages_with_the_same_placeholders(self):
         en, it = self.I18N.split("\n  it: {")
         keys = sorted(set(re.findall(r'"(lvl\.[\w.]+)":', self.I18N)))
-        self.assertEqual(keys, ["lvl.above", "lvl.e.load", "lvl.e.save", "lvl.risk", "lvl.where.chat", "lvl.where.telegram", "lvl.where.voice"])
+        self.assertEqual(keys, ["lvl.above", "lvl.e.load", "lvl.e.save", "lvl.risk", "lvl.where.chat"])
         for key in keys:
             e = re.search(rf'"{re.escape(key)}": "((?:[^"\\]|\\.)*)"', en)
             i = re.search(rf'"{re.escape(key)}": "((?:[^"\\]|\\.)*)"', it)
             self.assertTrue(e and i, key)
             self.assertEqual(sorted(re.findall(r"\{\d\}", e.group(1))), sorted(re.findall(r"\{\d\}", i.group(1))), key)
         used = set()
-        for name in ("agentchat.js", "voicetab.js", "telegram.js"):
+        for name in ("agentchat.js", "voicetab.js", "telegram.js", "permissions.js"):
             used |= set(re.findall(r'"(lvl\.[\w.]+)"', (WEB / name).read_text(encoding="utf-8")))
         used |= set(re.findall(r'data-t="(lvl\.[\w.]+)"', self.HTML))
         self.assertEqual(sorted(used), keys)

@@ -1,6 +1,6 @@
 # Summaries at four levels
 
-Settings > Inference > *Summarise a text* writes a summary of a pasted text or a file (up to 8 MB) at the level chosen. It runs in the technical session
+Settings > Assistant > *Summarise a text* writes a summary of a pasted text or a file (up to 8 MB) at the level chosen. It runs in the technical session
 ([harness.md](harness.md), *Technical session*); where the session is off or missing it takes an ordinary slot and can wait behind a conversation.
 Code: `serve/summarylevels.py`, `POST /api/summarize`, `serve/web/summarylevels.js`. The use is `summary_levels` in `side_uses.json` (switch and the size of a part).
 

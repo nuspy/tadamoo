@@ -16,14 +16,16 @@ SUBTABS = (WEB / "subtabs.js").read_text(encoding="utf-8")
 
 
 class BenchmarksPageTest(unittest.TestCase):
-    def test_the_section_is_a_settings_sub_tab_with_its_script_style_and_palette_entry(self):
-        self.assertRegex(HTML, r'<section class="sec stbench" data-sub="benchmarks" id="bn-section"')
-        self.assertIn('id="bn-root"', HTML)
+    def test_the_section_is_a_models_sub_tab_with_its_script_style_and_palette_entry(self):
+        models = HTML[HTML.index('id="view-loader"'):HTML.index('id="view-wallet"')]
+        self.assertIn('id="sub-bench" aria-selected="false" aria-controls="ld-bench"', models)
+        self.assertRegex(models, r'<div id="ld-bench" role="tabpanel" aria-labelledby="sub-bench" hidden>\s*<section class="sec stbench" id="bn-section"')
+        self.assertIn('id="bn-root"', models)
         self.assertIn("web/bench.js", HTML)
         self.assertIn("web/bench.css", HTML)
-        self.assertIn('id: "benchmarks", view: "settings"', SUBTABS)
-        self.assertIn('settingsAt("bn-h", "benchmarks")', SHELL)
-        self.assertIn('e.detail === "benchmarks"', JS)
+        self.assertNotIn('id: "benchmarks"', SUBTABS)
+        self.assertIn('modelsAt("bench", "bn-h")', SHELL)
+        self.assertIn('e.detail === "bench"', JS)
 
     def test_it_uses_the_benchmark_routes_only(self):
         for route in ("api/bench\"", "api/bench/preflight?id=", "api/bench/run?id=", "api/bench/report?id=", "api/bench/\" + action"):

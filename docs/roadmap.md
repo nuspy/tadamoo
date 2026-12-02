@@ -2027,6 +2027,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 **Fatto e problemi risolti**
 
 - Proposta di Oracle consegnata il 2 dicembre (docs/plans/settings_review/, 9 file): oggi 15 voci, circa 250 impostazioni (stima), 12 parametri in più posti (8 verificati, 4 probabili), 22 concetti sparsi (il livello di permesso in 6 posti), 8 sezioni fuori posto. Proposta: 10 voci in Impostazioni, nessun terzo livello, la voce come scheda «Voce e avatar» con 5 sottoschede, una pagina Permessi, Connettori, Modelli, Conoscenza, Contatti e Piani con le loro impostazioni.
+- Fatto il 2 dicembre (da provare nel browser vero da te; nessuna rotta né dato salvato cambia): Impostazioni con 9 voci (Generale, Assistente, Permessi, Personalità, Memorie, Ricerca web, Rete e accesso, Sistema, Portafoglio); scheda «Voce e avatar» con Prova, Conversazione vocale, Avatar, Riunioni, Telefonate; nuova scheda «Canali di messaggi» (Telegram, Riga di comando); Benchmark, cartelle dei modelli, motore Basalt, analisi visiva e modelli vocali di supporto in Modelli; Skill, App MCP, Importati, fonti e ricerca online in Connettori; Conoscenza e Piani con la loro sottoscheda di impostazioni; VRAM prestata in Monitor > VRAM Explorer; pagina Permessi con i livelli di ogni canale (altrove in sola lettura); analisi del prompt in sola lettura in Assistente; «Valori di partenza delle conversazioni» al posto del secondo «Machine Default»; voce del lettore della Chat impostabile; livello di ragionamento tolto ai provider locali.
 
 **Decisioni e punti aperti**
 
@@ -2035,7 +2036,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
-- È la base dell'usabilità: niente si sposta prima che tu abbia visto e accettato la proposta.
+- Restano: rubrica delle telefonate da unire a Contatti; uscita privata delle riunioni ancora in Riunioni; porta del server nel Loader non ancora in sola lettura; nomi nelle app Android e desktop da allineare.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

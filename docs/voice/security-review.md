@@ -174,7 +174,7 @@ Nothing was run. Line numbers refer to that HEAD (34fcd135); each finding's Stat
   request on the listener for phones with a key, and with the person's switch `telephony.phone_calls` on (off by default), reaches the
   service's call-by-hand route (origin `user`); a program on this PC, whatever key or `X-Call-Origin` it sends, is refused with
   403 `phone_only`. The header is neither read nor passed on. Risk left to the person: with the switch on, a stolen phone key can dial
-  (premium numbers included, as for any call by hand) until the key is taken away in Settings > Phones. Test:
+  (premium numbers included, as for any call by hand) until the key is taken away in Settings > Network and access > Phones. Test:
   `serve/tests/test_voice_phone_call.py`. The Flutter app needs no change (no header); it has no call screen yet and only has to post
   that route with its key.
 

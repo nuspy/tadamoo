@@ -198,9 +198,10 @@ class WiringTest(unittest.TestCase):
     def test_the_page_has_both_places_the_stylesheet_and_the_script_before_intake(self):
         self.assertIn('href="web/promptswitch.css"', HTML)
         self.assertLess(HTML.index("web/promptswitch.js"), HTML.index("web/intake.js"))
-        for ident, panel in (("ps-chat", "ps-chat-panel"), ("ps-set", "ps-set-panel")):
-            self.assertRegex(HTML, rf'<div class="ps" id="{ident}" data-panel="{panel}"')
-            self.assertRegex(HTML, rf'<div class="ps-panel" id="{panel}" hidden>')
+        self.assertRegex(HTML, r'<div class="ps" id="ps-chat" data-panel="ps-chat-panel"')
+        self.assertRegex(HTML, r'<div class="ps-panel" id="ps-chat-panel" hidden>')
+        self.assertIn('<p class="setnote" id="ps-ro" role="status"></p>', HTML)            # Settings > Assistant: the value, read only
+        self.assertIn('getElementById("ps-open-chat")', JS)
 
     def test_the_chat_switch_is_in_the_toolbar_shared_by_the_chat_and_the_agent_tab_and_hidden_without_the_harness(self):
         head = HTML[HTML.index('class="sh chathead"'):HTML.index('class="acopy"')]
@@ -209,13 +210,13 @@ class WiringTest(unittest.TestCase):
         self.assertIn('id="ps-chat-panel"', head)
         self.assertIn('$("#ps-chat").hidden = !on', AGENTCHAT)                       # the model-only chat has no look at a request
 
-    def test_settings_inference_is_a_sub_tab_and_holds_the_switch_first(self):
-        self.assertIn('id: "inference"', SUBTABS)
-        first = HTML.index('data-sub="inference"')
+    def test_settings_assistant_is_a_sub_tab_and_shows_the_switch_first(self):
+        self.assertIn('id: "assistant"', SUBTABS)
+        first = HTML.index('data-sub="assistant"')
         self.assertIn('id="ps-section"', HTML[first - 80:first + 120])
         self.assertLess(HTML.index('id="ps-section"'), HTML.index('id="iq-section"'))
-        self.assertRegex(HTML, r'<section class="sec stintake" data-sub="inference" id="iq-section"')
-        self.assertGreaterEqual(len(re.findall(r'data-sub="inference"', HTML)), 3)
+        self.assertRegex(HTML, r'<section class="sec stintake" data-sub="assistant" id="iq-section"')
+        self.assertGreaterEqual(len(re.findall(r'data-sub="assistant"', HTML)), 3)
 
     def test_the_old_select_is_gone_and_the_settings_page_keeps_the_switch_in_step(self):
         self.assertNotIn("iq-mode", INTAKE)
@@ -254,7 +255,7 @@ class TextsTest(unittest.TestCase):
             self.assertEqual(self.s["en"][f"ps.{mode}.d"], text)
 
     def test_every_text_exists_in_both_languages_translated_with_the_same_placeholders(self):
-        keys = {"ps." + k for k in ("title", "intro", "off", "rules", "full", "off.d", "rules.d", "full.d", "help", "current")} | {"sub.inference", "pal.set.prompt"}
+        keys = {"ps." + k for k in ("title", "intro", "off", "rules", "full", "off.d", "rules.d", "full.d", "help", "current")} | {"sub.assistant", "pal.set.prompt"}
         keys |= set(re.findall(r'data-t="(ps\.[\w.]+)"', HTML)) | set(re.findall(r'\bT\(\s*"(ps\.[\w.]+)"', JS)) - {"ps."}
         for key in sorted(keys):
             self.assertIn(key, self.s["en"], key)

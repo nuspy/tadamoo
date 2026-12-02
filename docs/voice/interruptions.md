@@ -29,7 +29,7 @@ turn's own loop. A phone `start` or `text` that arrives meanwhile wins over the 
 A nod or an echo never reaches the model.
 
 **Grey zone: the technical session.** Everything else is judged by the technical session, the small separate slot of the local server, use
-`interruption` (`tadamoo/side_uses.py`: `needs_session`, on by default, shown with its prompt in Settings > Inference > Manage uses). The service
+`interruption` (`tadamoo/side_uses.py`: `needs_session`, on by default, shown with its prompt in Settings > Assistant > Manage uses). The service
 imports nothing from `tadamoo`: `TechnicalJudge` posts a non-streamed `/v1/chat/completions` to the local server with the service token and
 `cache_slot: "side_only"`, `side_use: "interruption"`, `reasoning_effort: "none"`, `response_format: json_object`, 60 tokens. `side_only` means the
 server refuses the call (400) when the session is missing or too small instead of serving it from a conversation's slot; and

@@ -309,11 +309,11 @@
     return { refresh, paint, state: S, command: async words => { await ready; return command(words); } };
   }
 
-  /* ---- Settings > Skills ---- */
+  /* ---- Connectors > Skills, under the list ---- */
   let tab = null;
   const tabHost = document.getElementById("sk-root");
   const ensureTab = () => tab || (tabHost ? (tab = mount(tabHost, { origin: "tab" })) : null);
-  document.addEventListener("tadamoo:sub", e => { if (e.detail === "skills") { const t = ensureTab(); if (t) t.refresh(); } });
+  document.addEventListener("tadamoo:cx-sub", e => { if (e.detail === "skill") { const t = ensureTab(); if (t) t.refresh(); } });
   document.addEventListener("tadamoo:lang", () => { if (tab) tab.paint(); });
   window.skillsUi = {
     mount,

@@ -16,7 +16,7 @@ class VoiceImportPageTest(unittest.TestCase):
         self.assertIn('"api/voice/import/plan"', IMPORT_JS)
         self.assertIn('"api/voice/import/run"', IMPORT_JS)
         self.assertIn('{"/api/voice/import/plan": voice_import.plan, "/api/voice/import/run": voice_import.run}', HANDLER)
-        self.assertIn("host.append(importBox());", JS)
+        self.assertIn("importHost.replaceChildren(importBox());", JS)             # drawn in Settings > Personalities
         self.assertNotRegex(IMPORT_JS, r'fetch\(\s*["`]/')
 
     def test_nothing_is_read_until_the_person_presses_the_button(self):

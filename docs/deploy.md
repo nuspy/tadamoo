@@ -35,11 +35,11 @@ By default the configuration (providers, settings, knowledge archives, the vault
 
 `--public-name` puts the name into `allowed-hosts`; without it a proxy that forwards the public name as the `Host` header gets `403 host_not_allowed` (see [server-security.md](server-security.md)).
 `--proxy nginx|caddy|npm` writes a ready recipe into `/etc/tadamoo/proxy/`: nginx and Caddy files, or the Nginx Proxy Manager settings. They keep the connection open and unbuffered for the streamed answers.
-The same settings are on the page, **Settings > Network** (from the PC the server runs on): the address and port to listen on, the public name, the allowed host names, a **Test** that says whether the
+The same settings are on the page, **Settings > Network and access** (from the PC the server runs on): the address and port to listen on, the public name, the allowed host names, a **Test** that says whether the
 address answers and whether the Host rule lets its name through (it asks the server's own `/api/network/ping` through the name, so a proxy in between is part of the test and the page shows the
 Host and scheme that arrived), and a guided set-up. The values are written to the config file (`server.host`, `server.port`, `server.allowed-hosts`, `server.public-name`); a change applies when the server is started again and the page says so.
 A proxy beside the server should send `Host` and `X-Forwarded-Proto` (`X-Forwarded-Host` too): the links the server writes then use the public name and `https` (see [remote-devices.md](remote-devices.md)).
-**The server key** (Settings > Network too) is changed from a client with `POST /api/server-key {current, new}` (the current key is needed; `GET /api/server-key` says whether a key is set and whether it was
+**The server key** (Settings > Network and access too) is changed from a client with `POST /api/server-key {current, new}` (the current key is needed; `GET /api/server-key` says whether a key is set and whether it was
 set from a client, never the key). The new key applies at once, without a restart; it is kept in the data folder (`server_key.json`) and wins over `--api-key` from the next start on. The previous key is still
 believed from this machine (loopback) until the server is started again, so that conversations already running there are not cut off; from the network it stops at once. A server with no key gets one only from
 its own PC. The page, the desktop app and the phone app keep the new key in their own entry of the server (`serve/server_key.py`).

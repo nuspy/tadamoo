@@ -11,7 +11,7 @@ user's PowerShell profiles (`WindowsPowerShell` and `PowerShell`) that loads it 
 - To change something in the person's own shell (the folder, a variable, a virtual environment, an ssh connection) the agent calls `terminal_run`, which writes ONE command line on the
   prompt and waits for Enter; the harness never runs it.
 
-Settings > General > Command line holds the prefix, the colour, the server, its key and the level; they are kept in `terminal.json` in the user's data folder, which the module reads.
+Message channels > Command line holds the prefix, the colour, the server, its key and the level; they are kept in `terminal.json` in the user's data folder, which the module reads.
 A message that comes from the terminal carries a `terminal` field (shell, version, system, working folder, virtual environment); the conversation process (`tadamoo/terminal.py`)
 tells the agent once, and again when it changes, and offers `terminal_run` from then on. The command arrives as a `terminal_command` event of the conversation.
 

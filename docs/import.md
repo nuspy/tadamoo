@@ -18,7 +18,7 @@ All under the user data folder (`TADAMOO_DATA`, else `%APPDATA%\TaDaMoo` on Wind
 | What was imported | `capabilities/imported/manifest.json` |
 
 The capability index reads `imported/skills` and `imported/mcp` before anything else, so an imported copy wins over a same-named skill
-or server found elsewhere. A skill folder named in *Settings > Capabilities > Skill folders* (or with `--skills`) still works: it is read
+or server found elsewhere. A skill folder named in *Connectors > Skill folders* (or with `--skills`) still works: it is read
 directly from where it is, which is your explicit choice; importing is the recommended way.
 
 ## What the manifest records
@@ -84,7 +84,7 @@ re-import of a plugin updates the parts that changed, adds new ones and removes 
 
 ## The page
 
-*Settings > Models and capabilities > Imported* has one list per kind with **Import**, **Re-import**, **Delete** (and **Turn on / off** for
+*Connectors > Imported* has one list per kind with **Import**, **Re-import**, **Delete** (and **Turn on / off** for
 servers). Import asks for a path on this PC and has a **Verify** step that shows what will be copied; an MCP server is shown with the
 command it will run and a warning that it is a program. Re-import shows the summary and, for a locally changed copy, a checkbox that must
 be ticked to replace it. Delete says what is removed and that the source is untouched. The Plans tab has an **Import plan** button
@@ -124,7 +124,7 @@ Run it with `--dry-run` first. The folder is not changed. Running it again impor
 ## The built-in skills
 
 What ships with the program (`skills/builtin.json`) and what is installed, turned on or off and removed from it, from a folder, a GitHub address or a web page, is the skill
-manager's: `docs/skills-manager.md` (Settings > Skills, `/install-skill`, `python -m tadamoo.skillmanager`). It makes its copies with this service; `reimport` takes a `source` to read in
+manager's: `docs/skills-manager.md` (Connectors > Skills, `/install-skill`, `python -m tadamoo.skillmanager`). It makes its copies with this service; `reimport` takes a `source` to read in
 place of the recorded one (and records it), which is how a copy is brought up to the program's folder or to a re-read address.
 
 ## Code

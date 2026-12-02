@@ -141,12 +141,12 @@ class AutoDownloadTest(Base):
 
 
 class PageTest(unittest.TestCase):
-    def test_the_card_is_in_the_common_panel_and_loaded(self):
+    def test_the_card_is_on_the_voice_conversation_page_and_loaded(self):
         self.assertIn('<script defer src="web/voicewake.js"></script>', HTML)
         self.assertIn('<link rel="stylesheet" href="web/voicewake.css">', HTML)
         self.assertIn("window.VoiceWake.settingsCard(api)", TAB)
-        common = TAB[TAB.index('panel("vbs-panel-common"'):TAB.index('panel("vbs-panel-voice"')]
-        self.assertIn("VoiceWake", common)
+        page = TAB[TAB.index("  function paintSettings() {"):TAB.index("setRoot.replaceChildren(grid)")]
+        self.assertIn("VoiceWake", page)
 
     def test_every_string_is_in_both_languages(self):
         keys = {k for k in re.findall(r'T\("(vw\.[a-z0-9.]+)"', JS) if not k.endswith(".")} | {"vw.a." + a for a in vs.WAKE_ACTIONS}

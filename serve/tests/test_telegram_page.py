@@ -1,4 +1,4 @@
-"""Settings > Voice > Telegram and the Move to Telegram button: static checks of the page, its script, its style and its words."""
+"""Message channels > Telegram and the Move to Telegram button: static checks of the page, its script, its style and its words."""
 import re
 import unittest
 from pathlib import Path
@@ -6,6 +6,7 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parent.parent / "web"
 HTML = (WEB / "index.html").read_text(encoding="utf-8")
 JS = (WEB / "telegram.js").read_text(encoding="utf-8")
+PERMS = (WEB / "permissions.js").read_text(encoding="utf-8")
 CSS = (WEB / "telegram.css").read_text(encoding="utf-8")
 I18N = (WEB / "i18n.js").read_text(encoding="utf-8")
 CHAT = (WEB / "agentchat.js").read_text(encoding="utf-8")
@@ -14,12 +15,14 @@ EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF\u2B50\u2705\u274C]")
 
 
 class TelegramPageTest(unittest.TestCase):
-    def test_the_section_is_a_part_of_settings_voice_with_its_script_and_style(self):
-        self.assertRegex(HTML, r'<section class="sec stvoice" data-sub="voice" id="tgm-section" aria-labelledby="tgm-h"')
+    def test_the_section_is_a_page_of_message_channels_with_its_script_and_style(self):
+        channels = HTML[HTML.index('id="view-channels"'):HTML.index('id="view-rag"')]
+        self.assertRegex(channels, r'<section class="sec stvoice" data-sub="telegram" id="tgm-section" aria-labelledby="tgm-h"')
         self.assertIn('id="tgm-root"', HTML)
         self.assertIn('<script defer src="web/telegram.js"></script>', HTML)
         self.assertIn('href="web/telegram.css"', HTML)
-        self.assertIn('settingsAt("tgm-h", "voice")', (WEB / "shell.js").read_text(encoding="utf-8"))
+        self.assertIn('pageAt("channels", "telegram", "tgm-h")', (WEB / "shell.js").read_text(encoding="utf-8"))
+        self.assertIn('e.detail === "channels:telegram"', JS)
 
     def test_the_button_is_in_the_header_of_chat_and_code_hidden_until_it_can_work(self):
         self.assertRegex(HTML, r'<button type="button" class="btn" id="tgm-move"[^>]*data-t="tgm.move" hidden>')
@@ -53,15 +56,15 @@ class TelegramPageTest(unittest.TestCase):
         self.assertIn('{ dismiss: p.id }', JS)
         self.assertIn('setAttribute("aria-label", `${T("tgm.authorise")} ${p.id}`)', JS)
 
-    def test_the_permission_level_is_the_servers_setting_for_telegram(self):
-        self.assertIn('api("POST", "api/permission-level", { channel: "telegram", level: sel.value })', JS)
-        self.assertIn('api("GET", "api/permission-level")', JS)
-        self.assertNotIn("{ mode: sel.value }", JS)
-        self.assertIn('T("lvl.where.telegram"', JS)
-        self.assertIn('T("lvl.risk")', JS)
+    def test_the_permission_level_is_the_servers_setting_for_telegram_set_in_settings_permissions(self):
+        self.assertIn('api("POST", "api/permission-level", { channel, level: m })', PERMS)
+        self.assertIn('levelCard("telegram")', PERMS)
+        self.assertNotIn("api/permission-level", JS)                                       # here it is only shown, with a button to Permissions
+        self.assertIn('openPage("settings", "permissions")', JS)
+        self.assertIn('T("lvl.risk")', PERMS)
 
     def test_the_permission_level_is_the_chats_own_four_levels(self):
-        self.assertIn('T("ag.mode." + m)', JS)
+        self.assertIn('T("ag.mode." + m)', PERMS)
         for mode in ("plan", "read_only", "default", "auto"):
             self.assertIn(f'"ag.mode.{mode}"', I18N)
 

@@ -13,7 +13,7 @@ agree with that.
   nssm set TaDaMoo AppEnvironmentExtra TADAMOO_SUPERVISED=1
   ```
 
-- **Restart (Settings > Admin).** Under a supervisor (`TADAMOO_SUPERVISED=1`) the server answers, then exits with `RESTART_EXIT` (76, `tadamoo/restart.py`), so the launcher (or the service) starts
+- **Restart (Settings > System).** Under a supervisor (`TADAMOO_SUPERVISED=1`) the server answers, then exits with `RESTART_EXIT` (76, `tadamoo/restart.py`), so the launcher (or the service) starts
   it again. Without the variable a plain restart relaunches the command by a detached helper; with `TADAMOO_SERVICE_NAME` set it asks the service manager (`sc stop`, `sc start`),
   which needs the right to stop the service.
 - **Turn off.** The tray's Turn off runs `Ferma-TaDaMoo.ps1`, which stops the Windows service itself, with an elevation prompt (UAC) when the shell is not elevated.
