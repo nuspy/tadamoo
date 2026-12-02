@@ -15,7 +15,6 @@ import json
 import logging
 import re
 import shutil
-import threading
 from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify, request
@@ -28,12 +27,6 @@ bp = Blueprint("personas", __name__)
 
 _NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
 _CLIP_RE = re.compile(r"^[a-zA-Z0-9_. -]+\.mp4$")
-
-# Job di ingest documenti->personalita' (Fase 5), uno per persona. Stato in
-# memoria, interrogato via GET /personas/<name>/ingest/state.
-_ingest_jobs: dict[str, dict] = {}
-_ingest_lock = threading.Lock()
-
 
 def _cfg():
     return current_app.config["CB_CONFIG"]
@@ -55,15 +48,6 @@ def _persona_dir(name: str) -> Path | None:
 
 def _read_manifest(pdir: Path) -> dict:
     return json.loads((pdir / "manifest.json").read_text(encoding="utf-8"))
-
-
-def _rag_count(pdir: Path) -> int:
-    """Numero di chunk nell'indice RAG della persona (0 se non ne ha)."""
-    try:
-        meta = json.loads((pdir / "rag" / "meta.json").read_text(encoding="utf-8"))
-        return int(meta.get("count") or 0)
-    except (OSError, json.JSONDecodeError, ValueError, TypeError):
-        return 0
 
 
 def _write_manifest(pdir: Path, manifest: dict) -> None:
@@ -112,8 +96,6 @@ def personas_list():
                 "personality": m.get("personality") or "",
                 "system_prompt": m.get("system_prompt") or "",
                 "knowledge_project": m.get("knowledge_project") or "",
-                "has_personality_docs": bool(m.get("personality_from_docs")),
-                "knowledge_chunks": _rag_count(p),
             })
     return jsonify({"personas": out})
 
@@ -345,65 +327,3 @@ def personas_clip_delete(name: str, clip: str):
     manifest["clips"] = [c for c in manifest.get("clips", []) if c != rel]
     _write_manifest(pdir, manifest)
     return jsonify({"status": "ok", "clips": manifest["clips"]})
-
-
-# --- ingest documenti -> personalita'/sapere (Fase 5) ------------------------
-
-def _run_ingest_job(cfg, name: str, path: Path) -> None:
-    """Esegue la pipeline in background aggiornando il job in `_ingest_jobs`."""
-    job = _ingest_jobs.get(name)
-    if job is None:
-        return
-
-    def progress(phase: str, pct: float, detail: str = "") -> None:
-        job.update(phase=phase, percent=round(float(pct), 1), detail=detail)
-
-    try:
-        from . import persona_ingest
-        job.update(state="running")
-        result = persona_ingest.run_ingest(cfg, name, path, progress)
-        job.update(state="done", phase="done", percent=100.0, result=result)
-    except Exception as e:  # noqa: BLE001 - superficie d'errore per la GUI
-        log.exception("ingest persona %s fallito", name)
-        job.update(state="error", error=str(e))
-
-
-@bp.post("/personas/<name>/ingest")
-def persona_ingest_start(name: str):
-    """Carica un documento e avvia l'estrazione personalita'+sapere (ASINCRONO).
-    La GUI segue con GET /personas/<name>/ingest/state."""
-    from . import persona_ingest
-    pdir = _persona_dir(name)
-    if pdir is None or not (pdir / "manifest.json").is_file():
-        return jsonify({"error": "persona non trovata"}), 404
-    file = request.files.get("file") or request.files.get("doc")
-    if file is None or not file.filename:
-        return jsonify({"error": "campo multipart 'file' mancante"}), 400
-    fname = Path(file.filename).name
-    ext = Path(fname).suffix.lower()
-    if ext not in persona_ingest.SUPPORTED_EXTS:
-        allowed = ", ".join(sorted(persona_ingest.SUPPORTED_EXTS))
-        return jsonify({"error": f"formato non supportato ({ext}); ammessi: {allowed}"}), 400
-    with _ingest_lock:
-        cur = _ingest_jobs.get(name)
-        if cur and cur.get("state") == "running":
-            return jsonify({"error": "importazione già in corso per questa persona"}), 409
-        _ingest_jobs[name] = {"state": "running", "phase": "queued",
-                              "percent": 0.0, "detail": fname,
-                              "error": None, "result": None}
-    docs = pdir / "docs"
-    docs.mkdir(exist_ok=True)
-    dest = docs / fname
-    file.save(dest)
-    log.info("Persona %s: ingest avviato (%s, %d byte)", name, fname, dest.stat().st_size)
-    threading.Thread(target=_run_ingest_job, args=(_cfg(), name, dest),
-                     name=f"persona-ingest-{name}", daemon=True).start()
-    return jsonify({"status": "started", "file": fname}), 202
-
-
-@bp.get("/personas/<name>/ingest/state")
-def persona_ingest_state(name: str):
-    job = _ingest_jobs.get(name)
-    if not job:
-        return jsonify({"state": "idle"})
-    return jsonify(job)

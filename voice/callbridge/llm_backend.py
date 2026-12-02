@@ -880,36 +880,6 @@ def swap_check(cfg, model: str, provider: str = "") -> dict:
     }
 
 
-def embed_endpoint(cfg) -> tuple[str, str, str] | None:
-    """(base_url, api_key, modello) per gli EMBEDDING, o None se non configurati.
-
-    Il modello di embedding non è quello di chat: per usarne uno diverso basta
-    un secondo provider nel registro (stesso tipo, altro modello) assegnato al
-    consumatore "embed". Senza assegnazione vale il campo storico
-    `lmstudio_embed_model`, così le configurazioni esistenti non cambiano.
-    """
-    try:
-        from . import llm_providers
-        prov = llm_providers.provider_for(cfg, "embed")
-        # `embed_model`, NON `model`: sono due cose diverse, e assegnare lo
-        # stesso provider a chat ed embedding manderebbe altrimenti un LLM da
-        # 35B alla /embeddings.
-        modello = (prov or {}).get("embed_model", "").strip() if prov else ""
-        if prov and modello:
-            spec = llm_providers.TYPES.get(prov.get("type") or "", {})
-            base = ((prov.get("base_url") or "").strip()
-                    or spec.get("chat_base_url") or spec.get("base_url") or "")
-            key = ((prov.get("oauth") or {}).get("access_token")
-                   or prov.get("api_key") or cfg.lmstudio_api_key or "local")
-            return base, key, modello
-    except Exception as e:  # noqa: BLE001 - registro assente
-        log.debug("provider di embedding non risolto: %s", e)
-    storico = (getattr(cfg, "lmstudio_embed_model", "") or "").strip()
-    if not storico:
-        return None
-    return (cfg.lmstudio_base_url, cfg.lmstudio_api_key or "lm-studio", storico)
-
-
 def warm_backend(cfg, prefer: str = "") -> tuple[str, str, str] | None:
     """(backend, base_url, modello) del primo backend che ha GIA' un modello in
     memoria, `prefer` per primo. None se nessuno dei due ne ha.

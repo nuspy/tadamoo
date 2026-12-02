@@ -81,7 +81,7 @@ def prova(pid: str):
 
 @bp.post("/llm/assign")
 def assegna():
-    """Collega un consumatore (chat | copilot | embed) a un provider."""
+    """Collega un consumatore (chat | copilot) a un provider."""
     body = request.get_json(silent=True) or {}
     consumer = (body.get("consumer") or "").strip()
     pid = (body.get("provider") or "").strip() or None

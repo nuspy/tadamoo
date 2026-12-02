@@ -138,7 +138,7 @@ TYPES: dict[str, dict] = {
 }
 
 # Consumatori che possono avere un provider proprio.
-CONSUMERS = ("chat", "copilot", "embed")
+CONSUMERS = ("chat", "copilot")
 
 _lock = threading.Lock()
 _models_cache: dict[str, tuple[float, list[dict]]] = {}
@@ -348,7 +348,7 @@ def test(cfg, pid: str) -> dict:
 # --- risoluzione per i consumatori --------------------------------------------
 
 def provider_for(cfg, consumer: str) -> dict | None:
-    """Provider assegnato a `consumer` ("chat" | "copilot" | "embed")."""
+    """Provider assegnato a `consumer` ("chat" | "copilot")."""
     data = load()
     pid = (data.get("assignments") or {}).get(consumer) or ""
     return _find(data, pid) if pid else None
@@ -380,7 +380,6 @@ def public(data: dict | None = None) -> dict:
             "id": p.get("id"), "type": p.get("type"), "name": p.get("name"),
             "base_url": p.get("base_url") or spec.get("base_url", ""),
             "model": p.get("model", ""),
-            "embed_model": p.get("embed_model", ""),
             "has_key": bool((p.get("api_key") or "").strip()),
             "oauth_account": oauth.get("account", ""),
             "oauth_connected": bool(oauth.get("access_token")),
@@ -417,9 +416,6 @@ def add(prov: dict) -> dict:
             "name": (prov.get("name") or TYPES[tipo]["label"]).strip(),
             "base_url": (prov.get("base_url") or "").strip(),
             "model": (prov.get("model") or "").strip(),
-            # Il modello che VETTORIZZA non è quello che conversa: tenerli nello
-            # stesso campo faceva passare un LLM da 35B alla /embeddings.
-            "embed_model": (prov.get("embed_model") or "").strip(),
             "api_key": (prov.get("api_key") or "").strip(),
         }
         data["providers"].append(voce)
@@ -443,7 +439,7 @@ def update(pid: str, campi: dict) -> dict:
         prov = _find(data, pid)
         if prov is None:
             raise KeyError(pid)
-        for k in ("name", "base_url", "model", "embed_model", "api_key"):
+        for k in ("name", "base_url", "model", "api_key"):
             if k in campi:
                 prov[k] = (campi[k] or "").strip()
         save(data)

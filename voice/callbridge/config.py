@@ -207,13 +207,11 @@ class Config:
     direct_temperature: float = 0.3
     agent_max_wait_s: float = 900.0         # how long one spoken request waits for the harness turn to end
     agent_poll_s: float = 0.7
-    # Models of the services that read text with an OpenAI-compatible server (persona ingestion, the external LLM registry).
+    # Models of the services that read text with an OpenAI-compatible server (the external LLM registry).
     lmstudio_base_url: str = "http://127.0.0.1:1234/v1"
     lmstudio_model: str = ""                # "" = the first model the server has loaded
     lmstudio_api_key: str = "lm-studio"
     lmstudio_response_timeout_s: float = 120.0
-    # Embeddings of persona ingestion: the id of the embedding model; "" = lexical retrieval only.
-    lmstudio_embed_model: str = ""
     # --- Backend LLM della chat avatar: LM Studio OPPURE vLLM ---
     # Scelta ESPLICITA dalla GUI. "" = auto (retrocompatibile: vLLM se
     # `vllm_model` e' valorizzato, altrimenti LM Studio). Vale SOLO per la chat
@@ -239,8 +237,6 @@ class Config:
     vllm_manager_url: str = "http://127.0.0.1:7860"
     vllm_model: str = ""                     # es. sahilchachra/Qwen3.6-35B-A3B-uncensored-heretic-AWQ
     vllm_ensure_timeout_s: float = 300.0     # quanto attendiamo il cold start (pesi + JIT)
-    persona_ingest_chunk_tokens: int = 1800  # ~dimensione blocco (stima 4 char/token)
-    persona_ingest_overlap_tokens: int = 200
 
     # --- Turn-taking / barge-in (Task #7) ---
     # Se l'interlocutore parla mentre il TTS sta suonando, la risposta in corso
