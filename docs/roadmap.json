@@ -2519,8 +2519,10 @@
       "decisions": [
         "Deciso da te il 2 dicembre: vale per tutti i modelli, locali e in cloud (per esempio Qwen in cloud), non solo per Flash-Next.",
         "Fronte in più indicato da te: le memorie dei progetti passati e quelle su di te che entrano nel prompt (oggi le note del progetto arrivano in coda scelte per parole e dalla sessione tecnica, la scheda su di te sta nel prompt di sistema).",
-        "In discussione: tua proposta di togliere la regola del due per gli script e di dare le approvazioni in automatico.",
-        "Primo passo: misurare i token che strumenti e memorie occupano oggi nel prompt dell'harness, nei connettori MCP e nei nodi del planner; poi scegliere dove provarla."
+        "Deciso da te: lo script eredita il livello di permesso (e quindi regola del due e approvazioni) da dove viene chiamato.",
+        "Deciso da te: il catalogo delle funzioni si aggiorna da solo con skill, MCP, mod, connettori, plugin e memorie dei progetti che si aggiungono, si tolgono e crescono.",
+        "Si integra con gli strumenti a freddo (tadamoo/cold_tools.py): l'elenco breve e tool_help restano la scoperta, tool_help dà anche la firma Python, lo script fa le catene.",
+        "Misurato il 2 dicembre (settimana 24/11-1/12): 51 strumenti, circa 10.000 token di definizioni; 931 chiamate a strumenti nell'harness, 582 (62%) in 69 catene di sole letture, 5,5 di fila in media; l'executor su Qwen ha fatto 2.273 richieste da 106.000 token di prompt in media (97% in cache)."
       ],
       "risks": [
         "Ogni modello deve scrivere script corretti: da provare sui modelli che usi (Flash-Next in locale, Qwen in cloud) prima di farne il modo normale.",
