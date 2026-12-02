@@ -2520,7 +2520,7 @@
       "id": "rm115",
       "num": 115,
       "group": "todo",
-      "status": "none",
+      "status": "decision",
       "branch": "",
       "title": "Modalità codice per gli strumenti (Code Mode / chiamata degli strumenti tramite codice)",
       "summary": "2 dicembre, su tua richiesta: invece di chiamare gli strumenti uno alla volta, tornando ogni volta dal modello con i risultati intermedi nel contesto e con l'elenco intero degli strumenti nel prompt, il modello vede gli strumenti come funzioni tipizzate, scrive uno script che li concatena e lo script gira in un ambiente isolato; al modello torna solo il risultato. Idea di Cloudflare (Code Mode), di Anthropic (code execution with MCP, programmatic tool calling) e di Block (Goose). Per noi lo script sarebbe in Python, che sappiamo già eseguire. Niente costruito.",
@@ -2530,12 +2530,16 @@
         "Deciso da te: lo script eredita il livello di permesso (e quindi regola del due e approvazioni) da dove viene chiamato.",
         "Deciso da te: il catalogo delle funzioni si aggiorna da solo con skill, MCP, mod, connettori, plugin e memorie dei progetti che si aggiungono, si tolgono e crescono.",
         "Si integra con gli strumenti a freddo (tadamoo/cold_tools.py): l'elenco breve e tool_help restano la scoperta, tool_help dà anche la firma Python, lo script fa le catene.",
-        "Misurato il 2 dicembre (settimana 24/11-1/12): 51 strumenti, circa 10.000 token di definizioni; 931 chiamate a strumenti nell'harness, 582 (62%) in 69 catene di sole letture, 5,5 di fila in media; l'executor su Qwen ha fatto 2.273 richieste da 106.000 token di prompt in media (97% in cache)."
+        "Misurato il 2 dicembre (settimana 24/11-1/12): 51 strumenti, circa 10.000 token di definizioni; 931 chiamate a strumenti nell'harness, 582 (62%) in 69 catene di sole letture, 5,5 di fila in media; l'executor su Qwen ha fatto 2.273 richieste da 106.000 token di prompt in media (97% in cache).",
+        "Piano di Oracle (2 dicembre) in docs/plans/code_mode/: F0 misura (dimensione dei risultati nell'audit, tempi nel log d'uso), F1 run_script con le firme Python e le chiamate sotto la card dello script, F2 fonti come funzioni (note, progetti, sessioni, piani, MCP, skill), F3 catalogo che si aggiorna da solo senza cambiare l'elenco a chat aperta, F4 confronto A/B su quattro classi di compiti, F5 dieta del prompt dopo l'A/B.",
+        "Stima corretta da Oracle: al massimo circa 400 giri di modello in meno a settimana (7% delle chiamate dell'executor), realisticamente la metà; ogni giro tolto vale circa 3.200 token non in cache, 975 generati e la sua attesa. La mia prima stima (22%) contava le chiamate, non i giri.",
+        "Da decidere (sette domande): script solo di chiamate a strumenti o Python libero; memorie iniettate o richiamate; ai() negli script; acceso di default o per rotta; via alla GPU per l'A/B su Flash-Next; soglie di «buono quanto prima»; testo intero degli script salvato o solo l'impronta."
       ],
       "risks": [
         "Ogni modello deve scrivere script corretti: da provare sui modelli che usi (Flash-Next in locale, Qwen in cloud) prima di farne il modo normale.",
         "I permessi per strumento, le approvazioni e la regola del due devono continuare a valere anche per le chiamate fatte dallo script.",
-        "Con uno script si vede meno passo per passo cosa fa l'agente: serve il registro delle chiamate."
+        "Con uno script si vede meno passo per passo cosa fa l'agente: serve il registro delle chiamate.",
+        "Trovato da Oracle: switch_visuals cambia la lista degli strumenti a chat aperta, contro la regola degli strumenti a freddo (cache del prefisso)."
       ],
       "solved": []
     }
