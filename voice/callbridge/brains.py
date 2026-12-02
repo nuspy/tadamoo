@@ -141,7 +141,7 @@ class DirectBrain:
             found = k.fetch(text, how="speech")                   # inside the function's time budget; late or failed: no passages, and the note says so
             tail, note = found.block, ("; ".join(p for p in ("archives: " + ", ".join(found.names) if found.names else "", found.marker) if p))
         try:
-            for piece in api.chat_stream(self.messages(api, text, context_note, reply_language, tail), max_tokens=int(self.cfg.direct_max_tokens), temperature=float(self.cfg.direct_temperature), extra=SIDE):
+            for piece in api.chat_stream(self.messages(api, text, context_note, reply_language, tail), max_tokens=int(self.cfg.direct_max_tokens) or None, temperature=float(self.cfg.direct_temperature), extra=SIDE):
                 raw.append(piece)
                 clean = stripper.feed(piece)
                 if clean:
@@ -162,7 +162,7 @@ class DirectBrain:
     def ask_stream(self, text: str, source: str = "remote") -> Iterator[str]:
         """The full answer for a screen or an analysis: the model alone, no personality, no memory, no history, nothing spoken-style."""
         api = _api_of(self.cfg, self._api)
-        yield from api.chat_stream([{"role": "user", "content": text}], max_tokens=int(self.cfg.direct_max_tokens) * 8)
+        yield from api.chat_stream([{"role": "user", "content": text}], max_tokens=int(self.cfg.direct_max_tokens) * 8 or None)
 
 
 # ------------------------------------------------------------------------------------------------ harness

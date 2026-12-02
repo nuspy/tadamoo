@@ -62,7 +62,12 @@ def test_the_voice_service_and_the_page_are_told_apart_and_nobody_else_is():
     assert heavy_forward.function_of(Handler("voice", voice=False)) == ""                  # another program on this PC cannot claim to be the voice service
     assert heavy_forward.function_of(Handler("voice", remote=True)) == "" and heavy_forward.function_of(Handler("voice", ip="192.168.1.5")) == ""
     assert heavy_forward.function_of(Handler(None)) == "" and heavy_forward.function_of(Handler("executor")) == ""
-    assert heavy_forward.wants(Handler("voice"), Svc(True)) and not heavy_forward.wants(Handler("voice"), Svc(False)) and not heavy_forward.wants(Handler("voice", voice=False), Svc(True))
+    assert heavy_forward.wants(Handler("voice"), Svc(True)) and not heavy_forward.wants(Handler("voice", voice=False), Svc(True))
+    assert heavy_forward.wants(Handler("voice"), Svc(False))                                # no swap: the voice follows its provider, the cloud one here
+    here = Svc(False)
+    here.heavy_swap.registry.provider_for = lambda function: {"id": "this", "type": "basalt"}
+    assert not heavy_forward.wants(Handler("voice"), here)                                   # pointed at this server: the local model answers
+    assert not heavy_forward.wants(Handler("chat", voice=False), Svc(False))                # the page's Chat follows the swap only
 
 
 def test_a_voice_request_goes_to_the_swaps_provider_for_the_voice_function_without_local_archive_passages(monkeypatch):

@@ -1,7 +1,8 @@
 """The Chat page and the voice service while the local model is out for a heavy job (docs/heavy-swap.md): their requests to `/v1/chat/completions` go to the
 provider the swap named, with the provider's key and model, and the answer is handed back as it arrives. Only the page of this PC asks for it (the header
 `X-Tadamoo-Function: chat`) and the voice service with its token (`voice`: the copilot, the meetings, the calls and the avatar's direct brain); any other program
-that calls the server still meets the local model and the 503 that says why it is out."""
+that calls the server still meets the local model and the 503 that says why it is out. Without a swap the voice service's requests go to the provider its
+function points at when that is not this server (the Primary model in the cloud, for one), so the direct brain answers with the model the person chose."""
 from __future__ import annotations
 
 import json
@@ -11,6 +12,7 @@ import requests
 
 from serve import settings
 from tadamoo import untrusted
+from tadamoo.llm import store as _store  # noqa: F401 (adds the type of this server to TYPES)
 from tadamoo.llm.usage import counts as usage_counts
 from tadamoo.llmswitch.providers import TYPES
 from tadamoo.rag.recall import CLOSING, SOURCE
@@ -33,11 +35,20 @@ def function_of(handler) -> str:
 
 
 def wants(handler, svc) -> bool:
-    """Whether this request is the Chat page's or the voice service's and a swap is on."""
-    if not function_of(handler):
+    """Whether this request is the Chat page's or the voice service's and a swap is on, or the voice service's and the voice function points at a
+    provider that is not this server (the Primary model in the cloud, for one): its words then go where the person sent that function."""
+    function = function_of(handler)
+    if not function:
         return False
     swap = getattr(svc, "heavy_swap", None)
-    return swap is not None and swap.registry.swap() is not None
+    if swap is None:
+        return False
+    if swap.registry.swap() is not None:
+        return True
+    if function != "voice":
+        return False
+    prov = swap.registry.provider_for(function)
+    return bool(prov) and not TYPES.get(prov.get("type") or "", {}).get("this_server")
 
 
 def forward(handler, svc, raw: bytes) -> bool:

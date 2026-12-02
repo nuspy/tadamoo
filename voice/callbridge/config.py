@@ -196,11 +196,12 @@ class Config:
     calls_archives: tuple = ()
     meetings_private_output: str = ""       # part of the name of an output device only the person hears: where an archive that asks by voice asks
     direct_system_prompt: str = (
-        "You are talking by voice, in real time. Answer briefly and naturally, in plain sentences with punctuation: "
-        "no markdown, lists, symbols or code."
+        "You are talking by voice, in real time. Answer naturally, in plain sentences with punctuation: no markdown, lists, tables, "
+        "symbols, emoji or code. Say as much as the request needs: a line for small talk, the whole account when you are asked to tell "
+        "or explain something."
     )
     direct_history_turns: int = 8           # recent turns kept in the rolling context
-    direct_max_tokens: int = 400
+    direct_max_tokens: int = 0              # 0: no limit of ours, the model ends its answer
     # Low on purpose: at the server's own default temperature multilingual models switch alphabet in the middle of a sentence (Cyrillic or
     # Chinese words in an Italian answer); at 0.3 that went away.
     direct_temperature: float = 0.3
