@@ -1934,7 +1934,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Deciso da te: di base l'addestramento solo sulla voce del proprietario (sue registrazioni della frase); l'addestramento per uso generico (voci sintetiche) solo se scelto apposta.
 - Deciso da te: filtro facoltativo «solo la mia voce» con il riconoscimento già fatto (tadamoo/speech/voiceid.py: timbro e tono), sicurezza bassa.
 - Deciso da te: tutto si imposta accanto alla scelta di cosa avviare, in Voce/Avatar > Comune.
-- Da decidere: l'audio di confronto per l'addestramento (quello di openWakeWord è 17 GB e non commerciale, oppure un insieme nostro da dati liberi).
+- Deciso da te: niente insieme di confronto da 17 GB (solo per l'addestramento, non commerciale); un insieme piccolo nostro da dati liberi, meno pretese sullo scarto, prove prima di decidere quante ore.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
