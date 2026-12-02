@@ -300,11 +300,12 @@ def plans_summary(client: PlannerClient) -> str:
 
 
 def register_planner_tools(registry: ToolRegistry, client: PlannerClient, confirmer: Confirmer, step_archives: Optional[Callable[[List[str]], str]] = None,
-                           started: Optional[Set[str]] = None, skill_text: Optional[Callable[[str], str]] = None) -> None:
+                           started: Optional[Set[str]] = None, skill_text: Optional[Callable[[str], str]] = None,
+                           compactions: Callable[[], int] = lambda: 0) -> None:
     seen: Dict[str, int] = {}                       # the revision of each plan as the model last read it
     started = started if started is not None else set()       # the plans this conversation created or started: the only ones the planner writes to it about
 
-    given: Set[str] = set()                         # the skills of whole plans already handed to this conversation: it still has them, they are not repeated
+    given: Dict[Tuple[Any, str], int] = {}          # the skills of whole plans handed to this conversation, with the compaction count then: until the next compaction it still has them
 
     def skills_note(plan: Dict[str, Any], node_id: str, profile: Optional[Dict[str, Any]]) -> str:
         """The instructions of the skills the step is given: the plan's (once for this conversation) and the step's own, which apply to this step only."""
@@ -315,7 +316,7 @@ def register_planner_tools(registry: ToolRegistry, client: PlannerClient, confir
         for names, heading, keep in ((whole, "Skills of the whole plan (apply them to every step of it)", True), (own, "Skills of this step (they apply to this step only)", False)):
             blocks = []
             for name in names:
-                if keep and (plan.get("plan_id"), name) in given:
+                if keep and given.get((plan.get("plan_id"), name)) == compactions():
                     continue
                 try:
                     text = skill_text(name)
@@ -323,7 +324,7 @@ def register_planner_tools(registry: ToolRegistry, client: PlannerClient, confir
                     text = ""
                 blocks.append(f"### {name}\n{text}" if text else f"### {name}\nThis skill is not available here (not installed, or turned off): tell the person.")
                 if keep and text:
-                    given.add((plan.get("plan_id"), name))
+                    given[(plan.get("plan_id"), name)] = compactions()
             if blocks:
                 parts.append(heading + ":\n" + "\n\n".join(blocks))
         return "\n\n".join(parts)

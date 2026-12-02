@@ -1,4 +1,4 @@
-"""A plan step is given the skills it declares: the whole plan's (to every step, once for the conversation) and its own (to that step only)."""
+"""A plan step is given the skills it declares: the whole plan's (to every step, once for the conversation and again after a compaction) and its own (to that step only)."""
 import sys
 import uuid
 from pathlib import Path
@@ -81,6 +81,24 @@ def test_a_step_started_gets_the_instructions_of_its_skills_and_the_plans_come_o
     reg.execute("plan_get", {"plan_id": pid})
     second = reg.execute("plan_step_start", {"plan_id": pid, "node_id": "s2", "quote": "inizia il passo due"})
     assert "Step s2 started" in second and "ALPHA RULES" not in second and "BETA RULES" not in second and "Skills of" not in second     # the plan's were given already; beta was s1's only
+
+
+def test_after_a_compaction_the_next_step_is_given_the_plans_skills_again(world):  # noqa: F811
+    client, agent, build = world
+    reg, folded = ToolRegistry(), [0]
+    register_planner_tools(reg, client, Confirmer(agent, Asker()), skill_text=read, compactions=lambda: folded[0])
+    pid = server_plan(client, ["alpha"], [])
+    agent.last_user_text = "inizia il passo uno"
+    reg.execute("plan_get", {"plan_id": pid})
+    assert "ALPHA RULES" in reg.execute("plan_step_start", {"plan_id": pid, "node_id": "s1", "quote": "inizia il passo uno"})
+    agent.last_user_text = "completalo"
+    reg.execute("plan_get", {"plan_id": pid})
+    reg.execute("plan_mark", {"plan_id": pid, "node_id": "s1", "status": "completed", "quote": "completalo"})
+    folded[0] = 1                                                          # the context was compacted: the instructions may be gone from it
+    agent.last_user_text = "inizia il passo due"
+    reg.execute("plan_get", {"plan_id": pid})
+    second = reg.execute("plan_step_start", {"plan_id": pid, "node_id": "s2", "quote": "inizia il passo due"})
+    assert "Skills of the whole plan" in second and "ALPHA RULES" in second
 
 
 def test_without_a_way_to_read_skills_a_step_starts_as_before(world):  # noqa: F811

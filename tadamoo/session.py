@@ -759,7 +759,8 @@ class Session:
                         continue
             return ""
         register_planner_tools(self.agent.tools, client, Confirmer(self.current, ask=self._ask, auto=lambda: self.built.permissions.level.value == "auto"),
-                               step_archives=recall.bring if recall is not None else None, started=self._started_plans, skill_text=skill_text)
+                               step_archives=recall.bring if recall is not None else None, started=self._started_plans, skill_text=skill_text,
+                               compactions=lambda: getattr(getattr(getattr(self.agent, "context", None), "compaction", None), "count", 0) or 0)
         register_ask_tool(self.agent.tools, self.current, self._question)
         self.agent.system_prompt += "\n\n" + qs.PROMPT_RULES
         self.agent.messages[0] = self.agent._system_message()
