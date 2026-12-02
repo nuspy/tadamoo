@@ -38,7 +38,7 @@ def _text(what, pros, cons, when, cache):
 
 CATALOG: Dict[str, Dict[str, Any]] = {
     "injection": {
-        "default": "tail", "on": True, "exists": True,
+        "default": "mixed", "on": True, "exists": True,
         "label": {"en": "Injection", "it": "Iniezione"},
         "text": _t(
             _text("Adds information the model does not have: your rules, reference documents, memories.",
@@ -62,6 +62,13 @@ CATALOG: Dict[str, Dict[str, Any]] = {
                                 _text("Dopo il tuo messaggio aggiunge le memorie e le note che corrispondono a ciò che hai chiesto, segnate come dati e non come ordini.",
                                       "Si aggiunge solo ciò che serve; l'inizio della conversazione non cambia.", "Può perdere una nota che usa altre parole.",
                                       "Molte note o documenti, di cui ogni richiesta ne richiede pochi.", "Nessuno: va in coda."))},
+            "mixed": {"label": {"en": "Halfway", "it": "A metà strada"},
+                      "text": _t(_text("After your message, adds the one or two notes that match best, and one line with how many more there are and the tool that reads them.",
+                                       "The notes that matter most arrive by themselves; the others cost nothing until the model asks for them.", "A note further down is read only if the model thinks to ask.",
+                                       "Many notes, with models that call tools well.", "None: it is added at the end."),
+                                 _text("Dopo il tuo messaggio aggiunge le una o due note più pertinenti e una riga con quante altre ce ne sono e lo strumento che le legge.",
+                                       "Le note che contano di più arrivano da sole; le altre non costano niente finché il modello non le chiede.", "Una nota più in basso si legge solo se il modello pensa di chiederla.",
+                                       "Molte note, con modelli che usano bene gli strumenti.", "Nessuno: va in coda."))},
             "on_request": {"label": {"en": "On request", "it": "Su richiesta"},
                            "text": _t(_text("Adds nothing by itself; the model calls a search tool when it decides it needs something.",
                                             "No tokens spent when nothing is needed.", "The model may not think to look.",

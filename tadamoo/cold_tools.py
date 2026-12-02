@@ -15,7 +15,7 @@ from typing import Any, List, Optional
 
 from tadamoo.tools.registry import EffectClass
 
-BASE = ("repo_diagram", "task_add", "task_subtasks", "task_update")      # cold whenever the option is on: no skill owns them
+BASE = ("repo_diagram", "task_add", "task_subtasks", "task_update", "project_notes")      # cold whenever the option is on: no skill owns them
 
 
 def cold_names(choices_file: Any = None) -> tuple:

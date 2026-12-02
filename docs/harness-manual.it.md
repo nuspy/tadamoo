@@ -222,8 +222,9 @@ L'agente può tenere appunti brevi su un progetto e rileggerli nelle conversazio
   dopo il tuo messaggio, come dati: una parola condivisa vale fino a 1 punto (meno se molti appunti la hanno), una specifica come
   `sm_120` o `e-mail` fino a 2, le parole comuni (il, di, the, and) non contano mai, e un appunto ha bisogno di 1,5 punti (o di tutte le
   parole di una richiesta di tre o meno). Si aggiungono al più quattro appunti e 600 token. *Impostazioni → Memorie → Note di progetto*
-  cambia i punti, il numero e il limite di token, ciascuno con la sua spiegazione. L'impostazione è *Iniezione → Recupero in coda* nelle impostazioni della Chat (la predefinita); con le
-  altre due scelte non si aggiunge nulla e l'agente chiama `recall` quando vuole.
+  cambia i punti, il numero e il limite di token, ciascuno con la sua spiegazione. L'impostazione è *Iniezione* nelle impostazioni della Chat: *A metà strada* (la predefinita) aggiunge i due che corrispondono meglio
+  e una riga con quanti altri ce ne sono, *Recupero in coda* li aggiunge tutti; con le altre due scelte non si aggiunge nulla e l'agente
+  chiama `recall` quando vuole. Gli appunti degli altri progetti si leggono con `project_notes`.
 - **Vedere e cercare.** `/memory` mostra gli ultimi dieci appunti (ciascuno tagliato a 300 caratteri), `/memory parole` cerca, `/status`
   li conta.
 - **Toglierne uno.** Chiedi all'agente di dimenticarlo (usa l'id dell'appunto) oppure, senza conversazioni aperte, cancella il file

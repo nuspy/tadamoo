@@ -471,3 +471,11 @@ Serve Node (`addons/node`) e esbuild (`addons/esbuild`). Copia dei sette mod uff
 - La riga dei token letti e scritti che lampeggia mentre l'agente scrive: da chiarire in quale finestra (non è nel modulo PowerShell).
 - Pannello di inferenza: sezione «Funzioni» (31 livelli) nella pagina e sull'app Android: cambiarne uno per la conversazione (in rosso con «Ripristina»), cambiarne uno nel Machine Default, e verificare nei registri che la chiamata vera (per esempio la compattazione o la scelta delle note) parta con quel livello.
 - Chat nuova dopo il riavvio: la cartella `chat-workspace\ID` esiste, i file scritti dall'agente stanno lì, un ramo ne riceve una copia, e `.mcp.json` della cartella della Chat vale ancora.
+
+## Code Mode (2 dicembre 2026) — da provare sull'app vera, dopo il riavvio del server che decidi tu
+
+- Impostazioni di inferenza: accendere «Concatena gli strumenti in uno script (Code Mode)» e aprire una chat nuova; chiedere «cosa avevamo deciso su X e in quale chat?». Lo script deve chiamare notes.search, past.search o projects.notes; le chiamate compaiono sotto la card dello script; nel registro di audit ogni chiamata ha `script` e `result_chars`.
+- Al livello «default»: uno script chiede il permesso una volta (è codice libero); le sue chiamate di scrittura chiedono come sempre.
+- Con una chat aperta, installare un server MCP da Connettori: al turno dopo arriva la riga [state] «catalog=new: mcp:...» e mcp.<server>.<tool>() funziona dallo script; la lista degli strumenti inviata al modello non cambia (quota in cache invariata).
+- Impostazioni Chat > Iniezione: la nuova scelta «A metà strada» è la predefinita; con molte note pertinenti ne entrano 2 e la riga «[memory] N more project notes».
+- A/B su Flash-Next (GPU, 2-3 ore): solo con il tuo via in quel momento.

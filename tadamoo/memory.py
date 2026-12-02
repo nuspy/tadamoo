@@ -116,14 +116,66 @@ def fts_query(query: str, mode: str = "and") -> str:
     return (" OR " if mode == "or" else " ").join(parts)
 
 
+PROJECTS_FILE = "projects.json"
+_PROJECTS_LOCK = threading.Lock()
+
+
+def note_project(db_path: Path, folder: str | Path, notes: int) -> None:
+    """Writes the project of a memory database in `projects.json` beside it (database name -> folder, name, notes, last write), so a conversation
+    can list the other projects and read their notes. Written whole through a temporary file; a failure never reaches the caller."""
+    import json
+    registry = db_path.parent / PROJECTS_FILE
+    folder = Path(folder)
+    with _PROJECTS_LOCK:
+        try:
+            known = json.loads(registry.read_text(encoding="utf-8")) if registry.is_file() else {}
+        except (OSError, ValueError):
+            known = {}
+        if not isinstance(known, dict):
+            known = {}
+        known[db_path.name] = {"folder": str(folder), "name": folder.name, "notes": int(notes), "written": round(time.time(), 1)}
+        try:
+            tmp = registry.with_suffix(".tmp")
+            tmp.write_text(json.dumps(known, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(registry)
+        except OSError:
+            pass
+
+
+def known_projects(memory_dir: Path) -> Dict[str, Dict[str, Any]]:
+    """The projects of `projects.json` whose database still exists: database name -> folder, name, notes, last write."""
+    import json
+    try:
+        known = json.loads((memory_dir / PROJECTS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in known.items() if isinstance(v, dict) and (memory_dir / k).is_file()} if isinstance(known, dict) else {}
+
+
 class MemoryStore:
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(self, db_path: str | Path, folder: str | Path | None = None) -> None:
         self.path = Path(db_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         self.conn = sqlite3.connect(str(self.path), check_same_thread=False, timeout=10)
         self.conn.row_factory = sqlite3.Row
         self._init_db()
+        self.folder = Path(folder) if folder else None     # the project these notes are about, kept in projects.json at each write
+        if self.folder is not None:
+            note_project(self.path, self.folder, self.count())
+
+    @classmethod
+    def read_only(cls, db_path: str | Path) -> "MemoryStore":
+        """Another project's notes, opened for reading only: nothing is created or changed in its database."""
+        store = cls.__new__(cls)
+        store.path, store.folder, store._lock = Path(db_path), None, threading.RLock()
+        store.conn = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True, check_same_thread=False, timeout=10)
+        store.conn.row_factory = sqlite3.Row
+        return store
+
+    def _noted(self) -> None:
+        if self.folder is not None:
+            note_project(self.path, self.folder, self.count())
 
     def _init_db(self) -> None:
         with self._lock, self.conn:
@@ -168,6 +220,7 @@ class MemoryStore:
                 "INSERT INTO memories (id, category, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
                 (mem_id, category, text, now, now),
             )
+        self._noted()
         return mem_id
 
     def find(self, content: str) -> Optional[str]:
@@ -271,7 +324,10 @@ class MemoryStore:
     def delete_memory(self, memory_id: str) -> bool:
         with self._lock, self.conn:
             cur = self.conn.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
-            return cur.rowcount > 0
+            gone = cur.rowcount > 0
+        if gone:
+            self._noted()
+        return gone
 
     def close(self) -> None:
         with self._lock:
@@ -299,6 +355,23 @@ def register_memory_tools(registry: Any, store: MemoryStore) -> None:
     def forget(id: str) -> Dict[str, Any]:
         return {"id": id, "forgotten": store.delete_memory(id)}
 
+    def project_notes(project: str = "", query: str = "", limit: int = 10) -> Any:
+        projects = known_projects(store.path.parent)
+        if not project.strip():
+            return [{"project": v.get("name"), "folder": v.get("folder"), "notes": v.get("notes"), "written": v.get("written"),
+                     **({"this": True} if k == store.path.name else {})} for k, v in sorted(projects.items(), key=lambda kv: -float(kv[1].get("written") or 0))]
+        want = project.strip().lower()
+        hit = next((k for k, v in projects.items() if want in (str(v.get("name", "")).lower(), str(v.get("folder", "")).lower(), k.lower())), None)
+        if hit is None:
+            return f"No project '{project}'. Call project_notes with no project for the list."
+        other = MemoryStore.read_only(store.path.parent / hit)
+        try:
+            n = max(1, min(int(limit), 50))
+            rows = other.search(query, limit=n) if query.strip() else other.recent(n)
+        finally:
+            other.close()
+        return [{"id": m["id"], "category": m.get("category", ""), "content": m["content"]} for m in rows]
+
     registry.register(
         name="remember",
         description="Keeps a short note about this project (a decision, a convention, a fact that will matter later) for future conversations. Not the state or the progress of the current work: that lives in [state].",
@@ -320,3 +393,13 @@ def register_memory_tools(registry: Any, store: MemoryStore) -> None:
         description="Deletes one kept note, by the id that remember or recall gave.",
         parameters={"type": "object", "properties": {"id": {"type": "string", "description": "The note's id"}}, "required": ["id"]},
         effect=EffectClass.REVERSIBLE, handler=forget)
+    registry.register(
+        name="project_notes",
+        description="The notes kept about the person's other projects, read only: with no project, the list of projects (name, folder, how many notes, "
+                    "last written); with a project, its notes that match the words, or its latest ones.",
+        parameters={"type": "object", "properties": {
+            "project": {"type": "string", "description": "The project's name or folder, from the list"},
+            "query": {"type": "string", "description": "Words to look for; empty for the latest notes"},
+            "limit": {"type": "integer", "description": "How many notes", "default": 10}},
+            "required": []},
+        effect=EffectClass.PURE, handler=project_notes, untrusted=True)

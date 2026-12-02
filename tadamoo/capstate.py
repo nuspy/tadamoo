@@ -10,7 +10,7 @@ from typing import Any, Dict, Optional
 
 from tadamoo import netaddr
 
-FIELDS = ("window", "effort", "level", "plan_mode", "unattended", "steps", "max_tokens", "orchestration", "long_answer", "compaction", "reader", "address", "sampling", "knowledge", "voice", "folder", "files")
+FIELDS = ("window", "effort", "level", "plan_mode", "unattended", "steps", "max_tokens", "orchestration", "long_answer", "compaction", "reader", "address", "sampling", "knowledge", "voice", "folder", "files", "catalog")
 PROMPT_TOLD = ("window",)         # the fixed block already states these when the session is built
 
 
@@ -111,6 +111,14 @@ def read(agent: Any, *, window: int, unattended: bool) -> Dict[str, Any]:
             state["knowledge"] = index()
         except Exception as e:                                  # an archive that cannot be reached must not stop the conversation
             state["knowledge"] = f"not available now ({type(e).__name__})"
+    caps = getattr(agent, "capabilities", None)
+    if caps is not None and hasattr(caps, "changes"):          # skills, plugins and MCP servers installed, removed or switched since the conversation began
+        try:
+            caps.follow()
+            if caps.changes():
+                state["catalog"] = caps.changes()
+        except Exception:                                       # an index that cannot be read must not stop the conversation
+            pass
     voice = getattr(agent, "voice_state", None)
     if voice is not None:                                       # the voice stack now: which functions are loaded, the language spoken, whether it follows the person (tadamoo/voice_tools.py)
         try:

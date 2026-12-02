@@ -686,12 +686,13 @@ class AgentLoop:
             self.audit.record("agent", action, details)
 
     def _audit_call(self, action: str, name: str, args: Any, permission: str, outcome: str, started: float,
-                    reason: str = "", effect: str = "", repaired: bool = False) -> None:
-        """One record about one tool call: the arguments only as a hash and a short masked preview (see AuditLedger.call_details)."""
+                    reason: str = "", effect: str = "", repaired: bool = False, result_chars: Optional[int] = None) -> None:
+        """One record about one tool call: the arguments only as a hash and a short masked preview (see AuditLedger.call_details), and the
+        run_script script that made it, if one did."""
         if self.audit:
             self.audit.record("agent", action, self.audit.call_details(
                 name, args, permission=permission, outcome=outcome, duration_s=time.monotonic() - started, effect=effect, reason=reason,
-                repaired=repaired))
+                repaired=repaired, result_chars=result_chars, script=getattr(_call_note, "script", "") or ""))
 
     def _stringify(self, name: str, output: Any) -> str:
         text = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False, default=str)
@@ -730,7 +731,11 @@ class AgentLoop:
         tool = self.tools.get(name)
         self._emit({"type": "tool_start", "call_id": call.call_id, "name": name, "arguments": arguments, "parent": parent, "script": script,
                     "effect": tool.effect.value if tool else None})
-        result = self._execute(call, checkpointed, loop_check=False)
+        _call_note.script = script
+        try:
+            result = self._execute(call, checkpointed, loop_check=False)
+        finally:
+            _call_note.script = ""
         text = self._stringify(name, result.output)
         worked = result.decision == "executed" and not result.is_error
         outside = bool(worked and self._from_outside(tool, arguments))
@@ -795,12 +800,14 @@ class AgentLoop:
         """One guarded call. The model's sentence for the person is taken off the arguments first: what is checked, counted, recorded
         and run never sees it, and it never changes a decision; it is kept on the result for display."""
         args, description = self.tools.split_description(call.name, call.arguments)
+        outer = getattr(_call_note, "call_id", "")
         _call_note.text = description
         _call_note.call_id = call.call_id
         try:
             result = (loop_check and self._repeated(call, args)) or self._guarded(call, args, checkpointed, loop_check)
         finally:
             _call_note.text = ""
+            _call_note.call_id = outer                       # a script's call ends inside the run_script call that made it
         result.description = description
         if loop_check and result.decision == "executed" and not result.is_error:
             self.repeat_guard.remember(call.name, args, call.call_id, result.output, len(self.turns))
@@ -921,7 +928,8 @@ class AgentLoop:
             feedback = (self.hooks.trigger_post_tool(name, args, output) or "") if self.hooks else ""
             self._audit_call("tool_cancelled" if cancelled else "tool_error" if is_error else "tool_executed", name, args, permission,
                              "cancelled" if cancelled else "error" if is_error else "ok", ran, effect=tool.effect.value,
-                             reason=str(output) if is_error else "", repaired=repaired)
+                             reason=str(output) if is_error else "", repaired=repaired,
+                             result_chars=len(output if isinstance(output, str) else json.dumps(output, ensure_ascii=False, default=str)))
             return ToolExecutionResult(name, args, output, is_error, call.call_id, "executed", repaired=repaired, written=written, feedback=feedback)
 
         if self.mods is not None and self.mods.wants("tool.call"):          # the mods may rewrite the arguments, refuse the call or answer it

@@ -24,7 +24,7 @@ from tadamoo.context_patterns import PatternContext, Snapshots, normalize_config
 from tadamoo.gate import DEFAULT_ROUNDS, MAX_ROUNDS, MODES as VERIFY_MODES, VerifyGate, clean_commands
 from tadamoo.hooks import HookManager, load_hook_files
 from tadamoo.knowledge import LocalKnowledge, cag_prefix, choose_strategy, register_local_search
-from tadamoo.memory import MemoryStore, default_db_path, estimate_tokens, register_memory_tools
+from tadamoo.memory import MemoryStore, canonical_workspace, default_db_path, estimate_tokens, register_memory_tools
 from tadamoo.permissions import PermissionLevel, PermissionManager
 from tadamoo.plan_mode import MODES_AFTER_PLAN, PlanGate, register_plan_tool
 from tadamoo.rule_of_two import LEVELS
@@ -58,7 +58,8 @@ SYSTEM_CORE = (
     "When you lack a capability that usually exists as an MCP server or a skill and you have find_online_capability, use it before working around the gap with the shell."
 )
 # tools that wait on a job, a program or another agent with a limit of their own, or that run as long as their task takes
-OWN_TIME_LIMIT = ("transcribe_attachment", "delegate_to_acp_agent", "ask_a2a_agent", "spawn_subagent", "run_code")
+OWN_TIME_LIMIT = ("transcribe_attachment", "delegate_to_acp_agent", "ask_a2a_agent", "spawn_subagent", "run_code", "run_script")
+MIXED_SHOWN, MIXED_COUNTED = 2, 50          # the Halfway injection: the project notes that come in, and how far the count of the others looks
 PERMISSION_MODES = {
     "plan": (PermissionLevel.READ_ONLY, True),
     "read_only": (PermissionLevel.READ_ONLY, False),
@@ -509,10 +510,18 @@ class BuiltAgent:
         injection = self.patterns.get("injection") or {}
         message = None
         about_what = goal if subject is None else subject
-        if memories and self.memory and injection.get("on", True) and injection.get("strategy", "tail") == "tail":     # else off, or the model asks for notes itself
+        strategy = injection.get("strategy", "mixed")
+        if memories and self.memory and injection.get("on", True) and strategy in ("tail", "mixed"):     # else off, or the model asks for notes itself
             notes = self._notes(about_what, self.memory_notes if limit is None else limit)
+            more = 0
+            if strategy == "mixed":                      # the best ones come in, the rest are counted and left to recall
+                more = max(0, len(self.memory.relevant(about_what, limit=MIXED_COUNTED, min_score=self.memory_min_score, budget_tokens=10 ** 9)) - MIXED_SHOWN)
+                notes = notes[:MIXED_SHOWN]
             self.builder.set_memories([m["content"] for m in notes])
             message = self.builder.memory_message()
+            if more:
+                line = f"[memory] {more} more project notes bear on this subject: recall(query) reads them (notes.search in run_script)."
+                message = {**message, "content": message["content"] + "\n" + line} if message else {"role": "user", "content": line}
         if message:
             message["untrusted"] = True                  # notes the project kept may hold text taken from outside; the person's own memories do not
         for extra in ((self.personal.message(about_what) if memories and self.personal is not None else None),
@@ -1012,7 +1021,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         mcp_hub = hub_from_servers(cfg.mcp_servers, str(workspace))
         mcp_hub.register(registry)
 
-    memory = MemoryStore(default_db_path(workspace) if not cfg.data_dir else data / "memory.db") if cfg.use_memory else None
+    memory = (MemoryStore(default_db_path(workspace), canonical_workspace(workspace)) if not cfg.data_dir else MemoryStore(data / "memory.db")) if cfg.use_memory else None
     if memory is not None:
         register_memory_tools(registry, memory)
     personal = None
@@ -1226,6 +1235,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     agent.review = review.make_review(technical if technical is not None else client)
     agent.completion = completion.make_completion(persistence.enabled, technical if technical is not None else client)
     agent.refresh_window = refresh_budget
+    agent.capabilities = capability_index             # read by run_script and the [state] note when the catalogue changes on disk
     if cfg.course_watch:
         agent.course = course.Watcher(getattr(agent, "lessons_for", None))
     if cfg.self_block:

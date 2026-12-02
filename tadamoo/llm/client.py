@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 from typing import Any, Callable, Dict, List, Optional
 
 import requests
@@ -401,6 +402,7 @@ class RoutedClient:
             body["stream_options"] = {"include_usage": True}
         headers.setdefault("Authorization", f"Bearer {key}")
         headers["Content-Type"] = "application/json"
+        started = time.monotonic()
         try:
             resp = self.http.post(base.rstrip("/") + "/chat/completions", data=json.dumps(body), headers=headers, timeout=timeout, stream=on_delta is not None)
         except requests.RequestException as exc:
@@ -409,7 +411,7 @@ class RoutedClient:
             raise _http_error(prov, resp)
         result = _collect_stream(_lines(resp), on_delta) if on_delta is not None else resp.json()
         self.ledger.record(pid, int((result.get("usage") or {}).get("total_tokens") or 0))
-        self._note(prov, model, result)
+        self._note(prov, model, result, started)
         return result
 
     def _level_for(self, extra: Optional[Dict[str, Any]]) -> str:
@@ -436,6 +438,7 @@ class RoutedClient:
         asked = json_format(response_format) if not tools else None          # a JSON form and tools do not go together on this route
         if asked is not None:
             body = with_json_format(body, asked)
+        started = time.monotonic()
         resp = self._post_messages(prov, base, body, headers, timeout)
         if resp.status_code == 400 and asked is not None and "output_config" in body:
             body.pop("output_config")                                       # a provider that does not know the form: the directive and the extraction carry it
@@ -448,13 +451,14 @@ class RoutedClient:
         if on_delta is not None and result["choices"][0]["message"].get("content"):
             on_delta("content", result["choices"][0]["message"]["content"])          # whole, not in pieces: this route does not stream
         self.ledger.record(prov["id"], int(result["usage"]["total_tokens"]))
-        self._note(prov, model, result)
+        self._note(prov, model, result, started)
         return result
 
-    def _note(self, prov: Dict[str, Any], model: Any, result: Dict[str, Any]) -> None:
+    def _note(self, prov: Dict[str, Any], model: Any, result: Dict[str, Any], started: float) -> None:
         if self.usage is not None:
             c = counts(result)
-            self.usage.record(prov["id"], prov.get("name") or prov["id"], str(model or prov.get("model") or ""), self.function, c["prompt"], c["completion"], c["cached"])
+            self.usage.record(prov["id"], prov.get("name") or prov["id"], str(model or prov.get("model") or ""), self.function, c["prompt"], c["completion"], c["cached"],
+                              ms=int((time.monotonic() - started) * 1000))
 
     def _post_messages(self, prov, base, body, headers, timeout) -> "requests.Response":
         try:

@@ -37,7 +37,7 @@ def test_a_period_reports_totals_each_provider_model_and_function_and_the_bars(t
         log.record(*args)
     clock.now = 10_000.0
     everything = log.report()
-    assert everything["totals"] == {"calls": 4, "prompt": 500, "completion": 80, "cached": 15, "total": 580}
+    assert everything["totals"] == {"calls": 4, "prompt": 500, "completion": 80, "cached": 15, "total": 580, "ms": 0}
     assert [(p["id"], p["calls"], p["total"]) for p in everything["providers"]] == [("p1", 2, 470), ("local", 2, 110)]
     assert {(m["model"], m["total"]) for m in everything["models"]} == {("glm-x", 470), ("qwen", 110)}
     assert {(f["function"], f["total"]) for f in everything["functions"]} == {("chat", 170), ("executor", 350), ("voice", 60)}

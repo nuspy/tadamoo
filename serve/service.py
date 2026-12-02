@@ -2008,7 +2008,8 @@ class Service:
         if self.usage_log is not None:
             self.usage_log.record("local", "Local engine", getattr(self.request_ctx, "model", None) or self.model, getattr(self.request_ctx, "function", None) or "",
                                   getattr(ids, "n", None) or len(ids), n, done.get("reused") or 0, getattr(self.request_ctx, "path", None) or "",
-                                  session=getattr(self.request_ctx, "session", None) or "", request=getattr(self.request_ctx, "request", None) or "")
+                                  session=getattr(self.request_ctx, "session", None) or "", request=getattr(self.request_ctx, "request", None) or "",
+                                  ms=int((time.time() - t_run) * 1000))
         yield "done", done
 
 

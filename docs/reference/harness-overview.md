@@ -117,10 +117,10 @@ the note.
 - The model has three tools. `remember` keeps a short note (at most 2,000 characters, with a category; the same text is kept once;
   at most 5,000 notes per project), `recall` searches the notes and `forget` deletes one by its id. The tool descriptions say what they
   are for; the system prompt does not mention them.
-- At every message you write, the harness searches the notes with your words and, if any match, adds up to four of them **after your
-  message** as data, marked untrusted. The system block is never touched, so the server keeps the cached start of the conversation.
-  This is the Chat setting *Injection → Retrieval at the end* (the default). With *Fixed prefix* or *On request* nothing is added by
-  itself and the model has to call `recall`.
+- At every message you write, the harness searches the notes with your words and, if any match, adds the two that match best **after
+  your message** as data, marked untrusted, with one line saying how many more there are. The system block is never touched, so the
+  server keeps the cached start of the conversation. This is the Chat setting *Injection → Halfway* (the default); *Retrieval at the end*
+  adds up to four. With *Fixed prefix* or *On request* nothing is added by itself and the model has to call `recall`.
 - The search is full-text (SQLite FTS5): identifiers are kept whole, a question whose words are not all in a note still finds it
   (first every word, then any word), best match first.
 - One file per project folder, in the user data folder: `memory\<16 hex digits>.db`. `/memory` lists the latest ten notes (or

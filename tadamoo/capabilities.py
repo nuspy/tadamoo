@@ -329,7 +329,9 @@ class CapabilityIndex:
         self._lock = threading.RLock()
         self.entries: List[Dict[str, Any]] = []
         self._raw: Dict[str, List[str]] = {}
+        self._seen: Any = None                            # the index file as this index last wrote or read it (follow)
         self.refresh()
+        self.started_ids = {e["id"] for e in self.entries if e["state"] != "off"}     # what was usable when the conversation began
 
     # -- reading and writing the person's own choices -----------------------------------------------------
 
@@ -387,7 +389,31 @@ class CapabilityIndex:
              "tags": ["orchestration", "sessions", "messages", "cron", "schedules"], "forced_node": "other"},
         ]
 
-    def refresh(self, rescan: bool = True) -> List[Dict[str, Any]]:
+    def _stamp(self) -> Any:
+        try:
+            st = self._file("index.json").stat()
+            return (st.st_mtime_ns, st.st_size)
+        except OSError:
+            return None
+
+    def follow(self) -> bool:
+        """Reads the folders again when another process (the server, after an install, a removal or a switch) rewrote the index since this one
+        last saw it; returns whether it did. Nothing is written, so two conversations never wake each other."""
+        stamp = self._stamp()
+        if stamp is None or stamp == self._seen:
+            return False
+        self.refresh(write=False)
+        self._seen = stamp
+        return True
+
+    def changes(self) -> str:
+        """What is usable now and was not when the conversation began, and the reverse, in one line; "" when nothing changed."""
+        now = {e["id"] for e in self.entries if e["state"] != "off"}
+        new, gone = sorted(now - self.started_ids), sorted(self.started_ids - now)
+        parts = ([f"new: {', '.join(new[:8])}" + (f" and {len(new) - 8} more" if len(new) > 8 else "")] if new else []) +                 ([f"removed or off: {', '.join(gone[:8])}" + (f" and {len(gone) - 8} more" if len(gone) > 8 else "")] if gone else [])
+        return "; ".join(parts) + (" (find_capability, load_capability, call_capability; in run_script caps.* and mcp.*)" if new else "") if parts else ""
+
+    def refresh(self, rescan: bool = True, write: bool = True) -> List[Dict[str, Any]]:
         with self._lock:
             if rescan or not self.entries:
                 self._scanned_dirs = self.settings()["skill_dirs"]
@@ -407,9 +433,11 @@ class CapabilityIndex:
                 e["state"] = "off" if e["kind"] != "builtin" and e["id"] in off else "approved"
                 entries.append(e)
             self.entries = entries
-            with _WRITE_LOCK:                                # another index over the same folder may write at the same moment
-                self._write("index.json", {"entries": entries})
-                (self.dir / "skills.md").write_text(self.skills_md(), encoding="utf-8")
+            if write:
+                with _WRITE_LOCK:                            # another index over the same folder may write at the same moment
+                    self._write("index.json", {"entries": entries})
+                    (self.dir / "skills.md").write_text(self.skills_md(), encoding="utf-8")
+                self._seen = self._stamp()
             return entries
 
     def get(self, entry_id: str) -> Optional[Dict[str, Any]]:
@@ -654,6 +682,7 @@ def register_capability_tools(registry: Any, index: CapabilityIndex, hub_factory
     index.server_for = server_for
 
     def find_capability(query: str, node: str = "", kind: str = "") -> str:
+        index.follow()
         hits = index.search(query, node, kind)
         if not hits:
             hint = (" If what you need usually exists as an MCP server or a skill, find_online_capability looks for one online and the person chooses."
@@ -662,12 +691,14 @@ def register_capability_tools(registry: Any, index: CapabilityIndex, hub_factory
         return "\n".join(f"{h['id']} [{h['kind']}, {h['node']}] {h['name']}: {h['description']}" for h in hits)
 
     def load_capability(id: str) -> str:
+        index.follow()
         try:
             return index.body(id)
         except (KeyError, ValueError, PermissionError) as exc:
             return str(exc.args[0] if exc.args else exc)
 
     def use(id: str, tool: str, arguments: Optional[Dict[str, Any]], describe: bool, query: str, read_only: bool) -> str:
+        index.follow()
         try:
             cmd = index.target(id)
         except (KeyError, ValueError, PermissionError) as exc:

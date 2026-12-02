@@ -1967,11 +1967,12 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 ### 115. Modalità codice per gli strumenti (Code Mode / chiamata degli strumenti tramite codice) (in corso)
 
-2 dicembre, su tua richiesta: invece di chiamare gli strumenti uno alla volta, tornando ogni volta dal modello con i risultati intermedi nel contesto e con l'elenco intero degli strumenti nel prompt, il modello vede gli strumenti come funzioni tipizzate, scrive uno script che li concatena e lo script gira in un ambiente isolato; al modello torna solo il risultato. Idea di Cloudflare (Code Mode), di Anthropic (code execution with MCP, programmatic tool calling) e di Block (Goose). Per noi lo script sarebbe in Python, che sappiamo già eseguire. Niente costruito.
+2 dicembre, su tua richiesta: invece di chiamare gli strumenti uno alla volta, tornando ogni volta dal modello con i risultati intermedi nel contesto e con l'elenco intero degli strumenti nel prompt, il modello vede gli strumenti come funzioni tipizzate, scrive uno script che li concatena e lo script gira in un ambiente isolato; al modello torna solo il risultato. Idea di Cloudflare (Code Mode), di Anthropic (code execution with MCP, programmatic tool calling) e di Block (Goose). Per noi lo script sarebbe in Python, che sappiamo già eseguire. Costruito il 2 dicembre (F0-F3), spento di base fino all'A/B.
 
 **Fatto e problemi risolti**
 
 - Fase F1 fatta il 2 dicembre: run_script (tadamoo/scripting) con gli strumenti come funzioni Python, ogni chiamata dal cancello dell'agente al livello della conversazione (AgentLoop.call_from_script), nessun risultato intermedio nella conversazione, guardia che vieta allo script scritture, connessioni e programmi, codice tenuto in .tadamoo/run, audit script_run, tool_help con la firma Python per ogni strumento; interruttore code_mode nelle impostazioni di inferenza, spento di base; tests/test_code_mode.py su un agente vero.
+- Fasi F0, F2, F3 e le risposte fatte il 2 dicembre: Python libero (permesso una volta per script, guardia solo con il codice contenuto), ai(), gruppi notes, projects, me, past, sessions, skills, caps, mcp.<server>.<tool>, plans, tasks; strumento project_notes con il registro dei progetti; indice delle capacità che segue le installazioni (CapabilityIndex.follow) e campo catalog nella riga [state]; result_chars e script nell'audit, ms nel registro d'uso, report per richiesta; iniezione «A metà strada» predefinita. Test passati, da provare sull'app vera (tests/QUEUE_daytime.md).
 
 **Decisioni e punti aperti**
 
@@ -1985,6 +1986,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Stima corretta da Oracle: al massimo circa 400 giri di modello in meno a settimana (7% delle chiamate dell'executor), realisticamente la metà; ogni giro tolto vale circa 3.200 token non in cache, 975 generati e la sua attesa. La mia prima stima (22%) contava le chiamate, non i giri.
 - Da decidere (sette domande): script solo di chiamate a strumenti o Python libero; memorie iniettate o richiamate; ai() negli script; acceso di default o per rotta; via alla GPU per l'A/B su Flash-Next; soglie di «buono quanto prima»; testo intero degli script salvato o solo l'impronta.
 - Deciso da te il 2 dicembre: Code Mode si fa prima del refactor delle Impostazioni, con un'interfaccia sola per Memorie, Skill, MCP, Plugin e Mod.
+- Tue risposte del 2 dicembre (docs/plans/code_mode/07_risposte.md): Python libero come run_code; memorie «a metà strada» subito (2 note dentro, le altre contate); ai() subito; dopo l'A/B acceso per tutti e spegnibile; A/B su Flash-Next nella coda diurna; soglie: nessun compito che oggi riesce fallisce, chiamate e token scendono nelle catene, uguale nei compiti semplici, errori non salgono, stesse domande di permesso; codice intero. Interfaccia unica e tutto il resto subito.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 

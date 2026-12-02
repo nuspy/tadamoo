@@ -214,8 +214,9 @@ The agent can keep short notes about a project and read them in later conversati
   data: a shared word scores up to 1 point (less the more notes have it), a specific one such as `sm_120` or `e-mail` up to 2, common words
   (the, and, il, di) never count, and a note needs 1.5 points (or all the words of a request of three or fewer). At most four notes and 600
   tokens are added. *Settings → Memories → Project notes* changes the points, the number and the token limit, each with its explanation.
-  The setting is *Injection → Retrieval at the end* in the Chat settings (the default); with the other two choices nothing is
-  added and the agent calls `recall` when it wants to.
+  The setting is *Injection* in the Chat settings: *Halfway* (the default) adds the two that match best and one line with how many more
+  there are, *Retrieval at the end* adds them all; with the other two choices nothing is added and the agent calls `recall` when it wants to.
+  The notes of the other projects are read with `project_notes`.
 - **See and search.** `/memory` shows the last ten notes (each cut at 300 characters), `/memory words` searches, `/status` counts them.
 - **Remove one.** Ask the agent to forget it (it uses the note's id), or, with no conversation open, delete the file `memory\<16 hex digits>.db` in the user data
   folder (and the `-wal` and `-shm` files beside it, if any) to forget the whole project.

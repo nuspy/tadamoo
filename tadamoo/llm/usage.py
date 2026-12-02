@@ -1,7 +1,8 @@
 """The tokens every model call used, one line for each call, for the Usage tab of Models > Providers.
 
 A call is recorded where it ends: a provider's answer in `RoutedClient` (and the relay of a heavy swap), the local engine's in `Service.run`. Nothing of the
-messages is kept: only the time, who answered (a provider id, or `local`), the model, the function that asked, and the counts the answer reported. Kept in
+messages is kept: only the time, who answered (a provider id, or `local`), the model, the function that asked, the counts the answer reported and how many
+milliseconds the call took (`ms`). Kept in
 `llm_usage_log.jsonl` in the data folder, newest last, with no limit on time: the "all" filter reads the whole file.
 """
 from __future__ import annotations
@@ -40,7 +41,7 @@ class UsageLog:
         self.clock = clock
 
     def record(self, provider: str, name: str, model: str, function: str, prompt: int = 0, completion: int = 0, cached: int = 0, api: str = "",
-               session: str = "", request: str = "") -> None:
+               session: str = "", request: str = "", ms: int = 0) -> None:
         """Adds one call; a call with no tokens at all is not a line. A failure to write never reaches the caller: the count is a courtesy.
         `session` and `request` name the conversation and the person's request; empty, they are this process's (tadamoo/calltag.py)."""
         prompt, completion, cached = _int(prompt), _int(completion), min(_int(cached), _int(prompt))
@@ -48,7 +49,7 @@ class UsageLog:
             return
         tag = {**calltag.fields(), **{k: v for k, v in (("session", session), ("request", request)) if v}}
         row = {"t": round(self.clock(), 3), "provider": provider or LOCAL, "name": name or provider or LOCAL, "model": model or "", "function": function or "",
-               "prompt": prompt, "completion": completion, "cached": cached, **({"api": api} if api else {}), **tag}
+               "prompt": prompt, "completion": completion, "cached": cached, **({"api": api} if api else {}), **({"ms": _int(ms)} if _int(ms) else {}), **tag}
         try:
             with _lock:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -82,8 +83,9 @@ class UsageLog:
         step = next((s for s in STEPS if span / s <= MAX_BARS), STEPS[-1])
 
         def add(into: Dict[Any, Dict[str, Any]], key: Any, row: Dict[str, Any], **names: Any) -> None:
-            slot = into.setdefault(key, {**names, "calls": 0, "prompt": 0, "completion": 0, "cached": 0, "total": 0})
+            slot = into.setdefault(key, {**names, "calls": 0, "prompt": 0, "completion": 0, "cached": 0, "total": 0, "ms": 0})
             slot["calls"] += 1
+            slot["ms"] += _int(row.get("ms"))
             slot["prompt"] += _int(row.get("prompt"))
             slot["completion"] += _int(row.get("completion"))
             slot["cached"] += _int(row.get("cached"))
@@ -106,6 +108,67 @@ class UsageLog:
             bar = bars.setdefault(at, {})
             bar[r.get("provider") or LOCAL] = bar.get(r.get("provider") or LOCAL, 0) + _int(r.get("prompt")) + _int(r.get("completion"))
         by_total = lambda items: sorted(items.values(), key=lambda x: -x["total"])      # noqa: E731
-        empty = {"calls": 0, "prompt": 0, "completion": 0, "cached": 0, "total": 0}
+        empty = {"calls": 0, "prompt": 0, "completion": 0, "cached": 0, "total": 0, "ms": 0}
         return {"from": lo, "to": end, "first": first, "bar_s": step, "totals": total.get("all", empty), "providers": by_total(providers), "models": by_total(models),
                 "functions": by_total(functions), "requests": by_total(requests), "bars":[{"t": lo + i * step, "by_provider": bars[i]} for i in sorted(bars)]}
+
+
+TOOL_ACTIONS = ("tool_executed", "tool_error", "tool_cancelled")
+
+
+def per_request(rows: List[Dict[str, Any]], audit: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The usage rows and the audit records of the same requests side by side, one line per (session, request): model calls, tokens and
+    milliseconds, and the tool calls with the characters they answered, those made by run_script scripts (whose answers stayed out of the context)
+    and the scripts run. `audit` is a list of ledger entries (tadamoo/audit.py)."""
+    out: Dict[Any, Dict[str, Any]] = {}
+
+    def slot(session: str, request: str) -> Dict[str, Any]:
+        return out.setdefault((session, request), {"session": session, "request": request, "model_calls": 0, "prompt": 0, "cached": 0, "completion": 0,
+                                                    "ms": 0, "tool_calls": 0, "result_chars": 0, "script_calls": 0, "script_chars": 0, "scripts": 0})
+
+    for r in rows:
+        if r.get("session"):
+            s = slot(r["session"], r.get("request") or "")
+            s["model_calls"] += 1
+            for k in ("prompt", "cached", "completion", "ms"):
+                s[k] += _int(r.get(k))
+    for e in audit:
+        d = e.get("details") if isinstance(e, dict) else None
+        if not isinstance(d, dict) or not d.get("_session"):
+            continue
+        s = slot(d["_session"], d.get("_request") or "")
+        if e.get("action") in TOOL_ACTIONS:
+            s["tool_calls"] += 1
+            s["result_chars"] += _int(d.get("result_chars"))
+            if d.get("script"):
+                s["script_calls"] += 1
+                s["script_chars"] += _int(d.get("result_chars"))
+        elif e.get("action") == "script_run":
+            s["scripts"] += 1
+    return sorted(out.values(), key=lambda s: (s["session"], s["request"]))
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    """`python -m tadamoo.llm.usage AUDIT.jsonl ...`: the per-request report of the usage log and these audit ledgers, as JSON lines."""
+    import argparse
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("audit", nargs="*", help="audit ledgers (.jsonl) of the conversations")
+    parser.add_argument("--usage", default="", help="the usage log; default llm_usage_log.jsonl in the data folder")
+    parser.add_argument("--since", type=float, default=0.0, help="only from this Unix time")
+    args = parser.parse_args(argv)
+    entries: List[Dict[str, Any]] = []
+    for path in args.audit:
+        for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(e, dict) and float(e.get("timestamp") or 0) >= args.since:
+                entries.append(e)
+    for line in per_request(list(UsageLog(args.usage or None).rows(args.since)), entries):
+        print(json.dumps(line, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
