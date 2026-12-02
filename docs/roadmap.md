@@ -1930,11 +1930,16 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 **Decisioni e punti aperti**
 
-- Da decidere: motore della frase (openWakeWord addestrato in locale, oppure altro) e come addestrarlo (voci sintetiche, tue registrazioni, solo la tua voce).
+- Deciso da te il 2 dicembre: openWakeWord.
+- Deciso da te: di base l'addestramento solo sulla voce del proprietario (sue registrazioni della frase); l'addestramento per uso generico (voci sintetiche) solo se scelto apposta.
+- Deciso da te: filtro facoltativo «solo la mia voce» con il riconoscimento già fatto (tadamoo/speech/voiceid.py: timbro e tono), sicurezza bassa.
+- Deciso da te: tutto si imposta accanto alla scelta di cosa avviare, in Voce/Avatar > Comune.
+- Da decidere: l'audio di confronto per l'addestramento (quello di openWakeWord è 17 GB e non commerciale, oppure un insieme nostro da dati liberi).
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
-- Licenze dei dati usati per addestrare openWakeWord da verificare.
+- Addestrato solo sulla tua voce il modello impara la frase detta da te, ma non esclude con certezza le altre voci: a chiudere è il filtro della voce.
+- Con poche registrazioni sbaglia di più (frase persa quando sei lontano o raffreddato, qualche attivazione falsa) rispetto all'addestramento con migliaia di voci sintetiche.
 - Il microfono resta aperto: Windows mostra il microfono in uso.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
