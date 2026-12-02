@@ -36,7 +36,7 @@ from serve import models, userdata, voice_catalog
 FILE = "voice.json"
 MEMORY = ("vram", "ram")
 _DEVICE_RE = re.compile(r"^(auto|cpu|cuda:[0-9]{1,2})$")
-CPU_SERVICES = ("diarization", "vad", "embedding", "wake")  # these run on the CPU unless the person says otherwise
+CPU_SERVICES = ("diarization", "vad", "wake")  # these run on the CPU unless the person says otherwise
 _lock = threading.Lock()
 log = logging.getLogger("serve.voice_settings")
 

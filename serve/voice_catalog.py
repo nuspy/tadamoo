@@ -16,9 +16,9 @@ import re
 
 from serve import voice_engine_weights as packs
 
-SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "embedding", "wake")
+SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "wake")
 DEFAULTS = {"stt": "whisper-small", "tts": "kokoro", "avatar": "musetalk-v15", "diarization": "sherpa-diarization", "vad": "silero-vad-v4",
-            "embedding": "", "wake": "openwakeword-features"}
+            "wake": "openwakeword-features"}
 MARKER = ".basalt-model.json"
 GIB = 2 ** 30
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,40}$")
@@ -609,27 +609,6 @@ CATALOG = [_whisper(s) for s in _WHISPER] + [
                     "saved here as silero_vad_v4.onnx. The repository publishes no digest: the SHA-256 is the one four Hugging Face copies give for a file of the same size.",
                     "Rilevamento dell'attività vocale. Il file è files/silero_vad.onnx del tag v4.0 di snakers4/silero-vad (MIT), quello con gli stati h e c che il codice vocale "
                     "usa, salvato qui come silero_vad_v4.onnx. Il repository non pubblica un digest: lo SHA-256 è quello che quattro copie su Hugging Face danno per un file della stessa dimensione.")),
-    _entry("multilingual-e5-small", "embedding", "e5", "Multilingual E5 small", "e5", "mit",
-           [_pinned("intfloat/multilingual-e5-small", "614241f622f53c4eeff9890bdc4f31cfecc418b3",
-                    [("onnx/model.onnx", "ca456c06b3a9505ddfd9131408916dd79290368331e7d76bb621f1cba6bc8665"),
-                     ("onnx/config.json", "bbb7c1333fc4b3e27fbc9cd5d2070aabcc1d4dfb99917c3633e772f97545a6b6"),
-                     ("onnx/tokenizer.json", "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39"),
-                     ("onnx/tokenizer_config.json", "a1d6bc8734a6f635dc158508bef000f8e2e5a759c7d92f984b2c86e5ff53425b"),
-                     ("onnx/special_tokens_map.json", "d05497f1da52c5e09554c0cd874037a083e1dc1b9cfd48034d1c717f1afc07a7"),
-                     ("onnx/sentencepiece.bpe.model", "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865"),
-                     ("1_Pooling/config.json", "987f7a67a38fa564c849bb5d277c52ab9088a84368fc0be31a354125aebb12a0"),
-                     ("sentence_bert_config.json", "948201d8329907aae938fa62f9ceeed53f5694dacc2b87b9f3b78b37ee986529")])],
-           size=492_421_811, languages=("it", "en"), probe=["onnx/model.onnx", "onnx/tokenizer.json"],
-           venv=_t("Runs on the CPU with onnxruntime and a tokenizer reading tokenizer.json; the text must start with \"query: \" or \"passage: \", the output is mean-pooled and normalised "
-                   "(384 numbers, at most 512 tokens).",
-                   "Gira sulla CPU con onnxruntime e un tokenizzatore che legge tokenizer.json; il testo deve iniziare con \"query: \" o \"passage: \", l'uscita si media e si normalizza "
-                   "(384 numeri, al massimo 512 token)."),
-           notes=_t("The embedding model proposed for the internal RAG (nothing uses it yet): small, multilingual with Italian and English, MIT, trained for retrieval. Chosen over "
-                    "paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0, the same size but cut at 128 tokens and trained for paraphrase, not retrieval) and BAAI/bge-m3 (MIT, "
-                    "about 2.3 GB of weights). The full-precision ONNX file is installed; the same repository has a 118 MB int8 file for CPUs with AVX-512 VNNI.",
-                    "Il modello di embedding proposto per il RAG interno (per ora nulla lo usa): piccolo, multilingue con italiano e inglese, MIT, addestrato per il recupero. Scelto al posto di "
-                    "paraphrase-multilingual-MiniLM-L12-v2 (Apache-2.0, stessa dimensione ma tagliato a 128 token e addestrato per parafrasi, non per recupero) e di BAAI/bge-m3 (MIT, "
-                    "circa 2,3 GB di pesi). Si installa il file ONNX a piena precisione; lo stesso repository ha un file int8 da 118 MB per CPU con AVX-512 VNNI.")),
     _entry("openwakeword-features", "wake", "openwakeword", "openWakeWord audio features", "openwakeword", "apache-2.0",
            [_url(_OWW + "melspectrogram.onnx", "melspectrogram.onnx", "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f", 1_087_958),
             _url(_OWW + "embedding_model.onnx", "embedding_model.onnx", "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f", 1_326_578)],

@@ -34,10 +34,10 @@ MARKER = ".basalt-model.json"
 VOICES = "voices"
 OFFLINE_ENV = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1"}
 
-SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "embedding", "wake")
+SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "wake")
 DEFAULTS = {"stt": "whisper-small", "tts": "kokoro", "avatar": "musetalk-v15", "diarization": "sherpa-diarization",
-            "vad": "silero-vad-v4", "embedding": "", "wake": "openwakeword-features"}
-CPU_SERVICES = ("diarization", "vad", "embedding", "wake")
+            "vad": "silero-vad-v4", "wake": "openwakeword-features"}
+CPU_SERVICES = ("diarization", "vad", "wake")
 
 _SEG = "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"
 _CAMPP = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
@@ -73,7 +73,6 @@ MODELS = {
     "ernerf-resnet18": ("avatar", "ernerf", "ResNet-18 weights for the face-parsing net", ("resnet18-5c106cde.pth",)),
     "sherpa-diarization": ("diarization", "sherpa-onnx", "sherpa-onnx diarization", (_SEG, _CAMPP)),
     "silero-vad-v4": ("vad", "silero", "Silero VAD v4", ("silero_vad_v4.onnx",)),
-    "multilingual-e5-small": ("embedding", "e5", "Multilingual E5 small", ("onnx/model.onnx", "onnx/tokenizer.json")),
     "openwakeword-features": ("wake", "openwakeword", "openWakeWord audio features", ("melspectrogram.onnx", "embedding_model.onnx")),
 }
 

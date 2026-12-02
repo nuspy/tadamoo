@@ -146,7 +146,7 @@ class Base(unittest.TestCase):
             mock.patch.object(downloads, "DOWNLOADS", downloads.Downloader()),
             mock.patch.object(vc, "CATALOG", catalog),
             mock.patch.dict(vc.BY_ID, {e["id"]: e for e in catalog}, clear=True),
-            mock.patch.object(vc, "DEFAULTS", {"stt": "whisper-small", "tts": "kokoro", "avatar": "", "diarization": "", "vad": "", "embedding": ""}),
+            mock.patch.object(vc, "DEFAULTS", {"stt": "whisper-small", "tts": "kokoro", "avatar": "", "diarization": "", "vad": ""}),
         ]
         for p in patches:
             p.start()

@@ -52,14 +52,11 @@
     const wikiOn = h("input"); wikiOn.type = "checkbox"; wikiOn.checked = s.wiki_enabled;
     const wikiUrl = text(s.wiki_url, "http://127.0.0.1:8775");
     const wikiProject = text(s.wiki_project, "");
-    const folder = text(s.reference_folder, "D:\\docs");
-    const strategy = h("select", "", s.strategies.map(k => Object.assign(h("option", "", T("kn.strategy." + k)), { value: k })));
-    strategy.value = s.reference_strategy;
     const result = h("p", "setnote kn-check", check);
     result.setAttribute("role", "status");
 
     const values = () => ({ memory_min_score: Number(minScore.value), memory_notes: Number(notes.value), memory_budget_tokens: Number(budget.value),
-      wiki_enabled: wikiOn.checked, wiki_url: wikiUrl.value.trim(), wiki_project: wikiProject.value.trim(), reference_folder: folder.value.trim(), reference_strategy: strategy.value });
+      wiki_enabled: wikiOn.checked, wiki_url: wikiUrl.value.trim(), wiki_project: wikiProject.value.trim() });
     const saveBtn = h("button", "btn primary", T("kn.save")); saveBtn.type = "button"; saveBtn.onclick = () => save(values());
     const defaults = h("button", "btn ghost", T("kn.defaults")); defaults.type = "button";
     defaults.onclick = () => save({ memory_min_score: s.defaults.memory_min_score, memory_notes: s.defaults.memory_notes, memory_budget_tokens: s.defaults.memory_budget_tokens });
@@ -82,9 +79,6 @@
       h("fieldset", "csgroup", h("legend", "", T("kn.wiki.title")), h("p", "setnote kn-help", T("kn.wiki.help")), wikiRow,
         field("kn-wurl", T("kn.wiki.url"), T("kn.wiki.url.help"), wikiUrl), field("kn-wproj", T("kn.wiki.project"), T("kn.wiki.project.help"), wikiProject),
         h("div", "kn-actions", test), result),
-      h("fieldset", "csgroup", h("legend", "", T("kn.ref.title")), h("p", "setnote kn-help", T("kn.ref.help")),
-        field("kn-folder", T("kn.ref.folder"), T("kn.ref.folder.help"), folder), field("kn-strategy", T("kn.ref.strategy"), T("kn.ref.strategy.help"), strategy),
-        s.reference_folder && !s.reference_found ? h("p", "setnote warnnote", T("kn.ref.missing", s.reference_folder)) : null),
       h("div", "kn-actions", saveBtn, defaults), status);
   }
 

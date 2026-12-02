@@ -6,7 +6,7 @@ Settings > Voice chooses the model each voice service uses, says where it is loa
 
 ## Services and the catalog
 
-Services: `stt`, `tts`, `avatar`, `diarization`, `vad`, `embedding`, `wake`. Every catalog entry has an id, a service, an engine, a name, a
+Services: `stt`, `tts`, `avatar`, `diarization`, `vad`, `wake`. Every catalog entry has an id, a service, an engine, a name, a
 family, an approximate size (display only), a license (id, name, English and Italian text), `noncommercial`, languages, notes, the
 text of its environment requirement, its sources and its `probe` files.
 
@@ -17,7 +17,6 @@ text of its environment requirement, its sources and its `probe` files.
 | `avatar` | MuseTalk v1.5 weights |
 | `diarization` | sherpa-onnx (pyannote segmentation and CAM++) |
 | `vad` | Silero VAD v4 |
-| `embedding` | Multilingual E5 small (proposed for the internal RAG, which does not read it yet) |
 | `wake` | openWakeWord audio features (the wake phrase, [wake.md](wake.md)) |
 
 Each entry was read from the voice service's own code. What that code does not say is not guessed: the entry has `verify` (the
@@ -47,7 +46,6 @@ Hugging Face copies give for a file of the same size (it is checked at download,
 | Qwen3-TTS 0.6B, 1.7B | `Qwen/Qwen3-TTS-12Hz-<size>-Base` (`base/`) and `-CustomVoice` (`custom-voice/`), every file but the README | Apache-2.0 |
 | Orpheus 3B | `unsloth/orpheus-3b-0.1-ft` and the codec `hubertsiuzdak/snac_24khz` (`snac_24khz/`) | Apache-2.0 on the card, the Llama 3.2 base terms unchecked (`verify: license`); SNAC MIT |
 | Dia 1.6B | `nari-labs/Dia-1.6B-0626` (transformers files) and the codec `descript/dac_44khz` (`dac_44khz/`) | Apache-2.0; DAC MIT on GitHub, none stated on its Hugging Face copy |
-| Multilingual E5 small | `intfloat/multilingual-e5-small`, the ONNX files | MIT |
 
 - **Piper runtime.** The voice service imports `piper` (`PiperVoice`, `SynthesisConfig`): the pip package `piper-tts` 1.3 or newer
   (older ones have no `SynthesisConfig`), which carries the espeak-ng data, needs no binary and is GPL-3.0-or-later. It is not part of
@@ -59,9 +57,6 @@ Hugging Face copies give for a file of the same size (it is checked at download,
 - **MuseTalk.** Its code and trained weights are free for any purpose, but the face-parsing network (BiSeNet `79999_iter.pth`) was
   trained on CelebAMask-HQ, which is for non-commercial research, so the whole entry is `noncommercial`. The original Google Drive link
   of that file is not fetchable; the copy used has the same hash as dozens of others. S3FD states no licence in what was read.
-- **Embedding.** Multilingual E5 small is 12 layers, 384 numbers, 512 tokens, trained for retrieval (texts start with `query: ` or
-  `passage: `, mean pooling, normalised). It was preferred to `paraphrase-multilingual-MiniLM-L12-v2` (128 tokens, trained for
-  paraphrase) and `BAAI/bge-m3` (2.3 GB). The RAG consumer is a later step: `DEFAULTS["embedding"]` stays empty and nothing loads it.
 - **TTS pins.** Each TTS entry was read from the Hugging Face tree of its repository at one commit: the LFS id and size of a big file,
   and for a small file (read at that commit, its git blob id checked) the SHA-256 and size. A source records `sizes` and the entry's
   `size` is their sum (what the Loader plans the VRAM from until a figure is measured; Dia's weights are stored in 32 bits and loaded in
@@ -106,7 +101,7 @@ request and renamed only when the SHA-256 matches, one download at a time, the t
 - `venvs_dir` (optional): an absolute path to the folder with one Python environment per heavy TTS engine (`xtts`, `cosyvoice`, `dia`,
   `orpheus`). Without it the engines look in `tts-venvs/` of the repository.
 - `selected`: a model id of that service; the default is Whisper small for `stt`, Kokoro for `tts`, MuseTalk for `avatar`.
-- `device`: `auto`, `cpu` or `cuda:N`; `memory`: `vram` or `ram`. The CPU with `vram` is refused. `diarization`, `vad` and `embedding`
+- `device`: `auto`, `cpu` or `cuda:N`; `memory`: `vram` or `ram`. The CPU with `vram` is refused. `diarization`, `vad` and `wake`
   default to the CPU and RAM, the others to `auto` and `vram`.
 
 - `enabled`: a boolean, whether the function is loaded with the others (`loading.md`); off when absent, except for an installed `stt`.

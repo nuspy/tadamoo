@@ -11,7 +11,7 @@
   const POLL_MS = 1000, GIB = 1e9, MIB = 1e6;
   const SERVICES = {
     stt: () => T("vo.svc.stt"), tts: () => T("vo.svc.tts"), avatar: () => T("vo.svc.avatar"),
-    diarization: () => T("vo.svc.diarization"), vad: () => T("vo.svc.vad"), embedding: () => T("vo.svc.embedding"),
+    diarization: () => T("vo.svc.diarization"), vad: () => T("vo.svc.vad"),
     wake: () => T("vo.svc.wake"),
   };
   const VERIFY = {
@@ -42,7 +42,7 @@
     } catch (e) { return { ok: false, status: 0, data: {} }; }
   }
 
-  const dl = VoiceDownload({ models: () => S, ids: ["diarization", "vad", "embedding", "wake"], root: host, runId: "vo-run", repaint: () => paint(), refresh: () => refresh(), active });
+  const dl = VoiceDownload({ models: () => S, ids: ["diarization", "vad", "wake"], root: host, runId: "vo-run", repaint: () => paint(), refresh: () => refresh(), active });
 
   /* ---- loading and drawing ---- */
   async function refresh() {

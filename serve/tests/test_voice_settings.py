@@ -83,7 +83,7 @@ class ModelsDirTest(Base):
 
 class SelectionTest(Base):
     def test_defaults(self):
-        self.assertEqual((vs.selected("stt"), vs.selected("tts"), vs.selected("embedding")), ("whisper-small", "kokoro", ""))
+        self.assertEqual((vs.selected("stt"), vs.selected("tts")), ("whisper-small", "kokoro"))
         self.assertEqual(vs.placement("stt"), {"device": "auto", "memory": "vram"})
         self.assertEqual(vs.placement("diarization"), {"device": "cpu", "memory": "ram"})
 

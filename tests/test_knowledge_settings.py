@@ -35,12 +35,11 @@ def free_port_url():
 def test_the_settings_have_defaults_limits_and_clear_refusals(tmp_path):
     prefs = KnowledgePrefs(tmp_path / "k.json")
     first = prefs.read()
-    assert first["memory_min_score"] == 1.5 and first["memory_notes"] == 4 and first["wiki_enabled"] is False and first["reference_folder"] == ""
+    assert first["memory_min_score"] == 1.5 and first["memory_notes"] == 4 and first["wiki_enabled"] is False and "reference_folder" not in first
     saved = prefs.write({"memory_min_score": 2.5, "memory_notes": 2, "memory_budget_tokens": 300, "wiki_enabled": True, "wiki_url": "http://127.0.0.1:8775/"})
     assert saved["memory_min_score"] == 2.5 and saved["wiki_url"] == "http://127.0.0.1:8775" and saved["memory_notes"] == 2
     for bad, field in (({"memory_notes": 99}, "memory_notes"), ({"memory_min_score": "high"}, "memory_min_score"), ({"memory_budget_tokens": 5}, "memory_budget_tokens"),
                        ({"wiki_url": "ftp://x"}, "wiki_url"), ({"wiki_url": "http://user:pw@host"}, "wiki_url"), ({"wiki_enabled": "yes"}, "wiki_enabled"),
-                       ({"reference_folder": str(tmp_path / "nowhere")}, "reference_folder"), ({"reference_strategy": "all"}, "reference_strategy"),
                        ({"wiki_project": "a b"}, "wiki_project"), ({"memory_notes": 2.5}, "memory_notes")):
         with pytest.raises(KnowledgeError) as raised:
             prefs.write(bad)
@@ -49,13 +48,9 @@ def test_the_settings_have_defaults_limits_and_clear_refusals(tmp_path):
 
 
 def test_the_process_of_a_conversation_is_started_with_the_settings(tmp_path):
-    docs = tmp_path / "docs"
-    docs.mkdir()
-    (docs / "a.md").write_text("Il codice è LANTERN.", encoding="utf-8")
     prefs = KnowledgePrefs(tmp_path / "k.json")
     assert "--wiki" not in prefs.flags() and "--reference" not in prefs.flags()
-    prefs.write({"wiki_enabled": True, "wiki_url": "http://127.0.0.1:9999", "wiki_project": "cervinia", "reference_folder": str(docs),
-                 "reference_strategy": "rag", "memory_min_score": 2, "memory_notes": 3, "memory_budget_tokens": 400})
+    prefs.write({"wiki_enabled": True, "wiki_url": "http://127.0.0.1:9999", "wiki_project": "cervinia", "memory_min_score": 2, "memory_notes": 3, "memory_budget_tokens": 400})
     flags = prefs.flags()
     manager = SessionManager(tmp_path / "j", "http://127.0.0.1:1", knowledge_flags=prefs.flags, command=None)
     command = manager._command("s1", {"mode": "default", "workspace": str(tmp_path)}, tmp_path / "h")
@@ -63,11 +58,8 @@ def test_the_process_of_a_conversation_is_started_with_the_settings(tmp_path):
     assert command[start:start + len(flags)] == flags                          # the process gets the settings, in one piece
     settings = agent_settings(session_args(flags))
     assert settings["wiki"] is True and settings["wiki_url"] == "http://127.0.0.1:9999" and settings["wiki_project"] == "cervinia"
-    assert settings["reference_docs"] == {"a.md": "Il codice è LANTERN."} and settings["reference_strategy"] == "rag"
+    assert settings["reference_docs"] == {}                                     # documents reach a conversation through the knowledge archives
     assert (settings["memory_min_score"], settings["memory_notes"], settings["memory_budget_tokens"]) == (2.0, 3, 400)
-    for item in docs.iterdir():
-        item.unlink()
-    docs.rmdir()
     assert "--reference" not in prefs.flags()                                  # a folder that is gone is left out, not a reason not to start
 
 
@@ -153,7 +145,7 @@ def test_every_string_of_the_settings_page_exists_in_english_and_italian():
     web = Path(__file__).resolve().parents[1] / "serve" / "web"
     i18n = (web / "i18n.js").read_text(encoding="utf-8")
     used = set(re.findall(r'T\("(kn\.[a-z.]+)"', (web / "knowledge.js").read_text(encoding="utf-8")))
-    used = {k for k in used if not k.endswith(".")} | {"kn.strategy." + k for k in ("auto", "cag", "rag", "none")} | {"kn.title"}
+    used = {k for k in used if not k.endswith(".")} | {"kn.title"}
     assert len(used) > 20
     for key in used:
         assert i18n.count(f'"{key}":') == 2, key                               # once in English and once in Italian

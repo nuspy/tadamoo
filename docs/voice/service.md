@@ -43,8 +43,7 @@ Every route needs `Authorization: Bearer <token>`, except `GET /health` (`{"stat
                       "installed": false, "reason": "Whisper small is not installed: install it from Settings > Voice."}}}
 ```
 
-One entry for each of `stt`, `tts`, `avatar`, `diarization`, `vad`, `embedding`; `reason` is present only when `installed` is false.
-`embedding` has no model in the catalog yet and says so.
+One entry for each of `stt`, `tts`, `avatar`, `diarization`, `vad`, `wake`; `reason` is present only when `installed` is false.
 `gateway` is the state of the phone gateway (`host`, `port`, `clients`, `voice`, `avatar`, ...), or `null` with `--no-gateway`.
 
 `GET /components/status` (the callbridge route, also in the service) reports the two desktop features next to the others:

@@ -65,14 +65,13 @@ def test_health_is_open_and_the_other_routes_need_the_token(env):
 def test_standby_with_nothing_installed(env):
     st = _status(env)
     assert st["state"] == "standby" and st["pid"] == os.getpid() and st["models_dir"] == str(env.models)
-    assert sorted(st["services"]) == sorted(["stt", "tts", "avatar", "diarization", "vad", "embedding", "wake"])
+    assert sorted(st["services"]) == sorted(["stt", "tts", "avatar", "diarization", "vad", "wake"])
     for name, s in st["services"].items():
         assert s["installed"] is False, name
         assert s["reason"]
     stt = st["services"]["stt"]
     assert (stt["model"], stt["engine"], stt["device"], stt["memory"]) == ("whisper-small", "whisper", "auto", "vram")
     assert stt["reason"] == "Whisper small is not installed: install it from Settings > Voice."
-    assert st["services"]["embedding"]["reason"] == "this service has no model in the catalog yet"
     assert st["offline"] is True
     assert not env.models.exists()                      # status creates nothing
 

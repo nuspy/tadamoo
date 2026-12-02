@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 SIZED = {"chatterbox", "xtts-v2", "cosyvoice-3", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b"}                                                                          # entries whose pinned sources record each file's size
-PINNED = {"piper", "musetalk-v15", "sherpa-diarization", "multilingual-e5-small", "chatterbox", "xtts-v2", "cosyvoice-3", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b"}              # entries whose Hugging Face sources are grounded
+PINNED = {"piper", "musetalk-v15", "sherpa-diarization", "chatterbox", "xtts-v2", "cosyvoice-3", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b"}              # entries whose Hugging Face sources are grounded
 CHOSEN_REPOS = {"rhasspy/piper-voices", "vivym/face-parsing-bisenet", "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
-                "intfloat/multilingual-e5-small", "ResembleAI/chatterbox", "descript/dac_44khz"}                                              # repositories chosen from a search, not named by the voice code
+                "ResembleAI/chatterbox", "descript/dac_44khz"}                                              # repositories chosen from a search, not named by the voice code
 
 
 class CatalogShapeTest(unittest.TestCase):
@@ -38,11 +38,9 @@ class CatalogShapeTest(unittest.TestCase):
             self.assertIn(want, engines)
         self.assertEqual({e["id"] for e in vc.models_of("stt")}, {f"whisper-{s}" for s in ("tiny", "base", "small", "medium", "large-v3")})
 
-    def test_the_embedding_service_has_the_proposed_model_and_no_default(self):
-        (e,) = vc.models_of("embedding")
-        self.assertEqual((e["id"], e["license"], e["noncommercial"], e["verify"], e["languages"]), ("multilingual-e5-small", "mit", False, (), ["it", "en"]))
-        self.assertEqual(vc.DEFAULTS["embedding"], "")                              # nothing reads it yet: the RAG consumer is a later step
-        self.assertIn("onnx/model.onnx", e["probe"])
+    def test_the_voice_service_has_no_embedding_service(self):
+        self.assertNotIn("embedding", vc.SERVICES)                                  # the knowledge archives have their own embedder (tadamoo/rag)
+        self.assertNotIn("embedding", vc.DEFAULTS)
 
     def test_the_defaults_name_models_of_their_own_service(self):
         for service, model in vc.DEFAULTS.items():
@@ -100,7 +98,7 @@ class GroundingTest(unittest.TestCase):
         packs = {e["id"] for e in vc.CATALOG if e["kind"] == "engine-pack"}                  # their sizes are those of the pinned blobs
         self.assertTrue(SIZED <= sized)                                                       # the pinned entries carry the bytes of their files
         self.assertEqual(sized - packs - SIZED, {f"whisper-{n}" for n in ("tiny", "base", "small", "medium", "large-v3")} | {
-            "kokoro", "piper", "musetalk-v15", "sherpa-diarization", "wav2lip-int8", "silero-vad-v4", "multilingual-e5-small", "openwakeword-features"})
+            "kokoro", "piper", "musetalk-v15", "sherpa-diarization", "wav2lip-int8", "silero-vad-v4", "openwakeword-features"})
         for e in vc.CATALOG:
             if e["size"] is None and e["kind"] == "model":
                 self.assertIn("size", e["verify"], e["id"])
@@ -110,7 +108,7 @@ class LicenseAndVerifyTest(unittest.TestCase):
     def test_the_known_licenses(self):
         want = {"xtts-v2": "cpml-1.0", "cosyvoice-3": "apache-2.0", "chatterbox": "mit", "qwen3tts-0.6b": "apache-2.0", "qwen3tts-1.7b": "apache-2.0",
                 "musetalk-v15": "musetalk", "kokoro": "apache-2.0", "piper": "piper-voices", "silero-vad-v4": "mit", "whisper-small": "mit",
-                "whisper-large-v3": "mit", "sherpa-diarization": "pyannote-camplus", "multilingual-e5-small": "mit"}
+                "whisper-large-v3": "mit", "sherpa-diarization": "pyannote-camplus"}
         for model, lic in want.items():
             self.assertEqual(vc.find(model)["license"], lic)
         self.assertEqual((vc.find("orpheus-3b")["license"], vc.find("orpheus-3b")["verify"]), ("orpheus-llama", ("license",)))     # the Llama 3.2 base terms are unchecked
@@ -160,7 +158,7 @@ class LicenseAndVerifyTest(unittest.TestCase):
                     self.assertEqual(vc.downloadable(e), (False, "no_sha256"))
         for model in ("kokoro", "silero-vad-v4", "sherpa-diarization", "musetalk-v15"):      # a hash that Hugging Face copies give, not the author: to check
             self.assertIn("sha256", vc.find(model)["verify"], model)
-        for model in ("piper", "multilingual-e5-small", "whisper-small"):                      # everything is the author's own or a pinned commit
+        for model in ("piper", "whisper-small"):                      # everything is the author's own or a pinned commit
             self.assertEqual(vc.find(model)["verify"], (), model)
 
     def test_the_grounded_hugging_face_sources_are_pinned_to_a_commit_with_every_file_hashed(self):

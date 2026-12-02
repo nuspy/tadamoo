@@ -15,7 +15,7 @@ Per service, next to `selected`, `device` and `memory` (see `models.md`):
 
 `enabled` is a boolean, written by `POST /api/voice/enabled {service, enabled}`. Without it a service is off, except `stt`, which is on when its
 model is installed. Speech to text, speech synthesis and the avatar are set only in Models > Voice services; Settings > Voice has a pointer to it
-and the cards of the helper services (diarization, voice activity, embeddings).
+and the cards of the helper services (diarization, voice activity, wake phrase).
 
 ## The service side
 

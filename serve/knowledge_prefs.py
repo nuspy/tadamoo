@@ -1,5 +1,5 @@
 """What the person chose about the knowledge the Chat and the Agent can reach: how many project notes are added to a request and how strict
-that is, the address of the wiki (wikibridge) and the folder of reference documents. Kept in one small file; the conversations are started
+that is, and the address of the wiki (wikibridge). Kept in one small file; the conversations are started
 with the matching options."""
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from typing import Any, Callable, Dict, List, Optional
 
 from tadamoo.stack import DEFAULT_MEMORY_BUDGET, DEFAULT_MEMORY_MIN_SCORE, DEFAULT_MEMORY_NOTES
 
-STRATEGIES = ("auto", "cag", "rag", "none")
 SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,79}$")
 LIMITS = {"memory_min_score": (0.0, 5.0), "memory_notes": (0, 20), "memory_budget_tokens": (50, 4000)}
 
@@ -65,13 +64,10 @@ class KnowledgePrefs:
         except KnowledgeError:
             url = ""
         project = data.get("wiki_project") if isinstance(data.get("wiki_project"), str) and SLUG.match(data["wiki_project"]) else ""
-        folder = data.get("reference_folder") if isinstance(data.get("reference_folder"), str) else ""
-        strategy = data.get("reference_strategy") if data.get("reference_strategy") in STRATEGIES else "auto"
         return {"memory_min_score": number("memory_min_score", DEFAULT_MEMORY_MIN_SCORE, float),
                 "memory_notes": number("memory_notes", DEFAULT_MEMORY_NOTES, int),
                 "memory_budget_tokens": number("memory_budget_tokens", DEFAULT_MEMORY_BUDGET, int),
-                "wiki_enabled": data.get("wiki_enabled") is True, "wiki_url": url, "wiki_project": project,
-                "reference_folder": folder[:500], "reference_strategy": strategy}
+                "wiki_enabled": data.get("wiki_enabled") is True, "wiki_url": url, "wiki_project": project}
 
     def write(self, changes: Dict[str, Any]) -> Dict[str, Any]:
         """Saves the values given and keeps the others; a wrong value is refused whole, with the reason."""
@@ -95,15 +91,6 @@ class KnowledgePrefs:
             if project and not SLUG.match(project):
                 raise KnowledgeError("A project name is letters, digits, dots, dashes and underscores, as the wiki lists it.", "wiki_project")
             now["wiki_project"] = project
-        if "reference_folder" in changes:
-            folder = str(changes["reference_folder"] or "").strip()
-            if folder and not Path(folder).is_dir():
-                raise KnowledgeError("This folder does not exist on this PC.", "reference_folder")
-            now["reference_folder"] = str(Path(folder).resolve()) if folder else ""
-        if "reference_strategy" in changes:
-            if changes["reference_strategy"] not in STRATEGIES:
-                raise KnowledgeError("Choose auto, cag, rag or none.", "reference_strategy")
-            now["reference_strategy"] = changes["reference_strategy"]
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(json.dumps(now, indent=2, sort_keys=True), encoding="utf-8")
@@ -112,20 +99,15 @@ class KnowledgePrefs:
 
     def view(self) -> Dict[str, Any]:
         """The values and the facts the page shows beside them."""
-        values = self.read()
-        folder = values["reference_folder"]
-        return {**values, "reference_found": bool(folder) and Path(folder).is_dir(),
-                "defaults": {"memory_min_score": DEFAULT_MEMORY_MIN_SCORE, "memory_notes": DEFAULT_MEMORY_NOTES, "memory_budget_tokens": DEFAULT_MEMORY_BUDGET},
-                "limits": {k: list(v) for k, v in LIMITS.items()}, "strategies": list(STRATEGIES)}
+        return {**self.read(), "defaults": {"memory_min_score": DEFAULT_MEMORY_MIN_SCORE, "memory_notes": DEFAULT_MEMORY_NOTES, "memory_budget_tokens": DEFAULT_MEMORY_BUDGET},
+                "limits": {k: list(v) for k, v in LIMITS.items()}}
 
     def flags(self) -> List[str]:
-        """The options a conversation's process is started with. A reference folder that is not there is left out (the page says so)."""
+        """The options a conversation's process is started with."""
         v = self.read()
         out = ["--memory-min-score", str(v["memory_min_score"]), "--memory-notes", str(v["memory_notes"]), "--memory-budget", str(v["memory_budget_tokens"])]
         if v["wiki_enabled"]:
             out += ["--wiki"] + (["--wiki-url", v["wiki_url"]] if v["wiki_url"] else []) + (["--wiki-project", v["wiki_project"]] if v["wiki_project"] else [])
-        if v["reference_folder"] and Path(v["reference_folder"]).is_dir() and v["reference_strategy"] != "none":
-            out += ["--reference", v["reference_folder"], "--reference-strategy", v["reference_strategy"]]
         return out
 
 
