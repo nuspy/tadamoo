@@ -187,7 +187,7 @@ def test_what_is_said_after_the_phrase_is_the_first_request():
     finally:
         listener.stop()
     assert session.started == [("half", False, "direct")]
-    assert session.opening["text"] == "what time is it?" and session.opening["greet"] == ""
+    assert session.opening["text"] == "what time is it?" and session.opening["greet"] in ("Okay, on it.", "Va bene, ci penso io.")
     assert heard and heard[0] >= 1.0
 
 
@@ -284,6 +284,30 @@ class FakeState:
         self.config = Config()
         self.settings = SimpleNamespace(models_dir=str(tmp_path / "models"))
         self.session = FakeSession()
+
+
+def test_the_voice_is_made_ready_by_asking_the_server_for_what_is_not_loaded(tmp_path, monkeypatch):
+    from callbridge import tadamoo_api
+    asked, live = [], {"stt": "loaded", "tts": "unloaded"}
+
+    class Api:
+        def __init__(self, *a, **k):
+            pass
+
+        def post(self, path, body=None):
+            asked.append((path, body))
+            live[body["only"]] = "loaded"
+            return {}
+    monkeypatch.setattr(tadamoo_api, "TadamooApi", Api)
+    state = FakeState(tmp_path)
+    state.functions = SimpleNamespace(_live=lambda name: live[name])
+    svc = WakeService(state)
+    assert svc.voice_ready(sleep=lambda s: None) is True
+    assert asked == [("/api/voice/functions/apply", {"only": "tts", "confirm": True})]
+    assert svc.voice_ready(sleep=lambda s: None) is True and len(asked) == 1          # loaded: nothing asked
+    live["tts"] = "unloaded"
+    Api.post = lambda self, path, body=None: asked.append((path, body)) or {}         # the load never comes
+    assert svc.voice_ready(wait_s=0.0, sleep=lambda s: None) is False
 
 
 def test_the_service_says_what_is_missing_and_records_takes(tmp_path, monkeypatch):

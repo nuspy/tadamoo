@@ -30,7 +30,8 @@ COOLDOWN_S = 3.0
 OWNER_S = 2.5
 FOLLOW_PAUSE_S = 0.8                    # the pause that ends what is said after the phrase
 FOLLOW_MAX_S = 10.0
-FOLLOW_MIN_VOICE_S = 0.3                # less voice than this after the phrase: nothing was asked, the session greets
+FOLLOW_MIN_VOICE_S = 0.6                # less voice than this after the phrase: nothing was asked, the session greets
+FOLLOW_SETTLE_S = 0.8                   # after a hit the phrase may still be ending: what follows is kept once the score drops, or after this
 MIN_LEVEL = 0.004
 FLOOR_FACTOR = 3.0
 FLOOR_RISE = 0.01
@@ -112,7 +113,8 @@ class WakeListener:
     """The running listener. `session` has start_session(mode, avatar, brain) and session_state(); `busy()` says whether something else uses
     the microphone (a dictation, a recording)."""
 
-    def __init__(self, cfg, features: Features, head: Head, session, vad=None, owner_check=None, busy=lambda: False, open_mic=None, transcribe=None):
+    def __init__(self, cfg, features: Features, head: Head, session, vad=None, owner_check=None, busy=lambda: False, open_mic=None, transcribe=None,
+                 ready=None):
         self.cfg = cfg
         self.action = cfg.wake_action
         self.owner_only = bool(cfg.wake_owner_only)
@@ -121,6 +123,7 @@ class WakeListener:
         self.busy = busy
         self.cascade = Cascade(features, head, cfg.wake_sensitivity, vad)
         self.transcribe = transcribe or self._whisper
+        self.ready = ready or (lambda: True)              # makes the voice ready (STT and TTS loaded) before a session opens
         self._follow: dict | None = None
         self._open_mic = open_mic or self._sounddevice
         self._q: queue.Queue = queue.Queue(maxsize=50)
@@ -198,14 +201,19 @@ class WakeListener:
                 elif clip is not None:
                     self.hits += 1
                     self.last_clip = clip
-                    self._follow = {"clip": clip, "score": self.cascade.stats["last_score"], "chunks": [], "quiet": 0.0, "voiced": 0.0}
+                    self._follow = {"clip": clip, "score": self.cascade.stats["last_score"], "chunks": [], "quiet": 0.0, "voiced": 0.0,
+                                    "settle": 0.0}
 
     def _follow_up(self, chunk: np.ndarray) -> None:
         """Keeps what is said after the phrase until a pause; then the hit is handled with it."""
         f = self._follow
+        step = CHUNK / RATE
+        if f["settle"] < FOLLOW_SETTLE_S and self.cascade.stats["last_score"] >= self.cascade.thr / 2:
+            f["settle"] += step                                # still the phrase: its end is not a request
+            return
+        f["settle"] = FOLLOW_SETTLE_S
         f["chunks"].append(chunk)
         loud = float(np.sqrt(np.mean(chunk ** 2))) > max(MIN_LEVEL, FLOOR_FACTOR * self.cascade.floor)
-        step = CHUNK / RATE
         f["voiced"], f["quiet"] = (f["voiced"] + step, 0.0) if loud else (f["voiced"], f["quiet"] + step)
         if f["quiet"] >= FOLLOW_PAUSE_S or len(f["chunks"]) * step >= FOLLOW_MAX_S:
             self._follow = None
@@ -215,7 +223,8 @@ class WakeListener:
     def _whisper(self, audio: np.ndarray) -> str:
         from callbridge.engines import _get_stt_engine
         from callbridge.engines.whisper_stt import _e_allucinazione
-        text, _ms = _get_stt_engine(self.cfg).transcribe_timed(audio, getattr(self.cfg, "stt_language", "") or None)
+        lang = getattr(self.cfg, "stt_language", "") or (str(getattr(self.cfg, "default_lang", "") or "")[:2].lower() or None)
+        text, _ms = _get_stt_engine(self.cfg).transcribe_timed(audio, lang)
         return "" if not text or _e_allucinazione(text) else text
 
     def _request_of(self, after: np.ndarray | None) -> str:
@@ -231,7 +240,8 @@ class WakeListener:
         tokens = text.split()
         while tokens and tokens[0].strip(",.!?;:").lower() in words:
             tokens.pop(0)
-        return " ".join(tokens).strip(" ,.;:")
+        request = " ".join(tokens).strip(" ,.;:")
+        return request if len(request.split()) >= 2 else ""            # one stray word is the phrase's tail or a noise, not a request
 
     def _hit(self, clip: np.ndarray, score: float, after: np.ndarray | None = None) -> None:
         hit = {"at": time.time(), "score": round(score, 3), "result": ""}
@@ -243,14 +253,23 @@ class WakeListener:
                 log.info("wake phrase heard (%.2f) but not opened: %s", score, why)
                 return
         brain, avatar = ACTIONS[self.action]
+        t0 = time.monotonic()
         request = self._request_of(after)
+        t1 = time.monotonic()
+        if not self.ready():
+            hit["result"] = "voice_not_ready"
+            log.warning("wake phrase heard (%.2f) but the voice could not be loaded", score)
+            return
+        t2 = time.monotonic()
         from callbridge import spoken
-        opening = {"text": request, "greet": "" if request else spoken.saying("hello", spoken.language_of(self.cfg.default_lang)),
+        lang = spoken.language_of(self.cfg.default_lang)
+        opening = {"text": request, "greet": spoken.saying("on_it" if request else "hello", lang),
                    "idle_close_s": float(getattr(self.cfg, "wake_idle_s", 30) or 0)}
         ok, detail = self.session.start_session("half", avatar=avatar, brain=brain, opening=opening)
         hit["result"] = "opened" if ok else detail
         hit["request"] = request
-        log.info("wake phrase heard (%.2f): %s%s", score, hit["result"], f", asked: {request!r}" if request else ", greeted")
+        log.info("wake phrase heard (%.2f): %s%s; transcribed in %.1f s, voice ready in %.1f s, session in %.1f s", score, hit["result"],
+                 f", asked: {request!r}" if request else ", greeted", t1 - t0, t2 - t1, time.monotonic() - t2)
 
     def status(self) -> dict:
         s = self.cascade.stats

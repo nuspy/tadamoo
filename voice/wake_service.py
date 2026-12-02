@@ -9,8 +9,10 @@ Routes (the control app already demands the bearer token on all of them):
     POST /wake/false-alarm   the clip of the last hit joins the other sounds, so the next training learns from it
     POST /wake/clear         {"kind": "pos"|"neg"|"all"}: deletes the takes of the phrase (all: and its network)
 
-The listener runs only with an action chosen, the features model installed and the phrase trained; `status` says which is missing. The
-training enrols the takes as the owner's voice when the owner's contact has none yet, so `owner_only` has something to compare with."""
+The listener runs only with an action chosen, the features model installed and the phrase trained; `status` says which is missing. When it
+starts, and before every session it opens, the voice (STT and TTS) is made ready: a function that is not loaded is asked of TaDaMoo's server
+(`/api/voice/functions/apply`, which keeps the VRAM plan with the model), so Shan can answer at once. The training enrols the takes as the
+owner's voice when the owner's contact has none yet, so `owner_only` has something to compare with."""
 from __future__ import annotations
 
 import logging
@@ -22,6 +24,7 @@ import numpy as np
 log = logging.getLogger("voice.wake")
 
 RECORD_MAX_S = {"pos": 300, "neg": 900}
+VOICE_READY_S = 180.0                     # how long a session waits for the voice to load
 NEG_PIECE_S = 60
 TAKE_MIN_S, TAKE_MAX_S = 0.3, 3.0         # a repetition of the phrase is this long
 TAKE_GAP_S = 0.3                           # a pause shorter than this does not split a repetition
@@ -147,11 +150,36 @@ class WakeService:
                 from callbridge.wakeword.head import Head
                 from callbridge.wakeword.listener import WakeListener
                 self.listener = WakeListener(c, feats, Head.load(str(store.head_path)), self.state.session, vad=self._vad(),
-                                             owner_check=self.owner_check, busy=self._busy, open_mic=self._open_mic)
+                                             owner_check=self.owner_check, busy=self._busy, open_mic=self._open_mic, ready=self.voice_ready)
                 self.listener.start()
+                threading.Thread(target=self.voice_ready, name="wake-voice-ready", daemon=True).start()
             except Exception as e:  # noqa: BLE001 (a listener that cannot start is reported in status, the service goes on)
                 log.error("wake phrase not listening: %s", e)
                 self.listener = None
+
+    def _loaded(self, name: str) -> bool:
+        functions = getattr(self.state, "functions", None)
+        return functions is None or functions._live(name) == "loaded"
+
+    def voice_ready(self, wait_s: float = VOICE_READY_S, sleep=time.sleep) -> bool:
+        """STT and TTS loaded, asking TaDaMoo's server for the ones that are not; True once both are, False when they did not load in time."""
+        missing = [n for n in ("stt", "tts") if not self._loaded(n)]
+        if not missing:
+            return True
+        from callbridge.tadamoo_api import TadamooApi
+        api = TadamooApi(self.cfg.tadamoo_base_url, self.cfg.tadamoo_token, timeout=20)
+        for name in missing:
+            try:
+                api.post("/api/voice/functions/apply", {"only": name, "confirm": True})
+                log.info("wake phrase: the voice function %s was not loaded: asked TaDaMoo to load it", name)
+            except Exception as e:  # noqa: BLE001 (another load running: waiting below is enough)
+                log.info("wake phrase: loading %s: %s", name, e)
+        end = time.monotonic() + wait_s
+        while time.monotonic() < end:
+            if all(self._loaded(n) for n in ("stt", "tts")):
+                return True
+            sleep(1.0)
+        return False
 
     def stop(self) -> None:
         with self._lock:
