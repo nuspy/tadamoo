@@ -82,6 +82,8 @@ _INSTRUCTION_ECHO = re.compile(
 # punto". Servono almeno DUE segni, altrimenti si mangerebbe il punto fermo.
 _SOSPENSIONE = r"(?:[.…](?:[ \t]*[.…])+|…)"
 
+_TABLE_RULE = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$")
+
 _SENT_END = re.compile(r"[.!?…：:;\n]")
 
 # Un segmento più corto di così NON viene mandato da solo al TTS: si accumula
@@ -279,8 +281,11 @@ def sanitize_for_tts(text: str) -> str:
         ln = re.sub(r"^\s*>\s?", "", ln)
         ln = re.sub(r"^\s*[-*+]\s+", "", ln)
         ln = re.sub(r"^\s*\d+[.)]\s+", "", ln)
-        if re.match(r"^\s*[-*_=]{3,}\s*$", ln):
+        if re.match(r"^\s*[-*_=]{3,}\s*$", ln) or _TABLE_RULE.match(ln):
             ln = ""
+        elif ln.count("|") >= 2:               # a table row: its cells, said one after the other
+            cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+            ln = ", ".join(c for c in cells if c) + "." if any(cells) else ""
         out_lines.append(ln)
     t = "\n".join(out_lines)
     # simboli residui di formattazione

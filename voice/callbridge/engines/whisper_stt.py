@@ -340,6 +340,7 @@ _VAD_PREROLL = 10
 # Regolabile senza toccare il codice: il livello dipende dal microfono, e
 # quello di un auricolare bluetooth arriva piu' basso di uno da tavolo.
 _MIN_RMS = float(os.environ.get("CALLBRIDGE_STT_MIN_RMS") or 0.012)
+VOICE_PERCENTILE = 90          # i blocchi piu' forti di un segmento: la voce, non le pause in mezzo
 
 
 def _find_silero(path_hint: str) -> str | None:
@@ -402,6 +403,18 @@ def _e_allucinazione(testo: str) -> bool:
     return any(marca in t for marca in _ALLUCINAZIONI)
 
 
+def _energia_voce(audio: np.ndarray) -> float:
+    """L'energia dei tratti parlati: l'RMS dei blocchi da 30 ms al percentile
+    VOICE_PERCENTILE. Un enunciato trascritto intero contiene pause, e l'RMS di
+    tutto il segmento scende con la loro durata anche quando la voce c'e'."""
+    frame = int(STT_RATE * 0.03)
+    n = audio.size // frame
+    if n < 2:
+        return float(np.sqrt(np.mean(np.square(audio, dtype=np.float64))))
+    blocks = np.square(audio[: n * frame].astype(np.float64)).reshape(n, frame).mean(axis=1)
+    return float(np.sqrt(np.percentile(blocks, VOICE_PERCENTILE)))
+
+
 def _troppo_debole(audio: np.ndarray) -> bool:
     """True se il segmento non ha abbastanza energia per essere voce.
 
@@ -412,7 +425,7 @@ def _troppo_debole(audio: np.ndarray) -> bool:
     """
     if audio.size == 0:
         return True
-    rms = float(np.sqrt(np.mean(np.square(audio, dtype=np.float64))))
+    rms = _energia_voce(audio)
     if rms < _MIN_RMS:
         # Si registra lo scarto: senza, un enunciato appena sotto soglia
         # spariva senza lasciare traccia e dal di fuori era indistinguibile
