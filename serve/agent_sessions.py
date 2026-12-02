@@ -2786,6 +2786,11 @@ class SessionManager:
             self._push(sid, {"event": "settings", **changes})
         return self.get(sid)
 
+    def folders(self) -> List[str]:
+        """The folders the conversations work in, each once, in the order they were made."""
+        with self._lock:
+            return list(dict.fromkeys(str(r.get("workspace")) for r in self.records if r.get("workspace")))
+
     def fresh_name(self) -> str:
         """A name for a new conversation (an adjective and a noun) that no conversation has."""
         from tadamoo import namer

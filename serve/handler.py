@@ -363,6 +363,20 @@ def _size_text(n: int) -> str:
     return f"{n >> 20} MiB" if n >= 1 << 20 else f"{n >> 10} KiB"
 
 
+def _norm(path: Path) -> str:
+    return os.path.normcase(os.path.abspath(str(path))).rstrip(os.sep)
+
+
+def _same_dir(a: Path, b: Path) -> bool:
+    return _norm(a) == _norm(b)
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    """Whether `path` is `folder` or under it, ignoring case on Windows."""
+    a, b = _norm(path), _norm(folder)
+    return a == b or a.startswith(b + os.sep)
+
+
 def make_handler(svc: Service, remote: bool = False):
     """`remote`: the handler of the listener for phones: device keys count only there, and every request needs a key."""
     live_requests = svc.__dict__.setdefault("live_requests", LiveRequests())
@@ -4600,6 +4614,24 @@ def make_handler(svc: Service, remote: bool = False):
                 return self._json(400, {"error": {"message": str(e)}})
             self._json(404, {"error": {"message": "not found"}})
 
+        def _projects_with_sessions(self) -> List[Dict[str, Any]]:
+            """The folders of Agentic coding, with every folder some conversation works in that is not the Chat's own: a conversation made in a
+            folder (the terminal's `tadamoo`, an older one) shows there with the others of that folder."""
+            store = self._projects()
+            listed = store.list()
+            mgr = self._agent_sessions()
+            own = [p for p in (getattr(mgr, "default_workspace", None), userdata.path("chat-workspace"), userdata.path("journal")) if p]
+            for folder in mgr.folders():
+                path = Path(folder)
+                if any(_inside(path, o) for o in own) or any(_same_dir(path, Path(p["path"])) for p in listed):
+                    continue
+                if path.is_dir():
+                    try:
+                        listed.append(store.add(folder))
+                    except Exception:                     # a folder the agent may not work in stays out of the list
+                        pass
+            return store.list()
+
         def _projects(self) -> ProjectStore:
             return _project_store()
 
@@ -4724,7 +4756,7 @@ def make_handler(svc: Service, remote: bool = False):
                     if len(parts) == 2:
                         return self._json(200, {"session": mgr.get(parts[1])})
                 if parts == ["projects"]:
-                    return self._json(200, {"projects": self._projects().list()})
+                    return self._json(200, {"projects": self._projects_with_sessions()})
                 if parts == ["chat-folders"]:
                     return self._json(200, {"folders": self._chat_folders().list()})
                 if parts == ["runs"]:

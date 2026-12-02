@@ -142,6 +142,15 @@ def test_the_routes_add_list_and_remove_and_a_conversation_is_listed_in_the_fold
     assert api("GET", "/api/agent/projects")[1]["projects"] == []
 
 
+def test_a_folder_some_conversation_works_in_is_listed_even_when_nobody_added_it(server, tmp_path):
+    s = server([answer("ok")])
+    api, folder = s["api"], tmp_path / "game"
+    folder.mkdir()
+    s["mgr"].create(str(folder), "default", None, False, "older")                     # made before the terminal listed its folder
+    s["mgr"].create(None, "default", None, False, "a chat")                          # the Chat's own folder is never a project
+    assert [p["name"] for p in api("GET", "/api/agent/projects")[1]["projects"]] == ["game"]
+
+
 def test_a_conversation_in_a_folder_shows_its_file_edits_in_the_changes_panel_and_no_task(server, tmp_path, monkeypatch):
     monkeypatch.setenv("TADAMOO_DATA", str(tmp_path / "data"))
     changes = ChangeJournal(tmp_path / "jj")
