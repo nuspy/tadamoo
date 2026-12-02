@@ -1,7 +1,7 @@
 "use strict";
 /* The "Wake phrase" card of Settings > Voice/Avatar > Common, under the hotkeys: what the phrase opens (one of the four forms of the hotkeys, or
    off), the phrase, whether only the owner's voice counts, whether synthetic voices join the training, how readily it fires, and the training
-   itself (record the phrase, record other sounds, train, clear). The choices are voice.json `wake` (GET and POST api/voice/wake); the takes, the
+   itself (record the phrase said again and again in one long recording, record the room going on, train, clear). The choices are voice.json `wake` (GET and POST api/voice/wake); the takes, the
    training and the live listener are the voice service's /wake/* routes, asked through the server (serve/voice_proxy.py). voicetab.js puts the
    card in the common panel. */
 (function () {
@@ -43,16 +43,22 @@
       ui.generic.checked = cfg.generic;
       if (document.activeElement !== ui.sens) ui.sens.value = String(cfg.sensitivity);
       ui.sensVal.textContent = Math.round(cfg.sensitivity * 100) + "%";
+      if (document.activeElement !== ui.idle) ui.idle.value = String(cfg.idle_s);
     }
     const takes = (st && st.takes) || { pos: 0, neg: 0 };
     ui.count.textContent = T("vw.takes", String(takes.pos), String(GOOD_POS), String(st ? st.neg_seconds : 0));
     const job = st && st.job, running = job && job.phase === "running";
-    ui.train.disabled = !st || !!busy || running || takes.pos < MIN_POS || !st.features_installed;
-    ui.recPos.disabled = ui.recNeg.disabled = !st || !!busy || running;
-    ui.clear.disabled = !st || !!busy || running || (takes.pos + takes.neg === 0 && !st.trained);
+    const rec = st && st.recording, recKind = rec ? rec.kind : "";
+    const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    ui.train.disabled = !st || !!busy || running || !!rec || takes.pos < MIN_POS || !st.features_installed;
+    ui.recPos.disabled = !st || !!busy || running || recKind === "neg";
+    ui.recNeg.disabled = !st || !!busy || running || recKind === "pos";
+    ui.clear.disabled = !st || !!busy || running || !!rec || (takes.pos + takes.neg === 0 && !st.trained);
     ui.clear.textContent = confirmClear ? T("vw.clear.confirm") : T("vw.clear");
-    ui.recPos.textContent = busy === "pos" ? T("vw.rec.now", cfg ? cfg.phrase : "") : T("vw.rec.pos");
-    ui.recNeg.textContent = busy === "neg" ? T("vw.rec.neg.now") : T("vw.rec.neg");
+    ui.recPos.textContent = recKind === "pos" ? T("vw.rec.pos.stop", clock(rec.seconds)) : busy === "pos" ? T("vw.rec.splitting") : T("vw.rec.pos");
+    ui.recNeg.textContent = recKind === "neg" ? T("vw.rec.neg.stop", clock(rec.seconds)) : T("vw.rec.neg");
+    ui.level.hidden = !rec;
+    if (rec) ui.level.value = Math.min(1, rec.level * 8);
     let jobText = "";
     if (running) jobText = T("vw.job.running", job.step || "", String(Math.round((job.share || 0) * 100)));
     else if (job && job.phase === "error") jobText = T("vw.job.error", job.error || "");
@@ -85,12 +91,19 @@
   }
 
   async function record(api, kind) {
-    busy = kind; note = { text: kind === "pos" ? T("vw.rec.say", cfg ? cfg.phrase : "") : T("vw.rec.other"), bad: false }; paint();
-    const r = await call(api, "POST", "/wake/record", { kind });
-    busy = "";
-    if (r.ok && r.data && r.data.status === "saved") note = { text: T("vw.rec.saved", String(r.data.seconds)), bad: false };
-    else if (r.data && r.data.status === "no_voice") note = { text: T("vw.rec.novoice"), bad: true };
-    else note = { text: msgOf(r), bad: true };
+    if (st && st.recording && st.recording.kind === kind) {             // the second press stops it and keeps it
+      busy = kind; paint();
+      const r = await call(api, "POST", "/wake/record/stop");
+      busy = "";
+      const d = r.data || {};
+      if (r.ok && d.status === "saved") note = { text: d.kind === "pos" ? T("vw.rec.saved", String(d.saved), String(d.seconds)) : T("vw.rec.neg.saved", String(d.seconds)), bad: false };
+      else if (r.ok && d.status === "no_voice") note = { text: T("vw.rec.novoice"), bad: true };
+      else note = { text: msgOf(r), bad: true };
+      await refresh(api);
+      return;
+    }
+    const r = await call(api, "POST", "/wake/record/start", { kind });
+    note = r.ok ? { text: kind === "pos" ? T("vw.rec.say", cfg ? cfg.phrase : "") : T("vw.rec.other"), bad: false } : { text: msgOf(r), bad: true };
     await refresh(api);
   }
 
@@ -137,6 +150,11 @@
     row.append(sens, sensVal);
     fs.append(ls, row, el("p", "vt-help", T("vw.sens.help")));
 
+    const fi = field(), li = el("label", "", T("vw.idle")), idle = el("input");
+    li.htmlFor = "vw-idle"; idle.id = "vw-idle"; idle.type = "number"; idle.min = "5"; idle.max = "600"; idle.step = "1"; idle.inputMode = "numeric";
+    idle.onchange = () => save(api, { idle_s: parseInt(idle.value, 10) });
+    fi.append(li, idle, el("p", "vt-help", T("vw.idle.help")));
+
     const tr = el("div", "vw-train"), th = el("h4", "vw-h4", T("vw.train.title"));
     const count = el("p", "vt-help"), bar = el("div", "vw-bar");
     const mk = (id, cls, fn) => { const b = el("button", "btn" + (cls ? " " + cls : "")); b.type = "button"; b.id = id; b.onclick = fn; return b; };
@@ -150,8 +168,9 @@
       act(api, "/wake/clear", { kind: "all" }, T("vw.cleared"));
     });
     bar.append(recPos, recNeg, train, clear);
+    const level = el("meter", "vw-level"); level.min = 0; level.max = 1; level.hidden = true; level.setAttribute("aria-label", T("vw.rec.level"));
     const job = el("p", "vt-help"); job.id = "vw-job"; job.setAttribute("aria-live", "polite");
-    tr.append(th, el("p", "vt-help", T("vw.train.help", String(MIN_POS), String(GOOD_POS))), count, bar, job);
+    tr.append(th, el("p", "vt-help", T("vw.train.help", String(MIN_POS), String(GOOD_POS))), count, bar, level, job);
 
     const lv = el("div", "vw-live"); lv.setAttribute("aria-live", "polite");
     const live = el("p", "vt-help"), hit = el("p", "vt-help"), falseBtn = mk("vw-false", "", () => act(api, "/wake/false-alarm", undefined, T("vw.false.saved")));
@@ -159,8 +178,8 @@
     lv.append(live, hit, falseBtn);
 
     const status = el("p", "vt-note"); status.id = "vw-note"; status.hidden = true;
-    box.append(badge, h, el("p", "vt-help", T("vw.intro")), fa, fp, fo, fg, fs, tr, lv, status);
-    Object.assign(ui, { title: h, action, phrase, owner, generic, sens, sensVal, count, recPos, recNeg, train, clear, job, live, hit, falseBtn, note: status });
+    box.append(badge, h, el("p", "vt-help", T("vw.intro")), fa, fp, fi, fo, fg, fs, tr, lv, status);
+    Object.assign(ui, { title: h, idle, level, action, phrase, owner, generic, sens, sensVal, count, recPos, recNeg, train, clear, job, live, hit, falseBtn, note: status });
     return box;
   }
 
@@ -173,7 +192,7 @@
     timer = setInterval(() => {
       if (!box.isConnected) { clearInterval(timer); timer = null; return; }
       if (!document.hidden && !busy) refresh(api);
-    }, 3000);
+    }, 1000);
     return box;
   }
 

@@ -225,16 +225,34 @@ SAYINGS = {
     "en": {"harness": "Okay, the agent answers now.", "direct": "Okay, direct conversation now.",
            "ask_file": "The agent wants to change a file. Say yes or no.", "ask_file_named": "The agent wants to change the file {name}. Say yes or no.", "ask_again": "Say yes or no.",
            "screen": "An approval is waiting on the screen.", "allowed": "Okay, allowed.", "denied": "Okay, not allowed.",
+           "screen_go": "I left a confirmation on the screen. If you go on talking, I withdraw it and carry on.",
+           "choices": "You can say: {options}.", "or_words": "or answer in your own words", "hello": "Yes?",
            "busy": "It is still working.", "down": "I cannot reach the assistant.", "refused": "The assistant refused the request.",
            "not_ready": "No model is loaded yet. Load one in the Loader, then try again.",
            "not_mic": "Only the person at the microphone can approve that."},
     "it": {"harness": "Va bene, ora risponde l'agente.", "direct": "Va bene, ora conversazione diretta.",
            "ask_file": "L'agente vuole modificare un file. Dimmi sì o no.", "ask_file_named": "L'agente vuole modificare il file {name}. Dimmi sì o no.", "ask_again": "Dimmi sì o no.",
            "screen": "Un'approvazione ti aspetta sullo schermo.", "allowed": "Va bene, consentito.", "denied": "Va bene, non consentito.",
+           "screen_go": "Ti ho lasciato una conferma sullo schermo. Se continui a parlare, la ritiro e vado avanti.",
+           "choices": "Puoi dire: {options}.", "or_words": "oppure rispondere a parole", "hello": "Dimmi.",
            "busy": "Sta ancora lavorando.", "down": "Non riesco a raggiungere l'assistente.", "refused": "L'assistente ha rifiutato la richiesta.",
            "not_ready": "Nessun modello è ancora caricato. Caricane uno nel Loader, poi riprova.",
            "not_mic": "Solo chi è al microfono può approvare."},
 }
+
+
+def question_aloud(pending: dict, lang: str = "en") -> str:
+    """The agent's question card as sentences: each question, then its choices, then that words of one's own also do."""
+    parts = []
+    for q in (pending.get("questions") or [{"text": pending.get("question", ""), "options": []}]):
+        text = plain_speech(str(q.get("text") or q.get("question") or "")).strip()
+        labels = [plain_speech(str(o.get("label") or o.get("value") or "")).strip() for o in q.get("options") or [] if isinstance(o, dict)]
+        labels = [x for x in labels if x]
+        if text:
+            parts.append(text)
+        if labels:
+            parts.append(saying("choices", lang).format(options=", ".join(labels + [saying("or_words", lang)])))
+    return " ".join(parts)
 
 
 def saying(key: str, lang: str = "en") -> str:

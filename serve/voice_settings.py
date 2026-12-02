@@ -16,7 +16,7 @@
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
      "wake": {"action": "off|direct_voice|harness_voice|direct_avatar|harness_avatar", "phrase": "Hey Shan", "owner_only": true|false,
-              "generic": true|false, "sensitivity": 0.05..0.95}}
+              "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600}}
 A missing value has a default: the folder is `voice/` inside the first models folder of Basalt (else `voice-models/` in the data folder), a
 service uses the default model of serve/voice_catalog.py, on the GPU the service picks (`auto`) in VRAM, or on the CPU in RAM for the
 services that run there. Changing the folder moves nothing: a model is looked for where the folder is now. The file is replaced whole."""
@@ -1008,9 +1008,10 @@ def set_dictation(req) -> dict:
 
 
 # ---------------------------------------------------------------------------------------- wake phrase
-WAKE_DEFAULT = {"action": "off", "phrase": "Hey Shan", "owner_only": False, "generic": False, "sensitivity": 0.5}    # voice/settings_bridge.py holds the same (a test compares)
+WAKE_DEFAULT = {"action": "off", "phrase": "Hey Shan", "owner_only": False, "generic": False, "sensitivity": 0.5, "idle_s": 30}    # voice/settings_bridge.py holds the same (a test compares)
 WAKE_ACTIONS = ("off", "direct_voice", "harness_voice", "direct_avatar", "harness_avatar")
 WAKE_PHRASE_MAX = 40
+WAKE_IDLE_RANGE = (5, 600)
 
 
 def wake() -> dict:
@@ -1051,6 +1052,11 @@ def check_wake(req) -> dict:
         if isinstance(s, bool) or not isinstance(s, (int, float)) or not 0.05 <= s <= 0.95:
             raise VoiceSettingsError("sensitivity", "sensitivity is a number from 0.05 to 0.95.", "sensitivity è un numero da 0,05 a 0,95.")
         out["sensitivity"] = round(float(s), 2)
+    if "idle_s" in req:
+        i = req["idle_s"]
+        if isinstance(i, bool) or not isinstance(i, int) or not WAKE_IDLE_RANGE[0] <= i <= WAKE_IDLE_RANGE[1]:
+            raise VoiceSettingsError("idle_s", "idle_s is a whole number of seconds from 5 to 600.", "idle_s è un numero intero di secondi da 5 a 600.")
+        out["idle_s"] = i
     return out
 
 

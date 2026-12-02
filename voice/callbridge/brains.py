@@ -13,7 +13,8 @@ the voice's own permission level, and the voice never asks for one. The voice ne
 code, commands, tool output or reasoning: it says one sentence built from the counts of what the turn did (`spoken.what_was_done`), or, when
 the agent only answered, the answer made speakable. The full text stays on the screen (`last_exchange`). An approval question is put by voice
 only for a file change (`spoken.FILE_TOOLS`); everything else (phone calls, payments, a command, orders found in outside text, the Rule of Two)
-is left on the screen.
+is left on the screen, and it never holds the voice: the next words withdraw it (the agent is told no and goes on) and are a new message, and a
+session that closes withdraws it too. A question card of the agent (`ask_user`) is read aloud with its choices; the next words are the answer.
 
 LANGUAGE: the session tells its brain the language of the answer with `set_reply_language(name, code)`. The direct brain gets "Reply in <name>." in its
 system message; and, once for each change, one line `[state] reply_language=<code>` (callbridge/language_session.py `state_note`) after the notes
@@ -254,7 +255,7 @@ class HarnessBrain:
             facts.reply += str(e.get("text") or "")
         elif kind == "ask":
             self._pending = self._pending_of(e)
-            return "ask"
+            return "card" if self._pending["card"] else "ask"
         elif kind == "blocked":
             return "blocked"
         elif kind == "done":
@@ -274,7 +275,9 @@ class HarnessBrain:
         voice = (e.get("mode") == "confirm" and e.get("kind") == "permission" and e.get("tool") in spoken.FILE_TOOLS
                  and not (e.get("hook") or e.get("instructions") or e.get("rule_of_two")) and "confirm" in options)
         name = _NAME.sub("", str(args.get("path") or "").replace("\\", "/").rsplit("/", 1)[-1])[:40]
-        return {"id": str(e.get("id") or ""), "voice": voice, "tool": str(e.get("tool") or ""), "options": options, "name": name}
+        questions = e.get("questions") if isinstance(e.get("questions"), list) else []
+        return {"id": str(e.get("id") or ""), "voice": voice, "tool": str(e.get("tool") or ""), "options": options, "name": name,
+                "card": bool(questions) or e.get("mode") == "question", "questions": questions, "question": str(e.get("question") or "")}
 
     def _wait(self, api) -> Iterator[tuple[str, str]]:
         """Reads the session's events until the turn ends, asks, is blocked or the wait runs out: yields (what, sentence) once."""
@@ -294,6 +297,14 @@ class HarnessBrain:
     def _finish(self, api, text: str, source: str, full: bool) -> Iterator[str]:
         lang = self._lang
         for what, _ in self._wait(api):
+            if what == "card":
+                said = self._facts.reply if full else spoken.first_sentences(spoken.plain_speech(self._facts.reply))
+                said = said + "." if said and said[-1] not in ".!?…" else said
+                line = " ".join(x for x in (said, spoken.question_aloud(self._pending, lang)) if x)
+                self._pending, self._turn = None, ""                   # the card ends the turn: the next words are its answer
+                yield line
+                self._sink(Exchange(text, self._facts.reply, line, "harness"))
+                return
             if what == "ask":
                 p = self._pending
                 if p["voice"] and source == "mic" and not full:
@@ -302,7 +313,7 @@ class HarnessBrain:
                     self._sink(Exchange(text, self._facts.reply, line, "harness"))
                 else:
                     p["voice"] = False
-                    line = spoken.saying("screen", lang)
+                    line = spoken.saying("screen_go", lang)
                     yield line
                     self._sink(Exchange(text, self._facts.reply, line, "harness"))
                 return
@@ -322,12 +333,7 @@ class HarnessBrain:
         p = self._pending
         lang = self._lang
         if not p["voice"]:
-            data = self._events(api)
-            for e in data.get("events") or []:
-                if e.get("event") == "answered" and e.get("ask") == p["id"]:
-                    self._pending = None
-            if self._pending is not None:
-                return iter([spoken.saying("screen", lang)])
+            self.release_pending(api)                               # left on the screen: going on withdraws it, the words are a new message
             return None
         if source != "mic":
             return iter([spoken.saying("not_mic", lang)])
@@ -339,6 +345,21 @@ class HarnessBrain:
         self._pending = None
         ack = spoken.saying("allowed" if verdict else "denied", lang)
         return self._ack_then_finish(api, text, ack)
+
+    def release_pending(self, api=None) -> bool:
+        """Withdraws an approval that still waits (the agent is told no and goes on; its card closes). True when there was one."""
+        p = self._pending
+        if p is None or not self._sid:
+            return False
+        api = api or _api_of(self.cfg, self._api)
+        try:
+            data = self._events(api)
+            if not any(e.get("event") == "answered" and e.get("ask") == p["id"] for e in data.get("events") or []):
+                api.post(f"/api/agent/sessions/{self._sid}/answer", {"ask": p["id"], "value": "cancel" if "cancel" in p["options"] else ""})
+        except ApiError as e:
+            log.warning("voice: the waiting approval was not withdrawn: %s", e)
+        self._pending, self._turn = None, ""
+        return True
 
     def _ack_then_finish(self, api, text: str, ack: str) -> Iterator[str]:
         yield ack

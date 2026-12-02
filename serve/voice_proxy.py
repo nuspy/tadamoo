@@ -12,7 +12,7 @@ from serve import voice_service
 HOLD_MODES = ("half", "full")
 BRAINS = ("harness", "direct", "")
 SAY_MAX = 300
-TIMEOUTS = {"/meetbot/join": 60.0, "/brain/say": 40.0, "/session/start": 60.0, "/avatar/speak": 120.0, "/wake/record": 20.0}      # a sentence is synthesised and played; a session loads what it needs
+TIMEOUTS = {"/meetbot/join": 60.0, "/brain/say": 40.0, "/session/start": 60.0, "/avatar/speak": 120.0, "/wake/record/stop": 90.0}      # a sentence is synthesised and played; a session loads what it needs
 WIZARD_TIMEOUT_S = 120.0                                    # making an avatar: the face is found, the clip and the voice sample are copied
 AVATAR_NAME = r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}"
 DRAFT = r"[0-9a-f]{32}"
@@ -291,7 +291,8 @@ ROUTES: dict[tuple[str, str], Callable[[Any], Any]] = {
     ("GET", "/calendar/events"): _none,
     # the wake phrase: its takes, its training and the last false alarm
     ("GET", "/wake/status"): _none,
-    ("POST", "/wake/record"): _wake_kind("pos", "neg"),
+    ("POST", "/wake/record/start"): _wake_kind("pos", "neg"),
+    ("POST", "/wake/record/stop"): _none,
     ("POST", "/wake/train"): _none,
     ("POST", "/wake/false-alarm"): _none,
     ("POST", "/wake/clear"): _wake_kind("pos", "neg", "all"),

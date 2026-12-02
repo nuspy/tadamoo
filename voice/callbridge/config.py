@@ -519,6 +519,7 @@ class Config:
     wake_owner_only: bool = False
     wake_generic: bool = False
     wake_sensitivity: float = 0.5
+    wake_idle_s: int = 30                  # secondi senza parlare dopo cui la sessione aperta dalla frase si chiude da sola
 
     # --- Comportamento ---
     poll_status_interval_s: float = 1.0    # frequenza polling /status del telefono

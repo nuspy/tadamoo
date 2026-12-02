@@ -16,7 +16,7 @@ from callbridge.wakeword.features import CHUNK, CLIP_SAMPLES, DIM, FRAMES, RATE,
 from callbridge.wakeword.head import HIDDEN, Head
 from callbridge.wakeword.store import PhraseStore, read_wav, to_wav
 from voice import settings_bridge as sb
-from voice.wake_service import WakeService
+from voice.wake_service import WakeService, split_phrases
 
 
 class FakeFeatures:
@@ -121,8 +121,9 @@ class FakeSession:
     def session_state(self):
         return {"active": self.active}
 
-    def start_session(self, mode, avatar=False, brain=""):
+    def start_session(self, mode, avatar=False, brain="", opening=None):
         self.started.append((mode, avatar, brain))
+        self.opening = opening
         return True, mode
 
 
@@ -140,22 +141,24 @@ class FakeMic:
         pass
 
 
-def make_listener(action="harness_avatar", owner_only=False, session=None, owner_check=None):
+def make_listener(action="harness_avatar", owner_only=False, session=None, owner_check=None, transcribe=None):
     cfg = Config()
     cfg.wake_action, cfg.wake_owner_only, cfg.wake_sensitivity = action, owner_only, 0.5
     mics = []
     listener = wl.WakeListener(cfg, FakeFeatures(), LoudHead(), session or FakeSession(), vad=Vad(True), owner_check=owner_check,
-                               open_mic=lambda cb: mics.append(FakeMic(cb)) or mics[-1])
+                               open_mic=lambda cb: mics.append(FakeMic(cb)) or mics[-1], transcribe=transcribe or (lambda audio: ""))
     return listener, mics
 
 
 def feed_live(listener, mic, audio):
     for i in range(0, len(audio) - CHUNK + 1, CHUNK):
+        while listener._q.qsize() > 20:                  # the microphone's own pace, not faster than the listener reads
+            time.sleep(0.005)
         mic.callback(audio[i:i + CHUNK])
-    deadline = time.time() + 5
+    deadline = time.time() + 10
     while not listener._q.empty() and time.time() < deadline:
         time.sleep(0.01)
-    time.sleep(0.2)
+    time.sleep(0.5)
 
 
 def test_a_hit_opens_the_chosen_form_as_its_hotkey_would():
@@ -163,11 +166,29 @@ def test_a_hit_opens_the_chosen_form_as_its_hotkey_would():
     listener, mics = make_listener("harness_avatar", session=session)
     listener.start()
     try:
-        feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(1, seed=1)]))
+        feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(2.5, seed=1)]))
     finally:
         listener.stop()
     assert session.started == [("half", True, "harness")]
     assert listener.last_hit["result"] == "opened" and listener.status()["hits"] == 1
+    assert session.opening["text"] == "" and session.opening["greet"] in ("Yes?", "Dimmi.") and session.opening["idle_close_s"] == 30.0   # it greets
+
+
+def test_what_is_said_after_the_phrase_is_the_first_request():
+    session, heard = FakeSession(), []
+
+    def transcribe(audio):
+        heard.append(len(audio) / RATE)
+        return "Shan, what time is it?"
+    listener, mics = make_listener("direct_voice", session=session, transcribe=transcribe)
+    listener.start()
+    try:
+        feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(0.3, seed=1), tone(1.2, 0.2, 330), quiet(3, seed=2)]))
+    finally:
+        listener.stop()
+    assert session.started == [("half", False, "direct")]
+    assert session.opening["text"] == "what time is it?" and session.opening["greet"] == ""
+    assert heard and heard[0] >= 1.0
 
 
 def test_nothing_is_heard_while_a_session_runs_and_a_stranger_opens_nothing():
@@ -175,7 +196,7 @@ def test_nothing_is_heard_while_a_session_runs_and_a_stranger_opens_nothing():
     listener, mics = make_listener(session=busy)
     listener.start()
     try:
-        feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(1, seed=1)]))
+        feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(2.5, seed=1)]))
     finally:
         listener.stop()
     assert busy.started == [] and listener.hits == 0
@@ -184,7 +205,7 @@ def test_nothing_is_heard_while_a_session_runs_and_a_stranger_opens_nothing():
     listener, mics = make_listener("direct_voice", owner_only=True, session=session, owner_check=lambda clip: (False, "not_owner"))
     listener.start()
     try:
-        feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(1, seed=1)]))
+        feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(2.5, seed=1)]))
     finally:
         listener.stop()
     assert session.started == [] and listener.last_hit["result"] == "not_owner"
@@ -203,11 +224,14 @@ def test_stream_priming_gives_what_pushing_gives(tmp_path):
     assert a.ready() and np.allclose(a.window(), b)
 
 
-def test_a_take_is_cut_from_the_first_voice_to_the_next_pause():
-    take = WakeService._one_phrase(np.concatenate([quiet(1.5), tone(0.8), quiet(2, seed=1), tone(0.8), quiet(1, seed=2)]))
-    assert take is not None and 0.8 <= len(take) / RATE <= 1.3              # the second burst comes after the pause and is left out
-    assert WakeService._one_phrase(quiet(9)) is None
-    assert WakeService._one_phrase(np.concatenate([quiet(1), tone(0.1), quiet(3, seed=3)])) is None   # too short to be a phrase
+def test_a_long_recording_is_cut_into_one_take_per_repetition():
+    parts = [quiet(1)]
+    for i in range(6):
+        parts += [tone(0.8, 0.3, 200 + 10 * i), quiet(0.12, seed=i), tone(0.3, 0.3, 260), quiet(0.9, seed=i + 20)]   # a short pause inside a repetition
+    parts += [tone(0.1), quiet(1, seed=40), tone(4.0), quiet(1, seed=41)]                                         # too short, too long
+    takes = split_phrases(np.concatenate(parts))
+    assert len(takes) == 6 and all(1.1 <= len(t) / RATE <= 1.7 for t in takes)
+    assert split_phrases(quiet(9)) == []
 
 
 def test_takes_round_trip_and_a_phrase_has_its_own_folder(tmp_path):
@@ -249,7 +273,7 @@ def test_the_settings_reach_the_config(tmp_path):
                     encoding="utf-8")
     cfg = Config()
     sb.apply(cfg, sb.load(path))
-    assert (cfg.wake_action, cfg.wake_phrase, cfg.wake_owner_only, cfg.wake_generic, cfg.wake_sensitivity) == ("direct_avatar", "Ciao Shan", True, True, 0.7)
+    assert (cfg.wake_action, cfg.wake_phrase, cfg.wake_owner_only, cfg.wake_generic, cfg.wake_sensitivity, cfg.wake_idle_s) == ("direct_avatar", "Ciao Shan", True, True, 0.7, 30)
     path.write_text(json.dumps({"wake": {"action": "always", "sensitivity": 2}}), encoding="utf-8")
     sb.apply(cfg, sb.load(path))
     assert (cfg.wake_action, cfg.wake_sensitivity) == ("off", 0.5)
@@ -269,12 +293,31 @@ def test_the_service_says_what_is_missing_and_records_takes(tmp_path, monkeypatc
     assert svc.status()["why_not"] == "off"
     svc.state.config.wake_action = "direct_voice"
     assert svc.status()["why_not"] == "no_features"
-    out = svc.record("pos", capture=lambda s: np.concatenate([quiet(1), tone(0.8), quiet(s - 1.8, seed=1)]))
-    assert out["status"] == "saved" and out["takes"] == {"pos": 1, "neg": 0}
-    assert svc.record("pos", capture=lambda s: quiet(s))["status"] == "no_voice"
-    assert svc.record("neg", capture=lambda s: quiet(s, 0.01))["takes"] == {"pos": 1, "neg": 1}
+    svc._vad = lambda: None
+
+    def recorded(audio):
+        streams = []
+
+        def open_stream(cb):
+            streams.append(FakeMic(cb))
+            return streams[-1]
+        return open_stream, streams, audio
+
+    for kind, audio, want in (("pos", np.concatenate([quiet(1)] + [np.concatenate([tone(0.7), quiet(1, seed=i)]) for i in range(3)]), {"pos": 3, "neg": 0}),
+                              ("pos", quiet(5), {"pos": 3, "neg": 0}),
+                              ("neg", quiet(130, 0.01), {"pos": 3, "neg": 3})):
+        open_stream, streams, audio = recorded(audio)
+        assert svc.record_start(kind, open_stream=open_stream)["status"] == "recording"
+        with pytest.raises(RuntimeError):
+            svc.record_start("neg", open_stream=open_stream)                # one recording at a time
+        for i in range(0, len(audio), 1600):
+            streams[0].callback(audio[i:i + 1600])
+        assert svc.status()["recording"]["kind"] == kind
+        out = svc.record_stop()
+        assert out["takes"] == want and svc.status()["recording"] is None
+    assert svc.record_stop()["status"] == "nothing"
     svc.sync()
     assert svc.listener is None                                          # not trained: nothing listens
     assert svc.clear("all")["takes"] == {"pos": 0, "neg": 0}
     with pytest.raises(ValueError):
-        svc.record("other")
+        svc.record_start("other")

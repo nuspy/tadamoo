@@ -321,7 +321,7 @@ class ProxyTests(ServerBase):
                                  "GET /meetbot/status", "POST /meetbot/join", "POST /meetbot/leave", "GET /meetings/list", "GET /meetings/plan", "POST /meetings/plan", "GET /copilot/state", "POST /copilot/toggle",
                                  "GET /calendar/status", "GET /calendar/events",
                                  # the wake phrase (serve/tests/test_voice_wake.py)
-                                 "GET /wake/status", "POST /wake/record", "POST /wake/train", "POST /wake/false-alarm", "POST /wake/clear"]))
+                                 "GET /wake/status", "POST /wake/record/start", "POST /wake/record/stop", "POST /wake/train", "POST /wake/false-alarm", "POST /wake/clear"]))
 
 
 if __name__ == "__main__":

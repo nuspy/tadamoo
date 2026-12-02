@@ -18,7 +18,7 @@ The file is the one serve/voice_settings.py writes:
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
      "wake": {"action": "off|direct_voice|harness_voice|direct_avatar|harness_avatar", "phrase": "Hey Shan", "owner_only": true|false,
-              "generic": true|false, "sensitivity": 0.05..0.95}}
+              "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600}}
 This module reads it without importing `serve` or `tadamoo` (the service has its own interpreter). A missing, unreadable or damaged file,
 or a bad value in it, gives the defaults: the service never fails because of its settings.
 
@@ -141,6 +141,7 @@ class Dictation:
 
 WAKE_ACTIONS = ("off", "direct_voice", "harness_voice", "direct_avatar", "harness_avatar")
 WAKE_PHRASE_MAX = 40
+WAKE_IDLE_RANGE = (5, 600)
 
 
 @dataclass(frozen=True)
@@ -152,6 +153,7 @@ class Wake:
     owner_only: bool = False
     generic: bool = False
     sensitivity: float = 0.5
+    idle_s: int = 30
 
 
 def hotkey_ok(value) -> bool:
@@ -285,7 +287,9 @@ def _wake(stored) -> Wake:
     phrase = " ".join(phrase.split()) if isinstance(phrase, str) and 0 < len(phrase.strip()) <= WAKE_PHRASE_MAX else Wake.phrase
     s = stored.get("sensitivity")
     sensitivity = float(s) if isinstance(s, (int, float)) and not isinstance(s, bool) and 0.05 <= s <= 0.95 else Wake.sensitivity
-    return Wake(action, phrase, stored.get("owner_only") is True, stored.get("generic") is True, sensitivity)
+    i = stored.get("idle_s")
+    idle_s = int(i) if isinstance(i, int) and not isinstance(i, bool) and WAKE_IDLE_RANGE[0] <= i <= WAKE_IDLE_RANGE[1] else Wake.idle_s
+    return Wake(action, phrase, stored.get("owner_only") is True, stored.get("generic") is True, sensitivity, idle_s)
 
 
 def load(path, default_models_dir: str = "") -> Settings:
@@ -377,7 +381,8 @@ def overrides(settings: Settings) -> dict:
                language_voices=dict(lang.voices))
     out.update(dictation_enabled=settings.dictation.enabled, dictation_hotkey=settings.dictation.hotkey)
     w = settings.wake
-    out.update(wake_action=w.action, wake_phrase=w.phrase, wake_owner_only=w.owner_only, wake_generic=w.generic, wake_sensitivity=w.sensitivity)
+    out.update(wake_action=w.action, wake_phrase=w.phrase, wake_owner_only=w.owner_only, wake_generic=w.generic, wake_sensitivity=w.sensitivity,
+               wake_idle_s=w.idle_s)
     m = settings.meetings
     out.update(meetings_speak=m.speak, meetings_camera=m.camera, meetings_proactive=m.proactive, meetings_consent_mode=m.consent_mode, meetings_consent_window_s=m.consent_window_s,
                meetings_on_behalf_of=m.on_behalf_of, meetings_display_name=m.display_name, meetings_virtual_mic=m.virtual_mic, meetings_wake_phrase=m.wake_phrase,

@@ -5,7 +5,7 @@
 .vw-field > label:not(.vt-check) { font-weight: 600; color: var(--fg); }
 .vw-field .vt-check { min-height: 44px; align-items: center; }
 .vw-field .vt-check span { min-width: 0; overflow-wrap: anywhere; }
-.vw-field input[type="text"], .vw-field select { width: 100%; max-width: 320px; min-height: 44px; padding: 8px 10px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: 16px/1.4 var(--font-sans); box-sizing: border-box; }
+.vw-field input[type="text"], .vw-field input[type="number"], .vw-field select { width: 100%; max-width: 320px; min-height: 44px; padding: 8px 10px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: 16px/1.4 var(--font-sans); box-sizing: border-box; }
 .vw-field input:focus-visible, .vw-field select:focus-visible, .vw-train button:focus-visible, .vw-live button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .vw-range { display: flex; align-items: center; gap: 12px; max-width: 320px; min-height: 44px; }
 .vw-range input[type="range"] { flex: 1; min-width: 0; min-height: 44px; accent-color: var(--accent); }
@@ -14,5 +14,6 @@
 .vw-h4 { margin: 0; font-size: 15px; }
 .vw-bar { display: flex; flex-wrap: wrap; gap: 8px; }
 .vw-bar button, .vw-live button { min-height: 44px; }
+.vw-level { width: 100%; max-width: 320px; height: 12px; }
 .vw-live { display: grid; gap: 4px; min-width: 0; justify-items: start; }
 @media (max-width: 520px) { .vw-field input[type="text"], .vw-field select, .vw-range { max-width: none; } .vw-bar button { flex: 1 1 100%; } }

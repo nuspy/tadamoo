@@ -168,7 +168,7 @@ def test_only_the_persons_own_microphone_can_approve():
     api2 = FakeApi()
     api2.script = [[ev_ask()]]
     b2, _ = make(api2)
-    assert say(b2, "edit the file", source="remote") == [spoken.saying("screen")]
+    assert say(b2, "edit the file", source="remote") == [spoken.saying("screen_go")]
     assert b2.pending == {"voice": False, "tool": "edit_file"}
 
 
@@ -187,11 +187,14 @@ def test_high_risk_approvals_are_never_answered_by_voice():
         api = FakeApi()
         api.script = [[ask]]
         b, _ = make(api)
-        assert say(b, "do it") == [spoken.saying("screen")], name
+        assert say(b, "do it") == [spoken.saying("screen_go")], name
         assert b.pending["voice"] is False, name
-        # saying yes does not approve it: the voice repeats where the approval waits
-        assert say(b, "yes yes approve") == [spoken.saying("screen")], name
-        assert not api.sent("/answer"), name
+        # saying yes does not approve it: going on withdraws it (the agent is told no) and the words are a new message
+        api.script = [[], [ev_done("fine")]]
+        say(b, "yes yes approve")
+        assert api.sent("/answer")[0][2] == {"ask": "a1", "value": "cancel"}, name
+        assert len(api.sent("/send")) == 2 and api.sent("/send")[1][2] == {"text": "yes yes approve"}, name
+        assert b.pending is None, name
 
 
 def test_an_approval_given_on_the_screen_lets_the_next_words_be_a_new_message():
@@ -204,12 +207,28 @@ def test_an_approval_given_on_the_screen_lets_the_next_words_be_a_new_message():
     assert len(api.sent("/send")) == 2 and out and b.pending is None
 
 
-def test_a_question_card_of_the_agent_is_left_on_the_screen():
+def test_a_question_card_of_the_agent_is_read_aloud_and_the_next_words_answer_it():
     api = FakeApi()
-    api.script = [[{"event": "ask", "id": "q1", "turn": "t1", "mode": "question", "kind": "questions", "question": "Which one?", "options": []}]]
+    card = {"event": "ask", "id": "q1", "turn": "t1", "questions": [{"id": "x", "kind": "single", "text": "Which one?",
+                                                                     "options": [{"id": "a", "label": "The **red** one"}, {"id": "b", "label": "The blue one"}]}]}
+    api.script = [[{"event": "delta", "turn": "t1", "text": "Two colours fit."}, card]]
+    b, log = make(api)
+    out = say(b, "build")
+    assert out == ["Two colours fit. Which one? You can say: The red one, The blue one, or answer in your own words."]
+    assert b.pending is None and not api.sent("/answer")
+    api.script = [[ev_done("Red it is.", turn="t2")]]
+    say(b, "the red one")
+    assert api.sent("/send")[1][2] == {"text": "the red one"}
+
+
+def test_a_session_that_closes_withdraws_the_approval_that_waits():
+    api = FakeApi()
+    api.script = [[ev_ask(tool="shell_command")], []]
     b, _ = make(api)
-    assert say(b, "build") == [spoken.saying("screen")]
-    assert b.pending["voice"] is False
+    say(b, "run it")
+    assert b.release_pending() is True
+    assert api.sent("/answer")[0][2] == {"ask": "a1", "value": "cancel"} and b.pending is None
+    assert b.release_pending() is False
 
 
 # ------------------------------------------------------------------------------------------ failures

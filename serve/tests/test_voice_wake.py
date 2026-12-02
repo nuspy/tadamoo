@@ -51,23 +51,23 @@ class SettingsTest(Base):
         self.assertEqual(vs.wake(), vs.WAKE_DEFAULT)
         c = Config()
         self.assertEqual({"action": c.wake_action, "phrase": c.wake_phrase, "owner_only": c.wake_owner_only, "generic": c.wake_generic,
-                          "sensitivity": c.wake_sensitivity}, vs.WAKE_DEFAULT)
+                          "sensitivity": c.wake_sensitivity, "idle_s": c.wake_idle_s}, vs.WAKE_DEFAULT)
         self.assertEqual(sb.WAKE_ACTIONS, vs.WAKE_ACTIONS)
         w = sb.Wake()
-        self.assertEqual({"action": w.action, "phrase": w.phrase, "owner_only": w.owner_only, "generic": w.generic, "sensitivity": w.sensitivity},
-                         vs.WAKE_DEFAULT)
+        self.assertEqual({"action": w.action, "phrase": w.phrase, "owner_only": w.owner_only, "generic": w.generic, "sensitivity": w.sensitivity,
+                          "idle_s": w.idle_s}, vs.WAKE_DEFAULT)
 
     def test_what_is_written_is_what_the_service_reads(self):
         _, _, sb = _bridge()
         written = vs.set_wake({"action": "harness_avatar", "phrase": "  Ciao   Shan ", "owner_only": True, "generic": False, "sensitivity": 0.7})
-        self.assertEqual(written, {"action": "harness_avatar", "phrase": "Ciao Shan", "owner_only": True, "generic": False, "sensitivity": 0.7})
+        self.assertEqual(written, {"action": "harness_avatar", "phrase": "Ciao Shan", "owner_only": True, "generic": False, "sensitivity": 0.7, "idle_s": 30})
         w = sb.load(self.root / "data" / "voice.json").wake
         self.assertEqual((w.action, w.phrase, w.owner_only, w.generic, w.sensitivity), ("harness_avatar", "Ciao Shan", True, False, 0.7))
         self.assertEqual(vs.set_wake({"generic": True})["action"], "harness_avatar")          # only the fields named change
 
     def test_bad_values_are_refused_and_a_bad_file_gives_the_defaults(self):
         for bad in ({"action": "on"}, {"phrase": ""}, {"phrase": "x" * 41}, {"phrase": 5}, {"owner_only": "yes"}, {"sensitivity": 1.0},
-                    {"sensitivity": 0.0}, {"sensitivity": True}, {"other": 1}, []):
+                    {"sensitivity": 0.0}, {"sensitivity": True}, {"idle_s": 4}, {"idle_s": 601}, {"idle_s": 30.5}, {"other": 1}, []):
             with self.assertRaises(vs.VoiceSettingsError, msg=bad):
                 vs.check_wake(bad)
         (self.root / "data").mkdir(parents=True, exist_ok=True)
@@ -104,13 +104,15 @@ class RoutesTest(Base):
                 self.assertEqual(voice_proxy.call({"method": "GET", "path": path})[0], 200)
             for path in ("/wake/train", "/wake/false-alarm"):
                 self.assertEqual(voice_proxy.call({"method": "POST", "path": path})[0], 200)
-            self.assertEqual(voice_proxy.call({"method": "POST", "path": "/wake/record", "body": {"kind": "pos"}})[0], 200)
+            self.assertEqual(voice_proxy.call({"method": "POST", "path": "/wake/record/start", "body": {"kind": "pos"}})[0], 200)
+            self.assertEqual(voice_proxy.call({"method": "POST", "path": "/wake/record/stop"})[0], 200)
             self.assertEqual(voice_proxy.call({"method": "POST", "path": "/wake/clear", "body": {"kind": "all"}})[0], 200)
-            for path, body in (("/wake/record", {"kind": "all"}), ("/wake/record", {}), ("/wake/clear", {"kind": "x"}), ("/wake/train", {"x": 1})):
+            for path, body in (("/wake/record/start", {"kind": "all"}), ("/wake/record/start", {}), ("/wake/record/stop", {"kind": "pos"}),
+                               ("/wake/clear", {"kind": "x"}), ("/wake/train", {"x": 1})):
                 with self.assertRaises(voice_proxy.Refused, msg=(path, body)):
                     voice_proxy.call({"method": "POST", "path": path, "body": body})
-        record = [s for s in sent if s[1] == "/wake/record"][0]
-        self.assertGreater(record[3], 9)                                          # a take waits up to 6 s for the voice, then up to 3 s
+        stop = [s for s in sent if s[1] == "/wake/record/stop"][0]
+        self.assertGreaterEqual(stop[3], 60)                                       # cutting five minutes of phrases takes a while
 
 
 class AutoDownloadTest(Base):

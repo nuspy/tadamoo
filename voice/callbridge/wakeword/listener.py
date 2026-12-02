@@ -4,7 +4,10 @@ Every 80 ms of audio goes through: the level against the room's own noise floor 
 level is above the floor); the features and the network (only while there is voice, and for one second after). The audio of the last 3 s is
 kept, so the features start with the beginning of the phrase. A hit opens the session the person chose, as its hotkey would, unless a session
 is already running; with `owner_only` the voice of the last 2.5 s must first match the contact marked as the owner (tadamoo/speech/voiceid.py).
-Nothing is processed while a session, a dictation or a recording for the training is running."""
+After a hit the listener keeps the audio until the next pause (at most 10 s): what was said after the phrase is transcribed and becomes the
+session's first request ("Hey Shan, what time is it?"); with nothing after it, the session greets so the person knows it listens. The session
+closes by itself after `wake_idle_s` seconds with nobody speaking. Nothing is processed while a session, a dictation or a recording for the
+training is running."""
 from __future__ import annotations
 
 import collections
@@ -25,6 +28,9 @@ RING_S = 3.0
 HANGOVER_S = 1.0
 COOLDOWN_S = 3.0
 OWNER_S = 2.5
+FOLLOW_PAUSE_S = 0.8                    # the pause that ends what is said after the phrase
+FOLLOW_MAX_S = 10.0
+FOLLOW_MIN_VOICE_S = 0.3                # less voice than this after the phrase: nothing was asked, the session greets
 MIN_LEVEL = 0.004
 FLOOR_FACTOR = 3.0
 FLOOR_RISE = 0.01
@@ -106,7 +112,7 @@ class WakeListener:
     """The running listener. `session` has start_session(mode, avatar, brain) and session_state(); `busy()` says whether something else uses
     the microphone (a dictation, a recording)."""
 
-    def __init__(self, cfg, features: Features, head: Head, session, vad=None, owner_check=None, busy=lambda: False, open_mic=None):
+    def __init__(self, cfg, features: Features, head: Head, session, vad=None, owner_check=None, busy=lambda: False, open_mic=None, transcribe=None):
         self.cfg = cfg
         self.action = cfg.wake_action
         self.owner_only = bool(cfg.wake_owner_only)
@@ -114,6 +120,8 @@ class WakeListener:
         self.owner_check = owner_check
         self.busy = busy
         self.cascade = Cascade(features, head, cfg.wake_sensitivity, vad)
+        self.transcribe = transcribe or self._whisper
+        self._follow: dict | None = None
         self._open_mic = open_mic or self._sounddevice
         self._q: queue.Queue = queue.Queue(maxsize=50)
         self._stop = threading.Event()
@@ -185,12 +193,47 @@ class WakeListener:
                     self.error = str(e)
                     log.warning("wake: %s", e)
                     continue
-                if clip is not None:
+                if self._follow is not None:
+                    self._follow_up(chunk)
+                elif clip is not None:
                     self.hits += 1
                     self.last_clip = clip
-                    threading.Thread(target=self._hit, args=(clip, self.cascade.stats["last_score"]), name="wake-hit", daemon=True).start()
+                    self._follow = {"clip": clip, "score": self.cascade.stats["last_score"], "chunks": [], "quiet": 0.0, "voiced": 0.0}
 
-    def _hit(self, clip: np.ndarray, score: float) -> None:
+    def _follow_up(self, chunk: np.ndarray) -> None:
+        """Keeps what is said after the phrase until a pause; then the hit is handled with it."""
+        f = self._follow
+        f["chunks"].append(chunk)
+        loud = float(np.sqrt(np.mean(chunk ** 2))) > max(MIN_LEVEL, FLOOR_FACTOR * self.cascade.floor)
+        step = CHUNK / RATE
+        f["voiced"], f["quiet"] = (f["voiced"] + step, 0.0) if loud else (f["voiced"], f["quiet"] + step)
+        if f["quiet"] >= FOLLOW_PAUSE_S or len(f["chunks"]) * step >= FOLLOW_MAX_S:
+            self._follow = None
+            after = np.concatenate(f["chunks"]) if f["voiced"] >= FOLLOW_MIN_VOICE_S else None
+            threading.Thread(target=self._hit, args=(f["clip"], f["score"], after), name="wake-hit", daemon=True).start()
+
+    def _whisper(self, audio: np.ndarray) -> str:
+        from callbridge.engines import _get_stt_engine
+        from callbridge.engines.whisper_stt import _e_allucinazione
+        text, _ms = _get_stt_engine(self.cfg).transcribe_timed(audio, getattr(self.cfg, "stt_language", "") or None)
+        return "" if not text or _e_allucinazione(text) else text
+
+    def _request_of(self, after: np.ndarray | None) -> str:
+        """What was asked after the phrase, without the phrase itself when the transcription caught its end."""
+        if after is None:
+            return ""
+        try:
+            text = (self.transcribe(after) or "").strip()
+        except Exception as e:  # noqa: BLE001 (a failed transcription: the session greets and listens)
+            log.warning("wake: what was said after the phrase was not transcribed: %s", e)
+            return ""
+        words = [w.lower() for w in str(self.cfg.wake_phrase).split()]
+        tokens = text.split()
+        while tokens and tokens[0].strip(",.!?;:").lower() in words:
+            tokens.pop(0)
+        return " ".join(tokens).strip(" ,.;:")
+
+    def _hit(self, clip: np.ndarray, score: float, after: np.ndarray | None = None) -> None:
         hit = {"at": time.time(), "score": round(score, 3), "result": ""}
         self.last_hit = hit
         if self.owner_only:
@@ -200,9 +243,14 @@ class WakeListener:
                 log.info("wake phrase heard (%.2f) but not opened: %s", score, why)
                 return
         brain, avatar = ACTIONS[self.action]
-        ok, detail = self.session.start_session("half", avatar=avatar, brain=brain)
+        request = self._request_of(after)
+        from callbridge import spoken
+        opening = {"text": request, "greet": "" if request else spoken.saying("hello", spoken.language_of(self.cfg.default_lang)),
+                   "idle_close_s": float(getattr(self.cfg, "wake_idle_s", 30) or 0)}
+        ok, detail = self.session.start_session("half", avatar=avatar, brain=brain, opening=opening)
         hit["result"] = "opened" if ok else detail
-        log.info("wake phrase heard (%.2f): %s", score, hit["result"])
+        hit["request"] = request
+        log.info("wake phrase heard (%.2f): %s%s", score, hit["result"], f", asked: {request!r}" if request else ", greeted")
 
     def status(self) -> dict:
         s = self.cascade.stats

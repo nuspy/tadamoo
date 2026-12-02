@@ -281,7 +281,7 @@ class FakeManager:
         self.started, self.calls = [], []
         self.hotkeys_attive = False
 
-    def start_session(self, mode, avatar=False, brain=""):
+    def start_session(self, mode, avatar=False, brain="", opening=None):
         self.started.append((mode, avatar, brain))
         return True, mode
 

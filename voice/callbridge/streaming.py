@@ -135,6 +135,11 @@ class StreamingSession:
         # il mic ascolta ma il brain ignora i primi enunciati.
         self._listening = threading.Event()
         self._listening.set()  # inizialmente attivo
+        # Apertura dalla frase di attivazione (wakeword): la richiesta detta dopo la frase diventa il primo enunciato;
+        # senza richiesta, una parola di saluto dice che si ascolta. `last_heard`: l'ultimo enunciato accettato.
+        self.first_utterance = ""
+        self.greeting = ""
+        self.last_heard = time.monotonic()
         # Testo dell'ultima risposta pronunciata: serve alla guardia anti-eco
         # (se un enunciato coincide con quanto appena detto = TTS rientrato dal
         # microfono, non e' l'utente).
@@ -448,6 +453,10 @@ class StreamingSession:
 
     def _brain(self, stt: HandySttClient, tts: HandyTtsClient) -> None:
         """Enunciato STT -> cervello (streaming) -> Handy TTS, con barge-in."""
+        if self.first_utterance:
+            stt.utterances.put(self.first_utterance)
+        elif self.greeting:
+            self._deliver_response(tts, self.greeting, stt)
         while not self._stop.is_set():
             # Cambio lingua chiesto dal pannello/GUI: si applica QUI, sul thread
             # che possiede il TTS, e anche quando non si sta parlando — se
@@ -490,6 +499,7 @@ class StreamingSession:
                 self._listening.clear()
 
             log.info("Interlocutore: %s", utterance)
+            self.last_heard = time.monotonic()
             self._identify_speaker_async()
             heard = self._take_language_info(stt)
             # Solo cio' che viene dal microfono della persona puo' cambiare la lingua: in una sessione

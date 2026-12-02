@@ -2,8 +2,9 @@
 
 Routes (the control app already demands the bearer token on all of them):
     GET  /wake/status        the settings, whether the features model is installed, the takes, the training and the listener
-    POST /wake/record        {"kind": "pos"|"neg"}: one take of the phrase (from the first voice to the next pause, at most 3 s, 409 `no_voice`
-                             when nobody spoke within 6 s) or 5 s of other speech or of the room
+    POST /wake/record/start  {"kind": "pos"|"neg"}: a long recording starts: the phrase said again and again (at most 5 minutes), or the room
+                             with its speech and noises (at most 15 minutes)
+    POST /wake/record/stop   ends it: the phrase is cut into one take per repetition (`split_phrases`), the room kept in pieces of a minute
     POST /wake/train         starts the training of the phrase in the background (409 `training` while one runs)
     POST /wake/false-alarm   the clip of the last hit joins the other sounds, so the next training learns from it
     POST /wake/clear         {"kind": "pos"|"neg"|"all"}: deletes the takes of the phrase (all: and its network)
@@ -20,11 +21,45 @@ import numpy as np
 
 log = logging.getLogger("voice.wake")
 
-RECORD_POS_WAIT_S = 6.0
-RECORD_POS_MAX_S = 3.0
-RECORD_NEG_S = 5.0
-PAUSE_S = 0.6
-MIN_VOICE_S = 0.25
+RECORD_MAX_S = {"pos": 300, "neg": 900}
+NEG_PIECE_S = 60
+TAKE_MIN_S, TAKE_MAX_S = 0.3, 3.0         # a repetition of the phrase is this long
+TAKE_GAP_S = 0.3                           # a pause shorter than this does not split a repetition
+TAKE_PAD_S = 0.15
+
+
+def split_phrases(audio: np.ndarray, vad=None) -> list[np.ndarray]:
+    """One take per repetition of the phrase in a long recording: the stretches of voice (Silero when it is there, else the level against
+    the recording's own quiet), joined across short pauses, kept when they last as long as a phrase does."""
+    win = 512
+    n = len(audio) // win
+    if n == 0:
+        return []
+    frames = audio[:n * win].reshape(n, win)
+    if vad is not None:
+        vad.reset()
+        voiced = np.array([vad.prob(f) > 0.5 for f in frames])
+    else:
+        levels = np.sqrt(np.mean(frames ** 2, axis=1))
+        voiced = levels > max(0.01, 4 * float(np.percentile(levels, 20)))
+    step = win / 16000
+    gap = int(round(TAKE_GAP_S / step))
+    runs, i = [], 0
+    while i < n:
+        if not voiced[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and (voiced[j] or (j + gap < n and voiced[j:j + gap + 1].any())):
+            j += 1
+        runs.append((i, j))
+        i = j
+    pad = int(TAKE_PAD_S * 16000)
+    out = []
+    for a, b in runs:
+        if TAKE_MIN_S <= (b - a) * step <= TAKE_MAX_S:
+            out.append(audio[max(0, a * win - pad):min(len(audio), b * win + pad)])
+    return out
 
 
 class WakeService:
@@ -35,6 +70,7 @@ class WakeService:
         self.listener = None
         self._wanted = None
         self.recording = False
+        self._rec: dict | None = None
         self.job = {"phase": "idle", "step": "", "share": 0.0, "error": "", "result": None}
         self._train_thread: threading.Thread | None = None
 
@@ -143,63 +179,78 @@ class WakeService:
         return {"action": c.wake_action, "phrase": c.wake_phrase, "owner_only": bool(c.wake_owner_only), "generic": bool(c.wake_generic),
                 "sensitivity": c.wake_sensitivity, "features_installed": installed, "takes": store.count(),
                 "neg_seconds": store.seconds("neg"), "trained": store.trained(), "training": store.meta(), "job": dict(self.job),
-                "recording": self.recording, "listener": self.listener.status() if self.listener is not None else None, "why_not": why}
+                "recording": self.recording_state(), "listener": self.listener.status() if self.listener is not None else None, "why_not": why}
 
     # ------------------------------------------------------------------ recordings
-    def _record_raw(self, seconds: float):
+    def _open_recording(self, callback):
         import sounddevice as sd
-        audio = sd.rec(int(seconds * 16000), samplerate=16000, channels=1, dtype="float32", device=self.cfg.ptt_input_device)
-        sd.wait()
-        return audio[:, 0]
+        return sd.InputStream(samplerate=16000, channels=1, dtype="float32", blocksize=1600, device=self.cfg.ptt_input_device,
+                              callback=lambda indata, frames, t, status: callback(indata[:, 0].copy()))
 
-    def record(self, kind: str, capture=None) -> dict:
-        """One take. `capture(seconds) -> float audio` is for tests."""
-        if kind not in ("pos", "neg"):
+    def record_start(self, kind: str, open_stream=None) -> dict:
+        """A long recording: the phrase said many times (`pos`, at most RECORD_MAX_S["pos"]) or the room going on (`neg`). It runs until
+        `record_stop`, or stops by itself at the most. `open_stream(callback)` is for tests."""
+        if kind not in RECORD_MAX_S:
             raise ValueError("kind is pos or neg")
         with self._lock:
             if self.recording or self.job["phase"] == "running":
                 raise RuntimeError("busy")
             self.recording = True
+            self._rec = {"kind": kind, "chunks": [], "samples": 0, "level": 0.0, "started": time.monotonic()}
         try:
-            capture = capture or self._record_raw
-            if kind == "neg":
-                audio = capture(RECORD_NEG_S)
-            else:
-                audio = self._one_phrase(capture(RECORD_POS_WAIT_S + RECORD_POS_MAX_S))
-                if audio is None:
-                    return {"status": "no_voice", "takes": self.store().count()}
-            path = self.store().add(kind, audio)
-            level = float(np.sqrt(np.mean(audio ** 2)))
-            return {"status": "saved", "file": path.name, "seconds": round(len(audio) / 16000, 2), "level": round(level, 4),
-                    "takes": self.store().count()}
+            stream = (open_stream or self._open_recording)(self._on_recorded)
+            stream.start()
+        except Exception:
+            self.recording, self._rec = False, None
+            raise
+        self._rec["stream"] = stream
+        return {"status": "recording", "kind": kind, "max_s": RECORD_MAX_S[kind]}
+
+    def _on_recorded(self, chunk: np.ndarray) -> None:
+        rec = self._rec
+        if rec is None:
+            return
+        rec["chunks"].append(chunk)
+        rec["samples"] += len(chunk)
+        rec["level"] = float(np.sqrt(np.mean(chunk ** 2)))
+        if rec["samples"] >= RECORD_MAX_S[rec["kind"]] * 16000 and not rec.get("ending"):
+            rec["ending"] = True
+            threading.Thread(target=self.record_stop, name="wake-record-stop", daemon=True).start()
+
+    def recording_state(self) -> dict | None:
+        rec = self._rec
+        if rec is None:
+            return None
+        return {"kind": rec["kind"], "seconds": round(rec["samples"] / 16000, 1), "level": round(rec["level"], 4), "max_s": RECORD_MAX_S[rec["kind"]]}
+
+    def record_stop(self) -> dict:
+        """Ends the recording and keeps it: the phrase is cut into one take per repetition, the room is kept in pieces of a minute."""
+        with self._lock:
+            rec, self._rec = self._rec, None
+        if rec is None:
+            return {"status": "nothing", "takes": self.store().count()}
+        try:
+            stream = rec.get("stream")
+            if stream is not None:
+                stream.stop()
+                stream.close()
+        except Exception as e:  # noqa: BLE001
+            log.debug("wake: recording close: %s", e)
         finally:
             self.recording = False
-
-    @staticmethod
-    def _one_phrase(audio: np.ndarray) -> np.ndarray | None:
-        """From a little before the first voice to the first pause after it, at most RECORD_POS_MAX_S."""
-        frame = 320
-        n = len(audio) // frame
-        if n == 0:
-            return None
-        levels = np.sqrt(np.mean(audio[:n * frame].reshape(n, frame) ** 2, axis=1))
-        floor = float(np.percentile(levels, 20))
-        loud = levels > max(0.01, 4 * floor)
-        if not loud.any():
-            return None
-        start = int(np.argmax(loud))
-        quiet, end = 0, start
-        for i in range(start, min(n, start + int(RECORD_POS_MAX_S * 16000 / frame))):
-            if loud[i]:
-                quiet, end = 0, i
-            else:
-                quiet += 1
-                if quiet * frame / 16000 >= PAUSE_S:
-                    break
-        if (end - start + 1) * frame < MIN_VOICE_S * 16000:
-            return None
-        a, b = max(0, (start - 10) * frame), min(len(audio), (end + 8) * frame)
-        return audio[a:b]
+        audio = np.concatenate(rec["chunks"]) if rec["chunks"] else np.zeros(0, np.float32)
+        store = self.store()
+        if rec["kind"] == "neg":
+            pieces = [audio[i:i + NEG_PIECE_S * 16000] for i in range(0, len(audio), NEG_PIECE_S * 16000)]
+            pieces = [p for p in pieces if len(p) >= 16000]
+            for p in pieces:
+                store.add("neg", p)
+            return {"status": "saved", "kind": "neg", "seconds": round(len(audio) / 16000, 1), "saved": len(pieces), "takes": store.count()}
+        takes = split_phrases(audio, self._vad())
+        for t in takes:
+            store.add("pos", t)
+        return {"status": "saved" if takes else "no_voice", "kind": "pos", "seconds": round(len(audio) / 16000, 1), "saved": len(takes),
+                "takes": store.count()}
 
     def false_alarm(self) -> dict:
         clip = self.listener.last_clip if self.listener is not None else None
@@ -312,18 +363,21 @@ def register(app, wake: WakeService) -> None:
     def wake_status():
         return jsonify(wake.status())
 
-    @app.post("/wake/record")
-    def wake_record():
+    @app.post("/wake/record/start")
+    def wake_record_start():
         body = request.get_json(silent=True) or {}
         try:
-            out = wake.record(body.get("kind"))
+            return jsonify(wake.record_start(body.get("kind")))
         except ValueError as e:
             return jsonify({"error": str(e)}), 400
         except RuntimeError as e:
             return jsonify({"error": str(e)}), 409
         except Exception as e:  # noqa: BLE001 (no microphone, a device error)
             return jsonify({"error": f"microphone: {e}"}), 500
-        return jsonify(out), (409 if out["status"] == "no_voice" else 200)
+
+    @app.post("/wake/record/stop")
+    def wake_record_stop():
+        return jsonify(wake.record_stop())
 
     @app.post("/wake/train")
     def wake_train():

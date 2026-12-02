@@ -578,7 +578,7 @@ class PushToTalkManager:
 
     # --- API programmatica (control server / GUI) -------------------------
 
-    def start_session(self, mode: str, avatar: bool = False, brain: str = "") -> tuple[bool, str]:
+    def start_session(self, mode: str, avatar: bool = False, brain: str = "", opening: dict | None = None) -> tuple[bool, str]:
         """Avvia una sessione come le hotkey, ma IDEMPOTENTE (niente toggle:
         se una sessione e' gia' attiva NON la chiude — evita che una chiamata
         API spenga la sessione appena aperta dall'utente con la hotkey).
@@ -586,6 +586,8 @@ class PushToTalkManager:
         mode: "half" (casse) o "full" (cuffie).
         brain: "harness" o "direct"; vuoto = il modo scelto nelle impostazioni.
         avatar: True -> mostra l'avatar video.
+        opening: dalla frase di attivazione, {"text": la richiesta detta dopo la frase, "greet": il saluto se non c'e',
+                 "idle_close_s": secondi senza enunciati dopo cui la sessione si chiude da sola}.
         Ritorna (ok, dettaglio): dettaglio = mode oppure il motivo del rifiuto.
         """
         from .engines import in_sospensione
@@ -605,7 +607,7 @@ class PushToTalkManager:
             self._starting = True
         try:
             ok = self._start_session_reserved(
-                brain, half_duplex=(mode != "full"), mode=mode, avatar=avatar)
+                brain, half_duplex=(mode != "full"), mode=mode, avatar=avatar, opening=opening)
         finally:
             with self._lock:
                 self._starting = False
@@ -706,7 +708,7 @@ class PushToTalkManager:
 
     def _start_session_reserved(self, brain: str, half_duplex: bool,
                                 mode: str | None = None,
-                                avatar: bool = False) -> bool:
+                                avatar: bool = False, opening: dict | None = None) -> bool:
         """Prepara e avvia la sessione. Va chiamato con `_starting=True` gia'
         impostato e SENZA tenere `_lock`: il preload (ensure_models_loaded, fino
         a 180s) non deve bloccare le altre hotkey/endpoint. Ritorna True se
@@ -782,6 +784,9 @@ class PushToTalkManager:
                 voice, lang, half_duplex=half_duplex,
                 voice_engine=voice_engine,
             )
+        if opening:
+            session.first_utterance = str(opening.get("text") or "")
+            session.greeting = str(opening.get("greet") or "")
         with self._lock:
             self._session = session
             self._brain = session_brain
@@ -797,11 +802,41 @@ class PushToTalkManager:
             target=self._run_session, args=(session,),
             name="ptt-session", daemon=True,
         ).start()
+        idle = float((opening or {}).get("idle_close_s") or 0)
+        if idle > 0:
+            threading.Thread(target=self._close_when_idle, args=(session, session_brain, idle), name="ptt-idle", daemon=True).start()
         log.info("Push-to-talk: sessione avviata (%s, cervello %s%s)",
                  "half-duplex" if half_duplex else "full-duplex",
                  session_brain.mode,
                  f", avatar={persona}" if use_avatar else "")
         return True
+
+    def _close_when_idle(self, session, brain, idle_s: float, every_s: float = 1.0) -> None:
+        """Chiude la sessione dopo `idle_s` secondi in ascolto senza enunciati (ne' risposte in corso). Una conferma lasciata sullo schermo
+        viene ritirata, cosi' l'agente va avanti e la sua finestra si chiude."""
+        last = time.monotonic()
+        while True:
+            time.sleep(every_s)
+            with self._lock:
+                if self._session is not session:
+                    return
+            now = time.monotonic()
+            if session.phase != "listening":
+                last = now
+            last = max(last, session.last_heard)
+            if now - last < idle_s:
+                continue
+            log.info("Push-to-talk: sessione chiusa dopo %.0f s senza parlare", idle_s)
+            release = getattr(getattr(brain, "harness", brain), "release_pending", None)
+            if release is not None:
+                try:
+                    release()
+                except Exception as e:  # noqa: BLE001 - il cervello non raggiungibile non tiene aperta la sessione
+                    log.warning("Push-to-talk: la conferma in attesa non e' stata ritirata: %s", e)
+            with self._lock:
+                if self._session is session:
+                    self._stop_session_locked()
+            return
 
     def _run_session(self, session: PushToTalkSession) -> None:
         try:
