@@ -1948,11 +1948,14 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 **Decisioni e punti aperti**
 
-- Primo passo: misurare i token che gli strumenti occupano oggi nel prompt dell'harness, nei connettori MCP e nei nodi del planner; poi scegliere dove provarla.
+- Deciso da te il 2 dicembre: vale per tutti i modelli, locali e in cloud (per esempio Qwen in cloud), non solo per Flash-Next.
+- Fronte in più indicato da te: le memorie dei progetti passati e quelle su di te che entrano nel prompt (oggi le note del progetto arrivano in coda scelte per parole e dalla sessione tecnica, la scheda su di te sta nel prompt di sistema).
+- In discussione: tua proposta di togliere la regola del due per gli script e di dare le approvazioni in automatico.
+- Primo passo: misurare i token che strumenti e memorie occupano oggi nel prompt dell'harness, nei connettori MCP e nei nodi del planner; poi scegliere dove provarla.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
-- Il modello locale deve scrivere script corretti: da provare su Flash-Next prima di farne il modo normale.
+- Ogni modello deve scrivere script corretti: da provare sui modelli che usi (Flash-Next in locale, Qwen in cloud) prima di farne il modo normale.
 - I permessi per strumento, le approvazioni e la regola del due devono continuare a valere anche per le chiamate fatte dallo script.
 - Con uno script si vede meno passo per passo cosa fa l'agente: serve il registro delle chiamate.
 
