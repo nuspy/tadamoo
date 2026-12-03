@@ -2667,7 +2667,7 @@
       "id": "rm121",
       "num": 121,
       "group": "todo",
-      "status": "run",
+      "status": "wait",
       "branch": "",
       "title": "Sotto-agenti in parallelo in TaDaMoo (spawn_subagent con tasks)",
       "summary": "3 dicembre, su tua richiesta: spawn_subagent accetta più compiti e li fa girare insieme, fino alle conversazioni che il motore serve in parallelo.",
@@ -2676,7 +2676,23 @@
       ],
       "decisions": [],
       "risks": [
-        "Da provare dal vivo con Basalt a più sessioni (le sessioni le imposti tu a mano)."
+        "Prova dal vivo rimandata da te il 3 dicembre: si fa dopo i lavori per chiudere LTX, con Basalt a più sessioni impostato a mano."
+      ]
+    },
+    {
+      "id": "rm122",
+      "num": 122,
+      "group": "todo",
+      "status": "wait",
+      "branch": "",
+      "title": "Jobster: colloquio di prova a voce con l'avatar",
+      "summary": "3 dicembre, su tua richiesta: da un annuncio, un posto di lavoro, un tema o un elenco di cose da verificare, un intervistatore (avatar di TaDaMoo o solo voce) fa il colloquio, approfondisce e contesta; poi una revisione di ogni risposta.",
+      "solved": [
+        "3 dicembre: references/interview.md e scripts/interview.py (check, run, review), pagina del colloquio e pagina di revisione provate a misura di telefono e desktop; 18 test degli script passati."
+      ],
+      "decisions": [],
+      "risks": [
+        "Non provato dal vivo: serve TaDaMoo con il modello, il servizio vocale e, per il volto, l'avatar caricato. Da fare insieme ai test del copilota e della ricerca di lavoro, dopo LTX."
       ]
     }
   ]
