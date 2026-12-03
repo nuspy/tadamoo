@@ -324,6 +324,10 @@
     const reps = el("input"); reps.type = "number"; reps.inputMode = "numeric"; reps.min = "1"; reps.max = "6";
     reps.onchange = () => save({ copilot_replies: Number(reps.value) });
     inputs.copilot_replies = reps; box.append(field("vm-set-copilot_replies", T("vm.set.replies"), reps));
+    const about = el("textarea"); about.rows = 6; about.maxLength = 20000; about.spellcheck = true; about.placeholder = T("vm.set.context.ph");
+    about.onchange = () => save({ copilot_context: about.value });
+    inputs.copilot_context = about; box.append(field("vm-set-copilot_context", T("vm.set.context"), about, T("vm.set.context.help")));
+    boolBox("copilot_hear_me", "vm.set.hearme", "vm.set.hearme.help");
     if (window.VoiceArchives) {
       const pickers = {};
       for (const [key, label, help] of [["archives", "va.meet.label", "va.meet.help"], ["copilot_archives", "va.cop.label", "va.cop.help"]]) {

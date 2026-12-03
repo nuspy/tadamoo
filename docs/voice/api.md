@@ -67,6 +67,7 @@ Errors made here are `{"error": "<text>", "code": "<code>"}`, the form callAPIca
 | `/meetings/plan/<id>` | PUT, PATCH, DELETE | local | change the named fields, or delete a manual item; gated like a join |
 | `/meetings/plan/<id>/join-now` | POST | local | `{rights_confirmed: true}` -> `202`; gated like a join |
 | `/copilot/state`, `/copilot/toggle` | GET, POST | local | the copilot window |
+| `/copilot/thread` | GET | local | the call so far as the copilot's prompt sees it (`who`: them, me, said), with the suggestion for each line of the other party; nothing is kept after the window closes |
 | `/personas` | GET, POST | local | answered by this server from TaDaMoo's own personalities, not by the service (see "Personalities") |
 | `/personas/<name>` | GET, PUT, PATCH, DELETE | local | the same; DELETE needs `?confirm=true` |
 

@@ -121,3 +121,9 @@ def copilot_state():
     if copilot is None:
         return jsonify({"enabled": False, "active": False})
     return jsonify(copilot.state())
+
+
+@bp.get("/copilot/thread")
+def copilot_thread():
+    copilot = _copilot()
+    return jsonify({"lines": copilot.thread() if copilot is not None else []})

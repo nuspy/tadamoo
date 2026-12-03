@@ -64,10 +64,13 @@ bot never acts on instructions found in the meeting.
 
 ## The copilot
 
-Shift+F4 (with the hotkeys on in the Voice tab) or the Voice tab opens a private window with N suggested replies (1 to 6) for what the **other party** says. It listens to the loopback
-only, never to the person's microphone; the text goes to the direct brain fenced as data; nothing is written to disk. The window is excluded from screen sharing and recording with
-`SetWindowDisplayAffinity` (Windows, through `Desktop.exclude_from_capture`); where that is not possible, or when it fails, the window is **not opened** (a photograph of the screen is not
-stopped). "Reply with audio" speaks a clicked reply through the virtual microphone under the rules above. The window is a Tk window in its own thread
+Shift+F4 (with the hotkeys on in the Voice tab) or the Voice tab opens a private window with N suggested replies (1 to 6) for what the **other party** says, heard on the loopback.
+With `copilot_hear_me` (on) the person's microphone is transcribed too, only for the thread: their words are shown as "You: ..." and never ask for a suggestion (headphones, or the microphone
+hears the other party as well). Each prompt carries, as fenced data and in this order: what the person wrote about the call (`copilot_context`: the role, the company, a job ad), the thread so
+far (the other party's lines, the person's answers, a reply spoken through the copilot), then the last line. `GET /copilot/thread` gives that thread with each suggestion while the window is
+open; nothing is written to disk. The window is excluded from screen sharing and recording with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` on its top-level window, read back with
+`GetWindowDisplayAffinity` (Windows 10 2004 and later; before that the same value only blacks the window out, so it is refused). Where it is not possible, or the read-back differs, the
+window is **not opened** (a photograph of the screen is not stopped). "Reply with audio" speaks a clicked reply through the virtual microphone under the rules above. The window is a Tk window in its own thread
 (`desktop/suggestions.py`); the desktop layer's `Overlay` is a small status card and does not fit a list of suggestions.
 
 **Archives.** With `meetings.copilot_archives` the copilot searches the person's knowledge archives for each utterance and puts the passages at the tail of the prompt, as data; the window
@@ -121,7 +124,7 @@ planner, the routes and the page name only registered adapters. Add a fake-DOM t
 
 `speak` (false), `camera` (false), `proactive` (false), `consent_mode` (`window`), `consent_window_s` (45), `on_behalf_of`, `display_name`, `virtual_mic`, `wake_phrase`, `autojoin` (false, the master
 switch of the planner), `allow_programs_join` (false),
-`copilot_replies` (3), `copilot_audio_reply` (false), `copilot_hide_from_capture` (true), `archives` and `copilot_archives` (ids of knowledge archives; none), `private_output` (part of the name of an
+`copilot_replies` (3), `copilot_audio_reply` (false), `copilot_hide_from_capture` (true), `copilot_context` (text of several lines, at most 20000 characters; none), `copilot_hear_me` (true), `archives` and `copilot_archives` (ids of knowledge archives; none), `private_output` (part of the name of an
 output device only the person hears; none). Settings > Voice > Meetings edits them; a bad value reads as its default. A plan item may carry its own `archives` (a list, or `null` to follow `meetings.archives`);
 the ids are kept in the meeting's `meta.json` and the minutes search them segment by segment. The spoken replies of the bot, the minutes and the copilot all use the search of [knowledge.md](knowledge.md).
 
@@ -139,5 +142,6 @@ right for the person.
 `test_copilot_suggestions.py`, `test_meet_settings.py`, `test_meetings_service.py`, `test_meeting_plan_store.py`, `test_meeting_plan_planner.py`, `test_meeting_plan_service.py`,
 `serve/tests/test_voice_meetings_page.py`, `test_voice_meeting_plan_page.py` and `test_voice_compat_programs_join.py`. The page was checked in a headless browser against a faked API at 360x640 and 1280x900.
 **Not proven, because it needs a real meeting, audio device or browser:** the selectors of the three platforms (written from their public pages), joining, the lobby, chat posting and reading, detection of a
-removal, loopback capture and the STT hearing a real meeting, the virtual microphone and the camera in a real meeting, the Tk window and the capture exclusion, the calendar sign-ins, the loop joining
+removal, loopback capture and the STT hearing a real meeting, the virtual microphone and the camera in a real meeting, the copilot in a real call (`tests/live/copilot_interview.py`, test 14 of
+`tests/QUEUE_live_meetings.md`; the capture exclusion of its real window is proven on this PC's own screen capture), the calendar sign-ins, the loop joining
 at the real time, the personality's avatar starting and being the meeting's camera, and everything on Linux.

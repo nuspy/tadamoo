@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import sys
 from collections.abc import Callable, Mapping
 
 from . import win_clipboard
@@ -13,6 +14,11 @@ from .win_keyhook import LowLevelKeyHook
 from .win_pynput_keys import PynputHotKeys
 
 log = logging.getLogger("callbridge.overlay")
+EXCLUDE_FROM_CAPTURE_BUILD = 19041                  # Windows 10 2004: the first build where WDA_EXCLUDEFROMCAPTURE exists
+
+
+def windows_build() -> int:
+    return sys.getwindowsversion().build if hasattr(sys, "getwindowsversion") else 0
 
 _STATE_ICONS = {"listening": "🧠", "reasoning": "💭", "speaking": "🗣️",
                 "dictation": "🎤", "transcribing": "✍️"}
@@ -96,10 +102,20 @@ class WindowsDesktop(Desktop):
             no_activate=_no_activate))
 
     def exclude_from_capture(self, handle: int, on: bool = True) -> bool:
+        """WDA_EXCLUDEFROMCAPTURE on the top-level window, read back afterwards. Before Windows 10 2004 the same value means WDA_MONITOR
+        (a black box in the capture, and the call still succeeds), so there it is refused."""
         wda_exclude_from_capture, wda_none = 0x11, 0
+        if on and windows_build() < EXCLUDE_FROM_CAPTURE_BUILD:
+            log.warning("the window cannot be hidden from capture before Windows 10 2004 (build %d)", windows_build())
+            return False
+        want = wda_exclude_from_capture if on else wda_none
         try:
             user32 = ctypes.windll.user32
-            return bool(user32.SetWindowDisplayAffinity(user32.GetParent(handle) or handle, wda_exclude_from_capture if on else wda_none))
+            hwnd = user32.GetParent(handle) or handle
+            if not user32.SetWindowDisplayAffinity(hwnd, want):
+                return False
+            got = ctypes.c_uint32()
+            return bool(user32.GetWindowDisplayAffinity(hwnd, ctypes.byref(got))) and got.value == want
         except Exception as e:  # noqa: BLE001 (an old Windows without the call)
             log.warning("the window cannot be hidden from capture: %s", e)
             return False

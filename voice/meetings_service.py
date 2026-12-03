@@ -36,7 +36,7 @@ from callbridge.meetbot.plan_store import FILE as PLAN_FILE, PlanStore
 from callbridge.meetbot.planner import Planner
 from callbridge.meetbot.speak import Floor, MeetingVoice
 from callbridge.meetbot.summary import analyze_meeting
-from callbridge.private_channel import PrivateChannel
+from callbridge.private_channel import MicSource, PrivateChannel
 from callbridge.rag_client import Knowledge
 from callbridge.tadamoo_api import ApiError, TadamooApi
 from callbridge.util import is_safe_artifact_id
@@ -76,7 +76,8 @@ class MeetingsService:
         self._watcher: CalendarWatcher | None = None
         self._planner: Planner | None = None
         self._providers = [GoogleCalendar(self.vault), MicrosoftCalendar(self.vault)]
-        self.copilot = CopilotController(state.config, state.brains, self._desktop, self._stt, self._source, self._copilot_voice, self._copilot_knowledge)
+        self.copilot = CopilotController(state.config, state.brains, self._desktop, self._stt, self._source, self._copilot_voice, self._copilot_knowledge,
+                                         mic_factory=MicSource)
 
     # ---- where things are
     @property

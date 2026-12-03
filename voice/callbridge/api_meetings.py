@@ -10,7 +10,7 @@
     POST /meetings/plan                   {url, title?, start, duration_min?, participate?, role?, persona?, camera?, consent_mode?, notes?} -> 201 {item}
     PUT|PATCH /meetings/plan/<id>         the same fields, only the ones named change -> {item}      DELETE /meetings/plan/<id>
     POST /meetings/plan/<id>/join-now     {rights_confirmed: true}  -> 202 {session_id, state}
-    POST /copilot/toggle                  GET /copilot/state
+    POST /copilot/toggle                  GET /copilot/state                GET /copilot/thread
 Every route needs the service token (the control app checks it); the service listens on loopback only."""
 from __future__ import annotations
 

@@ -120,6 +120,7 @@ ROUTES: tuple[Route, ...] = (
     _r("POST", r"/calendar/(?:google|microsoft)/(?:connect|disconnect)", kind="local"),
     _r("POST", r"/calendar/events/[A-Za-z0-9][A-Za-z0-9:_=.+-]{0,199}/autojoin", kind="local", gate=PROGRAMS_JOIN),
     _r("GET", r"/copilot/state", kind="local"),
+    _r("GET", r"/copilot/thread", kind="local"),
     _r("POST", r"/copilot/toggle", kind="local"),
 )
 

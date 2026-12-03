@@ -1,9 +1,10 @@
 """The copilot: a private suggester for the person during a call or meeting (Shift+F4 or the Voice tab).
 
-It listens to the OTHER party only: the PC's output, captured as loopback (the person's own microphone is never opened). For each thing the
-other party says it shows a line of context and N suggested replies in a private window that is kept out of screen capture. What is said is
-untrusted text: it reaches the DIRECT brain only (no tools), fenced as data, and what comes back is shown to the person and nowhere else.
-Nothing is written to disk. With "reply with audio" a clicked reply is spoken, through the same virtual microphone and the same rules as the
+It suggests for the OTHER party: the PC's output, captured as loopback. For each thing the other party says it shows a line of context and N
+suggested replies in a private window that is kept out of screen capture. With `copilot_hear_me` the person's microphone is heard too, only so that
+the thread of the call holds their answers: their own words never ask for a suggestion. Each prompt carries what the person wrote about the call
+(`copilot_context`) and the thread so far. What the other party says is untrusted text: it reaches the DIRECT brain only (no tools), fenced as
+data, and what comes back is shown to the person and nowhere else. Nothing is written to disk. With "reply with audio" a clicked reply is spoken, through the same virtual microphone and the same rules as the
 meeting bot (a device the person installed; never over someone speaking)."""
 from __future__ import annotations
 
@@ -26,26 +27,40 @@ class CopilotEntry:
     done: bool = False
     notes: list = field(default_factory=list)      # lines for the window about the archives: which were used, and why a search was not complete
     sources: list = field(default_factory=list)    # the archives the passages in the prompt came from, with their `others_ok`
+    said: str = ""                # the reply the person had spoken through the copilot, if any
 
 
-def prompt_for(cfg, n: int, utterance: str, block: str = "") -> str:
-    """The prompt: the other party's words fenced as data, then, at the tail, the passages of the person's archives (data too)."""
-    return cfg.copilot_preamble.format(n=n) + "<other_party>\n" + speak.fence(utterance) + "\n</other_party>" + (("\n\n" + block) if block else "")
+THREAD_LINES = 60                 # lines of the call kept for the prompt and for /copilot/thread
+WHO = {"them": "Other party", "me": "User", "said": "User (a suggested reply, spoken by the copilot)"}
+
+
+def prompt_for(cfg, n: int, utterance: str, block: str = "", earlier: list | tuple = ()) -> str:
+    """The prompt: what the person wrote about the call, the thread so far, the other party's last words, all fenced as data; at the tail the
+    passages of the person's archives (data too). The parts that change least come first, so the prefix stays cached."""
+    head = cfg.copilot_preamble.format(n=n)
+    context = (cfg.copilot_context or "").strip()
+    if context:
+        head += "<about_this_call>\n" + speak.fence(context) + "\n</about_this_call>\n\n"
+    if earlier:
+        head += "<earlier>\n" + "\n".join(f"{WHO[who]}: {speak.fence(text)}" for who, text in earlier) + "\n</earlier>\n\n"
+    return head + "<other_party>\n" + speak.fence(utterance) + "\n</other_party>" + (("\n\n" + block) if block else "")
 
 
 class CopilotSession:
     """loopback -> speech recognition -> direct brain -> the window. `process` handles one utterance and is what the loop calls."""
 
-    def __init__(self, cfg, brains, panel, stt_factory, source_factory, voice=None, floor=None, knowledge=None) -> None:
+    def __init__(self, cfg, brains, panel, stt_factory, source_factory, voice=None, floor=None, knowledge=None, mic_factory=None) -> None:
         self.cfg, self.brains, self.panel = cfg, brains, panel
         self.knowledge = knowledge                        # the archives of this window (rag_client.Knowledge) or None
-        self._stt_factory, self._source_factory = stt_factory, source_factory
+        self._stt_factory, self._source_factory, self._mic_factory = stt_factory, source_factory, mic_factory
         self.voice, self.floor = voice, floor or speak.Floor()
         self.num_responses = max(1, min(6, int(cfg.copilot_num_responses)))
         self._stop = threading.Event()
         self._seq = 0
         self._entries: list[CopilotEntry] = []
-        self._stt = self._source = None
+        self._lines: list[tuple[str, str]] = []           # the thread: ("them" | "me" | "said", text), oldest first
+        self._lines_lock = threading.Lock()
+        self._stt = self._source = self._my_stt = self._mic = None
         self._thread: threading.Thread | None = None
 
     def set_num_responses(self, n: int) -> None:
@@ -55,6 +70,15 @@ class CopilotSession:
         self._stt = self._stt_factory(self.cfg.copilot_lang)
         self._source = self._source_factory()
         self._source.start(self._stt.send_audio)
+        if self.cfg.copilot_hear_me and self._mic_factory is not None:
+            try:
+                self._my_stt = self._stt_factory(self.cfg.copilot_lang)
+                self._mic = self._mic_factory()
+                self._mic.start(self._my_stt.send_audio)
+            except Exception as e:  # noqa: BLE001 (no microphone): the copilot still works, without the person's answers
+                self.panel.add_note(f"[your microphone is not heard: {e}]")
+                self._close(self._mic, self._my_stt)
+                self._my_stt = self._mic = None
         if self.knowledge is not None:
             self.knowledge.warm()
         self._thread = threading.Thread(target=self._loop, name="copilot-brain", daemon=True)
@@ -62,14 +86,41 @@ class CopilotSession:
 
     def stop(self) -> None:
         self._stop.set()
-        for closer in (getattr(self._source, "stop", None), getattr(self._stt, "close", None), getattr(self.voice, "close", None)):
+        self._close(self._source, self._stt, self._mic, self._my_stt, self.voice)
+        if self._thread is not None:
+            self._thread.join(timeout=2.0)
+
+    @staticmethod
+    def _close(*things) -> None:
+        for thing in things:
+            closer = getattr(thing, "stop", None) or getattr(thing, "close", None)
             if closer is not None:
                 try:
                     closer()
                 except Exception:  # noqa: BLE001
                     pass
-        if self._thread is not None:
-            self._thread.join(timeout=2.0)
+
+    def _note_line(self, who: str, text: str) -> None:
+        with self._lines_lock:
+            self._lines = (self._lines + [(who, text)])[-THREAD_LINES:]
+
+    def thread(self) -> list[dict]:
+        """The thread of the call as the prompt sees it, with the suggestion shown for each line of the other party."""
+        with self._lines_lock:
+            lines = list(self._lines)
+        shown = {e.utterance: {"suggestion": e.body, "notes": list(e.notes)} for e in self._entries}
+        return [{"who": who, "text": text, **(shown.get(text, {"suggestion": "", "notes": []}) if who == "them" else {})} for who, text in lines]
+
+    def _heard_me(self) -> None:
+        """The person's own words, all that arrived: into the thread and into the window, never a suggestion."""
+        while self._my_stt is not None:
+            try:
+                text = self._my_stt.utterances.get_nowait().strip()
+            except (queue.Empty, AttributeError):
+                return
+            if text:
+                self._note_line("me", text)
+                self.panel.add_note(f"You: {text}")
 
     def _loop(self) -> None:
         while not self._stop.is_set():
@@ -78,6 +129,7 @@ class CopilotSession:
                 self.floor.heard()
             except (queue.Empty, AttributeError):
                 pass
+            self._heard_me()
             try:
                 text = self._stt.utterances.get(timeout=0.4).strip()
             except queue.Empty:
@@ -91,6 +143,10 @@ class CopilotSession:
         self._seq += 1
         entry = CopilotEntry(self._seq, text)
         self._entries = (self._entries + [entry])[-12:]
+        self._heard_me()                                  # what the person said before this question belongs before it in the thread
+        with self._lines_lock:
+            earlier = list(self._lines)
+        self._note_line("them", text)
         self.panel.add_entry(entry)
         block = ""
         if self.knowledge is not None and self.knowledge.enabled:
@@ -101,7 +157,7 @@ class CopilotSession:
             if found.marker:
                 entry.notes.append("[" + found.marker + "]")
         try:
-            for chunk in speak.direct_of(self.brains).ask_stream(prompt_for(self.cfg, self.num_responses, text, block)):
+            for chunk in speak.direct_of(self.brains).ask_stream(prompt_for(self.cfg, self.num_responses, text, block, earlier)):
                 if self._stop.is_set():
                     break
                 if isinstance(chunk, str) and chunk:
@@ -123,31 +179,36 @@ class CopilotSession:
         if why:
             self.panel.add_note(why)
             return False
-        threading.Thread(target=self._say, args=(text.strip().lstrip("-*• ").strip(), self._entry_sources(text)), name="copilot-speak", daemon=True).start()
+        threading.Thread(target=self._say, args=(text.strip().lstrip("-*• ").strip(), self._entry_of(text)), name="copilot-speak", daemon=True).start()
         return True
 
-    def _entry_sources(self, text: str) -> list:
-        """The archives behind the reply that was clicked: those of the newest suggestion whose text holds it (else of the newest one)."""
+    def _entry_of(self, text: str) -> CopilotEntry | None:
+        """The suggestion the clicked reply came from: the newest one whose text holds it (else the newest one)."""
         wanted = " ".join(text.split()).lstrip("-*• ").strip()
         for entry in reversed(self._entries[-6:]):
             if wanted and wanted in " ".join(entry.body.split()):
-                return entry.sources
-        return self._entries[-1].sources if self._entries else []
+                return entry
+        return self._entries[-1] if self._entries else None
 
-    def _say(self, text: str, sources: list) -> None:
+    def _say(self, text: str, entry: CopilotEntry | None) -> None:
+        sources = entry.sources if entry is not None else []
         if self.knowledge is not None and sources:
             ok, why = self.knowledge.confirm_output(sources, "spoken")
             if not ok:
                 self.panel.add_note(why)
                 return
-        self.voice.say(text)
+        if self.voice.say(text) is not False:
+            if entry is not None:
+                entry.said = text
+            if self._my_stt is None:                      # with the microphone heard, the spoken reply reaches the thread as the person's words already
+                self._note_line("said", text)
 
 
 class CopilotController:
     """Opens and closes the copilot: the hotkey toggles it, the Voice tab asks for it."""
 
-    def __init__(self, cfg, brains, desktop_factory, stt_factory, source_factory, voice_factory=None, knowledge_factory=None) -> None:
-        self.cfg, self.brains = cfg, brains
+    def __init__(self, cfg, brains, desktop_factory, stt_factory, source_factory, voice_factory=None, knowledge_factory=None, mic_factory=None) -> None:
+        self.cfg, self.brains, self._mic_factory = cfg, brains, mic_factory
         self._knowledge_factory = knowledge_factory           # () -> the archives of a new copilot window (rag_client.Knowledge), or None
         self._desktop_factory, self._stt_factory, self._source_factory, self._voice_factory = desktop_factory, stt_factory, source_factory, voice_factory
         self._lock = threading.Lock()
@@ -161,7 +222,12 @@ class CopilotController:
     def state(self) -> dict:
         c = self.cfg
         return {"enabled": bool(c.copilot_enabled), "active": self.is_active, "replies": c.copilot_num_responses, "audio_reply": c.copilot_audio_reply,
-                "hide_from_capture": c.copilot_hide_from_capture, "note": self.note}
+                "hide_from_capture": c.copilot_hide_from_capture, "hear_me": bool(c.copilot_hear_me),
+                "context": bool((c.copilot_context or "").strip()), "note": self.note}
+
+    def thread(self) -> list[dict]:
+        session = self._session
+        return session.thread() if session is not None else []
 
     def toggle(self) -> None:
         with self._lock:
@@ -186,7 +252,7 @@ class CopilotController:
             return
         voice = self._voice_factory() if self._voice_factory else None
         session = CopilotSession(c, self.brains, panel, self._stt_factory, self._source_factory, voice=voice, floor=getattr(voice, "floor", None),
-                                  knowledge=self._knowledge_factory() if self._knowledge_factory else None)
+                                  knowledge=self._knowledge_factory() if self._knowledge_factory else None, mic_factory=self._mic_factory)
         holder.append(session)
         try:
             session.start()

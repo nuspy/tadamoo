@@ -3,8 +3,9 @@
 .vm-form { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--line-soft); border-radius: 8px; }
 .vm-field { display: grid; gap: 4px; min-width: 0; }
 .vm-field > label { font-weight: 600; color: var(--fg); }
-.vm-field input[type="url"], .vm-field input[type="text"], .vm-field input[type="number"], .vm-field select { width: 100%; min-height: 44px; padding: 8px 10px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: 16px/1.4 var(--font-sans); box-sizing: border-box; }
+.vm-field input[type="url"], .vm-field input[type="text"], .vm-field input[type="number"], .vm-field select, .vm-field textarea { width: 100%; min-height: 44px; padding: 8px 10px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: 16px/1.4 var(--font-sans); box-sizing: border-box; }
 .vm-field input:disabled, .vm-field select:disabled { opacity: .6; }
+.vm-field textarea { resize: vertical; }
 .vm-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .vm-actions .btn { flex: 1 1 140px; min-height: 44px; }
 .vm-live, .vm-past, .vm-cop, .vm-cal { display: grid; gap: 8px; min-width: 0; }

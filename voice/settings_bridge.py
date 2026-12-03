@@ -120,6 +120,8 @@ class Meetings:
     archives: tuple = ()                # ids of the knowledge archives a meeting draws on unless its plan item names others
     copilot_archives: tuple = ()        # ids of the knowledge archives the copilot's suggestions draw on
     private_output: str = ""            # part of the name of an output device only the person hears (headphones): where an archive that asks by voice asks
+    copilot_context: str = ""           # what the person wrote about the call, at the head of the copilot's prompts
+    copilot_hear_me: bool = True        # the person's microphone heard for the thread of the call
 
 
 @dataclass(frozen=True)
@@ -245,6 +247,10 @@ def _text(value, limit: int, default: str = "") -> str:
     return value.strip()[:limit] if isinstance(value, str) and not any(ord(c) < 32 for c in value) else default
 
 
+def _lines(value, limit: int) -> str:
+    return value.strip()[:limit] if isinstance(value, str) and not any(ord(c) < 32 and c not in "\t\r\n" for c in value) else ""
+
+
 def _meetings(stored) -> Meetings:
     stored = stored if isinstance(stored, dict) else {}
     replies = stored.get("copilot_replies")
@@ -254,7 +260,8 @@ def _meetings(stored) -> Meetings:
                     _text(stored.get("virtual_mic"), 80), _text(stored.get("wake_phrase"), 40), stored.get("autojoin") is True,
                     replies if isinstance(replies, int) and not isinstance(replies, bool) and 1 <= replies <= 6 else 3,
                     stored.get("copilot_audio_reply") is True, stored.get("copilot_hide_from_capture") is not False,
-                    archive_ids(stored.get("archives")), archive_ids(stored.get("copilot_archives")), _text(stored.get("private_output"), 80))
+                    archive_ids(stored.get("archives")), archive_ids(stored.get("copilot_archives")), _text(stored.get("private_output"), 80),
+                    _lines(stored.get("copilot_context"), 20000), stored.get("copilot_hear_me") is not False)
 
 
 def _avatar(stored) -> Avatar:
@@ -376,7 +383,8 @@ def overrides(settings: Settings) -> dict:
                meetings_on_behalf_of=m.on_behalf_of, meetings_display_name=m.display_name, meetings_virtual_mic=m.virtual_mic, meetings_wake_phrase=m.wake_phrase,
                meetings_autojoin=m.autojoin, meetings_audit_file=settings.meetings_audit_file, copilot_num_responses=m.copilot_replies,
                copilot_audio_reply=m.copilot_audio_reply, copilot_hide_from_capture=m.copilot_hide_from_capture,
-               meetings_archives=m.archives, copilot_archives=m.copilot_archives, meetings_private_output=m.private_output)
+               meetings_archives=m.archives, copilot_archives=m.copilot_archives, meetings_private_output=m.private_output,
+               copilot_context=m.copilot_context, copilot_hear_me=m.copilot_hear_me)
     return out
 
 

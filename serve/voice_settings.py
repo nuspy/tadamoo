@@ -677,8 +677,10 @@ CONSENT_MODES = ("window", "explicit")
 CONSENT_WINDOW = (20, 300, 45)                  # lowest, highest, default seconds; voice/callbridge/meetbot/consent.py holds the same numbers (a test compares)
 MEETINGS_DEFAULT = {"speak": False, "camera": False, "proactive": False, "consent_mode": "window", "consent_window_s": CONSENT_WINDOW[2], "on_behalf_of": "",
                     "display_name": "TaDaMoo AI assistant", "virtual_mic": "", "wake_phrase": "", "autojoin": False, "allow_programs_join": False, "copilot_replies": 3,
-                    "copilot_audio_reply": False, "copilot_hide_from_capture": True, "archives": [], "copilot_archives": [], "private_output": ""}
-MEETINGS_BOOLS = ("speak", "camera", "proactive", "autojoin", "allow_programs_join", "copilot_audio_reply", "copilot_hide_from_capture")
+                    "copilot_audio_reply": False, "copilot_hide_from_capture": True, "archives": [], "copilot_archives": [], "private_output": "",
+                    "copilot_context": "", "copilot_hear_me": True}
+MEETINGS_BOOLS = ("speak", "camera", "proactive", "autojoin", "allow_programs_join", "copilot_audio_reply", "copilot_hide_from_capture", "copilot_hear_me")
+CONTEXT_MAX = 20000                             # the copilot's notes about a call: the role, the company, a job ad pasted whole
 MEETINGS_TEXT = {"on_behalf_of": 80, "display_name": 40, "virtual_mic": 80, "wake_phrase": 40, "private_output": 80}
 
 
@@ -688,6 +690,11 @@ def _whole_in(value, lo: int, hi: int) -> bool:
 
 def _text_ok(value, limit: int) -> bool:
     return isinstance(value, str) and len(value.strip()) <= limit and not any(ord(c) < 32 for c in value)
+
+
+def _lines_ok(value, limit: int) -> bool:
+    """A text of several lines: tabs and line breaks are allowed, other control characters are not."""
+    return isinstance(value, str) and len(value.strip()) <= limit and not any(ord(c) < 32 and c not in "\t\r\n" for c in value)
 
 
 def meetings() -> dict:
@@ -709,6 +716,8 @@ def meetings() -> dict:
     for key, limit in MEETINGS_TEXT.items():
         if _text_ok(stored.get(key), limit) and (stored[key].strip() or key not in ("display_name",)):
             out[key] = stored[key].strip()
+    if _lines_ok(stored.get("copilot_context"), CONTEXT_MAX):
+        out["copilot_context"] = stored["copilot_context"].strip()
     return out
 
 
@@ -747,6 +756,11 @@ def check_meetings(req) -> dict:
                 raise VoiceSettingsError(key, f"{key} is a text of 1 to {limit} characters." if key == "display_name" else f"{key} is a text of at most {limit} characters, or nothing.",
                                          f"{key} è un testo da 1 a {limit} caratteri." if key == "display_name" else f"{key} è un testo di al massimo {limit} caratteri, oppure niente.")
             out[key] = req[key].strip()
+    if "copilot_context" in req:
+        if not _lines_ok(req["copilot_context"], CONTEXT_MAX):
+            raise VoiceSettingsError("copilot_context", f"copilot_context is a text of at most {CONTEXT_MAX} characters, or nothing.",
+                                     f"copilot_context è un testo di al massimo {CONTEXT_MAX} caratteri, oppure niente.")
+        out["copilot_context"] = req["copilot_context"].strip()
     return out
 
 
