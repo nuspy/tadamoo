@@ -2662,6 +2662,22 @@
         "Non provato su siti veri né importato in TaDaMoo. I 117 siti del registro sono scritti a memoria e vanno verificati. LinkedIn, Indeed e Glassdoor vietano l'uso automatico: lo skill fa scegliere la persona tra solo ricerca, preparazione o invio automatico.",
         "In TaDaMoo spawn_subagent fa girare i sotto-agenti uno alla volta (blocco interno), anche con il motore a più slot: per il parallelo serve una modifica, da decidere."
       ]
+    },
+    {
+      "id": "rm121",
+      "num": 121,
+      "group": "todo",
+      "status": "run",
+      "branch": "",
+      "title": "Sotto-agenti in parallelo in TaDaMoo (spawn_subagent con tasks)",
+      "summary": "3 dicembre, su tua richiesta: spawn_subagent accetta più compiti e li fa girare insieme, fino alle conversazioni che il motore serve in parallelo.",
+      "solved": [
+        "3 dicembre: codice e test (345 passati), commit ae2f033f3; conferme chieste alla persona una alla volta."
+      ],
+      "decisions": [],
+      "risks": [
+        "Da provare dal vivo con Basalt a più sessioni (le sessioni le imposti tu a mano)."
+      ]
     }
   ]
 }
