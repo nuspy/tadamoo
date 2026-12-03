@@ -2644,6 +2644,22 @@
       "risks": [
         "Rifatta solo la pagina principale: sottopagine, assistente in chat e lingue diverse dall'ungherese sono ancora quelli del sito originale."
       ]
+    },
+    {
+      "id": "rm120",
+      "num": 120,
+      "group": "done",
+      "status": "done",
+      "branch": "",
+      "title": "Skill Jobster: CV, ricerca di lavoro, moduli e candidature automatiche",
+      "summary": "3 dicembre, su tua richiesta: uno skill in E:/Projects/skills/jobster con quattro capacità (CV mirato con controllo dei dati, ricerca annunci locali e remoti con registro dei siti per paese, compilazione e registrazione sui moduli, catena completa con registro delle candidature e resoconto).",
+      "solved": [
+        "3 dicembre: SKILL.md, 5 guide, 4 sotto-skill (LinkedIn, Indeed, Glassdoor, siti aziendali), 6 script, registro iniziale di 117 siti in 51 paesi; 13 test degli script passati (controllo dei dati, Word e PDF, registro delle candidature, registro dei siti)."
+      ],
+      "decisions": [],
+      "risks": [
+        "Non provato su siti veri né importato in TaDaMoo. I 117 siti del registro sono scritti a memoria e vanno verificati. LinkedIn, Indeed e Glassdoor vietano l'uso automatico: lo skill fa scegliere la persona tra solo ricerca, preparazione o invio automatico."
+      ]
     }
   ]
 }
