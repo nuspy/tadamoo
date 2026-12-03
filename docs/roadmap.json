@@ -2628,6 +2628,22 @@
       "risks": [
         "La prova vera serve il server acceso con STT e TTS, mentre LTX usa la GPU; Playwright per Python non è nella .venv."
       ]
+    },
+    {
+      "id": "rm119",
+      "num": 119,
+      "group": "done",
+      "status": "done",
+      "branch": "",
+      "title": "Rifacimento del sito alcore.hu, pubblicato su tadamoo.com/alcore",
+      "summary": "3 dicembre, su tua richiesta: stessa sostanza e stesse foto di alcore.hu, grafica nuova da agenzia con elementi in movimento, poi pubblicazione su tadamoo.com/alcore.",
+      "solved": [
+        "3 dicembre: pagina principale rifatta (HTML, CSS, GSAP), provata su desktop e telefono senza errori né scorrimento orizzontale, modulo provato; pubblicata su tadamoo.com/alcore (noindex). Sorgenti in D:/Projects/alcore-redesign."
+      ],
+      "decisions": [],
+      "risks": [
+        "Rifatta solo la pagina principale: sottopagine, assistente in chat e lingue diverse dall'ungherese sono ancora quelli del sito originale."
+      ]
     }
   ]
 }
