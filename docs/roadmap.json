@@ -1705,7 +1705,8 @@
       "summary": "28 novembre. Ramo provvisorio `exp/adapt-half-life` con l'opzione `--adapt-half-life`; il confronto breve aspetta il via dell'utente e la GPU libera.",
       "solved": [
         "Modifica scritta e compilata sul ramo provvisorio (commit 08499f99f), test unitario passato, spenta per impostazione predefinita.",
-        "Confronto fatto (tre corse, RTX 5090 a 600 W): nessun miglioramento coerente; struct circa +5 per cento, prose circa -5 / -7 per cento, conv alla pari. Dati in `D:\\tmp\\halflife_test`."
+        "Confronto fatto (tre corse, RTX 5090 a 600 W): nessun miglioramento coerente; struct circa +5 per cento, prose circa -5 / -7 per cento, conv alla pari. Dati in `D:\\tmp\\halflife_test`.",
+        "3 dicembre: non adottato; su tuo via libera cancellati il worktree e il ramo exp/adapt-half-life."
       ],
       "decisions": [
         "Il ramo si può cancellare in un attimo (worktree su D:). Il confronto: tre corse brevi (spento, half-life 128, `adapt-decay 0.97` come controllo).",
@@ -1714,7 +1715,7 @@
       "risks": [
         "Le soglie dei conteggi sono tarate sulla memoria corta: con memoria lunga il risultato può migliorare o peggiorare. Una corsa per braccio non distingue differenze piccole dal rumore."
       ],
-      "branch": "exp/adapt-half-life"
+      "branch": ""
     },
     {
       "id": "rm77",
