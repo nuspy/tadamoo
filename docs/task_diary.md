@@ -1,7 +1,14 @@
 # Diario dei task
 
-Ultimo aggiornamento: 2 dicembre 2026, sera (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
+Ultimo aggiornamento: 3 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
 (regola nel `CLAUDE.md` globale). Se hai perso il filo, parti dalla lista del 17 novembre e da «Decisioni tue in attesa». Il 17 novembre sono state tolte 7 copie vecchie incollate in fondo al file (sezione «12 novembre» compresa): si leggono con `git show 183b0300:docs/task_diary.md`. Le sezioni dell'8, 7, 5 e 4 novembre sono in `docs/task_diary_archive.md`.
+
+## 3 dicembre
+
+- Fatto (3/12, tua richiesta dopo il confronto con ParakeetAI, 118): il copilota ora tiene il filo della chiamata. Ogni suggerimento vede le domande precedenti dell'altra parte, le tue risposte (sentite dal tuo microfono, che però non chiede mai suggerimenti) e quello che scrivi su questa chiamata (ruolo, azienda, annuncio) in Voce e avatar > Riunioni. Test passati; la pagina va ancora vista con il server acceso.
+- Verificato (3/12): la finestra del copilota usa ancora il metodo di Windows più aggiornato per sparire dalle condivisioni (WDA_EXCLUDEFROMCAPTURE). Aggiunto: il valore viene riletto, e su Windows più vecchi del 10 2004 la finestra non si apre, perché lì il valore la renderebbe solo un rettangolo nero. Provato sul tuo schermo: senza protezione la finestra è nel 99% della cattura, con la protezione nello 0%.
+- In coda (3/12, 118, con il tuo via): colloquio di prova su Teams con l'intervistatore vocale (tests/live/copilot_interview.py, test 14 di tests/QUEUE_live_meetings.md). Serve il server acceso con STT e TTS (LTX sta usando la GPU), Playwright per Python nella .venv, le cuffie, il link di una riunione creata da te.
+- Da ricordarti oggi (3/12): telefonate vere con il cellulare in prestito (33); togliere la descrizione di run_script dal prompt e rifare E14 (115).
 
 ## 2 dicembre
 

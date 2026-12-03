@@ -2612,6 +2612,22 @@
       "risks": [
         "Restano: rubrica delle telefonate da unire a Contatti; uscita privata delle riunioni ancora in Riunioni; porta del server nel Loader non ancora in sola lettura; nomi nelle app Android e desktop da allineare."
       ]
+    },
+    {
+      "id": "rm118",
+      "num": 118,
+      "group": "wait",
+      "status": "todo",
+      "branch": "",
+      "title": "Copilota per i colloqui: filo della chiamata, contesto, prova dal vivo su Teams",
+      "summary": "3 dicembre, su tua richiesta dopo il confronto con ParakeetAI: il copilota deve ricordare le domande e le tue risposte precedenti e sapere ruolo e azienda; poi una prova vera su Teams con un intervistatore che parla, ti contesta gli errori, e il copilota aperto; verifica che la finestra sparisca dalle condivisioni con il metodo più aggiornato.",
+      "solved": [
+        "3 dicembre: filo della chiamata (domande, tue risposte dal microfono, risposte dette dal copilota) e «Copilota: su questa chiamata» in ogni suggerimento; GET /copilot/thread; esclusione dalla cattura riletta e rifiutata prima di Windows 10 2004; provata sul tuo schermo (99% visibile senza, 0% con). Script della prova dal vivo e pagina di revisione pronti (tests/live/copilot_interview.py)."
+      ],
+      "decisions": [],
+      "risks": [
+        "La prova vera serve il server acceso con STT e TTS, mentre LTX usa la GPU; Playwright per Python non è nella .venv."
+      ]
     }
   ]
 }
