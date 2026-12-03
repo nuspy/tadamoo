@@ -212,6 +212,22 @@ class TadamooClient:
         self.__dict__["_length"] = (time.monotonic(), limit)
         return (limit,)
 
+    PARALLEL_ASK_S = 30.0      # how long the server's answer about its parallel conversations is kept
+
+    def parallel(self, timeout: float = 3.0) -> int:
+        """How many conversations the model answers at once, as /v1/status reports them (`concurrency.serving`); 1 when the server
+        cannot say. Asked at most once per PARALLEL_ASK_S."""
+        asked = self.__dict__.get("_parallel")
+        if asked is not None and time.monotonic() - asked[0] < self.PARALLEL_ASK_S:
+            return asked[1]
+        try:
+            serving = (self._get("/v1/status", timeout).get("concurrency") or {}).get("serving")
+            value = int(serving) if isinstance(serving, (int, float)) and not isinstance(serving, bool) and serving > 0 else 1
+        except (TadamooError, TypeError, ValueError):
+            value = 1
+        self._parallel = (time.monotonic(), value)
+        return value
+
     SIDE_ASK_S = 30.0          # how long the server's answer about its technical session is kept
     SIDE_RETRY_S = 3.0         # how long "could not be asked" is kept: a connection that failed once is no proof the session is gone
 

@@ -20,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, FrozenSet, List, Optional, Set, Tuple
 
@@ -216,6 +217,7 @@ class PermissionManager:
         self.denied_by_tool: Dict[str, int] = {}
         self._outside_granted: Dict[str, Set[str]] = {}   # tool -> paths outside the working folder already allowed at this level
         self._outside_level = level
+        self._asking = threading.RLock()           # parallel subagents share this manager: the person gets one question at a time
 
     @property
     def sensitive_data(self) -> bool:
@@ -344,9 +346,12 @@ class PermissionManager:
             if self.on_auto_approved is not None:
                 self.on_auto_approved(tool_name, arguments)             # said in the conversation and in the log, as for the technical session's yes
             return True
-        approved = bool(self.confirm_callback and self.confirm_callback(tool_name, arguments))
-        if approved and key is not None:
-            self._remembered.add(key)
+        with self._asking:
+            if key is not None and key in self._remembered:          # answered by the person while this call waited its turn
+                return True
+            approved = bool(self.confirm_callback and self.confirm_callback(tool_name, arguments))
+            if approved and key is not None:
+                self._remembered.add(key)
         return approved
 
     def ask_leak(self, tool_name: str, arguments: Dict[str, Any], shown: Dict[str, Any], question: str) -> Tuple[bool, str]:

@@ -1439,8 +1439,10 @@ start another one), for as many turns as `max_turns` says (no limit by default),
 manager, hooks, checkpoints, secrets and cancel flag, so its calls are decided by the same rules and questions as the parent's
 (plan mode and deny rules included, and reading outside content taints the parent too), and its calls land in the same audit
 ledger between `subagent_start` and `subagent_end` records. A summary that follows outside content is fenced as untrusted
-data. Subagents run one after another, never at once: the model serves one conversation at a time, and the shared permissions, questions and
-ledger are not made for two at once; a nested one runs inside the one that started it. The older `SwarmOrchestrator` and its `swarm.json` only divide a token
+data. Independent tasks given together in `tasks` run at once, as many as the model answers in parallel (`concurrency.serving` of
+`/v1/status`, which is the engine's batch slots less the technical session's), the others waiting their turn; the summaries come back in
+the order of the tasks. With one conversation served they run one after another. Questions to the person are asked one at a time, and the
+audit ledger and checkpoints take their own locks; a nested subagent runs inside the one that started it. The older `SwarmOrchestrator` and its `swarm.json` only divide a token
 budget among roles and run a mock; nothing uses it and `spawn_subagent` does not.
 
 ## Phones and several API keys

@@ -1,4 +1,4 @@
-"""spawn_subagent: a separate conversation under the parent's permissions and audit, run one after another, with a scripted model."""
+"""spawn_subagent: separate conversations under the parent's permissions and audit, one or several at once, with a scripted model."""
 import sys
 import threading
 from pathlib import Path
@@ -149,23 +149,80 @@ def test_what_it_read_from_outside_is_fenced_in_the_summary(ws, tmp_path, monkey
     assert permissions.untrusted_input                              # and the parent is tainted too, through the shared permissions
 
 
-def test_two_subagents_never_run_at_the_same_time(ws, tmp_path):
-    gate, order = threading.Event(), []
+class Parallel(ScriptedClient):
+    """Answers each conversation with its own task's text, counting how many requests are in at once."""
 
-    class Slow(ScriptedClient):
+    def __init__(self, serving):
+        super().__init__()
+        self.serving, self.inside, self.most, self.lock = serving, 0, 0, threading.Lock()
+
+    def parallel(self):
+        return self.serving
+
+    def chat_completion(self, messages, tools=None, **kw):
+        with self.lock:
+            self.inside += 1
+            self.most = max(self.most, self.inside)
+        threading.Event().wait(0.2)
+        with self.lock:
+            self.inside -= 1
+        return say(f"did {messages[-1]['content']}")
+
+
+def test_tasks_run_at_once_as_many_as_the_server_serves(ws, tmp_path):
+    client = Parallel(serving=3)
+    _, runner, audit, _ = build(ws, client, tmp_path)
+    out = runner.run_many([f"t{i}" for i in range(5)])
+    assert out["status"] == "done" and out["parallel"] == 3 and client.most == 3
+    assert [r["summary"] for r in out["results"]] == [f"did t{i}" for i in range(5)]      # in the order of the tasks
+    assert [r["action"] for r in audit.records].count("subagent_end") == 5
+
+
+def test_with_one_conversation_served_the_tasks_run_one_after_another(ws, tmp_path):
+    client = Parallel(serving=1)
+    _, runner, _, _ = build(ws, client, tmp_path)
+    out = runner.run_many(["a", "b"])
+    assert out["parallel"] == 1 and client.most == 1
+    runner.max_parallel = 2
+    assert runner.run_many(["a", "b"])["parallel"] == 2 and client.most == 2
+
+
+def test_the_tool_takes_task_or_tasks(ws, tmp_path):
+    client = ScriptedClient(
+        call(TOOL_NAME, {"tasks": ["one", "two"]}, "p1"),
+        say("first"), say("second"),
+        say("parent saw both"))
+    parent, _, _, _ = build(ws, client, tmp_path)
+    parent.run("go")
+    tool_msg = next(m for m in parent.messages if m["role"] == "tool")["content"]
+    assert "first" in tool_msg and "second" in tool_msg
+    _, runner, _, _ = build(ws, ScriptedClient(), tmp_path)
+    registry_tool = runner.registry.get(TOOL_NAME)
+    assert registry_tool.handler(task="x", tasks=["y"])["status"] == "refused"
+    assert registry_tool.handler(tasks=[])["status"] == "refused"
+
+
+def test_parallel_subagents_ask_the_person_one_question_at_a_time(ws, tmp_path):
+    asking, most, lock = [0], [0], threading.Lock()
+
+    def confirm(name, args):
+        with lock:
+            asking[0] += 1
+            most[0] = max(most[0], asking[0])
+        threading.Event().wait(0.1)
+        with lock:
+            asking[0] -= 1
+        return False
+
+    class Shell(Parallel):
         def chat_completion(self, messages, tools=None, **kw):
-            order.append("in")
-            gate.wait(0.4)
-            order.append("out")
-            return say("done")
+            if messages[-1]["role"] == "user":
+                return call("shell_command", {"command": f"echo {messages[-1]['content']}"}, "s1")
+            return say("refused")
 
-    _, runner, _, _ = build(ws, Slow(), tmp_path)
-    threads = [threading.Thread(target=runner.run, args=("t",)) for _ in range(2)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join(10)
-    assert order == ["in", "out", "in", "out"]
+    _, runner, _, _ = build(ws, Shell(serving=3), tmp_path, confirm=confirm)
+    out = runner.run_many(["a", "b", "c"], tools=["shell_command"])
+    assert out["status"] == "done" and most[0] == 1
 
 
 def test_cancelling_the_parent_stops_the_subagent(ws, tmp_path):
