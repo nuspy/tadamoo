@@ -23,6 +23,7 @@ FUNCTIONS = ("chat", "voice")
 KEEP = ("messages", "model", "stream", "temperature", "top_p", "max_tokens", "stop", "tools", "tool_choice", "response_format", "presence_penalty",
         "frequency_penalty", "seed", "stream_options")        # what an OpenAI-style provider takes; the page's own fields stay here
 ARCHIVE = re.compile(rf'<{untrusted.TAG} source="{re.escape(SOURCE)}"(?: id="([0-9a-f]+)")?>.*?</{untrusted.TAG}(?: id="\1")?>\n?(?:{re.escape(CLOSING)})?', re.S)
+OPENAI_LIKE = ("openai", "lmstudio", "vllm")                  # the kinds whose servers take an OpenAI chat request as it is
 HOP = {"connection", "keep-alive", "transfer-encoding", "content-length", "content-encoding", "server", "date"}
 
 
@@ -57,7 +58,7 @@ def forward(handler, svc, raw: bytes) -> bool:
     function = function_of(handler) or "chat"
     prov = reg.provider_for(function)
     resolved = reg.endpoint_for(function, carica=False)
-    if not prov or not resolved or TYPES.get(prov.get("type") or "", {}).get("api") != "openai":
+    if not prov or not resolved or TYPES.get(prov.get("type") or "", {}).get("api") not in OPENAI_LIKE:
         return False
     base, key, model = resolved
     try:

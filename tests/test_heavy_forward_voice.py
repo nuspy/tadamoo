@@ -101,3 +101,23 @@ def test_the_chat_page_still_uses_the_chat_function(monkeypatch):
     monkeypatch.setattr(heavy_forward.requests, "post", lambda *a, **k: seen.setdefault("called", True) and (_ for _ in ()).throw(heavy_forward.requests.ConnectionError("x")))
     svc, handler = Svc(), Handler("chat", voice=False)
     assert heavy_forward.forward(handler, svc, b'{"messages": []}') is True and svc.heavy_swap.registry.asked == ["chat"] and handler.status == 502
+
+
+def test_a_provider_of_the_lm_studio_kind_also_takes_the_voice(monkeypatch):
+    sent = {}
+
+    class Reply:
+        status_code, headers = 200, {"Content-Type": "application/json"}
+
+        def iter_content(self, chunk_size=None):
+            yield b'{"choices": []}'
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(heavy_forward.requests, "post", lambda url, json=None, headers=None, **k: sent.update(url=url, body=json) or Reply())
+    svc = Svc(False)
+    svc.heavy_swap.registry.provider_for = lambda function: {"id": "lmstudio", "name": "Flash", "type": "lmstudio"}
+    handler = Handler("voice")
+    assert heavy_forward.wants(handler, svc) and heavy_forward.forward(handler, svc, b'{"messages": []}') is True
+    assert sent["url"] == "https://cloud.example/v1/chat/completions" and sent["body"]["model"] == "big-model" and handler.status == 200
