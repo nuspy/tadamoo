@@ -330,8 +330,8 @@ CONTROL_PATHS = ("/api/control/load", "/api/control/unload")   # not part of the
 CONTROL_HEADER = "X-Tadamoo-Control"
 CAPABILITIES = ["answer_now", "logprobs", "documents"]   # listed under /props "basalt"
 # the headers a client names its conversation by, then the body's session_id; the engine keeps a conversation in one slot
-SESSION_HEADERS = ("x-llm-flow-id", "x-claude-code-session-id", "x-session-id", "x-session-affinity",
-                   "x-grok-conv-id", "x-grok-session-id")
+SESSION_HEADERS = ("x-opencode-session-id", "x-llm-flow-id", "x-claude-code-session-id", "x-session-id",
+                   "x-session-affinity", "x-grok-conv-id", "x-grok-session-id")
 API_PATHS = ("/v1/chat/completions", "/v1/responses", "/v1/messages")      # the requests the request log records
 REQLOG_CHARS_MAX = 64 << 20                 # the most one GET /api/reqlog answer may hold
 
@@ -402,7 +402,8 @@ def make_handler(svc: Service, remote: bool = False):
 
         def _session_id(self, req) -> str | None:
             """The conversation this request belongs to, or None when it names no session."""
-            for h in SESSION_HEADERS:
+            extra = getattr(svc, "session_headers", ())
+            for h in ((*extra, *(h for h in SESSION_HEADERS if h not in extra)) if extra else SESSION_HEADERS):
                 v = (self.headers.get(h) or "").strip()
                 if v:
                     return v

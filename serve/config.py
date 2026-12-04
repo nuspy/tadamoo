@@ -714,6 +714,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--model", help="the .basalt model file: the engine, tokenizer, sampling and vision come from it")
     ap.add_argument("--engine-bin", help=argparse.SUPPRESS)      # set by `basalt serve`
     ap.add_argument("--alias", help="the model name the API reports (default: the name stored in the model file)")
+    ap.add_argument("--session-headers", default="", metavar="NAMES",
+                    help="comma-separated HTTP header names prepended to the session-id lookup order")
     ap.add_argument("--max-running", type=running_count, metavar="N",
                     help="the most requests that run at once, "
                          f"1..{RUNNING_MAX} (default: the model's most); the rest queue and are admitted as the pool has "

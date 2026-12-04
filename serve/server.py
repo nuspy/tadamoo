@@ -379,6 +379,7 @@ def main() -> int:
     svc.web = not a.no_web
     svc.remote_admin = bool(getattr(a, "remote_admin", False) and svc.api_key)
     svc.public_name = a.public_name or ""
+    svc.session_headers = tuple(h.strip().lower() for h in (getattr(a, "session_headers", "") or "").split(",") if h.strip())
     svc.allowed_hosts = tuple(dict.fromkeys([*(a.allowed_hosts or ()), *([a.public_name] if a.public_name else [])]))
     svc.allowed_origins = tuple(dict.fromkeys(a.allowed_origins or ()))
     if ANY_ORIGIN in svc.allowed_origins:
