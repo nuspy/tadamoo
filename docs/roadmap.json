@@ -2737,11 +2737,10 @@
       "title": "Settings: via le scritte «null» e l'importazione da callAPIcall",
       "summary": "4 dicembre, tue segnalazioni: «null» in Heavy jobs, Network and access e General; l'importazione da callAPIcall tolta.",
       "solved": [
-        "4 dicembre: commit 13c5cd7a0 e 766204938, test passati."
+        "4 dicembre: commit 13c5cd7a0 e 766204938, test passati.",
+        "4 dicembre: Qwen 3.8 Flash ora è di tipo Qwen; il tipo di un provider salvato si cambia dal suo modulo."
       ],
-      "decisions": [
-        "Qwen 3.8 Flash è registrato come LM Studio: cambiargli il tipo in Qwen (così compare anche in Heavy jobs) aspetta il tuo sì."
-      ],
+      "decisions": [],
       "risks": []
     }
   ]
