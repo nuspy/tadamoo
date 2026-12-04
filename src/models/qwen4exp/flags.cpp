@@ -56,6 +56,7 @@ bool parse_flag(const std::string& a, model::FlagArgs& args, Options& o, int& co
     }
     else if (a == "--vram-elastic") o.vram_elastic = true;
     else if (a == "--keep-vram-commit") o.release_vram_commit = false;
+    else if (a == "--side-context") o.side_context = std::max<int64_t>(0, std::atoll(args.next("--side-context")));
     else if (a == "--vram-segment-mib") o.vram_segment_mib = std::atoll(args.next("--vram-segment-mib"));
     else if (a == "--prefill-until") o.prefill_until = std::atoll(args.next("--prefill-until"));
     else if (a == "--dump-final-r") o.dump_final_r = args.next("--dump-final-r");

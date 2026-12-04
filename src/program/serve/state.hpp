@@ -483,6 +483,8 @@ public:
         return busy_s + (busy_on ? std::chrono::duration<double>(Clock::now() - busy_from).count() : 0.0);
     }
     int admit_slot{};
+    int side_slot = -1;   // the slot carved as the side slot (--side-context), else -1
+    bool side_req{};      // the request in hand runs in the side slot
     int solo_slot{};
     long long admit_max_new{};
     // BGEN ... more=1: the server has another request waiting for admission, so the next round waits for its lines

@@ -63,6 +63,8 @@ public:
         if (o.batch > 0) {
             bs.resize((size_t) o.batch);
             slot_sampling.resize((size_t) o.batch);
+            for (int b = 0; b < o.batch; ++b)
+                if (sessions_[(size_t) b]->side_slot()) side_slot = b;
         }
         conversations.emplace((size_t) o.conversation_cache_mib << 20, (size_t) o.conversation_cache_slots);
         if (o.conversation_cache_disk_mib > 0) {
@@ -511,7 +513,10 @@ public:
         return false;
     }
     bool slots_share_cells() const override { return false; }
-    int64_t slot_context(int) const override { return o.max_context; }
+    int64_t slot_context(int b) const override {
+        const int64_t cells = b >= 0 && (size_t) b < sessions_.size() ? sessions_[(size_t) b]->slot_cells() : 0;
+        return cells > 0 ? std::min(cells, o.max_context) : o.max_context;
+    }
     bool slot0_solo() const override { return o.batch > 0; }
 
     /// The running state at `to`, kept in the chain; the oldest goes first past --prompt-cache.

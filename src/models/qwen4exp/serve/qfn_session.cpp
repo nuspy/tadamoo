@@ -1,6 +1,7 @@
 // src/models/qwen4exp/serve/qfn_session.cpp - a slot as a session of the shared engine: its windows on the verifier, its kept
 // rows committed at once, its drafts from the drafter's store of the slot, its cells, state and prompt reads.
 #include "basalt/models/qwen4exp/shared_names.hpp"
+#include "basalt/program/slot_contexts.hpp"
 #include "qfn_session.hpp"
 
 namespace basalt::models::qwen4exp::serve {
@@ -274,6 +275,14 @@ void QfnSession::kv_room_take() { e_.room_take(); }
 int64_t QfnSession::kv_ceiling() { return e_.kv_ceiling(); }
 
 void QfnSession::vram_commit_sweep() { e_.vram_commit_sweep(); }
+
+int64_t QfnSession::slot_cells() const {
+    return b_ >= 0 && (size_t) b_ < e_.slot_cap.size() && e_.slot_cap[(size_t) b_] < e_.o.max_context ? e_.slot_cap[(size_t) b_] : 0;
+}
+
+bool QfnSession::side_slot() const {
+    return basalt::program::slot_contexts::side_index(e_.o.batch, e_.o.side_context) == b_;
+}
 
 size_t QfnSession::running_bytes() const { return e_.running_bytes(b_); }
 

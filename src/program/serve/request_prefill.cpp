@@ -46,7 +46,7 @@ Flow Request::read_prompt() {
     // begins in them, and a checkpoint there would push out the turn boundary the next turn of the chat needs.
     const int64_t turn_end = req_reply > 0 && req_reply < n ? req_reply : n;
     turn_at = -1;
-    if (runtime_.o.prompt_cache > 0 && runtime_.o.turn_token >= 0)
+    if (runtime_.o.prompt_cache > 0 && !runtime_.side_req && runtime_.o.turn_token >= 0)
         for (int64_t i = turn_end - 1; i > resume; --i)
             if (ids[(size_t) i] == runtime_.o.turn_token) { turn_at = i; break; }
     if (runtime_.o.prompt_cache > 0 && turn_checkpoint_at_last_token() && turn_at < 0 && turn_end - 1 > resume) turn_at = turn_end - 1;

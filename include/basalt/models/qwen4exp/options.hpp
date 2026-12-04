@@ -56,6 +56,9 @@ struct Options : CommonOptions {
     /// Windows: decommit the eviction backing WDDM charges to the commit for every GPU allocation, once loaded and
     /// between requests (platform/vram_backing.hpp says what it risks).  `--keep-vram-commit` turns it off.
     bool release_vram_commit = true;
+    /// --side-context N: the last slot (--max-running counts it) is the side slot and holds N cells (at most --max-context),
+    /// for short calls beside the conversations in the other slots.  0 = off.  It keeps no conversation checkpoints.
+    int64_t side_context = 0;
     int64_t vram_segment_mib = 512;
     /// Batched prompt processing in chunks of this many tokens (0 = the token path).
     int64_t prefill_chunk = 0;
