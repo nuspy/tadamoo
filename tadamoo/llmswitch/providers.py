@@ -765,6 +765,11 @@ class Registry:
             prov = self._find(data, pid)
             if prov is None:
                 raise KeyError(pid)
+            if "type" in campi:                                # il tipo dice come si parla al server: lo si cambia se la voce era stata creata col tipo sbagliato
+                tipo = (campi["type"] or "").strip()
+                if tipo not in TYPES:
+                    raise ValueError(f"tipo sconosciuto: {tipo}")
+                prov["type"] = tipo
             for k in ("name", "base_url", "model", "embed_model", "api_key"):
                 if k in campi:
                     prov[k] = (campi[k] or "").strip()

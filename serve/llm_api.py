@@ -260,12 +260,19 @@ class LlmApi:
 
     def update_provider(self, pid: str, body: Dict[str, Any]) -> Dict[str, Any]:
         changes = {k: body[k] for k in ("name", "base_url", "model", "embed_model", "reasoning_level") if k in body}
+        saved = self.registry._find(self.registry.load(), pid) or {}
+        if body.get("type") and body["type"] != saved.get("type"):    # a kind that is not offered any more can stay, but not be chosen
+            if body["type"] not in TYPES or body["type"] not in SHOWN_TYPES:
+                raise LlmError("Choose one of the kinds of provider in the list.", "bad_type")
+            changes["type"] = body["type"]
         if isinstance(body.get("api_key"), str) and body["api_key"].strip():
             changes["api_key"] = body["api_key"]                     # an empty key field means "leave the key as it is"
         try:
             self.registry.update(pid, changes)
         except KeyError:
             raise LlmError("That provider is not there any more.", "gone") from None
+        except ValueError as exc:
+            raise LlmError(str(exc), "bad_type") from None
         if "daily_token_cap" in body:
             self.registry.set_cap(pid, self._cap(body["daily_token_cap"]))
         if "profile" in body:
@@ -359,10 +366,11 @@ class LlmApi:
             raise LlmError("Choose one of the kinds of provider in the list.", "bad_type")
         prov = {"type": kind, "base_url": str(body.get("base_url") or "").strip(), "model": str(body.get("model") or "").strip(),
                 "api_key": str(body.get("api_key") or "").strip()}
-        if saved is not None and saved.get("type") == kind:
+        if saved is not None:                                         # the saved key and address stay with the provider also while its kind is changed
             prov["api_key"] = prov["api_key"] or str(saved.get("api_key") or "").strip()
             prov["base_url"] = prov["base_url"] or str(saved.get("base_url") or "").strip()
-            prov["oauth"] = saved.get("oauth") or {}
+            if saved.get("type") == kind:
+                prov["oauth"] = saved.get("oauth") or {}
         return prov
 
     def models(self, body: Dict[str, Any]) -> Dict[str, Any]:

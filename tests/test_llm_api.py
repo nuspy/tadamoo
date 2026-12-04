@@ -191,3 +191,14 @@ def test_the_providers_page_sets_the_order_the_providers_are_tried_in(api):
         code, body = call("POST", "/api/llm/providers/order", bad)
         assert code == 400 and body["error"]["code"] == "bad_order"
     assert [p["id"] for p in call("GET", "/api/llm")[1]["providers"]] == [ids[2], ids[0], ids[1]]
+
+
+def test_a_saved_provider_can_change_its_kind_and_keeps_its_key(api):
+    call, reg = api
+    code, body = call("POST", "/api/llm/providers", {"type": "lmstudio", "name": "Flash", "base_url": "https://cloud.example/v1", "model": "flash", "api_key": "sk-secret-123456"})
+    pid = body["provider"]["id"]
+    code, body = call("POST", f"/api/llm/providers/{pid}", {"type": "qwen", "name": "Flash"})
+    assert code == 200 and body["provider"]["type"] == "qwen" and body["provider"]["has_key"] is True
+    assert reg.endpoint_of(reg._find(reg.load(), pid), carica=False) == ("https://cloud.example/v1", "sk-secret-123456", "flash")
+    code, body = call("POST", f"/api/llm/providers/{pid}", {"type": "no-such-kind"})
+    assert code == 400 and reg._find(reg.load(), pid)["type"] == "qwen"

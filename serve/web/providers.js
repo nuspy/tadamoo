@@ -322,6 +322,7 @@
   function form(existing) {
     const f = h("form", "pv-form"); f.noValidate = true;
     const type = h("select", "", state.types.map(t => Object.assign(h("option", "", t.label), { value: t.type })));
+    if (existing && !state.types.some(t => t.type === existing.type)) type.append(Object.assign(h("option", "", existing.label || existing.type), { value: existing.type }));
     const profile = h("select", "", [Object.assign(h("option", "", T("pv.f.profile.default")), { value: "" }), ...loadProfiles.map(n => Object.assign(h("option", "", n), { value: n }))]);
     const name = h("input"), url = h("input"), model = h("input"), key = h("input"), cap = h("input"), level = h("select", "", state.reasoning_levels.map(l => Object.assign(h("option", "", l.label || l.value), { value: l.value })));
     key.type = "password"; key.autocomplete = "off"; key.spellcheck = false;
@@ -335,7 +336,7 @@
     [ctx, out, reply].forEach(i => { i.type = "number"; i.min = "0"; i.step = "1000"; i.inputMode = "numeric"; });
     [name, url, model].forEach(i => { i.type = "text"; i.autocomplete = "off"; i.spellcheck = false; });
     if (existing) { ctx.value = existing.context_window || ""; out.value = existing.max_output || ""; reply.value = existing.reply_length || ""; }
-    if (existing) { profile.value = existing.profile || ""; type.value = existing.type; type.disabled = true; name.value = existing.name || ""; url.value = existing.base_url || ""; model.value = existing.model || ""; cap.value = existing.daily_token_cap || ""; level.value = existing.reasoning_level || "inherit"; }
+    if (existing) { profile.value = existing.profile || ""; type.value = existing.type; name.value = existing.name || ""; url.value = existing.base_url || ""; model.value = existing.model || ""; cap.value = existing.daily_token_cap || ""; level.value = existing.reasoning_level || "inherit"; }
     const hint = () => { const t = state.types.find(x => x.type === type.value) || {}; url.placeholder = t.base_url || ""; key.placeholder = existing && existing.has_key ? T("pv.key.keep") : ""; };
     const profileField = field("pv-profile", T("pv.f.profile"), profile, T("pv.f.profile.help"));
     const here = () => type.value === "basalt";
