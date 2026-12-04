@@ -273,6 +273,8 @@ void QfnSession::kv_room_take() { e_.room_take(); }
 
 int64_t QfnSession::kv_ceiling() { return e_.kv_ceiling(); }
 
+void QfnSession::vram_commit_sweep() { e_.vram_commit_sweep(); }
+
 size_t QfnSession::running_bytes() const { return e_.running_bytes(b_); }
 
 Result QfnSession::running_state(int64_t pos, bool save, basalt::core::RunningState& s) {
