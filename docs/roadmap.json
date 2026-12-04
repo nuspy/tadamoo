@@ -2727,6 +2727,22 @@
       "risks": [
         "Non provato cliccando: GPU occupata e browser che non rispondeva."
       ]
+    },
+    {
+      "id": "rm125",
+      "num": 125,
+      "group": "done",
+      "status": "done",
+      "branch": "",
+      "title": "Settings: via le scritte «null» e l'importazione da callAPIcall",
+      "summary": "4 dicembre, tue segnalazioni: «null» in Heavy jobs, Network and access e General; l'importazione da callAPIcall tolta.",
+      "solved": [
+        "4 dicembre: commit 13c5cd7a0 e 766204938, test passati."
+      ],
+      "decisions": [
+        "Qwen 3.8 Flash è registrato come LM Studio: cambiargli il tipo in Qwen (così compare anche in Heavy jobs) aspetta il tuo sì."
+      ],
+      "risks": []
     }
   ]
 }
