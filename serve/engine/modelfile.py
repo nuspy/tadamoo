@@ -210,7 +210,16 @@ def model_config(spec: ModelSpec, engine_bin: str) -> dict:
             from serve import models
             fix = None if spec.projector else models.embedded_projector_fix(path)
             if spec.projector or (fix and fix["tensors"]):
-                args += ["--vision-mmproj", str(projector_file(mf, cache_dir(mf) / "vision", spec.projector))]
+                from serve.config import engine_flags_of
+                try:
+                    known = engine_flags_of(engine_bin)
+                except ValueError:
+                    known = None
+                if known is not None and "--vision-mmproj" not in known:   # an engine that only opens its file's own
+                    print("[server] warning: this engine has no --vision-mmproj: it reads the projector inside the model "
+                          "file" + ("" if spec.projector else ", whose tensors it may not read"), flush=True)
+                else:
+                    args += ["--vision-mmproj", str(projector_file(mf, cache_dir(mf) / "vision", spec.projector))]
             if spec.hold == "release":
                 args.append("--vision-release")
         if vision == "dynamic" and "--vision" not in args:
