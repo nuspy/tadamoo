@@ -1,7 +1,7 @@
-// tests/program/grammar_llama_state_test.cpp - llama.cpp's tests/test-llama-grammar.cpp against Basalt-Plus's grammar
+// tests/program/grammar_llama_state_test.cpp - llama.cpp's tests/test-llama-grammar.cpp against Basalt's grammar
 // state. The rules are the same hand-built element lists; the checks are the same facts: the initial stacks (compared
 // as a set, element by element) and which candidate characters each stack rejects (llama.cpp checks them one stack at
-// a time; Basalt-Plus exposes the union, so the check is that a character is accepted exactly when some stack accepts it).
+// a time; Basalt exposes the union, so the check is that a character is accepted exactly when some stack accepts it).
 // Data copied from llama.cpp (MIT, see THIRD_PARTY_LICENSES).
 #ifdef NDEBUG
 #undef NDEBUG
@@ -34,7 +34,7 @@ struct llama_grammar_element {
     uint32_t value;
 };
 
-int main()
+int run_grammar_llama_state_test()
 {
     int n_checks = 0;
     std::vector<std::pair<std::string, uint32_t>> expected = {

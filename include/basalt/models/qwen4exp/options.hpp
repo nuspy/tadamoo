@@ -4,15 +4,9 @@
 #include "basalt/models/qwen4exp/shared_names.hpp"
 #include "basalt/program/options.hpp"
 
-#include <string>
-#include <utility>
-#include <vector>
-
 namespace basalt::models::qwen4exp {
 
 struct Options : CommonOptions {
-    /// How the n-gram table is read.  Direct (default) = unbuffered SSD reads, table never in RAM.
-    std::string ple_io = "direct";
     int64_t ple_row_cache = 1 << 20;   ///< bounded row cache (rows of 90 B); 0 disables
     int ple_inflight = 256;   // the prompt path reads a chunk's rows at once, so the SSD stays busy
     double ple_delay_us = 0;           ///< fault injection: every row read completes no earlier than this
@@ -44,12 +38,9 @@ struct Options : CommonOptions {
     uint64_t resident_headroom = 8ull << 30;
     bool resident_soft = false;
     bool resident_cpu_explicit = false;   // --resident-cpu-experts given by itself (not only implied)
-    int64_t peer_slots = 0;
     int peer_adapt_swaps = -1;
     /// The peer's experts are held only on the peer, not also in the RAM complement (needs --resident-experts).
     bool peer_exclusive = false;
-    /// --no-peer-prefill: the prompt path stays on the primary, the peer computes none of its rows
-    bool no_peer_prefill = false;
     /// --serve (opt-in): where to save what the adaptive tier learned, as a profile (the resident experts first,
     /// then the routing counted since the start; the format of data/profiles); on QUIT and every
     /// `expert_profile_save_min` minutes between requests.  Empty (the default): nothing is counted or written.
@@ -61,23 +52,8 @@ struct Options : CommonOptions {
     bool stats = false;
     /// Opt-in: the expert cache in physical segments (CUDA virtual memory management), so the serve loop's
     /// `VRAM <reserve_mib>` command can give part of it back to other programs and take it again.  Off: one cudaMalloc.
-    bool vram_elastic = true;          // on by default; --no-vram-elastic turns it off (a setup it does not fit leaves it off, said only when it was asked for)
-    bool vram_elastic_asked = false;   // --vram-elastic or --no-vram-elastic on the command line
-    /// Windows: decommit the eviction backing WDDM charges to the commit for every GPU allocation, once loaded and
-    /// after each command (platform/vram_backing.hpp says what it risks).  `--keep-vram-commit` turns it off.
-    bool release_vram_commit = true;
+    bool vram_elastic = false;
     int64_t vram_segment_mib = 512;
-    /// --side-context N: the last --batch slot is the side slot and holds N cells (at most --max-context), for short
-    /// calls beside the conversations in the other slots.  0 = off.  It keeps no conversation checkpoints.
-    int64_t side_context = 0;
-    /// --vision-release: the image encoder's pinned copy of the weights is freed after the warm-up and after each batch
-    /// of images, and read from the file again at the next one; the commit it held is free in between.
-    bool vision_release = false;
-    /// --vision-mmproj: the projector GGUF to encode with, instead of the model file's own vision section.
-    std::string vision_mmproj;
-    /// --lora / --lora-scaled: adapters fused into the dense native matrices and the routed experts at load.
-    std::vector<std::pair<std::string, float>> lora_files;
-    bool lora_partial = true;          // --no-lora-partial refuses an adapter that touches a tensor outside the fusable ones
     /// Batched prompt processing in chunks of this many tokens (0 = the token path).
     int64_t prefill_chunk = 0;
     /// `--prefill auto`: the largest chunk (up to 8192) whose buffers the expert cache can lend.  Every expert a chunk
@@ -106,7 +82,13 @@ struct Options : CommonOptions {
     int spec_corrupt = 0;         // --spec-corrupt N > 0 replaces every Nth draft with a wrong token
     /// Names the model's draft layer when it has one (the file); empty means no drafter.
     std::string mtp;
+    std::string dflash2;          ///< the pack whose `dflash2` section is the drafter (set instead of `mtp`)
+    std::string drafter;          ///< --drafter: mtp or dflash2 (empty: the block drafter when the pack has one and runs on one card)
     int64_t mtp_window = 32768;   ///< the draft layer attends to the last N cells (0 = every cell)
+    /// The finite draft window with the prompt split's 64-cell slack; zero when there is no finite window.
+    int64_t prompt_split_finite_draft_rows() const {
+        return !mtp.empty() && mtp_window > 0 ? mtp_window + 64 : 0;
+    }
     /// The share (0..1) of each layer's distinct missed experts the GPU reads over PCIe from the pinned arena while the
     /// CPU computes the rest (host-planned verify windows).  Set from the startup link probe.
     double pcie_frac = -1.0;
@@ -118,12 +100,14 @@ struct Options : CommonOptions {
     float adapt_decay = 0.7f;   ///< the usage counts are multiplied by this after each adaptation (--adapt-decay)
     bool adapt_decay_set = false;
     double prefill_cpu_share = 0.6;   ///< the share of the streamed prompt experts the CPU computes (--prefill-cpu-share)
-    /// --serve, multi-GPU layer split: "K" or "K1,K2,.." (the first layer of each later stage) or "auto" (placed
-    /// from each GPU's free VRAM); empty = one GPU
-    std::string layer_split;
-    /// the later stages' devices "D1,D2,.." (default: the next visible GPUs; "0" with one K: both stages on this
-    /// GPU, sharing everything - the bit-exact A/B of the hand-off)
-    std::string split_device;
+    /// --diag-fixed-experts: every expert row runs the same way whatever the cards hold: a prompt's on the GPU (the
+    /// missed experts read over PCIe, no CPU share), a window's on the CPU pool (the windows see no expert in VRAM), so
+    /// placements that differ (a split and its reference on one card) compute the same rows
+    bool diag_fixed_experts = false;
+    /// gpu-mode peer: the expert tier's cards after the main one (the first is `peer_device`; -1 and empty: none), from
+    /// the run's cards (CommonOptions::gpus)
+    int peer_device = -1;
+    std::vector<int> peer_devices;
     /// The most experts one adaptive round swaps into the main card's tier; a saturated pipeline (see `kSatBoost`) may
     /// swap `kSatBoost` times as many.
     int adapt_swaps = 96;
@@ -137,9 +121,6 @@ struct Options : CommonOptions {
     /// `experimental-speed-projection` profile passes `--control-vector-scaled FILE:1.0 --control-vector-layer-range
     /// 4 44 --cvec-mode project --cvec-dir per-layer`.  None by default; --serve switches a loaded one per request.
     std::vector<std::pair<std::string, float>> cvec_files;
-    /// --layer-loop A:B:K and --layer-loop-alpha a1,...,aK (decode/layout.hpp): the pack's layers [A, B) run K times, pass i
-    /// writing with weight a_i.  Empty: no loop.
-    std::string layer_loop, layer_loop_alpha;
     int cvec_first = -1, cvec_last = -1;   ///< llama.cpp's defaults: 1 .. the last layer
     int cvec_mode = 1;                     ///< 0 = project, 1 = add (llama.cpp's default)
     int cvec_single = -1;                  ///< --cvec-dir single:L (project mode): layer L's direction everywhere

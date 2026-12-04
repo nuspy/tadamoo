@@ -35,15 +35,12 @@ public:
     bool attach(void* arena, size_t bytes, int max_tokens, std::string& err);
     void detach();
 
-    /// Frees the host image of the weights, and with it the memory it commits; the layout and sizes are kept, so `arena_bytes` still
-    /// answers, and `attach` needs `stage` again.  Does nothing while the encoder is attached.
-    void unstage();
-    bool staged() const;
-
     /// As CpuEncoder::encode (a picture's 768-wide rows or a video group's 1536-wide ones); the taps copy to the host
     /// and are for parity runs only.
     bool encode(const std::vector<float>& patches, Size canvas, std::vector<float>& out, const TapFn& tap = {});
-    /// As CpuEncoder::encode_padded (the class-token tower): the picture's bytes go to the device, which cuts the patch rows.
+    /// A tower that reads the picture itself: the picture's bytes go to the device, which cuts the patch rows. The
+    /// class-token tower as CpuEncoder::encode_padded (the picture padded to whole cells); the pooled tower takes a picture
+    /// of whole cells of k x k patches and gives a row per cell, the cells in raster order.
     bool encode_padded(const Image& img, std::vector<float>& out, const TapFn& tap = {});
 
     /// Device bytes held by the weights and the work buffers.

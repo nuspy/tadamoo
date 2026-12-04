@@ -2,7 +2,6 @@
 // its refusals, the JSON of `meta`, the GGUF view of the `gguf` section, the expert layout read from its section's
 // text, and the hc8 table round trip.  No model, no GPU.
 #include "basalt/artifact/gguf_reader.hpp"
-#include "basalt/models/qwen4exp/decode/layout.hpp"
 #include "basalt/core/model_file.hpp"
 #include "basalt/kernels/cpu/expert_layout.hpp"
 
@@ -11,6 +10,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -165,47 +165,78 @@ int main() {
         check(hc8_find(c.name, 3, 64) != nullptr && hc8_find(c.name, 3, 32) == nullptr && hc8_find("x", 3, 64) == nullptr,
               "hc8_find matches name and shape");
     }
-    std::printf("4. the family and the geometry\n");
+
+    std::printf("4. integer bounds, malformed GGUF view, range and hc8 overflow guards\n");
     {
-        ModelGeometry g4;
-        check(m.family() == basalt::ModelFamily::Qwen4Exp, "no family: qwen4exp");
-        check(geometry_from_model(m, g4, err) && g4.n_embd == 2560 && g4.hc == 4 && g4.n_expert == 512,
-              "its geometry is the compiled-in one: " + err);
-        const std::string kv =
-            R"({"general.architecture":"qwen35moe","qwen35moe.block_count":40,"qwen35moe.embedding_length":2048,)"
-            R"("qwen35moe.attention.head_count":16,"qwen35moe.attention.head_count_kv":2,)"
-            R"("qwen35moe.attention.key_length":256,"qwen35moe.expert_count":256,"qwen35moe.expert_used_count":8,)"
-            R"("qwen35moe.expert_feed_forward_length":512,"qwen35moe.ssm.conv_kernel":4,"qwen35moe.ssm.state_size":128,)"
-            R"("qwen35moe.ssm.group_count":16,"qwen35moe.ssm.time_step_rank":32,"qwen35moe.ssm.inner_size":4096,)"
-            R"("qwen35moe.full_attention_interval":4})";
-        auto open_with = [&](const char* name, const std::string& fam, const std::string& gguf_kv, ModelFile& f) {
-            const std::string json = R"({"format":"basalt",)" + fam + R"("gguf_kv":)" + gguf_kv + R"(,"tensors":{}})";
-            const std::string p = write_model(d.path / name, {{"meta", json}, {"gguf", std::string(16, '\0')}});
-            return f.open(p, err) && f.load_meta(err);
+        Json j;
+        std::string jerr;
+        const std::string jtxt =
+            R"({"u64_max":18446744073709551615,"u64_over":18446744073709551616,)"
+            R"("i64_min":-9223372036854775808,"i64_under":-9223372036854775809,"neg_zero":-0})";
+        check(parse_json(jtxt.data(), jtxt.size(), j, jerr), "parse boundary integers: " + jerr);
+        const Json* umax = j.get("u64_max");
+        const Json* uover = j.get("u64_over");
+        const Json* imin = j.get("i64_min");
+        const Json* iunder = j.get("i64_under");
+        const Json* nzero = j.get("neg_zero");
+        check(umax && umax->type == Json::Type::Int && !umax->neg &&
+                  umax->u64() == std::numeric_limits<uint64_t>::max(),
+              "20-digit UINT64_MAX parses as exact Int");
+        check(uover && uover->type == Json::Type::Float, "UINT64_MAX + 1 falls back to Float");
+        check(imin && imin->type == Json::Type::Int && imin->neg &&
+                  imin->i64() == std::numeric_limits<int64_t>::min(),
+              "INT64_MIN parses as exact signed Int without UB");
+        check(iunder && iunder->type == Json::Type::Float, "INT64_MIN - 1 falls back to Float");
+        check(nzero && nzero->type == Json::Type::Int && !nzero->neg && nzero->u64() == 0,
+              "-0 normalizes to non-negative zero");
+    }
+    {
+        uint8_t buf[4] = {};
+        std::string rerr;
+        FileRange overflow_range(path, std::numeric_limits<uint64_t>::max() - 10, 0);
+        check(!read_range_at(overflow_range, 20, buf, sizeof buf, rerr) &&
+                  rerr.find("overflow") != std::string::npos,
+              "read_range_at rejects uint64 offset overflow: " + rerr);
+    }
+    {
+        const std::vector<std::string> bad_metas = {
+            R"({"format":"basalt","gguf_kv":{},"tensors":{"w":{"type_id":-1,"shape":[4],"offset":0}}})",
+            R"({"format":"basalt","gguf_kv":{},"tensors":{"w":{"type_id":4294967296,"shape":[4],"offset":0}}})",
+            R"({"format":"basalt","gguf_kv":{},"tensors":{"w":{"type_id":0,"shape":[-4],"offset":0}}})",
+            R"({"format":"basalt","gguf_kv":{},"tensors":{"w":{"type_id":0,"shape":[4],"offset":-1}}})",
+            R"({"format":"basalt","gguf_kv":{},"tensors":{"w":{"type_id":0,"shape":[4],"offset":999999}}})",
+            R"({"format":"basalt","gguf_kv":{},"tensors":{"w":{"type_id":0,"shape":[4],"offset":0,"bytes":-8}}})",
         };
-        ModelFile q;
-        ModelGeometry gq;
-        check(open_with("q.basalt", R"("family":"qwen35moe",)", kv, q) && q.family() == basalt::ModelFamily::Qwen35Moe &&
-                  geometry_from_model(q, gq, err),
-              "a qwen35moe file reads its geometry: " + err);
-        check(gq.n_embd == 2048 && gq.n_layers == 40 && gq.ssm_v_heads == 32 && gq.ssm_conv_channels == 8192 &&
-                  gq.n_head == 16 && gq.n_head_kv == 2 && gq.n_expert == 256 && gq.n_expert_used == 8 && gq.n_ff == 512 &&
-                  gq.hc == 0 && !gq.gated_residual(),
-              "the dimensions");
-        ModelFile bad;
-        check(open_with("b1.basalt", R"("family":"qwen4exp",)", kv, bad) && !geometry_from_model(bad, gq, err) &&
-                  err.find("disagree") != std::string::npos,
-              "a family that disagrees with general.architecture is refused: " + err);
-        ModelFile bad2;
-        check(open_with("b2.basalt", R"("family":"nothing",)", kv, bad2) && !geometry_from_model(bad2, gq, err) &&
-                  err.find("does not know") != std::string::npos,
-              "an unknown family is refused: " + err);
-        ModelFile bad3;
-        std::string short_kv = kv;
-        short_kv.replace(short_kv.find("qwen35moe.expert_count"), 22, "qwen35moe.expert_cnt__");
-        check(open_with("b3.basalt", R"("family":"qwen35moe",)", short_kv, bad3) && !geometry_from_model(bad3, gq, err) &&
-                  err.find("expert_count") != std::string::npos,
-              "a missing key is named: " + err);
+        for (size_t idx = 0; idx < bad_metas.size(); ++idx) {
+            const std::string bp = write_model(d.path / ("bad_meta_" + std::to_string(idx) + ".basalt"),
+                                               {{"meta", bad_metas[idx]}, {"gguf", gg}});
+            ModelFile bm;
+            std::string berr;
+            check(bm.open(bp, berr) && bm.load_meta(berr) && !bm.register_gguf_view(berr),
+                  "malformed tensor metadata #" + std::to_string(idx) + " refused: " + berr);
+        }
+    }
+    {
+        Hc8Header hh{};
+        std::memcpy(hh.magic, "BASALTH8", 8);
+        hh.version = 1;
+        hh.n_entries = 1;
+        Hc8Entry he{};
+        std::memcpy(he.name, "blk.0.overflow", 14);
+        he.rows = 0x80000000u;
+        he.cols = 0x80000000u;   // rows*cols (2^62) + rows*srow*2 (3*2^62) wraps to 0 mod 2^64, while cols % 32 == 0
+        he.srow = 0xC0000000u;
+        he.offset = 256;
+        he.bytes = 0;
+        std::string bad_hc8(256, '\0');
+        std::memcpy(bad_hc8.data(), &hh, sizeof hh);
+        std::memcpy(bad_hc8.data() + sizeof hh, &he, sizeof he);
+        const std::string hp = write_model(d.path / "bad_hc8.basalt", {{"hc8", bad_hc8}});
+        ModelFile hm;
+        std::string herr;
+        std::map<std::string, Hc8Copy> out_hc8;
+        check(hm.open(hp, herr) && !hc8_read(hm.range("hc8"), out_hc8, herr),
+              "hc8_read rejects rows*cols uint64 overflow: " + herr);
     }
     std::printf("%s\n", g_fail ? "FAILED" : "all passed");
     return g_fail ? 1 : 0;

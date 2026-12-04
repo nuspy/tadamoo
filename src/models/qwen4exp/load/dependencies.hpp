@@ -1,6 +1,8 @@
 #pragma once
 
 #include "engine_local.hpp"
+#include "peers.hpp"
+#include "split.hpp"
 #include "../serve/qfn_runtime.hpp"
 #include "../../../program/cli/startup.hpp"
 #include "../cli/options.hpp"
@@ -8,8 +10,6 @@
 #include "../../../program/cli/gpu.hpp"
 #include "../cli/report.hpp"
 #include "../cli/control_vectors.hpp"
-#include "../cli/lora.hpp"
-#include "../cli/vision_source.hpp"
 #include "../measure/dump_set.hpp"
 #include "../measure/gpu_modes.hpp"
 #include "../serve/loans.hpp"
@@ -48,7 +48,9 @@
 #include "basalt/program/auto_plan.hpp"
 #include "basalt/program/community_row.hpp"
 #include "basalt/program/gpu_select.hpp"
-#include "basalt/program/multi_gpu_plan.hpp"
+#include "basalt/core/card_link.hpp"
+#include "basalt/model/multi_gpu.hpp"
+#include "basalt/prefill/chunk_plan.hpp"
 #include "basalt/kernels/cpu/expert_layout.hpp"
 #include "basalt/models/qwen4exp/kernels/ngram.hpp"
 #include "basalt/kernels/iq_kernels.hpp"
@@ -74,7 +76,6 @@
 #include "basalt/models/qwen4exp/prefill/prefill.hpp"
 #include "basalt/models/qwen4exp/decode/native_dense.hpp"
 #include "basalt/program/conv_cache.hpp"
-#include "basalt/program/slot_contexts.hpp"
 #include "basalt/program/ppl_gate.hpp"
 #include "basalt/program/probe_rates.hpp"
 #include "basalt/spec/draft_policy.hpp"
@@ -85,15 +86,9 @@
 #include "basalt/core/device.hpp"
 #include "basalt/core/draft_cum.hpp"
 #include "basalt/artifact/gguf_reader.hpp"
-#include "basalt/artifact/gguf_split.hpp"
-#if defined(BASALT_HAVE_QWEN35)
-#include "basalt/qwen35/engine.hpp"
-#endif
 #include "basalt/vision/encoder_cuda.hpp"
 #include "basalt/vision/mmproj.hpp"
 #include "basalt/vision/preprocess.hpp"
-#include "basalt/kernels/pdl.hpp"
-#include "basalt/platform/vram_backing.hpp"
 #include <cerrno>
 #include <cstddef>   // std::ptrdiff_t
 

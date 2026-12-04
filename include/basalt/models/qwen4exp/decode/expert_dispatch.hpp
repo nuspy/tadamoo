@@ -4,7 +4,6 @@
 #include "basalt/core/expert_map.hpp"
 #include "basalt/core/expert_source.hpp"
 #include "basalt/kernels/cpu/pool.hpp"
-#include "basalt/models/qwen4exp/decode/layout.hpp"
 #include "basalt/models/qwen4exp/geometry.hpp"
 
 namespace basalt::core {
@@ -17,12 +16,8 @@ struct ExpertDispatch {
     ExpertSource* src = nullptr;
     int64_t n_expert = basalt::kernels::cpu::NE;
 
-    /// The slot being executed (a counter for the single-token path, set per call for a window).  The experts' tables,
-    /// the source and the cache are indexed by the pack layer of that slot: `layer_file()`.
-    int64_t layers = 0;
-    int64_t layer_file() const { return mapped_source(layers); }
-
     /// Counters, for the driver to report rather than for control flow.
+    int64_t layers = 0;
     int64_t experts = 0;
     int64_t missing = 0;
 
@@ -72,7 +67,7 @@ struct ExpertDispatch {
     /// so the decision is made exactly once, on this layer's ids, and neither side can re-decide it.
     std::vector<uint8_t> is_hit;
     bool decided = false;
-    /// Token graph: the STATIC residency table (`pack layers x n_expert`, slot or -1), the host's copy of what the device
+    /// Token graph: the STATIC residency table (`n_layers x n_expert`, slot or -1), the host's copy of what the device
     /// hit path reads.  When set, the pool leaves a resident expert's row at zero (the GPU computes it) without any
     /// `Launch` callback.
     const int32_t* host_res = nullptr;
@@ -106,7 +101,7 @@ struct ExpertDispatch {
     /// Verify window: one quantized activation per token, the multi-token jobs, and the expert -> job map (reset after
     /// every layer).
     std::vector<basalt::kernels::cpu::ActQ> act_multi;
-    /// a native pack's per-token activations (MAXT x kNativeActBytes).
+    /// a native pack's per-token activations (MAXT x native_act_stride()).
     std::vector<uint8_t> nact_multi;
     std::vector<basalt::kernels::cpu::ExpertJobMulti> jobs_multi;
     std::vector<int16_t> job_of;
@@ -114,6 +109,10 @@ struct ExpertDispatch {
     /// missed experts (the last ones in routing order) are read by the GPU over PCIe.
     GpuPlanSink* plan = nullptr;
     int pcie_num = 0;
+    double bus_gbps = 0;           ///< the probed host-to-device speed (0: not probed)
+    double cpu_us_expert = 80.0;   ///< what the pool takes a missed expert of a wide window, as measured (a running mean)
+    /// the blob copies (PCIe groups) the host planner sent over the bus for each layer of the last window (the link's rate is measured from them)
+    std::vector<int32_t> fetch_groups;
     int64_t pcie_experts = 0;      ///< distinct experts the GPU read over PCIe in verify windows
     /// routed (token, expert) entries the GPU computed from outside its cache in verify windows: read over PCIe
     /// (the PCIe share, kind 1) or on another GPU (kind 2).  In neither cache_hits nor cache_refused.

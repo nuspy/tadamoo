@@ -17,7 +17,6 @@
 // The names are the weight table's tensor names (e.g. blk.0.hc_attn_down.weight); the draft layer's matrices are
 // prefixed "mtp." and use the drafter's own tensor names.  tools/convert/hc8.py computes them from the file's bf16
 // matrices, bit for bit as the kernels' quantizer (hc8_adopt) does.
-#include "basalt/artifact/model_family.hpp"
 #include "basalt/core/model_format.hpp"
 
 #include <cstdint>
@@ -101,8 +100,6 @@ public:
     /// Parses the `meta` section (once).
     bool load_meta(std::string& err);
     const Json& meta() const { return meta_; }
-    /// After load_meta: `meta.family` (absent: qwen4exp).  Unknown when it names a family Basalt does not know.
-    ModelFamily family() const;
 
     /// After load_meta: makes `GgufFile(path())` serve meta.gguf_kv and the tensors of the `gguf` section.
     bool register_gguf_view(std::string& err) const;
@@ -119,6 +116,7 @@ private:
 struct ModelSources {
     FileRange dense, dense_index, experts, experts_layout, hc8;
     FileRange mtp_dense, mtp_dense_index, mtp_experts, mtp_draft_vocab;
+    FileRange dflash2;   ///< a block drafter's safetensors, stored whole (meta.dflash2 maps it)
     /// The vision projector GGUF (`vision/mmproj`), opened in place by the image encoders.
     FileRange vision;
     /// The file that serves the source GGUF tensors and metadata when they come from a .basalt, else empty.

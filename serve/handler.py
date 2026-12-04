@@ -28,7 +28,7 @@ from tadamoo.permission_level import PermissionLevelError, PermissionLevels
 from serve import ROOT, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_forward, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
 from serve import origin_guard, voice_avatar, voice_gateway_relay, voice_phone_call
 from serve import lang as lang_mod
-from serve.config import PARALLEL_MAX, checked_sampling
+from serve.config import RUNNING_MAX, checked_sampling
 from serve.engine.vision import VISION_MODES
 from serve.api.anthropic import anthropic_collect, anthropic_events
 from serve.engine.errors import EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy
@@ -1835,7 +1835,7 @@ def make_handler(svc: Service, remote: bool = False):
             out = {"config": path, "model": info.get("model"), "running": info.get("running") or {},
                    "from_command_line": info.get("cli") or [], "values": {}, "editable": False, "reason": "",
                    "fields": [f"{s}.{k}" for s, k in settings.FIELDS],
-                   "limits": {"parallel_max": PARALLEL_MAX, "spec_max": settings.SPEC_MAX, "kv": list(settings.KV_MODES),
+                   "limits": {"running_max": RUNNING_MAX, "spec_max": settings.SPEC_MAX, "kv": list(settings.KV_MODES),
                               "vision": list(VISION_MODES), "context_max": settings.CONTEXT_MAX,
                               "prefill_ceilings": list(settings.PREFILL_CEILINGS)},
                    "note": settings.RESTART_NOTE}
@@ -2193,7 +2193,7 @@ def make_handler(svc: Service, remote: bool = False):
                                                        "message": "a model is loaded and holds the GPU and the memory: unload it first (the test loads its own copy)"},
                                              "holds": held})
             facts = {**loader.model_facts(path), "projectors": models.projector_files()}
-            values = {(f"server.{k}" if k in ("parallel", "vision", "vision-hold", "vision-projector") else f"engine.{k}"): v for k, v in settings_.items()}
+            values = {(f"server.{k}" if k in ("max-running", "vision", "vision-hold", "vision-projector") else f"engine.{k}"): v for k, v in settings_.items()}
             plan = loader.plan(values, facts, loader.system_now(getattr(svc, "gpu_index", 0)))
             if not plan["fits"]:
                 raise benchrun.Refused(422, {"error": {"type": "insufficient_memory", "code": "does_not_fit",

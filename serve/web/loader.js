@@ -14,8 +14,7 @@
     { group: "context", name: "engine.rope-scaling", kind: "choice", options: ["none", "linear", "yarn"], defText: "d.model" },
     { group: "context", name: "engine.rope-scale", kind: "num", min: 1, max: 1024, step: "any" },
     { group: "context", name: "engine.rope-freq-base", kind: "num", min: 0, step: "any" },
-    { group: "context", name: "server.parallel", kind: "int", min: 1, max: 8, step: 1 },
-    { group: "context", name: "server.slot-full-context", kind: "bool" },
+    { group: "context", name: "server.max-running", kind: "int", min: 1, max: 8, step: 1 },
     { group: "context", name: "server.side-slot", kind: "int", min: 0, max: 262144, step: 1024 },
     { group: "speed", name: "engine.prefill", kind: "text", list: ["auto", "auto:8192", "auto:16384", "auto:32768", "2048", "512"] },
     { group: "speed", name: "mtp", kind: "bool", virtual: true },
@@ -306,8 +305,7 @@
   function syncMtp() {
     const on = el("mtp").checked;
     el("engine.spec").disabled = !on;
-    const par = Number(el("server.parallel").value || 1);
-    el("server.slot-full-context").disabled = par < 2;
+    const par = Number(el("server.max-running").value || 1);
     // the projector and its hold matter only when images are read: any mode for the projector, in-engine ("dynamic") for the hold
     const mode = el("server.vision").value || ((INFO && INFO.defaults) || {})["server.vision"] || "off";
     el("server.vision-projector").disabled = mode === "off";
@@ -327,11 +325,10 @@
     // while relaxed drafting is on, the drafter stays on and one conversation at a time is served (what it needs)
     const rx = !!el(RX).value;
     el("mtp").disabled = rx && el("mtp").checked;
-    el("server.parallel").disabled = rx && par <= 1;
-    // the technical session: relaxed drafting and it exclude each other, and it takes one of the engine's 8 slots
+    el("server.max-running").disabled = rx && par <= 1;
+    // the technical session: relaxed drafting and it exclude each other
     const side = Number(el(SIDE).value || 0);
     el(SIDE).disabled = rx && !(side > 0);
-    el("server.parallel").max = side > 0 ? "7" : "8";
     const note = $("#side-note");
     if (note) { note.hidden = !(side > 0); note.textContent = side > 0 ? T("side.on", nfmt(side)) : ""; }
   }

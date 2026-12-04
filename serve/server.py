@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # also runnable a
 from serve import ROOT, lengthprobe, loader, loader_api, model_list, service, settings, supervisor, voice_loader  # noqa: E402
 from serve.config import (RELAUNCH_EXIT_CODE, build_parser, check_engine_flags, engine_flags_of,  # noqa: E402
                           engine_line, grammar_words, sampling_defaults_from_config, sampling_line,
-                          single_settings, slot_share)
+                          single_settings)
 from serve.control import write_control_token  # noqa: E402
 from serve.engine import process as engine_process  # noqa: E402
 from serve.engine.errors import EngineStartError  # noqa: E402
@@ -189,7 +189,7 @@ def main() -> int:
     loaded_memory = None                                # (system before, after) the engine loaded at start
     has_grammar = False                                 # the engine takes the grammar key (set when one starts)
     try:
-        check_gpu(a.gpu)
+        check_gpu(a.gpu, a.gpu_mode, a.gpu_share)
     except ValueError:
         fail(f"--gpu {gpu_text(a.gpu)}: expected numbers like 0 or 0,1, or auto")
     standby = bool(a.standby)                           # HTTP and the Loader now, the engine on the Loader's Load
@@ -225,7 +225,7 @@ def main() -> int:
         if not a.mock_engine:
             # the engine's own choice, printed once here; the engine then sees only these cards, main first
             try:
-                plan = model_plan(a.engine_bin, a.model, a.gpu, list(spec.engine_words))
+                plan = model_plan(a.engine_bin, a.model, a.gpu, list(spec.engine_words), a.gpu_mode, a.gpu_share)
             except ValueError as e:
                 fail(f"{a.model}: {e}")
             card = vision_card(mode)
@@ -238,18 +238,13 @@ def main() -> int:
                 print(f"[server] warning: {plan['warning']}", flush=True)
             cfg["gpu"] = plan["devices"]
             cfg["spec"] = plan.get("spec")
-            if getattr(a, "split_default", False) and plan.get("max_context"):
-                # the engine's default context, shared by the slots
-                a.shared_context = int(plan["max_context"])
-                part = ["--max-context", str(slot_share(a.shared_context, a.parallel or 1))]
-                cfg["args"] += part
-                cli_engine += part
             cfg["gpu_smi"] = [c.get("smi", -1) for c in plan.get("cards") or []]
             cfg["args"] += ["--gpu", ",".join(str(i) for i in range(len(plan.get("cards") or [])))]
+            for flag, value in (("--gpu-mode", gpu_text(a.gpu_mode)), ("--gpu-share", gpu_text(a.gpu_share))):
+                if value:                                  # the engine checks them again on the cards it was given
+                    cfg["args"] += [flag, value]
         if not a.mock_engine:
-            print(engine_line(file_engine, cli_engine,
-                                    (a.shared_context, a.parallel) if getattr(a, "shared_context", None) else None,
-                                    grammar_entry(a.grammar, sys.argv[1:], used_argv)), flush=True)
+            print(engine_line(file_engine, cli_engine, None, grammar_entry(a.grammar, sys.argv[1:], used_argv)), flush=True)
     if a.alias:
         cfg["model_name"] = a.alias
     try:                                                # fail fast if the port is taken
@@ -327,7 +322,7 @@ def main() -> int:
             warn_tight_ram(engine.info.get("arena_mib"))
     else:
         engine, vision, sampling_defaults = MockEngine(tok, a.script or [
-            "Thinking about it.</think>\n\nHello from the mock engine."], batch=a.parallel or 0,
+            "Thinking about it.</think>\n\nHello from the mock engine."], batch=a.max_running or 0,
             max_context=int(flag_value(words, "--max-context") or 32768)), None, dict(a.sampling_launch)
     # the model's exported template, else the bundled one
     dialect = dialect_for(cfg.get("arch"))
@@ -407,9 +402,8 @@ def main() -> int:
         if getattr(engine, "batch", 0):
             side = getattr(engine, "side_slot", None)
             main = engine.batch - (0 if side is None else 1)
-            print(f"[server] parallel: {main} requests at once, the rest wait in order; each slot holds "
-                  f"{engine.max_context} tokens" + (f" ({main} x {engine.max_context} of KV cache: "
-                                                    "--slot-full-context)" if a.slot_full_context else ""), flush=True)
+            print(f"[server] parallel: {main} requests at once, the rest wait in order; each conversation may reach "
+                  f"{engine.max_context} tokens", flush=True)
             if side is not None:
                 print(f"[server] technical session: slot {side + 1} of {engine.side_context()} tokens for the short calls of "
                       "the harness; end_turn_bias, logit_bias and relaxed drafting are off while it is on", flush=True)

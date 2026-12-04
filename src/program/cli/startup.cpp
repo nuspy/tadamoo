@@ -3,12 +3,7 @@
 #include "help.hpp"
 #include "serve.hpp"
 
-#include "basalt/artifact/gguf_reader.hpp"
-#include "basalt/artifact/gguf_split.hpp"
 #include "basalt/core/model_file.hpp"
-#if defined(BASALT_HAVE_QWEN35)
-#include "basalt/qwen35/engine.hpp"
-#endif
 #include "basalt/log.hpp"
 #include "basalt/model/adapter.hpp"
 #include "basalt/platform/memory.hpp"
@@ -20,60 +15,19 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <exception>
-#include <string>
 
 namespace basalt::program::cli {
 
 namespace {
 
-#if defined(BASALT_HAVE_QWEN35)
-/// Whether --model / --native names a GGUF whose architecture is qwen35moe (read from the header of its first shard
-/// only), or a .basalt whose meta.family is qwen35moe.
-bool names_qwen35_model(int argc, char** argv) {
-    for (int i = 1; i + 1 < argc; ++i) {
-        if (std::strcmp(argv[i], "--native") != 0 && std::strcmp(argv[i], "--model") != 0) continue;
-        const std::string arg = argv[i + 1];
-        if (arg.size() > 7 && arg.compare(arg.size() - 7, 7, ".basalt") == 0) {
-            basalt::core::ModelFile pack;
-            std::string err;
-            return pack.open(arg, err) && pack.load_meta(err) && pack.family() == basalt::ModelFamily::Qwen35Moe;
-        }
-        try {
-            const basalt::GgufFile meta(basalt::gguf_split_paths(argv[i + 1]).front());
-            return basalt::model_family(meta) == basalt::ModelFamily::Qwen35Moe;
-        } catch (const std::exception&) {
-            return false;   // not readable as a GGUF here: the normal path reports it
-        }
-    }
-    return false;
-}
-
-/// --gpu for the qwen35moe path, which drives one card: the first number of the list, as nvidia-smi numbers them.
-void select_qwen35_gpu(int argc, char** argv) {
-    for (int i = 1; i + 1 < argc; ++i) {
-        if (std::strcmp(argv[i], "--gpu") != 0) continue;
-        const std::string first = std::string(argv[i + 1]).substr(0, std::string(argv[i + 1]).find(','));
-        if (first.empty() || first.find_first_not_of("0123456789") != std::string::npos) return;
-        basalt::platform::set_env("CUDA_DEVICE_ORDER", "PCI_BUS_ID");
-        basalt::platform::set_env("CUDA_VISIBLE_DEVICES", first.c_str());
-        return;
-    }
-}
-#endif
-
-// The architecture named in the file --model gives; empty without one. An exit code when it cannot be used.
-std::optional<int> find_model(int argc, char** argv, const model::ModelAdapter*& adapter) {
-    std::string path;
-    for (int i = 1; i < argc; ++i) {
-        const std::string a = argv[i];
-        if (a == "--help" || a == "-h") return std::nullopt;
-        if (a == "--model" && i + 1 < argc) path = argv[i + 1];
-    }
-    if (path.empty()) return std::nullopt;
+// Resolves the registered adapter for the pack at `path`. When `quiet` is true, errors leave `adapter` null without
+// logging (used when `-h`/`--help` also appears in argv and may be a help request rather than a flag value).
+std::optional<int> resolve_adapter(const std::string& path, const model::ModelAdapter*& adapter,
+                                   std::string& model_name, std::string& community_quant, bool quiet = false) {
     basalt::core::ModelFile file;
     std::string err;
     if (!file.open(path, err) || !file.load_meta(err)) {
+        if (quiet) return std::nullopt;
         basalt::log::error("basalt", "--model: %s", err.c_str());
         return 2;
     }
@@ -82,10 +36,30 @@ std::optional<int> find_model(int argc, char** argv, const model::ModelAdapter*&
     const std::string name = arch && arch->is_string() ? arch->s : std::string();
     adapter = model::find_adapter(name);
     if (adapter == nullptr) {
+        if (quiet) return std::nullopt;
         basalt::log::error("basalt", "--model: %s", model::unavailable_architecture(name).c_str());
         return 2;
     }
+    model_name = kv != nullptr ? adapter->model_name(*kv) : "";
+    community_quant = adapter->community_quant(file.meta());
     return std::nullopt;
+}
+
+// The architecture named in the file --model gives; empty without one. An exit code when it cannot be used.
+std::optional<int> find_model(int argc, char** argv, const model::ModelAdapter*& adapter,
+                              std::string& model_name, std::string& community_quant) {
+    std::string path;
+    bool saw_help = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--model" && i + 1 < argc) {
+            path = argv[++i];
+        } else if (a == "--help" || a == "-h") {
+            saw_help = true;
+        }
+    }
+    if (path.empty()) return std::nullopt;
+    return resolve_adapter(path, adapter, model_name, community_quant, saw_help);
 }
 
 // What the flags left unset: each id is the pack's own token.
@@ -120,6 +94,7 @@ void pack_tokens(const model::ModelAdapter& adapter, CommonOptions& o) {
             if (const int64_t id = id_of(name); id >= 0) o.eos_ids.push_back(id);
     if (!o.turn_token_given) o.turn_token = id_of(names.turn);
     if (!names.reply_role.empty()) o.reply_role_token = id_of(names.reply_role);
+    if (!names.system_role.empty()) o.system_role_token = id_of(names.system_role);
     if (!o.image_pad_given) o.image_pad_id = id_of(names.image_pad);
     if (!names.video_pad.empty()) o.video_pad_id = id_of(names.video_pad);
 }
@@ -131,18 +106,21 @@ std::optional<int> start(int argc, char** argv, std::unique_ptr<CommonOptions>& 
     // pipe or a file is block-buffered, so a program that dies loses every line it had already printed - which
     // turns "it crashed at step 7" into "it crashed somewhere", and the difference is a debugging session.
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+    if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {
+        std::printf("v%s\n", BASALT_VERSION);
+        return 0;
+    }
+    if (argc == 2 && std::strcmp(argv[1], "--list-flags") == 0) {   // the server's flag check: before anything touches CUDA
+        static const char* const kFlags[] = {
+#include "engine_flags.inc"
+        };
+        for (const char* flag : kFlags) std::printf("%s\n", flag);
+        return 0;
+    }
     if (argc >= 2 && std::strcmp(argv[1], "serve") == 0) return serve_subcommand(argc, argv);
     basalt::platform::install_crash_handler();
     // if memory runs out the kernel ends this process first, not the rest of the machine
     basalt::platform::prefer_oom_victim();
-#if defined(BASALT_HAVE_QWEN35)
-    // A Qwen3.6-35B-A3B file (GGUF architecture qwen35moe) runs on its own engine path (src/qwen35), decided from the
-    // file's header before any state of this engine exists; every other file goes on below.
-    if (names_qwen35_model(argc, argv)) {
-        select_qwen35_gpu(argc, argv);
-        return basalt::qwen35::run(argc, argv);
-    }
-#endif
     // the CPU expert pool keeps its speed while the window is in the background
     if (!basalt::platform::keep_full_speed())
         basalt::log::warn("basalt", "full-speed scheduling refused: decode slows while the window is in the background");
@@ -151,18 +129,27 @@ std::optional<int> start(int argc, char** argv, std::unique_ptr<CommonOptions>& 
     // later (`kLazyKernelsMib`).  CUDA_MODULE_LOADING=EAGER restores the up-front load; batched serving sets it (below).
     const bool module_loading_set = std::getenv("CUDA_MODULE_LOADING") != nullptr;
     if (!module_loading_set) basalt::platform::set_env("CUDA_MODULE_LOADING", "LAZY");
-    if (const auto code = find_model(argc, argv, adapter)) return *code;
+    std::string model_name, community_quant;
+    if (const auto code = find_model(argc, argv, adapter, model_name, community_quant)) return *code;
+    auto fill_adapter_meta = [&](CommonOptions& opts) {
+        opts.arch = adapter->arch();
+        opts.model_name = model_name;
+        opts.community_kv = adapter->community_kv();
+        opts.community_quant = community_quant;
+        opts.quality_flags = adapter->quality_flags();
+        opts.quality_window = adapter->quality_window();
+    };
     out = adapter != nullptr ? adapter->make_options() : std::make_unique<CommonOptions>();
-    CommonOptions& o = *out;
-    if (adapter != nullptr) {
-        o.arch = adapter->arch();
-        o.model_name = adapter->model_name();
-        o.community_kv = adapter->community_kv();
-        o.community_quant = adapter->community_quant();
-        o.quality_flags = adapter->quality_flags();
-        o.quality_window = adapter->quality_window();
+    if (adapter != nullptr) fill_adapter_meta(*out);
+    if (const auto code = parse_options(argc, argv, *out, adapter)) return *code;
+    // If another flag masked --model during the pre-scan, resolve now and re-parse into the adapter's options object.
+    if (adapter == nullptr && !out->model.empty()) {
+        if (const auto code = resolve_adapter(out->model, adapter, model_name, community_quant)) return *code;
+        out = adapter->make_options();
+        fill_adapter_meta(*out);
+        if (const auto code = parse_options(argc, argv, *out, adapter)) return *code;
     }
-    if (const auto code = parse_options(argc, argv, o, adapter)) return *code;
+    CommonOptions& o = *out;
     if (adapter != nullptr) {
         if (o.gpu_plan) o.plan_spec = adapter->planned_spec(o);
         pack_tokens(*adapter, o);
@@ -171,13 +158,17 @@ std::optional<int> start(int argc, char** argv, std::unique_ptr<CommonOptions>& 
             basalt::log::error("basalt", "this pack names no end-of-text token: give --eos-ids");
             return 2;
         }
-        basalt::program::grammar::set_tool_form(adapter->tool_form());
-        basalt::program::grammar::set_reply_form(adapter->reply_form());
+        basalt::core::ModelFile file;
+        std::string ferr;
+        const bool file_ok = !o.model.empty() && file.open(o.model, ferr) && file.load_meta(ferr);
+        basalt::program::grammar::set_tool_form(file_ok ? adapter->tool_form(file) : adapter->tool_form());
+        basalt::program::grammar::set_reply_form(file_ok ? adapter->reply_form(file) : adapter->reply_form());
     }
     // Batched serving reads a prompt on its own thread while verify windows run.  A lazy kernel load on that thread
-    // synchronizes the context and can wait on a window kernel that waits on the load, so batched serving loads every
-    // kernel up front.  An explicit CUDA_MODULE_LOADING wins.
-    if (o.serve && o.batch >= 2 && !module_loading_set) basalt::platform::set_env("CUDA_MODULE_LOADING", "EAGER");
+    // synchronizes the context and can wait on a window kernel that waits on the load, so batched serving of a model that
+    // reads beside windows loads every kernel up front.  An explicit CUDA_MODULE_LOADING wins.
+    if (o.serve && o.batch >= 2 && (adapter == nullptr || adapter->reads_beside(o)) && !module_loading_set)
+        basalt::platform::set_env("CUDA_MODULE_LOADING", "EAGER");
     return std::nullopt;
 }
 

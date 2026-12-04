@@ -9,3 +9,6 @@ deploy/** text eol=lf
 third_party/** -text
 # the documents of the evaluation are read byte for byte (the checker compares a hash of each original)
 tadamoo/eval/fixtures/documents/** binary
+# the run files are checked byte for byte (tools/check_benchmarks.py), so they stay LF on every checkout
+docs/community/preset.json text eol=lf
+docs/community/runs/**/*.json text eol=lf

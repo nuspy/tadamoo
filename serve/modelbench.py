@@ -30,7 +30,7 @@ RELAX_DEFAULT = (0.0, 0.5, 0.3, 0.2)      # 0 = exact sampling
 KEEP = 5                                  # results kept for each step and model
 
 # the settings a result depends on, by step
-ENGINE_KEYS = ("max-context", "kv", "spec", "prefill", "resident-experts", "vram-reserve-mib", "ple-io", "pool-workers", "parallel")
+ENGINE_KEYS = ("max-context", "kv", "spec", "prefill", "resident-experts", "vram-reserve-mib", "ple-io", "pool-workers", "max-running")
 VISION_KEYS = ("vision", "vision-hold", "vision-projector")
 STEP_KEYS = {"memory": ENGINE_KEYS + VISION_KEYS, "speed": ENGINE_KEYS + ("relax", "reps", "power"), "image": VISION_KEYS + ("max-context",),
              "quality": ("kv", "n", "max-context")}
@@ -270,7 +270,7 @@ def overview(local: List[Dict[str, Any]]) -> Dict[str, Any]:
 # ------------------------------------------------------------------------------------------------ what a run measured
 def settings_of(config: Dict[str, Any], **extra) -> Dict[str, Any]:
     """The flat settings of a run from its config file's object ({"server": {...}, "engine": {...}}), plus the test's own (relax, reps, power, n)."""
-    flat = {**(config.get("engine") or {}), **{k: v for k, v in (config.get("server") or {}).items() if k in ("parallel", "vision", "vision-hold", "vision-projector")}}
+    flat = {**(config.get("engine") or {}), **{k: v for k, v in (config.get("server") or {}).items() if k in ("max-running", "vision", "vision-hold", "vision-projector")}}
     flat.setdefault("vision-hold", "keep")
     flat.setdefault("vision-projector", "auto")
     flat.update(extra)

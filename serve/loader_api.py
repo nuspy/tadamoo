@@ -8,7 +8,7 @@ import os
 import threading
 
 from serve import engines, hardware, loader, settings
-from serve.config import PARALLEL_MAX, engine_flags_of, engine_words
+from serve.config import RUNNING_MAX, engine_flags_of, engine_words
 from serve.engine.vision import VISION_MODES
 
 FIELD_NAMES = [f"{s}.{k}" for s, k in settings.LOADER_FIELDS]
@@ -199,7 +199,7 @@ def info(svc, lang: str = "en") -> dict:
            "values": values, "running": si.get("running") or {},
            "from_command_line": [n for n in si.get("cli") or [] if n in FIELD_NAMES], "fields": FIELD_NAMES,
            "defaults": loader.ENGINE_DEFAULTS, "editable": False, "reason": "",
-           "limits": {"parallel_max": PARALLEL_MAX, "spec_max": settings.SPEC_MAX, "kv": list(settings.KV_MODES),
+           "limits": {"running_max": RUNNING_MAX, "spec_max": settings.SPEC_MAX, "kv": list(settings.KV_MODES),
                       "vision": list(VISION_MODES), "gpus": hardware.gpu_list(),
                       "windows": os.name == "nt", "ple_io": list(settings.PLE_IO_MODES),
                       "context_max": loader.CONTEXT_UI_MAX, "prefill_ceilings": list(settings.PREFILL_CEILINGS),

@@ -72,7 +72,7 @@ MTP_EXPERT_BLOB = 1382400
 ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.prefill": None, "engine.spec": 0,
                    "engine.expert-cache": 0, "engine.resident-experts": False,
                    "engine.vram-reserve-mib": 700, "engine.ple-io": "direct", "engine.pool-workers": None,
-                   "server.parallel": 1, "server.slot-full-context": False, "server.side-slot": SIDE_SLOT_DEFAULT, "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.relaxed-drafting": None,
+                   "server.max-running": 1, "server.side-slot": SIDE_SLOT_DEFAULT, "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.relaxed-drafting": None,
                    "server.port": 7232,
                    "engine.kv-resident": 0, "engine.resident-budget-gib": None, "engine.mmap-experts": False,
                    "engine.adapt-swaps": 96, "engine.prefill-cpu-share": 0.6, "engine.vram-elastic": True,
@@ -93,7 +93,7 @@ ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.pref
 SAFE = {"engine.max-context": 262144, "engine.kv": "q4_0", "engine.prefill": "auto", "engine.spec": 7,
         "engine.expert-cache": "auto", "engine.resident-experts": True,
         "engine.vram-reserve-mib": 1536, "engine.ple-io": "direct", "engine.pool-workers": 15,
-        "server.parallel": 1, "server.slot-full-context": False, "server.side-slot": 0, "server.vision": "dynamic"}
+        "server.max-running": 1, "server.side-slot": 0, "server.vision": "dynamic"}
 
 # seed speeds until this model is calibrated; SEED["note"] names their source
 SEED = {"source": "seed", "decode_spec0": 184.0, "decode_spec7": 320.0, "hit_rate": 0.984, "cache_share": 0.37,
@@ -320,11 +320,8 @@ def effective(values: dict) -> dict:
 
 
 def slot_context(v: dict) -> int:
-    """The context each slot holds: the total divided among the slots unless slot-full-context."""
-    par, ctx = max(1, int(v["server.parallel"])), int(v["engine.max-context"])
-    if par == 1 or v["server.slot-full-context"]:
-        return ctx
-    return max(256, ctx // par)
+    """The context a conversation may reach: the whole --max-context (the engine's KV pool always holds one of that size)."""
+    return int(v["engine.max-context"])
 
 
 def side_context(v: dict) -> int:
@@ -428,7 +425,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     share = free_share() if keep_share is None else keep_share
     v = effective(values)
     holds = holds or {"ram": 0, "commit": 0}
-    par = max(1, int(v["server.parallel"]))
+    par = max(1, int(v["server.max-running"]))
     ctx = slot_context(v)
     kvf = v["engine.kv"] if v["engine.kv"] in KV_TOKEN_BYTES else "fp16"
     kv_notes = []
@@ -708,7 +705,7 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
     out = {"engine.max-context": CONTEXT_STEPS[-1], "engine.kv": "q4_0", "engine.prefill": "auto",
            "engine.spec": 7 if mtp else 0, "engine.expert-cache": "auto",
            "engine.resident-experts": True, "engine.vram-elastic": True, "engine.vram-reserve-mib": reserve, "engine.ple-io": "direct",
-           "engine.pool-workers": workers, "server.parallel": 1, "server.slot-full-context": False, "server.side-slot": 0,
+           "engine.pool-workers": workers, "server.max-running": 1, "server.side-slot": 0,
            "server.vision": vision}
     fitted = False
     for resident in (True, False):
@@ -770,9 +767,8 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
                            f"direct: le righe si leggono dal disco (in RAM non resterebbe libero il {pct(share)})." if
                            facts.get("ple_bytes") else "direct: questo modello non ha la tabella PLE.")),
         "engine.pool-workers": (w_en, w_it),
-        "server.parallel": ("1: one request at a time gets the whole context and the full speed.",
+        "server.max-running": ("1: one request at a time gets the whole context and the full speed.",
                             "1: una richiesta alla volta ha tutto il contesto e tutta la velocità."),
-        "server.slot-full-context": ("off: with one slot it changes nothing.", "spento: con un solo slot non cambia nulla."),
         "server.side-slot": ("0: the safe values keep the technical session off; it needs the INT8 cache and a little more memory.",
                              "0: i valori sicuri tengono spenta la sessione tecnica; richiede la cache INT8 e un po' più di memoria."),
         "server.vision": (("dynamic: images are read inside the engine, no VRAM kept for them." if vision == "dynamic"
@@ -817,7 +813,7 @@ def reserve_warnings(values: dict, gpu: dict | None, monitor: str | None = ...) 
 # ------------------------------------------------------------------------------------------------ speed
 SPEED_KEYS = ("engine.kv", "engine.max-context", "engine.prefill", "engine.spec",
               "engine.expert-cache", "engine.resident-experts", "engine.vram-reserve-mib", "engine.ple-io",
-              "engine.pool-workers", "server.parallel", "server.slot-full-context", "server.vision")
+              "engine.pool-workers", "server.max-running", "server.vision")
 
 
 # settings that change speed but are left out of the fingerprint at their default, so a calibration made before they

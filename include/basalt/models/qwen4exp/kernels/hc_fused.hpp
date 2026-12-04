@@ -26,12 +26,12 @@ namespace basalt::kernels {
 
 struct HcFusedArgs {
     int T = 0;                          ///< tokens, 1..8; token t's rows at the fixed strides below
+    int n_embd = 2560;                  ///< the width: Flash-Next's, or 2048 (hc_lr 256, no router)
     const float* R = nullptr;           ///< [T][hc * n_embd]
     float* R_out = nullptr;             ///< == R for the in-place update
     bool apply = false;                 ///< fold the previous half's write
     const float* bo_prev = nullptr;     ///< [T][n_embd]
     const float* inj_prev = nullptr;    ///< [T][hc]
-    float wscale = 1.0f;                ///< scales the write weight 2*sigmoid (the layer loop's damping); 1 is the model's own
     const float* w_norm = nullptr;      ///< [hc * n_embd] f32
     const uint16_t* w_down = nullptr;   ///< bf16 [hc_lr][hc * n_embd]
     const uint16_t* w_up = nullptr;     ///< bf16 [hc * n_embd][hc_lr]

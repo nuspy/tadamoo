@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 
 from serve.origin_guard import check_hostname
-from serve.config import PARALLEL_MAX, REMOVED_ENGINE_KEYS, REMOVED_SERVER_KEYS, SIDE_SLOT_DEFAULT, SIDE_SLOT_MIN, build_parser, single_settings, read_config, ENTRY_OPTIONS, MODEL_OPTIONS
+from serve.config import RUNNING_MAX, REMOVED_ENGINE_KEYS, REMOVED_SERVER_KEYS, SIDE_SLOT_DEFAULT, SIDE_SLOT_MIN, build_parser, single_settings, read_config, ENTRY_OPTIONS, MODEL_OPTIONS
 from serve.engine.vision import VISION_MODES, vision_mode
 
 KV_MODES = ("fp16", "int8", "q4_0", "k8v4")          # the engine's --kv (q4 is read as q4_0)
@@ -23,12 +23,12 @@ BODY_MAX = 64 << 10
 _write_lock = threading.Lock()                       # one save at a time
 
 # (section, key): the fields the page edits; `model` is shown, never written
-FIELDS = (("server", "port"), ("server", "parallel"), ("server", "vision"),
+FIELDS = (("server", "port"), ("server", "max-running"), ("server", "vision"),
           ("engine", "max-context"), ("engine", "kv"), ("engine", "spec"),
           ("engine", "expert-cache"), ("engine", "prefill"))
 READ_ONLY = (("server", "model"),)
 # the Loader's fields: the settings page's engine fields and the memory and slot switches
-LOADER_FIELDS = (("server", "port"), ("server", "parallel"), ("server", "slot-full-context"), ("server", "side-slot"), ("server", "vision"),
+LOADER_FIELDS = (("server", "port"), ("server", "max-running"), ("server", "side-slot"), ("server", "vision"),
                  ("server", "vision-projector"), ("server", "vision-hold"),
                  ("engine", "max-context"), ("engine", "kv"), ("engine", "prefill"), ("engine", "spec"),
                  ("engine", "relaxed-drafting"), ("engine", "expert-cache"), ("engine", "resident-experts"),
@@ -145,8 +145,8 @@ def check_value(section: str, key: str, value):
         if name == "*":
             raise ValueError(f"{what}: a name, not *")
         return name
-    if key == "parallel":
-        return _whole(value, what, 1, PARALLEL_MAX)
+    if key == "max-running":
+        return _whole(value, what, 1, RUNNING_MAX)
     if key == "side-slot":                               # the technical session: 0 (off) or its context in tokens
         if isinstance(value, bool):
             return SIDE_SLOT_DEFAULT if value else 0
@@ -242,7 +242,7 @@ def check_value(section: str, key: str, value):
         if not text.strip() or len(text) > CONTROL_SECRET_MAX or any(not 32 <= ord(c) <= 126 for c in text):
             raise ValueError(f"{what}: one line of letters, digits and signs without accents, up to {CONTROL_SECRET_MAX} characters")
         return text
-    if key in ("resident-experts", "slot-full-context", "mmap-experts", "vram-elastic", "keep-vram-commit", "grammar", "control-secret", "no-lora-partial"):
+    if key in ("resident-experts", "mmap-experts", "vram-elastic", "keep-vram-commit", "grammar", "control-secret", "no-lora-partial"):
         if not isinstance(value, bool):
             raise ValueError(f"{what}: true or false, not {value!r}")
         return value

@@ -8,18 +8,8 @@
 #include <thread>
 #include <vector>
 
-#include "basalt/platform/compiler.hpp"
 #include "gemm_cpu.hpp"
 
-#if defined(_MSC_VER)
-// MSVC: the bf16 vector types are not GCC vector types (no (__m512bh) casts), so this build has no AVX-512 BF16
-// product; cpu_has_bf16() says so and the callers take the fp32 path.
-#include <cstdlib>
-namespace basalt::vision {
-bool cpu_has_bf16() { return false; }
-void gemm_bf16_avx512(const float*, const uint16_t*, float*, int, int, int, int) { std::abort(); }
-}  // namespace basalt::vision
-#else
 namespace basalt::vision {
 
 namespace {
@@ -54,9 +44,8 @@ inline void tile4(const uint16_t* x, const uint16_t* w, float* y, int m0, int ro
 
 }  // namespace
 
-bool cpu_has_bf16() { return basalt::platform::cpu_has_avx512_bf16(); }
-
 void gemm_bf16_avx512(const float* X, const uint16_t* W, float* Y, int M, int N, int K, int threads) {
+    if (M <= 0 || N <= 0 || K < 0) return;
     std::vector<uint16_t> xb((size_t) M * K);
     {   // x to bf16, round to nearest even
         const size_t total = xb.size();
@@ -96,4 +85,3 @@ void gemm_bf16_avx512(const float* X, const uint16_t* W, float* Y, int M, int N,
 }
 
 }  // namespace basalt::vision
-#endif

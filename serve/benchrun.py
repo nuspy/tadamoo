@@ -66,7 +66,7 @@ def standard_settings(overrides: Optional[dict] = None) -> Dict[str, Any]:
     one slot, images read by the engine with the projector released between them."""
     from serve import hardware
     s = {"max-context": 131072, "kv": "int8", "spec": 7, "prefill": "auto", "resident-experts": True, "vram-reserve-mib": 1536,
-         "ple-io": "direct", "pool-workers": hardware.pool_workers()[0], "parallel": 1, "vision": "dynamic", "vision-hold": "release",
+         "ple-io": "direct", "pool-workers": hardware.pool_workers()[0], "max-running": 1, "vision": "dynamic", "vision-hold": "release",
          "vision-projector": "auto"}
     for k, v in (overrides or {}).items():
         if k in s and v is not None:
@@ -78,7 +78,7 @@ def config_object(model_path: str, settings: Dict[str, Any], port: int, alias: s
     server = {"model": model_path, "alias": alias, "host": "127.0.0.1", "port": port}
     engine = {}
     for k, v in settings.items():
-        (server if k in ("parallel", "vision", "vision-hold", "vision-projector") else engine)[k] = v
+        (server if k in ("max-running", "vision", "vision-hold", "vision-projector") else engine)[k] = v
     if server.get("vision") != "dynamic":
         server.pop("vision-hold", None)
     return {"server": server, "engine": engine}

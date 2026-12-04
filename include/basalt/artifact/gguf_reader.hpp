@@ -19,8 +19,6 @@
 //
 // Target: basalt-gguf (CMake).  Run: basalt-gguf <file.gguf> [--check]
 
-#include "basalt/artifact/model_family.hpp"
-
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -34,7 +32,6 @@
 #include <algorithm>
 
 #include "basalt/artifact/gguf_split.hpp"
-#include "basalt/artifact/model_family.hpp"
 #include "basalt/platform/file.hpp"
 #include "basalt/platform/mapped_file.hpp"
 
@@ -89,6 +86,8 @@ inline const char* ggml_type_name(uint32_t t) {
         return "IQ4_XS";
     case 24:
         return "I8";
+    case 29:
+        return "IQ1_M";
     case 30:
         return "BF16";
     case 34:
@@ -109,6 +108,46 @@ inline const char* ggml_type_name(uint32_t t) {
         return "NVFP4_PLANES";
     case 46:
         return "MXFP8";
+    // EXL3 mul1 experts (kernels/cpu/exl3_cpu.hpp): 160 + 2 K
+    case 162:
+        return "EXL3_1";
+    case 163:
+        return "EXL3_1_5";
+    case 164:
+        return "EXL3_2";
+    case 165:
+        return "EXL3_2_5";
+    case 166:
+        return "EXL3_3";
+    case 167:
+        return "EXL3_3_5";
+    case 168:
+        return "EXL3_4";
+    case 170:
+        return "EXL3_5";
+    case 172:
+        return "EXL3_6";
+    case 174:
+        return "EXL3_7";
+    case 176:
+        return "EXL3_8";
+    // EXL3 n-gram rows (kernels/ngram.hpp): 180 + K
+    case 181:
+        return "EXL3R_1";
+    case 182:
+        return "EXL3R_2";
+    case 183:
+        return "EXL3R_3";
+    case 184:
+        return "EXL3R_4";
+    case 185:
+        return "EXL3R_5";
+    case 186:
+        return "EXL3R_6";
+    case 187:
+        return "EXL3R_7";
+    case 188:
+        return "EXL3R_8";
     default:
         return "?";
     }
@@ -170,6 +209,10 @@ inline bool block_geometry(uint32_t t, int& elems, int& bytes) {
         elems = 256;
         bytes = 210;
         return true;
+    case 15:   // Q8_K
+        elems = 256;
+        bytes = 292;
+        return true;
     case 16:
         elems = 256;
         bytes = 66;
@@ -181,6 +224,10 @@ inline bool block_geometry(uint32_t t, int& elems, int& bytes) {
     case 18:
         elems = 256;
         bytes = 98;
+        return true;
+    case 19:   // IQ1_S
+        elems = 256;
+        bytes = 50;
         return true;
     case 20:
         elems = 32;
@@ -206,6 +253,10 @@ inline bool block_geometry(uint32_t t, int& elems, int& bytes) {
         elems = 1;
         bytes = 1;
         return true;
+    case 39:   // MXFP4: 1 E8M0 scale + 16 packed E2M1 bytes per 32 values
+        elems = 32;
+        bytes = 17;
+        return true;
     case 40:   // NVFP4
         elems = 64;
         bytes = 36;
@@ -225,6 +276,10 @@ inline bool block_geometry(uint32_t t, int& elems, int& bytes) {
     case 46:   // MXFP8: 128 values in four 32-value sub-blocks (4 UE8M0 scales + 128 E4M3 codes)
         elems = 128;
         bytes = 132;
+        return true;
+    case 181: case 182: case 183: case 184: case 185: case 186: case 187: case 188:   // EXL3 n-gram row: fp16 scale + 160 steps of K bits
+        elems = 160;
+        bytes = 2 + 20 * (int) (t - 180);
         return true;
     default:
         return false;
@@ -250,7 +305,11 @@ class Cursor {
 public:
     Cursor(const uint8_t* base, size_t size) : base_(base), size_(size) {}
     void need(size_t n) const {
-        if (pos_ + n > size_) throw std::runtime_error("GGUF: unexpected end of file in header");
+        if (n > size_ - pos_) throw std::runtime_error("GGUF: unexpected end of file in header");
+    }
+    void skip(uint64_t n) {
+        if (n > (uint64_t) (size_ - pos_)) throw std::runtime_error("GGUF: unexpected end of file in header");
+        pos_ += (size_t) n;
     }
     template <class T> T read() {
         need(sizeof(T));
@@ -261,9 +320,9 @@ public:
     }
     std::string str() {
         const uint64_t n = read<uint64_t>();
-        need((size_t)n);
-        std::string s(reinterpret_cast<const char*>(base_ + pos_), (size_t)n);
-        pos_ += (size_t)n;
+        if (n > (uint64_t) (size_ - pos_)) throw std::runtime_error("GGUF: unexpected end of file in header");
+        std::string s(reinterpret_cast<const char*>(base_ + pos_), (size_t) n);
+        pos_ += (size_t) n;
         return s;
     }
     size_t pos() const { return pos_; }
@@ -285,8 +344,50 @@ struct MetaValue {
     uint64_t count = 0;
     std::vector<MetaValue> items;
     bool is_num() const { return type != MetaType::STRING && type != MetaType::ARRAY; }
-    double num() const { return (type == MetaType::F32 || type == MetaType::F64) ? f : (double)u; }
+    double num() const {
+        if (type == MetaType::F32 || type == MetaType::F64) return f;
+        if (type == MetaType::I8 || type == MetaType::I16 || type == MetaType::I32 || type == MetaType::I64)
+            return (double) (int64_t) u;
+        return (double) u;
+    }
 };
+
+inline void skip_value(Cursor& c, MetaType t, int depth = 0) {
+    if (depth > 2) throw std::runtime_error("GGUF: array nesting too deep");
+    switch (t) {
+    case MetaType::U8:
+    case MetaType::I8:
+    case MetaType::BOOL:
+        c.skip(1);
+        break;
+    case MetaType::U16:
+    case MetaType::I16:
+        c.skip(2);
+        break;
+    case MetaType::U32:
+    case MetaType::I32:
+    case MetaType::F32:
+        c.skip(4);
+        break;
+    case MetaType::U64:
+    case MetaType::I64:
+    case MetaType::F64:
+        c.skip(8);
+        break;
+    case MetaType::STRING:
+        c.skip(c.read<uint64_t>());
+        break;
+    case MetaType::ARRAY: {
+        const MetaType elem = (MetaType) c.read<uint32_t>();
+        const uint64_t count = c.read<uint64_t>();
+        if (count > (1u << 24)) throw std::runtime_error("GGUF: implausible array length");
+        for (uint64_t i = 0; i < count; ++i) skip_value(c, elem, depth + 1);
+        break;
+    }
+    default:
+        throw std::runtime_error("GGUF: unknown metadata value type");
+    }
+}
 
 inline MetaValue read_value(Cursor& c, MetaType t, int depth = 0) {
     if (depth > 2) throw std::runtime_error("GGUF: array nesting too deep");
@@ -338,8 +439,8 @@ inline MetaValue read_value(Cursor& c, MetaType t, int depth = 0) {
         if (v.count > (1u << 24)) throw std::runtime_error("GGUF: implausible array length");
         v.items.reserve((size_t)std::min<uint64_t>(v.count, 64));
         for (uint64_t i = 0; i < v.count; ++i) {
-            MetaValue e = read_value(c, v.elem, depth + 1);
-            if (i < 64) v.items.push_back(std::move(e)); // keep a sample; the count is what matters
+            if (i < 64) v.items.push_back(read_value(c, v.elem, depth + 1)); // keep a sample; the count is what matters
+            else skip_value(c, v.elem, depth + 1);
         }
         break;
     }
@@ -452,12 +553,16 @@ private:
             throw std::runtime_error("GGUF v" + std::to_string(version_) + ", this reader handles v3");
         const uint64_t n_tensors = c.read<uint64_t>();
         const uint64_t n_kv = c.read<uint64_t>();
+        if (n_kv > (size_ - c.pos()) / 13)
+            throw std::runtime_error("GGUF: unexpected end of file in metadata");
 
         for (uint64_t i = 0; i < n_kv; ++i) {
             std::string key = c.str();
             MetaType t = (MetaType)c.read<uint32_t>();
             meta_.emplace(std::move(key), read_value(c, t));
         }
+        if (n_tensors > (size_ - c.pos()) / 32)
+            throw std::runtime_error("GGUF: unexpected end of file in tensor directory");
         tensors_.reserve((size_t)n_tensors);
         // GGUF has no index to arbitrate between two tensors of one name: find() is first-match, so a
         // duplicate would silently win by position.  Refuse the file at open instead, naming both.
@@ -476,10 +581,18 @@ private:
             tensors_.push_back(std::move(t));
         }
         uint64_t align = 32;
-        if (const MetaValue* a = get("general.alignment"))
+        if (const MetaValue* a = get("general.alignment")) {
+            if (a->type == MetaType::I8 || a->type == MetaType::I16 || a->type == MetaType::I32 || a->type == MetaType::I64) {
+                if ((int64_t) a->u <= 0) throw std::runtime_error("GGUF: invalid general.alignment");
+            }
             if (a->u) align = a->u;
+        }
         alignment_ = align;
-        data_start_ = (c.pos() + align - 1) / align * align;
+        const uint64_t pos = c.pos();
+        const uint64_t rem = pos % align;
+        if (rem != 0 && align - rem > size_ - pos)
+            throw std::runtime_error("GGUF: data section starts past EOF");
+        data_start_ = rem == 0 ? pos : pos + (align - rem);
         if (data_start_ > size_) throw std::runtime_error("GGUF: data section starts past EOF");
     }
 
@@ -592,38 +705,5 @@ private:
     std::vector<std::unique_ptr<GgufFile>> shards_;
     std::map<std::string, std::pair<size_t, const TensorInfo*>> index_;
 };
-
-/// The family of the model whose metadata shard is `g` (Unknown when it has no or another architecture).
-inline ModelFamily model_family(const GgufFile& g) {
-    const MetaValue* arch = g.get("general.architecture");
-    return arch ? model_family_from_arch(arch->s) : ModelFamily::Unknown;
-}
-
-/// Qwen3.6-35B-A3B's guard: every key the geometry is read from must be present (core::geometry_from_gguf),
-/// and the few that the layer pattern depends on must have the values the model has.
-inline std::string check_architecture_qwen35moe(const GgufFile& g) {
-    static const char* const keys[] = {
-        "qwen35moe.block_count", "qwen35moe.embedding_length", "qwen35moe.attention.head_count",
-        "qwen35moe.attention.head_count_kv", "qwen35moe.attention.key_length", "qwen35moe.attention.value_length",
-        "qwen35moe.expert_count", "qwen35moe.expert_used_count", "qwen35moe.expert_feed_forward_length",
-        "qwen35moe.expert_shared_feed_forward_length", "qwen35moe.ssm.conv_kernel", "qwen35moe.ssm.state_size",
-        "qwen35moe.ssm.group_count", "qwen35moe.ssm.time_step_rank", "qwen35moe.ssm.inner_size",
-        "qwen35moe.full_attention_interval",
-    };
-    for (const char* k : keys) {
-        const MetaValue* v = g.get(k);
-        if (!v) return std::string("missing ") + k;
-        if (!v->is_num()) return std::string(k) + " is not a number";
-    }
-    const MetaValue* nl = g.get("qwen35moe.block_count");
-    // absent = a file without the MTP block
-    const MetaValue* mtp = g.get("qwen35moe.nextn_predict_layers");
-    if (mtp && !mtp->is_num()) return "qwen35moe.nextn_predict_layers is not a number";
-    if (mtp && mtp->u >= nl->u) return "qwen35moe.nextn_predict_layers is not smaller than qwen35moe.block_count";
-    if (g.get("qwen35moe.full_attention_interval")->u < 2)
-        return "qwen35moe.full_attention_interval must be at least 2 (the GDN / attention pattern)";
-    return {};
-}
-
 
 } // namespace basalt

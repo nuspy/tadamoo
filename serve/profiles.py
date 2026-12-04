@@ -289,8 +289,8 @@ def summary(values: dict, facts: dict, system: dict | None, holds: dict | None =
     ctx = int(v["engine.max-context"])
     parts = [f"{ctx // 1024}K" if ctx >= 1024 and ctx % 1024 == 0 else str(ctx), str(v["engine.kv"]),
              f"spec {v['engine.spec']}" if int(v["engine.spec"] or 0) >= 2 else "no MTP"]
-    if int(v["server.parallel"]) > 1:
-        parts.append(f"{v['server.parallel']} slots")
+    if int(v["server.max-running"]) > 1:
+        parts.append(f"{v['server.max-running']} slots")
     if int(v["server.side-slot"] or 0) > 0:
         parts.append(f"technical session {v['server.side-slot']}")
     out = {"text": " · ".join(parts), "port": values.get("server.port", DEFAULT_PORT)}

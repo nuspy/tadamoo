@@ -22,9 +22,10 @@ using namespace detail;
 
 struct Prefill::Run::Chunk::Experts {
     struct Group;
-    Experts(Chunk& chunk, int64_t l, int64_t slot) : chunk(chunk), l(l), slot(slot) {}
+    Experts(Chunk& chunk, int64_t l) : chunk(chunk), l(l) {}
     bool execute();
     bool fused();
+    bool fp4_fused();
     bool finish();
     void wait_issued(size_t k) { chunk.wait_issued(k); }
     void give_back(size_t upto) { chunk.give_back(upto); }
@@ -67,7 +68,6 @@ struct Prefill::Run::Chunk::Experts {
     decltype(Chunk::lay0)& lay0 = chunk.lay0;
     decltype(Chunk::stream_all)& stream_all = chunk.stream_all;
     decltype(Chunk::ppc)& ppc = chunk.ppc;
-    decltype(Chunk::peer_fp4)& peer_fp4 = chunk.peer_fp4;
     decltype(Chunk::seq)& seq = chunk.seq;
     decltype(Chunk::seq_start)& seq_start = chunk.seq_start;
     decltype(Chunk::consumed)& consumed = chunk.consumed;
@@ -83,8 +83,7 @@ struct Prefill::Run::Chunk::Experts {
     decltype(Chunk::ahead_n)& ahead_n = chunk.ahead_n;
     decltype(Chunk::guess_for)& guess_for = chunk.guess_for;
     decltype(Chunk::normed)& normed = chunk.normed;
-    int64_t l;      // the pack layer: every expert table, the source and the cache are indexed by it
-    int64_t slot;   // the slot of the run: the streamed order and the progress text
+    int64_t l;
     // The Q2_0 pack's experts on the fused int8 kernels (moe_fused.hpp),
     // grouped on the GPU: no host sync.  Only where every expert's place is known before the routing -
     // the streamed walk, in which every non-resident expert of the layer comes through the ring in id
@@ -102,6 +101,9 @@ struct Prefill::Run::Chunk::Experts {
                        lay.fmt[(size_t) l].tail != 0 && T >= FP4_MIN_TOKENS;
     const bool fused_nat = use_mmq && stream_all && lay.native && fused::native_supported(mmq_gt, mmq_dt, mmq_ut);
     const bool fused_l = (use_mmq && stream_all && !lay.native && fused::enabled()) || fused_nat;
+    // GPU-grouped host-sync-free flat NVFP4 path: eliminates per-layer cudaStreamSynchronize and CPU scatter.
+    const bool fp4_fused_l = fp4_l && stream_all && !fused_l && !ppc &&
+                             fp4_fused_layout((size_t) m.T, m.src != nullptr);
     bool peer_now = false;                // multi-GPU: the peer computed rows of this layer (MMQ path only)
     // CPU share: this layer's CPU experts (rows [T * K - rows_cpu, T * K) of Dm) run on a thread that
     // reads on_cpu, so the future (which waits for the thread) is declared after it
@@ -129,6 +131,7 @@ struct Prefill::Run::Chunk::Experts::Group {
     bool compute_fp4(size_t j, const uint8_t* blob_dev, int slot);
     bool compute_mmq(size_t j, const uint8_t* blob_dev, int slot);
     bool compute_fp16(size_t j, const uint8_t* blob_dev, int slot);
+    const uint8_t* resident_blob(size_t j);
     bool walk();
     void wait_issued(size_t k) { experts.wait_issued(k); }
     void give_back(size_t upto) { experts.give_back(upto); }
@@ -170,7 +173,6 @@ struct Prefill::Run::Chunk::Experts::Group {
     decltype(Experts::lay0)& lay0 = experts.lay0;
     decltype(Experts::stream_all)& stream_all = experts.stream_all;
     decltype(Experts::ppc)& ppc = experts.ppc;
-    decltype(Experts::peer_fp4)& peer_fp4 = experts.peer_fp4;
     decltype(Experts::seq)& seq = experts.seq;
     decltype(Experts::seq_start)& seq_start = experts.seq_start;
     decltype(Experts::consumed)& consumed = experts.consumed;
@@ -188,7 +190,6 @@ struct Prefill::Run::Chunk::Experts::Group {
     decltype(Experts::normed)& normed = experts.normed;
     decltype(Experts::chunk)& chunk = experts.chunk;
     decltype(Experts::l)& l = experts.l;
-    decltype(Experts::slot)& slot = experts.slot;
     decltype(Experts::lay)& lay = experts.lay;
     decltype(Experts::use_mmq)& use_mmq = experts.use_mmq;
     decltype(Experts::mmq_gt)& mmq_gt = experts.mmq_gt;
@@ -216,9 +217,9 @@ struct Prefill::Run::Chunk::Experts::Group {
     int64_t rows_local = T * K, rows_peer = 0;
     std::vector<int32_t> order, order_peer;
     // a gate/up slot (gate rows, then up rows) and the gate's bytes in it; mmq_gub - mmq_gb or less are the up's
-    const size_t mmq_gub = use_mmq ? mmq::gu_slot_bytes(mmq_gt, mmq_ut, 640, N) : 0;
-    const size_t mmq_gb = use_mmq ? mmq::matrix_bytes(mmq_gt, 640, N) : 0, mmq_ub = use_mmq ? mmq::matrix_bytes(mmq_ut, 640, N) : 0;
-    const size_t mmq_db = use_mmq ? mmq::matrix_bytes(mmq_dt, N, 640) : 0;
+    const size_t mmq_gub = use_mmq ? mmq::gu_slot_bytes(mmq_gt, mmq_ut, FF, N) : 0;
+    const size_t mmq_gb = use_mmq ? mmq::matrix_bytes(mmq_gt, FF, N) : 0, mmq_ub = use_mmq ? mmq::matrix_bytes(mmq_ut, FF, N) : 0;
+    const size_t mmq_db = use_mmq ? mmq::matrix_bytes(mmq_dt, N, FF) : 0;
     int stage_next = 0;
     std::vector<int> stage_of, job_of;
     Chunk::StagerDone stager_done{nullptr};

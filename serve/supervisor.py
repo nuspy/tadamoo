@@ -46,10 +46,9 @@ def settings_info(a, words: list[str], argv: list[str]) -> dict:
     """What the settings page shows: the --config file, the model, the values this run uses and the fields the
     command line set (they win over the file)."""
     given = lambda name: any(w == f"--{name}" or w.startswith(f"--{name}=") for w in argv)   # noqa: E731
-    running = {"server.port": a.port, "server.parallel": a.parallel or 1, "server.vision": a.vision,
+    running = {"server.port": a.port, "server.max-running": a.max_running or 1, "server.vision": a.vision,
                "server.vision-projector": getattr(a, "vision_projector", "auto"),
                "server.vision-hold": getattr(a, "vision_hold", "keep"),
-               "server.slot-full-context": bool(a.slot_full_context),
                "server.side-slot": a.side_slot if isinstance(getattr(a, "side_slot", 0), int) else 0,
                "server.grammar": bool(getattr(a, "grammar", True)),
                "server.answer-room": bool(getattr(a, "answer_room", False)),
@@ -239,7 +238,7 @@ class Supervisor:
         time.sleep(self.mock_delay)
         ctx = int(flag_value(words, "--max-context") or 4096)
         self.svc.engine.max_context = ctx
-        par = a.parallel or 1
+        par = a.max_running or 1
         self.svc.engine.batch = par if par >= 2 else 0
         self.svc.sampling_defaults = dict(a.sampling_launch)
 

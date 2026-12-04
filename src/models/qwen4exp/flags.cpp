@@ -36,6 +36,8 @@ bool parse_flag(const std::string& a, model::FlagArgs& args, Options& o, int& co
     else if (a == "--kv-resident") o.kv_resident = std::atoll(args.next("--kv-resident"));
     else if (a == "--no-capture") o.no_capture = true;
     else if (a == "--no-pool") o.no_pool = true;
+    else if (a == "--diag-main-card-bits") basalt::core::diagnostics().main_card_bits = true;
+    else if (a == "--diag-fixed-experts") o.diag_fixed_experts = true;
     else if (a == "--stage-timing") o.stage_timing = true;
     else if (a == "--graph-only") { o.graph_only = true; o.generates = false; }
     else if (a == "--gpu-only-full") o.gpu_only_full = true;
@@ -43,35 +45,16 @@ bool parse_flag(const std::string& a, model::FlagArgs& args, Options& o, int& co
         const std::string v = args.next("--prefill");
         o.prefill_given = true;
         o.prefill_auto = v == "auto" || v.rfind("auto:", 0) == 0;
-        // auto:N (N = 16384 or 32768) lets auto take chunks above 8192
+        // auto:N (N = 16384, 32768, or 65536) lets auto take chunks above 8192
         const long long want_max = v.rfind("auto:", 0) == 0 ? std::atoll(v.c_str() + 5) : 8192;
         o.prefill_auto_fit = v == "auto";
-        o.prefill_auto_max = o.prefill_auto_fit || want_max >= 32768 ? 32768 : want_max >= 16384 ? 16384 : 8192;
+        o.prefill_auto_max = o.prefill_auto_fit || want_max >= 65536 ? 65536
+                             : want_max >= 32768                     ? 32768
+                             : want_max >= 16384                     ? 16384
+                                                                     : 8192;
         o.prefill_chunk = o.prefill_auto ? o.prefill_auto_max : std::atoll(v.c_str());
     }
-    else if (a == "--vram-elastic") { o.vram_elastic = true; o.vram_elastic_asked = true; }
-    else if (a == "--no-vram-elastic") { o.vram_elastic = false; o.vram_elastic_asked = true; }
-    else if (a == "--keep-vram-commit") o.release_vram_commit = false;
-    else if (a == "--side-context") o.side_context = std::max<int64_t>(0, std::atoll(args.next("--side-context")));
-    else if (a == "--vision-release") o.vision_release = true;
-    else if (a == "--vision-mmproj") { o.vision_mmproj = args.next("--vision-mmproj"); o.vision = true; o.vision_in_engine = true; }
-    else if (a == "--lora") o.lora_files.push_back({args.next("--lora"), 1.0f});
-    else if (a == "--lora-scaled") {
-        // FILE:SCALE, comma-separated; the LAST colon splits
-        std::stringstream list(args.next("--lora-scaled"));
-        std::string item;
-        while (std::getline(list, item, ',')) {
-            const size_t colon = item.rfind(':');
-            char* end = nullptr;
-            const float sc = colon == std::string::npos ? 0.0f : std::strtof(item.c_str() + colon + 1, &end);
-            if (colon == std::string::npos || colon == 0 || end == item.c_str() + colon + 1 || *end != '\0') {
-                basalt::log::error("basalt", "--lora-scaled: expected FILE:SCALE, got '%s'", item.c_str());
-                { code = 2; return true; }
-            }
-            o.lora_files.push_back({item.substr(0, colon), sc});
-        }
-    }
-    else if (a == "--no-lora-partial") o.lora_partial = false;
+    else if (a == "--vram-elastic") o.vram_elastic = true;
     else if (a == "--vram-segment-mib") o.vram_segment_mib = std::atoll(args.next("--vram-segment-mib"));
     else if (a == "--prefill-until") o.prefill_until = std::atoll(args.next("--prefill-until"));
     else if (a == "--dump-final-r") o.dump_final_r = args.next("--dump-final-r");
@@ -96,9 +79,11 @@ bool parse_flag(const std::string& a, model::FlagArgs& args, Options& o, int& co
     }
     else if (a == "--short-read") o.short_read = std::max(0LL, std::atoll(args.next("--short-read")));
     else if (a == "--suffix-draft") o.suffix_draft = std::max(0, std::atoi(args.next("--suffix-draft")));
+    else if (a == "--drafter") {
+        o.drafter = args.next("--drafter");
+        if (o.drafter != "mtp" && o.drafter != "dflash2") { basalt::log::error("basalt", "--drafter: mtp or dflash2"); { code = 2; return true; } }
+    }
     else if (a == "--mtp-max-t") o.mtp_max_t = std::max(0, std::atoi(args.next("--mtp-max-t")));
-    else if (a == "--layer-loop") o.layer_loop = args.next("--layer-loop");
-    else if (a == "--layer-loop-alpha") o.layer_loop_alpha = args.next("--layer-loop-alpha");
     else if (a == "--control-vector") o.cvec_files.push_back({args.next("--control-vector"), 1.0f});
     else if (a == "--control-vector-scaled") {
         // FILE:SCALE, comma-separated; the LAST colon splits
@@ -134,7 +119,6 @@ bool parse_flag(const std::string& a, model::FlagArgs& args, Options& o, int& co
     else if (a == "--adapt-swaps") o.adapt_swaps = std::atoi(args.next("--adapt-swaps"));
     else if (a == "--peer-exclusive") { o.peer_exclusive = true; o.peer_exclusive_given = true; }
     else if (a == "--peer-adapt-swaps") o.peer_adapt_swaps = std::atoi(args.next("--peer-adapt-swaps"));
-    else if (a == "--no-peer-prefill") o.no_peer_prefill = true;
     else if (a == "--expert-profile-save") o.expert_profile_save = args.next("--expert-profile-save");
     else if (a == "--expert-profile-save-every")
         o.expert_profile_save_min = std::atof(args.next("--expert-profile-save-every"));
@@ -169,7 +153,14 @@ bool parse_flag(const std::string& a, model::FlagArgs& args, Options& o, int& co
 }
 
 std::optional<int> finish_flags(Options& o) {
+    if (o.diag_gpu_check) {
+        basalt::log::error("basalt generate", "--diag-gpu-check does not run in Qwen3.8-Flash-Next's serving engine; tools/gpu_identity.py compares its greedy tokens");
+        return 2;
+    }
     if (o.diag_batch_check) o.serve = true;   // the batch slots exist in the serving engine, which runs the check
+    // every request is served in a slot; a K/V whose attention has no batch kernels (rotated 4-bit and K8Vx formats) runs
+    // each slot's window on the verifier's solo path, the slots taking turns
+    if (o.serve) o.batch = std::max(o.batch, 1);
     if (o.resident_budget_given) {   // the resident mode with a RAM budget
         o.mmap_experts = o.resident_cpu_experts = o.resident_pin = true;
         o.resident_headroom = 0;

@@ -1,8 +1,9 @@
 // src/core/expert_cache.cpp - R4's slot storage and residency table.  Read the header first.
+#include "basalt/core/gpu_mem_info.hpp"
+#include "basalt/core/device_copy.hpp"
 #include "basalt/core/expert_cache.hpp"
 
 #include <cuda_runtime.h>
-#include "basalt/core/segment_plan.hpp"
 #include "basalt/core/vmm.hpp"
 
 #include <algorithm>
@@ -155,19 +156,27 @@ bool ExpertCache::open_segmented(uint64_t want, std::string& err) {
         err = "ExpertCache: cannot read the driver's allocation granularity";
         return false;
     }
-    // head segments (--vram-segment-mib, else large ones), then granule-sized ones over the elastic tail
-    SegmentPlan plan = plan_segments(want, g, seg_req_, tail_req_);
-    seg_ = plan.seg;
-    head_end_ = plan.head_end;
-    base_ = vmm::reserve((uint64_t) plan.total);
+    const uint64_t total = (want + g - 1) / g * g;
+    // uniform segments (--vram-elastic), or large head segments then granule-sized ones over the elastic tail
+    const uint64_t seg = seg_req_ > 0 ? ((uint64_t) seg_req_ + g - 1) / g * g : g;
+    const uint64_t tail = std::min<uint64_t>(total, (uint64_t) std::max<int64_t>(tail_req_, 0) / g * g);
+    const uint64_t head_end = seg_req_ > 0 ? 0 : total - tail;
+    const uint64_t head_seg = std::max<uint64_t>(g, (1ull << 30) / g * g);
+    seg_ = (int64_t) seg;
+    head_end_ = (int64_t) head_end;
+    base_ = vmm::reserve(total);
     if (base_ == nullptr) {
         err = "ExpertCache: cannot reserve the address range of the segmented expert cache";
         return false;
     }
-    reserved_ = (uint64_t) plan.total;
-    seg_off_ = std::move(plan.off);
-    seg_size_ = std::move(plan.size);
-    segs_.assign(seg_off_.size(), 0);
+    reserved_ = total;
+    for (uint64_t at = 0; at < total;) {
+        const uint64_t n = at < head_end ? std::min(head_seg, head_end - at) : std::min(seg, total - at);
+        segs_.push_back(0);
+        seg_off_.push_back((int64_t) at);
+        seg_size_.push_back((int64_t) n);
+        at += n;
+    }
     for (size_t i = 0; i < segs_.size(); ++i) {
         segs_[i] = vmm::map(base_ + seg_off_[i], (uint64_t) seg_size_[i]);
         if (segs_[i] == 0) {
@@ -265,13 +274,7 @@ bool ExpertCache::grow(int64_t want_bytes, std::string& err) {
 }
 
 int64_t ExpertCache::elastic_bytes() const {
-    return segs_.empty() ? 0 : (int64_t) reserved_ - head_end_;
-}
-
-std::vector<int64_t> ExpertCache::segment_ends() const {
-    std::vector<int64_t> ends(seg_off_.size());
-    for (size_t i = 0; i < ends.size(); ++i) ends[i] = seg_off_[i] + seg_size_[i];
-    return ends;
+    return segs_.empty() || seg_req_ > 0 ? 0 : (int64_t) reserved_ - head_end_;
 }
 
 bool ExpertCache::open(int64_t n_slots, int64_t n_layers, int64_t n_expert, int64_t blob_bytes,
@@ -295,7 +298,7 @@ bool ExpertCache::open(int64_t n_slots, int64_t n_layers, int64_t n_expert, int6
     // `device_slot()` walks off the end. So the free-VRAM figure is read and compared BEFORE the allocation,
     // and the two numbers are named in the refusal.
     size_t free_b = 0, total_b = 0;
-    if (cudaMemGetInfo(&free_b, &total_b) == cudaSuccess) {
+    if (basalt::core::gpu_mem_info(&free_b, &total_b) == cudaSuccess) {
         if ((uint64_t) free_b < want) {
             char buf[320];
             std::snprintf(buf, sizeof buf,
@@ -357,8 +360,10 @@ bool ExpertCache::open_sized(const std::vector<int64_t>& slot_bytes, int64_t n_l
         off[i + 1] = off[i] + ((uint64_t) slot_bytes[i] + 255) / 256 * 256;
         mx = slot_bytes[i] > mx ? slot_bytes[i] : mx;
     }
-    // one allocation of the summed size, through the uniform path's checks: n "slots" of 1 byte
-    if (!open((int64_t) off.back(), n_layers, n_expert, 1, err)) return false;
+    // one allocation of the summed size and kReadPast more, through the uniform path's checks: n "slots" of 1 byte. open()
+    // zeroes all of it: a kernel's last loads read past a blob into the next slot (or past the last one) and multiply what
+    // they find by zero activations, so an empty slot must hold finite values
+    if (!open((int64_t) (off.back() + kReadPast), n_layers, n_expert, 1, err)) return false;
     slots_ = (int64_t) slot_bytes.size();
     live_slots_ = slots_;
     blob_ = mx;
@@ -475,7 +480,7 @@ bool ExpertCache::fill_slot_blocking(int32_t slot, const uint8_t* host_blob, std
         err = "ExpertCache::fill_slot_blocking: the host blob is null";
         return false;
     }
-    const cudaError_t e = cudaMemcpy(dst, host_blob, n, cudaMemcpyHostToDevice);
+    const cudaError_t e = basalt::core::device_copy(dst, host_blob, n, cudaMemcpyHostToDevice);
     if (e != cudaSuccess) {
         err = std::string("ExpertCache::fill_slot_blocking: ") + cudaGetErrorString(e);
         return false;
@@ -521,7 +526,7 @@ bool ExpertCache::verify_slot(int32_t slot, const uint8_t* host_blob, std::strin
     // has happened is not a check.  It also synchronises the fills queued before it, which is what makes the
     // comparison meaningful.
     std::vector<uint8_t> got((size_t) nb);
-    const cudaError_t e = cudaMemcpy(got.data(), src, (size_t) nb, cudaMemcpyDeviceToHost);
+    const cudaError_t e = basalt::core::device_copy(got.data(), src, (size_t) nb, cudaMemcpyDeviceToHost);
     if (e != cudaSuccess) {
         err = std::string("ExpertCache::verify_slot: ") + cudaGetErrorString(e);
         return false;
