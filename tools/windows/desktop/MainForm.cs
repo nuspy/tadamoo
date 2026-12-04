@@ -66,6 +66,7 @@ sealed class MainForm : Form
     string pageView = "loader";     // the view the page opens on
     int checkSeq;
     public const int RelaunchExitCode = 75;   // the server saved another model: start it again (serve/config.py)
+    public const int RestartExitCode = 76;    // a restart asked from the page (Settings > Administration): start it again as at the app's start (tadamoo/restart.py)
     public int ExitCode { get; private set; }
     // per user: %TADAMOO_DATA% or %APPDATA%\TaDaMoo\desktop.json (the last model, the tray tip), next to the
     // server's profiles.json and models.json (serve/userdata.py); never in the repository
@@ -520,6 +521,7 @@ sealed class MainForm : Form
         Environment.SetEnvironmentVariable("PYTHONUTF8", "1");
         Environment.SetEnvironmentVariable("PYTHONIOENCODING", "utf-8");
         Environment.SetEnvironmentVariable("VIRTUAL_ENV", Path.Combine(opt.Repo, ".venv"));
+        Environment.SetEnvironmentVariable("TADAMOO_SUPERVISED", "1");    // a restart from the page exits with 76 and this app starts the server again, in its own job
         try
         {
             int pid = TaDaMooLauncher.Start(exe, cmd, opt.Repo, log, true, true);
@@ -703,6 +705,7 @@ sealed class MainForm : Form
         Environment.SetEnvironmentVariable("PYTHONUTF8", "1");
         Environment.SetEnvironmentVariable("PYTHONIOENCODING", "utf-8");
         Environment.SetEnvironmentVariable("VIRTUAL_ENV", Path.Combine(opt.Repo, ".venv"));
+        Environment.SetEnvironmentVariable("TADAMOO_SUPERVISED", "1");    // a restart from the page exits with 76 and this app starts the server again, in its own job
         try
         {
             int pid = TaDaMooLauncher.Start(exe, cmd, opt.Repo, log, true, true);
@@ -1076,7 +1079,7 @@ sealed class MainForm : Form
     }
 
     /// <summary>Every half second while this app's server runs: open the page once /health answers; start the server
-    /// again with the new model after exit code 75; the native panel with the reason after any other end.</summary>
+    /// again with the new model after exit code 75, in standby after 76 (a restart); the native panel with the reason after any other end.</summary>
     void WatchServer()
     {
         long code = ours ? TaDaMooLauncher.ExitCode() : -1;
@@ -1086,6 +1089,14 @@ sealed class MainForm : Form
             report.Add("exit 75: the server starts again with the new model");
             ours = false;
             _ = StartWeb(false);
+            return;
+        }
+        if (ours && code == RestartExitCode && !exiting)
+        {
+            poll.Stop();
+            report.Add("exit 76: a restart asked from the page, the server starts again in standby");
+            ours = false;
+            _ = StartWeb(true);
             return;
         }
         if (ours && code >= 0 && !exiting)
