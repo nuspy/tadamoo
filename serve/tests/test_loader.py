@@ -42,14 +42,12 @@ class Plan(unittest.TestCase):
         self.assertLess(loader.KV_TOKEN_BYTES["q4_0"], loader.KV_TOKEN_BYTES["k8v4"] < loader.KV_TOKEN_BYTES["int8"]
                         and loader.KV_TOKEN_BYTES["int8"])
 
-    def test_slots_share_the_context_unless_full(self):
-        shared = loader.plan({"engine.max-context": 65536, "server.parallel": 4, "server.side-slot": 0}, F, ROOMY)
-        full = loader.plan({"engine.max-context": 65536, "server.parallel": 4, "server.slot-full-context": True, "server.side-slot": 0},
-                           F, ROOMY)
-        self.assertEqual(shared["slot_context"], 16384)
-        self.assertEqual(full["slot_context"], 65536)
+    def test_each_conversation_may_reach_the_whole_context_and_the_pool_is_counted_once(self):
+        one = loader.plan({"engine.max-context": 65536, "server.max-running": 1, "server.side-slot": 0}, F, ROOMY)
+        four = loader.plan({"engine.max-context": 65536, "server.max-running": 4, "server.side-slot": 0}, F, ROOMY)
+        self.assertEqual((one["slot_context"], four["slot_context"]), (65536, 65536))
         kv = lambda p: next(i["bytes"] for i in p["vram"]["items"] if i["key"] == "kv")   # noqa: E731
-        self.assertGreater(kv(full), 3 * kv(shared))
+        self.assertEqual(kv(four), kv(one))
 
     def test_drafter_only_with_spec_2_or_more(self):
         drafter = lambda s: next(i["bytes"] for i in loader.plan({"engine.spec": s}, F, ROOMY)["vram"]["items"]  # noqa: E731
@@ -277,7 +275,7 @@ class OverHttp(unittest.TestCase):
         self.assertIn("it", body["safe_why"]["engine.kv"])
         self.assertTrue(body["plan"]["fits"])
         self.assertEqual(body["plan"]["speed"]["source"]["kind"], "seed")
-        self.assertIn("server.slot-full-context", body["fields"])
+        self.assertIn("server.max-running", body["fields"])
 
     def test_a_file_saved_with_the_removed_drafting_floor_still_loads(self):
         old = {**CONFIG, "engine": {**CONFIG["engine"], "spec-min-p": 0.5}}
@@ -306,14 +304,13 @@ class OverHttp(unittest.TestCase):
 
     def test_load_writes_the_file_and_reloads(self):
         code, body = self.post("load", {"values": {"engine.kv": "int8", "engine.max-context": 65536,
-                                                   "server.parallel": 2, "server.slot-full-context": True}},
+                                                   "server.max-running": 2}},
                                Origin=f"http://127.0.0.1:{self.port}")
         self.assertEqual(code, 202, body)
-        self.assertEqual(sorted(body["changed"]), ["engine.max-context", "server.parallel",
-                                                   "server.slot-full-context"])
+        self.assertEqual(sorted(body["changed"]), ["engine.max-context", "server.max-running"])
         new = json.loads(Path(self.path).read_text(encoding="utf-8"))
         self.assertEqual((new["engine"]["kv"], new["engine"]["max-context"]), ("int8", 65536))
-        self.assertEqual(new["models"][0]["slot-full-context"], True)
+        self.assertEqual(new["models"][0]["max-running"], 2)
         self.assertEqual(new["engine"]["resident-experts"], True)            # other keys kept
         self.assertEqual(json.loads(Path(self.path + ".bak").read_text(encoding="utf-8")), cfgv2.v2(CONFIG))
         st = self.wait_ready()
@@ -405,7 +402,7 @@ class EngineRestart(unittest.TestCase):
                 orig.release()
         svc.fifo = Watch()
         cfg = {"engine_bin": "new-bin", "args": ["--model", "m", "--kv", "q4_0"], "log": "log2"}
-        a = mock.Mock(model="m", engine_bin="new-bin", gpu=None, vision="off", parallel=None, slot_full_context=False,
+        a = mock.Mock(model="m", engine_bin="new-bin", gpu=None, vision="off", max_running=None,
                       port=7232, config=None, shared_context=None, sampling_launch={}, sampling_cli=set())
         sup = supervisor.Supervisor(svc, [], mock=False)
         sup.auto_calibrate = False

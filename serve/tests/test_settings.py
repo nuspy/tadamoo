@@ -33,7 +33,7 @@ class Rules(unittest.TestCase):
     """Each field takes what the server and the engine take, and nothing else."""
 
     def test_accepted(self):
-        ok = [("server", "port", 1, 1), ("server", "port", 65535, 65535), ("server", "parallel", 8, 8),
+        ok = [("server", "port", 1, 1), ("server", "port", 65535, 65535), ("server", "max-running", 8, 8),
               ("server", "vision", "Dynamic", "dynamic"), ("engine", "max-context", 4096, 4096),
               ("engine", "kv", "q4", "q4_0"), ("engine", "kv", "k8v4", "k8v4"), ("engine", "spec", 0, 0),
               ("engine", "spec", 8, 8),
@@ -45,7 +45,7 @@ class Rules(unittest.TestCase):
 
     def test_refused(self):
         bad = [("server", "port", 0), ("server", "port", 70000), ("server", "port", "80a"), ("server", "port", True),
-               ("server", "parallel", 0), ("server", "parallel", 9), ("server", "vision", True),
+               ("server", "max-running", 0), ("server", "max-running", 65), ("server", "vision", True),
                ("server", "vision", "maybe"), ("engine", "max-context", 0), ("engine", "max-context", 2**31),
                ("engine", "max-context", 1.5), ("engine", "kv", "fp8"), ("engine", "kv", 8), ("engine", "spec", -1),
                ("engine", "spec", 9), ("engine", "spec-min-p", 0.5),
@@ -101,10 +101,10 @@ class FileWrites(unittest.TestCase):
             settings.check_value("engine", "spec-min-p", 0.5)
 
     def test_null_removes_and_new_keys_are_added(self):
-        settings.save(self.path, {"engine.prefill": None, "server.parallel": 2, "server.vision": "off"})
+        settings.save(self.path, {"engine.prefill": None, "server.max-running": 2, "server.vision": "off"})
         new = json.loads(Path(self.path).read_text(encoding="utf-8"))
         self.assertNotIn("prefill", new["engine"])
-        self.assertEqual(new["models"][0]["parallel"], 2)
+        self.assertEqual(new["models"][0]["max-running"], 2)
         self.assertEqual(new["models"][0]["vision"], "off")
 
     def test_the_file_s_own_spelling_is_kept(self):
@@ -123,11 +123,9 @@ class FileWrites(unittest.TestCase):
         self.assertEqual([p for p in os.listdir(self.dir.name) if p.startswith(".tadamoo-settings-")], [])
 
     def test_the_whole_file_is_checked_as_the_server_would(self):
-        Path(self.path).write_text(cfgv2.dumps({"engine": {"kv-resident": 32768, "batch": 2}}), encoding="utf-8")
+        Path(self.path).write_text(cfgv2.dumps({"engine": {"kv-resident": 32768}}), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "kv-resident"):
             settings.save(self.path, {"engine.kv": "k8v4"})
-        with self.assertRaisesRegex(ValueError, "parallel and engine --batch"):
-            settings.save(self.path, {"server.parallel": 4})
 
     def test_no_change_writes_nothing(self):
         r = settings.save(self.path, {"engine.spec": 7})
@@ -190,7 +188,7 @@ class OverHttp(unittest.TestCase):
 
     def test_bad_values_are_400_and_change_nothing(self):
         before = Path(self.path).read_bytes()
-        for changes in ({"engine.kv": "fp8"}, {"server.parallel": 12}, {"server.model": "x"}, {}):
+        for changes in ({"engine.kv": "fp8"}, {"server.max-running": 65}, {"server.model": "x"}, {}):
             code, body, _ = self.post(changes)
             self.assertEqual(code, 400, changes)
             self.assertTrue(body["error"]["message"])

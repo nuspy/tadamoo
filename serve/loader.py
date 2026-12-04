@@ -325,9 +325,9 @@ def slot_context(v: dict) -> int:
 
 
 def side_context(v: dict) -> int:
-    """The technical session's context: 0 when it is off, else what was asked, at most one conversation slot's."""
-    side = int(v.get("server.side-slot") or 0)
-    return min(side, slot_context(v)) if side > 0 else 0
+    """The technical session's own slot: 0, since this engine has none and its calls run as ordinary requests (the
+    setting is kept and checked)."""
+    return 0
 
 
 def prefill_chunk(v: dict, resident: bool | None = None) -> int:
@@ -448,8 +448,9 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
         notes.append({"code": "kv_k8v4"})
     elif kv_res > 0 and not streamed:
         notes.append({"code": "kv_fits", "cells": vram_cells})
-    kv = par * (KV_TOKEN_BYTES[kvf] * ctx - (pool_cell * (ctx - vram_cells) if streamed else 0) + SESSION_FIXED)
-    kv_host = par * pool_cell * ctx if streamed else 0
+    # the KV pool holds one conversation of the whole context; the other running requests take their cells from it as they grow
+    kv = KV_TOKEN_BYTES[kvf] * ctx - (pool_cell * (ctx - vram_cells) if streamed else 0) + SESSION_FIXED
+    kv_host = pool_cell * ctx if streamed else 0
     if streamed:
         notes.append({"code": "kv_stream", "cells": vram_cells, "vram": kv, "host": kv_host})
     # the technical session: one more session of its own, short context (the engine carves it like the others)
@@ -464,7 +465,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     drafter = 0
     if facts.get("has_mtp") and spec >= 2:
         cell = KV_CELL_BYTES["int8" if kvf == "k8v4" else kvf] + 128
-        drafter = facts["mtp_bytes"] + (par * ctx + side) * cell + spec * facts.get("n_vocab", 0) * 4
+        drafter = facts["mtp_bytes"] + (ctx + side) * cell + spec * facts.get("n_vocab", 0) * 4
     projector = pick_projector(v["server.vision-projector"], facts)
     vision_vram = VISION_SIDECAR if str(mode).isdigit() else (ctx + 64) * 12 if mode == "dynamic" else 0
     buffers = VERIFY_WINDOWS + LATE_DEVICE
@@ -585,7 +586,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
         "engine_holds": {"ram": holds["ram"], "commit": holds["commit"], "vram": holds_vram},
         "unknown": [k for k, x in (("vram", vram_avail), ("ram", ram_avail), ("commit", commit_avail)) if x is None],
         "fits": not problems, "problems": problems,
-        "kv_bytes_per_token": KV_TOKEN_BYTES[kvf] * par,
+        "kv_bytes_per_token": KV_TOKEN_BYTES[kvf],
         "vision_hold": {"release": released, "bytes": held if released else 0},
         "projector": None if projector is None else {k: projector[k] for k in ("value", "name", "bytes", "fix")},
         "projectors": [{k: o[k] for k in ("value", "name", "bytes", "fix", "problem")} for o in projector_options(facts)],
