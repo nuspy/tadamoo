@@ -6,10 +6,10 @@ _Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 87 |
+| fatto | 92 |
 | in corso | 3 |
 | decisione aperta | 4 |
-| in attesa | 17 |
+| in attesa | 19 |
 | non iniziato | 6 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1154,6 +1154,7 @@ Analisi senza GPU dai log del 27 novembre e dal codice. Le chiamate grandi sono 
 
 - Modifica scritta e compilata sul ramo provvisorio (commit 08499f99f), test unitario passato, spenta per impostazione predefinita.
 - Confronto fatto (tre corse, RTX 5090 a 600 W): nessun miglioramento coerente; struct circa +5 per cento, prose circa -5 / -7 per cento, conv alla pari. Dati in `D:\tmp\halflife_test`.
+- 3 dicembre: non adottato; su tuo via libera cancellati il worktree e il ramo exp/adapt-half-life.
 
 **Decisioni e punti aperti**
 
@@ -1733,6 +1734,65 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Restano: rubrica delle telefonate da unire a Contatti; uscita privata delle riunioni ancora in Riunioni; porta del server nel Loader non ancora in sola lettura; nomi nelle app Android e desktop da allineare.
 
+### 119. Rifacimento del sito alcore.hu, pubblicato su tadamoo.com/alcore (fatto)
+
+3 dicembre, su tua richiesta: stessa sostanza e stesse foto di alcore.hu, grafica nuova da agenzia con elementi in movimento, poi pubblicazione su tadamoo.com/alcore.
+
+**Fatto e problemi risolti**
+
+- 3 dicembre: pagina principale rifatta (HTML, CSS, GSAP), provata su desktop e telefono senza errori né scorrimento orizzontale, modulo provato; pubblicata su tadamoo.com/alcore (noindex). Sorgenti in D:/Projects/alcore-redesign.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Rifatta solo la pagina principale: sottopagine, assistente in chat e lingue diverse dall'ungherese sono ancora quelli del sito originale.
+
+### 120. Skill Jobster: CV, ricerca di lavoro, moduli e candidature automatiche (fatto)
+
+3 dicembre, su tua richiesta: uno skill in E:/Projects/skills/jobster con quattro capacità (CV mirato con controllo dei dati, ricerca annunci locali e remoti con registro dei siti per paese, compilazione e registrazione sui moduli, catena completa con registro delle candidature e resoconto).
+
+**Fatto e problemi risolti**
+
+- 3 dicembre: SKILL.md, 5 guide, 4 sotto-skill (LinkedIn, Indeed, Glassdoor, siti aziendali), 6 script, registro iniziale di 117 siti in 51 paesi; 13 test degli script passati (controllo dei dati, Word e PDF, registro delle candidature, registro dei siti).
+- 3 dicembre: lo skill usa i sotto-agenti per i lavori indipendenti; registro e invii dallo stesso account restano all'agente principale.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non provato su siti veri né importato in TaDaMoo. I 117 siti del registro sono scritti a memoria e vanno verificati. LinkedIn, Indeed e Glassdoor vietano l'uso automatico: lo skill fa scegliere la persona tra solo ricerca, preparazione o invio automatico.
+- In TaDaMoo spawn_subagent fa girare i sotto-agenti uno alla volta (blocco interno), anche con il motore a più slot: per il parallelo serve una modifica, da decidere.
+
+### 123. «Hey Shan» diceva che nessun modello era caricato (fatto)
+
+4 dicembre, tua segnalazione: il modello principale nel cloud era registrato come LM Studio e la voce non ci passava; ora passano anche LM Studio e vLLM.
+
+**Fatto e problemi risolti**
+
+- 4 dicembre: riprodotto sul server vero, corretto (commit 68e472e60), test passati.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Vale dopo un riavvio di TaDaMoo, che fai tu.
+
+### 124. Servizi vocali: Avvia per l'avatar a richiesta, Riavvia per tutte (fatto)
+
+4 dicembre, tua richiesta: il pannello dell'avatar in Modelli > Servizi vocali ha Avvia, Ferma e Riavvia.
+
+**Fatto e problemi risolti**
+
+- 4 dicembre: commit 09493f9fa, test della pagina passati.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non provato cliccando: GPU occupata e browser che non rispondeva.
+
+### 125. Settings: via le scritte «null» e l'importazione da callAPIcall (fatto)
+
+4 dicembre, tue segnalazioni: «null» in Heavy jobs, Network and access e General; l'importazione da callAPIcall tolta.
+
+**Fatto e problemi risolti**
+
+- 4 dicembre: commit 13c5cd7a0 e 766204938, test passati.
+- 4 dicembre: Qwen 3.8 Flash ora è di tipo Qwen; il tipo di un provider salvato si cambia dal suo modulo.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2103,6 +2163,30 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Trovato il 2 dicembre: tests/test_cold_tools.py chiede che l'elenco con gli strumenti a freddo sia sotto l'80% di quello pieno; oggi è all'80,4% anche senza Code Mode: il risparmio è sceso.
 - Trovato con l'A/B del 2 dicembre: le conversazioni passate non vanno a un fornitore in cloud (tadamoo/past.py), quindi i compiti che le cercano non si misurano su Qwen; e la descrizione di run_script nel prompt costa più di quanto Qwen risparmi, visto che quasi non scrive script.
 
+### 121. Sotto-agenti in parallelo in TaDaMoo (spawn_subagent con tasks) (in attesa)
+
+3 dicembre, su tua richiesta: spawn_subagent accetta più compiti e li fa girare insieme, fino alle conversazioni che il motore serve in parallelo.
+
+**Fatto e problemi risolti**
+
+- 3 dicembre: codice e test (345 passati), commit ae2f033f3; conferme chieste alla persona una alla volta.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Prova dal vivo rimandata da te il 3 dicembre: si fa dopo i lavori per chiudere LTX, con Basalt a più sessioni impostato a mano.
+
+### 122. Jobster: colloquio di prova a voce con l'avatar (in attesa)
+
+3 dicembre, su tua richiesta: da un annuncio, un posto di lavoro, un tema o un elenco di cose da verificare, un intervistatore (avatar di TaDaMoo o solo voce) fa il colloquio, approfondisce e contesta; poi una revisione di ogni risposta.
+
+**Fatto e problemi risolti**
+
+- 3 dicembre: references/interview.md e scripts/interview.py (check, run, review), pagina del colloquio e pagina di revisione provate a misura di telefono e desktop; 18 test degli script passati.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non provato dal vivo: serve TaDaMoo con il modello, il servizio vocale e, per il volto, l'avatar caricato. Da fare insieme ai test del copilota e della ricerca di lavoro, dopo LTX.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
@@ -2274,3 +2358,15 @@ Prova del LoRA su GPU (da riprendere, aspetta il tuo via), test del progetto Ras
 - Il microfono resta aperto: Windows mostra il microfono in uso.
 - Il modello di openWakeWord non entra nel GNA così com'è (convoluzioni con 1 canale e larghezze sotto 16, operazione Max): servirebbe rifarlo per il GNA. Il plugin GNA esiste solo in OpenVINO 2023.3 (tolto dalla 2024.0); la libreria GNA è open source LGPL 2.1 e archiviata, il gna.dll del pacchetto OpenVINO ha licenza Intel proprietaria.
 - Non provato con la voce vera né con il microfono vero; senza un insieme di parlato esterno le attivazioni false si correggono con «Non l'ho detto» e un nuovo addestramento.
+
+### 118. Copilota per i colloqui: filo della chiamata, contesto, prova dal vivo su Teams (todo)
+
+3 dicembre, su tua richiesta dopo il confronto con ParakeetAI: il copilota deve ricordare le domande e le tue risposte precedenti e sapere ruolo e azienda; poi una prova vera su Teams con un intervistatore che parla, ti contesta gli errori, e il copilota aperto; verifica che la finestra sparisca dalle condivisioni con il metodo più aggiornato.
+
+**Fatto e problemi risolti**
+
+- 3 dicembre: filo della chiamata (domande, tue risposte dal microfono, risposte dette dal copilota) e «Copilota: su questa chiamata» in ogni suggerimento; GET /copilot/thread; esclusione dalla cattura riletta e rifiutata prima di Windows 10 2004; provata sul tuo schermo (99% visibile senza, 0% con). Script della prova dal vivo e pagina di revisione pronti (tests/live/copilot_interview.py).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- La prova vera serve il server acceso con STT e TTS, mentre LTX usa la GPU; Playwright per Python non è nella .venv.
