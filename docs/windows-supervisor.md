@@ -1,6 +1,6 @@
 # The TaDaMoo supervisor (Windows)
 
-`tools/windows/supervisor` builds `TaDaMooSupervisor.exe`, the Windows service that takes NSSM's place: it starts with the system, before
+`tools/windows/supervisor` builds `TaDaMooSupervisor.exe`, the Windows service `TaDaMooSupervisor` (shown as "TaDaMoo Supervisor"): it starts with the system, before
 anyone logs in, runs the server, starts it again when it falls, and takes commands from the person's own programs without administrator rights.
 `tools/windows/tray` builds `TaDaMooTray.exe`, the one TaDaMoo icon in the tray, which talks to it.
 
@@ -58,15 +58,16 @@ unload it and stop the engine. A fall of the server shows a balloon.
 While the icon runs, the window (`TaDaMoo.exe`) has no icon of its own and no voice service, and closing it closes only the window. With
 the supervisor installed, the window asks it to start a server that is off instead of starting one itself, and its Turn off goes through it.
 
-## Install in place of NSSM
+## Install
 
-Once, from an elevated PowerShell (the account and password of the existing `TaDaMoo` service stay as they are):
+Once, from an elevated PowerShell, with TaDaMoo closed (the service starts the server):
 
 ```
 tools\windows\supervisor\Install-Supervisor.ps1
 ```
 
-It builds both programs, points the service at `TaDaMooSupervisor.exe --service`, starts it again and starts the icon with the person's
-normal rights.
+It builds both programs, deletes the old `TaDaMoo` service (NSSM, or the supervisor under its old name) when there is one, creates the
+`TaDaMooSupervisor` service under the person's own account (Windows asks its password once) or points an existing one at the new build,
+starts it and starts the icon with the person's normal rights.
 
 Tests: `tests/test_supervisor.py`, the exe in console mode with a stand-in server, the helper's runs and the `admin` level through it.

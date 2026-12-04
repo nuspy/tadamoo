@@ -15,7 +15,7 @@ namespace TaDaMooSupervisor;
 
 public static class Program
 {
-    public const string ServiceName = "TaDaMoo";
+    public const string ServiceName = "TaDaMooSupervisor";
 
     public static int Main(string[] args)
     {

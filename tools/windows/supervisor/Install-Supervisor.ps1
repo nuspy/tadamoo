@@ -1,12 +1,14 @@
 <#
 .SYNOPSIS
-    Puts the TaDaMoo supervisor in NSSM's place as the "TaDaMoo" service and registers the tray icon.
-    Run once from an elevated PowerShell; the account and password of the existing service stay as they are.
+    Installs the TaDaMoo supervisor as the Windows service "TaDaMooSupervisor" (shown as "TaDaMoo Supervisor") and registers the tray icon.
+    Run once from an elevated PowerShell.
 
 .DESCRIPTION
     1. builds TaDaMooSupervisor.exe and TaDaMooTray.exe (bin\out in their folders);
-    2. stops the TaDaMoo service (the server unloads its model first) and points it at TaDaMooSupervisor.exe --service;
-    3. starts the service again and starts the tray icon in the person's own, not elevated, session.
+    2. stops and deletes the old service named "TaDaMoo" (NSSM, or the supervisor under its old name) when there is one;
+    3. creates the TaDaMooSupervisor service, or points an existing one at the new build. The service runs as the person's own account
+       (it starts the server in the person's folders): Windows asks the account's password once, in its own dialog;
+    4. starts the service and starts the tray icon in the person's own, not elevated, session.
     -NoBuild skips step 1.
 #>
 param([switch]$NoBuild)
@@ -15,6 +17,9 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $windows = Split-Path -Parent $here
 $sup = Join-Path $here 'bin\out\TaDaMooSupervisor.exe'
 $tray = Join-Path $windows 'tray\bin\out\TaDaMooTray.exe'
+$name = 'TaDaMooSupervisor'
+$display = 'TaDaMoo Supervisor'
+$old = 'TaDaMoo'
 
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run this from an elevated PowerShell (the service is changed once).' }
@@ -27,16 +32,28 @@ if (-not $NoBuild) {
 }
 foreach ($f in $sup, $tray) { if (-not (Test-Path $f)) { throw "$f is missing" } }
 
-if (Get-Service TaDaMoo -ErrorAction SilentlyContinue) {
-    Stop-Service TaDaMoo
-    sc.exe config TaDaMoo binPath= "`"$sup`" --service" | Out-Null
+$account = "$env:USERDOMAIN\$env:USERNAME"
+$was = Get-CimInstance Win32_Service -Filter "Name='$old'" -ErrorAction SilentlyContinue
+if ($was) {
+    if ($was.StartName -and $was.StartName -notmatch '^(LocalSystem|NT AUTHORITY\\)') { $account = $was.StartName -replace '^\.\\', "$env:COMPUTERNAME\" }
+    if ($was.State -ne 'Stopped') { Stop-Service $old -Force }
+    sc.exe delete $old | Out-Null
+    if ($LASTEXITCODE) { throw "sc.exe delete $old failed" }
+    Write-Host "The old service $old is deleted."
+}
+
+if (Get-Service $name -ErrorAction SilentlyContinue) {
+    Stop-Service $name -Force
+    sc.exe config $name binPath= "`"$sup`" --service" DisplayName= "$display" | Out-Null
     if ($LASTEXITCODE) { throw 'sc.exe config failed' }
 } else {
-    throw 'there is no TaDaMoo service to take over: install TaDaMoo as a service first (docs/windows-service.md)'
+    $cred = Get-Credential -UserName $account -Message "The account the $display service runs as (the server starts in its folders)"
+    New-Service -Name $name -DisplayName $display -BinaryPathName "`"$sup`" --service" -StartupType Automatic -Credential $cred `
+        -Description 'Starts TaDaMoo at boot, starts it again when it falls, and takes the tray icon''s commands.' | Out-Null
 }
-Start-Service TaDaMoo
+Start-Service $name
 & $sup status
 
 # the icon belongs to the person's session, not to this elevated shell: explorer starts it with the person's normal rights
 Start-Process explorer.exe -ArgumentList "`"$tray`""
-Write-Host 'The supervisor runs as the TaDaMoo service; the tray icon starts now and at every login.'
+Write-Host "The supervisor runs as the $display service; the tray icon starts now and at every login."
