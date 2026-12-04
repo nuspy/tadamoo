@@ -1,7 +1,8 @@
 "use strict";
 /* Models > Voice services: the one place where speech to text, speech synthesis and the avatar are set and loaded. Each function is a card of
    its own: the switch, the model, the device and the memory, each written to the voice settings the moment it is chosen; what it takes in
-   VRAM; a download for a model that is not installed; Start, Restart or Stop for that function alone, after a confirmation, and Stop for a
+   VRAM; a download for a model that is not installed; Start, Restart or Stop for that function alone, after a confirmation: Start for a
+   function on and not in memory (the avatar loaded on request too, which then unloads by itself when unused), Stop and Restart for a
    function in memory that stays on (it loads again at the next start of TaDaMoo).
    The Loader's profiles keep these choices. Adding a function unloads the model and loads it again; removing one leaves the model alone
    until "Change services in memory" is confirmed. Everything the server says enters the page as text. */
@@ -209,14 +210,20 @@
     if (f.error) box.append(el("p", "vl-help vl-bad", f.error));
     if (models && m && !f.installed) box.append(dl.part(catalog(f.id), m));
     const bar = el("div", "vl-bar");
-    if (pending) {                                       // Start, Restart or Stop: named for what it will really do, shown only when there is something to do
-      const apply = btn(T(APPLY_LABEL[f.action]), "primary", () => confirmApply(f), "vl-apply-" + f.id);
-      apply.disabled = !S.service.running || !!busyNow();
+    const off = !S.service.running || !!busyNow();
+    if (pending || f.action === "on_request") {          // Start, Restart or Stop: named for what it will really do; Start also for the avatar that waits for a request
+      const apply = btn(T(APPLY_LABEL[f.action] || "vl.apply.start"), "primary", () => confirmApply(f), "vl-apply-" + f.id);
+      apply.disabled = off;
       bar.append(apply);
     }
-    if (inMemory && f.on && f.action !== "unload") {      // in memory and on: stop it now, it stays on and loads again at the next start
+    if (inMemory && f.on && f.action !== "unload") {      // in memory and on: stop it now (it stays on and loads again at the next start), or unload and load it again
+      if (f.action !== "reload") {
+        const again = btn(T("vl.apply.restart"), "", () => confirmRestart(f), "vl-restart-" + f.id);
+        again.disabled = off || f.state === "loading";
+        bar.append(again);
+      }
       const stop = btn(T("vl.apply.stop"), pending ? "" : "primary", () => confirmStop(f), "vl-stop-" + f.id);
-      stop.disabled = !S.service.running || !!busyNow();
+      stop.disabled = off;
       bar.append(stop);
     }
     if (bar.childNodes.length) box.append(bar);
@@ -281,11 +288,49 @@
     text.push(p.lend_possible ? T("vl.c.lend") : p.llm_reload ? T("vl.c.reload", gb(p.left_for_llm_mib)) : p.reload_suggested ? T("vl.c.noreload") : T("vl.c.noreload2"));
     u.text = ""; u.bad = false;
     confirmDialog("vl-confirm", T("vl.c.title", NAME[f.id]()), text, T("vl.c.ok"), async () => {
+      if (f.action === "on_request") { startOnRequest(f); return ""; }
       const a = await api("POST", "api/voice/functions/apply", { only: f.id, confirm: true });
       if (!a.ok) return errText(a);
       await refresh(true);
       return "";
     }, document.getElementById("vl-apply-" + f.id));
+  }
+  async function startOnRequest(f) {                     // the same load a phone or the Avatar tab asks for: the VRAM is lent and the avatar unloads when unused
+    lines[f.id] = { text: T("vl.ph.applying"), bad: false };
+    paint();
+    const pending = api("POST", "api/voice/avatar/ensure", {});
+    setTimeout(() => refresh(), POLL_MS);
+    const a = await pending;
+    lines[f.id] = a.ok ? { text: "", bad: false } : { text: errText(a), bad: true };
+    await refresh(true);
+  }
+  async function settled(id) {                           // waits until no voice job runs and the function is out of memory; "" or why not
+    for (let i = 0; i < 300; i++) {
+      await new Promise(r => setTimeout(r, POLL_MS));
+      const r = await api("GET", "api/voice/functions");
+      if (!r.ok) return errText(r);
+      const f = (r.data.functions || []).find(x => x.id === id) || {};
+      if (r.data.job && r.data.job.error) return r.data.job.error;
+      if (!(r.data.job && PHASE[r.data.job.phase]) && f.state !== "loaded" && f.state !== "loading") return "";
+    }
+    return T("vl.rs.slow");
+  }
+  function confirmRestart(f) {
+    confirmDialog("vl-rsconfirm", T("vl.rs.title", NAME[f.id]()), [T("vl.rs.text", NAME[f.id]())], T("vl.apply.restart"), async () => {
+      const a = await api("POST", "api/voice/functions/stop", { only: f.id, confirm: true });
+      if (!a.ok) return errText(a);
+      lines[f.id] = { text: T("vl.ph.applying"), bad: false };
+      (async () => {
+        const why = await settled(f.id);
+        if (why) { lines[f.id] = { text: why, bad: true }; await refresh(true); return; }
+        if (f.load === "on_request") return startOnRequest(f);
+        const b = await api("POST", "api/voice/functions/apply", { only: f.id, confirm: true });
+        lines[f.id] = b.ok ? { text: "", bad: false } : { text: errText(b), bad: true };
+        await refresh(true);
+      })();
+      await refresh();
+      return "";
+    }, document.getElementById("vl-restart-" + f.id));
   }
   function confirmStop(f) {
     const mib = f.measured_mib != null ? f.measured_mib : f.estimated_mib;

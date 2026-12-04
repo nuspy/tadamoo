@@ -52,7 +52,7 @@ class VoiceLoaderPageTest(unittest.TestCase):
             self.assertNotIn(banned, JS)
 
     def test_nothing_is_applied_or_reloaded_without_the_confirmation_dialog(self):
-        self.assertEqual(JS.count('"api/voice/functions/apply"'), 1)
+        self.assertEqual(JS.count('"api/voice/functions/apply"'), 2)                       # Start, and the load after the unload of Restart
         self.assertEqual(JS.count('"api/voice/functions/reload-llm"'), 1)
         apply_call = JS.split('"api/voice/functions/apply"')[0].rsplit("confirmDialog(", 1)[1]
         self.assertIn("async () =>", apply_call)                                             # the call is inside the confirm dialog's action
@@ -61,7 +61,8 @@ class VoiceLoaderPageTest(unittest.TestCase):
         self.assertIn("async () =>", reload_call)
         self.assertIn("{ confirm: true }", JS)
         self.assertIn('document.getElementById(id + "-cancel").focus()', JS)                # the safe choice has the focus
-        self.assertIn("apply.disabled = !S.service.running || !!busyNow()", JS)
+        self.assertIn("const off = !S.service.running || !!busyNow();", JS)
+        self.assertIn("apply.disabled = off;", JS)
 
     def test_the_dialogs_are_real_dialogs_with_focus_returned_and_escape(self):
         self.assertEqual(JS.count("showModal()"), 1)
@@ -85,7 +86,7 @@ class VoiceLoaderPageTest(unittest.TestCase):
         for call in ('write(f.id, "api/voice/enabled", { service: f.id, enabled: cb.checked })',
                      'write(f.id, "api/voice/select", { service: f.id, model: v })',
                      'write(f.id, "api/voice/placement", { service: f.id, device, memory })',
-                     'btn(T(APPLY_LABEL[f.action]), "primary", () => confirmApply(f), "vl-apply-" + f.id)',
+                     'btn(T(APPLY_LABEL[f.action] || "vl.apply.start"), "primary", () => confirmApply(f), "vl-apply-" + f.id)',
                      'dl.part(catalog(f.id), m)'):
             self.assertIn(call, JS, call)
         self.assertIn('{ only: f.id }', JS)                                                  # the plan is for that function only
@@ -96,7 +97,7 @@ class VoiceLoaderPageTest(unittest.TestCase):
         self.assertIn('btn(T("vl.apply.stop"), pending ? "" : "primary", () => confirmStop(f), "vl-stop-" + f.id)', JS)
         self.assertIn('if (inMemory && f.on && f.action !== "unload")', JS)
         self.assertIn('api("POST", "api/voice/functions/stop", { only: f.id, confirm: true })', JS)
-        self.assertIn('if (pending) {', JS)                                                   # no idle Apply button when nothing is to do
+        self.assertIn('if (pending || f.action === "on_request") {', JS)                     # no idle Apply button when nothing is to do
         self.assertIn('"/api/voice/functions/stop"', HANDLER)
 
     def test_the_avatar_card_chooses_when_it_loads_and_how_long_it_may_sit_unused(self):
@@ -109,6 +110,17 @@ class VoiceLoaderPageTest(unittest.TestCase):
         self.assertIn('api("GET", "api/voice/avatar")', JS)
         apply_line = JS.split("const pending = ")[1].splitlines()[0]
         self.assertNotIn("on_request", apply_line)                                                # a function on request has nothing to apply
+
+    def test_the_avatar_on_request_has_start_and_a_function_in_memory_has_restart(self):
+        self.assertIn('if (f.action === "on_request") { startOnRequest(f); return ""; }', JS)     # inside the confirmation, like every Start
+        self.assertIn('api("POST", "api/voice/avatar/ensure", {})', JS)                          # the load a phone asks for: lent VRAM, unloaded when unused
+        self.assertIn('btn(T("vl.apply.restart"), "", () => confirmRestart(f), "vl-restart-" + f.id)', JS)
+        restart = JS.split("function confirmRestart(f) {")[1].split("\n  }\n")[0]
+        self.assertIn('confirmDialog("vl-rsconfirm"', restart)
+        self.assertLess(restart.index('"api/voice/functions/stop"'), restart.index("await settled(f.id)"))
+        self.assertLess(restart.index("await settled(f.id)"), restart.index('"api/voice/functions/apply"'))
+        for key in ("vl.rs.title", "vl.rs.text", "vl.rs.slow"):
+            self.assertEqual(I18N.count(f'"{key}"'), 2, key)                                      # English and Italian
 
     def test_speech_to_text_and_synthesis_show_the_same_row_fixed_and_explained(self):
         self.assertIn('if (f.id !== "avatar") {', JS)                                             # STT and TTS: same row, shown disabled with why
