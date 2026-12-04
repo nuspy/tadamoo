@@ -3,6 +3,7 @@
 // the edge exists: node plan_connect_check.js <url> <plan id> <plan title> <browser exe>. Prints [{name, ok, error}] as JSON (read by test_plans_page.py).
 // Each case drags from a connector (OUTPUT dot) to the INPUT dot of another step; the sources are a plain step, a branch of a decision and a RAG node.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, PLAN, TITLE, EXE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = async p => (await fetch(URL + p)).json();
@@ -116,7 +117,7 @@ async function main() {
       out.push({ name: "tap: the Inputs section of a step", ok: true, error: "" });
     } catch (e) { out.push({ name: "tap: the Inputs section of a step", ok: false, error: e.message }); }
     ws.close();
-  } finally { proc.kill(); await sleep(400); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* temp */ } }
+  } finally { await closeEdge(proc, dir); }
   console.log(JSON.stringify(out));
 }
 main().catch(e => { console.log(JSON.stringify([{ name: "the run", ok: false, error: String(e && e.message || e) }])); });

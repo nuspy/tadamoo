@@ -2,6 +2,7 @@
 // The Required actions tab and the dialog for a new entry in a real headless browser: node actions_dom_check.js <url> <browser exe> <screen name> <language>.
 // The world: a plan with a question and an approval on the server's board, both there before the page opens. Prints [{name, ok, error}] as JSON (read by test_actions_page.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE, SCREEN, LANG] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const SCREENS = { "desktop 1280x800": [1280, 800, false], "phone 360x640": [360, 640, true], "phone 390x844": [390, 844, true] };
@@ -116,8 +117,7 @@ async function main() {
     });
     if (pageErrors.length) out.push({ name: `${tag}: no script error`, ok: false, error: pageErrors.splice(0).join(" ;; ") });
   } finally {
-    try { proc.kill(); } catch (e) { /* gone */ }
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* in use */ }
+    await closeEdge(proc, dir);
   }
   console.log(JSON.stringify(out));
 }

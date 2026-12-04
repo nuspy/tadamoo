@@ -5,6 +5,22 @@ import atexit
 import os
 import shutil
 import tempfile
+import time
+
+def _remove(path: str) -> None:
+    for _ in range(20):                           # a browser a test closed may hold a file for a moment
+        shutil.rmtree(path, True)
+        if not os.path.exists(path):
+            return
+        time.sleep(0.5)
+
+
+# one temporary folder per run, the TEMP of every program the tests start (Node, Edge, servers), removed at the end with whatever they left
+_RUN = tempfile.mkdtemp(prefix="basalt-test-run-")
+for _var in ("TEMP", "TMP", "TMPDIR"):
+    os.environ[_var] = _RUN
+tempfile.tempdir = _RUN
+atexit.register(_remove, _RUN)
 
 _DATA = tempfile.mkdtemp(prefix="basalt-test-data-")
 os.environ["TADAMOO_DATA"] = _DATA

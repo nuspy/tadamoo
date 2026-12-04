@@ -4,6 +4,7 @@
 // the machine default saved from Settings, a plan's own settings and the thinking level of all its steps and of one step from the Plans tab, and the
 // settings of an open conversation from the Chat. No model: the conversation is only made, never given a message.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = async p => (await fetch(URL + p)).json();
@@ -183,7 +184,7 @@ async function main() {
       await post("api/profiles", { action: "delete", kind: "inference", name: "Machine Default" });
     }
     ws.close();
-  } finally { proc.kill(); await sleep(400); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* temp */ } }
+  } finally { await closeEdge(proc, dir); }
   console.log(JSON.stringify(out));
 }
 main().catch(e => { console.log(JSON.stringify([{ name: "the run", ok: false, error: String(e && e.message || e) }])); });

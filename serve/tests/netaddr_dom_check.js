@@ -3,6 +3,7 @@
 // The page is at a loopback address, so the test says where the person is (NetAddr.force) and renders answers through the page's own Markdown. Prints [{name, ok, error}] as JSON
 // (read by test_netaddr_page.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const VIEWPORTS = [["phone 360x640", 360, 640, true], ["phone 390x844", 390, 844, true], ["desktop 1280x800", 1280, 800, false]];
@@ -98,8 +99,7 @@ async function main() {
       if (pageErrors.length) out.push({ name: `${vname}: no script error`, ok: false, error: pageErrors.splice(0).join(" ;; ") });
     }
   } finally {
-    try { proc.kill(); } catch (e) { /* gone */ }
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* in use */ }
+    await closeEdge(proc, dir);
   }
   console.log(JSON.stringify(out));
 }

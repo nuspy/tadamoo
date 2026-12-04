@@ -4,6 +4,7 @@
 // (a session_send call), what came from another conversation (a message with its `peer`) and a failed send; live events (peer_in, peer_out, peer_brake, peer_expired)
 // are then applied as the page gets them. Prints [{name, ok, error}] as JSON (read by test_peer_page.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE, FOLDER, IDS] = process.argv.slice(2);
 const { a } = JSON.parse(IDS);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -111,8 +112,7 @@ async function main() {
       }
     }
   } finally {
-    try { proc.kill(); } catch (e) { /* gone */ }
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* in use */ }
+    await closeEdge(proc, dir);
   }
   console.log(JSON.stringify(out));
 }

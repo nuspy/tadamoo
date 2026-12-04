@@ -2,6 +2,7 @@
 // Drives the tree of an archive's documents in a real headless browser at three screen sizes: node rag_tree_dom_check.js <url> <browser exe> <folder for the projects>.
 // Prints [{name, ok, error}] as JSON (read by test_rag_tree_page.py). Real files in nested folders, a real source, and every action checked against what the server then holds.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE, BASE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = async p => (await fetch(URL + p)).json();
@@ -199,9 +200,8 @@ async function main() {
   } catch (e) {
     out.push({ name: "run", ok: false, error: String(e && e.message || e) });
   } finally {
-    try { proc.kill(); } catch (e) { /* gone */ }
+    await closeEdge(proc, dir);
     await sleep(500);
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* busy */ }
   }
   console.log(JSON.stringify(out));
 }

@@ -1,6 +1,7 @@
 "use strict";
 // The API key in a real browser: node key_memory_check.js <url> <browser exe> <key>. Prints [{name, ok, error}] as JSON (read by test_key_memory_page.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE, KEY] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
@@ -37,6 +38,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     });
     ws.close();
   } catch (e) { out.push({ name: "setup", ok: false, error: String(e.message || e) }); }
-  finally { proc.kill(); }
+  finally { await closeEdge(proc, dir); }
   console.log(JSON.stringify(out));
 })();

@@ -3,6 +3,7 @@
 // node mention_dom_check.js <url> <browser exe> <project folder>. Real key events (Up, Down, Right, Tab, Enter, Escape) and text typed into the box.
 // Prints [{name, ok, error}] as JSON (read by test_mention_page.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE, FOLDER] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = async p => (await fetch(URL + p)).json();
@@ -172,8 +173,7 @@ async function main() {
       }
     }
   } finally {
-    try { proc.kill(); } catch (e) { /* gone */ }
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* in use */ }
+    await closeEdge(proc, dir);
   }
   console.log(JSON.stringify(out));
 }

@@ -3,6 +3,7 @@
 // Prints [{name, ok, error}] as JSON (read by test_skills_page.py). One page, actions in sequence on the buttons a person presses, each checked against what the server then holds
 // (the state of the skill, and what the harness sees). Only a skill with no models is ever installed here: nothing is downloaded.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE, FIXTURE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = async p => (await fetch(URL + p)).json();
@@ -138,8 +139,7 @@ async function main() {
       if (pageErrors.length) out.push({ name: `${vname}: no script error`, ok: false, error: pageErrors.splice(0).join(" ;; ") });
     }
   } finally {
-    try { proc.kill(); } catch (e) { /* gone */ }
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* in use */ }
+    await closeEdge(proc, dir);
   }
   console.log(JSON.stringify(out));
 }

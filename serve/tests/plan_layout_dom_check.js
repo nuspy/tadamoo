@@ -3,6 +3,7 @@
 // with a divider, one lower part that scrolls, one-line empty fields, compact empty blocks, left-aligned logs: node plan_layout_dom_check.js <url> <plan title> <browser exe>.
 // Prints [{name, ok, error}] as JSON (read by test_plan_layout_page.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, TITLE, EXE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const VIEWPORTS = [["desktop 1280x800", 1280, 800, false], ["phone 360x640", 360, 640, true], ["phone 390x844", 390, 844, true]];
@@ -208,8 +209,7 @@ async function main() {
       }
     }
   } finally {
-    try { proc.kill(); } catch (e) { /* gone */ }
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* in use */ }
+    await closeEdge(proc, dir);
   }
   console.log(JSON.stringify(out));
 }

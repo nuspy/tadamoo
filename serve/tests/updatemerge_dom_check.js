@@ -3,6 +3,7 @@
 // Prints [{name, ok, error}] as JSON (read by test_updatemerge_page.py). A skill is imported, edited here and changed at its source; each action is the button a person presses, and
 // each result is checked against what the server then holds (the files of the copy). Nothing is downloaded and no model is needed.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE, SRC, DATA] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const post = async (p, body) => (await fetch(URL + p, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json();
@@ -175,8 +176,7 @@ async function main() {
       if (pageErrors.length) out.push({ name: `${vname}: no script error`, ok: false, error: pageErrors.splice(0).join(" ;; ") });
     }
   } finally {
-    try { proc.kill(); } catch (e) { /* gone */ }
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* the browser may still hold it */ }
+    await closeEdge(proc, dir);
   }
   console.log(JSON.stringify(out));
   process.exit(0);

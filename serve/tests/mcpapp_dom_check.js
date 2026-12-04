@@ -4,6 +4,7 @@
 // A conversation saved with a tool call that returned the demo app (tools/mcp-app-demo) is opened; the page's backend to the conversation's process is replaced by a fake
 // that records what the app asks and answers it. Prints [{name, ok, error}] as JSON (read by test_mcpapp_page.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE, FOLDER, WORLD] = process.argv.slice(2);
 const world = JSON.parse(WORLD);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -214,8 +215,7 @@ async function main() {
       }
     }
   } finally {
-    try { proc.kill(); } catch (e) { /* gone */ }
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* in use */ }
+    await closeEdge(proc, dir);
   }
   console.log(JSON.stringify(out));
 }

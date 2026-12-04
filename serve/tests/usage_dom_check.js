@@ -2,6 +2,7 @@
 // Opens Models > Usage in a real headless browser at three screen sizes, with calls written at 30 minutes, 5 hours and 3 days ago, and drives the fixed periods and a period given by date and time:
 // node usage_dom_check.js <url> <browser exe>. Prints [{name, ok, error}] as JSON (read by test_usage_page.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const VIEWPORTS = [["phone 360x640", 360, 640, true], ["phone 390x844", 390, 844, true], ["desktop 1280x800", 1280, 800, false]];
@@ -71,7 +72,7 @@ async function main() {
     }
     if (pageErrors.length) out.push({ name: "page errors", ok: false, error: pageErrors.join(" ;; ") });
     ws.close();
-  } finally { proc.kill(); }
+  } finally { await closeEdge(proc, dir); }
   console.log(JSON.stringify(out));
 }
 main().catch(e => { console.log(JSON.stringify([{ name: "driver", ok: false, error: String(e && e.stack || e) }])); });

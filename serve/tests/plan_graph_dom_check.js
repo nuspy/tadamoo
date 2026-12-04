@@ -2,6 +2,7 @@
 // Draws the plans page of a running server in a real headless browser and checks the graph of a decision: node plan_graph_dom_check.js <url> <plan title> <browser exe>
 // Prints [{name, ok, error}] as JSON (read by test_plans_page.py). Two viewports: 1440x900 and 360x640.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, TITLE, EXE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -26,7 +27,7 @@ async function inBrowser(width, height, port, body) {
     ws.close();
     if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails.exception && r.exceptionDetails.exception.description));
     return r.result.value;
-  } finally { proc.kill(); await sleep(400); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* temp */ } }
+  } finally { await closeEdge(proc, dir); }
 }
 
 const MEASURE = `q("#tab-plans").click(); await wait(1500);

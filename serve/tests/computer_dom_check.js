@@ -2,6 +2,7 @@
 // Settings > Wallet > Computer control in a real headless browser: node computer_dom_check.js <url> <browser exe> <screen name> <language>. Prints [{name, ok, error}] as JSON (read by test_computer_page.py).
 // Nothing is switched on: only what the section shows, its size and the page staying whole are looked at (the saving is tested over the API).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE, SCREEN, LANG] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const SCREENS = { "desktop 1280x800": [1280, 800, false], "phone 360x640": [360, 640, true], "phone 390x844": [390, 844, true] };
@@ -69,8 +70,7 @@ async function main() {
     });
     if (pageErrors.length) out.push({ name: `${tag}: no script error`, ok: false, error: pageErrors.splice(0).join(" ;; ") });
   } finally {
-    try { proc.kill(); } catch (e) { /* gone */ }
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { /* in use */ }
+    await closeEdge(proc, dir);
   }
   console.log(JSON.stringify(out));
 }

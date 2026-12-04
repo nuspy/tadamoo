@@ -4,6 +4,7 @@
 // detection of the end of speech is what stops the recording. transcribe and tts/test are answered by the page's fetch stub, which records what was sent;
 // the conversation is the real one on the scripted mock-engine server.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os");
+const { closeEdge } = require("./edge_profile");
 const [URL, EXE, WAV] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const VIEWPORTS = [["phone 360x640", 360, 640, true], ["phone 390x844", 390, 844, true], ["desktop 1280x800", 1280, 800, false]];
@@ -149,7 +150,7 @@ async function main() {
     });
     if (pageErrors.length) out.push({ name: "page errors", ok: false, error: pageErrors.join(" ;; ") });
     ws.close();
-  } finally { proc.kill(); }
+  } finally { await closeEdge(proc, dir); }
   console.log(JSON.stringify(out));
 }
 main().catch(e => { console.log(JSON.stringify([{ name: "driver", ok: false, error: String(e && e.stack || e) }])); });
