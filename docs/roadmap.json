@@ -2695,6 +2695,38 @@
       "risks": [
         "Non provato dal vivo: serve TaDaMoo con il modello, il servizio vocale e, per il volto, l'avatar caricato. Da fare insieme ai test del copilota e della ricerca di lavoro, dopo LTX."
       ]
+    },
+    {
+      "id": "rm123",
+      "num": 123,
+      "group": "done",
+      "status": "done",
+      "branch": "",
+      "title": "«Hey Shan» diceva che nessun modello era caricato",
+      "summary": "4 dicembre, tua segnalazione: il modello principale nel cloud era registrato come LM Studio e la voce non ci passava; ora passano anche LM Studio e vLLM.",
+      "solved": [
+        "4 dicembre: riprodotto sul server vero, corretto (commit 68e472e60), test passati."
+      ],
+      "decisions": [],
+      "risks": [
+        "Vale dopo un riavvio di TaDaMoo, che fai tu."
+      ]
+    },
+    {
+      "id": "rm124",
+      "num": 124,
+      "group": "done",
+      "status": "done",
+      "branch": "",
+      "title": "Servizi vocali: Avvia per l'avatar a richiesta, Riavvia per tutte",
+      "summary": "4 dicembre, tua richiesta: il pannello dell'avatar in Modelli > Servizi vocali ha Avvia, Ferma e Riavvia.",
+      "solved": [
+        "4 dicembre: commit 09493f9fa, test della pagina passati."
+      ],
+      "decisions": [],
+      "risks": [
+        "Non provato cliccando: GPU occupata e browser che non rispondeva."
+      ]
     }
   ]
 }
