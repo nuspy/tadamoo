@@ -18,7 +18,7 @@ class VoicePageTest(unittest.TestCase):
         models = HTML[HTML.index('id="view-loader"'):HTML.index('id="view-wallet"')]
         self.assertRegex(models, r'<div class="vl" id="ld-voicesvc-more" hidden>\s*<section class="sec stvoice" id="vo-section" aria-labelledby="vo-h"')
         self.assertIn('id="vo-root"', models)
-        self.assertIn('id="vi-root"', HTML[HTML.index('id="view-settings"'):])                # the import from callAPIcall, in Settings > Personalities
+        self.assertNotIn('id="vi-root"', HTML)
         self.assertIn('<script defer src="web/voice.js"></script>', HTML)
         self.assertIn('href="web/voice.css"', HTML)
         self.assertNotIn('id: "voice", view: "settings"', SUBTABS)
@@ -69,7 +69,7 @@ class VoicePageTest(unittest.TestCase):
     def test_the_text_keys_exist_twice_in_the_translations(self):
         keys = set(re.findall(r'\bT\(\s*"([\w.]+)"', JS)) | set(re.findall(r'data-t="(vo\.[\w.]+)"', HTML))
         keys |= {"vl.sub", "pal.set.voice"}
-        self.assertGreater(len(keys), 60)
+        self.assertGreater(len(keys), 40)
         for key in sorted(keys):
             self.assertEqual(I18N.count(f'"{key}":'), 2, key)
 

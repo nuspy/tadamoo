@@ -18,7 +18,6 @@ every model comes from the folder you set for the voice models, checked against 
   personalised Ultralight-Digital-Human and FeatherTalk, trained once from a video of the person ([avatar](../voice/avatar.md),
   [engines](../voice/engines.md), [personalised](../voice/engines-personalised.md)).
 - **Personalities**: a name, a character, a voice, an avatar, a short and a long term memory (encrypted on disk). Knowledge archives belong to a project, not to a personality.
-  **Import from callAPIcall** brings personas, videos, memory and the prepared avatar over ([import](../voice/import.md)).
 - **Phone, ESP32 and the desktop**: the Android app's Avatar tab and an ESP32 terminal talk to a WebSocket gateway on the PC, hold to talk or
   continuous, with barge-in ([gateway](../voice/gateway.md), [ESP32](../voice/esp32.md)); dictation with a hotkey, the clipboard history
   and push-to-talk run on the desktop ([desktop](../voice/desktop.md)).

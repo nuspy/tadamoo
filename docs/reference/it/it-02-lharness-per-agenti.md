@@ -251,7 +251,7 @@ scegli; ogni modello arriva dalla cartella dei modelli vocali e, dove il catalog
   ER-NeRF e i motori personalizzati Ultralight-Digital-Human e FeatherTalk, addestrati una volta da un video della persona
   ([avatar](../../voice/avatar.md), [motori](../../voice/engines.md), [personalizzati](../../voice/engines-personalised.md)).
 - **Personalità**: un nome, un carattere, una voce, un avatar, una memoria a breve e a lungo termine (cifrata su disco) e un archivio di
-  conoscenza. **Importa da callAPIcall** porta qui persone, video, memoria e avatar già preparato ([importazione](../../voice/import.md)).
+  conoscenza.
 - **Telefono, ESP32 e desktop**: la scheda Avatar dell'app Android e un terminale ESP32 parlano con un gateway WebSocket sul PC, a pressione o
   continuo, con interruzione della voce ([gateway](../../voice/gateway.md), [ESP32](../../voice/esp32.md)); dettatura con scorciatoia, cronologia
   degli appunti e push-to-talk girano sul desktop ([desktop](../../voice/desktop.md)).

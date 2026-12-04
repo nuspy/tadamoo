@@ -25,7 +25,7 @@ from tadamoo import calltag, exec_level, nextsteps, persistence, side_uses
 from tadamoo import telegram as tg
 from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
-from serve import ROOT, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_forward, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_import, voice_loader, voice_service, voice_settings
+from serve import ROOT, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_forward, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
 from serve import origin_guard, voice_avatar, voice_gateway_relay, voice_phone_call
 from serve import lang as lang_mod
 from serve.config import PARALLEL_MAX, checked_sampling
@@ -3575,12 +3575,6 @@ def make_handler(svc: Service, remote: bool = False):
             if path == "/api/voice/service/call":                 # the Voice tab's request to the voice service, from the list in voice_proxy
                 status, out = voice_api.service_call(req)
                 return self._json(status, out)
-            importing = {"/api/voice/import/plan": voice_import.plan, "/api/voice/import/run": voice_import.run}     # the personalities of a callAPIcall folder
-            if path in importing:
-                try:
-                    return self._json(200, importing[path](req, self._personas().store))
-                except voice_import.Refused as e:
-                    return self._json(e.status, {"error": {"type": "voice_import", "message": str(e)}})
             if path not in routes:
                 return self._json(404, {"error": {"message": "not found"}})
             try:
