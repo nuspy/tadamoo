@@ -6,8 +6,8 @@ import unittest
 
 from serve.engine.mock import MockEngine
 from serve.frontend import openai_to_messages
-from serve.models import dialect_for
-from serve.models.ernie55 import (
+from serve.dialects import dialect_for
+from serve.dialects.ernie55 import (
     CALL, CALL_END, END, GLOBAL_END, GLOBAL_START, MASK, OUTPUT, OUTPUT_END,
     OWN_TOKENS, START, SYS_END, SYS_START, THINK, THINK_END, TOOL_LIST_END,
     TOOL_LIST_START, Ernie55, Ernie55Parser, Ernie55Template,

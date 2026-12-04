@@ -3,8 +3,8 @@ written) does not end the call, and prose that quotes `<tool_call>` stays prose.
 character at a time, with thinking off and after a thinking block, by Qwen4's parser and Qwen's."""
 import unittest
 
-from serve.models.qwen import Qwen
-from serve.models.qwen4 import Qwen4
+from serve.dialects.qwen import Qwen
+from serve.dialects.qwen4 import Qwen4
 
 TOOLS = [{"name": "write_file", "parameters": {"type": "object", "properties": {"path": {"type": "string"},
                                                                                 "content": {"type": "string"}}}},

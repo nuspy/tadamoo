@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -23,15 +24,14 @@ from serve.config import (  # noqa: E402
     SAMPLING_KEYS,
     budget_count,
     build_parser,
+    cost_rate,
     check_engine_flags,
     engine_flags_of,
     load_config_file,
     model_settings,
-    parallel_count,
-    parse_settings,
-    SIDE_SLOT_DEFAULT,
-    SIDE_SLOT_MIN,
+    running_count,
     side_slot_tokens,
+    parse_settings,
     sampling_defaults_from_config,
     sampling_items,
     start_items,
@@ -72,10 +72,7 @@ def v2(cfg: dict) -> dict:
     return {"version": CONFIG_VERSION, "models": [entry], "server": server, "engine": shared}
 
 
-def parse(cli: list[str], cfg=None, side=False):
-    """The settings of a command line; without `side` the technical session is switched off (`--side-slot 0`), so a test sees only the words it is about."""
-    if not side and "--side-slot" not in cli and "side-slot" not in ((cfg or {}).get("server") or {}):
-        cli = [*cli, "--side-slot", "0"]
+def parse(cli: list[str], cfg=None):
     if cfg is None:
         return parse_settings(build_parser(), cli)
     return model_settings(build_parser(), ["--config", conf(v2(cfg))] + cli)[0]
@@ -116,25 +113,51 @@ class ConfigFile(unittest.TestCase):
 
     def test_the_exact_shape(self):
         p = conf({"engine": {"conversation-cache-disk-mib": 32768, "idle-sleep": 300, "pool-workers": 8, "vram-reserve-mib": 500},
-                  "models": [{"alias": "Qwen 3.8 FN", "gpu": "auto", "kv": "int8", "max-context": 262144,
-                              "model": "a.basalt", "parallel": 4, "slot-full-context": True, "vision": "dynamic"},
-                             {"alias": "DeepSeek V4.1 Flash", "gpu": "auto", "max-context": 1048576,
+                  "models": [{"alias": "Qwen 3.8 FN", "gpu": "all", "gpu-mode": "peer", "kv": "int8", "max-context": 262144,
+                              "model": "a.basalt", "max-running": 4, "vision": "dynamic"},
+                             {"alias": "DeepSeek V4.1 Flash", "gpu": [0, 1], "gpu-mode": "peer", "gpu-share": [3, 1], "max-context": 1048576,
                               "model": "b.basalt", "vision": "dynamic"}],
-                  "server": {"host": "0.0.0.0", "port": 8080, "side-slot": 0}})
+                  "server": {"host": "0.0.0.0", "port": 8080}})
         (qwen, _, qfile, _), (ds, _, dfile, _) = model_settings(build_parser(), ["--config", p])
-        self.assertEqual((qwen.alias, qwen.parallel, qwen.gpu, qwen.vision, qwen.idle_sleep, qwen.host, qwen.port),
-                         ("Qwen 3.8 FN", 4, "auto", "dynamic", 300, "0.0.0.0", 8080))
-        self.assertEqual((ds.alias, ds.parallel, ds.gpu, ds.vision, ds.idle_sleep, ds.host, ds.port),
-                         ("DeepSeek V4.1 Flash", None, "auto", "dynamic", 300, "0.0.0.0", 8080))
+        self.assertEqual((qwen.alias, qwen.max_running, qwen.gpu, qwen.gpu_mode, qwen.gpu_share, qwen.vision, qwen.idle_sleep, qwen.host, qwen.port),
+                         ("Qwen 3.8 FN", 4, "all", "peer", None, "dynamic", 300, "0.0.0.0", 8080))
+        self.assertEqual((ds.alias, ds.max_running, ds.gpu, ds.gpu_mode, ds.gpu_share, ds.vision, ds.idle_sleep, ds.host, ds.port),
+                         ("DeepSeek V4.1 Flash", None, "0,1", "peer", "3,1", "dynamic", 300, "0.0.0.0", 8080))
         for words in (qfile, dfile):
             self.assertEqual(flag_value(words, "--pool-workers"), "8")
             self.assertEqual(flag_value(words, "--vram-reserve-mib"), "500")
             self.assertEqual(flag_value(words, "--conversation-cache-disk-mib"), "32768")
         self.assertEqual(flag_value(qfile, "--kv"), "int8")
         self.assertIsNone(flag_value(dfile, "--kv"))
-        self.assertEqual(flag_value(qfile, "--batch"), "4")
-        self.assertEqual(flag_value(qfile, "--max-context"), "262144")     # slot-full-context
+        self.assertEqual(flag_value(qfile, "--max-running"), "4")
+        self.assertEqual(flag_value(qfile, "--max-context"), "262144")     # every slot reaches the whole context
         self.assertEqual(flag_value(dfile, "--max-context"), "1048576")
+
+    def test_model_entry_boolean_false_overrides_engine_true(self):
+        p = conf({
+            "version": 2,
+            "engine": {
+                "fit-max-tokens": True,
+                "grammar": True,
+                "resident-experts": True,
+                "route-tail-skip": 7,
+            },
+            "models": [
+                {"model": "a.basalt", "max-running": 2, "max-context": 8192},
+                {"model": "b.basalt", "max-running": 2, "max-context": 8192,
+                 "fit-max-tokens": False, "grammar": False,
+                 "resident-experts": False, "route-tail-skip": False},
+            ],
+        })
+        (a, _, afile, _), (b, _, bfile, _) = model_settings(build_parser(), ["--config", p])
+        self.assertTrue((a.fit_max_tokens, a.grammar) == (True, True))
+        self.assertEqual(flag_value(afile, "--max-context"), "8192")
+        self.assertIn("--resident-experts", afile)
+        self.assertEqual(flag_value(afile, "--route-tail-skip"), "7")
+        self.assertEqual((b.fit_max_tokens, b.grammar), (False, False))
+        self.assertEqual(flag_value(bfile, "--max-context"), "8192")
+        self.assertNotIn("--resident-experts", bfile)
+        self.assertNotIn("--route-tail-skip", bfile)
 
     def test_the_ram_reserve(self):
         p = conf({"engine": {"ram-reserve-mib": 4096}, "models": [{"model": "a.basalt"}, {"model": "b.basalt"}]})
@@ -157,7 +180,7 @@ class ConfigFile(unittest.TestCase):
 
     def test_top_level_settings_a_model_lacks_are_left_out_for_it(self):
         p = conf({"engine": {"kv": "int8", "spec": 7, "pool-workers": 8},
-                  "models": [{"model": "a.basalt"}, {"model": "b.basalt", "route-prior": 1}], "server": {"side-slot": 0}})
+                  "models": [{"model": "a.basalt"}, {"model": "b.basalt", "route-prior": 1}]})
 
         def refused(path, group):
             return path.endswith("b.basalt") and group[0] in ("--spec", "--route-prior")
@@ -178,12 +201,12 @@ class ConfigFile(unittest.TestCase):
                 model_settings(build_parser(), ["--config", p, *extra])
 
     def test_the_command_line_applies_to_every_model(self):
-        p = conf({"models": [{"model": "a.basalt", "parallel": 2, "max-context": 8192}, {"model": "b.basalt"}]})
+        p = conf({"models": [{"model": "a.basalt", "max-running": 2, "max-context": 8192}, {"model": "b.basalt"}]})
         (a, _, afile, acli), (b, _, _, bcli) = model_settings(build_parser(), ["--config", p, "--vision", "cpu", "--kv", "int8"])
         self.assertEqual((a.vision, b.vision), ("cpu", "cpu"))
         self.assertEqual(acli, ["--kv", "int8"])
         self.assertEqual(bcli, ["--kv", "int8"])
-        self.assertEqual(flag_value(afile, "--max-context"), "4096")
+        self.assertEqual(flag_value(afile, "--max-context"), "8192")
 
     def test_errors(self):
         ap = build_parser()
@@ -195,12 +218,11 @@ class ConfigFile(unittest.TestCase):
                          ({"models": [{"model": 3}]}, 'models\\[0\\]: "model" names'),
                          ({"models": [entry, {"model": "b", "port": 1}]}, "models\\[1\\].port: a server option"),
                          ({"models": [{"model": "b", "vision": True}]}, "vision: use one of"),
-                         ({"models": [{"model": "b", "parallel": [1]}]}, "one value"),
-                         ({"models": [{"model": "b", "slot-full-context": 1}]}, "true or false"),
+                         ({"models": [{"model": "b", "max-running": [1]}]}, "one value"),
                          ({"models": [entry], "server": {"nope": 1}}, "not a server option"),
                          ({"models": [entry], "server": {"spec": 7}}, "not a server option \\(engine flags go under"),
                          ({"models": [entry], "server": {"engine-bin": "/x/basalt"}}, "engine-bin is set by basalt serve"),
-                         ({"models": [entry], "server": {"parallel": 2}}, "a model setting"),
+                         ({"models": [entry], "server": {"max-running": 2}}, "a model setting"),
                          ({"models": [entry], "server": {"model": "m"}}, "a model setting"),
                          ({"models": [entry], "server": {"port": [1]}}, "one value"),
                          ({"models": [entry], "server": {"config": "x"}}, "not a server option"),
@@ -259,12 +281,6 @@ class Precedence(unittest.TestCase):
         a, *_ = parse(["--script", "y"], {"server": {"script": ["x"]}})
         self.assertEqual(a.script, ["y"])
 
-    def test_vram_elastic_false_is_the_off_flag_because_the_engine_has_it_on_by_default(self):
-        from serve.config import engine_words
-        self.assertEqual(engine_words("vram-elastic", True), ["--vram-elastic"])
-        self.assertEqual(engine_words("vram-elastic", False), ["--no-vram-elastic"])
-        self.assertEqual(engine_words("keep-vram-commit", False), [])
-
     def test_switch_true_and_false(self):
         self.assertTrue(parse([], {"server": {"lazy": True}})[0].lazy)
         self.assertFalse(parse([], {"server": {"lazy": False}})[0].lazy)
@@ -283,11 +299,6 @@ class Precedence(unittest.TestCase):
             self.assertEqual(file_words, words)
         _, _, _, cli_words = parse(["--route-tail-skip", "--resident-experts"])
         self.assertEqual(cli_words, ["--route-tail-skip", "--resident-experts"])
-
-    def test_no_peer_prefill_config_words(self):
-        for value, words in ((True, ["--no-peer-prefill"]), (False, [])):
-            _, _, file_words, _ = parse([], {"engine": {"no-peer-prefill": value}})
-            self.assertEqual(file_words, words)
 
     def test_route_prior_config_words(self):
         _, _, file_words, _ = parse([], {"engine": {"route-prior": 1.5}})
@@ -323,6 +334,9 @@ class Precedence(unittest.TestCase):
             check_engine_flags(["--peer-device", "1"], {"--gpu"}, "cli")
         with self.assertRaisesRegex(ValueError, "gpu is a server setting"):
             check_engine_flags(["--gpu", "0,1"], {"--gpu"}, "--config c.json")
+        for flag in ("--gpu-mode", "--gpu-share"):
+            with self.assertRaisesRegex(ValueError, f"{flag[2:]} is a server setting"):
+                check_engine_flags([flag, "peer"], {flag}, "--config c.json")
 
     def test_extras(self):
         self.assertEqual(split_engine_extras(["--kv", "int8", "--resident-experts", "--seed=3", "--x", "-1"]),
@@ -403,6 +417,19 @@ class SamplingOptions(unittest.TestCase):
         self.assertEqual(a.sampling_launch, {"top_k": 0, "seed": 0, "presence_penalty": -0.5, "penalty_last_n": 4096})
         self.assertEqual(parse(["--top-k", "1000"])[0].sampling_launch, {"top_k": 1000})
 
+    def test_seed_keeps_full_64bit_precision(self):
+        from serve.config import checked_sampling
+        for exact in (2 ** 53 + 1, 2 ** 64 - 1, -(2 ** 63)):
+            a = parse(["--seed", str(exact)])[0]
+            self.assertEqual(a.seed, exact)
+            self.assertIsInstance(a.seed, int)
+            checked_sampling({"seed": exact})
+        for huge in (2 ** 64, -(2 ** 63) - 1, 10 ** 400):
+            with self.assertRaises(SystemExit, msg=str(huge)):
+                parse(["--seed", str(huge)])
+            with self.assertRaises(ValueError, msg=str(huge)):
+                checked_sampling({"seed": huge})
+
     def test_the_model_file_check_is_the_same(self):
         with self.assertRaisesRegex(SystemExit, "sampling.top_k=-5"):
             sampling_defaults_from_config({"sampling": {"top_k": -5}})
@@ -419,8 +446,8 @@ class SamplingOptions(unittest.TestCase):
 
 
 class ThinkingBudget(unittest.TestCase):
-    """The thinking budget and the answer limit are request fields only: the server has no option for them, and a
-    saved file that still holds them loads. What a budget does to a reply is covered in test_server's ThinkingBudget."""
+    """reasoning-budget-tokens is the launch default for the request field of the same name; the field itself and
+    what a budget does to a reply are covered in test_server's ThinkingBudget (Service level)."""
 
     def test_the_server_has_no_option_for_them(self):
         a = parse([])[0]
@@ -436,56 +463,65 @@ class ThinkingBudget(unittest.TestCase):
 
 
 class SlotContext(unittest.TestCase):
-    """--max-context is shared by the --parallel slots unless --slot-full-context."""
+    """Every slot reaches the whole --max-context."""
 
     def context(self, cli, cfg=None):
         _, _, file_words, cli_words = parse(cli, cfg)
-        return int(flag_value(file_words + cli_words, "--max-context"))
+        return flag_value(file_words + cli_words, "--max-context")
 
-    def test_each_slot_gets_an_equal_part(self):
-        self.assertEqual(self.context(["--parallel", "4", "--max-context", "262144"]), 65536)
-        self.assertEqual(self.context(["--parallel", "2", "--max-context", "262144"]), 131072)
-        self.assertEqual(self.context(["--max-context", "262144"]), 262144)                  # solo: whole
-        self.assertEqual(self.context(["--parallel", "4"], {"engine": {"max-context": 8192}}), 2048)
-        self.assertEqual(self.context(["--parallel", "2", "--max-context", "65536"],
-                                      {"engine": {"max-context": 8192}}), 32768)
+    def test_every_slot_reaches_the_whole_context(self):
+        self.assertEqual(self.context(["--max-running", "4", "--max-context", "262144"]), "262144")
+        self.assertEqual(self.context(["--max-context", "262144"]), "262144")
+        self.assertEqual(self.context(["--max-running", "4"], {"engine": {"max-context": 8192}}), "8192")
+        self.assertIsNone(self.context(["--max-running", "4"]))                    # the engine's own default
 
-    def test_the_default_is_shared_once_the_engine_names_it(self):
-        from serve.config import slot_share
-        a, _, file_words, cli_words = parse(["--parallel", "4"])
-        self.assertIsNone(flag_value(file_words + cli_words, "--max-context"))      # the engine's plan gives the total
-        self.assertTrue(a.split_default)
-        self.assertEqual(slot_share(8192, 4), 2048)
-        self.assertEqual(slot_share(512, 4), 256)                                     # never under the least slot
+    def test_max_running_takes_up_to_64(self):
+        a, *_ = parse(["--max-running", "64", "--max-context", "262144"])
+        self.assertEqual(a.max_running, 64)
+        for bad in ("0", "65"):
+            with self.subTest(value=bad), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                parse(["--max-running", bad])
 
-    def test_the_slot_line_shows_each_slots_context(self):
+    def test_the_slot_line_shows_each_slots_reach(self):
         from serve.config import slots_text
-        a, *_ = parse(["--parallel", "8", "--max-context", "262144"])
-        self.assertEqual(slots_text(8, 32768, a.shared_context), "slots 8 \u00d7 32768 ctx (slot-full-context: 262144 each)")
-        a, *_ = parse(["--parallel", "8", "--max-context", "262144", "--slot-full-context"])
-        self.assertEqual(slots_text(8, 262144, getattr(a, "shared_context", None)), "slots 8 \u00d7 262144 ctx")
+        self.assertEqual(slots_text(8, 262144, True), "slots 8 \u00d7 up to 262144 ctx")
 
-    def test_parallel_conflicts_with_batch_and_slots(self):
-        for flag in ("--batch", "--slots"):
-            with self.assertRaisesRegex(ValueError, f"parallel and engine {flag} both set"):
-                parse(["--parallel", "2", flag, "3"])
-            with self.assertRaisesRegex(ValueError, f"parallel and engine {flag} both set"):
-                parse(["--parallel", "2"], {"engine": {flag: 3}})
-        _, _, file_words, cli_words = parse(["--parallel", "2"])
-        self.assertEqual(flag_value(cli_words, "--batch"), "2")
+    def test_parallel_is_not_a_setting(self):
+        """Not a server option: an engine word, which the engine refuses."""
+        (_, _, file_words, _), = model_settings(build_parser(), ["--config", conf({"models": [{"model": "a.basalt", "parallel": 2}]})])
+        with self.assertRaisesRegex(ValueError, "--parallel is not an engine flag"):
+            check_engine_flags(file_words, {"--max-running", "--max-context"}, "config")
 
-    def test_engine_line_shows_the_division(self):
+    def test_engine_line_shows_the_context_as_given(self):
         ap = build_parser()
-        a, _, file_words, cli_words = parse_settings(ap, ["--parallel", "4", "--max-context", "65536"])
-        items = start_items(file_words, cli_words, (a.shared_context, a.parallel))
-        self.assertEqual(flag_value(cli_words, "--max-context"), "16384")
-        self.assertIn("ctx=16384 (65536/4 slots)", items)
-        self.assertNotIn("slots", " ".join(start_items(file_words, cli_words)))
+        _, _, file_words, cli_words = parse_settings(ap, ["--max-running", "4", "--max-context", "65536"])
+        self.assertIn("ctx=65536", start_items(file_words, cli_words))
 
-    def test_slot_full_context_keeps_the_whole(self):
-        self.assertEqual(self.context(["--parallel", "4", "--max-context", "262144", "--slot-full-context"]), 262144)
-        self.assertEqual(self.context(["--parallel", "4", "--max-context", "262144"],
-                                      {"server": {"slot-full-context": True}}), 262144)
+    def test_slot_full_context_is_gone(self):
+        """No longer a server option: an engine word, which the engine refuses."""
+        _, _, file_words, cli_words = parse(["--max-running", "4", "--slot-full-context"])
+        self.assertIn("--slot-full-context", cli_words)
+        with self.assertRaisesRegex(ValueError, "--slot-full-context is not an engine flag"):
+            check_engine_flags(cli_words, {"--max-running", "--max-context"}, "command line")
+        (_, _, file_words, _), = model_settings(build_parser(), ["--config", conf({"models": [{"model": "a.basalt", "slot-full-context": True}]})])
+        self.assertIn("--slot-full-context", file_words)
+
+    def test_kv_pool_setting(self):
+        """On by default (no engine word); --no-kv-pool or "kv-pool": false asks the engine for --kv-pool off, and the
+        context stays per slot as given; the engine refuses it with one slot."""
+        _, _, file_words, cli_words = parse(["--max-running", "4", "--max-context", "65536"])
+        self.assertNotIn("--kv-pool", file_words + cli_words)
+        a, _, file_words, cli_words = parse(["--max-running", "4", "--max-context", "65536", "--no-kv-pool"])
+        self.assertFalse(a.kv_pool)
+        self.assertEqual(flag_value(cli_words, "--kv-pool"), "off")
+        self.assertEqual(flag_value(cli_words, "--max-running"), "4")
+        self.assertEqual(flag_value(cli_words, "--max-context"), "65536")
+        (a, _, file_words, _), = model_settings(build_parser(), ["--config", conf({"models": [{"model": "a.basalt", "max-running": 2, "kv-pool": False}]})])
+        self.assertFalse(a.kv_pool)
+        self.assertEqual(flag_value(file_words, "--kv-pool"), "off")
+        from serve.config import slots_text
+        self.assertEqual(slots_text(4, 65536, True), "slots 4 \u00d7 up to 65536 ctx")
+        self.assertEqual(slots_text(4, 65536, False), "slots 4 \u00d7 65536 ctx")
 
     def test_answer_room_is_off_unless_asked(self):
         """0 (the default: the thinking is never cut), "auto" or a number of tokens; by --answer-room or the config's "answer-room"."""
@@ -498,121 +534,13 @@ class SlotContext(unittest.TestCase):
         self.assertEqual(parse([])[0].thinking_loop_tokens, 0)
 
 
-class BatchNeedsInt8(unittest.TestCase):
-    """The engine's batch windows need resident INT8 K/V: the server adds --kv int8, and refuses another format."""
-
-    def kv(self, cli, cfg=None):
-        a, _, file_words, cli_words = parse(cli, cfg)
-        words = file_words + cli_words
-        return a, flag_value(words, "--kv"), words.count("--kv")
-
-    def test_parallel_and_the_side_slot_add_int8_when_no_format_is_given(self):
-        for cli in (["--parallel", "2"], ["--side-slot", "30000"], ["--parallel", "3", "--side-slot"]):
-            a, kv, n = self.kv(cli)
-            self.assertEqual((kv, n, a.kv_added), ("int8", 1, True))
-
-    def test_a_given_int8_is_kept_once_and_not_reported_as_added(self):
-        a, kv, n = self.kv(["--parallel", "2", "--kv", "int8"])
-        self.assertEqual((kv, n, a.kv_added), ("int8", 1, False))
-        a, kv, n = self.kv(["--side-slot", "30000"], {"engine": {"kv": "int8"}})
-        self.assertEqual((kv, n, a.kv_added), ("int8", 1, False))
-
-    def test_another_format_with_slots_is_refused_with_the_reason(self):
-        with self.assertRaisesRegex(ValueError, "need --kv int8, not --kv q4_0"):
-            parse(["--parallel", "2", "--kv", "q4_0"])
-        with self.assertRaisesRegex(ValueError, "need --kv int8, not --kv fp16"):
-            parse(["--side-slot", "30000"], {"engine": {"kv": "fp16"}})
-
-    def test_a_solo_server_gets_no_format_added(self):
-        a, kv, n = self.kv(["--max-context", "65536"])
-        self.assertEqual((kv, n, a.kv_added), (None, 0, False))
-
-
-class SideSlot(unittest.TestCase):
-    """--side-slot: one more engine slot for the harness's short calls, with a context of its own."""
-
-    def words(self, cli, cfg=None):
-        a, _, file_words, cli_words = parse(cli, cfg)
-        return a, file_words + cli_words
-
-    def test_it_adds_a_slot_and_a_context_to_the_engine(self):
-        a, words = self.words(["--parallel", "3", "--side-slot", "30000", "--max-context", "196608"])
-        self.assertEqual(flag_value(words, "--batch"), "4")
-        self.assertEqual(flag_value(words, "--side-context"), "30000")
-        self.assertEqual(flag_value(words, "--max-context"), "65536")           # the conversations' slots: max / 3
-        self.assertEqual(a.shared_context, 196608)
-
-    def test_one_conversation_and_the_side_slot_make_a_batch_of_two(self):
-        a, words = self.words(["--side-slot", "30000", "--max-context", "65536"])
-        self.assertEqual(flag_value(words, "--batch"), "2")
-        self.assertEqual(flag_value(words, "--side-context"), "30000")
-        self.assertEqual(flag_value(words, "--max-context"), "65536")           # nothing to divide
-        self.assertFalse(getattr(a, "shared_context", None))
-        a, words = self.words(["--parallel", "1", "--side-slot"], {"engine": {"max-context": 32768}})   # bare: the default size
-        self.assertEqual(flag_value(words, "--side-context"), str(SIDE_SLOT_DEFAULT))
-        self.assertEqual(flag_value(words, "--max-context"), "32768")
-
-    def test_without_it_nothing_changes(self):
-        _, words = self.words(["--parallel", "3", "--max-context", "196608"])
-        self.assertEqual(flag_value(words, "--batch"), "3")
-        self.assertNotIn("--side-context", words)
-        _, words = self.words(["--max-context", "65536"])
-        self.assertNotIn("--batch", words)
-        _, words = self.words(["--side-slot", "0", "--parallel", "2"])
-        self.assertEqual(flag_value(words, "--batch"), "2")
-        self.assertNotIn("--side-context", words)
-
-    def test_eight_conversations_and_the_side_slot_are_nine_slots_and_the_engine_has_eight(self):
-        a, words = self.words(["--parallel", "8", "--side-slot", "30000", "--max-context", "262144"])
-        self.assertEqual(flag_value(words, "--batch"), "8")                    # 7 conversations and the side slot
-        self.assertEqual(a.parallel, 7)
-        self.assertEqual(a.side_clamp, (8, 7))
-        self.assertEqual(flag_value(words, "--max-context"), str(262144 // 7))
-        a, words = self.words(["--parallel", "7", "--side-slot", "30000"])
-        self.assertEqual(flag_value(words, "--batch"), "8")
-        self.assertIsNone(a.side_clamp)
-
-    def test_an_explicit_engine_batch_or_side_context_is_a_conflict(self):
-        for flag, val in (("--batch", "3"), ("--slots", "3")):
-            with self.assertRaisesRegex(ValueError, f"parallel and engine {flag} both set"):
-                parse(["--side-slot", "30000", flag, val])
-            with self.assertRaisesRegex(ValueError, f"parallel and engine {flag} both set"):
-                parse(["--side-slot", "30000"], {"engine": {flag: 3}})
-        with self.assertRaisesRegex(ValueError, "side-slot and engine --side-context both set"):
-            parse(["--side-slot", "30000", "--side-context", "20000"])
-        with self.assertRaisesRegex(ValueError, "side-slot and engine --side-context both set"):
-            parse(["--side-slot", "30000"], {"engine": {"side-context": 20000}})
-
-    def test_the_config_file_takes_a_number_or_a_switch(self):
-        _, words = self.words([], {"server": {"side-slot": 20000, "parallel": 2}})
-        self.assertEqual(flag_value(words, "--side-context"), "20000")
-        self.assertEqual(flag_value(words, "--batch"), "3")
-        _, words = self.words([], {"server": {"side-slot": True}})
-        self.assertEqual(flag_value(words, "--side-context"), str(SIDE_SLOT_DEFAULT))
-        _, words = self.words([], {"server": {"side-slot": False, "parallel": 2}})
-        self.assertNotIn("--side-context", words)
-        # the command line wins over the file
-        _, words = self.words(["--side-slot", "0"], {"server": {"side-slot": 20000}})
-        self.assertNotIn("--side-context", words)
-
-    def test_the_size_is_checked(self):
-        self.assertEqual(side_slot_tokens("0"), 0)
-        self.assertEqual(side_slot_tokens("off"), 0)
-        self.assertEqual(side_slot_tokens(str(SIDE_SLOT_MIN)), SIDE_SLOT_MIN)
-        for bad in ("100", "x", "-5", "1.5"):
-            with self.subTest(value=bad), self.assertRaises(argparse.ArgumentTypeError):
-                side_slot_tokens(bad)
-        with self.assertRaises(SystemExit):
-            parse(["--side-slot", "100"])
-
-
 class EveryOption(unittest.TestCase):
     def sample(self, act):
         if act.nargs == 0:
             return True
         if act.choices:
             return [c for c in act.choices][-1]
-        if act.type is int or act.type is parallel_count or act.type is budget_count:
+        if act.type is int or act.type is running_count or act.type is budget_count:
             return 7
         if act.dest == "answer_room":
             return 7
@@ -622,7 +550,7 @@ class EveryOption(unittest.TestCase):
             return 30000
         if act.type is video_tokens:
             return 1024
-        if act.type is float:
+        if act.type is float or act.type is cost_rate:
             return 0.25
         if act.dest in SAMPLING_KEYS:                      # the model file's checks apply
             return 0.5 if SAMPLING_KEYS[act.dest][0] is float else 7
@@ -634,7 +562,7 @@ class EveryOption(unittest.TestCase):
         ap = build_parser()
         for name, act in server_options(ap).items():
             # grammar and fit-max-tokens are on by default: their no- forms differ (test_grammar); answer-room is off by default
-            if name in ("api-key", "api-key-file", "engine-bin", "grammar", "fit-max-tokens", "no-answer-room", "measure-length"):  # no-answer-room is the default itself
+            if name in ("api-key", "api-key-file", "engine-bin", "grammar", "fit-max-tokens", "no-answer-room", "measure-length", "kv-pool"):  # no-answer-room is the default itself
                 continue
             v = "localhost" if name == "host" else self.sample(act)
             if isinstance(act, argparse._AppendAction):
@@ -656,8 +584,8 @@ class EveryOption(unittest.TestCase):
         # A parse that came back empty or cut short would make the loop below vacuous.
         self.assertIn("--help", flags)
         self.assertTrue(any(f[2:] not in server for f in flags), "no engine-only flags parsed")
-        engine_bin = write("\0".join(flags) + "\0", "fake-engine")
-        known = engine_flags_of(engine_bin)
+        with mock.patch("serve.config.subprocess.run", return_value=subprocess.CompletedProcess([], 0, "\n".join(flags) + "\n", "")):
+            known = engine_flags_of("/e/basalt")
         self.assertEqual(known, set(flags))
         for flag, takes_value in flags.items():
             if flag == "--help":                           # the server answers its own help
@@ -719,8 +647,7 @@ class Startup(unittest.TestCase):
 
     def run_server(self, cfg, *argv):
         own_port = [] if "port" in cfg.get("server", {}) or "--port" in argv else ["--port", str(free_port())]
-        no_side = [] if "--side-slot" in argv else ["--side-slot", "0"]       # the technical session's engine words are not what these runs are about
-        r = subprocess.run([sys.executable, "-m", "serve.server", "--config", conf(cfg), *own_port, *no_side, *argv], cwd=ROOT,
+        r = subprocess.run([sys.executable, "-m", "serve.server", "--config", conf(cfg), *own_port, *argv], cwd=ROOT,
                            capture_output=True, text=True, timeout=60, env=os.environ)
         return r.returncode, r.stderr
 
@@ -777,7 +704,7 @@ class Startup(unittest.TestCase):
     def test_model_file_of_the_command_line(self):
         gone = Path(TMP.name) / "gone.basalt"
         r = subprocess.run([sys.executable, "-m", "serve.server", "--model", str(gone), "--engine-bin", sys.executable,
-                            "--port", str(free_port()), "--side-slot", "0"], cwd=ROOT, capture_output=True, text=True, timeout=60)
+                            "--port", str(free_port())], cwd=ROOT, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 2)
         self.assertIn(f"[server] error: model: file not found: {gone} (--model)", r.stderr)
         self.assertNotIn("Errno", r.stderr)

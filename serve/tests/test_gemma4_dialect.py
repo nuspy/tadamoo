@@ -9,8 +9,8 @@ from pathlib import Path
 
 from serve.engine.mock import MockEngine
 from serve.frontend import openai_to_messages
-from serve.models import dialect_for
-from serve.models.gemma4 import (BOS, CALL, CALL_END, CHANNEL, CLOSE, END_TURN, EOS, HEAD, IMAGE, IMAGE_END, IMAGE_PAD,
+from serve.dialects import dialect_for
+from serve.dialects.gemma4 import (BOS, CALL, CALL_END, CHANNEL, CLOSE, END_TURN, EOS, HEAD, IMAGE, IMAGE_END, IMAGE_PAD,
                                  OWN_TOKENS, QUOTE, RESPONSE, Gemma4, Gemma4Parser)
 from serve.service import Service
 from serve.util.text import ByteTokenizer

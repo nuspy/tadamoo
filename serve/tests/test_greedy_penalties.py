@@ -4,7 +4,7 @@ import threading
 import unittest
 
 from serve.engine.mock import MockEngine
-from serve.models.qwen import Qwen
+from serve.dialects.qwen import Qwen
 from serve.service import Service
 from serve.util.text import ByteTokenizer
 

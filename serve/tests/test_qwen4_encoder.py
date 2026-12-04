@@ -9,9 +9,9 @@ from pathlib import Path
 
 from serve.engine.mock import MockEngine
 from serve.frontend import TemplateRequestError, openai_to_messages
-from serve.models import CHAT_PROTOCOL_KEY, dialect_for
-from serve.models.qwen import Qwen
-from serve.models.qwen4 import QWEN4_PROTOCOL, Qwen4, Qwen4Template
+from serve.dialects import CHAT_PROTOCOL_KEY, dialect_for
+from serve.dialects.qwen import Qwen
+from serve.dialects.qwen4 import QWEN4_PROTOCOL, Qwen4, Qwen4Template
 from serve.service import Service
 from serve.util.text import ByteTokenizer
 

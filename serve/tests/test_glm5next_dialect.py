@@ -6,10 +6,10 @@ import random
 import unittest
 from pathlib import Path
 
-from serve.models import dialect_for
-from serve.models.glm5next import (CALL, CALL_END, KEY, KEY_END, RESPONSE, RESPONSE_END, THINK, THINK_END, VALUE,
+from serve.dialects import dialect_for
+from serve.dialects.glm5next import (CALL, CALL_END, KEY, KEY_END, RESPONSE, RESPONSE_END, THINK, THINK_END, VALUE,
                                    VALUE_END, Glm5Next, GlmParser)
-from serve.models.qwen import Qwen
+from serve.dialects.qwen import Qwen
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 TEMPLATE = (FIXTURES / "glm5next_chat_template.jinja").read_text(encoding="utf-8")

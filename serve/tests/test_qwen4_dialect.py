@@ -6,9 +6,9 @@ import os
 import unittest
 
 from serve import frontend
-from serve.models import dialect_for
-from serve.models.qwen import Qwen
-from serve.models.qwen4 import Qwen4, is_qwen4_template
+from serve.dialects import dialect_for
+from serve.dialects.qwen import Qwen
+from serve.dialects.qwen4 import Qwen4, is_qwen4_template
 
 # the shape of the Qwen4-35B-A3B template, reduced to what the dialect depends on
 QWEN4 = """\
