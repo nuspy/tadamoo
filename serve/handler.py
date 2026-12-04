@@ -400,6 +400,10 @@ def make_handler(svc: Service, remote: bool = False):
                 self.send_header("X-Request-Id", self.live.id)
             super().end_headers()
 
+        def _pin_session(self) -> bool:
+            """Per-request opt-in (`x-session-conversations: 1`): keep this session pinned to a single slot."""
+            return (self.headers.get("x-session-conversations") or "").strip() == "1"
+
         def _session_id(self, req) -> str | None:
             """The conversation this request belongs to, or None when it names no session."""
             extra = getattr(svc, "session_headers", ())
@@ -5185,18 +5189,21 @@ def make_handler(svc: Service, remote: bool = False):
             self._watch_client(cancel)
             if validator is None:
                 chunks = primed(openai_chunks(svc, req, ids, thinking, tools, max_new, cancel, force=force,
-                                          session=self._session_id(req), live=self.live), ids)
+                                          session=self._session_id(req), live=self.live,
+                                          pin_session=self._pin_session()), ids)
             else:                                             # validated, and tried again with the error fed back
                 def start(feedback):
                     if trace is not None:
                         trace.attempt = (trace.attempt or 0) + 1
                     if feedback is None:
                         return primed(openai_chunks(svc, req, ids, thinking, tools, max_new, cancel, force=force,
-                                          session=self._session_id(req), live=self.live), ids)
+                                          session=self._session_id(req), live=self.live,
+                                          pin_session=self._pin_session()), ids)
                     again = retry_messages(messages, *feedback)
                     ids2, thinking2, max_new2 = svc.prepare(again, tools, kw, asked, force=force)
                     return primed(openai_chunks(svc, req, ids2, thinking2, tools, max_new2, cancel, force=force,
-                                          session=self._session_id(req), live=self.live), ids2)
+                                          session=self._session_id(req), live=self.live,
+                                          pin_session=self._pin_session()), ids2)
                 chunks = structured_retry_chunks(start, validator, retries, trace.note if trace is not None else None,
                                                  constrained=bool(req.get(GRAMMAR_KEY)))
             if not req.get("stream"):
@@ -5267,7 +5274,8 @@ def make_handler(svc: Service, remote: bool = False):
                 yield from asm.start()
                 done = None
                 with closing(svc.run(ids, thinking, tools, max_new, req, cancel, force=force,
-                                     session=self._session_id(req), live=self.live)) as inference:
+                                     session=self._session_id(req), live=self.live,
+                                     pin_session=self._pin_session())) as inference:
                     for kind, x in inference:
                         if kind == "ping":
                             yield None
@@ -5447,7 +5455,8 @@ def make_handler(svc: Service, remote: bool = False):
             cancel = threading.Event()
             self._watch_client(cancel)
             events = primed(anthropic_events(svc, req, ids, thinking, tools, max_new, cancel, force=force,
-                                          session=self._session_id(req), live=self.live), ids)
+                                          session=self._session_id(req), live=self.live,
+                                          pin_session=self._pin_session()), ids)
             if not req.get("stream"):
                 return self._json(200, anthropic_collect(events))
             self._sse()
