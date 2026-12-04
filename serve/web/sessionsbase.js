@@ -68,9 +68,9 @@
       const msg = h("p", "setstatus" + (noteBad ? " bad" : ""), note); msg.id = "sb-msg-" + kind; msg.setAttribute("role", "status"); msg.setAttribute("aria-live", "polite");
       root.append(
         h("p", "setnote", T(info.chosen ? "sb.chosen" : "sb.default"), " ", h("code", "", info.current)),
-        info.running ? h("p", "setnote", T("sb.running", info.running)) : null,
+        info.running ? h("p", "setnote", T("sb.running", info.running)) : "",
         h("div", "kn-field", label, h("div", "pfrow wrap", input, test, go), help),
-        checked && checked.ok ? h("p", "setnote", T("sb.ready", checked.files, size(checked.bytes)), checked.paths_inside ? " " + T("sb.paths", checked.paths_inside) : "") : null,
+        checked && checked.ok ? h("p", "setnote", T("sb.ready", checked.files, size(checked.bytes)), checked.paths_inside ? " " + T("sb.paths", checked.paths_inside) : "") : "",
         msg);
     }
     document.addEventListener("tadamoo:lang", draw);

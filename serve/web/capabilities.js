@@ -172,11 +172,11 @@
       list.append(li);
     });
     sec.append(h("h3", "", T("cp.on.title")), h("p", "setnote", T("cp.on.help")), h("p", "setnote cp-scorenote", T("cp.on.score")), sources,
-      !online.tools.npm ? h("p", "setnote warnnote", T("cp.on.nonpm")) : null, !online.tools.uv && !online.tools.pip ? h("p", "setnote warnnote", T("cp.on.nopy")) : null,
+      !online.tools.npm ? h("p", "setnote warnnote", T("cp.on.nonpm")) : "", !online.tools.uv && !online.tools.pip ? h("p", "setnote warnnote", T("cp.on.nopy")) : "",
       numberField(T("cp.on.min"), s.min_score, v => saveOnline({ min_score: v }), T("cp.on.min.tip")),
       h("fieldset", "cp-fs", h("legend", "", T("cp.on.weights")), h("p", "setnote", T("cp.on.weights.help")), weights),
       h("label", "cp-field", h("span", "", T("cp.on.market")), market),
-      h("label", "cp-check", auto, h("span", "", T("cp.on.auto"))), s.auto_install ? riskLabel(T("cp.on.risk")) : null,
+      h("label", "cp-check", auto, h("span", "", T("cp.on.auto"))), s.auto_install ? riskLabel(T("cp.on.risk")) : "",
       h("h4", "", T("cp.on.installed")), online.installed.length ? list : h("p", "dim", T("cp.on.none")));
     return sec;
   }
@@ -275,7 +275,7 @@
     if (hosts.visual) hosts.visual.replaceChildren(noteLine(), visualBox());
     if (hosts.apps) hosts.apps.replaceChildren(noteLine(), appsBox());
     hosts.tree.replaceChildren(h("p", "setnote", T("cp.help")), noteLine(), ...treeBlock(TREE_KINDS[cxSub] ? cxSub : "skill"));
-    if (hosts.sources) hosts.sources.replaceChildren(noteLine(), foldersBox(), requestsBox(), online ? onlineBox() : null, h("h3", "", T("cp.found.other")), ...treeBlock("sources"));
+    if (hosts.sources) hosts.sources.replaceChildren(noteLine(), foldersBox(), requestsBox(), online ? onlineBox() : "", h("h3", "", T("cp.found.other")), ...treeBlock("sources"));
   }
 
   document.addEventListener("tadamoo:capabilities-changed", load);                  // something was imported, re-imported or deleted (imported.js)

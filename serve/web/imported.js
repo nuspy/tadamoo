@@ -150,8 +150,8 @@
     box.append(h("p", "", any ? T("im.re.counts", counts.added, counts.removed, counts.changed) : T("im.re.nofiles")), h("ul", "im-difflist", diffLines(p.diff)));
     (p.parts || []).forEach(x => box.append(h("p", "setnote", `${x.key}: ${T("im.part." + x.state)}`)));
     if ((p.parts_removed || []).length) box.append(h("p", "setnote warnnote", T("im.re.gone", p.parts_removed.join(", "))));
-    if (kind === "plan") box.append(h("p", "setnote", T("im.re.plankeeps")), p.ran ? h("p", "setnote warnnote", T("im.re.planran")) : null);
-    if (kind === "mcp") box.append(h("p", "setnote", T("im.mcp.runs", p.now_runs)), p.turns_off ? h("p", "setnote warnnote", T("im.re.turnsoff")) : null);
+    if (kind === "plan") box.append(h("p", "setnote", T("im.re.plankeeps")), p.ran ? h("p", "setnote warnnote", T("im.re.planran")) : "");
+    if (kind === "mcp") box.append(h("p", "setnote", T("im.mcp.runs", p.now_runs)), p.turns_off ? h("p", "setnote warnnote", T("im.re.turnsoff")) : "");
     const can = (p.dependencies || []).filter(x => x.exists && !x.imported);
     if (can.length) { deps = h("input"); deps.type = "checkbox"; deps.checked = true; box.append(h("label", "im-check", deps, h("span", "", T("im.dep.bring", can.length)))); }
     if (p.local_edited) {

@@ -204,7 +204,7 @@
     on.onchange = () => { role.enabled = on.checked; touch(); box.dataset.off = role.enabled ? "" : "1"; };
     box.dataset.off = role.enabled === false ? "1" : "";
     const title = h("span", "pv-crole-name", role.name || "…"), where = h("span", "pv-badge", nameOfRoute(role.route));
-    sum.append(...(moderator ? [] : [tick]), title, where, role.ok === false && role.route ? h("span", "pv-bad", "!") : null);
+    sum.append(...(moderator ? [] : [tick]), title, where, role.ok === false && role.route ? h("span", "pv-bad", "!") : "");
     const name = h("input"), job = h("textarea"), persona = h("select", "", personaOptions(role)), route = h("select", "", routeOptions());
     name.type = "text"; name.maxLength = lim.name; name.value = role.name; name.autocomplete = "off";
     job.rows = 2; job.maxLength = lim.job; job.value = role.job; persona.value = role.persona || ""; route.value = role.route || "";

@@ -106,7 +106,7 @@
     const keybox = keyBox();
     root.replaceChildren(
       h("p", "help", T("nw.help")),
-      d.reason ? h("p", "nw-reason", T("nw.reason." + d.reason)) : null,
+      d.reason ? h("p", "nw-reason", T("nw.reason." + d.reason)) : "",
       h("fieldset", "nw-set", h("legend", "", T("nw.listen")), h("p", "nw-help", T("nw.listen.help")),
         row(h("div", "nw-pair", h("div", "nw-col", labelFor(host, T("nw.f.host")), host), h("div", "nw-col nw-narrow", labelFor(port, T("nw.f.port")), port))),
         listenOpts, note("host"), note("port")),
