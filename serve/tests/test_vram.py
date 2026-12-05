@@ -2,6 +2,7 @@
 import io
 import json
 import queue
+import threading
 import unittest
 import urllib.error
 import urllib.request
@@ -43,6 +44,7 @@ class EngineCommand(unittest.TestCase):
         e.proc.poll.return_value = None
         e.proc.stdin = io.StringIO()
         e.ended = False
+        e.wlock = threading.Lock()                     # what a started engine writes its commands under
         e.lines = queue.Queue()
         for r in replies:
             e.lines.put(r)

@@ -368,7 +368,8 @@ class OverHttp(Server):
         orig_handle_error = self.httpd.handle_error
 
         def capture_error(req, addr):
-            errors.append(sys.exc_info()[1])
+            if not isinstance(sys.exc_info()[1], ConnectionError):   # the client's hang-up itself (Windows says so)
+                errors.append(sys.exc_info()[1])
             orig_handle_error(req, addr)
 
         self.httpd.handle_error = capture_error

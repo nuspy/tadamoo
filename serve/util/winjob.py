@@ -70,5 +70,5 @@ def contain(proc) -> bool:
             return False
     try:
         return bool(_k32.AssignProcessToJobObject(_job, int(proc._handle)))
-    except (AttributeError, OSError, ValueError):
+    except (AttributeError, OSError, TypeError, ValueError):     # not a real process (a test double)
         return False

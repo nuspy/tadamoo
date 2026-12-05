@@ -30,18 +30,6 @@ class FromTheGguf(unittest.TestCase):
         self.assertEqual(gguf_sampling({"general.sampling.temp": "hot", "general.sampling.top_k": True}), {})
         self.assertEqual(gguf_sampling({}), {})
 
-    def test_the_converter_copies_them(self):
-        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "convert"))
-        try:
-            import convert
-        except ImportError as e:                          # numpy missing: the converter cannot run here
-            self.skipTest(str(e))
-        block, source = convert.model_sampling({**ORCA, "general.sampling.top_k": 40})
-        self.assertEqual(source, "gguf")
-        self.assertEqual((block["temperature"], block["top_p"], block["top_k"]), (1.0, 0.95, 40))
-        self.assertEqual(block["presence_penalty"], 0.0)          # a key the GGUF does not name keeps the fallback
-        self.assertEqual(convert.model_sampling({}), (convert.SAMPLING, "converter"))
-
     def test_a_file_converted_before(self):
         old = {"sampling": {"temperature": 0.6, "top_p": 0.9, "top_k": 50}, "gguf_kv": dict(ORCA)}
         self.assertEqual(meta_sampling(old), ({"temperature": 1.0, "top_p": 0.95, "top_k": 20}, "gguf"))

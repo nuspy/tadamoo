@@ -32,7 +32,7 @@ def fake_runner(calls: list, **extra):
 class Helpers(unittest.TestCase):
     def test_the_standard_settings_and_their_overrides(self):
         s = benchrun.standard_settings({"kv": "fp16", "nothing": 1, "spec": None})
-        self.assertEqual((s["kv"], s["spec"], s["parallel"], s["vision-hold"], s["max-context"]), ("fp16", 7, 1, "release", 131072))
+        self.assertEqual((s["kv"], s["spec"], s["max-running"], s["vision-hold"], s["max-context"]), ("fp16", 7, 1, "release", 131072))
         self.assertNotIn("nothing", s)
 
     def test_the_config_file_of_a_test_server(self):

@@ -13,6 +13,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -78,9 +79,17 @@ def set_flag(args: list, flag: str, value) -> list:
     return out if value is None else [*out, flag, str(value)]
 
 
+def _binary_flags(exe: Path) -> set[str] | None:
+    """The long flags written in a binary that may not list its own (Strata); None when it cannot be read."""
+    try:
+        data = exe.read_bytes()
+    except OSError:
+        return None
+    return {m.decode() for m in re.findall(rb"(?<![!-~])--[a-z0-9][a-z0-9-]*(?![!-~])", data)}
+
+
 def _flags_ok(exe: Path, flags: list[str]) -> None:
-    from serve import config
-    known = config.engine_flags_of(str(exe))
+    known = _binary_flags(exe)
     if known is None:
         return
     lacking = [f for f in flags if f not in known]
