@@ -174,7 +174,7 @@ class ChannelRules(unittest.TestCase):
                          [("tool", 0, "<a"), ("tool", 0, "/>"), ("tool", 1, "<b"), ("tool", 1, "tail")])
 
     def test_inkling2_framing_tokens_stay_out_of_logprobs(self):
-        from serve.models.inkling2 import END, END_TURN, HEADER, TEXT, THINK, TOOL_JSON, Inkling2Parser
+        from serve.dialects.inkling2 import END, END_TURN, HEADER, TEXT, THINK, TOOL_JSON, Inkling2Parser
 
         frame = {HEADER, THINK, TEXT, END, END_TURN}
         tools = [{"name": "search", "parameters": {"type": "object", "properties": {"q": {"type": "string"}}}}]

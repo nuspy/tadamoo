@@ -456,7 +456,7 @@ if ($accesi.Count) {
     Scrivi "  $(T 'modello:   ' 'model:     ') $($s.Salute.model) ($(T 'contesto' 'context') $($s.Salute.max_context) token, $carico)"
     if ($imp -and $imp.running) {
         $r = $imp.running
-        Scrivi "  $(T 'impostazioni in uso' 'settings in use'): kv $($r.'engine.kv'), spec $($r.'engine.spec'), $(T 'cache esperti' 'expert cache') $($r.'engine.expert-cache'), slot $($r.'server.parallel')"
+        Scrivi "  $(T 'impostazioni in uso' 'settings in use'): kv $($r.'engine.kv'), spec $($r.'engine.spec'), $(T 'cache esperti' 'expert cache') $($r.'engine.expert-cache'), slot $($r.'server.max-running')"
         if ($imp.config) { Scrivi "  $(T 'configurazione' 'config file'): $($imp.config)" }
     }
     $pidFile0 = Join-Path $Radice 'tadamoo.pid'

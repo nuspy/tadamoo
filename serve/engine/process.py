@@ -1961,7 +1961,7 @@ class ProcessEngine:
         """The tokens a prompt and its answer may take in `slot`."""
         if 0 <= slot < len(self.slot_ctx):
             return self.slot_ctx[slot]
-        return int((self.info or {}).get("slot_context") or 0) or self.max_context
+        return int((getattr(self, "info", None) or {}).get("slot_context") or 0) or self.max_context
 
     def side_context(self) -> int:
         """The technical session's context; 0 when the engine has none."""

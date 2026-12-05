@@ -330,7 +330,7 @@ class Inkling2Forcing(unittest.TestCase):
     with <|end_message|> before opening the forced call."""
 
     def setUp(self):
-        from serve.models.inkling2 import END, END_TURN, HEADER, OWN_TOKENS, TEXT, THINK, TOOL_JSON, Inkling2
+        from serve.dialects.inkling2 import END, END_TURN, HEADER, OWN_TOKENS, TEXT, THINK, TOOL_JSON, Inkling2
 
         self.END, self.END_TURN, self.HEADER = END, END_TURN, HEADER
         self.TEXT, self.THINK, self.TOOL_JSON = TEXT, THINK, TOOL_JSON

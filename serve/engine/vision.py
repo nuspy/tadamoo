@@ -237,10 +237,10 @@ class Vision:
     def _start(self):
         args, log, env = self.spawn
         t0 = time.time()
-        self.proc = lifeline.popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log or subprocess.DEVNULL,
-                                   text=True, encoding="utf-8", bufsize=1, env=env)
-        contain(self.proc)                              # ends with the server, however it ends (Windows)
-        frame_pipes(self.proc, False)
+        proc = lifeline.popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log or subprocess.DEVNULL,
+                              text=True, encoding="utf-8", bufsize=1, env=env)
+        self.proc = proc
+        contain(proc)                                   # ends with the server, however it ends (Windows)
         try:
             frame_pipes(proc, False)
             line = self._readline(VISION_READY_S, "the vision encoder did not start")

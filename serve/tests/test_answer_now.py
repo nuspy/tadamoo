@@ -331,7 +331,7 @@ class Inkling2AnswerNow(unittest.TestCase):
     must see "thinking" (200), not a spurious 409 "answering", while after answer text it returns 409 "answering"."""
 
     def test_between_before_answer_accepts_answer_now_and_after_answer_refuses(self):
-        from serve.models.inkling2 import END, END_TURN, HEADER, OWN_TOKENS, TEXT, THINK, Inkling2
+        from serve.dialects.inkling2 import END, END_TURN, HEADER, OWN_TOKENS, TEXT, THINK, Inkling2
 
         FIXTURES = Path(__file__).resolve().parent / "fixtures"
         OFFICIAL = (FIXTURES / "inkling2_chat_template.jinja").read_text(encoding="utf-8")
