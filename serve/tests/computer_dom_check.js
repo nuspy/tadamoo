@@ -59,8 +59,9 @@ async function main() {
     await check(`${tag}: it can be turned off, and turning it on again asks first and, said no, stays off`, async () => {
       await ev(`q("#wl-cc-on").click(); return 1;`);                                       // on by default: turning it off needs no question
       await waitFor(`q("#wl-cc-on").checked === false`, "the switch to go off");
-      await sleep(500);
-      if ((await jget("api/computer")).enabled) throw new Error("it was not saved as off");
+      let saved = false;                                                                   // the POST ends when it ends
+      for (let i = 0; i < 40 && !saved; ++i) { saved = !(await jget("api/computer")).enabled; if (!saved) await sleep(250); }
+      if (!saved) throw new Error("it was not saved as off");
       await ev(`q("#wl-cc-on").click(); return 1;`);
       await waitFor(`!!q("dialog.risk-dialog")`, "the question");
       await ev(`q("dialog.risk-dialog .btn.ghost").click(); return 1;`);
