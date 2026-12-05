@@ -140,9 +140,10 @@ class FakeSink:
         self.name = name
         self.on_block = None
 
-    def play(self, samples, rate, keep_going=lambda: True) -> bool:
+    def play(self, samples, rate, keep_going=lambda: True, gain=None) -> bool:
         if self.on_block:
             self.on_block()
+        self.gain = gain() if gain is not None else 1.0              # the volume the block would be played at
         if not keep_going():
             return False
         FakeSink.plays.append((self.name, len(samples), rate))

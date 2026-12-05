@@ -19,7 +19,8 @@ from .audio import NO_VIRTUAL_MIC
 log = logging.getLogger("callbridge.meetbot.speak")
 
 PAUSE_S = 1.2               # silence from the others before the bot starts
-INTERRUPT_S = 0.8           # somebody heard this recently: the bot stops talking
+TAKE_FLOOR_S = 1.0          # somebody has been talking over the bot this long without being judged a nod: the bot stops
+DUCK_GAIN = 0.3             # the bot's volume while somebody talks over it, until it is known whether they take the floor
 GIVE_UP_S = 20.0            # a reply that waited this long for a pause is stale
 REPLY_MAX_CHARS = 400
 CONTEXT_LINES = 12
@@ -48,17 +49,43 @@ def addressed(text: str, names: Iterable[str]) -> bool:
 
 
 class Floor:
-    """Who has the floor: the last time somebody else was heard (speech, or the platform's active speaker)."""
+    """Who has the floor: the last time somebody else was heard (speech, or the platform's active speaker), and whether somebody talking over
+    the bot takes the floor. Speech over the bot ducks it at once; words judged noise, echo or a nod give the volume back; any other words,
+    or speech that goes on for TAKE_FLOOR_S, stop it."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
         self._last = float("-inf")
+        self._over_since: float | None = None      # somebody started talking and was not judged yet
+        self._taken = False                        # words that are a turn were heard
 
     def heard(self) -> None:
         self._last = self._clock()
+        if self._over_since is None:
+            self._over_since = self._last
+
+    def words(self, text: str, said: str = "") -> bool:
+        """Words of somebody else. True when they are a turn of their own (not noise, echo of the bot or a nod)."""
+        from ..interruption_policy import Esito, classifica
+        self._last = self._clock()
+        turn = classifica(text, detto=said)[0] is not Esito.IGNORA
+        self._over_since = None
+        self._taken = self._taken or turn
+        return turn
 
     def quiet(self, for_s: float = PAUSE_S) -> bool:
         return self._clock() - self._last >= for_s
+
+    def begin_turn(self) -> None:
+        """The bot starts speaking: nothing said before counts as talking over it."""
+        self._over_since, self._taken = None, False
+
+    def gain(self) -> float:
+        return DUCK_GAIN if self._taken or self._over_since is not None else 1.0
+
+    def yields(self) -> bool:
+        """Whether the bot gives the floor up now."""
+        return self._taken or (self._over_since is not None and self._clock() - self._over_since >= TAKE_FLOOR_S)
 
 
 def fence(text: str) -> str:
@@ -184,8 +211,10 @@ class MeetingVoice:
                             self._lips(samples, rate)
                         except Exception as e:  # noqa: BLE001 (the avatar is a plus)
                             log.warning("the avatar's lips could not be moved: %s", e)
+                    self.floor.begin_turn()
                     return bool(self._sink_factory(self.mic_name).play(
-                        samples, rate, lambda: not self.stop.is_set() and (not wait_for_pause or self.floor.quiet(INTERRUPT_S))))
+                        samples, rate, lambda: not self.stop.is_set() and (not wait_for_pause or not self.floor.yields()),
+                        gain=self.floor.gain if wait_for_pause else None))
                 finally:
                     if self._mic is not None:
                         self._mic[1]()

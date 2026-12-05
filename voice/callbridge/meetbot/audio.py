@@ -151,7 +151,9 @@ class DeviceSink:
     def __init__(self, name: str) -> None:
         self.name = name
 
-    def play(self, samples: np.ndarray, rate: int, keep_going: Callable[[], bool] = lambda: True) -> bool:
+    def play(self, samples: np.ndarray, rate: int, keep_going: Callable[[], bool] = lambda: True,
+             gain: Callable[[], float] | None = None) -> bool:
+        """Plays at the device's rate in blocks of 100 ms; `keep_going` is asked before each block and `gain` gives its volume."""
         import sounddevice as sd
         index = next(i for i, d in enumerate(sd.query_devices()) if d["name"] == self.name and d.get("max_output_channels", 0) > 0)
         target = int(sd.query_devices(index)["default_samplerate"])
@@ -161,5 +163,6 @@ class DeviceSink:
             for start in range(0, len(pcm), block):
                 if not keep_going():
                     return False
-                out.write(pcm[start:start + block].reshape(-1, 1))
+                g = gain() if gain is not None else 1.0
+                out.write((pcm[start:start + block] * g if g != 1.0 else pcm[start:start + block]).reshape(-1, 1))
         return True

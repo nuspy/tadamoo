@@ -121,6 +121,7 @@ class MeetingSession:
         self._lost_since: float | None = None
         self._ending = self._finalized = self._kept = False
         self._busy_reply = False
+        self._waiting: list[str] = []              # requests addressed to the bot while it was answering
         self._main: threading.Thread | None = None
         self._mic_want = self._mic_on = self._cam_on = False
         self._mic_ready = threading.Event()
@@ -343,7 +344,7 @@ class MeetingSession:
                 return
             if not text or consent.is_echo(text, self._said):
                 continue
-            self.floor.heard()
+            self.floor.words(text, self._said[-1] if self._said else "")
             if self.gate.hear(text, "voice") == "objection":
                 self._sync_gate()
                 return
@@ -430,7 +431,11 @@ class MeetingSession:
 
     # ---- replies
     def _maybe_reply(self, text: str, now: float) -> None:
-        if not self.plan.speak or self.speak_blocked or self._busy_reply or self._ending:
+        if not self.plan.speak or self.speak_blocked or self._ending:
+            return
+        if self._busy_reply:
+            if speak.addressed(text, self._names):
+                self._waiting.append(text)          # asked while the bot answers: answered right after, not dropped
             return
         if not speak.addressed(text, self._names):
             if not self.plan.proactive or now - self._last_proactive < speak.PROACTIVE_GAP_S:
@@ -452,7 +457,12 @@ class MeetingSession:
         except Exception as e:  # noqa: BLE001 (a brain that is down must not stop the minutes)
             log.warning("no reply: %s", e)
         finally:
-            self._busy_reply = False
+            nxt = " ".join(self._waiting)
+            self._waiting.clear()
+            if nxt and not self._ending and self.gate.state == consent.GRANTED:
+                self._async(lambda: self._reply(nxt), track=False)       # the requests that came meanwhile, asked together
+            else:
+                self._busy_reply = False
 
     def _async(self, fn: Callable[[], None], track: bool = True) -> None:
         t = threading.Thread(target=fn, name="meeting-voice", daemon=True)

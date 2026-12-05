@@ -135,7 +135,7 @@ class CopilotSession:
             except queue.Empty:
                 continue
             if text:
-                self.floor.heard()
+                self.floor.words(text)
                 self.process(text)
 
     def process(self, text: str) -> CopilotEntry:

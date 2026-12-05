@@ -109,6 +109,23 @@ def test_it_replies_only_to_a_person_who_addressed_it_and_only_after_consent(tmp
     assert "what do you think of the new deadline" in r.brains.direct.prompts[0]
 
 
+def test_a_request_made_while_it_answers_is_answered_after_not_dropped(tmp_path):
+    r = Rig(tmp_path, make_plan(speak=True, consent_window_s=20))
+    r.announce()
+    r.settle()
+    r.run(21)
+    FakeSink.plays.clear()
+    bot = r.session
+    bot._busy_reply = True                                            # an answer is being given
+    bot._maybe_reply("TaDaMoo Bot, and what about the budget?", 0.0)
+    bot._maybe_reply("we should move the deadline", 0.0)              # not addressed: not queued
+    assert bot._waiting == ["TaDaMoo Bot, and what about the budget?"]
+    bot._reply("TaDaMoo Bot, what do you think of the new deadline?")   # the answer ends: the waiting request follows
+    wait_reply(r)
+    prompts = r.brains.direct.prompts
+    assert len(prompts) == 2 and "and what about the budget" in prompts[1] and not bot._busy_reply and bot._waiting == []
+
+
 def test_proactive_mode_may_speak_unasked_but_not_more_than_once_in_a_while(tmp_path):
     r = Rig(tmp_path, make_plan(speak=True, proactive=True, consent_window_s=20))
     r.announce()
@@ -193,12 +210,38 @@ def test_it_gives_up_when_nobody_ever_pauses():
     assert v.say("Hello") is False and FakeSink.plays == [] and tts.said == []
 
 
-def test_it_stops_when_somebody_starts_speaking_while_it_talks():
+def test_it_stops_when_somebody_keeps_speaking_while_it_talks():
     from meet_fakes import Clock
     clock = Clock()
     floor = speak.Floor(clock)
     FakeSink.plays = []
-    v, _ = make_voice(floor, sink_hook=floor.heard)     # someone starts as the playback begins
+
+    def keeps_talking():
+        floor.heard()                                   # someone starts as the playback begins
+        clock.sleep(speak.TAKE_FLOOR_S)                 # and is still talking
+
+    v, _ = make_voice(floor, sink_hook=keeps_talking)
+    assert v.say("Hello") is False and FakeSink.plays == []
+
+
+def test_speech_over_it_ducks_it_first_and_a_nod_gives_the_volume_back():
+    from meet_fakes import Clock
+    clock = Clock()
+    floor = speak.Floor(clock)
+    FakeSink.plays = []
+    v, _ = make_voice(floor, sink_hook=floor.heard)     # someone makes a sound as the playback begins
+    sinks = []
+    v._sink_factory = (lambda f: lambda name: sinks.append(f(name)) or sinks[-1])(v._sink_factory)
+    assert v.say("Hello") is True and sinks[-1].gain == speak.DUCK_GAIN        # not stopped at once: lowered
+    assert floor.words("sì sì") is False and floor.gain() == 1.0 and not floor.yields()
+
+
+def test_words_that_are_a_turn_stop_it():
+    from meet_fakes import Clock
+    clock = Clock()
+    floor = speak.Floor(clock)
+    FakeSink.plays = []
+    v, _ = make_voice(floor, sink_hook=lambda: floor.words("wait, I have a different question about the budget"))
     assert v.say("Hello") is False and FakeSink.plays == []
 
 
