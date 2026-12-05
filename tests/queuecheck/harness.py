@@ -78,7 +78,11 @@ class Server:
         except Exception:
             self.proc.kill()
         self.log.close()
-        shutil.rmtree(self.dir, ignore_errors=True)
+        for _ in range(20):
+            shutil.rmtree(self.dir, ignore_errors=True)
+            if not self.dir.exists():
+                break
+            time.sleep(0.5)
 
 
 RECORDER = r"""(() => {

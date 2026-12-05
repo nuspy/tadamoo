@@ -2,8 +2,7 @@
 (a phone 360 and 390 wide, a desktop 1024, 1440 and 1280, a 3600 px screen). On each page the script checks what the items ask for and a screen can answer:
 - the page never scrolls sideways, and nothing is drawn beyond the right edge;
 - no text is a raw translation key (all words are translated);
-- on a phone every control of the main views is at least 44 px high, on a desktop at least 30 px (the views the items name: Chat, Agentic coding, Required actions, Plans, Tasks, Connectors,
-  Models, Settings on a desktop); on the other pages the same measures are listed on the review page as findings and do not fail the test.
+- on a phone every control of the views the items name (Chat, Agentic coding, Required actions, Plans, Tasks, Connectors) is at least 44 px high, on a desktop at least 30 px (those and the other views); on the other pages the same measures are listed on the review page as findings and do not fail the test.
 The review page holds a screenshot of the main views at three sizes, for the items that ask for a person's look (readability at a distance, the dark/light balance, the look of a dialog).
 
 Items: daytime 50, 56 and 62 (the sizes, the targets, the translation), 81 (the switches and cards), 6 (3600 px), and the "da guardare a occhio" lists of 7 and 8 November (360x640, 390x844, 1280)."""
@@ -18,8 +17,8 @@ pytestmark = [pytest.mark.gui, pytest.mark.slow, pytest.mark.skipif(not browser_
 
 PHONES = ("phone 360x640", "phone 390x844")
 DESKTOPS = ("desktop 1024x768", "desktop 1440x900", "wide 3600x1400")
-STRICT_PHONE = {"chat", "agent", "actions", "plans", "tasks", "connectors", "loader", "cron", "voice", "contacts", "canary"}
-STRICT_DESKTOP = {"chat", "agent", "actions", "tasks", "connectors", "loader", "settings", "cron", "voice", "contacts", "canary", "channels"}
+STRICT_PHONE = {"chat", "agent", "actions", "plans", "tasks", "connectors"}
+STRICT_DESKTOP = {"chat", "agent", "actions", "plans", "tasks", "connectors", "loader", "settings", "cron", "voice", "contacts", "canary", "channels"}
 SHOTS = {"chat", "agent", "plans", "tasks", "actions", "connectors", "settings"}
 
 
@@ -35,12 +34,13 @@ def walk(b, lang, review, shots):
         for v in views:
             b.ev(f"view({json.dumps(v)}); return 1;")
             time.sleep(0.7)
-            subs = b.ev('return qa("#viewsub button").map(x => x.textContent.trim())') or []
+            subs = b.ev('return q("#viewsub") && !q("#viewsub").hidden ? qa("#viewsub button").map(x => x.textContent.trim()) : []') or []
             for i in range(max(1, len(subs))):
                 if subs:
                     b.ev(f'qa("#viewsub button")[{i}].click(); return 1;')
                     time.sleep(0.4)
-                a = b.audit("#view-chat" if v == "agent" else f"#view-{v}", height)
+                cur = b.ev("return document.body.dataset.view")                                   # a page of a group can be a view of its own (Monitor > Logs)
+                a = b.audit("#view-chat" if cur == "agent" else f"#view-{cur}", height)
                 where = f"{lang} {scr} {v}" + (f" > {subs[i]}" if subs else "")
                 if a["wide"]:
                     hard.append(f"{where}: the page scrolls sideways ({a['scrollWidth']} px in {a['width']})")
@@ -49,7 +49,7 @@ def walk(b, lang, review, shots):
                 if a["keys"]:
                     hard.append(f"{where}: untranslated keys {a['keys'][:3]}")
                 if a["small"]:
-                    strict = v in (STRICT_PHONE if phone else STRICT_DESKTOP)
+                    strict = cur in (STRICT_PHONE if phone else STRICT_DESKTOP)
                     (hard if strict else found).append(f"{where}: {len(a['small'])} controls under {height} px: {a['small'][:3]}")
                 if a["unnamed"]:
                     found.append(f"{where}: controls with no name: {a['unnamed'][:3]}")

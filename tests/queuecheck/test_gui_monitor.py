@@ -100,3 +100,36 @@ def test_06_wide_screen_shell(app, review, lang):
                did="Finestra emulata di 3600x1400: letta la dimensione dell'interfaccia, premuti Alt+1..Alt+7 e Ctrl+K con tasti veri, filtrata la tavolozza e premuto Invio.",
                check="Il testo si legge a distanza normale e nulla è minuscolo; la tavolozza è centrata e leggibile.", detail="zoom automatico 1,5; ogni Alt+n sceglie la scheda n",
                text=shown[:600], images=[b.png(WORK / f"wide-{lang}.png")])
+
+
+# 1 November (after the awareness features): the tabs move with the arrow keys, Home and End; the "work until done" button in the header calls what it says
+def test_awareness_tabs_with_the_keyboard_and_work_until_done(app, review):
+    server, b = app
+    b.screen("desktop 1440x900")
+    b.open(server.url + "?lang=en")
+    tabs = b.ev('return qa(".tabs .tab").map(t => t.dataset.view)')
+    b.click(f"#tab-{tabs[0]}")
+    b.ev(f'q("#tab-{tabs[0]}").focus(); return 1;')
+    b.key("ArrowRight", "ArrowRight", vk=39)
+    b.wait_for(f'document.body.dataset.view === "{tabs[1]}"', "ArrowRight selects the next tab")
+    b.key("End", "End", vk=35)
+    b.wait_for(f'document.body.dataset.view === "{tabs[-1]}"', "End selects the last tab")
+    b.key("Home", "Home", vk=36)
+    b.wait_for(f'document.body.dataset.view === "{tabs[0]}"', "Home selects the first tab")
+    b.key("ArrowLeft", "ArrowLeft", vk=37)
+    b.wait_for(f'document.body.dataset.view === "{tabs[-1]}"', "ArrowLeft from the first tab goes round to the last")
+    b.click("#tab-chat")
+    b.wait_for('q("#wud-toggle") && q("#wud-toggle").offsetParent !== null', "the work-until-done button")
+    if b.ev('return q("#ch-more") && q("#ch-more").offsetParent !== null && q("#wud-toggle").offsetParent === null'):
+        b.click("#ch-more")
+    before = b.ev('return q("#wud-toggle").getAttribute("aria-pressed") === "true"')
+    b.calls()
+    b.click("#wud-toggle")
+    b.wait_for(f'q("#wud-toggle").getAttribute("aria-pressed") === "{str(not before).lower()}"', "the button flips")
+    sent = b.called("POST", "api/persistence")
+    assert [c["json"] for c in sent] == [{"on": not before}]                                         # the page called what the button says
+    assert server.get("api/persistence")["on"] is (not before)
+    b.click("#wud-toggle")
+    b.wait_for(f'q("#wud-toggle").getAttribute("aria-pressed") === "{str(before).lower()}"', "the button flips back")
+    review.add("daytime-1nov-awareness", "Schede con le frecce e «Lavora fino in fondo»", ok=True, did="Frecce, Home e End sulle schede con tasti veri; il pulsante in intestazione premuto due volte.",
+               check="Il fuoco resta visibile sulla scheda scelta.", detail="chiamata della pagina: POST api/persistence con on invertito, stato sul server uguale", images=[b.png(WORK / "awareness.png")])

@@ -1247,7 +1247,7 @@ body[data-view="logs"] main { padding-bottom: calc(12px + env(safe-area-inset-bo
 .convs[hidden] { display: none; }
 .convs.shut { flex-basis: 40px; }
 .cv-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 50px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line-soft); font: 600 13px/1 var(--font-sans); }
-.cv-toggle { width: 28px; min-height: 28px; border-radius: 6px; color: var(--fg-2); font: 400 18px/1 var(--font-sans); }
+.cv-toggle { width: 30px; min-height: 30px; border-radius: 6px; color: var(--fg-2); font: 400 18px/1 var(--font-sans); }
 .cv-toggle:hover { background: var(--surface); color: var(--fg); }
 .convs.shut .cv-head { justify-content: center; padding: 0; }
 .convs.shut .cv-head b, .convs.shut .cv-body { display: none; }
