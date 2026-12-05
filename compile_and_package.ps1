@@ -220,6 +220,8 @@ try {
             (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
             Run cmake @('--build', 'build-win', '--parallel', '4')
         }
+        # no package of an engine whose tests fail: every CPU test, every Basalt-Plus feature test among them
+        Run ctest @('--test-dir', 'build-win', '-L', 'cpu', '-j', '8', '--output-on-failure', '--timeout', '900')
     }
     foreach ($exe in $(if ($NoEngine) { @() } else { @('basalt.exe', 'basalt-vision.exe', 'basalt-bench.exe') })) {
         if (-not (Test-Path (Join-Path $Root "bin\$exe"))) { throw "bin\$exe is missing: build the engine (run without -SkipEngine)" }

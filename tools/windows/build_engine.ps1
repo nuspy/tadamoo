@@ -1,0 +1,57 @@
+# Builds the engine and puts it in bin\ only when every test that needs no GPU passes.
+#
+#   .\tools\windows\build_engine.ps1 [-Build D:\path\build] [-Jobs 12] [-NoInstall]
+#
+# The programs are linked into <build>\stage (BASALT_BIN_DIR), never straight into bin\, which a running server uses.
+# Then: the engine's CPU tests (ctest -L cpu, which includes every Basalt-Plus feature test the configure insists on),
+# the converter's and the tools' tests, and the server's. Only when all pass are the new programs copied into bin\; a
+# program in use there is renamed to <name>.old first (Windows lets a running program's file be renamed), so the next
+# start of the engine takes the new one. Any failure stops the script and leaves bin\ as it was.
+param(
+    [string]$Build = '',
+    [int]$Jobs = 8,
+    [switch]$NoInstall
+)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+if (-not $Build) { $Build = Join-Path $root 'build-win' }
+$stage = Join-Path $Build 'stage'
+$exes = 'basalt.exe', 'basalt-bench.exe', 'basalt-probe.exe', 'basalt-vision.exe'
+Set-Location $root
+. (Join-Path $root 'tools\windows\vsenv.ps1')
+foreach ($v in 'CL', '_CL_') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
+$cuda = $env:CUDA_PATH -replace '\\', '/'
+New-Item -ItemType Directory -Force $stage | Out-Null
+(Get-Process -Id $PID).PriorityClass = 'BelowNormal'
+
+Write-Host '== configure and build'
+cmake -S . -B $Build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=120 -DCMAKE_C_COMPILER=cl `
+    -DCMAKE_CXX_COMPILER=cl "-DCMAKE_CUDA_COMPILER=$cuda/bin/nvcc.exe" "-DCUDAToolkit_ROOT=$cuda" -DBUILD_TESTING=ON `
+    "-DBASALT_BIN_DIR=$($stage -replace '\\', '/')"
+if ($LASTEXITCODE) { throw "configure failed ($LASTEXITCODE): a Basalt-Plus feature test may be missing (see the message above)" }
+cmake --build $Build --parallel $Jobs
+if ($LASTEXITCODE) { throw "build failed ($LASTEXITCODE): bin\ is unchanged" }
+
+Write-Host '== the engine''s CPU tests'
+ctest --test-dir $Build -L cpu -j $Jobs --output-on-failure --timeout 900
+if ($LASTEXITCODE) { throw "engine tests failed: bin\ is unchanged" }
+
+Write-Host '== the tools'' and the server''s tests'
+$py = Join-Path $root '.venv\Scripts\python.exe'
+$env:PYTHONUTF8 = '1'
+& $py -m pytest -q -p no:cacheprovider tools serve/tests --no-header
+if ($LASTEXITCODE) { throw "tools or server tests failed: bin\ is unchanged" }
+
+if ($NoInstall) { 'ALL TESTS PASSED (not installed: -NoInstall)'; return }
+Write-Host '== install into bin\'
+foreach ($f in $exes) {
+    $new = Join-Path $stage $f
+    if (-not (Test-Path $new)) { continue }
+    $dst = Join-Path $root "bin\$f"
+    if (Test-Path $dst) {
+        try { Copy-Item $new $dst -Force -ErrorAction Stop; continue }
+        catch { Move-Item $dst "$dst.old" -Force }   # in use: the running program keeps the renamed file
+    }
+    Copy-Item $new $dst -Force
+}
+'ALL TESTS PASSED, installed into bin\'
