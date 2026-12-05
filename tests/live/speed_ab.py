@@ -4,8 +4,8 @@
 
 Each binary generates from the bench prompts with TaDaMoo's settings: the prompt read on prefill.ids (16,672 tokens)
 and the decode on conv.ids (512 new tokens), at --spec 2 (deterministic) and --spec 7 (the real setting), `runs` times
-each, alternating the binaries so the card's warmth is shared. The figures are the engine's own "prompt X ms, N tokens in
-Y ms" line. A later binary passes when its medians are at least 97% of the first binary's (the run-to-run spread). The GPU
+each, alternating the binaries so the card's warmth is shared. The figures are the engine's own "decode" and "prefill"
+lines. A later binary passes when its medians are at least 97% of the first binary's (the run-to-run spread). The GPU
 power limit is written with the numbers. Results: <out>/speed_ab.json."""
 from __future__ import annotations
 
@@ -18,21 +18,21 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-FLAGS = ["--kv", "q4_0", "--expert-cache", "auto", "--prefill", "auto", "--resident-experts", "--greedy",
+FLAGS = ["--max-context", "32768", "--kv", "q4_0", "--expert-cache", "auto", "--prefill", "auto", "--resident-experts", "--greedy",
          "--ple-io", "direct", "--pool-workers", "15"]
-PROMPT_TOKENS = {"prefill": 16672, "conv": 38}
 
 
 def one(binary: str, model: str, prompt: str, max_new: int, spec: int) -> dict:
     cmd = [binary, "--model", model, "--tokens-file", str(ROOT / "data" / "bench" / f"{prompt}.ids"),
            "--max-new", str(max_new), "--spec", str(spec), *FLAGS]
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT), timeout=3600)
-    m = re.search(r"prompt (\d+) ms, (\d+) tokens in (\d+) ms", p.stderr)
-    if p.returncode != 0 or m is None:
-        return {"rc": p.returncode, "error": p.stderr[-400:]}
-    pm, n, dm = int(m.group(1)), int(m.group(2)), int(m.group(3))
-    return {"rc": 0, "prompt_tok_s": PROMPT_TOKENS[prompt] / (pm / 1000.0), "decode_tok_s": n / (dm / 1000.0) if dm else 0.0,
-            "tokens": n}
+    dec = re.search(r"^decode\s+(\d+) tokens in ([\d.]+) ms", p.stdout, re.M)
+    pre = re.search(r"^prefill\s+(\d+) tokens in ([\d.]+) ms", p.stdout, re.M)
+    if p.returncode != 0 or dec is None or pre is None:
+        return {"rc": p.returncode or 1, "error": (p.stderr or p.stdout)[-400:]}
+    n, dm = int(dec.group(1)), float(dec.group(2))
+    pn, pm = int(pre.group(1)), float(pre.group(2))
+    return {"rc": 0, "prompt_tok_s": pn / (pm / 1000.0), "decode_tok_s": n / (dm / 1000.0) if dm else 0.0, "tokens": n}
 
 
 def main() -> int:
