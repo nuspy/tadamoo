@@ -39,6 +39,8 @@ from .config import Config
 from .stt_client import STT_RATE, HandySttClient
 from .tts_client import HandyTtsClient
 from .turn_engine import ReplyProcessor, configure_tts
+from .interruption import (IGNORE, STOP_AND_INTEGRATE, Decision, Heard, InterruptionManager, Interruptions, TechnicalJudge,
+                           integration_note, offer_line, voice_verdict)
 from .interruption_policy import Esito, classifica
 from .util import coalesce_utterances, drain_queue
 from . import language_names
@@ -94,6 +96,9 @@ class StreamingSession:
     # risolto), non l'output. Riattivare solo con un jitter-buffer (silenzio di
     # riempimento tra le frasi) che tenga fed l'OutputStream.
     stream_tts = False
+    # Set by the session's starter when full duplex was chosen because the echo canceller is there: if the canceller does not start, the
+    # session goes back to half duplex instead of hearing its own voice from the speakers.
+    half_if_no_aec = False
 
     def __init__(
         self,
@@ -132,6 +137,15 @@ class StreamingSession:
         from .duplex_engine import Ducking
         self._duck = Ducking()
         self._ultimo_parlato = 0.0
+        # What is said over the voice is judged as on the phone (callbridge/interruption.py): the rules first, then the technical session
+        # for the grey zone, with four outcomes: ignore, finish then answer, stop and integrate, stop and answer at once.
+        self._im = InterruptionManager(
+            Interruptions(getattr(config, "interruptions_enabled", True), getattr(config, "interruption_judge_timeout_ms", 800),
+                          getattr(config, "interruption_duck_level", 0.3), getattr(config, "interruption_resume_offer", True)),
+            judge=self._interruption_judge())
+        self._next_turns: collections.deque = collections.deque()   # (text, note) answered before the next utterance
+        self._answer_open = False                                  # an answer of the brain is being given (its memory is open)
+        self._quiet_counting = False                               # the quiet before the offer to go on has started
         # _tts_active: il TTS sta riproducendo audio in questo momento.
         self._tts_active = threading.Event()
         # _processing: turno in elaborazione (half-duplex). Set dal momento in
@@ -175,6 +189,31 @@ class StreamingSession:
         self._voice_lock = threading.Lock()
         self.last_identity: dict | None = None
         self._contacts = self._open_contacts()
+
+    def _interruption_judge(self):
+        """The technical session of TaDaMoo's server as the judge of the grey zone; None when TaDaMoo's address is not usable."""
+        from .tadamoo_api import TadamooApi
+        try:
+            return TechnicalJudge(TadamooApi(self.cfg.tadamoo_base_url, self.cfg.tadamoo_token))
+        except (ValueError, AttributeError):
+            return None
+
+    def _decide_over_voice(self, utterance: str) -> tuple[Decision, str]:
+        """The decision for words said while the voice speaks, and the note for the brain when the answer is to be integrated. The voice
+        goes back up when they are ignored; the unspoken part of an answer stopped for a new request is kept for the offer to go on."""
+        spoken_part, left = self._im.split()
+        d = self._im.decide(Heard(utterance), can_integrate=getattr(self.brain, "mode", "") == "direct", said=(spoken_part, left))
+        log.info("Sopra la voce %r -> %s (%s, %s)", utterance[:48], d.action, d.source, d.reason)
+        if d.action == IGNORE:
+            self._duck.rialza()
+            return d, ""
+        if d.action == STOP_AND_INTEGRATE:
+            self._im.park("")
+            return d, integration_note(spoken_part, utterance)
+        if d.stops:
+            self._im.park(left if d.offer_resume else "")
+            self._quiet_counting = False
+        return d, ""
 
     @staticmethod
     def _open_contacts():
@@ -399,6 +438,9 @@ class StreamingSession:
                 ritardo_ms=int(getattr(self.cfg, "aec_ritardo_ms", 60)))
             if not aec.avvia():
                 aec = None
+        if aec is None and self.half_if_no_aec and not self.half_duplex:
+            self.half_duplex = True
+            log.warning("Cancellazione d'eco non attiva: la sessione torna half-duplex (microfono muto mentre la voce parla)")
         with HfpAudioIO(self.in_idx, self.out_idx, self.audio_rate,
                         self.cfg.block_ms, aec=aec) as audio:
             self._threads = [
@@ -494,10 +536,25 @@ class StreamingSession:
             richiesta, self._lang_request = self._lang_request, None
             if richiesta and self._lang_session is not None:
                 self._apply_outcome(tts, stt, self._lang_session.request(richiesta), speak=False)
-            try:
-                utterance = stt.utterances.get(timeout=0.5)
-            except queue.Empty:
-                continue
+            note = ""
+            if self._next_turns:
+                utterance, note = self._next_turns.popleft()
+            else:
+                try:
+                    utterance = stt.utterances.get(timeout=0.5)
+                except queue.Empty:
+                    self._maybe_offer(tts, stt)
+                    continue
+                if self._im.offer_open():
+                    verdict = voice_verdict(utterance)
+                    if verdict == "accept":
+                        rest = self._im.accept()
+                        log.info("Riprendo la risposta interrotta")
+                        self._deliver_response(tts, rest, stt)
+                        continue
+                    self._im.decline()
+                    if verdict == "decline":
+                        continue
 
             # In half-duplex: se non siamo in fase di ascolto attivo, scarta.
             # Questo previene che eco del TTS o rumore durante il warmup venga
@@ -540,19 +597,14 @@ class StreamingSession:
             # un'interruzione. Stesso classificatore del gateway — un "si' si'"
             # non toglie la parola a nessuno, l'eco nemmeno, e una domanda
             # nuova puo' aspettare la fine della frase.
-            if self._tts_active.is_set():
-                esito, perche = classifica(utterance, detto=self._last_response)
-                log.info("Sopra la voce %r -> %s (%s)",
-                         utterance[:48], esito.value, perche)
-                if esito is Esito.IGNORA:
-                    self._duck.rialza()
+            if self._tts_active.is_set() and not note:
+                d, note = self._decide_over_voice(utterance)
+                if d.action == IGNORE:
                     continue
-                if esito is Esito.FERMA:
+                if d.stops:
                     self._interrupt_tts(tts)
                 else:
-                    # ACCODA: si lascia finire quel che stava dicendo, poi si
-                    # risponde. Prima qualunque parola troncava la frase a
-                    # meta', compreso un assenso.
+                    # finish_then_answer: the voice finishes what it was saying, then the answer comes.
                     self._wait_tts_finished(tts)
 
             try:
@@ -580,7 +632,7 @@ class StreamingSession:
                         lang_out = self._lang_session.on_detection(utterance, heard, owner)
                         if lang_out is not None:
                             self._apply_outcome(tts, stt, lang_out)
-                    self._run_llm_turn(utterance, stt, tts)
+                    self._run_llm_turn(utterance, stt, tts, note=note)
             except Exception as e:  # noqa: BLE001 - errore lato cervello
                 log.error("Il cervello ha fallito sull'enunciato: %s", e)
             finally:
@@ -606,6 +658,19 @@ class StreamingSession:
                     self._cooldown.clear()
                     self._listening.set()
                     log.debug("Ascolto attivo")
+
+    def _maybe_offer(self, tts, stt) -> None:
+        """With the unspoken part of a stopped answer kept: once the voice has been quiet for a while, the offer to go on with it."""
+        if not self._im.has_parked():
+            return
+        busy = self._tts_occupato(tts)
+        if busy or not self._quiet_counting:
+            self._im.answer_ended()          # the quiet before the offer starts when the voice is done
+            self._quiet_counting = not busy
+            return
+        event = self._im.poll_offer()
+        if event is not None and event[0] == "offer":
+            self._deliver_response(tts, offer_line(self._lang_code), stt)
 
     def _say_alone(self, tts: HandyTtsClient, stt, text: str) -> None:
         """Dice `text` con il microfono muto, come una risposta: in half-duplex, poi la stessa pausa e lo scarto dell'eco di fine turno."""
@@ -643,9 +708,12 @@ class StreamingSession:
         """
 
     def _run_llm_turn(self, utterance: str, stt: HandySttClient,
-                      tts: HandyTtsClient) -> None:
-        """Interroga l'agente sull'enunciato e ne consegna la risposta al TTS."""
+                      tts: HandyTtsClient, note: str = "") -> None:
+        """Interroga l'agente sull'enunciato e ne consegna la risposta al TTS. `note`: what the brain must know besides the words (an
+        interrupted answer to integrate)."""
         interrupted = False
+        self._im.begin_answer(utterance)
+        self._answer_open = True
         # ReplyProcessor condiviso (senza media: il PTT non mostra allegati).
         reply = ReplyProcessor(extract_media=False)
         spoken_parts: list[str] = []
@@ -665,7 +733,7 @@ class StreamingSession:
         # mentre l'agente genera il resto -> primo audio molto prima. L'attesa di
         # fine avviene DOPO tutta la generazione (non tra le frasi), cosi' le
         # pause di generazione non riaprono il microfono a meta' risposta.
-        voice_note = self._voice_note()
+        voice_note = "\n".join(p for p in (note, self._voice_note()) if p)
         stream = (self.brain.respond_stream(utterance, self.utterance_source, context_note=voice_note) if voice_note
                  else self.brain.respond_stream(utterance, self.utterance_source))
         for text_chunk in stream:
@@ -675,8 +743,7 @@ class StreamingSession:
             # Full-duplex (cuffie): un nuovo enunciato in coda significa che
             # l'interlocutore sta gia' riparlando -> barge-in, abbandona la
             # risposta. In half-duplex NON si abbandona (turni gia' coalizzati).
-            if not self.half_duplex and not stt.utterances.empty():
-                log.info("Barge-in durante la generazione: abbandono la risposta")
+            if not self.half_duplex and not stt.utterances.empty() and self._words_while_writing(utterance, stt):
                 interrupted = True
                 break
             # Metadati speciali: voice_change per cambio lingua/voce TTS a runtime
@@ -769,6 +836,27 @@ class StreamingSession:
             # Avatar / non-streaming: risposta INTERA in un colpo (le sottoclassi
             # la instradano al worker video). "" se interrotta -> no-op.
             self._deliver_response(tts, full if not interrupted else "", stt)
+        self._answer_open = False
+
+    def _words_while_writing(self, utterance: str, stt) -> bool:
+        """Words heard while the brain writes, before anything is spoken. Noise, echo and a nod are dropped; a stop word drops the answer
+        and is answered; anything else is the person going on with the request, so the answer is dropped and the two are asked together.
+        True when the answer being written is dropped."""
+        try:
+            heard = stt.utterances.get_nowait()
+        except queue.Empty:
+            return False
+        esito, why = classifica(heard, detto=self._last_response)
+        if esito is Esito.IGNORA:
+            log.info("Durante la generazione, ignorato %r (%s)", heard[:48], why)
+            return False
+        if esito is Esito.FERMA:
+            log.info("Durante la generazione, la persona ferma: %r", heard[:48])
+            self._next_turns.append((heard, ""))
+        else:
+            log.info("Durante la generazione la persona aggiunge %r: le due richieste insieme", heard[:48])
+            self._next_turns.append((f"{utterance} {heard}", ""))
+        return True
 
     def _log_tts_sentence(self, sentence: str) -> None:
         """Traccia COSA va al TTS: senza questo, un audio spezzato o storpiato
@@ -779,6 +867,7 @@ class StreamingSession:
         """Sintetizza e accoda SUBITO una frase (streaming): l'uplink la riproduce
         appena pronta, mentre l'agente genera il resto."""
         self._log_tts_sentence(sentence)
+        self._im.add_sentence(sentence)
         tts.send_text(sentence)
         tts.flush()
 
@@ -882,6 +971,7 @@ class StreamingSession:
         barge-in in full-duplex."""
         if full:
             log.info("TTS <- %r", full)
+            self._remember_answer(full)
             tts.send_text(full)
             tts.flush()
             self._last_response = full
@@ -890,6 +980,13 @@ class StreamingSession:
         # arrivo (altrimenti niente attesa a vuoto di 12s).
         if self.half_duplex and full:
             self._wait_tts_finished(tts)
+
+    def _remember_answer(self, full: str) -> None:
+        """The text about to be spoken, in the memory that tells what was said when the person speaks over it; a line said outside an
+        answer of the brain (a greeting, a confirmation, the offer) is an answer of its own."""
+        if not self._answer_open:
+            self._im.begin_answer("")
+        self._im.add_sentence(full)
 
     def _wait_tts_finished(self, tts: HandyTtsClient,
                            start_timeout: float = 12.0, quiet: float = 1.5) -> None:
@@ -981,6 +1078,7 @@ class StreamingSession:
             if seg.sample_rate != self.audio_rate:
                 pcm = resample(pcm, seg.sample_rate, self.audio_rate)
             dur = len(pcm) / float(self.audio_rate)
+            self._im.add_segment(getattr(seg, "testo", "") or "", dur)
             busy = getattr(tts, "busy", None)
             generating = bool(busy()) if callable(busy) else False
             if _pending(audio) < 0.05 and hold_s + dur < UPLINK_PREBUFFER_S and (generating or not tts.audio.empty()):

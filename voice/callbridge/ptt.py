@@ -21,6 +21,8 @@ from .desktop import Desktop, DesktopUnsupported, KeyHook
 from .desktop import platform as desktop_platform
 from .handy_client import ensure_models_loaded
 from .streaming import StreamingSession
+from .aec_client import disponibile as aec_ready
+from .interruption import IGNORE
 
 log = logging.getLogger("callbridge.ptt")
 
@@ -362,6 +364,23 @@ class AvatarPushToTalkSession(PushToTalkSession):
                 fermo_da = None
         self._tts_active.clear()
 
+    def _over_avatar(self, stt, tts) -> bool:
+        """Words heard while the avatar speaks, judged like any other voice: ignored, answered once it finishes, or answered at once with
+        the avatar stopped. True when the avatar was stopped."""
+        import queue as _queue
+        try:
+            heard = stt.utterances.get_nowait()
+        except _queue.Empty:
+            return False
+        d, note = self._decide_over_voice(heard)
+        if d.action == IGNORE:
+            return False
+        self._next_turns.append((heard, note))
+        if not d.stops:
+            return False
+        self._interrupt_tts(tts)
+        return True
+
     def _deliver_response(self, tts, full: str, stt=None) -> None:
         if not full:
             return
@@ -374,6 +393,7 @@ class AvatarPushToTalkSession(PushToTalkSession):
         import numpy as _np
 
         self._last_response = full
+        self._remember_answer(full)
         # Testo EFFETTIVAMENTE pronunciato dall'avatar. Le sessioni avatar non
         # passano da `_stream_sentence` (accumulano e mandano un WAV unico),
         # quindi senza questo nei log non restava traccia di cosa fosse stato
@@ -392,6 +412,7 @@ class AvatarPushToTalkSession(PushToTalkSession):
             # Inizio riproduzione: overlay "speaking" e (in half-duplex) mic muto
             # finche' non e' finita.
             self._tts_active.set()
+            self._im.add_segment(full, len(pcm) / float(rate or 24000))
             if self.avatar is None or not self.avatar.is_ready(self.avatar_persona):
                 # Worker non pronto (prima preparazione): casse locali.
                 self._play_local(pcm, rate)
@@ -424,9 +445,7 @@ class AvatarPushToTalkSession(PushToTalkSession):
                 if self._stop.is_set() or self.avatar.wait_until_spoken(0.1):
                     break
                 if not self.half_duplex and stt is not None \
-                        and not stt.utterances.empty():
-                    log.info("Barge-in durante l'avatar: interrompo la risposta")
-                    self._interrupt_tts(tts)
+                        and not stt.utterances.empty() and self._over_avatar(stt, tts):
                     break
         finally:
             self._tts_active.clear()
@@ -717,6 +736,11 @@ class PushToTalkManager:
         if in_sospensione():
             log.info("Push-to-talk: sessione rifiutata, i componenti sono sospesi")
             return False
+        # With the echo canceller the speakers stay out of the microphone, so the person can talk over the voice: a session asked as half
+        # duplex runs full duplex, and goes back to half duplex by itself if the canceller does not start.
+        auto_full = bool(half_duplex and getattr(self.cfg, "duplex_with_aec", True) and getattr(self.cfg, "aec_pc", True) and aec_ready())
+        if auto_full:
+            half_duplex, mode = False, "full"
         in_idx = self.cfg.ptt_input_device   # None = device di default dell'OS
         out_idx = self.cfg.ptt_output_device
         # Assicura che i modelli TTS (e STT) siano caricati in Handy: la
@@ -784,6 +808,7 @@ class PushToTalkManager:
                 voice, lang, half_duplex=half_duplex,
                 voice_engine=voice_engine,
             )
+        session.half_if_no_aec = auto_full
         if opening:
             session.first_utterance = str(opening.get("text") or "")
             session.greeting = str(opening.get("greet") or "")

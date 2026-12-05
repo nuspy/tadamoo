@@ -401,6 +401,9 @@ class Config:
     # venv non c'e' l'audio passa com'era, quindi accenderlo non e' rischioso.
     aec_pc: bool = True
     aec_ritardo_ms: int = 60
+    # With the canceller there, the sessions asked as half duplex (the wake phrase, the hotkeys) run full duplex: the person can talk over
+    # the voice, which ducks and decides (callbridge/interruption.py). Off: half duplex as asked.
+    duplex_with_aec: bool = True
     # Dove si renderizza il lipsync dell'avatar. Non e' una preferenza del
     # server ma una capacita' del client, che la dichiara: il PC la ricorda per
     # sapere se aprire il video WebRTC (musetalk) o mandare invece i dati per il

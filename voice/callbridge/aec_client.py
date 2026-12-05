@@ -39,6 +39,11 @@ def _python_helper() -> Path | None:
     return p if p.is_file() else None
 
 
+def disponibile() -> bool:
+    """Whether the echo canceller can start: its venv is there."""
+    return _python_helper() is not None
+
+
 class CancellatoreEco:
     """Toglie dal microfono l'eco di ciò che è appena uscito dalle casse."""
 
