@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 
 import requests
 
@@ -25,6 +26,33 @@ KEEP = ("messages", "model", "stream", "temperature", "top_p", "max_tokens", "st
 ARCHIVE = re.compile(rf'<{untrusted.TAG} source="{re.escape(SOURCE)}"(?: id="([0-9a-f]+)")?>.*?</{untrusted.TAG}(?: id="\1")?>\n?(?:{re.escape(CLOSING)})?', re.S)
 OPENAI_LIKE = ("openai", "lmstudio", "vllm")                  # the kinds whose servers take an OpenAI chat request as it is
 HOP = {"connection", "keep-alive", "transfer-encoding", "content-length", "content-encoding", "server", "date"}
+CONNECT_S = 30          # to open the connection, the TLS handshake included
+READ_S = 600            # between two pieces of the answer
+CONNECT_TRIES = 2       # a connection that does not open is tried once more: nothing has been sent to the provider yet
+
+_sessions: dict[str, requests.Session] = {}
+_sessions_lock = threading.Lock()
+
+
+def _session(base: str) -> requests.Session:
+    """One session per provider address: its connections stay open between requests, so a turn does not pay a new TLS handshake."""
+    with _sessions_lock:
+        s = _sessions.get(base)
+        if s is None:
+            s = _sessions[base] = requests.Session()
+        return s
+
+
+def _post(base: str, body: dict, key: str):
+    """The provider's streamed answer. Only a connection that did not open is tried again; a request the provider received is never sent twice."""
+    url = base.rstrip("/") + "/chat/completions"
+    headers = {"Authorization": "Bearer " + key, "Content-Type": "application/json"}
+    for attempt in range(CONNECT_TRIES):
+        try:
+            return _session(base).post(url, json=body, headers=headers, stream=True, timeout=(CONNECT_S, READ_S))
+        except (requests.ConnectionError, requests.Timeout) as e:
+            if attempt + 1 == CONNECT_TRIES or not _not_sent(e):
+                raise
 
 
 def function_of(handler) -> str:
@@ -81,8 +109,7 @@ def forward(handler, svc, raw: bytes) -> bool:
     body["messages"] = without_archives(body.get("messages"))
     body["model"] = model or body.get("model")
     try:
-        reply = requests.post(base.rstrip("/") + "/chat/completions", json=body, headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
-                              stream=True, timeout=(15, 600))
+        reply = _post(base, body, key)
     except requests.RequestException as e:
         handler._json(502, {"error": {"type": "server_error", "message": f"{prov.get('name') or prov['id']} did not answer: {e}"}})
         return True
@@ -112,6 +139,16 @@ def forward(handler, svc, raw: bytes) -> bool:
         if log is not None and said:
             log.record(prov["id"], prov.get("name") or prov["id"], model or "", function, said["prompt"], said["completion"], said["cached"])
     return True
+
+
+def _not_sent(e: Exception) -> bool:
+    """Whether the request surely never reached the provider: the connection or its TLS handshake did not open (a handshake that times out is reported by
+    urllib3 as a read timeout carrying the connect timeout's value)."""
+    if isinstance(e, requests.ConnectTimeout):
+        return True
+    text = str(e)
+    return "NewConnectionError" in text or "Max retries exceeded" in text and ("ConnectTimeout" in text or "SSLError" in text) or \
+        f"read timeout={CONNECT_S}" in text
 
 
 def without_archives(messages):
