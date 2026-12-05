@@ -1174,8 +1174,9 @@ class ParallelService(unittest.TestCase):
         self.assertEqual(props["default_generation_settings"]["n_ctx"], 4096)
         model = self.get("/v1/models")["data"][0]
         self.assertEqual((model["meta"]["n_ctx"], model["meta"]["side_n_ctx"]), (4096, 1024))
-        self.assertEqual(self.get("/v1/status")["concurrency"], {"serving": 2, "requested": 2,
-                                                                  "side_slot": {"slot": 2, "context": 1024}})
+        conc = self.get("/v1/status")["concurrency"]          # beside the scheduler's own counts (running, queued, ...)
+        self.assertEqual({k: conc[k] for k in ("serving", "requested", "side_slot")},
+                         {"serving": 2, "requested": 2, "side_slot": {"slot": 2, "context": 1024}})
         engine = self.get("/metrics")["engine"]
         self.assertEqual((engine["side_slot"], engine["side_context"], engine["slot_contexts"]), (2, 1024, "4096,4096,1024"))
         self.assertEqual(self.get("/metrics")["live"]["slots"]["conversations"], 2)

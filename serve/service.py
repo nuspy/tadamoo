@@ -1397,8 +1397,8 @@ class Service:
             # the cells of K/V all sessions together can hold before a request is refused (None: no elastic KV)
             "context": {"native": ctx, "max_positions": ctx,
                         "elastic_kv_ceiling": (getattr(self.engine, "info", {}) or {}).get("elastic_kv_ceiling")},
-            "concurrency": {"serving": max(1, int(getattr(self.engine, "batch", 0) or 0)),
-                            "requested": max(1, int(getattr(self.engine, "batch", 0) or 0)),
+            "concurrency": {"serving": self.slot_stats()["conversations"],      # the technical session's slot is not one
+                            "requested": self.slot_stats()["conversations"],
                             **self.scheduler(), "side_slot": self.side_slot_info()},
             "dialects": ["/v1/chat/completions", "/v1/messages", "/v1/responses"],
             "length": self.lengths.summary() if self.lengths is not None else {"known": False},

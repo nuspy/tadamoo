@@ -337,12 +337,26 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(), 
     for act in ap._actions:                                # a repeatable command-line option replaces the file's
         if isinstance(act, argparse._AppendAction) and getattr(a_cli, act.dest) != act.default:
             setattr(a, act.dest, getattr(a_cli, act.dest))
-    # the technical session has no slot of its own in this engine: its calls run as any request (the KV pool keeps each conversation's cells)
-    a.side_off_why = "this engine has no side slot; the technical calls run as ordinary requests" if a.side_slot else None
-    a.side_slot = 0
+    # the technical session: one slot more than the conversations', the last, of its own size (--side-context)
+    if a.side_slot is None:
+        a.side_slot = 0 if a.mock_engine else SIDE_SLOT_DEFAULT        # a mock engine has no session of its own unless asked
+    a.side_off_why = a.side_clamp = None
+    side = a.side_slot or 0
+    if side and ("--side-context" in file_words or "--side-context" in cli_words):
+        raise ValueError("side-slot and engine --side-context both set: use side-slot")
+    running = a.max_running
+    if side:
+        main = a.max_running or 1
+        if main + 1 > RUNNING_MAX:
+            a.side_clamp = (main, RUNNING_MAX - 1)
+            main = RUNNING_MAX - 1
+        running = main + 1
     # the engine takes it as its flag (a model of one slot has none and refuses it)
-    if a.max_running:
-        (cli_words if a_cli.max_running else file_words).extend(["--max-running", str(a.max_running)])
+    if running:
+        words = cli_words if a_cli.max_running or (side and a_cli.side_slot) else file_words
+        words.extend(["--max-running", str(running)])
+        if side:
+            words.extend(["--side-context", str(side)])
     if not a.kv_pool:   # every slot's KV its own, fixed at start at the whole --max-context
         (cli_words if a_cli.kv_pool is False else file_words).extend(["--kv-pool", "off"])
     return a, file_argv + cli, file_words, cli_words

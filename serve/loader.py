@@ -325,9 +325,9 @@ def slot_context(v: dict) -> int:
 
 
 def side_context(v: dict) -> int:
-    """The technical session's own slot: 0, since this engine has none and its calls run as ordinary requests (the
-    setting is kept and checked)."""
-    return 0
+    """The technical session's context: 0 when it is off, else what was asked, at most the whole context."""
+    side = int(v.get("server.side-slot") or 0)
+    return min(side, slot_context(v)) if side > 0 else 0
 
 
 def prefill_chunk(v: dict, resident: bool | None = None) -> int:
@@ -429,9 +429,6 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     ctx = slot_context(v)
     kvf = v["engine.kv"] if v["engine.kv"] in KV_TOKEN_BYTES else "fp16"
     kv_notes = []
-    if side_context(v) and kvf != "int8":             # the technical session and the parallel slots need resident INT8 K/V
-        kv_notes.append({"code": "side_kv", "kv": kvf})
-        kvf = "int8"
     spec = int(v["engine.spec"] or 0)
     mode = v["server.vision"]
     # ---- VRAM

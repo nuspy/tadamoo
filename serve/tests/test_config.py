@@ -72,7 +72,10 @@ def v2(cfg: dict) -> dict:
     return {"version": CONFIG_VERSION, "models": [entry], "server": server, "engine": shared}
 
 
-def parse(cli: list[str], cfg=None):
+def parse(cli: list[str], cfg=None, side=False):
+    """The settings of a command line; without `side` the technical session is switched off (`--side-slot 0`), so a test sees only the words it is about."""
+    if not side and "--side-slot" not in cli and "side-slot" not in ((cfg or {}).get("server") or {}):
+        cli = [*cli, "--side-slot", "0"]
     if cfg is None:
         return parse_settings(build_parser(), cli)
     return model_settings(build_parser(), ["--config", conf(v2(cfg))] + cli)[0]
@@ -118,7 +121,7 @@ class ConfigFile(unittest.TestCase):
                              {"alias": "DeepSeek V4.1 Flash", "gpu": [0, 1], "gpu-mode": "peer", "gpu-share": [3, 1], "max-context": 1048576,
                               "model": "b.basalt", "vision": "dynamic"}],
                   "server": {"host": "0.0.0.0", "port": 8080}})
-        (qwen, _, qfile, _), (ds, _, dfile, _) = model_settings(build_parser(), ["--config", p])
+        (qwen, _, qfile, _), (ds, _, dfile, _) = model_settings(build_parser(), ["--config", p, "--side-slot", "0"])
         self.assertEqual((qwen.alias, qwen.max_running, qwen.gpu, qwen.gpu_mode, qwen.gpu_share, qwen.vision, qwen.idle_sleep, qwen.host, qwen.port),
                          ("Qwen 3.8 FN", 4, "all", "peer", None, "dynamic", 300, "0.0.0.0", 8080))
         self.assertEqual((ds.alias, ds.max_running, ds.gpu, ds.gpu_mode, ds.gpu_share, ds.vision, ds.idle_sleep, ds.host, ds.port),
@@ -184,7 +187,7 @@ class ConfigFile(unittest.TestCase):
 
         def refused(path, group):
             return path.endswith("b.basalt") and group[0] in ("--spec", "--route-prior")
-        (a, _, afile, _), (b, _, bfile, _) = model_settings(build_parser(), ["--config", p], refused)
+        (a, _, afile, _), (b, _, bfile, _) = model_settings(build_parser(), ["--config", p, "--side-slot", "0"], refused)
         self.assertEqual(afile, ["--kv", "int8", "--spec", "7", "--pool-workers", "8"])
         self.assertEqual(a.skipped, [])
         # an entry's own flag is not asked here: the engine's check refuses it at start
