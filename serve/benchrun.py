@@ -75,13 +75,14 @@ def standard_settings(overrides: Optional[dict] = None) -> Dict[str, Any]:
 
 
 def config_object(model_path: str, settings: Dict[str, Any], port: int, alias: str) -> Dict[str, Any]:
-    server = {"model": model_path, "alias": alias, "host": "127.0.0.1", "port": port}
-    engine = {}
-    for k, v in settings.items():
-        (server if k in ("max-running", "vision", "vision-hold", "vision-projector") else engine)[k] = v
-    if server.get("vision") != "dynamic":
-        server.pop("vision-hold", None)
-    return {"server": server, "engine": engine}
+    """The test server's --config file (docs/configuration/models.md): one model; its settings, engine flags and model
+    options alike, under "engine"."""
+    from serve.config import CONFIG_VERSION
+    engine = dict(settings)
+    if engine.get("vision") != "dynamic":
+        engine.pop("vision-hold", None)
+    return {"version": CONFIG_VERSION, "server": {"host": "127.0.0.1", "port": port}, "engine": engine,
+            "models": [{"model": model_path, "alias": alias}]}
 
 
 def free_port() -> int:

@@ -37,11 +37,27 @@ class Helpers(unittest.TestCase):
 
     def test_the_config_file_of_a_test_server(self):
         c = benchrun.config_object("E:/m.basalt", benchrun.standard_settings(), 7301, "bench")
-        self.assertEqual((c["server"]["port"], c["server"]["model"], c["server"]["vision"], c["server"]["vision-hold"]), (7301, "E:/m.basalt", "dynamic", "release"))
+        self.assertEqual((c["server"]["port"], c["models"], c["engine"]["vision"], c["engine"]["vision-hold"]),
+                         (7301, [{"model": "E:/m.basalt", "alias": "bench"}], "dynamic", "release"))
         self.assertEqual((c["engine"]["kv"], c["engine"]["spec"]), ("int8", 7))
         self.assertNotIn("parallel", c["engine"])
         off = benchrun.config_object("E:/m.basalt", {**benchrun.standard_settings(), "vision": "off"}, 7301, "bench")
-        self.assertNotIn("vision-hold", off["server"])
+        self.assertNotIn("vision-hold", off["engine"])
+
+    def test_the_server_reads_the_config_file_of_a_test_server(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from serve.config import load_config_file
+        from serve.config import build_parser
+        with tempfile.TemporaryDirectory() as d:
+            for settings in (benchrun.standard_settings(), {**benchrun.standard_settings(), "vision": "off"}):
+                p = Path(d) / "bench.json"
+                p.write_text(json.dumps(benchrun.config_object(str(Path(d) / "m.basalt"), settings, 7301, "bench")), encoding="utf-8")
+                cfg = load_config_file(str(p), build_parser())
+                self.assertEqual(len(cfg.models), 1)
+        self.assertEqual(modelbench.settings_of(c := benchrun.config_object("E:/m.basalt", benchrun.standard_settings(), 0, "bench"))["vision-hold"], "release")
+        self.assertEqual(modelbench.settings_of(c)["max-running"], 1)
 
     def test_the_final_number_of_an_answer(self):
         for text, want in (("so 12 apples.\nAnswer: 18", 18.0), ("Answer: $1,250.50", 1250.5), ("#### 7", 7.0), ("it is 3 then 40", 40.0), ("no numbers", None)):
