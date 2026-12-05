@@ -304,7 +304,7 @@ def run(a) -> int:
     if gpu_count() > 1:
         args += ["--gpu", "0,1"]   # a model that only splits: add --gpu-mode split
     args = set_args(args, a.engine_args + ["--ppl-base", str(Path(a.base).resolve())]
-                    + (["--ppl-write-base"] if a.write_base else []))
+                    + (["--ppl-write-base"] if getattr(a, "write_base", False) else []))
     if "--gpu-mode" not in args and gpu_ids(args) > 1:
         args += ["--gpu-mode", "peer"]      # one card refuses a mode: "a mode needs two or more"
     out = Path(a.out)

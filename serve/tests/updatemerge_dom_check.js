@@ -66,10 +66,11 @@ async function main() {
       if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
     const openList = async () => {
-      await waitFor(`!!q("#tab-settings") && typeof view === "function"`, "the page");
-      await ev(`q("#tab-settings").click(); return 1;`);
-      await waitFor(`!!q("#st-imp-body")`, "the Imported section");
-      await ev(`document.dispatchEvent(new CustomEvent("tadamoo:view", { detail: "settings" })); return 1;`);
+      await waitFor(`!!q("#tab-connectors") && typeof view === "function"`, "the page");
+      await ev(`q("#tab-connectors").click(); return 1;`);
+      await waitFor(`qa("#cx-subtabs button").some(b => /^(Imported|Importati)$/.test(b.textContent.trim()))`, "the Connectors sub-tabs");
+      await ev(`qa("#cx-subtabs button").find(b => /^(Imported|Importati)$/.test(b.textContent.trim())).click(); return 1;`);
+      await waitFor(`!!q("#st-imp-body") && !q("#st-imp").closest(".cx-more").hidden`, "the Imported section");
       await waitFor(`qa("#st-imp-body .im-item").some(li => li.textContent.includes("news-research"))`, "the skill among the imported");
     };
     const openUpdate = async () => {

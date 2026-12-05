@@ -38,8 +38,8 @@ async function main() {
       await sleep(1500);
       await waitFor(`!!q("#tab-settings") && !!q("#sl-root")`, "the page");
       await ev(`q("#tab-settings").click(); return 1;`);
-      await waitFor(`qa("#viewsub button").some(b => /Inference|Inferenza/.test(b.textContent))`, "the sub-tabs");
-      await ev(`qa("#viewsub button").find(b => /Inference|Inferenza/.test(b.textContent)).click(); return 1;`);
+      await waitFor(`qa("#viewsub button").some(b => /^(Assistant|Assistente)$/.test(b.textContent.trim()))`, "the sub-tabs");
+      await ev(`qa("#viewsub button").find(b => /^(Assistant|Assistente)$/.test(b.textContent.trim())).click(); return 1;`);
       await waitFor(`!q("#sl-section").hidden`, "the section");
       await ev(`window.__sent = []; window.__real = window.fetch; window.fetch = (u, o) => {
         if (String(u).includes("api/summarize")) { window.__sent.push(JSON.parse(o.body)); return Promise.resolve(new Response(JSON.stringify(window.__answer || {}), { status: window.__status || 200, headers: { "Content-Type": "application/json" } })); }

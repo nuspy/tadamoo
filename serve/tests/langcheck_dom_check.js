@@ -57,8 +57,8 @@ async function main() {
       await ev(stub + " return 1;");
       if (tab === "settings") {
         await ev(`q("#tab-settings").click(); return 1;`);
-        await waitFor(`qa("#viewsub button").some(b => /Inference|Inferenza/.test(b.textContent))`, "the sub-tabs");
-        await ev(`qa("#viewsub button").find(b => /Inference|Inferenza/.test(b.textContent)).click(); return 1;`);
+        await waitFor(`qa("#viewsub button").some(b => /^(Assistant|Assistente)$/.test(b.textContent.trim()))`, "the sub-tabs");
+        await ev(`qa("#viewsub button").find(b => /^(Assistant|Assistente)$/.test(b.textContent.trim())).click(); return 1;`);
         await waitFor(`!q("#lk-section").hidden`, "the section");
         await ev(`document.dispatchEvent(new CustomEvent("tadamoo:view", { detail: "settings" })); return 1;`);
         await waitFor(`q("#lk-lang").options.length > 0`, "the list loaded");

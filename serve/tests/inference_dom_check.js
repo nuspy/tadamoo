@@ -60,8 +60,10 @@ async function main() {
 
       // -- the machine default, from Settings
       await ev(`q("#tab-settings").click(); return 1;`);
-      await check(`${vname}: Settings > General opens the panel on the machine default, without what only a conversation has`, async () => {
-        await waitFor(`!!q("#inf-open")`, "the Settings section");
+      await check(`${vname}: Settings > Assistant opens the panel on the machine default, without what only a conversation has`, async () => {
+        await waitFor(`qa("#viewsub button").some(b => /^(Assistant|Assistente)$/.test(b.textContent.trim()))`, "the sub-tabs");
+        await ev(`qa("#viewsub button").find(b => /^(Assistant|Assistente)$/.test(b.textContent.trim())).click(); return 1;`);
+        await waitFor(`!!q("#inf-open") && !q("#inf-section").hidden`, "the Settings section");
         await ev(`const b = q("#inf-open"); b.scrollIntoView(); b.click(); return 1;`);
         await waitFor(`!!q("#inf-host #chatset") && !q("#chatset").hidden`, "the panel in the section");
         if (await ev(`return q("#chatset").dataset.scope`) !== "machine") throw new Error("not bound to the machine default");
