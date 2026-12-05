@@ -31,13 +31,12 @@
   "server.answer-room": 0,
   "server.grammar": true,
   "server.max-payload-mib": 256,
-  "server.parallel": 1,
+  "server.max-running": 1,
   "server.passage-loop-times": 4,
   "server.passage-loop-tokens": 12,
   "server.passage-loop-window": 2000,
   "server.port": 7232,
   "server.side-slot": 30000,
-  "server.slot-full-context": false,
   "server.thinking-loop-tokens": 0,
   "server.thinking-passage-loop-times": 5,
   "server.thinking-passage-loop-tokens": 30,
@@ -50,8 +49,7 @@
  "editable": true,
  "fields": [
   "server.port",
-  "server.parallel",
-  "server.slot-full-context",
+  "server.max-running",
   "server.side-slot",
   "server.vision",
   "server.vision-projector",
@@ -124,7 +122,6 @@
    "q4_0",
    "k8v4"
   ],
-  "parallel_max": 8,
   "ple_io": [
    "direct",
    "mmap",
@@ -136,6 +133,7 @@
    16384,
    32768
   ],
+  "running_max": 64,
   "spec_max": 8,
   "vision": [
    "off",
@@ -269,13 +267,12 @@
     "server.answer-room": 0,
     "server.grammar": true,
     "server.max-payload-mib": 256,
-    "server.parallel": 1,
+    "server.max-running": 1,
     "server.passage-loop-times": 4,
     "server.passage-loop-tokens": 12,
     "server.passage-loop-window": 2000,
     "server.port": 7232,
     "server.side-slot": 0,
-    "server.slot-full-context": false,
     "server.thinking-loop-tokens": 0,
     "server.thinking-passage-loop-times": 5,
     "server.thinking-passage-loop-tokens": 30,
@@ -457,13 +454,12 @@
     "server.answer-room": 0,
     "server.grammar": true,
     "server.max-payload-mib": 256,
-    "server.parallel": 1,
+    "server.max-running": 1,
     "server.passage-loop-times": 4,
     "server.passage-loop-tokens": 12,
     "server.passage-loop-window": 2000,
     "server.port": 7232,
     "server.side-slot": 30000,
-    "server.slot-full-context": false,
     "server.thinking-loop-tokens": 0,
     "server.thinking-passage-loop-times": 5,
     "server.thinking-passage-loop-tokens": 30,
@@ -535,9 +531,8 @@
    "engine.spec": 7,
    "engine.vram-elastic": true,
    "engine.vram-reserve-mib": 1536,
-   "server.parallel": 1,
+   "server.max-running": 1,
    "server.side-slot": 0,
-   "server.slot-full-context": false,
    "server.vision": "dynamic"
   }
  },
@@ -736,13 +731,12 @@
    "server.answer-room": 0,
    "server.grammar": true,
    "server.max-payload-mib": 256,
-   "server.parallel": 1,
+   "server.max-running": 1,
    "server.passage-loop-times": 4,
    "server.passage-loop-tokens": 12,
    "server.passage-loop-window": 2000,
    "server.port": 7232,
    "server.side-slot": 30000,
-   "server.slot-full-context": false,
    "server.thinking-loop-tokens": 0,
    "server.thinking-passage-loop-times": 5,
    "server.thinking-passage-loop-tokens": 30,
@@ -822,9 +816,8 @@
   "engine.spec": 7,
   "engine.vram-elastic": true,
   "engine.vram-reserve-mib": 1536,
-  "server.parallel": 1,
+  "server.max-running": 1,
   "server.side-slot": 0,
-  "server.slot-full-context": false,
   "server.vision": "dynamic"
  },
  "safe_why": {
@@ -864,17 +857,13 @@
    "en": "1.5 GB stay free on the GPU: 0.5 GB for the driver, +1.0 GB until the configuration wizard confirms where the monitor is. Other programs use 1.0 GB of it now: the expert cache leaves that to them anyway.",
    "it": "1,5 GB restano liberi sulla GPU: 0,5 GB per il driver, +1,0 GB finch\u00e9 la configurazione guidata non conferma dov'\u00e8 il monitor. Gli altri programmi ne usano ora 1,0 GB: la cache esperti li lascia comunque a loro."
   },
-  "server.parallel": {
+  "server.max-running": {
    "en": "1: one request at a time gets the whole context and the full speed.",
    "it": "1: una richiesta alla volta ha tutto il contesto e tutta la velocit\u00e0."
   },
   "server.side-slot": {
-   "en": "0: the safe values keep the technical session off; it needs the INT8 cache and a little more memory.",
-   "it": "0: i valori sicuri tengono spenta la sessione tecnica; richiede la cache INT8 e un po' pi\u00f9 di memoria."
-  },
-  "server.slot-full-context": {
-   "en": "off: with one slot it changes nothing.",
-   "it": "spento: con un solo slot non cambia nulla."
+   "en": "0: the safe values keep the technical session off; it takes one more slot and a little more memory.",
+   "it": "0: i valori sicuri tengono spenta la sessione tecnica; richiede uno slot in pi\u00f9 e un po' pi\u00f9 di memoria."
   },
   "server.vision": {
    "en": "dynamic: images are read inside the engine, no VRAM kept for them.",

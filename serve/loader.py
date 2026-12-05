@@ -767,8 +767,8 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
         "engine.pool-workers": (w_en, w_it),
         "server.max-running": ("1: one request at a time gets the whole context and the full speed.",
                             "1: una richiesta alla volta ha tutto il contesto e tutta la velocità."),
-        "server.side-slot": ("0: the safe values keep the technical session off; it needs the INT8 cache and a little more memory.",
-                             "0: i valori sicuri tengono spenta la sessione tecnica; richiede la cache INT8 e un po' più di memoria."),
+        "server.side-slot": ("0: the safe values keep the technical session off; it takes one more slot and a little more memory.",
+                             "0: i valori sicuri tengono spenta la sessione tecnica; richiede uno slot in più e un po' più di memoria."),
         "server.vision": (("dynamic: images are read inside the engine, no VRAM kept for them." if vision == "dynamic"
                            else f"off: the engine does not read this file's vision projector "
                                 f"({picked['problem']['en']})." if picked and picked["problem"]

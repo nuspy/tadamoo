@@ -105,7 +105,7 @@ class Language(Isolated):
 
 
 class Compare(Isolated):
-    RUNNING = {"server.port": 7232, "server.parallel": 1, "server.vision": "dynamic", "server.slot-full-context": False,
+    RUNNING = {"server.port": 7232, "server.max-running": 1, "server.vision": "dynamic",
                "engine.max-context": 65536, "engine.kv": "q4_0", "engine.spec": 7,
                "engine.expert-cache": "auto", "engine.prefill": "auto", "engine.resident-experts": True,
                "engine.vram-reserve-mib": 1536, "engine.ple-io": "direct", "engine.pool-workers": 15}
