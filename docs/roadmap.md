@@ -2,14 +2,14 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 01/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 05/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
 | fatto | 92 |
 | in corso | 3 |
 | decisione aperta | 4 |
-| in attesa | 19 |
+| in attesa | 20 |
 | non iniziato | 6 |
 
 ## Il motore: adapter fusi all'avvio
@@ -2186,6 +2186,27 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Non provato dal vivo: serve TaDaMoo con il modello, il servizio vocale e, per il volto, l'avatar caricato. Da fare insieme ai test del copilota e della ricerca di lavoro, dopo LTX.
+
+### 126. Unione con upstream Basalt per Qwen4-35B-A3B, con la sessione tecnica (in attesa)
+
+5 dicembre, tua decisione: motore di upstream (main 9c51e137b, con Qwen4-35B-A3B) più le nostre patch utili, server nostro; una unione per ogni versione etichettata di upstream. In master non è cambiato niente.
+
+**Fatto e problemi risolti**
+
+- 5 dicembre: sul ramo merge/upstream-2026-12-05 il motore di upstream con sopra la restituzione del commit della VRAM su Windows e la sessione tecnica (--side-context: l'ultimo slot ha il suo contesto, le chiamate tecniche ci vanno senza aspettare la coda delle conversazioni).
+- 5 dicembre: motore compilato (D:\TMP\merge_2026-12-05in-merged), test degli slot laterali passato; nei test del server tutto quello che l'unione aveva rotto è sistemato. Restano rossi solo test che falliscono anche su master (quattro pagine nel browser, i PDF perché nella .venv manca pypdf).
+- 5 dicembre: la prova dal vivo tests/live/a_context_probe.py ha un caso nuovo, concurrent: chiamate tecniche mentre una conversazione risponde, ognuna deve tornare dallo slot laterale e la conversazione tenere la sua cache.
+
+**Decisioni e punti aperti**
+
+- Da te: il via alla prova sulla GPU della sessione tecnica con il motore nuovo (isolation e concurrent, server di prova alla porta 7252), quando LTX-Studio libera la GPU.
+- Da te, dopo la prova: la conversione dei tuoi dati («parallel» diventa «max-running» in tadamoo_config.json e profiles.json, script pronto) e il passaggio di TaDaMoo al ramo nuovo.
+- Da decidere: i sette flussi GitHub nuovi di upstream (annunci Discord, chiusura automatica delle issue, revisione della comunità).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Da rimettere sul motore nuovo: LoRA con i quantizzatori IQ, scelta e rilascio del proiettore delle immagini. Il ciclo sugli strati e il nostro Qwen3.6 non tornano.
+- Al passaggio a un limite di ragionamento il server ora scrive una frase di chiusura (presa da upstream) invece della sola chiusura; i suoi token vengono dalla parte del ragionamento.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
