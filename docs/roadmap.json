@@ -3,7 +3,7 @@
   "project": "basalt",
   "title": "LoRA in Basalt-Plus",
   "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
-  "stamp": "01/12/2026",
+  "stamp": "05/12/2026",
   "groups": [
     {
       "id": "engine",
@@ -2742,6 +2742,29 @@
       ],
       "decisions": [],
       "risks": []
+    },
+    {
+      "id": "rm126",
+      "num": 126,
+      "group": "todo",
+      "status": "wait",
+      "branch": "merge/upstream-2026-12-05",
+      "title": "Unione con upstream Basalt per Qwen4-35B-A3B, con la sessione tecnica",
+      "summary": "5 dicembre, tua decisione: motore di upstream (main 9c51e137b, con Qwen4-35B-A3B) più le nostre patch utili, server nostro; una unione per ogni versione etichettata di upstream. In master non è cambiato niente.",
+      "solved": [
+        "5 dicembre: sul ramo merge/upstream-2026-12-05 il motore di upstream con sopra la restituzione del commit della VRAM su Windows e la sessione tecnica (--side-context: l'ultimo slot ha il suo contesto, le chiamate tecniche ci vanno senza aspettare la coda delle conversazioni).",
+        "5 dicembre: motore compilato (D:\\TMP\\merge_2026-12-05\bin-merged), test degli slot laterali passato; nei test del server tutto quello che l'unione aveva rotto è sistemato. Restano rossi solo test che falliscono anche su master (quattro pagine nel browser, i PDF perché nella .venv manca pypdf).",
+        "5 dicembre: la prova dal vivo tests/live/a_context_probe.py ha un caso nuovo, concurrent: chiamate tecniche mentre una conversazione risponde, ognuna deve tornare dallo slot laterale e la conversazione tenere la sua cache."
+      ],
+      "decisions": [
+        "Da te: il via alla prova sulla GPU della sessione tecnica con il motore nuovo (isolation e concurrent, server di prova alla porta 7252), quando LTX-Studio libera la GPU.",
+        "Da te, dopo la prova: la conversione dei tuoi dati («parallel» diventa «max-running» in tadamoo_config.json e profiles.json, script pronto) e il passaggio di TaDaMoo al ramo nuovo.",
+        "Da decidere: i sette flussi GitHub nuovi di upstream (annunci Discord, chiusura automatica delle issue, revisione della comunità)."
+      ],
+      "risks": [
+        "Da rimettere sul motore nuovo: LoRA con i quantizzatori IQ, scelta e rilascio del proiettore delle immagini. Il ciclo sugli strati e il nostro Qwen3.6 non tornano.",
+        "Al passaggio a un limite di ragionamento il server ora scrive una frase di chiusura (presa da upstream) invece della sola chiusura; i suoi token vengono dalla parte del ragionamento."
+      ]
     }
   ]
 }
