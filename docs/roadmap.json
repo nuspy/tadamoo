@@ -2750,20 +2750,25 @@
       "status": "wait",
       "branch": "merge/upstream-2026-12-05",
       "title": "Unione con upstream Basalt per Qwen4-35B-A3B, con la sessione tecnica",
-      "summary": "5 dicembre, tua decisione: motore di upstream (main 9c51e137b, con Qwen4-35B-A3B) più le nostre patch utili, server nostro; una unione per ogni versione etichettata di upstream. In master non è cambiato niente.",
+      "summary": "5 dicembre, tua decisione: motore di upstream (main 9c51e137b, con Qwen4-35B-A3B) più le nostre patch utili, server nostro. Tutte le nostre funzioni sono tornate con i loro test; trovato e corretto un difetto ereditato da upstream (stato che passava da una conversazione all'altra). Manca l'installazione, con te al PC.",
       "solved": [
         "5 dicembre: sul ramo merge/upstream-2026-12-05 il motore di upstream con sopra la restituzione del commit della VRAM su Windows e la sessione tecnica (--side-context: l'ultimo slot ha il suo contesto, le chiamate tecniche ci vanno senza aspettare la coda delle conversazioni).",
-        "5 dicembre: motore compilato (D:\\TMP\\merge_2026-12-05\bin-merged), test degli slot laterali passato; nei test del server tutto quello che l'unione aveva rotto è sistemato. Restano rossi solo test che falliscono anche su master (quattro pagine nel browser, i PDF perché nella .venv manca pypdf).",
-        "5 dicembre: la prova dal vivo tests/live/a_context_probe.py ha un caso nuovo, concurrent: chiamate tecniche mentre una conversazione risponde, ognuna deve tornare dallo slot laterale e la conversazione tenere la sua cache."
+        "5 dicembre: rimesse sul motore nuovo tutte le nostre funzioni perse nell'unione, ognuna con il suo test: --no-pdl, scelta e rilascio del proiettore, LoRA con i quantizzatori IQ, l'arbitro della VRAM con il KV elastico insieme a --vram-elastic, --no-vram-elastic, --ppl-write-base, pack_section, la provenienza dei valori di campionamento.",
+        "5 dicembre: la compilazione mette i programmi in bin solo se passano tutti i test senza GPU; il CMake si ferma se manca il test di una nostra funzione (BASALT_PLUS_FEATURE_TESTS, regola in AGENTS.md).",
+        "5 dicembre: corretto un difetto nostro di prima: dopo SLEEP il motore si riprendeva la VRAM da solo dopo 45 s.",
+        "5 dicembre: trovato con la prova di qualità un difetto ereditato da upstream: gli ultimi token della conversazione precedente entravano nella successiva (fino a 6 nat di differenza). Upstream l'ha già corretto (5fddcd974): preso. Test nuovo tests/live/carryover_gpu.py (quattro casi, compreso quello con le impostazioni di TaDaMoo).",
+        "5 dicembre: prese altre cinque correzioni di upstream per Qwen (immagini nelle finestre di verifica, indicizzatore, parcheggio su disco, calcoli del prompt indipendenti dalla larghezza del blocco).",
+        "5 dicembre: velocità (RTX 5090 a 600 W): lettura del prompt 5016 → 5433 token/s, risposta spec 2 94 → 103, spec 7 88 → 117.",
+        "5 dicembre: sessione tecnica provata dal vivo sul motore nuovo: chiamate tecniche in 0,3-0,7 s dallo slot laterale durante una risposta lunga."
       ],
       "decisions": [
-        "Da te: il via alla prova sulla GPU della sessione tecnica con il motore nuovo (isolation e concurrent, server di prova alla porta 7252), quando LTX-Studio libera la GPU.",
-        "Da te, dopo la prova: la conversione dei tuoi dati («parallel» diventa «max-running» in tadamoo_config.json e profiles.json, script pronto) e il passaggio di TaDaMoo al ramo nuovo.",
+        "Da te: il via all'installazione con te al PC (spengo le sessioni di TaDaMoo, metto motore, gestore TaDaMooSupervisor, tray e app; la password di Windows la scrivi tu).",
+        "Da te: la frase di chiusura al limite di ragionamento (upstream); il nostro piano per più schede contro il gpu-mode di upstream; le funzioni del server di upstream che non abbiamo preso.",
         "Da decidere: i sette flussi GitHub nuovi di upstream (annunci Discord, chiusura automatica delle issue, revisione della comunità)."
       ],
       "risks": [
-        "Da rimettere sul motore nuovo: LoRA con i quantizzatori IQ, scelta e rilascio del proiettore delle immagini. Il ciclo sugli strati e il nostro Qwen3.6 non tornano.",
-        "Al passaggio a un limite di ragionamento il server ora scrive una frase di chiusura (presa da upstream) invece della sola chiusura; i suoi token vengono dalla parte del ragionamento."
+        "Il motore che TaDaMoo usa adesso (quello della notte) ha il difetto dello stato che passa da una conversazione all'altra; si toglie con l'installazione.",
+        "Il ciclo sugli strati e il nostro Qwen3.6 non tornano (tua decisione)."
       ]
     }
   ]
