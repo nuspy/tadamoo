@@ -102,6 +102,7 @@ struct CommonOptions {
     bool gpu_plan = false;
     std::string arch;                  ///< the --model file's architecture
     std::string ppl_base, ppl_out;     ///< --ppl-base, --ppl-out
+    bool ppl_write_base = false;       ///< --ppl-write-base: ppl= requests write the base's rows instead of reading them
     std::string model_name;            ///< the adapter's community-row name, for --gpu-plan
     std::string quality_flags;         ///< the flags the quality gate starts this model with, for --gpu-plan
     std::string community_quant;       ///< the adapter's quant label for community rows when the pack name has none
@@ -146,6 +147,9 @@ struct CommonOptions {
     /// model file's `vision/mmproj` section in place; its weights stay in pinned host memory; each ENC command borrows
     /// expert-cache slots, encodes in them and refills them.
     bool vision_in_engine = false;
+    /// --lora / --lora-scaled: adapters fused into the weights at load (a model that fuses them parses the flags); part
+    /// of the identity parked conversations are written under.
+    std::vector<std::pair<std::string, float>> lora_files;
     /// --serve: how many conversation checkpoints to keep between requests (0 = every request reads its whole prompt
     /// again).  One is the GDN recurrence of the 36 layers, the QSA indexer tails and the PLE history (~118 MB of host
     /// RAM); the KV cache itself is positional and stays where it is.

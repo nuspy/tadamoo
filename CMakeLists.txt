@@ -202,6 +202,7 @@ add_library(model_qwen4exp STATIC src/models/qwen4exp/adapter.cpp src/models/qwe
   src/models/qwen4exp/measure/dump_set.cpp
   src/models/qwen4exp/cli/options.cpp
   src/models/qwen4exp/cli/control_vectors.cpp
+  src/models/qwen4exp/cli/lora.cpp
   src/models/qwen4exp/cli/report.cpp
   src/models/qwen4exp/load/qfn_run.cpp)
 target_include_directories(model_qwen4exp PRIVATE ${_gpu_include_directories})
@@ -892,7 +893,7 @@ endif()
 # library is the honest shape of the dependency graph: core knows about devices and weights, kernels know
 # about arithmetic, and this one knows the ORDER the arithmetic happens in.
 # ---- tiers: the storage and transfer tier shared by the models (VRAM slots, RAM and file source, peer card) ----
-add_library(tiers STATIC src/core/expert_source.cpp src/core/expert_cache.cpp src/core/peer_experts.cpp src/core/conversation_store.cpp src/core/conversation_memory.cpp)
+add_library(tiers STATIC src/core/expert_source.cpp src/core/expert_cache.cpp src/core/segment_plan.cpp src/core/peer_experts.cpp src/core/conversation_store.cpp src/core/conversation_memory.cpp)
 target_include_directories(tiers PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(tiers PUBLIC core kernels kernels_cpu ${_gpu_runtime_target})
 # the routed-expert tier: slots, per-layer LRU, RAM tier with CPU compute, file reads, second cards
@@ -939,6 +940,19 @@ if(BUILD_TESTING)
   add_executable(layout_check_test tests/core/layout_check_test.cpp)
   target_link_libraries(layout_check_test PRIVATE model_qwen4exp_engine core)
   basalt_cpu_test(NAME layout_check_test COMMAND layout_check_test)
+  # the expert cache's backed size: the segment layouts, the elastic KV's and the lends' targets, on a model of the
+  # cache and the card (CPU only)
+  add_executable(vram_arbiter_test tests/program/vram_arbiter_test.cpp src/program/serve/vram_arbiter.cpp
+                 src/core/segment_plan.cpp)
+  target_include_directories(vram_arbiter_test PRIVATE src/program/serve include)
+  target_link_libraries(vram_arbiter_test PRIVATE warnings)
+  basalt_embed_manifest(vram_arbiter_test)
+  basalt_cpu_test(NAME vram_arbiter_test COMMAND vram_arbiter_test)
+  set_tests_properties(vram_arbiter_test PROPERTIES TIMEOUT 60)
+  # the programmatic-dependent-launch switch, --no-pdl (header-only)
+  add_executable(pdl_switch_test tests/kernels/pdl_switch_test.cpp)
+  target_include_directories(pdl_switch_test PRIVATE include)
+  basalt_cpu_test(NAME pdl_switch_test COMMAND pdl_switch_test)
   # the batch slots' contexts with a side slot (header-only)
   add_executable(slot_contexts_test tests/program/slot_contexts_test.cpp)
   target_include_directories(slot_contexts_test PRIVATE include)
@@ -953,6 +967,23 @@ if(BUILD_TESTING)
   target_link_libraries(expert_layout_test PRIVATE model_qwen4exp_engine)
   basalt_cpu_test(NAME expert_layout_test COMMAND expert_layout_test ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/native_experts)
   set_tests_properties(expert_layout_test PROPERTIES TIMEOUT 60)
+  # where the image encoder reads its projector from: the pack's section or --vision-mmproj's file (host only)
+  add_executable(vision_source_test tests/models/qwen4exp/vision_source_test.cpp)
+  target_link_libraries(vision_source_test PRIVATE model_qwen4exp_engine)
+  basalt_cpu_test(NAME vision_source_test COMMAND vision_source_test)
+  # LoRA adapter reading and the merge into a dense tensor's own Q8_0 blocks (host only)
+  add_executable(lora_merge_test tests/core/lora_merge_test.cpp)
+  target_link_libraries(lora_merge_test PRIVATE model_qwen4exp_engine ggml_quants)
+  basalt_cpu_test(NAME lora_merge_test COMMAND lora_merge_test
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tools/convert/testdata/lora_sample_expected.gguf)
+  set_tests_properties(lora_merge_test PROPERTIES TIMEOUT 120)
+  # the routed-expert deltas fused into an experts section (IQ4_XS gate/up, IQ4_NL down), the IQ quantizers against
+  # llama.cpp's bytes, and an adapter written by llama.cpp's trainer (host only)
+  add_executable(lora_experts_test tests/core/lora_experts_test.cpp)
+  target_link_libraries(lora_experts_test PRIVATE model_qwen4exp_engine ggml_quants)
+  basalt_cpu_test(NAME lora_experts_test COMMAND lora_experts_test
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tools/lora_training/testdata)
+  set_tests_properties(lora_experts_test PROPERTIES TIMEOUT 300)
   endif()
   # header-only core sizing/retention tests (CPU, no GPU, no file)
   add_executable(core_header_tests
@@ -1062,6 +1093,7 @@ add_library(serve_shared STATIC src/program/serve/commands.cpp
             src/program/serve/request_restore.cpp
             src/program/serve/prompt_handles.cpp
             src/program/serve/session_engine.cpp
+            src/program/serve/vram_arbiter.cpp
             src/program/cli/tokens.cpp
             src/program/cli/help.cpp)
 target_include_directories(serve_shared PUBLIC include PRIVATE ${_gpu_include_directories} ${CMAKE_CURRENT_SOURCE_DIR}/src/program/tokenizer)
@@ -2000,6 +2032,11 @@ target_link_libraries(ppl_gate_test PRIVATE engine_session warnings)
 basalt_embed_manifest(ppl_gate_test)
 basalt_cpu_test(NAME ppl_gate_test COMMAND ppl_gate_test)
 set_tests_properties(ppl_gate_test PROPERTIES TIMEOUT 60)
+add_executable(ppl_gate_write_test tests/program/ppl_gate_write_test.cpp)
+target_link_libraries(ppl_gate_write_test PRIVATE engine_session warnings)
+basalt_embed_manifest(ppl_gate_write_test)
+basalt_cpu_test(NAME ppl_gate_write_test COMMAND ppl_gate_write_test)
+set_tests_properties(ppl_gate_write_test PROPERTIES TIMEOUT 60)
 
 # quality suite safetensors reader, Basalt row parser, KLD / top-1 / PPL / bootstrap math (CPU only)
 add_executable(quality_suite_test tests/program/quality_suite_test.cpp src/program/quality_suite.cpp)
@@ -2228,7 +2265,7 @@ target_link_libraries(kernels_cpu PUBLIC Threads::Threads platform)
 # The parts of ggml (MIT, llama.cpp commit 3cf03257f219afbe7334045ff7c6a06ac68c627d) the engine uses, in
 # src/kernels/cpu/ggml and src/prefill/mmq: the reference quantizers and the format table, the CPU row dot
 # products, and the prompt path's MMQ kernels.  Nothing is fetched at build time.
-add_library(ggml_quants STATIC src/kernels/cpu/ggml/ggml_quants.c)
+add_library(ggml_quants STATIC src/kernels/cpu/ggml/ggml_quants.c src/kernels/cpu/ggml/ggml_quants_iq.c)
 target_include_directories(ggml_quants PUBLIC include PRIVATE src/kernels/cpu/ggml)
 set_target_properties(ggml_quants PROPERTIES C_STANDARD 11 C_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)
 # The CPU dot products are built for AVX2 and for AVX-512, each with its own name for the table lookup;
@@ -2679,4 +2716,20 @@ if(BUILD_TESTING)
     basalt_embed_manifest(direct_file_async_test)
     basalt_cpu_test(NAME direct_file_async_test COMMAND direct_file_async_test)
   endif()
+endif()
+
+# Basalt-Plus's own features each have a test, and a build without one stops here: a merge that drops a feature
+# together with its test must fail, not build.  A test is taken out of this list only together with its feature,
+# by the maintainer's decision.
+if(BUILD_TESTING)
+  set(BASALT_PLUS_FEATURE_TESTS slot_contexts_test platform_vram_backing_test vram_arbiter_test ppl_gate_write_test
+      pdl_switch_test)
+  if(BASALT_MODEL_QWEN4EXP)
+    list(APPEND BASALT_PLUS_FEATURE_TESTS lora_merge_test lora_experts_test vision_source_test)
+  endif()
+  foreach(_t IN LISTS BASALT_PLUS_FEATURE_TESTS)
+    if(NOT TEST ${_t})
+      message(FATAL_ERROR "the test ${_t} of a Basalt-Plus feature is not in this build: the feature or its test was dropped")
+    endif()
+  endforeach()
 endif()

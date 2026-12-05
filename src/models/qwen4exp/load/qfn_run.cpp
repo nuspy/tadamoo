@@ -2,6 +2,7 @@
 #include <cuda_runtime.h>
 
 #include "basalt/core/diag.hpp"
+#include "basalt/core/lora_experts.hpp"
 #include "basalt/core/cuda_cc.hpp"
 #include "basalt/core/device.hpp"
 #include "basalt/core/prompt_stage.hpp"
@@ -12,6 +13,7 @@
 #include "basalt/platform/compiler.hpp"
 #include "basalt/platform/file.hpp"
 #include "context.hpp"
+#include "../cli/lora.hpp"
 #include "../../../program/generate/run.hpp"
 #include "models/qwen4exp/adapter.hpp"
 #include "models/qwen4exp/meta.hpp"
@@ -23,6 +25,16 @@ int run_engine(Options& o, std::vector<program::GpuCard>& chosen_cards) {
     Context context;
     std::string& ppl_base = o.ppl_base;
     std::string& ppl_out = o.ppl_out;
+    // Before anything else reads a LoRA-covered tensor's planned type or bytes (the loading phases ahead all do,
+    // starting with the first NativeDense::served_names call).
+    {
+        std::string lora_summary, lora_err;
+        size_t lora_skipped = 0;
+        if (!cli::load_lora(o, lora_summary, lora_skipped, lora_err)) {
+            basalt::log::error("basalt", "lora: %s", lora_err.c_str());
+            return 2;
+        }
+    }
     basalt::core::ModelSources srcs;
     basalt::core::ModelFile model_file;
     bool dense_pack = false;   // no routed experts: none of the expert tiers, cache, pool or peers exist
@@ -104,7 +116,7 @@ int run_engine(Options& o, std::vector<program::GpuCard>& chosen_cards) {
         basalt::core::hc8_set_table(std::move(table));
     }
     const basalt::core::PackFiles pack_files = basalt::core::PackFiles::from(srcs);
-    const basalt::core::ExpertFiles expert_files = basalt::core::ExpertFiles::from(srcs);
+    basalt::core::ExpertFiles expert_files = basalt::core::ExpertFiles::from(srcs);
     // ---- two or more cards: what they do together is the user's gpu-mode (one card: nothing to choose, and no other card is
     // touched). Peer: the cards after the main one hold the expert tier and read prompt stages; split: they run the later
     // layers, cut by the shares once the weights' sizes are known (layer_plan).
@@ -255,6 +267,23 @@ int run_engine(Options& o, std::vector<program::GpuCard>& chosen_cards) {
                                                                        g0.n_expert, err, g0.n_embd, g0.n_ff));
         if (!layout_ok) {
             return fatal_start_error(err);
+        }
+        // An adapter with routed-expert tensors: the experts are loaded from a copy with its deltas fused in.
+        if (const auto* lora = cli::lora_set(); lora != nullptr && lora->touches_experts() && !g0.dense()) {
+            const unsigned hw = std::thread::hardware_concurrency();
+            basalt::core::FileRange fused;
+            basalt::core::ExpertFuseStats fuse;
+            if (!basalt::core::lora_prepare_experts(*lora, srcs.experts, basalt::kernels::cpu::expert_layout(),
+                                                    (int) (hw > 4 ? hw - 2 : 2), fused, fuse, err)) {
+                return fatal_start_error("lora: " + err);
+            }
+            srcs.experts = fused;
+            expert_files.experts = fused;
+            if (fuse.reused)
+                basalt::log::info("basalt lora", "experts: reusing %s", fused.path.c_str());
+            else
+                basalt::log::info("basalt lora", "experts: %llu blobs of %d layers fused in %.0f s into %s",
+                                  (unsigned long long) fuse.blobs_fused, fuse.layers, fuse.seconds, fused.path.c_str());
         }
         // Every layer's formats must have GPU expert kernels and a prompt-path dequantizer, checked here, before
         // anything is allocated: an unsupported type would otherwise fail from inside the first verify window or leave

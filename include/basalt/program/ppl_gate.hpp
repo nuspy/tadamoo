@@ -10,6 +10,9 @@
 // the same way, and each row from N on (predicting the token after it) goes to --ppl-out: with `score_top=K` (K >= 1)
 // one text line, pos target lp_target lse then K id:lp pairs (the likeliest first, ties to the lower id); with K = 0
 // the whole row binary, the position (int64), the target (int32) and n_vocab float32 log probabilities.
+// With --ppl-write-base the base file already holds its header and tokens (tools/ppl_gate.py --write-base) and the
+// rows are written instead of read: each row is this engine's own log-softmax, quantized over [max(min, -16), max]
+// as above, and its line in --ppl-out compares the logits with that quantized row (the quantization error).
 #include "basalt/platform/file.hpp"
 
 #include <algorithm>
@@ -28,9 +31,10 @@ namespace basalt::program {
 class PplGate {
 public:
     /// the base file and the output file, set from --ppl-base and --ppl-out before the first get()
-    static void configure(const std::string& base, const std::string& out) {
+    static void configure(const std::string& base, const std::string& out, bool write_base = false) {
         paths().first = base;
         paths().second = out;
+        writing() = write_base;
     }
     static PplGate& get() {
         static PplGate g;
@@ -104,6 +108,10 @@ private:
         static std::pair<std::string, std::string> p;
         return p;
     }
+    static bool& writing() {
+        static bool w = false;
+        return w;
+    }
     PplGate() {
         const char* base = paths().first.c_str();
         const char* out = paths().second.c_str();
@@ -114,7 +122,8 @@ private:
             return;
         }
         if (paths().first.empty()) return;   // scoring a request's own stream only
-        fd_ = basalt::platform::open_fd_utf8(paths().first);
+        write_ = writing();
+        fd_ = write_ ? basalt::platform::open_update_utf8(paths().first) : basalt::platform::open_fd_utf8(paths().first);
         char magic[8];
         uint32_t n_ctx = 0;
         int32_t nv[2] = {0, 0};
@@ -181,6 +190,27 @@ private:
         return true;
     }
 
+    // a base row from head logits: log-softmax, the range [max(min, -16), max] in 65535 steps; scale, min, the codes, the padding
+    void quantize(const std::vector<float>& lg, std::vector<uint16_t>& row) const {
+        const int64_t V = n_vocab_;
+        float maxv = lg[0];
+        for (int64_t i = 1; i < V; ++i) maxv = std::max(maxv, lg[(size_t) i]);
+        double sum = 0.0;
+        for (int64_t i = 0; i < V; ++i) sum += std::exp(lg[(size_t) i] - maxv);
+        const float lse = maxv + (float) std::log(sum);
+        const float hi = maxv - lse;
+        const float lo = std::max(*std::min_element(lg.begin(), lg.begin() + V) - lse, -16.0f);
+        float scale = (hi - lo) / 65535.0f;
+        if (!(scale > 0.0f)) scale = 1.0f / 65535.0f;
+        std::memcpy(row.data(), &scale, 4);
+        std::memcpy(row.data() + 2, &lo, 4);
+        for (int64_t i = 0; i < V; ++i) {
+            const long q = std::lround((lg[(size_t) i] - lse - lo) / scale);
+            row[(size_t) (4 + i)] = (uint16_t) std::min(65535L, std::max(0L, q));
+        }
+        for (int64_t i = V; i + 4 < row_u16_; ++i) row[(size_t) (4 + i)] = 0;
+    }
+
     // the same arithmetic as llama-perplexity's KL-divergence pass
     bool row(int64_t pos, const std::vector<float>& lg) {
         if (stream_) return stream_row(pos, lg);
@@ -192,7 +222,12 @@ private:
         const uint64_t off = 20 + (uint64_t) n_chunk_ * (uint64_t) n_ctx_ * 4 +
                              ((uint64_t) chunk_ * (uint64_t) rows + (uint64_t) r) * (uint64_t) row_u16_ * 2;
         base_.resize((size_t) row_u16_);
-        if (!read_at(base_.data(), base_.size() * 2, off)) return false;
+        if (write_) {
+            quantize(lg, base_);
+            if (!basalt::platform::pwrite_all(fd_, base_.data(), base_.size() * 2, off)) return false;
+        } else if (!read_at(base_.data(), base_.size() * 2, off)) {
+            return false;
+        }
         float scale, min_lp;
         std::memcpy(&scale, base_.data(), 4);
         std::memcpy(&min_lp, base_.data() + 2, 4);
@@ -222,6 +257,7 @@ private:
     }
 
     int fd_ = -1;
+    bool write_ = false;
     std::FILE* out_ = nullptr;
     int64_t n_ctx_ = 0, n_vocab_ = 0, n_chunk_ = 0, row_u16_ = 0;
     int chunk_ = -1;

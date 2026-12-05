@@ -1,6 +1,7 @@
 #include "basalt/models/qwen4exp/shared_names.hpp"
 #include "basalt/models/qwen4exp/vision_geometry.hpp"
 #include "context.hpp"
+#include "../cli/vision_source.hpp"
 
 namespace basalt::models::qwen4exp::generate {
 
@@ -157,8 +158,9 @@ int vision(Context& context) {
         const auto t0 = Clock::now();
         std::string verr;
         basalt::vision::Mmproj mp;
-        if (context.srcs->vision.empty()) verr = o.model + " has no vision/mmproj section";
-        if (!verr.empty() || !mp.open(context.srcs->vision, verr) || !vis_enc.stage(mp, true, verr) || !vis_enc.create(verr)) {
+        const basalt::core::FileRange vision_range = cli::vision_source(o, context.srcs->vision);
+        if (vision_range.empty()) verr = o.model + " has no vision/mmproj section";
+        if (!verr.empty() || !mp.open(vision_range, verr) || !vis_enc.stage(mp, true, verr) || !vis_enc.create(verr)) {
             basalt::log::error("basalt generate", "the image encoder: %s", verr.c_str());
             return 1;
         }
@@ -182,6 +184,7 @@ int vision(Context& context) {
             basalt::log::error("basalt generate", "the image encoder warm-up failed: %s", vis_enc.last_error().c_str());
             return 1;
         }
+        if (o.vision_release) vis_enc.unstage();   // read from the file again at the first image
         basalt::log::info("basalt serve", "image encoder staged: %.0f MiB of weights in pinned memory, an image borrows up "
                              "to %.2f GiB of expert-cache slots while it is read (%.1f s)",
                      (double) vis_enc.weights_bytes() / 1048576.0, (double) tmp_bytes / 1073741824.0,

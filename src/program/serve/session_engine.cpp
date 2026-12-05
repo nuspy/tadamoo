@@ -71,8 +71,10 @@ public:
             const auto t0 = Clock::now();
             std::string text = "basalt conversation state " + model_.desc().arch + " vision_in_engine " + (o.vision_in_engine ? "1" : "0");
             if (const std::string rope = basalt::model::rope_flag_words(o.rope); !rope.empty()) text += " " + rope;
-            const uint64_t identity = basalt::core::conversation_store_hash_file(
+            for (const auto& [path, scale] : o.lora_files) text += " lora " + path + " " + std::to_string(scale);
+            uint64_t identity = basalt::core::conversation_store_hash_file(
                 o.model, basalt::core::conversation_store_hash(text.data(), text.size(), 1));
+            for (const auto& [path, scale] : o.lora_files) identity = basalt::core::conversation_store_hash_file(path, identity);
             std::string de;
             disk.set_row_cells(session().disk_row_cells());
             if (o.prompt_cache <= 0) {
@@ -432,6 +434,8 @@ public:
         std::fflush(stdout);
     }
     void vram_commit_sweep() override { sessions_[0]->vram_commit_sweep(); }
+    bool regrow_pending() override { return sessions_[0]->regrow_pending(); }
+    void regrow_idle() override { sessions_[0]->regrow_idle(); }
     bool slot_logit_bias() override { return sessions_[0]->slot_logit_bias(); }
     LookupCounts lookup_counts() override {
         const basalt::model::ModelSession::ExpertCounts c = sessions_[0]->expert_counts();
@@ -1349,7 +1353,7 @@ Flow SessionRequest::admit_room() {
 
 // Each run of pad tokens takes the next picture's rows from the request's embeddings file.
 Flow SessionRequest::prepare_image() {
-    if (const Flow flow = begin_quality_gate(runtime_.o.ppl_base, runtime_.o.ppl_out, max_verify_window()); flow != Flow::proceed) return flow;
+    if (const Flow flow = begin_quality_gate(runtime_.o.ppl_base, runtime_.o.ppl_out, runtime_.o.ppl_write_base, max_verify_window()); flow != Flow::proceed) return flow;
     if (!geni) return Flow::proceed;
     std::string bad;
     if (n <= 0) bad = "empty prompt";

@@ -275,6 +275,8 @@ void QfnSession::kv_room_take() { e_.room_take(); }
 int64_t QfnSession::kv_ceiling() { return e_.kv_ceiling(); }
 
 void QfnSession::vram_commit_sweep() { e_.vram_commit_sweep(); }
+bool QfnSession::regrow_pending() { return e_.regrow_pending(); }
+void QfnSession::regrow_idle() { e_.regrow_idle(); }
 
 int64_t QfnSession::slot_cells() const {
     return b_ >= 0 && (size_t) b_ < e_.slot_cap.size() && e_.slot_cap[(size_t) b_] < e_.o.max_context ? e_.slot_cap[(size_t) b_] : 0;

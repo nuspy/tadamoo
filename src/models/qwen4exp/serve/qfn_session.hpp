@@ -45,6 +45,8 @@ public:
     void kv_room_take() override;
     int64_t kv_ceiling() override;
     void vram_commit_sweep() override;
+    bool regrow_pending() override;
+    void regrow_idle() override;
     int64_t slot_cells() const override;
     bool side_slot() const override;
     size_t running_bytes() const override;

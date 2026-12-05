@@ -49,6 +49,8 @@ target_link_libraries(model_file PUBLIC platform warnings)
 # The executables a release ships go to <source>/bin for every generator. A plain RUNTIME_OUTPUT_DIRECTORY gets a
 # per-configuration subdirectory (bin/Release) from the multi-config generators (Visual Studio, Ninja Multi-Config),
 # and the engine finds data/ and its sibling programs relative to bin/; the generator expression stops that.
+# BASALT_BIN_DIR moves them elsewhere: a build whose tests must pass before its programs replace the ones in use.
+set(BASALT_BIN_DIR "${BASALT_CMAKE_ROOT}/bin" CACHE PATH "where the shipped programs are linked")
 function(basalt_ship_to_bin target)
-  set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BASALT_CMAKE_ROOT}/bin>")
+  set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${BASALT_BIN_DIR}>")
 endfunction()

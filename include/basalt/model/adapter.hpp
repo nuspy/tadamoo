@@ -378,6 +378,10 @@ public:
     virtual int64_t kv_ceiling() { return -1; }
     /// Windows: between requests, give back the commit WDDM charged for the GPU allocations made since the last sweep.
     virtual void vram_commit_sweep() {}
+    /// The expert cache is backed less than its arena and no VRAM is lent out: the idle loop keeps looking for room.
+    virtual bool regrow_pending() { return false; }
+    /// Between requests: maps the cache's unbacked tail into the VRAM free above the reserve.
+    virtual void regrow_idle() {}
     /// The cells this slot's session holds when it is smaller than --max-context (a side slot); 0: the whole context.
     virtual int64_t slot_cells() const { return 0; }
     /// Whether this slot is the side slot (--side-context): short calls only, no conversation checkpoints, no restore of

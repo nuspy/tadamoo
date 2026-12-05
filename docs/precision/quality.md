@@ -126,3 +126,13 @@ llama-perplexity -m Qwen3.8-Flash-Next-BF16-00001-of-00008.gguf -f wikitext-2-ra
 ```
 
 Score a pack against it with the same command and `-m PACK.gguf --kl-divergence` added.
+
+### A base written by the engine
+
+`tools/ppl_gate.py --write-base --text FILE` cuts the text into 512-token chunks with the model's own tokenizer, writes
+the base's header and tokens, and runs the engine with `--ppl-write-base`: each scored row is then the engine's own fp32
+log-softmax, quantized over [max(min, -16), max] in 65535 steps and stored where the reader takes it from. A later run
+against that file gives the paired comparison with the build, package and flags that wrote it: `ln(PPL/base)`, KLD and
+top-1 are the shift from them, not the quality against BF16. Rewrite the base when the package, the build or a flag that
+changes the numbers (`--kv`, the verify window T, `--resident-experts`) changes. The file holds about
+`2 x n_vocab` bytes per row, 255 rows per chunk.

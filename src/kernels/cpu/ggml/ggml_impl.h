@@ -122,3 +122,12 @@ static inline float ggml_e8m0_to_fp32_half(uint8_t x) {
 }
 
 #define GGML_E8M0_TO_FP32_HALF(x) ggml_e8m0_to_fp32_half(x)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+// ggml_quants_iq.c: the IQ2_S / IQ3_XXS / IQ3_S writers ggml_quantize_chunk routes to.
+size_t ggml_quantize_iq_rows(enum ggml_type type, const float * src, void * dst, int64_t nrow, int64_t n_per_row);
+#ifdef __cplusplus
+}
+#endif

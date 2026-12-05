@@ -14,6 +14,7 @@
 #include "basalt/models/qwen4exp/shared_names.hpp"
 #include "basalt/models/qwen4exp/vision_geometry.hpp"
 #include "qfn_session.hpp"
+#include "../cli/vision_source.hpp"
 
 #include <cstring>
 
@@ -165,6 +166,16 @@ bool QfnEngine::vis_attach(int64_t tokens, std::string& e) {
         return false;
     }
     if (vis_attached_tokens >= tokens) return true;
+    if (!vis_enc.staged()) {   // --vision-release let the weights go after the last batch: read them from the file again
+        basalt::vision::Mmproj mp;
+        basalt::core::ModelSources pack;
+        basalt::core::model_sources(model_file, pack);
+        if (!mp.open(cli::vision_source(o, pack.vision), e) || !vis_enc.stage(mp, true, e)) {
+            e = "the encoder weights could not be read again: " + e;
+            return false;
+        }
+        mp.release();
+    }
     if (vis_attached_tokens > 0) vis_detach();
     ba_join();
     if (!ver.wait_commit(e)) return false;
@@ -235,6 +246,11 @@ void QfnEngine::vis_detach() {
     res_upload();
 }
 
+void QfnEngine::vis_release() {
+    vis_detach();
+    if (o.vision_release) vis_enc.unstage();   // the commit the pinned weights held is free until the next image
+}
+
 bool QfnEngine::vis_encode(const std::vector<float>& patches, basalt::vision::Size sz, std::vector<float>& rows, std::string& e) {
     if (!vis_attach(std::max<int64_t>((int64_t) (sz.w / 16) * (sz.h / 16) / 4, 1), e)) return false;
     if (!vis_enc.encode(patches, sz, rows)) {
@@ -270,7 +286,7 @@ Result QfnSession::encode_patches(const std::vector<float>& patches, int w, int 
     return {};
 }
 
-void QfnSession::images_done() { e_.vis_detach(); }
+void QfnSession::images_done() { e_.vis_release(); }
 
 Result QfnSession::prefill_embeddings(const float* rows, int n_rows, int64_t pos, basalt::model::ImageGrid grid) {
     reading_ = true;

@@ -155,7 +155,8 @@ protected:
     virtual Flow admit_room() { return Flow::proceed; }
     /// `ppl=K`: opens chunk K of the gate's base, with at most `most_rows` scored per window; `score=N`: the request's
     /// ids as the stream, its prompt cut to ids[0..N].
-    Flow begin_quality_gate(const std::string& base, const std::string& out, int most_rows);
+    /// `write_base` (--ppl-write-base): the rows are written into the base instead of read from it.
+    Flow begin_quality_gate(const std::string& base, const std::string& out, bool write_base, int most_rows);
     Flow read_prompt();
     virtual Flow decode() = 0;
     bool leave_in_slot();
