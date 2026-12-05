@@ -83,6 +83,7 @@ class Server:
 
 RECORDER = r"""(() => {
   if (window.__calls) return; window.__calls = [];
+  document.addEventListener('DOMContentLoaded', () => { window.__dcl = true; });
   const of = window.fetch; window.fetch = function (u, o) { try { window.__calls.push({ url: String(u && u.url || u), method: ((o && o.method) || 'GET').toUpperCase(), body: o && typeof o.body === 'string' ? o.body : null }); } catch (e) {} return of.apply(this, arguments); };
   const xo = XMLHttpRequest.prototype.open, xs = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (m, u) { this.__c = { url: String(u), method: String(m).toUpperCase(), body: null }; return xo.apply(this, arguments); };
@@ -149,20 +150,28 @@ class Browser:
             raise RuntimeError(json.dumps((r["exceptionDetails"].get("exception") or {}).get("description") or r["exceptionDetails"]))
         return r["result"].get("value")
 
-    def wait_for(self, js: str, what: str, tries: int = 60) -> None:
+    def wait_for(self, js: str, what: str, tries: int = 120, dump: str = "") -> None:
         for _ in range(tries):
             if self.ev(f"return Boolean({js});"):
                 return
             time.sleep(0.3)
-        raise AssertionError("never: " + what)
+        seen = ""
+        if dump:
+            try:
+                seen = " | page: " + str(self.ev(f"const e = q({json.dumps(dump)}); return e ? e.innerText.slice(0, 600) : '(no such element)';"))
+            except Exception:                                              # noqa: BLE001 - the dump is only a help
+                pass
+        raise AssertionError("never: " + what + seen + (" | page errors: " + "; ".join(self.errors[-3:]) if self.errors else ""))
 
     def screen(self, name: str) -> None:
         w, h, mobile = SCREENS[name]
         self.send("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": mobile})
 
-    def open(self, url: str, wait: float = 1.5) -> None:
+    def open(self, url: str, wait: float = 0.5) -> None:
+        """Opens the page and waits until the app has chosen its first view (a click before that is overridden)."""
         self.send("Page.navigate", {"url": url})
         time.sleep(wait)
+        self.wait_for("window.__dcl && document.body && document.body.dataset.view", "the app to load and choose its first view", tries=600)
 
     def calls(self, clear: bool = True) -> List[Dict[str, Any]]:
         out = self.ev("return window.__calls || [];") or []
@@ -184,6 +193,36 @@ class Browser:
 
     def audit(self, root: str = "body", min_height: int = 44) -> Dict[str, Any]:
         return self.ev("return " + AUDIT.replace("__MIN__", str(min_height)).replace("__ROOT__", json.dumps(root)) + ";")
+
+    def key(self, key: str, code: str = "", mods: int = 0, vk: int = 0, text: str = "") -> None:
+        """A key pressed and released as the browser itself would see it (mods: Alt 1, Ctrl 2, Meta 4, Shift 8)."""
+        base = {"key": key, "code": code or ("Key" + key.upper() if len(key) == 1 and key.isalpha() else code), "modifiers": mods, "windowsVirtualKeyCode": vk or (ord(key.upper()) if len(key) == 1 else 0)}
+        self.send("Input.dispatchKeyEvent", {"type": "keyDown", **base, **({"text": text or key} if len(key) == 1 and not mods & 3 else {})})
+        self.send("Input.dispatchKeyEvent", {"type": "keyUp", **base})
+
+    def mouse(self, kind: str, x: float, y: float, button: str = "none", buttons: int = 0, count: int = 0, mods: int = 0, dx: float = 0, dy: float = 0) -> None:
+        params = {"type": kind, "x": x, "y": y, "button": button, "buttons": buttons, "clickCount": count, "modifiers": mods}
+        if kind == "mouseWheel":
+            params.update({"deltaX": dx, "deltaY": dy})
+        self.send("Input.dispatchMouseEvent", params)
+
+    def center(self, selector: str) -> Dict[str, float]:
+        """The middle of an element, scrolled into view, in the page's own pixels."""
+        r = self.ev(f"const e = q({json.dumps(selector)}); if (!e) return null; e.scrollIntoView({{block: 'center'}}); const b = e.getBoundingClientRect(); return {{x: b.left + b.width / 2, y: b.top + b.height / 2, w: b.width, h: b.height}};")
+        if r is None:
+            raise AssertionError("no such element: " + selector)
+        return r
+
+    def click(self, selector: str) -> None:
+        """A real mouse click at the middle of the element."""
+        c = self.center(selector)
+        self.mouse("mouseMoved", c["x"], c["y"])
+        self.mouse("mousePressed", c["x"], c["y"], "left", 1, 1)
+        self.mouse("mouseReleased", c["x"], c["y"], "left", 0, 1)
+
+    def type(self, selector: str, value: str) -> None:
+        """A field changed the way a person does: the value, then the input and change events."""
+        self.ev(f"const f = q({json.dumps(selector)}); f.focus(); f.value = {json.dumps(value)}; f.dispatchEvent(new Event('input', {{bubbles: true}})); f.dispatchEvent(new Event('change', {{bubbles: true}})); return 1;")
 
     def png(self, path: Path) -> Path:
         data = self.send("Page.captureScreenshot", {"format": "png"})["data"]
