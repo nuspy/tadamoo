@@ -121,3 +121,18 @@ def test_a_provider_of_the_lm_studio_kind_also_takes_the_voice(monkeypatch):
     handler = Handler("voice")
     assert heavy_forward.wants(handler, svc) and heavy_forward.forward(handler, svc, b'{"messages": []}') is True
     assert sent["url"] == "https://cloud.example/v1/chat/completions" and sent["body"]["model"] == "big-model" and handler.status == 200
+
+
+def test_a_server_started_with_no_page_open_makes_its_swap_manager_and_the_voice_still_reaches_the_cloud(monkeypatch):
+    """At boot TaDaMoo starts without its window: nothing has made the swap manager yet, and the voice service's words must not fall to the
+    unloaded local engine ("no model is loaded")."""
+    from serve import heavy_api
+
+    class Bare:
+        pass
+
+    svc = Bare()
+    made = Svc(False).heavy_swap
+    made.registry.provider_for = lambda function: {"id": "lmstudio", "name": "Qwen 3.8 Flash", "type": "qwen"}
+    monkeypatch.setattr(heavy_api, "swap_of", lambda s: setattr(s, "heavy_swap", made) or made)
+    assert heavy_forward.wants(Handler("voice"), svc) and svc.heavy_swap is made

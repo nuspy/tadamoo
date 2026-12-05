@@ -35,13 +35,23 @@ def function_of(handler) -> str:
     return name if name == "chat" or getattr(handler, "_via_voice", False) else ""
 
 
+def _swap(svc):
+    """The server's swap manager, made here when nothing has made it yet: a TaDaMoo started at boot with no page open has none until a
+    request needs it, and the voice service's words must still reach the provider of the voice function."""
+    swap = getattr(svc, "heavy_swap", None)
+    if swap is None:
+        from serve import heavy_api
+        swap = heavy_api.swap_of(svc)
+    return swap
+
+
 def wants(handler, svc) -> bool:
     """Whether this request is the Chat page's or the voice service's and a swap is on, or the voice service's and the voice function points at a
     provider that is not this server (the Primary model in the cloud, for one): its words then go where the person sent that function."""
     function = function_of(handler)
     if not function:
         return False
-    swap = getattr(svc, "heavy_swap", None)
+    swap = _swap(svc)
     if swap is None:
         return False
     if swap.registry.swap() is not None:
@@ -54,7 +64,7 @@ def wants(handler, svc) -> bool:
 
 def forward(handler, svc, raw: bytes) -> bool:
     """True when the request was answered here; False when the swap provider cannot take it (the request is then answered as it would be without a swap)."""
-    reg = svc.heavy_swap.registry
+    reg = _swap(svc).registry
     function = function_of(handler) or "chat"
     prov = reg.provider_for(function)
     resolved = reg.endpoint_for(function, carica=False)
