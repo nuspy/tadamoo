@@ -3,10 +3,11 @@
   python tests/live/carryover_gpu.py --model FILE.basalt [--engine-bin bin/basalt.exe] [--out DIR] [--text FILE | --base B]
 
 The engine writes its own base from `text` (tools/ppl_gate.py --write-base), then scores the same chunks twice in a
-row (--repeat 2) under several expert-cache sizes: the auto one, a fixed one smaller than auto, and a small one. The
-two passes are the same requests, so their per-token NLL must agree; the gate prints the largest gap as "state
-carryover". A case passes at 0.01 nats or less (a few thousandths is the CPU tier's rounding; a leaking state
-gives nats). --base takes a base already written (an engine without --ppl-write-base). Results: <out>/carryover.json."""
+row (--repeat 2) under several expert-cache sizes (the auto one, a fixed one smaller than auto, a small one) and with
+TaDaMoo's engine settings. The two passes are the same requests, so their per-token NLL must agree; the gate prints
+the largest gap as "state carryover". A case passes at 0.01 nats or less (a few thousandths is the CPU tier's
+rounding; a leaking state gives nats). --base takes a base already written (an engine without --ppl-write-base).
+Results: <out>/carryover.json."""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +20,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 LIMIT = 0.01
-CASES = [("auto", []), ("cache 9000", ["--expert-cache", "9000"]), ("cache 512", ["--expert-cache", "512"])]
+# TaDaMoo's engine settings (a conversation and the side slot, long context, elastic VRAM): the slots' path
+TADAMOO = ["--max-context", "131072", "--kv", "q4_0", "--vram-reserve-mib", "1024", "--ple-io", "direct", "--pool-workers",
+           "15", "--max-running", "2", "--side-context", "32000", "--vram-elastic"]
+CASES = [("auto", []), ("cache 9000", ["--expert-cache", "9000"]), ("cache 512", ["--expert-cache", "512"]),
+         ("TaDaMoo", TADAMOO)]
 
 
 def gate(args: list[str], log: Path) -> str:
