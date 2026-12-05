@@ -9,6 +9,7 @@ __pycache__/
 .pytest_cache/
 *.pyc
 /.venv/
+/aec-venv/
 /models/
 /packs/
 /mtp/
