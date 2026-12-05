@@ -62,6 +62,7 @@ def main() -> int:
     ap.set_reverse_stream_format(RATE, 1)
     sys.stderr.write("aec: pronto\n")
     sys.stderr.flush()
+    resto = b""             # the reference arrives in pieces of any length: what is short of a 10 ms block waits for the next piece
 
     while True:
         testa = _leggi(5)
@@ -79,13 +80,18 @@ def main() -> int:
         if tipo == b"r":
             # Il riferimento va dato PRIMA del microfono corrispondente:
             # AEC3 costruisce il modello dell'eco su ciò che sa essere uscito.
-            for i in range(0, len(payload) - 1, BLOCCO * 2):
-                ap.process_reverse_stream(payload[i:i + BLOCCO * 2])
+            dati = resto + payload
+            interi = len(dati) // (BLOCCO * 2) * (BLOCCO * 2)
+            for i in range(0, interi, BLOCCO * 2):
+                ap.process_reverse_stream(dati[i:i + BLOCCO * 2])
+            resto = dati[interi:]
             continue
         if tipo == b"m":
             fuori = []
-            for i in range(0, len(payload) - 1, BLOCCO * 2):
+            interi = len(payload) // (BLOCCO * 2) * (BLOCCO * 2)
+            for i in range(0, interi, BLOCCO * 2):
                 fuori.append(ap.process_stream(payload[i:i + BLOCCO * 2]))
+            fuori.append(payload[interi:])          # a tail short of a block (the client sends whole blocks) goes back as it came
             pulito = b"".join(fuori)
             sys.stdout.buffer.write(b"c" + struct.pack("<I", len(pulito))
                                     + pulito)

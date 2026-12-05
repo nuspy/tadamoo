@@ -206,7 +206,7 @@ def test_the_session_goes_back_to_half_duplex_when_the_canceller_does_not_start(
     from callbridge import aec_client
     s = session()
     s.half_if_no_aec = True
-    monkeypatch.setattr(aec_client.CancellatoreEco, "avvia", lambda self: False)
+    monkeypatch.setattr(aec_client, "condiviso", lambda ritardo_ms=60: None)
     opened = {}
 
     class Audio:

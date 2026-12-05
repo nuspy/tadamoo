@@ -433,11 +433,8 @@ class StreamingSession:
         # `avvia()` ritorna False e l'audio prosegue come prima.
         aec = None
         if getattr(self.cfg, "aec_pc", True):
-            from .aec_client import CancellatoreEco
-            aec = CancellatoreEco(
-                ritardo_ms=int(getattr(self.cfg, "aec_ritardo_ms", 60)))
-            if not aec.avvia():
-                aec = None
+            from . import aec_client
+            aec = aec_client.condiviso(int(getattr(self.cfg, "aec_ritardo_ms", 60)))
         if aec is None and self.half_if_no_aec and not self.half_duplex:
             self.half_duplex = True
             log.warning("Cancellazione d'eco non attiva: la sessione torna half-duplex (microfono muto mentre la voce parla)")
@@ -464,9 +461,7 @@ class StreamingSession:
             for t in self._threads:
                 t.join(timeout=2.0)
 
-        if aec is not None:
-            aec.ferma()
-        stt.close()
+        stt.close()                 # the canceller stays: what it learnt of the room serves the next session
         tts.close()
         log.info("Sessione di streaming terminata")
 
@@ -499,6 +494,7 @@ class StreamingSession:
             except Exception as e:  # noqa: BLE001 - stream chiuso o errore device
                 log.warning("downlink: lettura fallita: %s", e)
                 break
+            self._half_if_canceller_fell(audio)
             if self.half_duplex:
                 # Half-duplex: mic muto mentre si elabora (_processing) e nella
                 # breve coda post-TTS (_cooldown), per non ricatturare l'audio.
@@ -521,6 +517,17 @@ class StreamingSession:
                 chunk = resample(chunk, self.audio_rate, STT_RATE)
             self._remember_for_voice(chunk)
             stt.send_audio(chunk)
+
+    def _half_if_canceller_fell(self, audio) -> None:
+        """Full duplex chosen for the echo canceller: if it stops in the middle of the session, the microphone would hear the voice from
+        the speakers again, so the session goes on in half duplex."""
+        if not self.half_if_no_aec or self.half_duplex:
+            return
+        aec = getattr(audio, "_aec", None)
+        if aec is None or not aec.attivo:
+            self.half_duplex = True
+            self._duck.rialza()
+            log.warning("Cancellazione d'eco caduta: la sessione continua half-duplex (microfono muto mentre la voce parla)")
 
     def _brain(self, stt: HandySttClient, tts: HandyTtsClient) -> None:
         """Enunciato STT -> cervello (streaming) -> Handy TTS, con barge-in."""

@@ -39,6 +39,23 @@ def _python_helper() -> Path | None:
     return p if p.is_file() else None
 
 
+_condiviso: "CancellatoreEco | None" = None
+_condiviso_lock = threading.Lock()
+
+
+def condiviso(ritardo_ms: int = 60) -> "CancellatoreEco | None":
+    """One canceller for the whole service, kept running between sessions: AEC3 takes a few seconds of the voice to learn the room, and a
+    canceller started with every session would let the echo through at the start of each one. None when it cannot start."""
+    global _condiviso
+    with _condiviso_lock:
+        if _condiviso is None or not _condiviso.attivo:
+            c = CancellatoreEco(ritardo_ms=ritardo_ms)
+            if not c.avvia():
+                return None
+            _condiviso = c
+        return _condiviso
+
+
 def disponibile() -> bool:
     """Whether the echo canceller can start: its venv is there."""
     return _python_helper() is not None
