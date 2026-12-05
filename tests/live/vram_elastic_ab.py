@@ -111,7 +111,7 @@ class Engine:
 
     def command(self, line: str) -> str:
         self.send(line + "\n")
-        return self.reply(line.split()[0] + " ", line.split()[0])
+        return self.reply("VRAM")   # VRAM, SLEEP and WAKE all answer with a VRAM line
 
     def close(self):
         try:
@@ -174,9 +174,12 @@ def run_binary(binary: str, model: str, out: Path) -> dict:
              slots >= int(slots0 * 0.95), reply=r[:400], expert_slots=slots, expert_slots_start=slots0)
         r1 = e.command("SLEEP")
         free_sleep = free_mib()
+        time.sleep(60)                                     # asleep and idle past the regrow's 45 s: the VRAM stays given away
+        free_later = free_mib()
+        step("stays_asleep", free_later >= free_sleep - MARGIN_MIB, free_mib_asleep=free_sleep, free_mib_60s_later=free_later)
         r2 = e.command("WAKE")
         r3 = e.gent("Say yes.")
-        step("sleep", r1.startswith("VRAM") and r2.startswith("VRAM") and r3.startswith("DONE"),
+        step("sleep", r1.startswith("VRAM") and r2.startswith("VRAM") and r3.startswith("DONE") and free_sleep > 20000,
              sleep=r1[:200], wake=r2[:200], free_mib_asleep=free_sleep, after=r3[:100])
     finally:
         e.close()
@@ -208,7 +211,10 @@ def main() -> int:
     ap.add_argument("--engine", action="append", required=True)
     ap.add_argument("--model", required=True)
     ap.add_argument("--out", default=str(Path(os.environ.get("LIVE_OUT", "D:/tmp/live_vram"))))
+    ap.add_argument("--engine-args", default="", help="more engine flags for every binary, as one string "
+                    "(the server's, e.g. \"--max-running 2 --side-context 32000\")")
     a = ap.parse_args()
+    SETTINGS.extend(a.engine_args.split())
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     if CUDART is None:

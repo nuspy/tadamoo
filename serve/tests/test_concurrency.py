@@ -1,4 +1,5 @@
 """Requests served at once: the mock engine's batch slots, first-come admission, cancel and stop strings per slot."""
+import argparse
 import json
 import socket
 import threading
@@ -7,7 +8,8 @@ import unittest
 import urllib.request
 from pathlib import Path
 
-from serve.config import build_parser, model_settings
+from serve.config import RUNNING_MAX, SIDE_SLOT_DEFAULT, SIDE_SLOT_MIN, build_parser, model_settings, side_slot_tokens
+from serve.engine.flags import flag_value
 from serve.engine.mock import MockEngine
 from serve.engine.slots import AdmissionQueue
 from serve.frontend import ChatTemplate
@@ -331,6 +333,57 @@ class MaxRunningOption(unittest.TestCase):
     def test_the_technical_session_adds_its_slot_and_its_context(self):
         _, _, _, cli_engine = self.parse("--mock-engine", "--max-running", "3", "--side-slot", "8192")
         self.assertEqual(cli_engine, ["--max-running", "4", "--side-context", "8192"])
+
+    def test_one_conversation_and_the_technical_session_are_two_slots_and_the_context_is_not_divided(self):
+        _, _, _, cli_engine = self.parse("--mock-engine", "--side-slot", "30000", "--max-context", "65536")
+        self.assertEqual(flag_value(cli_engine, "--max-running"), "2")
+        self.assertEqual(flag_value(cli_engine, "--side-context"), "30000")
+        self.assertNotIn("--max-context", cli_engine[cli_engine.index("--max-running"):])   # the KV pool: no slot is cut
+        _, _, _, cli_engine = self.parse("--mock-engine", "--side-slot")                      # bare: the default size
+        self.assertEqual(flag_value(cli_engine, "--side-context"), str(SIDE_SLOT_DEFAULT))
+
+    def test_without_the_technical_session_nothing_is_added(self):
+        _, _, file_engine, cli_engine = self.parse("--mock-engine", "--max-running", "3")
+        self.assertEqual(flag_value(cli_engine, "--max-running"), "3")
+        self.assertNotIn("--side-context", file_engine + cli_engine)
+        _, _, file_engine, cli_engine = self.parse("--mock-engine", "--side-slot", "0", "--max-running", "2")
+        self.assertEqual(flag_value(cli_engine, "--max-running"), "2")
+        self.assertNotIn("--side-context", file_engine + cli_engine)
+
+    def test_the_slot_cap_keeps_the_technical_session_and_one_conversation_less(self):
+        a, _, _, cli_engine = self.parse("--mock-engine", "--max-running", str(RUNNING_MAX), "--side-slot", "30000")
+        self.assertEqual(flag_value(cli_engine, "--max-running"), str(RUNNING_MAX))
+        self.assertEqual(a.side_clamp, (RUNNING_MAX, RUNNING_MAX - 1))
+        a, _, _, cli_engine = self.parse("--mock-engine", "--max-running", str(RUNNING_MAX - 1), "--side-slot", "30000")
+        self.assertEqual(flag_value(cli_engine, "--max-running"), str(RUNNING_MAX))
+        self.assertIsNone(a.side_clamp)
+
+    def test_an_explicit_engine_side_context_is_a_conflict(self):
+        with self.assertRaisesRegex(ValueError, "side-slot and engine --side-context both set"):
+            self.parse("--mock-engine", "--side-slot", "30000", "--side-context", "20000")
+
+    def test_the_config_file_takes_a_number_or_a_switch_and_the_command_line_wins(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "c.json"
+            for server, running, want in (({"side-slot": 20000}, "3", "20000"), ({"side-slot": True}, "3", str(SIDE_SLOT_DEFAULT)),
+                                          ({"side-slot": False}, "2", None)):
+                p.write_text(json.dumps({"server": server, "models": [{"model": "m", "max-running": 2}]}))
+                _, _, file_engine, cli_engine = model_settings(build_parser(), ["--config", str(p)])[0]   # (no --side-slot 0 added)
+                self.assertEqual(flag_value(file_engine + cli_engine, "--side-context"), want, server)
+                self.assertEqual(flag_value(file_engine + cli_engine, "--max-running"), running if want else "2", server)
+            p.write_text(json.dumps({"server": {"side-slot": 20000}, "models": [{"model": "m"}]}))
+            _, _, file_engine, cli_engine = self.parse("--config", str(p), "--side-slot", "0")
+            self.assertIsNone(flag_value(file_engine + cli_engine, "--side-context"))
+
+    def test_the_technical_session_size_is_checked(self):
+        self.assertEqual(side_slot_tokens("0"), 0)
+        self.assertEqual(side_slot_tokens(str(SIDE_SLOT_MIN)), SIDE_SLOT_MIN)
+        for bad in ("100", "x", "-5", "1.5"):
+            with self.subTest(value=bad), self.assertRaises(argparse.ArgumentTypeError):
+                side_slot_tokens(bad)
+        with self.assertRaises(SystemExit):
+            self.parse("--mock-engine", "--side-slot", "100")
 
     def test_default_adds_no_engine_flag(self):
         a, _, file_engine, cli_engine = self.parse("--mock-engine")
