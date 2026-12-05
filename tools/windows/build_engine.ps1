@@ -1,6 +1,6 @@
 # Builds the engine and puts it in bin\ only when every test that needs no GPU passes.
 #
-#   .\tools\windows\build_engine.ps1 [-Build D:\path\build] [-Jobs 12] [-NoInstall]
+#   .\tools\windows\build_engine.ps1 [-Build D:\path\build] [-Jobs 12] [-Models all|"qwen4exp;deepseek41"] [-NoInstall]
 #
 # The programs are linked into <build>\stage (BASALT_BIN_DIR), never straight into bin\, which a running server uses.
 # Then: the engine's CPU tests (ctest -L cpu, which includes every Basalt-Plus feature test the configure insists on),
@@ -10,6 +10,7 @@
 param(
     [string]$Build = '',
     [int]$Jobs = 8,
+    [string]$Models = 'all',
     [switch]$NoInstall
 )
 $ErrorActionPreference = 'Stop'
@@ -27,7 +28,7 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 Write-Host '== configure and build'
 cmake -S . -B $Build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=120 -DCMAKE_C_COMPILER=cl `
     -DCMAKE_CXX_COMPILER=cl "-DCMAKE_CUDA_COMPILER=$cuda/bin/nvcc.exe" "-DCUDAToolkit_ROOT=$cuda" -DBUILD_TESTING=ON `
-    "-DBASALT_BIN_DIR=$($stage -replace '\\', '/')"
+    "-DBASALT_BIN_DIR=$($stage -replace '\\', '/')" "-DBASALT_MODELS=$Models"
 if ($LASTEXITCODE) { throw "configure failed ($LASTEXITCODE): a Basalt-Plus feature test may be missing (see the message above)" }
 cmake --build $Build --parallel $Jobs
 if ($LASTEXITCODE) { throw "build failed ($LASTEXITCODE): bin\ is unchanged" }
