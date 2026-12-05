@@ -36,6 +36,9 @@ class FromTheGguf(unittest.TestCase):
         self.assertEqual(meta_sampling({"sampling": {"temperature": 0.6}, "gguf_kv": {}}), ({"temperature": 0.6}, "file"))
         new = {"sampling": {"temperature": 0.7}, "sampling_source": "gguf", "gguf_kv": dict(ORCA)}
         self.assertEqual(meta_sampling(new), ({"temperature": 0.7}, "gguf"))   # written by the new converter: as is
+        # a converter that keeps the values only in gguf_kv: the keys, with the source it wrote
+        self.assertEqual(meta_sampling({"sampling_source": "converter", "gguf_kv": dict(ORCA)}),
+                         ({"temperature": 1.0, "top_p": 0.95, "top_k": 20}, "converter"))
 
 
 def basalt_with(path, meta_extra):

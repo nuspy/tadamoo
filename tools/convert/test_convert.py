@@ -191,6 +191,8 @@ class ConvertTest(unittest.TestCase):
             self.assertNotIn(k, meta)
         self.assertEqual(meta["converter"], {"tool": "tools/convert/convert.py"})
         self.assertEqual(meta["gguf_kv"]["general.sampling.top_k"], 20)
+        # the source GGUF has no general.sampling.* keys: the architecture's fallback filled them, and the meta says so
+        self.assertEqual(meta["sampling_source"], "converter")
         self.assertIsNone(meta["mtp"])
         lic = meta["license"]
         self.assertEqual(lic["name"], "Qwen Community License 1.0")
@@ -1016,6 +1018,13 @@ class GgufStemTest(unittest.TestCase):
                          "Qwen3.8-Flash-Next-UD-Q4_K_XL")
         self.assertEqual(convert.A.gguf_stem("model.gguf"), "model")
         self.assertEqual(convert.A.gguf_stem("model"), "model")
+
+
+class SamplingSourceTest(unittest.TestCase):
+    def test_where_the_sampling_keys_come_from(self):
+        self.assertEqual(convert.sampling_source({"general.sampling.top_k": 40}, {"general.sampling.top_k": 20}), "gguf")
+        self.assertEqual(convert.sampling_source({"general.name": "x"}, {"general.sampling.top_k": 20}), "converter")
+        self.assertIsNone(convert.sampling_source({"general.name": "x"}, {}))
 
 
 if __name__ == "__main__":

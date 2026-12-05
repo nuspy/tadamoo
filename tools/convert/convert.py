@@ -193,6 +193,14 @@ def source_record(path: Path) -> dict:
     return {"path": path.name, "size": path.stat().st_size, "fingerprint_sha256_first_last_64mib_and_size": fingerprint(path)}
 
 
+def sampling_source(kv: dict, fallback: dict) -> str | None:
+    """Where the pack's general.sampling.* keys come from: "gguf" when the source carries any (its GGUF header, or the
+    checkpoint's generation_config), "converter" when only the architecture's fallback fills them, None when none."""
+    if any(k.startswith("general.sampling.") for k in kv):
+        return "gguf"
+    return "converter" if fallback else None
+
+
 def check_dspark(path: Path) -> None:
     """Stops on what the engine's drafter cannot read: another architecture, or dense tensors no decode kernel reads."""
     from gguf_reader import GGUFFile
@@ -456,6 +464,7 @@ def convert(a) -> None:
         own = {n: model.where[n][1] for n in arch.own_sections if n in model.where}
         if not arch.side_sections:
             arch.check(kv, own)
+        samp_src = sampling_source(kv, arch.sampling_kv)
         for k, v in arch.sampling_kv.items():
             kv.setdefault(k, v)
         hf_meta = arch.hf_meta(hf_dir) if hf_dir else {}
@@ -617,6 +626,7 @@ def convert(a) -> None:
                 "conversions": {"compat_bf16": a.compat_bf16, "tensors": dense.records},
                 "license": arch.license(kv),
                 **arch.meta_extra(kv, {n: t for n, _, _, _, t in tensors}, own),
+                **({"sampling_source": samp_src} if samp_src else {}),
                 "mtp": base_meta.get("mtp") if base is not None else None if mtp is None else {"source_sha256": mtp.source_sha256(),
                                                   "expert_format": "q2_0", "draft_vocab": draft_vocab is not None,
                                                   "dense": ({"tuning": "self_distilled", "sha256": mtp.tuned_sha256}
@@ -860,6 +870,7 @@ def from_checkpoint(a) -> None:
                 "conversions": {"compat_bf16": False,
                                 "tensors": [{"name": pn, **ple.conversion} for pn, ple in zip(ple_names, ples)]},
                 "license": model_license(kv),
+                **({"sampling_source": "gguf"} if sampling_source(kv, {}) else {}),
             }
             for k in ("mtp", "vision"):
                 meta[k] = base_meta.get(k)

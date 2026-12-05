@@ -62,12 +62,13 @@ def gguf_sampling(kv: dict) -> dict:
 
 def meta_sampling(meta: dict) -> tuple[dict, str]:
     """(a model file's sampling defaults, their source). A file whose meta names its sampling_source has the block
-    as written. An older file's block was a fixed fallback: the source GGUF's own general.sampling.* keys, kept in
-    the meta's copy of that header (gguf_kv), win over it."""
+    as written, or without a block the general.sampling.* keys of its gguf_kv. An older file's block was a fixed
+    fallback: the source GGUF's own general.sampling.* keys, kept in the meta's copy of that header (gguf_kv), win
+    over it."""
     block = dict(meta.get("sampling") or {}) if isinstance(meta.get("sampling"), dict) else {}
-    if meta.get("sampling_source"):
-        return block, str(meta["sampling_source"])
     found = gguf_sampling(meta.get("gguf_kv") if isinstance(meta.get("gguf_kv"), dict) else {})
+    if meta.get("sampling_source"):
+        return block or found, str(meta["sampling_source"])
     return ({**block, **found}, "gguf") if found else (block, "file")
 
 
