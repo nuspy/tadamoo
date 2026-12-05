@@ -28,6 +28,7 @@ from serve.config import (RELAUNCH_EXIT_CODE, build_parser, check_engine_flags, 
                           single_settings)
 from serve.control import write_control_token  # noqa: E402
 from serve.engine import process as engine_process  # noqa: E402
+from serve.engine import lifeline  # noqa: E402
 from serve.engine.errors import EngineStartError  # noqa: E402
 from serve.engine.flags import flag_index, flag_value  # noqa: E402
 from serve.engine.mock import MockEngine, NoEngine  # noqa: E402
@@ -154,7 +155,17 @@ def settings_info(a, words: list[str]) -> dict:
     return supervisor.settings_info(a, words, sys.argv[1:])
 
 
+def _use_utf8_streams() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main() -> int:
+    _use_utf8_streams()
     ap = build_parser()
     try:
         a, used_argv, file_engine, cli_engine = single_settings(ap, sys.argv[1:])
@@ -477,6 +488,9 @@ def main() -> int:
         raise KeyboardInterrupt
     try:
         signal.signal(signal.SIGTERM, on_sigterm)
+        # a shell that starts the server in the background leaves SIGINT ignored, and Python then raises no
+        # KeyboardInterrupt for it: Ctrl+C's path is installed whatever the server inherited
+        signal.signal(signal.SIGINT, signal.default_int_handler)
     except (ValueError, OSError, AttributeError):         # not the main thread
         pass
     try:
@@ -503,6 +517,11 @@ def main() -> int:
         except KeyboardInterrupt:                       # second Ctrl+C: do not wait for the engine
             if getattr(engine, "proc", None):
                 engine.proc.kill()
+        except Exception as exc:                        # an engine that would not end (EngineStuck): the rest still close
+            print(f"[server] warning: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+    # no engine outlives a server that says it stopped: whatever one an engine object no longer holds ends here
+    if lifeline.reap():
+        print("[server] an engine was still running and was ended", file=sys.stderr, flush=True)
     print("[server] stopped", flush=True)
     if failed.is_set():
         return 1
@@ -510,4 +529,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    # a thread still busy with a late request must not keep a server that has stopped alive
+    exiter = threading.Timer(10.0, os._exit, [code if isinstance(code, int) else 1])
+    exiter.daemon = True
+    exiter.start()
+    sys.exit(code)

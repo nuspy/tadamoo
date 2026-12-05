@@ -318,12 +318,14 @@ class ProcessEngine:
         self.parked = None               # the VRAM that state held on each card ({gpu: MiB}) from NVML at the sleep; None: unknown
         self.restore_s = 0.0             # the driver's part of the last wake
         self.max_context = int(flag_value(args, "--max-context") or 0)   # the engine's own at READY
+        self.configured_ctx = self.max_context          # configured --max-context, kept across start() before first READY
         self.can_stop = False            # READY <ctx> stop
         self.last = {}
         self.slot_drafts = {}
         self.info = {}                   # INFO key=value facts
         self.video = None                # the in-engine encoder's VIDEO line: "on ..." or "off <reason>"
         self.conversation = {}           # the cache's figures from the engine's CONV lines; this process's only
+        self.conversation_totals = None  # cumulative restore counts/tokens/ms from CONV restore lines; this process's only
         self.prefill_tok_s_mean = None
         self.progress = None             # (read, total) prompt tokens, from PP lines
         self.silent_note = None
@@ -495,6 +497,7 @@ class ProcessEngine:
         self._ctl_erred = False                         # the control lines ended on an ERR
         self.wlock = threading.Lock()                   # serializes stdin writes
         self.console = ConsoleLines()                   # this process's XSLOT and XMAP figures
+        self.conversation_totals = None
         self.pump = threading.Thread(target=self._pump, daemon=True)
         self.pump.start()
         with self.wlock:                                # the console's figures from now on
@@ -545,7 +548,14 @@ class ProcessEngine:
                     continue
                 if line.startswith("CONV "):                # the conversation cache's figures; never a reply line
                     if self.proc is proc:
-                        self.conversation = {**self.conversation, **conversation_facts(line)}
+                        facts = conversation_facts(line)
+                        self.conversation = {**self.conversation, **facts}
+                        if "restored" in facts:
+                            ct = dict(self.conversation_totals or {"restores": 0, "restored_tokens": 0, "restored_ms": 0.0})
+                            ct["restores"] += 1
+                            ct["restored_tokens"] += int(facts["restored"])
+                            ct["restored_ms"] += float(facts.get("restored_ms") or 0.0)
+                            self.conversation_totals = ct
                     continue
                 if line.startswith("TRACE "):               # the flight recorder's answer; never a reply line
                     if self.proc is proc:
@@ -1991,6 +2001,8 @@ class ProcessEngine:
         prompt continues first (the longest held prefix - a conversation stays where its K/V sits), then an unowned
         slot (the longest held prefix, else an empty one, then the least recently used), then the session's other
         own slot, and only then another session's: that owner lost its conversation.  None when none is free.
+        With `pin_session` (per-request `x-session-conversations: 1`), the session stays on its own slot: waits if
+        that slot is busy and reuses it on a new conversation rather than taking an unowned slot.
         A prompt continues a slot's conversation only when it covers everything that slot holds: one that shares a
         head with a longer idle conversation saves a few tokens and would cost that conversation its K/V.
         With `pin_session` (per-request `x-session-conversations: 1`), the session stays on its own slot: waits if
@@ -2288,4 +2300,4 @@ class ProcessEngine:
                 with self.slot_cv:
                     self.proc = None
                     self.ended = True
-                self.progress, self.last, self.conversation = None, {}, {}
+                self.progress, self.last, self.conversation, self.conversation_totals = None, {}, {}, None

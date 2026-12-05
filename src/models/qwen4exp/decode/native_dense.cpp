@@ -23,6 +23,7 @@
 namespace basalt::core {
 namespace {
 int g_layer_lb = -1, g_layer_le = -1;   // set_layer_range; -1: every layer
+std::set<std::string> g_elsewhere;      // set_served_elsewhere
 bool in_range(const std::string& name) {
     if (g_layer_lb < 0 || name.rfind("blk.", 0) != 0) return true;
     const int l = std::atoi(name.c_str() + 4);
@@ -98,7 +99,7 @@ bool NativeDense::plan_bytes(const std::vector<std::string>& shards, bool includ
         for (const auto& path : shards) {
             basalt::GgufFile gguf(path);
             for (const auto& tensor : gguf.tensors()) {
-                if (!eligible(tensor, include_ple_key) || outside(tensor.name)) continue;
+                if (!eligible(tensor, include_ple_key) || outside(tensor.name) || g_elsewhere.count(tensor.name)) continue;
                 if (!in_range(tensor.name) && tensor.name.find("ple") == std::string::npos) continue;
                 if (tensor.shape.size() != 2 || tensor.shape[0] == 0 || tensor.shape[0] > INT_MAX ||
                     tensor.shape[1] == 0 || tensor.shape[1] > INT_MAX)
@@ -125,8 +126,10 @@ bool NativeDense::plan_bytes_by_layer(const std::vector<std::string>& shards, bo
         for (const auto& path : shards) {
             basalt::GgufFile gguf(path);
             for (const auto& tensor : gguf.tensors()) {
-                if (!eligible(tensor, include_ple_key) || tensor.shape.size() != 2 || tensor.shape[0] == 0 ||
-                    tensor.shape[0] > INT_MAX || tensor.shape[1] == 0 || tensor.shape[1] > INT_MAX)
+                if (!eligible(tensor, include_ple_key) || g_elsewhere.count(tensor.name) ||
+                    !basalt::kernels::native_mmvq_supported(tensor.type) ||
+                    tensor.shape.size() != 2 || tensor.shape[0] == 0 || tensor.shape[0] > INT_MAX ||
+                    tensor.shape[1] == 0 || tensor.shape[1] > INT_MAX)
                     continue;
                 int type = 0;
                 bool covered = false;
@@ -177,6 +180,12 @@ bool NativeDense::set_lora(const LoraSet* set, bool allow_partial, std::string& 
     g_lora_set = set;
     return true;
 }
+bool NativeDense::projection_name(const std::string& name) {
+    basalt::TensorInfo t;
+    t.name = name;
+    return name != "blk.1.ple_key.weight" && eligible(t, false);
+}
+void NativeDense::set_served_elsewhere(std::set<std::string> names) { g_elsewhere = std::move(names); }
 bool NativeDense::keep_unquantized_ple_key(const PackFiles& pack, std::set<std::string>& skip, std::string& err) {
     const std::string key = "blk.1.ple_key.weight";
     if (!skip.count(key)) return true;
@@ -296,7 +305,7 @@ bool NativeDense::load(const std::vector<std::string>& shards, WeightTable& tabl
                 }
             }
             for (const auto& tensor : gguf.tensors()) {
-                if (!eligible(tensor, include_ple_key) || outside(tensor.name)) continue;
+                if (!eligible(tensor, include_ple_key) || outside(tensor.name) || g_elsewhere.count(tensor.name)) continue;
                 if (!in_range(tensor.name) && tensor.name.find("ple") == std::string::npos) continue;
                 if (!seen.insert(tensor.name).second) {
                     err = "native dense: duplicate tensor " + tensor.name; return false;
@@ -382,6 +391,7 @@ bool NativeDense::load(const std::vector<std::string>& shards, WeightTable& tabl
                 pending.push_back(Pending{&ref, type, bytes, where, std::move(own)});
             }
         }
+        if (pending.empty() && !g_elsewhere.empty()) return true;   // every matrix has its int8 copy
         if (pending.empty()) { err = "native dense: no supported GDN/QSA matrices in supplied shards"; return false; }
         if (into == nullptr) {
             Loader loader;

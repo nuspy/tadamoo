@@ -18,6 +18,7 @@
 #include "basalt/core/gpu_mem_info.hpp"
 #include "basalt/core/on_device.hpp"
 #include "basalt/core/progress.hpp"
+#include "basalt/core/window_sync.hpp"
 #include "basalt/ggml/ggml.h"
 #include "basalt/kernels/bf16_gemv.hpp"
 #include "basalt/kernels/cpu/native_expert.hpp"
@@ -411,8 +412,10 @@ public:
         const size_t q8_bytes = std::max(kernels::native_q8_1_bytes(q8_cols_max, kMaxDecodeWindow),
                                          prefill::mmq::q8_bytes(maxT, q8_cols_max));
         if (!ck(cudaMalloc(&d_xq_, q8_bytes), "d_xq", err) ||
-            !ck(cudaMalloc(&d_xq_lat_, kernels::native_q8_1_bytes(g_.n_latent, kMaxDecodeWindow)), "d_xq_lat", err))
+            !ck(cudaMalloc(&d_xq_lat_, kernels::native_q8_1_bytes(g_.n_latent, kMaxDecodeWindow)), "d_xq_lat", err) ||
+            !ck(cudaMalloc(&d_idx_sel_ws_, dsa_indexer_select_workspace_bytes(kMaxDecodeWindow)), "d_idx_sel_ws", err))
             return false;
+        hca_attention_split_prepare(m_.cache_fp8());
 
         // Grouped GPU expert dispatch buffers for Decode (sized for kMaxDecodeWindow * n_used)
         const int dec_entries = kMaxDecodeWindow * g_.n_used;
@@ -529,7 +532,7 @@ public:
         float *d_lat_norm = nullptr, *d_routed_out = nullptr, *d_exp_out = nullptr;
         float *d_attn_part = nullptr, *d_attn_qlat = nullptr;
         uint16_t* d_bf16_x = nullptr;
-        void *d_xq = nullptr, *d_xq_lat = nullptr, *d_exp_scratch = nullptr;
+        void *d_xq = nullptr, *d_xq_lat = nullptr, *d_exp_scratch = nullptr, *d_idx_sel_ws = nullptr;
         // the head card's own (the others' stay null): output head, logits, sampling, history and the drafter's tap
         float *d_logits = nullptr, *d_lp_scratch = nullptr, *d_lp_out = nullptr;
         int32_t *d_picks = nullptr, *d_hist = nullptr;
@@ -596,7 +599,7 @@ public:
         CARRY(d_ff_g); CARRY(d_ff_u); CARRY(d_ff_h); CARRY(d_rlogits); CARRY(d_exp_w);
         CARRY(d_x_lat); CARRY(d_lat_sum); CARRY(d_lat_norm); CARRY(d_routed_out); CARRY(d_exp_out);
         CARRY(d_attn_part); CARRY(d_attn_qlat); CARRY(d_bf16_x);
-        CARRY(d_xq); CARRY(d_xq_lat); CARRY(d_exp_scratch);
+        CARRY(d_xq); CARRY(d_xq_lat); CARRY(d_exp_scratch); CARRY(d_idx_sel_ws);
         CARRY(d_logits); CARRY(d_lp_scratch); CARRY(d_lp_out); CARRY(d_picks); CARRY(d_hist);
         CARRY(d_bias); CARRY(d_mask); CARRY(d_hist_cap); CARRY(d_feat);
 #undef CARRY
@@ -631,7 +634,7 @@ public:
         // card 0's last layer's host share lands here, on its own card, before its state rotates to the head card:
         // the joiner thread waits on its word, and its read ahead stops at that word too
         if (!join_moe(err)) return false;
-        if (ra_stream_ && cudaStreamSynchronize(ra_stream_) != cudaSuccess) {
+        if (ra_stream_ && core::window_sync::host_sync(ra_stream_) != cudaSuccess) {
             err = "ernie55: the read aheads did not stop";
             return false;
         }
@@ -660,12 +663,12 @@ public:
             const size_t n = std::min(cut_slice_bytes_, bytes - off);
             if (off) {   // the last slice's upload must have read the staging before this slice overwrites it
                 const core::OnDevice there(o.dev);
-                if (!ck(cudaStreamSynchronize(o.stream), "the cut staging's upload", err)) return false;
+                if (!ck(core::window_sync::host_sync(o.stream), "the cut staging's upload", err)) return false;
             }
             if (!ck(cudaMemcpyAsync(cut_host_, (const uint8_t*) from + off, n, cudaMemcpyDeviceToHost, stream_),
                     "the rows' copy to the cut staging", err))
                 return false;
-            if (!ck(cudaStreamSynchronize(stream_), "the cut staging's read", err))   // whole before card 1 reads it
+            if (!ck(core::window_sync::host_sync(stream_), "the cut staging's read", err))   // whole before card 1 reads it
                 return false;
             const core::OnDevice there(o.dev);
             if (!ck(cudaMemcpyAsync((uint8_t*) to + off, cut_host_, n, cudaMemcpyHostToDevice, o.stream),
@@ -844,8 +847,8 @@ public:
             ToCard there{*this, c};
             if (auto* tier = m_.shared_tier(c).tier.get(); tier) tier->pump(-1, core::ExpertTier::kAllPieces);
             if (!fwd) {
-                cudaStreamSynchronize(stream_);
-                cudaStreamSynchronize(ra_stream_);
+                core::window_sync::host_sync(stream_);
+                core::window_sync::host_sync(ra_stream_);
             }
         }
         if (!fwd) return {model::Status::Error, err};
@@ -884,7 +887,7 @@ public:
         }
         for (int c = 0; c < nc_; ++c) {   // the window's cards both stand still before the tier's bookkeeping
             ToCard there{*this, c};
-            if (!ck(cudaStreamSynchronize(stream_), "decode sync", err)) return {model::Status::Error, err};
+            if (!ck(core::window_sync::host_sync(stream_), "decode sync", err)) return {model::Status::Error, err};
         }
         if (r.next_token) *r.next_token = picks.back();
         if (r.row_tokens) std::memcpy(r.row_tokens, picks.data(), (size_t) r.n_tokens * sizeof(int32_t));
@@ -2889,7 +2892,7 @@ private:
             cudaMemcpyAsync(h_ids_.data(), ids_w, (size_t) entries * sizeof(int32_t), cudaMemcpyDeviceToHost, stream_);
             cudaMemcpyAsync(st.h_x, x_lat_w, (size_t) tw * (size_t) Ldim * sizeof(float), cudaMemcpyDeviceToHost,
                             stream_);
-            if (!ck(cudaStreamSynchronize(stream_), "moe sync", err)) return false;
+            if (!ck(core::window_sync::host_sync(stream_), "moe sync", err)) return false;
 
             tier->begin_token(tw);
             std::vector<int32_t> uniq;
@@ -3051,14 +3054,17 @@ private:
             return true;
         }
         (void) cudaStreamQuery(stream_);   // flush the driver queue before spinning
-        for (int s = 0; s < (1 << 22); ++s) {
-            if (*seq == seq_want_) {
-                std::atomic_thread_fence(std::memory_order_acquire);
-                return true;
+        {   // the spin counts as the window's gpu_wait; the fallback sync below times itself
+            core::window_sync::HostSpin spin;
+            for (int s = 0; s < (1 << 22); ++s) {
+                if (*seq == seq_want_) {
+                    std::atomic_thread_fence(std::memory_order_acquire);
+                    return true;
+                }
+                platform::cpu_relax();
             }
-            platform::cpu_relax();
         }
-        cudaStreamSynchronize(stream_);
+        core::window_sync::host_sync(stream_);
         if (*seq == seq_want_) return true;
         err = "ernie55: the router's ids did not arrive";
         seq_want_ = *seq;
@@ -3382,7 +3388,7 @@ private:
             s_ = &s;
             ex_ = ex;
             if (*ex != nullptr) {
-                ok_ = ck(cudaGraphLaunch(*ex, s.stream_), "a decode window graph", err);
+                ok_ = ck(core::window_sync::timed_graph_launch(*ex, s.stream_), "a decode window graph", err);
                 replayed_ = true;
                 return;
             }
@@ -3425,7 +3431,7 @@ private:
             }
             if (!launch) return ok_;   // abandoned: nothing to keep and nothing to launch
             *ex_ = ne;
-            ok_ = ck(cudaGraphLaunch(ne, s_->stream_), "a decode window graph", err);
+            ok_ = ck(core::window_sync::timed_graph_launch(ne, s_->stream_), "a decode window graph", err);
             return ok_;
         }
         ErnieSession* s_ = nullptr;
@@ -3978,7 +3984,7 @@ private:
                                                    iw_s + (size_t) t0 * g_.idx_heads, ds.idx_k_cache, pos_s + t0, tw,
                                                    g_.idx_heads, g_.idx_dim, g_.idx_top_k, g_.window, fp8,
                                                    d_sel_idx_ + (size_t) t0 * sel_w, stream_, d_idx_scores_,
-                                                   (int) m_.context());
+                                                   (int) m_.context(), d_idx_sel_ws_);
                         }
                     }
 
@@ -4239,7 +4245,7 @@ private:
             dfree(d_mhc_ws_); dfree(d_mhc_coef_); dfree(d_mhc_cnt_); dfree(d_qr_); dfree(d_q_); dfree(d_kv_);
             dfree(d_ckv_); dfree(d_cscore_);
             dfree(d_attn_o_); dfree(d_attn_o2_); dfree(d_gate_); dfree(d_z_); dfree(d_iq_); dfree(d_ik_); dfree(d_iw_);
-            dfree(d_sel_idx_); dfree(d_idx_scores_); dfree(d_ff_g_); dfree(d_ff_u_); dfree(d_ff_h_);
+            dfree(d_sel_idx_); dfree(d_idx_scores_); dfree(d_idx_sel_ws_); dfree(d_ff_g_); dfree(d_ff_u_); dfree(d_ff_h_);
             dfree(d_rlogits_); dfree(d_exp_ids_);
             dfree(d_exp_w_); dfree(d_x_lat_); dfree(d_lat_sum_); dfree(d_lat_norm_); dfree(d_routed_out_);
             dfree(d_exp_out_);
@@ -4403,7 +4409,7 @@ private:
     float *d_lat_norm_ = nullptr, *d_routed_out_ = nullptr, *d_exp_out_ = nullptr;
     float *d_attn_part_ = nullptr, *d_attn_qlat_ = nullptr;
     uint16_t* d_bf16_x_ = nullptr;
-    void *d_xq_ = nullptr, *d_xq_lat_ = nullptr, *d_exp_scratch_ = nullptr;
+    void *d_xq_ = nullptr, *d_xq_lat_ = nullptr, *d_exp_scratch_ = nullptr, *d_idx_sel_ws_ = nullptr;
 
     // the head card's own (null on the others): output head, logits, sampling, history and the drafter's tap
     float *d_logits_ = nullptr, *d_lp_scratch_ = nullptr, *d_lp_out_ = nullptr;

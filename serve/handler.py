@@ -391,6 +391,10 @@ def make_handler(svc: Service, remote: bool = False):
         trace = None                                        # this request's entries in the request log
         live = None                                         # this request's entry in the running requests (answer now)
 
+        def _pin_session(self) -> bool:
+            """Per-request opt-in (`x-session-conversations: 1`): keep this session pinned to a single slot."""
+            return (self.headers.get("x-session-conversations") or "").strip() == "1"
+
         def log_message(self, fmt, *args):
             pass
 
@@ -403,6 +407,39 @@ def make_handler(svc: Service, remote: bool = False):
         def _pin_session(self) -> bool:
             """Per-request opt-in (`x-session-conversations: 1`): keep this session pinned to a single slot."""
             return (self.headers.get("x-session-conversations") or "").strip() == "1"
+
+        def _request_grammar(self, req) -> dict | None:
+            """The request's own `grammar` (GBNF text) or `grammar_schema` (a JSON schema) as the engine's grammar
+            request, its `think` left to the caller; None when the request has neither. Every generation API takes
+            the two fields, with --gbnf-grammar on."""
+            text, schema = req.get("grammar"), req.get("grammar_schema")
+            if text is None and schema is None:
+                return None
+            if not svc.gbnf_grammar:
+                raise ValueError("grammar, grammar_schema: start the server with --gbnf-grammar on")
+            if text is not None:
+                if not isinstance(text, str) or not text.strip():
+                    raise ValueError("grammar: a GBNF string")
+                return {"kind": "gbnf", "bnf": text}
+            if isinstance(schema, str):
+                try:
+                    schema = json.loads(schema)
+                except ValueError:
+                    raise ValueError("grammar_schema: a JSON object, or a string holding one") from None
+            if not isinstance(schema, dict):
+                raise ValueError("grammar_schema: a JSON object, or a string holding one")
+            return {"kind": "json_schema", "schema": schema}
+
+        def _explicit_grammar(self, req, own: dict | None) -> dict | None:
+            """A chat request's grammar for the engine: its own `grammar` / `grammar_schema` when it has one, in
+            place of what its response format asks for; else `own`, the grammar its tools and response format
+            ask for (Service.grammar_for). A request cannot hold tools and a grammar of its own."""
+            explicit = self._request_grammar(req)
+            if explicit is None:
+                return own
+            if isinstance(own, dict) and own.get("kind") == "tools":
+                raise ValueError("grammar, grammar_schema: a request cannot hold both tools and a grammar")
+            return explicit
 
         def _session_id(self, req) -> str | None:
             """The conversation this request belongs to, or None when it names no session."""
@@ -533,7 +570,10 @@ def make_handler(svc: Service, remote: bool = False):
             if length > limit:
                 self.close_connection = True
                 raise BadBody(413, f"the request body is larger than {_size_text(limit)}")
-            return self._read(length)
+            body = self._read(length)
+            if len(body) != length:
+                raise BadBody(400, "the request body ended before Content-Length bytes arrived")
+            return body
 
         def _watch_client(self, cancel: threading.Event) -> None:
             """Cancel the request when its client hangs up, polling every 0.5 s: a readable socket with nothing to
@@ -5173,8 +5213,8 @@ def make_handler(svc: Service, remote: bool = False):
             svc.load()
             add_end_turn(req, svc.tok.encode(IM_END, parse_special=True))
             req[BIAS_KEY] = checked_bias(req, svc.engine)     # a bad logit_bias is a 400 before streaming
-            req[GRAMMAR_KEY] = svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"),
-                                               req.get("response_format"))
+            req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"),
+                                                                           req.get("response_format")))
             asked = int(req.get("max_completion_tokens") or req.get("max_tokens") or 0)   # 0/-1: the rest of the context
             svc.reasoning_budget(req)                         # a bad value is a 400 before streaming
             checked_sampling(req)                             # likewise a sampling value out of range
@@ -5367,8 +5407,8 @@ def make_handler(svc: Service, remote: bool = False):
                 svc.require_grammar(responses_api.text_format(req))
             except ValueError as e:
                 raise ResponsesError(str(e).replace("response_format", "text.format"), "text.format") from None
-            req[GRAMMAR_KEY] = svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"),
-                                               responses_api.text_format(req))
+            req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"),
+                                                                           responses_api.text_format(req)))
             noted = svc.__dict__.setdefault("hosted_tools_noted", set())   # once per tool
             if set(skipped) - noted:
                 print(f"[server] warning: /v1/responses ignores hosted tools {', '.join(sorted(set(skipped) - noted))}", flush=True)
@@ -5443,7 +5483,7 @@ def make_handler(svc: Service, remote: bool = False):
                 svc.require_grammar(response_format)
             except ValueError as e:
                 raise ValueError(str(e).replace("response_format json_schema and json_object", "output_config.format json_schema")) from None
-            req[GRAMMAR_KEY] = svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"), response_format)
+            req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"), response_format))
             svc.reasoning_budget(req)                         # a bad value is a 400 before streaming
             checked_sampling(req)                             # likewise a sampling value out of range
             stop_strings(req)                                 # likewise a bad stop
