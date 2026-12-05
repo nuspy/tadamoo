@@ -4,6 +4,8 @@
 #include "basalt/program/slot_contexts.hpp"
 #include "qfn_session.hpp"
 
+#include <utility>
+
 namespace basalt::models::qwen4exp::serve {
 
 using basalt::model::Result;
@@ -276,6 +278,7 @@ int64_t QfnSession::kv_ceiling() { return e_.kv_ceiling(); }
 
 void QfnSession::vram_commit_sweep() { e_.vram_commit_sweep(); }
 bool QfnSession::regrow_pending() { return e_.regrow_pending(); }
+std::string QfnSession::take_vram_line() { return std::exchange(e_.vram_line_, std::string()); }
 void QfnSession::regrow_idle() { e_.regrow_idle(); }
 
 int64_t QfnSession::slot_cells() const {

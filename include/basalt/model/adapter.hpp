@@ -311,6 +311,9 @@ public:
     /// What the session leaves free on the main card from now on (`mib` < 0: the start's reserve), through prompts and
     /// images too; its VRAM use is resized to that now. The slots it holds now.
     virtual Result set_vram_reserve(int64_t mib, int64_t& expert_slots) { (void) mib; (void) expert_slots; return {Status::NotImplemented, "this model cannot give VRAM back"}; }
+    /// The VRAM reply line of the last set_vram_reserve or set_low_memory when the model writes its own (with what it
+    /// lent and could lend); empty: the shared server writes its short line.  Taken once.
+    virtual std::string take_vram_line() { return {}; }
     /// The running state at position `pos`: what cannot be rewound. Positional state stays valid below it.  Its size, which
     /// a checkpoint's host buffer takes, and the device regions it lives in (packed in this order into the checkpoint's
     /// bytes, the same list whatever the position) with the stream the session works on: the shared engine copies them

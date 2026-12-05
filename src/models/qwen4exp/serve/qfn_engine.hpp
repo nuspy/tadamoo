@@ -551,6 +551,8 @@ private:
     std::set<int> reading_{};          ///< the slots whose prompt read is open
     bool regrow_due_ = false;          ///< the cells gave room back that the expert cache has not mapped again
     bool regrow_failed{};   // the idle regrow failed once: it does not try again
+    bool asleep_{};         // SLEEP gave the cache's VRAM away: no idle regrow until WAKE
+    std::string vram_line_;   // the last VRAM, SLEEP or WAKE reply line, for the session to write once
     std::chrono::steady_clock::time_point regrow_room_since{};   // when the room above the reserve was first seen; unset while there is none
     basalt::program::serve::VramArbiter arbiter{};   // the reserve in force and the targets of every shrink and grow of the cache
     Clock::time_point last_window_end_{};

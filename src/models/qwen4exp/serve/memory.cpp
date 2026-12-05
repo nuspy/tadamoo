@@ -94,10 +94,10 @@ bool QfnEngine::home_given_up(int64_t live, std::string& e, int64_t reach_from) 
     return true;
 }
 
-// the cache is backed less than it was opened with (the start's shortfall, an elastic KV's tail) and no VRAM is lent
-// out: the idle loop keeps looking for room
+// the cache is backed less than it was opened with (the start's shortfall, an elastic KV's tail), no VRAM is lent out
+// and the engine is not asleep (SLEEP gave the VRAM away until WAKE): the idle loop keeps looking for room
 bool QfnEngine::regrow_pending() {
-    return !regrow_failed && !peer.valid() && arbiter.lending() && arbiter.lent_mib() == 0 && xcache.segmented() &&
+    return !regrow_failed && !asleep_ && !peer.valid() && arbiter.lending() && arbiter.lent_mib() == 0 && xcache.segmented() &&
            xcache.mapped_bytes() < xcache.full_bytes();
 }
 

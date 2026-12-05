@@ -15,14 +15,19 @@ int64_t QfnEngine::cache_floor_slots() {
     return std::min<int64_t>(f, xcache.full_slots());
 }
 
-// what backing every elastic session on CUDA0 to its maximum cells would add now: the KV's growth a lend leaves room for
+// The KV's growth a lend leaves room for: the largest conversation backed to its maximum cells - the slots share one
+// pool, sized for one conversation of the whole context - and the side slot's own, which runs beside it.
 int64_t QfnEngine::kv_growth_bytes() {
     if (kv_floor <= 0) return 0;
-    int64_t b = (int64_t) basalt::core::session_kv_grow_bytes(ss, ss.max_cells);
-    if (!bslot_ss.empty())
-        for (const auto& u : bslot_ss[0])
-            if (u.get() != &ss) b += (int64_t) basalt::core::session_kv_grow_bytes(*u, u->max_cells);
-    return b;
+    int64_t most = (int64_t) basalt::core::session_kv_grow_bytes(ss, ss.max_cells), side = 0;
+    for (size_t b = 0; !bslot_ss.empty() && b < bslot_ss[0].size(); ++b) {
+        const basalt::core::SessionState* u = bslot_ss[0][b].get();
+        if (u == &ss) continue;
+        const int64_t g = (int64_t) basalt::core::session_kv_grow_bytes(*u, u->max_cells);
+        if (o.side_context > 0 && (int) b == o.batch - 1) side = g;
+        else most = std::max(most, g);
+    }
+    return most + side;
 }
 
 // the engine's own use of the main card that moves while serving: the cache's backed bytes and the elastic KV's
