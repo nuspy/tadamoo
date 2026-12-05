@@ -66,7 +66,8 @@ def _persona_slug(value) -> str:
 
 
 def _error_line(e: ApiError, lang: str) -> str:
-    key = "down" if e.status == 0 else "not_ready" if e.status == 503 else "refused"
+    key = "down" if e.status == 0 else "not_ready" if e.status == 503 else "no_answer" if e.status in (502, 504) else "refused"
+    log.warning("voice: the brain's request failed (%s): %s", e.status, e)
     return spoken.saying(key, lang)
 
 

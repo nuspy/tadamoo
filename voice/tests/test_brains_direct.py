@@ -113,6 +113,15 @@ def test_no_model_loaded_is_spoken_as_not_ready_and_nothing_is_added_to_the_cont
     assert len([c for c in api.calls if c[0] == "CHAT"][-1][1]) == 2             # system + the one question
 
 
+def test_a_provider_that_did_not_answer_is_not_called_a_refusal():
+    api = FakeApi()
+    for status in (502, 504):
+        api.chat_error = ApiError("Qwen 3.8 Flash (subscription) did not answer: Read timed out. (read timeout=15)", status)
+        b, _ = brain(api)
+        assert say(b, "hi") == spoken.saying("no_answer") == "The model did not answer. Try again."
+    assert spoken.saying("no_answer", "it") == "Il modello non ha risposto. Riprova."
+
+
 def test_a_genuine_refusal_is_spoken_and_nothing_is_added_to_the_context():
     api = FakeApi()
     api.chat_error = ApiError("blocked by policy", 403)

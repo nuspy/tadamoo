@@ -218,6 +218,7 @@ SAYINGS = {
            "screen_go": "I left a confirmation on the screen. If you go on talking, I withdraw it and carry on.",
            "choices": "You can say: {options}.", "or_words": "or answer in your own words", "hello": "Yes?", "on_it": "Okay, on it.",
            "busy": "It is still working.", "down": "I cannot reach the assistant.", "refused": "The assistant refused the request.",
+           "no_answer": "The model did not answer. Try again.",
            "not_ready": "No model is loaded yet. Load one in the Loader, then try again.",
            "not_mic": "Only the person at the microphone can approve that."},
     "it": {"harness": "Va bene, ora risponde l'agente.", "direct": "Va bene, ora conversazione diretta.",
@@ -226,6 +227,7 @@ SAYINGS = {
            "screen_go": "Ti ho lasciato una conferma sullo schermo. Se continui a parlare, la ritiro e vado avanti.",
            "choices": "Puoi dire: {options}.", "or_words": "oppure rispondere a parole", "hello": "Dimmi.", "on_it": "Va bene, ci penso io.",
            "busy": "Sta ancora lavorando.", "down": "Non riesco a raggiungere l'assistente.", "refused": "L'assistente ha rifiutato la richiesta.",
+           "no_answer": "Il modello non ha risposto. Riprova.",
            "not_ready": "Nessun modello è ancora caricato. Caricane uno nel Loader, poi riprova.",
            "not_mic": "Solo chi è al microfono può approvare."},
 }
