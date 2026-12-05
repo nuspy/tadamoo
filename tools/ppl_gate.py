@@ -17,11 +17,18 @@ fixed. Flags passed after the tool's options replace these defaults.
   python3 tools/ppl_gate.py --model F --base B --out D --architecture other --chunks 1 --repeat 2
       # one chunk scored twice in the same process: the spread between the passes answers in a minute whether a
       #   reused session restarts its recurrent state for every request (a nat says it does not)
+
+A base written by this engine instead of llama.cpp (a later run against it measures the shift from this build with the
+flags given here, not the quality in absolute terms; rewrite it when the package, the build or a flag changes):
+
+  python3 tools/ppl_gate.py --write-base --text FILE.txt --model FILE.basalt --architecture qwen4exp --base base.kld --out DIR [--chunks 20]
 """
 from __future__ import annotations
 
 import argparse
+import json
 import math
+import os
 import struct
 import subprocess
 import sys
@@ -30,6 +37,43 @@ from pathlib import Path
 
 ENGINE_BIN = Path(__file__).resolve().parents[1] / "bin" / "basalt"
 SHUTDOWN_TIMEOUT_S = 60
+N_CTX = 512
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
+def row_bytes(n_vocab: int) -> int:
+    """One base row: scale and min (two f32), then n_vocab u16 padded to an even count."""
+    return 2 * (2 * ((n_vocab + 1) // 2) + 4)
+
+
+def base_size(n_ctx: int, n_vocab: int, n_chunk: int) -> int:
+    return 20 + n_chunk * n_ctx * 4 + n_chunk * (n_ctx - 1 - n_ctx // 2) * row_bytes(n_vocab)
+
+
+def write_base_file(path: str, chunks: list[list[int]], n_ctx: int, n_vocab: int) -> int:
+    """The base's header and tokens, with the space of its rows reserved (the engine writes them). Returns the size."""
+    if any(len(c) != n_ctx for c in chunks):
+        raise ValueError("every chunk needs exactly n_ctx tokens")
+    with open(path, "xb") as f:                                   # never over an existing base
+        f.write(b"_logits_" + struct.pack("<Iii", n_ctx, n_vocab, len(chunks)))
+        for c in chunks:
+            f.write(struct.pack(f"<{n_ctx}i", *c))
+        size = base_size(n_ctx, n_vocab, len(chunks))
+        f.truncate(size)
+    return size
+
+
+def tokenize_text(model: str, text: str) -> tuple[list[int], int]:
+    """The token ids of `text` with the model file's own tokenizer, and the model's vocabulary size."""
+    from model_file import ModelFile
+    from serve.engine import modelfile
+    mf = ModelFile(model)
+    ids = modelfile.build_tokenizer(modelfile.tokenizer_files(mf)).encode(text)
+    shape = ((json.loads(mf.read("meta")).get("tensors") or {}).get("output.weight") or {}).get("shape") or []
+    if not shape:
+        sys.exit(f"{model}: the meta section has no output.weight shape (the vocabulary size)")
+    return ids, int(shape[-1])
 
 
 def _max_or_nan(vals) -> float:
@@ -56,6 +100,15 @@ def read_base(path: str):
         n_ctx, n_vocab, n_chunk = struct.unpack("<Iii", f.read(12))
         toks = struct.unpack(f"<{n_ctx * n_chunk}i", f.read(4 * n_ctx * n_chunk))
     return n_ctx, n_vocab, n_chunk, [toks[k * n_ctx:(k + 1) * n_ctx] for k in range(n_chunk)]
+
+
+def paired_se(by_chunk: dict[int, list[float]]) -> float:
+    """The standard error of the mean of nll - nll_base, taken over the chunk means (the rows of a chunk are not independent)."""
+    means = [sum(v) / len(v) for v in by_chunk.values() if v]
+    if len(means) < 2:
+        return float("nan")
+    m = sum(means) / len(means)
+    return math.sqrt(sum((x - m) ** 2 for x in means) / (len(means) - 1) / len(means))
 
 
 def summary(rows_path: str, extra: dict | None = None) -> str:
@@ -90,7 +143,8 @@ def summary(rows_path: str, extra: dict | None = None) -> str:
     base_mean = sum(nllb) / n
     out = [f"chunks {len(by)}  rows {n}",
            f"PPL {ppl:.4f} +/- {ppl * se:.4f}   base PPL {_safe_exp(base_mean):.4f}   "
-           f"ln(PPL/base) {mn - base_mean:.5f}",
+           f"ln(PPL/base) {mn - base_mean:.5f} +/- {paired_se({c: [r[0] - r[1] for r in rows] for c, rows in by.items()}):.5f} "
+           "(paired, over chunks)",
            f"KLD mean {sum(kld) / n:.5f}  median {kld_med:.5f}  p99 {kld_p99:.4f}  max {kld_max:.4f}",
            f"same top-1 {100.0 * same / n:.2f}%   mean |dlogp| of the base top-1 {sum(dlp) / n:.5f}"]
     if nonfinite:
@@ -249,7 +303,8 @@ def run(a) -> int:
     args += ["--prompt-cache", "0"]
     if gpu_count() > 1:
         args += ["--gpu", "0,1"]   # a model that only splits: add --gpu-mode split
-    args = set_args(args, a.engine_args + ["--ppl-base", str(Path(a.base).resolve())])
+    args = set_args(args, a.engine_args + ["--ppl-base", str(Path(a.base).resolve())]
+                    + (["--ppl-write-base"] if a.write_base else []))
     if "--gpu-mode" not in args and gpu_ids(args) > 1:
         args += ["--gpu-mode", "peer"]      # one card refuses a mode: "a mode needs two or more"
     out = Path(a.out)
@@ -348,6 +403,9 @@ def main() -> int:
     ap.add_argument("--base")
     ap.add_argument("--out")
     ap.add_argument("--chunks", type=int, default=0, help="the first N chunks (0: all)")
+    ap.add_argument("--write-base", action="store_true",
+                    help="write --base from --text with this engine (run once; refuses an existing file), then measure")
+    ap.add_argument("--text", help="with --write-base: the plain text the chunks are cut from")
     ap.add_argument("--repeat", type=int, default=1,
                     help="send each chunk this many times in the same engine process, and report the spread "
                          "between the passes: 2 answers in a minute whether a reused session restarts its state "
@@ -375,6 +433,29 @@ def main() -> int:
         ap.error("--model, --base and --out are required")
     if not a.engine_bin:
         ap.error("no engine binary: pass --engine-bin")
+    if a.write_base:
+        if not a.text:
+            ap.error("--write-base needs --text")
+        final = a.base
+        partial = final + ".partial"                      # renamed to `final` only when every chunk was written
+        if Path(final).exists() or Path(partial).exists():
+            ap.error(f"{final} or {partial} exists: a base is written once")
+        ids, n_vocab = tokenize_text(a.model, Path(a.text).read_text(encoding="utf-8"))
+        n_chunk = len(ids) // N_CTX
+        if a.chunks > 0:
+            n_chunk = min(n_chunk, a.chunks)
+        if n_chunk < 1:
+            ap.error(f"the text gives {len(ids)} tokens, fewer than one chunk of {N_CTX}")
+        size = write_base_file(partial, [ids[k * N_CTX:(k + 1) * N_CTX] for k in range(n_chunk)], N_CTX, n_vocab)
+        print(f"base {final}: {n_chunk} chunks of {N_CTX}, vocabulary {n_vocab}, {size / 2**30:.2f} GiB reserved")
+        a.base = partial
+        a.chunks = n_chunk
+        code = run(a)
+        if code == 0:
+            os.replace(partial, final)
+        else:
+            print(f"the run did not finish: {partial} is incomplete and is not a base")
+        return code
     return run(a)
 
 
