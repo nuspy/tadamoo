@@ -85,6 +85,32 @@ def cmd_isolation() -> None:
                            "cache_kept": bool(r["cached_tokens"] and r["prompt_tokens"] and r["cached_tokens"] >= 0.9 * r["prompt_tokens"] - 64)})
 
 
+def cmd_concurrent() -> None:
+    """Technical calls while a conversation is answering: each must be served by the side slot at once, and the conversation's
+    next turn must still read its prefix from the cache."""
+    import threading
+    sid = f"live-a5-{int(time.time())}"
+    conv = [{"role": "system", "content": "You are a test assistant."},
+            {"role": "user", "content": doc_text(30000) + "\n\nExplain in detail, in at least 600 words, what these documents describe."}]
+    chat(conv, max_tokens=8, thinking=False, session=sid)                       # the conversation's prefix is in its slot
+    long = {}
+    t = threading.Thread(target=lambda: long.update(chat(conv, max_tokens=900, thinking=False, session=sid)))
+    t0 = time.time()
+    t.start()
+    time.sleep(8)                                                               # the conversation is decoding
+    for i in range(3):
+        s = chat([{"role": "system", "content": "Answer in one line."}, {"role": "user", "content": f"Name a colour, number {i + 1}."}],
+                 max_tokens=40, thinking=False, extra={"cache_slot": "side", "side_use": "triage"})
+        record("a_concurrent", {"step": f"side call {i + 1} during the answer", "slot": s["cache_slot"], "seconds": s["seconds"],
+                                "conversation_still_running": t.is_alive()})
+    t.join()
+    record("a_concurrent", {"step": "the long answer", "seconds": round(time.time() - t0, 1), "completion": long.get("completion_tokens"),
+                            "slot": long.get("cache_slot")})
+    r = chat(conv, max_tokens=8, thinking=False, session=sid)
+    record("a_concurrent", {"step": "conversation after", "prompt": r["prompt_tokens"], "cached": r["cached_tokens"],
+                            "cache_kept": bool(r["cached_tokens"] and r["prompt_tokens"] and r["cached_tokens"] >= 0.9 * r["prompt_tokens"] - 64)})
+
+
 def synth(built, target_chars: int = 360_000):
     """A long agent conversation made of real files read by read_file, as the compaction sees one."""
     msgs = list(built.agent.messages)
@@ -165,4 +191,4 @@ if __name__ == "__main__":
         cmd_summary_ab(int(sys.argv[2]) if len(sys.argv) > 2 else 4, tuple(int(x) for x in sys.argv[3].split(",")) if len(sys.argv) > 3 else (1500, 3000),
                        sys.argv[4] if len(sys.argv) > 4 else "side")
     else:
-        {"status": cmd_status, "isolation": cmd_isolation, "prompt_weight": cmd_prompt_weight}.get(cmd, lambda: None)()
+        {"status": cmd_status, "isolation": cmd_isolation, "concurrent": cmd_concurrent, "prompt_weight": cmd_prompt_weight}.get(cmd, lambda: None)()

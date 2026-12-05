@@ -53,7 +53,7 @@ def chat(messages: List[Dict[str, Any]], *, max_tokens: int, thinking: Optional[
     return {"finish": ch.get("finish_reason"), "content": content, "thinking_chars": len(thought), "answer_tokens": tokens(content),
             "thinking_tokens": tokens(thought), "completion_tokens": usage.get("completion_tokens"), "prompt_tokens": usage.get("prompt_tokens"),
             "cached_tokens": (usage.get("prompt_tokens_details") or {}).get("cached_tokens"), "words": len(content.split()), "seconds": round(seconds, 1),
-            "answer_capped": d.get("answer_capped"), "repeated": d.get("repeated")}
+            "answer_capped": d.get("answer_capped"), "repeated": d.get("repeated"), "cache_slot": d.get("cache_slot")}
 
 
 def gpu() -> Dict[str, str]:
