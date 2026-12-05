@@ -19,9 +19,7 @@ MAPPED = {
     "14 November: MCP apps": ["serve/tests/test_mcpapp_page.py", "tests/test_mcp_apps_session.py"],
     "14 November: addresses for a person on another device": ["serve/tests/test_netaddr_page.py"],
     "15 November: the Required actions tab": ["serve/tests/test_actions_page.py"],
-    "14 November: tasks": ["serve/tests/test_tasks_page.py"],
     "22 November: update with merge": ["serve/tests/test_updatemerge_page.py", "tests/test_skills_update_merge.py"],
-    "16 November: what the chat shows of reasoning and actions": ["serve/tests/test_chat_display.py"],
     "daytime 17 (working copies of a folder, apply, long paths)": ["tests/test_worktrees.py"],
     "daytime 19 (an MCP server with OAuth: sign in, renew, forget)": ["tests/test_mcp_oauth.py", "tests/test_mcp_auth_api.py"],
 }

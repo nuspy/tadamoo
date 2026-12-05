@@ -173,9 +173,14 @@ class Browser:
 
     def open(self, url: str, wait: float = 0.5) -> None:
         """Opens the page and waits until the app has chosen its first view (a click before that is overridden)."""
-        self.send("Page.navigate", {"url": url})
-        time.sleep(wait)
-        self.wait_for("window.__dcl && document.body && document.body.dataset.view", "the app to load and choose its first view", tries=600)
+        for attempt in (1, 2):                                                                 # a loaded machine can drop a request of the page: the page is opened once more
+            self.send("Page.navigate", {"url": url})
+            time.sleep(wait)
+            try:
+                return self.wait_for("window.__dcl && document.body && document.body.dataset.view", "the app to load and choose its first view", tries=500)
+            except AssertionError:
+                if attempt == 2:
+                    raise
 
     def calls(self, clear: bool = True) -> List[Dict[str, Any]]:
         out = self.ev("return window.__calls || [];") or []
