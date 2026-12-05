@@ -46,7 +46,8 @@ document.getElementById('publish').onclick=()=>{
 
 def _img(path: Path, out: Path) -> str:
     data = base64.b64encode(path.read_bytes()).decode()
-    return f'<img alt="{html.escape(path.name)}" src="data:image/png;base64,{data}">'
+    mime = "jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else "png"
+    return f'<img alt="{html.escape(path.name)}" src="data:image/{mime};base64,{data}">'
 
 
 class Review:

@@ -225,7 +225,9 @@ class Browser:
         self.ev(f"const f = q({json.dumps(selector)}); f.focus(); f.value = {json.dumps(value)}; f.dispatchEvent(new Event('input', {{bubbles: true}})); f.dispatchEvent(new Event('change', {{bubbles: true}})); return 1;")
 
     def png(self, path: Path) -> Path:
-        data = self.send("Page.captureScreenshot", {"format": "png"})["data"]
+        """A screenshot (a .jpg path gives a small JPEG, anything else a PNG)."""
+        jpeg = path.suffix.lower() in (".jpg", ".jpeg")
+        data = self.send("Page.captureScreenshot", {"format": "jpeg", "quality": 55} if jpeg else {"format": "png"})["data"]
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(base64.b64decode(data))
         return path

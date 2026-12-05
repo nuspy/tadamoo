@@ -1,0 +1,1 @@
+[{"kind": "require", "word": "window", "times": 3}, {"kind": "json_keys", "keys": ["title", "summary"]}]

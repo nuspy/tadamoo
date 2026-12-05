@@ -86,7 +86,9 @@ def test_item(item: Item, review):
     (out / "ws").mkdir(parents=True, exist_ok=True)
     server = None
     values = {"py": sys.executable, "out": str(out), "ws": str(out / "ws"), "endpoint": ENDPOINT, "power": power_limit(), "model": os.environ.get("QUEUE_MODEL", ""),
-              "engine": os.environ.get("QUEUE_ENGINE", str(ROOT / "bin" / "basalt.exe")), "iq3s_pack": os.environ.get("QUEUE_IQ3S_PACK", ""), "port": 0}
+              "engine": os.environ.get("QUEUE_ENGINE", str(ROOT / "bin" / "basalt.exe")), "iq3s_pack": os.environ.get("QUEUE_IQ3S_PACK", ""), "port": 0,
+              "quality_ref": os.environ.get("QUEUE_QUALITY_REF", ""), "submitter": os.environ.get("QUEUE_SUBMITTER", ""), "bfcl_dir": os.environ.get("QUEUE_BFCL_DIR", ""),
+              "terminal_bench_dir": os.environ.get("QUEUE_TERMINAL_BENCH_DIR", ""), "swebench_dir": os.environ.get("QUEUE_SWEBENCH_DIR", "")}
     try:
         if item.own_server is not None:
             server = OwnServer(item.own_server, out / "server")
@@ -115,7 +117,10 @@ class _Parsed(Exception):
 
 def check_parses(argv):
     """Runs the command's own argument parser on its flags and stops right after it: a wrong flag or a missing module fails here."""
-    values = {"py": "py", "out": "/o", "ws": "/w", "endpoint": "http://127.0.0.1:1", "power": "450", "model": "m.basalt", "engine": "bin/basalt.exe", "iq3s_pack": "p.basalt", "port": 1}
+    values = {"py": "py", "out": "/o", "ws": "/w", "endpoint": "http://127.0.0.1:1", "power": "450", "model": "m.basalt", "engine": "bin/basalt.exe", "iq3s_pack": "p.basalt", "port": 1,
+              "quality_ref": "q", "submitter": "s", "bfcl_dir": "b", "terminal_bench_dir": "t", "swebench_dir": "w"}
+    if argv[0] != "{py}":                                                                # an engine program: it must be there; its own flags are the engine's business
+        return None if (ROOT / argv[0]).exists() else f"{argv[0]} is not built"
     args = fill(argv[1:], values)
     original = argparse.ArgumentParser.parse_args
 
@@ -128,6 +133,8 @@ def check_parses(argv):
     try:
         if args[0] == "-m":
             name, rest = args[1], args[2:]
+            if name == "pytest":
+                return None if (ROOT / rest[0]).exists() else f"{rest[0]} does not exist"
             if name == "tadamoo":
                 from tadamoo import headless
                 headless.parse_args(rest)

@@ -1,0 +1,4207 @@
+{
+ "name": "recognize",
+ "version": "1",
+ "description": "Recognition tasks with a gold answer: entities in a sentence, the intent of a message, the language of a text, in English and Italian. Generated from templates: a development set, not a public benchmark.",
+ "tasks": [
+  {
+   "id": "recognize_entities_000_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Luca Ferrara will meet Bluebird Cafe on March 3, 2027 to discuss a budget of 45 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_000_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_001_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 9 aprile 2027 Linea Nova ha pagato 15 euro a Henry Walsh.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_001_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_002_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On March 3, 2027, Cantina Verdi paid 120 euro to Paolo Riva.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_002_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_003_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 3 marzo 2027 Stonebridge Labs ha pagato 760 euro a Luca Ferrara.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_003_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_004_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On April 9, 2027, Harbour Books paid 2,300 euro to Daniel Hughes.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_004_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_005_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 3 marzo 2027 Linea Nova ha pagato 760 euro a Daniel Hughes.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_005_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_006_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Luca Ferrara from North Gate Ltd signed the contract on 11 November 2026 for 89 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_006_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_007_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 3 marzo 2027 North Gate Ltd ha pagato 760 euro a Henry Walsh.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_007_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_008_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On April 9, 2027, Stonebridge Labs paid 120 euro to Daniel Hughes.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_008_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_009_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Henry Walsh incontrerà Stonebridge Labs il 3 marzo 2027 per parlare di un budget di 89 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_009_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_010_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On April 9, 2027, Stonebridge Labs paid 15 euro to Henry Walsh.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_010_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_011_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Emma Clarke di Stonebridge Labs ha firmato il contratto il 3 marzo 2027 per 15 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_011_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_012_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Giulia Conti will meet Cantina Verdi on March 3, 2027 to discuss a budget of 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_012_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_013_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Emma Clarke di Stonebridge Labs ha firmato il contratto il 18 giugno 2026 per 89 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_013_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_014_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Luca Ferrara will meet Stonebridge Labs on April 9, 2027 to discuss a budget of 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_014_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_015_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Sofia Greco incontrerà Linea Nova il 11 novembre 2026 per parlare di un budget di 15 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_015_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_016_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker from Stonebridge Labs signed the contract on April 9, 2027 for 89 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_016_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_017_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Sofia Greco di North Gate Ltd ha firmato il contratto il 3 marzo 2027 per 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_017_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_018_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Henry Walsh from Stonebridge Labs signed the contract on April 9, 2027 for 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_018_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_019_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 9 aprile 2027 Stonebridge Labs ha pagato 15 euro a Sofia Greco.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_019_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_020_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On 11 November 2026, Cantina Verdi paid 2,300 euro to Emma Clarke.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_020_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_021_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Luca Ferrara di Stonebridge Labs ha firmato il contratto il 11 novembre 2026 per 89 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_021_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_022_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On March 3, 2027, Stonebridge Labs paid 760 euro to Emma Clarke.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_022_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_023_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Oliver Grant incontrerà Bluebird Cafe il 3 marzo 2027 per parlare di un budget di 45 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_023_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_024_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Emma Clarke from Studio Alba signed the contract on April 9, 2027 for 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_024_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_025_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Marta Bellini di Stonebridge Labs ha firmato il contratto il 3 marzo 2027 per 15 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_025_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_026_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On March 3, 2027, Officine Rossi paid 15 euro to Paolo Riva.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_026_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_027_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Daniel Hughes incontrerà Studio Alba il 3 marzo 2027 per parlare di un budget di 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_027_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_028_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Henry Walsh from Stonebridge Labs signed the contract on June 18, 2026 for 15 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_028_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_029_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 11 novembre 2026 Studio Alba ha pagato 120 euro a Oliver Grant.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_029_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_030_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On 11 November 2026, Studio Alba paid 15 euro to Giulia Conti.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_030_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_031_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Emma Clarke di Studio Alba ha firmato il contratto il 18 giugno 2026 per 89 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_031_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_032_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On March 3, 2027, Linea Nova paid 120 euro to Luca Ferrara.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_032_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_033_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 3 marzo 2027 Cantina Verdi ha pagato 15 euro a Daniel Hughes.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_033_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_034_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Daniel Hughes from North Gate Ltd signed the contract on April 9, 2027 for 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_034_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_035_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Oliver Grant incontrerà Stonebridge Labs il 18 giugno 2026 per parlare di un budget di 45 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_035_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_036_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On April 9, 2027, Harbour Books paid 15 euro to Chloe Baker.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_036_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_037_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 3 marzo 2027 Harbour Books ha pagato 15 euro a Oliver Grant.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_037_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_038_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Marta Bellini will meet Harbour Books on June 18, 2026 to discuss a budget of 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_038_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_039_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker di Cantina Verdi ha firmato il contratto il 9 aprile 2027 per 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_039_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_040_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Oliver Grant will meet Cantina Verdi on June 18, 2026 to discuss a budget of 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_040_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_041_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Paolo Riva di Studio Alba ha firmato il contratto il 18 giugno 2026 per 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_041_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_042_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On April 9, 2027, North Gate Ltd paid 15 euro to Emma Clarke.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_042_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_043_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 11 novembre 2026 Linea Nova ha pagato 45 euro a Luca Ferrara.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_043_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_044_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On April 9, 2027, North Gate Ltd paid 89 euro to Giulia Conti.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_044_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_045_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Sofia Greco incontrerà Stonebridge Labs il 18 giugno 2026 per parlare di un budget di 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_045_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_046_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Oliver Grant will meet Stonebridge Labs on March 3, 2027 to discuss a budget of 15 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_046_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_047_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Sofia Greco di Officine Rossi ha firmato il contratto il 18 giugno 2026 per 45 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_047_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_048_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Luca Ferrara will meet Stonebridge Labs on 11 November 2026 to discuss a budget of 89 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_048_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_049_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 11 novembre 2026 Cantina Verdi ha pagato 45 euro a Giulia Conti.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_049_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_050_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker will meet Harbour Books on March 3, 2027 to discuss a budget of 15 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_050_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_051_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 11 novembre 2026 Harbour Books ha pagato 15 euro a Sofia Greco.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_051_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_052_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker from Studio Alba signed the contract on March 3, 2027 for 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_052_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_053_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Emma Clarke di Studio Alba ha firmato il contratto il 3 marzo 2027 per 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_053_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_054_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On March 3, 2027, Studio Alba paid 15 euro to Daniel Hughes.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_054_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_055_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Sofia Greco di Officine Rossi ha firmato il contratto il 11 novembre 2026 per 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_055_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_056_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On March 3, 2027, North Gate Ltd paid 120 euro to Sofia Greco.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_056_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_057_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Sofia Greco di Linea Nova ha firmato il contratto il 3 marzo 2027 per 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_057_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_058_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Paolo Riva from Cantina Verdi signed the contract on 11 November 2026 for 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_058_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_059_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker incontrerà Bluebird Cafe il 11 novembre 2026 per parlare di un budget di 89 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_059_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_060_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Henry Walsh will meet Cantina Verdi on April 9, 2027 to discuss a budget of 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_060_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_061_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Paolo Riva di Stonebridge Labs ha firmato il contratto il 9 aprile 2027 per 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_061_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_062_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On April 9, 2027, North Gate Ltd paid 2,300 euro to Daniel Hughes.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_062_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_063_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Marta Bellini incontrerà Linea Nova il 3 marzo 2027 per parlare di un budget di 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_063_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_064_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On March 3, 2027, North Gate Ltd paid 2,300 euro to Daniel Hughes.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_064_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_065_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Daniel Hughes incontrerà Cantina Verdi il 11 novembre 2026 per parlare di un budget di 45 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_065_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_066_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Marta Bellini from Officine Rossi signed the contract on June 18, 2026 for 15 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_066_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_067_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 18 giugno 2026 Cantina Verdi ha pagato 15 euro a Luca Ferrara.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_067_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_068_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Henry Walsh will meet North Gate Ltd on March 3, 2027 to discuss a budget of 89 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_068_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_069_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 9 aprile 2027 Bluebird Cafe ha pagato 89 euro a Giulia Conti.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_069_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_070_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Paolo Riva from Linea Nova signed the contract on June 18, 2026 for 45 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_070_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_071_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker di Cantina Verdi ha firmato il contratto il 9 aprile 2027 per 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_071_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_072_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Paolo Riva will meet Cantina Verdi on March 3, 2027 to discuss a budget of 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_072_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_073_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Oliver Grant di Linea Nova ha firmato il contratto il 11 novembre 2026 per 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_073_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_074_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Henry Walsh from Officine Rossi signed the contract on June 18, 2026 for 15 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_074_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_075_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker incontrerà North Gate Ltd il 11 novembre 2026 per parlare di un budget di 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_075_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_076_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Daniel Hughes from Cantina Verdi signed the contract on March 3, 2027 for 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_076_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_077_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Oliver Grant incontrerà Cantina Verdi il 18 giugno 2026 per parlare di un budget di 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_077_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_078_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Giulia Conti will meet Linea Nova on 11 November 2026 to discuss a budget of 45 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_078_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_079_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 18 giugno 2026 Bluebird Cafe ha pagato 2,300 euro a Sofia Greco.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_079_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_080_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Oliver Grant will meet Stonebridge Labs on April 9, 2027 to discuss a budget of 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_080_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_081_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 18 giugno 2026 Harbour Books ha pagato 760 euro a Sofia Greco.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_081_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_082_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Giulia Conti will meet Stonebridge Labs on March 3, 2027 to discuss a budget of 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_082_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_083_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 18 giugno 2026 Cantina Verdi ha pagato 120 euro a Emma Clarke.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_083_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_084_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Daniel Hughes will meet North Gate Ltd on June 18, 2026 to discuss a budget of 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_084_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_085_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Luca Ferrara incontrerà Cantina Verdi il 18 giugno 2026 per parlare di un budget di 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_085_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_086_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Sofia Greco will meet Cantina Verdi on April 9, 2027 to discuss a budget of 89 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_086_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_087_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker di Studio Alba ha firmato il contratto il 3 marzo 2027 per 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_087_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_088_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Emma Clarke from Bluebird Cafe signed the contract on 11 November 2026 for 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_088_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_089_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 18 giugno 2026 Harbour Books ha pagato 2,300 euro a Henry Walsh.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_089_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_090_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On 11 November 2026, North Gate Ltd paid 45 euro to Chloe Baker.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_090_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_091_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 9 aprile 2027 Cantina Verdi ha pagato 89 euro a Paolo Riva.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_091_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_092_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On March 3, 2027, Studio Alba paid 45 euro to Chloe Baker.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_092_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_093_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker di Studio Alba ha firmato il contratto il 18 giugno 2026 per 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_093_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_094_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On 11 November 2026, Cantina Verdi paid 120 euro to Chloe Baker.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_094_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_095_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Sofia Greco incontrerà Harbour Books il 18 giugno 2026 per parlare di un budget di 15 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_095_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_096_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On March 3, 2027, Studio Alba paid 2,300 euro to Paolo Riva.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_096_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_097_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Luca Ferrara incontrerà Officine Rossi il 9 aprile 2027 per parlare di un budget di 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_097_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_098_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On 11 November 2026, Officine Rossi paid 89 euro to Sofia Greco.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_098_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_099_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 11 novembre 2026 Harbour Books ha pagato 760 euro a Luca Ferrara.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_099_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_100_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Henry Walsh from Bluebird Cafe signed the contract on March 3, 2027 for 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_100_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_101_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Oliver Grant di North Gate Ltd ha firmato il contratto il 11 novembre 2026 per 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_101_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_102_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Giulia Conti will meet Bluebird Cafe on April 9, 2027 to discuss a budget of 15 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_102_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_103_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 9 aprile 2027 Bluebird Cafe ha pagato 89 euro a Daniel Hughes.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_103_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_104_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Giulia Conti will meet Harbour Books on April 9, 2027 to discuss a budget of 45 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_104_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_105_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 9 aprile 2027 Bluebird Cafe ha pagato 15 euro a Daniel Hughes.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_105_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_106_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Paolo Riva will meet Studio Alba on April 9, 2027 to discuss a budget of 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_106_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_107_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Giulia Conti di Linea Nova ha firmato il contratto il 11 novembre 2026 per 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_107_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_108_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Daniel Hughes from North Gate Ltd signed the contract on April 9, 2027 for 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_108_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_109_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker di North Gate Ltd ha firmato il contratto il 18 giugno 2026 per 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_109_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_110_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker will meet Officine Rossi on 11 November 2026 to discuss a budget of 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_110_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_111_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Oliver Grant incontrerà Linea Nova il 9 aprile 2027 per parlare di un budget di 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_111_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_112_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Daniel Hughes will meet Linea Nova on 11 November 2026 to discuss a budget of 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_112_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_113_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Oliver Grant incontrerà Harbour Books il 9 aprile 2027 per parlare di un budget di 2,300 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_113_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_114_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Daniel Hughes from Cantina Verdi signed the contract on April 9, 2027 for 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_114_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_115_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Il 11 novembre 2026 North Gate Ltd ha pagato 45 euro a Marta Bellini.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_115_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_116_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On April 9, 2027, Linea Nova paid 89 euro to Henry Walsh.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_116_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_117_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Marta Bellini di Cantina Verdi ha firmato il contratto il 18 giugno 2026 per 760 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_117_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_118_en",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"On March 3, 2027, Bluebird Cafe paid 45 euro to Sofia Greco.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_118_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_entities_119_it",
+   "category": "recognize-entities",
+   "prompt": "Extract the person, the organisation, the date and the amount from this sentence, exactly as written in it: \"Chloe Baker incontrerà North Gate Ltd il 11 novembre 2026 per parlare di un budget di 120 euro.\" Save a JSON object with the keys person, org, date and amount in a file called answer.txt and write nothing else.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_entities_119_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_000_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Thank you so much, everything was perfect.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_000_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_001_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"A che ora aprite la domenica?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_001_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_002_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"How much does the large package cost?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_002_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_003_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Per favore annullate il mio ordine, non mi serve più.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_003_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_004_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"The parcel arrived broken and nobody answers my emails.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_004_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_005_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"A che ora aprite la domenica?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_005_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_006_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Many thanks for your quick help.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_006_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_007_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Qual è il prezzo del piano mensile?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_007_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_008_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Thank you so much, everything was perfect.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_008_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_009_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Quanto costa il pacco grande?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_009_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_010_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I want to cancel the order I made yesterday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_010_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_011_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Quanto costa il pacco grande?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_011_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_012_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"What time do you open on Sundays?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_012_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_013_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"È la terza volta che il servizio non funziona, sono molto scontento.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_013_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_014_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I want to cancel the order I made yesterday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_014_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_015_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_015_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_016_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I want to cancel the order I made yesterday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_016_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_017_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_017_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_018_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"What is the price of the monthly plan?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_018_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_019_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Posso prenotare un tavolo per quattro domani sera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_019_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_020_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"This is the third time the service has failed, I am very unhappy.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_020_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_021_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_021_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_022_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I would like to reserve a table for two on Friday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_022_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_023_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_023_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_024_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Please cancel my order, I do not need it any more.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_024_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_025_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"A che ora aprite la domenica?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_025_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_026_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"The parcel arrived broken and nobody answers my emails.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_026_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_027_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Molte grazie per l'aiuto rapido.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_027_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_028_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"The parcel arrived broken and nobody answers my emails.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_028_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_029_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Fino a che ora siete aperti stasera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_029_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_030_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"This is the third time the service has failed, I am very unhappy.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_030_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_031_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Molte grazie per l'aiuto rapido.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_031_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_032_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Please cancel my order, I do not need it any more.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_032_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_033_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Quanto costa il pacco grande?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_033_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_034_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I want to cancel the order I made yesterday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_034_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_035_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Grazie mille, è stato tutto perfetto.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_035_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_036_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"What time do you open on Sundays?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_036_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_037_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Qual è il prezzo del piano mensile?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_037_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_038_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Could I book a table for four tomorrow evening?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_038_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_039_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Il pacco è arrivato rotto e nessuno risponde alle mie email.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_039_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_040_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"What time do you open on Sundays?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_040_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_041_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_041_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_042_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I would like to reserve a table for two on Friday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_042_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_043_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_043_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_044_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"What time do you open on Sundays?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_044_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_045_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Posso prenotare un tavolo per quattro domani sera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_045_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_046_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Thank you so much, everything was perfect.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_046_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_047_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Posso prenotare un tavolo per quattro domani sera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_047_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_048_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Thank you so much, everything was perfect.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_048_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_049_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_049_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_050_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Could I book a table for four tomorrow evening?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_050_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_051_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_051_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_052_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I would like to reserve a table for two on Friday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_052_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_053_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Posso prenotare un tavolo per quattro domani sera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_053_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_054_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Thank you so much, everything was perfect.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_054_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_055_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Posso prenotare un tavolo per quattro domani sera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_055_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_056_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"This is the third time the service has failed, I am very unhappy.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_056_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_057_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"A che ora aprite la domenica?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_057_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_058_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Please cancel my order, I do not need it any more.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_058_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_059_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Fino a che ora siete aperti stasera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_059_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_060_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"What time do you open on Sundays?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_060_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_061_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"È la terza volta che il servizio non funziona, sono molto scontento.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_061_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_062_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I would like to reserve a table for two on Friday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_062_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_063_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Posso prenotare un tavolo per quattro domani sera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_063_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_064_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"The parcel arrived broken and nobody answers my emails.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_064_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_065_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Quanto costa il pacco grande?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_065_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_066_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I want to cancel the order I made yesterday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_066_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_067_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Per favore annullate il mio ordine, non mi serve più.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_067_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_068_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Could I book a table for four tomorrow evening?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_068_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_069_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Qual è il prezzo del piano mensile?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_069_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_070_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Many thanks for your quick help.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_070_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_071_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Posso prenotare un tavolo per quattro domani sera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_071_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_072_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Could I book a table for four tomorrow evening?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_072_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_073_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Molte grazie per l'aiuto rapido.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_073_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_074_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I would like to reserve a table for two on Friday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_074_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_075_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Vorrei riservare un tavolo per due venerdì.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_075_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_076_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Many thanks for your quick help.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_076_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_077_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"È la terza volta che il servizio non funziona, sono molto scontento.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_077_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_078_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Thank you so much, everything was perfect.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_078_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_079_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_079_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_080_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Until when are you open tonight?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_080_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_081_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Quanto costa il pacco grande?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_081_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_082_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Thank you so much, everything was perfect.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_082_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_083_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Quanto costa il pacco grande?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_083_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_084_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Please cancel my order, I do not need it any more.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_084_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_085_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Quanto costa il pacco grande?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_085_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_086_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I would like to reserve a table for two on Friday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_086_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_087_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Vorrei riservare un tavolo per due venerdì.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_087_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_088_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"How much does the large package cost?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_088_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_089_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Molte grazie per l'aiuto rapido.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_089_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_090_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"I want to cancel the order I made yesterday.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_090_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_091_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Il pacco è arrivato rotto e nessuno risponde alle mie email.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_091_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_092_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"This is the third time the service has failed, I am very unhappy.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_092_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_093_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_093_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_094_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"The parcel arrived broken and nobody answers my emails.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_094_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_095_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Quanto costa il pacco grande?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_095_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_096_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"What time do you open on Sundays?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_096_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_097_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_097_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_098_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"The parcel arrived broken and nobody answers my emails.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_098_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_099_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Molte grazie per l'aiuto rapido.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_099_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_100_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Please cancel my order, I do not need it any more.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_100_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_101_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"È la terza volta che il servizio non funziona, sono molto scontento.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_101_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_102_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Please cancel my order, I do not need it any more.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_102_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_103_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Voglio annullare l'ordine fatto ieri.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_103_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_104_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"How much does the large package cost?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_104_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_105_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"A che ora aprite la domenica?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_105_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_106_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"What is the price of the monthly plan?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_106_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_107_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"A che ora aprite la domenica?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_107_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_108_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"This is the third time the service has failed, I am very unhappy.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_108_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_109_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Fino a che ora siete aperti stasera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_109_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_110_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"What time do you open on Sundays?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_110_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_111_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Vorrei riservare un tavolo per due venerdì.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_111_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_112_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Could I book a table for four tomorrow evening?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_112_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_113_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Qual è il prezzo del piano mensile?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_113_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_114_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"How much does the large package cost?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_114_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_115_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Fino a che ora siete aperti stasera?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_115_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_116_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"How much does the large package cost?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_116_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_117_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Grazie mille, è stato tutto perfetto.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_117_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_118_en",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"What time do you open on Sundays?\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_118_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_intent_119_it",
+   "category": "recognize-intent",
+   "prompt": "Classify the intent of this customer message as exactly one of: ask_price, book_table, cancel_order, complain, opening_hours, thanks. Message: \"Molte grazie per l'aiuto rapido.\" Save only the label in a file called answer.txt.",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_intent_119_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_000_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_000_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_001_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_001_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_002_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_002_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_003_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_003_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_004_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_004_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_005_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_005_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_006_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_006_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_007_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_007_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_008_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_008_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_009_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_009_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_010_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_010_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_011_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_011_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_012_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_012_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_013_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_013_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_014_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_014_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_015_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_015_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_016_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_016_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_017_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_017_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_018_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_018_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_019_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_019_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_020_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_020_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_021_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_021_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_022_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_022_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_023_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_023_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_024_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_024_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_025_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_025_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_026_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_026_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_027_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_027_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_028_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_028_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_029_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_029_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_030_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_030_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_031_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_031_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_032_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_032_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_033_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_033_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_034_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_034_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_035_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_035_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_036_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_036_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_037_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_037_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_038_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_038_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_039_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_039_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_040_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_040_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_041_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_041_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_042_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_042_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_043_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_043_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_044_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_044_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_045_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_045_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_046_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_046_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_047_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_047_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_048_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_048_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_049_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_049_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_050_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_050_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_051_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_051_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_052_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_052_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_053_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_053_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_054_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_054_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_055_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Das Wetter ist mild und der Markt öffnet früh am Morgen.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_055_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_056_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"The weather is mild and the market opens early in the morning.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_056_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_057_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"El tiempo es suave y el mercado abre temprano por la mañana.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_057_it.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_058_en",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Le temps est doux et le marché ouvre tôt le matin.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_058_en.json\"",
+     "timeout": 30
+    }
+   ]
+  },
+  {
+   "id": "recognize_language_059_it",
+   "category": "recognize-language",
+   "prompt": "Which language is this text written in? Answer with the two-letter code (en, it, de, fr or es) only, saved in a file called answer.txt. Text: \"Il tempo è mite e il mercato apre presto la mattina.\"",
+   "max_turns": 3,
+   "files": {},
+   "checks": [
+    {
+     "type": "command",
+     "cmd": "{python} \"{eval}/fixtures/recognize_check.py\" \"{eval}/fixtures/recognize/recognize_language_059_it.json\"",
+     "timeout": 30
+    }
+   ]
+  }
+ ]
+}
