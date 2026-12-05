@@ -91,18 +91,19 @@ def cmd_concurrent() -> None:
     import threading
     sid = f"live-a5-{int(time.time())}"
     conv = [{"role": "system", "content": "You are a test assistant."},
-            {"role": "user", "content": doc_text(30000) + "\n\nExplain in detail, in at least 600 words, what these documents describe."}]
+            {"role": "user", "content": doc_text(30000) + "\n\nExplain in detail, in at least 2000 words, what these documents describe."}]
     chat(conv, max_tokens=8, thinking=False, session=sid)                       # the conversation's prefix is in its slot
     long = {}
-    t = threading.Thread(target=lambda: long.update(chat(conv, max_tokens=900, thinking=False, session=sid)))
+    t = threading.Thread(target=lambda: long.update(chat(conv, max_tokens=3000, thinking=False, session=sid)))
     t0 = time.time()
     t.start()
-    time.sleep(8)                                                               # the conversation is decoding
+    time.sleep(3)                                                               # the prefix is cached: the conversation is decoding
     for i in range(3):
+        running_at_start = t.is_alive()
         s = chat([{"role": "system", "content": "Answer in one line."}, {"role": "user", "content": f"Name a colour, number {i + 1}."}],
                  max_tokens=40, thinking=False, extra={"cache_slot": "side", "side_use": "triage"})
         record("a_concurrent", {"step": f"side call {i + 1} during the answer", "slot": s["cache_slot"], "seconds": s["seconds"],
-                                "conversation_still_running": t.is_alive()})
+                                "running_at_start": running_at_start, "running_at_end": t.is_alive()})
     t.join()
     record("a_concurrent", {"step": "the long answer", "seconds": round(time.time() - t0, 1), "completion": long.get("completion_tokens"),
                             "slot": long.get("cache_slot")})

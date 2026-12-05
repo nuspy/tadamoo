@@ -18,8 +18,12 @@ OUT = Path(os.environ.get("LIVE_OUT", "D:/tmp/live_2026_11_26"))
 OUT.mkdir(parents=True, exist_ok=True)
 
 
+# TaDaMoo's own pieces are answered by the loaded model even when the function `external` points at a provider
+AGENT = "TaDaMoo-live-test"
+
+
 def _post(path: str, body: Dict[str, Any], headers: Optional[Dict[str, str]] = None, timeout: float = 3600.0) -> Dict[str, Any]:
-    req = urllib.request.Request(ENDPOINT + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", **(headers or {})})
+    req = urllib.request.Request(ENDPOINT + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "User-Agent": AGENT, **(headers or {})})
     return json.load(urllib.request.urlopen(req, timeout=timeout))
 
 
