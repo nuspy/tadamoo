@@ -309,3 +309,75 @@ def test_status_names_the_missing_tts_model(tmp_path):
     app, state = service.build_app(settings, "token")
     tts = state.status()["services"]["tts"]
     assert tts["installed"] is False and tts["reason"] == "XTTS v2 is not installed: install it from Settings > Voice."
+
+
+# --- a CUDA error in the helper ---------------------------------------------------------------------------------
+
+# A helper that speaks the stdio protocol: its first process answers every request with the CUDA error XTTS reports after a launch
+# failure (the error stays in the process), a later one answers with audio; with <mark>.other it fails with an error that is not CUDA's.
+FAKE_HELPER = r"""
+import json, os, struct, sys
+mark = os.environ["FAKE_MARK"]
+n = len(open(mark).read()) if os.path.exists(mark) else 0
+open(mark, "a").write("x")
+out = sys.stdout.buffer
+for line in sys.stdin:
+    req = json.loads(line)
+    if req.get("cmd") == "quit":
+        break
+    if n == 0:
+        err = "ValueError: bad text" if os.path.exists(mark + ".other") else "AcceleratorError: CUDA error: unspecified launch failure"
+        print("[xtts_helper] sintesi fallita: " + err, file=sys.stderr, flush=True)
+        out.write(struct.pack("<II", 0, 0)); out.flush()
+        continue
+    out.write(struct.pack("<II", 3, 24000) + struct.pack("<3f", 0.1, 0.2, 0.3))
+    if req.get("stream"):
+        out.write(struct.pack("<II", 0xFFFFFFFF, 0))
+    out.flush()
+"""
+
+
+def fake_helper_engine(tmp_path, monkeypatch, kind="cuda"):
+    import sys
+    cfg, models = configure(tmp_path, selected="xtts-v2")
+    install(models, "tts", "xtts-v2")
+    script = tmp_path / "fake_helper.py"
+    script.write_text(FAKE_HELPER, encoding="utf-8")
+    monkeypatch.setenv("FAKE_MARK", str(tmp_path / "launches"))
+    if kind == "other":
+        (tmp_path / "launches.other").write_text("")
+    eng = VenvTtsEngine(catalog.spec("xtts"), cfg)
+    eng._python, eng._helper = sys.executable, str(script)
+    return eng, tmp_path / "launches"
+
+
+def test_a_cuda_error_in_the_helper_restarts_it_and_the_sentence_is_spoken(tmp_path, monkeypatch):
+    eng, launches = fake_helper_engine(tmp_path, monkeypatch)
+    try:
+        audio, rate = eng.synth("Dimmi.", "v", "it", 1.0)
+        assert len(audio) == 3 and rate == 24000
+        assert launches.read_text() == "xx"
+        assert len(eng.synth("Ancora.", "v", "it", 1.0)[0]) == 3       # the new process stays
+        assert launches.read_text() == "xx"
+    finally:
+        eng.close()
+
+
+def test_a_cuda_error_in_the_helper_restarts_it_while_streaming(tmp_path, monkeypatch):
+    eng, launches = fake_helper_engine(tmp_path, monkeypatch)
+    try:
+        blocks = list(eng.synth_stream("Dimmi.", "v", "it", 1.0))
+        assert [len(b[0]) for b in blocks] == [3]
+        assert launches.read_text() == "xx"
+    finally:
+        eng.close()
+
+
+def test_another_helper_error_keeps_the_process_and_is_reported(tmp_path, monkeypatch):
+    eng, launches = fake_helper_engine(tmp_path, monkeypatch, kind="other")
+    try:
+        with pytest.raises(RuntimeError, match="sintesi XTTS v2 fallita"):
+            eng.synth("Dimmi.", "v", "it", 1.0)
+        assert launches.read_text() == "x"
+    finally:
+        eng.close()

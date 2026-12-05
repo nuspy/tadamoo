@@ -78,6 +78,8 @@ class VenvTtsEngine:
         self._sr: int | None = None
         self._prima = True
         self._env_cfg = self._valori_env(cfg)
+        self._err_cond = threading.Condition()   # l'ultima "sintesi fallita" letta da stderr
+        self._ultimo_errore = ""
 
     def _valori_env(self, cfg) -> dict[str, str]:
         """Variabili d'ambiente dell'helper che vengono dalla config."""
@@ -164,29 +166,50 @@ class VenvTtsEngine:
             except Exception:  # noqa: BLE001
                 continue
             if line:
-                log.debug("%s: %s", self.spec.id, line)
+                if "sintesi fallita" in line:
+                    log.warning("%s: %s", self.spec.id, line)
+                    with self._err_cond:
+                        self._ultimo_errore = line
+                        self._err_cond.notify_all()
+                else:
+                    log.debug("%s: %s", self.spec.id, line)
+
+    def _invia_locked(self, req: dict) -> subprocess.Popen:
+        """Avvia l'helper se serve e gli scrive la richiesta."""
+        self._ensure_proc_locked()
+        proc = self._proc
+        assert proc is not None and proc.stdin is not None
+        assert proc.stdout is not None
+        with self._err_cond:
+            self._ultimo_errore = ""
+        try:
+            proc.stdin.write((json.dumps(req, ensure_ascii=False) + "\n").encode("utf-8"))
+            proc.stdin.flush()
+        except (BrokenPipeError, OSError) as e:
+            self._kill_locked()
+            raise RuntimeError(
+                f"helper {self.spec.name} non scrivibile: {e}") from e
+        return proc
+
+    def _errore_cuda_locked(self) -> bool:
+        """Dopo un count 0: True quando la riga d'errore dell'helper nomina un errore CUDA. Un errore di lancio resta nel contesto
+        del processo e ogni sintesi dopo fallirebbe, quindi il processo si chiude e il prossimo uso lo rifa."""
+        with self._err_cond:
+            self._err_cond.wait_for(lambda: self._ultimo_errore, timeout=1.0)
+            testo = self._ultimo_errore.lower()
+        if "cuda error" not in testo and "cudaerror" not in testo:
+            return False
+        self._kill_locked()
+        return True
 
     def synth(self, text: str, voice: str, lang: str, speed: float):
         """Sintetizza -> (float32 mono, sample_rate). Thread-safe."""
         text = (text or "").strip()
         if not text:
             return np.zeros(0, dtype=np.float32), int(self._sr or 24000)
+        req = {"text": text, "voice": voice or "", "lang": lang or "it", "speed": float(speed)}
         with self._lock:
-            self._ensure_proc_locked()
-            proc = self._proc
-            assert proc is not None and proc.stdin is not None
-            assert proc.stdout is not None
-            req = json.dumps({"text": text, "voice": voice or "",
-                              "lang": lang or "it", "speed": float(speed)},
-                             ensure_ascii=False) + "\n"
-            try:
-                proc.stdin.write(req.encode("utf-8"))
-                proc.stdin.flush()
-            except (BrokenPipeError, OSError) as e:
-                self._kill_locked()
-                raise RuntimeError(
-                    f"helper {self.spec.name} non scrivibile: {e}") from e
-
+            proc = self._invia_locked(req)
             header = _read_exact(proc.stdout, 8)
             self._prima = False
             if len(header) < 8:
@@ -194,6 +217,17 @@ class VenvTtsEngine:
                 raise RuntimeError(
                     f"helper {self.spec.name}: EOF (processo morto, vedi log)")
             count, sr = struct.unpack("<II", header)
+            if count == 0 and self._errore_cuda_locked():
+                log.warning("%s: errore CUDA nell'helper: rifaccio il processo e riprovo", self.spec.name)
+                proc = self._invia_locked(req)
+                header = _read_exact(proc.stdout, 8)
+                if len(header) < 8:
+                    self._kill_locked()
+                    raise RuntimeError(
+                        f"helper {self.spec.name}: EOF (processo morto, vedi log)")
+                count, sr = struct.unpack("<II", header)
+                if count == 0:
+                    self._errore_cuda_locked()
             if count == 0:
                 raise RuntimeError(
                     f"sintesi {self.spec.name} fallita (vedi log)")
@@ -215,22 +249,12 @@ class VenvTtsEngine:
         text = (text or "").strip()
         if not text:
             return
+        req = {"text": text, "voice": voice or "", "lang": lang or "it", "speed": float(speed), "stream": True}
         with self._lock:
-            self._ensure_proc_locked()
-            proc = self._proc
-            assert proc is not None and proc.stdin is not None
-            assert proc.stdout is not None
-            req = json.dumps({"text": text, "voice": voice or "",
-                              "lang": lang or "it", "speed": float(speed),
-                              "stream": True}, ensure_ascii=False) + "\n"
-            try:
-                proc.stdin.write(req.encode("utf-8"))
-                proc.stdin.flush()
-            except (BrokenPipeError, OSError) as e:
-                self._kill_locked()
-                raise RuntimeError(
-                    f"helper {self.spec.name} non scrivibile: {e}") from e
+            proc = self._invia_locked(req)
             consegna = True
+            dato = False          # un blocco gia' consegnato: la frase non si riprova
+            riprovata = False
             while True:
                 header = _read_exact(proc.stdout, 8)
                 self._prima = False
@@ -242,6 +266,11 @@ class VenvTtsEngine:
                 if count == _FINE_STREAM:
                     return
                 if count == 0:
+                    if self._errore_cuda_locked() and not dato and not riprovata:
+                        log.warning("%s: errore CUDA nell'helper: rifaccio il processo e riprovo", self.spec.name)
+                        riprovata = True
+                        proc = self._invia_locked(req)
+                        continue
                     raise RuntimeError(
                         f"sintesi {self.spec.name} fallita (vedi log)")
                 data = _read_exact(proc.stdout, count * 4)
@@ -250,6 +279,7 @@ class VenvTtsEngine:
                     raise RuntimeError(
                         f"helper {self.spec.name}: audio troncato (EOF)")
                 self._sr = int(sr)
+                dato = True
                 if consegna:
                     try:
                         yield (np.frombuffer(data, dtype="<f4").astype(np.float32),
