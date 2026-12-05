@@ -1,4 +1,4 @@
-"""Generate the LoRA test adapters named in tests/lora_gpu_checks.md, from the real tensor shapes of real packs
+"""Generate the LoRA test adapters tests/live/lora_gpu.py runs, from the real tensor shapes of real packs
 -- never written by hand. Reuses lora.py's own convert() and test_lora.py's synthetic-PEFT-folder helpers, so an
 adapter this script writes is exactly what tools/convert/lora.py would produce from a real PEFT checkpoint of the
 same shapes.
@@ -104,9 +104,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out-dir", required=True, type=pathlib.Path)
     ap.add_argument("--iq4xs-pack", required=True, type=pathlib.Path,
-                     help="the pack the identity/floor/speed tests run on (tests/lora_gpu_checks.md: MODEL.basalt)")
+                     help="the pack the identity/floor/speed tests run on (tests/live/lora_gpu.py --model)")
     ap.add_argument("--iq3s-pack", required=True, type=pathlib.Path,
-                     help="the pack with a real Q8_0 native tensor, for P2b (tests/lora_gpu_checks.md)")
+                     help="the pack with a real Q8_0 native tensor, for P2b (tests/live/lora_gpu.py)")
     a = ap.parse_args(argv)
     a.out_dir.mkdir(parents=True, exist_ok=True)
     tmp = a.out_dir / "_scratch"
@@ -146,10 +146,13 @@ def main(argv=None) -> int:
     build(tmp, a.out_dir / "ADAPTER_NULL_Q8TENSOR.gguf",
           {module_path(layer_of(name), "ffn_down_shexp"): lora_pair(n_out, n_in, 8, null=True)})
 
-    # ADAPTER_MIXED: P8, one expert tensor and one router tensor (outside the ten families) -- shapes don't need
-    # to be real, this adapter is refused or partially fused, never merged into an actual kernel
+    # ADAPTER_MIXED: P8, one expert tensor and one router tensor (outside the ten families). The expert tensor has
+    # the pack's real shape (the engine fuses routed experts and checks it); the router tensor is never fused.
+    meta = json.loads(ModelFile(str(a.iq4xs_pack)).read("meta"))
+    n_embd = meta["tensors"]["blk.0.ffn_gate_inp.weight"]["shape"][0]
+    n_ff = int(meta["gguf_kv"]["qwen4exp.expert_feed_forward_length"])
     mixed = {
-        "model.language_model.layers.0.mlp.experts.3.gate_proj": lora_pair(512, 256, 4, null=False),
+        "model.language_model.layers.0.mlp.experts.3.gate_proj": lora_pair(n_ff, n_embd, 4, null=False),
         "model.language_model.layers.0.mlp.gate": lora_pair(128, 2560, 4, null=False),
     }
     build(tmp, a.out_dir / "ADAPTER_MIXED.gguf", mixed)

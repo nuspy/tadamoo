@@ -32,12 +32,13 @@ PROMPTS = {k: ROOT / "data" / "bench" / f"{k}.ids" for k in ("conv", "prefill", 
 def run(binary: str, model: str, extra: list[str], prompt: str = "prose", spec: int = 2, max_new: int = 64,
         log: Path | None = None) -> dict:
     cmd = [binary, "--model", model, "--tokens-file", str(PROMPTS[prompt]), "--max-new", str(max_new),
-           "--spec", str(spec), *FLAGS, *extra]
+           "--spec", str(spec), "--max-context", "32768", *FLAGS, *extra]
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=str(ROOT), timeout=3600)
     if log is not None:
         with open(log, "a", encoding="utf-8") as f:
             f.write("$ " + " ".join(cmd) + f"\n[rc {p.returncode}]\n" + p.stderr + "\n")
-    ids = [int(m.group(1)) for m in re.finditer(r"^T (\d+)$", p.stdout, re.M)]
+    out = re.search(r"^output\s*:\s*([\d ]*)$", p.stdout, re.M)   # the generated ids, one line
+    ids = [int(x) for x in out.group(1).split()] if out else []
     fused = re.search(r"lora: (\d+) tensors fused, ([+-][\d.]+) MiB", p.stderr)
     return {"rc": p.returncode, "ids": ids, "err": p.stderr,
             "fused": (int(fused.group(1)), float(fused.group(2))) if fused else None}
