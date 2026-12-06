@@ -1529,7 +1529,7 @@ class ProcessEngine:
                     if side and not any_slot:
                         alone = False                            # a call for the technical session never runs in the solo session
                     if alone and left > 1 and any_slot:
-                        solo_slot = self.pick_slot(meets(), size(), session, side, pin_session)   # the slot holding the longest start, else a free one
+                        solo_slot = self._pick(meets(), size(), session, pin_session, side)   # the slot holding the longest start, else a free one
                         if solo_slot is None:
                             alone = False
                         else:
@@ -1563,7 +1563,7 @@ class ProcessEngine:
                                     self._shorter_waiting(size(), 2 if solo_slot is None else 1)):
                                 if solo_slot is None:
                                     with self.slot_cv:      # slot the partial read will wait in
-                                        reserved = self.pick_slot(meets(), size(), session, pin_session=pin_session)
+                                        reserved = self.pick_slot(meets(), size(), session, pin_session)
                                         if reserved is not None:
                                             self.slot_busy[reserved] = True
                                             self.claim_slot(reserved, session)
@@ -1625,7 +1625,7 @@ class ProcessEngine:
                                         self.admission.leave(ticket)
                                         ticket = None
                                     cur_meets = meets()
-                                    slot = self.pick_slot(cur_meets, size(), session, side, pin_session)
+                                    slot = self._pick(cur_meets, size(), session, pin_session, side)
                                     if slot is not None and (side or (ticket is not None and self.admission.may_go(ticket))):
                                         self.slot_busy[slot] = True
                                         self.claim_slot(slot, session)
@@ -1994,8 +1994,12 @@ class ProcessEngine:
             return False, max_new
         return True, min(max_new, room)
 
-    def pick_slot(self, meet: list[int], size: int, session: str | None = None, side: bool = False,
-                  pin_session: bool = False) -> int | None:
+    def _pick(self, meet, size, session, pin_session, side):
+        """pick_slot, naming the technical session's lane only when it is asked for (pick_slot keeps upstream's arguments)."""
+        return self.pick_slot(meet, size, session, pin_session, side=True) if side else self.pick_slot(meet, size, session, pin_session)
+
+    def pick_slot(self, meet: list[int], size: int, session: str | None = None, pin_session: bool = False,
+                  side: bool = False) -> int | None:
         """A free slot for a prompt of `size` tokens (caller holds slot_cv; `meet`: the tokens of it each slot's idle
         conversation covers, as the engine matched them): one of this session's own slots whose conversation this
         prompt continues first (the longest held prefix - a conversation stays where its K/V sits), then an unowned

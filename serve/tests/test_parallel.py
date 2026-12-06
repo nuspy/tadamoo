@@ -16,6 +16,7 @@ from unittest import mock
 from serve.frontend import ChatTemplate
 from serve.engine.process import ProcessEngine
 from serve.handler import serve
+from serve.prompt import REPLY_KEY
 from serve.service import Service
 from serve.util.text import ByteTokenizer
 

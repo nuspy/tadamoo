@@ -139,6 +139,7 @@ class ReplyOverHttp(unittest.TestCase):
         engine = MockEngine(tok, "it is `", max_context=4096)
         svc = Service(engine, tok, ChatTemplate.from_file(ROOT / "serve/chat_template.jinja"))
         svc.answer_room = 0
+        svc.repeat_ngram = None      # the answer loop guard would stop this reply, which repeats itself, before the cap
         with mock.patch("serve.service.ends_in_a_quote", return_value=True):
             for kind, x in svc.run(tok.encode("hi"), False, [], 2000, {}, threading.Event()):
                 if kind == "done":
