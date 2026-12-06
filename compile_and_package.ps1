@@ -205,7 +205,7 @@ try {
         }
         if (-not (Test-Path (Join-Path $Root 'build-win\build.ninja'))) {
             Info 'configuring build-win'
-            Run cmake @('-S', '.', '-B', 'build-win', '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CUDA_ARCHITECTURES=120', '-DCMAKE_C_COMPILER=cl', '-DCMAKE_CXX_COMPILER=cl',
+            Run cmake @('-S', '.', '-B', 'build-win', '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CUDA_ARCHITECTURES=120', '-DBASALT_MODELS=all', '-DBUILD_TESTING=ON', '-DCMAKE_C_COMPILER=cl', '-DCMAKE_CXX_COMPILER=cl',
                            "-DCMAKE_CUDA_COMPILER=$wanted", ('-DCUDAToolkit_ROOT=' + ($Cuda -replace '\\', '/')))
         }
         # a dry run lists what would be rebuilt: when nothing, the binaries are left alone; when something, the programs it would link
