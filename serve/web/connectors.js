@@ -515,15 +515,21 @@
     return sec;
   }
 
-  function draw() {
-    const d = S.data;
+  /* the sub-tabs, with the number of mod updates on Mods */
+  function drawBar() {
     const bar = document.getElementById("cx-subtabs");
+    if (!bar) return;
     bar.replaceChildren();
     SUBTABS.forEach(k => {
       const b = btn(T("cx.sub." + k) + (k === "mods" && window.modsTab && modsTab.badge() ? ` (${modsTab.badge()})` : ""), "cx-sub" + (S.sub === k ? " on" : ""), () => { S.sub = k; S.detail = ""; S.tree = null; load(); });
       b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(S.sub === k));
       bar.append(b);
     });
+  }
+
+  function draw() {
+    const d = S.data;
+    drawBar();
     const scopes = document.getElementById("cx-scope");
     scopes.replaceChildren();
     ["all", "personal", "external"].forEach(s => {
@@ -543,7 +549,9 @@
     host.append(chk, band(T("cx.installed"), d.installed, T("cx.none")), band(T("cx.available"), d.available, T("cx.available.none")));
   }
 
-  document.addEventListener("tadamoo:mods-updates", () => { if (S.sub === "mods") draw(); else { const bar = document.getElementById("cx-subtabs"); if (bar) draw(); } });
+  // the Mods tab paints its own list when its updates arrive: only the count on the sub-tabs changes here (drawing the
+  // whole view again would build a new Mods tab, which asks for the updates again)
+  document.addEventListener("tadamoo:mods-updates", drawBar);
   const filter = document.getElementById("cx-filter");
   let timer = 0;
   filter.addEventListener("input", () => { S.query = filter.value; clearTimeout(timer); timer = setTimeout(load, 250); });

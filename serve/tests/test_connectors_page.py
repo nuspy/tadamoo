@@ -39,6 +39,11 @@ class ConnectorsPageStaticTest(unittest.TestCase):
         self.assertIn("authHeaders()", JS)
 
 
+    def test_mod_updates_redraw_only_the_sub_tabs(self):
+        # drawing the whole view on the Mods tab's updates built a new Mods tab, which asked for them again, in a loop
+        self.assertIn('document.addEventListener("tadamoo:mods-updates", drawBar);', JS)
+
+
 class ConnectorsTabInARealBrowserTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
