@@ -169,7 +169,7 @@ try {
     if ($NewVersion -and $relName) { $curVersion++; $curSub = 0; $relName = '' }
     if ($Name -and $usedNames -contains $Name) { throw "the release name '$Name' was used before" }
     if (-not $relName) { $relName = if ($Name) { $Name } else { New-ReleaseName $usedNames }; $usedNames += $relName; $curSub = 0 }
-    $newSub = if ($NoEngine) { [Math]::Max(1, $curSub) } else { $curSub + 1 }          # the harness setup is of the version just built, not a new one
+    $newSub = if ($NoEngine) { [Math]::Max(0, $curSub) } else { $curSub + 1 }          # the harness setup is of the version just built, not a new one
     $ReleaseLabel = '{0}_(v_{1}_{2})' -f $relName, $curVersion, $newSub       # the name shown everywhere
     $Version = '{0}.{1}' -f $curVersion, $newSub                              # the number InstallForge takes
     $SetupExe = Join-Path $Dist ("{0}-{1}-setup.exe" -f $SetupPrefix, $ReleaseLabel)
