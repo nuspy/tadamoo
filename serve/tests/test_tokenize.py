@@ -50,6 +50,23 @@ class Tokenize(unittest.TestCase):
             with self.subTest(path=path, body=body):
                 self.assertEqual(self.post(path, body)[0], 400)
 
+    def test_apply_template_renders_without_generating(self):
+        msgs = [{"role": "user", "content": "hi"}]
+        status, out = self.post("/apply-template", {"messages": msgs})
+        self.assertEqual(status, 200)
+        want = self.svc.render_text(msgs, None, self.svc.thinking_kwargs({}))[0]
+        self.assertEqual(out, {"prompt": want})
+
+    def test_apply_template_reasoning_effort(self):
+        msgs = [{"role": "user", "content": "hi"}]
+        renders = {}
+        for effort in ("none", "low", "medium", "high"):
+            status, out = self.post("/apply-template", {"messages": msgs, "reasoning_effort": effort})
+            self.assertEqual(status, 200)
+            renders[effort] = out["prompt"]
+        self.assertNotEqual(renders["none"], renders["low"])
+        self.assertNotEqual(renders["low"], renders["high"])
+
 
 if __name__ == "__main__":
     unittest.main()

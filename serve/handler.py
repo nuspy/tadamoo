@@ -1689,6 +1689,8 @@ def make_handler(svc: Service, remote: bool = False):
                         self._tokenize(req)
                     elif path == "/detokenize":
                         self._detokenize(req)
+                    elif path == "/apply-template":
+                        self._apply_template(req)
                     else:
                         self._json(404, {"error": {"message": "not found"}})
             except EngineError as e:                         # the engine failed: not the request's fault
@@ -5465,6 +5467,14 @@ def make_handler(svc: Service, remote: bool = False):
             except (IndexError, KeyError):
                 raise ValueError("tokens: an id outside the model's vocabulary") from None
             self._json(200, {"content": text})
+
+        def _apply_template(self, req):
+            """llama.cpp's /apply-template: render the chat template for `messages` (and optional `tools`,
+            `reasoning_effort`, `chat_template_kwargs`, etc.) without generating or taking a slot."""
+            messages, tools, kw = openai_to_messages(req)
+            tools, _ = forced_call(req.get("tool_choice"), tools)
+            prompt = svc.render_text(messages, tools, svc.thinking_kwargs(kw))[0]
+            self._json(200, {"prompt": prompt})
 
         def _count_tokens(self, req):
             """Anthropic's token count: the rendered, tokenized prompt, without running the model."""

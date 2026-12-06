@@ -1167,16 +1167,17 @@ template <bool GATE> struct Shape {
     static constexpr int smem = kStages * stage + epi + 2 * kStages * 8;
 };
 
-// a CUtensorMap's bytes at 64-byte alignment, which TMA needs: cuda.h aligns the type to 128, and MSVC passes no kernel
-// parameter aligned past 64
-struct alignas(64) RawMap {
-    unsigned long long q[16];
+// The maps as kernel-argument bytes at the 64-byte boundary the hardware needs: CUtensorMap's own alignment is stricter
+// than a by-value argument can carry on every host compiler (MSVC)
+struct alignas(64) MapBytes {
+    unsigned long long w[16];
 };
-static_assert(sizeof(RawMap) == sizeof(CUtensorMap), "a map is the descriptor's size");
+static_assert(sizeof(MapBytes) == sizeof(CUtensorMap), "a map argument is the descriptor's size");
 
 struct Maps {
-    RawMap w[kMaxBatch];
+    MapBytes w[kMaxBatch];
 };
+static_assert(sizeof(CUtensorMap) == 16 * sizeof(unsigned long long), "a map slot is the descriptor's size");
 
 struct Args {
     const uint8_t* blob[kMaxBatch];
