@@ -52,6 +52,9 @@
     { group: "server", name: "server.passage-loop-tokens", kind: "int", min: 0, max: 2147483639, step: 1 },
     { group: "server", name: "server.passage-loop-times", kind: "int", min: 0, max: 2147483639, step: 1 },
     { group: "server", name: "server.passage-loop-window", kind: "int", min: 0, max: 2147483639, step: 100 },
+    { group: "steer", name: "engine.control-vector-scaled", kind: "choice", options: [], virtual: true },   // the files come with each plan
+    { group: "steer", name: "cvec-scale", kind: "num", min: -8, max: 8, step: 0.05, virtual: true },
+    { group: "steer", name: "engine.cvec-mode", kind: "choice", options: ["add", "project"] },
     { group: "advanced", name: "engine.lora-scaled", kind: "text" },
     { group: "advanced", name: "engine.no-lora-partial", kind: "bool" },
     { group: "advanced", name: "engine.expert-profile-save", kind: "path" },
@@ -231,7 +234,26 @@
     }
     if (!el("mtp").checked) out["engine.spec"] = 0;
     else if (out["engine.spec"] == null || out["engine.spec"] < 2) out["engine.spec"] = 7;
+    out[CV] = cvecValue();
     return out;
+  }
+  /* the control vector: one file from the list and its scale make the engine's FILE:SCALE; a list of several, written by hand,
+     is kept as it is */
+  const CV = "engine.control-vector-scaled";
+  function cvecValue() {
+    const file = el(CV).value;
+    if (!file) return null;
+    if (file.includes(",")) return file;
+    const n = Number(el("cvec-scale").value.trim().replace(",", "."));
+    return `${file}:${el("cvec-scale").value.trim() !== "" && Number.isFinite(n) ? n : 1}`;
+  }
+  function cvecWrite(value) {
+    const e = el(CV), raw = typeof value === "string" ? value.trim() : "";
+    const cut = raw && !raw.includes(",") ? raw.lastIndexOf(":") : -1;
+    const file = cut > 0 && Number.isFinite(Number(raw.slice(cut + 1))) ? raw.slice(0, cut) : raw;
+    if (file && !e.querySelector(`option[value="${CSS.escape(file)}"]`)) e.insertAdjacentHTML("beforeend", `<option value="${esc(file)}">${esc(file)}</option>`);
+    e.value = file;
+    el("cvec-scale").value = file && file !== raw ? raw.slice(cut + 1) : "";
   }
   function writeForm(values) {
     const v = values || {};
@@ -246,6 +268,7 @@
         e.value = s;
       } else e.value = x == null ? "" : String(x);
     }
+    cvecWrite(v[CV]);
     const spec = Number(v["engine.spec"] ?? 0);
     el("mtp").checked = spec >= 2;
     if (spec < 2) el("engine.spec").value = "";
@@ -429,6 +452,20 @@
     e.innerHTML = html;
     e.value = keep;
   }
+  /* the control vectors of the models folders made for this model (its architecture and width); a saved file that is not in
+     the list stays selectable */
+  function cvecChoices(p) {
+    const e = el(CV);
+    if (!e || !Array.isArray(p.control_vectors)) return;
+    const keep = e.value, opt = (v, text, extra) => `<option value="${esc(v)}"${extra || ""}>${esc(text)}</option>`;
+    const html = opt("", p.control_vectors.length ? T("cv.off") : T("cv.none"), " data-default") +
+      p.control_vectors.map(o => opt(o.value, o.layers ? T("cv.item", o.name, o.layers) : o.name)).join("") +
+      (keep && !p.control_vectors.some(o => o.value === keep) ? opt(keep, keep) : "");
+    if (e.dataset.sig === html) return;                           // unchanged: leave an open list alone
+    e.dataset.sig = html;
+    e.innerHTML = html;
+    e.value = keep;
+  }
   /* the places the image encoder can sit: one option per GPU the server found, with the card's name; a saved GPU number
      that was not found stays selectable */
   function visionChoices() {
@@ -448,6 +485,7 @@
   function renderSide(target, p) {
     const box = $(target);
     projectorChoices(p);
+    cvecChoices(p);
     box.innerHTML = sideHtml(p);
     sticky(p);
     reserveLive(p, "#lf-rsv-live");

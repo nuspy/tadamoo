@@ -126,9 +126,9 @@ def facts_of(svc, model: str | None) -> dict:
 
 
 def with_projectors(facts: dict) -> dict:
-    """The facts and the projector files of the models folders, which a model can read images with."""
+    """The facts with the projector files of the models folders, which a model can read images with, and their control vectors."""
     from serve import models
-    return {**facts, "projectors": models.projector_files()}
+    return {**facts, "projectors": models.projector_files(), "cvecs": models.control_vector_files()}
 
 
 def evaluate(svc, values: dict, lang: str = "en", model: str | None = None, voice_commit: int | None = None) -> dict:

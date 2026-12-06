@@ -50,7 +50,9 @@ LOADER_FIELDS = (("server", "port"), ("server", "max-running"), ("server", "side
                  ("server", "passage-loop-tokens"), ("server", "passage-loop-times"), ("server", "passage-loop-window"),
                  ("server", "thinking-passage-loop-tokens"), ("server", "thinking-passage-loop-times"), ("server", "thinking-passage-loop-window"),
                  ("server", "reasoning-effort"), ("server", "video-max-tokens"),
-                 ("server", "max-payload-mib"), ("engine", "lora-scaled"), ("engine", "no-lora-partial"))
+                 ("server", "max-payload-mib"), ("engine", "lora-scaled"), ("engine", "no-lora-partial"),
+                 # a control vector added to the hidden state (FILE:SCALE) and how
+                 ("engine", "control-vector-scaled"), ("engine", "cvec-mode"))
 # Settings > Network: where the server listens and the names it is reached by (a change applies when the server is started again)
 NETWORK_FIELDS = (("server", "host"), ("server", "port"), ("server", "allowed-hosts"), ("server", "public-name"))
 # the secret of the changes through /api/*: its own route, never part of the values the pages read back
@@ -206,11 +208,16 @@ def check_value(section: str, key: str, value):
         return _whole(value, what, 64, 65536)
     if key == "max-payload-mib":
         return _whole(value, what, 1, 1 << 16)
-    if key == "lora-scaled":
+    if key == "cvec-mode":
+        text = value.strip().lower() if isinstance(value, str) else ""
+        if text not in ("add", "project"):
+            raise ValueError(f"{what}: add or project, not {value!r}")
+        return text
+    if key in ("lora-scaled", "control-vector-scaled"):
         # FILE:SCALE, comma-separated (the last colon of an item splits it, as the engine does)
         items = [x.strip() for x in value.split(",")] if isinstance(value, str) else []
         if not items or any(not x for x in items):
-            raise ValueError(f"{what}: adapter files with their scales, FILE:SCALE[,FILE:SCALE...], not {value!r}")
+            raise ValueError(f"{what}: files with their scales, FILE:SCALE[,FILE:SCALE...], not {value!r}")
         for item in items:
             path, _, scale = item.rpartition(":")
             try:

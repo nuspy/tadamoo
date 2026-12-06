@@ -213,6 +213,10 @@ Diagnostic flags: [diagnostics](diagnostics.md).
 A GGUF control vector added to the residual stream. A request switches it with `experimental_speed_projection`. A split
 or a peer's prompt stage keeps it on every card: each stage applies the vector to the steered layers it reads.
 
+The Loader (Models > Loader > Control vector) lists the control vectors in the models folders made for the chosen
+model (`controlvector.model_hint` its architecture, the same width, no more layers) and saves the file, scale and
+mode in the load profile.
+
 | Setting | Where | Type, values | Default | What it does |
 | --- | --- | --- | --- | --- |
 | `control-vector` | engine | file | off | Flash-Next only. A vector at scale 1. |

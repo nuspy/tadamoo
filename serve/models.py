@@ -48,7 +48,7 @@ DIRS_MAX = 8
 WALK_DEPTH_MAX = 8                     # folders below a models folder
 WALK_FILES_MAX = 20000                 # entries looked at per folder, so a whole disk cannot stall the page
 META_MAX = 64 << 20                    # a .basalt meta section larger than this is not read
-CACHE_VERSION = 7                      # 7: a projector with other float types is rewritten at the load, not refused; 6: a .basalt's context length (GET /v1/models)
+CACHE_VERSION = 8                      # 8: a control vector's model, layers and width; 7: a projector with other float types is rewritten at the load, not refused; 6: a .basalt's context length (GET /v1/models)
 COMMIT_MAX = 0.75                      # a conversion starts only below this share of the commit limit
 DISK_MARGIN = 2 * GiB                  # free space left on the disk after a conversion
 MTP_SECTION_BYTES = 116099072 + 707788800      # mtp/dense + mtp/experts in a converted file
@@ -456,6 +456,26 @@ def profile_plain(path: str) -> bool | None:
 
 
 _PROJECTORS: dict = {"at": 0.0, "key": None, "value": []}
+_CVECS: dict = {"at": 0.0, "key": None, "value": []}
+
+
+def control_vector_files(folders: list[str] | None = None, ttl: float = 5.0) -> list[dict]:
+    """The control vectors in the models folders: {"path", "name", "hint" (the architecture it was made for), "layers",
+    "width", "bytes"}; the listing is reused for `ttl` seconds."""
+    key = tuple(dirs() if folders is None else folders)
+    if _CVECS["key"] == key and time.monotonic() - _CVECS["at"] < ttl:
+        return _CVECS["value"]
+    found = []
+    try:
+        for x in scan(list(key))["models"]:
+            if x.get("role") == "cvec":
+                found.append({"path": x["path"], "name": Path(x["path"]).name, "hint": x.get("hint"),
+                              "layers": x.get("n_layer"), "width": x.get("n_embd"), "bytes": int(x.get("size_bytes") or 0)})
+    except (OSError, ValueError):
+        pass
+    found.sort(key=lambda c: c["name"].lower())
+    _CVECS.update(at=time.monotonic(), key=key, value=found)
+    return found
 
 
 def projector_info(path: str) -> dict | None:
@@ -557,6 +577,11 @@ def gguf_info(path: str, size: int) -> dict:
             "proj_dim": m.get("clip.vision.projection_dim"), "tensors": len(g["tensors"])}
     if arch == "clip":                                   # a vision projector: would the engine's encoder read it?
         info["vision_problem"] = projector_problem(g)
+    if arch == "controlvector":                          # llama.cpp's control vector: the model it was made for, its width
+        hint, layers = m.get("controlvector.model_hint"), m.get("controlvector.layers")
+        info["hint"] = hint if isinstance(hint, str) else None
+        info["n_layer"] = layers if isinstance(layers, int) else None
+        info["n_embd"] = int(g["tensors"][0][1][0]) if g["tensors"] and g["tensors"][0][1] else None
     experts, unknown, end = [], [], 0
     dense_bytes, compat, quant_dense = 0, False, False
     from_types = {}
@@ -843,6 +868,8 @@ def _basalt_item(path: str, size: int, info: dict) -> dict:
 
 
 def _gguf_role(info: dict, name: str) -> str:
+    if info.get("arch") == "controlvector":
+        return "cvec"
     if info.get("arch") == "clip" or info.get("type") == "mmproj" or name.lower().startswith("mmproj"):
         return "mmproj"
     layers = {e[0] for e in info.get("experts") or []}
@@ -1067,6 +1094,8 @@ def scan(folders: list[str] | None = None, rescan: bool = False) -> dict:
                            "name": first_info.get("name") or g["stem"], "size_bytes": sum(g["sizes"]),
                            "role": role, "status": "incompatible", "arch": first_info.get("arch"),
                            "proj_dim": first_info.get("proj_dim"), "notes": [],
+                           "hint": first_info.get("hint"), "n_layer": first_info.get("n_layer"),
+                           "n_embd": first_info.get("n_embd"),
                            "vision_problem": first_info.get("vision_problem"),
                            "quant": _quant(g["stem"], file_type=first_info.get("file_type"))})
     _attach(models, extras)

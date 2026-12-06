@@ -154,7 +154,15 @@ def model_facts(path: str | None) -> dict:
             "ple_bytes": tb("per_layer_token_embd.weight"), "mmproj_bytes": mmproj_bytes,
             "profile_slots": int(profile.get("slots") or 0), "has_profile": "profile" in mf.sections,
             "meta_hash": mf.sections["meta"][2].hex()[:16], "sampling": meta_sampling(meta)[0],
-            "vision_problem": vision_problem, "vision_fix": vision_fix}
+            "vision_problem": vision_problem, "vision_fix": vision_fix, **_geometry(meta)}
+
+
+def _geometry(meta: dict) -> dict:
+    """The architecture, width and layer count the pack's GGUF metadata names (what a control vector must match)."""
+    kv = meta.get("gguf_kv") if isinstance(meta.get("gguf_kv"), dict) else {}
+    arch = kv.get("general.architecture") if isinstance(kv.get("general.architecture"), str) else None
+    num = lambda key: kv.get(f"{arch}.{key}") if arch and isinstance(kv.get(f"{arch}.{key}"), int) else None   # noqa: E731
+    return {"arch": arch, "n_embd": num("embedding_length"), "n_block": num("block_count")}
 
 
 # ------------------------------------------------------------------------------------------------ this PC now
@@ -411,6 +419,22 @@ def projector_path(choice, model_path: str) -> str | None:
     return None if picked["value"] == "embedded" else picked["value"]
 
 
+# ------------------------------------------------------------------------------------------------ control vectors
+CVEC_ARCHS = frozenset({"qwen4exp"})   # the architectures whose engine applies --control-vector-scaled
+
+
+def cvec_options(facts: dict) -> list[dict]:
+    """The control vectors of the models folders made for this model: same architecture, same width, no more layers than it
+    has ({"value": the file, "name", "layers", "bytes"}); none for an architecture whose engine takes no control vector."""
+    if facts.get("arch") not in CVEC_ARCHS:
+        return []
+    width, blocks = facts.get("n_embd"), facts.get("n_block")
+    return [{"value": c["path"], "name": c["name"], "layers": c["layers"], "bytes": c["bytes"]}
+            for c in facts.get("cvecs") or []
+            if c.get("hint") == facts["arch"] and (not width or c.get("width") == width)
+            and (not blocks or not c.get("layers") or c["layers"] <= blocks)]
+
+
 # ------------------------------------------------------------------------------------------------ the plan
 def _item(key, nbytes, estimate=False):
     return {"key": key, "bytes": int(max(0, nbytes)), "estimate": estimate}
@@ -587,6 +611,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
         "vision_hold": {"release": released, "bytes": held if released else 0},
         "projector": None if projector is None else {k: projector[k] for k in ("value", "name", "bytes", "fix")},
         "projectors": [{k: o[k] for k in ("value", "name", "bytes", "fix", "problem")} for o in projector_options(facts)],
+        "control_vectors": cvec_options(facts),
     }
 
 
