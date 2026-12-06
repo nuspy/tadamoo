@@ -28,7 +28,7 @@
     { group: "memory", name: "engine.mmap-experts", kind: "bool" },
     { group: "memory", name: "engine.vram-elastic", kind: "bool" },
     { group: "memory", name: "engine.keep-vram-commit", kind: "bool", windows: true },
-    { group: "memory", name: "engine.ple-io", kind: "choice", options: ["direct", "mmap", "ram"] },
+    { group: "memory", name: "engine.ple-io", kind: "choice", options: ["ram", "direct"] },
     { group: "memory", name: "engine.pool-workers", kind: "int", min: 1, max: 256, step: 1 },
     { group: "cache", name: "engine.prompt-cache", kind: "int", min: 0, max: 1024, step: 1 },
     { group: "cache", name: "engine.prompt-cache-every", kind: "int", min: 0, max: 2147483639, step: 1024 },
@@ -63,7 +63,7 @@
   const gib = n => nfmt(n / GiBn, 1);
   let INFO = null, PROF = null, seq = 0, timer = 0, poll = 0;
   const RX = "engine.relaxed-drafting", SIDE = "server.side-slot";
-  const fallback = { "engine.relaxed-drafting": "off", "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.kv": "fp16", "engine.ple-io": "direct" };
+  const fallback = { "engine.relaxed-drafting": "off", "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.kv": "fp16", "engine.ple-io": "ram" };
 
   /* ---- the form ---- */
   function build() {
