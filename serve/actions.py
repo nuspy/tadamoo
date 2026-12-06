@@ -46,8 +46,17 @@ def _call(x: Any) -> Any:
     return x() if callable(x) else x
 
 
+SHOW_MAX = 1 << 20                      # what a row shows: whole (a bound only against a runaway text)
+
+
 def _clip(text: Any, n: int = TEXT_MAX) -> str:
     return str(text or "").strip()[:n]
+
+
+def _split_question(question: Any) -> tuple:
+    """(title, rest): a question's first line as the title and every other line as the text, both whole."""
+    first, _, rest = str(question or "").strip().partition("\n")
+    return first.strip(), rest.strip()
 
 
 def _opts(rows: Any) -> List[Dict[str, str]]:
@@ -104,16 +113,19 @@ class Actions:
         details = {k: ask.get(k) for k in ("facts", "tool", "arguments", "explain", "intro", "kind") if ask.get(k) not in (None, "", {}, [])}
         if facts.get("instructions") and "instructions" not in details:
             details["instructions"] = facts["instructions"]
-        text = _clip(ask.get("explain") or ask.get("intro") or "")
+        title, rest = _split_question(ask.get("question") or ask.get("kind") or "?")
+        text = "\n\n".join(x for x in (rest, str(ask.get("explain") or ask.get("intro") or "").strip()) if x)
         kind = "text" if (free and not options) else ("confirm" if len(options) == 2 else "choice")
-        return {"id": aid, "source": "session", "title": _clip(ask.get("question") or ask.get("kind") or "?", 400), "context": name, "text": text, "kind": kind, "options": options,
+        return {"id": aid, "source": "session", "title": title, "context": name, "text": text, "kind": kind, "options": options,
                 "free": free, "free_hint": "code" if ask.get("free") else "text" if free else "", "free_prefix": ask.get("free_prefix") or "",
                 "created_at": float(at or 0), "details": details}
 
     @staticmethod
     def _from_card(aid: str, sid: str, name: str, card: Dict[str, Any], at: Any) -> Dict[str, Any]:
         qs = card.get("questions") or []
-        row = {"id": aid, "source": "session", "title": _clip((qs[0].get("question") if qs else "") or card.get("intro") or "?", 400), "context": name, "text": _clip(card.get("intro") or ""),
+        title, rest = _split_question((qs[0].get("question") if qs else "") or card.get("intro") or "?")
+        row = {"id": aid, "source": "session", "title": title, "context": name,
+               "text": "\n\n".join(x for x in (rest, str(card.get("intro") or "").strip()) if x and x != title),
                "kind": "card", "options": [], "free": False, "free_hint": "", "free_prefix": "", "created_at": float(at or 0), "details": {}, "open": {"session": sid}}
         if len(qs) == 1 and qs[0].get("kind") in ("single", "confirm", "free"):
             q = qs[0]
@@ -130,8 +142,8 @@ class Actions:
         for r in service.human_requests():
             ask = r.get("ask")
             base = {"id": f"plan:{r['plan_id']}:{r['node_id']}", "source": "plan", "context": r.get("plan_title", r["plan_id"]), "created_at": float(r.get("since") or 0),
-                    "title": _clip(r.get("prompt") or r.get("prompt_en") or r.get("title"), 400), "title_en": _clip(r.get("prompt_en") or "", 400), "text": _clip("\n".join(
-                        x for x in (r.get("help"), r.get("content")) if x)), "free_prefix": "", "details": {"plan_id": r["plan_id"], "node_id": r["node_id"], "group": r.get("group", "")}}
+                    "title": _clip(r.get("prompt") or r.get("prompt_en") or r.get("title"), SHOW_MAX), "title_en": _clip(r.get("prompt_en") or "", SHOW_MAX), "text": _clip("\n".join(
+                        x for x in (r.get("help"), r.get("content")) if x), SHOW_MAX), "free_prefix": "", "details": {"plan_id": r["plan_id"], "node_id": r["node_id"], "group": r.get("group", "")}}
             if ask == "approve":
                 rows.append({**base, "kind": "confirm", "options": [YES, NO], "free": False, "free_hint": ""})
             elif ask == "task":
@@ -160,8 +172,8 @@ class Actions:
                     continue
                 d = p.to_dict()
                 changes = "; ".join(f"{k}: {len(v)}" for k, v in (d.get("changes") or {}).items() if v)
-                rows.append({"id": f"proposal:{plan['plan_id']}:{p.proposal_id}", "source": "proposal", "title": _clip(p.title, 400), "context": plan.get("title") or plan["plan_id"],
-                             "text": _clip("\n".join(x for x in (p.rationale, changes) if x)), "kind": "confirm", "options": [APPROVE, REFUSE], "free": False, "free_hint": "", "free_prefix": "",
+                rows.append({"id": f"proposal:{plan['plan_id']}:{p.proposal_id}", "source": "proposal", "title": _clip(p.title, SHOW_MAX), "context": plan.get("title") or plan["plan_id"],
+                             "text": _clip("\n".join(x for x in (p.rationale, changes) if x), SHOW_MAX), "kind": "confirm", "options": [APPROVE, REFUSE], "free": False, "free_hint": "", "free_prefix": "",
                              "created_at": float(p.created_at), "details": {"plan_id": plan["plan_id"], "proposal_id": p.proposal_id, "changes": d.get("changes"), "involves": p.involves}})
         return rows
 
@@ -173,8 +185,9 @@ class Actions:
         for p in scheduler.pending():
             if p.get("key") and any(p["key"] == f"{sid}:{aid}" for sid, aid in taken):          # the same question is already listed from its conversation
                 continue
-            rows.append({"id": f"routine:{p['id']}", "source": "routine", "title": _clip(p.get("question") or p.get("kind"), 400), "context": p.get("name", ""),
-                         "text": _clip(", ".join(p.get("options") or [])), "kind": "confirm", "options": [REMOVE], "free": False, "free_hint": "", "free_prefix": "",
+            title, rest = _split_question(p.get("question") or p.get("kind"))
+            rows.append({"id": f"routine:{p['id']}", "source": "routine", "title": title, "rest": rest, "context": p.get("name", ""),
+                         "text": _clip(", ".join(p.get("options") or []), SHOW_MAX), "kind": "confirm", "options": [REMOVE], "free": False, "free_hint": "", "free_prefix": "",
                          "created_at": float(p.get("created") or 0), "details": {"routine": p.get("routine"), "kind": p.get("kind"), "session": p.get("session")}})
         return rows
 
@@ -182,8 +195,8 @@ class Actions:
         board = _call(self._approvals)
         if board is None:
             return []
-        return [{"id": f"approval:{i['id']}", "source": "approval", "title": _clip(f"{i['tool']}" + (f" ({i['effect']})" if i.get("effect") else ""), 400), "context": i.get("run", ""),
-                 "text": _clip(i.get("arguments")), "kind": "confirm", "options": [ALLOW, DENY], "free": False, "free_hint": "", "free_prefix": "", "created_at": float(i.get("created") or 0),
+        return [{"id": f"approval:{i['id']}", "source": "approval", "title": _clip(f"{i['tool']}" + (f" ({i['effect']})" if i.get("effect") else ""), SHOW_MAX), "context": i.get("run", ""),
+                 "text": _clip(i.get("arguments"), SHOW_MAX), "kind": "confirm", "options": [ALLOW, DENY], "free": False, "free_hint": "", "free_prefix": "", "created_at": float(i.get("created") or 0),
                  "details": {"tool": i["tool"], "arguments": i.get("arguments"), "effect": i.get("effect")}} for i in board.view()["pending"]]
 
     def open(self) -> List[Dict[str, Any]]:

@@ -32,7 +32,7 @@
   const detailRows = a => {
     const d = a.details || {}, rows = [];
     if (d.instructions) rows.push([T("ac.d.instructions"), String(d.instructions)]);
-    if (d.facts && typeof d.facts === "object") Object.entries(d.facts).forEach(([k, v]) => { if (k !== "instructions" && v !== "" && v != null) rows.push([k, typeof v === "string" ? v : JSON.stringify(v)]); });
+    if (d.facts && typeof d.facts === "object" && d.kind !== "capability_choice") Object.entries(d.facts).forEach(([k, v]) => { if (k !== "instructions" && v !== "" && v != null) rows.push([k, typeof v === "string" ? v : JSON.stringify(v)]); });
     if (d.tool) rows.push([T("ac.d.tool"), String(d.tool)]);
     if (d.arguments != null && d.arguments !== "") rows.push([T("ac.d.arguments"), typeof d.arguments === "string" ? d.arguments : JSON.stringify(d.arguments)]);
     if (d.explain) rows.push([T("ac.d.explain"), String(d.explain)]);
@@ -47,13 +47,25 @@
   const active = () => document.body.dataset.view === "actions";
   let dlg = null, timer = 0;
 
+  /* a question's text as it came: Markdown drawn as in the Chat (its renderer escapes the text first), plain text otherwise */
+  function formatted(text) {
+    const box = h("div", "ac-text");
+    if (window.chatUi && window.chatUi.renderMarkdown) { box.classList.add("answer", "ac-md"); window.chatUi.renderMarkdown(box, text); }
+    else box.textContent = text;
+    return box;
+  }
+
   /* ---- one entry, with its answer controls (the list and the dialog draw the same) ---- */
   function entryView(a, after) {
     const sec = h("article", "ac-item"); sec.dataset.id = a.id; sec.dataset.source = a.source;
     const lab = h("p", "ac-ctx", T("ac.src." + a.source), a.context ? " · " + a.context : "");
-    const title = h("h3", "ac-q", titleOf(a));
+    // the options found online: the Chat's own cards (each candidate's facts, warnings and what runs), buttons that name them
+    const cap = a.details && a.details.kind === "capability_choice" && window.TadamooCap ? window.TadamooCap : null;
+    const facts = cap ? (a.details.facts || {}) : null;
+    const title = h("h3", "ac-q", cap ? cap.question(facts) : titleOf(a));
     sec.append(lab, title);
-    if (a.text) sec.append(h("p", "ac-text", a.text));
+    if (cap) sec.append(cap.candidates(facts));
+    else if (a.text || a.rest) sec.append(formatted([a.rest, a.text].filter(Boolean).join("\n\n")));
     const rows = detailRows(a);
     if (rows.length) {
       const det = h("details", "ac-cause", h("summary", "", T("ac.cause")));
@@ -85,7 +97,7 @@
       err.hidden = false;
       if (code === "gone") { S.list = S.list.filter(x => x.id !== a.id); setTimeout(() => { paint(); if (after) after(true); }, 1800); }
     }
-    (a.options || []).forEach((o, i) => bar.append(btn(labelOf(o), i === 0 && a.kind !== "confirm" ? "primary ac-btn" : "ac-btn", () => submit(o.value, field ? field.value.trim() : ""))));
+    (a.options || []).forEach((o, i) => bar.append(btn(cap ? cap.label(o, facts) : labelOf(o), i === 0 && a.kind !== "confirm" ? "primary ac-btn" : "ac-btn", () => submit(o.value, field ? field.value.trim() : ""))));
     if (a.free && !(a.kind === "task") && !(a.options || []).length) bar.append(btn(T("ac.send"), "primary ac-btn", () => {
       const v = field.value.trim();
       if (!v) { err.textContent = T("ac.e.empty"); err.hidden = false; field.focus(); return; }

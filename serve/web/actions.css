@@ -7,8 +7,11 @@
 .ac-live.bad { color: var(--pl-fail, #FF7B93); }
 .ac-item { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 12px 14px; display: grid; gap: 8px; min-width: 0; }
 .ac-ctx { margin: 0; font: 500 12.5px/1.3 var(--font-mono); color: var(--fg-3); overflow-wrap: anywhere; }
-.ac-q { margin: 0; font: 600 16px/1.4 var(--font-sans); color: var(--fg); overflow-wrap: anywhere; }
-.ac-text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14em; overflow-y: auto; }
+.ac-q { margin: 0; font: 600 16px/1.4 var(--font-sans); color: var(--fg); overflow-wrap: anywhere; white-space: pre-line; }
+.ac-text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ac-text.ac-md { white-space: normal; }
+.ac-text.ac-md > :first-child { margin-top: 0; }
+.ac-text.ac-md > :last-child { margin-bottom: 0; }
 .ac-cause { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
 .ac-cause > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-size: 13.5px; color: var(--fg-2); }
 .ac-fact { margin: 4px 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
@@ -21,7 +24,7 @@ textarea.ac-field { resize: vertical; }
 .ac-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--accent, #FF7B3A); color: #11161B; font: 700 12px/1 var(--font-sans); }
 .ac-dlg { max-width: min(560px, calc(100vw - 24px)); width: 100%; box-sizing: border-box; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); }
 .ac-dlg::backdrop { background: rgba(0, 0, 0, 0.55); }
-.ac-dlg-body { padding: 14px 16px 12px; display: grid; gap: 10px; max-height: calc(100dvh - 32px); overflow-y: auto; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.ac-dlg-body { padding: 14px 16px 12px; display: grid; gap: 10px; max-height: calc(100dvh - 32px); overflow-y: auto; scrollbar-gutter: stable; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .ac-dlg-h { margin: 0; font: 700 14px/1.3 var(--font-sans); color: var(--fg-2); }
 .ac-dlg .ac-item { border: 0; padding: 0; background: transparent; }
 .ac-dlg-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 8px; }

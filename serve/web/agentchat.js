@@ -777,7 +777,12 @@
     if (b.kind === "mcp_elicitation") return T(key, f.server);
     return b.question;
   }
-  const capLabel = o => o.value.startsWith("install:") ? T("ch.cap.install", o.value.slice(8)) : o.value === "cancel" ? T("ch.cap.no") : o.value.startsWith("other:") ? T("ch.cap.said", o.value.slice(6)) : T("ch.cap.other");
+  // "install:2" or "install:2:scripts": the button names the candidate (from the question's facts) and says when its scripts may run
+  const capLabel = (o, f) => {
+    if (!o.value.startsWith("install:")) return o.value === "cancel" ? T("ch.cap.no") : o.value.startsWith("other:") ? T("ch.cap.said", o.value.slice(6)) : T("ch.cap.other");
+    const [n, how] = o.value.slice(8).split(":"), c = ((f && f.candidates) || [])[Number(n) - 1];
+    return T("ch.cap.install", c ? `${n} · ${c.name}` : n) + (how === "scripts" ? T("ch.cap.scripts") : "");
+  };
   const capNote = (pre, n) => { const t = T(pre + n.code, ...(n.args || [])); return t === pre + n.code ? n.text : t; };
   function capCandidates(f) {                                                  // the facts of each candidate, as text lines: the source's words are never markup
     const ul = mk("ul", "acap-list");
@@ -795,7 +800,8 @@
     (f.notes || []).forEach(n => ul.append(mk("li", "aask-h", n)));
     return ul;
   }
-  const optLabel = (b, o) => (b.kind === "capability_choice" ? capLabel(o) : b.kind === "parked_question" ? (o.label || String(o.value || "").replace(/^other:/, "")) : b.mode === "confirm" && (b.instructions || b.hook) && o.label ? o.label : b.mode === "confirm" ? (o.value === "always" ? T("ch.always", o.rule || "") : o.value === "chat" ? T("ch.chat", o.rule || "") : o.value === "two_off" ? T("ch.twooff") : T(o.value === "confirm" ? (b.kind === "permission" ? "ch.once" : "ch.yes") : "ch.no")) : o.label);
+  window.TadamooCap = { candidates: capCandidates, label: capLabel, question: f => T("ch.q.capability_choice", (f || {}).need || "") };   // the Required actions tab draws them too
+  const optLabel = (b, o) => (b.kind === "capability_choice" ? capLabel(o, b.facts) : b.kind === "parked_question" ? (o.label || String(o.value || "").replace(/^other:/, "")) : b.mode === "confirm" && (b.instructions || b.hook) && o.label ? o.label : b.mode === "confirm" ? (o.value === "always" ? T("ch.always", o.rule || "") : o.value === "chat" ? T("ch.chat", o.rule || "") : o.value === "two_off" ? T("ch.twooff") : T(o.value === "confirm" ? (b.kind === "permission" ? "ch.once" : "ch.yes") : "ch.no")) : o.label);
 
   /* the sentence of their own for a question left for the person: sent after "other:" */
   function parkedOther(b) {
@@ -988,13 +994,13 @@
       input.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); go.click(); } };
       say.append(input, go); say.hidden = true;
       (b.options || []).forEach(o => {
-        const x = btn(capLabel(o), o.value.startsWith("install:") ? "primary" : "", () => { if (o.value === "other") { say.hidden = false; input.focus(); } else answer(b, o.value); });
+        const x = btn(capLabel(o, b.facts), o.value.startsWith("install:") ? "primary" : "", () => { if (o.value === "other") { say.hidden = false; input.focus(); } else answer(b, o.value); });
         x.disabled = input.disabled = go.disabled = done;
         if (done && (b.answered === o.value || (o.value === "other" && String(b.answered).startsWith("other:")))) x.classList.add("picked");
         row.append(x);
       });
       el.replaceChildren(mk("p", "aask-q", askQuestion(b)), capCandidates(b.facts || {}), row, say);
-      if (done) el.append(mk("p", "aask-h", T("ch.answered", capLabel({ value: String(b.answered) }))));
+      if (done) el.append(mk("p", "aask-h", T("ch.answered", capLabel({ value: String(b.answered) }, b.facts))));
       return;
     }
     if (b.t === "ask") {
