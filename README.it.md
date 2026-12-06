@@ -76,7 +76,7 @@ Tutto ciò che segue è nel repository. Il [manuale](docs/harness-manual.it.md) 
 
 ### Un contesto che regge
 - **Sei livelli di riduzione**, in ordine mentre il contesto si riempie: limiti sull'output degli strumenti, mascheramento dei risultati vecchi, compattazione dei passi più vecchi (anche dentro un solo turno di centinaia di chiamate), una politica per la chat piena (riassumere il centro, scartare i turni più vecchi o fermarsi), record brevi per le vecchie risposte lunghe e il proxy **Billion Context**; sopra, modelli di riassunto e finestra scorrevole. Vedi [i livelli](docs/context-layers.md) e [la compattazione](docs/compaction.md).
-- **Una sessione tecnica.** Una sessione a lato (se vuoi, un secondo modello piccolo) fa le pulizie: compatta, controlla le risposte, riscrive un prompt, giudica la pertinenza, rifinisce le lezioni. La conversazione principale resta pulita e si spende poca VRAM.
+- **Una sessione tecnica.** Una sessione a lato, con uno slot e un contesto corto tutti suoi (o, se vuoi, un secondo modello piccolo), fa le pulizie: compatta, controlla le risposte, riscrive un prompt, giudica la pertinenza, rifinisce le lezioni. La conversazione principale resta pulita e si spende poca VRAM.
 - **Un controllo su ogni risposta.** Una catena di giudici guarda una risposta prima che ti arrivi.
 
 ### Memoria e apprendimento
@@ -127,7 +127,7 @@ Tutto ciò che segue è nel repository. Il [manuale](docs/harness-manual.it.md) 
 TaDaMoo non è legato a un solo motore o a un solo fornitore. Impostazioni > Providers contiene i collegamenti, e ciascuna funzione dell'harness può usare il modello principale o uno suo. Decidi anche cosa può uscire dal tuo PC.
 
 - **I tuoi motori.** Due, uno attivo alla volta, entrambi eseguiti dallo stesso server:
-  - **Basalt-Plus** è la nostra revisione di Basalt (a sua volta un fork di Strata) per NVIDIA Blackwell. Esegue Qwen3.8-Flash-Next con gli esperti distribuiti su scheda video, seconda scheda, RAM e CPU, aggiunge un port nativo per Windows e un Loader che prevede memoria e velocità prima di caricare qualsiasi cosa.
+  - **Basalt-Plus** è la nostra revisione di Basalt 0.7 (a sua volta un fork di Strata) per NVIDIA Blackwell. Esegue Qwen3.8-Flash-Next e Qwen4-35B-A3B con gli esperti distribuiti su scheda video, seconda scheda, RAM e CPU, e aggiunge un port nativo per Windows, uno slot tutto suo per la sessione tecnica, VRAM che si può prestare ad altri programmi mentre la cache resta veloce, e un Loader che prevede memoria e velocità prima di caricare qualsiasi cosa.
   - **Strata** copre l'hardware che Basalt-Plus non copre: RTX 20, 30 e 40, AMD, Intel, Apple silicon e macchine a memoria unificata, con i modelli Qwen3.6 e DeepSeek. Gira come processo figlio gestito dallo stesso server, con una sua scheda dei modelli nel Loader.
 - **Abbonamenti.** Claude con il tuo abbonamento Claude Code e OpenAI con il tuo abbonamento Codex CLI.
 - **Token factory e gateway.** Nebius Token Factory, OpenRouter, Together, Fireworks, Groq, DeepInfra, Cerebras, Hyperbolic, Novita, SiliconFlow, Chutes, NVIDIA NIM e OrcaRouter.
@@ -149,15 +149,15 @@ Il server parla entrambe le API anche verso l'esterno, così gli editor e gli st
 
 ## Installazione
 
-**Release attuale: 3.3, *exciting-chair*.**
+**Release attuale: 4.0, *valued-apparel*.**
 
 | Cosa | Dove | Per |
 |---|---|---|
-| **Windows**, completo | [windows-v3.3](https://github.com/nuspy/tadamoo/releases/tag/windows-v3.3) | app, motore, server e Python su un solo PC |
-| **Windows**, harness senza motore di inferenza | [windows-harness-v3.3](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v3.3) | app, server e Python, che rispondono tramite i provider; senza Basalt-Plus (vedi [il pacchetto](docs/windows-harness.md)) |
-| **Linux**, completo | [linux-complete-v3.3](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v3.3) | harness, installer e motore Basalt-Plus |
-| **Linux**, server | [server-linux-v3.3](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v3.3) | harness e installer |
-| **Android** | [android-v3.3](https://github.com/nuspy/tadamoo/releases/tag/android-v3.3) | l'app per il telefono |
+| **Windows**, completo | [windows-v4.0](https://github.com/nuspy/tadamoo/releases/tag/windows-v4.0) | app, motore, server e Python su un solo PC |
+| **Windows**, harness senza motore di inferenza | [windows-harness-v4.0](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v4.0) | app, server e Python, che rispondono tramite i provider; senza Basalt-Plus (vedi [il pacchetto](docs/windows-harness.md)) |
+| **Linux**, completo | [linux-complete-v4.0](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v4.0) | harness, installer e motore Basalt-Plus |
+| **Linux**, server | [server-linux-v4.0](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v4.0) | harness e installer |
+| **Android** | [android-v4.0](https://github.com/nuspy/tadamoo/releases/tag/android-v4.0) | l'app per il telefono |
 | **Mac** | da compilare da questo repository | la finestra su un server (predisposto in [deploy/mac](deploy/mac/README.md)) |
 
 agent-desktop e agent-browser (Vercel Labs, Apache-2.0) sono compilati da `third_party/` e stanno dentro i pacchetti Windows e Linux.
@@ -165,7 +165,7 @@ agent-desktop e agent-browser (Vercel Labs, Apache-2.0) sono compilati da `third
 Su Linux:
 
 ```
-tar xzf TaDaMoo-linux-complete-v3.3.tar.gz && cd tadamoo-3.3
+tar xzf TaDaMoo-linux-complete-v4.0.tar.gz && cd tadamoo-4.0
 sudo deploy/linux/install.sh install --components harness,basalt --public-name tadamoo.example.org --proxy nginx --generate-key
 ```
 
