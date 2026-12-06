@@ -3,6 +3,14 @@
 Ultimo aggiornamento: 5 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
 (regola nel `CLAUDE.md` globale). Se hai perso il filo, parti dalla lista del 17 novembre e da «Decisioni tue in attesa». Il 17 novembre sono state tolte 7 copie vecchie incollate in fondo al file (sezione «12 novembre» compresa): si leggono con `git show 183b0300:docs/task_diary.md`. Le sezioni dell'8, 7, 5 e 4 novembre sono in `docs/task_diary_archive.md`.
 
+## 6 dicembre
+
+- In corso (6/12, tua richiesta): unione con upstream 0.7.0 (402 commit, compresa la fusione «prestazioni di Qwen4») sul ramo merge/upstream-2026-12-06 nella cartella principale, TaDaMoo spento (il supervisore lo tiene fermo). 22 conflitti risolti: tenuti il nostro avvio a un solo modello, la corsia della sessione tecnica, l'arbitro della VRAM nel KV elastico, il README di TaDaMoo; presi da upstream il «lifeline» (nessun motore resta acceso dopo il server), il controllo della lunghezza del corpo delle richieste, la parte «scope» di CONTRIBUTING. Recuperata la grammatica per richiesta (grammar / grammar_schema) che l'unione precedente aveva perso. Corretti 5 errori di compilazione su Windows nel codice nuovo di upstream. Motore compilato; test CPU del motore 151 su 151; test del server e test GPU in corso.
+- Fatto (6/12, tua richiesta): pull request a upstream per i 5 errori di compilazione su Windows (#1526), con i test di parità dei kernel toccati passati sulla GPU.
+- Da decidere (6/12): test_prometheus.py e test_startup.py di upstream sono costruiti sul router che non usiamo; toglierli me l'ha bloccato il controllo dei permessi (i test non si tolgono). Scelta tua: toglierli insieme al router, oppure adattarli al nostro server.
+- Deciso da te (6/12): per più schede si usa il gpu-mode di upstream (il nostro multi_gpu_plan e il suo test vanno via).
+- Deciso da te (6/12): /v1/responses con gli strumenti di TaDaMoo (ricerca web, archivi, script, immagini, computer, connettori): da pianificare.
+
 ## 5 dicembre
 
 - Fatto (5/12 mattina, tua richiesta: «fai TUTTE le cose che mancano»): nel motore nuovo sono tornate tutte le nostre funzioni che l'unione aveva perso, ognuna con il suo test: --no-pdl, scelta e rilascio del proiettore, LoRA con i quantizzatori IQ, l'arbitro della VRAM (KV elastico insieme a --vram-elastic, prestito che lascia posto al KV, ricrescita dopo 45 s, avvio con poca VRAM), --no-vram-elastic, --ppl-write-base, pack_section e il controllo di qualità con l'errore appaiato. I test tolti nell'unione sono tornati; 107 test del motore senza GPU passano.
