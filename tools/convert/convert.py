@@ -361,7 +361,7 @@ def splice_head_i8(a) -> None:
             hc = C.HcFp8(C.Checkpoint(a.checkpoint))
         except S.ConvertError as e:
             die(str(e))
-    drafter = None
+    drafter = dtmp = None
     if a.drafter:
         import dflash2_attach as DF
         d = Path(a.drafter)
@@ -373,10 +373,11 @@ def splice_head_i8(a) -> None:
             else int(kv.get("qwen4exp.vocab_size", 0))
         drafter = DF.dflash2_record(dsrc, json.loads(dcfg.read_text()), int(kv["qwen4exp.embedding_length"]), vocab,
                                     int(kv["qwen4exp.block_count"]))
-        dtmp = tempfile.NamedTemporaryFile(dir=out.parent, prefix=".dflash2-", suffix=".bin")
+        # not deleted on close: Windows opens a NamedTemporaryFile exclusively, and the section is read back by name
+        dtmp = tempfile.NamedTemporaryFile(dir=out.parent, prefix=".dflash2-", suffix=".bin", delete=False)
         DF.write_section(dsrc, drafter["tensors"], dtmp)
-        dtmp.flush()
         drafter["bytes"] = dtmp.tell()
+        dtmp.close()
         meta["dflash2"] = drafter
     partial, w = S.stage_pack(out)
     job = Job(w)
@@ -407,6 +408,8 @@ def splice_head_i8(a) -> None:
     except S.ConvertError as e:
         die(str(e))
     finally:
+        if dtmp is not None:
+            Path(dtmp.name).unlink(missing_ok=True)
         if not ok:
             try:
                 w.f.close()

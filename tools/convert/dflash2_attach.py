@@ -159,15 +159,20 @@ def add_dflash2(a, source_record=None) -> None:
                          int(kv["qwen4exp.block_count"]))
     if source_record is not None:
         meta.setdefault("sources", []).append(source_record(src))
-    with tempfile.NamedTemporaryFile(dir=pack.parent, prefix=".dflash2-", suffix=".bin") as tmp:
+    # not deleted on close: Windows opens a NamedTemporaryFile exclusively, and append_section reads it back by name
+    tmp = tempfile.NamedTemporaryFile(dir=pack.parent, prefix=".dflash2-", suffix=".bin", delete=False)
+    try:
         write_section(src, rec["tensors"], tmp)
-        tmp.flush()
         rec["bytes"] = tmp.tell()
+        tmp.close()
         meta["dflash2"] = rec
         try:
             append_section(str(pack), SECTION, tmp.name, json.dumps(meta, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), a.undo_dir)
         except (ValueError, FileExistsError) as e:
             die(str(e))
+    finally:
+        tmp.close()
+        Path(tmp.name).unlink(missing_ok=True)
     m = ModelFile(str(pack))
     if not m.verify(SECTION) or not m.verify("meta"):
         die(f"{pack}: the new sections do not read back as written; --roll-back puts the file back")
