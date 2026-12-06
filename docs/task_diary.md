@@ -5,6 +5,7 @@ Ultimo aggiornamento: 5 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni t
 
 ## 6 dicembre
 
+- Deciso da te (6/12 notte): si aspetta. Master resta com'è (738e24fd5, già pubblicato); la prossima release si fa insieme alla prossima unione dei commit di upstream. In attesa anche la PR del convertitore con tutti i formati e la correzione del livello «medium» nel server.
 - Fatto (6/12 sera, tua richiesta): provato il control vector di alesha-pro (qwen4-35b-a3b-cvec-nht.gguf, 321 KB) sopra il pacchetto ufficiale di Jay: 0 rifiuti pieni su 211 domande (e 0 su 51 con il ragionamento), gsm8k 98,5%, generazione 402 tok/s contro 428 senza vettore, lettura del prompt 27.100 contro 31.250 tok/s. Batte darrellbest-0.7 (5 e 2 rifiuti). Tabella in immagine per Discord: D:\TMP\qwen4_eval\results\qwen4_compare_table.png.
 - Fatto (6/12 sera, tua richiesta): convertito in pacchetto Basalt il GGUF GSQ-RCO IQ3_XXS di alesha-pro (E:\Modelli\basalt\v2\Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS.basalt, 28 GiB con drafter DFlash 2). Il convertitore ora toglie il layer MTP che quei GGUF tengono in coda e porta in Q8_0 attn_k/attn_v che sono in BF16, con i test (6bf2f3387). Con il vettore: 0 rifiuti su 211, 4 su 51 con il ragionamento, gsm8k 97%, 385 tok/s, lettura 15.600 tok/s, 18 GiB di VRAM.
 - Trovato (6/12 sera): il template di quel GGUF non accetta il livello di ragionamento «medium» (solo xhigh, high, low, off); il server lo manda per default, quindi con il ragionamento acceso la richiesta dà errore 400. Da sistemare nel server.
