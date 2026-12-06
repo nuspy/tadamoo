@@ -271,7 +271,7 @@ public:
         }
         for (int b = 0; b < (int) bs.size() && written < limit; ++b) {
             BSlot& sl = bs[(size_t) b];
-            if (!sl.cached || sl.active || sl.partial || disk_has(sl.ids, sl.imgs, sl.checks, sl.cvec)) continue;
+            if (b == side_slot || !sl.cached || sl.active || sl.partial || disk_has(sl.ids, sl.imgs, sl.checks, sl.cvec)) continue;
             set_active(b);
             spill(sl.ids, sl.imgs, sl.checks, sl.cvec);
         }
@@ -328,7 +328,8 @@ public:
                                 ids.size() * sizeof(int32_t) + imgs.size() * sizeof(ImgKey)) : 0;
         const uint64_t floor = std::max({(uint64_t) o.conversation_cache_min_free_mib << 20,
                                          disk.enabled() ? disk_floor : 0, basalt::platform::ram_reserve()});
-        const bool keep = has_conv && (o.conversation_cache_min_tokens <= 0 || positions >= o.conversation_cache_min_tokens);
+        const bool keep = has_conv && b != side_slot &&   // the side slot's calls are not kept
+                          (o.conversation_cache_min_tokens <= 0 || positions >= o.conversation_cache_min_tokens);
         const bool to_ram = keep && conversations->enabled() && capture_admit_shedding(cell_est, floor);
         const bool on_disk = keep && !to_ram && disk.enabled() && positions >= disk_min_tokens() &&
                              disk_has(ids, imgs, cks, cvec);
@@ -718,7 +719,8 @@ public:
                            imgs.size() * sizeof(ImgKey);
         const uint64_t floor = std::max({(uint64_t) o.conversation_cache_min_free_mib << 20, disk.enabled() ? disk_floor : 0,
                                          basalt::platform::ram_reserve()});
-        const bool keep = o.conversation_cache_min_tokens <= 0 || tokens >= o.conversation_cache_min_tokens;
+        const bool keep = b != side_slot &&   // the side slot's calls are not kept
+                          (o.conversation_cache_min_tokens <= 0 || tokens >= o.conversation_cache_min_tokens);
         bool to_ram = keep && capture_admit_shedding(est, floor);
         size_t bytes = 0;
         if (to_ram) {
@@ -765,7 +767,8 @@ public:
         if (b == 0 && slot0_solo()) clear_solo_book();
         char where[64];
         if (to_ram) std::snprintf(where, sizeof where, "to RAM (%.0f MiB)", (double) bytes / 1048576.0);
-        else std::snprintf(where, sizeof where, "%s", on_disk ? "kept on disk only" : keep ? "dropped (RAM below its floor)" : "dropped (below the token minimum)");
+        else std::snprintf(where, sizeof where, "%s", on_disk ? "kept on disk only" : keep ? "dropped (RAM below its floor)" : b == side_slot ? "dropped (the side slot)"
+                                                                                                                    : "dropped (below the token minimum)");
         basalt::log::info("basalt serve", "KV pool: %s's idle conversation of %lld tokens left VRAM %s in %.0f ms; %s", who.c_str(),
                           (long long) tokens, where, std::chrono::duration<double, std::milli>(Clock::now() - t0).count(),
                           sessions_[0]->kv_pool_line().c_str());
