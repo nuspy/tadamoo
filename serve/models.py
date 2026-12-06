@@ -48,7 +48,7 @@ DIRS_MAX = 8
 WALK_DEPTH_MAX = 8                     # folders below a models folder
 WALK_FILES_MAX = 20000                 # entries looked at per folder, so a whole disk cannot stall the page
 META_MAX = 64 << 20                    # a .basalt meta section larger than this is not read
-CACHE_VERSION = 8                      # 8: a control vector's model, layers and width; 7: a projector with other float types is rewritten at the load, not refused; 6: a .basalt's context length (GET /v1/models)
+CACHE_VERSION = 9                      # 9: a pack's drafters and origin; 8: a control vector's model, layers and width; 7: a projector with other float types is rewritten at the load, not refused; 6: a .basalt's context length (GET /v1/models)
 COMMIT_MAX = 0.75                      # a conversion starts only below this share of the commit limit
 DISK_MARGIN = 2 * GiB                  # free space left on the disk after a conversion
 MTP_SECTION_BYTES = 116099072 + 707788800      # mtp/dense + mtp/experts in a converted file
@@ -213,6 +213,34 @@ def default_model() -> str | None:
     predefinito per il server"), per user next to the folders."""
     m = read_store().get("default_model")
     return m if isinstance(m, str) and m else None
+
+
+ORIGIN_MAX = 120
+
+
+def origins() -> dict:
+    """The origins written by hand in the models list: {normalized path: text}."""
+    o = read_store().get("origins")
+    return {k: v for k, v in o.items() if isinstance(k, str) and isinstance(v, str) and v} if isinstance(o, dict) else {}
+
+
+def set_origin(path, text) -> str | None:
+    """Save (or clear, with an empty text) where a model comes from, as the list shows it; ValueError for a bad value."""
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError("path: the model file")
+    text = text.strip() if isinstance(text, str) else ""
+    if len(text) > ORIGIN_MAX or any(ord(c) < 32 for c in text):
+        raise ValueError(f"origin: at most {ORIGIN_MAX} characters on one line")
+    data = read_store()
+    o = data.get("origins") if isinstance(data.get("origins"), dict) else {}
+    key = _norm(path)
+    if text:
+        o[key] = text
+    else:
+        o.pop(key, None)
+    data["origins"] = o
+    write_store(data)
+    return text or None
 
 
 def set_default_model(path) -> str | None:
@@ -645,6 +673,7 @@ def basalt_info(path: str, size: int) -> dict:
     sec = {n: s for n, (o, s, d) in mf.sections.items()}
     info = {"kind": "basalt", "sections": len(sec), "experts_bytes": sec.get("experts", 0),
             "has_mtp": "mtp/dense" in sec, "has_vision": "vision/mmproj" in sec,
+            "drafters": [n for s, n in (("mtp/dense", "MTP"), ("dflash2", "DFlash 2"), ("dspark", "DSpark")) if s in sec],
             "mmproj_bytes": sec.get("vision/mmproj", 0), "has_meta": "meta" in sec}
     if info["has_vision"]:                               # a projector the engine would refuse: no image input
         info["vision_problem"] = embedded_projector_problem(path)
@@ -669,7 +698,8 @@ def basalt_info(path: str, size: int) -> dict:
                         file_type=kv.get("general.file_type") if isinstance(kv.get("general.file_type"), int) else None,
                         gguf_name=kv.get("general.name") if isinstance(kv.get("general.name"), str) else None,
                         context_length=ctx if isinstance(ctx, int) and not isinstance(ctx, bool) and ctx > 0 else None,
-                        ple_bytes=int((tensors.get("per_layer_token_embd.weight") or {}).get("bytes") or 0))
+                        ple_bytes=int((tensors.get("per_layer_token_embd.weight") or {}).get("bytes") or 0),
+                        origin=_pack_origin(meta, kv))
         except (OSError, ValueError, AttributeError):
             info["meta_unreadable"] = True
     try:
@@ -795,6 +825,23 @@ def _quant(*names, file_type=None) -> str | None:
     return FILE_TYPES.get(file_type) if file_type is not None else None
 
 
+MODIFIED_RE = re.compile(r"abliterat|uncensor|heretic|decensor", re.I)
+
+
+def _pack_origin(meta: dict, kv: dict) -> dict:
+    """Where a pack says it comes from: {"from": its repository or quantizer, "base": the model it was made from,
+    "modified": refusals taken out (abliterated, uncensored, Heretic)}, each None when the pack does not say."""
+    s = lambda k: kv.get(k) if isinstance(kv.get(k), str) and kv.get(k).strip() else None   # noqa: E731
+    hf = lambda u: re.sub(r"^https?://(www\.)?huggingface\.co/", "", u).strip("/") if u else None   # noqa: E731
+    own = meta.get("origin")
+    src = own.strip() if isinstance(own, str) and own.strip() else hf(s("general.repo_url")) or s("general.quantized_by")
+    base = hf(s("general.base_model.0.repo_url")) or s("general.base_model.0.name")
+    tags = kv.get("general.tags") if isinstance(kv.get("general.tags"), list) else []
+    ck = meta.get("checkpoint") if isinstance(meta.get("checkpoint"), dict) else {}
+    words = " ".join([str(t) for t in tags] + [str(meta.get("name") or ""), s("general.name") or "", str(ck.get("dir") or "")])
+    return {"from": src, "base": base, "modified": bool(MODIFIED_RE.search(words))}
+
+
 def _types_text(gu, d) -> str:
     gu_n = "/".join(type_name(t) for t in gu) or "?"
     d_n = "/".join(type_name(t) for t in d) or "?"
@@ -834,6 +881,15 @@ def _basalt_item(path: str, size: int, info: dict) -> dict:
     item["quant"] = _quant(stem, *(info.get("sources") or []), info.get("name") or "", file_type=info.get("file_type"))
     if info.get("gu_types"):
         item["expert_types"] = _types_text(info["gu_types"], info.get("d_types") or [])
+        # the experts' own format when the name says another (a source file named after something else)
+        held = {type_name(t) for t in info["gu_types"] + (info.get("d_types") or [])}
+        if item["quant"] not in held:
+            item["quant"] = type_name(info["gu_types"][0]) if len(set(info["gu_types"])) == 1 else None
+    item["drafters"] = info.get("drafters") or (["MTP"] if info.get("has_mtp") else [])
+    origin = dict(info.get("origin") or {"from": None, "base": None, "modified": False})
+    written = origins().get(_norm(path))
+    origin.update(written=written)
+    item["origin"] = origin
     if info.get("error"):
         item.update(status="incompatible", reason=_basalt_reason(info))
         return item

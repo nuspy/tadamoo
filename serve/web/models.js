@@ -16,6 +16,9 @@
       ready: "Ready", convert: "To convert", incompatible: "Not compatible", attached: "attachment",
       all: "Models found: ready {0} · to convert {1} · not compatible {2}", inc: "Not compatible ({0})",
       experts: "experts {0} GB", mtp: "MTP drafter", mtpSource: "MTP from {0}", mtpFetch: "MTP to download",
+      drafter: "{0} drafter", from: "from {0}", base: "made from {0}", modified: "refusals removed",
+      origin: "Origin", originHelp: "Where this model comes from, as the list shows it (a Hugging Face repository, who made it). Empty = what the file says.",
+      originSave: "Save", originSaved: "Origin saved.",
       vision: "vision", outside: "outside the folders (from the config file)",
       choose: "Use", verify: "Verify", conv: "Convert…", isDefault: "server default",
       defaultSet: "“{0}” is now the default server model: Avvia-TaDaMoo.ps1 without --model starts it.",
@@ -41,6 +44,9 @@
       ready: "Pronto", convert: "Da convertire", incompatible: "Non compatibile", attached: "allegato",
       all: "Modelli trovati: pronti {0} · da convertire {1} · non compatibili {2}", inc: "Non compatibili ({0})",
       experts: "esperti {0} GB", mtp: "drafter MTP", mtpSource: "MTP da {0}", mtpFetch: "MTP da scaricare",
+      drafter: "drafter {0}", from: "da {0}", base: "fatto da {0}", modified: "rifiuti tolti",
+      origin: "Origine", originHelp: "Da dove viene questo modello, come lo mostra l'elenco (un repository di Hugging Face, chi l'ha fatto). Vuoto = quello che dice il file.",
+      originSave: "Salva", originSaved: "Origine salvata.",
       vision: "visione", outside: "fuori dalle cartelle (dal file di configurazione)",
       choose: "Usa", verify: "Verifica", conv: "Converti…", isDefault: "predefinito per il server",
       defaultSet: "«{0}» ora è il modello predefinito per il server: Avvia-TaDaMoo.ps1 senza --model avvia questo.",
@@ -136,8 +142,13 @@
     if (m.quant) c.push(m.quant);
     if (m.size_bytes) c.push(`${GB(m.size_bytes)} GB`);
     if (m.experts_bytes) c.push(t("experts", GB(m.experts_bytes)));
-    if (m.expert_types) c.push(m.expert_types);
-    if (m.mtp === "present") c.push(t("mtp"));
+    if (m.expert_types && m.expert_types !== m.quant) c.push(m.expert_types);
+    if (Array.isArray(m.drafters)) m.drafters.forEach(d => c.push(t("drafter", d)));
+    else if (m.mtp === "present") c.push(t("mtp"));
+    const o = m.origin || {};
+    if (o.written || o.from) c.push(t("from", o.written || o.from));
+    if (!o.written && o.base) c.push(t("base", o.base));
+    if (!o.written && o.modified) c.push(t("modified"));
     if (m.mtp === "source") c.push(t("mtpSource", (m.mtp_source || "").split("/").pop()));
     if (m.mtp === "fetch") c.push(t("mtpFetch"));
     if (m.vision) c.push(t("vision"));
@@ -158,7 +169,25 @@
       ${tip(m) ? `<p class="mdl-note">${esc(tip(m))}</p>` : ""}
       ${(m.notes || []).map(n => `<p class="mdl-note">${esc(say(n))}</p>`).join("")}
       ${acts ? `<div class="mdl-act">${acts}</div>` : ""}
+      ${m.role === "model" && m.kind === "basalt" ? originForm(m) : ""}
     </li>`;
+  }
+  /* where the model comes from, written by hand (saved in the models settings, beside the folders) */
+  function originForm(m) {
+    const id = "mdl-or-" + (m.id || "").replace(/[^a-z0-9]+/gi, "-");
+    const o = m.origin || {};
+    return `<form class="mdl-origin" data-path="${esc(m.path)}">
+      <label for="${id}">${esc(t("origin"))}</label>
+      <div class="pfrow"><input id="${id}" type="text" maxlength="120" autocomplete="off" spellcheck="false" value="${esc(o.written || "")}"
+        placeholder="${esc(o.from || o.base || "")}" aria-describedby="${id}-h"><button type="submit" class="btn ghost">${esc(t("originSave"))}</button></div>
+      <p class="help" id="${id}-h">${esc(t("originHelp"))}</p>
+    </form>`;
+  }
+  async function saveOrigin(f) {
+    const { r, j } = await api("api/models/origin", { path: f.dataset.path, origin: f.querySelector("input").value });
+    if (!r.ok) { msg((j.error && j.error.message) || `HTTP ${r.status}`, "err"); return; }
+    msg(t("originSaved"), "ok");
+    refresh(false);
   }
   const readyOnes = () => (M && M.models || []).filter(m => m.status === "ready");
   const nameOf = path => { const m = (M && M.models || []).find(x => same(x.path, path)); return m ? m.name : (path || "").split(/[\\/]/).pop(); };
@@ -362,6 +391,8 @@
   document.addEventListener("submit", e => {
     const f = e.target.closest("form.mdl-dirs");
     if (f) { e.preventDefault(); saveDirs(f); }
+    const of = e.target.closest("form.mdl-origin");
+    if (of) { e.preventDefault(); saveOrigin(of); }
   });
   document.addEventListener("change", e => {
     if (e.target.id === "ld-mdl-sel") choose(e.target.value);

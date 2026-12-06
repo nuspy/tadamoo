@@ -2332,7 +2332,7 @@ def make_handler(svc: Service, remote: bool = False):
                 self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
                 return
             if what not in ("dirs", "plan", "convert", "verify", "cancel", "default", "download-plan", "download",
-                            "download-cancel", "hf-token"):
+                            "download-cancel", "hf-token", "origin"):
                 self._json(404, {"error": {"message": "not found"}})
                 return
             if not settings.is_loopback(self.client_address[0]):
@@ -2359,6 +2359,8 @@ def make_handler(svc: Service, remote: bool = False):
                                                               req.get("token"), req.get("confirm"), options=req.get("options")))
                 elif what == "verify":
                     self._json(202, models.JOBS.start_verify(req.get("path")))
+                elif what == "origin":
+                    self._json(200, {"path": req.get("path"), "origin": models.set_origin(req.get("path"), req.get("origin"))})
                 elif what == "download-plan":
                     self._json(200, downloads.plan(str(req.get("id") or ""), req.get("dest")))
                 elif what == "download":

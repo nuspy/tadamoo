@@ -71,7 +71,7 @@ MTP_EXPERT_BLOB = 1382400
 # what the engine does without the key (generate.cpp option defaults)
 ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.prefill": None, "engine.spec": 0,
                    "engine.expert-cache": 0, "engine.resident-experts": False,
-                   "engine.vram-reserve-mib": 700, "engine.ple-io": "ram", "engine.pool-workers": None,
+                   "engine.vram-reserve-mib": 700, "engine.ple-io": "ram", "engine.pool-workers": None, "engine.cvec-mode": "add",
                    "server.max-running": 1, "server.side-slot": SIDE_SLOT_DEFAULT, "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.relaxed-drafting": None,
                    "server.port": 7232,
                    "engine.kv-resident": 0, "engine.resident-budget-gib": None, "engine.mmap-experts": False,
