@@ -36,6 +36,64 @@ FORM = {
 NATIVE_PLE_KEY = {"Q2_0", "Q8_0"}
 
 
+def drop_nextn(model, kv) -> None:
+    """The source's last `nextn_predict_layers` blocks left out: their tensors leave the table, and every file's metadata says
+    the trunk's layer count, no next-n layer, and per-layer arrays cut to that count."""
+    k = int(kv.get("qwen4exp.nextn_predict_layers", 0) or 0)
+    n = int(kv.get("qwen4exp.block_count", 0) or 0)
+    if k <= 0 or n <= k:
+        return
+    keep = n - k
+    for name in [x for x in model.where if (m := re.match(r"blk\.(\d+)\.", x)) is not None and int(m.group(1)) >= keep]:
+        del model.where[name]
+    for g in model.files:
+        md = g.metadata
+        if "qwen4exp.block_count" in md:
+            md["qwen4exp.block_count"] = keep
+        if "qwen4exp.nextn_predict_layers" in md:
+            md["qwen4exp.nextn_predict_layers"] = 0
+        for key, v in list(md.items()):
+            if key.startswith("qwen4exp.") and isinstance(v, list) and len(v) == n:
+                md[key] = v[:keep]
+    kv["qwen4exp.block_count"], kv["qwen4exp.nextn_predict_layers"] = keep, 0
+
+
+def quantize_float_attention(model) -> None:
+    """BF16 attn_k / attn_v rounded to Q8_0 into a side GGUF next to the first shard, which joins the model as one more
+    file: the pack's `gguf` section reads them from there like any other quantized tensor."""
+    import atexit
+    import shutil
+    import sys
+    import tempfile
+    import numpy as np
+    names = [n for n, (g, t, p) in model.where.items()
+             if re.fullmatch(r"blk\.\d+\.attn_[kv]\.weight", n) and t.type_name == "BF16" and len(t.shape) == 2
+             and t.shape[0] % 32 == 0]
+    if not names:
+        return
+    tools = str(Path(__file__).resolve().parents[2])
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from gguf_reader import GGUFFile
+    from gguf_writer import GGUFWriter
+    from model_sections import q8_0
+    w = GGUFWriter()
+    for n in names:
+        t = model.where[n][1]
+        f32 = (np.asarray(model.bytes(n)).view(np.uint16).astype(np.uint32) << np.uint32(16)).view(np.float32)
+        w.add_raw(n, list(t.shape), "Q8_0", q8_0(f32))
+    side_dir = Path(tempfile.mkdtemp(prefix="basalt-attn-q8_0-"))
+    atexit.register(shutil.rmtree, side_dir, True)
+    side = w.write(side_dir / (model.paths[0].stem + ".attn-q8_0.gguf"))
+    g = GGUFFile(side)
+    model.paths.append(Path(side))
+    model.files.append(g)
+    model.sizes.append(Path(side).stat().st_size)
+    for t in g.tensors:
+        model.where[t.name] = (g, t, Path(side))
+    print(f"note: {len(names)} BF16 attention K/V projections rounded to Q8_0", flush=True)
+
+
 class Qwen4Exp(Arch):
     name = "qwen4exp"
     form_table = FORM
@@ -49,7 +107,15 @@ class Qwen4Exp(Arch):
     def split_source(self, model, kv):
         """llama.cpp's converter writes the matmuls that read one input as one weight [a | b] (rows of a, then rows of b) when the
         checkpoint is not pre-quantized: `attn_qkv_gate`, `ssm_beta_alpha`, `hc_attn_down_inject`, `hc_ffn_down_inject`. The pack
-        keeps them apart as Flash-Next's GGUFs did: each half is the rows of the merged tensor, a view of the same bytes."""
+        keeps them apart as Flash-Next's GGUFs did: each half is the rows of the merged tensor, a view of the same bytes.
+
+        A GGUF that keeps the next-n (MTP) layers as its last blocks (`nextn_predict_layers`, as ISTA-DASLab's Qwen4 GGUFs do)
+        loses them here: the engine's drafter reads the checkpoint's form, not quantized GGUF blocks, so the trunk is the
+        other layers and the pack drafts with a DFlash 2 drafter attached afterwards (--drafter --into).
+
+        Attention K and V projections stored as BF16 (ISTA-DASLab's GGUFs keep them so) become Q8_0: decode reads every
+        attention matmul from its quantized copy, which a float tensor does not have."""
+        drop_nextn(model, kv)
         S = int(kv.get("qwen4exp.ssm.state_size", 0))
         k_heads, v_heads = int(kv.get("qwen4exp.ssm.group_count", 0)), int(kv.get("qwen4exp.ssm.time_step_rank", 0))
         lowrank, hc = int(kv.get("qwen4exp.hyper_connection.low_rank", 0)), int(kv.get("qwen4exp.hyper_connection.count", 0))
@@ -77,6 +143,7 @@ class Qwen4Exp(Arch):
                 at += n
         model.where.clear()
         model.where.update(where)
+        quantize_float_attention(model)
 
     def license(self, kv):
         """The model's license, with its full text (the license requires it in every copy)."""

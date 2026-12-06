@@ -64,6 +64,58 @@ class SplitMergedTest(unittest.TestCase):
         self.assertEqual(set(self.split(t)), {"blk.0.attn_qkv.weight", "blk.0.attn_gate.weight"})
 
 
+def bf16(x: np.ndarray) -> bytes:
+    return (np.asarray(x, dtype=np.float32).view(np.uint32) >> np.uint32(16)).astype(np.uint16).tobytes()
+
+
+class IstaGgufTest(unittest.TestCase):
+    """ISTA-DASLab's Qwen4 GGUFs: the next-n layer kept as the last block, attention K/V stored as BF16."""
+
+    def source(self, tmp, tensors, kv):
+        from gguf_writer import GGUFWriter
+        w = GGUFWriter()
+        w.add("general.architecture", "qwen4exp")
+        for k, (t, v) in kv.items():
+            w.add(k, v, t)
+        for name, shape, type_name, data in tensors:
+            w.add_raw(name, shape, type_name, data)
+        p = Path(tmp) / "src.gguf"
+        w.write(p)
+        return S.SourceModel([p])
+
+    def test_the_next_n_layer_leaves_the_trunk(self):
+        q8 = bytes(34 * 2)
+        with tempfile.TemporaryDirectory() as tmp:
+            model = self.source(tmp, [(f"blk.{i}.attn_q.weight", [64, 1], "Q8_0", q8) for i in range(5)],
+                                {"qwen4exp.block_count": ("u32", 5), "qwen4exp.nextn_predict_layers": ("u32", 1),
+                                 "qwen4exp.attention.compress_ratios": ("array:i32", [0, 4, 0, 4, 4])})
+            kv = {k: v for g in model.files for k, v in g.metadata.items()}
+            A.for_architecture("qwen4exp").split_source(model, kv)
+            self.assertEqual(sorted(model.where), [f"blk.{i}.attn_q.weight" for i in range(4)])
+            md = model.files[0].metadata
+            self.assertEqual((md["qwen4exp.block_count"], md["qwen4exp.nextn_predict_layers"]), (4, 0))
+            self.assertEqual(md["qwen4exp.attention.compress_ratios"], [0, 4, 0, 4])
+            self.assertEqual((kv["qwen4exp.block_count"], kv["qwen4exp.nextn_predict_layers"]), (4, 0))
+
+    def test_bf16_attention_k_v_become_q8_0(self):
+        rng = np.random.default_rng(7)
+        k = rng.standard_normal((16, 64)).astype(np.float32)
+        v = rng.standard_normal((16, 64)).astype(np.float32)
+        with tempfile.TemporaryDirectory() as tmp:
+            model = self.source(tmp, [("blk.3.attn_k.weight", [64, 16], "BF16", bf16(k)),
+                                      ("blk.3.attn_v.weight", [64, 16], "BF16", bf16(v)),
+                                      ("blk.3.indexer.k_proj.weight", [64, 16], "BF16", bf16(k))], {})
+            A.for_architecture("qwen4exp").split_source(model, KV)
+            for name, x in (("blk.3.attn_k.weight", k), ("blk.3.attn_v.weight", v)):
+                t = model.where[name][1]
+                self.assertEqual((t.type_name, t.shape), ("Q8_0", [64, 16]))
+                rounded = (np.frombuffer(bf16(x), dtype=np.uint16).astype(np.uint32) << np.uint32(16)).view(np.float32)
+                self.assertEqual(bytes(model.bytes(name)), S.q8_0(rounded))
+            self.assertEqual(model.where["blk.3.indexer.k_proj.weight"][1].type_name, "BF16")
+            self.assertEqual(len(model.paths), 2)
+            model._maps.clear()
+
+
 @unittest.skipUnless(os.environ.get("BASALT_QWEN4_GGUF_DIR"), "set BASALT_QWEN4_GGUF_DIR to convert llama.cpp's tiny Qwen4 GGUFs")
 class TinyGgufTest(unittest.TestCase):
     def convert(self, kind):
