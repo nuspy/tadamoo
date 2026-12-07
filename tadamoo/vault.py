@@ -1,4 +1,4 @@
-"""The vault: cards, personal data, logins and secrets, kept encrypted on this PC.
+"""The vault: cards, personal data, logins, secrets and OAuth clients, kept encrypted on this PC.
 
 The model never reads a value. It writes a placeholder such as {{vault:visa_trip.number}} and the value is put in at the moment a
 tool uses it, only toward the sites the entry names, and masked again in everything that comes back. The file is encrypted with
@@ -42,13 +42,24 @@ KINDS: Dict[str, List[str]] = {
     "identity": ["full_name", "birth_date", "address", "city", "postal_code", "country", "phone", "email", "document_number"],
     "login": ["username", "password", "totp_secret"],
     "secret": ["value"],
+    "oauth": ["client_id", "client_secret"],
 }
-SECRET_FIELDS = frozenset(("password", "totp_secret", "number", "cvc", "expiry", "value", "pin", "token", "secret", "key", "document_number"))   # masked in other forms too
+SECRET_FIELDS = frozenset(("password", "totp_secret", "number", "cvc", "expiry", "value", "pin", "token", "secret", "key", "document_number", "client_secret"))   # masked in other forms too
 GUARDED = ("number", "expiry", "cvc")            # the fields of a guarded card, released only by an approved payment
 ARMED_SECONDS = 600
 ARMED_USES = 9                                    # the fields a card form takes, three times over for a page that asks again
 MAX_VALUE = 4096
 MAX_ENTRIES = 5000
+
+
+def kind_for_fields(fields: Iterable[str]) -> str:
+    """The kind an entry made of these fields belongs to: the first kind that offers one of them (client_id and client_secret make an OAuth
+    client, username and password a login), and a secret for any other name."""
+    names = set(fields)
+    for kind in ("oauth", "login", "card", "identity"):
+        if names & set(KINDS[kind]):
+            return kind
+    return "secret"
 
 
 class VaultError(Exception):

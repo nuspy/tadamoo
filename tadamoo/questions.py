@@ -1,7 +1,8 @@
 """The questions the agent puts to the person (`ask_user`) and the harness's own (intake): one payload shape, repaired and checked here.
 
 Pure functions, no I/O. A payload is `{"intro", "questions": [...], "notes": [...]}`; a question is `{"id", "text", "kind", "options",
-"allow_other", "required", ...}` with kind single, multi, free or confirm. The model's call is repaired where the intent is clear
+"allow_other", "required", ...}` with kind single, multi, free, confirm or secret (a value the server writes to the vault entry
+`vault_entry`, field `field`: the model is told only that it was saved). The model's call is repaired where the intent is clear
 (`normalise`); the person's answer is checked against the stored question set, never against what the client sends back (`check_answer`);
 the text the model reads is made by `format_answer`. Unattended runs pick their answers with `auto_answers`.
 """
@@ -12,13 +13,14 @@ import re
 import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
-KINDS = ("single", "multi", "free", "confirm")
+KINDS = ("single", "multi", "free", "confirm", "secret")
 MAX_QUESTIONS, MAX_OPTIONS = 4, 5
 TEXT_CHARS, LABEL_CHARS, DESCRIPTION_CHARS, INTRO_CHARS = 200, 60, 140, 200
 PLACEHOLDER_CHARS, DEFAULT_CHARS, INVOLVES_CHARS = 80, 300, 100
 TOTAL_CHARS = 2000                       # all the words of one card
 ANSWER_TEXT_CHARS = 500                  # one typed answer
-PAYLOAD_CHARS = 4000                     # the whole answer
+SECRET_CHARS = 3000                      # one secret typed into the card
+PAYLOAD_CHARS = 8000                     # the whole answer
 ANSWER_PREFIX = "ask:"                   # the person's answer as it travels: prefix + JSON
 ANSWER_HEADER = "The user answered your questions:"
 SKIP_TEXT = "The user skipped the questions: decide with your best judgement and say what you assumed."
@@ -30,6 +32,8 @@ AUTO_TAGS = {"recommended": "(chosen automatically: your recommended option)", "
 CONFIRM = ({"id": "yes", "label": "Yes"}, {"id": "no", "label": "No"})
 
 _ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,23}$")
+_ENTRY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\-]{0,39}$")         # a vault entry's name, as the vault takes it
+_FIELD = re.compile(r"^[a-z][a-z0-9_]{0,31}$")                    # a field of an entry
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f​-‏‪-‮⁦-⁩﻿]")
 _RECOMMENDED = re.compile(r"\s*[\(\[]\s*(?:recommended|consigliat[oa]|raccomandat[oa])\s*[\)\]]\s*$", re.I)
 _OTHERS = {"other", "others", "altro", "altri", "none", "nessuno", "nessuna", "something else", "altro..."}
@@ -139,6 +143,15 @@ def _question(raw: Any, position: int, taken: set) -> Optional[Dict[str, Any]]:
             out["placeholder"] = clean(raw["placeholder"], PLACEHOLDER_CHARS)
         if raw.get("default"):
             out["default"] = clean(raw["default"], DEFAULT_CHARS)
+    if kind == "secret":                                           # typed into a hidden field, written to the vault by the server, never read by the model
+        entry = str(raw.get("vault_entry") or raw.get("entry") or "").strip()
+        if not _ENTRY.match(entry):
+            entry = (re.sub(r"[^A-Za-z0-9_\-]+", "_", entry or text).strip("_-")[:40] or qid)
+        field = str(raw.get("field") or "value").strip().lower()
+        out.update(vault_entry=entry, field=field if _FIELD.match(field) else "value")
+        kind_wanted = str(raw.get("vault_kind") or "").strip().lower()
+        if re.fullmatch(r"[a-z]{1,12}", kind_wanted):
+            out["vault_kind"] = kind_wanted                        # the server keeps it only when the vault has that kind
     involves = [clean(x, INVOLVES_CHARS) for x in raw.get("involves") or [] if isinstance(x, str) and x.strip()] if isinstance(raw.get("involves"), list) else []
     if involves:
         out["involves"] = involves[:3]
@@ -222,8 +235,11 @@ def check_answer(payload: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any
             raise QuestionError(f"Question {qid}: one of the choices was not offered.")
         raw_text = item.get("text") if isinstance(item.get("text"), str) else ""
         text = _CONTROL.sub("", raw_text).strip()
-        if len(text) > ANSWER_TEXT_CHARS:
-            raise QuestionError(f"Question {qid}: the typed answer is longer than {ANSWER_TEXT_CHARS} characters.")
+        limit = SECRET_CHARS if q["kind"] == "secret" else ANSWER_TEXT_CHARS
+        if len(text) > limit:
+            raise QuestionError(f"Question {qid}: the typed answer is longer than {limit} characters.")
+        if q["kind"] == "secret" and picked:
+            raise QuestionError(f"Question {qid}: this question takes a typed value.")
         if q["kind"] in ("single", "confirm") and len(picked) > 1:
             raise QuestionError(f"Question {qid}: choose one.")
         if q["kind"] == "single" and picked and text:
@@ -241,6 +257,10 @@ def check_answer(payload: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any
 
 
 def answer_label(q: Dict[str, Any], answer: Dict[str, Any]) -> str:
+    if q["kind"] == "secret":                                      # the value never: only whether the server put it in the vault
+        if answer.get("saved"):
+            return f"saved in the vault as {{{{vault:{q['vault_entry']}.{q['field']}}}}} (you do not see the value; write that placeholder where it is needed)"
+        return "(not given)"
     by_id = {o["id"]: o["label"] for o in q["options"]}
     parts = [by_id[p] for p in answer["picked"]] + ([f'Other: "{answer["text"]}"'] if answer["text"] and q["kind"] != "free" else [])
     if q["kind"] == "free" and answer["text"]:
@@ -274,7 +294,10 @@ def format_answer(payload: Dict[str, Any], checked: Dict[str, Any], tags: Option
 def auto_pick(q: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
     """What an unattended run answers for one question and where it comes from: the recommended option (single), the recommended options
     (multi), the default text (free) or the recommended side (confirm); otherwise nothing, and the source is "none". A question that
-    involves other people, a booking or a resource is `parked`, not picked."""
+    involves other people, a booking or a resource is `parked`, not picked. A secret is never picked nor parked: only the person types it, into
+    its card."""
+    if q["kind"] == "secret":
+        return {"picked": [], "text": ""}, "none"
     if q.get("involves"):
         return {"picked": [], "text": ""}, "parked"
     if q["kind"] in ("single", "multi"):
@@ -320,7 +343,8 @@ _ASK_BACK = (ANSWER_HEADER, SKIP_TEXT, CHAT_TEXT)
 
 PROMPT_RULES = """Asking the user (ask_user).
 - Ask only when (a) the answer changes what you will do in a real way, (b) you could not find it with your tools in a call or two (read files, search, list), and (c) guessing wrong costs more than one question. Otherwise choose the sensible default and say in your answer what you assumed.
-- Never ask for permission to proceed, to confirm a plan, to run a safe tool, or about a risky action (the harness asks that itself). Never ask what the user already told you. Never ask for passwords or keys.
+- Never ask for permission to proceed, to confirm a plan, to run a safe tool, or about a risky action (the harness asks that itself). Never ask what the user already told you.
+- A password, key, token or client secret the user has to give: ask it with kind secret and vault_entry (the name of the vault entry, for a connector the variable it reads, like GOOGLE_CLIENT_ID) and optionally field (default value). The user types it into a hidden field, it goes straight to the vault and you never see it; then write {{vault:ENTRY.FIELD}} where it is needed. Questions with the same vault_entry fill one entry: for an OAuth client ask two in one call, fields client_id and client_secret (the entry becomes an OAuth client; vault_kind can name the kind: secret, login, oauth). Never ask for a secret any other way.
 - One call, up to 3 questions, only questions whose answers do not depend on each other. If an answer changes the next question, ask it in a second call.
 - Each question is one sentence in the user's language. Give 2 to 4 short options a person can choose as they are: complete, concrete, no placeholders, different from each other. Put the one you recommend first and set recommended. Do not write an Other option; the screen adds it. Never put the options inside the question text.
 - Use kind multi only if several options can be true together; free when no list makes sense; confirm for yes or no.

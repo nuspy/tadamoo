@@ -2350,7 +2350,38 @@ class SessionManager:
         if checked["status"] == "chat":
             self._set(rec, question=None)
             return None
+        self._save_secrets(card, checked)
         return qs.format_answer(card, checked)
+
+    def _save_secrets(self, card: Dict[str, Any], checked: Dict[str, Any]) -> None:
+        """The values typed into the secret questions go to the vault here and leave the answer: the model reads only that they were saved.
+        The questions naming one entry fill its fields in one write. An entry that exists keeps its kind; a new one takes the kind the model
+        named when the vault has it, or else the kind its fields belong to (client_id and client_secret: an OAuth client)."""
+        typed: Dict[str, List[tuple]] = {}
+        for q in card.get("questions") or []:
+            answer = checked["answers"].get(q["id"])
+            if q.get("kind") != "secret" or not answer:
+                continue
+            value, answer["text"] = answer["text"], ""
+            if value:
+                typed.setdefault(q["vault_entry"], []).append((q, answer, value))
+        if not typed:
+            return
+        if not self.vault_dir:
+            raise RunError("This conversation has no vault to save the value in.", "no_vault")
+        from tadamoo.vault import KINDS, Vault, VaultError, kind_for_fields
+        vault = Vault(self.vault_dir)
+        try:
+            known = {e["id"]: e for e in vault.entries()}
+            for entry, items in typed.items():
+                fields = {q["field"]: value for q, _a, value in items}
+                wanted = next((q.get("vault_kind") for q, _a, _v in items if q.get("vault_kind") in KINDS), None)
+                kind = known[entry]["kind"] if entry in known else wanted or kind_for_fields(fields)
+                vault.put(entry, kind=kind, label="" if entry in known else (card.get("intro") or items[0][0]["text"])[:80], fields=fields)
+                for _q, answer, _v in items:
+                    answer["saved"] = True
+        except VaultError as e:
+            raise RunError(f"The vault did not take the value: {e}", "vault") from None
 
     def answer(self, sid: str, ask_id: Any, value: Any) -> Dict[str, Any]:
         """The person's answer to a confirmation: it must be one of the buttons of the question that is waiting. The answer to a card of

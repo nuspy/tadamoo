@@ -12,7 +12,7 @@
   const TREE_KINDS = { skill: ["skill"], mcp_server: ["mcp"] };                  // the sub-tab of Connectors that shows each kind; the rest under Sources
   let cxSub = "skill";
   let state = null, filter = "", note = "", noteBad = false, review = null, requests = [], visionOn = null, signed = {}, waiting = 0, online = null, armed = 0, armTimer = 0;
-  let ownClient = {}, redirectUri = "", clientOpen = "";
+  let ownClient = {}, redirectUri = "", clientOpen = "", oauthEntries = [];
   const opened = new Set();
 
   const h = (tag, cls, ...kids) => {
@@ -47,6 +47,7 @@
       signed = Object.fromEntries((a.data.servers || []).map(s => [s.id, !!s.signed_in]));
       ownClient = Object.fromEntries((a.data.servers || []).map(s => [s.id, !!s.own_client]));
       redirectUri = a.data.redirect_uri || "";
+      oauthEntries = a.data.oauth_entries || [];
     }
     return signed;
   }
@@ -55,17 +56,27 @@
     const id = h("input"), secret = h("input");
     id.type = "text"; id.id = "cp-client-id"; id.autocomplete = "off"; id.spellcheck = false;
     secret.type = "password"; secret.id = "cp-client-secret"; secret.autocomplete = "new-password";
-    const send = async (cid, sec, done) => {
-      const r = await call("POST", "api/mcp/auth/client", { id: e.id, client_id: cid, client_secret: sec });
+    const send = async (cid, sec, done, entry) => {
+      const r = await call("POST", "api/mcp/auth/client", { id: e.id, client_id: cid, client_secret: sec, ...(entry ? { vault_entry: entry } : {}) });
       if (!r.ok) { say(why(r), true); return; }
       clientOpen = ""; await loadSignins(); say(T(done, e.name)); draw();
     };
+    /* an OAuth client already in the vault, or the id and the secret typed here */
+    const from = h("select"); from.id = "cp-client-from";
+    from.append(Object.assign(h("option", "", T("cp.client.typed")), { value: "" }), ...oauthEntries.map(o => Object.assign(h("option", "", `${o.label} (${o.id})`), { value: o.id })));
+    const idLabel = h("label", "cp-field", h("span", "", T("cp.client.id")), id), secretLabel = h("label", "cp-field", h("span", "", T("cp.client.secret")), secret);
+    from.onchange = () => { idLabel.hidden = secretLabel.hidden = !!from.value; };
     const form = h("form", "cp-client", h("p", "setnote", T("cp.client.help")), redirectUri ? h("p", "setnote", T("cp.client.redirect", redirectUri)) : null,
-      h("label", "cp-field", h("span", "", T("cp.client.id")), id), h("label", "cp-field", h("span", "", T("cp.client.secret")), secret));
+      oauthEntries.length ? h("label", "cp-field", h("span", "", T("cp.client.from")), from) : null, idLabel, secretLabel);
     const save = h("button", "btn primary", T("cp.client.save")); save.type = "submit";
     form.append(h("div", "cp-actions", save, ownClient[e.id] ? btn(T("cp.client.remove"), "ghost", () => send("", "", "cp.client.removed")) : null,
       btn(T("cp.close"), "ghost", () => { clientOpen = ""; draw(); })));
-    form.onsubmit = ev => { ev.preventDefault(); if (id.value.trim()) send(id.value.trim(), secret.value.trim(), "cp.client.saved"); else id.focus(); };
+    form.onsubmit = ev => {
+      ev.preventDefault();
+      if (from.value) send("", "", "cp.client.saved", from.value);
+      else if (id.value.trim()) send(id.value.trim(), secret.value.trim(), "cp.client.saved");
+      else id.focus();
+    };
     return form;
   }
   /* the person signs in in their browser: look again every few seconds until the server says it worked */

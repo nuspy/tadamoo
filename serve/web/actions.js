@@ -76,9 +76,12 @@
     const err = h("p", "ac-err"); err.hidden = true; err.setAttribute("role", "alert");
     let field = null;
     if (a.free) {
-      const num = a.free_hint === "number";
-      field = h(num || a.free_hint === "code" ? "input" : "textarea", "ac-field");
-      if (num) { field.type = "number"; field.step = "any"; field.inputMode = "decimal"; } else if (field.tagName === "INPUT") { field.type = "text"; field.maxLength = 32; field.autocomplete = "off"; } else { field.rows = 2; }
+      const num = a.free_hint === "number", secret = a.free_hint === "secret";
+      field = h(num || secret || a.free_hint === "code" ? "input" : "textarea", "ac-field");
+      if (num) { field.type = "number"; field.step = "any"; field.inputMode = "decimal"; }
+      else if (secret) { field.type = "password"; field.autocomplete = "new-password"; field.spellcheck = false; }      // straight to the vault, never to the agent
+      else if (field.tagName === "INPUT") { field.type = "text"; field.maxLength = 32; field.autocomplete = "off"; } else { field.rows = 2; }
+      if (secret && a.details && a.details.vault_entry) sec.append(h("p", "ac-fact", T("ac.secret.where", a.details.vault_entry + "." + (a.details.field || "value"))));
       field.setAttribute("aria-label", a.kind === "task" ? T("ac.note") : T("ac.field." + (a.free_hint || "text")));
       field.placeholder = a.kind === "task" ? T("ac.note") : a.options.length ? T("ac.or.write") : T("ac.field." + (a.free_hint || "text"));
       if (a.proposed != null && a.proposed !== "" && !a.options.length) field.value = String(a.proposed);

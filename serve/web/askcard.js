@@ -5,7 +5,9 @@
    Everything the agent wrote is put in the page as text nodes. The answer leaves as "ask:" + JSON of option ids and typed text; the server
    checks it against the card it stored and puts it in words for the model. */
 (function (root) {
-  const PREFIX = "ask:", MAX_TEXT = 500;
+  const PREFIX = "ask:", MAX_TEXT = 500, MAX_SECRET = 3000;
+  const typedKind = q => q.kind === "free" || q.kind === "secret";          // a question answered by typing, without options
+  const tr = (key, ...args) => (typeof T === "function" ? T(key, ...args) : key);   // the pure part runs under node too, without the page's texts
 
   /* ---- the selection: {questionId: {picked: [optionId], other: bool, text: string}} ---- */
   function initial(card) {
@@ -34,14 +36,14 @@
   function setText(card, sel, qid, text) {
     const q = (card.questions || []).find(x => x.id === qid), s = sel[qid];
     if (!q || !s) return sel;
-    s.text = String(text).slice(0, MAX_TEXT);
-    if (q.kind !== "free") {                              // typing in the row of their own chooses it
+    s.text = String(text).slice(0, q.kind === "secret" ? MAX_SECRET : MAX_TEXT);
+    if (!typedKind(q)) {                                  // typing in the row of their own chooses it
       s.other = s.text !== "" || s.other;
       if (s.text !== "" && q.kind === "single") s.picked = [];
     }
     return sel;
   }
-  const typed = (q, s) => (q.kind === "free" || s.other ? s.text.trim() : "");
+  const typed = (q, s) => (typedKind(q) || s.other ? s.text.trim() : "");
   const answered = (q, s) => s.picked.length > 0 || typed(q, s) !== "";
   /* the first question that still needs an answer, or null */
   function missing(card, sel) {
@@ -66,7 +68,8 @@
     return (card.questions || []).map(q => {
       const s = sel[q.id] || { picked: [], text: "" }, byId = Object.fromEntries((q.options || []).map(o => [o.id, o.label])),
         parts = s.picked.map(p => byId[p] || p);
-      if (typed(q, s)) parts.push(q.kind === "free" ? typed(q, s) : "“" + typed(q, s) + "”");
+      if (q.kind === "secret") parts.push(tr(typed(q, s) ? "ch.ask.secret.saved" : "ch.ask.secret.none", q.vault_entry + "." + (q.field || "value")));  // never the value
+      else if (typed(q, s)) parts.push(q.kind === "free" ? typed(q, s) : "“" + typed(q, s) + "”");
       return { text: q.text, answer: parts.join("; ") };
     });
   }
@@ -210,6 +213,14 @@
         ta.oninput = () => { setText(card, sel, q.id, ta.value); refresh(); };
         ta.onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && total === 1 && missing(card, sel) === null) { e.preventDefault(); submit("submitted"); } };
         fs.append(ta);
+        return;
+      }
+      if (q.kind === "secret") {                          // a hidden field: the server puts the value in the vault and the agent never reads it
+        const inp = mk("input", "aq-free aq-secret"); inp.type = "password"; inp.autocomplete = "new-password"; inp.spellcheck = false; inp.maxLength = MAX_SECRET;
+        inp.value = s.text; inp.setAttribute("aria-labelledby", lg.id); inp.dataset.q = q.id;
+        inp.oninput = () => { setText(card, sel, q.id, inp.value); refresh(); };
+        inp.onkeydown = e => { if (e.key === "Enter" && total === 1 && missing(card, sel) === null) { e.preventDefault(); submit("submitted"); } };
+        fs.append(inp, mk("p", "aq-where", T("ch.ask.secret.where", q.vault_entry + "." + (q.field || "value"))));
         return;
       }
       const group = mk("div", "aq-opts"), multi = q.kind === "multi";

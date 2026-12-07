@@ -97,6 +97,24 @@ def test_the_persons_own_client_is_saved_used_for_the_sign_in_and_removed(setup,
     assert code == 200 and body["servers"][0] == {**body["servers"][0], "own_client": False, "signed_in": False}
 
 
+def test_the_client_can_be_taken_from_an_oauth_entry_of_the_vault(setup, world):
+    from tadamoo.vault import Vault
+    base, caps, api, tmp = setup
+    vault = Vault(tmp / "vault", key=bytes(range(32)))
+    vault.put("google-mcp", kind="oauth", label="Google", fields={"client_id": "vault-cid", "client_secret": "vault-secret"})
+    vault.put("other", kind="secret", fields={"value": "x" * 12})
+    api.vault = lambda: vault
+    assert call(base, "GET", "/api/mcp/auth")[1]["oauth_entries"] == [{"id": "google-mcp", "label": "Google"}]
+    code, body, _ = call(base, "POST", "/api/mcp/auth/client", {"id": "mcp:remote", "vault_entry": "google-mcp"})
+    assert code == 200 and body["servers"][0]["own_client"] is True
+    q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(call(base, "POST", "/api/mcp/auth/start", {"id": "mcp:remote"})[1]["authorization_url"]).query).items()}
+    assert q["client_id"] == "vault-cid"
+    world.challenge = q["code_challenge"]
+    call(base, "GET", "/api/mcp/auth/callback?" + urllib.parse.urlencode({"code": "good-code", "state": q["state"]}))
+    assert world.last_token_request["client_secret"] == "vault-secret"
+    assert call(base, "POST", "/api/mcp/auth/client", {"id": "mcp:remote", "vault_entry": "other"})[1]["error"]["code"] == "vault"
+
+
 def test_a_return_nobody_asked_for_or_one_that_failed_gets_a_plain_page(setup, world):
     base, caps, api, tmp = setup
     code, page, _ = call(base, "GET", "/api/mcp/auth/callback?code=x&state=nope")

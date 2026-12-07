@@ -171,3 +171,24 @@ def test_the_guard_limits_asks_per_request_refuses_repeats_and_shows_a_plain_que
     assert shown["questions"][0]["kind"] == "free" and shown["questions"][0]["text"] == "Where should it go, then?"
     with pytest.raises(QuestionError):
         AskGuard().check({"questions": ["", {"text": ""}]}, "go")        # no words at all: still an error, the model is told
+
+
+def test_a_secret_question_names_its_vault_entry_and_its_value_never_reaches_the_text_the_model_reads():
+    card = normalise({"questions": [{"text": "Your Google client secret?", "kind": "secret", "vault_entry": "GOOGLE_CLIENT_SECRET"}]})
+    q = card["questions"][0]
+    assert q["kind"] == "secret" and q["vault_entry"] == "GOOGLE_CLIENT_SECRET" and q["field"] == "value" and q["options"] == []
+    odd = normalise({"questions": [{"text": "API key?", "kind": "secret", "vault_entry": "my key!", "field": "Not A Field"}]})["questions"][0]
+    assert odd["vault_entry"] == "my_key" and odd["field"] == "value"                     # repaired to names the vault takes
+    checked = check_answer(card, parse_answer("ask:" + json.dumps({"status": "submitted", "answers": {"q1": {"picked": [], "text": "s3cr3t-" + "x" * 900}}})))
+    assert checked["answers"]["q1"]["text"].startswith("s3cr3t-")                        # longer than a typed answer may be
+    assert "s3cr3t" not in format_answer(card, checked)                                  # not saved: the model is told nothing of it
+    checked["answers"]["q1"] = {"picked": [], "text": "", "saved": True}
+    assert "{{vault:GOOGLE_CLIENT_SECRET.value}}" in format_answer(card, checked)
+    with pytest.raises(QuestionError, match="not offered"):
+        check_answer(card, {"status": "submitted", "answers": {"q1": {"picked": ["o1"], "text": ""}}})
+
+
+def test_nobody_answers_a_secret_for_the_person():
+    card = normalise({"questions": [{"text": "Token?", "kind": "secret", "vault_entry": "TOKEN", "involves": ["resource: the mail"]}]})
+    checked, tags = auto_answers(card)
+    assert tags == {"q1": "none"} and checked["answers"]["q1"] == {"picked": [], "text": ""}       # never parked as a free answer either

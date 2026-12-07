@@ -3546,7 +3546,7 @@ def make_handler(svc: Service, remote: bool = False):
                     from tadamoo.mcp_oauth import OAuthStore
                     port = self.server.server_address[1]
                     _MCP_AUTH = McpAuthApi(caps, OAuthStore(userdata.path("mcp_oauth.json"), default_store(userdata.user_data_dir())),
-                                           lambda: f"http://127.0.0.1:{port}/api/mcp/auth/callback")
+                                           lambda: f"http://127.0.0.1:{port}/api/mcp/auth/callback", vault=lambda: Vault(userdata.path("vault")))
             return _MCP_AUTH
 
         def _mcp_callback(self):
@@ -4305,7 +4305,7 @@ def make_handler(svc: Service, remote: bool = False):
                 if last == "start":
                     return self._json(200, api.start(req.get("id")))
                 if last == "client":
-                    return self._json(200, api.set_client(req.get("id"), req.get("client_id"), req.get("client_secret")))
+                    return self._json(200, api.set_client(req.get("id"), req.get("client_id"), req.get("client_secret"), req.get("vault_entry")))
                 return self._json(200, api.sign_out(req.get("id")))
             except McpAuthError as e:
                 return self._json(409 if e.code == "gone" else 400, {"error": {"type": "mcp_auth", "message": str(e), "code": e.code}})

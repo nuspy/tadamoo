@@ -1041,11 +1041,14 @@ def register_ask_tool(registry: ToolRegistry, agent: Any, question: Callable[[Di
                           "questions": {"type": "array", "description": "1 to 3 questions", "items": {"type": "object", "properties": {
                               "text": {"type": "string", "description": "one sentence, no options inside"},
                               "kind": {"type": "string", "enum": list(QUESTION_KINDS)},
-                              "options": {"type": "array", "description": "2 to 4 for single and multi; none for free and confirm", "items": {"type": "object", "properties": {
+                              "options": {"type": "array", "description": "2 to 4 for single and multi; none for free, confirm and secret", "items": {"type": "object", "properties": {
                                   "label": {"type": "string", "description": "1 to 6 words"}, "description": {"type": "string"}, "recommended": {"type": "boolean"}},
                                   "required": ["label"]}},
                               "required": {"type": "boolean"}, "placeholder": {"type": "string"}, "default": {"type": "string", "description": "free kind: used when nobody can answer"},
                               "recommended": {"type": "boolean", "description": "confirm kind: true when yes is the suggested answer"},
+                              "vault_entry": {"type": "string", "description": "secret kind: the vault entry the value is saved in (letters, digits, - and _)"},
+                              "field": {"type": "string", "description": "secret kind: the field of the entry, default value (client_id, client_secret for an OAuth client)"},
+                              "vault_kind": {"type": "string", "description": "secret kind, optional: the kind of a new entry (secret, login, oauth); left out, it follows from the fields"},
                               "involves": {"type": "array", "items": {"type": "string"}, "description": "what the answer touches that is not the user's own: \"people: ...\", \"booking: ...\", \"resource: ...\""}},
                               "required": ["text", "kind"]}}},
                        "required": ["questions"]}, EffectClass.PURE, ask_user)

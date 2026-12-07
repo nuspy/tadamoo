@@ -34,5 +34,12 @@ class Whole(unittest.TestCase):
         self.assertEqual(row["text"], "second line")
 
 
+    def test_a_card_question_from_the_agent_is_titled_by_its_text(self):
+        row = actions.Actions._from_card("session:s:3", "s", "conv", {"id": "3", "questions": [{"id": "q1", "kind": "secret", "text": "Your client secret?",
+                                                                                                 "vault_entry": "g", "field": "client_secret", "options": []}]}, 0)
+        self.assertEqual((row["title"], row["kind"], row["free_hint"]), ("Your client secret?", "text", "secret"))
+        self.assertEqual(row["details"], {"vault_entry": "g", "field": "client_secret"})
+
+
 if __name__ == "__main__":
     unittest.main()

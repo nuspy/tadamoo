@@ -313,6 +313,40 @@ def test_the_answer_to_a_card_is_checked_against_the_stored_card_and_sent_as_the
     assert [e for e in mgr.events(sid)["events"] if e["event"] == "answered"][-1]["ask"] == "k2"
 
 
+def test_a_secret_typed_into_a_card_goes_to_the_vault_and_the_model_reads_only_where_it_is(make, ws, tmp_path):
+    from tadamoo.vault import Vault
+    vault = tmp_path / "vault"
+    mgr = make(vault_dir=vault)
+    sid = mgr.create(ws)["id"]
+    mgr.send(sid, "secret card")
+    until(lambda: "done" in kinds(mgr, sid))
+    mgr.answer(sid, "k3", ask_json(q1={"picked": [], "text": "GOCSPX-very-secret"}))
+    until(lambda: kinds(mgr, sid).count("done") == 2)
+    assert Vault(vault).reveal("GOOGLE_CLIENT_SECRET", "value") == "GOCSPX-very-secret"
+    assert Vault(vault).describe("GOOGLE_CLIENT_SECRET")["kind"] == "secret"
+    sent = [m["content"] for m in mgr.history(sid)["messages"] if m["role"] == "user"][-1]
+    assert "{{vault:GOOGLE_CLIENT_SECRET.value}}" in sent and "GOCSPX" not in sent
+    assert "GOCSPX" not in json.dumps(mgr.events(sid)) and "GOCSPX" not in json.dumps(mgr.history(sid))
+    for f in (tmp_path / "j").rglob("*"):                                         # nothing the conversation keeps on disk holds it
+        if f.is_file():
+            assert b"GOCSPX" not in f.read_bytes(), f
+
+
+def test_an_oauth_client_asked_in_one_card_becomes_one_oauth_entry(make, ws, tmp_path):
+    from tadamoo.vault import Vault
+    vault = tmp_path / "vault"
+    mgr = make(vault_dir=vault)
+    sid = mgr.create(ws)["id"]
+    mgr.send(sid, "oauth card")
+    until(lambda: "done" in kinds(mgr, sid))
+    mgr.answer(sid, "k4", ask_json(q1={"picked": [], "text": "123-abc.apps.googleusercontent.com"}, q2={"picked": [], "text": "GOCSPX-zzzz9999"}))
+    until(lambda: kinds(mgr, sid).count("done") == 2)
+    entry = Vault(vault).describe("google-mcp")
+    assert entry["kind"] == "oauth" and entry["label"] == "Google OAuth client" and set(entry["fields"]) == {"client_id", "client_secret"}
+    sent = [m["content"] for m in mgr.history(sid)["messages"] if m["role"] == "user"][-1]
+    assert "{{vault:google-mcp.client_id}}" in sent and "{{vault:google-mcp.client_secret}}" in sent and "GOCSPX" not in sent and "apps.googleusercontent" not in sent
+
+
 def test_skip_sends_the_skip_text_and_answering_in_the_chat_sends_nothing(make, ws):
     mgr = make()
     sid = mgr.create(ws)["id"]

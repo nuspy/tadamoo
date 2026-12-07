@@ -1027,6 +1027,8 @@ body[data-view="logs"] main { padding-bottom: calc(12px + env(safe-area-inset-bo
 .aq-rec { margin-left: 6px; padding: 0 6px; border: 1px solid var(--accent); border-radius: 10px; font: 600 12px/1.6 var(--font-sans); color: var(--accent); white-space: nowrap; }
 .aq-other-text, .aq-free { width: 100%; box-sizing: border-box; min-height: 44px; font: 400 16px/1.5 var(--font-sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
 .aq-free { resize: vertical; }
+.aq-secret { resize: none; }
+.aq-where { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--fg-2); overflow-wrap: anywhere; }
 .aq-foot { align-items: center; }
 .aq-foot .btn { min-height: 44px; }
 .aq-note { min-height: 1.4em; }

@@ -281,3 +281,22 @@ class CodesAreMaskedAfterUse(unittest.TestCase):
             v.put("bank", kind="login", fields={"username": "mr"}, second_factor="manual", hosts=["bank.example"])
             v.resolve("{{vault:bank.totp}}", ask_code=lambda who: "554433")
             self.assertEqual(v.mask("the page said 554433"), "the page said [REDACTED:bank.totp]")
+
+
+class OAuthClients(unittest.TestCase):
+    def test_an_oauth_client_is_a_kind_of_its_own_with_a_masked_secret(self):
+        with TemporaryDirectory() as d:
+            v = vault(d)
+            v.put("google-mcp", kind="oauth", label="Google MCP", fields={"client_id": "123-abc.apps.googleusercontent.com", "client_secret": "GOCSPX-abcdefgh12345"})
+            self.assertEqual(v.describe("google-mcp")["fields"], {"client_id": "set", "client_secret": "set"})
+            self.assertIn("google-mcp (oauth: Google MCP) fields: client_id, client_secret", v.note())
+            self.assertEqual(v.resolve("{{vault:google-mcp.client_secret}}"), "GOCSPX-abcdefgh12345")
+            self.assertEqual(v.mask("secret GOCSPX-abcdefgh12345 here"), "secret [REDACTED:google-mcp.client_secret] here")
+
+    def test_the_kind_follows_from_the_fields(self):
+        from tadamoo.vault import kind_for_fields
+        self.assertEqual(kind_for_fields(["client_id", "client_secret"]), "oauth")
+        self.assertEqual(kind_for_fields(["client_secret"]), "oauth")
+        self.assertEqual(kind_for_fields(["username", "password"]), "login")
+        self.assertEqual(kind_for_fields(["value"]), "secret")
+        self.assertEqual(kind_for_fields(["api_key"]), "secret")

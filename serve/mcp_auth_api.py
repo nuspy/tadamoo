@@ -10,9 +10,10 @@ from __future__ import annotations
 import html
 import json
 import threading
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from tadamoo.mcp_oauth import Http, McpOAuth, OAuthError, OAuthStore, default_http
+from tadamoo.vault import VaultError
 from serve.capabilities_api import CapabilityApi
 
 
@@ -23,8 +24,10 @@ class McpAuthError(ValueError):
 
 
 class McpAuthApi:
-    def __init__(self, capabilities: CapabilityApi, store: OAuthStore, redirect_uri: Callable[[], str], http: Optional[Http] = None) -> None:
+    def __init__(self, capabilities: CapabilityApi, store: OAuthStore, redirect_uri: Callable[[], str], http: Optional[Http] = None,
+                 vault: Optional[Callable[[], Any]] = None) -> None:
         self.capabilities, self.store, self.redirect_uri, self.http = capabilities, store, redirect_uri, http or default_http
+        self.vault = vault                                                  # the person's vault, where an OAuth client can be picked from
         self._by_state: Dict[str, McpOAuth] = {}
         self._lock = threading.Lock()
 
@@ -48,13 +51,32 @@ class McpAuthApi:
             except OAuthError:
                 signed = own = False
             out.append({**s, "signed_in": signed, "own_client": own})
-        return {"servers": out, "redirect_uri": self.redirect_uri()}
+        return {"servers": out, "redirect_uri": self.redirect_uri(), "oauth_entries": self._oauth_entries()}
 
-    def set_client(self, entry_id: Any, client_id: Any, client_secret: Any) -> Dict[str, Any]:
-        """The client the person created at the server's authorization server; an empty id removes it. The sign-in starts over."""
+    def _oauth_entries(self) -> List[Dict[str, str]]:
+        """The vault entries that hold a client id (names and labels only), for the Client form to offer."""
+        if self.vault is None:
+            return []
+        try:
+            return [{"id": e["id"], "label": e["label"]} for e in self.vault().entries() if "client_id" in e["fields"]]
+        except VaultError:
+            return []
+
+    def set_client(self, entry_id: Any, client_id: Any, client_secret: Any, vault_entry: Any = None) -> Dict[str, Any]:
+        """The client the person created at the server's authorization server, typed or taken from a vault entry (its client_id and
+        client_secret, copied now); an empty id removes it. The sign-in starts over."""
         server = self._server(entry_id)
         cid = client_id.strip() if isinstance(client_id, str) else ""
         secret = client_secret.strip() if isinstance(client_secret, str) else ""
+        if isinstance(vault_entry, str) and vault_entry:
+            if self.vault is None:
+                raise McpAuthError("There is no vault here.", "no_vault")
+            try:
+                vault = self.vault()
+                cid = vault.reveal(vault_entry, "client_id")
+                secret = vault.reveal(vault_entry, "client_secret") if "client_secret" in vault.describe(vault_entry)["fields"] else ""
+            except VaultError as e:
+                raise McpAuthError(f"The vault entry cannot be used: {e}", "vault") from None
         if len(cid) > 512 or len(secret) > 512 or any(c.isspace() for c in cid + secret):
             raise McpAuthError("A client id and a secret are one word each, 512 characters at most.", "bad_client")
         try:

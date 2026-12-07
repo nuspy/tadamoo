@@ -123,14 +123,17 @@ class Actions:
     @staticmethod
     def _from_card(aid: str, sid: str, name: str, card: Dict[str, Any], at: Any) -> Dict[str, Any]:
         qs = card.get("questions") or []
-        title, rest = _split_question((qs[0].get("question") if qs else "") or card.get("intro") or "?")
+        title, rest = _split_question((qs[0].get("text") or qs[0].get("question") if qs else "") or card.get("intro") or "?")
         row = {"id": aid, "source": "session", "title": title, "context": name,
                "text": "\n\n".join(x for x in (rest, str(card.get("intro") or "").strip()) if x and x != title),
                "kind": "card", "options": [], "free": False, "free_hint": "", "free_prefix": "", "created_at": float(at or 0), "details": {}, "open": {"session": sid}}
-        if len(qs) == 1 and qs[0].get("kind") in ("single", "confirm", "free"):
+        if len(qs) == 1 and qs[0].get("kind") in ("single", "confirm", "free", "secret"):
             q = qs[0]
-            row.update({"kind": "text" if q["kind"] == "free" else "confirm" if len(q.get("options") or []) == 2 else "choice", "options": _opts(q.get("options")), "free": q["kind"] == "free",
-                        "free_hint": "text", "card": {"question": q.get("id"), "single": q["kind"] != "free"}})
+            typed = q["kind"] in ("free", "secret")
+            row.update({"kind": "text" if typed else "confirm" if len(q.get("options") or []) == 2 else "choice", "options": _opts(q.get("options")), "free": typed,
+                        "free_hint": "secret" if q["kind"] == "secret" else "text", "card": {"question": q.get("id"), "single": not typed}})
+            if q["kind"] == "secret":                                    # where the value goes; the value itself only passes through to the vault
+                row["details"] = {"vault_entry": q.get("vault_entry", ""), "field": q.get("field", "value")}
             row.pop("open")
         return row
 

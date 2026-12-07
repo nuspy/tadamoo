@@ -121,7 +121,7 @@
     if (e.kind === "login" && e.second_factor === "automatic") out.push(["totp", T("wl.risk.totp")]);
     return out;
   };
-  const SECRET_FIELDS = new Set(["cvc", "password", "totp_secret", "value"]);
+  const SECRET_FIELDS = new Set(["cvc", "password", "totp_secret", "value", "client_secret"]);
   function editor() {
     const e = editing, en = e.en || { fields: {}, hosts: [] };
     const form = h("form", "wl-form"); form.noValidate = true;

@@ -166,6 +166,20 @@ for line in sys.stdin:
             busy["v"] = False
             emit({"event": "done", "tokens": next_tokens(), "turn": cmd.get("id"), "stop_reason": "asked", "final": ""})
             continue
+        if text == "secret card":
+            emit({"event": "ask", "id": "k3", "mode": "question", "kind": "questions", "intro": "", "notes": [], "question": "Your Google client secret?", "options": [],
+                  "questions": [{"id": "q1", "text": "Your Google client secret?", "kind": "secret", "required": True, "allow_other": False, "options": [],
+                                 "vault_entry": "GOOGLE_CLIENT_SECRET", "field": "value"}]})
+            busy["v"] = False
+            emit({"event": "done", "tokens": next_tokens(), "turn": cmd.get("id"), "stop_reason": "asked", "final": ""})
+            continue
+        if text == "oauth card":
+            emit({"event": "ask", "id": "k4", "mode": "question", "kind": "questions", "intro": "Google OAuth client", "notes": [], "question": "Client ID?", "options": [],
+                  "questions": [{"id": "q1", "text": "Client ID?", "kind": "secret", "required": True, "allow_other": False, "options": [], "vault_entry": "google-mcp", "field": "client_id"},
+                                {"id": "q2", "text": "Client secret?", "kind": "secret", "required": True, "allow_other": False, "options": [], "vault_entry": "google-mcp", "field": "client_secret"}]})
+            busy["v"] = False
+            emit({"event": "done", "tokens": next_tokens(), "turn": cmd.get("id"), "stop_reason": "asked", "final": ""})
+            continue
         if text == "offer":
             busy["v"] = False
             emit({"event": "done", "tokens": next_tokens(), "turn": cmd.get("id"), "stop_reason": "final", "final": "worked"})
