@@ -678,6 +678,17 @@ def _offer_capabilities(cfg: AgentConfig, workspace: Path, registry: Any, builde
         def close(self) -> None:
             self.hub.close()
 
+        def alive(self) -> bool:
+            """False once the server's own process has ended or closed its output (which comes a moment before the end); a remote server is
+            reached afresh at each request."""
+            proc = getattr(self.client, "proc", None)
+            return not isinstance(self.client, MCPClient) or (proc is not None and proc.poll() is None and not self.client.output_closed)
+
+        def last_words(self, lines: int = 5) -> str:
+            """The last lines the server's process wrote on stderr, for a message about why it stopped."""
+            tail = list(getattr(self.client, "stderr_tail", []) or [])[-lines:]
+            return " | ".join(x for x in tail if x)[:600]
+
         @property
         def tools(self) -> List[Dict[str, Any]]:
             if self.client.tools_changed:                       # the server said its tools changed

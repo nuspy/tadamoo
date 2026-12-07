@@ -189,6 +189,51 @@ def test_the_tools_search_load_and_call_what_is_found(world):
     assert len(started) == 1                                                            # an entry that is off does not start
 
 
+def test_a_server_whose_process_ended_is_started_again_and_one_that_dies_during_a_call_is_not_called_again(world):
+    idx, *_ = world
+    started = []
+
+    class Hub:
+        tools = [{"name": "send", "description": "Sends a message"}]
+
+        def __init__(self):
+            self.up, self.dies_in_call, self.closed = True, False, False
+            started.append(self)
+
+        def alive(self):
+            return self.up
+
+        def last_words(self):
+            return "Error: token expired"
+
+        def call(self, tool, arguments):
+            if self.dies_in_call:
+                self.up = False
+                raise RuntimeError("the MCP server closed its output")
+            return "sent"
+
+        def close(self):
+            self.closed = True
+
+    registry = ToolRegistry()
+    cap.register_capability_tools(registry, idx, hub_factory=lambda id, cmd: Hub())
+    call = lambda: registry.execute("call_capability", {"id": "mcp:vision-mcp", "tool": "send", "arguments": {}})
+    assert call().endswith("sent") and len(started) == 1
+    started[0].up = False                                                    # the process ended between two calls
+    assert call().endswith("sent") and len(started) == 2 and started[0].closed
+    started[1].dies_in_call = True
+    out = call()
+    assert "stopped during the call" in out and "check before calling it again" in out and "token expired" in out
+    assert len(started) == 2                                                 # not called again by itself
+    assert call().endswith("sent") and len(started) == 3                     # the next call starts it again
+    started[-1].up = False
+    assert call().endswith("sent") and len(started) == 4                     # the third restart in the window is the last
+    started[-1].up = False
+    refused = call()
+    assert "is not started again for now" in refused and "token expired" in refused                  # the refusal says why it stopped
+    assert "is not started again for now" in call() and len(started) == 4    # it stays off, also once the dead one is gone
+
+
 def test_read_capability_calls_only_a_tool_the_server_declares_read_only(world):
     idx, *_ = world
 

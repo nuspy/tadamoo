@@ -18,6 +18,7 @@ import os
 import re
 import sqlite3
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
@@ -601,6 +602,8 @@ class CapabilityIndex:
         return [{"id": e["id"], "name": e["name"], "url": urls[e["id"]], "state": e["state"]} for e in self.entries if e["id"] in urls]
 
 
+RESTARTS_MAX = 3               # a server whose process ended is started again at most this many times ...
+RESTART_WINDOW_S = 300         # ... in this time; then it stays off until the window has passed
 LIST_TOOLS_MAX = 40            # tools of a server listed in one answer; the rest are reached with `query`
 SEARCH_TOOLS_MAX = 5           # tools a `query` answers with, each with its whole definition
 
@@ -672,12 +675,39 @@ def register_capability_tools(registry: Any, index: CapabilityIndex, hub_factory
         return count
 
     index.drop_servers = drop_servers
+    restarts: Dict[str, List[float]] = {}
+    starting = threading.Lock()
+
+    def started(id: str, target: Any) -> Any:
+        """The server of an entry, started now if it is not, or again if its process has ended since (with the command and the keys
+        the index has now). A server that keeps ending is not started again more than RESTARTS_MAX times in RESTART_WINDOW_S."""
+        with starting:
+            hub = hubs.get(id)
+            if hub is not None and getattr(hub, "alive", lambda: True)():
+                return hub
+            now = time.monotonic()
+            recent = [t for t in restarts.get(id, []) if now - t < RESTART_WINDOW_S]
+            words = ""
+            if hub is not None:
+                words = getattr(hub, "last_words", lambda: "")()
+                hubs.pop(id, None)
+                try:
+                    hub.close()
+                except Exception:
+                    pass
+            if len(recent) >= RESTARTS_MAX:
+                raise RuntimeError(f"the server stopped {len(recent) + 1} times in {RESTART_WINDOW_S // 60} minutes and is not started again for now"
+                                   + (f"; its last words: {words}" if words else ""))
+            if hub is not None:
+                restarts[id] = recent + [now]
+            hubs[id] = hub_factory(id, target)
+            return hubs[id]
 
     def server_for(id: str) -> Any:
         """The started server of an entry (started now if it is not), for what is not a call of the model: an app's own requests."""
         if hub_factory is None:
             raise AppError("Calling servers is not available in this conversation.")
-        return hubs.get(id) or hubs.setdefault(id, hub_factory(id, index.target(id)))
+        return started(id, index.target(id))
 
     index.server_for = server_for
 
@@ -706,7 +736,7 @@ def register_capability_tools(registry: Any, index: CapabilityIndex, hub_factory
         if hub_factory is None:
             return "Calling servers is not available in this conversation."
         try:
-            hub = hubs.get(id) or hubs.setdefault(id, hub_factory(id, cmd))
+            hub = started(id, cmd)
             app = APP_CALL.get()
             who = "app" if app else "model"                       # a tool whose visibility leaves the model out is not the model's to see or call (MCP Apps)
             tools = [t for t in hub.tools if isinstance(t, dict) and t.get("name") and visible_to(t, who)]
@@ -741,6 +771,10 @@ def register_capability_tools(registry: Any, index: CapabilityIndex, hub_factory
             except Exception as exc:
                 if host is not None:
                     host.fail(shown, f"{type(exc).__name__}: {exc}")
+                if not getattr(hub, "alive", lambda: True)():          # it died during the call: not called again by itself, the tool may have done its work
+                    words = getattr(hub, "last_words", lambda: "")()
+                    return (f"The server stopped during the call of '{tool}': whether the tool did its work is not known, so check before calling it again. "
+                            "It is started again at the next call." + (f" Its last words: {words}" if words else ""))
                 raise
             _handed(hub, app, host, shown)
             return text

@@ -447,6 +447,7 @@ class MCPClient(_Client):
         self._lock = threading.Lock()
         self._write_lock = threading.Lock()
         self._stop_event = threading.Event()
+        self.output_closed = False                                # the server's output ended: it can answer nothing more
 
     def start(self) -> None:
         exe = shutil.which(self.command[0]) or self.command[0]       # finds npx.cmd and similar shims
@@ -485,6 +486,7 @@ class MCPClient(_Client):
                 if slot:
                     slot[1].append(msg)
                     slot[0].set()
+        self.output_closed = True
         with self._lock:                                      # the process is gone: wake everyone who is waiting
             for event, box in self._pending.values():
                 if not box:
