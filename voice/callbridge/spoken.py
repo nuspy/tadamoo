@@ -164,8 +164,10 @@ def _plural(forms: tuple, n: int) -> str:
 
 
 def what_was_done(facts: Facts, lang: str = "en") -> str:
-    """One sentence about what the turn did, from the counts. When nothing was done and the agent only answered, its whole answer made
-    speakable (code and markup removed) is what is said; when that leaves nothing, a line that sends the person to the screen."""
+    """One sentence about what the turn did, from the counts. When the agent only answered, or only looked things up and ran commands
+    to answer (a forecast fetched, a search), its whole answer made speakable (code and markup removed) is what is said, since the
+    answer is what was asked; the counts are said for work on files and tests. When nothing speakable is left, a line that sends the
+    person to the screen."""
     t = _TEXT[language_of(lang)]
     if facts.stop == "cancelled":
         return t["cancelled"]
@@ -173,6 +175,9 @@ def what_was_done(facts: Facts, lang: str = "en") -> str:
         return t["error"]
     if facts.asked:
         return t["asked"]
+    speakable = plain_speech(facts.reply)
+    if facts.acted and speakable and not facts.files and not facts.file_failures and not facts.test_runs:
+        return speakable
     if facts.acted:
         parts = []
         if facts.files:
@@ -187,7 +192,6 @@ def what_was_done(facts: Facts, lang: str = "en") -> str:
             parts.append(_plural(t["other"], facts.other_failures))
         bad = facts.file_failures or facts.test_failures or facts.command_failures or facts.other_failures
         return t["problems" if bad else "done"].format(parts=", ".join(parts))
-    speakable = plain_speech(facts.reply)
     if speakable:
         return speakable
     return t["screen"] if facts.reply.strip() else t["nothing"]

@@ -74,8 +74,12 @@ def test_failures_change_the_sentence():
     b, _ = make(api)
     assert say(b, "go") == ["Finished with problems: 1 file changed, tests failed."]
     api.script = [[*ev_tool("shell_command", arguments={"command": "make"}, call="1"),
-                   *ev_tool("shell_command", arguments={"command": "make install"}, status="failed", call="2"), ev_done("y")]]
-    assert say(b, "go") == ["Finished with problems: 2 commands ran: 1 failed."]
+                   *ev_tool("shell_command", arguments={"command": "make install"}, status="failed", call="2"), ev_done("")]]
+    assert say(b, "go") == ["Finished with problems: 2 commands ran: 1 failed."]          # commands and no answer: the counts
+    api.script = [[*ev_tool("shell_command", arguments={"command": "make"}, call="1"),
+                   *ev_tool("shell_command", arguments={"command": "make install"}, status="failed", call="2"),
+                   ev_done("make install failed: no permission on /usr/local.")]]
+    assert say(b, "go") == ["make install failed: no permission on /usr/local"]           # with an answer, the answer says what happened
 
 
 def test_the_sentence_is_in_italian_when_the_session_speaks_italian():
@@ -256,3 +260,16 @@ def test_ask_stream_gives_the_full_text_for_the_screen():
     api.script = [[ev_done("Full text with ```code``` inside.")]]
     b, _ = make(api)
     assert "".join(b.ask_stream("write")) == "Full text with ```code``` inside."
+
+
+def test_an_answer_found_with_commands_is_said_not_the_count_of_them():
+    """A forecast fetched with commands, one of which failed on the way: the person asked for the forecast, so the answer is said,
+    not "Finished with problems: 1 command ran, 1 failed"."""
+    api = FakeApi()
+    api.script = [[*ev_tool("shell_command", arguments={"command": "curl -s https://api.open-meteo.com/v1/forecast"}, status="failed", call="1"),
+                   *ev_tool("shell_command", arguments={"command": "curl -s https://wttr.in/Budapest?format=j1"}, call="2"),
+                   ev_done("Tomorrow in **Budapest**: low -4 °C, high 2 °C, cloudy all day.")]]
+    b, log = make(api)
+    out = say(b, "what is the weather tomorrow in Budapest")
+    assert out == ["Tomorrow in Budapest: low -4 °C, high 2 °C, cloudy all day"]
+    assert log[-1].spoken == out[0]
