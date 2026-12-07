@@ -35,6 +35,7 @@ Basalt-Plus is a single-purpose engine: Qwen3.8-Flash-Next on Linux with NVIDIA 
 
 - Small, logical commits with the message style `area: what it does`. Each commit must build.
 - Never amend or force-push shared branches; add new commits.
+- Before opening a PR, search open PRs and issues for the same change. If one already covers it, contribute there or coordinate before opening another.
 - No notes, scratch files or generated reports in the repo.
 - Docs: no file over 300 lines; split a longer topic into a folder of files; keep docs short, stateless and free of duplication.
 - A PR description lists: what changed, the parity results, the microbench and `basalt-bench` before/after (with the power limit), and the quality-check result.
