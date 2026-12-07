@@ -1,3 +1,5 @@
 # What the serve tests need beyond the server.
 -r requirements.txt
 safetensors==0.8.0   # tools/quality_suite tests
+pytest==9.1.1
+pytest-xdist==3.8.0  # pytest -n auto: the tests on every core
