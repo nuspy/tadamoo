@@ -486,7 +486,9 @@ kept and reported, never raised. **What a hook prints is untrusted**: the model 
   has a hidden field, the server writes the value into the vault before the answer goes on (`SessionManager._save_secrets`), and the model reads
   only the placeholder. Questions naming one entry fill it in one write; a new entry takes the kind named, or the one its fields belong to
   (`kind_for_fields`: client_id and client_secret make an OAuth client, username and password a login, anything else a secret). Unattended, a secret
-  is never answered nor parked. A remote MCP server's Client form can take its client from an OAuth entry (copied when it is saved).
+  is never answered nor parked. A remote MCP server's Client form can take its client from an OAuth entry (copied when it is saved). A connector
+  installed as a program that reads a variable named like a client id or secret (`...CLIENT_ID`, `...CLIENT_SECRET`) gets it, when its own entry
+  is not set, from the OAuth entry chosen in its Configure form (per account), or from the vault's only one (`discovery/installed.py`).
   What comes back is masked of a value in its forms: as it is, reversed, in the other case, base64, hex, percent-encoded, and a card number
   however its digits are spaced. **A cipher, or a value cut in pieces, cannot be recognised in text**: what keeps the model from deriving
   a value is that it never has one, and a model that can run commands as this same user on this PC can reach more than the vault can

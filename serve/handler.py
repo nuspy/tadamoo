@@ -2994,7 +2994,8 @@ def make_handler(svc: Service, remote: bool = False):
                 if path == "/api/connectors/uninstall":
                     return self._json(200, self._connectors_api().uninstall(str(req.get("id") or "")[:300]))
                 if path == "/api/connectors/configure":
-                    return self._json(200, self._connectors_api().configure(str(req.get("id") or "")[:300], req.get("values"), str(req.get("account") or "")[:80]))
+                    return self._json(200, self._connectors_api().configure(str(req.get("id") or "")[:300], req.get("values"), str(req.get("account") or "")[:80],
+                                                                            req.get("oauth_entry")))
                 if path == "/api/connectors/accounts/add":
                     return self._json(200, self._connectors_api().add_account(str(req.get("id") or "")[:300], str(req.get("name") or "")[:80]))
                 if path == "/api/connectors/accounts/remove":

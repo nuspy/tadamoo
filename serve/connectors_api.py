@@ -217,11 +217,11 @@ class ConnectorsApi:
         except ConnectorInstallError as e:
             raise ConnectorError(str(e), e.code or "config") from None
 
-    def configure(self, item_id: str, values: Any, account: str = "") -> Dict[str, Any]:
+    def configure(self, item_id: str, values: Any, account: str = "", oauth_entry: Any = None) -> Dict[str, Any]:
         if self.installer is None:
             raise ConnectorError("Setting up is not available here.", "none")
         try:
-            return self.installer.configure(item_id, values, account)
+            return self.installer.configure(item_id, values, account, oauth_entry)
         except ConnectorInstallError as e:
             raise ConnectorError(str(e), e.code or "config") from None
 

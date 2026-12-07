@@ -1,7 +1,9 @@
 """The capabilities TaDaMoo installed on the person's choice: one record each in installed.json, and the keys they ask for.
 
 A server's keys stay in the vault. When the server is started, the one variable it asks for is read from the vault entry the
-record names, handed to the new process and forgotten: it is never written to a file and never goes to the model.
+record names, handed to the new process and forgotten: it is never written to a file and never goes to the model. A variable named like
+an OAuth client's id or secret (GOOGLE_CLIENT_ID, CLIENT_SECRET...) is read from the OAuth client entry the person chose for the server, or
+from the only one in the vault, when its own entry is not there.
 """
 from __future__ import annotations
 
@@ -25,6 +27,27 @@ def vault_entry_for(variable: str) -> str:
     """The vault entry a variable is read from: the variable's own name (letters, digits, `_` and `-`)."""
     entry = re.sub(r"[^A-Za-z0-9_\-]", "_", variable)[:40]
     return entry if re.match(r"^[A-Za-z0-9]", entry) else "k" + entry[:39]
+
+
+def oauth_field_for(variable: str) -> str:
+    """The field of an OAuth client entry a variable stands for: client_id, client_secret, or "" for any other name."""
+    name = variable.upper()
+    if re.search(r"CLIENT_?ID$", name):
+        return "client_id"
+    if re.search(r"CLIENT_?SECRET$", name):
+        return "client_secret"
+    return ""
+
+
+def oauth_entry_of(record: Dict[str, Any], vault: Any) -> str:
+    """The OAuth client entry a server's client id and secret come from: the one chosen for its default account, or the vault's only one."""
+    chosen = record.get("oauth_entries") if isinstance(record.get("oauth_entries"), dict) else {}
+    accounts = record.get("accounts") if isinstance(record.get("accounts"), list) and record.get("accounts") else ["default"]
+    account = str(record.get("default_account") or accounts[0])
+    if chosen.get(account):
+        return str(chosen[account])
+    found = [e["id"] for e in vault.entries() if e.get("kind") == "oauth"]
+    return found[0] if len(found) == 1 else ""
 
 
 def env_spec(variables: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -99,11 +122,19 @@ def launch_env(record: Dict[str, Any], vault_dir: Any) -> Dict[str, str]:
                 value = vault.reveal(str(spec.get("entry") or vault_entry_for(name)), VAULT_FIELD)
             except Exception:                                    # no entry, no vault, or no way to open it: the same answer
                 value = ""
+            field = oauth_field_for(name)
+            if not value and field and vault is not None:
+                try:
+                    entry = oauth_entry_of(record, vault)
+                    value = vault.reveal(entry, field) if entry else ""
+                except Exception:
+                    value = ""
         if value:
             env[name] = value
         elif spec.get("required"):
             raise MissingKey(f"The server needs {name}: put it in the vault as a secret entry named {spec.get('entry') or vault_entry_for(name)} "
-                             f"(field {VAULT_FIELD}), then call it again.")
+                             f"(field {VAULT_FIELD})" + (", or choose an OAuth client for it in Connectors" if oauth_field_for(name) else "")
+                             + ", then call it again.")
     return env
 
 

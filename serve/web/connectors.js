@@ -338,6 +338,16 @@
     form.append(accBox);
 
     if (!d.variables.length) form.append(el("p", "help", d.remote ? T("cx.cfg.remote") : T("cx.cfg.none")));
+    /* a client id or secret: an OAuth client entry of the vault can give both */
+    let oauthPick = null;
+    if (d.oauth) {
+      const wrap = el("div", "cx-pf"), lab = el("label", "", T("cx.cfg.oauth"));
+      oauthPick = el("select"); oauthPick.id = "cx-cfg-oauth"; lab.htmlFor = oauthPick.id;
+      oauthPick.append(Object.assign(el("option", "", T("cx.cfg.oauth.none")), { value: "" }), ...d.oauth.choices.map(c => Object.assign(el("option", "", `${c.label} (${c.id})`), { value: c.id })));
+      oauthPick.value = d.oauth.entry || "";
+      wrap.append(lab, oauthPick, el("p", "help", T(d.oauth.choices.length ? "cx.cfg.oauth.help" : "cx.cfg.oauth.empty")));
+      form.append(wrap);
+    }
     d.variables.forEach((v, n) => {
       const wrap = el("div", "cx-pf"), id = "cx-cv-" + n, lab = el("label", "", v.name + (v.required ? " *" : "")), inp = el("input");
       lab.htmlFor = id; inp.id = id; inp.type = v.secret ? "password" : "text"; inp.autocomplete = "off"; inp.spellcheck = false; inp.maxLength = 4000;
@@ -356,7 +366,7 @@
       e.preventDefault();
       const values = {};
       Object.entries(inputs).forEach(([name, f]) => { if (!f.secret || f.inp.value) values[name] = f.inp.value; });                   // an empty secret leaves what is there
-      const w = await api("POST", "api/connectors/configure", { id: item.id, values, account: d.account });
+      const w = await api("POST", "api/connectors/configure", { id: item.id, values, account: d.account, ...(oauthPick ? { oauth_entry: oauthPick.value } : {}) });
       if (w.ok) { note.textContent = T("cx.cfg.saved"); note.className = "help"; Object.values(inputs).forEach(f => { if (f.secret) f.inp.value = ""; }); await load(); }
       else { note.textContent = errText(w); note.className = "cx-why"; note.setAttribute("role", "alert"); }
     };

@@ -546,3 +546,33 @@ def test_a_github_token_in_the_vault_is_set_removed_and_never_shown_back(tmp_pat
     assert api.github_token_status() == {"set": False}
     with pytest.raises(ConnectorError):
         api.set_github_token(123)
+
+
+def test_an_installed_server_takes_its_client_id_and_secret_from_an_oauth_entry_of_the_vault(tmp_path, stub):
+    from tadamoo.discovery.installed import InstalledStore, MissingKey, launch_env
+    from tadamoo.vault import Vault
+    api, caps, installer = make(tmp_path, stub, [])
+    installer.vault_dir = tmp_path / "vault"
+    vault = Vault(installer.vault_dir)
+    env = [{"name": "GOOGLE_CLIENT_ID", "required": True, "secret": True, "entry": "GOOGLE_CLIENT_ID", "value": ""},
+           {"name": "GOOGLE_CLIENT_SECRET", "required": True, "secret": True, "entry": "GOOGLE_CLIENT_SECRET", "value": ""},
+           {"name": "API_KEY", "required": False, "secret": True, "entry": "API_KEY", "value": ""}]
+    store = InstalledStore(tmp_path / "capabilities")
+    store.put({"id": "mcp:gsm", "name": "gsm", "kind": "mcp", "url": "", "folder": "", "sha": "s", "source": "npm", "route": "npm", "version": "1", "env": env})
+    with pytest.raises(MissingKey, match="OAuth client"):
+        launch_env(store.get("mcp:gsm"), installer.vault_dir)                             # nothing in the vault: the message says where to choose one
+    vault.put("google", kind="oauth", label="Google", fields={"client_id": "cid-1", "client_secret": "sec-1"})
+    assert launch_env(store.get("mcp:gsm"), installer.vault_dir) == {"GOOGLE_CLIENT_ID": "cid-1", "GOOGLE_CLIENT_SECRET": "sec-1"}    # the only one is used
+    vault.put("other", kind="oauth", label="Other", fields={"client_id": "cid-2", "client_secret": "sec-2"})
+    with pytest.raises(MissingKey):
+        launch_env(store.get("mcp:gsm"), installer.vault_dir)                             # two: one has to be chosen
+    cfg = api.config("mcp:gsm")
+    assert cfg["oauth"] == {"entry": "", "choices": [{"id": "google", "label": "Google"}, {"id": "other", "label": "Other"}]}
+    assert [v["oauth_field"] for v in cfg["variables"]] == ["client_id", "client_secret", ""]
+    assert api.configure("mcp:gsm", {}, oauth_entry="other")["oauth"]["entry"] == "other"
+    assert launch_env(store.get("mcp:gsm"), installer.vault_dir) == {"GOOGLE_CLIENT_ID": "cid-2", "GOOGLE_CLIENT_SECRET": "sec-2"}
+    vault.put("GOOGLE_CLIENT_ID", kind="secret", fields={"value": "own-cid"})
+    assert launch_env(store.get("mcp:gsm"), installer.vault_dir)["GOOGLE_CLIENT_ID"] == "own-cid"     # a variable's own entry still comes first
+    with pytest.raises(ConnectorError):
+        api.configure("mcp:gsm", {}, oauth_entry="not-there")
+    assert "sec-2" not in (tmp_path / "capabilities" / "installed.json").read_text(encoding="utf-8")

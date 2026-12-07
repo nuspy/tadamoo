@@ -18,7 +18,7 @@ from tadamoo.capabilities import _read_skill
 from tadamoo.discovery import sources as src
 from tadamoo.discovery.candidates import CandidateStore, safe_relative
 from tadamoo.discovery.finder import Finder, resolve_bases
-from tadamoo.discovery.installed import InstalledStore, github_token
+from tadamoo.discovery.installed import InstalledStore, github_token, oauth_field_for
 from tadamoo.discovery.installer import AlreadyInstalled, InstallError, Installer, IntegrityError
 from tadamoo.discovery.settings import DiscoverySettings
 from tadamoo.merge import tree
@@ -333,13 +333,29 @@ class ConnectorInstaller:
             name, secret = str(spec["name"]), bool(spec.get("secret"))
             value = plain.get(name, spec.get("value") if acc == accs[0] and name not in plain else "")        # a pre-multi-account value still reads back for the first account
             rows.append({"name": name, "required": bool(spec.get("required")), "secret": secret, "entry": spec.get("entry", ""),
-                         "set": self._vault_has(self._entry_key(spec, acc, accs)) if secret else bool(value), "value": "" if secret else str(value or "")})
-        return {"id": entry_id, "name": rec.get("name", ""), "kind": rec.get("kind", ""), "variables": rows, "remote": bool(rec.get("url")),
-                "account": acc, "accounts": accs, "default_account": _default_account(rec)}
+                         "set": self._vault_has(self._entry_key(spec, acc, accs)) if secret else bool(value), "value": "" if secret else str(value or ""),
+                         "oauth_field": oauth_field_for(name)})
+        out = {"id": entry_id, "name": rec.get("name", ""), "kind": rec.get("kind", ""), "variables": rows, "remote": bool(rec.get("url")),
+               "account": acc, "accounts": accs, "default_account": _default_account(rec)}
+        if any(r["oauth_field"] for r in rows):                         # a client id or secret: the OAuth client entries of the vault to take it from
+            out["oauth"] = {"entry": str((rec.get("oauth_entries") or {}).get(acc) or ""), "choices": self._oauth_choices()}
+        return out
 
-    def configure(self, entry_id: str, values: Dict[str, Any], account: str = "") -> Dict[str, Any]:
+    def _oauth_choices(self) -> List[Dict[str, str]]:
+        if not self.vault_dir:
+            return []
+        try:
+            from tadamoo.vault import Vault
+            return [{"id": e["id"], "label": e["label"]} for e in Vault(self.vault_dir).entries() if e.get("kind") == "oauth"]
+        except Exception:
+            return []
+
+    def configure(self, entry_id: str, values: Dict[str, Any], account: str = "", oauth_entry: Any = None) -> Dict[str, Any]:
         """Sets the variables of one account: a secret goes to the vault, bound to an entry of its own per account; a plain value is kept in the record, per account.
-        An empty plain value clears it, an empty secret leaves what is there."""
+        An empty plain value clears it, an empty secret leaves what is there. `oauth_entry` (an OAuth client entry of the vault, "" for none, None to leave it)
+        is where this account's client id and secret come from when their own entries are not set."""
+        if oauth_entry is not None and (not isinstance(oauth_entry, str) or (oauth_entry and oauth_entry not in {c["id"] for c in self._oauth_choices()})):
+            raise ConnectorInstallError("oauth_entry: one of the OAuth client entries of the vault", "bad_values")
         records = InstalledStore(self.caps.index.dir)
         rec = self._record(entry_id)
         accs = _accounts(rec)
@@ -367,6 +383,13 @@ class ConnectorInstaller:
                     spec.pop("value", None)                              # the schema keeps no value of its own once an account has one
             account_values[acc] = plain
             rec["account_values"] = account_values
+            if oauth_entry is not None:
+                chosen = dict(rec.get("oauth_entries") or {})
+                if oauth_entry:
+                    chosen[acc] = oauth_entry
+                else:
+                    chosen.pop(acc, None)
+                rec["oauth_entries"] = chosen
             records.put(rec)
         self.caps.index.refresh()
         return self.config(entry_id, acc)
