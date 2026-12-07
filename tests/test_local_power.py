@@ -233,7 +233,7 @@ def test_a_prompt_in_standby_loads_the_machine_default_only_for_a_local_chat(wor
 
 def test_the_service_in_standby_answers_a_request_only_when_the_wake_loaded_the_model():
     def service(wake, loaded):
-        return types.SimpleNamespace(last_request_at=0, standby=True, standby_wake=wake, loaded=lambda: loaded, _vision_down=lambda: False,
+        return types.SimpleNamespace(last_request_at=0, standby=True, standby_wake=wake, loaded=lambda: loaded, _vision_down=lambda: False, external_sleep=False,
                                      engine=types.SimpleNamespace(asleep=False), fifo=threading.Lock(), ensure_loaded=lambda: None)
     Service.load(service(lambda: True, True))
     with pytest.raises(EngineStarting):

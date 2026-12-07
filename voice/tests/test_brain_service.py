@@ -255,6 +255,16 @@ def test_a_language_no_voice_speaks_is_a_409_with_its_own_code(env, monkeypatch)
     assert r.status_code == 409 and r.get_json()["code"] == "language_unavailable" and "'ja'" in r.get_json()["error"]
 
 
+def test_nothing_is_said_beside_an_open_conversation(env, monkeypatch):
+    env.state.functions._live = lambda name: "loaded"
+    env.state.session._ptt = FakeManager()                                  # a conversation is open: what the agent writes is spoken there
+    played = []
+    monkeypatch.setattr(brain_service.Speaker, "_default_synth", lambda self, text: ([0.0] * 100, 100))
+    monkeypatch.setattr(brain_service.Speaker, "_default_play", lambda self, samples, rate: played.append(rate))
+    r = env.client.post("/brain/say", json={"text": "Ciao."}, headers=AUTH)
+    assert r.status_code == 409 and r.get_json()["code"] == "conversation_open" and played == []
+
+
 @pytest.mark.parametrize("body", [{}, {"text": ""}, {"text": 5}, {"text": "x" * 301}])
 def test_a_bad_test_sentence_is_refused(env, body):
     env.state.functions._live = lambda name: "loaded"

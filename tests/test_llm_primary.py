@@ -187,6 +187,20 @@ def test_the_fall_back_goes_to_the_first_provider_when_the_primary_is_the_local_
     assert len(cloud.requests) == 1
 
 
+def test_a_server_that_loads_the_model_on_the_first_request_gets_the_call_and_nothing_falls_back(world):
+    cloud, local, reg, ledger = world
+    provider(reg, cloud, "Subscription")
+    reg.set_consent("executor", True)
+
+    class AutoLoad(Loader):
+        def ensure(self, route=None):
+            self.ensured += 1
+            return "auto"                                                    # unloaded after idle: the next request loads it
+
+    RoutedClient("executor", reg, local, ledger, loader=AutoLoad(loaded=False)).chat_completion(MSG)
+    assert len(local.calls) == 1 and cloud.requests == []
+
+
 def test_with_no_provider_at_all_the_error_says_so_in_plain_words(world):
     cloud, local, reg, ledger = world
 

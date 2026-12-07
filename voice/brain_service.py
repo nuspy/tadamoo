@@ -242,6 +242,10 @@ def register(app, state, speaker: Speaker | None = None) -> None:
             return jsonify({"error": f"at most {SAY_MAX_CHARS} characters", "code": "bad_request"}), 400
         if state.functions is not None and state.functions._live("tts") != "loaded":
             return jsonify({"error": "the speech synthesis is not loaded: load it from Models > Voice services", "code": "tts_not_loaded"}), 409
+        if state.session.session_state().get("active"):
+            # Played beside an open conversation, the sentence is not known to its echo canceller: the microphone hears it as the person.
+            return jsonify({"error": "a voice conversation is open and speaks what you write: write the answer instead of saying it",
+                            "code": "conversation_open"}), 409
         # A preview of one catalog voice (Settings > Voice > Lingua parlata's play button), never the persona's.
         voice = body.get("voice") if isinstance(body, dict) else None
         engine, lang = body.get("engine"), body.get("lang")
