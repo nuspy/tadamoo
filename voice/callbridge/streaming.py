@@ -137,6 +137,7 @@ class StreamingSession:
         from .duplex_engine import Ducking
         self._duck = Ducking()
         self._ultimo_parlato = 0.0
+        self._last_echo_log = 0.0
         # What is said over the voice is judged as on the phone (callbridge/interruption.py): the rules first, then the technical session
         # for the grey zone, with four outcomes: ignore, finish then answer, stop and integrate, stop and answer at once.
         self._im = InterruptionManager(
@@ -504,7 +505,7 @@ class StreamingSession:
             elif gate and self._tts_active.is_set() and _rms(chunk) < threshold:
                 # Full-duplex: filtra solo l'eco sotto soglia (barge-in attivo).
                 continue
-            elif self._tts_active.is_set() and _rms(chunk) >= threshold:
+            elif self._tts_active.is_set() and _rms(chunk) >= threshold and self._over_the_echo(audio, chunk):
                 # Qualcuno parla sopra l'avatar: si abbassa la voce subito,
                 # senza aspettare di sapere COSA ha detto. Abbassare non e' una
                 # decisione, e' cortesia; decidere viene dopo, con la frase in
@@ -513,11 +514,25 @@ class StreamingSession:
                 self._ultimo_parlato = time.monotonic()
                 if not self._duck.abbassato:
                     self._duck.abbassa()
-                    log.info("Voce abbassata: l'utente parla")
+                    log.info("Voce abbassata: l'utente parla (mic %.3f, casse %.3f, pulito %.3f)",
+                             getattr(audio, "mic_rms", 0.0), getattr(audio, "out_level", 0.0), _rms(chunk))
             if self.audio_rate != STT_RATE:
                 chunk = resample(chunk, self.audio_rate, STT_RATE)
             self._remember_for_voice(chunk)
             stt.send_audio(chunk)
+
+    def _over_the_echo(self, audio, chunk) -> bool:
+        """True when the microphone, before the canceller, is louder than the echo of what the speakers play: the person speaks. What
+        the canceller leaves of the voice's own echo (raised by the gain control) passes the energy threshold too, and lowered the voice
+        again and again. Logged at most every few seconds when it is taken for the echo."""
+        mic, out = getattr(audio, "mic_rms", 0.0), getattr(audio, "out_level", 0.0)
+        if mic > getattr(self.cfg, "duck_echo_ratio", 0.5) * out:
+            return True
+        now = time.monotonic()
+        if now - self._last_echo_log > 3.0:
+            self._last_echo_log = now
+            log.info("Voce non abbassata: eco (mic %.3f, casse %.3f, pulito %.3f)", mic, out, _rms(chunk))
+        return False
 
     def _half_if_canceller_fell(self, audio) -> None:
         """Full duplex chosen for the echo canceller: if it stops in the middle of the session, the microphone would hear the voice from

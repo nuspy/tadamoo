@@ -251,6 +251,9 @@ class Config:
     # l'audio "voce" e non eco residua del TTS.
     barge_in_enabled: bool = True
     barge_in_energy_threshold: float = 0.02
+    # The voice is lowered only when the microphone, before the echo canceller, is louder than this share of what the speakers play:
+    # the speakers' own sound comes back at about a third, so below half it is the echo, not the person.
+    duck_echo_ratio: float = 0.5
 
     # --- Voice gateway for the phone app (voice/gateway.py) ---
     # Listens on loopback only; the port is chosen by the service (0) and written here once it listens.

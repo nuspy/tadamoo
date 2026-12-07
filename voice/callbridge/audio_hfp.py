@@ -39,6 +39,8 @@ PHONE_NAME_HINTS = ("s25", "s21", "ultra", "galaxy")
 HFP_NAME_HINTS = ("hands-free", "headset", "hands free")
 # L'A2DP non porta il microfono: inutilizzabile per le chiamate.
 EXCLUDE_HINTS = ("a2dp", "stereo")
+# Quanto resta, a ogni blocco, del livello di cio' che le casse hanno suonato: l'eco rientra con ritardo e coda.
+OUT_LEVEL_DECAY = 0.7
 
 
 def find_hfp_devices(bt_name: str = "") -> tuple[str, str]:
@@ -147,6 +149,10 @@ class HfpAudioIO:
         #: diagnostica uplink: blocchi scritti e underrun (silenzio per buffer vuoto)
         self._tx_writes = 0
         self._tx_underruns = 0
+        #: Livello (rms) del microfono prima del cancellatore, e di cio' che le casse hanno suonato negli ultimi blocchi (cala
+        #: blocco dopo blocco): dal loro rapporto si capisce se sopra la voce parla la persona o rientra l'eco.
+        self.mic_rms = 0.0
+        self.out_level = 0.0
 
     def _cb_in(self, indata, frames, time_info, status) -> None:  # noqa: ARG002
         try:
@@ -162,6 +168,7 @@ class HfpAudioIO:
                 self._out_buf = self._out_buf[n:]
             if n < frames:
                 outdata[n:, 0] = 0.0  # underrun: silenzio, meglio di un gracchio
+        self.out_level = max(float(np.sqrt(np.mean(np.square(outdata[:, 0])))), self.out_level * OUT_LEVEL_DECAY)
         if self._aec is not None:
             # Il riferimento e' cio' che esce ADESSO, silenzio compreso: il cancellatore lo riceve al ritmo delle casse, non quando
             # la frase entra in coda (anche secondi prima che suoni).
@@ -285,6 +292,7 @@ class HfpAudioIO:
             x = self._in_q.get(timeout=1.0)
         except queue.Empty:
             x = np.zeros(self.block_frames, dtype=np.float32)
+        self.mic_rms = float(np.sqrt(np.mean(np.square(x)))) if len(x) else 0.0
         if self._aec is not None:
             x = self._aec.pulisci_float(x, self.sample_rate)
         return x

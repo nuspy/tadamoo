@@ -6,6 +6,7 @@ import queue
 import threading
 import time
 
+import numpy as np
 from test_brains_switch import make_brain
 from test_language_streaming import Stt, Tts
 
@@ -196,6 +197,41 @@ def test_an_answer_still_being_written_keeps_the_wake_session_open():
     assert closed and tts.sent == ["Sono circa ottocento chilometri"]  # answered, then closed after the idle time
     s._stop.set()
     brain.join(2)
+
+
+class Mic:
+    """Blocks after the canceller at `clean` level, with the microphone before it at `mic` and the speakers at `out`."""
+
+    def __init__(self, s, clean, mic, out, blocks=3):
+        self.s, self.clean, self.mic_rms, self.out_level, self.left = s, clean, mic, out, blocks
+
+    def read(self):
+        self.left -= 1
+        if self.left <= 0:
+            self.s._stop.set()
+        return np.full(1600, self.clean, dtype=np.float32)
+
+
+class Sent:
+    def __init__(self):
+        self.blocks = 0
+
+    def send_audio(self, chunk):
+        self.blocks += 1
+
+
+def test_the_echo_left_by_the_canceller_does_not_lower_the_voice():
+    s, stt = session(), Sent()
+    s._tts_active.set()
+    s._downlink(Mic(s, clean=0.03, mic=0.03, out=0.1), stt)              # the voice's own echo: about a third of the speakers
+    assert not s._duck.abbassato and stt.blocks == 3                     # still heard by the transcription
+
+
+def test_the_person_speaking_over_the_voice_lowers_it():
+    s, stt = session(), Sent()
+    s._tts_active.set()
+    s._downlink(Mic(s, clean=0.05, mic=0.09, out=0.1), stt)
+    assert s._duck.abbassato and stt.blocks == 3
 
 
 def _started(monkeypatch, aec, duplex_with_aec=True):
