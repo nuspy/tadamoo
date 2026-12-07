@@ -132,3 +132,35 @@ def test_a_whole_sentence_queued_at_once_is_cancelled_as_it_plays_not_when_it_is
         assert rms(out[start:]) < 0.1 * rms(mic[start:]), (rms(out[start:]), rms(mic[start:]))     # at least 20 dB removed once it has learnt
     finally:
         aec.ferma()
+
+
+@needs_venv
+def test_the_persons_voice_said_over_the_avatar_comes_out_above_the_transcription_energy_gate():
+    """Double talk once the canceller has learnt: a desk microphone's voice (rms about 0.01) said while the avatar speaks must come out
+    above the energy the transcription keeps (0.012), and the echo left alone well below it."""
+    from callbridge.audio_hfp import HfpAudioIO
+    aec = aec_client.CancellatoreEco(ritardo_ms=60)
+    assert aec.avvia()
+    try:
+        io = HfpAudioIO(0, 1, RATE, 100, aec=aec)
+        block = io.block_frames
+        far = voice_like(20.0, seed=3)
+        io.write(far)
+        near = np.zeros_like(far)
+        s0, s1 = 12 * RATE, 16 * RATE
+        near[s0:s1] = voice_like(4.0, seed=11) * 0.1
+        played, cleaned = [], []
+        lag = int(0.07 * RATE)
+        for k in range(len(far) // block):
+            out = np.zeros((block, 1), np.float32)
+            io._cb_out(out, block, None, None)
+            played.append(out[:, 0].copy())
+            echo = 0.4 * np.concatenate([np.zeros(lag, np.float32), np.concatenate(played)])[k * block:(k + 1) * block]
+            io._in_q.put((echo + near[k * block:(k + 1) * block]).astype(np.float32))
+            cleaned.append(io.read())
+        out = np.concatenate(cleaned)
+        rms = lambda x: float(np.sqrt(np.mean(np.square(x, dtype=np.float64))))
+        assert rms(near[s0:s1]) < 0.012 < rms(out[s0:s1]), (rms(near[s0:s1]), rms(out[s0:s1]))      # below the gate as it comes in, above it after
+        assert rms(out[8 * RATE:12 * RATE]) < 0.003                                                    # the echo left alone stays far below
+    finally:
+        aec.ferma()
