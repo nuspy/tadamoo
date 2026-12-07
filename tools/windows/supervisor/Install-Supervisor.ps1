@@ -9,6 +9,7 @@
     3. creates the TaDaMooSupervisor service, or points an existing one at the new build. The service runs as the person's own account
        (it starts the server in the person's folders): Windows asks the account's password once, in its own dialog;
     4. starts the service and starts the tray icon in the person's own, not elevated, session.
+    5. registers the desktop helper (scheduled task at this user's logon) that opens pages, files and windows on the desktop for the service.
     -NoBuild skips step 1.
 #>
 param([switch]$NoBuild)
@@ -56,4 +57,9 @@ Start-Service $name
 
 # the icon belongs to the person's session, not to this elevated shell: explorer starts it with the person's normal rights
 Start-Process explorer.exe -ArgumentList "`"$tray`""
+# the desktop helper: opens pages, files and windows on the person's desktop for the service (scheduled task at this user's logon)
+$root = Split-Path -Parent (Split-Path -Parent $windows)
+$py = Join-Path $root '.venv\Scripts\python.exe'
+if (Test-Path $py) { Push-Location $root; & $py -m tadamoo.desktop.helper --register; Pop-Location }
+else { Write-Warning "no .venv in $root`: register the desktop helper later with: python -m tadamoo.desktop.helper --register" }
 Write-Host "The supervisor runs as the $display service; the tray icon starts now and at every login."

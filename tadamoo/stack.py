@@ -1007,6 +1007,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
                                              audit=lambda kind, details: audit.record("browser", kind, details), screenshots=shots,
                                              auto=lambda: permissions.level == PermissionLevel.AUTO,
                                              rules=lambda: [r.pattern for r in permissions.rules if r.action == "allow"], cdp_url=cfg.browser_cdp_url)
+    from tadamoo.desktop.tools import register_desktop_tools
+    register_desktop_tools(registry)                         # a page or a file opened on the person's screen, also from a service
     if cfg.computer:
         from tadamoo.computer import ComputerPrefs, register_computer_tools
         chosen = ComputerPrefs(cfg.computer_prefs) if cfg.computer_prefs else None

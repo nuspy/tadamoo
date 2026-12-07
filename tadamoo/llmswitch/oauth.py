@@ -426,7 +426,8 @@ def login_device(a: Abbonamento, *, attesa_massima_s: float = 600.0,
         print(f"  e inserisci il codice:  {codice}\n")
     if apri_browser:
         try:
-            webbrowser.open(indirizzo)
+            from tadamoo.desktop import open_url
+            open_url(indirizzo)                            # dal servizio passa dal ponte verso il desktop della persona
         except Exception:  # noqa: BLE001 — un browser che non si apre non è un errore fatale
             pass
 

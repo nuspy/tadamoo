@@ -323,6 +323,9 @@ sealed class Installer
             Step(Tr.T("Imposto i permessi…", "Setting permissions…"));
             Permissions();
 
+            Step(Tr.T("Ponte verso il desktop…", "Bridge to the desktop…"));
+            DesktopHelper();
+
             Step(Tr.T("Ultimi passi…", "Final steps…"));
             Compile();
             Cleanup();
@@ -615,6 +618,16 @@ sealed class Installer
         Directory.CreateDirectory(logs);
         IcaclsGrant(logs, $"{users}:(OI)(CI)M");
         IcaclsGrant(o.Root, $"{users}:(WD,AD)");
+    }
+
+    void DesktopHelper()
+    {
+        // The service runs outside the person's desktop (session 0): the desktop helper, started at their logon by a scheduled task, opens pages,
+        // files and windows for it there. The task is for the account running this setup; a failure is told and does not stop the setup.
+        if (o.DryRun) { log.Line($"would run: {VenvPy} -m tadamoo.desktop.helper --register"); return; }
+        int code = Run(VenvPy, "-m tadamoo.desktop.helper --register", o.Root, 120000);
+        if (code != 0) log.Line(Tr.T($"Avviso: il ponte verso il desktop non è stato registrato (codice {code}): si registra dopo con 'python -m tadamoo.desktop.helper --register'.",
+                                     $"Warning: the bridge to the desktop was not registered (code {code}): register it later with 'python -m tadamoo.desktop.helper --register'."));
     }
 
     void IcaclsGrant(string path, string grant)

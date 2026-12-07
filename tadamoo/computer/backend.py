@@ -197,7 +197,12 @@ def find_agent_desktop(tools_dir: Optional[Path] = None) -> Tuple[str, str]:
 
 def pick_backend(choice: str = "auto", tools_dir: Optional[Path] = None) -> Backend:
     """The backend for this PC. `auto` takes agent-desktop when it is installed (in the tools folder, else on PATH) and this system's own backend otherwise;
-    `agent-desktop` and `native` are asked for by name (a missing agent-desktop is said, not replaced)."""
+    `agent-desktop` and `native` are asked for by name (a missing agent-desktop is said, not replaced). A process outside the person's desktop
+    (a Windows service, in session 0) does everything through the desktop helper, which makes the same choice in the person's session."""
+    from tadamoo.desktop import outside_desktop
+    if outside_desktop():
+        from tadamoo.desktop.bridge import BridgeBackend
+        return BridgeBackend(choice)
     if choice in ("auto", "agent-desktop"):
         path, _ = find_agent_desktop(tools_dir)
         if path:
