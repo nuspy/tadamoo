@@ -149,7 +149,6 @@
 <script defer src="web/answering.js"></script>
 <script defer src="web/llamacpp.js"></script>
 <script defer src="web/engines.js"></script>
-<script defer src="web/enginepick.js"></script>
 <script defer src="web/wizard.js"></script>
 <script defer src="web/reqlog.js"></script>
 <script defer src="web/traces.js"></script>
@@ -1151,16 +1150,15 @@
     <p class="noengine" id="noengine" data-t="vl.noengine" hidden>This server has no engine installed: its answers come from the providers (Settings &gt; Providers). The model files here are for an engine installed later.</p>
     <div class="vl-head" id="vl-head">
       <button type="button" class="btn primary" id="vl-reload" data-t="vl.reload" hidden>Change services in memory</button>
-      <button type="button" class="btn" id="vl-download" data-t="dl.open">Download a model</button>
     </div>
     <div class="subtabs" role="tablist" aria-label="Models">
-      <button type="button" class="btn subtab" role="tab" id="sub-providers" aria-selected="false" aria-controls="ld-providers" data-t="pv.sub.providers">Providers</button>
-      <button type="button" class="btn subtab" role="tab" id="sub-usage" aria-selected="false" aria-controls="ld-usage" data-t="us.sub">Usage</button>
-      <button type="button" class="btn subtab" role="tab" id="sub-qwen" aria-selected="true" aria-controls="ld-qwen" data-t="pv.sub.qwen">Qwen Loader</button>
-      <button type="button" class="btn subtab" role="tab" id="sub-converter" aria-selected="false" aria-controls="ld-converter" data-t="pv.sub.converter">Model converter</button>
+      <button type="button" class="btn subtab" role="tab" id="sub-providers" aria-selected="false" aria-controls="ld-providers" data-t="pv.sub.providers">Cloud &amp; Local</button>
+      <button type="button" class="btn subtab" role="tab" id="sub-qwen" aria-selected="true" aria-controls="ld-qwen" data-t="pv.sub.qwen">Basalt+</button>
       <button type="button" class="btn subtab" role="tab" id="sub-llamacpp" aria-selected="false" aria-controls="ld-llamacpp" data-t="pv.sub.llamacpp">llama.cpp</button>
-      <button type="button" class="btn subtab" role="tab" id="sub-voicesvc" aria-selected="false" aria-controls="ld-voicesvc" data-t="vl.sub">Voice services</button>
-      <button type="button" class="btn subtab" role="tab" id="sub-bench" aria-selected="false" aria-controls="ld-bench" data-t="sub.benchmarks">Benchmarks</button>
+      <button type="button" class="btn subtab" role="tab" id="sub-voicesvc" aria-selected="false" aria-controls="ld-voicesvc" data-t="vl.sub">Voice Service</button>
+      <button type="button" class="btn subtab" role="tab" id="sub-usage" aria-selected="false" aria-controls="ld-usage" data-t="us.sub">Usage</button>
+      <button type="button" class="btn subtab" role="tab" id="sub-bench" aria-selected="false" aria-controls="ld-bench" data-t="sub.benchmarks">Benchmark</button>
+      <button type="button" class="btn subtab" role="tab" id="sub-converter" aria-selected="false" aria-controls="ld-converter" data-t="pv.sub.converter">Basalt Model Converter</button>
     </div>
     <div class="pv" id="ld-providers" role="tabpanel" aria-labelledby="sub-providers" hidden></div>
     <div class="pv" id="ld-providers-extra" hidden>
@@ -1188,24 +1186,27 @@
     <div id="ld-qwen" role="tabpanel" aria-labelledby="sub-qwen">
     <p class="sec setnote warnnote ldgpu" id="ld-gpu" role="alert" hidden></p>
     <p class="sec setnote ldstandby" id="ld-standby" data-t="ld.standby" role="status" hidden></p>
-    <section class="sec ldmodels" id="ld-models" aria-label="Model"></section>
-    <section class="sec lddownload" id="ld-download" aria-label="Download models"></section>
-    <section class="sec stmodels" id="st-models" aria-label="Models folders"></section>
-    <section class="sec ldengine" id="ld-engine" aria-labelledby="ld-engine-h">
-      <div class="sh"><b id="ld-engine-h" data-t="adm.engine.title">Basalt engine</b></div>
-      <div class="pad" id="ld-engine-root"></div>
-    </section>
     <div class="ldgrid">
-      <form class="sec ldform" id="ld-form" novalidate>
-        <div class="sh"><b data-t="ld.title">Load the model</b><span class="grow"></span><span class="ldmodel" id="ld-model"></span></div>
-        <p class="setnote" data-t="ld.disks">The server loads models from its own disks, whichever device you open this page from.</p>
-        <div class="ldprof" id="ld-prof"></div>
-        <p class="setnote warnnote" id="ld-reason" hidden></p>
-        <p class="setnote" id="ld-cli" hidden></p>
-        <div id="ld-fields"></div>
-        <div class="ldsticky" id="ld-sticky" aria-live="polite"></div>
-        <details class="ldsafe" id="ld-safe-why"><summary data-t="ld.safe.title">Why these safe values</summary><dl id="ld-safe-list"></dl></details>
-      </form>
+      <div class="ldmain">
+        <section class="sec ldprofsec" aria-labelledby="ld-prof-h">
+          <div class="sh"><b id="ld-prof-h" data-t="ld.prof.title">Profile</b><span class="grow"></span><span class="ldmodel" id="ld-model"></span></div>
+          <p class="setnote" data-t="ld.disks">The server loads models from its own disks, whichever device you open this page from.</p>
+          <div class="ldprof" id="ld-prof"></div>
+          <p class="setnote warnnote" id="ld-reason" hidden></p>
+          <p class="setnote" id="ld-cli" hidden></p>
+        </section>
+        <section class="sec ldmodelsec" aria-label="Model">
+          <div class="ldmodels" id="ld-models"></div>
+          <div class="ldfields-model" id="ld-fields-model"></div>
+        </section>
+        <div class="ldform" id="ld-form">
+          <div id="ld-fields"></div>
+          <div class="ldsticky" id="ld-sticky" aria-live="polite"></div>
+          <details class="sec ldsafe" id="ld-safe-why"><summary data-t="ld.safe.title">Why these safe values</summary><dl id="ld-safe-list"></dl></details>
+        </div>
+        <section class="sec lddownload" id="ld-download" aria-label="Download models"></section>
+        <section class="sec stmodels" id="st-models" aria-label="Models folders"></section>
+      </div>
       <aside class="ldside" id="ld-side"></aside>
     </div>
     </div>

@@ -2,13 +2,12 @@
 /* Settings > System > Restarts: restarts the server from the page, the same way whatever started it would (a plain process started again, or a named service
    stopped and started through its own manager) - it asks the voice service to restart too, when one is running. A second, separate box restarts
    just the voice service, a different process started by the desktop app, without touching the server or the app. Asks once before doing
-   either: there is no undo for a restart. The switch of the Basalt engine is drawn in Models > Qwen Loader. */
+   either: there is no undo for a restart. */
 (() => {
-  const root = document.getElementById("adm-root"), engineRoot = document.getElementById("ld-engine-root");
+  const root = document.getElementById("adm-root");
   if (!root) return;
   let busy = false, note = "", bad = false;
   let voiceBusy = false, voiceNote = "", voiceBad = false;
-  let engine = null, engineBusy = false, engineNote = "", engineBad = false;
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; return b; };
@@ -43,31 +42,6 @@
     voiceBusy = false; draw();
   }
 
-  async function readEngine() {
-    try {
-      const r = await fetch("api/admin/engine", { cache: "no-store", headers: authHeaders() });
-      engine = r.ok ? await r.json() : null;
-    } catch (e) { engine = null; }
-    draw();
-  }
-
-  async function setEngine(on) {
-    if (engineBusy) return;
-    engineBusy = true; engineNote = ""; draw();
-    try {
-      const r = await fetch("api/admin/engine", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ on }) });
-      let data = {};
-      try { data = await r.json(); } catch (e) { /* no body */ }
-      if (r.ok) { engineNote = T(on ? "adm.engine.done.on" : "adm.engine.done.off"); engineBad = false; }
-      else {
-        engineBad = true;
-        engineNote = r.status === 409 && !on ? T("adm.engine.busy") : r.status === 403 ? T("adm.engine.remote") : ((data.error && data.error.message) || T("adm.e.offline"));
-      }
-    } catch (e) { engineNote = T("adm.e.offline"); engineBad = true; }
-    engineBusy = false;
-    await readEngine();
-  }
-
   function confirm_(titleKey, helpKey, goKey, go) {
     const dlg = el("dialog", "rg-dlg");
     const goBtn = btn(T(goKey), "rg-warn", () => { dlg.close(); go(); });
@@ -95,24 +69,11 @@
     voiceBox.append(voiceGo);
     if (voiceNote) { const p = el("p", "setnote", voiceNote); p.setAttribute("role", "status"); p.dataset.bad = voiceBad ? "1" : ""; voiceBox.append(p); }
 
-    const engineBox = el("div", "adm-box");
-    engineBox.append(el("p", "setnote", T("adm.engine.help")));                    // its title is the section's, in Models > Qwen Loader
-    if (engine) {
-      const state = el("p", "setnote", T(engine.loading ? "adm.engine.state.loading" : engine.on ? "adm.engine.state.on" : "adm.engine.state.off"));
-      state.setAttribute("role", "status");
-      engineBox.append(state);
-      const toggle = btn(T(engineBusy ? "adm.engine.going" : engine.on ? "adm.engine.off" : "adm.engine.on"), engine.on ? "" : "primary", () => setEngine(!engine.on));
-      toggle.disabled = engineBusy || !!engine.loading;
-      engineBox.append(toggle);
-    }
-    if (engineNote) { const p = el("p", "setnote", engineNote); p.setAttribute("role", "status"); p.dataset.bad = engineBad ? "1" : ""; engineBox.append(p); }
-
     root.replaceChildren(box, voiceBox);
-    if (engineRoot) engineRoot.replaceChildren(engineBox);
   }
 
-  const here = () => ["settings", "loader"].includes(document.body.dataset.view);
-  document.addEventListener("tadamoo:view", () => { if (here()) { draw(); readEngine(); } });
+  const here = () => document.body.dataset.view === "settings";
+  document.addEventListener("tadamoo:view", () => { if (here()) draw(); });
   document.addEventListener("tadamoo:lang", () => { if (here()) draw(); });
-  if (here()) { draw(); readEngine(); }
+  if (here()) draw();
 })();

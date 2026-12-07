@@ -393,7 +393,5 @@
       if (box) box.scrollIntoView({ block: "start" });
     }, 150);
   };
-  const open = document.getElementById("vl-download");
-  if (open) open.onclick = window.openModelDownload;
   load();
 })();

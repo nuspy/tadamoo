@@ -55,8 +55,8 @@
     { group: "steer", name: "engine.control-vector-scaled", kind: "choice", options: [], virtual: true },   // the files come with each plan
     { group: "steer", name: "cvec-scale", kind: "num", min: -8, max: 8, step: 0.05, virtual: true },
     { group: "steer", name: "engine.cvec-mode", kind: "choice", options: ["add", "project"] },
-    { group: "advanced", name: "engine.lora-scaled", kind: "text" },
-    { group: "advanced", name: "engine.no-lora-partial", kind: "bool" },
+    { group: "lora", name: "engine.lora-scaled", kind: "text" },
+    { group: "lora", name: "engine.no-lora-partial", kind: "bool" },
     { group: "advanced", name: "engine.expert-profile-save", kind: "path" },
     { group: "advanced", name: "engine.expert-profile-save-every", kind: "num", min: 0, max: 525600, step: "any" },
   ];
@@ -68,59 +68,62 @@
   const RX = "engine.relaxed-drafting", SIDE = "server.side-slot";
   const fallback = { "engine.relaxed-drafting": "off", "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.kv": "fp16", "engine.ple-io": "ram" };
 
-  /* ---- the form ---- */
+  /* ---- the form: the model's own groups go in the Model section, under the model to load; the others below it ---- */
+  const MODEL_GROUPS = ["steer", "reserve", "context", "lora"];
   function build() {
-    const box = $("#ld-fields");
     const groups = [...new Set(FIELDS.map(f => f.group))];
-    box.replaceChildren(...groups.map(g => {
-      const adv = g === "advanced";                     // rarely changed: folded away until opened
-      const head = adv ? "summary" : "legend";
-      const fs = document.createElement(adv ? "details" : "fieldset");
-      fs.className = "ldgroup" + (adv ? " ldadv" : "");
-      fs.innerHTML = `<${head}>${esc(T("ld.g." + g))}</${head}><div class="fields"></div>`;
-      const grid = fs.querySelector(".fields");
-      for (const f of FIELDS.filter(x => x.group === g)) {
-        const id = fid(f.name), help = `${id}-h`, key = f.name === "mtp" ? "mtp" : f.name;
-        const d = document.createElement("div");
-        d.className = "field" + (f.kind === "bool" ? " check" : "");
-        d.dataset.name = f.name;
-        let input;
-        if (f.kind === "reserve") {
-          d.className = "field rsv";
-          d.innerHTML = reserveHtml("lf", id, help);
-          grid.append(d);
-          continue;
-        }
-        if (f.kind === "bool") {
-          input = `<input id="${id}" type="checkbox" aria-describedby="${help}">`;
-          d.innerHTML = `<label for="${id}">${input}<span>${esc(T("f." + key))}</span></label>`;
-        } else if (f.kind === "choice") {
-          const opts = f.options.map(o => `<option value="${o}">${esc(optionText(f.name, o))}</option>`).join("");
-          d.innerHTML = `<label for="${id}">${esc(T("f." + key))}</label><select id="${id}" aria-describedby="${help}">` +
-            `<option value="" data-default></option>${opts}</select>`;
-        } else {
-          const list = f.list ? `<datalist id="${id}-l">${f.list.map(o => `<option value="${o}"></option>`).join("")}</datalist>` : "";
-          const num = isNum(f);
-          const range = `${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""} step="${f.step}"`;
-          d.innerHTML = `<label for="${id}">${esc(T("f." + key))}</label>` +
-            `<input id="${id}" type="${num ? "number" : "text"}" ${num ? `inputmode="${f.kind === "num" ? "decimal" : "numeric"}"${range}` : 'autocapitalize="off" spellcheck="false"'}` +
-            `${f.list ? ` list="${id}-l"` : ""}${f.readonly ? " readonly" : ""} aria-describedby="${help}">${list}`;
-        }
-        d.insertAdjacentHTML("beforeend", `<p class="help" id="${help}">${esc(T("h." + key))}</p>`);
-        if (f.readonly) {
-          const go = document.createElement("button");
-          go.type = "button"; go.className = "btn ghost"; go.textContent = T("ld.ro.change");
-          go.onclick = () => window.openPage("settings", "network");
-          d.append(go);
-        }
-        if (f.name === RX) d.insertAdjacentHTML("beforeend", '<div class="rx-note" id="rx-note" role="status" aria-live="polite"></div>');
-        if (f.name === SIDE) d.insertAdjacentHTML("beforeend", '<div class="rx-note" id="side-note" role="status" aria-live="polite" hidden></div>');
-        d.insertAdjacentHTML("beforeend", `<p class="help unsup" hidden>${esc(T(f.windows ? "ld.windows" : "ld.unsupported"))}</p>`);
+    const drawn = new Map(groups.map(g => [g, group(g)]));
+    $("#ld-fields-model").replaceChildren(...MODEL_GROUPS.map(g => drawn.get(g)));
+    $("#ld-fields").replaceChildren(...groups.filter(g => !MODEL_GROUPS.includes(g)).map(g => drawn.get(g)));
+  }
+  function group(g) {
+    const adv = g === "advanced";                     // rarely changed: folded away until opened
+    const head = adv ? "summary" : "legend";
+    const fs = document.createElement(adv ? "details" : "fieldset");
+    fs.className = "ldgroup" + (adv ? " ldadv" : "");
+    fs.innerHTML = `<${head}>${esc(T("ld.g." + g))}</${head}><div class="fields"></div>`;
+    const grid = fs.querySelector(".fields");
+    for (const f of FIELDS.filter(x => x.group === g)) {
+      const id = fid(f.name), help = `${id}-h`, key = f.name === "mtp" ? "mtp" : f.name;
+      const d = document.createElement("div");
+      d.className = "field" + (f.kind === "bool" ? " check" : "");
+      d.dataset.name = f.name;
+      let input;
+      if (f.kind === "reserve") {
+        d.className = "field rsv";
+        d.innerHTML = reserveHtml("lf", id, help);
         grid.append(d);
+        continue;
       }
-      if (g === "server") { const host = document.getElementById("cs-root"); if (host) host.replaceChildren(secretRow()); }   // drawn in Settings > Network and access
-      return fs;
-    }));
+      if (f.kind === "bool") {
+        input = `<input id="${id}" type="checkbox" aria-describedby="${help}">`;
+        d.innerHTML = `<label for="${id}">${input}<span>${esc(T("f." + key))}</span></label>`;
+      } else if (f.kind === "choice") {
+        const opts = f.options.map(o => `<option value="${o}">${esc(optionText(f.name, o))}</option>`).join("");
+        d.innerHTML = `<label for="${id}">${esc(T("f." + key))}</label><select id="${id}" aria-describedby="${help}">` +
+          `<option value="" data-default></option>${opts}</select>`;
+      } else {
+        const list = f.list ? `<datalist id="${id}-l">${f.list.map(o => `<option value="${o}"></option>`).join("")}</datalist>` : "";
+        const num = isNum(f);
+        const range = `${f.min != null ? ` min="${f.min}"` : ""}${f.max != null ? ` max="${f.max}"` : ""} step="${f.step}"`;
+        d.innerHTML = `<label for="${id}">${esc(T("f." + key))}</label>` +
+          `<input id="${id}" type="${num ? "number" : "text"}" ${num ? `inputmode="${f.kind === "num" ? "decimal" : "numeric"}"${range}` : 'autocapitalize="off" spellcheck="false"'}` +
+          `${f.list ? ` list="${id}-l"` : ""}${f.readonly ? " readonly" : ""} aria-describedby="${help}">${list}`;
+      }
+      d.insertAdjacentHTML("beforeend", `<p class="help" id="${help}">${esc(T("h." + key))}</p>`);
+      if (f.readonly) {
+        const go = document.createElement("button");
+        go.type = "button"; go.className = "btn ghost"; go.textContent = T("ld.ro.change");
+        go.onclick = () => window.openPage("settings", "network");
+        d.append(go);
+      }
+      if (f.name === RX) d.insertAdjacentHTML("beforeend", '<div class="rx-note" id="rx-note" role="status" aria-live="polite"></div>');
+      if (f.name === SIDE) d.insertAdjacentHTML("beforeend", '<div class="rx-note" id="side-note" role="status" aria-live="polite" hidden></div>');
+      d.insertAdjacentHTML("beforeend", `<p class="help unsup" hidden>${esc(T(f.windows ? "ld.windows" : "ld.unsupported"))}</p>`);
+      grid.append(d);
+    }
+    if (g === "server") { const host = document.getElementById("cs-root"); if (host) host.replaceChildren(secretRow()); }   // drawn in Settings > Network and access
+    return fs;
   }
   /* ---- the secret of the changes: the switch and the chosen text are saved on their own (POST /api/control-secret), never with the load values ---- */
   function secretRow() {
@@ -338,7 +341,7 @@
     for (const f of FIELDS.filter(x => x.windows || bad.has(x.name))) {
       const off = bad.has(f.name) || (f.windows && !win);
       el(f.name).disabled = off;
-      $(`#ld-fields .field[data-name="${f.name}"] .unsup`).hidden = !off;
+      $(`.field[data-name="${f.name}"] .unsup`).hidden = !off;
     }
     // mmap-experts keeps the experts in the file mapping: it wins over the resident copy and its budget
     const mm = el("engine.mmap-experts").checked;
@@ -409,7 +412,14 @@
     const why = !editable ? T("ld.ro." + ((INFO && INFO.reason) || "no_config")) : busy ? T("ld.busy") : problems.length ? T("ld.refused", problems.join(" ")) : "";
     const blocked = !editable || busy;                          // not fitting only warns: the load can go ahead anyway
     const label = problems.length ? T("ld.loadanyway") : T("ld.load");
-    return `<section class="sec ldres" aria-label="${esc(T("pr.title"))}">
+    return `<div class="sec ldgo">
+        <div class="setactions"><button type="button" class="btn primary" data-act="load" data-force="${problems.length ? "1" : ""}" ${blocked ? "disabled" : ""}>${esc(label)}</button>
+          <button type="button" class="btn ghost" data-act="unload" title="${esc(T("adm.engine.help"))}" ${ENG && ENG.on && !ENG.loading ? "" : "disabled"}>${esc(T("ld.unload"))}</button></div>
+        ${engNote ? `<p class="ldeng setstatus" role="status">${esc(engNote)}</p>` : ""}
+        <p class="ldwhy" role="status" aria-live="polite" ${why ? "" : "hidden"}>${esc(why)}</p>
+        <p class="ldstate setstatus" role="status" aria-live="polite"></p>
+      </div>
+      <section class="sec ldres" aria-label="${esc(T("pr.title"))}">
         <div class="sh"><b>${esc(T("pr.title"))}</b></div>
         <div class="pad">
           ${bar("vram", v.need + v.reserve, v.available, 0, v.items, vnotes, undefined, p.vision_gpu)}
@@ -429,12 +439,7 @@
         <div class="setactions"><p class="setstatus">${esc(T("sp.calibrate.help"))}</p>
           <button type="button" class="btn" data-act="calibrate" ${editable && !busy ? "" : "disabled"}>${esc(T("sp.calibrate"))}</button></div>
       </section>
-      ${lengthHtml(editable && !busy)}
-      <div class="sec ldgo">
-        <p class="ldwhy" role="status" aria-live="polite" ${why ? "" : "hidden"}>${esc(why)}</p>
-        <p class="ldstate setstatus" role="status" aria-live="polite"></p>
-        <div class="setactions"><button type="button" class="btn primary" data-act="load" data-force="${problems.length ? "1" : ""}" ${blocked ? "disabled" : ""}>${esc(label)}</button></div>
-      </div>`;
+      ${lengthHtml(editable && !busy)}`;
   }
   /* the projectors this model can read images with, each with the RAM it keeps: the model file's own and the files of the models folders */
   function projectorChoices(p) {
@@ -482,8 +487,24 @@
     e.innerHTML = html;
     e.value = keep;
   }
+  /* Unload: turns Basalt off (POST api/admin/engine), which frees the GPU and the memory; the next load or message starts it again */
+  let ENG = null, LAST = null, engNote = "";
+  async function readEngine() {
+    try { ENG = await get("api/admin/engine"); } catch (e) { ENG = null; }
+    if (LAST) renderSide("#ld-side", LAST);
+  }
+  async function unload() {
+    engNote = "";
+    try {
+      const { r, j } = await post("api/admin/engine", { on: false });
+      engNote = r.ok ? T("adm.engine.done.off") : r.status === 409 ? T("adm.engine.busy") : r.status === 403 ? T("adm.engine.remote")
+        : ((j.error && j.error.message) || T("adm.e.offline"));
+    } catch (e) { engNote = T("adm.e.offline"); }
+    await readEngine();
+  }
   function renderSide(target, p) {
     const box = $(target);
+    LAST = p;
     projectorChoices(p);
     cvecChoices(p);
     box.innerHTML = sideHtml(p);
@@ -524,10 +545,10 @@
     }, 200);
   }
   function markField(name, msg) {
-    $$("#ld-fields .ferr").forEach(x => x.remove());
-    $$("#ld-fields [aria-invalid]").forEach(x => x.removeAttribute("aria-invalid"));
+    $$("#ld-fields-model .ferr, #ld-fields .ferr").forEach(x => x.remove());
+    $$("#ld-fields-model [aria-invalid], #ld-fields [aria-invalid]").forEach(x => x.removeAttribute("aria-invalid"));
     if (!msg) return;
-    const box = name ? $(`#ld-fields .field[data-name="${name}"]`) : null;
+    const box = name ? $(`#ld-fields-model .field[data-name="${name}"], #ld-fields .field[data-name="${name}"]`) : null;
     const p = document.createElement("p"); p.className = "ferr"; p.textContent = msg; p.setAttribute("role", "alert");
     if (box) { box.append(p); el(name).setAttribute("aria-invalid", "true"); } else $("#ld-fields").prepend(p);
   }
@@ -735,6 +756,7 @@
     profileBar("#ld-prof");
   }
   async function refresh() {
+    readEngine();
     try {
       INFO = await get("api/loader");
     } catch (e) {
@@ -803,18 +825,20 @@
     if (e.target === el(RX)) rxChanged();
     syncMtp(); replan();
   };
-  $("#ld-form").addEventListener("input", formInput);
-  $("#ld-form").addEventListener("change", formInput);
+  for (const host of ["#ld-fields-model", "#ld-form"]) {
+    $(host).addEventListener("input", formInput);
+    $(host).addEventListener("change", formInput);
+  }
   if (window.TadamooModels) TadamooModels.onChange(() => {
     if (viewOn === "loader") { replan(); refreshProfiles(); }
   });
-  $("#ld-form").onsubmit = e => e.preventDefault();
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-act]");
     if (!b || b.disabled) return;
     if (b.dataset.act === "load") load(readForm(), "#ld-side", "loader", undefined, b.dataset.force === "1");
     if (b.dataset.act === "calibrate") calibrate();
     if (b.dataset.act === "length-set") setLength();
+    if (b.dataset.act === "unload") unload();
   });
   document.addEventListener("tadamoo:view", e => { if (e.detail === "loader" || e.detail === "settings") refresh(); });
   document.addEventListener("tadamoo:key", () => { if (viewOn === "loader" || viewOn === "settings") refresh(); });

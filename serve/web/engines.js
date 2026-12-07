@@ -1,6 +1,6 @@
 "use strict";
-/* Models > the engine tabs (RTX 30/40, Mac, AMD, Intel, Unified memory): one tab per engine the hardware of this PC
-   supports, next to the Qwen Loader, which stays as it is. A tab installs its engine from a folder or archive the person
+/* Models > the Strata tabs (one per hardware: NVIDIA RTX 30/40, Mac, AMD, Intel, unified memory): one tab per engine the
+   hardware of this PC supports, right after Basalt+. A tab installs its engine from a folder or archive the person
    points to, loads a model into it (only the controls the engine supports are shown) and stops it. The server decides
    what is shown (GET api/loader/engines); "All engines" lists every tab, also those this PC cannot run. */
 (() => {
@@ -315,7 +315,7 @@
     for (const p of panels.values()) p.remove();
     buttons.clear(); panels.clear(); ui.clear();
     labelAll();
-    let after = anchor;
+    let after = anchor, at = document.getElementById("sub-qwen");    // the Strata tabs come right after Basalt+
     for (const tab of (data && data.tabs) || []) {
       if (tab.builtin) continue;
       const b = h("button", "btn subtab", tr("eng.tab." + tab.id) || tab.label);
@@ -332,7 +332,7 @@
       p.setAttribute("aria-labelledby", b.id);
       p.hidden = true;
       fill(tab, p);
-      strip.insertBefore(b, allBtn);
+      if (at) { at.after(b); at = b; } else strip.insertBefore(b, allBtn);
       after.after(p);
       after = p;
       buttons.set(tab.id, b);

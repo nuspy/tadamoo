@@ -95,6 +95,9 @@ main { flex: 1; min-height: 0; display: flex; padding: 0 28px 20px; }
 .col-l { overflow: auto; }
 .col-l > .speed { flex: 1 0 auto; min-height: 330px; }
 .sh { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 20px; font: 600 14.5px/1 var(--font-sans); color: var(--fg); border-bottom: 1px solid var(--line-soft); flex: none; }
+/* the titles of sections and of the groups inside them are orange in every tab (body: above the tabs' own sheets, loaded later) */
+body .sh > b, body .ldgroup > legend, body .ldgroup > summary, body .ldsafe > summary, body .csgroup > legend, body .nw-set > legend,
+body .sud-route > legend, body .wz-mon > legend, body .view :is(h2, h3, h4):not(.answer *, .cmsg *, .cv-group *, dialog *) { color: var(--accent); }
 .sh span { font: 400 13px/1 var(--font-mono); color: var(--fg-3); }
 .sh button { font: 400 13px/1 var(--font-mono); color: var(--fg-3); }
 .sh button:hover { color: var(--fg); }
@@ -556,16 +559,25 @@ fieldset:disabled input, fieldset:disabled select { opacity: .7; }
 .loader { overflow: auto; }
 .ldgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 16px; align-items: start; padding-bottom: 8px; }
 .ldmodel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* Basalt+: the profile, the model with its own groups, then one card per group of settings; far apart, tight inside */
+.ldmain, .ldform, #ld-fields { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ldmain > .sec, .ldform > .sec { margin: 0; }
+.ldprofsec { background: var(--surface); }
+.ldprofsec > .setnote { padding: 8px 16px 0; font-size: 14px; }
+.ldmodelsec .ldmodels { margin: 0; }
 .ldgroup { border: 0; margin: 0; padding: 0; min-width: 0; border-top: 1px solid var(--line-soft); }
-.ldgroup legend { padding: 16px 20px 0; font: 600 15px/1.4 var(--font-sans); float: left; width: 100%; }
-.ldgroup .fields { clear: both; padding-top: 12px; }
-.ldgroup summary { padding: 0 20px; min-height: 48px; display: flex; align-items: center; cursor: pointer; font: 600 15px/1.4 var(--font-sans); }
+#ld-fields > .ldgroup { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ldgroup legend { padding: 10px 16px 0; font: 600 15px/1.4 var(--font-sans); float: left; width: 100%; }
+.ldgroup .fields { clear: both; padding: 8px 16px 12px; gap: 10px 18px; }
+.ldgroup .field { gap: 4px; }
+.ldgroup .field .help { line-height: 1.45; }
+.ldgroup summary { padding: 0 16px; min-height: 44px; display: flex; align-items: center; cursor: pointer; font: 600 15px/1.4 var(--font-sans); }
 .ldgroup summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .field .help.unsup { color: var(--warn); }
 .field.check label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .field.check input { width: 22px; height: 22px; accent-color: var(--accent); margin: 0; flex: none; }
 .fields select:disabled, .fields input:disabled { opacity: .5; }
-.ldprof { padding: 14px 20px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line-soft); }
+.ldprof { padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
 .pfrow { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .pfrow.wrap { flex-wrap: wrap; }
 .pfrow label { font: 500 15px/1.4 var(--font-sans); flex: none; }
@@ -581,9 +593,9 @@ fieldset:disabled input, fieldset:disabled select { opacity: .7; }
 .pfmsg { margin: 0; flex: none; font-size: 15px; }
 .pfmsg[data-kind="err"], .ldstate[data-kind="err"] { color: #FF8FA3; }
 .pfmsg:empty { display: none; }
-.ldsafe { margin: 0; border-top: 1px solid var(--line-soft); }
-.ldsafe > summary { min-height: 48px; display: flex; align-items: center; padding: 0 20px; cursor: pointer; font: 600 15px/1.4 var(--font-sans); }
-.ldsafe dl { margin: 0; padding: 0 20px 16px; display: grid; gap: 4px; }
+.ldsafe { margin: 0; display: block; }
+.ldsafe > summary { min-height: 44px; display: flex; align-items: center; padding: 0 16px; cursor: pointer; font: 600 15px/1.4 var(--font-sans); }
+.ldsafe dl { margin: 0; padding: 0 16px 12px; display: grid; gap: 4px; }
 .ldsafe dt { margin-top: 8px; font: 500 15px/1.4 var(--font-sans); }
 .ldsafe dd { margin: 0; color: var(--fg-2); font-size: 15px; line-height: 1.5; }
 .ldside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -605,11 +617,23 @@ fieldset:disabled input, fieldset:disabled select { opacity: .7; }
 .res-items b { font: 400 14px/1.4 var(--font-mono); color: var(--fg); }
 .spd dd b { font: 600 20px/1.2 var(--font-mono); color: var(--accent); margin-right: 4px; }
 .ldspeed .setnote { padding: 0 20px 12px; font-size: 14px; }
-.ldgo { padding: 0; }
-.ldwhy { margin: 0; padding: 14px 20px 0; color: #FF8FA3; font-size: 15px; line-height: 1.5; }
-.ldgo .ldstate { padding: 10px 20px 0; margin: 0; }
+/* Load: first in the right column, big, and held at its top while the column scrolls */
+.ldgo { padding: 0; position: sticky; top: 0; z-index: 4; box-shadow: 0 6px 12px rgba(5, 7, 9, .45); }
+.ldwhy { margin: 0; padding: 0 16px 10px; color: #FF8FA3; font-size: 15px; line-height: 1.5; text-align: center; }
+.ldgo .ldstate, .ldgo .ldeng { padding: 0 16px 10px; margin: 0; text-align: center; }
+.ldgo [data-act=unload] { min-height: 44px; padding-inline: 24px; }
 .ldgo .ldstate:empty { display: none; }
-.ldgo .setactions { border-top: 0; }
+.ldgo .setactions { border-top: 0; justify-content: center; padding: 12px 16px; }
+.ldgo [data-act=load] { width: 100%; min-height: 64px; justify-content: center; font: 700 24px/1.2 var(--font-sans); letter-spacing: .02em; }
+/* wide screens: the two columns fill the view's height and each scrolls on its own */
+@media (min-width: 981px) {
+  #view-loader:not([hidden]):has(> #ld-qwen:not([hidden])) { display: flex; flex-direction: column; overflow: hidden; }
+  #view-loader:has(> #ld-qwen:not([hidden])) > * { flex: none; }
+  #view-loader:has(> #ld-qwen:not([hidden])) > #ld-qwen { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #ld-qwen > .ldgrid { flex: 1; min-height: 0; align-items: stretch; padding-bottom: 0; }
+  #ld-qwen .ldmain, #ld-qwen .ldside { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 16px; }
+  #ld-qwen .ldmain { padding-right: 4px; }
+}
 #st-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; padding: 0 16px 16px; }
 #st-side > .sec { border-color: var(--line-soft); }
 @media (max-width: 980px) {
@@ -647,8 +671,7 @@ fieldset:disabled input, fieldset:disabled select { opacity: .7; }
 
 /* ---- Models (models.js): the picker, the folders, the jobs, the conversion dialog ---- */
 .ldgpu { padding: 14px 20px; margin-bottom: 16px; font-size: 16px; }
-.ldmodels { margin-bottom: 16px; }
-.mdl { display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 16px; min-width: 0; }
+.mdl { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px 12px; min-width: 0; }
 .mdl-pick { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .mdl-pick label { font: 500 15px/1.4 var(--font-sans); }
 .mdl-pick select { min-height: 48px; padding: 8px 12px; flex: 1 1 260px; min-width: 0; }
@@ -709,14 +732,10 @@ fieldset:disabled input, fieldset:disabled select { opacity: .7; }
 .mdl-problems:empty { display: none; }
 .mdl-cmd { display: block; font-size: 13px; color: var(--fg-2); overflow-wrap: anywhere; }
 .mdl-dlg .setactions { padding: 8px 0 0; border-top: 0; }
-#view-loader[data-blocked] .ldgrid { display: none; }
-.stmodels { margin-bottom: 16px; }
+#view-loader[data-blocked] :is(.ldprofsec, #ld-fields-model, .ldform, .ldside) { display: none; }
+#view-loader[data-blocked] .ldgrid { grid-template-columns: minmax(0, 1fr); }
 .stmodels .mdl-dirs { padding: 14px 20px 16px; }
 .stmodels > .warnnote { padding: 14px 20px 0; }
-.mdl-defbox { padding: 0 20px 16px; }
-.mdl-defbox select { min-height: 48px; padding: 8px 12px; }
-.mdl-defbox .setstatus:empty { display: none; }
-.mdl-def { color: var(--fg-2); font-size: 15px; line-height: 1.5; }
 .mdl-goset { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* the VRAM left free: slider + number, and the live figures under it */
@@ -739,7 +758,6 @@ fieldset:disabled input, fieldset:disabled select { opacity: .7; }
 @media (max-width: 640px) {
   .mdl { padding: 12px 16px 14px; }
   .ldgpu { padding: 12px 16px; }
-  .stmodels .mdl-dirs, .mdl-defbox { padding-inline: 16px; }
   .mdl-act .btn, .mdl-dirs .setactions .btn { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) { .mdl-bar i { transition: none; } }
@@ -936,7 +954,7 @@ body[data-view="logs"] main { padding-bottom: calc(12px + env(safe-area-inset-bo
 }
 
 /* ---- Download models panel (serve/web/download.js) ---- */
-.lddownload.sec { display: block; margin-bottom: 16px; min-width: 0; }
+.lddownload.sec { display: block; min-width: 0; }
 .dlpanel > summary { min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0 20px; cursor: pointer; font: 600 16px/1.4 var(--font-sans); }
 .dl-count { color: var(--fg-2); font-weight: 400; font-size: 14px; }
 .dl-body { display: flex; flex-direction: column; gap: 12px; padding: 0 20px 16px; min-width: 0; }
