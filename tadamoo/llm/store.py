@@ -41,6 +41,7 @@ OAUTH_FIELDS = ("access_token", "refresh_token", "id_token")
 CHAT_APIS = {"openai", "lmstudio", "vllm", "gemini", "anthropic"}
 IDLE_KINDS = ("basalt", "lmstudio", "vllm", "llamacpp")      # the providers that run on this PC and can be unloaded when nobody uses them
 IDLE_DEFAULT_MINUTES = 10
+PROGRAM_ENV = "TADAMOO_PROGRAM"                     # "1" in the agent of a conversation that answers a program outside TaDaMoo
 
 
 def data_dir() -> Path:
@@ -442,6 +443,10 @@ class SecureRegistry(Registry):
     def resolve_route(self, function: str, local_loaded: Optional[bool] = True) -> Tuple[Optional[str], str]:
         """Where a call of the function goes right now: (provider id, or None for the local engine, and how it got there: "direct", "primary", "swap",
         "fallback", "refused" or "local"). `local_loaded` False means no model is loaded in the local engine."""
+        if function == "executor" and os.environ.get(PROGRAM_ENV) == "1":
+            pid, via = self.resolve_route("external", True)      # an agent that answers a program outside TaDaMoo: Models > Other programs
+            if pid is not None:
+                return pid, via
         data = self.load()
         assignments = data.get("assignments") or {}
         raw = dict.get(assignments, function) or ""

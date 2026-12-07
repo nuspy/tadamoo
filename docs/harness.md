@@ -1044,12 +1044,13 @@ the mode is meant to be compared on the same tasks with `tadamoo.eval` before it
 TaDaMoo's own functions (the Chat, the agent's loop, the planner, the judges) can each use a different model: the one loaded in
 this TaDaMoo, another one on this PC, a cloud service, a command-line agent, or Jev for judging. The choice is made on the
 Models page, sub-tab Providers. Other programs that call this server through the OpenAI or Anthropic interface are one more function there,
-`external` ("Other programs"): with no provider chosen they meet the loaded model, as ever; with one chosen, `/v1/chat/completions` and
-`/v1/messages` (streamed or not, with tools) are carried to that provider and answered in the interface the program spoke, and `/v1/models`
-lists the provider's model. The function never follows the Primary model, never joins a swap and never falls back to the loaded model, so the
-program is told when the provider fails. `/v1/responses` is answered only by the loaded model, and `/v1/messages/count_tokens` is an estimate.
-TaDaMoo's own pieces (the Chat page, the voice service, its clients) name themselves by a header or by `TaDaMoo` in the user agent and are never
-carried away. Whoever holds this server's key spends the chosen provider's quota.
+`external` ("Other programs"). On TaDaMoo's port (7232) such a program is answered by the agent (`serve/external_agent.py`): one conversation
+per program, named by `X-Session-Id` or the request's `user` (`metadata.user_id`), in the automatic mode with its confirmations given, and only
+the final answer comes back, in the interface the program spoke (`/v1/chat/completions`, `/v1/messages`, `/v1/responses`, `/v1/completions`);
+`/v1/models` lists `tadamoo-agent`. The provider chosen for Other programs is the model of those conversations' agent (`executor`), else
+the agent's own. The engine port (7233, `--engine-port`) is the loaded model alone, and the harness's own model calls go there once its router
+has chosen the local model. TaDaMoo's own pieces (the Chat page, the voice service, its clients) name themselves by a header or by `TaDaMoo` in
+the user agent and keep the model's answers on 7232.
 
 - `tadamoo/llmswitch/` is the vendored llmswitch package (see its `UPSTREAM.md`); `tadamoo/llm/` is TaDaMoo's layer over it.
 - Keys and tokens are kept in the Windows credential manager (the registry file holds only a reference). The page can send

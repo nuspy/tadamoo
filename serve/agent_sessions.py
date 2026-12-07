@@ -40,6 +40,7 @@ from tadamoo import context_patterns as context_patterns_mod
 from tadamoo import questions as qs
 from tadamoo.llmswitch import reasoning
 from tadamoo.permission_level import CHANNELS, lower as lower_level
+from tadamoo.llm.store import PROGRAM_ENV
 from tadamoo.personal_skills.store import PersonalSkills, SkillError
 from tadamoo.personal_skills.values import resolve as resolve_values
 from tadamoo.rag.choice import decide, known as known_archives, listing as rag_listing, parse_command as rag_command, reply as rag_reply
@@ -1401,6 +1402,8 @@ class SessionManager:
             env["TADAMOO_API_KEY"] = self.api_key
         env.setdefault("TADAMOO_URL", self.endpoint)               # the commands the conversation runs (a production that reports its stages to the plan) find this server
         env["TADAMOO_SESSION_ID"], env["TADAMOO_SESSION_TOKEN"] = sid, self.session_token(sid)
+        if rec.get("program"):
+            env[PROGRAM_ENV] = "1"
         env["TADAMOO_INFERENCE"] = json.dumps(ip.resolve(rec.get("inference_ref"))["settings"], ensure_ascii=False)       # what a command this conversation runs takes when it cannot ask
         flags = (subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW) if os.name == "nt" else 0
         log = open(history / "process.log", "ab")
@@ -2490,6 +2493,12 @@ class SessionManager:
         if not told:
             self._push(sid, {"event": "mode", "mode": mode})
         return self.get(sid)
+
+    def for_program(self, sid: str) -> None:
+        """The conversation answers a program outside TaDaMoo: its agent takes the model of Models > Other programs when one is chosen."""
+        with self._lock:
+            self._record(sid)["program"] = True
+            self._save()
 
     def hold_level(self, sid: str, level: str, follow: bool = False) -> str:
         """The mode of a turn that comes from a channel whose level is `level`: never above it, and the level itself when `follow` (a channel's

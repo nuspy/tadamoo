@@ -5,7 +5,7 @@
 The server speaks the OpenAI and the Anthropic APIs on two ports:
 
 - **7233** (`--engine-port`, 0: none): the loaded model alone. Only the routes below, straight to the model: no agent, no page, no routing to providers.
-- **7232** (`--port`): TaDaMoo, its page and the harness. The same routes serve TaDaMoo's own pieces, and the programs outside it as Models > Other programs sets.
+- **7232** (`--port`): TaDaMoo, its page and the harness. A program outside TaDaMoo that calls these routes here gets the **agent**: one conversation per program (named by `X-Session-Id`, or the request's `user` / `metadata.user_id`; without them, one per request), in the automatic mode, and only its final answer, in the interface it spoke. Its model is the provider of Models > Other programs, else the agent's own. TaDaMoo's own pieces (the Chat page, the voice service, its clients) keep the model's answers.
 
 
 | endpoint | API |
