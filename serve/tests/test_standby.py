@@ -170,3 +170,20 @@ class NoModel(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LoadAtStart(unittest.TestCase):
+    """A server started with no model loads the Machine Default at once when the chat is on this engine, and nothing when it is on a provider."""
+
+    def test_the_machine_default_loads_at_start_only_when_the_chat_is_local(self):
+        from serve import local_power
+        svc = object()
+        with mock.patch.object(local_power, "chat_is_local", return_value=False), mock.patch.object(local_power, "wake_default") as wake, \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertFalse(local_power.load_at_start(svc, "registry"))
+        wake.assert_not_called()
+        with mock.patch.object(local_power, "chat_is_local", return_value=True), mock.patch.object(local_power, "wake_default", return_value=True) as wake, \
+             contextlib.redirect_stdout(io.StringIO()) as said:
+            self.assertTrue(local_power.load_at_start(svc, "registry"))
+        wake.assert_called_once_with(svc, "registry")
+        self.assertIn("Machine Default loads now", said.getvalue())

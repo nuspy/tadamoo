@@ -99,6 +99,16 @@ def chat_is_local(registry: Any) -> bool:
         return False
 
 
+def load_at_start(svc: Any, registry: Any) -> bool:
+    """The server started with no model (standby): when the Primary model is this engine and the chat is on it, the Machine Default loads
+    now, as the first prompt would make it load. Nothing happens when the chat is on a provider outside the PC."""
+    if not chat_is_local(registry):
+        print("[server] standby: the chat is on a provider, no model loads at start", flush=True)
+        return False
+    print("[server] standby: the chat is on this engine, the Machine Default loads now", flush=True)
+    return wake_default(svc, registry)
+
+
 def wake_default(svc: Any, registry: Any, wait_s: float = 900.0, sleep: Callable[[float], None] = time.sleep) -> bool:
     """A prompt reached a server in standby: loads the Machine Default and waits for it. False (and nothing loads) when the chat function is not on the local engine."""
     from serve import engine_host, loader_api
