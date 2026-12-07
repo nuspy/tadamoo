@@ -50,7 +50,7 @@ Every option is accepted with one or two dashes and in any case (`-gui`, `--gui`
     script only says what it would do.
 
 **Which model starts** with `-browser` / `-server`: the first of these that is set: `--model`; the model saved in the
-load profile; the **default server model** (chosen in **Settings → Default server model**);
+load profile; the model of the **default load profile** (★ in **Models → Basalt+**);
 the model already in the config file. When none is set, the script stops with exit code 1 and says how to choose one.
 The memory check uses the Loader's own plan; a start that would need the page file to grow is refused, as is a GPU the
 engine does not support (exit code 1).
@@ -125,8 +125,8 @@ Settings changed by hand are kept, and the panel says which preset is in use.
 ### Models: folders, conversion, verification
 
 **Settings → Models folders** holds one or more **models folders** (the Loader asks for them the first time), for
-example the folder of your `.basalt` files and LM Studio's download folder; **Settings → Default server model** is the
-model the scripts and the app start without `--model`. The Loader picks the model to load from them. Every `.basalt` and `.gguf` under them is described from its header alone and cached;
+example the folder of your `.basalt` files and LM Studio's download folder; without `--model` the scripts and the app start the
+default load profile's model. The Loader picks the model to load from them. Every `.basalt` and `.gguf` under them is described from its header alone and cached;
 nothing reads the weights. Each model gets a status:
 
 - **Ready**: a `.basalt` file the engine can open. **Verify** checks every section's SHA-256 in the background.
@@ -229,7 +229,7 @@ expert cache auto, resident experts, 1.5 GB left free, 15 CPU workers, image inp
 Per user, never in the repository, in the **user data folder**: `%APPDATA%\TaDaMoo\` on Windows,
 `~/Library/Application Support/TaDaMoo/` on macOS, `$XDG_DATA_HOME/tadamoo/` (`~/.local/share/tadamoo/`) elsewhere, or
 `TADAMOO_DATA`. It holds `profiles.json` (load profiles, the default profile), `presets.json` (the chat presets; copy the file to move them), `models.json` (the
-models folders, the default server model, the last output folder), `machine.json` (the wizard's answers: the share of
+models folders, the last output folder), `machine.json` (the wizard's answers: the share of
 RAM and commit, the VRAM to leave free, where the monitor is), `calibration\<model>.json` (the measured speeds and
 memory), `prefs.json` (the language) and the app's `desktop.json`. Caches that can be rebuilt stay in `%USERPROFILE%\.cache\tadamoo\` (`~/.cache/tadamoo/`, or
 `TADAMOO_CACHE`): the header scan, the logs of conversion and verification jobs, the tokenizer and vision files

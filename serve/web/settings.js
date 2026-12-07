@@ -3,7 +3,7 @@
    limit every plan keeps free for other programs (GET/POST /api/prefs), and whether the configuration wizard is
    offered at start (this browser). Every value decided when the model loads (context, KV cache, speculation, VRAM to
    leave free, port, ...) is in the Loader: the "Loading parameters" card here shows what runs and opens the Loader
-   (loader.js fills it); the models folders and the default server model are models.js's. */
+   (loader.js fills it); the models folders are models.js's. */
 (() => {
   const msg = (el, text, kind) => { el.textContent = text; el.dataset.kind = kind || ""; };
   async function prefs() {

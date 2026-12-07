@@ -285,8 +285,8 @@ class Tabs(unittest.TestCase):
             self.assertIn(f'name: "{_section}.{key}"', loader_js, key)
         self.assertNotIn("#st-", loader_js)
         models_js = self.text("models.js")
-        self.assertNotIn('data-m="default"', models_js)         # the default server model is chosen in the folders' box
-        self.assertIn('id="st-defmodel"', models_js)
+        self.assertNotIn('data-m="default"', models_js)
+        self.assertNotIn('st-defmodel', models_js)                # no default server model: a start takes the default profile's
         self.assertNotIn('dirsEditor("ldx"', models_js)          # the folders are edited in that one box
 
     def test_every_loader_field_and_choice_is_explained_in_english_and_italian(self):

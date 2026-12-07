@@ -1141,7 +1141,7 @@ def wizard_cli(argv) -> int:
     given), and with --save step 6. The measurement needs a server: the Loader's wizard does it."""
     import argparse
     ap = argparse.ArgumentParser(prog="python -m serve.loader wizard")
-    ap.add_argument("--model", help="the .basalt file (default: the default server model, else the demo sizes)")
+    ap.add_argument("--model", help="the .basalt file (default: the default profile's model, else the demo sizes)")
     ap.add_argument("--monitor", choices=MONITOR_PLACES, help="where the main monitor is, as confirmed by the user")
     ap.add_argument("--free-share", type=float, help="the share of RAM and commit left to other programs (0.15)")
     ap.add_argument("--vram-libera", type=float, help="GB of VRAM left to other programs (default: the proposal)")
@@ -1151,7 +1151,7 @@ def wizard_cli(argv) -> int:
     ap.add_argument("--json", action="store_true", help="one JSON object instead of lines")
     a = ap.parse_args(argv)
     from serve import models
-    model = a.model or models.default_model()
+    model = a.model or models.profile_model()
     try:
         model = models.check_basalt(model) if model else None
         facts = models.facts_for(model) if model else dict(DEMO_FACTS)

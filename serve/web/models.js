@@ -20,11 +20,8 @@
       origin: "Origin", originHelp: "Where this model comes from, as the list shows it (a Hugging Face repository, who made it). Empty = what the file says.",
       originSave: "Save", originSaved: "Origin saved.",
       vision: "vision", outside: "outside the folders (from the config file)",
-      choose: "Use", verify: "Verify", conv: "Convert…", isDefault: "server default",
-      defaultSet: "“{0}” is now the default server model: Avvia-TaDaMoo.ps1 without --model starts it.",
-      defModel: "Default server model", defModelHelp: "Avvia-TaDaMoo.ps1 and the app start this model when no --model is given. Each load can still pick another one in the Loader. It is saved as soon as you choose.",
-      defNone: "None: the config file's model", defIs: "Default server model: {0}.", defNoneShort: "No default server model.",
-      inSettings: "Change it in Settings", dirsIn: "Models folders ({0}): in Settings",
+      choose: "Use", verify: "Verify", conv: "Convert…",
+      dirsIn: "Models folders ({0}): in Settings",
       dlgTitle: "Convert “{0}”?", out: "Output folder", file: "The new file: {0}", cmd: "Command", cancel: "Cancel",
       go: "Convert (writes ~{0} GB)", planning: "Checking disk and memory…",
       job: { convert: "Converting “{0}”", verify: "Verifying “{0}”" },
@@ -48,11 +45,8 @@
       origin: "Origine", originHelp: "Da dove viene questo modello, come lo mostra l'elenco (un repository di Hugging Face, chi l'ha fatto). Vuoto = quello che dice il file.",
       originSave: "Salva", originSaved: "Origine salvata.",
       vision: "visione", outside: "fuori dalle cartelle (dal file di configurazione)",
-      choose: "Usa", verify: "Verifica", conv: "Converti…", isDefault: "predefinito per il server",
-      defaultSet: "«{0}» ora è il modello predefinito per il server: Avvia-TaDaMoo.ps1 senza --model avvia questo.",
-      defModel: "Modello predefinito per il server", defModelHelp: "Avvia-TaDaMoo.ps1 e l'app avviano questo modello quando non si indica --model. Ogni caricamento può comunque sceglierne un altro nel Loader. Si salva appena scegli.",
-      defNone: "Nessuno: il modello del file di configurazione", defIs: "Modello predefinito per il server: {0}.", defNoneShort: "Nessun modello predefinito per il server.",
-      inSettings: "Cambialo nelle Impostazioni", dirsIn: "Cartelle dei modelli ({0}): nelle Impostazioni",
+      choose: "Usa", verify: "Verifica", conv: "Converti…",
+      dirsIn: "Cartelle dei modelli ({0}): nelle Impostazioni",
       dlgTitle: "Convertire «{0}»?", out: "Cartella di uscita", file: "Il nuovo file: {0}", cmd: "Comando", cancel: "Annulla",
       go: "Converti (scrive ~{0} GB)", planning: "Controllo disco e memoria…",
       job: { convert: "Conversione di «{0}»", verify: "Verifica di «{0}»" },
@@ -155,14 +149,13 @@
     return c.map(x => `<li>${esc(x)}</li>`).join("");
   }
   function card(m) {
-    const isDef = same(m.path, M.default_model);
     const acts = m.status === "ready"
       ? `<button type="button" class="btn" data-m="choose" data-path="${esc(m.path)}" ${same(m.path, selected) ? "aria-pressed=\"true\"" : ""}>${esc(t("choose"))}</button>
          <button type="button" class="btn ghost" data-m="verify" data-path="${esc(m.path)}">${esc(t("verify"))}</button>`
       : m.status === "convert" ? `<button type="button" class="btn primary" data-m="conv" data-id="${esc(m.id)}">${esc(t("conv"))}</button>` : "";
     return `<li class="mdl-card" data-s="${m.status}">
       <div class="mdl-h"><b>${esc(m.name)}</b><span class="badge" data-s="${m.status}">${BADGE[m.status] || ""} ${esc(t(m.status))}</span>
-        ${m.role !== "model" ? `<span class="badge" data-s="att">${esc(t("attached"))}</span>` : ""}${isDef ? `<span class="badge" data-s="def">★ ${esc(t("isDefault"))}</span>` : ""}</div>
+        ${m.role !== "model" ? `<span class="badge" data-s="att">${esc(t("attached"))}</span>` : ""}</div>
       <p class="mdl-path"><code>${esc(m.path)}</code>${m.files && m.files.length > 1 ? ` <span>+${m.files.length - 1}</span>` : ""}${m.outside ? ` · ${esc(t("outside"))}` : ""}</p>
       <ul class="chips">${chips(m)}</ul>
       <p class="mdl-why">${esc(say(m.reason))}</p>
@@ -195,7 +188,7 @@
     if (selected && readyOnes().some(m => same(m.path, selected))) return;
     const cur = M && M.current;
     const r = readyOnes();
-    selected = (r.find(m => same(m.path, cur)) || r.find(m => same(m.path, M && M.default_model)) || r[0] || {}).path || null;
+    selected = (r.find(m => same(m.path, cur)) || r.find(m => same(m.path, M && M.profile_model)) || r[0] || {}).path || null;   // loaded, else the default profile's
   }
   function jobHtml() {
     const j = M && M.job;
@@ -227,10 +220,7 @@
       </div>
       ${sel ? `<ul class="chips mdl-sel-chips" aria-live="polite">${chips(sel)}</ul>
         ${tip(sel) ? `<p class="setnote mdl-tip">${esc(tip(sel))}</p>` : ""}
-        <div class="pfrow wrap">${same(sel.path, M.default_model) ? `<span class="badge" data-s="def">★ ${esc(t("isDefault"))}</span>` : ""}
-          <button type="button" class="btn ghost" data-m="verify" data-path="${esc(sel.path)}">${esc(t("verify"))}</button></div>` : ""}
-      <div class="pfrow wrap mdl-def"><span>${esc(M.default_model ? t("defIs", nameOf(M.default_model)) : t("defNoneShort"))}</span>
-        <a class="btn ghost mdl-goset" href="#settings">${esc(t("inSettings"))}</a></div>
+        <div class="pfrow wrap"><button type="button" class="btn ghost" data-m="verify" data-path="${esc(sel.path)}">${esc(t("verify"))}</button></div>` : ""}
       <p class="setstatus mdl-msg" role="status" aria-live="polite"></p>
       ${jobHtml()}
       <details class="mdl-all"><summary>${esc(t("all", c.ready || 0, c.convert || 0, c.incompatible || 0))}</summary>
@@ -251,18 +241,7 @@
     }
     const st = $("#st-models");
     if (st && M) {
-      const keep = document.activeElement && document.activeElement.id === "st-defmodel";
-      const known = !M.default_model || readyOnes().some(m => same(m.path, M.default_model));
-      st.innerHTML = `<div class="sh"><b>${esc(t("dirs"))}</b></div>${M.configured ? "" : `<p class="setnote warnnote">${esc(t("ask"))}</p>`}${dirsEditor("st", M.dirs)}
-        <div class="field mdl-defbox"><label for="st-defmodel">${esc(t("defModel"))}</label>
-          <select id="st-defmodel" aria-describedby="st-defmodel-h">${M.default_model ? "" : `<option value="">${esc(t("defNone"))}</option>`}${known ? ""
-            : `<option value="${esc(M.default_model)}">${esc(nameOf(M.default_model))}</option>`}${readyOnes().map(m =>
-            `<option value="${esc(m.path)}">${esc(`${m.name}${m.quant && !m.name.includes(m.quant) ? " · " + m.quant : ""}`)}</option>`).join("")}</select>
-          <p class="help" id="st-defmodel-h">${esc(t("defModelHelp"))}</p>
-          <p class="setstatus mdl-msg" role="status" aria-live="polite"></p></div>`;
-      const s = st.querySelector("#st-defmodel");
-      s.value = M.default_model ? ((readyOnes().find(m => same(m.path, M.default_model)) || {}).path || M.default_model) : "";
-      if (keep) s.focus();
+      st.innerHTML = `<div class="sh"><b>${esc(t("dirs"))}</b></div>${M.configured ? "" : `<p class="setnote warnnote">${esc(t("ask"))}</p>`}${dirsEditor("st", M.dirs)}`;
     }
   }
 
@@ -276,12 +255,6 @@
     const { r, j } = await api("api/models/verify", { path });
     if (!r.ok) { msg((j.error && j.error.message) || `HTTP ${r.status}`, "err"); return; }
     M.job = j; render(); watch();
-  }
-  async function makeDefault(path) {
-    const { r, j } = await api("api/models/default", { path });
-    if (!r.ok) { msg((j.error && j.error.message) || `HTTP ${r.status}`, "err"); return; }
-    M.default_model = j.default_model; render();
-    msg(t("defaultSet", nameOf(path)), "ok");
   }
   async function cancelJob() { const { j } = await api("api/models/cancel", {}); M.job = j; render(); }
   function watch() {
@@ -396,7 +369,6 @@
   });
   document.addEventListener("change", e => {
     if (e.target.id === "ld-mdl-sel") choose(e.target.value);
-    if (e.target.id === "st-defmodel" && e.target.value) makeDefault(e.target.value);
   });
 
   async function refresh(rescan) {

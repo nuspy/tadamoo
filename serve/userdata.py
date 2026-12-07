@@ -4,7 +4,7 @@
                       (macOS), $XDG_DATA_HOME/tadamoo (elsewhere; ~/.local/share/tadamoo without it)
 
 It holds what the user chose and must not be lost when a cache is cleared: the load profiles and inference presets
-(profiles.json), the models folders and the default server model (models.json), this PC's own settings from the
+(profiles.json), the models folders (models.json), this PC's own settings from the
 configuration wizard (machine.json) and each model's speed calibration (calibration/<model>.json). The desktop app
 keeps its window state there too (desktop.json). What can be rebuilt stays in modelfile.cache_root(): the models scan,
 the job logs, the tokenizer and vision files unpacked from a model, the engine's log.

@@ -21,8 +21,8 @@ option names are Strata's (`Avvia-Strata.ps1`), each with one or two dashes and 
   `-server` is the server alone, detached, without app or browser, for agents: the script returns once `/health`
   says the model is loaded. `-perApp` (internal) ties the server to the caller without any UI. The old `-Sfondo` and
   `-SoloServer` still work as `-server`, with a note.
-* **The model** (`--model "<file .basalt>"`): `--model`, else the load profile's model, else the default server model
-  (`python -m serve.models default`, set from the Loader), else the config file's; none set is an error that says how
+* **The model** (`--model "<file .basalt>"`): `--model`, else the load profile's model, else the default load
+  profile's model, else the config file's; none set is an error that says how
   to choose one (exit 1). The choice is printed with where it came from. A GGUF "Da convertire" is not started (the
   script says how to convert it; `-converti` shows the plan, asks and converts); a "Non compatibile" file is refused
   with the reason. `--vram-libera GB` (or `--vram-reserve-mib N`) overrides the profile's VRAM reserve.
@@ -92,7 +92,7 @@ header scan `models-scan.json`, the job logs `models-jobs\`, and per model the u
   built in and cannot be changed or deleted; it is computed from this PC (`serve/hardware.py`: cores, GPU, VRAM, RAM,
   commit) and the chosen model each time (`loader.safe()`) and keeps the config file's model. The default profile is
   the one made default by hand, else "Machine Default", else Valori sicuri.
-* **Models** (`serve/models.py`): the models folders and the default server model in `models.json`. The Loader's model
+* **Models** (`serve/models.py`): the models folders in `models.json`. The Loader's model
   section lists every model with its status and runs Verifica / Converti in the background (a conversion only after
   its plan was shown and confirmed, with free space and the commit below 75%).
 * **Model downloads** (`serve/catalog.py`, `serve/downloads.py`, `serve/web/download.js`): the Loader's "Scarica modelli"

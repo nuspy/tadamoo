@@ -39,7 +39,7 @@ sealed class MainForm : Form
     readonly Label reasonLabel = new() { AutoSize = true, ForeColor = Color.FromArgb(255, 143, 163), Font = new Font("Consolas", 10f), Margin = new Padding(0, 0, 0, 12), Visible = false };
     readonly FlowLayoutPanel startBar = new() { Dock = DockStyle.Bottom, AutoSize = false, Height = 84, WrapContents = false, Padding = new Padding(32, 12, 32, 16), BackColor = Color.FromArgb(21, 26, 31) };
     readonly Button go = Btn(Tr.T("Avvia", "Start"), true), headless = Btn(Tr.T("Avvia solo server", "Start server only"), false), quit = Btn(Tr.T("Esci", "Quit"), false);
-    readonly Button foldersBtn = Btn(Tr.T("Cartelle dei modelli…", "Models folders…"), false), defaultBtn = Btn(Tr.T("Usa come modello predefinito per il server", "Use as the default server model"), false);
+    readonly Button foldersBtn = Btn(Tr.T("Cartelle dei modelli…", "Models folders…"), false);
     readonly System.Windows.Forms.Timer poll = new() { Interval = 500 }, recheck = new() { Interval = 350 };
     // the folder prompt, shown instead of the start panel until the models folders are set
     readonly TableLayoutPanel folders = new() { Dock = DockStyle.Fill, Padding = new Padding(32, 24, 32, 24), BackColor = Bg, Visible = false };
@@ -49,7 +49,7 @@ sealed class MainForm : Form
     readonly Button folderGo = Btn(Tr.T("Continua", "Continue"), true);
     List<JsonElement> profileList = new();
     List<JsonElement> modelList = new();
-    string defaultModel;
+    string profileModel;
     string cfgPath;
     int serverPort;                 // the port of the server this window shows (this PC's)
     readonly ServerStore servers;   // the remote servers the person added (servers.json)
@@ -167,9 +167,6 @@ sealed class MainForm : Form
         mrow.Controls.AddRange(new Control[] { modelBox, foldersBtn });
         start.Controls.Add(mrow);
         start.Controls.Add(modelInfo);
-        var drow = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 0, 0, 12) };
-        drow.Controls.Add(defaultBtn);
-        start.Controls.Add(drow);
         start.Controls.Add(L(Tr.T("Profilo di caricamento", "Load profile"), 11.5f, Fg, FontStyle.Bold));
         start.Controls.Add(profiles);
         start.Controls.Add(L(Tr.T("VRAM da lasciare libera", "VRAM to leave free"), 11.5f, Fg, FontStyle.Bold));
@@ -211,7 +208,6 @@ sealed class MainForm : Form
         reserveBar.Scroll += (_, _) => { if (syncing) return; syncing = true; reserve.Value = Math.Min(reserve.Maximum, reserveBar.Value / 4m); syncing = false; recheck.Stop(); recheck.Start(); };
         reserve.ValueChanged += (_, _) => { if (syncing) return; syncing = true; reserveBar.Value = (int)Math.Min(reserveBar.Maximum, Math.Round(reserve.Value * 4)); syncing = false; recheck.Stop(); recheck.Start(); };
         foldersBtn.Click += (_, _) => ShowFolders(true);
-        defaultBtn.Click += async (_, _) => await MakeDefault();
         go.Click += async (_, _) => await StartServer();
         headless.Click += async (_, _) => await StartHeadless();
         quit.Click += (_, _) => { exiting = true; Close(); };
@@ -325,7 +321,7 @@ sealed class MainForm : Form
         modelBox.Items.Clear();
         if (code != 0) { modelInfo.Text = Tr.T("Non riesco a leggere i modelli:\n", "Cannot read the models:\n") + output; return; }
         var root = JsonDocument.Parse(output.Trim().Split('\n').Last()).RootElement.Clone();
-        defaultModel = root.TryGetProperty("default_model", out var dm) && dm.ValueKind == JsonValueKind.String ? dm.GetString() : null;
+        profileModel = root.TryGetProperty("profile_model", out var pm) && pm.ValueKind == JsonValueKind.String ? pm.GetString() : null;
         int incompatible = 0;
         foreach (var m in root.GetProperty("models").EnumerateArray())
         {
@@ -336,10 +332,10 @@ sealed class MainForm : Form
             modelBox.Items.Add($"{Status(st)} · {m.GetProperty("name").GetString()}{quant} · {Gb(m.GetProperty("size_bytes").GetInt64())}");
         }
         modelBox.Tag = incompatible;
-        // the model used last time, else the config file's, else the default server model, else the first ready one
+        // the model used last time, else the config file's, else the default load profile's, else the first ready one
         string last = ReadState("last_model");
         string current = root.TryGetProperty("current", out var cur) && cur.ValueKind == JsonValueKind.String ? cur.GetString() : null;
-        if (!SelectModel(opt.Model) && !SelectModel(last) && !SelectModel(current) && !SelectModel(defaultModel))
+        if (!SelectModel(opt.Model) && !SelectModel(last) && !SelectModel(current) && !SelectModel(profileModel))
         {
             int i = modelList.FindIndex(x => x.GetProperty("status").GetString() == "ready");
             if (i >= 0) modelBox.SelectedIndex = i;
@@ -361,7 +357,7 @@ sealed class MainForm : Form
     void ShowModelInfo()
     {
         var m = SelectedModel();
-        if (m == null) { defaultBtn.Visible = false; return; }
+        if (m == null) return;
         var e = m.Value;
         string st = e.GetProperty("status").GetString();
         var parts = new List<string> { e.GetProperty("path").GetString() };
@@ -373,20 +369,6 @@ sealed class MainForm : Form
         int inc = modelBox.Tag is int n ? n : 0;
         modelInfo.ForeColor = st == "ready" ? Fg2 : Bad;
         modelInfo.Text = string.Join(" · ", parts) + "\n" + why + extra + (inc > 0 ? Tr.T($"\n({inc} file non compatibili nelle cartelle: l'elenco completo è in «Carica modello».)", $"\n({inc} files not compatible in the folders: the full list is in the Loader.)") : "");
-        bool isDefault = defaultModel != null && string.Equals(defaultModel.Replace('\\', '/'), SelectedModelPath?.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase);
-        defaultBtn.Visible = st == "ready";
-        defaultBtn.Enabled = !isDefault;
-        defaultBtn.Text = isDefault ? Tr.T("★ Modello predefinito per il server", "★ Default server model") : Tr.T("Usa come modello predefinito per il server", "Use as the default server model");
-    }
-
-    async Task MakeDefault()
-    {
-        string path = SelectedModelPath;
-        if (path == null || !SelectedReady) return;
-        var (code, output) = await Py("-m", "serve.models", "default", "--set", path);
-        if (code != 0) { modelInfo.ForeColor = Bad; modelInfo.Text = output; return; }
-        defaultModel = path;
-        ShowModelInfo();
     }
 
     // ------------------------------------------------------------------ per-user state (%APPDATA%\TaDaMoo)

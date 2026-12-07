@@ -613,7 +613,7 @@ def _get_json(url: str):
 def compare_with_server(url: str, profile: str | None, model: str | None, config: str | None,
                         reserve_mib: int | None = None, port: int | None = None) -> dict:
     """What `Avvia-TaDaMoo.ps1 -server` would load (resolved as a new start: the profile, else the default one; the
-    model by --model > profile > default server model > config file) against the server answering at `url`. Valori
+    model by --model > profile > default profile > config file) against the server answering at `url`. Valori
     sicuri is the server's own computation (it knows the memory its engine gives back)."""
     from serve import models
     base = url.rstrip("/") + "/"

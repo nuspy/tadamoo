@@ -37,7 +37,7 @@
     drafter and its window, the expert cache, resident experts, **VRAM to leave free**, the PLE table, CPU workers,
     parallel slots, image input, the port), the load profiles and the **default profile** (★, Machine Default,
     Valori sicuri: this is where the default loading values live), the wizard, calibration and Load.
-  - **Settings**: the app's own preferences: language, the models folders, the **default server model**, the share of
+  - **Settings**: the app's own preferences: language, the models folders, the share of
     RAM and commit left to other programs, whether the wizard is offered at start. A *Loading parameters* line shows
     what runs now (for example "256K · q4_0 · spec 7 · 4 GB VRAM free") and the profile it matches, with **Open the
     Loader** to change it.
@@ -55,7 +55,7 @@
     Schema) validated and generated again with the error fed back (`structured_retries`, default 2).
   - **Model library**: one or more models folders, a header-only scan that marks every model *Ready*,
     *To convert* (a supported GGUF) or *Not compatible* (with the reason), conversion and verification in the
-    background, and the default server model.
+    background.
 - **Server**: default port 7232, `--listen-first` (the page answers while the model loads), `--standby` (the page
   answers and nothing is loaded until the Loader's Load), `--relaunch-on-model-change` (a Load of another model ends
   the server with exit code 75 so its owner starts it again with that model), `/api/settings`, `/api/loader/*`,

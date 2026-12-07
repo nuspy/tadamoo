@@ -208,11 +208,13 @@ def _fixed_drives() -> list[str]:
     return out
 
 
-def default_model() -> str | None:
-    """The model the server starts with when neither --model nor the profile names one ("Usa come modello
-    predefinito per il server"), per user next to the folders."""
-    m = read_store().get("default_model")
-    return m if isinstance(m, str) and m else None
+def profile_model() -> str | None:
+    """The model of the default load profile: what a start loads when neither --model nor a chosen profile names one."""
+    from serve import profiles
+    try:
+        return profiles.get_model(profiles.default_name())
+    except (OSError, ValueError):
+        return None
 
 
 ORIGIN_MAX = 120
@@ -241,15 +243,6 @@ def set_origin(path, text) -> str | None:
     data["origins"] = o
     write_store(data)
     return text or None
-
-
-def set_default_model(path) -> str | None:
-    """Save (a .basalt the engine can open) or clear (None) the default server model; ValueError with the reason."""
-    value = check_basalt(path) if path else None
-    data = read_store()
-    data["default_model"] = value
-    write_store(data)
-    return value
 
 
 def suggestions() -> list[str]:
@@ -1184,12 +1177,12 @@ def describe(path: str) -> dict:
 
 
 SOURCES = {"argument": ("--model", "--model"), "profile": ("il modello del profilo", "the profile's model"),
-           "default": ("il modello predefinito per il server", "the default server model"),
+           "default": ("il modello del profilo predefinito", "the default profile's model"),
            "config": ("il modello del file di configurazione", "the config file's model")}
 
 
 def resolve(model: str | None = None, profile: str | None = None, config: str | None = None) -> dict:
-    """The model a start uses: --model, else the load profile's, else the default server model, else the config
+    """The model a start uses: --model, else the load profile's, else the default profile's, else the config
     file's; with its status. {"model", "source", "status", "reason", "item"}; source None when none is set."""
     from serve import profiles, settings
     cands = [("argument", model)]
@@ -1198,7 +1191,7 @@ def resolve(model: str | None = None, profile: str | None = None, config: str | 
             cands.append(("profile", profiles.get_model(profile)))
         except (OSError, ValueError):
             pass
-    cands.append(("default", default_model()))
+    cands.append(("default", profile_model()))
     if config:
         try:
             cands.append(("config", settings.model_of(config)))
@@ -1211,11 +1204,10 @@ def resolve(model: str | None = None, profile: str | None = None, config: str | 
             return {"model": _posix(p), "source": source, "source_text": _say(*SOURCES[source]),
                     "status": item["status"], "reason": item["reason"], "item": item}
     return {"model": None, "source": None, "status": "none",
-            "reason": _say("Nessun modello scelto: passa --model \"<percorso del file .basalt>\", oppure scegli il "
-                           "«Modello predefinito per il server» nelle Impostazioni della pagina web (o nella schermata "
-                           "iniziale dell'app).",
-                           "No model chosen: pass --model \"<path of the .basalt file>\", or choose the “Default server "
-                           "model” in the web page's Settings (or on the app's start screen)."), "item": None}
+            "reason": _say("Nessun modello scelto: passa --model \"<percorso del file .basalt>\", oppure salva un "
+                           "profilo di caricamento con il suo modello e rendilo predefinito (Modelli > Basalt+).",
+                           "No model chosen: pass --model \"<path of the .basalt file>\", or save a load profile with "
+                           "its model and make it the default (Models > Basalt+)."), "item": None}
 
 
 # ------------------------------------------------------------------------------------------------ conversion plan
@@ -1764,7 +1756,7 @@ def listing(rescan: bool = False, config_model: str | None = None) -> dict:
                                                         "mtp_sources": [], "errors": [], "scanned_at": time.time()}
     out["suggestions"] = suggestions() if not st["dirs"] else []
     out["output_dir"] = st.get("output_dir")
-    out["default_model"] = default_model()
+    out["profile_model"] = profile_model()
     out["job"] = JOBS.status()
     if config_model:
         out["current"] = _posix(config_model)
@@ -1794,10 +1786,7 @@ def main(argv=None) -> int:
     js.add_argument("--config", help="a config file whose model is listed even outside the folders")
     ls = sub.add_parser("list", help="the models, one line each")
     ls.add_argument("--rescan", action="store_true")
-    df = sub.add_parser("default", help="the default server model (or --set FILE.basalt / --clear)")
-    df.add_argument("--set", dest="set_to")
-    df.add_argument("--clear", action="store_true")
-    rs = sub.add_parser("resolve", help="the model a start uses (--model > profile > default > config), as JSON; "
+    rs = sub.add_parser("resolve", help="the model a start uses (--model > profile > default profile > config), as JSON; "
                                         "exit 0 ready, 5 to convert, 6 not usable, 7 none chosen")
     rs.add_argument("--model")
     rs.add_argument("--profile")
@@ -1808,17 +1797,6 @@ def main(argv=None) -> int:
     cv.add_argument("--yes", action="store_true", help="run the conversion (after the plan was shown and confirmed)")
     cv.add_argument("--token", help="the plan's token, from a run without --yes")
     a = ap.parse_args(argv)
-    if a.cmd == "default":
-        try:
-            if a.clear:
-                set_default_model(None)
-            elif a.set_to:
-                set_default_model(a.set_to)
-        except ValueError as e:
-            print(str(e), file=sys.stderr)
-            return 2
-        print(json.dumps({"default_model": default_model()}, ensure_ascii=False))
-        return 0
     if a.cmd == "resolve":
         out = resolve(a.model, a.profile, a.config)
         print(json.dumps(out, ensure_ascii=False))

@@ -2333,7 +2333,7 @@ def make_handler(svc: Service, remote: bool = False):
             except BadBody as e:
                 self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
                 return
-            if what not in ("dirs", "plan", "convert", "verify", "cancel", "default", "download-plan", "download",
+            if what not in ("dirs", "plan", "convert", "verify", "cancel", "download-plan", "download",
                             "download-cancel", "hf-token", "origin"):
                 self._json(404, {"error": {"message": "not found"}})
                 return
@@ -2372,13 +2372,6 @@ def make_handler(svc: Service, remote: bool = False):
                     self._json(200, {"cancelled": downloads.DOWNLOADS.cancel(), **downloads.DOWNLOADS.status()})
                 elif what == "hf-token":
                     self._json(200, downloads.set_session_token(req.get("token")))
-                elif what == "default":
-                    try:
-                        models.set_default_model(req.get("path") or None)
-                    except ValueError as e:
-                        self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
-                        return
-                    self._json(200, {"default_model": models.default_model()})
                 else:
                     self._json(200, {"cancelled": models.JOBS.cancel(), **models.JOBS.status()})
             except models.DirsError as e:

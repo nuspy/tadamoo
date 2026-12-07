@@ -137,7 +137,7 @@ ogni punto sono più sotto e in [docs/WINDOWS.md](../../WINDOWS.md). Il fork inc
     PLE, thread CPU, slot paralleli, immagini, porta), i profili di caricamento e il **profilo predefinito** (★,
     Machine Default, Valori sicuri: è qui che stanno i valori di caricamento predefiniti), la configurazione guidata,
     la calibrazione e Carica.
-  - **Impostazioni**: le preferenze dell'app: lingua, cartelle dei modelli, **modello predefinito per il server**, quota
+  - **Impostazioni**: le preferenze dell'app: lingua, cartelle dei modelli, quota
     di RAM e commit lasciata agli altri programmi, se proporre la configurazione guidata all'avvio. Una riga
     *Parametri di caricamento* mostra cosa gira adesso (per esempio "256K · q4_0 · spec 7 · 4 GB di VRAM liberi") e il
     profilo che corrisponde, con **Apri il Loader** per cambiarlo.

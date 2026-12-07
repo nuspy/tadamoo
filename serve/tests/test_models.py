@@ -590,22 +590,21 @@ class WithModel(Base):
 
 
 class StartModel(WithModel):
-    def test_precedence_argument_profile_default_config(self):
+    def test_precedence_argument_profile_default_profile_config(self):
         cfg = str(self.cfg)
         r = models.resolve(None, None, cfg)
         self.assertEqual((r["source"], r["model"], r["status"]), ("config", self.a.as_posix(), "ready"))
-        models.set_default_model(str(self.b))
-        self.assertEqual(models.resolve(None, None, cfg)["source"], "default")
-        self.assertEqual(models.resolve(None, None, cfg)["model"], self.b.as_posix())
+        profiles.change({"action": "save", "name": "D", "values": {}, "model": str(self.b)})
+        profiles.change({"action": "default", "name": "D"})
+        self.assertEqual(models.profile_model(), self.b.as_posix())
+        r = models.resolve(None, None, cfg)
+        self.assertEqual((r["source"], r["model"]), ("default", self.b.as_posix()))          # the default profile's model
         profiles.change({"action": "save", "name": "P", "values": {}, "model": str(self.a)})
         r = models.resolve(None, "P", cfg)
         self.assertEqual((r["source"], r["model"]), ("profile", self.a.as_posix()))
         r = models.resolve(str(self.b), "P", cfg)
         self.assertEqual((r["source"], r["model"]), ("argument", self.b.as_posix()))
-        with self.assertRaises(ValueError):
-            models.set_default_model(str(self.root / "nope.basalt"))
-        models.set_default_model(None)
-        self.assertIsNone(models.default_model())
+        profiles.change({"action": "delete", "name": "D"})
         empty = self.root / "empty.json"
         empty.write_text("{}", encoding="utf-8")
         r = models.resolve(None, None, str(empty))
