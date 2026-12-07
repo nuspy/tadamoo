@@ -335,6 +335,10 @@ CAPABILITIES = ["answer_now", "logprobs", "documents"]   # listed under /props "
 SESSION_HEADERS = ("x-opencode-session-id", "x-opencode-session", "x-llm-flow-id", "x-claude-code-session-id",
                    "x-session-id", "x-session-affinity", "x-grok-conv-id", "x-grok-session-id")
 API_PATHS = ("/v1/chat/completions", "/v1/responses", "/v1/messages")      # the requests the request log records
+# the routes of the engine port: the loaded model alone, no agent, no page, no routing to providers
+ENGINE_GET = ("/health", "/v1/models", "/models", "/v1/status", "/props", "/slots", "/metrics")
+ENGINE_POST = ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
+               "/v1/answer_now", "/tokenize", "/detokenize", "/apply-template")
 REQLOG_CHARS_MAX = 64 << 20                 # the most one GET /api/reqlog answer may hold
 
 
@@ -379,16 +383,18 @@ def _inside(path: Path, folder: Path) -> bool:
     return a == b or a.startswith(b + os.sep)
 
 
-def make_handler(svc: Service, remote: bool = False):
-    """`remote`: the handler of the listener for phones: device keys count only there, and every request needs a key."""
+def make_handler(svc: Service, remote: bool = False, engine: bool = False):
+    """`remote`: the handler of the listener for phones: device keys count only there, and every request needs a key.
+    `engine`: the handler of the engine port, which answers only ENGINE_GET and ENGINE_POST, straight from the loaded model."""
     live_requests = svc.__dict__.setdefault("live_requests", LiveRequests())
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"                       # SSE ends by closing the connection
         timeout = HTTP_BODY_S                               # StreamRequestHandler.setup puts it on the connection
         remote_listener = remote
+        engine_listener = engine
 
-        _held_body = None                                   # the body of a request read before it was answered here
+        _held_body = None                                  # the body of a request read before it was answered here
         watch_done = None                                   # stops this request's disconnect watcher
         trace = None                                        # this request's entries in the request log
         live = None                                         # this request's entry in the running requests (answer now)
@@ -721,8 +727,22 @@ def make_handler(svc: Service, remote: bool = False):
                 req["allow"] = list(remote.rules)
             return True
 
+        def _not_engine_route(self) -> bool:
+            """On the engine port, a route that is not the model's: answered 404 here (True)."""
+            if not self.engine_listener:
+                return False
+            path = request_path(self.path)
+            allowed = ENGINE_POST if self.command == "POST" else ENGINE_GET if self.command == "GET" else ()
+            if path in allowed or (path.startswith("/v1/responses/") and self.command in ("GET", "POST")):
+                return False
+            self._discard_body()
+            self._json(404, {"error": {"message": "not found: this port serves the loaded model alone (/v1)"}})
+            return True
+
         def _compat(self) -> bool:
             """callAPIcall's routes (serve/voice_compat.py): True when the request was theirs and has been answered."""
+            if self._not_engine_route():
+                return True
             if not voice_compat.owns(self.path.split("?")[0].rstrip("/")):
                 return False
             voice_compat.handle(self, svc)
@@ -1169,6 +1189,7 @@ def make_handler(svc: Service, remote: bool = False):
                                  "percent": load.get("percent") if load else None,
                                  "images": svc.vision is not None, "api_key": bool(svc.api_key),
                                  "loaded": svc.loaded(), "loading": svc.loading, "standby": bool(getattr(svc, "standby", False)),
+                                 "engine_port": None if self.remote_listener else getattr(svc, "engine_port", 0) or None,
                                  "engine_installed": bool(getattr(svc, "engine_installed", True)), "web": bool(getattr(svc, "web", True)),
                                  # a test server (--mock-engine): the scripts and the app never take it for TaDaMoo
                                  "mock": type(svc.engine).__name__ == "MockEngine"
@@ -1595,7 +1616,7 @@ def make_handler(svc: Service, remote: bool = False):
                 except (GpuBusy, EngineDied, EngineStarting) as e:
                     self._json(503, {"error": {"type": "server_error", "message": str(e)}})
                 return
-            if external_forward.wants(self, path):                       # a program outside TaDaMoo, with a provider chosen for it
+            if not self.engine_listener and external_forward.wants(self, path):      # a program outside TaDaMoo, with a provider chosen for it
                 try:
                     raw = self._body()
                 except BadBody as e:
@@ -1603,7 +1624,7 @@ def make_handler(svc: Service, remote: bool = False):
                     return
                 external_forward.forward(self, path, raw)
                 return
-            if path == "/v1/chat/completions" and not self.remote_listener and billion_context.wants(self.headers):
+            if path == "/v1/chat/completions" and not (self.remote_listener or self.engine_listener) and billion_context.wants(self.headers):
                 try:
                     raw = self._body()
                 except BadBody as e:
@@ -1619,7 +1640,7 @@ def make_handler(svc: Service, remote: bool = False):
                     return
                 engine_host.HOST.forward(self, "POST", self.path, raw)
                 return
-            if path == "/v1/chat/completions" and heavy_forward.wants(self, svc):        # the Chat page while a heavy job has the local model out
+            if path == "/v1/chat/completions" and not self.engine_listener and heavy_forward.wants(self, svc):   # the Chat page while a heavy job has the local model out
                 try:
                     raw = self._held_body if self._held_body is not None else self._body()
                 except BadBody as e:
@@ -5647,6 +5668,10 @@ class Server(ThreadingHTTPServer):
 
     def server_close(self):
         super().server_close()
+        engine_port = getattr(self.svc, "engine_httpd", None)
+        if engine_port is not None:
+            engine_port.shutdown()
+            engine_port.server_close()
         stop = getattr(getattr(self.svc, "telemetry", None), "stop", None)
         if stop is not None:
             stop()
@@ -5659,8 +5684,8 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def _listen(svc: Service, host: str, port: int, remote: bool = False) -> ThreadingHTTPServer:
-    httpd = Server((host, port), make_handler(svc, remote))
+def _listen(svc: Service, host: str, port: int, remote: bool = False, engine: bool = False) -> ThreadingHTTPServer:
+    httpd = Server((host, port), make_handler(svc, remote, engine))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
 
@@ -5669,6 +5694,13 @@ def serve(svc: Service, host="127.0.0.1", port=7232) -> ThreadingHTTPServer:
     svc.start_telemetry()
     httpd = _listen(svc, host, port)
     httpd.svc = svc
+    if getattr(svc, "engine_port", 0):
+        try:
+            svc.engine_httpd = _listen(svc, host, svc.engine_port, engine=True)
+            print(f"[server] engine port: http://{host}:{svc.engine_port}/v1 (the loaded model alone)", file=sys.stderr, flush=True)
+        except OSError as e:
+            print(f"[server] warning: engine port {svc.engine_port} not opened: {e} (--engine-port)", file=sys.stderr, flush=True)
+            svc.engine_port = 0
     global _PLAN_HOST
     _PLAN_HOST = httpd                                          # the planner starts conversations of the agent through this server's handler
     threading.Thread(target=_start_planner, args=(svc, httpd.server_address[1]), daemon=True, name="planner-start").start()

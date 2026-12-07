@@ -752,6 +752,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="the mock engine's answer (default: a short greeting); given more than once, requests get "
                          "them in turn and the last one repeats")
     ap.add_argument("--port", type=int, default=7232, help="the port to listen on (default 7232)")
+    ap.add_argument("--engine-port", type=int, default=7233,
+                    help="the port of the model alone: the /v1 interfaces straight to the loaded model, without the agent "
+                         "or the routing to providers (default 7233; 0: none)")
     ap.add_argument("--gpu", help="the GPUs to use, as nvidia-smi numbers them: a number (0), a list whose first is the main "
                                   "card (0,1), or all (default: GPU 0 alone)")
     ap.add_argument("--gpu-mode", help="what the GPUs do together, required with two or more: peer (the main card runs every "

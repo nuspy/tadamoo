@@ -395,7 +395,12 @@ def main() -> int:
     svc.allowed_origins = tuple(dict.fromkeys(a.allowed_origins or ()))
     if ANY_ORIGIN in svc.allowed_origins:
         print("[server] allowed-origins is *: pages of any website may use this server", file=sys.stderr, flush=True)
+    svc.engine_port = a.engine_port
     httpd = serve(svc, host=a.host, port=a.port)
+    if svc.engine_port:
+        os.environ["TADAMOO_ENGINE_URL"] = f"http://127.0.0.1:{svc.engine_port}"     # the harness's model calls, in this process and the ones it starts
+    else:
+        os.environ.pop("TADAMOO_ENGINE_URL", None)
     from serve import billion_context, chatctx, llamacpp_api, voice_api, voice_settings
     threading.Thread(target=voice_settings.ensure_models_dir, daemon=True, name="voice-models-dir").start()    # the voice service reads the same folder from voice.json
     voice_api.ensure_wake_features_soon()                                                                 # the wake phrase's 2.4 MB of features, when missing

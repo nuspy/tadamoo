@@ -11,8 +11,8 @@ import os
 import re
 import socket
 import time
-import urllib.request
 import urllib.error
+import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from tadamoo import calltag
@@ -160,6 +160,14 @@ class TadamooClient:
         self.session_id = session_id             # the conversation these requests belong to: the server keeps it in the same engine slot
         self.call_timeout: Optional[float] = 60.0       # seconds a model call may take when the caller gives none; None: no limit (a whole answer arrives at once when it is not streamed)
 
+    @property
+    def model_url(self) -> str:
+        """Where the model calls go: the engine port of the server that started this process (TADAMOO_ENGINE_URL, set beside TADAMOO_URL),
+        else the server itself. The rest (loading, the harness's own routes) stays on `base_url`."""
+        engine = os.environ.get("TADAMOO_ENGINE_URL", "").rstrip("/")
+        own = os.environ.get("TADAMOO_URL", "").rstrip("/")
+        return engine if engine and own == self.base_url else self.base_url
+
     def _headers(self) -> Dict[str, str]:
         headers = {
             "Content-Type": "application/json",
@@ -254,7 +262,7 @@ class TadamooClient:
         return tokens
 
     def _get(self, path: str, timeout: float) -> Dict[str, Any]:
-        req = urllib.request.Request(f"{self.base_url}{path}", headers=self._headers(), method="GET")
+        req = urllib.request.Request(f"{self.model_url}{path}", headers=self._headers(), method="GET")
         try:
             with open_url(req, timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
@@ -301,7 +309,7 @@ class TadamooClient:
 
         data = json.dumps(payload).encode("utf-8")
         req = urllib.request.Request(
-            f"{self.base_url}/v1/chat/completions",
+            f"{self.model_url}/v1/chat/completions",
             data=data,
             headers=self._headers(),
             method="POST",

@@ -23,7 +23,7 @@ from tadamoo.personas import PersonaStore
 ROOT = Path(__file__).resolve().parents[2]
 
 # the interfaces of the loaded model
-LLM_ROUTES = {"/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/messages/count_tokens", "/v1/models",
+LLM_ROUTES = {"/v1/chat/completions", "/v1/completions", "/v1/responses", "/v1/messages", "/v1/messages/count_tokens", "/v1/models",
               "/v1/v1/messages", "/v1/v1/messages/count_tokens"}      # the last two: an Anthropic client whose base URL already ends in /v1
 # control of the loaded model, for the server's own page
 CONTROL_ROUTES = {"/v1/status", "/v1/vram", "/v1/answer_now"}      # answer now closes a running request's thinking
@@ -36,7 +36,7 @@ TOP_LEVEL = {"/", "/health", "/metrics", "/slots", "/props", "/tokenize", "/deto
 COMPAT_TOP = {"external", "analysis", "transcribe", "tts", "stt", "voices", "models", "session", "personas", "avatar", "meetbot", "meetings", "calendar", "copilot"}
 
 NOT_OFFERED = [
-    "/v1/completions", "/v1/embeddings", "/v1/images/generations", "/v1/audio/transcriptions", "/v1/audio/speech",
+    "/v1/embeddings", "/v1/images/generations", "/v1/audio/transcriptions", "/v1/audio/speech",
     "/v1/files", "/v1/batches", "/v1/messages/batches", "/v1/assistants", "/v1/threads", "/v1/moderations",
     "/v1/fine_tuning/jobs", "/v1/providers", "/v1/routes", "/v1/keys", "/v1/aliases", "/v2/chat/completions",
     "/v1/load", "/v1/unload", "/load", "/unload",                        # loading and unloading belong to the page, not to clients

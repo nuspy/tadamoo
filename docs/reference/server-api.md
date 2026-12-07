@@ -2,11 +2,16 @@
 
 ## Using it as a server (API)
 
-The server speaks the OpenAI and the Anthropic APIs at `http://127.0.0.1:<port>` (default port **7232**):
+The server speaks the OpenAI and the Anthropic APIs on two ports:
+
+- **7233** (`--engine-port`, 0: none): the loaded model alone. Only the routes below, straight to the model: no agent, no page, no routing to providers.
+- **7232** (`--port`): TaDaMoo, its page and the harness. The same routes serve TaDaMoo's own pieces, and the programs outside it as Models > Other programs sets.
+
 
 | endpoint | API |
 |---|---|
 | `POST /v1/chat/completions` | OpenAI Chat Completions: messages, tools (function calling), images when vision is on, `response_format`, `stream` |
+| `POST /v1/completions` | OpenAI text completions: the raw `prompt` continued, no chat template; `suffix`, `echo`, `stop`, `stream` |
 | `POST /v1/responses` | OpenAI Responses, **stateless**: send the whole conversation each time (`previous_response_id` and `GET /v1/responses/<id>` are not kept) |
 | `POST /v1/messages` | Anthropic Messages: tools, thinking blocks, images, `stream` |
 | `POST /v1/messages/count_tokens` | Anthropic token count: the same prompt `/v1/messages` would read, not run |
