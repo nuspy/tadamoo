@@ -12,6 +12,7 @@
   const TREE_KINDS = { skill: ["skill"], mcp_server: ["mcp"] };                  // the sub-tab of Connectors that shows each kind; the rest under Sources
   let cxSub = "skill";
   let state = null, filter = "", note = "", noteBad = false, review = null, requests = [], visionOn = null, signed = {}, waiting = 0, online = null, armed = 0, armTimer = 0;
+  let ownClient = {}, redirectUri = "", clientOpen = "";
   const opened = new Set();
 
   const h = (tag, cls, ...kids) => {
@@ -42,8 +43,30 @@
 
   async function loadSignins() {
     const a = await call("GET", "api/mcp/auth");
-    if (a.ok) signed = Object.fromEntries((a.data.servers || []).map(s => [s.id, !!s.signed_in]));
+    if (a.ok) {
+      signed = Object.fromEntries((a.data.servers || []).map(s => [s.id, !!s.signed_in]));
+      ownClient = Object.fromEntries((a.data.servers || []).map(s => [s.id, !!s.own_client]));
+      redirectUri = a.data.redirect_uri || "";
+    }
     return signed;
+  }
+  /* the OAuth client the person created at the service, for a server that does not register one by itself */
+  function clientForm(e) {
+    const id = h("input"), secret = h("input");
+    id.type = "text"; id.id = "cp-client-id"; id.autocomplete = "off"; id.spellcheck = false;
+    secret.type = "password"; secret.id = "cp-client-secret"; secret.autocomplete = "new-password";
+    const send = async (cid, sec, done) => {
+      const r = await call("POST", "api/mcp/auth/client", { id: e.id, client_id: cid, client_secret: sec });
+      if (!r.ok) { say(why(r), true); return; }
+      clientOpen = ""; await loadSignins(); say(T(done, e.name)); draw();
+    };
+    const form = h("form", "cp-client", h("p", "setnote", T("cp.client.help")), redirectUri ? h("p", "setnote", T("cp.client.redirect", redirectUri)) : null,
+      h("label", "cp-field", h("span", "", T("cp.client.id")), id), h("label", "cp-field", h("span", "", T("cp.client.secret")), secret));
+    const save = h("button", "btn primary", T("cp.client.save")); save.type = "submit";
+    form.append(h("div", "cp-actions", save, ownClient[e.id] ? btn(T("cp.client.remove"), "ghost", () => send("", "", "cp.client.removed")) : null,
+      btn(T("cp.close"), "ghost", () => { clientOpen = ""; draw(); })));
+    form.onsubmit = ev => { ev.preventDefault(); if (id.value.trim()) send(id.value.trim(), secret.value.trim(), "cp.client.saved"); else id.focus(); };
+    return form;
   }
   /* the person signs in in their browser: look again every few seconds until the server says it worked */
   function watchSignin(id, name) {
@@ -218,6 +241,8 @@
       acts.append(btn(T("cp.review"), "ghost", async () => { const r = await call("GET", "api/capabilities/review?id=" + encodeURIComponent(e.id)); if (r.ok) { review = r.data; draw(); } else say(why(r), true); }));
       if (e.remote && e.state === "approved") {
         acts.append(h("span", "cp-badge", T(signed[e.id] ? "cp.signed" : "cp.notsigned")));
+        if (ownClient[e.id]) acts.append(h("span", "cp-badge", T("cp.client.own")));
+        acts.append(btn(T("cp.client"), "ghost", () => { clientOpen = clientOpen === e.id ? "" : e.id; draw(); }, T("cp.client.tip")));
         acts.append(btn(T(signed[e.id] ? "cp.signin.again" : "cp.signin"), "", () => signIn(e), T("cp.signin.tip")));
         if (signed[e.id]) acts.append(btn(T("cp.signout"), "ghost", async () => {
           const o = await call("POST", "api/mcp/auth/signout", { id: e.id });
@@ -234,6 +259,7 @@
       mv.onchange = async () => { if (await act("api/capabilities/move", { id: e.id, node: mv.value })) say(T("cp.saved")); draw(); };
       acts.append(mv);
       row.append(acts);
+      if (e.remote && e.state === "approved" && clientOpen === e.id) row.append(clientForm(e));
     }
     if (review && review.entry.id === e.id) {
       row.append(h("div", "cp-review", h("p", "setnote", T("cp.review.help")), h("pre", "cp-text", review.text), h("div", "cp-actions",

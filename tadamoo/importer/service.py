@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .common import Lock, Manifest, Problem, Snapshot, Txn, check_name, now_iso
+from .common import Lock, Manifest, Problem, Snapshot, Txn, check_name, now_iso, source_there
 from .mcp import McpKind
 from .plans import PlanKind
 from .plugins import PluginKind
@@ -111,7 +111,7 @@ class Importer:
     def _row(self, entry: Dict[str, Any]) -> Dict[str, Any]:
         k = self.kinds[entry["kind"]]
         row = {f: entry[f] for f in ROW_FIELDS if f in entry}
-        row["source_exists"] = Path(str(entry.get("source", "")).split("#", 1)[0]).exists()
+        row["source_exists"] = source_there(str(entry.get("source", "")))
         row["local_edited"] = bool(k.local_changes(entry))
         if entry["kind"] == "mcp":
             row["enabled"] = k.enabled(entry["name"])
@@ -194,7 +194,7 @@ class Importer:
                 raise Problem("part", f"This {kind} belongs to {entry['parent']}: re-import that.", parent=entry["parent"])
             source = str(source or entry["source"])
             read = {"server": name} if kind == "mcp" else {}
-            if not Path(source.split("#", 1)[0]).exists():
+            if not source_there(source):
                 raise Problem("source_missing", f"The source is not there any more: {source}", source=source)
             snap = k.snapshot(source, items=items, **read)
             if snap.name != name:

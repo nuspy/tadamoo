@@ -1200,6 +1200,9 @@ body[data-view="logs"] main { padding-bottom: calc(12px + env(safe-area-inset-bo
 .cp-num input { width: 6em; }
 .cp-field { display: flex; flex-direction: column; gap: 4px; }
 .cp-field textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.cp-client { margin-top: 8px; padding: 8px 12px; border-left: 2px solid var(--accent); display: grid; gap: 8px; max-width: 40rem; }
+.cp-client input { font: 400 16px/1.5 var(--font-sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; min-height: 44px; width: 100%; box-sizing: border-box; }
+.cp-client .setnote { overflow-wrap: anywhere; }
 .cp-weights { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; }
 
 /* Chat: attached files and files the agent made */

@@ -70,23 +70,34 @@
     const path = h("input"); path.type = "text"; path.id = "im-path"; path.autocomplete = "off"; path.spellcheck = false; path.placeholder = T("im.ph." + kind);
     const server = h("select"); server.id = "im-server"; server.hidden = true; server.setAttribute("aria-label", T("im.f.server"));
     const serverLabel = h("label", "im-field", h("span", "", T("im.f.server")), server); serverLabel.hidden = true;
+    /* a remote server given by its address: it is named here, the first label of its host to start with */
+    const isAddress = () => kind === "mcp" && /^https?:\/\//i.test(path.value.trim());
+    const sname = h("input"); sname.type = "text"; sname.id = "im-sname"; sname.autocomplete = "off"; sname.spellcheck = false;
+    const snameLabel = h("label", "im-field", h("span", "", T("im.f.sname")), sname); snameLabel.hidden = true;
+    let snameTyped = false;
+    sname.oninput = () => { snameTyped = true; };
+    path.oninput = () => {
+      snameLabel.hidden = !isAddress();
+      if (isAddress() && !snameTyped) { try { sname.value = new URL(path.value.trim()).hostname.split(".")[0].replace(/[^A-Za-z0-9_.-]/g, "-").slice(0, 64); } catch (e) { sname.value = ""; } }
+    };
+    const serverName = () => (isAddress() ? sname.value.trim() : server.value || "");
     const result = h("div", "im-result"), deps = h("div", "im-deps");
     const go = btn(T("im.imp.go"), "primary", async () => {
       if (!verified) return;
       go.disabled = true; d.say(T("im.working"));
-      const r = await call("POST", `api/import/${kind}/import`, { path: path.value.trim(), server: server.value || "", with_dependencies: !!(wanted && wanted.checked) });
+      const r = await call("POST", `api/import/${kind}/import`, { path: path.value.trim(), server: serverName(), with_dependencies: !!(wanted && wanted.checked) });
       if (r.ok) { tell(T("im.imp.done", r.data.imported.name)); d.close(); if (done) await done(); } else { d.say(why(r), true); go.disabled = false; }
     });
     go.disabled = true;
     const form = h("form", "im-form");
     const verify = h("button", "btn", T("im.verify")); verify.type = "submit";
-    form.append(h("label", "im-field", h("span", "", T(`im.path.${kind}`)), path), serverLabel, h("div", "im-actions", verify));
+    form.append(h("label", "im-field", h("span", "", T(`im.path.${kind}`)), path), serverLabel, snameLabel, h("div", "im-actions", verify));
     form.onsubmit = async e => {
       e.preventDefault();
       verified = null; go.disabled = true; result.replaceChildren(); deps.replaceChildren();
       if (!path.value.trim()) { d.say(T("im.e.nopath"), true); return; }
       d.say(T("im.working"));
-      const r = await call("POST", `api/import/${kind}/verify`, { path: path.value.trim(), server: server.value || "" });
+      const r = await call("POST", `api/import/${kind}/verify`, { path: path.value.trim(), server: serverName() });
       if (!r.ok) {
         const e2 = r.data.error || {};
         if (e2.code === "choose_server" && (e2.servers || []).length) {

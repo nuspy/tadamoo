@@ -310,7 +310,10 @@ you the address and the number to call.
   best one by itself" shows a risk label and asks twice. When nobody is there to ask (an unattended run), the finds wait in
   *Settings → Capabilities → Install requests*, with their source, what each does and its advantages and disadvantages, and nothing is
   installed until you press *Install* on one (or answer the same question in the Chat); *Reject* closes the request.
-- **Remote MCP servers** that need a sign-in show a **Sign in** button (OAuth); the token stays in the Windows credential manager.
+- **Remote MCP servers** that need a sign-in show a **Sign in** button (OAuth); the token stays in the Windows credential manager. A remote
+  server can be added by its address alone (*Connectors → Imported → Import an MCP server*). For a service that wants a client you create
+  yourself (the Google Workspace servers, such as `https://gmailmcp.googleapis.com/mcp/v1`), paste its Client ID and Client secret under
+  **Client** first, then sign in.
 
 ## 11. The web, the browser, the Wallet and the phone
 

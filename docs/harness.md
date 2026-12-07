@@ -1194,16 +1194,20 @@ changes only when they apply.
 
 ## Signing in to remote MCP servers
 
-A remote MCP server (an address in a `.mcp.json`, not a command) is found like the others (the person sees its address in Settings;
-the query part of an address is dropped: a key does not belong there). One that wants a sign-in answers 401, and Settings, under Capabilities,
-shows **Sign in** next to it (`tadamoo/mcp_oauth.py`, `serve/mcp_auth_api.py`). The flow is the one the MCP authorization specification asks of
-a client: the server's resource metadata (RFC 9728) names the authorization server, whose metadata (RFC 8414 or OpenID discovery) gives the
-endpoints; a client id is registered by itself (RFC 7591) when the server allows it; the person approves in their browser (authorization code, PKCE
-with S256, a `state` that must come back, the server's address as `resource`, RFC 8707); the code becomes tokens. The answer comes back to
+A remote MCP server (an address in a `.mcp.json`, not a command, or an address imported on its own in Connectors > Imported) is found like the
+others (the person sees its address in Settings; the query part of an address is dropped: a key does not belong there). One that wants a sign-in
+answers 401, and Connectors > MCP servers shows **Sign in** next to it (`tadamoo/mcp_oauth.py`, `serve/mcp_auth_api.py`). The flow is the one the
+MCP authorization specification asks of a client: the server's resource metadata (RFC 9728) names the authorization server, whose metadata
+(RFC 8414 or OpenID discovery) gives the endpoints; the client is the one the person created at that authorization server when they gave it under
+**Client** (its id, and its secret, sent on every token request), or else one registered by itself (RFC 7591) when the server allows it (the
+Google Workspace MCP servers do not: they take an OAuth client of type Desktop app made in the Google Cloud console); the scopes asked are the
+challenge's, or else the ones the resource metadata lists; the person approves in their browser (authorization code, PKCE with S256, a `state`
+that must come back, the server's address as `resource`, RFC 8707); the code becomes tokens. The answer comes back to
 `/api/mcp/auth/callback` on this server, only from this PC, and only for a sign-in this server started.
 
-- Tokens are in the credential store (the Windows credential manager), in pieces when long, never in a file in clear. A file keeps only where the
-  endpoints are and the client id. A refresh token that the server refuses means signing in again; the client id is kept.
+- Tokens and the client secret are in the credential store (the Windows credential manager), in pieces when long, never in a file in clear. A file
+  keeps only where the endpoints are and the client id. A refresh token that the server refuses means signing in again; the client is kept.
+  Saving or removing the person's client forgets the sign-in, whose tokens belong to the old client.
 - Every address the discovery documents name must be https (plain http only when the MCP server itself is on this PC), and for a server that is not
   on this PC it must not be on a private network; metadata for another resource or issuer, or without S256, is refused.
 - The agent calls a remote server through `call_capability` like a local one; the token goes only to that server, in the `Authorization`

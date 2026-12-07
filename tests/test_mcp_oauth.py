@@ -296,6 +296,35 @@ def test_a_server_that_does_not_register_clients_says_so(tmp_path):
         remote(tmp_path, routes).begin()
 
 
+def test_a_client_the_person_gave_is_used_with_its_secret_and_none_is_registered(parts, world):
+    oauth, store, clock, creds, tmp = parts
+    store.set_client(world.url, "my-cid", "my-secret")
+    q = sign_in(oauth, world)
+    assert q["client_id"] == "my-cid" and world.registered == [] and oauth.own_client()
+    assert world.last_token_request["client_id"] == "my-cid" and world.last_token_request["client_secret"] == "my-secret"
+    clock.now += 4000
+    assert oauth.access_token() == "AT2" and world.last_token_request["client_secret"] == "my-secret"     # the refresh carries it too
+    assert "my-secret" not in (tmp / "oauth.json").read_text(encoding="utf-8") and "my-secret" in (tmp / "c.json").read_text(encoding="utf-8")
+    oauth.sign_out()
+    assert oauth.own_client() and store.secret(world.url, "client") == "my-secret"                      # signing out keeps the client
+    sign_in(oauth, world)
+    store.set_client(world.url, "")                                                                      # removing it forgets the sign-in as well
+    assert not oauth.own_client() and not oauth.signed_in() and store.secret(world.url, "client") == ""
+
+
+def test_a_server_that_does_not_register_clients_works_with_the_persons_client_and_its_listed_scopes(tmp_path):
+    meta = good_meta()
+    del meta["registration_endpoint"]
+    routes = {PRM: (200, {"resource": "https://mcp.example.com/mcp", "authorization_servers": ["https://auth.example.com"], "scopes_supported": ["mail.read", "mail.send"]}),
+              "https://auth.example.com/.well-known/oauth-authorization-server": (200, meta)}
+    oauth = remote(tmp_path, routes)
+    oauth.store.set_client(oauth.resource, "desk-cid")
+    q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(oauth.begin()["authorization_url"]).query).items()}
+    assert q["client_id"] == "desk-cid" and q["scope"] == "mail.read mail.send"
+    challenged = oauth.begin('Bearer resource_metadata="' + PRM + '", scope="mail.read"')
+    assert "scope=mail.read&" in challenged["authorization_url"] or challenged["authorization_url"].endswith("scope=mail.read")   # the challenge's scope wins
+
+
 # -- the client that uses it ---------------------------------------------------------------------------------------------------
 
 

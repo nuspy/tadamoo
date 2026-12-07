@@ -1,8 +1,9 @@
 """Signing in to a remote MCP server (OAuth 2.1 with PKCE), as the MCP authorization specification asks of a client.
 
 A server that wants a sign-in answers 401 with a `WWW-Authenticate` header that points to its resource metadata (RFC 9728); that names the
-authorization server, whose metadata (RFC 8414 or OpenID Connect discovery) gives the endpoints; a client id is registered on the fly
-(RFC 7591) when the server allows it; the person approves in their browser (authorization code, PKCE S256, a `state` that must come back,
+authorization server, whose metadata (RFC 8414 or OpenID Connect discovery) gives the endpoints; the client is the one the person created at
+that authorization server (its id, and its secret in the credential store) when they gave one, or else one registered on the fly (RFC 7591)
+when the server allows it; the scopes asked are the challenge's, or else the ones the resource metadata lists; the person approves in their browser (authorization code, PKCE S256, a `state` that must come back,
 and the server's address as `resource`, RFC 8707); the code is exchanged for tokens, and the access token goes in an `Authorization` header
 on every request to that server and to no other. Tokens live in the credential store (the Windows credential manager), never in a file in
 clear; what is kept in a file is only where the endpoints are and the client id.
@@ -124,6 +125,16 @@ class OAuthStore:
             data = self._load()
             data.setdefault(self.key(resource), {}).update(fields, resource=canonical(resource))
             self._save(data)
+
+    def set_client(self, resource: str, client_id: str, client_secret: str = "") -> None:
+        """The client the person created at the authorization server (one that does not register clients by itself); an empty id removes it.
+        Either way the sign-in is forgotten, since its tokens belong to the old client."""
+        self.forget(resource, keep_client=False)
+        self.secret(resource, "client", None)
+        if client_id:
+            self.put(resource, client_id=client_id, own_client=True)
+            if client_secret:
+                self.secret(resource, "client", client_secret)
 
     def forget(self, resource: str, keep_client: bool = True) -> None:
         with self._lock:
@@ -275,14 +286,15 @@ class McpOAuth:
                  "token_endpoint": self._ok_endpoint(meta.get("token_endpoint"), "token endpoint")}
         if meta.get("registration_endpoint"):
             found["registration_endpoint"] = self._ok_endpoint(meta["registration_endpoint"], "registration endpoint")
-        scope = hint.get("scope") or ""
+        listed = prm.get("scopes_supported")
+        scope = hint.get("scope") or (" ".join(s for s in listed if isinstance(s, str)) if isinstance(listed, list) else "")
         if scope:
             found["scope"] = scope
         return found
 
     def _client_id(self, found: Dict[str, Any]) -> str:
         saved = self.store.get(self.resource)
-        if saved.get("client_id") and saved.get("issuer") == found["issuer"] and saved.get("redirect_uri") == self.redirect_uri:
+        if saved.get("client_id") and (saved.get("own_client") or (saved.get("issuer") == found["issuer"] and saved.get("redirect_uri") == self.redirect_uri)):
             return str(saved["client_id"])
         if not found.get("registration_endpoint"):
             raise OAuthError("This server does not register clients by itself, and no client id was given for it.")
@@ -293,6 +305,14 @@ class McpOAuth:
             raise OAuthError("The registration did not give a client id.")
         self.store.put(self.resource, client_id=str(reply["client_id"]), issuer=found["issuer"], redirect_uri=self.redirect_uri)
         return str(reply["client_id"])
+
+    def _with_secret(self, fields: Dict[str, str]) -> Dict[str, str]:
+        """A token request, with the client secret the person gave for this server when there is one."""
+        secret = self.store.secret(self.resource, "client")
+        return {**fields, "client_secret": secret} if secret else fields
+
+    def own_client(self) -> bool:
+        return bool(self.store.get(self.resource).get("own_client"))
 
     # -- signing in ---------------------------------------------------------------------------------------------
 
@@ -328,9 +348,9 @@ class McpOAuth:
             raise OAuthError("That sign-in was not started here, or it took too long. Start it again.")
         if not isinstance(code, str) or not code or len(code) > 4096:
             raise OAuthError("The sign-in came back without a code.")
-        reply = self._post_form(pending["found"]["token_endpoint"], {
+        reply = self._post_form(pending["found"]["token_endpoint"], self._with_secret({
             "grant_type": "authorization_code", "code": code, "redirect_uri": self.redirect_uri, "client_id": pending["client_id"],
-            "code_verifier": pending["verifier"], "resource": self.resource}, "token endpoint")
+            "code_verifier": pending["verifier"], "resource": self.resource}), "token endpoint")
         self._keep(reply, pending["found"])
 
     def _keep(self, reply: Dict[str, Any], found: Dict[str, Any]) -> None:
@@ -371,8 +391,8 @@ class McpOAuth:
         if not refresh or not saved.get("token_endpoint") or not saved.get("client_id"):
             return False
         try:
-            reply = self._post_form(saved["token_endpoint"], {"grant_type": "refresh_token", "refresh_token": refresh,
-                                                              "client_id": saved["client_id"], "resource": self.resource}, "token endpoint")
+            reply = self._post_form(saved["token_endpoint"], self._with_secret({"grant_type": "refresh_token", "refresh_token": refresh,
+                                                                                "client_id": saved["client_id"], "resource": self.resource}), "token endpoint")
             self._keep(reply, {"token_endpoint": saved["token_endpoint"], "issuer": saved.get("issuer", ""), "scope": saved.get("scope", "")})
             return True
         except OAuthError as e:

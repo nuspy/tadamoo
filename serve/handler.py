@@ -149,6 +149,7 @@ _TELEGRAM_PORT = [0]                                  # the port of the server, 
 _APPS = None                                          # MCP Apps' side of the page, made on first use
 _CONNECTOR_LISTS = {}                                 # what each provider answered, with the time: the lists the Connectors tab shows as available
 _CAPS = None                                          # the Settings page's side of capabilities, made on first use
+_CAPS_LOCK = threading.Lock()
 _IMPORT = None                                        # the import service's side (a test puts its own here), made on first use
 _REGISTER = None                                      # the register of open work (a test puts its own here), made on first use
 _SKILLS = None                                        # the skill manager's side (a test puts its own here), made on first use
@@ -309,6 +310,7 @@ _RAG = None                                            # the knowledge archives 
 _RAG_SYNC = None                                       # the refresh of the archives (their sources, checks and updates), made on first use
 _RAG_EMBED = None                                      # the embedding service of the knowledge archives (a worker process on a lease of VRAM), made on first use
 _MCP_AUTH = None                                       # the sign-in of the remote MCP servers, made on first use
+_MCP_AUTH_LOCK = threading.Lock()
 _PLANS = None                                          # the planner's service, made on first use
 _PLAN_HOST = None                                      # the running server, from which the planner starts conversations of the agent
 from serve.util.reqtrace import RequestTrace
@@ -1358,7 +1360,7 @@ def make_handler(svc: Service, remote: bool = False):
             if path == "/api/coding":
                 self._coding_post()
                 return
-            if path in ("/api/mcp/auth/start", "/api/mcp/auth/signout"):
+            if path in ("/api/mcp/auth/start", "/api/mcp/auth/signout", "/api/mcp/auth/client"):
                 self._mcp_auth_post(path)
                 return
             if path.startswith("/api/wallet/"):
@@ -2868,8 +2870,9 @@ def make_handler(svc: Service, remote: bool = False):
 
         def _caps(self) -> CapabilityApi:
             global _CAPS
-            if _CAPS is None:
-                _CAPS = CapabilityApi(userdata.path("capabilities"), userdata.path("chat-workspace"))
+            with _CAPS_LOCK:                                  # the page's first requests come together: one index for all of them
+                if _CAPS is None:
+                    _CAPS = CapabilityApi(userdata.path("capabilities"), userdata.path("chat-workspace"))
             return _CAPS
 
         def _mcp_apps(self) -> AppsApi:
@@ -3536,12 +3539,14 @@ def make_handler(svc: Service, remote: bool = False):
 
         def _mcp_auth(self) -> McpAuthApi:
             global _MCP_AUTH
-            if _MCP_AUTH is None:
-                from tadamoo.llm.credentials import default_store
-                from tadamoo.mcp_oauth import OAuthStore
-                port = self.server.server_address[1]
-                _MCP_AUTH = McpAuthApi(self._caps(), OAuthStore(userdata.path("mcp_oauth.json"), default_store(userdata.user_data_dir())),
-                                       lambda: f"http://127.0.0.1:{port}/api/mcp/auth/callback")
+            caps = self._caps()
+            with _MCP_AUTH_LOCK:                              # one sign-in service, so a sign-in started by one request is found by the browser's return
+                if _MCP_AUTH is None:
+                    from tadamoo.llm.credentials import default_store
+                    from tadamoo.mcp_oauth import OAuthStore
+                    port = self.server.server_address[1]
+                    _MCP_AUTH = McpAuthApi(caps, OAuthStore(userdata.path("mcp_oauth.json"), default_store(userdata.user_data_dir())),
+                                           lambda: f"http://127.0.0.1:{port}/api/mcp/auth/callback")
             return _MCP_AUTH
 
         def _mcp_callback(self):
@@ -4296,8 +4301,11 @@ def make_handler(svc: Service, remote: bool = False):
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api = self._mcp_auth()
-                if path.rsplit("/", 1)[-1] == "start":
+                last = path.rsplit("/", 1)[-1]
+                if last == "start":
                     return self._json(200, api.start(req.get("id")))
+                if last == "client":
+                    return self._json(200, api.set_client(req.get("id"), req.get("client_id"), req.get("client_secret")))
                 return self._json(200, api.sign_out(req.get("id")))
             except McpAuthError as e:
                 return self._json(409 if e.code == "gone" else 400, {"error": {"type": "mcp_auth", "message": str(e), "code": e.code}})

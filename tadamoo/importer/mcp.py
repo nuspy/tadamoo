@@ -1,5 +1,5 @@
-"""MCP servers: one entry of a config file (.mcp.json, claude_desktop_config.json and the like) becomes a record in the imported servers. The
-record is imported turned OFF: a server is a program the harness starts, so the person turns it on.
+"""MCP servers: one entry of a config file (.mcp.json, claude_desktop_config.json and the like), or a remote server's address on its own, becomes
+a record in the imported servers. The record is imported turned OFF: a server is a program the harness starts, so the person turns it on.
 
 The copy keeps the command, the arguments, the address and the variables the server reads; the value of a variable that looks like a key is
 not kept, it is read from the vault entry the record names when the server starts."""
@@ -8,13 +8,14 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import urllib.parse
 from pathlib import Path
 from typing import Any, Dict, List
 
 from tadamoo.capabilities import LONG_TOKEN, SECRET_FLAG, redact_args
 from tadamoo.discovery.installed import env_spec
 
-from .common import Problem, Snapshot, Unit, canonical, check_name, now_iso, sha_text
+from .common import Problem, Snapshot, Unit, canonical, check_name, is_address, now_iso, sha_text
 
 KIND = "mcp"
 SERVER_NAME = re.compile(r"^[A-Za-z0-9_\-.]{1,64}$")
@@ -29,6 +30,13 @@ def servers_in(config: Any) -> Dict[str, Dict[str, Any]]:
     if servers is None and config and all(isinstance(v, dict) and ("command" in v or "url" in v) for v in config.values()):
         servers = config
     return {k: v for k, v in (servers or {}).items() if isinstance(k, str) and isinstance(v, dict) and SERVER_NAME.match(k)} if isinstance(servers, dict) else {}
+
+
+def address_name(url: str) -> str:
+    """A server name from its address: the first label of the host (gmailmcp.googleapis.com -> gmailmcp)."""
+    host = (urllib.parse.urlsplit(url).hostname or "").split(".")[0]
+    name = re.sub(r"[^A-Za-z0-9_\-.]", "-", host)[:64]
+    return name or "remote"
 
 
 def _record(name: str, spec: Dict[str, Any]) -> Dict[str, Any]:
@@ -74,6 +82,11 @@ class McpKind:
     # -- reading a source ----------------------------------------------------------------------------------
 
     def snapshot(self, path: Any, server: Any = "", **_: Any) -> Snapshot:
+        if is_address(path):                                                # a remote server given by its address: it is the whole definition
+            url = str(path).strip()
+            if not urllib.parse.urlsplit(url).hostname:
+                raise Problem("bad_source", "That address names no host.")
+            return self.snapshot_from({"url": url}, url, str(server or "") or address_name(url))
         p = Path(str(path or "").strip().strip('"'))
         if not p.is_file():
             raise Problem("no_source", f"There is no config file at {p}.")

@@ -52,6 +52,16 @@ def canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
 
 
+def is_address(source: Any) -> bool:
+    """A source that is a remote server's address rather than a path on this PC."""
+    return isinstance(source, str) and re.match(r"(?i)^https?://", source.strip()) is not None
+
+
+def source_there(source: str) -> bool:
+    """Whether a recorded source can be read again: an address always can, a path only while it exists."""
+    return is_address(source) or Path(source.split("#", 1)[0]).exists()
+
+
 def check_name(name: str, what: str = "name") -> str:
     if not isinstance(name, str) or not NAME.match(name):
         raise Problem("bad_name", f"The {what} '{str(name)[:40]}' is not usable: letters, digits, dot, dash and underscore only, 64 at most.")

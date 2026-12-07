@@ -11,13 +11,12 @@ carries them out again on its own."""
 from __future__ import annotations
 
 import shutil
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from tadamoo.merge import tree
 from tadamoo.merge.session import MergeProblem, Session
 
-from .common import Lock, Problem, now_iso
+from .common import Lock, Problem, now_iso, source_there
 
 CHOICES = ("merge", "overwrite", "cancel")
 
@@ -54,7 +53,7 @@ class Updater:
         if entry.get("parent"):
             raise Problem("part", f"This {kind} belongs to {entry['parent']}: update that.", parent=entry["parent"])
         source = str(source or entry["source"])
-        if not Path(source.split("#", 1)[0]).exists():
+        if not source_there(source):
             raise Problem("source_missing", f"The source is not there any more: {source}", source=source)
         snap = k.snapshot(source, items=items, **({"server": name} if kind == "mcp" else {}))
         if snap.name != name:

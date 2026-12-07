@@ -56,7 +56,8 @@ def setup(tmp_path, monkeypatch, world, start_server):  # noqa: F811
 def test_only_a_remote_server_that_is_not_off_can_be_signed_in_to(setup, world):
     base, caps, api, tmp = setup
     code, body, _ = call(base, "GET", "/api/mcp/auth")
-    assert code == 200 and body["servers"] == [{"id": "mcp:remote", "name": "remote", "url": world.url, "state": "approved", "signed_in": False}]
+    assert code == 200 and body["servers"] == [{"id": "mcp:remote", "name": "remote", "url": world.url, "state": "approved", "signed_in": False, "own_client": False}]
+    assert body["redirect_uri"] == f"{base}/api/mcp/auth/callback"
     assert "SECRETQUERY" not in json.dumps(body)
     caps.settings({"off": ["mcp:remote"]})
     code, body, _ = call(base, "POST", "/api/mcp/auth/start", {"id": "mcp:remote"})
@@ -78,6 +79,22 @@ def test_the_whole_sign_in_through_the_server_and_the_browsers_return(setup, wor
     assert "AT1" not in (tmp / "oauth.json").read_text(encoding="utf-8")
     code, body, _ = call(base, "POST", "/api/mcp/auth/signout", {"id": "mcp:remote"})
     assert code == 200 and body["servers"][0]["signed_in"] is False
+
+
+def test_the_persons_own_client_is_saved_used_for_the_sign_in_and_removed(setup, world):
+    base, caps, api, tmp = setup
+    code, body, _ = call(base, "POST", "/api/mcp/auth/client", {"id": "mcp:remote", "client_id": "my-cid", "client_secret": "my-secret"})
+    assert code == 200 and body["servers"][0]["own_client"] is True
+    assert "my-secret" not in (tmp / "oauth.json").read_text(encoding="utf-8")
+    code, body, _ = call(base, "POST", "/api/mcp/auth/start", {"id": "mcp:remote"})
+    q = {k: v[0] for k, v in urllib.parse.parse_qs(urllib.parse.urlsplit(body["authorization_url"]).query).items()}
+    assert q["client_id"] == "my-cid" and world.registered == []
+    world.challenge = q["code_challenge"]
+    assert call(base, "GET", "/api/mcp/auth/callback?" + urllib.parse.urlencode({"code": "good-code", "state": q["state"]}))[0] == 200
+    assert world.last_token_request["client_secret"] == "my-secret"
+    assert call(base, "POST", "/api/mcp/auth/client", {"id": "mcp:remote", "client_id": "has space"})[1]["error"]["code"] == "bad_client"
+    code, body, _ = call(base, "POST", "/api/mcp/auth/client", {"id": "mcp:remote", "client_id": ""})
+    assert code == 200 and body["servers"][0] == {**body["servers"][0], "own_client": False, "signed_in": False}
 
 
 def test_a_return_nobody_asked_for_or_one_that_failed_gets_a_plain_page(setup, world):

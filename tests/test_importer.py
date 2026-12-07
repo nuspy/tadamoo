@@ -332,6 +332,23 @@ def test_the_variables_of_an_imported_server_reach_it_without_the_secret_being_s
         index.target("mcp:stocks")                                                     # the key is not in the vault: the message names the entry to create
 
 
+def test_a_remote_server_imported_by_its_address_alone(imp, tmp_path):
+    url = "https://gmailmcp.googleapis.com/mcp/v1"
+    check = imp.verify("mcp", url)
+    assert check["can_import"] and check["snapshot"]["name"] == "gmailmcp" and check["snapshot"]["remote"] is True and check["snapshot"]["runs"] == url
+    row = imp.import_("mcp", url, server="gmail")["imported"]
+    assert row["name"] == "gmail" and row["enabled"] is False and row["source_exists"] is True
+    saved = json.loads((imp.spaces.root / "mcp" / "gmail.json").read_text(encoding="utf-8"))
+    assert saved == {"name": "gmail", "command": [], "url": url, "env": []}
+    imp.set_enabled("gmail", True)
+    index = cap.CapabilityIndex(imp.spaces.cap_dir, tmp_path / "ws", home=tmp_path / "nohome", appdata=tmp_path / "noapp")
+    assert index.remote_servers() == [{"id": "mcp:gmail", "name": "gmail", "url": url, "state": "approved"}]
+    assert imp.reimport("mcp", "gmail")["source_changed"] is False                       # an address can be read again: nothing changed
+    with pytest.raises(Problem) as e:
+        imp.verify("mcp", url, server="not a name")
+    assert e.value.code == "choose_server"
+
+
 def test_a_remote_server_and_a_changed_command(imp, src):
     cfg = write(src / ".mcp.json", json.dumps(MCP_CONFIG))
     imp.import_("mcp", cfg, server="remote")

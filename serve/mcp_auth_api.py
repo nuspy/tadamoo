@@ -1,4 +1,5 @@
-"""Signing in to the remote MCP servers the person approved: Settings starts it, the browser comes back here with the code.
+"""Signing in to the remote MCP servers the person approved: Settings starts it, the browser comes back here with the code. For a server whose
+authorization server does not register clients by itself, the person first gives the client they created there (id and secret).
 
 Only a remote server the person approved can be signed in to (approving is looking at its address); signing in contacts that address and
 the authorization server it names, and only when the person presses the button. The tokens go to the credential store; the harness reads
@@ -42,11 +43,26 @@ class McpAuthApi:
         out = []
         for s in self.capabilities.index.remote_servers():
             try:
-                signed = self._oauth(s["url"]).signed_in()
+                oauth = self._oauth(s["url"])
+                signed, own = oauth.signed_in(), oauth.own_client()
             except OAuthError:
-                signed = False
-            out.append({**s, "signed_in": signed})
-        return {"servers": out}
+                signed = own = False
+            out.append({**s, "signed_in": signed, "own_client": own})
+        return {"servers": out, "redirect_uri": self.redirect_uri()}
+
+    def set_client(self, entry_id: Any, client_id: Any, client_secret: Any) -> Dict[str, Any]:
+        """The client the person created at the server's authorization server; an empty id removes it. The sign-in starts over."""
+        server = self._server(entry_id)
+        cid = client_id.strip() if isinstance(client_id, str) else ""
+        secret = client_secret.strip() if isinstance(client_secret, str) else ""
+        if len(cid) > 512 or len(secret) > 512 or any(c.isspace() for c in cid + secret):
+            raise McpAuthError("A client id and a secret are one word each, 512 characters at most.", "bad_client")
+        try:
+            self._oauth(server["url"])                                     # the address must be one a sign-in can use
+        except OAuthError as e:
+            raise McpAuthError(str(e), "oauth") from None
+        self.store.set_client(server["url"], cid, secret)
+        return self.overview()
 
     def start(self, entry_id: Any) -> Dict[str, Any]:
         """The address to open in the browser, or {"signed_in": true} when the server needs nothing more from the person."""
