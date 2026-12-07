@@ -357,7 +357,6 @@ std::string QfnSession::take_vram_line() { return std::exchange(e_.vram_line_, s
 
 void QfnSession::vram_commit_sweep() { e_.vram_commit_sweep(); }
 bool QfnSession::regrow_pending() { return e_.regrow_pending(); }
-std::string QfnSession::take_vram_line() { return std::exchange(e_.vram_line_, std::string()); }
 void QfnSession::regrow_idle() { e_.regrow_idle(); }
 
 int64_t QfnSession::slot_cells() const {
