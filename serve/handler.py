@@ -1209,7 +1209,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 for k in ("started", "first_token"):
                     s.pop(k, None)
                 self._json(200, s)
-            elif path in ("/v1/models", "/models") and external_agent.wants(self, "/v1/chat/completions"):
+            elif path in ("/v1/models", "/models") and getattr(svc, "engine_port", 0) and external_agent.wants(self, "/v1/chat/completions"):
                 if self._authorized():                       # a program outside TaDaMoo: its answers come from the agent
                     self._json(200, external_agent.models(model_list.wants_anthropic(self.headers)))
             elif engine_host.HOST.active() and (path in engine_host.PROXIED_GET or path.startswith(("/v1/models/", "/models/"))):
@@ -1616,7 +1616,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 except (GpuBusy, EngineDied, EngineStarting) as e:
                     self._json(503, {"error": {"type": "server_error", "message": str(e)}})
                 return
-            if external_agent.wants(self, path):                          # a program outside TaDaMoo: the agent answers it
+            if getattr(svc, "engine_port", 0) and external_agent.wants(self, path):      # a program outside TaDaMoo: the agent answers it (the model is on the engine port)
                 try:
                     raw = self._body()
                 except BadBody as e:
