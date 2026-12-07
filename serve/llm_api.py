@@ -66,7 +66,10 @@ class LlmApi:
     def now(self, function: str, local: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """What the function resolves to at this moment: the provider (empty for the local engine), how it got there (`via`), and the label."""
         local = local if local is not None else self._local()
-        pid, via = self.registry.resolve_route(function, local.get("loaded"))
+        loaded = local.get("loaded")
+        if loaded is False and self.registry.basalt_primary():
+            loaded = True                                           # the call loads the Machine Default first (tadamoo/llm/client.py)
+        pid, via = self.registry.resolve_route(function, loaded)
         return {"provider": pid or "", "via": via, "label": self._label(pid, local), "local_loaded": local.get("loaded")}
 
     def primary_view(self, local: Dict[str, Any]) -> Dict[str, Any]:

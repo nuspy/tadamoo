@@ -338,10 +338,10 @@ class RoutedClient:
         if self.loader is None or not self.registry.basalt_primary():          # with a provider outside the PC as the Primary model, the call goes there and the GPU stays free
             return False
         try:
-            did = self.loader.ensure(self._route_here())
+            self.loader.ensure(self._route_here())
         except TadamooError:
             return False
-        return did == "auto" or not self._nothing_loaded()                   # "auto": the server loads the model on this very call
+        return not self._nothing_loaded()
 
     def _tell_fallback(self, pid: str) -> None:
         """One terse line in the log when a function starts to fall back to a provider, or to another one."""

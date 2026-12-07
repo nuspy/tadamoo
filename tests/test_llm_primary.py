@@ -187,18 +187,20 @@ def test_the_fall_back_goes_to_the_first_provider_when_the_primary_is_the_local_
     assert len(cloud.requests) == 1
 
 
-def test_a_server_that_loads_the_model_on_the_first_request_gets_the_call_and_nothing_falls_back(world):
+def test_an_empty_local_engine_is_loaded_and_answers_and_nothing_falls_back(world):
     cloud, local, reg, ledger = world
     provider(reg, cloud, "Subscription")
     reg.set_consent("executor", True)
 
-    class AutoLoad(Loader):
+    class Loads(Loader):
         def ensure(self, route=None):
             self.ensured += 1
-            return "auto"                                                    # unloaded after idle: the next request loads it
+            self.loaded = True                                               # the Machine Default, loaded for this call
+            return "started"
 
-    RoutedClient("executor", reg, local, ledger, loader=AutoLoad(loaded=False)).chat_completion(MSG)
-    assert len(local.calls) == 1 and cloud.requests == []
+    loader = Loads(loaded=False)
+    RoutedClient("executor", reg, local, ledger, loader=loader).chat_completion(MSG)
+    assert len(local.calls) == 1 and cloud.requests == [] and loader.ensured >= 1
 
 
 def test_with_no_provider_at_all_the_error_says_so_in_plain_words(world):
@@ -243,6 +245,15 @@ def test_the_page_is_told_what_every_function_resolves_to_and_which_ones_fell_ba
     assert api.answering()["chat"]["label"] == "Subscription: big-1" and api.answering()["chat"]["via"] == "fallback"
     with pytest.raises(LlmError):
         api.set_primary({"primary": "ghost"})
+
+
+def test_with_the_local_engine_as_main_model_an_empty_engine_is_still_what_answers(world):
+    cloud, local, reg, ledger = world
+    provider(reg, cloud, "Subscription", model="big-1")
+    reg.set_consent("chat", True)
+    api = LlmApi(reg, ledger)
+    api.local_status = lambda: {"loaded": False, "model": ""}
+    assert api.answering()["chat"]["provider"] == "" and api.answering()["chat"]["via"] != "fallback"   # the call loads the Machine Default
 
 
 # -- the list of models and the test request ------------------------------------------------------------------------

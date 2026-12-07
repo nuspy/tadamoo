@@ -5,8 +5,8 @@ The Loader stays a thing of its own (it loads and starts the weights); a functio
 
 * already loaded: use it as it is (a route's profile is not applied over a model that is up: reloading loses the conversation);
 * loading: wait for it, and say who is waiting;
-* nothing loaded: load with the route's profile and wait; with no profile and a server that loads by itself on the first request
-  (`auto_load`), do nothing: its own setting is not overridden; with neither, the default profile;
+* nothing loaded: load with the route's profile, else the default profile (Machine Default), and wait; a server that would load its
+  last model by itself on the first request is not left to do it;
 * the Loader refuses (another big model holds the memory, a load is already running): the refusal is the answer, in the Loader's words;
 * never unloads.
 """
@@ -53,10 +53,6 @@ class QwenLoader:
         except (urllib.error.URLError, OSError, ValueError):
             return 0, {}
 
-    def _auto_load(self) -> bool:
-        code, data = self._call("GET", "/v1/status")
-        return code == 200 and bool(data.get("auto_load"))
-
     def status(self) -> Optional[Dict[str, Any]]:
         code, data = self._call("GET", "/api/loader/status")
         return data if code == 200 else None
@@ -80,10 +76,7 @@ class QwenLoader:
         if st.get("loaded") and not st.get("loading"):
             return "loaded"
         did = "waited"
-        profile = str((route or {}).get("profile") or "")
-        if not st.get("loading") and not profile and self._auto_load():
-            return "auto"                                 # the server loads the model by itself on the first request: nothing to override
-        if not st.get("loading"):
+        if not st.get("loading"):                         # nothing loaded: the route's profile, else the default one (Machine Default), never the server's last model
             values, model = self._profile_values(str((route or {}).get("profile") or ""))
             body: Dict[str, Any] = {"values": values, "force": True}      # nobody is there to confirm: load even when memory is tight
             if model:

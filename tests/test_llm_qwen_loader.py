@@ -101,13 +101,13 @@ def test_nothing_loaded_loads_with_the_routes_profile_and_waits(make):
     assert server.state["loaded"] is True
 
 
-def test_a_server_that_loads_by_itself_is_not_told_what_to_do_unless_the_route_has_a_profile(make):
+def test_an_empty_engine_gets_the_default_profile_even_from_a_server_that_would_load_its_last_model(make):
     server, loader = make(auto_load=True)
-    assert loader.ensure(None) == "auto" and server.calls == []
-    assert loader.ensure({"profile": "Chat"}) == "started" and server.calls[0][1]["values"] == {"server.context": 32768}
+    assert loader.ensure(None) == "started" and server.calls[0][1]["values"] == {"server.context": 65536}   # Machine Default
+    assert loader.ensure({"profile": "Chat"}) == "loaded" and len(server.calls) == 1                         # loaded: used as it is
 
 
-def test_without_a_profile_or_auto_load_the_default_profile_is_used(make):
+def test_without_a_profile_the_default_profile_is_used(make):
     server, loader = make()
     assert loader.ensure(None) == "started" and server.calls[0][1]["values"] == {"server.context": 65536}
 
