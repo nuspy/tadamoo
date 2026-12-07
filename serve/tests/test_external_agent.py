@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from serve import external_agent, handler  # noqa: E402
+from serve import api_shapes, external_agent, handler  # noqa: E402
 from serve.engine.mock import MockEngine  # noqa: E402
 from serve.frontend import ChatTemplate  # noqa: E402
 from serve.handler import serve  # noqa: E402
@@ -103,6 +103,11 @@ class Bridge(unittest.TestCase):
         fake = FakeSessions(lambda text: [{"event": "blocked", "detail": "no model"}])
         with self.assertRaises(RuntimeError):
             external_agent.run(fake, "p3", "go", lambda: None)
+
+    def test_what_is_internal(self):
+        self.assertTrue(api_shapes.is_internal({"User-Agent": "TaDaMoo/1.0"}))
+        self.assertTrue(api_shapes.is_internal({"X-Tadamoo-Function": "voice"}))
+        self.assertFalse(api_shapes.is_internal({"User-Agent": "claude-cli/1.0", "x-api-key": "k"}))
 
     def test_the_program_is_named_by_header_or_user(self):
         self.assertEqual(external_agent.program_of({"X-Session-Id": "h"}, {"user": "u"}), "h")

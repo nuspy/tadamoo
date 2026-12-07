@@ -2,7 +2,7 @@
 engine port. One conversation of the agent for each program, named by `X-Session-Id` or by the request's `user` (Anthropic's
 `metadata.user_id`); without either, each request has a conversation of its own. The agent works in the automatic mode and says yes to its own
 confirmations; the program gets the final answer only, in the interface it spoke. TaDaMoo's own pieces (the Chat page, the voice service, its
-clients) name themselves (external_forward.is_internal) and keep the model's answers."""
+clients) name themselves (api_shapes.is_internal) and keep the model's answers."""
 from __future__ import annotations
 
 import json
@@ -11,7 +11,7 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
 
-from serve import external_forward, userdata
+from serve import api_shapes, userdata
 
 PATHS = ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/responses")
 MODE = "auto"
@@ -23,7 +23,7 @@ SESSION_HEADER = "X-Session-Id"
 
 
 def wants(handler, path: str) -> bool:
-    return path in PATHS and not handler.engine_listener and not external_forward.is_internal(handler.headers)
+    return path in PATHS and not handler.engine_listener and not api_shapes.is_internal(handler.headers)
 
 
 class _Programs:
@@ -172,7 +172,7 @@ def answer(handler, path: str, raw: bytes, sessions) -> None:
     anthropic = path == "/v1/messages"
 
     def fail(status: int, message: str, kind: str = "api_error") -> None:
-        handler._json(status, external_forward.error_body(anthropic, message, kind))
+        handler._json(status, api_shapes.error_body(anthropic, message, kind))
 
     try:
         req = json.loads(raw or b"{}")
@@ -195,7 +195,7 @@ def answer(handler, path: str, raw: bytes, sessions) -> None:
             handler.wfile.write(line.encode())
             handler.wfile.flush()
         except OSError:
-            raise external_forward.Gone() from None
+            raise api_shapes.Gone() from None
 
     def alive() -> None:
         if stream:
@@ -204,7 +204,7 @@ def answer(handler, path: str, raw: bytes, sessions) -> None:
     try:
         fresh = not key or PROGRAMS.get(key) is None
         text = run(sessions, key, prompt_for(turns, fresh), alive)
-    except external_forward.Gone:
+    except api_shapes.Gone:
         handler.close_connection = True
         return
     except Exception as e:                            # the conversation could not start or the agent stopped
@@ -213,10 +213,10 @@ def answer(handler, path: str, raw: bytes, sessions) -> None:
             return
         return fail(502, f"the agent did not answer: {e}")
     if not stream:
-        body = (external_forward.anthropic_body(_result(text), model) if anthropic else
+        body = (api_shapes.anthropic_body(_result(text), model) if anthropic else
                 _responses_body(text, model) if path == "/v1/responses" else
                 _completion_body(text, model) if path == "/v1/completions" else
-                external_forward.openai_body(_result(text), model))
+                api_shapes.openai_body(_result(text), model))
         return handler._json(200, body)
 
     def send(event: Optional[str], data: Dict[str, Any]) -> None:
@@ -232,8 +232,8 @@ def answer(handler, path: str, raw: bytes, sessions) -> None:
             send(None, {**body, "object": "text_completion.chunk"})
             send("[DONE]", {})
         else:
-            (external_forward.AnthropicStream if anthropic else external_forward.OpenAIStream)(send, model).finish(_result(text), False)
-    except external_forward.Gone:
+            (api_shapes.AnthropicStream if anthropic else api_shapes.OpenAIStream)(send, model).finish(_result(text), False)
+    except api_shapes.Gone:
         handler.close_connection = True
 
 

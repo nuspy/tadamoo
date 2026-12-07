@@ -4,6 +4,7 @@ A route added by accident (a provider relay, an embeddings or files endpoint, a 
 the external surface is always a deliberate change to the lists below."""
 import json
 import re
+import socket
 import tempfile
 import unittest
 import urllib.error
@@ -58,8 +59,12 @@ class ExternalSurfaceTest(unittest.TestCase):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.personas = mock.patch.object(handler, "_PERSONAS", PersonasApi(PersonaStore(Path(cls.tmp.name) / "personas", key=bytes(range(32)))))
         cls.personas.start()
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            cls.svc.engine_port = free.getsockname()[1]
         cls.httpd = serve(cls.svc, port=0)
         cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
+        cls.engine = f"http://127.0.0.1:{cls.svc.engine_port}"      # the loaded model alone: on 7232 a program outside gets the agent
 
     @classmethod
     def tearDownClass(cls):
@@ -68,10 +73,10 @@ class ExternalSurfaceTest(unittest.TestCase):
         cls.personas.stop()
         cls.tmp.cleanup()
 
-    def call(self, method, path, payload=None):
+    def call(self, method, path, payload=None, base=None):
         data = None if payload is None else json.dumps(payload).encode("utf-8")
         headers = {"Content-Type": "application/json"} if method == "POST" else {}
-        req = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)
+        req = urllib.request.Request((base or self.base) + path, data=data, headers=headers, method=method)
         try:
             with urllib.request.urlopen(req, timeout=15) as r:
                 return r.status, json.loads(r.read().decode("utf-8"))
@@ -111,21 +116,21 @@ class ExternalSurfaceTest(unittest.TestCase):
 
     def test_the_three_interfaces_answer_for_the_loaded_model(self):
         ask = [{"role": "user", "content": "hi"}]
-        code, body = self.call("POST", "/v1/chat/completions", {"messages": ask})
+        code, body = self.call("POST", "/v1/chat/completions", {"messages": ask}, self.engine)
         self.assertEqual((code, body["choices"][0]["message"]["content"]), (200, "ok"))
-        code, body = self.call("POST", "/v1/messages", {"max_tokens": 16, "messages": ask})
+        code, body = self.call("POST", "/v1/messages", {"max_tokens": 16, "messages": ask}, self.engine)
         self.assertEqual((code, body["content"][0]["text"]), (200, "ok"))
-        code, body = self.call("POST", "/v1/responses", {"input": "hi"})
+        code, body = self.call("POST", "/v1/responses", {"input": "hi"}, self.engine)
         self.assertEqual(code, 200)
         self.assertIn("ok", json.dumps(body))
-        self.assertEqual(self.call("POST", "/v1/messages/count_tokens", {"messages": ask})[0], 200)
-        code, body = self.call("GET", "/v1/models")
+        self.assertEqual(self.call("POST", "/v1/messages/count_tokens", {"messages": ask}, self.engine)[0], 200)
+        code, body = self.call("GET", "/v1/models", None, self.engine)
         self.assertEqual((code, len(body["data"])), (200, 1))
 
     def test_the_model_name_never_picks_another_backend(self):
         ask = [{"role": "user", "content": "hi"}]
         for name in ("gpt-4o", "claude-opus-5-5", "gemini-2.5-pro", "openrouter/anthropic/claude", "provider:other"):
-            code, body = self.call("POST", "/v1/chat/completions", {"model": name, "messages": ask})
+            code, body = self.call("POST", "/v1/chat/completions", {"model": name, "messages": ask}, self.engine)
             self.assertEqual((code, body["choices"][0]["message"]["content"]), (200, "ok"), name)
 
     def test_stored_responses_are_not_kept(self):

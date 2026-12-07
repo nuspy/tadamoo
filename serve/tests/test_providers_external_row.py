@@ -41,11 +41,11 @@ class ExternalRequestsRowTest(unittest.TestCase):
     def test_the_texts_say_who_answers(self):
         who = re.findall(r'"pv\.external\.who":\s*"((?:[^"\\]|\\.)*)"', self.i18n)
         self.assertIn("chosen for Other programs", who[0])
-        self.assertIn("local engine", who[0])
-        self.assertIn("Primary model", who[0])
+        self.assertIn("the agent answers them", who[0])
+        self.assertIn("engine port (7233)", who[0])
         self.assertIn("scelto per Altri programmi", who[1])
-        self.assertIn("motore locale", who[1])
-        self.assertIn("Modello primario", who[1])
+        self.assertIn("risponde l'agente", who[1])
+        self.assertIn("porta del motore (7233)", who[1])
 
 
 class ExternalRequestsRowInARealBrowserTest(unittest.TestCase):
