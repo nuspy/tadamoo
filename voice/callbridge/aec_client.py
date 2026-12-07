@@ -27,6 +27,7 @@ log = logging.getLogger("callbridge.aec")
 
 RATE = 16000
 BLOCCO = RATE // 100          # 10 ms, l'unità di AEC3
+CODA_MAX = 400                # pezzi suonati in attesa del microfono (una decina di secondi): oltre, i più vecchi non servono più
 
 
 def _python_helper() -> Path | None:
@@ -67,6 +68,8 @@ class CancellatoreEco:
     def __init__(self, ritardo_ms: int = 60) -> None:
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
+        self._coda: list = []                       # ciò che è uscito dalle casse e l'helper non ha ancora avuto
+        self._coda_lock = threading.Lock()
         self._ritardo_ms = int(ritardo_ms)
         self.attivo = False
 
@@ -139,10 +142,34 @@ class CancellatoreEco:
         self._scrivi(b"d", struct.pack("<i", int(ms)))
 
     def riferimento(self, pcm: np.ndarray, rate: int = RATE) -> None:
-        """Dichiara ciò che sta uscendo dalle casse."""
+        """Dichiara ciò che sta uscendo dalle casse, subito."""
         if not self.attivo:
             return
         self._scrivi(b"r", _a_int16(pcm, rate))
+
+    def suonato(self, pcm, rate: int = RATE) -> None:
+        """Ciò che è appena andato alle casse (float32, o PCM int16 in bytes), detto dal callback dell'uscita nel momento in cui esce.
+        Si accoda e parte verso l'helper subito prima del prossimo blocco del microfono: così AEC3 lo riceve nello stesso ordine e
+        allo stesso ritmo in cui accade, e non secondi prima dell'eco, quando una frase intera entra in coda in un colpo solo. Qui
+        niente conversioni né scritture: il callback deve restare corto."""
+        if not self.attivo:
+            return
+        with self._coda_lock:
+            self._coda.append((pcm if isinstance(pcm, (bytes, bytearray)) else np.array(pcm, dtype=np.float32).reshape(-1), int(rate)))
+            while len(self._coda) > CODA_MAX:            # nessuno pulisce il microfono: non si accumula all'infinito
+                self._coda.pop(0)
+
+    def _manda_suonato(self) -> None:
+        """Passa all'helper ciò che è uscito dalle casse dall'ultimo blocco del microfono. Chiamato con il lock dell'helper preso."""
+        with self._coda_lock:
+            pezzi, self._coda = self._coda, []
+        if not pezzi:
+            return
+        dati = b"".join((bytes(p) if r == RATE else _a_int16(np.frombuffer(bytes(p), "<i2").astype(np.float32) / 32768.0, r))
+                        if isinstance(p, (bytes, bytearray)) else _a_int16(p, r) for p, r in pezzi)
+        p = self._proc
+        if p is not None and p.stdin is not None:
+            p.stdin.write(b"r" + struct.pack("<I", len(dati)) + dati)
 
     def pulisci(self, pcm16: bytes) -> bytes:
         """Ritorna il microfono senza l'eco. In caso di guaio, lo ritorna uguale."""
@@ -157,6 +184,7 @@ class CancellatoreEco:
             if p is None or p.stdin is None or p.stdout is None:
                 return pcm16
             try:
+                self._manda_suonato()
                 p.stdin.write(b"m" + struct.pack("<I", utili) + pcm16[:utili])
                 p.stdin.flush()
                 testa = p.stdout.read(5)

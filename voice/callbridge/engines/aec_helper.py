@@ -54,10 +54,11 @@ def _leggi(n: int) -> bytes:
 def main() -> int:
     from aec_audio_processing import AudioProcessor
 
-    # NS e AGC accesi insieme all'AEC: il rumore di fondo è ciò che resta
-    # quando l'eco se ne va, e su un microfono da scrivania si sente.
+    # NS acceso insieme all'AEC: il rumore di fondo è ciò che resta quando
+    # l'eco se ne va, e su un microfono da scrivania si sente. AGC spento:
+    # alza anche l'eco che resta, soprattutto mentre AEC3 sta ancora imparando.
     ap = AudioProcessor(enable_aec=True, enable_ns=True, ns_level=2,
-                        enable_agc=True, agc_mode=1, enable_vad=True)
+                        enable_agc=False, enable_vad=True)
     ap.set_stream_format(RATE, 1)
     ap.set_reverse_stream_format(RATE, 1)
     sys.stderr.write("aec: pronto\n")

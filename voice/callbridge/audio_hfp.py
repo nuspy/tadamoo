@@ -162,6 +162,10 @@ class HfpAudioIO:
                 self._out_buf = self._out_buf[n:]
             if n < frames:
                 outdata[n:, 0] = 0.0  # underrun: silenzio, meglio di un gracchio
+        if self._aec is not None:
+            # Il riferimento e' cio' che esce ADESSO, silenzio compreso: il cancellatore lo riceve al ritmo delle casse, non quando
+            # la frase entra in coda (anche secondi prima che suoni).
+            self._aec.suonato(outdata[:, 0], self.sample_rate)
 
     def _enter_ks(self) -> "HfpAudioIO":
         # Rileva AUTOMATICAMENTE i pin di streaming e il sample rate del telefono
@@ -212,6 +216,8 @@ class HfpAudioIO:
             if self._ren is not None:
                 self._ren.write_block(chunk)
                 self._tx_writes += 1
+            if self._aec is not None:
+                self._aec.suonato(chunk, self.sample_rate)   # bytes: la conversione la fa chi pulisce il microfono, non questo ciclo
 
     def __enter__(self) -> "HfpAudioIO":
         if self._ks:
@@ -298,11 +304,8 @@ class HfpAudioIO:
                 self._out_buf = np.zeros(0, dtype=np.float32)
 
     def write(self, samples: np.ndarray) -> None:
-        """Accoda un blocco di uplink (lo consuma il callback). float32 mono."""
-        if self._aec is not None:
-            # Il riferimento si dichiara PRIMA di suonare: il cancellatore
-            # deve sapere cosa sta per uscire quando quel suono rientrera'.
-            self._aec.riferimento(samples, self.sample_rate)
+        """Accoda un blocco di uplink (lo consuma il callback). float32 mono. Il cancellatore d'eco lo riceve quando il callback lo
+        suona, non qui."""
         if self._ks:
             # Converti QUI (nel thread produttore) in PCM int16: il thread TX
             # deve restare senza numpy per tenere il ritmo del device.

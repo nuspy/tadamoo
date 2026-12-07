@@ -96,3 +96,39 @@ def test_a_session_asked_full_duplex_stays_full_duplex_whatever_the_canceller_do
 
     s._half_if_canceller_fell(Audio())
     assert s.half_duplex is False                               # headphones: the person chose full duplex, no canceller needed
+
+
+@needs_venv
+def test_a_whole_sentence_queued_at_once_is_cancelled_as_it_plays_not_when_it_is_queued():
+    """The playback path as it runs: TTS puts seconds of a sentence in the queue at once, the output callback plays it block by block,
+    the microphone hears each block a little later. The canceller must take the speakers' audio when it plays: declared when queued,
+    it reaches AEC3 seconds before its echo and almost nothing is removed."""
+    from callbridge.audio_hfp import HfpAudioIO
+    aec = aec_client.CancellatoreEco(ritardo_ms=60)
+    assert aec.avvia()
+    try:
+        io = HfpAudioIO(0, 1, RATE, 100, aec=aec)              # local device indices: the sounddevice path, driven here by hand
+        block = io.block_frames
+        sentence = voice_like(16.0, seed=3)
+        io.write(sentence[:len(sentence) // 2])                 # the first half of the answer, queued in one go
+        played, cleaned, heard = [], [], []
+        lag = int(0.07 * RATE)                                  # speakers to microphone
+        for k in range(len(sentence) // block):
+            if k == 40:
+                io.write(sentence[len(sentence) // 2:])         # the rest arrives later, again all at once
+            out = np.zeros((block, 1), np.float32)
+            io._cb_out(out, block, None, None)
+            played.append(out[:, 0].copy())
+            spoken = np.concatenate(played)
+            echo = 0.4 * np.concatenate([np.zeros(lag, np.float32), spoken])[k * block:(k + 1) * block]
+            heard.append(echo)
+            io._in_q.put(echo)
+            cleaned.append(io.read())
+        assert aec.attivo, "the helper fell"
+        mic, out = np.concatenate(heard), np.concatenate(cleaned)
+        rms = lambda x: float(np.sqrt(np.mean(np.square(x, dtype=np.float64))))
+        first, start = slice(0, 2 * RATE), 3 * len(out) // 4
+        assert rms(out[first]) < rms(mic[first]), "while it learns it must not make the echo louder"
+        assert rms(out[start:]) < 0.1 * rms(mic[start:]), (rms(out[start:]), rms(mic[start:]))     # at least 20 dB removed once it has learnt
+    finally:
+        aec.ferma()
