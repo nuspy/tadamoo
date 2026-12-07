@@ -31,7 +31,7 @@ from serve import lang as lang_mod
 from serve.config import RUNNING_MAX, checked_sampling
 from serve.engine.vision import VISION_MODES
 from serve.api.anthropic import anthropic_collect, anthropic_events
-from serve.engine.errors import EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy
+from serve.engine.errors import ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy
 from serve.api.grammar import REQUEST_KEY as GRAMMAR_KEY
 from serve.api.logprobs import REQUEST_KEY as LOGPROBS_KEY, checked as checked_logprobs
 from serve.live import AnswerNowRefused, LiveRequests
@@ -39,10 +39,10 @@ from serve.api.documents import sources as document_sources
 from serve.api.logit_bias import REQUEST_KEY as BIAS_KEY, add_end_turn, checked as checked_bias
 from serve.frontend import anthropic_to_messages, forced_call, openai_to_messages
 from serve.api.longform import long_answer_chunks, long_collect, long_request
-from serve.api.openai import (checked_return_progress, checked_stream_options, openai_chunks, openai_collect, retry_messages,
-                              structured_retries, structured_retry_chunks)
+from serve.api.openai import (checked_n, checked_return_progress, checked_stream_options, finish_reason, openai_chunks,
+                              openai_collect, retry_messages, structured_retries, structured_retry_chunks)
 from serve.api.responses import ResponsesError
-from serve.prompt import primed
+from serve.prompt import CTX_SLACK, PromptText, primed
 from serve.security import key_matches
 from serve.service import LOG_FIRST_LINES, LOG_MAX_LINES, Service, _debug_req
 from serve.api.structured import StructuredOutputError, anthropic_format, check_format, json_validator
@@ -1672,7 +1672,7 @@ def make_handler(svc: Service, remote: bool = False):
                 svc.request_ctx.function = heavy_forward.function_of(self)
                 svc.request_ctx.session = self._session_id(req) or ""       # who the call is for, in the usage log (tadamoo/calltag.py)
                 svc.request_ctx.request = (self.headers.get(calltag.HEADER_REQUEST) or "").strip()[:40]
-                if path in ("/v1/chat/completions", "/v1/messages", "/v1/responses"):
+                if path in ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/responses"):
                     # a listed model that is not loaded: say so instead of answering with the loaded one
                     refused = model_list.refusal(svc, req.get("model"),
                                                  model_list.is_loopback(self.server.server_address[0]))
@@ -1685,6 +1685,8 @@ def make_handler(svc: Service, remote: bool = False):
                         self._responses(req)
                     elif path == "/v1/chat/completions":
                         self._openai(req)
+                    elif path == "/v1/completions":
+                        self._completions(req)
                     elif path == "/v1/messages":
                         self._anthropic(req)
                     elif path == "/v1/messages/count_tokens":
@@ -5204,6 +5206,96 @@ def make_handler(svc: Service, remote: bool = False):
             self.send_header("X-Accel-Buffering", "no")   # proxies pass each event at once
             self._cors()
             self.end_headers()
+
+        def _completions(self, req):
+            """OpenAI's POST /v1/completions, straight to the loaded model: the raw prompt continues as the model writes
+            it - no chat template, no thinking, no tools, no agent. `suffix` is read after the prompt (an infill) and the
+            reply holds the completion alone, or the prompt, the completion and the suffix with `echo`. `stop` strings
+            end it and are left out of it; `grammar` or `grammar_schema` holds it to a GBNF grammar (--gbnf-grammar on)."""
+            prompt = req.get("prompt")
+            if isinstance(prompt, list):
+                if not all(isinstance(x, str) for x in prompt):
+                    raise ValueError("prompt: a string or a list of strings (one completion; a list of one is taken)")
+                if len(prompt) != 1:
+                    raise ValueError("prompt: a list names exactly one prompt (n is not supported)")
+                prompt = prompt[0]
+            if not isinstance(prompt, str):
+                raise ValueError("prompt: a string or a list of strings")
+            checked_n(req)
+            suffix = req.get("suffix")
+            if suffix is not None and not isinstance(suffix, str):
+                raise ValueError("suffix: a string")
+            echo = bool(req.get("echo"))
+            asked = req.get("max_tokens", req.get("max_completion_tokens")) or 0
+            if isinstance(asked, bool) or not isinstance(asked, int):
+                raise ValueError("max_tokens: a whole number (0 or -1: the rest of the context)")
+            stop_strings(req)                                 # a bad stop is a 400 before streaming
+            checked_sampling(req)                             # likewise a sampling value out of range
+            svc.load()
+            req[BIAS_KEY] = checked_bias(req, svc.engine)     # a bad logit_bias is a 400 before streaming
+            spec = self._request_grammar(req)
+            if spec is not None:
+                req[GRAMMAR_KEY] = dict(spec, think=False)    # held from the first generated token
+            self._open_live("cmpl-" + uuid.uuid4().hex[:24], req)
+            ctx = svc.engine.max_context or getattr(svc.engine, "known_ctx", 0)
+            unset = asked <= 0
+            max_new = (max(0, ctx - CTX_SLACK) if ctx else 4096) if unset else asked
+            text = PromptText(svc.tok, prompt + suffix if suffix else prompt, (), tail=suffix or "", clip=unset or svc.fit_max_tokens)
+            text.max_new = max_new
+            cancel = threading.Event()
+            self._watch_client(cancel)
+
+            def pieces():
+                written = []
+                for kind, x in svc.run_raw(text, max_new, req, cancel, session=self._session_id(req), live=self.live):
+                    if kind == "piece":
+                        written.append(x)
+                        yield x, None
+                    elif kind == "ping":
+                        yield None, None
+                    elif kind == "done":
+                        yield None, (x, "".join(written))
+
+            def usage(d):
+                return {"prompt_tokens": d["prompt_tokens"], "completion_tokens": d["completion_tokens"],
+                        "total_tokens": d["prompt_tokens"] + d["completion_tokens"]}
+
+            def chunk(piece, finish=None):
+                return {"id": self.live.id, "object": "text_completion.chunk", "created": int(time.time()), "model": svc.model,
+                        "choices": [{"index": 0, "text": piece or "", "finish_reason": finish}]}
+
+            if not req.get("stream"):
+                tail = None
+                for _piece, done in pieces():
+                    if done is not None:
+                        tail = done
+                d, full = tail
+                body = prompt + full + suffix if echo and suffix else (prompt + full if echo else full)
+                return self._json(200, {"id": self.live.id, "object": "text_completion", "created": int(time.time()),
+                                        "model": svc.model,
+                                        "choices": [{"index": 0, "text": body, "finish_reason": finish_reason(d["finish"]),
+                                                     "stop_reason": d.get("stop_sequence")}],
+                                        "usage": usage(d)})
+            self._sse()
+            head = prompt if echo else ""                     # with echo the prompt leads the stream and the suffix closes it
+            close = suffix if echo and suffix else ""
+            try:
+                for piece, done in pieces():
+                    if piece:
+                        self.wfile.write(b"data: " + json.dumps(chunk(head + piece)).encode() + b"\n\n")
+                        head = ""
+                    elif done is not None:
+                        d, _full = done
+                        last = chunk(head + close, finish=finish_reason(d["finish"]))
+                        last["choices"][0]["stop_reason"] = d.get("stop_sequence")
+                        last["usage"] = usage(d)
+                        self.wfile.write(b"data: " + json.dumps(last).encode() + b"\n\n")
+                        self.wfile.write(b"data: [DONE]\n\n")
+                    else:
+                        self.wfile.write(b": keep-alive\n\n")
+                    self.wfile.flush()
+            except (ClientGone, ConnectionError):
+                cancel.set()
 
         def _openai(self, req):
             if req.get("long_answer"):
