@@ -86,6 +86,7 @@ sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         cfgPath = opt.ConfigFile != null ? Path.GetFullPath(opt.ConfigFile) : Path.Combine(opt.Repo ?? "", "tadamoo_config.json");
         if (!opt.GuiOnly) EnsureConfig();
+        if (!opt.GuiOnly && !opt.TestMock && !Supervisor.TrayRunning()) StartTray();
         trayOwner = !Supervisor.TrayRunning();
         voice = opt.GuiOnly || !trayOwner ? null : new VoiceService(opt.Repo, WebPort);
         string data = Environment.GetEnvironmentVariable("TADAMOO_DATA");
@@ -1322,6 +1323,17 @@ sealed class MainForm : Form
         ExitCode = down ? 0 : 1;
         exiting = true;
         Close();
+    }
+
+    // The tray program is the one icon: it stays after a Turn off, with Turn on and the model's menu, because the supervisor stays.
+    // When it is not running the app starts it; the app's own icon is only for a PC without it.
+    void StartTray()
+    {
+        var exe = Path.Combine(opt.Repo ?? "", "tools", "windows", "tray", "bin", "out", "TaDaMooTray.exe");
+        if (!File.Exists(exe)) return;
+        try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = opt.Repo }); }
+        catch (Exception) { return; }
+        for (int i = 0; i < 30 && !Supervisor.TrayRunning(); i++) Thread.Sleep(100);
     }
 
     void PrepareMock()
