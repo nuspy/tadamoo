@@ -3,6 +3,12 @@
 Ultimo aggiornamento: 5 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
 (regola nel `CLAUDE.md` globale). Se hai perso il filo, parti dalla lista del 17 novembre e da «Decisioni tue in attesa». Il 17 novembre sono state tolte 7 copie vecchie incollate in fondo al file (sezione «12 novembre» compresa): si leggono con `git show 183b0300:docs/task_diary.md`. Le sezioni dell'8, 7, 5 e 4 novembre sono in `docs/task_diary_archive.md`.
 
+## 7 dicembre
+
+- Fatto (7/12, tua richiesta): TaDaMoo si collega ai server MCP remoti che vogliono un client creato da te, come i server ufficiali di Google Workspace (Gmail: https://gmailmcp.googleapis.com/mcp/v1). In Connectors > Imported si importa un server remoto scrivendo solo il suo indirizzo e un nome; in Connectors > MCP servers il bottone Client salva Client ID e Client secret (il secret nel gestore credenziali di Windows); l'accesso usa quel client e chiede i permessi che il server dichiara. Provato dalla pagina vera con un server finto, anche su telefono.
+- Fatto (7/12): corretto un guasto vecchio. Al primo caricamento della pagina due richieste creavano due elenchi dei connettori; l'accesso ai server remoti restava su quello che non si aggiornava, quindi un server remoto importato dopo l'avvio non si poteva collegare fino al riavvio.
+- In attesa di te: creare il client OAuth (tipo App desktop) nella console di Google, attivare Gmail API e Gmail MCP API, poi incollare ID e secret in TaDaMoo dopo il riavvio. Da verificare se i server di Google accettano gli account @gmail.com personali.
+
 ## 6 dicembre
 
 - Fatto (7/12, tua segnalazione): le domande nelle Azioni richieste non si tagliano più (prima: titolo a 400 caratteri, testo a 4000; la domanda dei connettori Gmail si fermava a metà della prima opzione). Titolo = prima riga, il resto nel testo, tutto intero; il Markdown si vede formattato; la finestra scorre fino in fondo; le opzioni trovate online hanno le schede della Chat e i pulsanti con il nome (c4f42aafe). Provato dalla pagina vera, anche su telefono.
