@@ -165,6 +165,39 @@ def test_declining_the_offer_drops_the_rest():
     assert not s._im.has_parked() and s.brain.asked[0][0] == "che ore sono adesso"
 
 
+def test_an_answer_still_being_written_keeps_the_wake_session_open():
+    release = threading.Event()
+
+    class SlowBrain(Brain):
+        mode = "harness"
+
+        def respond_stream(self, text, source="mic", context_note="", **kw):
+            self.asked.append((text, context_note))
+            release.wait(5)                                              # the agent works with its tools, nothing written yet
+            yield "Sono circa ottocento chilometri. "
+
+    s, stt, tts = session(brain=SlowBrain()), Stt(), Tts()
+    closed = []
+    m = object.__new__(ptt.PushToTalkManager)
+    m._lock, m._session = threading.Lock(), s
+    m._stop_session_locked = lambda: closed.append(time.monotonic())
+    brain = threading.Thread(target=s._brain, args=(stt, tts), daemon=True)
+    brain.start()
+    stt.utterances.put("quanto dista Milano")
+    end = time.time() + 2
+    while time.time() < end and not s.brain.asked:
+        time.sleep(0.01)
+    idle = threading.Thread(target=m._close_when_idle, args=(s, s.brain, 0.3, 0.05), daemon=True)
+    idle.start()
+    time.sleep(0.8)
+    assert s.phase == "reasoning" and closed == []                     # longer than the idle time, still waiting for the brain
+    release.set()
+    idle.join(3)
+    assert closed and tts.sent == ["Sono circa ottocento chilometri"]  # answered, then closed after the idle time
+    s._stop.set()
+    brain.join(2)
+
+
 def _started(monkeypatch, aec, duplex_with_aec=True):
     monkeypatch.setattr(engines, "in_sospensione", lambda: False)
     monkeypatch.setattr(ptt, "ensure_models_loaded", lambda cfg: True)

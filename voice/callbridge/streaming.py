@@ -335,10 +335,11 @@ class StreamingSession:
     def phase(self) -> str:
         """Fase corrente, derivata dagli Event interni. API pubblica cosi' GUI
         e overlay non leggono attributi privati (_tts_active/_processing/...):
-        speaking > reasoning > cooldown/listening."""
+        speaking > reasoning > cooldown/listening. An answer of the brain still being written is reasoning in full duplex too, so the
+        idle close never drops it."""
         if self._tts_active.is_set():
             return "speaking"
-        if self._processing.is_set():
+        if self._processing.is_set() or self._answer_open:
             return "reasoning"
         return "listening"
 
@@ -643,6 +644,7 @@ class StreamingSession:
             except Exception as e:  # noqa: BLE001 - errore lato cervello
                 log.error("Il cervello ha fallito sull'enunciato: %s", e)
             finally:
+                self._answer_open = False
                 if self.half_duplex:
                     # Risposta finita: NON e' piu' "elaborazione". Si entra in una
                     # breve fase di COOLDOWN: il mic resta muto (coda audio del TTS
