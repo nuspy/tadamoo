@@ -132,7 +132,7 @@ def test_the_person_speaking_another_language_changes_voice_lang_brain_and_stt_h
 def test_an_explicit_command_is_confirmed_in_the_new_language_not_asked_to_the_brain_and_locks_with_a_hint():
     s, brain, stt, tts, router = make()
     drive(s, stt, tts, ("parle français", None), (LONG + " again", "it"))
-    assert "D'accord, je parle français." in tts.sent
+    assert "D'accord, je parle français" in tts.sent                          # spoken without the final dot XTTS would say
     assert [a[0] for a in brain.asked if "parle" in a[0]] == []
     assert tts.configured == [("ff_siwis", "fr-fr", "kokoro")] and s.language_mode == LOCKED
     assert stt.hints[-1] == "fr"                                              # locked: the recognizer may be hinted
@@ -166,7 +166,7 @@ def test_a_language_the_engine_cannot_speak_is_routed_to_piper_with_the_notice_f
     s, brain, stt, tts, router = make(piper=["de_DE-x"])
     drive(s, stt, tts, (LONG, "de"), (LONG + " back", "en"))
     assert tts.configured == [("de_DE-x", "de", "piper"), ("af_heart", "en-us", "kokoro")]
-    assert tts.sent[0].endswith("uso Piper.")                                  # said before the voice changed
+    assert tts.sent[0].endswith("uso Piper")                                  # said before the voice changed
     assert router.changes == [] and s.voice_engine == "kokoro"
 
 
@@ -194,3 +194,14 @@ def test_meetings_calls_and_the_phone_call_paths_never_use_the_language_state():
         text = f.read_text(encoding="utf-8")
         for word in ("language_session", "language_follow", "language_names", "parse_language_command", "take_language_info"):
             assert word not in text, (f.name, word)
+
+
+def test_a_fixed_line_reaches_the_tts_without_the_final_dot_xtts_would_say():
+    """The greeting after the wake phrase ("Dimmi.") and every other fixed line are spoken without their final dot, as the brain's
+    answers are: XTTS says a final dot on a short text ("Dimmi punto")."""
+    for cls in (PushToTalkSession, StreamingSession):
+        s, brain, stt, tts, router = make(cls)
+        s.greeting = "Dimmi."
+        drive(s, stt, tts)
+        assert tts.sent and tts.sent[0] == "Dimmi", (cls.__name__, tts.sent[:2])
+        assert not any(t.endswith(".") for t in tts.sent), tts.sent

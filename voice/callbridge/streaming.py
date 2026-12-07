@@ -976,6 +976,8 @@ class StreamingSession:
         via `_uplink`. Le sottoclassi (avatar) sovrascrivono per instradare
         l'audio altrove (worker video); `stt` consente loro di rilevare il
         barge-in in full-duplex."""
+        from .text_sanitize import sanitize_for_tts
+        full = sanitize_for_tts(full) if full else full     # a fixed line ("Dimmi.") too: XTTS says its final dot
         if full:
             log.info("TTS <- %r", full)
             self._remember_answer(full)

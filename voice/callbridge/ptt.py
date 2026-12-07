@@ -382,6 +382,8 @@ class AvatarPushToTalkSession(PushToTalkSession):
         return True
 
     def _deliver_response(self, tts, full: str, stt=None) -> None:
+        from .text_sanitize import sanitize_for_tts
+        full = sanitize_for_tts(full) if full else full     # a fixed line ("Dimmi.") too: XTTS says its final dot
         if not full:
             return
         import glob as _glob
