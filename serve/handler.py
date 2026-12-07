@@ -39,8 +39,8 @@ from serve.api.documents import sources as document_sources
 from serve.api.logit_bias import REQUEST_KEY as BIAS_KEY, add_end_turn, checked as checked_bias
 from serve.frontend import anthropic_to_messages, forced_call, openai_to_messages
 from serve.api.longform import long_answer_chunks, long_collect, long_request
-from serve.api.openai import (checked_return_progress, openai_chunks, openai_collect, retry_messages, structured_retries,
-                              structured_retry_chunks)
+from serve.api.openai import (checked_return_progress, checked_stream_options, openai_chunks, openai_collect, retry_messages,
+                              structured_retries, structured_retry_chunks)
 from serve.api.responses import ResponsesError
 from serve.prompt import primed
 from serve.security import key_matches
@@ -1164,7 +1164,9 @@ def make_handler(svc: Service, remote: bool = False):
                 self.end_headers()
                 self.wfile.write(body)
             elif path in ("/health", "/api/health"):
+                load = svc.load_progress()
                 self._json(200, {"status": "ok", "max_context": svc.engine.max_context, "model": svc.model,
+                                 "percent": load.get("percent") if load else None,
                                  "images": svc.vision is not None, "api_key": bool(svc.api_key),
                                  "loaded": svc.loaded(), "loading": svc.loading, "standby": bool(getattr(svc, "standby", False)),
                                  "engine_installed": bool(getattr(svc, "engine_installed", True)), "web": bool(getattr(svc, "web", True)),
@@ -5228,6 +5230,7 @@ def make_handler(svc: Service, remote: bool = False):
             stop_strings(req)                                 # likewise a bad stop
             check_cache_slot(req)                             # likewise a bad cache_slot
             req[LOGPROBS_KEY] = checked_logprobs(req)         # and a bad logprobs / top_logprobs
+            include_usage = checked_stream_options(req)       # and a stream_options that is not an object
             self._open_live("chatcmpl-" + uuid.uuid4().hex[:24], req)
             ids, thinking, max_new = svc.prepare(messages, tools, kw, asked, force=force)
             _debug_req("openai", req, messages, tools, max_new, thinking, len(ids))
@@ -5235,7 +5238,7 @@ def make_handler(svc: Service, remote: bool = False):
             self._watch_client(cancel)
             if validator is None:
                 chunks = primed(openai_chunks(svc, req, ids, thinking, tools, max_new, cancel, force=force,
-                                          session=self._session_id(req), live=self.live,
+                                          session=self._session_id(req), live=self.live, include_usage=include_usage,
                                           pin_session=self._pin_session()), ids)
             else:                                             # validated, and tried again with the error fed back
                 def start(feedback):
@@ -5243,12 +5246,12 @@ def make_handler(svc: Service, remote: bool = False):
                         trace.attempt = (trace.attempt or 0) + 1
                     if feedback is None:
                         return primed(openai_chunks(svc, req, ids, thinking, tools, max_new, cancel, force=force,
-                                          session=self._session_id(req), live=self.live,
+                                          session=self._session_id(req), live=self.live, include_usage=include_usage,
                                           pin_session=self._pin_session()), ids)
                     again = retry_messages(messages, *feedback)
                     ids2, thinking2, max_new2 = svc.prepare(again, tools, kw, asked, force=force)
                     return primed(openai_chunks(svc, req, ids2, thinking2, tools, max_new2, cancel, force=force,
-                                          session=self._session_id(req), live=self.live,
+                                          session=self._session_id(req), live=self.live, include_usage=include_usage,
                                           pin_session=self._pin_session()), ids2)
                 chunks = structured_retry_chunks(start, validator, retries, trace.note if trace is not None else None,
                                                  constrained=bool(req.get(GRAMMAR_KEY)))
@@ -5400,9 +5403,9 @@ def make_handler(svc: Service, remote: bool = False):
             responses_api.check_request(req)
             messages = responses_api.input_messages(req)
             items = req.get("input")
-            if (not getattr(self.svc, "foreign_compaction_noted", False) and isinstance(items, list)
+            if (not getattr(svc, "foreign_compaction_noted", False) and isinstance(items, list)
                     and any(item.get("type") in responses_api.COMPACTION_ITEMS for item in items)):
-                self.svc.foreign_compaction_noted = True
+                svc.foreign_compaction_noted = True
                 print("[server] warning: /v1/responses skipped compaction history it cannot decode", flush=True)
             tools, names, skipped = responses_api.request_tools(req)
             try:
