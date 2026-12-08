@@ -1898,12 +1898,14 @@ In attesa (23 novembre): l'utente vuole provare a farlo con una LoRA; ci si pens
 - 8 dicembre, prime telefonate vere dal tuo S25 Ultra (SIM Telekom HU) al tuo numero: la chiamata parte e la linea non cade.
 - Corretto: il comando di chiamata apriva la scelta dell'app (GlobaleSIM, Telefono, Viber, Webex, Zoom); ora va sempre al servizio telefonico di Android (`-p com.android.server.telecom`).
 - Corretto: alla risposta il servizio chiedeva i motori voce al vecchio server della porta 8720 e riagganciava; ora carica STT e TTS nel proprio processo. Test nuovi, 228 test della telefonia passati.
+- 8 dicembre, audio trovato: Windows passa l'audio di una telefonata al PC solo per un'app registrata come gestore della linea (un programma normale non può: accesso negato); con la chiamata partita da Collegamento al telefono il canale resta aperto e il servizio ci si aggancia a basso livello. Provato con te: il PC sente la chiamata e tu hai sentito la frase mandata dal PC, audio ottimo.
 
 **Decisioni e punti aperti**
 
 - Deciso da te: cavo e rete tutti e due; il telefono sempre disponibile a TaDaMoo.
 - Voce su richiesta: deciso da te il 1 dicembre, STT e TTS si caricano da soli quando serve una telefonata (oggi il caricamento su richiesta esiste solo per l'avatar). In coda.
 - Deciso da te il 2 dicembre: le prove vere si fanno il 3 dicembre con un cellulare in prestito, solo con il tuo via.
+- Deciso da te l'8 dicembre: nelle telefonate la voce è XTTS; Collegamento al telefono resta acceso.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -1911,8 +1913,7 @@ In attesa (23 novembre): l'utente vuole provare a farlo con una LoRA; ci si pens
 - La voce passa dal Bluetooth: per una telefonata con l'audio il telefono deve stare vicino al PC; via Tailscale da lontano adb comanda la chiamata ma non porta la voce.
 - Rispondere con KEYCODE_CALL e leggere il numero da `dumpsys` dipendono dal telefono: da verificare sul Galaxy S25 Ultra.
 - Le chiamate in arrivo si ascoltano solo con «risposta automatica» accesa, come prima.
-- L'audio non arriva al PC: il telefono apre il canale audio Bluetooth (SCO, mSBC a banda larga) e il PC lo chiude dopo circa 140 ms, anche con l'audio aperto prima di comporre; alla risposta il telefono torna all'altoparlante. Da capire lato Windows (codec, driver, Collegamento al telefono).
-- Il telefono era abbinato ma non collegato come vivavoce: il comando «Connetti» di Windows (`KSPROPERTY_ONESHOT_RECONNECT`) lo collega, ma il servizio non lo fa ancora da solo prima di ogni chiamata.
+- Da fare: chiamate in uscita da Collegamento al telefono (tel: verso di lui e «Call» premuto da programma) invece che da adb; eco (la chiamata esce anche dalle casse del PC e rientra dal microfono); chiamate in arrivo.
 
 ### 42. App desktop: «Spegni» dall'icona nella barra (in attesa)
 
