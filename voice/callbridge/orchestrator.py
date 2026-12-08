@@ -15,7 +15,7 @@ import time
 
 from .audio_hfp import find_hfp_devices, negotiate_sample_rate
 from .config import Config
-from .handy_client import HandyControlClient, HandyError
+from .handy_client import HandyControlClient, HandyError, ensure_models_loaded
 from .lang_map import voice_lang_for_number
 from .adb_phone import make_phone
 from .phone_client import PhoneControlClient, PhoneError
@@ -85,6 +85,14 @@ class CallBridge:
 
     def prepare(self, stt_model: str | None = None, tts: bool = True) -> dict:
         """Carica i modelli in VRAM in vista di una chiamata."""
+        return self._load_models(stt_model=stt_model, tts=tts)
+
+    def _load_models(self, stt_model: str | None = None, tts: bool = True) -> dict:
+        """{'status': 'ready'|'error', ...}: i motori di questo processo quando sono nativi, altrimenti quelli di Handy."""
+        if self.cfg.stt_backend == "native" or self.cfg.tts_backend == "native":
+            if ensure_models_loaded(self.cfg, stt_model=stt_model, tts=tts):
+                return {"status": "ready"}
+            return {"status": "error", "message": "i motori voce di questo processo non si sono caricati"}
         return self.handy.load_models(stt_model=stt_model, tts=tts)
 
     def start_outgoing_call(
@@ -229,7 +237,7 @@ class CallBridge:
 
             def _carica_motori() -> None:
                 try:
-                    r = self.handy.load_models(stt_model=stt_model, tts=True)
+                    r = self._load_models(stt_model=stt_model, tts=True)
                     prep["ok"] = (r.get("status") != "error")
                     prep["err"] = r.get("message")
                 except Exception as e:  # noqa: BLE001
@@ -310,7 +318,7 @@ class CallBridge:
     def _answer_incoming(self, number: str, lang: str, voice: str, brain) -> None:
         # 2. carica i modelli in VRAM
         try:
-            result = self.handy.load_models(tts=True)
+            result = self._load_models(tts=True)
             if result.get("status") == "error":
                 log.error("prepare fallito: %s", result.get("message"))
                 return
