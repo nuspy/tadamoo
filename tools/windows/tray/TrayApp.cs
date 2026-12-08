@@ -35,7 +35,7 @@ sealed class TrayApp : ApplicationContext
     {
         voice = new VoiceService(server.Root, () => server.Port);
         icon = new NotifyIcon { Icon = LoadIcon(), Text = "TaDaMoo", ContextMenuStrip = menu, Visible = true };
-        icon.DoubleClick += (_, _) => OpenWindow();
+        icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenWindow(); };     // a click opens the window alone: no model loads for it
         menu.Opening += (_, e) => { Build(); e.Cancel = false; };
         timer.Tick += (_, _) => _ = Refresh();
         timer.Start();
@@ -303,7 +303,7 @@ sealed class TrayApp : ApplicationContext
         var exe = Path.Combine(server.Root, "tools", "windows", "desktop", "publish", "TaDaMoo.exe");
         try
         {
-            if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true, WorkingDirectory = server.Root });
+            if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe, "--no-load") { UseShellExecute = true, WorkingDirectory = server.Root });
             else Process.Start(new ProcessStartInfo($"http://127.0.0.1:{server.Port}/") { UseShellExecute = true });
         }
         catch (Exception e) { Say(e.Message, true); }

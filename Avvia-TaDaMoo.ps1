@@ -69,6 +69,8 @@ param(
     [switch]$PerApp,
     # il server parte senza caricare il modello (il Loader o l'app lo caricano dopo)
     [switch]$Standby,
+    # -NoLoad: come -Standby, e nessun modello si carica all'avvio (la finestra aperta dal tray)
+    [switch]$NoLoad,
     # -Sorveglia: lo script resta e rilancia l'app se si chiude con un errore
     [switch]$Sorveglia,
     # nomi vecchi, ancora accettati: -Sfondo e -SoloServer ora sono -server
@@ -598,7 +600,8 @@ if (-not $memOk -and -not $Prova) {
 $legato = -not $Server
 # legato a questa finestra: se dal Loader si sceglie un altro modello il server esce con 75 e qui riparte con quello
 # -Standby: il server parte senza modello, salvo che il fornitore principale sia il motore Basalt di questo server (nessun fornitore principale scelto)
-if ($Standby) {
+if ($NoLoad) { $Standby = $true }
+if ($Standby -and -not $NoLoad) {
     $dati = if ($env:TADAMOO_DATA) { $env:TADAMOO_DATA } else { Join-Path $env:APPDATA 'TaDaMoo' }
     try { $princ = (Get-Content -Raw -Encoding UTF8 (Join-Path $dati 'llm_providers.json') | ConvertFrom-Json).primary } catch { $princ = 'altro' }
     if (-not $princ) { $Standby = $false; Scrivi (T '  il motore principale è Basalt: il modello si carica all''avvio' '  Basalt is the main engine: the model loads at start') Cyan }
@@ -606,7 +609,7 @@ if ($Standby) {
 # il server Python da solo: basalt.exe (il motore) parte solo quando un modello si carica con Basalt
 $exeServer = Join-Path $Radice '.venv\Scripts\python.exe'
 $cmdLine = '"' + $exeServer + '" -m serve.server --engine-bin "' + $exe + '" --config "' + $cfgPath + '"' + $(if ($Port) { " --port $Port" } else { '' }) +
-    $(if ($legato) { ' --relaunch-on-model-change' } else { '' }) + $(if ($Standby) { ' --standby' } else { '' })
+    $(if ($legato) { ' --relaunch-on-model-change' } else { '' }) + $(if ($Standby) { ' --standby' } else { '' }) + $(if ($NoLoad) { ' --no-load-at-start' } else { '' })
 $cache = if ($env:TADAMOO_CACHE) { $env:TADAMOO_CACHE } else { Join-Path $HOME '.cache\tadamoo' }
 $modoTesto = if ($Server) { T 'solo server, staccato e senza browser: lo script ritorna quando il modello è carico (fermare con Ferma-TaDaMoo.ps1)' 'server alone, detached, no browser: the script returns once the model is loaded (stop it with Ferma-TaDaMoo.ps1)' }
              elseif ($PerApp) { T 'legato al programma che l''ha avviato, senza interfaccia' 'tied to the program that started it, no interface' }

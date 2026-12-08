@@ -187,3 +187,9 @@ class LoadAtStart(unittest.TestCase):
             self.assertTrue(local_power.load_at_start(svc, "registry"))
         wake.assert_called_once_with(svc, "registry")
         self.assertIn("Machine Default loads now", said.getvalue())
+
+    def test_the_window_opened_from_the_tray_starts_the_server_with_no_model(self):
+        from serve.config import build_parser
+        self.assertTrue(build_parser().parse_args(["--standby", "--no-load-at-start"]).no_load_at_start)
+        self.assertFalse(build_parser().parse_args(["--standby"]).no_load_at_start)
+        self.assertIn("not a.no_load_at_start", (ROOT / "serve" / "server.py").read_text(encoding="utf-8"))

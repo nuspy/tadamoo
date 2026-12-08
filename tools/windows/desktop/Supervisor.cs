@@ -11,13 +11,15 @@ static class Supervisor
     const string PipeName = "tadamoo-supervisor", TrayMutex = @"Local\TaDaMoo.Tray";
 
     /// <summary>The supervisor's answer to `cmd`, or null when it is not installed or does not answer.</summary>
-    public static JsonObject Ask(string cmd, int timeoutMs = 10000)
+    public static JsonObject Ask(string cmd, int timeoutMs = 10000, JsonObject extra = null)
     {
         try
         {
             using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut);
             client.Connect(1500);
-            var bytes = Encoding.UTF8.GetBytes(new JsonObject { ["cmd"] = cmd }.ToJsonString() + "\n");
+            var req = new JsonObject { ["cmd"] = cmd };
+            if (extra != null) foreach (var (k, v) in extra) req[k] = v?.DeepClone();
+            var bytes = Encoding.UTF8.GetBytes(req.ToJsonString() + "\n");
             client.Write(bytes, 0, bytes.Length);
             client.Flush();
             using var cts = new CancellationTokenSource(timeoutMs);

@@ -80,6 +80,7 @@ public sealed class Supervisor
     readonly Log log;
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(5) };
     bool wantRunning, running;
+    bool noLoadNext;                 // the next start keeps the model unloaded (the window opened from the tray)
     int pid, crashes, lastExit = int.MinValue;
     string state = "starting", why = "";
     DateTime startedAt, nextStart = DateTime.MinValue, healthAt = DateTime.MinValue;
@@ -126,7 +127,9 @@ public sealed class Supervisor
             Environment.SetEnvironmentVariable("TADAMOO_SUPERVISED", "1");
             var logPath = Path.Combine(Settings.DataDir, "service", "service-out.log");
             Directory.CreateDirectory(Path.GetDirectoryName(logPath));
-            pid = TaDaMooLauncher.Start(settings.Exe, $"\"{settings.Exe}\" {settings.Args}", settings.Root, logPath, true, true);
+            var args = settings.Args + (noLoadNext && settings.Args.Contains("Avvia-TaDaMoo.ps1") ? " -NoLoad" : "");
+            noLoadNext = false;
+            pid = TaDaMooLauncher.Start(settings.Exe, $"\"{settings.Exe}\" {args}", settings.Root, logPath, true, true);
             running = true;
             startedAt = DateTime.UtcNow;
             state = "running";
@@ -211,8 +214,9 @@ public sealed class Supervisor
         {
             case "status": return Status();
             case "start":
-                lock (gate) { wantRunning = true; crashes = 0; nextStart = DateTime.MinValue; if (!running) state = "starting"; }
-                log.Write("command: start");
+                bool load = req["load"] is not JsonValue lv || !lv.TryGetValue(out bool lb) || lb;
+                lock (gate) { wantRunning = true; crashes = 0; nextStart = DateTime.MinValue; if (!running) { state = "starting"; noLoadNext = !load; } }
+                log.Write(load ? "command: start" : "command: start, no model at start");
                 return Status();
             case "stop":
                 lock (gate) { wantRunning = false; }
