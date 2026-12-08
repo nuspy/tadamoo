@@ -2561,7 +2561,7 @@
       ],
       "solved": [
         "Fase F1 fatta il 2 dicembre: run_script (tadamoo/scripting) con gli strumenti come funzioni Python, ogni chiamata dal cancello dell'agente al livello della conversazione (AgentLoop.call_from_script), nessun risultato intermedio nella conversazione, guardia che vieta allo script scritture, connessioni e programmi, codice tenuto in .tadamoo/run, audit script_run, tool_help con la firma Python per ogni strumento; interruttore code_mode nelle impostazioni di inferenza, spento di base; tests/test_code_mode.py su un agente vero.",
-        "Fasi F0, F2, F3 e le risposte fatte il 2 dicembre: Python libero (permesso una volta per script, guardia solo con il codice contenuto), ai(), gruppi notes, projects, me, past, sessions, skills, caps, mcp.<server>.<tool>, plans, tasks; strumento project_notes con il registro dei progetti; indice delle capacità che segue le installazioni (CapabilityIndex.follow) e campo catalog nella riga [state]; result_chars e script nell'audit, ms nel registro d'uso, report per richiesta; iniezione «A metà strada» predefinita. Test passati, da provare sull'app vera (tests/QUEUE_daytime.md).",
+        "Fasi F0, F2, F3 e le risposte fatte il 2 dicembre: Python libero (permesso una volta per script, guardia solo con il codice contenuto), ai(), gruppi notes, projects, me, past, sessions, skills, caps, mcp.SERVER.TOOL, plans, tasks; strumento project_notes con il registro dei progetti; indice delle capacità che segue le installazioni (CapabilityIndex.follow) e campo catalog nella riga [state]; result_chars e script nell'audit, ms nel registro d'uso, report per richiesta; iniezione «A metà strada» predefinita. Test passati, da provare sull'app vera (tests/QUEUE_daytime.md).",
         "A/B su Qwen fatto il 2 dicembre (studio E14, tadamoo/eval/cases/e14_code_mode.py, 20 compiti in 4 classi, k=3, 180 prove): Code Mode perde sulla regola. Token spesi per compito 2.972 con run_script contro 2.511 senza (A/A 2.570, soglia 254): +18%; nei cicli +59%. Chiamate al modello uguali, riuscita uguale (90%), nessun compito perso, errori e domande di permesso uguali. Qwen usa uno script solo nel compito dei cicli (0,07 script per compito). Resta spento."
       ]
     },
@@ -2618,7 +2618,7 @@
       "id": "rm118",
       "num": 118,
       "group": "wait",
-      "status": "todo",
+      "status": "wait",
       "branch": "",
       "title": "Copilota per i colloqui: filo della chiamata, contesto, prova dal vivo su Teams",
       "summary": "3 dicembre, su tua richiesta dopo il confronto con ParakeetAI: il copilota deve ricordare le domande e le tue risposte precedenti e sapere ruolo e azienda; poi una prova vera su Teams con un intervistatore che parla, ti contesta gli errori, e il copilota aperto; verifica che la finestra sparisca dalle condivisioni con il metodo più aggiornato.",
