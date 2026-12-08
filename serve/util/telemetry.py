@@ -279,7 +279,7 @@ class _CpuRamFallback:
 GPU_KEYS = ("util", "mem_used", "mem_total", "temp", "power", "power_limit", "pcie_gen", "pcie_gen_max", "pcie_width",
             "pcie_rx_mb", "pcie_tx_mb", "sm_clock", "mem_clock", "throttle")
 SERIES = ("tok_s", "prefill_tok_s_mean", "disk_read_mb")      # series kept as history
-GPU_SERIES = ("util", "power", "temp")         # per-card series kept as history
+GPU_SERIES = ("util", "power", "temp", "mem_used", "pcie_rx_mb", "pcie_tx_mb")     # per-card series kept as history
 LONG_STEP_S = 10                               # the VRAM history keeps one point per this many seconds: the peak within it
 LONG_POINTS = 24 * 3600 // LONG_STEP_S         # a day of them
 LONG_SHOWN = 240                               # most points a vram_history() answer carries

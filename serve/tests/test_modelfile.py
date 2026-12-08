@@ -207,7 +207,7 @@ class Vision(Tmp):
 class Cli(Tmp):
     def run_main(self, *argv):
         from serve import server
-        with mock.patch.object(sys, "argv", ["server", *argv]), mock.patch.object(server, "Server") as srv:
+        with mock.patch.object(sys, "argv", ["server", "--port", "0", *argv]), mock.patch.object(server, "Server") as srv:
             srv.side_effect = RuntimeError("stop")
             with self.assertRaises((SystemExit, RuntimeError)) as cm:
                 server.main()

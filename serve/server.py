@@ -229,7 +229,7 @@ def main() -> int:
             projector = loader.projector_path(a.vision_projector, a.model) if vision_arg else None
             spec = modelfile.ModelSpec(a.model, alias=a.alias, gpu=a.gpu, vision=vision_arg,
                                        engine_words=tuple(file_engine + cli_engine), projector=projector,
-                                       hold=a.vision_hold)
+                                       hold=a.vision_hold, vision_exe=a.vision_exe)
             cfg.update({k: v for k, v in modelfile.model_config(spec, a.engine_bin).items() if k not in cfg})
         except (OSError, ValueError, KeyError) as e:
             fail(f"{a.model}: {e}")
@@ -291,7 +291,7 @@ def main() -> int:
         if cfg.get("vision"):
             mode = cfg["vision"].get("mode")
             if mode == "dynamic":
-                vision = EngineVision(cfg["vision"])
+                vision = EngineVision({**cfg["vision"], "media_cache": a.media_cache})
             else:
                 vision = Vision(cfg["vision"], log=open(cfg["log"], "a", encoding="utf-8") if cfg.get("log") else None,
                                 env=vision_env(env, mode))

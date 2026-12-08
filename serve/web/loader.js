@@ -40,7 +40,9 @@
     { group: "server", name: "server.vision", kind: "choice", options: ["off", "dynamic", "cpu", "0"] },
     { group: "server", name: "server.vision-projector", kind: "choice", options: ["embedded"] },   // the options come with each plan
     { group: "server", name: "server.vision-hold", kind: "choice", options: ["keep", "release"] },
+    { group: "server", name: "server.media-cache", kind: "bool" },
     { group: "server", name: "server.grammar", kind: "bool" },
+    { group: "server", name: "engine.script-filter", kind: "choice", options: ["off", "auto", "ban-cjk"] },
     { group: "server", name: "server.answer-room", kind: "text", list: ["0", "auto", "512", "1024", "2048", "4096"] },
     { group: "server", name: "server.thinking-loop-tokens", kind: "int", min: 0, max: 2147483639, step: 64 },
     { group: "server", name: "server.reasoning-effort", kind: "choice", options: ["none", "low", "medium", "high", "xhigh", "max"], defText: "d.template" },
@@ -66,7 +68,7 @@
   const gib = n => nfmt(n / GiBn, 1);
   let INFO = null, PROF = null, seq = 0, timer = 0, poll = 0;
   const RX = "engine.relaxed-drafting", SIDE = "server.side-slot";
-  const fallback = { "engine.relaxed-drafting": "off", "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.kv": "fp16", "engine.ple-io": "ram" };
+  const fallback = { "engine.relaxed-drafting": "off", "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.kv": "fp16", "engine.ple-io": "ram", "engine.script-filter": "off" };
 
   /* ---- the form: the model's own groups go in the Model section, under the model to load; the others below it ---- */
   const MODEL_GROUPS = ["steer", "reserve", "context", "lora"];
@@ -336,6 +338,7 @@
     const mode = el("server.vision").value || ((INFO && INFO.defaults) || {})["server.vision"] || "off";
     el("server.vision-projector").disabled = mode === "off";
     el("server.vision-hold").disabled = mode !== "dynamic";
+    el("server.media-cache").disabled = mode !== "dynamic";
     // a setting of another system, or of a newer engine than the binary in use, is shown but cannot be set
     const bad = new Set((INFO && INFO.unsupported) || []), win = !INFO || !INFO.limits || INFO.limits.windows !== false;
     for (const f of FIELDS.filter(x => x.windows || bad.has(x.name))) {
