@@ -1,7 +1,12 @@
 # Diario dei task
 
-Ultimo aggiornamento: 5 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
+Ultimo aggiornamento: 8 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
 (regola nel `CLAUDE.md` globale). Se hai perso il filo, parti dalla lista del 17 novembre e da «Decisioni tue in attesa». Il 17 novembre sono state tolte 7 copie vecchie incollate in fondo al file (sezione «12 novembre» compresa): si leggono con `git show 183b0300:docs/task_diary.md`. Le sezioni dell'8, 7, 5 e 4 novembre sono in `docs/task_diary_archive.md`.
+
+## 8 dicembre
+
+- Fatto (8/12, tua richiesta «testiamo il telefono»): prime telefonate vere dell'agente dal tuo S25 Ultra (SIM Telekom HU, via adb in Wi-Fi) al tuo numero. Corretti due difetti: (1) il comando di chiamata apriva la scelta dell'app (GlobaleSIM, Telefono, Viber, Webex, Zoom); ora va sempre al servizio telefonico di Android; (2) alla risposta il servizio chiedeva i motori voce al vecchio server sulla porta 8720, che non esiste più, e riagganciava; ora carica STT e TTS nel proprio processo. Test aggiunti, 228 test della telefonia passati. La chiamata parte e la linea non cade più.
+- In corso (8/12): l'audio della chiamata non arriva al PC. Il telefono era solo abbinato, non collegato: collegato dal PC con il comando di Windows «Connetti» (KSPROPERTY_ONESHOT_RECONNECT), il telefono instrada la chiamata al Bluetooth, apre il canale audio (SCO, mSBC a banda larga) e il PC lo chiude dopo circa 140 ms, anche con l'audio già aperto prima di comporre. Alla risposta il telefono torna all'altoparlante, tu non senti nulla e l'agente non ti sente. Da capire lato Windows (codec, driver Bluetooth, Collegamento al telefono). Il collegamento automatico prima di ogni chiamata non è ancora nel codice.
 
 ## 7 dicembre
 
