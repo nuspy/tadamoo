@@ -7,9 +7,9 @@ _Aggiornato il 08/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | Stato | Nodi |
 |---|---|
 | fatto | 98 |
-| in corso | 3 |
+| in corso | 4 |
 | decisione aperta | 4 |
-| in attesa | 22 |
+| in attesa | 21 |
 | non iniziato | 6 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1886,7 +1886,7 @@ In attesa (23 novembre): l'utente vuole provare a farlo con una LoRA; ci si pens
 
 - Addestrare su sequenze da 16.000-40.000 token non è realistico su questa CPU; il trainer non ha il DPO.
 
-### 33. Telefonate dell'agente con il telefono Android comandato via adb (voce via Bluetooth, STT e TTS dell'agente) (in attesa)
+### 33. Telefonate dell'agente con il telefono Android comandato via adb (voce via Bluetooth, STT e TTS dell'agente) (in corso)
 
 1 dicembre, su tua richiesta: lo scopo di adb è far fare e ricevere telefonate all'agente verso altri telefoni, con il suo riconoscimento vocale e la sua voce. Il trasporto «telefono Android» esisteva già: voce via Bluetooth vivavoce verso il PC, chiamata comandata da un'app sul telefono mai installata. Ora la comanda adb, senza niente da installare (`voice/callbridge/adb_phone.py`): componi, rispondi, riaggancia, stato della chiamata. Prima il cavo, poi la rete (Wi-Fi o Tailscale): con il telefono sul cavo il servizio impara l'indirizzo Tailscale e mette adb sulla porta 5555, così resta raggiungibile senza cavo fino al riavvio del telefono. Senza cavo il servizio trova da solo il telefono col debug wireless in rete locale (la porta cambia a ogni riaccensione) e impara il suo indirizzo Tailscale con quella porta, che vale anche fuori casa.
 
@@ -1895,6 +1895,9 @@ In attesa (23 novembre): l'utente vuole provare a farlo con una LoRA; ci si pens
 - Impostazioni > Voce/Avatar > Telefono: «Chi compone e risponde sul telefono Android» (automatico, solo adb, solo l'app) e l'indirizzo del telefono per adb in rete.
 - Test con un adb finto (15) e con le impostazioni tra server e servizio; tutti i test del servizio voce passano tranne due che non c'entrano (lanciatore Python di Windows, `aiohttp` mancante).
 - Provato sul Galaxy S25 Ultra vero, solo letture: trovato col debug wireless in casa, collegato anche via Tailscale, letti stato della chiamata e nome Bluetooth.
+- 8 dicembre, prime telefonate vere dal tuo S25 Ultra (SIM Telekom HU) al tuo numero: la chiamata parte e la linea non cade.
+- Corretto: il comando di chiamata apriva la scelta dell'app (GlobaleSIM, Telefono, Viber, Webex, Zoom); ora va sempre al servizio telefonico di Android (`-p com.android.server.telecom`).
+- Corretto: alla risposta il servizio chiedeva i motori voce al vecchio server della porta 8720 e riagganciava; ora carica STT e TTS nel proprio processo. Test nuovi, 228 test della telefonia passati.
 
 **Decisioni e punti aperti**
 
@@ -1904,11 +1907,12 @@ In attesa (23 novembre): l'utente vuole provare a farlo con una LoRA; ci si pens
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
-- Nessuna telefonata vera fatta (serve il tuo via): non provati comporre, rispondere e riagganciare.
 - Il debug wireless si spegne al riavvio del telefono (e su alcune reti Wi-Fi): da lì serve riaccenderlo a mano o il cavo.
 - La voce passa dal Bluetooth: per una telefonata con l'audio il telefono deve stare vicino al PC; via Tailscale da lontano adb comanda la chiamata ma non porta la voce.
 - Rispondere con KEYCODE_CALL e leggere il numero da `dumpsys` dipendono dal telefono: da verificare sul Galaxy S25 Ultra.
 - Le chiamate in arrivo si ascoltano solo con «risposta automatica» accesa, come prima.
+- L'audio non arriva al PC: il telefono apre il canale audio Bluetooth (SCO, mSBC a banda larga) e il PC lo chiude dopo circa 140 ms, anche con l'audio aperto prima di comporre; alla risposta il telefono torna all'altoparlante. Da capire lato Windows (codec, driver, Collegamento al telefono).
+- Il telefono era abbinato ma non collegato come vivavoce: il comando «Connetti» di Windows (`KSPROPERTY_ONESHOT_RECONNECT`) lo collega, ma il servizio non lo fa ancora da solo prima di ogni chiamata.
 
 ### 42. App desktop: «Spegni» dall'icona nella barra (in attesa)
 
