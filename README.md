@@ -134,7 +134,7 @@ TaDaMoo is not tied to one engine or one vendor. Settings > Providers holds the 
 - **The makers' own APIs.** Anthropic, OpenAI, Gemini, Grok, DeepSeek, Kimi, Qwen and Z.AI (API and coding plan).
 - **Local servers.** llama.cpp (`llama-server`), vLLM and LM Studio, plus any address that speaks the OpenAI or the Anthropic API.
 
-The server also speaks both APIs outward, so editors and tools you already use can talk to whatever model TaDaMoo is serving. See [the engines](docs/engines-protocol.md) and [the server API](docs/reference/server-api.md).
+The server also speaks both APIs outward, on two ports: **7233** is the loaded model alone, for editors and tools that want the bare model; on **7232** a program gets the **agent**, with its tools and memory, one conversation per program, and only its final answer. See [the engines](docs/engines-protocol.md) and [the server API](docs/reference/server-api.md).
 
 ## Everywhere
 
@@ -149,15 +149,15 @@ The server also speaks both APIs outward, so editors and tools you already use c
 
 ## Install
 
-**Current release: 4.0, *valued-apparel*.**
+**Current release: 4.1, *valued-apparel*.**
 
 | What | Where | For |
 |---|---|---|
-| **Windows**, complete | [windows-v4.0](https://github.com/nuspy/tadamoo/releases/tag/windows-v4.0) | the app, the engine, the server and Python on one PC |
-| **Windows**, harness without the inference engine | [windows-harness-v4.0](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v4.0) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
-| **Linux**, complete | [linux-complete-v4.0](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v4.0) | the harness, the installer and the Basalt-Plus engine |
-| **Linux**, server | [server-linux-v4.0](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v4.0) | the harness and the installer |
-| **Android** | [android-v4.0](https://github.com/nuspy/tadamoo/releases/tag/android-v4.0) | the phone app |
+| **Windows**, complete | [windows-v4.1](https://github.com/nuspy/tadamoo/releases/tag/windows-v4.1) | the app, the engine, the server and Python on one PC |
+| **Windows**, harness without the inference engine | [windows-harness-v4.1](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v4.1) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
+| **Linux**, complete | [linux-complete-v4.1](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v4.1) | the harness, the installer and the Basalt-Plus engine |
+| **Linux**, server | [server-linux-v4.1](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v4.1) | the harness and the installer |
+| **Android** | [android-v4.1](https://github.com/nuspy/tadamoo/releases/tag/android-v4.1) | the phone app |
 | **Mac** | compile from this repository | the window on a server (prepared in [deploy/mac](deploy/mac/README.md)) |
 
 agent-desktop and agent-browser (Vercel Labs, Apache-2.0) are built from `third_party/` and ship inside the Windows and Linux packages.
@@ -165,7 +165,7 @@ agent-desktop and agent-browser (Vercel Labs, Apache-2.0) are built from `third_
 On Linux:
 
 ```
-tar xzf TaDaMoo-linux-complete-v4.0.tar.gz && cd tadamoo-4.0
+tar xzf TaDaMoo-linux-complete-v4.1.tar.gz && cd tadamoo-4.1
 sudo deploy/linux/install.sh install --components harness,basalt --public-name tadamoo.example.org --proxy nginx --generate-key
 ```
 
