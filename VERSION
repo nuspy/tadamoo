@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "subversion": 0,
+  "subversion": 1,
   "name": "valued-apparel",
   "names_used": [
     "bizarre-smarttv",
@@ -9,7 +9,7 @@
     "exciting-chair",
     "valued-apparel"
   ],
-  "release": "valued-apparel_(v_4_0)",
-  "built": "2026-12-06T20:22:25",
-  "commit": "b1ef1dcf9"
+  "release": "valued-apparel_(v_4_1)",
+  "built": "2026-12-08T02:04:20",
+  "commit": "d56df565c"
 }
