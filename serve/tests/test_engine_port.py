@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import os
 import socket
+import subprocess
 import sys
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -92,3 +94,27 @@ class EnginePort(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MockServerPort(unittest.TestCase):
+    """A server with the mock engine opens no engine port unless one is given: tests never take the real one."""
+
+    def test_a_mock_server_has_no_engine_port_by_default(self):
+        port = free_port()
+        env = {**os.environ, "TADAMOO_DATA": str(Path(os.environ.get("TEMP", ".")) / f"engine-port-{port}"), "PYTHONUTF8": "1"}
+        p = subprocess.Popen([sys.executable, "-m", "serve.server", "--mock-engine", "--port", str(port)], cwd=ROOT, env=env,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            health, end = None, time.time() + 60
+            while health is None and time.time() < end:
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as r:
+                        health = json.loads(r.read())
+                except (urllib.error.URLError, OSError):
+                    time.sleep(0.3)
+            self.assertIsNotNone(health, "the mock server did not answer")
+            self.assertIsNone(health["engine_port"])
+        finally:
+            p.kill()
+            p.wait(10)
+

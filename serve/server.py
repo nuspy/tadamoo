@@ -395,7 +395,7 @@ def main() -> int:
     svc.allowed_origins = tuple(dict.fromkeys(a.allowed_origins or ()))
     if ANY_ORIGIN in svc.allowed_origins:
         print("[server] allowed-origins is *: pages of any website may use this server", file=sys.stderr, flush=True)
-    svc.engine_port = a.engine_port
+    svc.engine_port = a.engine_port if a.engine_port is not None else 0 if a.mock_engine else 7233     # a mock server never takes the real engine port unasked
     httpd = serve(svc, host=a.host, port=a.port)
     if svc.engine_port:
         os.environ["TADAMOO_ENGINE_URL"] = f"http://127.0.0.1:{svc.engine_port}"     # the harness's model calls, in this process and the ones it starts
@@ -408,7 +408,7 @@ def main() -> int:
     threading.Thread(target=billion_context.start, args=(httpd.server_address[1], lambda: chatctx._limit(svc)), daemon=True, name="billion-context-start").start()
     threading.Thread(target=llamacpp_api.start_if_enabled, daemon=True, name="llamacpp-start").start()   # only when the person left it set to start with TaDaMoo
     svc.start_idle_unload()
-    if standby and not a.mock_engine:                   # no model loaded and the chat on the local engine: the Machine Default loads now, not at the first prompt
+    if standby and not a.mock_engine and not a.no_load_at_start:     # no model loaded and the chat on the local engine: the Machine Default loads now, not at the first prompt
         threading.Thread(target=local_power.load_at_start, args=(svc, tadamoo_llm.registry()), daemon=True, name="load-at-start").start()
     from serve import llamacpp as llamacpp_mod
     local_power.Power(tadamoo_llm.registry(), tadamoo_llm.store.Ledger(), svc, llamacpp_mod.get).start()          # the models set to unload when idle (Models > Providers)
