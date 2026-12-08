@@ -161,7 +161,7 @@ def test_call_answer_and_hangup_are_the_android_commands(tmp_path):
     p.answer()
     p.hangup()
     shells = [c[3:] for c in fake.calls if c[:1] == ["-s"] and c[2] == "shell"]
-    assert ["am", "start", "-a", "android.intent.action.CALL", "-d", "'tel:*123%23'"] in shells
+    assert ["am", "start", "-a", "android.intent.action.CALL", "-p", "com.android.server.telecom", "-d", "'tel:*123%23'"] in shells
     assert ["input", "keyevent", "KEYCODE_CALL"] in shells
     assert ["input", "keyevent", "KEYCODE_ENDCALL"] in shells
 

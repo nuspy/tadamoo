@@ -38,6 +38,7 @@ log = logging.getLogger("callbridge.adb")
 
 STATE_FILE = Path(__file__).resolve().parent.parent / ".phone_adb.json"
 TCP_PORT = 5555
+TELECOM = "com.android.server.telecom"
 NUMBER_RE = re.compile(r"^\+?[0-9*#]{1,40}$")
 _BACKOFF_MIN_S = 30.0
 _BACKOFF_MAX_S = 600.0
@@ -363,7 +364,8 @@ class AdbPhoneControl:
         if not NUMBER_RE.match(number):
             raise PhoneError(f"numero non valido: {number!r}")
         log.info("call (adb) -> %s", number)
-        out = self._shell("am", "start", "-a", "android.intent.action.CALL", "-d", f"'tel:{number.replace('#', '%23')}'")
+        # Android's own call service, not a chooser among the apps that also take tel: (Viber, Zoom, softphones).
+        out = self._shell("am", "start", "-a", "android.intent.action.CALL", "-p", TELECOM, "-d", f"'tel:{number.replace('#', '%23')}'")
         if "Error" in out or "Exception" in out:
             raise PhoneError(f"il telefono non ha avviato la chiamata: {out[:200]}")
         self._outgoing = True
