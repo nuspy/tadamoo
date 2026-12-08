@@ -79,3 +79,42 @@ def _no_request_tag_between_tests():
     calltag._tag.update(session="", request="")
     yield
     calltag._tag.update(session="", request="")
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _no_agent_session_outlives_its_test_file():
+    """The conversations with the agent a test file started end with the file: every session manager the file made is shut
+    down as at the server's exit. The server's own manager (serve.handler) may be shared by a server that lives for the whole
+    run, so its idle conversations go dormant instead, as when their idle time is up: the history stays, a message wakes them."""
+    import weakref
+    from serve import agent_sessions
+    made = weakref.WeakSet()
+    original = agent_sessions.SessionManager.__init__
+
+    def tracked(self, *args, **kwargs):
+        made.add(self)
+        original(self, *args, **kwargs)
+
+    agent_sessions.SessionManager.__init__ = tracked
+    yield
+    agent_sessions.SessionManager.__init__ = original
+    import sys
+    handler = sys.modules.get("serve.handler")
+    shared = getattr(handler, "_SESSIONS", None) if handler is not None else None
+    for manager in list(made):
+        if manager is shared:
+            continue
+        try:
+            manager.shutdown()
+        except Exception:
+            pass
+    if shared is not None:
+        limits = shared._limits
+        saved = limits.get("idle_s")
+        limits["idle_s"] = 1e-6
+        try:
+            shared.check()
+        except Exception:
+            pass
+        finally:
+            limits["idle_s"] = saved
