@@ -2,14 +2,14 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 05/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 08/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 92 |
+| fatto | 98 |
 | in corso | 3 |
 | decisione aperta | 4 |
-| in attesa | 20 |
+| in attesa | 21 |
 | non iniziato | 6 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1793,6 +1793,78 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 - 4 dicembre: commit 13c5cd7a0 e 766204938, test passati.
 - 4 dicembre: Qwen 3.8 Flash ora è di tipo Qwen; il tipo di un provider salvato si cambia dal suo modulo.
 
+### 126. Unione con upstream Basalt per Qwen4-35B-A3B, con la sessione tecnica (fatto)
+
+5 dicembre, tua decisione: motore di upstream (main 9c51e137b, con Qwen4-35B-A3B) più le nostre patch utili, server nostro. Tutte le nostre funzioni sono tornate con i loro test; trovato e corretto un difetto ereditato da upstream (stato che passava da una conversazione all'altra). Manca l'installazione, con te al PC.
+
+**Fatto e problemi risolti**
+
+- 5 dicembre: sul ramo merge/upstream-2026-12-05 il motore di upstream con sopra la restituzione del commit della VRAM su Windows e la sessione tecnica (--side-context: l'ultimo slot ha il suo contesto, le chiamate tecniche ci vanno senza aspettare la coda delle conversazioni).
+- 5 dicembre: rimesse sul motore nuovo tutte le nostre funzioni perse nell'unione, ognuna con il suo test: --no-pdl, scelta e rilascio del proiettore, LoRA con i quantizzatori IQ, l'arbitro della VRAM con il KV elastico insieme a --vram-elastic, --no-vram-elastic, --ppl-write-base, pack_section, la provenienza dei valori di campionamento.
+- 5 dicembre: la compilazione mette i programmi in bin solo se passano tutti i test senza GPU; il CMake si ferma se manca il test di una nostra funzione (BASALT_PLUS_FEATURE_TESTS, regola in AGENTS.md).
+- 5 dicembre: corretto un difetto nostro di prima: dopo SLEEP il motore si riprendeva la VRAM da solo dopo 45 s.
+- 5 dicembre: trovato con la prova di qualità un difetto ereditato da upstream: gli ultimi token della conversazione precedente entravano nella successiva (fino a 6 nat di differenza). Upstream l'ha già corretto (5fddcd974): preso. Test nuovo tests/live/carryover_gpu.py (quattro casi, compreso quello con le impostazioni di TaDaMoo).
+- 5 dicembre: prese altre cinque correzioni di upstream per Qwen (immagini nelle finestre di verifica, indicizzatore, parcheggio su disco, calcoli del prompt indipendenti dalla larghezza del blocco).
+- 5 dicembre: velocità (RTX 5090 a 600 W): lettura del prompt 5016 → 5433 token/s, risposta spec 2 94 → 103, spec 7 88 → 117.
+- 5 dicembre: sessione tecnica provata dal vivo sul motore nuovo: chiamate tecniche in 0,3-0,7 s dallo slot laterale durante una risposta lunga.
+- 6 dicembre: unione completata e pubblicata con la release 4.0 (valued-apparel).
+
+**Decisioni e punti aperti**
+
+- Da te: il via all'installazione con te al PC (spengo le sessioni di TaDaMoo, metto motore, gestore TaDaMooSupervisor, tray e app; la password di Windows la scrivi tu).
+- Da te: la frase di chiusura al limite di ragionamento (upstream); il nostro piano per più schede contro il gpu-mode di upstream; le funzioni del server di upstream che non abbiamo preso.
+- Da decidere: i sette flussi GitHub nuovi di upstream (annunci Discord, chiusura automatica delle issue, revisione della comunità).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il motore che TaDaMoo usa adesso (quello della notte) ha il difetto dello stato che passa da una conversazione all'altra; si toglie con l'installazione.
+- Il ciclo sugli strati e il nostro Qwen3.6 non tornano (tua decisione).
+
+### 127. Scheda Modelli riordinata e niente «modello predefinito del server» (fatto)
+
+6-7 dicembre, tue richieste: una sola fila di schede, Basalt+ in due colonne, Load grande in alto e Unload sotto, titoli arancioni; ogni funzione chiede al suo fornitore, un locale usa il modello caricato o carica quello del profilo predefinito.
+
+**Fatto e problemi risolti**
+
+- 7 dicembre: commit 808a23b30, 6c196fd0e, cf74c2df1; test passati; uscito con la 4.1.
+
+### 128. Importata upstream Basalt 0.7.1 e corretto il blocco della KV a 4 bit (fatto)
+
+7-8 dicembre, tua richiesta: unione sul ramo import/upstream-0.7.1 e poi in master; il motore nuovo si bloccava con KV q4_0/nvfp4 e drafter DFlash 2.
+
+**Fatto e problemi risolti**
+
+- 7 dicembre: ABBA a 600 W, heretic22 token identici e +2-5% in decodifica; Flash-Next KLD 0,006.
+- 8 dicembre: causa trovata (commit anticipato del drafter di upstream 7e84cb351), corretta in 4e15b1fb5 e proposta a upstream come PR #1864.
+
+### 129. Porte separate: 7233 il solo modello, 7232 l'agente per i programmi esterni (fatto)
+
+7-8 dicembre, tua idea e tue scelte: una conversazione per programma (X-Session-Id o user), modalità automatica, solo la risposta finale; il modello è quello di Other programs; /v1/completions diretto al modello.
+
+**Fatto e problemi risolti**
+
+- 8 dicembre: commit 3966b4e8b, 2f30404fb, dd85eb652, 78227a597; il vecchio inoltro di Other programs tolto con i suoi test per tua decisione; uscito con la 4.1.
+
+### 131. L'icona nel vassoio resta dopo Spegni (fatto)
+
+7 dicembre, tua richiesta: Spegni ferma TaDaMoo e il motore ma non il gestore; l'icona resta con Accendi e il menu del modello.
+
+**Fatto e problemi risolti**
+
+- 7 dicembre: l'app avvia il programma dell'icona quando manca (28d908f50).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non provato dal vivo cliccando.
+
+### 132. Release 4.1 (valued-apparel) pubblicata (fatto)
+
+8 dicembre, tua richiesta di full release: cinque pacchetti su GitHub, README e descrizione aggiornati.
+
+**Fatto e problemi risolti**
+
+- 8 dicembre: windows-v4.1 739 MB, windows-harness-v4.1 303 MB, android-v4.1 166 MB, linux-complete-v4.1 512 MB, server-linux-v4.1 33 MB (Latest).
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2187,31 +2259,25 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 - Non provato dal vivo: serve TaDaMoo con il modello, il servizio vocale e, per il volto, l'avatar caricato. Da fare insieme ai test del copilota e della ricerca di lavoro, dopo LTX.
 
-### 126. Unione con upstream Basalt per Qwen4-35B-A3B, con la sessione tecnica (in attesa)
+### 130. Policy dei permessi per i programmi esterni sulla 7232 (in attesa)
 
-5 dicembre, tua decisione: motore di upstream (main 9c51e137b, con Qwen4-35B-A3B) più le nostre patch utili, server nostro. Tutte le nostre funzioni sono tornate con i loro test; trovato e corretto un difetto ereditato da upstream (stato che passava da una conversazione all'altra). Manca l'installazione, con te al PC.
-
-**Fatto e problemi risolti**
-
-- 5 dicembre: sul ramo merge/upstream-2026-12-05 il motore di upstream con sopra la restituzione del commit della VRAM su Windows e la sessione tecnica (--side-context: l'ultimo slot ha il suo contesto, le chiamate tecniche ci vanno senza aspettare la coda delle conversazioni).
-- 5 dicembre: rimesse sul motore nuovo tutte le nostre funzioni perse nell'unione, ognuna con il suo test: --no-pdl, scelta e rilascio del proiettore, LoRA con i quantizzatori IQ, l'arbitro della VRAM con il KV elastico insieme a --vram-elastic, --no-vram-elastic, --ppl-write-base, pack_section, la provenienza dei valori di campionamento.
-- 5 dicembre: la compilazione mette i programmi in bin solo se passano tutti i test senza GPU; il CMake si ferma se manca il test di una nostra funzione (BASALT_PLUS_FEATURE_TESTS, regola in AGENTS.md).
-- 5 dicembre: corretto un difetto nostro di prima: dopo SLEEP il motore si riprendeva la VRAM da solo dopo 45 s.
-- 5 dicembre: trovato con la prova di qualità un difetto ereditato da upstream: gli ultimi token della conversazione precedente entravano nella successiva (fino a 6 nat di differenza). Upstream l'ha già corretto (5fddcd974): preso. Test nuovo tests/live/carryover_gpu.py (quattro casi, compreso quello con le impostazioni di TaDaMoo).
-- 5 dicembre: prese altre cinque correzioni di upstream per Qwen (immagini nelle finestre di verifica, indicizzatore, parcheggio su disco, calcoli del prompt indipendenti dalla larghezza del blocco).
-- 5 dicembre: velocità (RTX 5090 a 600 W): lettura del prompt 5016 → 5433 token/s, risposta spec 2 94 → 103, spec 7 88 → 117.
-- 5 dicembre: sessione tecnica provata dal vivo sul motore nuovo: chiamate tecniche in 0,3-0,7 s dallo slot laterale durante una risposta lunga.
+8 dicembre, tua decisione: per ora autorizzazione automatica totale; le policy le decidi tu più avanti. Da ricordarti.
 
 **Decisioni e punti aperti**
 
-- Da te: il via all'installazione con te al PC (spengo le sessioni di TaDaMoo, metto motore, gestore TaDaMooSupervisor, tray e app; la password di Windows la scrivi tu).
-- Da te: la frase di chiusura al limite di ragionamento (upstream); il nostro piano per più schede contro il gpu-mode di upstream; le funzioni del server di upstream che non abbiamo preso.
-- Da decidere: i sette flussi GitHub nuovi di upstream (annunci Discord, chiusura automatica delle issue, revisione della comunità).
+- Per ora l'agente si dà da solo ogni conferma.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
-- Il motore che TaDaMoo usa adesso (quello della notte) ha il difetto dello stato che passa da una conversazione all'altra; si toglie con l'installazione.
-- Il ciclo sugli strati e il nostro Qwen3.6 non tornano (tua decisione).
+- Chiunque raggiunga la 7232 fa lavorare l'agente senza limiti.
+
+### 133. PR verso upstream: seguito (in attesa)
+
+8 dicembre: #1614, #1608, #1611, #1591 aggiornate col main attuale; #1591 A/B rifatto sul nostro master; #1505 confronto con la base fatto; nuova #1864.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Da fare: A/B di #1591 sulla testa della PR quando la CI è verde; serie GPU per #1505; rispondere alle revisioni.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
