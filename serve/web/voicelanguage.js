@@ -78,10 +78,11 @@
     play.title = playLabel; play.setAttribute("aria-label", playLabel);
     play.disabled = !usable;
     play.onclick = async () => {
-      const voiceName = sel.value || options[0].voice;
+      // no voice chosen: the service plays the one the avatar would use for this language (the personality's own, or the standard one)
+      const voiceName = sel.value;
       const label = play.textContent;
       play.disabled = true; play.textContent = T("vlg.voices.play.busy");
-      const r = await svcFn("POST", "/brain/say", { text: PREVIEW_TEXT[code] || PREVIEW_TEXT.en, voice: voiceName, engine: engineId, lang: code });
+      const r = await svcFn("POST", "/brain/say", { text: PREVIEW_TEXT[code] || PREVIEW_TEXT.en, voice: voiceName, engine: voiceName ? engineId : "", lang: code });
       play.disabled = !usable; play.textContent = label;
       if (!r.ok) { note = { text: T("vlg.voices.play.failed", msgOf(r)), bad: true }; paint(); }
     };
