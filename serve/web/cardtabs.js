@@ -6,7 +6,8 @@
    and anything marked data-ct-skip are left alone. It only adds classes and its tab rows: the pages keep drawing their containers as before. */
 (function () {
   const BOX = "section.sec, section.vt-card";
-  const SKIP = "#view-chat, [data-ct-skip], dialog";
+  // the pages kept as they were drawn before the tabs: the Chat, Plans, Cron Jobs and every page of Monitor
+  const SKIP = "#view-chat, #view-plans, #view-cron, #view-stats, #view-hardware, #view-logs, #view-security, #view-vram, [data-ct-skip], dialog";
   const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page"];
   const KEY = "tadamoo.cardtabs";
   const LONG = 0.9;                     // a container taller than this share of the window flows into columns
