@@ -2889,7 +2889,8 @@
       "title": "Voce: livello di ragionamento, voci a tendina con play, voce per ogni lingua",
       "summary": "9 dicembre, tue richieste: il livello di ragionamento della voce subito sotto Brain; nelle Personalità motore e voce da elenchi con una frase di prova; in Voce per ogni lingua le voci del motore scelto, Piper dove il motore non parla la lingua, con ricerca.",
       "solved": [
-        "9 dicembre: commit 44e51bf01 e d521f2701, test verdi, server e voce riavviati."
+        "9 dicembre: commit 44e51bf01 e d521f2701, test verdi, server e voce riavviati.",
+        "9 dicembre: Shan aveva due voci: senza avatar, se TaDaMoo non rispondeva in 5 s, e sempre con l'avatar, usciva if_sara di Kokoro. Ora vale sempre la voce della personalità, con l'ultima letta come riserva; attivo dal prossimo riavvio del servizio voce."
       ],
       "decisions": [],
       "risks": [
@@ -2905,7 +2906,8 @@
       "title": "Esperimento: linguette a orecchietta, colonne, zoom, manuale",
       "summary": "9 dicembre, tua richiesta, su un ramo separato: un contenitore alla volta dietro linguette a orecchietta, i contenitori lunghi su più colonne, gli elenchi lunghi in riquadri che scorrono; lo zoom con Ctrl+rotella non taglia più le pagine; Conoscenza usa tutta la larghezza; manuale d'uso dal pulsante Aiuto.",
       "solved": [
-        "9 dicembre: commit bd9f2f64d e 873bd9459; test del server verdi tranne quelli che falliscono anche su master."
+        "9 dicembre: commit bd9f2f64d e 873bd9459; test del server verdi tranne quelli che falliscono anche su master.",
+        "9 dicembre: linguette rifatte dopo la tua prova: una sola fila per sotto-scheda, un contenitore alla volta a tutta larghezza, clic che non vanno più a vuoto; provate con clic veri su 35 pagine a 390, 1600 e 2560 pixel."
       ],
       "decisions": [
         "Lo tieni o torniamo a master (git switch master)?"
@@ -2936,7 +2938,8 @@
       "title": "Connettori riordinati: Skill, MCP, Plugin",
       "summary": "9 dicembre, tua proposta: skill sparse, MCP con le loro skill sotto, plugin con i loro MCP e skill; accensione anche in blocco; una skill in più posti si accende e spegne ovunque insieme; dipendenze segnalate.",
       "solved": [
-        "9 dicembre: un MCP può portare skill proprie (21st-dev-magic lo fa già) e una skill esterna può usare gli strumenti di un MCP: due relazioni distinte. Oggi il client MCP di TaDaMoo legge strumenti e risorse, non i prompt né le skill degli MCP."
+        "9 dicembre: un MCP può portare skill proprie (21st-dev-magic lo fa già) e una skill esterna può usare gli strumenti di un MCP: due relazioni distinte. Oggi il client MCP di TaDaMoo legge strumenti e risorse, non i prompt né le skill degli MCP.",
+        "9 dicembre: non ancora costruito. Le 171 skill di Connettori > Skill sono quelle di Claude Code su questo PC (90 dell'utente, 42 dei marketplace, 14 superpowers, 10 sincronizzate, 9 importate, 2 dal cestino dei plugin, da non mostrare)."
       ],
       "decisions": [
         "Da progettare insieme prima di costruire.",
