@@ -62,6 +62,15 @@ class FakeRouter:
         return list(self._piper)
 
 
+def test_a_voice_chosen_for_a_language_is_used_by_a_cloning_engine_too():
+    """Voice/Avatar > Voice of each language: a speaker of the engine (or a cloned voice) chosen for a language speaks it; without a choice the
+    personality's voice keeps its identity."""
+    r = FakeRouter("xtts", clones=["mia", "Daisy Studious"])
+    c = choose_voice("hu", voice="mia", engine="xtts", voice_map={"hu": "Daisy Studious"}, router=r)
+    assert (c.ok, c.voice, c.engine, c.reason) == (True, "Daisy Studious", "xtts", "mapped")
+    assert choose_voice("it", voice="mia", engine="xtts", voice_map={"hu": "Daisy Studious"}, router=r).voice == "mia"
+
+
 def test_the_identity_engines_are_the_catalogs_cloning_engines():
     for engine in IDENTITY_ENGINES:
         assert catalog.spec(engine).voices_from == "cloned"

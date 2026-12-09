@@ -38,8 +38,9 @@ brain as it is. The PC's `/session/language` route and the page ask through the 
 The selected engine and voice stay whenever they can speak the new language. For a new language L with the selected engine E:
 
 1. E speaks L (the engine catalogue's languages): a multilingual engine with cloned or built-in speakers (XTTS, Chatterbox, CosyVoice,
-   Qwen3-TTS, Dia) keeps the same voice and identity, with the new `lang`; Kokoro uses the voice the person mapped to L, else its standard voice
-   of L; Piper uses the voice mapped to L, else an installed Piper voice of L.
+   Qwen3-TTS, Dia) uses the voice the person mapped to L when it is one of that engine's speakers or a cloned voice, else keeps the same voice
+   and identity, with the new `lang`; Kokoro uses the voice the person mapped to L, else its standard voice of L; Piper uses the voice mapped to
+   L, else an installed Piper voice of L.
 2. E cannot speak L, or has no voice for it: the reply is synthesised with Piper, as a routing decision for the turn: the Piper voice mapped to L,
    else an installed Piper voice of L. The selection is not rewritten, the person is told once, with the voice that was speaking ("French is not
    available in the voice if_sara, so I use Piper"), and the next language E speaks goes back to E. The existing one-engine-in-memory path of the
@@ -47,7 +48,9 @@ The selected engine and voice stay whenever they can speak the new language. For
 3. Piper is not installed or has no voice for L: the answer stays in the previous language and the person is told once, naming the Install
    button in Settings > Voice. Nothing is downloaded by itself.
 
-The map `language.voices` holds `language -> a voice name of the selected engine`; an entry that belongs to another engine is ignored.
+The map `language.voices` holds `language -> a voice name of the selected engine` (or of Piper, for a language the engine does not speak); an
+entry that belongs to another engine is ignored. The card in Voice/Avatar > Voice conversation lists, per language, the selected engine's voices
+of it (a cloning engine: every speaker and the cloned voices), or Piper's when the engine does not speak it, with a search by name.
 
 ## The brain, the recognizer and the avatar
 

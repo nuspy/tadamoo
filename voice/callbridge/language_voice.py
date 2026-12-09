@@ -3,7 +3,8 @@
 The selected engine and voice stay whenever they can speak the new language. For a language L with the selected engine E:
 
 1. E speaks L (the catalogue's languages of E):
-   - an engine whose voices are speakers rendered in any of its languages (XTTS, Chatterbox, CosyVoice, Qwen3-TTS, Dia) keeps the voice: the same identity;
+   - an engine whose voices are speakers rendered in any of its languages (XTTS, Chatterbox, CosyVoice, Qwen3-TTS, Dia): the voice the person mapped
+     to L when it is one of that engine's speakers or a cloned voice, else the selected voice: the same identity;
    - Kokoro: the voice the person mapped to L when it is a Kokoro voice, else the standard Kokoro voice of L;
    - Piper: the voice the person mapped to L when it is a Piper voice, else an installed Piper voice of L;
    - any other engine keeps its voice.
@@ -104,9 +105,11 @@ def choose_voice(code: str, *, voice: str, engine: str = "", gender: str | None 
         return VoiceChoice(True, voice, eng, lang, "kept")
     can = _can(router, eng, code)
     if can:
-        if eng in IDENTITY_ENGINES:
-            return VoiceChoice(True, voice, eng, lang, "identity")
         mapped = ((voice_map or {}).get(code) or "").strip()
+        if eng in IDENTITY_ENGINES:
+            if mapped and mapped != voice and _owns(router, mapped, eng):
+                return VoiceChoice(True, mapped, eng, lang, "mapped")
+            return VoiceChoice(True, voice, eng, lang, "identity")
         if mapped and _owns(router, mapped, eng):
             return VoiceChoice(True, mapped, eng, lang, "mapped")
         if eng == "kokoro":

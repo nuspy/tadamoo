@@ -22,13 +22,14 @@
   const nameOf = code => T("vlg.lang." + code);
 
   let cfg = null, live = null, note = { text: "", bad: false }, timer = 0;
-  let voiceEntries = [], ttsModel = "", apiFn = null, svcFn = null;
+  let voiceEntries = [], voiceCloned = [], ttsModel = "", apiFn = null, svcFn = null, voiceFilter = "";
   const ui = {};
 
   async function loadVoiceOptions() {
-    const [models, voices] = await Promise.all([apiFn("GET", "api/voice/models"), svcFn("GET", "/engines/voices")]);
+    const [models, voices, cloned] = await Promise.all([apiFn("GET", "api/voice/models"), svcFn("GET", "/engines/voices"), svcFn("GET", "/voices/cloned")]);
     if (models.ok) { const tts = (models.data.services || []).find(s => s.id === "tts"); ttsModel = tts ? tts.selected : ""; }
     if (voices.ok) voiceEntries = voices.data.models || [];
+    if (cloned.ok) voiceCloned = (cloned.data.voices || []).map(x => (typeof x === "string" ? x : (x && x.name) || "")).filter(Boolean);
     paint();
   }
 
@@ -43,15 +44,25 @@
       w.append(l, i);
       return w;
     }
-    if (entry.voices_from === "cloned") {
-      const i = el("input"); i.type = "text"; i.id = id; i.value = current; i.disabled = true; i.readOnly = true;
-      w.append(l, i, el("p", "vt-help", T("vlg.voices.oneforall", entry.name)));
-      return w;
+    // The engine speaks the language: its voices of it (a cloning engine: every speaker and the cloned voices, all multilingual). It does not:
+    // Piper answers that language, so its voices of it are the choice (voice/callbridge/language_voice.py).
+    const speaks = !(entry.langs && entry.langs.length) || entry.langs.includes(code), cloning = entry.voices_from === "cloned";
+    let names, engineId = entry.engine, hint = "";
+    if (speaks) {
+      names = cloning ? [...entry.voices.map(v => v.voice), ...voiceCloned] : entry.voices.filter(v => v.lang === code).map(v => v.voice);
+      if (cloning) hint = T("vlg.voices.identity", entry.name);
+    } else {
+      const piper = voiceEntries.find(e => e.engine === "piper");
+      names = piper ? piper.voices.filter(v => v.lang === code).map(v => v.voice) : [];
+      engineId = "piper";
+      hint = names.length ? T("vlg.voices.fallback", entry.name, nameOf(code)) : T("vlg.voices.cannot", entry.name, nameOf(code));
     }
-    const options = entry.voices.filter(v => v.lang === code);
+    names = [...new Set(names)];
+    const shown = voiceFilter ? names.filter(n => n.toLowerCase().includes(voiceFilter)) : names;
+    const options = shown.map(n => ({ voice: n }));
     const row = el("div", "vlg-voice-row"), sel = el("select");
     sel.id = id;
-    const blank = el("option", "", T("vlg.voices.auto")); blank.value = ""; sel.append(blank);
+    const blank = el("option", "", T(speaks && cloning ? "vlg.voices.persona" : "vlg.voices.auto")); blank.value = ""; sel.append(blank);
     let found = !current;
     for (const v of options) {
       const o = el("option", "", v.voice); o.value = v.voice;
@@ -59,23 +70,26 @@
       sel.append(o);
     }
     if (current && !found) { const o = el("option", "", current); o.value = current; o.selected = true; sel.append(o); }  // a stored value the catalog no longer lists stays visible
-    sel.disabled = !options.length;
+    const usable = options.length > 0 || !!current;
+    sel.disabled = !usable;
     sel.onchange = () => { const v = Object.assign({}, cfg.voices); if (sel.value) v[code] = sel.value; else delete v[code]; ui.save({ voices: v }); };
     const play = el("button", "btn vlg-voice-play", "▶"); play.type = "button";
     const playLabel = T("vlg.voices.play", nameOf(code));
     play.title = playLabel; play.setAttribute("aria-label", playLabel);
-    play.disabled = !options.length;
+    play.disabled = !usable;
     play.onclick = async () => {
       const voiceName = sel.value || options[0].voice;
       const label = play.textContent;
       play.disabled = true; play.textContent = T("vlg.voices.play.busy");
-      const r = await svcFn("POST", "/brain/say", { text: PREVIEW_TEXT[code] || PREVIEW_TEXT.en, voice: voiceName, engine: entry.engine, lang: code });
-      play.disabled = !options.length; play.textContent = label;
+      const r = await svcFn("POST", "/brain/say", { text: PREVIEW_TEXT[code] || PREVIEW_TEXT.en, voice: voiceName, engine: engineId, lang: code });
+      play.disabled = !usable; play.textContent = label;
       if (!r.ok) { note = { text: T("vlg.voices.play.failed", msgOf(r)), bad: true }; paint(); }
     };
     row.append(sel, play);
     w.append(l, row);
-    if (!options.length) w.append(el("p", "vt-help", T("vlg.voices.none", entry.name)));
+    if (hint) w.append(el("p", "vt-help", hint));
+    else if (!names.length) w.append(el("p", "vt-help", T("vlg.voices.none", entry.name)));
+    else if (!options.length) w.append(el("p", "vt-help", T("vlg.voices.filtered")));
     return w;
   }
 
@@ -172,6 +186,9 @@
     const voices = el("div", "vlg-voices");
     const voicesHead = el("h4", "vlg-sub", T("vlg.voices"));
     const voicesHelp = el("p", "vt-help", T("vlg.voices.help"));
+    const search = el("input"); search.type = "search"; search.id = "vlg-voice-search"; search.autocomplete = "off"; search.spellcheck = false;
+    search.oninput = () => { voiceFilter = search.value.trim().toLowerCase(); ui.voices.replaceChildren(...cfg.enabled.map(voiceField)); };
+    const searchField = field("vlg-voice-search", T("vlg.voices.search"), "vlg.voices.search.help", search);
 
     const adv = el("details", "vlg-adv"), sum = el("summary", "", T("vlg.advanced"));
     const threshold = number(50, 99, 1), short = number(0.5, 5, 0.5);
@@ -180,7 +197,7 @@
     adv.append(sum, field("vlg-threshold", T("vlg.threshold"), "vlg.threshold.help", threshold), field("vlg-short", T("vlg.short"), "vlg.short.help", short));
 
     const saved = el("p", "vt-note"); saved.id = "vlg-note"; saved.hidden = true;
-    box.append(h, el("p", "vt-help", T("vlg.intro")), live_row, warn, fw, langBox, langHelp, voicesHead, voicesHelp, voices, adv, el("p", "vt-help", T("vlg.session")), saved);
+    box.append(h, el("p", "vt-help", T("vlg.intro")), live_row, warn, fw, langBox, langHelp, voicesHead, voicesHelp, searchField, voices, adv, el("p", "vt-help", T("vlg.session")), saved);
     Object.assign(ui, { status, auto, warn, follow, threshold, short, voices, note: saved });
     return box;
   }
