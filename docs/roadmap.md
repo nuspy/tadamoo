@@ -2,14 +2,14 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 08/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 09/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 98 |
+| fatto | 99 |
 | in corso | 4 |
 | decisione aperta | 4 |
-| in attesa | 21 |
+| in attesa | 22 |
 | non iniziato | 6 |
 
 ## Il motore: adapter fusi all'avvio
@@ -1865,6 +1865,18 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - 8 dicembre: windows-v4.1 739 MB, windows-harness-v4.1 303 MB, android-v4.1 166 MB, linux-complete-v4.1 512 MB, server-linux-v4.1 33 MB (Latest).
 
+### 134. Voce: livello di ragionamento, voci a tendina con play, voce per ogni lingua (fatto)
+
+9 dicembre, tue richieste: il livello di ragionamento della voce subito sotto Brain; nelle Personalità motore e voce da elenchi con una frase di prova; in Voce per ogni lingua le voci del motore scelto, Piper dove il motore non parla la lingua, con ricerca.
+
+**Fatto e problemi risolti**
+
+- 9 dicembre: commit 44e51bf01 e d521f2701, test verdi, server e voce riavviati.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Da provare dal vivo con la tua voce.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2284,6 +2296,18 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 - Da fare: A/B di #1591 sulla testa della PR quando la CI è verde; serie GPU per #1505; rispondere alle revisioni.
 
+### 136. Configurazione guidata che copra ogni sezione (todo)
+
+9 dicembre, tua richiesta: configurare TaDaMoo oggi è lunghissimo e spaventa; serve un wizard che accompagni sezione per sezione.
+
+### 137. Connettori riordinati: Skill, MCP, Plugin (todo)
+
+9 dicembre, tua proposta: skill sparse, MCP con le loro skill sotto, plugin con i loro MCP e skill; accensione anche in blocco; una skill in più posti si accende e spegne ovunque insieme; dipendenze segnalate.
+
+**Decisioni e punti aperti**
+
+- Da progettare insieme prima di costruire.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
@@ -2467,3 +2491,19 @@ Prova del LoRA su GPU (da riprendere, aspetta il tuo via), test del progetto Ras
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - La prova vera serve il server acceso con STT e TTS, mentre LTX usa la GPU; Playwright per Python non è nella .venv.
+
+### 135. Esperimento: linguette a orecchietta, colonne, zoom, manuale (in attesa)
+
+9 dicembre, tua richiesta, su un ramo separato: un contenitore alla volta dietro linguette a orecchietta, i contenitori lunghi su più colonne, gli elenchi lunghi in riquadri che scorrono; lo zoom con Ctrl+rotella non taglia più le pagine; Conoscenza usa tutta la larghezza; manuale d'uso dal pulsante Aiuto.
+
+**Fatto e problemi risolti**
+
+- 9 dicembre: commit bd9f2f64d e 873bd9459; test del server verdi tranne quelli che falliscono anche su master.
+
+**Decisioni e punti aperti**
+
+- Lo tieni o torniamo a master (git switch master)?
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Manuale solo in italiano; screenshot dai tuoi dati (nomi di progetti, nessun valore sensibile).
