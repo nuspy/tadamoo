@@ -7,8 +7,8 @@ _Aggiornato il 09/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | Stato | Nodi |
 |---|---|
 | fatto | 100 |
-| in corso | 4 |
-| decisione aperta | 5 |
+| in corso | 5 |
+| decisione aperta | 4 |
 | in attesa | 22 |
 | non iniziato | 6 |
 
@@ -2334,18 +2334,21 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Deciso 9 dicembre: MCP acceso senza skill attive = avviso di basso livello «non funzionante, skill non raggiungibili»; skill con il suo MCP spento = avviso «MCP corrispondente non attivato».
 - Precisato 9 dicembre: l'avviso sull'MCP compare anche se è spenta solo una parte delle sue skill.
 
-### 139. Importazione di upstream Basalt 0.7.2 (decisione aperta)
+### 139. Importazione di upstream Basalt 0.7.2 e riunificazione (in corso)
 
-9 dicembre, tua richiesta di controllo: upstream ha pubblicato la 0.7.2 e 185 commit dopo il nostro ramo di importazione dell'8 dicembre (161 senza le righe community). Master non è ancora portato avanti nemmeno con l'importazione dell'8.
+9 dicembre, tua decisione: importare tutto (anche le altre architetture) senza perdere le nostre funzioni, e spingere le PR che ci separano da upstream, prima di tutte la sessione tecnica.
 
 **Fatto e problemi risolti**
 
 - 9 dicembre: utili per noi Flash-Next con esperti in RAM che decodifica più veloce da solo (8-18%) e con 2-3 richieste (circa 10%), la lettura del prompt a blocchi di 8.192 righe mentre le altre conversazioni continuano, la cache delle conversazioni su disco senza fermare le altre, due correzioni di blocchi su Windows nel server (chiusura dei pipe, uscita del motore), gli strumenti non rigidi che non vanno più in loop di chiamate, la temperatura propria del ragionamento.
 - 9 dicembre: prova di unione sul ramo di importazione: 29 file in conflitto (server, pagina web e dizionari, migrazione della configurazione, motore qwen4exp, convertitore, loader_test). Le PR #1591, #1608, #1611 e #1614 restano aperte; #1864 e #1505 unite.
+- 9 dicembre: unione fatta sul ramo import/upstream-0.7.2 (29 conflitti), motore con tutte le architetture compilato, 170 test CPU passati, test del server 4826 passati con le correzioni.
+- 9 dicembre: PR #1591, #1608, #1611 e #1614 aggiornate col main nuovo e caricate; per la #1614 scritta la prova che chiedeva il revisore (contatore degli sfratti di Windows), da provare su GPU.
 
 **Decisioni e punti aperti**
 
-- Se importare ora la 0.7.2 (e quando fare le prove GPU), o aspettare.
+- Via per le prove su GPU: test della restituzione del commit (pochi secondi) e prove della sessione tecnica sulla PR #1591 (TaDaMoo spento).
+- Adozione del router di upstream come strato dei modelli Basalt (proposta in chat).
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
