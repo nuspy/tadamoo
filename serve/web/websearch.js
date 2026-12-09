@@ -61,6 +61,7 @@
 
   /* ---- loading and drawing ---- */
   async function refresh(quiet) {
+    if (!S && !quiet) paint();                                         // "Loading" at once: the server looks for the local engines first, which takes seconds
     const [r, rc] = await Promise.all([api("GET", "api/websearch"), api("GET", "api/websearch/custom")]);
     if (r.ok) { S = r.data; loadFailed = ""; } else loadFailed = errText(r);
     if (rc.ok) custom = rc.data;

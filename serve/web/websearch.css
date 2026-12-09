@@ -1,5 +1,5 @@
 /* Settings > Web search */
-.ws-root { max-width: 980px; }
+.ws-root { max-width: none; } .ws-intro, .ws-global { max-width: 980px; }      /* the cards use the width, the text stays readable */
 .ws-root :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ws-intro { margin: 0 0 16px; color: var(--fg-2); line-height: 1.55; overflow-wrap: anywhere; }
 .ws-root .help { margin: 0; font-size: 14px; line-height: 1.5; color: var(--fg-2); overflow-wrap: anywhere; }
@@ -21,7 +21,7 @@
 .ws-radio input:checked::before { transform: scale(1); }
 .ws-note { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line); color: var(--fg-2); line-height: 1.5; overflow-wrap: anywhere; }
 .ws-note[data-bad="1"] { border-left-color: var(--warn); color: var(--warn); }
-.ws-list { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.ws-list { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); align-items: start; }   /* as many columns of cards as the width holds */
 .ws-card { display: grid; gap: 12px; min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .ws-card.ws-on { border-color: var(--accent); }
 .ws-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
