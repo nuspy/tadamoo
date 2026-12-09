@@ -51,20 +51,28 @@ bool evicted_now(uint64_t& bytes) {
     std::vector<D3DKMT_ADAPTERINFO> ad(en.NumAdapters);
     en.pAdapters = ad.data();
     if (enum2(&en) != 0) return false;
-    bool all = true;
+    // An adapter the process holds no device on answers STATUS_INVALID_PARAMETER: it has nothing of the process to
+    // evict.  Any other failure leaves the count unknown.
+    constexpr NTSTATUS kNoDeviceHere = (NTSTATUS) 0xC000000DL;
+    bool known = true, any = false;
     bytes = 0;
     for (ULONG i = 0; i < en.NumAdapters; ++i) {
         D3DKMT_QUERYSTATISTICS q{};
         q.Type = D3DKMT_QUERYSTATISTICS_PROCESS_ADAPTER;
         q.AdapterLuid = ad[i].AdapterLuid;
         q.hProcess = GetCurrentProcess();
-        if (query(&q) == 0) bytes += q.QueryResult.ProcessAdapterInformation.CommitmentData.TotalBytesEvictedFromProcess;
-        else all = false;
+        const NTSTATUS st = query(&q);
+        if (st == 0) {
+            bytes += q.QueryResult.ProcessAdapterInformation.CommitmentData.TotalBytesEvictedFromProcess;
+            any = true;
+        } else if (st != kNoDeviceHere) {
+            known = false;
+        }
         D3DKMT_CLOSEADAPTER c{};
         c.hAdapter = ad[i].hAdapter;
         close(&c);
     }
-    return all;
+    return known && any;
 }
 
 // Every page outside the working set: the CPU never touched the region.  Whether an eviction wrote into it is the
