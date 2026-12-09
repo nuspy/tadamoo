@@ -18,8 +18,13 @@
 .ct-tab[aria-selected="true"]::before { background: var(--accent); }
 .ct-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-.ct-off { display: none !important; }
-.ct-tabs + .ct-on, .ct-tabs ~ .ct-on { border-top-left-radius: 0; border-top-right-radius: 0; }
+/* the row and the chosen container take the whole width of the page: what holds the chosen one widens, and what held containers side by
+   side becomes one column */
+.ct-page { max-width: none !important; }
+.ct-page > .ct-tabs, .ct-page > .ct-on, .ct-page > .ct-wrap { grid-column: 1 / -1; }
+.ct-wrap, .ct-on { width: auto !important; max-width: none !important; min-width: 0; flex: 1 1 auto; }
+.ct-flat { display: block !important; }
+.ct-tabs + .ct-on { border-top-left-radius: 0; border-top-right-radius: 0; }
 
 /* a long container in two columns, a long list in its own scrolling box */
 .ct-cols { display: block !important; column-width: 440px; column-gap: 40px; column-rule: 1px solid var(--line-soft); column-fill: balance; }
@@ -27,6 +32,8 @@
 .ct-cols > :is(h2, h3, h4, h5, legend, .vt-h, .vlg-sub, .sub-h, .sh) { break-after: avoid; }
 .ct-scroll { max-height: min(calc(60vh / var(--z, 1)), 520px); overflow: auto; overscroll-behavior: contain; }
 table.ct-scroll { display: block; }
+/* last, so a hidden container stays hidden whatever else these tabs gave it */
+.ct-off, .ct-off.ct-cols, .ct-off.ct-flat { display: none !important; }
 
 @media (max-width: 720px) {
   .ct-tab { min-height: 48px; max-width: 18ch; padding: 10px 14px 11px; }

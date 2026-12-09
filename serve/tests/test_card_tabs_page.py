@@ -35,14 +35,16 @@ class CardTabsPageTest(base.PlansApiBase):
         self.assertIn('"web/help/index.html"', DIALOG)
         self.assertIn("applyT(open); applyT(dlg);", DIALOG)
 
-    def test_the_folder_tabs_are_tabs_for_a_keyboard_and_a_screen_reader_and_leave_side_by_side_boxes_alone(self):
+    def test_the_folder_tabs_are_one_row_per_page_for_a_keyboard_and_a_screen_reader_and_never_redrawn_under_a_tap(self):
         for needle in ('setAttribute("role", "tablist")', 'setAttribute("role", "tab")', 'setAttribute("role", "tabpanel")', '"aria-selected"', '"aria-controls"',
-                       "ArrowRight", "ArrowLeft", "Home", "End", "#view-chat", "function stacked(parent)"):
+                       "ArrowRight", "ArrowLeft", "Home", "End", "#view-chat", 'view.querySelector(":scope > .ct-tabs")', "row.dataset.sig !== sig",
+                       "if (!timer) timer = setTimeout"):
             self.assertIn(needle, TABS, needle)
         self.assertIn("min-height: 44px", TABS_CSS)
         self.assertIn("min-height: 48px", TABS_CSS)
         self.assertIn("break-inside: avoid", TABS_CSS)
         self.assertIn("break-after: avoid", TABS_CSS)
+        self.assertIn(".ct-off, .ct-off.ct-cols, .ct-off.ct-flat { display: none !important; }", TABS_CSS)
         self.assertNotIn("innerHTML", TABS)
 
     def test_every_viewport_height_follows_the_interface_size(self):

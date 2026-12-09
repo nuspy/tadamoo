@@ -1,27 +1,34 @@
 "use strict";
-/* Folder tabs over the containers of every page: where a page shows two or more containers stacked one under the other (the `section.sec` boxes
-   of a sub-tab, or the cards a panel draws), a row of tabs shaped like folder ears goes above them and only the chosen one is shown; the choice is
-   kept per page in this browser. The second-level sub-tabs stay as they are: these ears are a third level, drawn differently. A long container is
-   laid out in two columns on a wide screen, and a long list inside it scrolls in its own box. Containers side by side (a grid or a row) and the
-   Chat are left alone. It only adds classes and its tab rows: the pages keep drawing their containers as before. */
+/* Folder tabs over the containers of every page: one row of tabs shaped like folder ears per sub-tab, one ear per container, and only the
+   chosen container is shown, across the whole width; the containers that are not chosen are hidden together with the columns that hold only
+   them. The choice is kept per page in this browser. The second-level sub-tabs stay as they are: these ears are a third level, drawn
+   differently. A long container is laid out in as many columns as the width holds, and a long list inside it scrolls in its own box. The Chat
+   and anything marked data-ct-skip are left alone. It only adds classes and its tab rows: the pages keep drawing their containers as before. */
 (function () {
   const BOX = "section.sec, section.vt-card";
-  const SKIP = "#view-chat, [data-ct-skip]";
+  const SKIP = "#view-chat, [data-ct-skip], dialog";
+  const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page"];
   const KEY = "tadamoo.cardtabs";
   const LONG = 0.9;                     // a container taller than this share of the window flows into columns
   const COL = 440;                      // the narrowest column, in CSS pixels
   const LIST_ITEMS = 8;                 // a list with more items than this, and taller than LIST_PX, scrolls in its box
   const LIST_PX = 360;
+  const EVERY = 200;                    // at most one redraw in this many milliseconds while a page keeps changing
   let chosen = {};
   try { chosen = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { chosen = {}; }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(chosen)); } catch (e) { /* this browser only */ } };
   let timer = 0, building = false, uid = 0;
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const ourOwn = e => MINE.some(c => e.classList.contains(c));
 
-  function shown(box) {
-    // shown by the page (its own `hidden`, its view, its sub-tab), whatever these tabs did
-    return !box.hidden && !box.closest("[hidden]") && getComputedStyle(box.parentElement).display !== "none";
+  function shown(box, view) {
+    // shown by the page (its `hidden`, its sub-tab, its own styles), whatever these tabs did
+    for (let a = box; a && a !== view; a = a.parentElement) {
+      if (a.hidden) return false;
+      if (!ourOwn(a) && getComputedStyle(a).display === "none") return false;
+    }
+    return true;
   }
 
   function titleOf(box) {
@@ -35,57 +42,85 @@
     return text.replace(/\s+/g, " ").trim();
   }
 
-  function stacked(parent) {
-    const cs = getComputedStyle(parent);
-    if (cs.display.includes("grid")) return cs.gridTemplateColumns.trim().split(/\s+/).length <= 1;
-    if (cs.display.includes("flex")) return cs.flexDirection.startsWith("column");
-    return true;
+  // The containers of a view that get an ear: a container holding two or more containers is a frame and its inner ones get the ears; one
+  // holding a single inner container keeps the ear itself.
+  function tabsOf(view) {
+    const all = [...view.querySelectorAll(BOX)].filter(b => !b.closest(SKIP) && shown(b, view) && titleOf(b));
+    const set = new Set(all);
+    const inner = box => all.filter(b => b !== box && box.contains(b) && nearest(b) === box);
+    const nearest = b => { for (let a = b.parentElement; a && a !== view; a = a.parentElement) if (set.has(a)) return a; return null; };
+    const expand = box => { const kids = inner(box); return kids.length >= 2 ? kids.flatMap(expand) : [box]; };
+    return all.filter(b => !nearest(b)).flatMap(expand);
   }
 
-  function groups() {
-    const byParent = new Map();
-    for (const box of document.querySelectorAll(BOX)) {
-      if (box.closest(SKIP) || !box.parentElement || !shown(box) || !titleOf(box)) continue;
-      const list = byParent.get(box.parentElement) || [];
-      list.push(box);
-      byParent.set(box.parentElement, list);
-    }
-    return [...byParent].filter(([parent, boxes]) => boxes.length >= 2 && stacked(parent));
+  function keyOf(view, boxes) {
+    // the view and its sub-tab, not the titles: a container that comes or goes keeps the choice of the others
+    const sub = boxes[0].closest("[data-sub]");
+    return view.id + ":" + ((sub && view.contains(sub) && sub.dataset.sub) || "");
   }
 
-  function keyOf(parent, boxes) {
-    const view = parent.closest(".view");
-    // the view and the sub-tab, not the titles: a container that comes or goes keeps the choice of the others
-    return [(view && view.id) || "page", boxes[0].dataset.sub || parent.id || parent.className].join(":");
+  function multi(e) {
+    const cs = getComputedStyle(e);
+    if (cs.display.includes("grid")) return cs.gridTemplateColumns.trim().split(/\s+/).length > 1;
+    if (cs.display.includes("flex")) return !cs.flexDirection.startsWith("column");
+    return false;
   }
 
-  function tabsFor(parent, boxes, key) {
-    let row = parent.querySelector(":scope > .ct-tabs[data-ct-key=\"" + CSS.escape(key) + "\"]");
-    const titles = boxes.map(titleOf);
+  function draw(view, boxes, marks) {
+    const key = keyOf(view, boxes), titles = boxes.map(titleOf);
     let pick = chosen[key];
     if (!titles.includes(pick)) pick = titles[0];
+    const on = boxes[titles.indexOf(pick)];
+    boxes.forEach(b => { if (!b.id) b.id = "ct-box-" + (++uid); });
+
+    let row = view.querySelector(":scope > .ct-tabs");
     if (!row) {
-      row = el("div", "ct-tabs"); row.setAttribute("role", "tablist"); row.dataset.ctKey = key;
+      row = el("div", "ct-tabs"); row.setAttribute("role", "tablist");
       row.addEventListener("keydown", onKey);
+      row.addEventListener("click", e => {
+        const tab = e.target.closest(".ct-tab");
+        if (!tab) return;
+        chosen[row.dataset.ctKey] = tab.dataset.title; keep();
+        clearTimeout(timer); timer = 0; build();
+      });
     }
-    if (row.nextElementSibling !== boxes[0]) parent.insertBefore(row, boxes[0]);
-    row.replaceChildren();
-    boxes.forEach((box, i) => {
-      if (!box.id) box.id = "ct-box-" + (++uid);
-      const on = titles[i] === pick;
-      const tab = el("button", "ct-tab", titles[i]);
-      tab.type = "button"; tab.setAttribute("role", "tab"); tab.setAttribute("aria-selected", on ? "true" : "false");
-      tab.setAttribute("aria-controls", box.id); tab.tabIndex = on ? 0 : -1; tab.title = titles[i];
-      tab.onclick = () => { chosen[key] = titles[i]; keep(); schedule(0); };
-      row.append(tab);
-      box.classList.toggle("ct-off", !on);
-      box.classList.toggle("ct-on", on);
+    if (view.firstElementChild !== row) view.prepend(row);
+    // the ears are drawn again only when they change, so a page that redraws itself many times a second never takes a tap away
+    const sig = key + "\u0001" + titles.join("\u0001") + "\u0001" + boxes.map(b => b.id).join(",") + "\u0001" + pick;
+    if (row.dataset.sig !== sig) {
+      row.dataset.sig = sig; row.dataset.ctKey = key;
+      const focused = row.contains(document.activeElement);
+      row.replaceChildren(...boxes.map((box, i) => {
+        const yes = box === on, tab = el("button", "ct-tab", titles[i]);
+        tab.type = "button"; tab.dataset.title = titles[i]; tab.title = titles[i];
+        tab.setAttribute("role", "tab"); tab.setAttribute("aria-selected", yes ? "true" : "false");
+        tab.setAttribute("aria-controls", box.id); tab.tabIndex = yes ? 0 : -1;
+        return tab;
+      }));
+      if (focused) row.querySelector('[aria-selected="true"]').focus();
+    }
+
+    marks.add(view).add(on);
+    view.classList.add("ct-page");
+    on.classList.add("ct-on"); on.classList.remove("ct-off");
+    on.setAttribute("role", "tabpanel");
+    // what holds the chosen container widens; one that held it side by side with other containers becomes a single column, so the chosen
+    // one takes the whole width (a list beside it, which is no container, stays beside it)
+    for (let a = on.parentElement, path = on; a && a !== view; path = a, a = a.parentElement) {
+      a.classList.remove("ct-off");
+      a.classList.add("ct-wrap"); marks.add(a);
+      const beside = [...a.children].some(c => c !== path && boxes.some(b => c.contains(b)));
+      a.classList.toggle("ct-flat", beside && (a.classList.contains("ct-flat") || multi(a)));
+    }
+    // every other container is hidden, together with the highest part of the page that holds it and not the chosen one
+    for (const box of boxes) {
+      if (box === on) continue;
       box.setAttribute("role", "tabpanel");
-      if (on) shape(box);
-    });
-    const gap = parseFloat(getComputedStyle(parent).rowGap) || 0;
-    row.style.marginBottom = gap ? -(gap + 1) + "px" : "";
-    return row;
+      let top = box;
+      while (top.parentElement && top.parentElement !== view && !top.parentElement.contains(on)) top = top.parentElement;
+      top.classList.add("ct-off"); marks.add(top);
+    }
+    shape(on);
   }
 
   function onKey(e) {
@@ -94,9 +129,9 @@
     const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
     if (next === undefined) return;
     e.preventDefault();
-    const t = tabs[(next + tabs.length) % tabs.length];
-    t.click();
-    requestAnimationFrame(() => { const row = e.target.closest(".ct-tabs"); const again = row && row.querySelectorAll(".ct-tab")[(next + tabs.length) % tabs.length]; if (again) again.focus(); });
+    tabs[(next + tabs.length) % tabs.length].click();
+    const row = e.currentTarget, again = row.querySelectorAll(".ct-tab")[(next + tabs.length) % tabs.length];
+    if (again) again.focus();
   }
 
   // the element whose children are the container's groups of settings: down through single wrappers, past the title bar
@@ -113,18 +148,17 @@
   function shape(box) {
     // a long container flows its groups into as many columns as the width holds (each at least COL wide), top to bottom so a heading stays
     // with what follows it; tables, charts and boxes that already lay out their own columns are left alone. A long list scrolls in its box.
-    for (const old of box.querySelectorAll(".ct-cols")) old.classList.remove("ct-cols");
     const target = groupsOf(box);
+    let cols = false;
     if (target && !target.querySelector("table, canvas, svg, video, .ct-tabs, iframe")) {
+      const was = target.classList.contains("ct-cols");
+      target.classList.remove("ct-cols");
       const cs = getComputedStyle(target);
-      const ownGrid = cs.display.includes("grid") && cs.gridTemplateColumns.trim().split(/\s+/).length > 1;
-      const ownRow = cs.display.includes("flex") && !cs.flexDirection.startsWith("column");
       const tall = box.getBoundingClientRect().height > window.innerHeight * LONG;
-      if (!ownGrid && !ownRow && tall && target.getBoundingClientRect().width >= 2 * COL) {
-        target.style.setProperty("--ct-gap", (parseFloat(cs.rowGap) || 0) + "px");
-        target.classList.add("ct-cols");
-      }
+      cols = !multi(target) && (tall || was) && target.getBoundingClientRect().width >= 2 * COL;
+      if (cols) { target.style.setProperty("--ct-gap", (parseFloat(cs.rowGap) || 0) + "px"); target.classList.add("ct-cols"); }
     }
+    for (const old of box.querySelectorAll(".ct-cols")) if (old !== target || !cols) old.classList.remove("ct-cols");
     for (const list of box.querySelectorAll("ul, ol, table, [role='list']")) {
       if (list.closest(".ct-scroll") && !list.classList.contains("ct-scroll")) continue;
       const items = list.matches("table") ? list.querySelectorAll("tr").length : list.children.length;
@@ -135,16 +169,18 @@
   function build() {
     building = true;
     try {
-      const live = new Set();
-      for (const [parent, boxes] of groups()) live.add(tabsFor(parent, boxes, keyOf(parent, boxes)));
-      for (const row of document.querySelectorAll(".ct-tabs")) {
-        if (live.has(row)) continue;
-        row.remove();
+      const marks = new Set();
+      for (const view of document.querySelectorAll(".view")) {
+        const row = view.querySelector(":scope > .ct-tabs");
+        const boxes = view.hidden || view.matches(SKIP) ? [] : tabsOf(view);
+        if (boxes.length >= 2) draw(view, boxes, marks);
+        else if (row) row.remove();
       }
-      // a container no longer in a group (its sub-tab changed, it is alone now) is shown again
-      for (const box of document.querySelectorAll(".ct-off, .ct-on")) {
-        const row = box.parentElement && box.parentElement.querySelector(":scope > .ct-tabs");
-        if (!row || !row.querySelector("[aria-controls=\"" + CSS.escape(box.id) + "\"]")) box.classList.remove("ct-off", "ct-on");
+      // what is no longer part of a row of tabs (its sub-tab changed, it is alone now) is shown as the page draws it
+      for (const e of document.querySelectorAll(".ct-off, .ct-on, .ct-wrap, .ct-flat, .ct-page")) {
+        if (marks.has(e)) {
+          if (e.classList.contains("ct-off")) e.classList.remove("ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-cols");
+        } else e.classList.remove(...MINE);
       }
     } finally {
       building = false;
@@ -152,33 +188,32 @@
   }
 
   // A page that brings an element forward (scrolls to it, focuses it: the command palette, a "Change in ..." link) opens the folder tab of
-  // every container that hides it, at once, so the element is there to see.
+  // the container that holds it, at once, so the element is there to see.
   function reveal(target) {
-    let box = target && target.closest && target.closest(".ct-off");
-    for (let guard = 0; box && guard < 6; guard++) {
-      const row = box.parentElement && box.parentElement.querySelector(":scope > .ct-tabs");
-      const tab = row && row.querySelector("[aria-controls=\"" + CSS.escape(box.id) + "\"]");
-      if (!tab) { box.classList.remove("ct-off", "ct-on"); break; }
-      chosen[row.dataset.ctKey] = tab.textContent; keep();
-      build();
-      box = target.closest(".ct-off");
+    const view = target && target.closest && target.closest(".view");
+    const row = view && view.querySelector(":scope > .ct-tabs");
+    if (!row || !target.closest(".ct-off")) return;
+    for (const tab of row.querySelectorAll(".ct-tab")) {
+      const box = document.getElementById(tab.getAttribute("aria-controls"));
+      if (box && box.contains(target)) { chosen[row.dataset.ctKey] = tab.dataset.title; keep(); build(); return; }
     }
   }
   for (const [proto, name] of [[Element.prototype, "scrollIntoView"], [HTMLElement.prototype, "focus"]]) {
     const own = proto[name];
     proto[name] = function (...args) {
-      if (this.closest && !building) {
-        const box = this.closest(BOX);
-        if (box && !box.classList.contains("ct-on") && !box.classList.contains("ct-off")) { clearTimeout(timer); build(); }   // tabs not drawn yet: draw them now
+      if (this.closest && !building && !this.closest(SKIP)) {
+        const view = this.closest(".view");
+        if (view && this.closest(BOX) && !view.classList.contains("ct-page")) { clearTimeout(timer); timer = 0; build(); }   // tabs not drawn yet
         if (this.closest(".ct-off")) reveal(this);
       }
       return own.apply(this, args);
     };
   }
 
+  // a page that keeps changing is redrawn at most every EVERY ms (a pending redraw is never pushed back, so it always comes)
   function schedule(ms) {
-    clearTimeout(timer);
-    timer = setTimeout(build, ms == null ? 150 : ms);
+    if (ms === 0) { clearTimeout(timer); timer = setTimeout(() => { timer = 0; build(); }, 0); return; }
+    if (!timer) timer = setTimeout(() => { timer = 0; build(); }, ms == null ? EVERY : ms);
   }
 
   function ours(m) {
