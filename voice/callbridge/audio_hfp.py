@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import queue
 import threading
+from pathlib import Path
 
 import numpy as np
 import soxr
@@ -115,7 +116,7 @@ class HfpAudioIO:
     """
 
     def __init__(self, in_idx: int, out_idx: int, sample_rate: int, block_ms: int,
-                 aec=None, gain=None) -> None:
+                 aec=None, gain=None, dump: "tuple[str, float] | None" = None) -> None:
         self.in_idx = in_idx
         self.out_idx = out_idx
         self.sample_rate = sample_rate
@@ -138,6 +139,11 @@ class HfpAudioIO:
         #: device timing (seconds): output buffer to the speakers, microphone to the callback; their sum is the canceller's delay
         self._render_delay = 0.0
         self._capture_delay = 0.0
+        #: (folder, seconds): the raw microphone, what went to the speakers and the cleaned microphone of the first seconds, written as
+        #: WAV files at the end (tuning the canceller on a real room)
+        self._dump = dump
+        self._dump_parts = {"mic": [], "speakers": [], "clean": []}
+        self._dump_left = {k: int(dump[1] * sample_rate) if dump else 0 for k in self._dump_parts}
         self._istream: sd.InputStream | None = None
         self._ostream: sd.OutputStream | None = None
         # CALLBACK mode, non blocking. Gli endpoint Bluetooth HFP del telefono
@@ -177,13 +183,42 @@ class HfpAudioIO:
         except Exception:  # noqa: BLE001 - a host API without timing: the canceller finds the delay by itself
             pass
         self._in_acc_sq += float(np.sum(np.square(x)))
-        self._in_acc = np.concatenate([self._in_acc, self._aec.capture(x)])
+        cleaned = self._aec.capture(x)
+        self._keep("mic", x)
+        self._keep("clean", cleaned)
+        self._in_acc = np.concatenate([self._in_acc, cleaned])
         if self._in_acc.size >= self.block_frames:
             block, self._in_acc = self._in_acc[:self.block_frames], self._in_acc[self.block_frames:]
             self.mic_rms = float(np.sqrt(self._in_acc_sq / self.block_frames))
             self._in_acc_sq = 0.0
             self._aec.set_delay_ms((self._capture_delay + self._render_delay) * 1000)
             self._queue_in(block)
+
+    def _keep(self, kind: str, x: np.ndarray) -> None:
+        left = self._dump_left.get(kind, 0)
+        if left > 0:
+            part = np.array(x[:left], dtype=np.float32)
+            self._dump_parts[kind].append(part)
+            self._dump_left[kind] = left - part.size
+
+    def _write_dump(self) -> None:
+        if not self._dump or not any(self._dump_parts.values()):
+            return
+        import time as _time
+        import wave
+        folder = Path(self._dump[0])
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = _time.strftime("%Y%m%d-%H%M%S")
+        for kind, parts in self._dump_parts.items():
+            if not parts:
+                continue
+            pcm = (np.clip(np.concatenate(parts), -1.0, 1.0) * 32767).astype("<i2")
+            with wave.open(str(folder / f"{stamp}-{kind}.wav"), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(self.sample_rate)
+                w.writeframes(pcm.tobytes())
+        log.info("echo canceller recording written to %s (%s-*.wav, delay %s ms)", folder, stamp, getattr(self._aec, "delay_ms", None))
 
     def _queue_in(self, x: np.ndarray) -> None:
         try:
@@ -210,6 +245,7 @@ class HfpAudioIO:
             except Exception:  # noqa: BLE001
                 pass
             self._aec.render(outdata[:, 0])
+            self._keep("speakers", outdata[:, 0])
 
     def _enter_ks(self) -> "HfpAudioIO":
         # Rileva AUTOMATICAMENTE i pin di streaming e il sample rate del telefono
@@ -308,6 +344,10 @@ class HfpAudioIO:
                 except Exception:  # noqa: BLE001 - cleanup best-effort
                     pass
         self._istream = self._ostream = None
+        try:
+            self._write_dump()
+        except Exception as e:  # noqa: BLE001 - a recording must not break the session's end
+            log.warning("echo canceller recording not written: %s", e)
         log.info("Stream HFP chiusi")
 
     def read(self) -> np.ndarray:

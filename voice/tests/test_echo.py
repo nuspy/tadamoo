@@ -152,3 +152,17 @@ def test_a_session_that_chose_full_duplex_for_the_canceller_goes_half_duplex_whe
 
     s._half_if_canceller_fell(Audio())
     assert s.half_duplex is True
+
+
+def test_a_recording_of_the_session_is_written_when_it_ends(tmp_path):
+    """logs/aec-dump.on: the raw microphone, what went to the speakers and the cleaned microphone, as WAV files, for tuning on a real room."""
+    import wave
+    io = HfpAudioIO(0, 1, RATE, 100, aec=echo.EchoCanceller(RATE), dump=(str(tmp_path), 1.0))
+    io.write(voice_like(2.0))
+    run(io, None, np.zeros(2 * RATE, np.float32), 2.0)
+    io._write_dump()
+    names = sorted(p.name.split("-")[-1] for p in tmp_path.iterdir())
+    assert names == ["clean.wav", "mic.wav", "speakers.wav"]
+    for p in tmp_path.iterdir():
+        with wave.open(str(p)) as w:
+            assert w.getframerate() == RATE and w.getnframes() == RATE      # the first second only

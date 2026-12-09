@@ -359,7 +359,13 @@ class SileroVad:
 
     def __init__(self, onnx_path: str) -> None:
         import onnxruntime as ort
-        self._sess = ort.InferenceSession(onnx_path,
+        # One thread, no spinning: the model is tiny and runs every 32 ms; onnxruntime's default pool (one thread per core, spinning
+        # between runs) kept every core busy while the microphone was listened to.
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 1
+        opts.inter_op_num_threads = 1
+        opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        self._sess = ort.InferenceSession(onnx_path, opts,
                                           providers=["CPUExecutionProvider"])
         self.reset()
 

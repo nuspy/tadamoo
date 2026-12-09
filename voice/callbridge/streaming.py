@@ -24,6 +24,7 @@ Se l'interlocutore parla mentre il TTS sta riproducendo una risposta:
 from __future__ import annotations
 
 import collections
+from pathlib import Path
 import io
 import logging
 import queue
@@ -52,6 +53,18 @@ log = logging.getLogger("callbridge.streaming")
 
 
 UPLINK_AHEAD_S = 0.4           # audio accodato alle casse oltre quello che suonano
+def _echo_dump() -> "tuple[str, float] | None":
+    """(folder, seconds) when logs/aec-dump.on asks for a recording of the session's audio (its number: seconds, default 120)."""
+    flag = Path(__file__).resolve().parents[2] / "logs" / "aec-dump.on"
+    if not flag.is_file():
+        return None
+    try:
+        seconds = float(flag.read_text(encoding="utf-8").strip() or 120)
+    except (OSError, ValueError):
+        seconds = 120.0
+    return str(flag.parent / "aec-dump"), max(1.0, min(seconds, 600.0))
+
+
 VOICE_FRESH_S = 0.25           # a VAD window this recent means the person is speaking now
 VOICE_GAP_S = 0.3              # a pause in the person's voice longer than this starts a new run
 UPLINK_PREBUFFER_S = 0.8       # voce pronta prima di partire quando il motore sta ancora generando
@@ -469,7 +482,7 @@ class StreamingSession:
             self.half_duplex = True
             log.warning("Cancellazione d'eco non attiva: la sessione torna half-duplex (microfono muto mentre la voce parla)")
         with HfpAudioIO(self.in_idx, self.out_idx, self.audio_rate,
-                        self.cfg.block_ms, aec=aec, gain=self._duck) as audio:
+                        self.cfg.block_ms, aec=aec, gain=self._duck, dump=_echo_dump() if aec is not None else None) as audio:
             self._threads = [
                 threading.Thread(target=self._downlink, args=(audio, stt),
                                  name="downlink", daemon=True),

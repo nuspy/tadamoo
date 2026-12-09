@@ -105,6 +105,7 @@ class SmartTurn:
             so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
             so.inter_op_num_threads = 1
             so.intra_op_num_threads = 1
+            so.add_session_config_entry("session.intra_op.allow_spinning", "0")
             so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
             self._session = ort.InferenceSession(str(path), sess_options=so, providers=["CPUExecutionProvider"])
             self._features = WhisperFeatureExtractor(chunk_length=SECONDS)
