@@ -72,6 +72,24 @@ static class Program
             if (real == null || !File.Exists(real) || Path.GetFileName(real).Equals("py.exe", StringComparison.OrdinalIgnoreCase))
                 failures.Add($"the interpreter behind {launcher}: got [{real}]");
         }
+        // the dictation switch the tray shows lives in voice.json: on unless switched off, and writing it keeps the rest of the file (a data folder of the test's own)
+        string data = Path.Combine(Path.GetTempPath(), "tadamoo-test-" + Guid.NewGuid().ToString("N"));
+        string was = Environment.GetEnvironmentVariable("TADAMOO_DATA");
+        Environment.SetEnvironmentVariable("TADAMOO_DATA", data);
+        try
+        {
+            if (!VoiceService.DictationOn()) failures.Add("dictation: on when voice.json says nothing");
+            Directory.CreateDirectory(data);
+            File.WriteAllText(VoiceService.SettingsFile, "{\"brain\": {\"persona\": \"shan\"}, \"dictation\": {\"hotkey\": \"alt+space\"}}");
+            VoiceService.SetDictation(false);
+            var back = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(VoiceService.SettingsFile));
+            if (VoiceService.DictationOn()) failures.Add("dictation: still on after switching it off");
+            string persona = back["brain"]?["persona"]?.ToString(), hotkey = back["dictation"]?["hotkey"]?.ToString();
+            Same("dictation: the rest of voice.json", "shan|alt+space", persona + "|" + hotkey);
+            VoiceService.SetDictation(true);
+            if (!VoiceService.DictationOn()) failures.Add("dictation: not on again");
+        }
+        finally { Environment.SetEnvironmentVariable("TADAMOO_DATA", was); try { Directory.Delete(data, true); } catch { } }
         if (failures.Count == 0) { Console.WriteLine("ok"); return 0; }
         foreach (var f in failures) Console.WriteLine("FAIL " + f);
         return 1;

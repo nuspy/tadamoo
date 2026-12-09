@@ -154,6 +154,17 @@ def test_what_is_off_leaves_before_anything_enters(rig):
     assert r["avatar"]["measured_mib"] == 7000 and r["stt"]["action"] == "keep"
 
 
+def test_release_unloads_only_the_named_functions_that_are_loaded_and_leaves_voice_json_as_it_is(rig):
+    rig.install_all()
+    rig.f.apply(ALL_ON)
+    rig.log.clear()
+    before = rig.settings.read_text(encoding="utf-8") if rig.settings.exists() else None
+    assert rig.f.release(("tts", "avatar")) == ["tts", "avatar"]                 # TaDaMoo is off: the voice and the avatar wait for it
+    assert [e for e in rig.log if e[0] in ("load", "unload")] == [("unload", "tts"), ("unload", "avatar")]
+    assert rig.f.release(("tts", "avatar")) == []                                   # nothing loaded: nothing to do
+    assert (rig.settings.read_text(encoding="utf-8") if rig.settings.exists() else None) == before
+
+
 def test_a_changed_model_or_placement_unloads_then_loads_again(rig):
     rig.install_all()
     rig.install("stt", "whisper-tiny")
