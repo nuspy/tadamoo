@@ -30,6 +30,8 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 
+from tadamoo.local_time import local_now, local_time_line
+
 from . import spoken
 from .config import Config
 from .language_follow import iso
@@ -90,6 +92,7 @@ class DirectBrain:
         self._reply_lang = ""
         self._history: list[dict] = []
         self._lock = threading.Lock()
+        self.clock = local_now           # the person's local time, told to the model with each request (24-hour clock)
         self.knowledge = None            # the archives of the one conversation this brain serves (a call's own brain); a shared brain never holds one: sessions pass theirs
 
     # -- session hooks the sessions call when they exist
@@ -133,7 +136,9 @@ class DirectBrain:
         keep = max(0, int(self.cfg.direct_history_turns)) * 2
         with self._lock:
             history = self._history[-keep:] if keep else []
-        return [{"role": "system", "content": "\n\n".join(p for p in parts if p)}, *history, {"role": "user", "content": f"{text}\n\n{tail}" if tail else text}]
+        # the local time goes in the last message only, like the archives' passages: the cached prefix stays, and the history keeps the words alone
+        said = f"{local_time_line(self.clock())}\n\n{text}"
+        return [{"role": "system", "content": "\n\n".join(p for p in parts if p)}, *history, {"role": "user", "content": f"{said}\n\n{tail}" if tail else said}]
 
     # -- the interface
     def respond_stream(self, text: str, source: str = "mic", context_note: str = "", reply_language: str = "", knowledge=None) -> Iterator[str]:

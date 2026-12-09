@@ -19,6 +19,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from tadamoo.audit import AuditLedger
+from tadamoo.local_time import local_now, local_time_line  # noqa: F401 - also imported from here
 from tadamoo.checkpoints import CheckpointManager, call_paths
 from tadamoo.review import call_lines as review_lines
 from tadamoo.step_log import StepLog
@@ -89,19 +90,6 @@ _call_note = threading.local()    # the person's sentence for the call this thre
 def current_explanation() -> str:
     """The sentence the model gave the person for the tool call now running in this thread (empty if none): for the questions that call asks."""
     return getattr(_call_note, "text", "")
-
-
-def local_now() -> datetime:
-    """The time on this PC's clock, with its timezone."""
-    return datetime.now().astimezone()
-
-
-def local_time_line(now: datetime) -> str:
-    """What the model is told before each request: the person's date, time and timezone (offset, and the zone's name when there is one)."""
-    offset = now.strftime("%z")
-    zone = f"UTC{offset[:3]}:{offset[3:]}" if len(offset) == 5 else "UTC"
-    name = now.tzname() or ""
-    return f"[harness] The person's local date and time: {now:%A %Y-%m-%d %H:%M} ({zone}{', ' + name if name and name != zone else ''})."
 
 
 @dataclass

@@ -31,8 +31,8 @@ class Ticking:
 
 
 def test_the_line_says_weekday_date_time_and_the_zone():
-    assert local_time_line(datetime(2026, 10, 26, 0, 52, tzinfo=ROME)) == "[harness] The person's local date and time: Monday 2026-10-26 00:52 (UTC+01:00, CET)."
-    assert local_time_line(datetime(2026, 7, 4, 15, 5, tzinfo=timezone.utc)).endswith("(UTC+00:00, UTC).")
+    assert local_time_line(datetime(2026, 10, 26, 0, 52, tzinfo=ROME)) == "[harness] The person's local date and time: Monday 2026-10-26 00:52 (24-hour clock, night; UTC+01:00, CET)."
+    assert local_time_line(datetime(2026, 7, 4, 15, 5, tzinfo=timezone.utc)).endswith("(24-hour clock, afternoon; UTC+00:00, UTC).")
     assert "-05:30" in local_time_line(datetime(2026, 1, 1, tzinfo=timezone(timedelta(hours=-5, minutes=-30))))
 
 
