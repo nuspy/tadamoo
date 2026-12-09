@@ -667,10 +667,12 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             self.send_header("Content-Length", "0")
             self.end_headers()
 
-        def _json(self, code, obj):
+        def _json(self, code, obj, headers=None):
             body = json.dumps(obj, ensure_ascii=False).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
             self._cors()
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

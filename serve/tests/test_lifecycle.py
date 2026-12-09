@@ -345,7 +345,7 @@ class Lifecycle(unittest.TestCase):
         def stuck():
             raise EngineStuck("the engine is still releasing GPU/RAM")
         self.engine.restart = stuck
-        code, body = self.request("/load", {})
+        code, body = self.request("/api/control/load", {})   # this server's load route (upstream's /load)
         self.assertEqual(code, 503)
         self.assertIn("still releasing", body["error"]["message"])
 
