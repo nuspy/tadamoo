@@ -31,7 +31,7 @@ class CardTabsPageTest(base.PlansApiBase):
             self.assertEqual(HTML.count(f'web/{name}"'), 1, name)
         self.assertIn('id="help-open"', HTML)
         self.assertIn('id="help-dlg"', HTML)
-        self.assertIn('id="help-frame"', HTML)
+        self.assertNotIn("<iframe", HTML)                                      # the manual's frame is made when it is first opened
         self.assertIn('"web/help/index.html"', DIALOG)
         self.assertIn("applyT(open); applyT(dlg);", DIALOG)
 

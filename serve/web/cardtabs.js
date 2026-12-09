@@ -166,7 +166,14 @@
   }
   for (const [proto, name] of [[Element.prototype, "scrollIntoView"], [HTMLElement.prototype, "focus"]]) {
     const own = proto[name];
-    proto[name] = function (...args) { if (this.closest && this.closest(".ct-off")) reveal(this); return own.apply(this, args); };
+    proto[name] = function (...args) {
+      if (this.closest && !building) {
+        const box = this.closest(BOX);
+        if (box && !box.classList.contains("ct-on") && !box.classList.contains("ct-off")) { clearTimeout(timer); build(); }   // tabs not drawn yet: draw them now
+        if (this.closest(".ct-off")) reveal(this);
+      }
+      return own.apply(this, args);
+    };
   }
 
   function schedule(ms) {
