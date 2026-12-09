@@ -2952,6 +2952,22 @@
         "Precisato 9 dicembre: l'avviso sull'MCP compare anche se è spenta solo una parte delle sue skill."
       ],
       "risks": []
+    },
+    {
+      "id": "rm138",
+      "num": 138,
+      "group": "todo",
+      "status": "todo",
+      "branch": "",
+      "title": "Dettatura, appunti e voce come servizi separati",
+      "summary": "9 dicembre, tua idea: il gestore accende e spegne uno per uno o insieme gli appunti intelligenti (processo minuscolo, sempre acceso), la dettatura (usa l'unico Whisper) e la voce di Shan (caricata solo con TaDaMoo acceso), anche a server spento.",
+      "solved": [],
+      "decisions": [
+        "Da progettare insieme prima di costruire."
+      ],
+      "risks": [
+        "Whisper deve restare uno solo: due copie costerebbero circa 2 GB di VRAM in più."
+      ]
     }
   ]
 }
