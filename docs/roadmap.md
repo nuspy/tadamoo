@@ -2314,6 +2314,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 - 9 dicembre: un MCP può portare skill proprie (21st-dev-magic lo fa già) e una skill esterna può usare gli strumenti di un MCP: due relazioni distinte. Oggi il client MCP di TaDaMoo legge strumenti e risorse, non i prompt né le skill degli MCP.
 - 9 dicembre: non ancora costruito. Le 171 skill di Connettori > Skill sono quelle di Claude Code su questo PC (90 dell'utente, 42 dei marketplace, 14 superpowers, 10 sincronizzate, 9 importate, 2 dal cestino dei plugin, da non mostrare).
+- 9 dicembre: costruito. Solo i 9 plugin installati sono usati, i 37 dei cataloghi sono installabili; Skill sparse per origine, MCP con le loro skill, Plugin con server e skill, accensione in blocco, avvisi nei due sensi. Si vede dal prossimo avvio di TaDaMoo.
 
 **Decisioni e punti aperti**
 
@@ -2513,6 +2514,7 @@ Prova del LoRA su GPU (da riprendere, aspetta il tuo via), test del progetto Ras
 
 - 9 dicembre: commit bd9f2f64d e 873bd9459; test del server verdi tranne quelli che falliscono anche su master.
 - 9 dicembre: linguette rifatte dopo la tua prova: una sola fila per sotto-scheda, un contenitore alla volta a tutta larghezza, clic che non vanno più a vuoto; provate con clic veri su 35 pagine a 390, 1600 e 2560 pixel.
+- 9 dicembre, revisione pesante: sotto-schede sopra e linguette sotto; Basalt+, Voice Service, Knowledge, Memorie e Connettori in cartelle per funzione; Scorciatoie nelle Impostazioni; Chat vocali in Voce e avatar; Ricerca web su colonne; Piani, Cron Jobs e Monitor come prima.
 
 **Decisioni e punti aperti**
 
