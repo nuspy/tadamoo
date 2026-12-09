@@ -71,7 +71,19 @@ def test_the_rolling_context_keeps_only_the_recent_turns():
     for i in range(5):
         say(b, f"q{i}")
     msgs = [c for c in api.calls if c[0] == "CHAT"][-1][1]
-    assert [m["content"] for m in msgs if m["role"] == "user"] == ["q2", "q3", "q4"]      # two kept turns and the one asked now
+    assert [m["content"].split("\n\n")[-1] for m in msgs if m["role"] == "user"] == ["q2", "q3", "q4"]      # two kept turns and the one asked now
+    assert [m["content"] for m in msgs if m["role"] == "user"][:2] == ["q2", "q3"]                                  # the kept turns hold the words alone
+
+
+def test_each_request_tells_the_model_the_local_time_on_the_24_hour_clock():
+    from datetime import datetime, timedelta, timezone
+    api = FakeApi()
+    b, _ = brain(api)
+    b.clock = lambda: datetime(2026, 12, 9, 14, 25, tzinfo=timezone(timedelta(hours=1)))
+    say(b, "che ore sono?")
+    last = [c for c in api.calls if c[0] == "CHAT"][-1][1][-1]["content"]
+    assert last.startswith("[harness] The person's local date and time: Wednesday 2026-12-09 14:25 (24-hour clock, afternoon; UTC+01:00")
+    assert last.endswith("che ore sono?") and "PM" not in last
 
 
 def test_the_reply_language_is_in_the_prompt():
