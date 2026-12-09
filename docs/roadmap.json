@@ -2890,9 +2890,12 @@
       "summary": "9 dicembre, tue richieste: il livello di ragionamento della voce subito sotto Brain; nelle Personalità motore e voce da elenchi con una frase di prova; in Voce per ogni lingua le voci del motore scelto, Piper dove il motore non parla la lingua, con ricerca.",
       "solved": [
         "9 dicembre: commit 44e51bf01 e d521f2701, test verdi, server e voce riavviati.",
-        "9 dicembre: Shan aveva due voci: senza avatar, se TaDaMoo non rispondeva in 5 s, e sempre con l'avatar, usciva if_sara di Kokoro. Ora vale sempre la voce della personalità, con l'ultima letta come riserva; attivo dal prossimo riavvio del servizio voce."
+        "9 dicembre: Shan aveva due voci: senza avatar, se TaDaMoo non rispondeva in 5 s, e sempre con l'avatar, usciva if_sara di Kokoro. Ora vale sempre la voce della personalità, con l'ultima letta come riserva; attivo dal prossimo riavvio del servizio voce.",
+        "9 dicembre: «brrrr» mentre Shan parla: audio consegnato alle casse continuo; aggiunto il conteggio degli underflow della scheda (ST200, MME, 16 kHz su 44,1) con l'ora delle raffiche. Microfono VGM20 circa 10 volte sotto il normale, con noise gate: frasi spezzate e parole perse."
       ],
-      "decisions": [],
+      "decisions": [
+        "9 dicembre, tua richiesta: in half duplex ascoltare comunque e decidere se fermarsi, integrare o mettere in coda; da progettare (l'eco va riconosciuto confrontando le parole con quello che Shan dice)."
+      ],
       "risks": [
         "Da provare dal vivo con la tua voce."
       ]
