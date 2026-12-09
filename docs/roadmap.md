@@ -2322,6 +2322,18 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Deciso 9 dicembre: MCP acceso senza skill attive = avviso di basso livello «non funzionante, skill non raggiungibili»; skill con il suo MCP spento = avviso «MCP corrispondente non attivato».
 - Precisato 9 dicembre: l'avviso sull'MCP compare anche se è spenta solo una parte delle sue skill.
 
+### 138. Dettatura, appunti e voce come servizi separati (todo)
+
+9 dicembre, tua idea: il gestore accende e spegne uno per uno o insieme gli appunti intelligenti (processo minuscolo, sempre acceso), la dettatura (usa l'unico Whisper) e la voce di Shan (caricata solo con TaDaMoo acceso), anche a server spento.
+
+**Decisioni e punti aperti**
+
+- Da progettare insieme prima di costruire.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Whisper deve restare uno solo: due copie costerebbero circa 2 GB di VRAM in più.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
