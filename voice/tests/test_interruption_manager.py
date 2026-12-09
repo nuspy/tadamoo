@@ -448,3 +448,11 @@ def test_chat_once_sends_the_request_to_the_local_server_and_reads_the_content()
         assert e.value.status == 400
     finally:
         server.shutdown()
+
+
+def test_whispers_phantoms_said_over_the_avatar_are_ignored():
+    """Whole utterances Whisper makes of the avatar's echo or of a noise ("Thank you.", "Bye-bye."): seen live again and again."""
+    from callbridge.interruption_policy import Esito, classifica
+    for text in ("Thank you.", "Bye-bye.", "Thanks.", "I don't think I need anything."):
+        assert classifica(text)[0] is Esito.IGNORA, text
+    assert classifica("Thank you so much for the help")[0] is not Esito.IGNORA      # a real sentence still counts

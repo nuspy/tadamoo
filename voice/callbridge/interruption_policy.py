@@ -91,6 +91,10 @@ def _normalizza(testo: str) -> str:
     return re.sub(r"[^\w\s']", "", (testo or "").strip().lower()).strip()
 
 
+_FANTASMI_SOPRA_LA_VOCE = frozenset({"thank you", "thanks", "thank you very much", "bye", "bye bye", "byebye", "you", "grazie a tutti",
+                                     "i don't think i need anything"})
+
+
 def classifica(testo: str, detto: str = "", durata_s: float = 0.0) -> tuple[Esito, str]:
     """Decide cosa fare, e dice perché: il perché serve nei log più dell'esito.
 
@@ -114,6 +118,10 @@ def classifica(testo: str, detto: str = "", durata_s: float = 0.0) -> tuple[Esit
             return Esito.IGNORA, "frase-fantasma dello STT"
     except Exception:  # noqa: BLE001 - motore non importabile: si prosegue
         pass
+    # Said over the avatar, these whole utterances are what Whisper makes of its echo or of a noise (its training subtitles), not words
+    # the person said to stop it: seen live as "Thank you." again and again while the avatar spoke.
+    if n in _FANTASMI_SOPRA_LA_VOCE:
+        return Esito.IGNORA, "frase-fantasma dello STT sopra la voce"
 
     # R2 — l'eco della propria voce. Prima di tutto il resto: un'eco può
     # somigliare a qualunque cosa, comprese le parole di stop.
