@@ -2981,11 +2981,11 @@
         "9 dicembre: utili per noi Flash-Next con esperti in RAM che decodifica più veloce da solo (8-18%) e con 2-3 richieste (circa 10%), la lettura del prompt a blocchi di 8.192 righe mentre le altre conversazioni continuano, la cache delle conversazioni su disco senza fermare le altre, due correzioni di blocchi su Windows nel server (chiusura dei pipe, uscita del motore), gli strumenti non rigidi che non vanno più in loop di chiamate, la temperatura propria del ragionamento.",
         "9 dicembre: prova di unione sul ramo di importazione: 29 file in conflitto (server, pagina web e dizionari, migrazione della configurazione, motore qwen4exp, convertitore, loader_test). Le PR #1591, #1608, #1611 e #1614 restano aperte; #1864 e #1505 unite.",
         "9 dicembre: unione fatta sul ramo import/upstream-0.7.2 (29 conflitti), motore con tutte le architetture compilato, 170 test CPU passati, test del server 4826 passati con le correzioni.",
-        "9 dicembre: PR #1591, #1608, #1611 e #1614 aggiornate col main nuovo e caricate; per la #1614 scritta la prova che chiedeva il revisore (contatore degli sfratti di Windows), da provare su GPU."
+        "9 dicembre: PR #1591, #1608, #1611 e #1614 aggiornate col main nuovo e caricate; per la #1614 scritta la prova che chiedeva il revisore (contatore degli sfratti di Windows), da provare su GPU.",
+        "9 dicembre: #1591 provata sul codice della PR (sessione tecnica: 239 token riletti invece di 20.665, primo token 0,09 s invece di 0,55; richieste ordinarie invariate), risultati pubblicati; #1614 corretta e provata su GPU, risposta al revisore; CI verde su tutte e quattro."
       ],
       "decisions": [
-        "Via per le prove su GPU: test della restituzione del commit (pochi secondi) e prove della sessione tecnica sulla PR #1591 (TaDaMoo spento).",
-        "Adozione del router di upstream come strato dei modelli Basalt (proposta in chat)."
+        "Fatto il via: adozione del router di upstream come strato dei modelli Basalt (in corso)."
       ],
       "risks": [
         "Upstream ha tolto il prefisso qfn da file e tipi del motore qwen4exp: conflitti in più per le nostre modifiche e per le PR #1608 e #1611.",

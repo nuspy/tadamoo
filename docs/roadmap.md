@@ -2344,11 +2344,11 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - 9 dicembre: prova di unione sul ramo di importazione: 29 file in conflitto (server, pagina web e dizionari, migrazione della configurazione, motore qwen4exp, convertitore, loader_test). Le PR #1591, #1608, #1611 e #1614 restano aperte; #1864 e #1505 unite.
 - 9 dicembre: unione fatta sul ramo import/upstream-0.7.2 (29 conflitti), motore con tutte le architetture compilato, 170 test CPU passati, test del server 4826 passati con le correzioni.
 - 9 dicembre: PR #1591, #1608, #1611 e #1614 aggiornate col main nuovo e caricate; per la #1614 scritta la prova che chiedeva il revisore (contatore degli sfratti di Windows), da provare su GPU.
+- 9 dicembre: #1591 provata sul codice della PR (sessione tecnica: 239 token riletti invece di 20.665, primo token 0,09 s invece di 0,55; richieste ordinarie invariate), risultati pubblicati; #1614 corretta e provata su GPU, risposta al revisore; CI verde su tutte e quattro.
 
 **Decisioni e punti aperti**
 
-- Via per le prove su GPU: test della restituzione del commit (pochi secondi) e prove della sessione tecnica sulla PR #1591 (TaDaMoo spento).
-- Adozione del router di upstream come strato dei modelli Basalt (proposta in chat).
+- Fatto il via: adozione del router di upstream come strato dei modelli Basalt (in corso).
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
