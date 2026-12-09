@@ -56,7 +56,11 @@ and the internet the first time (Python installer from python.org, wheels from P
      weighs and downloads the missing ones when the person presses the button (`docs/skills-manager.md`);
   6. creates `logs\` writable for users and lets users **create** files in the folder root (`tadamoo.pid`,
      `tadamoo_config.json`); programs, scripts and libraries stay read-only for users;
-  7. precompiles `serve\` (the folder is not writable afterwards), then removes `setup\`.
+  7. asks whether to install the **voice service** (`--voice yes|no`; with `--no-ui` and no answer, no): `voiceenv` from the same
+     Python (3.10-3.13), PyTorch with CUDA from PyTorch's index first, then `voiceequirements.txt` from the internet (several GB),
+     and an import check; the desktop app starts the service from `voiceenv`. A failure is only logged;
+  8. asks whether to give a supported **Bluetooth radio** to the phone line (`--phone-radio`; `docs/voice/bluetooth-radio.md`);
+  9. precompiles `serve\` and `voice\` (the folder is not writable afterwards), then removes `setup\`.
   Its log is `setup.log` in the installed folder. It shows a small progress window.
 * User data (profiles, model folders, preferences) stays in `%APPDATA%\TaDaMoo`, as in a working copy.
 * The setup is not code-signed: SmartScreen asks for confirmation. InstallForge supports signing (`BuildConfiguration`).

@@ -617,6 +617,21 @@ print(str(exe))
 
     [ordered]@{ node = 'addons\node\node.exe'; addons = $addInfo } | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $addDir 'addons.json')
 
+    # Smart Turn (Pipecat, BSD-2-Clause): the voice service's end-of-turn model, next to the code that loads it (voice\callbridge\smart_turn.py
+    # holds the same name and hash)
+    $stFile = 'smart-turn-v3.2-cpu.onnx'
+    $stSha = '2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f'
+    $stCached = Join-Path $addCache $stFile
+    Get-Cached "https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/$stFile" $stCached
+    if ((Get-FileHash $stCached -Algorithm SHA256).Hash.ToLowerInvariant() -ne $stSha) { throw "Smart Turn: the sha256 of $stFile does not match" }
+    $stDir = Join-Path $Stage 'voice\models\smart-turn'
+    New-Item -ItemType Directory -Force $stDir | Out-Null
+    Copy-Item $stCached $stDir
+    $stLic = Join-Path $addCache 'smart-turn-LICENSE.txt'
+    Get-Cached 'https://raw.githubusercontent.com/pipecat-ai/smart-turn/main/LICENSE' $stLic
+    Copy-Item $stLic (Join-Path $licAdd 'Smart-Turn-LICENSE.txt')
+    Info "Smart Turn $stFile, sha256 matches"
+
     # ------------------------------------------------------------------ notes in the package
     @"
 TaDaMoo Win+GUI $ReleaseLabel
@@ -634,6 +649,7 @@ Bundled third-party files that are not part of the repository:
   addons\minio                                  MinIO (Silo fork, AGPL-3.0; see THIRD_PARTY_SEPARATE_PACKAGES.md), for the image store of the knowledge archives
   addons\postgres                               PostgreSQL (PostgreSQL License), with pgvector compiled from its own source at build time, for the Database section of the knowledge archives
   addons\addons.json                            versions, hashes and licenses of the add-ons
+  voice\models\smart-turn\smart-turn-v3.2-cpu.onnx   Pipecat's Smart Turn (BSD-2-Clause; licenses\addons\Smart-Turn-LICENSE.txt), the voice service's end-of-turn model
 The setup\ folder is removed by the installer once everything is in place. The Qwen model has its own license.
 "@ | Set-Content -Encoding UTF8 (Join-Path $lic 'BUNDLED-FILES.txt')
 

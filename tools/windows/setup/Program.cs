@@ -11,6 +11,8 @@
 // --dry-run   says what it would do and changes nothing (no window)
 // --keep-files  keeps setup\ (the bundled Python installer and the wheels) after a successful run
 // --phone-radio none | INSTANCE-ID  the Bluetooth radio to give the phone line (WinUSB); without it a question asks (with --no-ui: none)
+// --voice yes|no  the voice service's environment (voice\venv: PyTorch with CUDA and voice\requirements.txt, several GB from the internet);
+//                 without it a question asks (with --no-ui: no)
 // --test-no-admin-check  for tests only: runs without administrator rights
 // Exit code: 0 ready, 1 failed (the reason is in setup.log in the installed folder), 2 wrong arguments or folder.
 using System.Diagnostics;
@@ -48,6 +50,9 @@ static class Program
             if (o.Cli == null && Directory.Exists(Path.Combine(o.Root, "tools", "terminal", "PSLLMKit")))
                 o.Cli = MessageBox.Show(Tr.T("Vuoi la riga di comando di TaDaMoo in PowerShell? Una riga che comincia con § va all'harness, e il comando tadamoo avvia un agente nella cartella corrente. Il setup aggiunge poche righe ai tuoi profili di PowerShell (WindowsPowerShell e PowerShell 7); si tolgono cancellando il blocco « TaDaMoo command line ». Aggiunge anche due profili con l'icona di TaDaMoo al menu di Windows Terminal e rende predefinito quello di PowerShell 7 (se non c'è, quello di Windows PowerShell; una copia di settings.json resta accanto, con ending .before-tadamoo.bak).",
                                              "Do you want the TaDaMoo command line in PowerShell? A line that starts with § goes to the harness, and the tadamoo command starts an agent in the current folder. The setup adds a few lines to your PowerShell profiles (WindowsPowerShell and PowerShell 7); remove the block « TaDaMoo command line » to take them away. It also adds two profiles with the TaDaMoo icon to the Windows Terminal menu and makes the PowerShell 7 one the default (the Windows PowerShell one when 7 is not installed; a copy of settings.json is kept next to it, ending .before-tadamoo.bak)."),
+                                       "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes ? "yes" : "no";
+            o.Voice ??= MessageBox.Show(Tr.T("Vuoi installare il servizio voce? Serve per parlare con TaDaMoo, per l'avatar e per le telefonate: riconoscimento e sintesi della voce, cancellazione d'eco e radio Bluetooth. Scarica da internet diversi GB (PyTorch con CUDA per le schede NVIDIA e i suoi pacchetti) nella cartella voice\\venv; i modelli della voce si scelgono dopo, da Modelli > Servizi voce. Si può installare anche più tardi rilanciando il setup.",
+                                             "Do you want to install the voice service? It is what lets you talk to TaDaMoo, the avatar and the phone calls: speech recognition and synthesis, echo cancellation and the Bluetooth radio. It downloads several GB from the internet (PyTorch with CUDA for NVIDIA cards and its packages) into the voice\\venv folder; the voice models are chosen later, in Models > Voice services. It can also be installed later by running the setup again."),
                                        "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes ? "yes" : "no";
             o.PhoneRadio ??= AskPhoneRadio(log);
             using var form = new ProgressForm();
@@ -94,7 +99,7 @@ static class Program
 
 sealed class Options
 {
-    public string Root, Lang, Error, Skills, Cli, PhoneRadio;
+    public string Root, Lang, Error, Skills, Cli, PhoneRadio, Voice;
     public bool NoUi, DryRun, KeepFiles, TestNoAdminCheck;
 
     public static Options Parse(string[] args)
@@ -112,11 +117,12 @@ sealed class Options
                 case "--skills": o.Skills = i + 1 < args.Length ? args[++i].Trim() : null; if (string.IsNullOrEmpty(o.Skills)) o.Error = "--skills: all | none | NAME,NAME"; break;
                 case "--cli": o.Cli = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (o.Cli != "yes" && o.Cli != "no") o.Error = "--cli: yes | no"; break;
                 case "--phone-radio": o.PhoneRadio = i + 1 < args.Length ? args[++i].Trim() : null; if (string.IsNullOrEmpty(o.PhoneRadio)) o.Error = "--phone-radio: none | INSTANCE-ID"; break;
+                case "--voice": o.Voice = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (o.Voice != "yes" && o.Voice != "no") o.Error = "--voice: yes | no"; break;
                 case "--no-ui": o.NoUi = true; break;
                 case "--dry-run": o.DryRun = true; break;
                 case "--keep-files": o.KeepFiles = true; break;
                 case "--test-no-admin-check": o.TestNoAdminCheck = true; break;
-                default: o.Error = $"? {args[i]}\nTaDaMooSetup.exe [--root DIR] [--lang it|en] [--skills all|none|NAME,NAME] [--cli yes|no] [--phone-radio none|INSTANCE-ID] [--no-ui] [--dry-run] [--keep-files]"; break;
+                default: o.Error = $"? {args[i]}\nTaDaMooSetup.exe [--root DIR] [--lang it|en] [--skills all|none|NAME,NAME] [--cli yes|no] [--voice yes|no] [--phone-radio none|INSTANCE-ID] [--no-ui] [--dry-run] [--keep-files]"; break;
             }
         }
         if (o.Root == null) o.Root = FindRoot(AppContext.BaseDirectory);
@@ -348,6 +354,9 @@ sealed class Installer
 
             Step(Tr.T("Ponte verso il desktop…", "Bridge to the desktop…"));
             DesktopHelper();
+
+            Step(Tr.T("Servizio voce…", "Voice service…"));
+            VoiceEnvironment(py);
 
             Step(Tr.T("Radio Bluetooth delle telefonate…", "Bluetooth radio for phone calls…"));
             PhoneRadio();
@@ -631,6 +640,59 @@ sealed class Installer
         if (o.DryRun) return;
         int code = Run(VenvPy, "-m compileall -q -j 0 serve", o.Root, 600000);
         if (code != 0) log.Line($"compileall: code {code} (not fatal)");
+        if (File.Exists(VoicePy))
+        {
+            code = Run(VoicePy, "-m compileall -q -j 0 voice", o.Root, 600000);
+            if (code != 0) log.Line($"compileall voice: code {code} (not fatal)");
+        }
+    }
+
+    // ------------------------------------------------------------------ voice service
+    // The voice service runs in its own environment, voice\venv, where the desktop app looks for it first (tools/windows/desktop/
+    // VoiceService.cs). PyTorch comes from PyTorch's CUDA index before the rest, so that openai-whisper does not pull the CPU build from
+    // PyPI. A failure is told and does not stop the setup: TaDaMoo works without the voice.
+    const string TorchIndex = "https://download.pytorch.org/whl/cu130";
+    static readonly string[] VoiceImportCheck = { "torch", "whisper", "sounddevice", "livekit.rtc", "bumble", "aiortc", "onnxruntime" };
+    string VoiceVenv => Path.Combine(o.Root, "voice", "venv");
+    string VoicePy => Path.Combine(VoiceVenv, "Scripts", "python.exe");
+
+    void VoiceEnvironment(PyInfo py)
+    {
+        if (!string.Equals(o.Voice, "yes", StringComparison.OrdinalIgnoreCase)) { log.Line("voice service: not installed"); return; }
+        string req = Path.Combine(o.Root, "voice", "requirements.txt");
+        if (!File.Exists(req)) { log.Line(Tr.T("Servizio voce: voice\\requirements.txt manca, saltato.", "Voice service: voice\\requirements.txt is missing, skipped.")); return; }
+        if (py.Minor > 13)
+        {
+            log.Line(Tr.T($"Avviso: il servizio voce vuole Python 3.10-3.13, qui c'è {py.Major}.{py.Minor}: non installato.",
+                          $"Warning: the voice service needs Python 3.10-3.13, this is {py.Major}.{py.Minor}: not installed."));
+            return;
+        }
+        string common = "-m pip install --disable-pip-version-check --no-warn-script-location --prefer-binary";
+        if (o.DryRun)
+        {
+            log.Line($"would run: {py.Exe} -m venv \"{VoiceVenv}\"; pip install torch torchaudio --index-url {TorchIndex}; pip install -r voice\\requirements.txt");
+            return;
+        }
+        try
+        {
+            if (!File.Exists(VoicePy) || Capture(VoicePy, "-c \"import sys\"", 30000).Item1 != 0)
+            {
+                if (Directory.Exists(VoiceVenv)) Directory.Delete(VoiceVenv, true);
+                if (Run(py.Exe, $"-m venv \"{VoiceVenv}\"", o.Root, 600000) != 0 || !File.Exists(VoicePy)) throw new Exception(Tr.T("creazione di voice\\venv non riuscita", "creating voice\\venv failed"));
+            }
+            log.Line(Tr.T("PyTorch con CUDA (alcuni GB)…", "PyTorch with CUDA (a few GB)…"));
+            if (Run(VoicePy, $"{common} torch torchaudio --index-url {TorchIndex}", o.Root, 3600000) != 0) throw new Exception(Tr.T("PyTorch non installato", "PyTorch was not installed"));
+            log.Line(Tr.T("Pacchetti del servizio voce…", "The voice service's packages…"));
+            if (Run(VoicePy, $"{common} -r \"{req}\"", o.Root, 3600000) != 0) throw new Exception(Tr.T("pacchetti non installati", "packages were not installed"));
+            var (c, text) = Capture(VoicePy, $"-c \"import {string.Join(", ", VoiceImportCheck)}; import torch; print('cuda', torch.cuda.is_available())\"", 300000);
+            if (c != 0) throw new Exception(Tr.T("controllo dei pacchetti fallito: ", "package check failed: ") + text.Trim());
+            log.Line(Tr.T("Servizio voce pronto (", "Voice service ready (") + text.Trim() + ").");
+        }
+        catch (Exception e)
+        {
+            log.Line(Tr.T($"Avviso: servizio voce non installato ({e.Message}); si può riprovare rilanciando il setup.",
+                          $"Warning: the voice service was not installed ({e.Message}); run the setup again to retry."));
+        }
     }
 
     // ------------------------------------------------------------------ permissions
