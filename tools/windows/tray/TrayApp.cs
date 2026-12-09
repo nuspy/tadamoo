@@ -182,12 +182,11 @@ sealed class TrayApp : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         if (!supOk) menu.Items.Add(new ToolStripMenuItem(Tr.T("Il gestore non è installato o non risponde", "The supervisor is not installed or does not answer")) { Enabled = false });
         bool running = sup?["running"]?.GetValue<bool>() ?? on;
-        if (!running) menu.Items.Add(Item(Tr.T("Accendi", "Turn on"), supOk, () => Do(async () => { if (!await server.EnsureOn()) Say(server.LastError, true); })));
-        if (running)
-        {
-            menu.Items.Add(Item(Tr.T("Spegni", "Turn off"), supOk, () => Do(async () => { if (Ask(Tr.T("Spegnere TaDaMoo (server e motore)? Resta spento fino ad Accendi o al prossimo avvio del PC.", "Turn TaDaMoo off (server and engine)? It stays off until Turn on or the next start of the PC."))) await Task.Run(() => server.Command("stop")); })));
-            menu.Items.Add(Item(Tr.T("Riavvia", "Restart"), supOk, () => Do(() => Task.Run(() => server.Command("restart")))));
-        }
+        if (!running) menu.Items.Add(Item(Tr.T("Accendi", "Turn on"), supOk, () => Do(async () => { if (!await server.EnsureOn()) Say(server.LastError, true); else _ = Task.Run(voice.Start); })));
+        // Turn off is offered while anything of TaDaMoo runs: the server, the voice service (it can outlive the window) or the window
+        if (running || voice.State != VoiceState.Stopped || WindowOpen())
+            menu.Items.Add(Item(Tr.T("Spegni", "Turn off"), supOk, () => Do(async () => { if (Ask(Tr.T("Spegnere tutto TaDaMoo: server, motore, servizio vocale con i suoi modelli e finestra? Resta acceso solo il gestore con questa icona, fino ad Accendi o al prossimo avvio del PC.", "Turn all of TaDaMoo off: server, engine, voice service with its models and window? Only the supervisor and this icon stay, until Turn on or the next start of the PC."))) await Task.Run(TurnOff); })));
+        if (running) menu.Items.Add(Item(Tr.T("Riavvia", "Restart"), supOk, () => Do(() => Task.Run(() => server.Command("restart")))));
         var auto = new ToolStripMenuItem(Tr.T("Avvio automatico con il PC", "Start with the PC")) { Checked = sup?["autostart"]?.GetValue<bool>() ?? false, Enabled = supOk };
         auto.Click += (_, _) => Do(() => { server.Supervisor(new JsonObject { ["cmd"] = "autostart", ["on"] = !auto.Checked }); return Task.CompletedTask; });
         menu.Items.Add(auto);
@@ -296,6 +295,42 @@ sealed class TrayApp : ApplicationContext
         if (!Ask(Tr.T($"Il fornitore principale è {NameOf(id)}, nel cloud, ma il modello locale è caricato. Lo scarico e spengo il motore, per liberare la memoria?",
                       $"The primary provider is {NameOf(id)}, in the cloud, but the local model is loaded. Unload it and stop the engine, to free the memory?"))) return;
         if (await server.Call(HttpMethod.Post, "/api/control/unload", new { }, 120) == null) Say(Tr.T($"Il modello non si scarica: {server.LastError}", $"The model does not unload: {server.LastError}"), true);
+    }
+
+    // Turn off: everything of TaDaMoo ends but the supervisor and this icon. The supervisor unloads the model and ends the server and the engine;
+    // the window is asked to close and ended when it only hides (its voice service ends with it); the voice service ends whoever started it.
+    void TurnOff()
+    {
+        server.Command("stop");
+        foreach (var p in Windows())
+        {
+            using (p)
+            {
+                try
+                {
+                    if (p.MainWindowHandle != IntPtr.Zero) p.CloseMainWindow();
+                    if (!p.WaitForExit(4000)) p.Kill(true);
+                }
+                catch { }
+            }
+        }
+        voice.StopAny();
+    }
+
+    bool WindowOpen() { var w = Windows(); w.ForEach(p => p.Dispose()); return w.Count > 0; }
+
+    // the windows of this TaDaMoo (its own TaDaMoo.exe, not another copy)
+    List<Process> Windows()
+    {
+        var exe = Path.Combine(server.Root, "tools", "windows", "desktop", "publish", "TaDaMoo.exe");
+        var mine = new List<Process>();
+        foreach (var p in Process.GetProcessesByName("TaDaMoo"))
+        {
+            bool ours = false;
+            try { ours = string.Equals(p.MainModule?.FileName, exe, StringComparison.OrdinalIgnoreCase); } catch { }
+            if (ours) mine.Add(p); else p.Dispose();
+        }
+        return mine;
     }
 
     void OpenWindow()
