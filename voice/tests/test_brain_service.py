@@ -39,6 +39,11 @@ def test_the_brain_settings_reach_the_config(tmp_path):
     assert (cfg.brain_mode, cfg.brain_persona, cfg.brain_workspace) == ("harness", "maria-rossi", ws)
     assert not hasattr(cfg, "brain_permission") and not hasattr(s.brain, "permission")      # the level is the server's, never the file's
     assert cfg.tadamoo_base_url == "http://127.0.0.1:7242" and s.brain.hotkeys is True
+    assert cfg.ptt_turn_pause_s == 1.5                                                     # not in the file: the default
+    settings_bridge.apply(cfg, load(tmp_path, {"turn_pause_s": 2.5}))
+    assert cfg.ptt_turn_pause_s == 2.5
+    settings_bridge.apply(cfg, load(tmp_path, {"turn_pause_s": 9}))
+    assert cfg.ptt_turn_pause_s == 1.5
 
 
 @pytest.mark.parametrize("brain", [

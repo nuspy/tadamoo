@@ -594,7 +594,9 @@ class StreamingSession:
                 utterance = coalesce_utterances(
                     stt.utterances, utterance, self.cfg.ptt_turn_pause_s,
                     stop=self._stop,
-                    pause_max_s=getattr(self.cfg, "ptt_turn_pause_max_s", 0.0))
+                    pause_max_s=getattr(self.cfg, "ptt_turn_pause_max_s", 0.0),
+                    endpoint_s=float(getattr(self.cfg, "stt_endpoint_silence_s", 0.0) or 0.0),
+                    speech=getattr(stt, "speech_events", None))
                 # Guardia anti-eco: se l'enunciato coincide in gran parte con
                 # quanto APPENA detto, e' il TTS rientrato dal microfono -> non
                 # e' l'utente: scartalo e RESTA in ascolto (niente turno nuovo).
@@ -739,7 +741,8 @@ class StreamingSession:
         self._im.begin_answer(utterance)
         self._answer_open = True
         # ReplyProcessor condiviso (senza media: il PTT non mostra allegati).
-        reply = ReplyProcessor(extract_media=False)
+        # Half duplex: nobody talks over the voice, so after a short first piece the answer goes in long pieces (fewer seams).
+        reply = ReplyProcessor(extract_media=False, long_chunks=self.half_duplex)
         spoken_parts: list[str] = []
         raw_parts: list[str] = []
         streaming = self.stream_tts

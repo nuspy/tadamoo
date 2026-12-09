@@ -389,11 +389,50 @@ def _unisci(prima: str, dopo: str) -> str:
     return f"{prima}{sep}{dopo}"
 
 
+#: long_chunks (half duplex): the first piece runs to the first sentence end after FIRST_WORDS[0] words and never past FIRST_WORDS[1]
+#: words; the next pieces are about CHUNK_S seconds of speech, sent earlier when the audio already queued is about to run out.
+FIRST_WORDS = (10, 20)
+CHUNK_S = 30.0
+#: How much faster than real time a piece is synthesized, on the safe side, and the margin kept before the queued audio ends.
+SYNTH_FACTOR = 4.0
+DRY_MARGIN_S = 1.0
+_WORD = re.compile(r"\S+")
+_FIRST_END = re.compile(r"[.!?…\n]")
+_WEAK_END = re.compile(r"[,;:]")
+
+
+def first_piece_end(text: str, lo: int = FIRST_WORDS[0], hi: int = FIRST_WORDS[1]) -> int | None:
+    """Where the first piece ends: the first sentence end after `lo` words, within `hi` words; past `hi` words without one, the last
+    comma-like break after `lo` words, else the end of word `hi`. None while the text is still too short to decide."""
+    starts = [m.start() for m in _WORD.finditer(text)]
+
+    def words_before(pos: int) -> int:
+        return sum(1 for s in starts if s < pos)
+
+    for m in _FIRST_END.finditer(text):
+        if m.end() >= len(text) and text[m.start()] == ".":
+            break                                   # "3." may be "3.5": wait for the next character
+        if not _is_sentence_boundary(text, m.start()):
+            continue
+        n = words_before(m.start())
+        if lo <= n <= hi:
+            return m.end()
+        if n > hi:
+            break
+    if len(starts) <= hi:
+        return None
+    limit = _WORD.match(text, starts[hi - 1]).end()
+    weak = [m.end() for m in _WEAK_END.finditer(text, 0, limit) if words_before(m.start()) >= lo]
+    return weak[-1] if weak else limit
+
+
 class TtsTextFilter:
     """Filtro a streaming: chunk di testo -> frasi pulite pronte per il TTS."""
 
     def __init__(self, continuazione: bool = False,
-                 min_caratteri: int | None = None) -> None:
+                 min_caratteri: int | None = None,
+                 long_chunks: bool = False,
+                 clock=time.monotonic) -> None:
         #: Soglia fissa invece di quella adattiva di `chunk_policy`. Serve al
         #: motore di conversazione continua, dove accorpare non conviene piu':
         #: li' il labiale parte per battuta e la battuta e' l'unita' di taglio,
@@ -420,6 +459,10 @@ class TtsTextFilter:
         #: Da quando c'e' una frase completa ma sotto soglia in attesa di
         #: compagnia. None = niente in attesa.
         self._attesa_da: float | None = None
+        self._long = bool(long_chunks)
+        self._clock = clock
+        #: long_chunks: when the audio of the pieces sent so far ends, as estimated from their length.
+        self._audio_end = 0.0
 
     def feed(self, chunk: str) -> list[str]:
         """Aggiunge un chunk; ritorna le frasi complete e ripulite emergenti."""
@@ -438,6 +481,8 @@ class TtsTextFilter:
         m = _OPEN_MARKER.search(self._buf)
         safe = self._buf if m is None else self._buf[: m.start()]
         held = "" if m is None else self._buf[m.start():]
+        if self._long:
+            return self._drain_long(safe, held, final)
 
         sentences: list[str] = []
         if final:
@@ -523,3 +568,51 @@ class TtsTextFilter:
                     self._pending = s        # trattieni l'ultima
         self._buf = safe[last:] + held
         return sentences
+
+    def _sent(self, piece: str) -> str:
+        """Counts a piece going to the TTS: its audio starts once it is synthesized and the audio before it has played."""
+        cps = max(1.0, chunk_policy.caratteri_al_secondo())
+        audio = len(piece) / cps
+        self._audio_end = max(self._clock() + audio / SYNTH_FACTOR, self._audio_end) + audio
+        return piece
+
+    def _drain_long(self, safe: str, held: str, final: bool) -> list[str]:
+        out: list[str] = []
+        if final:
+            s = sanitize_for_tts(safe)
+            if s:
+                out.append(self._sent(s))
+            self._buf, self._emitted, self._audio_end = "", 0, 0.0
+            return out
+        if self._emitted == 0 and not self._continuazione:
+            cut = first_piece_end(safe)
+            if cut is None:
+                self._buf = safe + held
+                return out
+            s = sanitize_for_tts(safe[:cut])
+            safe = safe[cut:]
+            if s:
+                out.append(self._sent(s))
+                self._emitted += 1
+        ends = []
+        for mm in _SENT_END.finditer(safe):
+            if mm.end() >= len(safe) and safe[mm.start()] in ".:;：；":
+                break
+            if _is_sentence_boundary(safe, mm.start()):
+                ends.append(mm.end())
+        if ends and self._emitted:
+            cps = max(1.0, chunk_policy.caratteri_al_secondo())
+            target = CHUNK_S * cps
+            cut = next((e for e in ends if len(safe[:e].strip()) >= target), None)
+            if cut is None:
+                ready = len(safe[:ends[-1]].strip()) / cps
+                if self._clock() + ready / SYNTH_FACTOR + DRY_MARGIN_S >= self._audio_end:
+                    cut = ends[-1]                  # the queued audio is about to end: send what is complete
+            if cut is not None:
+                s = sanitize_for_tts(safe[:cut])
+                safe = safe[cut:]
+                if s:
+                    out.append(self._sent(s))
+                    self._emitted += 1
+        self._buf = safe + held
+        return out

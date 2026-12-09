@@ -4,7 +4,7 @@
     {"models_dir": "<absolute path>", "services": {"<service>": {"selected": "<model id>", "device": "auto|cpu|cuda:N", "memory": "vram|ram",
                                                                   "enabled": true|false, "load": "at_load|on_request"}},
      "brain": {"mode": "direct|harness", "persona": "<slug>", "workspace": "<folder>",
-               "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false},
+               "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "turn_pause_s": 0.8..5},
      "meetings": {"speak": true|false, "camera": true|false, "proactive": true|false, "consent_mode": "window|explicit", "consent_window_s": 20..300, "on_behalf_of": "<name>",
                   "display_name": "<name>", "virtual_mic": "<part of a device name>", "wake_phrase": "<phrase>", "autojoin": true|false, "allow_programs_join": true|false,
                   "copilot_replies": 1..6, "copilot_audio_reply": true|false, "copilot_hide_from_capture": true|false},
@@ -264,7 +264,9 @@ def set_placement(service, device, memory) -> dict:
 # ---------------------------------------------------------------------------------------- the brains of the voice
 BRAIN_MODES = ("direct", "harness")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
-_BRAIN_KEYS = ("mode", "persona", "workspace", "hotkeys", "archives")
+_BRAIN_KEYS = ("mode", "persona", "workspace", "hotkeys", "archives", "turn_pause_s")
+TURN_PAUSE_DEFAULT = 1.5
+TURN_PAUSE_RANGE = (0.8, 5.0)           # half duplex: silence after the person's speech before the text goes to the brain
 ARCHIVE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 MAX_ARCHIVES = 20
 
@@ -293,7 +295,13 @@ def brain() -> dict:
             "workspace": workspace if isinstance(workspace, str) and os.path.isabs(workspace) else "",
             "hotkeys": stored.get("hotkeys") is True,
             "archives": archive_ids(stored.get("archives")),
-            "base_url": stored.get("base_url") if isinstance(stored.get("base_url"), str) else ""}
+            "base_url": stored.get("base_url") if isinstance(stored.get("base_url"), str) else "",
+            "turn_pause_s": _turn_pause(stored.get("turn_pause_s"))}
+
+
+def _turn_pause(value) -> float:
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and TURN_PAUSE_RANGE[0] <= value <= TURN_PAUSE_RANGE[1]
+    return round(float(value), 1) if ok else TURN_PAUSE_DEFAULT
 
 
 def check_brain(req) -> dict:
@@ -324,6 +332,11 @@ def check_brain(req) -> dict:
         out["hotkeys"] = req["hotkeys"]
     if "archives" in req:
         out["archives"] = check_archive_ids("archives", req["archives"])
+    if "turn_pause_s" in req:
+        p = req["turn_pause_s"]
+        if isinstance(p, bool) or not isinstance(p, (int, float)) or not TURN_PAUSE_RANGE[0] <= p <= TURN_PAUSE_RANGE[1]:
+            raise VoiceSettingsError("turn_pause_s", "turn_pause_s is a number of seconds from 0.8 to 5.", "turn_pause_s è un numero di secondi da 0,8 a 5.")
+        out["turn_pause_s"] = round(float(p), 1)
     return out
 
 

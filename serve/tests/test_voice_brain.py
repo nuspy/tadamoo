@@ -34,7 +34,8 @@ class Base(unittest.TestCase):
 
 class BrainSettingsTests(Base):
     def test_defaults(self):
-        self.assertEqual(voice_settings.brain(), {"mode": "direct", "persona": "", "workspace": "", "hotkeys": False, "archives": [], "base_url": ""})
+        self.assertEqual(voice_settings.brain(), {"mode": "direct", "persona": "", "workspace": "", "hotkeys": False, "archives": [], "base_url": "",
+                                                  "turn_pause_s": 1.5})
 
     def test_a_choice_is_kept_and_only_the_named_fields_change(self):
         voice_settings.set_brain({"mode": "harness"})
@@ -53,11 +54,16 @@ class BrainSettingsTests(Base):
     def test_bad_values_are_refused_in_both_languages(self):
         folder = self.tmp.name
         for req in ({"mode": "hermes"}, {"permission": "root"}, {"permission": "auto"}, {"persona": "Maria Rossi"}, {"persona": "../x"}, {"persona": 5}, {"workspace": "relative"},
-                    {"workspace": str(Path(folder) / "nope")}, {"workspace": 3}, {"hotkeys": "yes"}, {"base_url": "http://x"}, {"surprise": 1}, []):
+                    {"workspace": str(Path(folder) / "nope")}, {"workspace": 3}, {"hotkeys": "yes"}, {"base_url": "http://x"}, {"surprise": 1}, [],
+                    {"turn_pause_s": 0.7}, {"turn_pause_s": 5.1}, {"turn_pause_s": "2"}, {"turn_pause_s": True}):
             with self.assertRaises(voice_settings.VoiceSettingsError, msg=str(req)) as e:
                 voice_settings.set_brain(req)
             self.assertTrue(e.exception.en and e.exception.it)
         self.assertFalse((self.data / "voice.json").exists())
+
+    def test_the_turn_pause_is_kept_to_a_tenth_of_a_second(self):
+        self.assertEqual(voice_settings.set_brain({"turn_pause_s": 2.04})["turn_pause_s"], 2.0)
+        self.assertEqual(voice_settings.set_brain({"turn_pause_s": 0.8})["turn_pause_s"], 0.8)
 
     def test_a_folder_that_exists_and_no_persona_are_accepted(self):
         voice_settings.set_brain({"workspace": self.tmp.name, "persona": ""})

@@ -136,6 +136,14 @@
     wrap.append(row, el("p", "vt-help", T("vt.hotkeys.help")));
     return wrap;
   }
+  function turnPause() {                                                  // half duplex: silence after the person's speech before the text goes
+    const wrap = el("div", "vt-field"), label = el("label", "", T("vt.pause")), input = el("input");
+    label.htmlFor = "vb-pause"; input.id = "vb-pause"; input.type = "number"; input.min = "0.8"; input.max = "5"; input.step = "0.1"; input.inputMode = "decimal";
+    input.value = String(B.turn_pause_s ?? 1.5);
+    input.onchange = () => { const v = parseFloat(input.value); if (v >= 0.8 && v <= 5) saveBrain({ turn_pause_s: v }); };
+    wrap.append(label, input, el("p", "vt-help", T("vt.pause.help")));
+    return wrap;
+  }
   async function saveBrain(change) {
     const r = await api("POST", "api/voice/brain", change);
     if (r.ok) { B = r.data; brainMsg = { text: T("vt.saved"), bad: false }; } else brainMsg = { text: errText(r), bad: true };
@@ -190,7 +198,7 @@
     if (!B) { setRoot.replaceChildren(el("p", "vt-help", loadFailed || T("vt.loading"))); return; }
     const who = el("section", "vt-card"), h = el("h3", "vt-h", T("vt.set.title"));
     h.id = "vb-h2"; who.setAttribute("aria-labelledby", h.id);
-    who.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), personaPick(), permission(), hotkeys(), note(brainMsg.text, brainMsg.bad));
+    who.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), personaPick(), permission(), hotkeys(), turnPause(), note(brainMsg.text, brainMsg.bad));
     const grid = el("div", "vt-grid"), left = el("div", "vt-col"), right = el("div", "vt-col");
     left.append(who, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []), ...(window.VoiceArchives ? [archivesPick(), privateOutput()] : []));
     right.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []),

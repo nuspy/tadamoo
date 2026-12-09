@@ -73,6 +73,7 @@ class Config:
     push_to_talk_hotkey_avatar_full: str = ""
     # Pausa di silenzio (s) che chiude il turno parlato in half-duplex: gli
     # spezzoni STT separati da meno di tanto vengono uniti in un solo enunciato.
+    # Counted from the end of speech (the STT's endpoint silence is part of it); voice.json brain.turn_pause_s.
     ptt_turn_pause_s: float = 1.5
     # Attesa ESTESA quando l'enunciato pare interrotto a meta' pensiero (finisce
     # con "e", "perche'", "il", una virgola...): vedi `_sembra_sospeso`. Con la
