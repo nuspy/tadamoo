@@ -2312,6 +2312,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 - Da progettare insieme prima di costruire.
 - Deciso 9 dicembre: MCP acceso senza skill attive = avviso di basso livello «non funzionante, skill non raggiungibili»; skill con il suo MCP spento = avviso «MCP corrispondente non attivato».
+- Precisato 9 dicembre: l'avviso sull'MCP compare anche se è spenta solo una parte delle sue skill.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
