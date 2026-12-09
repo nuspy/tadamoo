@@ -1872,6 +1872,7 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 **Fatto e problemi risolti**
 
 - 9 dicembre: commit 44e51bf01 e d521f2701, test verdi, server e voce riavviati.
+- 9 dicembre: Shan aveva due voci: senza avatar, se TaDaMoo non rispondeva in 5 s, e sempre con l'avatar, usciva if_sara di Kokoro. Ora vale sempre la voce della personalità, con l'ultima letta come riserva; attivo dal prossimo riavvio del servizio voce.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -2307,6 +2308,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 **Fatto e problemi risolti**
 
 - 9 dicembre: un MCP può portare skill proprie (21st-dev-magic lo fa già) e una skill esterna può usare gli strumenti di un MCP: due relazioni distinte. Oggi il client MCP di TaDaMoo legge strumenti e risorse, non i prompt né le skill degli MCP.
+- 9 dicembre: non ancora costruito. Le 171 skill di Connettori > Skill sono quelle di Claude Code su questo PC (90 dell'utente, 42 dei marketplace, 14 superpowers, 10 sincronizzate, 9 importate, 2 dal cestino dei plugin, da non mostrare).
 
 **Decisioni e punti aperti**
 
@@ -2505,6 +2507,7 @@ Prova del LoRA su GPU (da riprendere, aspetta il tuo via), test del progetto Ras
 **Fatto e problemi risolti**
 
 - 9 dicembre: commit bd9f2f64d e 873bd9459; test del server verdi tranne quelli che falliscono anche su master.
+- 9 dicembre: linguette rifatte dopo la tua prova: una sola fila per sotto-scheda, un contenitore alla volta a tutta larghezza, clic che non vanno più a vuoto; provate con clic veri su 35 pagine a 390, 1600 e 2560 pixel.
 
 **Decisioni e punti aperti**
 
