@@ -54,6 +54,10 @@ RULES: List[Tuple[str, "re.Pattern[str]"]] = [(node, re.compile(rx, re.I)) for n
 )]
 GENERATION = re.compile(r"\b(generat\w*|draw\w*|render\w*|illustrat\w*|creat\w*|design\w*|retouch\w*|resiz\w*|text-to-image|edit\w*)\b", re.I)
 ANALYSIS = re.compile(r"\b(ocr|analy\w*|read\w*|extract\w*|describe|inspect\w*|detect\w*|recogni\w*|critique|review\w*|understand\w*)\b", re.I)
+# looking at a picture to say what is in it: a verb of reading next to a picture, or the name of the job; naming pictures is not enough
+IMAGE_ANALYSIS = re.compile(r"\b(ocr|computer vision|(image|vision|visual|photo|picture)\s+(analysis|understanding|recognition|question\w*|captioning)|"
+                            r"(analy\w*|read\w*|describ\w*|inspect\w*|recogni\w*|understand\w*|caption\w*|look\w* at|interpret\w*)\W+(?:\w+\W+){0,3}?"
+                            r"(images?|photos?|pictures?|screenshots?|scans?|diagrams?|charts?|figures?))\b", re.I)
 SECRET_FLAG = re.compile(r"(key|token|secret|passw|auth|bearer|credential)", re.I)
 LONG_TOKEN = re.compile(r"^[A-Za-z0-9_\-./+=]{28,}$")
 MAX_RESULTS = 5
@@ -305,7 +309,12 @@ def classify(entry: Dict[str, Any], overrides: Optional[Dict[str, str]] = None) 
         return "other"
     node = best[2]
     if node == "vision":
-        return VISION_GENERATION if GENERATION.search(text) and not ANALYSIS.search(text) else VISION_ANALYSIS
+        if IMAGE_ANALYSIS.search(text):
+            return VISION_ANALYSIS
+        if GENERATION.search(text):
+            return VISION_GENERATION
+        rest = [s for s in scores if s[2] != "vision" and s[0] > 0]        # pictures only named: the subject it is really about
+        return max(rest)[2] if rest else "other"
     return node
 
 
