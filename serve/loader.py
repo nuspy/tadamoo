@@ -72,7 +72,7 @@ MTP_EXPERT_BLOB = 1382400
 ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.prefill": None, "engine.spec": 0,
                    "engine.expert-cache": 0, "engine.resident-experts": False,
                    "engine.vram-reserve-mib": 700, "engine.ple-io": "ram", "engine.pool-workers": None, "engine.cvec-mode": "add",
-                   "server.max-running": 1, "server.side-slot": SIDE_SLOT_DEFAULT, "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.relaxed-drafting": None,
+                   "server.max-running": 1, "server.side-slot": SIDE_SLOT_DEFAULT, "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "server.media-cache": False, "engine.relaxed-drafting": None,
                    "server.port": 7232,
                    "engine.kv-resident": 0, "engine.resident-budget-gib": None, "engine.mmap-experts": False,
                    "engine.adapt-swaps": 96, "engine.prefill-cpu-share": 0.6, "engine.vram-elastic": True,
@@ -82,7 +82,7 @@ ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.pref
                    "engine.conversation-cache-mib": 0, "engine.conversation-cache-slots": 4,
                    "engine.conversation-cache-min-free-mib": 2560,
                    "engine.rope-scaling": None, "engine.rope-scale": None, "engine.rope-freq-base": 0,
-                   "server.grammar": True,
+                   "server.grammar": True, "engine.script-filter": "off",
                    "server.answer-room": 0, "server.video-max-tokens": 8192, "server.max-payload-mib": 256, "server.thinking-loop-tokens": 0,
                    "server.passage-loop-tokens": 12, "server.passage-loop-times": 4, "server.passage-loop-window": 2000,
                    "server.thinking-passage-loop-tokens": 30, "server.thinking-passage-loop-times": 5, "server.thinking-passage-loop-window": 3000}

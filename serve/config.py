@@ -29,7 +29,7 @@ CONFIG_PATHS = ("model", "tokenizer", "image-dir")       # relative to the confi
 # a model entry's own, and what it may also inherit from the top-level "engine"; other server options are the server's
 ENTRY_OPTIONS = frozenset({"model", "alias"})
 MODEL_OPTIONS = frozenset({
-    "gpu", "gpu-mode", "gpu-share", "vision", "max-running", "kv-pool", "idle-sleep", "idle-unload", "min-free-vram-mib", "fit-max-tokens",
+    "gpu", "gpu-mode", "gpu-share", "vision", "vision-exe", "media-cache", "max-running", "kv-pool", "idle-sleep", "idle-unload", "min-free-vram-mib", "fit-max-tokens",
     "grammar", "reasoning-effort", "thinking-loop-tokens", "answer-room", "temperature", "top-p", "top-k", "min-p",
     "presence-penalty", "frequency-penalty", "repetition-penalty", "penalty-last-n", "seed", "video-max-tokens", "vision-hold", "vision-projector"})
 GRAMMAR_DEFAULT = True                      # the `grammar` option when neither the file nor the command line sets it
@@ -115,6 +115,7 @@ class ModelEntry:
     argv: list[str] = field(default_factory=list)
     shared_words: list[str] = field(default_factory=list)
     own_words: list[str] = field(default_factory=list)
+    vision_exe: str | None = None
 
 
 @dataclass
@@ -136,6 +137,10 @@ def option_words(where: str, key, value, act, here: Path) -> list[str]:
         return [flag, "on" if value else "off"]
     if name == "side-slot" and isinstance(value, bool):      # true: the default size; false: off
         return [flag, str(SIDE_SLOT_DEFAULT) if value else "0"]
+    if name == "vision-exe":                           # custom vision executable path: a string, so the error names the key
+        if not isinstance(value, str):
+            raise ValueError(f"{where}.{key}: expected a string path")
+        return [flag, value]
     if name == "answer-room":                          # auto, or a whole number of tokens as a number or a string
         if isinstance(value, bool) or not isinstance(value, (str, int)):
             raise ValueError(f'{where}.{key}: "auto" or a whole number of tokens (0 = none), not {value!r}')
@@ -167,6 +172,12 @@ def option_words(where: str, key, value, act, here: Path) -> list[str]:
 
 def config_name(key) -> str:
     return str(key).strip().lower().replace("_", "-").removeprefix("--")
+
+
+def config_dir(path: str) -> Path:
+    """The directory a config file's relative paths resolve against: where the file is named, not where a symlink's
+    target lives. A config that is itself a symlink (a Hugging Face cache snapshot, say) finds the files beside it."""
+    return Path(os.path.abspath(path)).parent
 
 
 def read_config(path: str) -> dict:
@@ -210,7 +221,7 @@ def load_config_file(path: str, ap: argparse.ArgumentParser) -> ConfigFile:
         for key in section:
             if re.sub(r"[^a-z]", "", str(key).lower()).startswith("apikey"):
                 raise ValueError("api-key can't be set in a config file; pass --api-key on the command line")
-    here = Path(path).resolve().parent
+    here = config_dir(path)
     known = server_options(ap)
     server_argv: list[str] = []
     for key, value in server.items():
@@ -259,7 +270,10 @@ def load_config_file(path: str, ap: argparse.ArgumentParser) -> ConfigFile:
         argv += [w for words in entry_model.values() for w in words]
         s_words = [w for k, words in shared_engine.items() if k not in entry_engine for w in words]
         own_words = [w for words in entry_engine.values() for w in words]
-        models.append(ModelEntry(str(here / os.path.expanduser(entry["model"])), argv, s_words, own_words))
+        vision_exe = entry.get("vision-exe") or entry.get("vision_exe")
+        if vision_exe is not None and not isinstance(vision_exe, str):
+            raise ValueError(f'{where}.vision-exe: expected a string path')
+        models.append(ModelEntry(str(here / os.path.expanduser(entry["model"])), argv, s_words, own_words, vision_exe))
     if not models:                                     # no model yet: the shared settings still apply
         models.append(ModelEntry("", [w for words in shared_model.values() for w in words],
                                  [w for words in shared_engine.values() for w in words]))
@@ -745,6 +759,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="the vision projector image input reads with: auto (the model file's own when the encoder reads it, else a "
                          "projector found in the models folders), embedded (the model file's own) or the path of a projector GGUF; "
                          "one with F16 tensors is rewritten at the load")
+    ap.add_argument("--vision-exe", metavar="PATH",
+                    help="custom path to the basalt-vision executable for a sidecar --vision (cpu or a GPU number); "
+                         "default: basalt-vision beside the engine binary")
+    ap.add_argument("--media-cache", action="store_true", default=False,
+                    help="reuse in-memory image embeddings with --vision dynamic when the engine supports it")
     ap.add_argument("--host", default="127.0.0.1",
                     help="the address to listen on: 127.0.0.1 = this PC only (the default), 0.0.0.0 = also other "
                          "devices on your network (give --api-key)")

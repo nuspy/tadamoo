@@ -29,7 +29,7 @@ FIELDS = (("server", "port"), ("server", "max-running"), ("server", "vision"),
 READ_ONLY = (("server", "model"),)
 # the Loader's fields: the settings page's engine fields and the memory and slot switches
 LOADER_FIELDS = (("server", "port"), ("server", "max-running"), ("server", "side-slot"), ("server", "vision"),
-                 ("server", "vision-projector"), ("server", "vision-hold"),
+                 ("server", "vision-projector"), ("server", "vision-hold"), ("server", "media-cache"),
                  ("engine", "max-context"), ("engine", "kv"), ("engine", "prefill"), ("engine", "spec"),
                  ("engine", "relaxed-drafting"), ("engine", "expert-cache"), ("engine", "resident-experts"),
                  ("engine", "vram-reserve-mib"), ("engine", "ple-io"), ("engine", "pool-workers"),
@@ -44,7 +44,7 @@ LOADER_FIELDS = (("server", "port"), ("server", "max-running"), ("server", "side
                  ("engine", "conversation-cache-min-free-mib"),
                  # context extension, fixed for the run
                  ("engine", "rope-scaling"), ("engine", "rope-scale"), ("engine", "rope-freq-base"),
-                 ("server", "grammar"),
+                 ("server", "grammar"), ("engine", "script-filter"),
                  # what ends or limits the thinking and the answer
                  ("server", "answer-room"), ("server", "thinking-loop-tokens"),
                  ("server", "passage-loop-tokens"), ("server", "passage-loop-times"), ("server", "passage-loop-window"),
@@ -63,6 +63,7 @@ MODEL_FIELDS = (("server", "model"), ("server", "alias"))
 REASONING_EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")   # the server's default effort for a request that names none
 PLE_IO_MODES = ("direct", "mmap", "ram")             # the engine's --ple-io
 VISION_HOLDS = ("keep", "release")                   # the image encoder's weights stay in RAM, or are read again for each batch of images
+SCRIPT_FILTERS = ("off", "auto", "ban-cjk")          # the engine's --script-filter
 POOL_WORKERS_MAX = 256
 KV_RESIDENT_MIN = 20480                              # the engine keeps at least this many cells of KV in VRAM
 ROPE_SCALINGS = ("none", "linear", "yarn")           # the engine's --rope-scaling
@@ -172,6 +173,11 @@ def check_value(section: str, key: str, value):
         if p is None or not 0 < p <= 1:
             raise ValueError(f"{what}: a number above 0 and up to 1 (the probability a draft needs), or leave it off, not {value!r}")
         return p
+    if key == "script-filter":
+        text = value.strip().lower() if isinstance(value, str) else ""
+        if text not in SCRIPT_FILTERS:
+            raise ValueError(f"{what}: one of {', '.join(SCRIPT_FILTERS)}, not {value!r}")
+        return text
     if key == "vision-hold":
         text = value.strip().lower() if isinstance(value, str) else ""
         if text not in VISION_HOLDS:
@@ -249,7 +255,7 @@ def check_value(section: str, key: str, value):
         if not text.strip() or len(text) > CONTROL_SECRET_MAX or any(not 32 <= ord(c) <= 126 for c in text):
             raise ValueError(f"{what}: one line of letters, digits and signs without accents, up to {CONTROL_SECRET_MAX} characters")
         return text
-    if key in ("resident-experts", "mmap-experts", "vram-elastic", "keep-vram-commit", "grammar", "control-secret", "no-lora-partial"):
+    if key in ("resident-experts", "mmap-experts", "vram-elastic", "keep-vram-commit", "grammar", "media-cache", "control-secret", "no-lora-partial"):
         if not isinstance(value, bool):
             raise ValueError(f"{what}: true or false, not {value!r}")
         return value

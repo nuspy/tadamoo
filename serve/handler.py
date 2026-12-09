@@ -32,6 +32,10 @@ from serve.config import RUNNING_MAX, checked_sampling
 from serve.engine.vision import VISION_MODES
 from serve.api.anthropic import anthropic_collect, anthropic_events
 from serve.engine.errors import ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy
+from serve.api.documents import sources as document_sources
+from serve.engine.errors import (ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy,
+                                 ModelUnavailable, ServerStarting)
+from serve.engine.process import WakeEvent
 from serve.api.grammar import REQUEST_KEY as GRAMMAR_KEY
 from serve.api.logprobs import REQUEST_KEY as LOGPROBS_KEY, checked as checked_logprobs
 from serve.live import AnswerNowRefused, LiveRequests
@@ -585,19 +589,57 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             return body
 
         def _watch_client(self, cancel: threading.Event) -> None:
-            """Cancel the request when its client hangs up, polling every 0.5 s: a readable socket with nothing to
-            read is EOF (the request is fully read, so data is not a hang-up)."""
-            done = self.watch_done = threading.Event()
+            """Cancel the request when its client hangs up: a readable socket with nothing to read is EOF (the
+            request is fully read, so data is not a hang-up). Uses a socketpair to wake on done/cancel without polling."""
+            done = self.watch_done = WakeEvent()
             sock = self.connection
 
             def watch():
+                wake_r = wake_w = None
+                detach_done = detach_cancel = None
+                try:
+                    wake_r, wake_w = socket.socketpair()
+                    def wake():
+                        try:
+                            wake_w.send(b"\x00")
+                        except OSError:
+                            pass
+                    done.add_callback(wake)
+                    detach_done = lambda: done.remove_callback(wake)
+                    if hasattr(cancel, "add_callback"):
+                        cancel.add_callback(wake)
+                        detach_cancel = lambda: cancel.remove_callback(wake)
+                    while not done.is_set() and not cancel.is_set():
+                        readable, _, _ = select.select([sock, wake_r], [], [])
+                        if wake_r in readable:
+                            return
+                        if sock in readable and sock.recv(1, socket.MSG_PEEK) == b"":
+                            cancel.set()
+                            return
+                except (ConnectionError, TimeoutError):
+                    cancel.set()
+                    return
+                except (OSError, ValueError):
+                    pass
+                finally:
+                    if detach_done is not None:
+                        detach_done()
+                    if detach_cancel is not None:
+                        detach_cancel()
+                    for s in (wake_r, wake_w):
+                        if s is not None:
+                            try:
+                                s.close()
+                            except OSError:
+                                pass
+                # Fallback if socketpair/select is unavailable (e.g. a mock connection without a socket fd)
                 while not done.wait(0.5) and not cancel.is_set():
                     try:
                         readable, _, _ = select.select([sock], [], [], 0)
                         gone = bool(readable) and sock.recv(1, socket.MSG_PEEK) == b""
                     except (ConnectionError, TimeoutError):
                         gone = True
-                    except (OSError, ValueError):            # socket closed: the request has ended
+                    except (OSError, ValueError):
                         return
                     if gone:
                         cancel.set()
@@ -1201,10 +1243,20 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                     return
                 with svc.status_lock:
                     s = dict(svc.status)
+                    live = list(svc.live_reqs.values())
+                    if live:                          # batch mode: self.status is a start-time copy;
+                        st = dict(live[-1][0])        # serve the newest request
+                        st.setdefault("started", svc.status.get("started"))
+                        s.update(st)
+                    elif not s.get("busy"):           # no request running: a finished copy is stale
+                        s.update(phase=None, generated=0)
+                    # the rate belongs to the service, as in metrics(): any running request decoding,
+                    # though the one shown may still be reading its prompt
+                    decoding = any(st.get("first_token") is not None for st, _ in live) or                                (not live and s.get("first_token"))
                 now = time.time()
                 if s.get("busy"):
                     s["elapsed_s"] = round(now - s["started"], 1)
-                    if s.get("first_token"):
+                    if decoding:
                         s["tokens_per_s"] = round(svc._tok_s(), 1)
                         s["tokens_per_s_mean"] = round(svc._tok_s_mean(), 1)
                 for k in ("started", "first_token"):
@@ -2268,7 +2320,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                                                        "message": "a model is loaded and holds the GPU and the memory: unload it first (the test loads its own copy)"},
                                              "holds": held})
             facts = {**loader.model_facts(path), "projectors": models.projector_files()}
-            values = {(f"server.{k}" if k in ("max-running", "vision", "vision-hold", "vision-projector") else f"engine.{k}"): v for k, v in settings_.items()}
+            values = {(f"server.{k}" if k in ("max-running", "vision", "vision-hold", "vision-projector", "media-cache") else f"engine.{k}"): v for k, v in settings_.items()}
             plan = loader.plan(values, facts, loader.system_now(getattr(svc, "gpu_index", 0)))
             if not plan["fits"]:
                 raise benchrun.Refused(422, {"error": {"type": "insufficient_memory", "code": "does_not_fit",
@@ -5265,7 +5317,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             max_new = (max(0, ctx - CTX_SLACK) if ctx else 4096) if unset else asked
             text = PromptText(svc.tok, prompt + suffix if suffix else prompt, (), tail=suffix or "", clip=unset or svc.fit_max_tokens)
             text.max_new = max_new
-            cancel = threading.Event()
+            cancel = WakeEvent()
             self._watch_client(cancel)
 
             def pieces():
@@ -5349,7 +5401,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             self._open_live("chatcmpl-" + uuid.uuid4().hex[:24], req)
             ids, thinking, max_new = svc.prepare(messages, tools, kw, asked, force=force)
             _debug_req("openai", req, messages, tools, max_new, thinking, len(ids))
-            cancel = threading.Event()
+            cancel = WakeEvent()
             self._watch_client(cancel)
             if validator is None:
                 chunks = primed(openai_chunks(svc, req, ids, thinking, tools, max_new, cancel, force=force,
@@ -5378,7 +5430,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             """A chat completion with `long_answer`: written in segments (serve/longform.py), answered as the others are."""
             spec, system, prior = long_request(req)
             svc.load()
-            cancel = threading.Event()
+            cancel = WakeEvent()
             self._watch_client(cancel)
             chunks = long_answer_chunks(svc, req, spec, system, prior, cancel)
             if not req.get("stream"):
@@ -5431,7 +5483,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 return self._json(409, responses_error_body(str(e), "server_error", code="model_busy"))
             except (GpuBusy, EngineStarting, EngineStuck, EngineDied) as e:
                 return self._json(503, responses_error_body(str(e), "server_error", code="server_error"))
-            cancel = threading.Event()
+            cancel = WakeEvent()
             self._watch_client(cancel)
 
             def events():
@@ -5629,7 +5681,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             self._open_live("msg_" + uuid.uuid4().hex[:24], req)
             ids, thinking, max_new = svc.prepare(messages, tools, kw, max_new, force=force)
             _debug_req("anthropic", req, messages, tools, max_new, thinking, len(ids))
-            cancel = threading.Event()
+            cancel = WakeEvent()
             self._watch_client(cancel)
             events = primed(anthropic_events(svc, req, ids, thinking, tools, max_new, cancel, force=force,
                                           session=self._session_id(req), live=self.live,

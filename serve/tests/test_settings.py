@@ -55,6 +55,16 @@ class Rules(unittest.TestCase):
             with self.assertRaises(ValueError, msg=(key, value)):
                 settings.check_value(section, key, value)
 
+    def test_the_script_filter_and_the_image_reuse(self):
+        for value, want in (("off", "off"), ("Auto", "auto"), ("ban-cjk", "ban-cjk")):
+            self.assertEqual(settings.check_value("engine", "script-filter", value), want)
+        for value in ("on", True, "cjk"):
+            with self.assertRaises(ValueError, msg=value):
+                settings.check_value("engine", "script-filter", value)
+        self.assertIs(settings.check_value("server", "media-cache", True), True)
+        with self.assertRaises(ValueError):
+            settings.check_value("server", "media-cache", "on")
+
     def test_loopback(self):
         for a in ("127.0.0.1", "127.8.9.10", "::1", "::ffff:127.0.0.1"):
             self.assertTrue(settings.is_loopback(a), a)

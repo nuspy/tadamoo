@@ -49,6 +49,7 @@ def settings_info(a, words: list[str], argv: list[str]) -> dict:
     running = {"server.port": a.port, "server.max-running": a.max_running or 1, "server.vision": a.vision,
                "server.vision-projector": getattr(a, "vision_projector", "auto"),
                "server.vision-hold": getattr(a, "vision_hold", "keep"),
+               "server.media-cache": bool(getattr(a, "media_cache", False)),
                "server.side-slot": a.side_slot if isinstance(getattr(a, "side_slot", 0), int) else 0,
                "server.grammar": bool(getattr(a, "grammar", True)),
                "server.answer-room": bool(getattr(a, "answer_room", False)),
@@ -64,7 +65,7 @@ def settings_info(a, words: list[str], argv: list[str]) -> dict:
                  "adapt-swaps", "prefill-cpu-share", "vram-elastic", "keep-vram-commit", "expert-profile-save",
                  "expert-profile-save-every", "prompt-cache", "prompt-cache-every", "prompt-cache-root",
                  "conversation-cache-mib", "conversation-cache-slots", "conversation-cache-min-free-mib",
-                 "rope-scaling", "rope-scale", "rope-freq-base"):
+                 "rope-scaling", "rope-scale", "rope-freq-base", "script-filter"):
         running[f"engine.{name}"] = flag_setting(words, f"--{name}")
     if getattr(a, "shared_context", None):              # the total, before it was divided among the slots
         running["engine.max-context"] = a.shared_context
@@ -89,8 +90,10 @@ def engine_config(a, words: list[str], mock: bool = False) -> dict:
     try:
         projector = loader.projector_path(getattr(a, "vision_projector", "auto"), a.model) if vision_arg else None
         spec = modelfile.ModelSpec(a.model, gpu=a.gpu, vision=vision_arg, engine_words=tuple(words),
-                                   projector=projector, hold=hold)
+                                   projector=projector, hold=hold, vision_exe=getattr(a, "vision_exe", None))
         cfg.update({k: v for k, v in modelfile.model_config(spec, a.engine_bin).items() if k not in cfg})
+        if cfg.get("vision"):
+            cfg["vision"] = {**cfg["vision"], "media_cache": bool(getattr(a, "media_cache", False))}
     except (OSError, KeyError) as e:
         raise ValueError(f"{a.model}: {e}") from None
     return cfg
