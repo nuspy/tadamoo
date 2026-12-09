@@ -69,14 +69,15 @@ class Session:
             return self._ptt
 
     # ---- what api_session.py calls
-    def start_session(self, mode: str, avatar: bool = False, brain: str = "", opening: dict | None = None) -> tuple[bool, str]:
+    def start_session(self, mode: str, avatar: bool = False, brain: str = "", opening: dict | None = None,
+                      keep_half: bool = False) -> tuple[bool, str]:
         loaded = self.state.functions
         if loaded is not None:
             missing = [n for n in ("stt", "tts") if loaded._live(n) != "loaded"]
             if missing:
                 return False, "not_loaded:" + ",".join(missing)
         try:
-            return self.manager().start_session(mode, avatar=avatar, brain=brain, opening=opening)
+            return self.manager().start_session(mode, avatar=avatar, brain=brain, opening=opening, keep_half=keep_half)
         except Unavailable as e:
             return False, f"unavailable:{e}"
 

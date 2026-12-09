@@ -299,8 +299,9 @@ class FakeManager:
         self.started, self.calls = [], []
         self.hotkeys_attive = False
 
-    def start_session(self, mode, avatar=False, brain="", opening=None):
+    def start_session(self, mode, avatar=False, brain="", opening=None, keep_half=False):
         self.started.append((mode, avatar, brain))
+        self.keep_half = keep_half
         return True, mode
 
     def stop_session(self):
@@ -330,6 +331,23 @@ def test_a_session_starts_with_the_chosen_brain_once_the_functions_are_loaded(en
     assert env.state.session._ptt.started == [("half", False, "harness")]
     assert env.client.get("/session/state", headers=AUTH).get_json()["brain"] == "harness"
     assert env.client.post("/session/stop", headers=AUTH).get_json() == {"status": "stopped"}
+
+
+def test_the_wake_phrase_opens_a_session_through_the_service_with_its_duplex_choice(env):
+    env.state.functions._live = lambda name: "loaded"
+    env.state.session._make = lambda: FakeManager()
+    ok, _ = env.state.session.start_session("half", avatar=False, brain="", opening={"text": ""}, keep_half=True)
+    assert ok and env.state.session._ptt.keep_half is True
+
+
+def test_the_real_session_classes_take_what_the_wake_phrase_passes():
+    """The listener calls start_session(mode, avatar=, brain=, opening=, keep_half=): the service's Session and the push-to-talk manager
+    both take every one of them (a stand-in alone hid a missing one)."""
+    import inspect
+    from callbridge.ptt import PushToTalkManager
+    for cls in (brain_service.Session, PushToTalkManager):
+        params = inspect.signature(cls.start_session).parameters
+        assert {"mode", "avatar", "brain", "opening", "keep_half"} <= set(params), cls
 
 
 def test_a_pc_without_the_hotkey_library_says_why(env):
