@@ -21,6 +21,8 @@
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const ourOwn = e => MINE.some(c => e.classList.contains(c));
+  // a class is written only when it changes: rewriting the same one still counts as a change for the browser and for the page's observers
+  const cls = (e, name, on) => { if (e.classList.contains(name) !== on) e.classList.toggle(name, on); };
 
   function shown(box, view) {
     // shown by the page (its `hidden`, its sub-tab, its own styles), whatever these tabs did
@@ -101,24 +103,24 @@
     }
 
     marks.add(view).add(on);
-    view.classList.add("ct-page");
-    on.classList.add("ct-on"); on.classList.remove("ct-off");
-    on.setAttribute("role", "tabpanel");
+    cls(view, "ct-page", true);
+    cls(on, "ct-on", true); cls(on, "ct-off", false);
+    if (on.getAttribute("role") !== "tabpanel") on.setAttribute("role", "tabpanel");
     // what holds the chosen container widens; one that held it side by side with other containers becomes a single column, so the chosen
     // one takes the whole width (a list beside it, which is no container, stays beside it)
     for (let a = on.parentElement, path = on; a && a !== view; path = a, a = a.parentElement) {
-      a.classList.remove("ct-off");
-      a.classList.add("ct-wrap"); marks.add(a);
+      cls(a, "ct-off", false);
+      cls(a, "ct-wrap", true); marks.add(a);
       const beside = [...a.children].some(c => c !== path && boxes.some(b => c.contains(b)));
-      a.classList.toggle("ct-flat", beside && (a.classList.contains("ct-flat") || multi(a)));
+      cls(a, "ct-flat", beside && (a.classList.contains("ct-flat") || multi(a)));
     }
     // every other container is hidden, together with the highest part of the page that holds it and not the chosen one
     for (const box of boxes) {
       if (box === on) continue;
-      box.setAttribute("role", "tabpanel");
+      if (box.getAttribute("role") !== "tabpanel") box.setAttribute("role", "tabpanel");
       let top = box;
       while (top.parentElement && top.parentElement !== view && !top.parentElement.contains(on)) top = top.parentElement;
-      top.classList.add("ct-off"); marks.add(top);
+      cls(top, "ct-off", true); marks.add(top);
     }
     shape(on);
   }
@@ -148,21 +150,26 @@
   function shape(box) {
     // a long container flows its groups into as many columns as the width holds (each at least COL wide), top to bottom so a heading stays
     // with what follows it; tables, charts and boxes that already lay out their own columns are left alone. A long list scrolls in its box.
+    // Nothing is taken off to be measured: changing how a container is laid out rebuilds it, and that closes a drop-down open inside it.
+    if (box.contains(document.activeElement) && document.activeElement !== document.body) return;   // the person is using it: leave it as it is
     const target = groupsOf(box);
     let cols = false;
     if (target && !target.querySelector("table, canvas, svg, video, .ct-tabs, iframe")) {
       const was = target.classList.contains("ct-cols");
-      target.classList.remove("ct-cols");
-      const cs = getComputedStyle(target);
-      const tall = box.getBoundingClientRect().height > window.innerHeight * LONG;
-      cols = !multi(target) && (tall || was) && target.getBoundingClientRect().width >= 2 * COL;
-      if (cols) { target.style.setProperty("--ct-gap", (parseFloat(cs.rowGap) || 0) + "px"); target.classList.add("ct-cols"); }
+      const wide = target.getBoundingClientRect().width >= 2 * COL;
+      if (was) cols = wide;
+      else {
+        const cs = getComputedStyle(target);
+        cols = wide && !multi(target) && box.getBoundingClientRect().height > window.innerHeight * LONG;
+        if (cols) { target.style.setProperty("--ct-gap", (parseFloat(cs.rowGap) || 0) + "px"); target.classList.add("ct-cols"); }
+      }
+      if (was && !cols) target.classList.remove("ct-cols");
     }
-    for (const old of box.querySelectorAll(".ct-cols")) if (old !== target || !cols) old.classList.remove("ct-cols");
+    for (const old of box.querySelectorAll(".ct-cols")) if (old !== target || !cols) cls(old, "ct-cols", false);
     for (const list of box.querySelectorAll("ul, ol, table, [role='list']")) {
       if (list.closest(".ct-scroll") && !list.classList.contains("ct-scroll")) continue;
       const items = list.matches("table") ? list.querySelectorAll("tr").length : list.children.length;
-      list.classList.toggle("ct-scroll", items > LIST_ITEMS && list.scrollHeight > LIST_PX);
+      cls(list, "ct-scroll", items > LIST_ITEMS && list.scrollHeight > LIST_PX);
     }
   }
 
@@ -179,8 +186,8 @@
       // what is no longer part of a row of tabs (its sub-tab changed, it is alone now) is shown as the page draws it
       for (const e of document.querySelectorAll(".ct-off, .ct-on, .ct-wrap, .ct-flat, .ct-page")) {
         if (marks.has(e)) {
-          if (e.classList.contains("ct-off")) e.classList.remove("ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-cols");
-        } else e.classList.remove(...MINE);
+          if (e.classList.contains("ct-off")) for (const c of ["ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-cols"]) cls(e, c, false);
+        } else for (const c of MINE) cls(e, c, false);
       }
     } finally {
       building = false;
