@@ -70,3 +70,29 @@ def test_the_skills_of_a_hidden_folder_are_not_a_plugin():
     junk = {"id": "skill:old", "name": "old", "kind": "skill", "origin": "plugin:.trash", "description": "", "tags": [], "state": "approved"}
     inv = inventory.build([junk, *ENTRIES])
     assert "skill:old" not in inv.items and "plugin:.trash" not in inv.items
+
+
+def test_a_plugin_s_servers_are_its_children_a_skill_needs_the_servers_it_names_and_the_tab_warns_both_ways():
+    entries = [
+        {"id": "mcp:slack", "name": "slack", "kind": "mcp", "origin": "plugin:chat", "description": "", "tags": [], "state": "off"},
+        {"id": "mcp:sheets", "name": "sheets", "kind": "mcp", "origin": "user", "description": "", "tags": [], "state": "approved"},
+        {"id": "skill:post", "name": "post", "kind": "skill", "origin": "plugin:chat", "description": "", "tags": [], "state": "approved", "uses": ["plugin_chat_slack"]},
+        {"id": "skill:sum", "name": "sum", "kind": "skill", "origin": "user", "description": "", "tags": [], "state": "approved", "uses": ["sheets"]},
+        {"id": "skill:avg", "name": "avg", "kind": "skill", "origin": "user", "description": "", "tags": [], "state": "off", "uses": ["sheets"]},
+    ]
+    inv = inventory.build(entries)
+    assert set(inv.items["plugin:chat"].children) == {"mcp:slack", "skill:post"}
+    assert inv.items["skill:post"].uses == ("mcp:slack",) and inv.items["skill:sum"].uses == ("mcp:sheets",)
+    post = inventory.describe(inv, inv.items["skill:post"])
+    assert post["alerts"] == [{"level": "warn", "code": "server_off", "server": "slack"}]           # the skill's server is off
+    sheets = inventory.describe(inv, inv.items["mcp:sheets"])
+    assert sheets["alerts"] == [{"level": "low", "code": "skills_off", "off": "1", "of": "2"}]     # some of the server's skills are off
+    assert inventory.describe(inv, inv.items["skill:sum"])["alerts"] == []
+
+
+def test_the_plugins_a_marketplace_offers_are_listed_to_be_installed_never_as_installed():
+    inv = inventory.build(ENTRIES, catalogue=[{"name": "slides", "marketplace": "market", "description": "Make slides", "path": "x", "skills": ["deck"], "servers": ["drive"]}])
+    item = inv.items["catalogue:market/slides"]
+    assert item.kind == "plugin" and not item.installed and item.source == "marketplace:market" and item.keywords == ("skill: deck", "MCP: drive")
+    got = ConnectorsApi(lambda: ENTRIES, lambda: ([], ()), catalogue=lambda: [{"name": "slides", "marketplace": "market", "path": "x"}]).view(kind="plugin")
+    assert [i["id"] for i in got["available"]] == ["catalogue:market/slides"] and "catalogue:market/slides" not in [i["id"] for i in got["installed"]]

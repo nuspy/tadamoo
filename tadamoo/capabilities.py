@@ -19,7 +19,7 @@ import re
 import sqlite3
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -128,6 +128,7 @@ class Found:
     command: str = ""          # for an MCP server: the command as shown, keys blanked
     raw_command: Optional[List[str]] = None      # what would be run; never written to disk
     url: str = ""              # for a remote MCP server: its address without query or fragment
+    uses: List[str] = field(default_factory=list)  # for a skill: the MCP servers whose tools it names (mcp__<server>__<tool>)
 
 
 def _disabled(path: Path) -> bool:
@@ -148,7 +149,8 @@ def _read_skill(path: Path, origin: str) -> Optional[Found]:
     first = next((ln.strip() for ln in body.splitlines() if ln.strip() and not ln.startswith("#")), "")
     desc = " ".join((meta.get("description") or first).split())[:DESC_CHARS]
     tags = _split_tags(meta.get("tags", "")) + _split_tags(meta.get("category", ""))
-    return Found(id=f"skill:{name}", name=name, kind="skill", origin=origin, description=desc, tags=tags, path=str(path), sha=_sha(text))
+    uses = sorted(set(m.group(1) for m in TOOL_OF_SERVER.finditer(text)))
+    return Found(id=f"skill:{name}", name=name, kind="skill", origin=origin, description=desc, tags=tags, path=str(path), sha=_sha(text), uses=uses)
 
 
 def _mcp_entries(config: Any, origin: str, source: str) -> List[Found]:
@@ -247,6 +249,40 @@ class Launch(list):
     env: Optional[Dict[str, str]] = None
 
 
+TOOL_OF_SERVER = re.compile(r"mcp__([A-Za-z0-9_\-.]+?)__[A-Za-z0-9_\-]")
+
+
+def installed_plugins(plugins: Path) -> List[Tuple[str, Path]]:
+    """(name, folder) of each plugin installed in Claude Code, from its record of installed plugins: the folder of the version in use."""
+    data = _load_json(plugins / "installed_plugins.json")
+    table = data.get("plugins") if isinstance(data, dict) else None
+    out: List[Tuple[str, Path]] = []
+    for key, rows in (table or {}).items():
+        row = rows[0] if isinstance(rows, list) and rows else rows
+        where = row.get("installPath") if isinstance(row, dict) else None
+        if isinstance(key, str) and isinstance(where, str) and Path(where).is_dir():
+            out.append((key.split("@", 1)[0], Path(where)))
+    return sorted(out)
+
+
+def catalogue_plugins(plugins: Path) -> List[Dict[str, Any]]:
+    """The plugins the marketplaces offer and that are not installed: name, marketplace, description, folder, and the skills and servers they would bring."""
+    have = {name for name, _root in installed_plugins(plugins)}
+    out: List[Dict[str, Any]] = []
+    base = plugins / "marketplaces"
+    for meta in sorted(base.glob("*/*/*/.claude-plugin/plugin.json")) if base.is_dir() else []:
+        root = meta.parent.parent
+        info = _load_json(meta) if meta.is_file() else {}
+        name = str((info or {}).get("name") or root.name)
+        if name in have or _disabled(root):
+            continue
+        skills = [f.parent.name for f in sorted(root.rglob("SKILL.md"))]
+        servers = [x.name for m in sorted(root.rglob(".mcp.json")) for x in _mcp_entries(_load_json(m), "", str(m))]
+        out.append({"name": name, "marketplace": root.relative_to(base).parts[0], "description": " ".join(str((info or {}).get("description") or "").split())[:DESC_CHARS],
+                    "path": str(root), "skills": skills, "servers": servers})
+    return out
+
+
 def discover(workspace: Path, home: Optional[Path] = None, appdata: Optional[Path] = None, folders: Sequence[str] = ()) -> List[Found]:
     """Everything found, in a fixed order; the first of a name wins (the folders the person named, then their own, then the project's,
     then plugins')."""
@@ -267,18 +303,15 @@ def discover(workspace: Path, home: Optional[Path] = None, appdata: Optional[Pat
     skills_in(workspace / ".agents" / "skills", "project")
     plugins = home / ".claude" / "plugins"
     if plugins.is_dir() and not _disabled(plugins):
-        for f in sorted(plugins.rglob("SKILL.md")):
-            if _disabled(f):
-                continue
-            parts = f.relative_to(plugins).parts
-            plugin = parts[parts.index("cache") + 2] if "cache" in parts and len(parts) > parts.index("cache") + 2 else parts[0]
-            if entry := _read_skill(f, f"plugin:{plugin}"):
-                found.append(entry)
-        for f in sorted(plugins.rglob(".mcp.json")):
-            if not _disabled(f):
-                parts = f.relative_to(plugins).parts
-                plugin = parts[parts.index("cache") + 2] if "cache" in parts and len(parts) > parts.index("cache") + 2 else parts[0]
-                found += _mcp_entries(_load_json(f), f"plugin:{plugin}", str(f))
+        # the plugins installed in Claude Code, each from its own folder; the marketplaces' folders are only catalogues of what can be installed
+        for plugin, root in installed_plugins(plugins):
+            for f in sorted(root.rglob("SKILL.md")):
+                if not _disabled(f) and (entry := _read_skill(f, f"plugin:{plugin}")):
+                    found.append(entry)
+            for f in sorted(root.rglob(".mcp.json")):
+                if not _disabled(f):
+                    found += _mcp_entries(_load_json(f), f"plugin:{plugin}", str(f))
+        skills_in(plugins / "synced", "plugin:synced")               # the skills Claude.ai keeps in step with the account
     for cfg, origin in ((home / ".claude.json", "user"), (workspace / ".mcp.json", "project"),
                         (appdata / "Claude" / "claude_desktop_config.json" if appdata else None, "claude_desktop")):
         if cfg is not None and cfg.is_file():
@@ -433,7 +466,7 @@ class CapabilityIndex:
                 self._raw = {f.id: f.raw_command for f in found if f.raw_command}
                 self._urls = {f.id: f.url for f in found if f.url}
                 base = [{"id": f.id, "name": f.name, "kind": f.kind, "origin": f.origin, "path": f.path, "sha": f.sha, "command": f.command,
-                         "description": f.description, "tags": f.tags, **({"remote": True} if f.url else {})} for f in found]
+                         "description": f.description, "tags": f.tags, **({"remote": True} if f.url else {}), **({"uses": f.uses} if f.uses else {})} for f in found]
                 self._base = self._builtins() + base
             overrides, off = self.overrides(), set(self.settings()["off"])
             entries = []

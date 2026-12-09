@@ -68,6 +68,7 @@ from serve.projects import ProjectStore
 from serve.chat_folders import ChatFolderStore, FolderError
 from serve.remote import KEY_TTL_DAYS, MODE_ORDER, ApiKeys, Installer, RemoteAccess, tailscale_peers, tailscale_status, tailscale_up
 from serve.connectors_api import ConnectorError, ConnectorsApi
+from tadamoo.capabilities import catalogue_plugins
 from serve.connectors_install import ConnectorInstaller
 from serve.contacts_api import ContactsApi, ContactsError
 from tadamoo.contacts import ContactStore
@@ -2994,7 +2995,8 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 from tadamoo.client import TadamooClient
                 return llm.client_for("technical", TadamooClient(base_url=f"http://127.0.0.1:{self.server.server_address[1]}", api_key=svc.api_key or None))
             return ConnectorsApi(lambda: self._caps().overview()["entries"], lambda: (self._pskills().store.list(), ()), Providers(userdata.path("connectors") / "providers.json"), get, reviewer,
-                                ConnectorInstaller(self._caps(), userdata.path("connectors"), userdata.path("vault")))
+                                ConnectorInstaller(self._caps(), userdata.path("connectors"), userdata.path("vault")),
+                                catalogue=lambda: catalogue_plugins(Path.home() / ".claude" / "plugins"))
 
         def _connectors_post(self, path="/api/connectors/providers"):
             if not settings.is_loopback(self.client_address[0]):
