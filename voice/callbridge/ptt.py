@@ -488,7 +488,32 @@ class PushToTalkManager:
         self._listener: KeyHook | None = None
         # Modalita' della sessione corrente: "half" | "full" | None.
         self._mode: str | None = None
+        # The last voice read for the personality: used when TaDaMoo does not answer in time, instead of a generic voice.
+        self._last_voice: dict = {}
 
+
+    def _session_voice(self, avatar_name: str) -> tuple[str, str]:
+        """(voice, engine) a session speaks with: the personality's own (Settings > Personalities), with or without the avatar; else the voice
+        the avatar was made with; else the last one read for the personality; cfg.default_voice only when none is known. The engine too, not
+        only the name: cloned voices exist with the same name on several engines."""
+        found, source = {}, ""
+        if self.cfg.brain_persona:
+            from .tadamoo_api import TadamooApi
+            from voice import persona_link
+            api = TadamooApi(self.cfg.tadamoo_base_url, self.cfg.tadamoo_token, timeout=5)
+            found, source = persona_link.voice_of(self.cfg.brain_persona, api), "personality"
+            if found.get("voice"):
+                self._last_voice = found
+        if not found.get("voice") and avatar_name and self._avatar is not None:
+            found, source = self._avatar.voice_for(avatar_name), "avatar"
+        if not found.get("voice") and self._last_voice:
+            found, source = self._last_voice, "last read"
+            log.warning("session voice: personality %r not read, last voice kept", self.cfg.brain_persona)
+        if not found.get("voice"):
+            log.warning("session voice: no voice for personality %r, default %s", self.cfg.brain_persona, self.cfg.default_voice)
+            return self.cfg.default_voice, ""
+        log.info("session voice: %s (%s, from the %s)", found["voice"], found.get("engine") or "?", source)
+        return found["voice"], (found.get("engine") or "").strip()
 
     @property
     def _avatar(self):
@@ -759,7 +784,7 @@ class PushToTalkManager:
         except Exception as e:  # noqa: BLE001 - device di default non disponibili
             log.error("Push-to-talk: device audio non disponibili: %s", e)
             return False
-        # Avatar: usa la persona di `avatar_persona` e la sua voce (dal manifest).
+        # Avatar: usa l'avatar di `avatar_persona`; la voce e' quella della personalita' (_session_voice).
         # Se la persona non e' configurata, degrada a sessione normale (warning).
         use_avatar = bool(avatar and self._avatar is not None)
         persona = self.cfg.avatar_persona if use_avatar else ""
@@ -767,28 +792,12 @@ class PushToTalkManager:
             log.warning("Push-to-talk avatar richiesto ma avatar_persona vuota: "
                         "avvio senza avatar")
             use_avatar = False
-        voice, voice_engine, lang = self.cfg.default_voice, "", self.cfg.default_lang
-        if use_avatar:
-            # Anche il MOTORE, non solo il nome della voce: le voci clonate
-            # esistono con lo stesso nome su Chatterbox, XTTS e CosyVoice, e
-            # senza dirlo la persona veniva fatta parlare da un altro motore.
-            voce_persona = self._avatar.voice_for(persona)
-            voice = voce_persona.get("voice") or self.cfg.default_voice
-            voice_engine = (voce_persona.get("engine") or "").strip()
+        lang = self.cfg.default_lang
+        voice, voice_engine = self._session_voice(persona if use_avatar else "")
+        if use_avatar and not self._avatar.is_ready(persona):
             # Avvio del worker in background (la prima preparazione di un clip
             # puo' richiedere minuti); se e' gia' caldo sulla persona, riuso.
-            if not self._avatar.is_ready(persona):
-                self._avatar.start_async(persona)
-        elif self.cfg.brain_persona:
-            # Senza avatar la sessione parlava comunque con una voce generica
-            # (cfg.default_voice, spesso un motore legato a una sola lingua):
-            # stessa voce della personalita' scelta, per coerenza con l'avatar
-            # e col test sentence (voice/persona_link.py).
-            from .tadamoo_api import TadamooApi
-            from voice import persona_link
-            voce_persona = persona_link.voice_of(self.cfg.brain_persona, TadamooApi(self.cfg.tadamoo_base_url, self.cfg.tadamoo_token, timeout=5))
-            voice = voce_persona.get("voice") or self.cfg.default_voice
-            voice_engine = (voce_persona.get("engine") or "").strip()
+            self._avatar.start_async(persona)
 
         # Il cervello di QUESTA sessione: le due copie condividono i cervelli e il
         # registro degli scambi, il modo e' proprio (lo cambia un comando vocale).

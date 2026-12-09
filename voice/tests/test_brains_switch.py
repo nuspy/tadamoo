@@ -195,6 +195,62 @@ def test_a_session_without_an_avatar_still_speaks_with_the_personas_own_voice(mo
     assert (made["voice"], made["voice_engine"]) == ("Chandra MacFarland", "xtts")
 
 
+def _voice_rig(monkeypatch, voice_of, avatar=None):
+    from voice import persona_link
+    from callbridge import engines, ptt
+
+    cfg = Config()
+    cfg.brain_persona = "shan"
+    cfg.avatar_persona = "shan"
+    monkeypatch.setattr(engines, "in_sospensione", lambda: False)
+    monkeypatch.setattr(ptt, "ensure_models_loaded", lambda cfg: True)
+    monkeypatch.setattr(ptt, "negotiate_sample_rate", lambda i, o, rate: rate)
+    monkeypatch.setattr(persona_link, "voice_of", voice_of)
+    made = []
+
+    class FakeSession:
+        def __init__(self, cfg, brain, in_idx, out_idx, rate, voice, lang, half_duplex=True, voice_engine="", **kw):
+            made.append((voice, voice_engine))
+
+        def run(self):
+            pass
+
+    monkeypatch.setattr(ptt, "PushToTalkSession", FakeSession)
+    monkeypatch.setattr(ptt, "AvatarPushToTalkSession", FakeSession, raising=False)
+    return ptt.PushToTalkManager(cfg, make_brain(cfg), avatar=avatar), made, cfg
+
+
+def test_a_session_with_the_avatar_speaks_with_the_personalitys_voice_not_a_generic_one(monkeypatch):
+    """The avatar's folder may have no voice of its own: the session used to fall back to cfg.default_voice (Kokoro), a second voice for Shan."""
+    class Avatar:
+        def voice_for(self, name):
+            return {}
+
+        def is_ready(self, name):
+            return True
+
+    m, made, _cfg = _voice_rig(monkeypatch, lambda slug, api: {"engine": "xtts", "voice": "Chandra MacFarland"}, Avatar())
+    assert m._session_voice("shan") == ("Chandra MacFarland", "xtts")
+
+
+def test_when_tadamoo_does_not_answer_the_last_voice_of_the_personality_is_kept(monkeypatch, caplog):
+    answers = [{"engine": "xtts", "voice": "Chandra MacFarland"}, {}]
+    m, made, cfg = _voice_rig(monkeypatch, lambda slug, api: answers.pop(0))
+    assert m._start_session_reserved("direct", True)
+    m._session = None
+    with caplog.at_level("WARNING"):
+        assert m._session_voice("") == ("Chandra MacFarland", "xtts")
+    assert "last voice kept" in caplog.text
+    assert made[0] == ("Chandra MacFarland", "xtts")
+
+
+def test_a_generic_voice_only_when_no_voice_was_ever_read_and_the_log_says_so(monkeypatch, caplog):
+    m, made, cfg = _voice_rig(monkeypatch, lambda slug, api: {})
+    with caplog.at_level("WARNING"):
+        assert m._session_voice("") == (cfg.default_voice, "")
+    assert "no voice for personality 'shan'" in caplog.text
+
+
 def test_a_headphones_twin_with_a_key_is_registered_and_listens_all_the_time():
     from callbridge import ptt
 
