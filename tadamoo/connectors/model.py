@@ -31,6 +31,7 @@ class Item:
     update_available: bool = False
     parents: Tuple[str, ...] = ()
     children: Tuple[str, ...] = ()
+    uses: Tuple[str, ...] = ()                     # a skill: the ids of the MCP servers whose tools it needs
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:

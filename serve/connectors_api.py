@@ -39,7 +39,8 @@ def _has_docker() -> bool:
 
 
 class ConnectorsApi:
-    def __init__(self, entries: Any, personal: Any, providers: Any = None, get: Any = None, reviewer: Optional[Callable[[], Any]] = None, installer: Any = None) -> None:
+    def __init__(self, entries: Any, personal: Any, providers: Any = None, get: Any = None, reviewer: Optional[Callable[[], Any]] = None, installer: Any = None,
+                 catalogue: Optional[Callable[[], Any]] = None) -> None:
         """`entries` returns the entries of the capability index, `personal` the personal skills (and the slugs switched off); both are called on every request. `providers` is the
         list the person set (tadamoo/connectors/providers.py) and `get` fetches an address: with them the "available" band is made from the enabled providers."""
         self._entries = entries
@@ -47,11 +48,12 @@ class ConnectorsApi:
         self.providers, self._get = providers, get
         self.installer = installer                            # serve/connectors_install.py: installs and removes (None: the tab only looks)
         self.reviewer = reviewer                              # gives the model client for the review (None: the facts sheet only)
+        self.catalogue = catalogue                            # the plugins the marketplaces offer, not installed (None: not listed)
 
     def inventory(self, query: str = "") -> Inventory:
         skills, off = self._personal()
         extra = prov.available(self.providers.list(), self._get, query) if self.providers is not None and self._get is not None else []
-        return inventory.build(self._entries(), skills, off, extra)
+        return inventory.build(self._entries(), skills, off, extra, self.catalogue() if self.catalogue is not None else ())
 
     def provider_rows(self) -> Dict[str, Any]:
         return {"providers": self.providers.list() if self.providers is not None else [], "kinds": list(prov.KINDS), "trust": list(prov.TRUST)}

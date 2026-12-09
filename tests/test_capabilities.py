@@ -33,6 +33,13 @@ def world(tmp_path):
     skill(home / ".claude" / "plugins" / "cache" / "market" / "figma" / "1.0" / "skills", "chart-reader", "Analyze a chart or diagram in an image.")
     skill(home / ".claude" / "skills.disabled", "hidden", "Never shown")
     skill(home / ".claude" / "plugins" / "cache" / "market" / "old.disabled" / "skills", "ghost", "Never shown either")
+    plugins = home / ".claude" / "plugins"
+    (plugins / "installed_plugins.json").write_text(json.dumps({"version": 2, "plugins": {
+        "figma@market": [{"installPath": str(plugins / "cache" / "market" / "figma" / "1.0")}],
+        "old@market": [{"installPath": str(plugins / "cache" / "market" / "old.disabled")}]}}), encoding="utf-8")
+    skill(plugins / "marketplaces" / "market" / "plugins" / "slides" / "skills", "catalogue-only", "A plugin the marketplace offers and nobody installed.")
+    (plugins / "marketplaces" / "market" / "plugins" / "slides" / ".claude-plugin").mkdir(parents=True)
+    (plugins / "marketplaces" / "market" / "plugins" / "slides" / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "slides", "description": "Make slides"}), encoding="utf-8")
     (home / ".claude.json").write_text(json.dumps({"mcpServers": {"github": {"command": "npx", "args": ["-y", "@github/mcp", "--token", SECRET, f"--api-key={SECRET}"],
                                                                       "env": {"GITHUB_TOKEN": SECRET}}, "remote": {"url": "https://x.example/mcp?key=" + SECRET}}}), encoding="utf-8")
     (ws / ".mcp.json").write_text(json.dumps({"mcpServers": {"vision-mcp": {"command": "python", "args": ["-m", "vision_server"], "env": {"K": SECRET}}}}), encoding="utf-8")
@@ -47,13 +54,15 @@ def by_id(idx):
 
 
 def test_discovery_finds_skills_plugins_and_servers_from_every_source_and_skips_disabled(world):
-    idx, *_ = world
+    idx, home, *_ = world
     e = by_id(idx)
     assert {"skill:ocr-reader", "skill:image-maker", "skill:pdf-tools", "skill:chart-reader", "mcp:github", "mcp:remote", "mcp:vision-mcp", "mcp:files",
             "builtin:vision"} <= set(e)
     assert "skill:hidden" not in e and "skill:ghost" not in e
     assert e["skill:ocr-reader"]["origin"] == "user"                                 # the person's own wins over the project's copy
     assert e["skill:chart-reader"]["origin"] == "plugin:figma"
+    assert "skill:catalogue-only" not in e                                              # a marketplace only offers it: listed in Connectors to be installed, never used
+    assert [p["name"] for p in cap.catalogue_plugins(home / ".claude" / "plugins")] == ["slides"]
     assert e["mcp:vision-mcp"]["origin"] == "project" and e["mcp:files"]["origin"] == "claude_desktop"
 
 

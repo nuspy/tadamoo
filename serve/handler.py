@@ -68,6 +68,7 @@ from serve.projects import ProjectStore
 from serve.chat_folders import ChatFolderStore, FolderError
 from serve.remote import KEY_TTL_DAYS, MODE_ORDER, ApiKeys, Installer, RemoteAccess, tailscale_peers, tailscale_status, tailscale_up
 from serve.connectors_api import ConnectorError, ConnectorsApi
+from tadamoo.capabilities import catalogue_plugins
 from serve.connectors_install import ConnectorInstaller
 from serve.contacts_api import ContactsApi, ContactsError
 from tadamoo.contacts import ContactStore
@@ -780,11 +781,14 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             if path.startswith("/web/"):
                 name = path[len("/web/"):]
                 types = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                         ".svg": "image/svg+xml", ".png": "image/png"}
+                         ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".html": "text/html; charset=utf-8"}
                 f = ROOT / "serve" / "web" / name
                 ext = os.path.splitext(name)[1]
                 vendored = name.startswith("vendor/") and name.count("/") == 1 and "\\" not in name and not name.endswith(".txt")      # one folder of third-party scripts
-                if (("/" in name or "\\" in name) and not vendored) or ext not in types or not f.is_file():
+                manual = re.fullmatch(r"help/(img/)?[A-Za-z0-9_-]+\.(html|webp|css|js)", name) is not None                            # the user manual and its pictures
+                if ext == ".html" and not manual:
+                    ext = ""
+                if (("/" in name or "\\" in name) and not vendored and not manual) or ext not in types or not f.is_file():
                     self._json(404, {"error": {"message": "not found"}})
                     return
                 body = f.read_bytes()
@@ -2991,7 +2995,8 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 from tadamoo.client import TadamooClient
                 return llm.client_for("technical", TadamooClient(base_url=f"http://127.0.0.1:{self.server.server_address[1]}", api_key=svc.api_key or None))
             return ConnectorsApi(lambda: self._caps().overview()["entries"], lambda: (self._pskills().store.list(), ()), Providers(userdata.path("connectors") / "providers.json"), get, reviewer,
-                                ConnectorInstaller(self._caps(), userdata.path("connectors"), userdata.path("vault")))
+                                ConnectorInstaller(self._caps(), userdata.path("connectors"), userdata.path("vault")),
+                                catalogue=lambda: catalogue_plugins(Path.home() / ".claude" / "plugins"))
 
         def _connectors_post(self, path="/api/connectors/providers"):
             if not settings.is_loopback(self.client_address[0]):
