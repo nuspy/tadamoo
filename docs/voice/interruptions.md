@@ -79,8 +79,12 @@ is taken back after 60 s with `resume_offer {text: ""}`. A stop word leaves noth
 |---|---|---|
 | `enabled` | true | off: a `start` while the reply plays stops it, as without the manager |
 | `judge_timeout_ms` | 800 | 200 to 5000 |
-| `duck_level` | 0.3 | 0 to 0.9 |
+| `duck_level` | 0.3 | 0 to 0.9 (the PC's ducking too) |
 | `resume_offer` | true | |
+| `duck_min_voice_s` | 0.2 | 0.05 to 2: the PC's voice before ducking (`duplex.md`) |
+| `interrupt_min_voice_s` | 0.5 | 0.1 to 3: the PC's voice before pausing |
+| `duck_release_s` | 2.0 | 0.5 to 10: silence before the PC's voice goes on |
+| `smart_turn` | true | Smart Turn on the end of a turn (`duplex.md`) |
 
 A change applies from the next phone connection. Switching the use `interruption` off in the technical session's settings has the same effect as
 no session: the rules decide and the grey zone is `finish_then_answer`.

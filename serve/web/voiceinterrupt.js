@@ -36,6 +36,8 @@
     ui.offer.checked = cfg.resume_offer;
     ui.timeout.value = String(cfg.judge_timeout_ms);
     ui.duck.value = String(Math.round(cfg.duck_level * 100));
+    for (const key of ["duck_min_voice_s", "interrupt_min_voice_s", "duck_release_s"]) if (document.activeElement !== ui[key]) ui[key].value = String(cfg[key]);
+    ui.smart.checked = cfg.smart_turn;
     ui.timeout.disabled = ui.duck.disabled = ui.offer.disabled = !cfg.enabled;
     ui.note.textContent = note.text; ui.note.hidden = !note.text; ui.note.dataset.bad = note.bad ? "1" : "0";
     ui.note.setAttribute("role", note.bad ? "alert" : "status");
@@ -55,9 +57,19 @@
     const [tw, timeout] = number("vi-timeout", "vi.timeout", "vi.timeout.help", 200, 5000, 50, () => save(api, { judge_timeout_ms: Number(timeout.value) }));
     const [dw, duck] = number("vi-duck", "vi.duck", "vi.duck.help", 0, 90, 5, () => save(api, { duck_level: Number(duck.value) / 100 }));
     const [ow, offer] = check("vi-offer", "vi.offer", "vi.offer.help", () => save(api, { resume_offer: offer.checked }));
+    // the PC's full duplex: seconds of voice before ducking and pausing, of silence before going on (docs/voice/duplex.md)
+    const secs = (key, id, min, max) => {
+      const [w, i] = number(id, "vi." + key, "vi." + key + ".help", min, max, 0.05, () => save(api, { [key]: Number(i.value) }));
+      i.inputMode = "decimal";
+      return [w, i];
+    };
+    const [d1w, d1] = secs("duck_min_voice_s", "vi-duck-voice", 0.05, 2);
+    const [d2w, d2] = secs("interrupt_min_voice_s", "vi-pause-voice", 0.1, 3);
+    const [d3w, d3] = secs("duck_release_s", "vi-release", 0.5, 10);
+    const [sw, smart] = check("vi-smart", "vi.smart_turn", "vi.smart_turn.help", () => save(api, { smart_turn: smart.checked }));
     const status = el("p", "vt-note"); status.id = "vi-note"; status.hidden = true;
-    box.append(h, el("p", "vt-help", T("vi.intro")), ew, tw, dw, ow, el("p", "vt-help", T("vi.session")), status);
-    Object.assign(ui, { enabled, timeout, duck, offer, note: status });
+    box.append(h, el("p", "vt-help", T("vi.intro")), ew, tw, dw, ow, d1w, d2w, d3w, sw, el("p", "vt-help", T("vi.session")), status);
+    Object.assign(ui, { enabled, timeout, duck, offer, duck_min_voice_s: d1, interrupt_min_voice_s: d2, duck_release_s: d3, smart, note: status });
     return box;
   }
 

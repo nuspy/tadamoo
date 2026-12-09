@@ -15,7 +15,8 @@ The file is the one serve/voice_settings.py writes:
      "avatar": {"virtual_camera": true|false, "enhance": {"upscale": "none|basic|rtx_video", "scale": 2, "interpolate": "none|basic", "factor": 2,
                 "worker_fps_cap": 0, "worker_height_cap": 0, "rtx_video_path": "<DLL>"},
                 "engines": {"pc|web|android|esp32": "<engine id>"}, "resolution": {"pc|web|android|esp32": <height>}, "fps_hint": 5..60},
-     "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
+     "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false,
+                       "duck_min_voice_s": 0.05..2, "interrupt_min_voice_s": 0.1..3, "duck_release_s": 0.5..10, "smart_turn": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
      "wake": {"action": "off|voice|avatar", "phrase": "Hey Shan", "owner_only": true|false,
@@ -387,7 +388,8 @@ def overrides(settings: Settings) -> dict:
     out["avatar_fps_hint"] = settings.avatar.engines.fps_hint
     i = settings.interruptions
     out.update(interruptions_enabled=i.enabled, interruption_judge_timeout_ms=i.judge_timeout_ms, interruption_duck_level=i.duck_level,
-               interruption_resume_offer=i.resume_offer)
+               interruption_resume_offer=i.resume_offer, duck_min_voice_s=i.duck_min_voice_s, interrupt_min_voice_s=i.interrupt_min_voice_s,
+               duck_release_s=i.duck_release_s, smart_turn_enabled=i.smart_turn)
     lang = settings.language
     out.update(language_follow=lang.follow, language_enabled=list(lang.enabled), language_threshold=lang.threshold, language_short_s=lang.short_s,
                language_voices=dict(lang.voices))

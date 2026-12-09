@@ -798,7 +798,10 @@ def set_meetings(req) -> dict:
 
 
 # ---------------------------------------------------------------------------------------- speaking over the avatar
-INTERRUPTIONS_DEFAULT = {"enabled": True, "judge_timeout_ms": 800, "duck_level": 0.3, "resume_offer": True}    # voice/callbridge/interruption.py holds the same (a test compares)
+INTERRUPTIONS_DEFAULT = {"enabled": True, "judge_timeout_ms": 800, "duck_level": 0.3, "resume_offer": True,
+                         "duck_min_voice_s": 0.2, "interrupt_min_voice_s": 0.5, "duck_release_s": 2.0, "smart_turn": True}    # voice/callbridge/interruption.py holds the same (a test compares)
+# the PC's full duplex (docs/voice/duplex.md): allowed seconds of voice before ducking and before pausing, of silence before going on
+INTERRUPTION_SECONDS = {"duck_min_voice_s": (0.05, 2.0), "interrupt_min_voice_s": (0.1, 3.0), "duck_release_s": (0.5, 10.0)}
 JUDGE_TIMEOUT_MS = (200, 5000)
 DUCK_LEVEL = (0.0, 0.9)
 
@@ -812,9 +815,12 @@ def interruptions() -> dict:
     stored = _read().get("interruptions")
     stored = stored if isinstance(stored, dict) else {}
     out = dict(INTERRUPTIONS_DEFAULT)
-    for key in ("enabled", "resume_offer"):
+    for key in ("enabled", "resume_offer", "smart_turn"):
         if isinstance(stored.get(key), bool):
             out[key] = stored[key]
+    for key, (lo, hi) in INTERRUPTION_SECONDS.items():
+        if _number_in(stored.get(key), lo, hi):
+            out[key] = round(float(stored[key]), 2)
     if _whole_in(stored.get("judge_timeout_ms"), *JUDGE_TIMEOUT_MS):
         out["judge_timeout_ms"] = stored["judge_timeout_ms"]
     if _duck_ok(stored.get("duck_level")):
@@ -830,11 +836,17 @@ def check_interruptions(req) -> dict:
         if key not in INTERRUPTIONS_DEFAULT:
             raise VoiceSettingsError("field", f"Unknown field: {key}.", f"Campo sconosciuto: {key}.")
     out: dict = {}
-    for key in ("enabled", "resume_offer"):
+    for key in ("enabled", "resume_offer", "smart_turn"):
         if key in req:
             if not isinstance(req[key], bool):
                 raise VoiceSettingsError(key, f"{key} is true or false.", f"{key} è true o false.")
             out[key] = req[key]
+    for key, (lo, hi) in INTERRUPTION_SECONDS.items():
+        if key in req:
+            if not _number_in(req[key], lo, hi):
+                lo_it, hi_it = f"{lo:g}".replace(".", ","), f"{hi:g}".replace(".", ",")
+                raise VoiceSettingsError(key, f"{key} is a number of seconds from {lo:g} to {hi:g}.", f"{key} è un numero di secondi da {lo_it} a {hi_it}.")
+            out[key] = round(float(req[key]), 2)
     if "judge_timeout_ms" in req:
         if not _whole_in(req["judge_timeout_ms"], *JUDGE_TIMEOUT_MS):
             raise VoiceSettingsError("judge_timeout_ms", f"The time to judge is a whole number of milliseconds from {JUDGE_TIMEOUT_MS[0]} to {JUDGE_TIMEOUT_MS[1]}.",

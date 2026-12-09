@@ -136,17 +136,17 @@
     wrap.append(row, el("p", "vt-help", T("vt.hotkeys.help")));
     return wrap;
   }
-  function seconds(key, id, lo, hi, dflt) {                               // half duplex: a number of seconds of voice.json brain
-    const wrap = el("div", "vt-field"), label = el("label", "", T("vt." + id)), input = el("input");
+  function seconds(key, id, labelKey, helpKey, lo, hi, dflt) {            // half duplex: a number of seconds of voice.json brain
+    const wrap = el("div", "vt-field"), label = el("label", "", T(labelKey)), input = el("input");
     label.htmlFor = "vb-" + id; input.id = "vb-" + id; input.type = "number"; input.min = String(lo); input.max = String(hi); input.step = "0.1"; input.inputMode = "decimal";
     input.value = String(B[key] ?? dflt);
     input.onchange = () => { const v = parseFloat(input.value); if (v >= lo && v <= hi) saveBrain({ [key]: v }); };
-    wrap.append(label, input, el("p", "vt-help", T("vt." + id + ".help")));
+    wrap.append(label, input, el("p", "vt-help", T(helpKey)));
     return wrap;
   }
-  const turnPause = () => seconds("turn_pause_s", "pause", 0.8, 5, 1.5);
-  const firstPiece = () => seconds("tts_first_s", "first", 1, 10, 3);
-  const pieceMax = () => seconds("tts_piece_max_s", "piecemax", 5, 60, 30);
+  const turnPause = () => seconds("turn_pause_s", "pause", "vt.pause", "vt.pause.help", 0.8, 5, 1.5);
+  const firstPiece = () => seconds("tts_first_s", "first", "vt.first", "vt.first.help", 1, 10, 3);
+  const pieceMax = () => seconds("tts_piece_max_s", "piecemax", "vt.piecemax", "vt.piecemax.help", 5, 60, 30);
   async function saveBrain(change) {
     const r = await api("POST", "api/voice/brain", change);
     if (r.ok) { B = r.data; brainMsg = { text: T("vt.saved"), bad: false }; } else brainMsg = { text: errText(r), bad: true };

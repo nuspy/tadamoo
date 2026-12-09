@@ -22,7 +22,8 @@ TAB = (WEB / "voicetab.js").read_text(encoding="utf-8")
 I18N = (WEB / "i18n.js").read_text(encoding="utf-8")
 HANDLER = (WEB.parent / "handler.py").read_text(encoding="utf-8")
 
-DEFAULT = {"enabled": True, "judge_timeout_ms": 800, "duck_level": 0.3, "resume_offer": True}
+DEFAULT = {"enabled": True, "judge_timeout_ms": 800, "duck_level": 0.3, "resume_offer": True,
+           "duck_min_voice_s": 0.2, "interrupt_min_voice_s": 0.5, "duck_release_s": 2.0, "smart_turn": True}
 
 
 class Base(unittest.TestCase):
@@ -49,9 +50,14 @@ class SettingsTest(Base):
         finally:
             sys.path.pop(0)
         s = Interruptions()
-        self.assertEqual({"enabled": s.enabled, "judge_timeout_ms": s.judge_timeout_ms, "duck_level": s.duck_level, "resume_offer": s.resume_offer}, DEFAULT)
-        self.assertEqual(Interruptions.parse(vs.set_interruptions({"enabled": False, "judge_timeout_ms": 1200, "duck_level": 0.5, "resume_offer": False})),
-                         Interruptions(False, 1200, 0.5, False))                   # what is written is what the service reads
+        self.assertEqual({"enabled": s.enabled, "judge_timeout_ms": s.judge_timeout_ms, "duck_level": s.duck_level, "resume_offer": s.resume_offer,
+                          "duck_min_voice_s": s.duck_min_voice_s, "interrupt_min_voice_s": s.interrupt_min_voice_s, "duck_release_s": s.duck_release_s,
+                          "smart_turn": s.smart_turn}, DEFAULT)
+        self.assertEqual(Interruptions.SECONDS, vs.INTERRUPTION_SECONDS)
+        self.assertEqual(Interruptions.parse(vs.set_interruptions({"enabled": False, "judge_timeout_ms": 1200, "duck_level": 0.5, "resume_offer": False,
+                                                                   "duck_min_voice_s": 0.3, "interrupt_min_voice_s": 0.8, "duck_release_s": 3,
+                                                                   "smart_turn": False})),
+                         Interruptions(False, 1200, 0.5, False, 0.3, 0.8, 3.0, False))   # what is written is what the service reads
 
     def test_a_change_is_checked_and_only_the_named_fields_are_stored(self):
         out = vs.set_interruptions({"judge_timeout_ms": 1500})
@@ -62,7 +68,8 @@ class SettingsTest(Base):
 
     def test_every_bad_value_is_refused_and_nothing_is_written(self):
         bad = [{"enabled": "yes"}, {"resume_offer": 1}, {"judge_timeout_ms": 199}, {"judge_timeout_ms": 5001}, {"judge_timeout_ms": 800.5}, {"judge_timeout_ms": "800"},
-               {"judge_timeout_ms": True}, {"duck_level": -0.1}, {"duck_level": 0.91}, {"duck_level": "0.3"}, {"duck_level": True}, {"nothing": 1}, [], "x", None]
+               {"judge_timeout_ms": True}, {"duck_level": -0.1}, {"duck_level": 0.91}, {"duck_level": "0.3"}, {"duck_level": True}, {"nothing": 1}, [], "x", None,
+               {"duck_min_voice_s": 0.01}, {"interrupt_min_voice_s": 3.5}, {"duck_release_s": 0.4}, {"duck_release_s": "2"}, {"smart_turn": "yes"}]
         for req in bad:
             with self.assertRaises(vs.VoiceSettingsError, msg=str(req)):
                 vs.set_interruptions(req)

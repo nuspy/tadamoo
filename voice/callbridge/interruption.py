@@ -82,16 +82,33 @@ class Interruptions:
     judge_timeout_ms: int = 800
     duck_level: float = 0.3
     resume_offer: bool = True
+    # the PC's full duplex, by the VAD on the cleaned microphone (docs/voice/duplex.md): seconds of voice before ducking and before
+    # pausing, seconds of silence before the voice comes back; Smart Turn on the end of a turn
+    duck_min_voice_s: float = 0.2
+    interrupt_min_voice_s: float = 0.5
+    duck_release_s: float = 2.0
+    smart_turn: bool = True
+
+    #: the allowed range of each number of seconds (voice.json; serve/voice_settings.py holds the same)
+    SECONDS = {"duck_min_voice_s": (0.05, 2.0), "interrupt_min_voice_s": (0.1, 3.0), "duck_release_s": (0.5, 10.0)}
 
     @classmethod
     def parse(cls, stored) -> "Interruptions":
         """The stored object; a missing or bad value takes its default."""
         s = stored if isinstance(stored, dict) else {}
         ms, duck = s.get("judge_timeout_ms"), s.get("duck_level")
+
+        def seconds(key):
+            v = s.get(key)
+            lo, hi = cls.SECONDS[key]
+            return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi else getattr(cls, key)
+
         return cls(s.get("enabled") is not False,
                    ms if isinstance(ms, int) and not isinstance(ms, bool) and 200 <= ms <= 5000 else cls.judge_timeout_ms,
                    float(duck) if isinstance(duck, (int, float)) and not isinstance(duck, bool) and 0.0 <= duck <= 0.9 else cls.duck_level,
-                   s.get("resume_offer") is not False)
+                   s.get("resume_offer") is not False,
+                   seconds("duck_min_voice_s"), seconds("interrupt_min_voice_s"), seconds("duck_release_s"),
+                   s.get("smart_turn") is not False)
 
 
 @dataclass(frozen=True)
