@@ -63,6 +63,15 @@ static class Program
             if (!ok) failures.Add("the new key is not accepted: " + text);
         }
 
+        // the voice service is started with the interpreter py.exe would start, never py.exe itself: py.exe starts it before it can join the app's job,
+        // and it then outlives the app
+        string launcher = Environment.GetEnvironmentVariable("PATH").Split(Path.PathSeparator).Select(d => Path.Combine(d.Trim('"'), "py.exe")).FirstOrDefault(File.Exists);
+        if (launcher != null)
+        {
+            string real = VoiceService.Interpreter(launcher, "-3.10");
+            if (real == null || !File.Exists(real) || Path.GetFileName(real).Equals("py.exe", StringComparison.OrdinalIgnoreCase))
+                failures.Add($"the interpreter behind {launcher}: got [{real}]");
+        }
         if (failures.Count == 0) { Console.WriteLine("ok"); return 0; }
         foreach (var f in failures) Console.WriteLine("FAIL " + f);
         return 1;

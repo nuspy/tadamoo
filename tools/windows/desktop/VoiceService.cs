@@ -61,7 +61,7 @@ sealed class VoiceService
             lock (gate)
             {
                 if (adopted) return Healthy(ReadInfoPort()) ? VoiceState.Running : VoiceState.Stopped;
-                if (proc == null) return VoiceState.Stopped;
+                if (proc == null) return Healthy(ReadInfoPort()) ? VoiceState.Running : VoiceState.Stopped;   // one another app started (the window, the tray) answers
                 return ready ? VoiceState.Running : VoiceState.Starting;
             }
         }
@@ -115,6 +115,16 @@ sealed class VoiceService
         try { if (!p.WaitForExit(5000)) p.Kill(true); } catch { }
         p.Dispose();
         Log("stopped");
+    }
+
+    /// <summary>Ends the voice service whoever started it: this app's own by its job, any other (the window's, the tray's, an orphan) over
+    /// its own HTTP API. Turn off uses it: nothing of TaDaMoo is left running but the supervisor and the tray.</summary>
+    public void StopAny()
+    {
+        bool mine;
+        lock (gate) mine = proc != null || adopted;
+        if (mine) Stop();
+        lock (gate) { stopping = true; if (Healthy(ReadInfoPort())) StopAdopted(); }
     }
 
     // must be called under the lock
@@ -310,7 +320,13 @@ sealed class VoiceService
         string env = Environment.GetEnvironmentVariable("TADAMOO_VOICE_PYTHON");
         if (!string.IsNullOrWhiteSpace(env) && File.Exists(env)) return (env, Array.Empty<string>());
         string py = OnPath("py.exe");
-        if (py != null && Works(py, "-3.10")) return (py, new[] { "-3.10" });
+        if (py != null && Works(py, "-3.10"))
+        {
+            // the interpreter py.exe would start, started directly: py.exe starts it at once, before it can be put in this app's job, and
+            // what it started then outlives the app
+            string real = Interpreter(py, "-3.10");
+            return real != null ? (real, Array.Empty<string>()) : (py, new[] { "-3.10" });
+        }
         string python = OnPath("python.exe", skipStore: true);
         if (python != null && Works(python)) return (python, Array.Empty<string>());
         return (null, null);
@@ -328,6 +344,23 @@ sealed class VoiceService
             catch (ArgumentException) { }
         }
         return null;
+    }
+
+    /// <summary>The path of the interpreter a launcher starts (sys.executable), or null.</summary>
+    internal static string Interpreter(string exe, params string[] prefix)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var a in prefix) psi.ArgumentList.Add(a);
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add("import sys; print(sys.executable)");
+            using var p = Process.Start(psi);
+            string line = p.StandardOutput.ReadLine()?.Trim();
+            if (!p.WaitForExit(8000)) { try { p.Kill(true); } catch { } return null; }
+            return p.ExitCode == 0 && !string.IsNullOrEmpty(line) && File.Exists(line) ? line : null;
+        }
+        catch { return null; }
     }
 
     /// <summary>The interpreter runs and is Python 3.10 or newer.</summary>
