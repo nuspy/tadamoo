@@ -108,3 +108,13 @@
 .cx-nvidia { display: grid; gap: 8px; }
 .cx-nvidia .check input { width: 20px; height: 20px; }
 .cx-nvidia-review { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+/* the grouped sub-tabs: a group opens and closes, switches all its items at once and says what is not reachable */
+.cx-group { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.cx-gh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; padding: 8px 12px; cursor: pointer; }
+.cx-group > .cx-list { padding: 0 10px 10px; }
+.cx-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 10px; }
+.cx-bulk .btn { min-height: 44px; }
+.cx-nested { margin: 0 12px 10px 24px; }
+.cx-alert { margin: 0 12px 8px; padding: 6px 10px; border-radius: 6px; border-left: 4px solid #E8B44C; background: var(--surface); }
+.cx-alert-low { border-left-color: var(--fg-3, #888); color: var(--fg-2); }
+.cx-alert-warn { border-left-color: #E8B44C; }

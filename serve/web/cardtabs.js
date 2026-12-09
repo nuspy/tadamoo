@@ -78,7 +78,7 @@
     const on = boxes[titles.indexOf(pick)];
     boxes.forEach(b => { if (!b.id) b.id = "ct-box-" + (++uid); });
 
-    let row = view.querySelector(":scope > .ct-tabs");
+    let row = view.querySelector(".ct-tabs");
     if (!row) {
       row = el("div", "ct-tabs"); row.setAttribute("role", "tablist");
       row.addEventListener("keydown", onKey);
@@ -89,10 +89,13 @@
         clearTimeout(timer); timer = 0; build();
       });
     }
-    // the row goes right above the containers: under what the page puts first (its own sub-tabs, a heading), never above it
+    // the row goes right above the containers, in the smallest part of the page that holds them all: under what the page puts first (its own
+    // sub-tabs, a filter, a heading), never above it
+    let common = boxes[0].parentElement;
+    while (common !== view && !boxes.every(b => common.contains(b))) common = common.parentElement;
     let top = boxes[0];
-    while (top.parentElement && top.parentElement !== view) top = top.parentElement;
-    if (row.nextElementSibling !== top) view.insertBefore(row, top);
+    while (top.parentElement && top.parentElement !== common) top = top.parentElement;
+    if (row.nextElementSibling !== top) common.insertBefore(row, top);
     // the ears are drawn again only when they change, so a page that redraws itself many times a second never takes a tap away
     const sig = key + "\u0001" + titles.join("\u0001") + "\u0001" + boxes.map(b => b.id).join(",") + "\u0001" + pick;
     if (row.dataset.sig !== sig) {
@@ -186,7 +189,7 @@
     try {
       const marks = new Set();
       for (const view of document.querySelectorAll(".view")) {
-        const row = view.querySelector(":scope > .ct-tabs");
+        const row = view.querySelector(".ct-tabs");
         const boxes = view.hidden || view.matches(SKIP) ? [] : tabsOf(view);
         if (boxes.length >= 2) draw(view, boxes, marks);
         else if (row) row.remove();
@@ -206,7 +209,7 @@
   // the container that holds it, at once, so the element is there to see.
   function reveal(target) {
     const view = target && target.closest && target.closest(".view");
-    const row = view && view.querySelector(":scope > .ct-tabs");
+    const row = view && view.querySelector(".ct-tabs");
     if (!row || !target.closest(".ct-off")) return;
     for (const tab of row.querySelectorAll(".ct-tab")) {
       const box = document.getElementById(tab.getAttribute("aria-controls"));

@@ -37,7 +37,7 @@ class CardTabsPageTest(base.PlansApiBase):
 
     def test_the_folder_tabs_are_one_row_per_page_for_a_keyboard_and_a_screen_reader_and_never_redrawn_under_a_tap(self):
         for needle in ('setAttribute("role", "tablist")', 'setAttribute("role", "tab")', 'setAttribute("role", "tabpanel")', '"aria-selected"', '"aria-controls"',
-                       "ArrowRight", "ArrowLeft", "Home", "End", "#view-chat", 'view.querySelector(":scope > .ct-tabs")', "row.dataset.sig !== sig",
+                       "ArrowRight", "ArrowLeft", "Home", "End", "#view-chat", 'view.querySelector(".ct-tabs")', "data-ct-group", "row.dataset.sig !== sig",
                        "if (!timer) timer = setTimeout"):
             self.assertIn(needle, TABS, needle)
         self.assertIn("min-height: 44px", TABS_CSS)

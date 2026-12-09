@@ -1,7 +1,7 @@
 /* Folder tabs over the containers of a page (cardtabs.js): an ear for each container, the open one joined to it with an ember notch on top.
    They are a third level, drawn unlike the second-level sub-tabs (bordered buttons): rounded only on top, standing on a line. */
 .ct-tabs {
-  display: flex; gap: 4px; align-items: flex-end; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
+  display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-end;                        /* ears that do not fit go to a second line, never out of sight */
   padding: 6px 2px 0; border-bottom: 1px solid var(--line); position: relative; z-index: 1;
 }
 .ct-tab {
