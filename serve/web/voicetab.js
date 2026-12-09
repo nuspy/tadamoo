@@ -118,6 +118,18 @@
     if (!personasOk) row.append(el("p", "vt-help", T("vt.persona.offline")));
     return row;
   }
+  function effortPick() {                                                 // how long the model thinks before a spoken answer, both brains
+    const wrap = el("div", "vt-field"), label = el("label", "", T("vt.effort")), s = el("select");
+    label.htmlFor = "vb-effort"; s.id = "vb-effort";
+    const levels = [["", "vt.effort.default"], ["none", "vt.effort.none"], ["minimal", "vt.effort.minimal"], ["low", "vt.effort.low"], ["medium", "vt.effort.medium"],
+                    ["high", "vt.effort.high"], ["xhigh", "vt.effort.xhigh"], ["max", "vt.effort.max"]];
+    for (const [lv, key] of levels) {
+      const o = el("option", "", T(key)); o.value = lv; o.selected = (B.effort || "") === lv; s.append(o);
+    }
+    s.onchange = () => saveBrain({ effort: s.value });
+    wrap.append(label, s, el("p", "vt-help", T("vt.effort.help")));
+    return wrap;
+  }
   function permission() {                                                 // set in Settings > Permissions; shown here
     const wrap = el("div", "vt-field");
     wrap.append(el("b", "", T("vt.perm")), el("p", "vt-help", L ? T("pm.now", T("ag.mode." + L.levels.voice)) : (levelMsg || T("vt.loading"))),
@@ -201,7 +213,7 @@
     if (!B) { setRoot.replaceChildren(el("p", "vt-help", loadFailed || T("vt.loading"))); return; }
     const who = el("section", "vt-card"), h = el("h3", "vt-h", T("vt.set.title"));
     h.id = "vb-h2"; who.setAttribute("aria-labelledby", h.id);
-    who.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), personaPick(), permission(), hotkeys(), turnPause(), firstPiece(), pieceMax(), note(brainMsg.text, brainMsg.bad));
+    who.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), effortPick(), personaPick(), permission(), hotkeys(), turnPause(), firstPiece(), pieceMax(), note(brainMsg.text, brainMsg.bad));
     const grid = el("div", "vt-grid"), left = el("div", "vt-col"), right = el("div", "vt-col");
     left.append(who, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []), ...(window.VoiceArchives ? [archivesPick(), privateOutput()] : []));
     right.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []),

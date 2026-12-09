@@ -203,6 +203,7 @@ class Config:
     tadamoo_token: str = ""
     brain_mode: str = "direct"              # direct | harness: the brain a session starts with
     brain_persona: str = ""                 # slug of the personality both brains speak as; "" = none
+    brain_effort: str = ""                  # how long the model thinks before a spoken answer (none..max); "" = the model's own default
     brain_workspace: str = ""               # folder of the harness conversation; "" = the server's default
     # Ids of the knowledge archives each voice function draws on (set from voice.json by settings_bridge); empty = none.
     brain_archives: tuple = ()              # the avatar and the voice chat

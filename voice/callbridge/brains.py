@@ -41,6 +41,12 @@ log = logging.getLogger("callbridge.brains")
 MODES = ("direct", "harness")
 # The spoken answer runs in the server's technical session, so it does not wait behind a conversation's long turn; a server without one serves it as usual.
 SIDE = {"cache_slot": "side", "side_use": "voice_reply"}   # the name in tadamoo/side_uses.py
+
+
+def _with_effort(extra: dict, cfg) -> dict:
+    """The request's extra fields with the voice's reasoning level, when one is chosen (Voice/Avatar > Common, under the brain)."""
+    effort = str(getattr(cfg, "brain_effort", "") or "")
+    return {**extra, "reasoning_effort": effort} if effort else extra
 _SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
 _NAME = re.compile(r"[^A-Za-z0-9._-]")
 
@@ -142,7 +148,7 @@ class DirectBrain:
             found = k.fetch(text, how="speech")                   # inside the function's time budget; late or failed: no passages, and the note says so
             tail, note = found.block, ("; ".join(p for p in ("archives: " + ", ".join(found.names) if found.names else "", found.marker) if p))
         try:
-            for piece in api.chat_stream(self.messages(api, text, context_note, reply_language, tail), max_tokens=int(self.cfg.direct_max_tokens) or None, temperature=float(self.cfg.direct_temperature), extra=SIDE):
+            for piece in api.chat_stream(self.messages(api, text, context_note, reply_language, tail), max_tokens=int(self.cfg.direct_max_tokens) or None, temperature=float(self.cfg.direct_temperature), extra=_with_effort(SIDE, self.cfg)):
                 raw.append(piece)
                 clean = stripper.feed(piece)
                 if clean:
@@ -208,18 +214,23 @@ class HarnessBrain:
 
     # -- the conversation
     def _wanted(self) -> tuple:
-        return (self._persona or _persona_slug(self.cfg.brain_persona), str(self.cfg.brain_workspace or ""), tuple(getattr(self.cfg, "brain_archives", ()) or ()))
+        return (self._persona or _persona_slug(self.cfg.brain_persona), str(self.cfg.brain_workspace or ""), tuple(getattr(self.cfg, "brain_archives", ()) or ()),
+                str(getattr(self.cfg, "brain_effort", "") or ""))
 
     def _ensure(self, api) -> None:
         want = self._wanted()
-        if self._sid and want[1:] != self._made[1:]:                # another folder or other archives: another conversation
+        if self._sid and want[1:3] != self._made[1:3]:              # another folder or other archives: another conversation
             self.reset_session()
         if self._sid:
             if want[0] != self._made[0]:
                 api.post(f"/api/agent/sessions/{self._sid}/persona", {"persona": want[0]})
+            if want[3] != self._made[3]:
+                api.post(f"/api/agent/sessions/{self._sid}/effort", {"level": want[3]})
             self._made = want
             return
         body = {"title": "Voice", "persona": want[0]}
+        if want[3]:
+            body["effort"] = want[3]
         if want[1]:
             body["workspace"] = want[1]
         if want[2]:

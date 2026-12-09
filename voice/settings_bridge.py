@@ -4,7 +4,7 @@ The file is the one serve/voice_settings.py writes:
     {"models_dir": "<absolute path>", "services": {"<service>": {"selected": "<model id>", "device": "auto|cpu|cuda:N", "memory": "vram|ram",
                                                                   "enabled": true|false}},
      "brain": {"mode": "direct|harness", "persona": "<slug>", "workspace": "<folder>",
-               "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "turn_pause_s": 0.8..5, "tts_first_s": 1..10,
+               "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "effort": ""|none..max, "turn_pause_s": 0.8..5, "tts_first_s": 1..10,
                "tts_piece_max_s": 5..60},
      "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "ai_disclosure_on_start": true|false,
                    "incoming_auto_answer": true|false, "on_behalf_of": "<name>", "premium_prefixes": ["+39 89", "0900"],
@@ -87,6 +87,7 @@ class Brain:
     turn_pause_s: float = 1.5   # half duplex: silence after the person's speech before the text goes to the brain
     tts_first_s: float = 3.0    # half duplex: the first TTS piece, in seconds of speech
     tts_piece_max_s: float = 30.0   # half duplex: the longest a later TTS piece grows
+    effort: str = ""            # how long the model thinks before a spoken answer; "" = the model's own default
 
 
 @dataclass(frozen=True)
@@ -149,6 +150,7 @@ WAKE_ACTIONS = ("off", "voice", "avatar")
 WAKE_PHRASE_MAX = 40
 WAKE_IDLE_RANGE = (5, 600)
 WAKE_DUPLEX = ("full", "half")
+BRAIN_EFFORTS = ("", "none", "minimal", "low", "medium", "high", "xhigh", "max")      # serve/voice_settings.py holds the same (a test compares)
 BRAIN_SECONDS = {"turn_pause_s": (0.8, 5.0), "tts_first_s": (1.0, 10.0), "tts_piece_max_s": (5.0, 60.0)}      # in Brain's field order
 
 
@@ -230,7 +232,8 @@ def _brain(stored) -> Brain:
                  workspace if isinstance(workspace, str) and os.path.isabs(workspace) else "",
                  base_url.rstrip("/") if isinstance(base_url, str) and _BASE_URL_RE.match(base_url) else "",
                  hotkeys is True, archive_ids(stored.get("archives")),
-                 *(_seconds(key, stored.get(key)) for key in BRAIN_SECONDS))
+                 *(_seconds(key, stored.get(key)) for key in BRAIN_SECONDS),
+                 stored.get("effort") if stored.get("effort") in BRAIN_EFFORTS else "")
 
 
 def _seconds(key: str, value) -> float:
@@ -372,6 +375,7 @@ def overrides(settings: Settings) -> dict:
     out["brain_mode"], out["brain_persona"], out["brain_workspace"] = b.mode, b.persona, b.workspace
     out["brain_archives"] = b.archives
     out["ptt_turn_pause_s"], out["tts_first_piece_s"], out["tts_piece_max_s"] = b.turn_pause_s, b.tts_first_s, b.tts_piece_max_s
+    out["brain_effort"] = b.effort
     if b.base_url:
         out["tadamoo_base_url"] = b.base_url
     t = settings.telephony

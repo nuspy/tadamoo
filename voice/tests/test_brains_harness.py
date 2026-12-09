@@ -273,3 +273,16 @@ def test_an_answer_found_with_commands_is_said_not_the_count_of_them():
     out = say(b, "what is the weather tomorrow in Budapest")
     assert out == ["Tomorrow in Budapest: low -4 °C, high 2 °C, cloudy all day"]
     assert log[-1].spoken == out[0]
+
+
+def test_the_voice_conversation_of_the_agent_gets_the_reasoning_level_and_its_changes():
+    api = FakeApi()
+    b, _ = make(api, brain_effort="low")
+    api.script = [[ev_done("one")]]
+    say(b, "hello")
+    made = api.sent("/api/agent/sessions")[0]
+    assert made[2]["effort"] == "low"
+    b.cfg.brain_effort = "high"                                        # changed in the page: the same conversation, a new level
+    api.script = [[ev_done("two")]]
+    say(b, "again")
+    assert api.sent("/effort")[-1][2] == {"level": "high"} and api.sessions == 1

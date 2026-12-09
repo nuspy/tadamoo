@@ -161,3 +161,14 @@ def test_the_spoken_answer_asks_for_the_technical_session_and_the_full_answer_do
     api.extra = "unset"
     "".join(b.ask_stream("analyse this"))
     assert api.extra == "unset" or not api.extra                                # the long answer for a screen takes an ordinary slot
+
+
+def test_the_voices_reasoning_level_goes_with_every_direct_request():
+    cfg = Config()
+    cfg.brain_effort = "low"
+    api = FakeApi()
+    list(DirectBrain(cfg, api).respond_stream("ciao"))
+    assert api.extra["reasoning_effort"] == "low" and api.extra["side_use"] == "voice_reply"
+    cfg.brain_effort = ""
+    list(DirectBrain(cfg, api).respond_stream("ciao"))
+    assert "reasoning_effort" not in api.extra                     # empty: the model's own default

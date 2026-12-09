@@ -4,7 +4,7 @@
     {"models_dir": "<absolute path>", "services": {"<service>": {"selected": "<model id>", "device": "auto|cpu|cuda:N", "memory": "vram|ram",
                                                                   "enabled": true|false, "load": "at_load|on_request"}},
      "brain": {"mode": "direct|harness", "persona": "<slug>", "workspace": "<folder>",
-               "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "turn_pause_s": 0.8..5, "tts_first_s": 1..10,
+               "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "effort": ""|none..max, "turn_pause_s": 0.8..5, "tts_first_s": 1..10,
                "tts_piece_max_s": 5..60},
      "meetings": {"speak": true|false, "camera": true|false, "proactive": true|false, "consent_mode": "window|explicit", "consent_window_s": 20..300, "on_behalf_of": "<name>",
                   "display_name": "<name>", "virtual_mic": "<part of a device name>", "wake_phrase": "<phrase>", "autojoin": true|false, "allow_programs_join": true|false,
@@ -265,7 +265,9 @@ def set_placement(service, device, memory) -> dict:
 # ---------------------------------------------------------------------------------------- the brains of the voice
 BRAIN_MODES = ("direct", "harness")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
-_BRAIN_KEYS = ("mode", "persona", "workspace", "hotkeys", "archives", "turn_pause_s", "tts_first_s", "tts_piece_max_s")
+_BRAIN_KEYS = ("mode", "persona", "workspace", "hotkeys", "archives", "effort", "turn_pause_s", "tts_first_s", "tts_piece_max_s")
+# how long the model thinks before a spoken answer; "" is the model's own default (tadamoo/llmswitch/reasoning.py)
+BRAIN_EFFORTS = ("", "none", "minimal", "low", "medium", "high", "xhigh", "max")
 # Half duplex: silence after the person's speech before the text goes to the brain; the first TTS piece and the longest later one, in
 # seconds of speech. (default, lowest, highest)
 BRAIN_SECONDS = {"turn_pause_s": (1.5, 0.8, 5.0), "tts_first_s": (3.0, 1.0, 10.0), "tts_piece_max_s": (30.0, 5.0, 60.0)}
@@ -298,6 +300,7 @@ def brain() -> dict:
             "hotkeys": stored.get("hotkeys") is True,
             "archives": archive_ids(stored.get("archives")),
             "base_url": stored.get("base_url") if isinstance(stored.get("base_url"), str) else "",
+            "effort": stored.get("effort") if stored.get("effort") in BRAIN_EFFORTS else "",
             **{key: _seconds(key, stored.get(key)) for key in BRAIN_SECONDS}}
 
 
@@ -335,6 +338,11 @@ def check_brain(req) -> dict:
         out["hotkeys"] = req["hotkeys"]
     if "archives" in req:
         out["archives"] = check_archive_ids("archives", req["archives"])
+    if "effort" in req:
+        if req["effort"] not in BRAIN_EFFORTS:
+            raise VoiceSettingsError("effort", "effort is empty or one of " + ", ".join(BRAIN_EFFORTS[1:]) + ".",
+                                     "effort è vuoto oppure uno tra " + ", ".join(BRAIN_EFFORTS[1:]) + ".")
+        out["effort"] = req["effort"]
     for key, (_, lo, hi) in BRAIN_SECONDS.items():
         if key in req:
             p = req[key]
