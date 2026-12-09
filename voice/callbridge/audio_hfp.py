@@ -22,6 +22,8 @@ import soxr
 from . import ks_native
 
 log = logging.getLogger("callbridge.audio")
+#: the speakers' level above which a device underflow is counted: one while the voice plays, not in the silence between answers
+SPEAKING_LEVEL = 0.005
 
 
 class _LazySounddevice:
@@ -170,6 +172,9 @@ class HfpAudioIO:
         #: diagnostica uplink: blocchi scritti e underrun (silenzio per buffer vuoto)
         self._tx_writes = 0
         self._tx_underruns = 0
+        #: times the sound card itself ran dry while the voice played (output) or dropped microphone audio (input): PortAudio says so in
+        #: the callbacks' status; the audio handed over can be whole and still crackle there
+        self._glitches: dict = {"output underflow": collections.deque(maxlen=5000), "input overflow": collections.deque(maxlen=5000)}
         #: Livello (rms) del microfono prima del cancellatore, e di cio' che le casse hanno suonato negli ultimi blocchi (cala
         #: blocco dopo blocco): dal loro rapporto si capisce se sopra la voce parla la persona o rientra l'eco.
         self.mic_rms = 0.0
@@ -178,6 +183,8 @@ class HfpAudioIO:
         self._out_hist: "collections.deque" = collections.deque(maxlen=200)
 
     def _cb_in(self, indata, frames, time_info, status) -> None:  # noqa: ARG002
+        if status and status.input_overflow:
+            self._glitches["input overflow"].append(time.time())
         x = indata[:, 0].copy()
         if self._aec is None:
             self.mic_rms = float(np.sqrt(np.mean(np.square(x)))) if len(x) else 0.0
@@ -198,6 +205,21 @@ class HfpAudioIO:
             self._in_acc_sq = 0.0
             self._aec.set_delay_ms((self._capture_delay + self._render_delay) * 1000)
             self._queue_in(block)
+
+    def _log_glitches(self) -> None:
+        """One line per kind at the end: how many times, and when the bursts were (within a second of each other), to match what was heard."""
+        for kind, times in self._glitches.items():
+            if not times:
+                continue
+            bursts: list = []
+            for t in times:
+                if bursts and t - bursts[-1][1] < 1.0:
+                    bursts[-1][1], bursts[-1][2] = t, bursts[-1][2] + 1
+                else:
+                    bursts.append([t, t, 1])
+            shown = ", ".join(f"{time.strftime('%H:%M:%S', time.localtime(a))} x{n}" for a, _b, n in bursts[:20])
+            log.warning("audio device: %d %s while the voice played, %d bursts: %s%s", len(times), kind, len(bursts), shown,
+                        " ..." if len(bursts) > 20 else "")
 
     def _keep(self, kind: str, x: np.ndarray) -> None:
         left = self._dump_left.get(kind, 0)
@@ -232,6 +254,8 @@ class HfpAudioIO:
             pass  # il consumatore è indietro: si scarta questo blocco
 
     def _cb_out(self, outdata, frames, time_info, status) -> None:  # noqa: ARG002
+        if status and status.output_underflow and self.out_level > SPEAKING_LEVEL:
+            self._glitches["output underflow"].append(time.time())
         with self._out_lock:
             n = 0 if self.paused else min(frames, len(self._out_buf))
             if n:
@@ -351,6 +375,7 @@ class HfpAudioIO:
                 except Exception:  # noqa: BLE001 - cleanup best-effort
                     pass
         self._istream = self._ostream = None
+        self._log_glitches()
         try:
             self._write_dump()
         except Exception as e:  # noqa: BLE001 - a recording must not break the session's end
