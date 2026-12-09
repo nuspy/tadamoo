@@ -115,17 +115,29 @@ class HfpAudioIO:
     """
 
     def __init__(self, in_idx: int, out_idx: int, sample_rate: int, block_ms: int,
-                 aec=None) -> None:
+                 aec=None, gain=None) -> None:
         self.in_idx = in_idx
         self.out_idx = out_idx
         self.sample_rate = sample_rate
         self._block_ms = block_ms
         self.block_frames = int(sample_rate * block_ms / 1000)
-        #: Cancellatore d'eco, se acceso. Questo e' il punto naturale dove
+        #: Cancellatore d'eco (callbridge/echo.py), se acceso. Questo e' il punto naturale dove
         #: metterlo: qui passano sia cio' che esce (il riferimento) sia cio'
         #: che entra, e sono gli unici due segnali che servono. None = il
         #: microfono passa com'e', che e' il comportamento storico.
+        #: With it the device streams run in 10 ms blocks, as a browser runs them: the reference and the microphone reach it frame by
+        #: frame as they happen, and read() still hands out block_frames.
         self._aec = aec
+        #: The output gain (duplex_engine.Ducking), applied where the audio leaves for the speakers: lowering the voice takes effect
+        #: at the next device block, not after what is already queued. paused: the speakers play silence and the queue waits.
+        self._gain = gain
+        self.paused = False
+        self._dev_frames = (sample_rate // 100) if aec is not None else self.block_frames
+        self._in_acc = np.zeros(0, dtype=np.float32)
+        self._in_acc_sq = 0.0
+        #: device timing (seconds): output buffer to the speakers, microphone to the callback; their sum is the canceller's delay
+        self._render_delay = 0.0
+        self._capture_delay = 0.0
         self._istream: sd.InputStream | None = None
         self._ostream: sd.OutputStream | None = None
         # CALLBACK mode, non blocking. Gli endpoint Bluetooth HFP del telefono
@@ -155,24 +167,49 @@ class HfpAudioIO:
         self.out_level = 0.0
 
     def _cb_in(self, indata, frames, time_info, status) -> None:  # noqa: ARG002
+        x = indata[:, 0].copy()
+        if self._aec is None:
+            self.mic_rms = float(np.sqrt(np.mean(np.square(x)))) if len(x) else 0.0
+            self._queue_in(x)
+            return
         try:
-            self._in_q.put_nowait(indata[:, 0].copy())
+            self._capture_delay = max(0.0, float(time_info.currentTime - time_info.inputBufferAdcTime))
+        except Exception:  # noqa: BLE001 - a host API without timing: the canceller finds the delay by itself
+            pass
+        self._in_acc_sq += float(np.sum(np.square(x)))
+        self._in_acc = np.concatenate([self._in_acc, self._aec.capture(x)])
+        if self._in_acc.size >= self.block_frames:
+            block, self._in_acc = self._in_acc[:self.block_frames], self._in_acc[self.block_frames:]
+            self.mic_rms = float(np.sqrt(self._in_acc_sq / self.block_frames))
+            self._in_acc_sq = 0.0
+            self._aec.set_delay_ms((self._capture_delay + self._render_delay) * 1000)
+            self._queue_in(block)
+
+    def _queue_in(self, x: np.ndarray) -> None:
+        try:
+            self._in_q.put_nowait(x)
         except queue.Full:
             pass  # il consumatore è indietro: si scarta questo blocco
 
     def _cb_out(self, outdata, frames, time_info, status) -> None:  # noqa: ARG002
         with self._out_lock:
-            n = min(frames, len(self._out_buf))
+            n = 0 if self.paused else min(frames, len(self._out_buf))
             if n:
                 outdata[:n, 0] = self._out_buf[:n]
                 self._out_buf = self._out_buf[n:]
             if n < frames:
                 outdata[n:, 0] = 0.0  # underrun: silenzio, meglio di un gracchio
+        if self._gain is not None:
+            outdata[:, 0] = self._gain.applica(outdata[:, 0], self.sample_rate)
         self.out_level = max(float(np.sqrt(np.mean(np.square(outdata[:, 0])))), self.out_level * OUT_LEVEL_DECAY)
         if self._aec is not None:
             # Il riferimento e' cio' che esce ADESSO, silenzio compreso: il cancellatore lo riceve al ritmo delle casse, non quando
             # la frase entra in coda (anche secondi prima che suoni).
-            self._aec.suonato(outdata[:, 0], self.sample_rate)
+            try:
+                self._render_delay = max(0.0, float(time_info.outputBufferDacTime - time_info.currentTime))
+            except Exception:  # noqa: BLE001
+                pass
+            self._aec.render(outdata[:, 0])
 
     def _enter_ks(self) -> "HfpAudioIO":
         # Rileva AUTOMATICAMENTE i pin di streaming e il sample rate del telefono
@@ -189,6 +226,10 @@ class HfpAudioIO:
                      rate, cap_rates, ren_rates)
             self.sample_rate = rate
             self.block_frames = int(rate * self._block_ms / 1000)
+        if self._aec is not None and self._aec.rate != self.sample_rate:
+            log.warning("HFP: the line runs at %d Hz, the echo canceller at %d Hz: the microphone goes through as it is",
+                        self.sample_rate, self._aec.rate)
+            self._aec = None
         self._cap = ks_native.KsStream(self.in_idx, cap_pin, self.sample_rate, 1,
                                        self.block_frames, is_capture=True, npackets=16)
         self._ren = ks_native.KsStream(self.out_idx, ren_pin, self.sample_rate, 1,
@@ -224,19 +265,19 @@ class HfpAudioIO:
                 self._ren.write_block(chunk)
                 self._tx_writes += 1
             if self._aec is not None:
-                self._aec.suonato(chunk, self.sample_rate)   # bytes: la conversione la fa chi pulisce il microfono, non questo ciclo
+                self._aec.render(chunk)      # bytes int16: what the line plays now
 
     def __enter__(self) -> "HfpAudioIO":
         if self._ks:
             return self._enter_ks()
         self._istream = sd.InputStream(
             device=self.in_idx, samplerate=self.sample_rate,
-            channels=1, dtype="float32", blocksize=self.block_frames,
+            channels=1, dtype="float32", blocksize=self._dev_frames,
             callback=self._cb_in,
         )
         self._ostream = sd.OutputStream(
             device=self.out_idx, samplerate=self.sample_rate,
-            channels=1, dtype="float32", blocksize=self.block_frames,
+            channels=1, dtype="float32", blocksize=self._dev_frames,
             callback=self._cb_out,
         )
         self._istream.start()
@@ -286,16 +327,20 @@ class HfpAudioIO:
                 elif len(x) > self.block_frames:
                     x = x[:self.block_frames]
             if self._aec is not None:
-                x = self._aec.pulisci_float(x, self.sample_rate)
+                self.mic_rms = float(np.sqrt(np.mean(np.square(x)))) if len(x) else 0.0
+                x = self._aec.capture(x)
             return x
         try:
-            x = self._in_q.get(timeout=1.0)
+            return self._in_q.get(timeout=1.0)          # already through the canceller, in the input callback
         except queue.Empty:
-            x = np.zeros(self.block_frames, dtype=np.float32)
-        self.mic_rms = float(np.sqrt(np.mean(np.square(x)))) if len(x) else 0.0
-        if self._aec is not None:
-            x = self._aec.pulisci_float(x, self.sample_rate)
-        return x
+            return np.zeros(self.block_frames, dtype=np.float32)
+
+    def pause(self) -> None:
+        """The speakers stop where they are; what is queued waits for resume()."""
+        self.paused = True
+
+    def resume(self) -> None:
+        self.paused = False
 
     def pending_s(self) -> float:
         """Secondi di uplink gia' accodati e non ancora suonati."""
@@ -316,7 +361,9 @@ class HfpAudioIO:
         suona, non qui."""
         if self._ks:
             # Converti QUI (nel thread produttore) in PCM int16: il thread TX
-            # deve restare senza numpy per tenere il ritmo del device.
+            # deve restare senza numpy per tenere il ritmo del device. The gain goes here too, for the same reason.
+            if self._gain is not None:
+                samples = self._gain.applica(np.asarray(samples, dtype=np.float32).ravel(), self.sample_rate)
             pcm = (np.clip(samples.ravel(), -1.0, 1.0) * 32767).astype(np.int16)
             with self._out_lock:
                 self._out_bytes += pcm.tobytes()

@@ -42,8 +42,8 @@ from .turn_engine import ReplyProcessor, configure_tts
 from .interruption import (IGNORE, STOP_AND_INTEGRATE, Decision, Heard, InterruptionManager, Interruptions, TechnicalJudge,
                            integration_note, offer_line, voice_verdict)
 from .interruption_policy import Esito, classifica
-from .util import coalesce_utterances, drain_queue
-from . import language_names
+from .util import _sembra_sospeso, coalesce_utterances, drain_queue
+from . import language_names, smart_turn
 from .language_follow import LanguageSettings, iso
 from .language_session import LanguageSession, Outcome
 from .voice_commands import LANG_TABLE, code_for_kokoro_lang, parse_command, table_key
@@ -52,6 +52,8 @@ log = logging.getLogger("callbridge.streaming")
 
 
 UPLINK_AHEAD_S = 0.4           # audio accodato alle casse oltre quello che suonano
+VOICE_FRESH_S = 0.25           # a VAD window this recent means the person is speaking now
+VOICE_GAP_S = 0.3              # a pause in the person's voice longer than this starts a new run
 UPLINK_PREBUFFER_S = 0.8       # voce pronta prima di partire quando il motore sta ancora generando
 STUCK_S = 8.0                  # a reply whose audio has not moved this long is over: the microphone opens again
 
@@ -135,8 +137,14 @@ class StreamingSession:
         # fermarsi — e su un PC a casse questo vale doppio, perche' meno
         # volume vuol dire anche meno eco da cancellare.
         from .duplex_engine import Ducking
-        self._duck = Ducking()
+        self._duck = Ducking(float(getattr(config, "interruption_duck_level", 0.3)))
         self._ultimo_parlato = 0.0
+        #: full duplex, by the VAD on the cleaned microphone: when the current run of the person's voice started and was last heard
+        self._voice_since: float | None = None
+        self._voice_last = 0.0
+        #: the last seconds of the cleaned microphone at STT_RATE, for Smart Turn
+        self._turn_buf: collections.deque = collections.deque()
+        self._turn_samples = 0
         self._last_echo_log = 0.0
         # What is said over the voice is judged as on the phone (callbridge/interruption.py): the rules first, then the technical session
         # for the grey zone, with four outcomes: ignore, finish then answer, stop and integrate, stop and answer at once.
@@ -206,7 +214,7 @@ class StreamingSession:
         d = self._im.decide(Heard(utterance), can_integrate=getattr(self.brain, "mode", "") == "direct", said=(spoken_part, left))
         log.info("Sopra la voce %r -> %s (%s, %s)", utterance[:48], d.action, d.source, d.reason)
         if d.action == IGNORE:
-            self._duck.rialza()
+            self._release_voice(getattr(self, "_audio_io", None), "parole che non la fermano")
             return d, ""
         if d.action == STOP_AND_INTEGRATE:
             self._im.park("")
@@ -236,6 +244,25 @@ class StreamingSession:
             self._voice_buffer_samples += len(chunk)
             while self._voice_buffer_samples > max_samples and len(self._voice_buffer) > 1:
                 self._voice_buffer_samples -= len(self._voice_buffer.popleft())
+
+    def _remember_for_turn(self, chunk: np.ndarray) -> None:
+        self._turn_buf.append(chunk.copy())
+        self._turn_samples += len(chunk)
+        while self._turn_samples > STT_RATE * smart_turn.SECONDS and len(self._turn_buf) > 1:
+            self._turn_samples -= len(self._turn_buf.popleft())
+
+    def _turn_unfinished(self, text: str) -> bool:
+        """Whether the person seems to have stopped in the middle: Smart Turn on the audio of the turn says so, or the words end the
+        way an unfinished thought does ("e", "perche'", a comma)."""
+        if _sembra_sospeso(text):
+            return True
+        if not getattr(self.cfg, "smart_turn_enabled", True) or not self._turn_buf:
+            return False
+        p = smart_turn.shared().probability(np.concatenate(list(self._turn_buf)))
+        if p is None:
+            return False
+        log.info("Smart Turn: turno finito con probabilita' %.2f", p)
+        return p < float(getattr(self.cfg, "smart_turn_threshold", smart_turn.THRESHOLD))
 
     def _buffered_voice_wav(self) -> bytes | None:
         with self._voice_lock:
@@ -431,17 +458,18 @@ class StreamingSession:
 
         # Cancellatore d'eco: senza, in vivavoce il microfono risente le casse
         # e lo STT trascrive la voce dell'avatar — misurato, la frase intera a
-        # qualunque volume. Se il venv dedicato non c'e' o l'helper non parte,
-        # `avvia()` ritorna False e l'audio prosegue come prima.
+        # qualunque volume. WebRTC's own, in this process (callbridge/echo.py); without it the audio goes on as before.
         aec = None
         if getattr(self.cfg, "aec_pc", True):
-            from . import aec_client
-            aec = aec_client.condiviso(int(getattr(self.cfg, "aec_ritardo_ms", 60)))
+            from . import echo
+            aec = echo.shared(("pc", self.in_idx, self.out_idx), self.audio_rate,
+                              noise_suppression=bool(getattr(self.cfg, "aec_noise_suppression", True)),
+                              gain_control=bool(getattr(self.cfg, "aec_gain_control", True)))
         if aec is None and self.half_if_no_aec and not self.half_duplex:
             self.half_duplex = True
             log.warning("Cancellazione d'eco non attiva: la sessione torna half-duplex (microfono muto mentre la voce parla)")
         with HfpAudioIO(self.in_idx, self.out_idx, self.audio_rate,
-                        self.cfg.block_ms, aec=aec) as audio:
+                        self.cfg.block_ms, aec=aec, gain=self._duck) as audio:
             self._threads = [
                 threading.Thread(target=self._downlink, args=(audio, stt),
                                  name="downlink", daemon=True),
@@ -502,6 +530,10 @@ class StreamingSession:
                 # breve coda post-TTS (_cooldown), per non ricatturare l'audio.
                 if self._processing.is_set() or self._cooldown.is_set():
                     continue
+            elif hasattr(stt, "voice_at"):
+                # Full duplex with the recognizer's VAD, which hears the microphone after the canceller: the microphone always goes to
+                # the transcription, and the voice ducks, pauses and comes back by what the VAD hears.
+                self._follow_voice(audio, stt)
             elif gate and self._tts_active.is_set() and _rms(chunk) < threshold:
                 # Full-duplex: filtra solo l'eco sotto soglia (barge-in attivo).
                 continue
@@ -519,7 +551,39 @@ class StreamingSession:
             if self.audio_rate != STT_RATE:
                 chunk = resample(chunk, self.audio_rate, STT_RATE)
             self._remember_for_voice(chunk)
+            self._remember_for_turn(chunk)
             stt.send_audio(chunk)
+
+    def _follow_voice(self, audio, stt) -> None:
+        """The person's voice over the avatar, by the VAD: after duck_min_voice_s of it the voice ducks, after interrupt_min_voice_s it
+        pauses, and with nobody speaking for duck_release_s it comes back up and goes on (a noise, or words judged not to stop it)."""
+        now = time.monotonic()
+        heard = float(getattr(stt, "voice_at", 0.0) or 0.0)
+        speaking = (self._tts_active.is_set() or self._duck.abbassato or getattr(audio, "paused", False))
+        if heard and now - heard <= VOICE_FRESH_S and speaking:
+            if self._voice_since is None or heard - self._voice_last > VOICE_GAP_S:
+                self._voice_since = heard
+            self._voice_last = heard
+            self._ultimo_parlato = now
+            run = heard - self._voice_since
+            if run >= float(getattr(self.cfg, "duck_min_voice_s", 0.2)) and not self._duck.abbassato:
+                self._duck.abbassa()
+                log.info("Voce abbassata: l'utente parla (%.2f s di voce)", run)
+            if run >= float(getattr(self.cfg, "interrupt_min_voice_s", 0.5)) and not getattr(audio, "paused", False):
+                audio.pause()
+                log.info("Voce in pausa: l'utente parla da %.2f s", run)
+            return
+        if (self._duck.abbassato or getattr(audio, "paused", False)) and \
+                now - self._ultimo_parlato > float(getattr(self.cfg, "duck_release_s", 2.0)):
+            self._release_voice(audio, "nessuno parla piu'")
+
+    def _release_voice(self, audio, why: str) -> None:
+        if getattr(audio, "paused", False):
+            audio.resume()
+        if self._duck.abbassato:
+            self._duck.rialza()
+        self._voice_since = None
+        log.info("Voce rialzata: %s", why)
 
     def _over_the_echo(self, audio, chunk) -> bool:
         """True when the microphone, before the canceller, is louder than the echo of what the speakers play: the person speaks. What
@@ -540,7 +604,7 @@ class StreamingSession:
         if not self.half_if_no_aec or self.half_duplex:
             return
         aec = getattr(audio, "_aec", None)
-        if aec is None or not aec.attivo:
+        if aec is None or not aec.active:
             self.half_duplex = True
             self._duck.rialza()
             log.warning("Cancellazione d'eco caduta: la sessione continua half-duplex (microfono muto mentre la voce parla)")
@@ -597,7 +661,8 @@ class StreamingSession:
                     pause_max_s=getattr(self.cfg, "ptt_turn_pause_max_s", 0.0),
                     endpoint_s=float(getattr(self.cfg, "stt_endpoint_silence_s", 0.0) or 0.0),
                     speech=getattr(stt, "speech_events", None),
-                    voice_at=lambda: getattr(stt, "voice_at", 0.0))
+                    voice_at=lambda: getattr(stt, "voice_at", 0.0),
+                    unfinished=self._turn_unfinished)
                 # Guardia anti-eco: se l'enunciato coincide in gran parte con
                 # quanto APPENA detto, e' il TTS rientrato dal microfono -> non
                 # e' l'utente: scartalo e RESTA in ascolto (niente turno nuovo).
@@ -609,6 +674,15 @@ class StreamingSession:
                 # fine riproduzione della risposta + warmup post-TTS.
                 self._processing.set()
                 self._listening.clear()
+            elif not note and not self._tts_active.is_set() and hasattr(stt, "voice_at"):
+                # Full duplex: a turn left in the middle waits for the rest (up to ptt_turn_pause_max_s after the voice stopped); a
+                # finished one goes at once.
+                utterance = coalesce_utterances(
+                    stt.utterances, utterance, 0.0, stop=self._stop,
+                    pause_max_s=getattr(self.cfg, "ptt_turn_pause_max_s", 0.0),
+                    speech=getattr(stt, "speech_events", None),
+                    voice_at=lambda: getattr(stt, "voice_at", 0.0),
+                    unfinished=self._turn_unfinished)
 
             log.info("Interlocutore: %s", utterance)
             self.last_heard = time.monotonic()
@@ -1128,14 +1202,13 @@ class StreamingSession:
                 break
             while _pending(audio) > UPLINK_AHEAD_S and not (self._stop.is_set() or self._barge_in.is_set()):
                 time.sleep(0.02)
-            # Rilascio del ducking: se nessuno parla piu' da 2,5s era un
-            # rumore, e la voce risale.
-            if (self._duck.abbassato
-                    and time.monotonic() - self._ultimo_parlato > 2.5):
+            # Rilascio del ducking: se nessuno parla piu' da duck_release_s era un rumore, e la voce risale. (The gain itself is
+            # applied where the audio leaves for the speakers.)
+            if (self._duck.abbassato and not hasattr(getattr(self, "_stt_client", None), "voice_at")
+                    and time.monotonic() - self._ultimo_parlato > float(getattr(self.cfg, "duck_release_s", 2.0))):
                 self._duck.rialza()
             try:
-                audio.write(self._duck.applica(pcm[i:i + block],
-                                               self.audio_rate))
+                audio.write(pcm[i:i + block])
             except Exception as e:  # noqa: BLE001 - stream chiuso o errore device
                 log.warning("uplink: scrittura fallita: %s", e)
                 return
@@ -1150,6 +1223,9 @@ class StreamingSession:
         io = getattr(self, "_audio_io", None)
         if io is not None and hasattr(io, "clear_out"):
             io.clear_out()                           # il pezzo gia' accodato alle casse non si sente piu'
+        if io is not None and getattr(io, "paused", False):
+            io.resume()                              # the next answer plays
+        self._duck.rialza()
         drained = drain_queue(tts.audio)
         if drained:
             log.debug("Barge-in: scartati %d segmenti audio in coda", drained)

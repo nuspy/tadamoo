@@ -21,7 +21,7 @@ from .desktop import Desktop, DesktopUnsupported, KeyHook
 from .desktop import platform as desktop_platform
 from .handy_client import ensure_models_loaded
 from .streaming import StreamingSession
-from .aec_client import disponibile as aec_ready
+from .echo import available as aec_ready
 from .interruption import IGNORE
 
 log = logging.getLogger("callbridge.ptt")

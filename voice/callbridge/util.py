@@ -106,6 +106,7 @@ def coalesce_utterances(
     endpoint_s: float = 0.0,
     speech: "queue.Queue[str] | None" = None,
     voice_at=None,
+    unfinished=None,
 ) -> str:
     """Unisce gli enunciati STT ravvicinati in un solo turno.
 
@@ -123,14 +124,16 @@ def coalesce_utterances(
     The pause counts from the end of speech. With `voice_at` (a callable giving the monotonic time of the STT's last voice window) it ends
     exactly that long after the voice stopped, so the transcription runs inside it; without, an utterance reaches the queue after the STT's
     own `endpoint_s` of silence and only the rest is waited here. With `speech` (the STT's speech-start events) the turn does not close
-    while the person is talking again: it waits for that utterance, up to SPEAKING_CAP_S.
+    while the person is talking again: it waits for that utterance, up to SPEAKING_CAP_S. `unfinished(text)` says whether the turn
+    seems left in the middle (default: the words it ends with).
     """
+    unfinished = unfinished or _sembra_sospeso
     text = first
     lungo = pause_max_s if pause_max_s and pause_max_s > pause_s else pause_s
     if speech is not None:
         _drain(speech)                    # the starts of what is already in `first`
     while stop is None or not stop.is_set():
-        full = lungo if _sembra_sospeso(text) else pause_s
+        full = lungo if unfinished(text) else pause_s
         last_voice = float(voice_at() or 0.0) if voice_at is not None else 0.0
         if last_voice > 0:
             deadline = last_voice + full

@@ -311,14 +311,15 @@ class Ducking:
     blocco produce una scala di gradini, e ogni gradino è un clic.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, level: float = DUCK_G) -> None:
         self.g = 1.0
         self.obiettivo = 1.0
         self.abbassata_da: float | None = None
+        self.level = float(level)
 
     def abbassa(self) -> None:
-        if self.obiettivo != DUCK_G:
-            self.obiettivo = DUCK_G
+        if self.obiettivo != self.level:
+            self.obiettivo = self.level
             self.abbassata_da = time.monotonic()
 
     def rialza(self) -> None:
@@ -340,7 +341,7 @@ class Ducking:
         # quanto resta da fare: dividendo il residuo a ogni fetta la rampa
         # diventa esponenziale e ci mette il triplo — misurato, 310 ms invece
         # di 120.
-        velocita = (1.0 - DUCK_G) / max(durata * rate, 1.0)
+        velocita = (1.0 - min(self.level, 0.99)) / max(durata * rate, 1.0)
         passo = velocita if self.obiettivo > self.g else -velocita
         g = self.g + passo * np.arange(1, n + 1, dtype=np.float32)
         g = np.clip(g, min(self.g, self.obiettivo), max(self.g, self.obiettivo))

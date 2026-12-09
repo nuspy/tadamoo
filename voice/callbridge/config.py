@@ -76,6 +76,10 @@ class Config:
     # Counted from the end of speech (the STT's endpoint silence is part of it); voice.json brain.turn_pause_s.
     ptt_turn_pause_s: float = 1.5
     # Half duplex answers: the first TTS piece in seconds of speech, and the longest a later piece grows (voice.json brain).
+    # Smart Turn (callbridge/smart_turn.py) on the audio of the turn: below this probability of being finished the turn waits for
+    # the rest, as it does when the words end unfinished.
+    smart_turn_enabled: bool = True
+    smart_turn_threshold: float = 0.5
     tts_first_piece_s: float = 3.0
     tts_piece_max_s: float = 30.0
     # Attesa ESTESA quando l'enunciato pare interrotto a meta' pensiero (finisce
@@ -258,6 +262,11 @@ class Config:
     # The voice is lowered only when the microphone, before the echo canceller, is louder than this share of what the speakers play:
     # the speakers' own sound comes back at about a third, so below half it is the echo, not the person.
     duck_echo_ratio: float = 0.5
+    # Full duplex by the VAD on the cleaned microphone: seconds of the person's voice before the avatar ducks, before it pauses, and
+    # of silence after which it comes back up and goes on (callbridge/streaming.py, _follow_voice).
+    duck_min_voice_s: float = 0.2
+    interrupt_min_voice_s: float = 0.5
+    duck_release_s: float = 2.0
 
     # --- Voice gateway for the phone app (voice/gateway.py) ---
     # Listens on loopback only; the port is chosen by the service (0) and written here once it listens.
@@ -401,13 +410,12 @@ class Config:
     language_threshold: float = 0.80
     language_short_s: float = 1.5
     language_voices: dict = field(default_factory=dict)
-    # Cancellazione d'eco sul PC (AEC3 di WebRTC in un venv a parte, perche' la
-    # ruota non esiste per il 3.10 su cui gira il bridge). Senza, in vivavoce
-    # il microfono risente le casse: misurato, 9,3 dB di attenuazione naturale
-    # e la frase dell'avatar trascritta per intero a qualunque volume. Se il
-    # venv non c'e' l'audio passa com'era, quindi accenderlo non e' rischioso.
+    # Cancellazione d'eco sul PC (AEC3 di WebRTC, nel processo del servizio: callbridge/echo.py). Senza, in vivavoce
+    # il microfono risente le casse e la frase dell'avatar si trascrive per intero. Se la libreria manca l'audio passa com'era.
     aec_pc: bool = True
-    aec_ritardo_ms: int = 60
+    # WebRTC's audio processing around the canceller, as browsers run it: noise suppression and automatic gain (callbridge/echo.py).
+    aec_noise_suppression: bool = True
+    aec_gain_control: bool = True
     # With the canceller there, the sessions asked as half duplex (the wake phrase, the hotkeys) run full duplex: the person can talk over
     # the voice, which ducks and decides (callbridge/interruption.py). Off: half duplex as asked.
     duplex_with_aec: bool = True

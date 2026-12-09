@@ -277,10 +277,10 @@ def test_the_wake_phrase_set_to_half_duplex_stays_half_duplex_with_the_canceller
 
 
 def test_the_session_goes_back_to_half_duplex_when_the_canceller_does_not_start(monkeypatch):
-    from callbridge import aec_client
+    from callbridge import echo
     s = session()
     s.half_if_no_aec = True
-    monkeypatch.setattr(aec_client, "condiviso", lambda ritardo_ms=60: None)
+    monkeypatch.setattr(echo, "shared", lambda *a, **k: None)
     opened = {}
 
     class Audio:
@@ -308,3 +308,118 @@ def test_the_session_goes_back_to_half_duplex_when_the_canceller_does_not_start(
     monkeypatch.setattr(streaming, "configure_tts", lambda *a, **k: None)
     s.run()
     assert s.half_duplex is True and opened["aec"] is None
+
+
+class Clock:
+    def __init__(self):
+        self.t = 5000.0
+
+    def monotonic(self):
+        return self.t
+
+
+class VadStt:
+    """A recognizer with a VAD: voice_at is when it last heard the person's voice."""
+
+    def __init__(self):
+        self.voice_at = 0.0
+
+
+class Speakers:
+    def __init__(self):
+        self.paused = False
+
+    def pause(self):
+        self.paused = True
+
+    def resume(self):
+        self.paused = False
+
+
+def _follow(monkeypatch):
+    from callbridge import streaming
+    clock = Clock()
+    monkeypatch.setattr(streaming, "time", type("T", (), {"monotonic": staticmethod(clock.monotonic), "sleep": staticmethod(time.sleep)}))
+    s, stt, out = session(), VadStt(), Speakers()
+    s._tts_active.set()
+    return s, stt, out, clock
+
+
+def test_the_voice_ducks_then_pauses_as_the_person_keeps_talking_by_the_vad(monkeypatch):
+    s, stt, out, clock = _follow(monkeypatch)
+    for step in range(7):                                    # 0.6 s of voice heard by the VAD, every 0.1 s
+        stt.voice_at = clock.t
+        s._follow_voice(out, stt)
+        if step == 1:
+            assert not s._duck.abbassato                     # 0.1 s: a click or a breath does not duck it
+        if step == 3:
+            assert s._duck.abbassato and not out.paused      # 0.3 s: ducked
+        clock.t += 0.1
+    assert s._duck.abbassato and out.paused                  # 0.6 s: paused, waiting for what was said
+
+
+def test_a_short_noise_ducks_nothing_and_a_pause_comes_back_when_nobody_speaks(monkeypatch):
+    s, stt, out, clock = _follow(monkeypatch)
+    stt.voice_at = clock.t
+    s._follow_voice(out, stt)
+    clock.t += 1.0                                           # one VAD window, then silence
+    stt.voice_at = clock.t
+    s._follow_voice(out, stt)
+    assert not s._duck.abbassato and not out.paused          # two separate windows are not a run of voice
+    for _ in range(8):
+        stt.voice_at = clock.t
+        s._follow_voice(out, stt)
+        clock.t += 0.1
+    assert out.paused
+    clock.t += 2.1                                           # nobody speaks for longer than duck_release_s, and nothing was said
+    s._follow_voice(out, stt)
+    assert not out.paused and not s._duck.abbassato
+
+
+def test_with_the_vad_the_microphone_always_reaches_the_transcription(monkeypatch):
+    s, stt = session(), Sent()
+    stt.voice_at = 0.0
+    s._tts_active.set()
+    s._downlink(Mic(s, clean=0.001, mic=0.001, out=0.1), stt)   # far below the old energy gate
+    assert stt.blocks == 3 and not s._duck.abbassato
+
+
+def test_the_ducking_acts_on_the_next_device_block_not_after_the_queue():
+    from callbridge.audio_hfp import HfpAudioIO
+    from callbridge.duplex_engine import DUCK_G, Ducking
+    duck = Ducking()
+    io = HfpAudioIO(0, 1, 16000, 100, gain=duck)
+    io.write(np.full(16000, 0.5, np.float32))                # one second queued
+    out = np.zeros((1600, 1), np.float32)
+    io._cb_out(out, 1600, None, None)
+    assert np.allclose(out[:, 0], 0.5)
+    duck.abbassa()
+    for _ in range(3):                                       # the ramp, then the lowered level
+        io._cb_out(out, 1600, None, None)
+    assert np.allclose(out[:, 0], 0.5 * DUCK_G, atol=1e-3)
+
+
+def test_paused_speakers_play_silence_and_keep_what_is_queued():
+    from callbridge.audio_hfp import HfpAudioIO
+    io = HfpAudioIO(0, 1, 16000, 100)
+    io.write(np.full(3200, 0.5, np.float32))
+    io.pause()
+    out = np.ones((1600, 1), np.float32)
+    io._cb_out(out, 1600, None, None)
+    assert not out.any() and abs(io.pending_s() - 0.2) < 1e-6
+    io.resume()
+    io._cb_out(out, 1600, None, None)
+    assert np.allclose(out[:, 0], 0.5) and abs(io.pending_s() - 0.1) < 1e-6
+
+
+def test_the_page_settings_reach_the_session(tmp_path):
+    """voice.json interruptions (Settings > Voice/Avatar, Speaking over the avatar) become the session's timings and its ducking level."""
+    from voice import settings_bridge as sb
+    path = tmp_path / "voice.json"
+    path.write_text(json.dumps({"interruptions": {"duck_level": 0.4, "duck_min_voice_s": 0.3, "interrupt_min_voice_s": 0.9,
+                                                  "duck_release_s": 4, "smart_turn": False}}), encoding="utf-8")
+    cfg = Config()
+    sb.apply(cfg, sb.load(path))
+    assert (cfg.duck_min_voice_s, cfg.interrupt_min_voice_s, cfg.duck_release_s, cfg.smart_turn_enabled) == (0.3, 0.9, 4.0, False)
+    s = StreamingSession(cfg, make_brain(cfg), None, None, 16000, "if_sara", "it", half_duplex=False)
+    assert s._duck.level == 0.4

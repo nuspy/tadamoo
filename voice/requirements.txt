@@ -61,5 +61,6 @@ typing_extensions>=4.13    # richiesto da pydantic/openai (Sentinel)
 # qui basta `pip install torch` semplice.
 transformers>=4.40        # WavLMForXVector, l'embedding vocale
 librosa>=0.10             # tono (f0) delle letture, sia nel controllo qualita' delle voci sintetiche sia nel riconoscimento
+livekit==1.3.0    # cancellazione d'eco: l'elaborazione audio di WebRTC (AEC3, rumore, volume), la stessa dei browser, nel processo (callbridge/echo.py)
 bumble==0.0.235   # telefonate: la radio Bluetooth guidata direttamente (USB, WinUSB su Windows); l'ultima per Python 3.10.
                   # Vuole tomli~=2.2.1: con un tomli piu' nuovo gia' presente si installa con --no-deps piu' libusb1, libusb-package, pyusb, pyserial-asyncio
