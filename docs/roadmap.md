@@ -6,7 +6,7 @@ _Aggiornato il 09/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 
 | Stato | Nodi |
 |---|---|
-| fatto | 99 |
+| fatto | 100 |
 | in corso | 4 |
 | decisione aperta | 4 |
 | in attesa | 22 |
@@ -1883,6 +1883,18 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Da provare dal vivo con la tua voce.
 
+### 138. Dettatura, appunti e voce come servizi separati (fatto)
+
+9 dicembre, tua idea: il gestore accende e spegne uno per uno o insieme gli appunti intelligenti (processo minuscolo, sempre acceso), la dettatura (usa l'unico Whisper) e la voce di Shan (caricata solo con TaDaMoo acceso), anche a server spento.
+
+**Fatto e problemi risolti**
+
+- 9 dicembre: costruito. Appunti in un programma a sé, dettatura con il suo interruttore, voce della personalità e avatar scaricati quando TaDaMoo è spento; nel tray «Spegni TaDaMoo» e «Spegni tutto».
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Whisper deve restare uno solo: due copie costerebbero circa 2 GB di VRAM in più.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2321,18 +2333,6 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Da progettare insieme prima di costruire.
 - Deciso 9 dicembre: MCP acceso senza skill attive = avviso di basso livello «non funzionante, skill non raggiungibili»; skill con il suo MCP spento = avviso «MCP corrispondente non attivato».
 - Precisato 9 dicembre: l'avviso sull'MCP compare anche se è spenta solo una parte delle sue skill.
-
-### 138. Dettatura, appunti e voce come servizi separati (todo)
-
-9 dicembre, tua idea: il gestore accende e spegne uno per uno o insieme gli appunti intelligenti (processo minuscolo, sempre acceso), la dettatura (usa l'unico Whisper) e la voce di Shan (caricata solo con TaDaMoo acceso), anche a server spento.
-
-**Decisioni e punti aperti**
-
-- Da progettare insieme prima di costruire.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Whisper deve restare uno solo: due copie costerebbero circa 2 GB di VRAM in più.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

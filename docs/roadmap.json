@@ -2956,15 +2956,15 @@
     {
       "id": "rm138",
       "num": 138,
-      "group": "todo",
-      "status": "todo",
+      "group": "done",
+      "status": "done",
       "branch": "",
       "title": "Dettatura, appunti e voce come servizi separati",
       "summary": "9 dicembre, tua idea: il gestore accende e spegne uno per uno o insieme gli appunti intelligenti (processo minuscolo, sempre acceso), la dettatura (usa l'unico Whisper) e la voce di Shan (caricata solo con TaDaMoo acceso), anche a server spento.",
-      "solved": [],
-      "decisions": [
-        "Da progettare insieme prima di costruire."
+      "solved": [
+        "9 dicembre: costruito. Appunti in un programma a sé, dettatura con il suo interruttore, voce della personalità e avatar scaricati quando TaDaMoo è spento; nel tray «Spegni TaDaMoo» e «Spegni tutto»."
       ],
+      "decisions": [],
       "risks": [
         "Whisper deve restare uno solo: due copie costerebbero circa 2 GB di VRAM in più."
       ]
