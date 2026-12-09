@@ -599,7 +599,8 @@ class PushToTalkManager:
 
     # --- API programmatica (control server / GUI) -------------------------
 
-    def start_session(self, mode: str, avatar: bool = False, brain: str = "", opening: dict | None = None) -> tuple[bool, str]:
+    def start_session(self, mode: str, avatar: bool = False, brain: str = "", opening: dict | None = None,
+                      keep_half: bool = False) -> tuple[bool, str]:
         """Avvia una sessione come le hotkey, ma IDEMPOTENTE (niente toggle:
         se una sessione e' gia' attiva NON la chiude — evita che una chiamata
         API spenga la sessione appena aperta dall'utente con la hotkey).
@@ -609,6 +610,7 @@ class PushToTalkManager:
         avatar: True -> mostra l'avatar video.
         opening: dalla frase di attivazione, {"text": la richiesta detta dopo la frase, "greet": il saluto se non c'e',
                  "idle_close_s": secondi senza enunciati dopo cui la sessione si chiude da sola}.
+        keep_half: "half" resta half duplex anche con la cancellazione d'eco (la frase di attivazione con duplex half).
         Ritorna (ok, dettaglio): dettaglio = mode oppure il motivo del rifiuto.
         """
         from .engines import in_sospensione
@@ -628,7 +630,7 @@ class PushToTalkManager:
             self._starting = True
         try:
             ok = self._start_session_reserved(
-                brain, half_duplex=(mode != "full"), mode=mode, avatar=avatar, opening=opening)
+                brain, half_duplex=(mode != "full"), mode=mode, avatar=avatar, opening=opening, keep_half=keep_half)
         finally:
             with self._lock:
                 self._starting = False
@@ -729,7 +731,7 @@ class PushToTalkManager:
 
     def _start_session_reserved(self, brain: str, half_duplex: bool,
                                 mode: str | None = None,
-                                avatar: bool = False, opening: dict | None = None) -> bool:
+                                avatar: bool = False, opening: dict | None = None, keep_half: bool = False) -> bool:
         """Prepara e avvia la sessione. Va chiamato con `_starting=True` gia'
         impostato e SENZA tenere `_lock`: il preload (ensure_models_loaded, fino
         a 180s) non deve bloccare le altre hotkey/endpoint. Ritorna True se
@@ -739,8 +741,8 @@ class PushToTalkManager:
             log.info("Push-to-talk: sessione rifiutata, i componenti sono sospesi")
             return False
         # With the echo canceller the speakers stay out of the microphone, so the person can talk over the voice: a session asked as half
-        # duplex runs full duplex, and goes back to half duplex by itself if the canceller does not start.
-        auto_full = bool(half_duplex and getattr(self.cfg, "duplex_with_aec", True) and getattr(self.cfg, "aec_pc", True) and aec_ready())
+        # duplex runs full duplex, and goes back to half duplex by itself if the canceller does not start. keep_half: the person chose half.
+        auto_full = bool(half_duplex and not keep_half and getattr(self.cfg, "duplex_with_aec", True) and getattr(self.cfg, "aec_pc", True) and aec_ready())
         if auto_full:
             half_duplex, mode = False, "full"
         in_idx = self.cfg.ptt_input_device   # None = device di default dell'OS

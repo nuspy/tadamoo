@@ -135,9 +135,9 @@ class FakeSession:
     def session_state(self):
         return {"active": self.active}
 
-    def start_session(self, mode, avatar=False, brain="", opening=None):
+    def start_session(self, mode, avatar=False, brain="", opening=None, keep_half=False):
         self.started.append((mode, avatar, brain))
-        self.opening = opening
+        self.opening, self.keep_half = opening, keep_half
         return True, mode
 
 
@@ -183,7 +183,7 @@ def test_a_hit_opens_the_chosen_form_with_the_brain_of_who_answers():
         feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(2.5, seed=1)]))
     finally:
         listener.stop()
-    assert session.started == [("half", True, "")]
+    assert session.started == [("half", True, "")] and session.keep_half is False      # full: the canceller may let the person talk over
     assert listener.last_hit["result"] == "opened" and listener.status()["hits"] == 1
     assert session.opening["text"] == "" and session.opening["greet"] in ("Yes?", "Dimmi.") and session.opening["idle_close_s"] == 30.0   # it greets
 
@@ -283,14 +283,15 @@ def test_training_saves_a_network_the_listener_loads(tmp_path):
 def test_the_settings_reach_the_config(tmp_path):
     import json
     path = tmp_path / "voice.json"
-    path.write_text(json.dumps({"wake": {"action": "avatar", "phrase": " Ciao  Shan ", "owner_only": True, "generic": True, "sensitivity": 0.7}}),
-                    encoding="utf-8")
+    path.write_text(json.dumps({"wake": {"action": "avatar", "phrase": " Ciao  Shan ", "owner_only": True, "generic": True, "sensitivity": 0.7,
+                                         "duplex": "half"}}), encoding="utf-8")
     cfg = Config()
     sb.apply(cfg, sb.load(path))
     assert (cfg.wake_action, cfg.wake_phrase, cfg.wake_owner_only, cfg.wake_generic, cfg.wake_sensitivity, cfg.wake_idle_s) == ("avatar", "Ciao Shan", True, True, 0.7, 30)
-    path.write_text(json.dumps({"wake": {"action": "always", "sensitivity": 2}}), encoding="utf-8")
+    assert cfg.wake_duplex == "half"
+    path.write_text(json.dumps({"wake": {"action": "always", "sensitivity": 2, "duplex": "auto"}}), encoding="utf-8")
     sb.apply(cfg, sb.load(path))
-    assert (cfg.wake_action, cfg.wake_sensitivity) == ("off", 0.5)
+    assert (cfg.wake_action, cfg.wake_sensitivity, cfg.wake_duplex) == ("off", 0.5, "full")
 
 
 class FakeState:

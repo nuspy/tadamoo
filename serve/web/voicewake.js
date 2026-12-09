@@ -1,6 +1,6 @@
 "use strict";
 /* The "Wake phrase" card of Settings > Voice/Avatar > Common, under the hotkeys: what the phrase opens (one of the four forms of the hotkeys, or
-   off), the phrase, whether only the owner's voice counts, whether synthetic voices join the training, how readily it fires, and the training
+   off), full or half duplex, the phrase, whether only the owner's voice counts, whether synthetic voices join the training, how readily it fires, and the training
    itself (record the phrase said again and again in one long recording, record the room going on, train, clear). The choices are voice.json `wake` (GET and POST api/voice/wake); the takes, the
    training and the live listener are the voice service's /wake/* routes, asked through the server (serve/voice_proxy.py). voicetab.js puts the
    card in the common panel. */
@@ -11,7 +11,7 @@
     if (typeof e === "string") return e;
     return (e && ((LANG === "it" && e.message_it) || e.message)) || (r.status === 0 ? T("vw.e.offline") : `HTTP ${r.status}`);
   };
-  const ACTIONS = ["off", "voice", "avatar"];
+  const ACTIONS = ["off", "voice", "avatar"], DUPLEX = ["full", "half"];
   const MIN_POS = 20, GOOD_POS = 30;
 
   let cfg = null, st = null, note = { text: "", bad: false }, busy = "", confirmClear = false, timer = null;
@@ -38,6 +38,7 @@
     ui.title.textContent = T("vw.title", cfg ? cfg.phrase : "Hey Shan");
     if (cfg) {
       ui.action.value = cfg.action;
+      ui.duplex.value = cfg.duplex;
       if (document.activeElement !== ui.phrase) ui.phrase.value = cfg.phrase;
       ui.owner.checked = cfg.owner_only;
       ui.generic.checked = cfg.generic;
@@ -127,6 +128,12 @@
     action.onchange = () => save(api, { action: action.value });
     fa.append(la, action, el("p", "vt-help", T("vw.action.help")));
 
+    const fd = field(), ld = el("label", "", T("vw.duplex")), duplex = el("select");
+    ld.htmlFor = "vw-duplex"; duplex.id = "vw-duplex";
+    DUPLEX.forEach(d => { const o = el("option", "", T("vw.d." + d)); o.value = d; duplex.append(o); });
+    duplex.onchange = () => save(api, { duplex: duplex.value });
+    fd.append(ld, duplex, el("p", "vt-help", T("vw.duplex.help")));
+
     const fp = field(), lp = el("label", "", T("vw.phrase")), phrase = el("input");
     lp.htmlFor = "vw-phrase"; phrase.id = "vw-phrase"; phrase.type = "text"; phrase.maxLength = 40; phrase.autocomplete = "off"; phrase.spellcheck = false;
     phrase.onchange = () => save(api, { phrase: phrase.value });
@@ -178,8 +185,8 @@
     lv.append(live, hit, falseBtn);
 
     const status = el("p", "vt-note"); status.id = "vw-note"; status.hidden = true;
-    box.append(badge, h, el("p", "vt-help", T("vw.intro")), fa, fp, fi, fo, fg, fs, tr, lv, status);
-    Object.assign(ui, { title: h, idle, level, action, phrase, owner, generic, sens, sensVal, count, recPos, recNeg, train, clear, job, live, hit, falseBtn, note: status });
+    box.append(badge, h, el("p", "vt-help", T("vw.intro")), fa, fd, fp, fi, fo, fg, fs, tr, lv, status);
+    Object.assign(ui, { title: h, idle, level, action, duplex, phrase, owner, generic, sens, sensVal, count, recPos, recNeg, train, clear, job, live, hit, falseBtn, note: status });
     return box;
   }
 

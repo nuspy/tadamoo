@@ -16,7 +16,7 @@
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
      "wake": {"action": "off|voice|avatar", "phrase": "Hey Shan", "owner_only": true|false,
-              "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600}}
+              "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600, "duplex": "full|half"}}
 A missing value has a default: the folder is `voice/` inside the first models folder of Basalt (else `voice-models/` in the data folder), a
 service uses the default model of serve/voice_catalog.py, on the GPU the service picks (`auto`) in VRAM, or on the CPU in RAM for the
 services that run there. Changing the folder moves nothing: a model is looked for where the folder is now. The file is replaced whole."""
@@ -1013,10 +1013,12 @@ def set_dictation(req) -> dict:
 
 
 # ---------------------------------------------------------------------------------------- wake phrase
-WAKE_DEFAULT = {"action": "off", "phrase": "Hey Shan", "owner_only": False, "generic": False, "sensitivity": 0.5, "idle_s": 30}    # voice/settings_bridge.py holds the same (a test compares)
+WAKE_DEFAULT = {"action": "off", "phrase": "Hey Shan", "owner_only": False, "generic": False, "sensitivity": 0.5, "idle_s": 30,
+                "duplex": "full"}    # voice/settings_bridge.py holds the same (a test compares)
 WAKE_ACTIONS = ("off", "voice", "avatar")
 WAKE_PHRASE_MAX = 40
 WAKE_IDLE_RANGE = (5, 600)
+WAKE_DUPLEX = ("full", "half")          # full: the person can talk over the voice (with the echo canceller); half: the microphone waits for it
 
 
 def wake() -> dict:
@@ -1062,6 +1064,10 @@ def check_wake(req) -> dict:
         if isinstance(i, bool) or not isinstance(i, int) or not WAKE_IDLE_RANGE[0] <= i <= WAKE_IDLE_RANGE[1]:
             raise VoiceSettingsError("idle_s", "idle_s is a whole number of seconds from 5 to 600.", "idle_s è un numero intero di secondi da 5 a 600.")
         out["idle_s"] = i
+    if "duplex" in req:
+        if req["duplex"] not in WAKE_DUPLEX:
+            raise VoiceSettingsError("duplex", f"duplex is one of {', '.join(WAKE_DUPLEX)}.", f"duplex è uno tra {', '.join(WAKE_DUPLEX)}.")
+        out["duplex"] = req["duplex"]
     return out
 
 

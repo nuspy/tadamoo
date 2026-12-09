@@ -143,18 +143,21 @@ class Dictation:
 WAKE_ACTIONS = ("off", "voice", "avatar")
 WAKE_PHRASE_MAX = 40
 WAKE_IDLE_RANGE = (5, 600)
+WAKE_DUPLEX = ("full", "half")
 
 
 @dataclass(frozen=True)
 class Wake:
     """The phrase that opens a voice session by itself (voice/callbridge/wakeword): what it opens, the phrase, whether only the owner's voice
-    counts, whether synthetic voices join the training, and how readily it fires."""
+    counts, whether synthetic voices join the training, how readily it fires, and whether the session it opens lets the person talk over
+    the voice (full) or mutes the microphone while the voice speaks (half)."""
     action: str = "off"
     phrase: str = "Hey Shan"
     owner_only: bool = False
     generic: bool = False
     sensitivity: float = 0.5
     idle_s: int = 30
+    duplex: str = "full"
 
 
 def hotkey_ok(value) -> bool:
@@ -284,7 +287,8 @@ def _wake(stored) -> Wake:
     sensitivity = float(s) if isinstance(s, (int, float)) and not isinstance(s, bool) and 0.05 <= s <= 0.95 else Wake.sensitivity
     i = stored.get("idle_s")
     idle_s = int(i) if isinstance(i, int) and not isinstance(i, bool) and WAKE_IDLE_RANGE[0] <= i <= WAKE_IDLE_RANGE[1] else Wake.idle_s
-    return Wake(action, phrase, stored.get("owner_only") is True, stored.get("generic") is True, sensitivity, idle_s)
+    duplex = stored.get("duplex") if stored.get("duplex") in WAKE_DUPLEX else Wake.duplex
+    return Wake(action, phrase, stored.get("owner_only") is True, stored.get("generic") is True, sensitivity, idle_s, duplex)
 
 
 def load(path, default_models_dir: str = "") -> Settings:
@@ -377,7 +381,7 @@ def overrides(settings: Settings) -> dict:
     out.update(dictation_enabled=settings.dictation.enabled, dictation_hotkey=settings.dictation.hotkey)
     w = settings.wake
     out.update(wake_action=w.action, wake_phrase=w.phrase, wake_owner_only=w.owner_only, wake_generic=w.generic, wake_sensitivity=w.sensitivity,
-               wake_idle_s=w.idle_s)
+               wake_idle_s=w.idle_s, wake_duplex=w.duplex)
     m = settings.meetings
     out.update(meetings_speak=m.speak, meetings_camera=m.camera, meetings_proactive=m.proactive, meetings_consent_mode=m.consent_mode, meetings_consent_window_s=m.consent_window_s,
                meetings_on_behalf_of=m.on_behalf_of, meetings_display_name=m.display_name, meetings_virtual_mic=m.virtual_mic, meetings_wake_phrase=m.wake_phrase,

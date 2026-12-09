@@ -266,7 +266,8 @@ class WakeListener:
         lang = spoken.language_of(self.cfg.default_lang)
         opening = {"text": request, "greet": spoken.saying("on_it" if request else "hello", lang),
                    "idle_close_s": float(getattr(self.cfg, "wake_idle_s", 30) or 0)}
-        ok, detail = self.session.start_session("half", avatar=avatar, brain=brain, opening=opening)
+        ok, detail = self.session.start_session("half", avatar=avatar, brain=brain, opening=opening,
+                                                keep_half=getattr(self.cfg, "wake_duplex", "full") == "half")
         hit["result"] = "opened" if ok else detail
         hit["request"] = request
         log.info("wake phrase heard (%.2f): %s%s; transcribed in %.1f s, voice ready in %.1f s, session in %.1f s", score, hit["result"],

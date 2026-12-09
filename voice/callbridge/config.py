@@ -531,6 +531,9 @@ class Config:
     wake_generic: bool = False
     wake_sensitivity: float = 0.5
     wake_idle_s: int = 30                  # secondi senza parlare dopo cui la sessione aperta dalla frase si chiude da sola
+    # The session the phrase opens: "full" lets the person talk over the voice when the echo canceller runs (half duplex by itself
+    # without it, as duplex_with_aec says); "half" mutes the microphone while the voice speaks, canceller or not.
+    wake_duplex: str = "full"
 
     # --- Comportamento ---
     poll_status_interval_s: float = 1.0    # frequenza polling /status del telefono

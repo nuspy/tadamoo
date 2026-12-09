@@ -234,7 +234,7 @@ def test_the_person_speaking_over_the_voice_lowers_it():
     assert s._duck.abbassato and stt.blocks == 3
 
 
-def _started(monkeypatch, aec, duplex_with_aec=True):
+def _started(monkeypatch, aec, duplex_with_aec=True, keep_half=False):
     monkeypatch.setattr(engines, "in_sospensione", lambda: False)
     monkeypatch.setattr(ptt, "ensure_models_loaded", lambda cfg: True)
     monkeypatch.setattr(ptt, "negotiate_sample_rate", lambda i, o, rate: rate)
@@ -256,7 +256,7 @@ def _started(monkeypatch, aec, duplex_with_aec=True):
     cfg.duplex_with_aec = duplex_with_aec
     m = ptt.PushToTalkManager(cfg, make_brain(cfg))
     m._run_session = lambda session: None                                   # the session is not run: its mode stays to be read
-    assert m._start_session_reserved("direct", True, mode="half")
+    assert m._start_session_reserved("direct", True, mode="half", keep_half=keep_half)
     return made, m
 
 
@@ -269,6 +269,11 @@ def test_without_the_echo_canceller_or_with_the_setting_off_the_session_stays_ha
     for aec, setting in ((False, True), (True, False)):
         made, m = _started(monkeypatch, aec=aec, duplex_with_aec=setting)
         assert made["half"] is True and m._mode == "half" and made["session"].half_if_no_aec is False
+
+
+def test_the_wake_phrase_set_to_half_duplex_stays_half_duplex_with_the_canceller(monkeypatch):
+    made, m = _started(monkeypatch, aec=True, keep_half=True)
+    assert made["half"] is True and m._mode == "half" and made["session"].half_if_no_aec is False
 
 
 def test_the_session_goes_back_to_half_duplex_when_the_canceller_does_not_start(monkeypatch):
