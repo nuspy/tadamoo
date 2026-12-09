@@ -264,6 +264,9 @@ class Config:
     duck_echo_ratio: float = 0.5
     # Full duplex by the VAD on the cleaned microphone: seconds of the person's voice before the avatar ducks, before it pauses, and
     # of silence after which it comes back up and goes on (callbridge/streaming.py, _follow_voice).
+    # How far above the echo expected from the speakers the raw microphone must be for the VAD's voice to count (the echo gain of the
+    # room is learnt in the session); below it, what the VAD heard can be the avatar's own echo left by the canceller.
+    duck_echo_margin: float = 3.0
     duck_min_voice_s: float = 0.2
     interrupt_min_voice_s: float = 0.5
     duck_release_s: float = 2.0

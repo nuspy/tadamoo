@@ -46,6 +46,24 @@ def test_speech_started_in_the_pause_keeps_the_turn_open_until_its_utterance():
     assert coalesce_utterances(q, "che tempo fa oggi", 0.3, endpoint_s=0.0, speech=speech) == "che tempo fa oggi e domani?"
 
 
+def test_a_speech_start_the_stt_drops_does_not_hold_the_turn(monkeypatch):
+    """A noise starts the VAD, the STT drops it as too quiet (no utterance): once the voice is silent for SPEECH_SETTLE_S the turn goes,
+    instead of waiting for an utterance that never comes."""
+    from callbridge import util
+    monkeypatch.setattr(util, "SPEECH_SETTLE_S", 0.3)
+    q, speech = queue.Queue(), queue.Queue()
+    noise_at = time.monotonic()
+
+    def noise():
+        time.sleep(0.05)
+        speech.put("speech_start")                      # a noise right after the sentence; no utterance follows
+
+    threading.Thread(target=noise, daemon=True).start()
+    t = time.monotonic()
+    assert coalesce_utterances(q, "vado a dormire.", 0.0, speech=speech, voice_at=lambda: noise_at) == "vado a dormire."
+    assert time.monotonic() - t < 1.0
+
+
 def test_without_new_speech_the_turn_closes_after_the_pause():
     q, speech = queue.Queue(), queue.Queue()
     t = time.monotonic()

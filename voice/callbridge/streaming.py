@@ -67,6 +67,10 @@ def _echo_dump() -> "tuple[str, float] | None":
 
 VOICE_FRESH_S = 0.25           # a VAD window this recent means the person is speaking now
 VOICE_GAP_S = 0.3              # a pause in the person's voice longer than this starts a new run
+ECHO_QUIET = 0.003             # speakers quieter than this send nothing back worth comparing
+ECHO_FLOOR = 0.0003            # the microphone's own noise, added to the expected echo
+ECHO_MIN_SAMPLES = 20          # blocks of the avatar alone before the room's echo gain is trusted
+ECHO_GAIN_START = 0.05         # the echo gain assumed until then (generous: a desk microphone near the speakers)
 UPLINK_PREBUFFER_S = 0.8       # voce pronta prima di partire quando il motore sta ancora generando
 STUCK_S = 8.0                  # a reply whose audio has not moved this long is over: the microphone opens again
 
@@ -155,6 +159,8 @@ class StreamingSession:
         #: full duplex, by the VAD on the cleaned microphone: when the current run of the person's voice started and was last heard
         self._voice_since: float | None = None
         self._voice_last = 0.0
+        #: raw microphone over speakers while nobody speaks: how loud the echo comes back in this room
+        self._echo_ratios: collections.deque = collections.deque(maxlen=300)
         #: the last seconds of the cleaned microphone at STT_RATE, for Smart Turn
         self._turn_buf: collections.deque = collections.deque()
         self._turn_samples = 0
@@ -492,6 +498,10 @@ class StreamingSession:
                                  name="uplink", daemon=True),
             ]
             self._threads.extend(self._extra_threads())
+            if getattr(self.cfg, "smart_turn_enabled", True):
+                # loaded now, not on the first turn (a couple of seconds the first time)
+                threading.Thread(target=lambda: smart_turn.shared().probability(np.zeros(STT_RATE, dtype=np.float32)),
+                                 name="smart-turn-warm", daemon=True).start()
             for t in self._threads:
                 t.start()
             log.info("Sessione di streaming avviata (audio %d Hz)", self.audio_rate)
@@ -573,7 +583,7 @@ class StreamingSession:
         now = time.monotonic()
         heard = float(getattr(stt, "voice_at", 0.0) or 0.0)
         speaking = (self._tts_active.is_set() or self._duck.abbassato or getattr(audio, "paused", False))
-        if heard and now - heard <= VOICE_FRESH_S and speaking:
+        if heard and now - heard <= VOICE_FRESH_S and speaking and not self._only_echo(audio):
             if self._voice_since is None or heard - self._voice_last > VOICE_GAP_S:
                 self._voice_since = heard
             self._voice_last = heard
@@ -586,9 +596,30 @@ class StreamingSession:
                 audio.pause()
                 log.info("Voce in pausa: l'utente parla da %.2f s", run)
             return
+        if not (heard and now - heard <= VOICE_FRESH_S):
+            self._learn_echo(audio)                          # nobody speaks: what the microphone hears is the echo
         if (self._duck.abbassato or getattr(audio, "paused", False)) and \
                 now - self._ultimo_parlato > float(getattr(self.cfg, "duck_release_s", 2.0)):
             self._release_voice(audio, "nessuno parla piu'")
+
+    def _only_echo(self, audio) -> bool:
+        """True when what the VAD heard can be the avatar's own echo left by the canceller: the raw microphone is not well above the echo
+        expected from what the speakers just played (echo_margin times the room's echo gain, learnt while nobody speaks)."""
+        recent = getattr(audio, "recent_out", None)
+        if not callable(recent):
+            return False
+        out, mic = float(recent()), float(getattr(audio, "mic_rms", 0.0) or 0.0)
+        if out < ECHO_QUIET:
+            return False                                     # the speakers were quiet: nothing to come back
+        gain = float(np.median(self._echo_ratios)) if len(self._echo_ratios) >= ECHO_MIN_SAMPLES else ECHO_GAIN_START
+        return mic <= float(getattr(self.cfg, "duck_echo_margin", 3.0)) * gain * out + ECHO_FLOOR
+
+    def _learn_echo(self, audio) -> None:
+        recent = getattr(audio, "recent_out", None)
+        if callable(recent):
+            out = float(recent())
+            if out >= ECHO_QUIET:
+                self._echo_ratios.append(float(getattr(audio, "mic_rms", 0.0) or 0.0) / out)
 
     def _release_voice(self, audio, why: str) -> None:
         if getattr(audio, "paused", False):

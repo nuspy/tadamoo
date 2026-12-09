@@ -139,7 +139,7 @@ def coalesce_utterances(
             deadline = last_voice + full
         else:
             deadline = time.monotonic() + max(0.0, full - endpoint_s)
-        more = _next_utterance(q, deadline, stop, speech)
+        more = _next_utterance(q, deadline, stop, speech, voice_at)
         if more is None:
             break
         if more:
@@ -148,6 +148,7 @@ def coalesce_utterances(
 
 
 SPEAKING_CAP_S = 60.0       # the longest a turn waits for an utterance the person is still saying
+SPEECH_SETTLE_S = 2.0       # after a speech start, this long without voice and without an utterance: the STT dropped it (a noise)
 
 
 def _drain(events: "queue.Queue[str]") -> bool:
@@ -160,24 +161,29 @@ def _drain(events: "queue.Queue[str]") -> bool:
             return got
 
 
-def _next_utterance(q, deadline: float, stop, speech) -> str | None:
+def _next_utterance(q, deadline: float, stop, speech, voice_at=None) -> str | None:
     """The next utterance before `deadline` (monotonic), or later when speech started meanwhile; None when the pause passed with nobody
-    speaking."""
+    speaking, or when the speech that started fell silent for SPEECH_SETTLE_S without becoming an utterance."""
     if speech is None:
         try:
             return q.get(timeout=max(0.0, deadline - time.monotonic()))
         except queue.Empty:
             return None
-    speaking = False
+    speaking, started = False, 0.0
     while stop is None or not stop.is_set():
         try:
             return q.get(timeout=0.05)
         except queue.Empty:
             pass
-        speaking = _drain(speech) or speaking
+        if _drain(speech):
+            speaking, started = True, time.monotonic()
         now = time.monotonic()
         if not speaking and now >= deadline:
             return None
+        if speaking and now >= deadline:
+            last = float(voice_at() or 0.0) if voice_at is not None else 0.0
+            if now - max(last, started) >= SPEECH_SETTLE_S:
+                return None
         if speaking and now >= deadline + SPEAKING_CAP_S:
             return None
     return None

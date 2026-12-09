@@ -9,9 +9,11 @@ sia silenzioso finche' non c'e' una chiamata attiva instradata al PC.
 
 from __future__ import annotations
 
+import collections
 import logging
 import queue
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +44,7 @@ HFP_NAME_HINTS = ("hands-free", "headset", "hands free")
 EXCLUDE_HINTS = ("a2dp", "stereo")
 # Quanto resta, a ogni blocco, del livello di cio' che le casse hanno suonato: l'eco rientra con ritardo e coda.
 OUT_LEVEL_DECAY = 0.7
+ECHO_SPAN_S = (0.05, 0.7)        # the speakers' blocks whose echo can be reaching the microphone now (device and room delay)
 
 
 def find_hfp_devices(bt_name: str = "") -> tuple[str, str]:
@@ -171,6 +174,8 @@ class HfpAudioIO:
         #: blocco dopo blocco): dal loro rapporto si capisce se sopra la voce parla la persona o rientra l'eco.
         self.mic_rms = 0.0
         self.out_level = 0.0
+        #: (time, rms) of the speakers' recent blocks: the echo reaching the microphone now comes from what played a little before
+        self._out_hist: "collections.deque" = collections.deque(maxlen=200)
 
     def _cb_in(self, indata, frames, time_info, status) -> None:  # noqa: ARG002
         x = indata[:, 0].copy()
@@ -236,7 +241,9 @@ class HfpAudioIO:
                 outdata[n:, 0] = 0.0  # underrun: silenzio, meglio di un gracchio
         if self._gain is not None:
             outdata[:, 0] = self._gain.applica(outdata[:, 0], self.sample_rate)
-        self.out_level = max(float(np.sqrt(np.mean(np.square(outdata[:, 0])))), self.out_level * OUT_LEVEL_DECAY)
+        level = float(np.sqrt(np.mean(np.square(outdata[:, 0]))))
+        self.out_level = max(level, self.out_level * OUT_LEVEL_DECAY)
+        self._out_hist.append((time.monotonic(), level))
         if self._aec is not None:
             # Il riferimento e' cio' che esce ADESSO, silenzio compreso: il cancellatore lo riceve al ritmo delle casse, non quando
             # la frase entra in coda (anche secondi prima che suoni).
@@ -374,6 +381,11 @@ class HfpAudioIO:
             return self._in_q.get(timeout=1.0)          # already through the canceller, in the input callback
         except queue.Empty:
             return np.zeros(self.block_frames, dtype=np.float32)
+
+    def recent_out(self, oldest_s: float = ECHO_SPAN_S[1], newest_s: float = ECHO_SPAN_S[0]) -> float:
+        """The loudest the speakers played between `oldest_s` and `newest_s` ago: what can be coming back into the microphone now."""
+        now = time.monotonic()
+        return max((lv for t, lv in list(self._out_hist) if newest_s <= now - t <= oldest_s), default=0.0)
 
     def pause(self) -> None:
         """The speakers stop where they are; what is queued waits for resume()."""
