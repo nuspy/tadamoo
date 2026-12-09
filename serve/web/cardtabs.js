@@ -5,10 +5,11 @@
    differently. A long container is laid out in as many columns as the width holds, and a long list inside it scrolls in its own box. The Chat
    and anything marked data-ct-skip are left alone. It only adds classes and its tab rows: the pages keep drawing their containers as before. */
 (function () {
-  const BOX = "section.sec, section.vt-card";
+  // a container, or a group of them a page marks with data-ct-group (one folder, titled by data-ct-title)
+  const BOX = "section.sec, section.vt-card, section.vl-card, [data-ct-group], .ldform fieldset.ldgroup, .ldform details.ldgroup, details.ldsafe";   // the last two: the groups of the engine's load form
   // the pages kept as they were drawn before the tabs: the Chat, Plans, Cron Jobs and every page of Monitor
   const SKIP = "#view-chat, #view-plans, #view-cron, #view-stats, #view-hardware, #view-logs, #view-security, #view-vram, [data-ct-skip], dialog";
-  const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page"];
+  const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-narrow"];
   const KEY = "tadamoo.cardtabs";
   const LONG = 0.9;                     // a container taller than this share of the window flows into columns
   const COL = 440;                      // the narrowest column, in CSS pixels
@@ -35,9 +36,10 @@
   }
 
   function titleOf(box) {
+    if (box.dataset.ctTitle) return box.dataset.ctTitle.trim();
     const ref = (box.getAttribute("aria-labelledby") || "").split(/\s+/)[0];
     let h = ref && document.getElementById(ref);
-    for (const sel of [":scope > .sh b", ":scope > h2", ":scope > h3", ":scope > header h3", ":scope > .vt-h", ":scope > div > .vt-h", ":scope > .sh"]) {
+    for (const sel of [":scope > .sh b", ":scope > h2", ":scope > h3", ":scope > header h3", ":scope > .vt-h", ":scope > div > .vt-h", ":scope > legend", ":scope > summary", ":scope > .sh"]) {
       if (h) break;
       h = box.querySelector(sel);
     }
@@ -52,7 +54,7 @@
     const set = new Set(all);
     const inner = box => all.filter(b => b !== box && box.contains(b) && nearest(b) === box);
     const nearest = b => { for (let a = b.parentElement; a && a !== view; a = a.parentElement) if (set.has(a)) return a; return null; };
-    const expand = box => { const kids = inner(box); return kids.length >= 2 ? kids.flatMap(expand) : [box]; };
+    const expand = box => { if (box.matches("[data-ct-group]")) return [box]; const kids = inner(box); return kids.length >= 2 ? kids.flatMap(expand) : [box]; };
     return all.filter(b => !nearest(b)).flatMap(expand);
   }
 
@@ -87,7 +89,10 @@
         clearTimeout(timer); timer = 0; build();
       });
     }
-    if (view.firstElementChild !== row) view.prepend(row);
+    // the row goes right above the containers: under what the page puts first (its own sub-tabs, a heading), never above it
+    let top = boxes[0];
+    while (top.parentElement && top.parentElement !== view) top = top.parentElement;
+    if (row.nextElementSibling !== top) view.insertBefore(row, top);
     // the ears are drawn again only when they change, so a page that redraws itself many times a second never takes a tap away
     const sig = key + "\u0001" + titles.join("\u0001") + "\u0001" + boxes.map(b => b.id).join(",") + "\u0001" + pick;
     if (row.dataset.sig !== sig) {
@@ -167,6 +172,8 @@
       if (was && !cols) target.classList.remove("ct-cols");
     }
     for (const old of box.querySelectorAll(".ct-cols")) if (old !== target || !cols) cls(old, "ct-cols", false);
+    // a container that needs no columns is as wide as two of them, not the whole page; tables, charts and grids of its own keep the width
+    cls(box, "ct-narrow", !cols && !box.querySelector("table, canvas, svg, video, iframe") && !(target && multi(target)));
     for (const list of box.querySelectorAll("ul, ol, table, [role='list']")) {
       if (list.closest(".ct-scroll") && !list.classList.contains("ct-scroll")) continue;
       const items = list.matches("table") ? list.querySelectorAll("tr").length : list.children.length;
@@ -185,9 +192,9 @@
         else if (row) row.remove();
       }
       // what is no longer part of a row of tabs (its sub-tab changed, it is alone now) is shown as the page draws it
-      for (const e of document.querySelectorAll(".ct-off, .ct-on, .ct-wrap, .ct-flat, .ct-page")) {
+      for (const e of document.querySelectorAll(".ct-off, .ct-on, .ct-wrap, .ct-flat, .ct-page, .ct-narrow")) {
         if (marks.has(e)) {
-          if (e.classList.contains("ct-off")) for (const c of ["ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-cols"]) cls(e, c, false);
+          if (e.classList.contains("ct-off")) for (const c of ["ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-cols", "ct-narrow"]) cls(e, c, false);
         } else for (const c of MINE) cls(e, c, false);
       }
     } finally {

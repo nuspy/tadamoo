@@ -24,6 +24,7 @@
 .ct-page > .ct-tabs, .ct-page > .ct-on, .ct-page > .ct-wrap { grid-column: 1 / -1; }
 .ct-wrap, .ct-on { width: auto !important; max-width: none !important; min-width: 0; flex: 1 1 auto; }
 .ct-flat { display: block !important; }
+.ct-on.ct-narrow { max-width: min(100%, 920px) !important; }      /* two columns of 440 px and their gap */
 .ct-tabs + .ct-on { border-top-left-radius: 0; border-top-right-radius: 0; }
 
 /* a long container in two columns, a long list in its own scrolling box */

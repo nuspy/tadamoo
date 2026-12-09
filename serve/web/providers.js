@@ -418,7 +418,10 @@
     if (!state) return;
     const top = await strip();
     const noteEl = h("p", "setnote pv-note", note); noteEl.setAttribute("role", "status"); noteEl.hidden = !note; noteEl.dataset.bad = noteBad ? "1" : "";
-    panel.replaceChildren(noteEl, top, ...[fallbackNotice()].filter(Boolean), primarySection(), functionsTable(), externalRequests(), councilSection(), providersSection());
+    // the main model, its providers, which one each function uses and the outside programs belong together: one folder (cardtabs.js), the council its own
+    const together = h("div", "pv-together", primarySection(), providersSection(), functionsTable(), externalRequests());
+    together.dataset.ctGroup = "1"; together.dataset.ctTitle = T("pv.together");
+    panel.replaceChildren(noteEl, top, ...[fallbackNotice()].filter(Boolean), together, councilSection());
   }
 
   document.addEventListener("tadamoo:view", e => { if (e.detail === "loader" && !panel.hidden) refresh(); });
