@@ -28,7 +28,8 @@ sealed class ClipboardService
             if (proc != null && !proc.HasExited) return true;
             var py = voice.Python();
             if (py.exe == null) { Log("not started: no Python found"); return false; }
-            var psi = new ProcessStartInfo(py.exe) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            var psi = new ProcessStartInfo(py.exe) { WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                                             StandardOutputEncoding = System.Text.Encoding.UTF8, StandardErrorEncoding = System.Text.Encoding.UTF8 };
             foreach (var a in py.prefix) psi.ArgumentList.Add(a);
             psi.ArgumentList.Add("-m");
             psi.ArgumentList.Add("voice.clipboard_service");
