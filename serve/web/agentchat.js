@@ -1814,6 +1814,7 @@
     await refreshList();
     const there = known.find(x => x.id === id);
     if (there && !inContext(there)) { view(inAgent() ? "chat" : "agent"); await enterContext(); }     // a conversation of the other tab: go there
+    else if (viewOn !== (inAgent() ? "agent" : "chat")) view(inAgent() ? "agent" : "chat");           // asked from another tab (Required actions): show it
     if (mode === "direct") { mode = "agent"; modeSel.value = mode; keep(MODE_KEY, mode); applyMode(); }
     await openSession(id);
   });
