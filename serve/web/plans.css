@@ -49,7 +49,7 @@ details.sec > summary { cursor: pointer; padding: 12px 16px; min-height: 44px; f
 .pl-main { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 .pl-canvas, .pl-side { min-width: 0; }
 .pl-side > .sec { margin-bottom: 12px; }
-.pl-graph { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px; overflow: auto; max-height: 72vh; }
+.pl-graph { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px; overflow: auto; max-height: calc(72vh / var(--z, 1)); }
 .pl-svg { display: block; max-width: none; }   /* drawn 1:1: the type is its real size, a wide plan scrolls inside its frame */
 
 /* graph */
@@ -230,7 +230,7 @@ details.sec > summary { cursor: pointer; padding: 12px 16px; min-height: 44px; f
 /* the define tab: the graph holds the properties of the picked step; the kinds and the instruction box are fixed at the bottom, the kinds just above the box */
 .pl-canvas { display: flex; align-items: flex-start; gap: 8px; }
 .pl-stage { position: relative; flex: 1 1 auto; min-width: 0; }
-.pl-detail { flex: 0 0 270px; max-height: 72vh; overflow: auto; font-size: 12px; }
+.pl-detail { flex: 0 0 270px; max-height: calc(72vh / var(--z, 1)); overflow: auto; font-size: 12px; }
 .pl-detail .sh { padding: 4px 8px; min-height: 0; font-size: 12px; }
 .pl-detail .pad { padding: 6px 8px; }
 .pl-detail .pl-dform label { margin-top: 5px; font-size: 11px; }
@@ -329,7 +329,7 @@ details.sec > summary { cursor: pointer; padding: 12px 16px; min-height: 44px; f
 
 /* ---- the Plans page as a fixed layout: the bar and the tabs at the top never scroll away; the diagram and the inspector are a fixed pane, a third of the window high by default and set with
    the divider under it; everything else is one lower part that scrolls. Space is tight on purpose: a mouse needs less room than a finger (the 44 px targets stay on touch screens). ---- */
-body[data-view="plans"] { height: 100vh; height: 100dvh; overflow: hidden; }
+body[data-view="plans"] { height: calc(100vh / var(--z, 1)); height: calc(100dvh / var(--z, 1)); overflow: hidden; }
 body[data-view="plans"] main { padding: 0 8px 6px; }
 body[data-view="plans"] .plrow { height: 100%; gap: 8px; }
 .plrow > .convs { overflow-y: auto; align-self: stretch; }
@@ -342,9 +342,9 @@ body[data-view="plans"] .plrow { height: 100%; gap: 8px; }
 #pl-panel-define { overflow: hidden; }
 #pl-panel-define > .pl-bar { flex: none; gap: 6px 10px; }
 #pl-panel-define > .pl-summary { flex: none; margin: 0; font-size: 12px; line-height: 1.3; }
-#pl-panel-define > .plinfhost { flex: none; max-height: 40vh; overflow-y: auto; margin: 0; }
+#pl-panel-define > .plinfhost { flex: none; max-height: calc(40vh / var(--z, 1)); overflow-y: auto; margin: 0; }
 .pl-main { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0; }
-.pl-canvas { flex: none; height: calc(var(--pl-f, 0.3333) * 100vh); height: calc(var(--pl-f, 0.3333) * 100dvh); min-height: 120px; align-items: stretch; }
+.pl-canvas { flex: none; height: calc(var(--pl-f, 0.3333) * calc(100vh / var(--z, 1))); height: calc(var(--pl-f, 0.3333) * calc(100dvh / var(--z, 1))); min-height: 120px; align-items: stretch; }
 .pl-stage { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .pl-stage > .pl-graph { flex: 1 1 0; min-height: 0; max-height: none; }
 .pl-stage > .pl-list { flex: 1 1 0; min-height: 0; overflow-y: auto; margin: 0; }
@@ -363,7 +363,7 @@ body[data-view="plans"] .plrow { height: 100%; gap: 8px; }
 .pl-none { margin-inline-start: 8px; font: 400 12px/1.3 var(--font-sans); color: var(--fg-3); }
 .pl-side .pad, .pl-lower .pad { padding: 4px 10px; }
 .pl-lower p, .pl-lower ul { margin-block: 2px; }
-.pl-panel textarea, .pl-lower textarea { min-height: 0; max-height: 40vh; resize: vertical; line-height: 1.35; padding-block: 4px; }
+.pl-panel textarea, .pl-lower textarea { min-height: 0; max-height: calc(40vh / var(--z, 1)); resize: vertical; line-height: 1.35; padding-block: 4px; }
 .pl-panel .csgroup textarea, .pl-lower .csgroup textarea { min-height: 44px; }
 /* the log lines: left aligned, one line each, close together */
 .pl-lower .rl-log, .pl-lower .pl-hist { text-align: left; padding: 2px 8px; min-height: 0; max-height: 220px; }
@@ -401,7 +401,7 @@ body[data-view="plans"] .plrow { height: 100%; gap: 8px; }
   .pl-bar .plinf-l > span { flex: none; font-size: 12.5px; max-width: 42%; }
   .pl-bar .plinf-l select { flex: 1 1 0; min-width: 0; }
   body[data-view="plans"] .plrow { flex-direction: column; }
-  body[data-view="plans"] .plrow > .plcol { flex: none; max-height: 40vh; }
+  body[data-view="plans"] .plrow > .plcol { flex: none; max-height: calc(40vh / var(--z, 1)); }
   body[data-view="plans"] .plrow > .plcol.shut { max-height: none; }
   #pl-panel-define > .pl-bar { flex-wrap: wrap; gap: 4px 8px; }
   #pl-panel-define > .pl-bar > .grow { display: none; }

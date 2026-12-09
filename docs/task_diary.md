@@ -1,7 +1,14 @@
 # Diario dei task
 
-Ultimo aggiornamento: 8 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
+Ultimo aggiornamento: 9 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
 (regola nel `CLAUDE.md` globale). Se hai perso il filo, parti dalla lista del 17 novembre e da «Decisioni tue in attesa». Il 17 novembre sono state tolte 7 copie vecchie incollate in fondo al file (sezione «12 novembre» compresa): si leggono con `git show 183b0300:docs/task_diary.md`. Le sezioni dell'8, 7, 5 e 4 novembre sono in `docs/task_diary_archive.md`.
+
+## 9 dicembre
+
+- In corso (9/12, tua richiesta, ramo separato exp/card-tabs, esperimento da giudicare): linguette a orecchietta sopra i contenitori di ogni pagina (uno alla volta, scelta ricordata), contenitori lunghi su piu' colonne quante ne stanno, elenchi lunghi in riquadri che scorrono. Nello stesso ramo: lo zoom con Ctrl+rotella non taglia piu' le pagine (le altezze in unita' di schermo ora tengono conto dell'ingrandimento, e «Automatica» segue la larghezza della finestra, non lo zoom); Conoscenza usa tutta la larghezza; manuale d'uso in italiano con gli screenshot, aperto dal pulsante «Aiuto» sotto l'indirizzo. Per tornare indietro: git switch master.
+- In coda (9/12, tua richiesta): configurazione guidata che copra ogni sezione di TaDaMoo (oggi configurarlo e' lunghissimo e spaventa).
+- In coda (9/12, tua proposta, da progettare insieme): riordino dei Connettori. Scheda Skill = solo skill sparse; scheda MCP = solo MCP sparsi, ognuno con sotto le skill che ne vengono; scheda Plugin = i plugin, ognuno con i suoi MCP (con le skill annidate) e le sue skill fuori da un MCP; accensione e spegnimento anche in blocco per plugin o MCP; una skill presente in piu' posti si accende e si spegne ovunque insieme; una skill che serve a due MCP o plugin va segnalata come dipendenza.
+- Da segnalare: nelle istantanee, Impostazioni > Ricerca web risulta vuota; Monitor > Sicurezza e' una colonna stretta al centro.
 
 ## 8 dicembre
 

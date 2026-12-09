@@ -16,7 +16,7 @@
 .vtr-log { max-height: 240px; margin: 0; padding: 8px; overflow: auto; font: 12px/1.4 var(--font-mono, monospace); white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line-soft); border-radius: 6px; }
 .vtr-result[data-state="failed"] { color: var(--warn); font-weight: 600; }
 .vtr-note[data-bad="1"] { color: var(--warn); }
-.vtr-dialog { box-sizing: border-box; width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 16px; overflow: auto; color: var(--fg); background: var(--bg, Canvas); border: 1px solid var(--line); border-radius: 10px; }
+.vtr-dialog { box-sizing: border-box; width: min(640px, calc(100vw / var(--z, 1) - 32px)); max-height: calc(100vh / var(--z, 1) - 32px); padding: 16px; overflow: auto; color: var(--fg); background: var(--bg, Canvas); border: 1px solid var(--line); border-radius: 10px; }
 .vtr-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 .vtr-dlg { display: grid; gap: 8px; min-width: 0; }
 .vtr-list { margin: 0; padding-left: 22px; color: var(--fg-2); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }

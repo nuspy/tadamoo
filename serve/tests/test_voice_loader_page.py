@@ -156,7 +156,7 @@ class VoiceLoaderPageTest(unittest.TestCase):
         self.assertIn(".vl-field select { width: 100%; min-height: 44px;", CSS)
         self.assertIn(".vl-check { display: flex; align-items: center; gap: 12px; min-height: 44px;", CSS)
         self.assertIn("env(safe-area-inset-bottom)", CSS)
-        self.assertIn("width: min(680px, calc(100vw - 32px))", CSS)
+        self.assertIn("width: min(680px, calc(100vw / var(--z, 1) - 32px))", CSS)
         self.assertIn("@media (max-width: 520px)", CSS)
         self.assertIn("prefers-reduced-motion", CSS)
         self.assertNotIn(":hover", CSS)

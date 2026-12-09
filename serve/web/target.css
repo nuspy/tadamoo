@@ -10,7 +10,7 @@
 .lt-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--fg-2); }
 
 /* the dialog */
-.tgd { width: min(1400px, 96vw); height: calc(94vh / var(--z, 1)); max-height: calc(94vh / var(--z, 1)); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); overflow: hidden; }
+.tgd { width: min(1400px, calc(96vw / var(--z, 1))); height: calc(94vh / var(--z, 1)); max-height: calc(94vh / var(--z, 1)); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); overflow: hidden; }
 .tgd[open] { display: flex; flex-direction: column; }
 .tgd::backdrop { background: rgba(0, 0, 0, .65); }
 .tgd :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -92,7 +92,7 @@
 @media (max-width: 900px) {
   .tgd { width: calc(100vw / var(--z, 1)); height: calc(100vh / var(--z, 1)); max-height: calc(100vh / var(--z, 1)); border-radius: 0; }
   .tgd-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow: auto; }
-  .tgd-hist { border-right: 0; border-bottom: 1px solid var(--line-soft); max-height: 30vh; }
+  .tgd-hist { border-right: 0; border-bottom: 1px solid var(--line-soft); max-height: calc(30vh / var(--z, 1)); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .tgd-prog > i { transition: width .3s ease; }

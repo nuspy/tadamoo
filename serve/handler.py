@@ -780,11 +780,14 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             if path.startswith("/web/"):
                 name = path[len("/web/"):]
                 types = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                         ".svg": "image/svg+xml", ".png": "image/png"}
+                         ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".html": "text/html; charset=utf-8"}
                 f = ROOT / "serve" / "web" / name
                 ext = os.path.splitext(name)[1]
                 vendored = name.startswith("vendor/") and name.count("/") == 1 and "\\" not in name and not name.endswith(".txt")      # one folder of third-party scripts
-                if (("/" in name or "\\" in name) and not vendored) or ext not in types or not f.is_file():
+                manual = re.fullmatch(r"help/(img/)?[A-Za-z0-9_-]+\.(html|webp|css|js)", name) is not None                            # the user manual and its pictures
+                if ext == ".html" and not manual:
+                    ext = ""
+                if (("/" in name or "\\" in name) and not vendored and not manual) or ext not in types or not f.is_file():
                     self._json(404, {"error": {"message": "not found"}})
                     return
                 body = f.read_bytes()

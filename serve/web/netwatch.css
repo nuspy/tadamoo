@@ -36,7 +36,7 @@ textarea.nw-in { font-family: var(--font-mono); resize: vertical; }
 .nw-manual { border: 1px solid var(--line); border-radius: 8px; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 10px; }
 .nw-manual[open] { padding-top: 0; }
 .nw-sum { min-height: 48px; display: flex; align-items: center; cursor: pointer; font: 600 15px/1.4 var(--font-sans); }
-.nw-dlg { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 32px); border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); padding: 0; }
+.nw-dlg { width: min(640px, calc(100vw / var(--z, 1) - 32px)); max-height: calc(100vh / var(--z, 1) - 32px); border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); padding: 0; }
 .nw-dlg::backdrop { background: rgba(5, 7, 9, .72); }
 .nw-dform { display: flex; flex-direction: column; gap: 12px; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); }
 .nw-ex { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }

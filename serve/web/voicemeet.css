@@ -18,7 +18,7 @@
 .vm-meet { display: grid; gap: 6px; min-width: 0; padding: 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--panel); }
 .vm-meet-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; min-width: 0; }
 .vm-meet-h strong { min-width: 0; overflow-wrap: anywhere; }
-.vm-tail { margin: 0; padding: 8px 10px 8px 28px; max-height: 40vh; overflow-y: auto; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--panel); color: var(--fg); line-height: 1.5; overflow-wrap: anywhere; }
+.vm-tail { margin: 0; padding: 8px 10px 8px 28px; max-height: calc(40vh / var(--z, 1)); overflow-y: auto; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--panel); color: var(--fg); line-height: 1.5; overflow-wrap: anywhere; }
 .vm-list { margin: 0; padding-left: 22px; color: var(--fg); line-height: 1.5; overflow-wrap: anywhere; }
 .vm-min { display: grid; gap: 6px; min-width: 0; }
 .vm-prov { display: grid; gap: 6px; min-width: 0; }

@@ -53,7 +53,7 @@ class ConversationPanelTest(unittest.TestCase):
     def test_the_list_is_a_panel_above_the_chat_not_a_column_beside_it(self):
         self.assertIn(".chatrow { flex-direction: column;", CSS)
         self.assertIn(".convs, .convs.shut { flex: none; }", CSS)
-        self.assertIn(".convs:not(.shut) { max-height: min(50dvh, 420px); }", CSS)
+        self.assertIn(".convs:not(.shut) { max-height: min(calc(50dvh / var(--z, 1)), 420px); }", CSS)
 
     def test_the_toggle_is_a_44px_button_with_aria_expanded(self):
         self.assertIn('id="cv-toggle" aria-expanded="true" aria-controls="cv-body"', HTML)
@@ -82,7 +82,7 @@ class MediaRuleTest(unittest.TestCase):
         self.assertLess(CSS.index(".ch-more { display: none; }"), CSS.index("@media"))
 
     def test_the_open_panel_scrolls_inside_itself_and_shows_the_labels_of_the_selects(self):
-        self.assertRegex(CSS, r"\.chathead\.more-open \.ch-panel \{[^}]*max-height: min\(60dvh, 440px\); overflow-y: auto;")
+        self.assertRegex(CSS, r"\.chathead\.more-open \.ch-panel \{[^}]*max-height: min\(calc\(60dvh / var\(--z, 1\)\), 440px\); overflow-y: auto;")
         self.assertIn(".chathead.more-open .ch-panel .effort > span { position: static; display: inline;", CSS)
         self.assertIn("min-height: 44px; font-size: 16px; }", CSS)
 

@@ -1,6 +1,6 @@
 /* The update that keeps what the person changed (serve/web/updatemerge.js). Phone first: one column, one version of a file at a time, 44 px targets, nothing that needs hover.
    From 900 px the three versions sit side by side. It borrows the dialog of Imported (imported.css). */
-.um-dlg { width: min(1100px, calc(100vw - 24px)); }
+.um-dlg { width: min(1100px, calc(100vw / var(--z, 1) - 24px)); }
 .um-body { min-width: 0; }
 .um-sum { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 .um-words { margin: 0; font: 400 16px/1.55 var(--font-sans); }

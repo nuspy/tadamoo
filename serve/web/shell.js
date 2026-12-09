@@ -12,16 +12,19 @@
   /* ---- interface size: "auto" follows the window, or a fixed percentage ---- */
   const SCALES = ["auto", "100", "125", "150", "175", "200"];
   const autoScale = w => (w >= 5000 ? 2 : w >= 3800 ? 1.75 : w >= 3000 ? 1.5 : w >= 2400 ? 1.25 : 1);
+  // The window's width at 100% browser zoom: outerWidth does not change with Ctrl+wheel, so zooming out shrinks the page
+  // instead of making "auto" enlarge it again.
+  const windowWidth = () => window.outerWidth || window.innerWidth;
   function scaleValue() {
     const pref = store.get("tadamoo.scale", "auto");
-    return pref === "auto" || !SCALES.includes(pref) ? autoScale(window.innerWidth) : Number(pref) / 100;
+    return pref === "auto" || !SCALES.includes(pref) ? autoScale(windowWidth()) : Number(pref) / 100;
   }
   function applyScale() {
     const z = scaleValue();
     document.documentElement.style.setProperty("--z", String(z));
     document.body.style.zoom = String(z);
     const note = document.getElementById("st-ui-note");
-    if (note) note.textContent = T("ui.scale.now", Math.round(z * 100), window.innerWidth);
+    if (note) note.textContent = T("ui.scale.now", Math.round(z * 100), windowWidth());
   }
   let resizeTimer = 0;
   window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(applyScale, 120); });

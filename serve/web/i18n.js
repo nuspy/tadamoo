@@ -5207,6 +5207,7 @@ const STRINGS = {
     "ch.state.superseded": "A later edit changed this file. Review that one first.",
     // shell: palette, notices, interface size (shell.js)
     "pal.open": "Find a command",
+    "help.label": "Help", "help.title": "User manual", "help.newtab": "Open in a new window", "help.close": "Close", "help.open": "Open the user manual",
     "pal.ph": "Type a command or a place",
     "pal.foot": "Up and down choose, Enter runs, Esc closes.",
     "pal.none": "Nothing matches.",
@@ -10875,6 +10876,7 @@ const STRINGS = {
     "ch.state.superseded": "Una modifica successiva ha cambiato questo file. Rivedi prima quella.",
     // guscio dell'app: tavolozza, avvisi, dimensione (shell.js)
     "pal.open": "Cerca un comando",
+    "help.label": "Aiuto", "help.title": "Manuale d'uso", "help.newtab": "Apri in una nuova finestra", "help.close": "Chiudi", "help.open": "Apri il manuale d'uso",
     "pal.ph": "Scrivi un comando o un posto",
     "pal.foot": "Su e giù scelgono, Invio esegue, Esc chiude.",
     "pal.none": "Nessun risultato.",
