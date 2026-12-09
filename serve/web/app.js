@@ -56,13 +56,13 @@ async function get(path) {
 }
 
 /* ---- views: Chat, Monitor (stats), Plans, Hardware, Loader, Settings, Logs ---- */
-const VIEWS = ["chat", "agent", "stats", "plans", "cron", "hardware", "loader", "wallet", "settings", "logs", "security", "canary", "rag", "voice", "contacts", "tasks", "actions", "connectors", "vram", "channels"];
+const VIEWS = ["chat", "agent", "voicechat", "stats", "plans", "cron", "hardware", "loader", "wallet", "settings", "logs", "security", "canary", "rag", "voice", "contacts", "tasks", "actions", "connectors", "vram", "channels"];
 applyT($(".tabs"));                                   // the tab names in the page's language
 $(".tabs").setAttribute("aria-label", T("tab.nav"));
 // pages that live under another tab: Hardware and LOGS under Monitor, Wallet under Settings
-const TAB_OF = { hardware: "stats", logs: "stats", security: "stats", vram: "stats", wallet: "settings" };
+const TAB_OF = { hardware: "stats", logs: "stats", security: "stats", vram: "stats", wallet: "settings", voicechat: "voice" };
 // the Agentic coding tab shows the conversation page, working in a folder
-const SHOWN_AS = { agent: "chat" };
+const SHOWN_AS = { agent: "chat", voicechat: "chat" };        // views drawn on another one's page
 let viewOn = "";
 function view(v, focus) {
   if (!VIEWS.includes(v)) v = "chat";

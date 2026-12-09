@@ -715,7 +715,7 @@
     $("#file").accept = videos ? "image/*,video/*" : "image/*";
   }
   document.addEventListener("tadamoo:key", () => { capabilities(); meter(); });
-  document.addEventListener("tadamoo:view", e => { if (e.detail === "chat" || e.detail === "agent") { scrollDown(true); meter(); } });
+  document.addEventListener("tadamoo:view", e => { if (e.detail === "chat" || e.detail === "agent" || e.detail === "voicechat") { scrollDown(true); meter(); } });
 
   // what the conversations mode shares: the safe Markdown and the reasoning box, so both chats look and behave alike
   /* ---- pictures the agent fetched, and diagrams it wrote ---- */

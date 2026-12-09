@@ -18,7 +18,7 @@ class ViewSubtabsTest(unittest.TestCase):
             self.assertIn(f'id="view-{name}"', HTML)
             self.assertIn(f'"{name}"', re.search(r"const VIEWS = \[([^\]]*)\]", APP).group(1))
             self.assertIn(f"aria-labelledby=\"sub-{name}\"", HTML)                   # the strip's button names the page
-        self.assertIn('const TAB_OF = { hardware: "stats", logs: "stats", security: "stats", vram: "stats", wallet: "settings" };', APP)
+        self.assertIn('const TAB_OF = { hardware: "stats", logs: "stats", security: "stats", vram: "stats", wallet: "settings", voicechat: "voice" };', APP)
 
     def test_the_strip_is_one_element_filled_by_the_script_and_loaded_after_the_app(self):
         self.assertEqual(HTML.count('id="viewsub"'), 1)
@@ -63,3 +63,10 @@ class ViewSubtabsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_the_voice_conversations_have_their_own_page_under_voice_and_avatar_and_leave_the_chat_list(self):
+        chat = (WEB / "agentchat.js").read_text(encoding="utf-8")
+        self.assertIn('{ id: "voicechat", view: "voicechat", label: () => T("sub.v.chats") }', SUB)                # a page of the voice strip
+        self.assertIn('voicechat: "chat"', APP)                                                                        # drawn with the Chat's own page and code
+        self.assertIn('voicechat: "voice"', APP)                                                                       # under the Voice and avatar tab
+        self.assertIn('const inContext = x => (inVoice() ? isVoiceSession(x) : !isVoiceSession(x) &&', chat)             # only there, and never in the Chat or Agentic coding

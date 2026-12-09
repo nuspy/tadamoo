@@ -33,7 +33,8 @@
       { id: "conversation", view: "voice", label: () => T("sub.v.conversation") },
       { id: "avatar", view: "voice", label: () => T("sub.v.avatar") },
       { id: "meetings", view: "voice", label: () => T("sub.v.meetings") },
-      { id: "calls", view: "voice", label: () => T("sub.v.calls") }],
+      { id: "calls", view: "voice", label: () => T("sub.v.calls") },
+      { id: "voicechat", view: "voicechat", label: () => T("sub.v.chats") }],
     plans: [
       { id: "board", view: "plans", label: () => T("sub.pl.board") },
       { id: "cloud", view: "plans", label: () => T("sub.pl.cloud") }],
