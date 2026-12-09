@@ -60,13 +60,13 @@ class ViewSubtabsTest(unittest.TestCase):
         for key in ("sub.server", "sub.general", "sub.assistant", "sub.permissions", "sub.system", "sub.v.try", "sub.v.calls", "sub.ch.telegram", "tab.channels"):
             self.assertEqual(I18N.count(f'"{key}":'), 2, key)
 
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_the_voice_conversations_have_their_own_page_under_voice_and_avatar_and_leave_the_chat_list(self):
         chat = (WEB / "agentchat.js").read_text(encoding="utf-8")
         self.assertIn('{ id: "voicechat", view: "voicechat", label: () => T("sub.v.chats") }', SUB)                # a page of the voice strip
         self.assertIn('voicechat: "chat"', APP)                                                                        # drawn with the Chat's own page and code
         self.assertIn('voicechat: "voice"', APP)                                                                       # under the Voice and avatar tab
         self.assertIn('const inContext = x => (inVoice() ? isVoiceSession(x) : !isVoiceSession(x) &&', chat)             # only there, and never in the Chat or Agentic coding
+
+
+if __name__ == "__main__":
+    unittest.main()
