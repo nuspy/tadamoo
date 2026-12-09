@@ -596,7 +596,8 @@ class StreamingSession:
                     stop=self._stop,
                     pause_max_s=getattr(self.cfg, "ptt_turn_pause_max_s", 0.0),
                     endpoint_s=float(getattr(self.cfg, "stt_endpoint_silence_s", 0.0) or 0.0),
-                    speech=getattr(stt, "speech_events", None))
+                    speech=getattr(stt, "speech_events", None),
+                    voice_at=lambda: getattr(stt, "voice_at", 0.0))
                 # Guardia anti-eco: se l'enunciato coincide in gran parte con
                 # quanto APPENA detto, e' il TTS rientrato dal microfono -> non
                 # e' l'utente: scartalo e RESTA in ascolto (niente turno nuovo).
@@ -741,8 +742,9 @@ class StreamingSession:
         self._im.begin_answer(utterance)
         self._answer_open = True
         # ReplyProcessor condiviso (senza media: il PTT non mostra allegati).
-        # Half duplex: nobody talks over the voice, so after a short first piece the answer goes in long pieces (fewer seams).
-        reply = ReplyProcessor(extract_media=False, long_chunks=self.half_duplex)
+        # Half duplex: nobody talks over the voice, so after a short first piece the pieces grow as long as the queued audio allows.
+        ramp = (float(self.cfg.tts_first_piece_s), float(self.cfg.tts_piece_max_s)) if self.half_duplex else None
+        reply = ReplyProcessor(extract_media=False, ramp=ramp)
         spoken_parts: list[str] = []
         raw_parts: list[str] = []
         streaming = self.stream_tts

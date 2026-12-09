@@ -4,7 +4,8 @@
     {"models_dir": "<absolute path>", "services": {"<service>": {"selected": "<model id>", "device": "auto|cpu|cuda:N", "memory": "vram|ram",
                                                                   "enabled": true|false, "load": "at_load|on_request"}},
      "brain": {"mode": "direct|harness", "persona": "<slug>", "workspace": "<folder>",
-               "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "turn_pause_s": 0.8..5},
+               "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "turn_pause_s": 0.8..5, "tts_first_s": 1..10,
+               "tts_piece_max_s": 5..60},
      "meetings": {"speak": true|false, "camera": true|false, "proactive": true|false, "consent_mode": "window|explicit", "consent_window_s": 20..300, "on_behalf_of": "<name>",
                   "display_name": "<name>", "virtual_mic": "<part of a device name>", "wake_phrase": "<phrase>", "autojoin": true|false, "allow_programs_join": true|false,
                   "copilot_replies": 1..6, "copilot_audio_reply": true|false, "copilot_hide_from_capture": true|false},
@@ -264,9 +265,10 @@ def set_placement(service, device, memory) -> dict:
 # ---------------------------------------------------------------------------------------- the brains of the voice
 BRAIN_MODES = ("direct", "harness")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
-_BRAIN_KEYS = ("mode", "persona", "workspace", "hotkeys", "archives", "turn_pause_s")
-TURN_PAUSE_DEFAULT = 1.5
-TURN_PAUSE_RANGE = (0.8, 5.0)           # half duplex: silence after the person's speech before the text goes to the brain
+_BRAIN_KEYS = ("mode", "persona", "workspace", "hotkeys", "archives", "turn_pause_s", "tts_first_s", "tts_piece_max_s")
+# Half duplex: silence after the person's speech before the text goes to the brain; the first TTS piece and the longest later one, in
+# seconds of speech. (default, lowest, highest)
+BRAIN_SECONDS = {"turn_pause_s": (1.5, 0.8, 5.0), "tts_first_s": (3.0, 1.0, 10.0), "tts_piece_max_s": (30.0, 5.0, 60.0)}
 ARCHIVE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 MAX_ARCHIVES = 20
 
@@ -296,12 +298,13 @@ def brain() -> dict:
             "hotkeys": stored.get("hotkeys") is True,
             "archives": archive_ids(stored.get("archives")),
             "base_url": stored.get("base_url") if isinstance(stored.get("base_url"), str) else "",
-            "turn_pause_s": _turn_pause(stored.get("turn_pause_s"))}
+            **{key: _seconds(key, stored.get(key)) for key in BRAIN_SECONDS}}
 
 
-def _turn_pause(value) -> float:
-    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and TURN_PAUSE_RANGE[0] <= value <= TURN_PAUSE_RANGE[1]
-    return round(float(value), 1) if ok else TURN_PAUSE_DEFAULT
+def _seconds(key: str, value) -> float:
+    default, lo, hi = BRAIN_SECONDS[key]
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and lo <= value <= hi
+    return round(float(value), 1) if ok else default
 
 
 def check_brain(req) -> dict:
@@ -332,11 +335,13 @@ def check_brain(req) -> dict:
         out["hotkeys"] = req["hotkeys"]
     if "archives" in req:
         out["archives"] = check_archive_ids("archives", req["archives"])
-    if "turn_pause_s" in req:
-        p = req["turn_pause_s"]
-        if isinstance(p, bool) or not isinstance(p, (int, float)) or not TURN_PAUSE_RANGE[0] <= p <= TURN_PAUSE_RANGE[1]:
-            raise VoiceSettingsError("turn_pause_s", "turn_pause_s is a number of seconds from 0.8 to 5.", "turn_pause_s è un numero di secondi da 0,8 a 5.")
-        out["turn_pause_s"] = round(float(p), 1)
+    for key, (_, lo, hi) in BRAIN_SECONDS.items():
+        if key in req:
+            p = req[key]
+            if isinstance(p, bool) or not isinstance(p, (int, float)) or not lo <= p <= hi:
+                lo_it, hi_it = f"{lo:g}".replace(".", ","), f"{hi:g}".replace(".", ",")
+                raise VoiceSettingsError(key, f"{key} is a number of seconds from {lo:g} to {hi:g}.", f"{key} è un numero di secondi da {lo_it} a {hi_it}.")
+            out[key] = round(float(p), 1)
     return out
 
 

@@ -35,7 +35,7 @@ class Base(unittest.TestCase):
 class BrainSettingsTests(Base):
     def test_defaults(self):
         self.assertEqual(voice_settings.brain(), {"mode": "direct", "persona": "", "workspace": "", "hotkeys": False, "archives": [], "base_url": "",
-                                                  "turn_pause_s": 1.5})
+                                                  "turn_pause_s": 1.5, "tts_first_s": 3.0, "tts_piece_max_s": 30.0})
 
     def test_a_choice_is_kept_and_only_the_named_fields_change(self):
         voice_settings.set_brain({"mode": "harness"})
@@ -55,7 +55,8 @@ class BrainSettingsTests(Base):
         folder = self.tmp.name
         for req in ({"mode": "hermes"}, {"permission": "root"}, {"permission": "auto"}, {"persona": "Maria Rossi"}, {"persona": "../x"}, {"persona": 5}, {"workspace": "relative"},
                     {"workspace": str(Path(folder) / "nope")}, {"workspace": 3}, {"hotkeys": "yes"}, {"base_url": "http://x"}, {"surprise": 1}, [],
-                    {"turn_pause_s": 0.7}, {"turn_pause_s": 5.1}, {"turn_pause_s": "2"}, {"turn_pause_s": True}):
+                    {"turn_pause_s": 0.7}, {"turn_pause_s": 5.1}, {"turn_pause_s": "2"}, {"turn_pause_s": True},
+                    {"tts_first_s": 0.5}, {"tts_first_s": 11}, {"tts_piece_max_s": 4}, {"tts_piece_max_s": 61}):
             with self.assertRaises(voice_settings.VoiceSettingsError, msg=str(req)) as e:
                 voice_settings.set_brain(req)
             self.assertTrue(e.exception.en and e.exception.it)

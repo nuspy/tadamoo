@@ -75,6 +75,9 @@ class Config:
     # spezzoni STT separati da meno di tanto vengono uniti in un solo enunciato.
     # Counted from the end of speech (the STT's endpoint silence is part of it); voice.json brain.turn_pause_s.
     ptt_turn_pause_s: float = 1.5
+    # Half duplex answers: the first TTS piece in seconds of speech, and the longest a later piece grows (voice.json brain).
+    tts_first_piece_s: float = 3.0
+    tts_piece_max_s: float = 30.0
     # Attesa ESTESA quando l'enunciato pare interrotto a meta' pensiero (finisce
     # con "e", "perche'", "il", una virgola...): vedi `_sembra_sospeso`. Con la
     # sola soglia fissa si doveva scegliere tra rispondere in fretta e non

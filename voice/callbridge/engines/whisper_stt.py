@@ -742,8 +742,10 @@ class NativeSttClient:
         coda, seen_tail = "", None
         if len(audio) / STT_RATE >= self._min_utt and not _troppo_debole(audio):
             _dump_se_richiesto(audio)
+            _t0 = time.perf_counter()
             try:
                 coda, seen_tail = self._transcribe(audio)
+                log.info("STT final: %.0f ms for %.1f s of audio", (time.perf_counter() - _t0) * 1000, len(audio) / STT_RATE)
                 if not prima:
                     coda, seen_tail = self._recheck_for_command(audio, coda, seen_tail)
             except Exception as e:  # noqa: BLE001 - errore trascrizione

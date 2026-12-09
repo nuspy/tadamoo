@@ -52,18 +52,19 @@ those sends nothing. A "yes" for an approval answered meanwhile on the screen is
 - Hotkeys (from the config, `push_to_talk_hotkey*`): Ctrl+Shift+F1 direct and Ctrl+Shift+F2 the agent, both voice only; Ctrl+Shift+F4 direct
   and Ctrl+Shift+F5 the agent, both with the avatar. They use the speakers (half-duplex); the headphones (full-duplex) twins, the `_full` fields,
   have no key until one is written. They are registered only when `brain.hotkeys` is on.
-- Half duplex (the speakers, and the wake phrase set to half): the turn goes to the brain after `brain.turn_pause_s` seconds of silence
-  (1.5 by default, 0.8 to 5), counted from the end of speech, so the STT's own endpoint silence is part of it; when the person starts
-  again within the pause the turn waits for that utterance. The answer goes to the TTS as a short first piece (to the first sentence end
-  after 10 words, at most 20 words), then pieces of about 30 seconds of speech; a piece goes earlier when the audio already queued would end
-  before it is synthesized. Full duplex keeps the short adaptive pieces, which interrupt better.
+- Half duplex (the speakers, and the wake phrase set to half): the turn goes to the brain `brain.turn_pause_s` seconds (1.5 by default,
+  0.8 to 5) after the STT's last voice window, so the transcription runs inside the pause; when the person starts again within it the
+  turn waits for that utterance. The answer goes to the TTS as a first piece of about `brain.tts_first_s` seconds of speech (3, cut at a
+  sentence end or a comma near it), then each piece is the longest one synthesized before the queued audio ends, up to
+  `brain.tts_piece_max_s` (30). Full duplex keeps the short adaptive pieces, which interrupt better.
 - Analyses, the copilot and anything that reads another person's words use the direct brain's `ask_stream`: a transcript never reaches an agent with tools.
 
 ## voice.json and the token
 
 ```json
 {"brain": {"mode": "direct", "persona": "maria-rossi", "workspace": "D:\\Work\\proj",
-           "base_url": "http://127.0.0.1:7242", "hotkeys": false, "turn_pause_s": 1.5}}
+           "base_url": "http://127.0.0.1:7242", "hotkeys": false, "turn_pause_s": 1.5,
+           "tts_first_s": 3, "tts_piece_max_s": 30}}
 ```
 
 The level is not in `voice.json`: the Voice tab and Settings > Voice show the Chat's radio buttons and words, read and write the server's level

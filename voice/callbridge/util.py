@@ -105,6 +105,7 @@ def coalesce_utterances(
     pause_max_s: float | None = None,
     endpoint_s: float = 0.0,
     speech: "queue.Queue[str] | None" = None,
+    voice_at=None,
 ) -> str:
     """Unisce gli enunciati STT ravvicinati in un solo turno.
 
@@ -119,17 +120,23 @@ def coalesce_utterances(
     `pause_s`. Cosi' una frase conclusa parte subito e un pensiero a meta'
     aspetta.
 
-    The pause counts from the end of speech: an utterance reaches the queue after the STT's own `endpoint_s` of silence, so only the rest is
-    waited here. With `speech` (the STT's speech-start events) the turn does not close while the person is talking again: it waits for that
-    utterance, up to SPEAKING_CAP_S.
+    The pause counts from the end of speech. With `voice_at` (a callable giving the monotonic time of the STT's last voice window) it ends
+    exactly that long after the voice stopped, so the transcription runs inside it; without, an utterance reaches the queue after the STT's
+    own `endpoint_s` of silence and only the rest is waited here. With `speech` (the STT's speech-start events) the turn does not close
+    while the person is talking again: it waits for that utterance, up to SPEAKING_CAP_S.
     """
     text = first
     lungo = pause_max_s if pause_max_s and pause_max_s > pause_s else pause_s
     if speech is not None:
         _drain(speech)                    # the starts of what is already in `first`
     while stop is None or not stop.is_set():
-        attesa = max(0.0, (lungo if _sembra_sospeso(text) else pause_s) - endpoint_s)
-        more = _next_utterance(q, attesa, stop, speech)
+        full = lungo if _sembra_sospeso(text) else pause_s
+        last_voice = float(voice_at() or 0.0) if voice_at is not None else 0.0
+        if last_voice > 0:
+            deadline = last_voice + full
+        else:
+            deadline = time.monotonic() + max(0.0, full - endpoint_s)
+        more = _next_utterance(q, deadline, stop, speech)
         if more is None:
             break
         if more:
@@ -150,14 +157,14 @@ def _drain(events: "queue.Queue[str]") -> bool:
             return got
 
 
-def _next_utterance(q, wait_s: float, stop, speech) -> str | None:
-    """The next utterance within `wait_s`, or later when speech started meanwhile; None when the pause passed with nobody speaking."""
+def _next_utterance(q, deadline: float, stop, speech) -> str | None:
+    """The next utterance before `deadline` (monotonic), or later when speech started meanwhile; None when the pause passed with nobody
+    speaking."""
     if speech is None:
         try:
-            return q.get(timeout=wait_s)
+            return q.get(timeout=max(0.0, deadline - time.monotonic()))
         except queue.Empty:
             return None
-    deadline = time.monotonic() + wait_s
     speaking = False
     while stop is None or not stop.is_set():
         try:

@@ -68,12 +68,12 @@ class ReplyProcessor:
     def __init__(self, extract_media: bool = True,
                  continuazione: bool = False,
                  min_caratteri: int | None = None,
-                 long_chunks: bool = False) -> None:
+                 ramp: tuple[float, float] | None = None) -> None:
         self._buf = ""
         self._extract_media = extract_media
         self._tts = TtsTextFilter(continuazione=continuazione,
                                   min_caratteri=min_caratteri,
-                                  long_chunks=long_chunks)
+                                  ramp=ramp)
 
     def feed(self, chunk: str) -> ReplyChunk:
         self._buf += chunk

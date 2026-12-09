@@ -4,7 +4,8 @@ The file is the one serve/voice_settings.py writes:
     {"models_dir": "<absolute path>", "services": {"<service>": {"selected": "<model id>", "device": "auto|cpu|cuda:N", "memory": "vram|ram",
                                                                   "enabled": true|false}},
      "brain": {"mode": "direct|harness", "persona": "<slug>", "workspace": "<folder>",
-               "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "turn_pause_s": 0.8..5},
+               "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "turn_pause_s": 0.8..5, "tts_first_s": 1..10,
+               "tts_piece_max_s": 5..60},
      "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "ai_disclosure_on_start": true|false,
                    "incoming_auto_answer": true|false, "on_behalf_of": "<name>", "premium_prefixes": ["+39 89", "0900"],
                    "auto_contacts_only": true|false, "android_control": "auto|adb|app", "adb_address": "<host[:port]>"},
@@ -83,6 +84,8 @@ class Brain:
     hotkeys: bool = False       # whether the service registers the global push-to-talk hotkeys
     archives: tuple = ()        # ids of the knowledge archives the avatar and the voice chat draw on
     turn_pause_s: float = 1.5   # half duplex: silence after the person's speech before the text goes to the brain
+    tts_first_s: float = 3.0    # half duplex: the first TTS piece, in seconds of speech
+    tts_piece_max_s: float = 30.0   # half duplex: the longest a later TTS piece grows
 
 
 @dataclass(frozen=True)
@@ -145,7 +148,7 @@ WAKE_ACTIONS = ("off", "voice", "avatar")
 WAKE_PHRASE_MAX = 40
 WAKE_IDLE_RANGE = (5, 600)
 WAKE_DUPLEX = ("full", "half")
-TURN_PAUSE_RANGE = (0.8, 5.0)
+BRAIN_SECONDS = {"turn_pause_s": (0.8, 5.0), "tts_first_s": (1.0, 10.0), "tts_piece_max_s": (5.0, 60.0)}      # in Brain's field order
 
 
 @dataclass(frozen=True)
@@ -225,12 +228,14 @@ def _brain(stored) -> Brain:
                  persona if isinstance(persona, str) and _SLUG_RE.match(persona) else "",
                  workspace if isinstance(workspace, str) and os.path.isabs(workspace) else "",
                  base_url.rstrip("/") if isinstance(base_url, str) and _BASE_URL_RE.match(base_url) else "",
-                 hotkeys is True, archive_ids(stored.get("archives")), _turn_pause(stored.get("turn_pause_s")))
+                 hotkeys is True, archive_ids(stored.get("archives")),
+                 *(_seconds(key, stored.get(key)) for key in BRAIN_SECONDS))
 
 
-def _turn_pause(value) -> float:
-    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and TURN_PAUSE_RANGE[0] <= value <= TURN_PAUSE_RANGE[1]
-    return round(float(value), 1) if ok else Brain.turn_pause_s
+def _seconds(key: str, value) -> float:
+    lo, hi = BRAIN_SECONDS[key]
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and lo <= value <= hi
+    return round(float(value), 1) if ok else getattr(Brain, key)
 
 
 def archive_ids(values) -> tuple:
@@ -365,7 +370,7 @@ def overrides(settings: Settings) -> dict:
     b = settings.brain
     out["brain_mode"], out["brain_persona"], out["brain_workspace"] = b.mode, b.persona, b.workspace
     out["brain_archives"] = b.archives
-    out["ptt_turn_pause_s"] = b.turn_pause_s
+    out["ptt_turn_pause_s"], out["tts_first_piece_s"], out["tts_piece_max_s"] = b.turn_pause_s, b.tts_first_s, b.tts_piece_max_s
     if b.base_url:
         out["tadamoo_base_url"] = b.base_url
     t = settings.telephony

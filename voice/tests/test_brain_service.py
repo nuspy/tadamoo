@@ -44,6 +44,9 @@ def test_the_brain_settings_reach_the_config(tmp_path):
     assert cfg.ptt_turn_pause_s == 2.5
     settings_bridge.apply(cfg, load(tmp_path, {"turn_pause_s": 9}))
     assert cfg.ptt_turn_pause_s == 1.5
+    assert (cfg.tts_first_piece_s, cfg.tts_piece_max_s) == (3.0, 30.0)
+    settings_bridge.apply(cfg, load(tmp_path, {"tts_first_s": 2.5, "tts_piece_max_s": 20}))
+    assert (cfg.tts_first_piece_s, cfg.tts_piece_max_s) == (2.5, 20.0)
 
 
 @pytest.mark.parametrize("brain", [

@@ -1,6 +1,6 @@
 """Half duplex: the turn pause counts from the end of speech and waits for a person who starts again; the answer goes to the TTS as a
-short first piece (to the first sentence end after 10 words, at most 20 words) and then pieces of about 30 seconds, sent earlier when the
-audio already queued is about to run out."""
+short first piece (about 3 seconds of speech, cut where the text allows) and then pieces that grow to the longest one synthesized before
+the queued audio ends, up to 30 seconds; a piece goes earlier when the queued audio is about to run out."""
 import queue
 import threading
 import time
@@ -14,6 +14,22 @@ def test_the_pause_counts_from_the_end_of_speech():
     t = time.monotonic()
     assert coalesce_utterances(q, "che ore sono?", 0.5, endpoint_s=0.3) == "che ore sono?"
     assert 0.15 <= time.monotonic() - t < 0.4          # the STT already waited 0.3 of the 0.5
+
+
+def test_the_transcription_runs_inside_the_pause():
+    q = queue.Queue()
+    voice_end = time.monotonic() - 0.4                  # the voice stopped 0.4 s ago: the STT waited and transcribed meanwhile
+    t = time.monotonic()
+    assert coalesce_utterances(q, "che ore sono?", 0.6, endpoint_s=0.3, voice_at=lambda: voice_end) == "che ore sono?"
+    assert 0.1 <= time.monotonic() - t < 0.35          # only the 0.2 s left of the pause
+
+
+def test_a_transcription_slower_than_the_pause_adds_no_wait():
+    q = queue.Queue()
+    voice_end = time.monotonic() - 2.0
+    t = time.monotonic()
+    assert coalesce_utterances(q, "ciao.", 1.5, voice_at=lambda: voice_end) == "ciao."
+    assert time.monotonic() - t < 0.1
 
 
 def test_speech_started_in_the_pause_keeps_the_turn_open_until_its_utterance():
@@ -42,23 +58,25 @@ def words(n: int, start: int = 1) -> str:
     return " ".join("parola" + "".join(chr(97 + d) for d in divmod(i, 26)) for i in range(start, start + n))
 
 
-def test_the_first_piece_ends_at_the_first_period_after_ten_words():
-    text = "Certo. " + words(11) + ". Poi " + words(30, 20) + "."
-    cut = ts.first_piece_end(text)
-    assert text[:cut] == "Certo. " + words(11) + "."              # "Certo." alone is under ten words
+CPS = 20.0          # characters per second of speech in these tests; words(n) is 9n - 1 characters
 
 
-def test_the_first_piece_never_passes_twenty_words():
-    text = words(14) + ", " + words(20, 15) + " e il resto"
-    cut = ts.first_piece_end(text)
-    assert text[:cut] == words(14) + ","                          # the last comma after ten words
-    plain = words(25)
-    assert plain[:ts.first_piece_end(plain)] == words(20)          # no break at all: word twenty
+def test_the_first_piece_ends_at_the_first_sentence_end_near_its_length():
+    text = "Certo. " + words(5) + ". Poi " + words(30, 20) + "."
+    cut = ts.first_piece_end(text, 3 * CPS)
+    assert text[:cut] == "Certo. " + words(5) + "."               # "Certo." alone is far too short
+
+
+def test_without_a_sentence_end_the_first_piece_takes_a_comma_or_stops_between_words():
+    text = words(7) + ", " + words(20, 15) + " e il resto"
+    assert text[:ts.first_piece_end(text, 3 * CPS)] == words(7) + ","
+    plain = words(20)
+    assert plain[:ts.first_piece_end(plain, 3 * CPS)] == words(10)    # the last word inside one and a half times the length
 
 
 def test_the_first_piece_waits_while_it_cannot_decide():
-    assert ts.first_piece_end(words(12)) is None                   # no end yet and under twenty words
-    assert ts.first_piece_end(words(12) + " costa 3.") is None      # "3." may be "3.5"
+    assert ts.first_piece_end(words(8), 3 * CPS) is None
+    assert ts.first_piece_end(words(8) + " costa 3.", 3 * CPS) is None   # "3." may be "3.5"
 
 
 class Clock:
@@ -69,35 +87,31 @@ class Clock:
         return self.t
 
 
-def test_after_the_first_piece_the_pieces_are_about_thirty_seconds(monkeypatch):
-    monkeypatch.setattr(chunk_policy, "caratteri_al_secondo", lambda: 20.0)
-    clock = Clock()
-    f = ts.TtsTextFilter(long_chunks=True, clock=clock)
+def test_the_pieces_grow_until_they_reach_the_longest(monkeypatch):
+    monkeypatch.setattr(chunk_policy, "caratteri_al_secondo", lambda: CPS)
+    f = ts.TtsTextFilter(ramp=(3.0, 30.0), clock=Clock())
     sentence = "Questa è una frase di prova che dura un paio di secondi buoni. "     # 63 characters
-    first = f.feed(words(12) + ". ")
-    assert len(first) == 1 and len(first[0].split()) == 12
+    first = f.feed(words(5) + ". ")
+    assert first == [words(5)]                                   # the cleaner drops the last period
     out = []
     for _ in range(40):                              # the model writes much faster than the voice speaks
         out += f.feed(sentence)
-    # the second piece goes before thirty seconds: synthesizing that much would outlast the short first piece
-    assert 0 < len(out[0]) < 30 * 20
-    # with that audio queued, the next ones reach about thirty seconds, cut at a sentence end
-    assert all(30 * 20 - 2 <= len(p) < 30 * 20 + len(sentence) for p in out[1:]) and len(out) >= 2
-    rest = f.flush()
-    assert len(rest) == 1 and rest[0].startswith("Questa")
+    sizes = [len(p) for p in out]
+    assert sizes[0] < sizes[1]                                   # the second piece is only as long as the short first one allows
+    assert all(30 * CPS - 2 <= n < 30 * CPS + len(sentence) for n in sizes[1:])     # then the longest, cut at a sentence end
+    assert len(f.flush()) == 1
 
 
 def test_a_piece_goes_early_when_the_queued_audio_is_about_to_end(monkeypatch):
-    monkeypatch.setattr(chunk_policy, "caratteri_al_secondo", lambda: 20.0)
+    monkeypatch.setattr(chunk_policy, "caratteri_al_secondo", lambda: CPS)
     clock = Clock()
-    f = ts.TtsTextFilter(long_chunks=True, clock=clock)
-    f.feed(words(12) + ". ")                         # about six seconds of audio, ending near t+7.5
+    f = ts.TtsTextFilter(ramp=(3.0, 30.0), clock=clock)
+    f.feed(words(5) + ". ")                          # about two seconds of audio
     assert f.feed("Una frase completa, ma corta. ") == []
-    clock.t += 6.0                                   # the first piece is almost over and the model is slow
-    out = f.feed("Ancora.")
-    assert out == ["Una frase completa, ma corta"]            # the cleaner drops the last period
+    clock.t += 2.0                                   # the first piece is almost over and the model is slow
+    assert f.feed("Ancora.") == ["Una frase completa, ma corta"]
 
 
-def test_the_short_policy_is_unchanged_without_long_chunks():
+def test_the_short_policy_is_unchanged_without_the_ramp():
     f = ts.TtsTextFilter()
     assert f.feed("Ciao, come stai oggi? Io sto bene, grazie mille davvero.") != [] or f.flush() != []
