@@ -61,3 +61,4 @@ typing_extensions>=4.13    # richiesto da pydantic/openai (Sentinel)
 # qui basta `pip install torch` semplice.
 transformers>=4.40        # WavLMForXVector, l'embedding vocale
 librosa>=0.10             # tono (f0) delle letture, sia nel controllo qualita' delle voci sintetiche sia nel riconoscimento
+bumble==0.0.236   # telefonate: la radio Bluetooth guidata direttamente (USB, WinUSB su Windows)
