@@ -299,7 +299,7 @@ DUCK_G = 0.25
 #: subito di essere stato sentito, mentre la risalita, se è brusca, suona come
 #: uno scatto in mezzo alla frase.
 DUCK_GIU_S = 0.12
-DUCK_SU_S = 0.25
+DUCK_SU_S = 0.5
 
 class Ducking:
     """Il guadagno dell'uscita, con la rampa che attraversa i blocchi.

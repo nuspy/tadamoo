@@ -161,6 +161,9 @@ class StreamingSession:
         self._voice_last = 0.0
         #: raw microphone over speakers while nobody speaks: how loud the echo comes back in this room
         self._echo_ratios: collections.deque = collections.deque(maxlen=300)
+        #: the raw microphone with the speakers quiet and nobody speaking: its own noise
+        self._noise_levels: collections.deque = collections.deque(maxlen=300)
+        self._why_voice = ""
         #: the last seconds of the cleaned microphone at STT_RATE, for Smart Turn
         self._turn_buf: collections.deque = collections.deque()
         self._turn_samples = 0
@@ -591,10 +594,10 @@ class StreamingSession:
             run = heard - self._voice_since
             if run >= float(getattr(self.cfg, "duck_min_voice_s", 0.2)) and not self._duck.abbassato:
                 self._duck.abbassa()
-                log.info("Voce abbassata: l'utente parla (%.2f s di voce)", run)
+                log.info("Voce abbassata a %.2f: l'utente parla (%.2f s di voce; %s)", self._duck.level, run, self._why_voice)
             if run >= float(getattr(self.cfg, "interrupt_min_voice_s", 0.5)) and not getattr(audio, "paused", False):
                 audio.pause()
-                log.info("Voce in pausa: l'utente parla da %.2f s", run)
+                log.info("Voce in pausa: l'utente parla da %.2f s (%s)", run, self._why_voice)
             return
         if not (heard and now - heard <= VOICE_FRESH_S):
             self._learn_echo(audio)                          # nobody speaks: what the microphone hears is the echo
@@ -609,17 +612,29 @@ class StreamingSession:
         if not callable(recent):
             return False
         out, mic = float(recent()), float(getattr(audio, "mic_rms", 0.0) or 0.0)
+        floor = self._noise_floor()
         if out < ECHO_QUIET:
+            self._why_voice = f"mic {mic:.4f}, casse ferme, rumore {floor:.4f}"
             return False                                     # the speakers were quiet: nothing to come back
         gain = float(np.median(self._echo_ratios)) if len(self._echo_ratios) >= ECHO_MIN_SAMPLES else ECHO_GAIN_START
-        return mic <= float(getattr(self.cfg, "duck_echo_margin", 3.0)) * gain * out + ECHO_FLOOR
+        expected = float(getattr(self.cfg, "duck_echo_margin", 3.0)) * gain * out + floor
+        self._why_voice = f"mic {mic:.4f} > {expected:.4f} (eco {gain:.4f} x casse {out:.4f}, rumore {floor:.4f})"
+        return mic <= expected
+
+    def _noise_floor(self) -> float:
+        """Twice the microphone's own noise (about 6 dB above it), learnt while the speakers are quiet and nobody speaks."""
+        if len(self._noise_levels) < ECHO_MIN_SAMPLES:
+            return ECHO_FLOOR
+        return max(ECHO_FLOOR, 2.0 * float(np.median(self._noise_levels)))
 
     def _learn_echo(self, audio) -> None:
         recent = getattr(audio, "recent_out", None)
         if callable(recent):
-            out = float(recent())
+            out, mic = float(recent()), float(getattr(audio, "mic_rms", 0.0) or 0.0)
             if out >= ECHO_QUIET:
-                self._echo_ratios.append(float(getattr(audio, "mic_rms", 0.0) or 0.0) / out)
+                self._echo_ratios.append(mic / out)
+            elif out < ECHO_QUIET / 10:
+                self._noise_levels.append(mic)
 
     def _release_voice(self, audio, why: str) -> None:
         if getattr(audio, "paused", False):

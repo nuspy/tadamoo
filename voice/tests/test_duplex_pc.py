@@ -423,3 +423,36 @@ def test_the_page_settings_reach_the_session(tmp_path):
     assert (cfg.duck_min_voice_s, cfg.interrupt_min_voice_s, cfg.duck_release_s, cfg.smart_turn_enabled) == (0.3, 0.9, 4.0, False)
     s = StreamingSession(cfg, make_brain(cfg), None, None, 16000, "if_sara", "it", half_duplex=False)
     assert s._duck.level == 0.4
+
+
+class Room:
+    """Speakers that just played `out`, a raw microphone at `mic`."""
+
+    def __init__(self, out, mic):
+        self.out, self.mic_rms, self.paused = out, mic, False
+
+    def recent_out(self):
+        return self.out
+
+    def pause(self):
+        self.paused = True
+
+    def resume(self):
+        self.paused = False
+
+
+def test_the_avatars_own_echo_is_told_from_the_person_by_the_raw_microphone():
+    s = session()
+    for _ in range(30):                                      # the avatar alone: the room sends back about 1% of the speakers
+        s._learn_echo(Room(out=0.08, mic=0.0008))
+    assert s._only_echo(Room(out=0.08, mic=0.0012))          # within the margin: it can be the echo
+    assert not s._only_echo(Room(out=0.08, mic=0.01))        # well above it: the person speaks
+    assert not s._only_echo(Room(out=0.0, mic=0.0012))       # the speakers were quiet: nothing to come back
+
+
+def test_the_microphones_own_noise_is_learnt_while_everything_is_quiet():
+    s = session()
+    assert s._noise_floor() == 0.0003                        # until learnt
+    for _ in range(30):
+        s._learn_echo(Room(out=0.0, mic=0.002))
+    assert abs(s._noise_floor() - 0.004) < 1e-9              # twice the noise, about 6 dB above it
