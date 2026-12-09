@@ -8,7 +8,7 @@ _Aggiornato il 09/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 |---|---|
 | fatto | 100 |
 | in corso | 4 |
-| decisione aperta | 4 |
+| decisione aperta | 5 |
 | in attesa | 22 |
 | non iniziato | 6 |
 
@@ -2333,6 +2333,24 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Da progettare insieme prima di costruire.
 - Deciso 9 dicembre: MCP acceso senza skill attive = avviso di basso livello «non funzionante, skill non raggiungibili»; skill con il suo MCP spento = avviso «MCP corrispondente non attivato».
 - Precisato 9 dicembre: l'avviso sull'MCP compare anche se è spenta solo una parte delle sue skill.
+
+### 139. Importazione di upstream Basalt 0.7.2 (decisione aperta)
+
+9 dicembre, tua richiesta di controllo: upstream ha pubblicato la 0.7.2 e 185 commit dopo il nostro ramo di importazione dell'8 dicembre (161 senza le righe community). Master non è ancora portato avanti nemmeno con l'importazione dell'8.
+
+**Fatto e problemi risolti**
+
+- 9 dicembre: utili per noi Flash-Next con esperti in RAM che decodifica più veloce da solo (8-18%) e con 2-3 richieste (circa 10%), la lettura del prompt a blocchi di 8.192 righe mentre le altre conversazioni continuano, la cache delle conversazioni su disco senza fermare le altre, due correzioni di blocchi su Windows nel server (chiusura dei pipe, uscita del motore), gli strumenti non rigidi che non vanno più in loop di chiamate, la temperatura propria del ragionamento.
+- 9 dicembre: prova di unione sul ramo di importazione: 29 file in conflitto (server, pagina web e dizionari, migrazione della configurazione, motore qwen4exp, convertitore, loader_test). Le PR #1591, #1608, #1611 e #1614 restano aperte; #1864 e #1505 unite.
+
+**Decisioni e punti aperti**
+
+- Se importare ora la 0.7.2 (e quando fare le prove GPU), o aspettare.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Upstream ha tolto il prefisso qfn da file e tipi del motore qwen4exp: conflitti in più per le nostre modifiche e per le PR #1608 e #1611.
+- La loro pagina web ha ora un selettore di lingua suo (spagnolo, russo): si scontra con i nostri dizionari.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
