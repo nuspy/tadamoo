@@ -26,9 +26,9 @@ class ViewSubtabsTest(unittest.TestCase):
         for banned in ("innerHTML", "insertAdjacentHTML", "eval("):
             self.assertNotIn(banned, SUB)
         self.assertRegex(SUB, r"stats: \[[^\]]*sub\.server[^\]]*tab\.hardware[^\]]*tab\.logs")
-        self.assertRegex(SUB, r"settings: \[[^\]]*sub\.general[^\]]*sub\.assistant[^\]]*sub\.permissions[^\]]*sub\.personas[^\]]*sub\.memories[^\]]*sub\.websearch[^\]]*sub\.network[^\]]*sub\.system[^\]]*tab\.wallet")
+        self.assertRegex(SUB, r"settings: \[[^\]]*sub\.general[^\]]*sub\.assistant[^\]]*sub\.permissions[^\]]*sub\.personas[^\]]*sub\.memories[^\]]*sub\.websearch[^\]]*sub\.network[^\]]*sub\.system[^\]]*sub\.shortcuts[^\]]*tab\.wallet")
         self.assertRegex(SUB, r"voice: \[[^\]]*sub\.v\.try[^\]]*sub\.v\.conversation[^\]]*sub\.v\.avatar[^\]]*sub\.v\.meetings[^\]]*sub\.v\.calls")
-        self.assertRegex(SUB, r"channels: \[[^\]]*sub\.ch\.telegram[^\]]*sub\.ch\.terminal")
+        self.assertRegex(SUB, r"channels: \[[^\]]*sub\.ch\.telegram[^\]]*\]")                 # the command line moved to Settings > Shortcuts
 
     def test_every_settings_section_belongs_to_a_page_and_the_old_index_is_gone(self):
         self.assertNotIn("st-index", HTML)
@@ -36,15 +36,16 @@ class ViewSubtabsTest(unittest.TestCase):
         sections = re.findall(r'<section class="sec [^>]*>', block)
         self.assertGreaterEqual(len(sections), 7)
         for tag in sections:
-            self.assertRegex(tag, r'data-sub="(general|assistant|permissions|personas|memories|websearch|network|system)"', tag)
+            self.assertRegex(tag, r'data-sub="(general|assistant|permissions|personas|memories|websearch|network|system|shortcuts)"', tag)
 
     def test_every_page_of_voice_and_of_the_channels_is_a_section_of_its_view(self):
         voice = HTML[HTML.index('id="view-voice"'):HTML.index('id="view-contacts"')]
         for sub in ("try", "conversation", "avatar", "meetings", "calls"):
             self.assertIn(f'data-sub="{sub}"', voice)
         channels = HTML[HTML.index('id="view-channels"'):HTML.index('id="view-rag"')]
-        for sub in ("telegram", "terminal"):
-            self.assertIn(f'data-sub="{sub}"', channels)
+        self.assertIn('data-sub="telegram"', channels)
+        settings = HTML[HTML.index('id="view-settings"'):HTML.index('id="view-logs"')]
+        self.assertIn('data-sub="shortcuts" id="tm-section"', settings)                             # the command line is a page of Settings > Shortcuts
         self.assertIn('id="tab-channels" data-view="channels"', HTML)
         self.assertIn('"channels"', re.search(r"const VIEWS = \[([^\]]*)\]", APP).group(1))
 

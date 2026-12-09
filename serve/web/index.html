@@ -133,6 +133,7 @@
 <script defer src="web/chatvoice.js"></script>
 <script defer src="web/gate.js"></script>
 <script defer src="web/terminal.js"></script>
+<script defer src="web/shortcuts.js"></script>
 <script defer src="web/usage.js"></script>
 <script defer src="web/vrambroker.js"></script>
 <script defer src="web/heavyjobs.js"></script>
@@ -1257,10 +1258,6 @@
       <div class="sh"><b id="tgm-h" data-t="tgm.title">Telegram</b></div>
       <div class="pad tgm-root" id="tgm-root"></div>
     </section>
-    <section class="sec stterminal" data-sub="terminal" id="tm-section" aria-labelledby="tm-h">
-      <div class="sh"><b id="tm-h" data-t="tm.title">Command line</b></div>
-      <div class="pad" id="tm-root"></div>
-    </section>
   </div>
   <div class="view rg" id="view-rag" role="tabpanel" aria-labelledby="tab-rag" hidden>
     <section class="sec rg-sec" data-sub="archives" aria-labelledby="rg-h">
@@ -1419,6 +1416,18 @@
         <div class="kn-actions"><button type="button" class="btn primary" id="inf-open" aria-expanded="false" aria-controls="inf-host" data-t="inf.open">Edit the machine default</button></div>
         <div id="inf-host" class="infhost"></div>
       </div>
+    </section>
+    <section class="sec stshortcuts" data-sub="shortcuts" id="sc-keys" aria-labelledby="sc-keys-h">
+      <div class="sh"><b id="sc-keys-h" data-t="sc.keys.title">Keyboard shortcuts</b></div>
+      <div class="pad" id="sc-keys-root"></div>
+    </section>
+    <section class="sec stshortcuts" data-sub="shortcuts" id="sc-dict" aria-labelledby="sc-dict-h">
+      <div class="sh"><b id="sc-dict-h" data-t="sc.dict.title">Dictation</b></div>
+      <div class="pad" id="sc-dict-root"></div>
+    </section>
+    <section class="sec stterminal" data-sub="shortcuts" id="tm-section" aria-labelledby="tm-h">
+      <div class="sh"><b id="tm-h" data-t="tm.title">Command line</b></div>
+      <div class="pad" id="tm-root"></div>
     </section>
     <section class="sec stheavyjobs" data-sub="system" id="hv-section" aria-labelledby="hv-h">
       <div class="sh"><b id="hv-h" data-t="hv.title">Heavy jobs: images and video</b></div>

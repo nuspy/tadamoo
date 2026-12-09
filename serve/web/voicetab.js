@@ -215,9 +215,12 @@
     h.id = "vb-h2"; who.setAttribute("aria-labelledby", h.id);
     who.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), effortPick(), personaPick(), permission(), hotkeys(), turnPause(), firstPiece(), pieceMax(), note(brainMsg.text, brainMsg.bad));
     const grid = el("div", "vt-grid"), left = el("div", "vt-col"), right = el("div", "vt-col");
-    left.append(who, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []), ...(window.VoiceArchives ? [archivesPick(), privateOutput()] : []));
-    right.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []),
-      ...(window.VoiceDictation ? [window.VoiceDictation.settingsCard(api)] : []), readerCard());
+    // who answers and the wake phrase that opens the conversation are one folder, side by side (cardtabs.js); dictation is in Settings > Shortcuts
+    const pair = el("div", "vt-pair");
+    pair.dataset.ctGroup = "1"; pair.dataset.ctTitle = T("vt.set.title");
+    pair.append(who, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []));
+    left.append(pair, ...(window.VoiceArchives ? [archivesPick(), privateOutput()] : []));
+    right.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []), readerCard());
     grid.append(left, right);
     setRoot.replaceChildren(grid);
     if (setHosts.avatar) setHosts.avatar.replaceChildren(...(window.VoiceAvatar ? [window.VoiceAvatar.settingsCard(api)] : []),

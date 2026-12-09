@@ -89,7 +89,8 @@ class SettingsTest(Base):
 
 class PageTest(unittest.TestCase):
     def test_the_card_is_mounted_loaded_and_its_strings_are_in_both_languages(self):
-        self.assertIn("window.VoiceDictation.settingsCard(api)", TAB)
+        self.assertIn("window.VoiceDictation.settingsCard(api)", (WEB / "shortcuts.js").read_text(encoding="utf-8"))      # mounted in Settings > Shortcuts
+        self.assertIn('src="web/shortcuts.js"', HTML)
         self.assertIn('src="web/voicedictation.js"', HTML)
         self.assertIn('href="web/voicedictation.css"', HTML)
         keys = set(re.findall(r'T\("(vd\.[\w.]+)"', JS)) | set(re.findall(r'"(vd\.[\w.]+)"', JS))

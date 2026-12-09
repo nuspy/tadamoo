@@ -1456,3 +1456,13 @@ dialog.afolder .brd-b { display: grid; gap: 8px; padding: 12px 16px 16px; }
   .bar .tabs .tab { flex: none; white-space: nowrap; padding: 8px 12px; min-height: 40px; }
   .bar .pal-open { padding: 4px 8px; }
 }
+
+/* Settings > Shortcuts: the keys in groups, each with what it does and where it can be changed */
+.sc-group { margin: 0 0 16px; }
+.sc-h { margin: 0 0 8px; font-size: 15px; }
+.sc-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; align-items: baseline; }
+.sc-list dt { margin: 0; } .sc-list dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.sc-list kbd { font: 500 13px/1.4 var(--font-mono); padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); white-space: nowrap; }
+.sc-where { color: var(--fg-2); font-size: 13px; }
+/* Voice conversation: who answers and the wake phrase side by side in one folder */
+.vt-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 14px; align-items: start; }
