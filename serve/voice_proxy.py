@@ -253,6 +253,7 @@ ROUTES: dict[tuple[str, str], Callable[[Any], Any]] = {
     ("POST", "/session/stop"): _none,
     ("POST", "/session/new"): _none,
     ("POST", "/brain/say"): _say,
+    ("GET", "/voices/cloned"): _none,
     ("POST", "/brain/voice/confirm"): _voice_confirm,
     ("GET", "/call/approvals"): _none,
     ("GET", "/call/audit"): _none,

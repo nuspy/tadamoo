@@ -45,3 +45,8 @@
 @media (max-width: 520px) { .pe-side, .pe-main { padding: 12px; } .pe-bar .btn { flex: 1 1 100%; } .pe-memory .me-add > * { flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { .pe-root *, .pe-root *::before, .pe-root *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 @media (pointer: coarse), (max-width: 520px) { .chathead #persona { min-height: 44px; } }
+
+/* the sentence to try a voice, with its play button beside it */
+.pe-try { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.pe-try > :first-child { flex: 1 1 240px; min-width: 0; }
+.pe-play { min-width: 48px; min-height: 48px; font-size: 1.1rem; }

@@ -147,6 +147,59 @@
     counterHost.push(count);
     return a;
   }
+  /* ---- the voice: chosen from what the voice service has, and tried aloud ---- */
+  const svc = (method, path, body) => api("POST", "api/voice/service/call", body === undefined ? { method, path } : { method, path, body });
+  let catalog = null;
+  async function voiceCatalog() {
+    if (catalog) return catalog;
+    const [v, c] = await Promise.all([svc("GET", "/engines/voices"), svc("GET", "/voices/cloned")]);
+    if (!v.ok) return null;
+    const cloned = ((c.ok && c.data.voices) || []).map(x => (typeof x === "string" ? x : (x && x.name) || "")).filter(Boolean);
+    catalog = { models: v.data.models || [], cloned };
+    return catalog;
+  }
+  function option(select, value, text, selected) {
+    const o = el("option", "", text); o.value = value; o.selected = !!selected; select.append(o);
+  }
+  function voicesOf(cat, engineId) {
+    const m = cat.models.find(x => x.engine === engineId);
+    if (!m) return [];
+    const names = (m.voices || []).map(v => v.voice);
+    return [...new Set(m.is_cloning ? [...names, ...cat.cloned] : names)];
+  }
+  function fillVoices(cat, engine, voice, wanted) {
+    voice.textContent = "";
+    const names = cat ? voicesOf(cat, engine.value) : [];
+    option(voice, "", names.length ? T("pe.voice.none") : T("pe.voice.empty"), !wanted);
+    names.forEach(n => option(voice, n, n, n === wanted));
+    if (wanted && !names.includes(wanted)) option(voice, wanted, wanted, true);       // a stored voice the service does not list stays visible
+  }
+  async function voiceChoice(engine, voice, current) {
+    const cat = await voiceCatalog();
+    engine.textContent = "";
+    option(engine, "", T("pe.engine.none"), !current.engine);
+    const seen = new Set();
+    for (const m of (cat ? cat.models : [])) {
+      if (seen.has(m.engine)) continue;
+      seen.add(m.engine);
+      option(engine, m.engine, m.is_downloaded === false ? T("pe.engine.missing", m.name) : m.name, m.engine === current.engine);
+    }
+    if (current.engine && !seen.has(current.engine)) option(engine, current.engine, current.engine, true);
+    fillVoices(cat, engine, voice, current.voice);
+    engine.onchange = () => fillVoices(cat, engine, voice, "");
+    engine.disabled = voice.disabled = false;
+  }
+  function tryVoice(engine, voice, sample) {
+    const play = btn("\u25B6", "pe-play", async () => {
+      if (!voice.value) { say(T("pe.voice.pick"), true); paint(); return; }
+      play.disabled = true; play.textContent = T("pe.voice.play.busy");
+      const r = await svc("POST", "/brain/say", { text: (sample.value.trim() || T("pe.voice.sample.default")).slice(0, 300), voice: voice.value, engine: engine.value, lang: LANG });
+      play.disabled = false; play.textContent = "\u25B6";
+      if (!r.ok) { say(T("pe.voice.play.failed", why(r)), true); paint(); }
+    });
+    play.title = T("pe.voice.play"); play.setAttribute("aria-label", T("pe.voice.play"));
+    return play;
+  }
   function languageSelect(value) {
     const s = el("select"), known = SHOWN_LANGS.some(([c]) => c === value);
     (known ? SHOWN_LANGS : [...SHOWN_LANGS, [value, value]]).forEach(([code, name]) => { const o = el("option", "", code ? name : T("pe.lang.any")); o.value = code; o.selected = code === value; s.append(o); });
@@ -155,7 +208,12 @@
   function editor() {
     const p = creating ? { name: "", voice: { engine: "", voice: "" }, avatar: "", personality: "", system_prompt: "", profile: "", language: "" } : detail.persona;
     const form = el("form", "pe-form"), counters = [];
-    const name = textInput(p.name, limits.name), lang = languageSelect(p.language), engine = textInput(p.voice.engine, limits.voice), voice = textInput(p.voice.voice, limits.voice);
+    const name = textInput(p.name, limits.name), lang = languageSelect(p.language), engine = el("select"), voice = el("select");
+    engine.disabled = voice.disabled = true;
+    option(engine, p.voice.engine, p.voice.engine || T("pe.voice.loading"), true);
+    option(voice, p.voice.voice, p.voice.voice || T("pe.voice.loading"), true);
+    voiceChoice(engine, voice, p.voice);
+    const sample = textInput(T("pe.voice.sample.default"), 300), play = tryVoice(engine, voice, sample);
     const avatar = textInput(p.avatar, limits.avatar);
     const system = area(p.system_prompt, limits.system_prompt, 5, counters), talk = area(p.personality, limits.personality, 6, counters), profile = area(p.profile, limits.profile, 4, counters);
     name.required = true;
@@ -163,7 +221,9 @@
     row.append(field("pe-f-name", T("pe.f.name"), T("pe.f.name.help"), name), field("pe-f-lang", T("pe.f.language"), "", lang));
     const voices = el("div", "pe-row");
     voices.append(field("pe-f-engine", T("pe.f.engine"), "", engine), field("pe-f-voice", T("pe.f.voice"), T("pe.f.voice.help"), voice));
-    form.append(row, voices, field("pe-f-avatar", T("pe.f.avatar"), T("pe.f.avatar.help"), avatar),
+    const trial = el("div", "pe-try");
+    trial.append(field("pe-f-sample", T("pe.voice.sample"), T("pe.voice.sample.help"), sample), play);
+    form.append(row, voices, trial, field("pe-f-avatar", T("pe.f.avatar"), T("pe.f.avatar.help"), avatar),
       field("pe-f-system", T("pe.f.system"), T("pe.f.system.help"), system), counters[0],
       field("pe-f-talk", T("pe.f.personality"), T("pe.f.personality.help"), talk), counters[1],
       field("pe-f-profile", T("pe.f.profile"), T("pe.f.profile.help"), profile), counters[2]);
