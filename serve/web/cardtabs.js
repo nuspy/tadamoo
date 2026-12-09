@@ -6,7 +6,7 @@
    and anything marked data-ct-skip are left alone. It only adds classes and its tab rows: the pages keep drawing their containers as before. */
 (function () {
   // a container, or a group of them a page marks with data-ct-group (one folder, titled by data-ct-title)
-  const BOX = "section.sec, section.vt-card, section.vl-card, [data-ct-group], .ldform fieldset.ldgroup, .ldform details.ldgroup, details.ldsafe";   // the last two: the groups of the engine's load form
+  const BOX = "section.sec, section.vt-card, section.vl-card, section.rg-box, [data-ct-group], .ldform fieldset.ldgroup, .ldform details.ldgroup, details.ldsafe";   // the last two: the groups of the engine's load form
   // the pages kept as they were drawn before the tabs: the Chat, Plans, Cron Jobs and every page of Monitor
   const SKIP = "#view-chat, #view-plans, #view-cron, #view-stats, #view-hardware, #view-logs, #view-security, #view-vram, [data-ct-skip], dialog";
   const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-narrow"];
@@ -39,7 +39,7 @@
     if (box.dataset.ctTitle) return box.dataset.ctTitle.trim();
     const ref = (box.getAttribute("aria-labelledby") || "").split(/\s+/)[0];
     let h = ref && document.getElementById(ref);
-    for (const sel of [":scope > .sh b", ":scope > h2", ":scope > h3", ":scope > header h3", ":scope > .vt-h", ":scope > div > .vt-h", ":scope > legend", ":scope > summary", ":scope > .sh"]) {
+    for (const sel of [":scope > .sh b", ":scope > h2", ":scope > h3", ":scope > header h3", ":scope > .vt-h", ":scope > div > .vt-h", ":scope > legend", ":scope > summary", ":scope > details > summary", ":scope > .sh"]) {
       if (h) break;
       h = box.querySelector(sel);
     }
