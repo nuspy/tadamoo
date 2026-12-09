@@ -29,7 +29,7 @@ from callbridge.config import Config  # noqa: E402
 
 from callbridge.brains import make_brain  # noqa: E402
 
-from voice import avatar_routes, brain_service, desktop_features, functions, gateway, settings_bridge, speech_routes, wake_service  # noqa: E402
+from voice import avatar_routes, brain_service, desktop_features, functions, gateway, server_watch, settings_bridge, speech_routes, wake_service  # noqa: E402
 from voice.avatar_service import AvatarService  # noqa: E402
 from voice.meetings_service import MeetingsService  # noqa: E402
 
@@ -248,6 +248,9 @@ def serve(args) -> int:
     sys.stdout.flush()
     log.info("standby on %s:%d (models folder %s)", host, port, state.settings.models_dir)
     threading.Thread(target=state.functions.autostart, name="voice-autostart", daemon=True).start()
+    ptt = lambda: app.config.get("CB_PTT")                 # the voice conversations' manager, when this process has one
+    threading.Thread(target=server_watch.run, args=(state.functions, lambda: state.config.tadamoo_base_url,
+                     lambda: bool(ptt() and ptt().session_state().get("active")), stop), name="voice-server-watch", daemon=True).start()
     threading.Thread(target=state.calls.sync, name="voice-telephony", daemon=True).start()
     state.meetings.start()
     try:

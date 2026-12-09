@@ -10,6 +10,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace TaDaMooDesktop;
 
@@ -142,6 +143,30 @@ sealed class VoiceService
         }
         catch (Exception e) { Log($"could not stop the adopted service: {e.Message}"); }
     }
+
+    /// <summary>Whether dictation is on in voice.json (on unless switched off there).</summary>
+    public static bool DictationOn()
+    {
+        try { return JsonNode.Parse(File.ReadAllText(SettingsFile))?["dictation"]?["enabled"] is not JsonValue v || !v.TryGetValue(out bool on) || on; }
+        catch { return true; }
+    }
+
+    /// <summary>Switches dictation on or off in voice.json, the rest of the file as it is; a running service reads it at its next request (Poke).</summary>
+    public static void SetDictation(bool on)
+    {
+        JsonObject all = null;
+        try { all = JsonNode.Parse(File.ReadAllText(SettingsFile)) as JsonObject; } catch { }
+        all ??= new JsonObject();
+        if (all["dictation"] is not JsonObject d) { d = new JsonObject(); all["dictation"] = d; }
+        d["enabled"] = on;
+        Directory.CreateDirectory(DataDir());
+        string tmp = SettingsFile + ".tmp";
+        File.WriteAllText(tmp, all.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(tmp, SettingsFile, true);
+    }
+
+    /// <summary>The running service reads its settings again: it does so before every request, /health included.</summary>
+    public void Poke() => Healthy(ReadInfoPort());
 
     public bool Restart()
     {
@@ -310,6 +335,8 @@ sealed class VoiceService
 
     /// <summary>The service's Python: voice\venv next to the application, else TADAMOO_VOICE_PYTHON, else `py -3.10`, else
     /// `python` on PATH (3.10 or newer). exe is null when none is found.</summary>
+    internal (string exe, string[] prefix) Python() => FindPython();      // the clipboard history runs with the same interpreter
+
     (string exe, string[] prefix) FindPython()
     {
         foreach (var dir in new[] { root, AppContext.BaseDirectory }.Distinct())
@@ -429,11 +456,11 @@ sealed class VoiceService
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref EXTENDED_LIMITS info, int size);
     [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+    internal static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
     [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool CloseHandle(IntPtr handle);
+    internal static extern bool CloseHandle(IntPtr handle);
 
-    static IntPtr MakeJob()
+    internal static IntPtr MakeJob()
     {
         IntPtr j = CreateJobObjectW(IntPtr.Zero, null);
         if (j == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateJobObject");

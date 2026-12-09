@@ -1,5 +1,6 @@
 // The tray icon and its menu. A snapshot of the supervisor, the server's health, the providers and the models is read every few seconds
-// in the background; the menu is drawn from it when it opens. Every command but Turn off starts TaDaMoo first when it is off.
+// in the background; the menu is drawn from it when it opens. Every command but the two Turn off starts TaDaMoo first when it is off.
+// Dictation and the clipboard history live without TaDaMoo: each has its own switch here and starts with the icon when it is on.
 //
 // The model and the provider:
 //   Load the Machine Default / Load <model>   the local model loads and becomes the primary provider
@@ -18,6 +19,7 @@ sealed class TrayApp : ApplicationContext
     const int PollMs = 5000;
     readonly Server server = new();
     readonly VoiceService voice;
+    readonly ClipboardService clip;
     readonly NotifyIcon icon;
     readonly ContextMenuStrip menu = new();
     readonly System.Windows.Forms.Timer timer = new() { Interval = PollMs };
@@ -34,12 +36,15 @@ sealed class TrayApp : ApplicationContext
     public TrayApp()
     {
         voice = new VoiceService(server.Root, () => server.Port);
+        clip = new ClipboardService(server.Root, voice);
         icon = new NotifyIcon { Icon = LoadIcon(), Text = "TaDaMoo", ContextMenuStrip = menu, Visible = true };
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenWindow(); };     // a click opens the window alone: no model loads for it
         menu.Opening += (_, e) => { Build(); e.Cancel = false; };
         timer.Tick += (_, _) => _ = Refresh();
         timer.Start();
-        _ = Task.Run(voice.Start);                                // before any model; a missing Python is only a line in its log
+        // dictation and the clipboard history live without TaDaMoo: each starts with the icon when it is on (the voice service holds the speech to text)
+        if (VoiceService.DictationOn()) _ = Task.Run(voice.Start);       // a missing Python is only a line in its log
+        if (ClipboardOn) _ = Task.Run(clip.Start);
         _ = Refresh();
     }
 
@@ -183,9 +188,12 @@ sealed class TrayApp : ApplicationContext
         if (!supOk) menu.Items.Add(new ToolStripMenuItem(Tr.T("Il gestore non è installato o non risponde", "The supervisor is not installed or does not answer")) { Enabled = false });
         bool running = sup?["running"]?.GetValue<bool>() ?? on;
         if (!running) menu.Items.Add(Item(Tr.T("Accendi", "Turn on"), supOk, () => Do(async () => { if (!await server.EnsureOn()) Say(server.LastError, true); else _ = Task.Run(voice.Start); })));
-        // Turn off is offered while anything of TaDaMoo runs: the server, the voice service (it can outlive the window) or the window
-        if (running || voice.State != VoiceState.Stopped || WindowOpen())
-            menu.Items.Add(Item(Tr.T("Spegni", "Turn off"), supOk, () => Do(async () => { if (Ask(Tr.T("Spegnere tutto TaDaMoo: server, motore, servizio vocale con i suoi modelli e finestra? Resta acceso solo il gestore con questa icona, fino ad Accendi o al prossimo avvio del PC.", "Turn all of TaDaMoo off: server, engine, voice service with its models and window? Only the supervisor and this icon stay, until Turn on or the next start of the PC."))) await Task.Run(TurnOff); })));
+        // Turn off TaDaMoo: the server, the engine, the window and the voice of the personality; dictation and the clipboard history stay when on.
+        // Turn off everything: those too. Either is offered while something of it runs.
+        if (running || WindowOpen())
+            menu.Items.Add(Item(Tr.T("Spegni TaDaMoo", "Turn TaDaMoo off"), supOk, () => Do(async () => { if (Ask(Tr.T("Spegnere TaDaMoo: server, motore, finestra e voce della personalità? Dettatura e appunti intelligenti restano accesi se lo sono.", "Turn TaDaMoo off: server, engine, window and the personality's voice? Dictation and the clipboard history stay on if they are."))) await Task.Run(() => TurnOff(false)); })));
+        if (running || WindowOpen() || voice.State != VoiceState.Stopped || clip.Running)
+            menu.Items.Add(Item(Tr.T("Spegni tutto", "Turn everything off"), true, () => Do(async () => { if (Ask(Tr.T("Spegnere tutto: TaDaMoo, servizio vocale con i suoi modelli, dettatura e appunti intelligenti? Resta acceso solo il gestore con questa icona, fino ad Accendi o al prossimo avvio del PC.", "Turn everything off: TaDaMoo, the voice service with its models, dictation and the clipboard history? Only the supervisor and this icon stay, until Turn on or the next start of the PC."))) await Task.Run(() => TurnOff(true)); })));
         if (running) menu.Items.Add(Item(Tr.T("Riavvia", "Restart"), supOk, () => Do(() => Task.Run(() => server.Command("restart")))));
         var auto = new ToolStripMenuItem(Tr.T("Avvio automatico con il PC", "Start with the PC")) { Checked = sup?["autostart"]?.GetValue<bool>() ?? false, Enabled = supOk };
         auto.Click += (_, _) => Do(() => { server.Supervisor(new JsonObject { ["cmd"] = "autostart", ["on"] = !auto.Checked }); return Task.CompletedTask; });
@@ -195,6 +203,12 @@ sealed class TrayApp : ApplicationContext
         menu.Items.Add(PrimaryMenu());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem(voice.StatusText) { Enabled = false });
+        var dict = new ToolStripMenuItem(Tr.T("Dettatura (Alt+Spazio)", "Dictation (Alt+Space)")) { Checked = VoiceService.DictationOn() };
+        dict.Click += (_, _) => Do(() => Task.Run(() => SetDictation(!dict.Checked)));
+        menu.Items.Add(dict);
+        var clipItem = new ToolStripMenuItem(Tr.T("Appunti intelligenti (Ctrl+Alt+frecce)", "Clipboard history (Ctrl+Alt+arrows)")) { Checked = clip.Running };
+        clipItem.Click += (_, _) => Do(() => Task.Run(() => SetClipboard(!clipItem.Checked)));
+        menu.Items.Add(clipItem);
         menu.Items.Add(Item(Tr.T("Riavvia il servizio vocale", "Restart the voice service"), true, () => Do(() => Task.Run(voice.Restart))));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item(Tr.T("Chiudi l'icona (TaDaMoo resta acceso)", "Close the icon (TaDaMoo stays on)"), true, Quit));
@@ -299,7 +313,7 @@ sealed class TrayApp : ApplicationContext
 
     // Turn off: everything of TaDaMoo ends but the supervisor and this icon. The supervisor unloads the model and ends the server and the engine;
     // the window is asked to close and ended when it only hides (its voice service ends with it); the voice service ends whoever started it.
-    void TurnOff()
+    void TurnOff(bool everything)
     {
         server.Command("stop");
         foreach (var p in Windows())
@@ -314,7 +328,26 @@ sealed class TrayApp : ApplicationContext
                 catch { }
             }
         }
-        voice.StopAny();
+        if (everything || !VoiceService.DictationOn()) voice.StopAny();   // with dictation on the service stays and lets the voice go by itself
+        if (everything) clip.Stop();
+    }
+
+    bool ClipboardOn => ReadState("clipboard") != "off";
+
+    // dictation on or off: saved in voice.json; the voice service starts for it, or ends when nothing else needs it (TaDaMoo off)
+    void SetDictation(bool on)
+    {
+        VoiceService.SetDictation(on);
+        bool tadamoo = sup?["running"]?.GetValue<bool>() ?? health != null;
+        if (on) { if (voice.State == VoiceState.Stopped) voice.Start(); else voice.Poke(); }
+        else if (!tadamoo && !WindowOpen()) voice.StopAny();
+        else voice.Poke();
+    }
+
+    void SetClipboard(bool on)
+    {
+        WriteState("clipboard", on ? "on" : "off");
+        if (on) clip.Start(); else clip.Stop();
     }
 
     bool WindowOpen() { var w = Windows(); w.ForEach(p => p.Dispose()); return w.Count > 0; }
@@ -349,6 +382,7 @@ sealed class TrayApp : ApplicationContext
         timer.Stop();
         icon.Visible = false;
         voice.Stop();
+        clip.Stop();
         ExitThread();
     }
 

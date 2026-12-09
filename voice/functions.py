@@ -363,6 +363,21 @@ class Functions:
         return self._entry(name, "load", before, after, measured, error)
 
     # ---- always on
+    def release(self, names) -> list:
+        """Unload the named functions now when they are loaded, leaving voice.json as it is (they load again from TaDaMoo); the names unloaded.
+        Nothing is done while a load runs."""
+        if not self._busy.acquire(blocking=False):
+            return []
+        try:
+            gone = []
+            for name in names:
+                if name in self.backends and self._live(name) == "loaded":
+                    self._unload(name, self.state.settings.services[name])
+                    gone.append(name)
+            return gone
+        finally:
+            self._busy.release()
+
     def autostart(self) -> dict | None:
         """STT and dictation are not gated by the VRAM plan: the STT loads when the service starts if it is enabled and its model is installed."""
         from callbridge import sospensione

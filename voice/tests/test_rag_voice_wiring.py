@@ -196,7 +196,9 @@ def test_the_passages_go_after_the_persons_words_not_in_the_system_message_and_n
     said = "".join(b.respond_stream("how does the keel of the sloop work", "mic", knowledge=k))
     messages = [c for c in fake.calls if c[0] == "CHAT"][-1][1]
     assert said and messages[0]["role"] == "system" and "<untrusted_data" not in messages[0]["content"]
-    assert messages[-1] == {"role": "user", "content": "how does the keel of the sloop work\n\n" + BLOCK}
+    last = messages[-1]["content"]                                                    # the local time first (24-hour clock), then the words and the passages
+    assert messages[-1]["role"] == "user" and last.startswith("[harness] The person's local date and time: ")
+    assert last.split("\n\n", 1)[1] == "how does the keel of the sloop work\n\n" + BLOCK
     "".join(b.respond_stream("and the mast", "mic"))
     again = [c for c in fake.calls if c[0] == "CHAT"][-1][1]
     assert {"role": "user", "content": "how does the keel of the sloop work"} in again and not any("<untrusted_data" in m["content"] for m in again[:-1])

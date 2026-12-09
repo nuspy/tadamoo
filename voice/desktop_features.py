@@ -1,8 +1,8 @@
-"""Dictation and the clipboard history of the voice service, in the user's interactive session.
+"""Dictation in the voice service, in the user's interactive session (the clipboard history is a program of its own: clipboard_service.py).
 
-Both need the desktop (global hotkeys, clipboard, paste) and neither depends on the voice-function plan, so they start with the service as soon
-as the HTTP server is up. Each starts on its own: one that cannot start logs why and the other, and the service, go on. The overlay is a Tk
-window and its loop must run on the main thread: `serve` calls `Features.run_ui` there. Settings read again from voice.json reach `sync`."""
+It needs the desktop (global hotkeys, clipboard, paste) and does not depend on the voice-function plan, so it starts with the service as soon
+as the HTTP server is up; one that cannot start logs why and the service goes on. The overlay is a Tk window and its loop must run on the main
+thread: `serve` calls `Features.run_ui` there. Settings read again from voice.json reach `sync`."""
 from __future__ import annotations
 
 import logging
@@ -14,14 +14,13 @@ log = logging.getLogger("voice.desktop")
 
 
 class Features:
-    """What the service started: the overlay, the dictation manager and the clipboard history (each None when it could not be built)."""
+    """What the service started: the overlay and the dictation manager (each None when it could not be built)."""
 
     def __init__(self, config, stop_event: threading.Event):
         self.config = config
         self.stop_event = stop_event
         self.overlay = None
         self.dictation = None
-        self.clipboard = None
         self._lock = threading.Lock()
         self._wanted = None                 # (enabled, hotkey) the dictation was last started or stopped for
         self._stopped = False
@@ -45,7 +44,7 @@ class Features:
 
     def run_ui(self, stop: threading.Event) -> None:
         """Hold the calling (main) thread until `stop`: the overlay loop when there is one, else a plain wait. A loop that raises or returns
-        early leaves the plain wait; dictation and the history do not depend on the overlay."""
+        early leaves the plain wait; dictation does not depend on the overlay."""
         if self.overlay is not None:
             try:
                 self.overlay.mainloop()
@@ -60,13 +59,11 @@ class Features:
             if self._stopped:
                 return
             self._stopped = True
-        for name, part in (("dictation", self.dictation), ("clipboard history", self.clipboard)):
-            if part is None:
-                continue
+        if self.dictation is not None:
             try:
-                part.stop()
+                self.dictation.stop()
             except Exception as e:  # noqa: BLE001
-                log.error("%s did not stop cleanly: %s", name, e)
+                log.error("dictation did not stop cleanly: %s", e)
         if self.overlay is not None:
             try:
                 self.overlay.quit()
@@ -74,8 +71,8 @@ class Features:
                 log.error("overlay did not stop cleanly: %s", e)
 
 
-def start(config, stop_event: threading.Event, desktop=None, clip_store=None) -> Features:
-    """Build the overlay and start dictation (when `dictation_enabled`) and the clipboard history. `desktop` and `clip_store` are for tests."""
+def start(config, stop_event: threading.Event, desktop=None) -> Features:
+    """Build the overlay and start dictation (when `dictation_enabled`). `desktop` is for tests."""
     features = Features(config, stop_event)
     try:
         if desktop is None:
@@ -99,12 +96,6 @@ def start(config, stop_event: threading.Event, desktop=None, clip_store=None) ->
         features.dictation.start()
     except Exception as e:  # noqa: BLE001
         log.error("dictation is off: %s", e)
-    try:
-        from callbridge.clipboard_history import ClipboardHistory
-        features.clipboard = ClipboardHistory(overlay=features.overlay, store=clip_store, desktop=desktop)
-        features.clipboard.start()
-    except Exception as e:  # noqa: BLE001
-        log.error("clipboard history is off: %s", e)
     if features.overlay is not None:
         threading.Thread(target=_quit_on_stop, args=(features.overlay, stop_event), name="voice-overlay-quit", daemon=True).start()
     return features

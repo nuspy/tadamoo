@@ -19,6 +19,7 @@
   <ItemGroup>
     <Compile Include="..\desktop\Tr.cs" Link="Tr.cs" />
     <Compile Include="..\desktop\VoiceService.cs" Link="VoiceService.cs" />
+    <Compile Include="..\desktop\ClipboardService.cs" Link="ClipboardService.cs" />
     <EmbeddedResource Include="..\desktop\tadamoo.ico" Link="tadamoo.ico" />
   </ItemGroup>
 
