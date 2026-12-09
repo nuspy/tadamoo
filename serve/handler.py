@@ -342,6 +342,7 @@ SESSION_HEADERS = ("x-opencode-session-id", "x-opencode-session", "x-llm-flow-id
 API_PATHS = ("/v1/chat/completions", "/v1/responses", "/v1/messages")      # the requests the request log records
 # the routes of the engine port: the loaded model alone, no agent, no page, no routing to providers
 ENGINE_GET = ("/health", "/v1/models", "/models", "/v1/status", "/props", "/slots", "/metrics")
+HEALTH_RETRY_AFTER_S = 5                             # the Retry-After of /health's 503 while a model loads (--health-loading 503)
 ENGINE_POST = ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
                "/v1/answer_now", "/tokenize", "/detokenize", "/apply-template")
 REQLOG_CHARS_MAX = 64 << 20                 # the most one GET /api/reqlog answer may hold
@@ -1228,16 +1229,26 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 self.wfile.write(body)
             elif path in ("/health", "/api/health"):
                 load = svc.load_progress()
-                self._json(200, {"status": "ok", "max_context": svc.engine.max_context, "model": svc.model,
-                                 "percent": load.get("percent") if load else None,
-                                 "images": svc.vision is not None, "api_key": bool(svc.api_key),
-                                 "loaded": svc.loaded(), "loading": svc.loading, "standby": bool(getattr(svc, "standby", False)),
-                                 "engine_port": None if self.remote_listener else getattr(svc, "engine_port", 0) or None,
-                                 "engine_installed": bool(getattr(svc, "engine_installed", True)), "web": bool(getattr(svc, "web", True)),
-                                 # a test server (--mock-engine): the scripts and the app never take it for TaDaMoo
-                                 "mock": type(svc.engine).__name__ == "MockEngine"
-                                 or bool(getattr(getattr(svc, "supervisor", None), "mock", False)),
-                                 "service": "tadamoo"})
+                body = {"status": "ok", "max_context": svc.engine.max_context, "model": svc.model,
+                        "percent": load.get("percent") if load else None,
+                        "images": svc.vision is not None, "api_key": bool(svc.api_key),
+                        "loaded": svc.loaded(), "loading": svc.loading, "standby": bool(getattr(svc, "standby", False)),
+                        "engine_port": None if self.remote_listener else getattr(svc, "engine_port", 0) or None,
+                        "engine_installed": bool(getattr(svc, "engine_installed", True)), "web": bool(getattr(svc, "web", True)),
+                        # a test server (--mock-engine): the scripts and the app never take it for TaDaMoo
+                        "mock": type(svc.engine).__name__ == "MockEngine"
+                        or bool(getattr(getattr(svc, "supervisor", None), "mock", False)),
+                        "service": "tadamoo"}
+                if svc.loading and getattr(svc, "health_loading_503", False):
+                    # --health-loading 503: a proxy in front takes any 200 as ready; this is the load, in the shape it reads
+                    pct = body["percent"]
+                    message = {"ngram": "loading the n-gram table", "wake": "waking the model"}.get(
+                        (load or {}).get("kind"), "loading the model's weights")
+                    return self._json(503, {**body, "status": "loading",
+                                            "progress": pct / 100.0 if isinstance(pct, (int, float)) else None,
+                                            "message": message},
+                                      {"Retry-After": str(HEALTH_RETRY_AFTER_S)})
+                self._json(200, body)
             elif path == "/status":
                 if not self._authorized():                  # it shows the last answer's tail
                     return
@@ -1666,7 +1677,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 try:
                     svc.load()
                     self._json(200, {"status": "loaded"})
-                except (GpuBusy, EngineDied, EngineStarting) as e:
+                except (GpuBusy, EngineDied, EngineStarting, EngineStuck) as e:
                     self._json(503, {"error": {"type": "server_error", "message": str(e)}})
                 return
             if getattr(svc, "engine_port", 0) and external_agent.wants(self, path):      # a program outside TaDaMoo: the agent answers it (the model is on the engine port)
@@ -1817,7 +1828,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 return
             try:
                 svc.wait_load()                              # a load in progress is waited for, not refused
-            except (GpuBusy, EngineDied) as e:
+            except (GpuBusy, EngineStuck, EngineDied) as e:
                 self._json(503, {"error": {"type": "server_error", "message": str(e)}})
                 return
             if not svc.loaded() and not getattr(svc.engine, "unloaded", False):

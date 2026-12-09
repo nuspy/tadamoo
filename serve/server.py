@@ -371,6 +371,7 @@ def main() -> int:
     if a.max_payload_mib < 1:
         fail(f"--max-payload-mib {a.max_payload_mib} must be at least 1")
     svc.max_payload = a.max_payload_mib << 20
+    svc.health_loading_503 = a.health_loading == "503"   # /health answers 503 with the load while a model loads
     svc.api_key = api_key
     kept = server_key.KeyStore(userdata.path("server_key.json")).stored()
     if kept:                                            # a key changed from a client wins over --api-key
