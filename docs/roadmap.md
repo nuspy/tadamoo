@@ -2304,9 +2304,14 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 9 dicembre, tua proposta: skill sparse, MCP con le loro skill sotto, plugin con i loro MCP e skill; accensione anche in blocco; una skill in più posti si accende e spegne ovunque insieme; dipendenze segnalate.
 
+**Fatto e problemi risolti**
+
+- 9 dicembre: un MCP può portare skill proprie (21st-dev-magic lo fa già) e una skill esterna può usare gli strumenti di un MCP: due relazioni distinte. Oggi il client MCP di TaDaMoo legge strumenti e risorse, non i prompt né le skill degli MCP.
+
 **Decisioni e punti aperti**
 
 - Da progettare insieme prima di costruire.
+- Deciso 9 dicembre: MCP acceso senza skill attive = avviso di basso livello «non funzionante, skill non raggiungibili»; skill con il suo MCP spento = avviso «MCP corrispondente non attivato».
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
@@ -2507,3 +2512,4 @@ Prova del LoRA su GPU (da riprendere, aspetta il tuo via), test del progetto Ras
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Manuale solo in italiano; screenshot dai tuoi dati (nomi di progetti, nessun valore sensibile).
+- 9 dicembre, già così su master: Ricerca web bianca circa 4 s a ogni apertura (due porte locali chiuse controllate in fila, 2 s l'una su Windows, nessun «Caricamento»); Monitor > Sicurezza limitata a 960 pixel e fuori dalle linguette (classe diversa), registro alto circa 51.000 pixel.
