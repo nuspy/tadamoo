@@ -198,7 +198,7 @@ class RegistryRules(unittest.TestCase):
 
 class BackgroundChecks(unittest.TestCase):
     def test_missing_template_is_reported_only_when_the_fallback_is_used(self):
-        from serve.models.qwen4 import QWEN4_PROTOCOL
+        from serve.dialects.qwen4 import QWEN4_PROTOCOL
         a = self.a(mock_engine=True, script=["hello"], max_running=0, sampling_launch={}, more_samplers="off",
                    gbnf_grammar="off", fit_max_tokens=False, grammar=False, video_max_tokens=None, idle_unload=0)
         for arch, files, protocol, reported in (("qwen4exp", {}, None, True),

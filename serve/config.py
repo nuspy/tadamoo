@@ -286,7 +286,7 @@ def model_settings(ap: argparse.ArgumentParser, cli: list[str], refused=None) ->
     words and named in `a.skipped`. With --config the command line's settings apply to every entry."""
     a_cli = ap.parse_known_args(cli)[0]
     if not a_cli.config:
-        return [parse_settings(ap, cli)]
+        return [parse_settings(ap, cli, side=False)]
     given = [f for f, v in (("--model", a_cli.model), ("--alias", a_cli.alias)) if v]
     if given:
         verb = "is" if len(given) == 1 else "are"
@@ -303,7 +303,7 @@ def model_settings(ap: argparse.ArgumentParser, cli: list[str], refused=None) ->
                 skipped.append(group[0])
             else:
                 kept += group
-        settings = parse_settings(ap, cli, cfg.server_argv, entry.argv, kept + entry.own_words)
+        settings = parse_settings(ap, cli, cfg.server_argv, entry.argv, kept + entry.own_words, side=False)
         settings[0].skipped = skipped
         out.append(settings)
     return out
@@ -330,7 +330,7 @@ def single_settings(ap: argparse.ArgumentParser, cli: list[str], refused=None):
     return settings
 
 
-def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(), model_argv=(), words=()):
+def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(), model_argv=(), words=(), side: bool = True):
     """(args, argv, file_words, cli_words): parsed options, their source words and the engine words from each.
     The engine reads its flags in order and a later one wins, so file words then command-line words keep
     command line > config file > defaults; SystemExit(2) for a bad value, ValueError for a stray word or a clash."""
@@ -353,7 +353,7 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(), 
             setattr(a, act.dest, getattr(a_cli, act.dest))
     # the technical session: one slot more than the conversations', the last, of its own size (--side-context)
     if a.side_slot is None:
-        a.side_slot = 0 if a.mock_engine else SIDE_SLOT_DEFAULT        # a mock engine has no session of its own unless asked
+        a.side_slot = 0 if a.mock_engine or not side else SIDE_SLOT_DEFAULT   # a mock engine, or several models, have none unless asked
     a.side_off_why = a.side_clamp = None
     side = a.side_slot or 0
     if side and ("--side-context" in file_words or "--side-context" in cli_words):
@@ -366,14 +366,29 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(), 
             main = RUNNING_MAX - 1
         running = main + 1
     # the engine takes it as its flag (a model of one slot has none and refuses it)
+    a.side_words = None
     if running:
         words = cli_words if a_cli.max_running or (side and a_cli.side_slot) else file_words
         words.extend(["--max-running", str(running)])
         if side:
             words.extend(["--side-context", str(side)])
+            a.side_words = (words, len(words) - 4)
     if not a.kv_pool:   # every slot's KV its own, fixed at start at the whole --max-context
         (cli_words if a_cli.kv_pool is False else file_words).extend(["--kv-pool", "off"])
     return a, file_argv + cli, file_words, cli_words
+
+
+def side_slot_for(a, known: set[str] | None) -> None:
+    """Take the technical session's words back out of the engine words when the engine has no --side-context: the
+    conversations keep the slots asked for and `a.side_off_why` says why the session is off."""
+    if not getattr(a, "side_words", None) or known is None or "--side-context" in known:
+        return
+    words, at = a.side_words
+    del words[at:at + 4]
+    if a.max_running:
+        words[at:at] = ["--max-running", str(a.max_running)]
+    a.side_words, a.side_slot, a.side_clamp = None, 0, None
+    a.side_off_why = "this engine has no --side-context"
 
 
 def check_engine_flags(words: list[str], known: set[str] | None, where: str) -> None:

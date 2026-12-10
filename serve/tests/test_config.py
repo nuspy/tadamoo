@@ -714,7 +714,7 @@ class Startup(unittest.TestCase):
         self.assertIn(f"[server] error: model: {folder} is a directory", err)
         code, err = self.run_server({"models": [{"model": str(gone)}, {"model": str(gone2)}]}, *eng)
         self.assertEqual(code, 2)
-        self.assertIn("this server runs one model", err)
+        self.assertIn(f"[server] error: models[1]: file not found: {gone2} (the \"model\" key in ", err)   # several models: each file
         self.assertNotIn("Errno", err)
 
     def test_model_file_of_the_command_line(self):

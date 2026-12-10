@@ -48,11 +48,13 @@ from serve.api.openai import (checked_n, checked_return_progress, checked_stream
 from serve.api.responses import ResponsesError
 from serve.prompt import CTX_SLACK, PromptText, primed
 from serve.security import key_matches
-from serve.service import LOG_FIRST_LINES, LOG_MAX_LINES, Service, _debug_req
+from serve.service import LOG_FIRST_LINES, LOG_MAX_LINES, QUEUE_BEAT_S, Service, _debug_req
+from serve.router import POOL_PREFIX_CHARS, Router
+from serve.startup import RETRY_AFTER_S
 from serve.api.structured import StructuredOutputError, anthropic_format, check_format, json_validator
 from serve.util.redact import LEVELS as MASK_LEVELS, ExportMask, clean_words
 from serve import mdexport
-from serve.util.reqlog import export_jsonl, export_text
+from serve.util.reqlog import RequestLog, export_jsonl, export_text
 from serve import inference_api, inference_profiles, plans as plans_mod, userdata
 from serve import review as review_mod
 from serve.agent_runs import AgentRunner, RunBusy, RunError
@@ -334,6 +336,11 @@ BODY_MAX = 256 << 20                        # the most a JSON request body may h
 HTTP_BODY_S = 60.0
 CONTROL_BODY_MAX = 64 << 10                 # the unused body of the control routes
 CONTROL_PATHS = ("/api/control/load", "/api/control/unload")   # not part of the interfaces other applications use
+POST_ONLY_PATHS = frozenset({
+    "/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
+    "/tokenize", "/detokenize",
+})
+CLIENT_CONTROL = ("/load", "/unload", "/sleep", "/wake", "/v1/load", "/v1/unload", "/models/load", "/models/unload")
 CONTROL_HEADER = "X-Tadamoo-Control"
 CAPABILITIES = ["answer_now", "logprobs", "documents"]   # listed under /props "basalt"
 # the headers a client names its conversation by, then the body's session_id; the engine keeps a conversation in one slot
@@ -389,10 +396,76 @@ def _inside(path: Path, folder: Path) -> bool:
     return a == b or a.startswith(b + os.sep)
 
 
-def make_handler(svc: Service, remote: bool = False, engine: bool = False):
+TURN_POLL_S = 0.5                           # how soon a request waiting for its turn notices its client left
+MODEL_POST = ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
+              "/tokenize", "/detokenize", "/apply-template")     # the requests that name the model they are for
+
+
+SHARED_DEFAULTS = {"control_token": "", "remote_admin": False, "allowed_origins": (), "public_name": "", "web": True,
+                   "engine_port": 0, "retired_keys": (), "reqlog": RequestLog(enabled=False)}   # what TaDaMoo reads before a model is registered
+
+
+class ServiceView:
+    """The handler's `svc`: the model a request was routed to, else the one the router shows; the settings every model
+    shares come from the router's shared settings when they are not a Service of their own."""
+
+    def __init__(self, router: Router):
+        object.__setattr__(self, "router", router)
+        object.__setattr__(self, "_local", threading.local())
+
+    def bind(self, svc) -> None:
+        self._local.svc = svc
+
+    def unbind(self) -> None:
+        self._local.svc = None
+
+    def _target(self, name: str):
+        r = self.router
+        if not isinstance(r.shared, Service) and name in vars(r.shared):
+            return r.shared
+        bound = getattr(self._local, "svc", None)
+        if bound is not None:
+            return bound
+        return r.shown() if r.services else r.shared
+
+    def __getattr__(self, name):
+        target = self._target(name)
+        if target is self.router.shared and not isinstance(target, Service) and name in SHARED_DEFAULTS                 and not hasattr(target, name):
+            return SHARED_DEFAULTS[name]
+        return getattr(target, name)
+
+    def __setattr__(self, name, value):
+        setattr(self._target(name), name, value)
+
+
+def starting_guard(method):
+    """A route that needs a model the server has not registered yet answers 503 with Retry-After."""
+    def guarded(self):
+        try:
+            return method(self)
+        except ServerStarting as e:
+            self._starting(e)
+    return guarded
+
+
+def as_router(target) -> Router:
+    """The router a listener serves: the one given, the one a Service already has, or a new one over that Service."""
+    if isinstance(target, Router):
+        return target
+    if isinstance(target, ServiceView):
+        return target.router
+    router = vars(target).get("router")
+    if router is None:
+        router = target.router = Router([target])
+    return router
+
+
+def make_handler(target, remote: bool = False, engine: bool = False):
     """`remote`: the handler of the listener for phones: device keys count only there, and every request needs a key.
     `engine`: the handler of the engine port, which answers only ENGINE_GET and ENGINE_POST, straight from the loaded model."""
-    live_requests = svc.__dict__.setdefault("live_requests", LiveRequests())
+    router = as_router(target)
+    svc = ServiceView(router)
+    live_requests = router.live
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.0"                       # SSE ends by closing the connection
@@ -404,6 +477,8 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
         watch_done = None                                   # stops this request's disconnect watcher
         trace = None                                        # this request's entries in the request log
         live = None                                         # this request's entry in the running requests (answer now)
+        turn = None                                         # this request's router turn
+        sse_open = False                                    # the stream's headers went out
 
         def _pin_session(self) -> bool:
             """Per-request opt-in (`x-session-conversations: 1`): keep this session pinned to a single slot."""
@@ -469,6 +544,123 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             """Register this request under its response id (and the client's x-client-request-id) for answer now."""
             client = (self.headers.get("x-client-request-id") or "").strip()[:256] or None
             self.live = live_requests.open(rid, self._session_id(req), client)
+
+        def _client_gone(self) -> bool:
+            """The client hung up: its socket reads as ended (the request is fully read, so data is not a hang-up)."""
+            try:
+                readable, _, _ = select.select([self.connection], [], [], 0)
+                return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+            except (OSError, ValueError):
+                return True
+
+        def _route_model(self, path: str, req: dict) -> bool:
+            """Bind `svc` to the model the request names; False after the 404 for a name that serves nothing."""
+            requested = req.get("model")
+            raw_model_optional = requested is None and path in ("/tokenize", "/detokenize", "/apply-template", "/v1/completions")
+            router.await_model(requested)                # a model still being registered is waited for, bounded
+            target = router.shown() if raw_model_optional else router.service_for(requested)
+            if target is None and not router.multi and isinstance(requested, str) and requested.strip():
+                target = router.shown()                  # one model: a name that routes nowhere else is still served by it
+            if target is None:
+                self._unknown_model(path, requested)
+                return False
+            svc.bind(target)
+            return True
+
+        def _take_turn(self, stream: bool = False, *, messages=None, prompt: str = "") -> None:
+            """Wait for this request's model to be loaded and its turn to come, which may take a swap. A stream gets
+            its headers and keep-alives while it waits; a client that leaves gives its place up (ClientGone)."""
+            if self.turn is not None:
+                return
+            live = self.live
+            model = getattr(svc._local, "svc", None) or router.shown()
+            prefix = ""
+            if live is not None and not live.session and model in router.pools:
+                if messages is None:
+                    prefix = "text\n" + prompt[:POOL_PREFIX_CHARS]
+                else:
+                    chunks = ["chat\n"]               # each message its own boundary, so added turns keep the earlier prefix
+                    remaining = POOL_PREFIX_CHARS - len(chunks[0])
+                    for message in messages:
+                        chunk = json.dumps(message, sort_keys=True, ensure_ascii=False)[:remaining] + "\n"
+                        chunks.append(chunk)
+                        remaining -= len(chunk)
+                        if remaining <= 0:
+                            break
+                    prefix = "".join(chunks)
+            self.turn = router.join(model, generation=True, session=live.session if live else None, prefix=prefix)
+            if not router.wait(self.turn, 0):
+                beat = time.monotonic()
+                while not router.wait(self.turn, TURN_POLL_S):
+                    if self._client_gone():
+                        raise ClientGone
+                    if stream and time.monotonic() - beat >= QUEUE_BEAT_S:
+                        beat = time.monotonic()
+                        try:
+                            self._sse()
+                            self.wfile.write(b": keep-alive\n\n")
+                            self.wfile.flush()
+                        except OSError:
+                            raise ClientGone from None
+            svc.bind(self.turn.replica)
+
+        def _metrics(self) -> None:
+            """GET /metrics: the shown model's (or ?model=NAME's) numbers as JSON, or every model's in Prometheus text
+            (Accept: text/plain or ?format=prometheus)."""
+            from serve.prometheus import CONTENT_TYPE as PROM_CT, render_prometheus, wants_prometheus
+            qs = parse_qs(urlsplit(self.path).query)
+            name = qs.get("model", [None])[0]
+            if wants_prometheus(self.headers.get("Accept"), qs.get("format", [None])[0]):
+                svcs = [router.service_for(name)] if name is not None else list(router.services)
+                if None in svcs:
+                    return self._json(404, {"error": {"message": "model not found"}})
+                body = render_prometheus([(router.metrics(s, model_queue=True), router.prom_snapshot(s)) for s in svcs]).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", PROM_CT)
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+            shown = router.shown() if name is None else router.service_for(name)
+            if shown is None:
+                return self._json(404, {"error": {"message": "model not found"}})
+            self._json(200, router.metrics(shown))
+
+        def _one_model(self, name: str) -> None:
+            """OpenAI's model retrieve (GET /v1/models/{id}): the row the list has for this id, else OpenAI's 404."""
+            name = unquote(name).strip("/")
+            row = next((m for m in router.models() if m.get("id") == name), None)
+            if row is None:
+                return self._json(404, {"error": {"type": "invalid_request_error", "param": None,
+                                                  "message": f"The model '{name}' does not exist",
+                                                  "code": "model_not_found"}})
+            self._json(200, row)
+
+        def _unknown_model(self, path, name):
+            """404 for a name that serves nothing, or no name where several models are configured, in the shape of the
+            API called."""
+            anthropic = path.startswith("/v1/messages")
+            if name is None:
+                text = "model: required" if anthropic else "model is required"
+            else:
+                text = f"model: {name}" if anthropic else f"The model '{name}' does not exist"
+            if anthropic:
+                self._json(404, {"type": "error", "error": {"type": "not_found_error", "message": text}})
+            else:
+                self._json(404, responses_error_body(text, "invalid_request_error", "model", "model_not_found"))
+
+        def _died(self, e) -> str:
+            return str(e) if router.stopping else f"{e}; the next request restarts it"
+
+        def _starting(self, e) -> None:
+            self._json(503, {"error": {"type": "server_error", "message": str(e)}}, {"Retry-After": str(RETRY_AFTER_S)})
+
+        def _end_turn(self) -> None:
+            if self.turn is not None:
+                router.leave(self.turn)
+                self.turn = None
+            svc.unbind()
 
         def parse_request(self) -> bool:
             """Every request, whatever its method and also a WebSocket upgrade, passes the origin guard (serve/origin_guard.py) first."""
@@ -667,7 +859,22 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+        def _stream_error(self, obj) -> None:
+            """An error after the stream's headers went out (a request that waited for a swap), in the API's own form."""
+            path = request_path(self.path)
+            err = obj.get("error") if isinstance(obj.get("error"), dict) else {"message": str(obj)}
+            if path == "/v1/messages":
+                data = b"event: error\ndata: " + json.dumps({"type": "error", "error": err}, ensure_ascii=False).encode() + b"\n\n"
+            elif path == "/v1/responses":
+                data = b"event: error\ndata: " + json.dumps({"type": "error", "code": err.get("code"), "message": err.get("message")},
+                                                            ensure_ascii=False).encode() + b"\n\n"
+            else:
+                data = b"data: " + json.dumps({"error": err}, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n"
+            self.wfile.write(data)
+
         def _json(self, code, obj, headers=None):
+            if self.sse_open:
+                return self._stream_error(obj)
             body = json.dumps(obj, ensure_ascii=False).encode()
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
@@ -801,6 +1008,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
 
         do_DELETE = do_PATCH = do_PUT
 
+        @starting_guard
         def do_GET(self):
             if self._compat():
                 return
@@ -846,7 +1054,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 return
             if path == "/metrics":
                 if self._authorized():
-                    self._json(200, svc.metrics())
+                    self._metrics()
             elif path == "/api/vram/history":
                 if self._authorized():
                     span = parse_qs(urlsplit(self.path).query).get("range", ["300"])[0]
@@ -1230,6 +1438,9 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 self.end_headers()
                 self.wfile.write(body)
             elif path in ("/health", "/api/health"):
+                if router.registering and not router.services:
+                    return self._json(503, {"status": "starting", "service": "tadamoo", "api_key": bool(svc.api_key),
+                                            "startup": router.registry.status()}, {"Retry-After": str(RETRY_AFTER_S)})
                 load = svc.load_progress()
                 body = {"status": "ok", "max_context": svc.engine.max_context, "model": svc.model,
                         "percent": load.get("percent") if load else None,
@@ -1240,7 +1451,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                         # a test server (--mock-engine): the scripts and the app never take it for TaDaMoo
                         "mock": type(svc.engine).__name__ == "MockEngine"
                         or bool(getattr(getattr(svc, "supervisor", None), "mock", False)),
-                        "service": "tadamoo"}
+                        "service": "tadamoo", "swap": router.swap_status()}
                 if svc.loading and getattr(svc, "health_loading_503", False):
                     # --health-loading 503: a proxy in front takes any 200 as ready; this is the load, in the shape it reads
                     pct = body["percent"]
@@ -1281,6 +1492,13 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             elif engine_host.HOST.active() and (path in engine_host.PROXIED_GET or path.startswith(("/v1/models/", "/models/"))):
                 if self._authorized():                       # another engine is loaded: its answer, relayed
                     engine_host.HOST.forward(self, "GET", self.path)
+            elif path in ("/v1/models", "/models") and (router.multi or router.registry is not None):
+                if self._authorized():                       # every configured model, loaded or not
+                    models_ = router.models()
+                    self._json(200, {"object": "list", "data": models_, "models": models_})
+            elif path.startswith(("/v1/models/", "/models/")) and (router.multi or router.registry is not None):
+                if self._authorized():
+                    self._one_model(path.split("/models/", 1)[1])
             elif path in ("/v1/models", "/models"):
                 if self._authorized():                       # the served model and the folders' others (model_list)
                     local = model_list.is_loopback(self.server.server_address[0])
@@ -1305,13 +1523,20 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                     self._json(200, svc.slot_table()[0] if loaded else [])
             elif path == "/v1/status":
                 if self._authorized():
-                    self._json(200, svc.v1_status())
+                    status = svc.v1_status() if router.services else {"service": "tadamoo"}
+                    startup = {"startup": router.registry.status()} if router.registry is not None else {}
+                    self._json(200, {**status, "models": router.models(), "swap": router.swap_status(), **startup})
+            elif path in POST_ONLY_PATHS:
+                self._json(405, {"error": {"type": "invalid_request_error",
+                                           "message": f"{path} answers a POST, not a GET"}}, headers={"Allow": "POST"})
             else:
                 self._json(404, {"error": {"message": "not found"}})
 
         def _discard_body(self, limit: int = 4 << 20) -> None:
             """Read and drop a request body that will not be used, so the client can finish sending it and read
             the answer instead of seeing the connection reset (what Windows does to an unread body)."""
+            if self._held_body is not None:                  # already read
+                return
             try:
                 length = int(self.headers.get("Content-Length", 0))
             except ValueError:
@@ -1325,8 +1550,9 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                     break
                 length -= len(chunk)
 
+        @starting_guard
         def do_POST(self):
-            if self._compat():
+            if (self.engine_listener or not self._router_model_route()) and self._compat():
                 return
             if not self._authorized():
                 self._discard_body()
@@ -1654,7 +1880,9 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             if path.startswith("/api/bench/"):
                 self._bench_post(path[len("/api/bench/"):])
                 return
-            if path in CONTROL_PATHS and not self._control_body():
+            if path in CLIENT_CONTROL and not self._client_control():
+                return
+            if path in (*CONTROL_PATHS, "/load", "/unload") and not self._control_body():
                 return
             # this PC and the secret of this server: an application that only knows the API key must not control the model
             if path in CONTROL_PATHS and not (self._control_local() and self._control_secret()):
@@ -1663,9 +1891,9 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 engine_host.HOST.stop()
                 self._json(200, {"status": "unloaded"})
                 return
-            if path == "/api/control/unload":                # unload between requests
+            if path in ("/api/control/unload", "/unload"):   # unload between requests
                 try:
-                    r = svc.unload()
+                    r = router.unload(router.shown())
                 except EngineStuck as e:
                     self._json(503, {"error": {"type": "server_error", "message": str(e)}})
                     return
@@ -1675,12 +1903,21 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 st = engine_host.HOST.status()
                 self._json(200 if st["phase"] == "running" else 503, {"status": "loaded" if st["phase"] == "running" else st["phase"]})
                 return
-            if path == "/api/control/load":                  # load ahead of a request
+            if path in ("/api/control/load", "/load"):       # load ahead of a request
+                svc.bind(router.shown())
                 try:
-                    svc.load()
+                    self._take_turn()
+                    router.load(router.shown())
                     self._json(200, {"status": "loaded"})
                 except (GpuBusy, EngineDied, EngineStarting, EngineStuck) as e:
                     self._json(503, {"error": {"type": "server_error", "message": str(e)}})
+                except ClientGone:
+                    pass
+                finally:
+                    self._end_turn()
+                return
+            if path in ("/sleep", "/wake", "/v1/load", "/v1/unload", "/models/load", "/models/unload"):
+                self._model_control(path)
                 return
             if getattr(svc, "engine_port", 0) and external_agent.wants(self, path):      # a program outside TaDaMoo: the agent answers it (the model is on the engine port)
                 try:
@@ -1749,17 +1986,19 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                     if r is not None and (isinstance(r, bool) or not isinstance(r, int) or r < 0):
                         raise ValueError("reserve_mib: a whole number of MiB (0 or more), or null for the start's")
                     try:
-                        out = svc.vram(r)
+                        out = router.vram(r)
                         self._json(202 if out.get("status") == "pending" else 200, out)
                     except EngineDied as e:
                         self._json(503, {"error": {"type": "server_error", "message": str(e)}})
+                    return
+                if path in MODEL_POST and not self._route_model(path, req):
                     return
                 svc.request_ctx.path = path
                 svc.request_ctx.model = req.get("model") if isinstance(req.get("model"), str) else None
                 svc.request_ctx.function = heavy_forward.function_of(self)
                 svc.request_ctx.session = self._session_id(req) or ""       # who the call is for, in the usage log (tadamoo/calltag.py)
                 svc.request_ctx.request = (self.headers.get(calltag.HEADER_REQUEST) or "").strip()[:40]
-                if path in ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/responses"):
+                if path in ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/responses") and not router.multi:
                     # a listed model that is not loaded: say so instead of answering with the loaded one
                     refused = model_list.refusal(svc, req.get("model"),
                                                  model_list.is_loopback(self.server.server_address[0]))
@@ -1806,14 +2045,18 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             except StructuredOutputError as e:
                 self._json(502, {"error": {"type": "structured_output_failed", "code": "structured_output_failed",
                                           "message": str(e)}})
-            except (GpuBusy, EngineStarting) as e:
+            except ServerStarting as e:
+                self._starting(e)
+            except (GpuBusy, EngineStarting, ModelUnavailable) as e:
                 self._json(503, {"error": {"type": "server_error", "message": str(e)}})
             except EngineDied as e:                          # before the answer started
-                self._json(503, {"error": {"type": "server_error", "message": f"{e}; the next request restarts it"}})
+                self._json(503, {"error": {"type": "server_error", "message": self._died(e)}})
             except EngineStuck as e:                         # the engine could not be ended
                 self._json(503, {"error": {"type": "server_error", "message": str(e)}})
-
+            except ClientGone:                               # it left while queued
+                pass
             finally:
+                self._end_turn()
                 if self.watch_done is not None:
                     self.watch_done.set()
                 if self.live is not None:
@@ -1824,12 +2067,21 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                     self.trace = svc.request_ctx.trace = None
 
         def _props(self):
-            model = parse_qs(urlsplit(self.path).query).get("model", [svc.model])[0]
-            if model != svc.model:
+            name = parse_qs(urlsplit(self.path).query).get("model", [None])[0]
+            target = router.shown() if name is None else router.service_for(name)
+            if target is None:
                 self._json(404, {"error": {"message": "model not found"}})
                 return
+            svc.bind(target)
             try:
-                svc.wait_load()                              # a load in progress is waited for, not refused
+                self._props_of()
+            finally:
+                svc.unbind()
+
+        def _props_of(self):
+            try:
+                if not router.multi:
+                    svc.wait_load()                          # a load in progress is waited for, not refused
             except (GpuBusy, EngineStuck, EngineDied) as e:
                 self._json(503, {"error": {"type": "server_error", "message": str(e)}})
                 return
@@ -1912,6 +2164,15 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             token = svc.control_token
             if not token or self._via_key or self._via_voice:                           # a phone's own key is the stronger proof; the voice service's token opens only its routes
                 return True
+            if key_matches(self._secret_given(), token):
+                return True
+            if self._control_body():
+                self._json(403, {"error": {"type": "forbidden", "code": "control_secret",
+                                           "message": "this change needs the server's secret: reload the page (the server may have restarted)"}})
+            return False
+
+        def _secret_given(self) -> str:
+            """The server's secret this request carries: in the header (programs) or in the cookie the page got."""
             given = self.headers.get(CONTROL_HEADER, "")
             if not given:
                 try:
@@ -1919,12 +2180,100 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 except CookieError:
                     jar = {}
                 given = jar[self._control_cookie()].value if self._control_cookie() in jar else ""
-            if key_matches(given, token):
-                return True
-            if self._control_body():
-                self._json(403, {"error": {"type": "forbidden", "code": "control_secret",
-                                           "message": "this change needs the server's secret: reload the page (the server may have restarted)"}})
-            return False
+            return given
+
+        def _router_model_route(self) -> bool:
+            """POST /models/load or /models/unload naming a model this server serves: the router's, not callAPIcall's
+            voice route of the same path."""
+            if request_path(self.path) not in ("/models/load", "/models/unload"):
+                return False
+            try:
+                self._held_body = self._body(CONTROL_BODY_MAX) or b"{}"
+                name = json.loads(self._held_body).get("model")
+            except (BadBody, ValueError, AttributeError):
+                return False
+            return isinstance(name, str) and router.service_for(name) is not None
+
+        def _client_control(self) -> bool:
+            """The model controls of the API (/load, /unload, /sleep, /wake, /v1/load, /v1/unload): from this PC, and with
+            the control secret (header, or the page's cookie) when the server has one; to anyone else they do not exist (404)."""
+            if not (settings.is_loopback(self.client_address[0]) and (
+                    not svc.control_token or key_matches(self._secret_given(), svc.control_token))):
+                self._discard_body()
+                self._json(404, {"error": {"message": "not found"}})
+                return False
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                self._discard_body()                         # a form post from a page cannot send JSON without asking first
+                self._json(415, {"error": {"message": "send application/json"}})
+                return False
+            return True
+
+        def _model_control(self, path: str) -> None:
+            """POST /sleep and /wake (an outside owner takes or gives back the GPU), /v1/load and /v1/unload (one model,
+            named or the one shown)."""
+            try:
+                raw = self._held_body if self._held_body is not None else self._body(CONTROL_BODY_MAX)
+                req = json.loads(raw or b"{}")
+                if not isinstance(req, dict):
+                    raise ValueError("send a JSON object")
+                if path in ("/sleep", "/wake"):
+                    if req:
+                        raise ValueError("send an empty JSON object")
+                    result = router.sleep_control(wake=path == "/wake")
+                    code = (200 if result in ("asleep", "awake") else 409 if result == "busy"
+                            else 501 if result == "unsupported" else 503)
+                    body = {"status": str(result)}
+                    if getattr(result, "reason", None):                 # a refusal: its numbers, then why
+                        body = {**result.fields, "status": str(result), "reason": result.reason}
+                    self._json(code, body)
+                    return
+                if req.get("model") is not None:
+                    router.await_model(req["model"])
+                target = router.shown() if req.get("model") is None else router.service_for(req["model"])
+                if target is None:
+                    self._json(404, {"error": {"message": "model not found"}})
+                    return
+                svc.bind(target)
+                if path in ("/v1/unload", "/models/unload"):
+                    result = router.unload(target)
+                    if result == "busy":
+                        raise ModelBusy("a request is running or queued")
+                elif target in router.pools or target.loading:                 # a load in progress: wait for it like any request
+                    self._take_turn()
+                    router.load(target)
+                    result = "loaded"
+                else:
+                    self._take_turn()                # another model's turn: this load waits for it
+                    if not target.fifo.acquire(blocking=False):
+                        raise ModelBusy("a request is running or queued")
+                    try:
+                        with target.status_lock:
+                            if target.status.get("busy") or target.status.get("queued"):
+                                raise ModelBusy("a request is running or queued")
+                        target.ensure_loaded()
+                        target.last_request_at = time.time()
+                    finally:
+                        target.fifo.release()
+                    result = "loaded"
+                self._json(200, {"status": result, **target.v1_status()})
+            except BadBody as e:
+                self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            except ValueError as e:
+                self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            except ModelBusy as e:
+                self._json(409, {"error": {"type": "model_busy", "message": str(e)}})
+            except ServerStarting as e:
+                self._starting(e)
+            except (GpuBusy, EngineStarting, ModelUnavailable) as e:
+                self._json(503, {"error": {"type": "server_error", "message": str(e)}})
+            except EngineDied as e:
+                self._json(503, {"error": {"type": "server_error", "message": self._died(e)}})
+            except EngineStuck as e:
+                self._json(503, {"error": {"type": "server_error", "message": str(e)}})
+            except ClientGone:
+                pass
+            finally:
+                self._end_turn()
 
         def _control_body(self) -> bool:
             """Read the unused body before replying so the client sees no TCP reset."""
@@ -5288,6 +5637,9 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 self._plan_error(exc)
 
         def _sse(self):
+            if self.sse_open:
+                return
+            self.sse_open = True
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache")
@@ -5319,6 +5671,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 raise ValueError("max_tokens: a whole number (0 or -1: the rest of the context)")
             stop_strings(req)                                 # a bad stop is a 400 before streaming
             checked_sampling(req)                             # likewise a sampling value out of range
+            self._take_turn(bool(req.get("stream")), prompt=prompt)
             svc.load()
             req[BIAS_KEY] = checked_bias(req, svc.engine)     # a bad logit_bias is a 400 before streaming
             spec = self._request_grammar(req)
@@ -5398,9 +5751,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             svc.require_grammar(req.get("response_format"))
             if check_format(req.get("response_format")):
                 req["relaxed_drafting"] = False                # JSON output is sampled exactly
-            svc.load()
             add_end_turn(req, svc.tok.encode(IM_END, parse_special=True))
-            req[BIAS_KEY] = checked_bias(req, svc.engine)     # a bad logit_bias is a 400 before streaming
             req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"),
                                                                            req.get("response_format")))
             asked = int(req.get("max_completion_tokens") or req.get("max_tokens") or 0)   # 0/-1: the rest of the context
@@ -5412,6 +5763,9 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             req[LOGPROBS_KEY] = checked_logprobs(req)         # and a bad logprobs / top_logprobs
             include_usage = checked_stream_options(req)       # and a stream_options that is not an object
             self._open_live("chatcmpl-" + uuid.uuid4().hex[:24], req)
+            self._take_turn(bool(req.get("stream")), messages=messages)
+            svc.load()
+            req[BIAS_KEY] = checked_bias(req, svc.engine)     # a bad logit_bias is a 400 before streaming
             ids, thinking, max_new = svc.prepare(messages, tools, kw, asked, force=force)
             _debug_req("openai", req, messages, tools, max_new, thinking, len(ids))
             cancel = WakeEvent()
@@ -5442,6 +5796,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
         def _openai_long(self, req):
             """A chat completion with `long_answer`: written in segments (serve/longform.py), answered as the others are."""
             spec, system, prior = long_request(req)
+            self._take_turn(bool(req.get("stream")))
             svc.load()
             cancel = WakeEvent()
             self._watch_client(cancel)
@@ -5625,6 +5980,7 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
                 raise ResponsesError(str(e), "cache_slot") from None
             req[LOGPROBS_KEY] = responses_api.requested_logprobs(req)
             self._open_live(responses_api.new_id("resp"), req)
+            self._take_turn(bool(req.get("stream")), messages=messages)
             svc.load()
             try:
                 ids, thinking, max_new = svc.prepare(messages, tools, kw, req.get("max_output_tokens") or 0, force=force)
@@ -5676,7 +6032,6 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             self._json(200, {"input_tokens": len(svc.encode_prompt(messages, tools, kw))})
 
         def _anthropic(self, req):
-            svc.load()
             messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked)
             tools, force = forced_call(req.get("tool_choice"), tools)   # "any" / {"type": "tool", "name": N}
             max_new = int(req.get("max_tokens") or 0)                  # 0/-1: the rest of the context
@@ -5692,6 +6047,8 @@ def make_handler(svc: Service, remote: bool = False, engine: bool = False):
             check_cache_slot(req)                             # likewise a bad cache_slot
             req[LOGPROBS_KEY] = checked_logprobs(req)         # Basalt's logprobs, as Chat Completions takes them
             self._open_live("msg_" + uuid.uuid4().hex[:24], req)
+            self._take_turn(bool(req.get("stream")), messages=messages)
+            svc.load()
             ids, thinking, max_new = svc.prepare(messages, tools, kw, max_new, force=force)
             _debug_req("anthropic", req, messages, tools, max_new, thinking, len(ids))
             cancel = WakeEvent()
@@ -5732,9 +6089,12 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 256      # socketserver's backlog of 5 resets some clients of a burst of simultaneous connections
 
     svc: Service | None = None          # set on the main listener: closing it ends the sampler serve() started
+    router: Router | None = None
 
     def server_close(self):
         super().server_close()
+        if self.router is not None and not isinstance(self.router.shared, Service):
+            self.router.stop_telemetry()
         engine_port = getattr(self.svc, "engine_httpd", None)
         if engine_port is not None:
             engine_port.shutdown()
@@ -5751,19 +6111,34 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def _listen(svc: Service, host: str, port: int, remote: bool = False, engine: bool = False) -> ThreadingHTTPServer:
-    httpd = Server((host, port), make_handler(svc, remote, engine))
+def _listen(target, host: str, port: int, remote: bool = False, engine: bool = False) -> ThreadingHTTPServer:
+    httpd = Server((host, port), make_handler(target, remote, engine))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
 
 
-def serve(svc: Service, host="127.0.0.1", port=7232) -> ThreadingHTTPServer:
-    svc.start_telemetry()
-    httpd = _listen(svc, host, port)
-    httpd.svc = svc
+def serve(target, host="127.0.0.1", port=7232) -> ThreadingHTTPServer:
+    """Listen for one model (a Service) or for a router's models; TaDaMoo's own services start once a model is there."""
+    router = as_router(target)
+    httpd = _listen(router, host, port)
+    httpd.svc = ServiceView(router)
+    httpd.router = router
+    if router.services:                                 # with models still to register, start_harness waits for them
+        start_harness(httpd)
+    return httpd
+
+
+def start_harness(httpd) -> None:
+    """The sampler, the engine port and TaDaMoo's services of a listening server whose model is registered."""
+    router, svc = httpd.router, httpd.svc
+    host = httpd.server_address[0]
+    if isinstance(router.shared, Service):              # one model: its own sampler, as it always had
+        router.shared.start_telemetry()
+    else:
+        router.start_telemetry()
     if getattr(svc, "engine_port", 0):
         try:
-            svc.engine_httpd = _listen(svc, host, svc.engine_port, engine=True)
+            svc.engine_httpd = _listen(router, host, svc.engine_port, engine=True)
             print(f"[server] engine port: http://{host}:{svc.engine_port}/v1 (the loaded model alone)", file=sys.stderr, flush=True)
         except OSError as e:
             print(f"[server] warning: engine port {svc.engine_port} not opened: {e} (--engine-port)", file=sys.stderr, flush=True)
@@ -5779,6 +6154,5 @@ def serve(svc: Service, host="127.0.0.1", port=7232) -> ThreadingHTTPServer:
     if getattr(svc, "keys", None) is None:
         svc.keys = ApiKeys(userdata.path("api-keys.json"), key_dir=userdata.path("vault"))
     if getattr(svc, "remote", None) is None:
-        svc.remote = RemoteAccess(userdata.path("remote.json"), httpd.server_address[1], lambda ip, p: _listen(svc, ip, p, remote=True))
+        svc.remote = RemoteAccess(userdata.path("remote.json"), httpd.server_address[1], lambda ip, p: _listen(router, ip, p, remote=True))
         threading.Thread(target=svc.remote.apply, daemon=True, name="remote-listener").start()      # asking Tailscale for its address can take a moment
-    return httpd

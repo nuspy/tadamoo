@@ -334,7 +334,8 @@ class Service:
     def logs(self, buffer: LogBuffer) -> None:
         """The buffer behind GET /api/logs; every line added to it is copied to the request log."""
         self._logs = buffer
-        buffer.sink = self.log_line
+        if buffer is not None:
+            buffer.sink = self.log_line
 
     def log_line(self, src: str, lvl: str, msg: str) -> None:
         """A server or engine line, for the request log (no request: it is the server's own doing)."""
@@ -365,6 +366,14 @@ class Service:
         if isinstance(now.get("cpu"), (int, float)):
             out["cpu_pct"] = round(now["cpu"], 1)
         return out or None
+
+    def share_model_state(self, primary: Service) -> None:
+        """Share request bookkeeping across replicas of one model."""
+        self.accounting = primary
+        self.status_lock = primary.status_lock
+        self.history = primary.history
+        self.monitor = primary.monitor
+        self.request_ctx = primary.request_ctx
 
     def loaded(self) -> bool:
         if getattr(self, "standby", False):
