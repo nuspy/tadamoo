@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -164,22 +165,29 @@ class WriteRetryTest(Base):
 
         return flaky, calls
 
+    def pauses(self):
+        """time.sleep patched for this thread only: the pauses of the writer here, while other threads still sleep."""
+        real, me, mine = time.sleep, threading.get_ident(), []
+        return mock.patch("serve.userdata.time.sleep", side_effect=lambda s: mine.append(s) if threading.get_ident() == me else real(s)), mine
+
     def test_two_refusals_then_success_writes_the_file(self):
         flaky, calls = self.fail_then_work(2)
-        with mock.patch("serve.userdata.os.replace", flaky), mock.patch("serve.userdata.time.sleep") as pause:
+        patch, pause = self.pauses()
+        with mock.patch("serve.userdata.os.replace", flaky), patch:
             vs.set_language({"threshold": 0.9})
         self.assertEqual(len(calls), 3)
-        self.assertEqual(pause.call_count, 2)
+        self.assertEqual(len(pause), 2)
         self.assertEqual(self.stored()["language"]["threshold"], 0.9)
 
     def test_it_gives_up_after_the_bound_and_says_why(self):
         from serve import userdata
         flaky, calls = self.fail_then_work(10 ** 6)
-        with mock.patch("serve.userdata.os.replace", flaky), mock.patch("serve.userdata.time.sleep") as pause:
+        patch, pause = self.pauses()
+        with mock.patch("serve.userdata.os.replace", flaky), patch:
             with self.assertRaises(PermissionError):
                 vs.set_language({"threshold": 0.9})
         self.assertEqual(len(calls), userdata.REPLACE_ATTEMPTS)
-        self.assertLessEqual(sum(c.args[0] for c in pause.call_args_list), 1.0)           # a bounded wait, well under a second
+        self.assertLessEqual(sum(pause), 1.0)           # a bounded wait, well under a second
         self.assertEqual(vs.language()["threshold"], 0.8)                                  # nothing half written
 
     def test_other_errors_are_not_retried(self):
