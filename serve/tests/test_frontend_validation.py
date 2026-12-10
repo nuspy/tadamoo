@@ -46,7 +46,7 @@ class EnumDecodingParity(unittest.TestCase):
         self.assertEqual(_text_kinds({"enum": []}), (False, False))
 
     def test_string_choice_unions_round_trip_in_tool_calls(self):
-        from serve.models.qwen4_encoding import Qwen4ChatEncoder
+        from serve.dialects.qwen4_encoding import Qwen4ChatEncoder
 
         for union in ("anyOf", "oneOf"):
             schema = {"description": "Status", union: [
