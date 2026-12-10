@@ -149,15 +149,15 @@ The server also speaks both APIs outward, on two ports: **7233** is the loaded m
 
 ## Install
 
-**Current release: 4.1, *valued-apparel*.**
+**Current release: 4.2, *valued-apparel*.**
 
 | What | Where | For |
 |---|---|---|
-| **Windows**, complete | [windows-v4.1](https://github.com/nuspy/tadamoo/releases/tag/windows-v4.1) | the app, the engine, the server and Python on one PC |
-| **Windows**, harness without the inference engine | [windows-harness-v4.1](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v4.1) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
-| **Linux**, complete | [linux-complete-v4.1](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v4.1) | the harness, the installer and the Basalt-Plus engine |
-| **Linux**, server | [server-linux-v4.1](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v4.1) | the harness and the installer |
-| **Android** | [android-v4.1](https://github.com/nuspy/tadamoo/releases/tag/android-v4.1) | the phone app |
+| **Windows**, complete | [windows-v4.2](https://github.com/nuspy/tadamoo/releases/tag/windows-v4.2) | the app, the engine, the server and Python on one PC |
+| **Windows**, harness without the inference engine | [windows-harness-v4.2](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v4.2) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
+| **Linux**, complete | [linux-complete-v4.2](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v4.2) | the harness, the installer and the Basalt-Plus engine |
+| **Linux**, server | [server-linux-v4.2](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v4.2) | the harness and the installer |
+| **Android** | [android-v4.2](https://github.com/nuspy/tadamoo/releases/tag/android-v4.2) | the phone app |
 | **Mac** | compile from this repository | the window on a server (prepared in [deploy/mac](deploy/mac/README.md)) |
 
 agent-desktop and agent-browser (Vercel Labs, Apache-2.0) are built from `third_party/` and ship inside the Windows and Linux packages.
@@ -165,7 +165,7 @@ agent-desktop and agent-browser (Vercel Labs, Apache-2.0) are built from `third_
 On Linux:
 
 ```
-tar xzf TaDaMoo-linux-complete-v4.1.tar.gz && cd tadamoo-4.1
+tar xzf TaDaMoo-linux-complete-v4.2.tar.gz && cd tadamoo-4.2
 sudo deploy/linux/install.sh install --components harness,basalt --public-name tadamoo.example.org --proxy nginx --generate-key
 ```
 
