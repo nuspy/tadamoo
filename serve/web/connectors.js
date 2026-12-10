@@ -658,5 +658,9 @@
   const page = document.getElementById("view-connectors");
   new MutationObserver(() => { if (!page.hidden) load(); }).observe(page, { attributes: true, attributeFilter: ["hidden"] });
   if (!page.hidden) load();
-  window.connectorsUi = { open: sub => { if (SUBTABS.includes(sub)) { S.sub = sub; S.detail = ""; S.tree = null; } view("connectors"); load(); } };
+  window.connectorsUi = { open: (sub, query) => {
+    if (SUBTABS.includes(sub)) { S.sub = sub; S.detail = ""; S.tree = null; }
+    if (typeof query === "string") { S.query = query; filter.value = query; }
+    view("connectors"); load();
+  } };
 })();

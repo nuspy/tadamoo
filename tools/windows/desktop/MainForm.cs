@@ -93,6 +93,8 @@ sealed class MainForm : Form
         statePath = opt.TestMock ? Path.Combine(Path.GetTempPath(), "tadamoo-desktop-test", "desktop.json")
                   : Path.Combine(string.IsNullOrEmpty(data) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaDaMoo") : data, "desktop.json");
         servers = new ServerStore(Path.Combine(Path.GetDirectoryName(statePath), "servers.json"));
+        string setupFlag = Path.Combine(Path.GetDirectoryName(statePath), "setup-wizard.flag");    // the installer's last page asked for the setup wizard
+        if (File.Exists(setupFlag)) { opt.SetupWizard = true; try { File.Delete(setupFlag); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         LoadWindow();
         Resize += (_, _) => { if (WindowState != FormWindowState.Minimized) lastState = WindowState; };
         ResizeEnd += (_, _) => SaveWindow();
@@ -741,7 +743,7 @@ sealed class MainForm : Form
     bool useBrowser;                // WebView2 is missing: the page opens in the default browser
 
     /// <summary>The page's address: the view to open and, the first time, the command line's profile, model and VRAM
-    /// to leave free for the Loader, and the wizard when this PC has no Machine Default yet.</summary>
+    /// to leave free for the Loader, the setup wizard (--setup-wizard), else the configuration wizard when this PC has no Machine Default yet.</summary>
     string PageUrl()
     {
         var q = new List<string>();
@@ -750,7 +752,8 @@ sealed class MainForm : Form
             if (opt.Profile != null) q.Add("profile=" + Uri.EscapeDataString(opt.Profile));
             if (opt.Model != null) q.Add("model=" + Uri.EscapeDataString(opt.Model));
             if (opt.VramLibera >= 0) q.Add("reserve=" + opt.VramLibera.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            if (pageView == "loader" && !opt.TestNoWizard && !HasMachineDefault()) q.Add("wizard=1");
+            if (opt.SetupWizard) q.Add("setup=1");
+            else if (pageView == "loader" && !opt.TestNoWizard && !HasMachineDefault()) q.Add("wizard=1");
             firstPage = false;
         }
         if (remote != null) return remote.Base + "/#" + pageView;

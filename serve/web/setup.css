@@ -1,0 +1,51 @@
+/* The setup wizard (setup.js): the .wz dialog of the configuration wizard, with option rows, step dots and the downloads line. */
+.hostbtns { display: inline-flex; gap: 6px; }
+.su { width: min(820px, calc(100vw / var(--z, 1) - 32px)); }
+.su .btn { min-height: 44px; }
+.su-dots { display: flex; gap: 6px; margin-top: 8px; }
+.su-dots span { width: 22px; height: 4px; border-radius: 2px; background: var(--line); }
+.su-dots span[data-done="true"] { background: var(--fg-2); }
+.su-dots span[data-on="true"] { background: var(--accent); }
+.su-lead { font-size: 17px; margin: 4px 0 0; }
+.su-group { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.su-group legend { font: 600 15px/1.4 var(--font-sans); margin-bottom: 6px; padding: 0; }
+.su-opt, .su-copt { display: flex; align-items: flex-start; gap: 12px; min-height: 48px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; background: var(--bg); }
+.su-opt:has(input:checked), .su-copt:has(input:checked) { border-color: var(--accent); }
+.su-opt:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+.su-opt input, .su-copt input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.su-opt > span, .su-copt > span, .su-check > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.su-opt small, .su-copt small, .su-check small { color: var(--fg-2); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.su-check { align-items: flex-start; padding: 6px 0; }
+.su-check input { margin-top: 3px; }
+.su-models { max-height: min(calc(46vh / var(--z, 1)), 420px); overflow-y: auto; padding-right: 4px; }
+.su-chips, .su-drives { display: flex; flex-wrap: wrap; gap: 8px; }
+.su-chip, .su-drive { min-height: 44px; }
+.su-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); }
+.su-drive { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 6px 14px; }
+.su-drive small { color: var(--fg-2); font-size: 13px; }
+.su-key { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 8px; }
+.su-key .setactions { align-items: center; gap: 12px; flex-wrap: wrap; }
+.su-test[data-kind="ok"] { color: var(--fg); }
+.su-test[data-kind="err"] { color: #FF8FA3; }
+.su-conn { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 8px; }
+.su-copt { cursor: pointer; }
+div.su-copt { cursor: default; }
+.su-built { width: 20px; flex: none; text-align: center; color: var(--accent); font-weight: 700; }
+.su-google { border: 1px solid var(--line-soft); border-radius: 8px; padding: 8px 12px; }
+.su-google summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.su-google ol { margin: 4px 0 8px; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.su-wait { color: var(--fg-2); }
+.su-inline { min-height: 44px; margin-left: 6px; }
+.su-dl { margin: 0; padding: 8px 20px; border-top: 1px solid var(--line-soft); font-size: 14px; color: var(--fg-2); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.su-dl[hidden] { display: none; }
+.su-bar { flex: 1 0 100%; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.su-bar > span { display: block; height: 100%; background: var(--accent); }
+.su-res { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.su-res li { padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+.su-res li[data-ok="false"] { border-color: var(--err); color: #FF8FA3; }
+.su-sum dd { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .hostbtns .helpbtn span { display: none; }
+  .su-opt, .su-copt { padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .su-bar > span { transition: none; } }

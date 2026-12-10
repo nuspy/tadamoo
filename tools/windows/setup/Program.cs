@@ -55,7 +55,7 @@ static class Program
                                              "Do you want to install the voice service? It is what lets you talk to TaDaMoo, the avatar and the phone calls: speech recognition and synthesis, echo cancellation and the Bluetooth radio. It downloads several GB from the internet (PyTorch with CUDA for NVIDIA cards and its packages) into the voice\\venv folder; the voice models are chosen later, in Models > Voice services. It can also be installed later by running the setup again."),
                                        "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes ? "yes" : "no";
             o.PhoneRadio ??= AskPhoneRadio(log);
-            using var form = new ProgressForm();
+            using var form = new ProgressForm(Path.Combine(o.Root, "tools", "windows", "desktop", "publish", "TaDaMoo.exe"), log);
             int code = 1;
             log.Sink = form.Add;
             form.Shown += async (_, _) =>
@@ -268,17 +268,49 @@ sealed class ProgressForm : Form
     readonly ProgressBar bar = new() { Dock = DockStyle.Top, Style = ProgressBarStyle.Marquee, Height = 10, MarqueeAnimationSpeed = 30 };
     readonly TextBox box = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Font = new Font("Consolas", 9f) };
     readonly Button close = new() { Dock = DockStyle.Bottom, Height = 48, Text = Tr.T("Chiudi", "Close"), Visible = false };
+    readonly CheckBox wizard = new() { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(12, 0, 12, 0), Checked = true, Visible = false, Font = new Font("Segoe UI", 10f),
+                                       Text = Tr.T("Apri TaDaMoo e avvia la configurazione guidata", "Open TaDaMoo and start the setup wizard") };
+    readonly string appExe;
+    readonly Log log;
+    bool ready;
 
-    public ProgressForm()
+    public ProgressForm(string appExe, Log log)
     {
+        this.appExe = appExe;
+        this.log = log;
         Text = Tr.T("TaDaMoo Win+GUI - preparazione", "TaDaMoo Win+GUI - setup");
         Size = new Size(640, 420);
         MinimumSize = new Size(420, 320);
         StartPosition = FormStartPosition.CenterScreen;
         ControlBox = false;
         step.Text = Tr.T("Preparazione di TaDaMoo…", "Preparing TaDaMoo…");
-        Controls.Add(box); Controls.Add(close); Controls.Add(bar); Controls.Add(step);
-        close.Click += (_, _) => Close();
+        Controls.Add(box); Controls.Add(wizard); Controls.Add(close); Controls.Add(bar); Controls.Add(step);
+        close.Click += (_, _) => { if (ready && wizard.Checked) Launch(); Close(); };
+    }
+
+    // The setup runs with administrator rights; the app must not. It is started through the desktop's own shell (Explorer), as the signed-in
+    // user; failing that, Explorer opens it and a flag file in the user's data folder tells the app to open the setup wizard.
+    void Launch()
+    {
+        if (!File.Exists(appExe)) { log.Line("setup wizard: " + appExe + " not found"); return; }
+        try
+        {
+            dynamic windows = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39")));
+            object loc = 0, root = null;
+            dynamic desktop = windows.FindWindowSW(ref loc, ref root, 8, out int hwnd, 1);     // SWC_DESKTOP, SWFO_NEEDDISPATCH
+            desktop.Document.Application.ShellExecute(appExe, "--setup-wizard", Path.GetDirectoryName(appExe), "open", 1);
+            log.Line("setup wizard: TaDaMoo started as the signed-in user");
+            return;
+        }
+        catch (Exception e) { log.Line("setup wizard: the desktop shell did not start TaDaMoo (" + e.Message + "); Explorer opens it"); }
+        try
+        {
+            string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TaDaMoo");
+            Directory.CreateDirectory(data);
+            File.WriteAllText(Path.Combine(data, "setup-wizard.flag"), "");
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + appExe + "\"") { UseShellExecute = false });
+        }
+        catch (Exception e) { log.Line("setup wizard: TaDaMoo not started (" + e.Message + ")"); }
     }
 
     public void Add(string line) { if (IsHandleCreated) BeginInvoke(() => box.AppendText(line + "\r\n")); }
@@ -291,7 +323,8 @@ sealed class ProgressForm : Form
         step.ForeColor = ok ? Color.FromArgb(0, 110, 40) : Color.FromArgb(180, 20, 20);
         step.Text = ok ? Tr.T("TaDaMoo è pronto.", "TaDaMoo is ready.")
                        : Tr.T("Preparazione non riuscita. Il dettaglio è in ", "Setup did not finish. The details are in ") + logPath;
-        if (ok) { var t = new System.Windows.Forms.Timer { Interval = 1500 }; t.Tick += (_, _) => Close(); t.Start(); }
+        ready = ok;
+        if (ok) { wizard.Visible = File.Exists(appExe); close.Text = Tr.T("Fine", "Finish"); close.Visible = true; ControlBox = true; close.Focus(); }
         else { close.Visible = true; ControlBox = true; }
     }
 }

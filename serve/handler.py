@@ -27,6 +27,7 @@ from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
 from serve import ROOT, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
 from serve import origin_guard, voice_avatar, voice_gateway_relay, voice_phone_call
+from serve import setup_api
 from serve import lang as lang_mod
 from serve.config import RUNNING_MAX, checked_sampling
 from serve.engine.vision import VISION_MODES
@@ -1106,6 +1107,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if self._authorized():
                     every = parse_qs(urlsplit(self.path).query).get("all", ["0"])[0] in ("1", "true")
                     self._json(200, loader_api.engines_info(every))
+            elif path in ("/api/setup", "/api/setup/models", "/api/setup/queue"):
+                if self._authorized():
+                    self._setup_get(path)
             elif path == "/api/wizard":
                 if self._authorized():
                     model = parse_qs(urlsplit(self.path).query).get("model", [None])[0]
@@ -1623,6 +1627,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path.startswith("/api/llm/"):
                 self._llm_post(path)
+                return
+            if path.startswith("/api/setup/"):
+                self._setup_post(path)
                 return
             if path == "/api/attachments" or (path.startswith("/api/attachments/") and path.rsplit("/", 1)[-1] == "remove"):
                 self._attachments_post(path)
@@ -4768,6 +4775,41 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if _LLM.local_status is None:
                 _LLM.local_status = lambda: {"loaded": None if svc.loading else svc.loaded(), "model": svc.model if svc.loaded() else ""}      # None: still loading
             return _LLM
+
+        def _setup_get(self, path):
+            """GET /api/setup | models | queue: the setup wizard's facts, the ready models on Hugging Face, its downloads (serve/setup_api.py)."""
+            if path == "/api/setup/models":
+                refresh = parse_qs(urlsplit(self.path).query).get("refresh", ["0"])[0] in ("1", "true")
+                return self._json(200, setup_api.models_listing(refresh))
+            if path == "/api/setup/queue":
+                return self._json(200, setup_api.QUEUE.status())
+            self._json(200, setup_api.info(svc, self._llm(), permission_levels()))
+
+        def _setup_post(self, path):
+            """POST /api/setup/draft | forget | queue | queue/cancel | apply, from this PC only."""
+            if not settings.is_loopback(self.client_address[0]):
+                self._discard_body()
+                return self._json(403, {"error": {"type": "forbidden", "message": "the setup wizard runs only on the PC the server runs on"}})
+            try:
+                req = json.loads(self._body(1 << 17) or b"{}")
+                if not isinstance(req, dict):
+                    raise ValueError("send a JSON object")
+                part = path[len("/api/setup/"):]
+                if part == "draft":
+                    return self._json(200, setup_api.save_draft(req))
+                if part == "forget":
+                    return self._json(200, setup_api.forget_draft())
+                if part == "queue":
+                    return self._json(200, setup_api.QUEUE.add(req.get("items") or []))
+                if part == "queue/cancel":
+                    return self._json(200, setup_api.QUEUE.cancel())
+                if part == "apply":
+                    return self._json(200, setup_api.apply(req, self._llm(), permission_levels()))
+            except BadBody as e:
+                return self._json(e.status, {"error": {"message": str(e)}})
+            except (ValueError, TypeError, OSError) as e:
+                return self._json(400, {"error": {"message": str(e)}})
+            self._json(404, {"error": {"message": "not found"}})
 
         def _llm_post(self, path):
             if not settings.is_loopback(self.client_address[0]):

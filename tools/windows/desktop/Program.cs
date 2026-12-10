@@ -63,7 +63,8 @@ static class Program
 
 /// <summary>The command line (the same names as Avvia-TaDaMoo.ps1, one or two dashes): --config "profile", --model
 /// FILE.basalt, --port N, --vram-libera GB, --file CONFIG.json, --repo DIR, --load (this start loads the Machine Default by itself,
-/// the voice functions first and then the model), --no-load (this start loads no model, the window opened from the tray); hidden test options --test-mock,
+/// the voice functions first and then the model), --no-load (this start loads no model, the window opened from the tray), --setup-wizard (the page opens
+/// the setup wizard: the installer's last page starts the app with it); hidden test options --test-mock,
 /// --test-screenshot FILE, --test-exit, --test-no-wizard, --test-fallback (the web server cannot start: the native
 /// panel), --test-folder-prompt (with --test-fallback: the models folders unset, the prompt, then --test-models-dir
 /// DIR is chosen as the user would), --test-no-webview, --test-window (with --test-mock: keep the window's place and size
@@ -75,7 +76,7 @@ sealed class Options
     public bool GuiOnly;
     public int Port;
     public double VramLibera = -1;
-    public bool Load, NoLoad, TestAdmin, TestMock, TestExit, TestFolderPrompt, TestNoWebView, TestNoWizard, TestFallback, TestWindow;
+    public bool Load, NoLoad, SetupWizard, TestAdmin, TestMock, TestExit, TestFolderPrompt, TestNoWebView, TestNoWizard, TestFallback, TestWindow;
 
     public static Options Parse(string[] args)
     {
@@ -107,6 +108,7 @@ sealed class Options
                 case "--server": o.ServerName = Next(); break;
                 case "--load": o.Load = true; break;
                 case "--no-load": o.NoLoad = true; break;
+                case "--setup-wizard": o.SetupWizard = true; break;
                 case "--model": o.Model = Next(); break;
                 case "--test-folder-prompt": o.TestFolderPrompt = o.TestFallback = o.TestMock = true; break;
                 case "--test-models-dir": o.TestModelsDir = Next(); break;
@@ -118,7 +120,7 @@ sealed class Options
                 case "--test-window": o.TestWindow = true; break;
                 case "--test-screenshot": o.Screenshot = Next(); break;
                 case "--test-exit": o.TestExit = true; break;
-                default: o.Error = $"? {args[i]}\nTaDaMoo.exe [--config \"<profile>\"] [--model \"<file .basalt>\"] [--port N] [--vram-libera GB] [--file <config>] [--load] [--no-load] [--lang it|en] [--gui-only] [--server <name>]"; break;
+                default: o.Error = $"? {args[i]}\nTaDaMoo.exe [--config \"<profile>\"] [--model \"<file .basalt>\"] [--port N] [--vram-libera GB] [--file <config>] [--load] [--no-load] [--setup-wizard] [--lang it|en] [--gui-only] [--server <name>]"; break;
             }
         }
         if (File.Exists(Path.Combine(AppContext.BaseDirectory, "gui-only.flag"))) o.GuiOnly = true;

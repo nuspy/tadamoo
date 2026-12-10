@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="web/websearch.css">
 <link rel="stylesheet" href="web/voice.css">
 <link rel="stylesheet" href="web/voicetab.css">
+<link rel="stylesheet" href="web/setup.css">
 <link rel="stylesheet" href="web/permissions.css">
 <link rel="stylesheet" href="web/contacts.css">
 <link rel="stylesheet" href="web/voiceavatar.css">
@@ -153,6 +154,7 @@
 <script defer src="web/llamacpp.js"></script>
 <script defer src="web/engines.js"></script>
 <script defer src="web/wizard.js"></script>
+<script defer src="web/setup.js"></script>
 <script defer src="web/reqlog.js"></script>
 <script defer src="web/traces.js"></script>
 <script defer src="web/changes.js"></script>
@@ -249,7 +251,8 @@
     <button type="button" class="keyed" id="unload" hidden>Unload</button>
   </span>
   <span class="hostcol"><span class="where" id="host"></span>
-    <button type="button" class="helpbtn" id="help-open" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.2" fill="currentColor"/></svg><span data-t="help.label">Help</span></button></span>
+    <span class="hostbtns"><button type="button" class="helpbtn" id="setup-open" aria-haspopup="dialog" title="Setup wizard: choose models, voice, apps and the rest step by step" aria-label="Setup wizard"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20 15 9m2-5 .8 1.7L19.5 6.5l-1.7.8L17 9l-.8-1.7-1.7-.8 1.7-.8zM9 3l.5 1.5L11 5l-1.5.5L9 7l-.5-1.5L7 5l1.5-.5zm10 9 .5 1.5L21 14l-1.5.5L19 16l-.5-1.5L17 14l1.5-.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Setup</span></button>
+    <button type="button" class="helpbtn" id="help-open" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.2" fill="currentColor"/></svg><span data-t="help.label">Help</span></button></span></span>
   <button type="button" class="where keyed" id="keyed" hidden data-t="auth.change" title="Enter or change the API key this page uses">API key</button>
   <button type="button" class="where keyed" id="forgetkey" hidden data-t="auth.forget" title="Take the key out of this browser (use it on a computer that is not yours)">Forget key</button>
 </header>
