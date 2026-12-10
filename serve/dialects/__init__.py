@@ -124,6 +124,9 @@ def dialect_for(arch: str | None, template: str | None = None, protocol: str | N
     if arch == "inkling2":
         from serve.dialects.inkling2 import Inkling2
         return Inkling2()
+    if arch in ("nemotronh", "nemotron_h_moe", "nemotron_h"):
+        from serve.dialects.nemotronh import NemotronH
+        return NemotronH()
     if arch in ("qwen4exp", "qwen35", "qwen35moe", None):
         from serve.dialects.qwen import Qwen
         from serve.dialects.qwen4 import QWEN4_PROTOCOL, Qwen4, is_qwen4_template

@@ -48,6 +48,10 @@ inline constexpr VramReserveDefault kGlm5nextReserve = {
     "glm5next", 0, 0,
     "nothing beyond the floor: the pass's footprint and its scratch are counted by the model's own floor", ""};
 
+inline constexpr VramReserveDefault kNemotronhReserve = {
+    "nemotronh", 0, 0,
+    "nothing beyond the floor: the pass's scratch and the caches are counted by the model's own floor", ""};
+
 inline constexpr VramReserveDefault kDeepseek41Reserve = {
     "deepseek41", 0, 0, "nothing: the model's plan counts what it allocates", ""};
 
@@ -60,6 +64,6 @@ inline constexpr VramReserveDefault kQwen35Reserve = {
 /// Every entry, in the order the docs row lists them.
 inline constexpr const VramReserveDefault* kVramReserveDefaults[] = {
     &kQwen4expReserve, &kGemma4Reserve, &kInkling2Reserve, &kHy4flashReserve,
-    &kGlm5nextReserve, &kDeepseek41Reserve, &kErnie55Reserve, &kQwen35Reserve};
+    &kGlm5nextReserve, &kDeepseek41Reserve, &kErnie55Reserve, &kQwen35Reserve, &kNemotronhReserve};
 
 }  // namespace basalt::models
