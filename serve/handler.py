@@ -337,6 +337,7 @@ BODY_MAX = 256 << 20                        # the most a JSON request body may h
 HTTP_BODY_S = 60.0
 CONTROL_BODY_MAX = 64 << 10                 # the unused body of the control routes
 CONTROL_PATHS = ("/api/control/load", "/api/control/unload")   # not part of the interfaces other applications use
+HOSTED_TOOLS_NOTED_MAX = 64                 # cap tracked unknown hosted-tool names per service
 POST_ONLY_PATHS = frozenset({
     "/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
     "/tokenize", "/detokenize",
@@ -437,6 +438,12 @@ class ServiceView:
 
     def __setattr__(self, name, value):
         setattr(self._target(name), name, value)
+
+
+def _clean_log_token(text: str, limit: int = 64) -> str:
+    """Strip ASCII control characters and bound length before printing an untrusted identifier."""
+    clean = re.sub(r"[\x00-\x1f\x7f]+", " ", text).strip()
+    return clean[:limit] + ("..." if len(clean) > limit else "")
 
 
 def starting_guard(method):
@@ -5995,8 +6002,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 svc.foreign_compaction_noted = True
                 print("[server] warning: /v1/responses skipped compaction history it cannot decode", flush=True)
             tools, names, skipped = responses_api.request_tools(req)
+            tools, choice = responses_api.allowed_tool_choice(req.get("tool_choice"), tools, names)
             try:
-                tools, force = forced_call(req.get("tool_choice"), tools)
+                tools, force = forced_call(choice, tools, svc.dialect.forced_opening)
             except ValueError as e:
                 raise ResponsesError(str(e), "tool_choice") from None
             kw = responses_api.template_kwargs(req)
@@ -6008,12 +6016,24 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 svc.require_grammar(responses_api.text_format(req))
             except ValueError as e:
                 raise ResponsesError(str(e).replace("response_format", "text.format"), "text.format") from None
-            req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"),
-                                                                           responses_api.text_format(req)))
-            noted = svc.__dict__.setdefault("hosted_tools_noted", set())   # once per tool
-            if set(skipped) - noted:
-                print(f"[server] warning: /v1/responses ignores hosted tools {', '.join(sorted(set(skipped) - noted))}", flush=True)
-                noted.update(skipped)
+            try:
+                req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(
+                    tools, choice, req.get("tools"), responses_api.text_format(req)))
+            except ValueError as e:
+                raise ResponsesError(str(e), "grammar") from None
+            noted = svc.__dict__.setdefault("hosted_tools_noted", set())   # once per tool (bounded)
+            fresh = sorted(set(skipped) - noted)
+            if fresh:
+                to_log = []
+                for name in fresh:
+                    if name in responses_api.HOSTED_TOOLS:
+                        noted.add(name)
+                        to_log.append(name)
+                    elif len(noted) < HOSTED_TOOLS_NOTED_MAX:
+                        noted.add(name)
+                        to_log.append(_clean_log_token(name))
+                if to_log:
+                    print(f"[server] warning: /v1/responses ignores hosted tools {', '.join(to_log)}", flush=True)
             try:
                 svc.reasoning_budget(req)                    # a bad value is a 400 before streaming
             except ValueError as e:

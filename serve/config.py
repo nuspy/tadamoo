@@ -15,6 +15,7 @@ from serve.engine.flags import flag_index, flag_value
 from serve.engine.image_source import parse_url_host
 from serve.engine.vision import VIDEO_MAX_TOKENS, VISION_MODES, VISION_USAGE, vision_mode
 from serve.origin_guard import check_hostname, check_origin
+from serve.util.config_json import load_config_json
 from serve.util.console import tagged
 from serve.util.parallel import parallel_map
 
@@ -183,8 +184,7 @@ def config_dir(path: str) -> Path:
 def read_config(path: str) -> dict:
     """The file's object, of this format and version; ValueError for anything else."""
     try:
-        with open(path, encoding="utf-8") as f:
-            raw = json.load(f)
+        raw = load_config_json(path)
     except OSError as e:
         raise ValueError(f"cannot read: {e.strerror or e}") from None
     except json.JSONDecodeError as e:

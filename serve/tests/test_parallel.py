@@ -91,7 +91,7 @@ sideinfo = (f" slot_contexts={','.join([str(ready)] * (fit - 1) + [str(min(side,
             f" side_slot={fit - 1} side_context={min(side, ready)}") if side and fit >= 2 else ""
 print("INFO engine=0.0.1" + (" text_prompt=1" if fit >= 2 else "") + (f" batch_slots={fit}" if fit >= 2 else "") + sideinfo +
       (" slot_cache=1" if "--slotcache" in args else "") + (" slot0_solo=1" if s0 else "") +
-      (" solo_any_slot=1" if s0 and "--soloany" in args else ""), flush=True)
+      (" solo_any_slot=1" if s0 and "--soloany" in args else "") + (" continuous=1" if "--continuous" in args else ""), flush=True)
 print(f"READY {ready} stop", flush=True)
 LONG = list(b"LONGREPLY")
 def reply(ids):            # the rest of the reply after what the prompt already ends with (a request continued)
@@ -400,7 +400,8 @@ class ParallelService(unittest.TestCase):
     """The real ProcessEngine and Service over HTTP, the fake engine behind them."""
 
     def start(self, slots, fit=None, slot_cache=False, fail=False, ready=None, multi=None, drafts=False, counts=False,
-              nopp=False, reuse=False, slot0_solo=False, solo_any=False, pms=False, windows=False, side=None):
+              nopp=False, reuse=False, slot0_solo=False, solo_any=False, pms=False, windows=False, side=None,
+              continuous=False):
         self.tmp = tempfile.TemporaryDirectory()
         script = Path(self.tmp.name) / "fake_engine.py"
         script.write_text(FAKE_BATCH, encoding="utf-8")
@@ -420,6 +421,7 @@ class ParallelService(unittest.TestCase):
         extra += ["--pms"] if pms else []
         extra += ["--windows"] if windows else []
         extra += ["--side", str(side)] if side else []
+        extra += ["--continuous"] if continuous else []
         with mock.patch.object(subprocess, "Popen",
                                lambda cmd, **kw: real([sys.executable, str(script), *cmd[1:]], **kw)):
             self.engine = ProcessEngine("basalt", extra)
@@ -738,6 +740,26 @@ class ParallelService(unittest.TestCase):
         note = self.engine.death_note()
         self.assertIn("exited (code 1)", note)
         self.assertIn("verify batch: layer 34 never rang (graph finished)", note)
+
+    def test_closing_inside_a_window_keeps_the_childs_prefix(self):
+        self.start(2, continuous=True, slot_cache=True, multi=8)
+        e = self.engine
+        prompt = list(b"first turn")
+        reply = e.generate(prompt, 32, {}, threading.Event(), session="a")
+        try:
+            self.assertEqual([next(reply), next(reply)], list(b"ok"))
+        finally:
+            reply.close()
+        slot = next(b for b, owner in e.slot_owner.items() if owner == "a")
+        host = e.slot_held[slot]  # PMATCH also refreshes the host's idle-slot counts.
+        handle, _ = e._hold_prompt(prompt + list(b"ok, done.") + [10], None)
+        try:
+            with e.ctl:
+                match = e._meet(handle, e.gen)
+        finally:
+            e._send(f"PFREE {handle}")
+        self.assertEqual(match[slot], len(prompt) + len(b"ok, done."))
+        self.assertEqual(host, match[slot])
 
     def test_stop_strings_in_a_batch_slot(self):
         """A stop string cuts the answer in --batch mode too, and the slot is freed for the next request."""
@@ -1694,7 +1716,7 @@ class RestartRaces(unittest.TestCase):
         t = threading.Thread(target=send_bdone)
         t.start()
         cancel = threading.Event()
-        f = e._release_slot_when_done(0, stream=42, wait_s=0.02, cancel=cancel)
+        f = e._release_slot_when_done(0, prompt_size=32, wait_s=0.02, cancel=cancel)
         t.join(5)
         self.assertIsNotNone(f)
         self.assertFalse(e.slot_busy[0])
