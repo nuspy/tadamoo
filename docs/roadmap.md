@@ -2,15 +2,15 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 09/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 10/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 100 |
-| in corso | 5 |
+| fatto | 103 |
+| in corso | 4 |
 | decisione aperta | 4 |
-| in attesa | 22 |
-| non iniziato | 6 |
+| in attesa | 21 |
+| non iniziato | 9 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -1883,6 +1883,26 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Da provare dal vivo con la tua voce.
 
+### 135. Esperimento: linguette a orecchietta, colonne, zoom, manuale (fatto)
+
+9 dicembre, tua richiesta, su un ramo separato: un contenitore alla volta dietro linguette a orecchietta, i contenitori lunghi su più colonne, gli elenchi lunghi in riquadri che scorrono; lo zoom con Ctrl+rotella non taglia più le pagine; Conoscenza usa tutta la larghezza; manuale d'uso dal pulsante Aiuto.
+
+**Fatto e problemi risolti**
+
+- 9 dicembre: commit bd9f2f64d e 873bd9459; test del server verdi tranne quelli che falliscono anche su master.
+- 9 dicembre: linguette rifatte dopo la tua prova: una sola fila per sotto-scheda, un contenitore alla volta a tutta larghezza, clic che non vanno più a vuoto; provate con clic veri su 35 pagine a 390, 1600 e 2560 pixel.
+- 9 dicembre, revisione pesante: sotto-schede sopra e linguette sotto; Basalt+, Voice Service, Knowledge, Memorie e Connettori in cartelle per funzione; Scorciatoie nelle Impostazioni; Chat vocali in Voce e avatar; Ricerca web su colonne; Piani, Cron Jobs e Monitor come prima.
+- 10 dicembre: ramo exp/card-tabs unito e uscito con la 4.2.
+
+**Decisioni e punti aperti**
+
+- Lo tieni o torniamo a master (git switch master)?
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Manuale solo in italiano; screenshot dai tuoi dati (nomi di progetti, nessun valore sensibile).
+- 9 dicembre, già così su master: Ricerca web bianca circa 4 s a ogni apertura (due porte locali chiuse controllate in fila, 2 s l'una su Windows, nessun «Caricamento»); Monitor > Sicurezza limitata a 960 pixel e fuori dalle linguette (classe diversa), registro alto circa 51.000 pixel.
+
 ### 138. Dettatura, appunti e voce come servizi separati (fatto)
 
 9 dicembre, tua idea: il gestore accende e spegne uno per uno o insieme gli appunti intelligenti (processo minuscolo, sempre acceso), la dettatura (usa l'unico Whisper) e la voce di Shan (caricata solo con TaDaMoo acceso), anche a server spento.
@@ -1894,6 +1914,36 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Whisper deve restare uno solo: due copie costerebbero circa 2 GB di VRAM in più.
+
+### 139. Importazione di upstream Basalt 0.7.2 e riunificazione (fatto)
+
+9 dicembre, tua decisione: importare tutto (anche le altre architetture) senza perdere le nostre funzioni, e spingere le PR che ci separano da upstream, prima di tutte la sessione tecnica.
+
+**Fatto e problemi risolti**
+
+- 9 dicembre: utili per noi Flash-Next con esperti in RAM che decodifica più veloce da solo (8-18%) e con 2-3 richieste (circa 10%), la lettura del prompt a blocchi di 8.192 righe mentre le altre conversazioni continuano, la cache delle conversazioni su disco senza fermare le altre, due correzioni di blocchi su Windows nel server (chiusura dei pipe, uscita del motore), gli strumenti non rigidi che non vanno più in loop di chiamate, la temperatura propria del ragionamento.
+- 9 dicembre: prova di unione sul ramo di importazione: 29 file in conflitto (server, pagina web e dizionari, migrazione della configurazione, motore qwen4exp, convertitore, loader_test). Le PR #1591, #1608, #1611 e #1614 restano aperte; #1864 e #1505 unite.
+- 9 dicembre: unione fatta sul ramo import/upstream-0.7.2 (29 conflitti), motore con tutte le architetture compilato, 170 test CPU passati, test del server 4826 passati con le correzioni.
+- 9 dicembre: PR #1591, #1608, #1611 e #1614 aggiornate col main nuovo e caricate; per la #1614 scritta la prova che chiedeva il revisore (contatore degli sfratti di Windows), da provare su GPU.
+- 9 dicembre: #1591 provata sul codice della PR (sessione tecnica: 239 token riletti invece di 20.665, primo token 0,09 s invece di 0,55; richieste ordinarie invariate), risultati pubblicati; #1614 corretta e provata su GPU, risposta al revisore; CI verde su tutte e quattro.
+- 10 dicembre: router di upstream adottato con tutte le nostre funzioni; test CPU, server e pagine verdi, motore nuovo in bin; prova GPU con due modelli (A B A B) passata; uscito con la 4.2.
+
+**Decisioni e punti aperti**
+
+- Fatto il via: adozione del router di upstream come strato dei modelli Basalt (in corso).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Upstream ha tolto il prefisso qfn da file e tipi del motore qwen4exp: conflitti in più per le nostre modifiche e per le PR #1608 e #1611.
+- La loro pagina web ha ora un selettore di lingua suo (spagnolo, russo): si scontra con i nostri dizionari.
+
+### 140. Release 4.2 (valued-apparel) pubblicata (fatto)
+
+10 dicembre, tua richiesta di full release: motore su Basalt 0.7.2, più modelli in un server, linguette a orecchietta, Connettori a gruppi, Scorciatoie; README e descrizione aggiornati.
+
+**Fatto e problemi risolti**
+
+- 10 dicembre: windows-v4.2 752 MB, windows-harness-v4.2 312 MB, android-v4.2 166 MB, linux-complete-v4.2 518 MB, server-linux-v4.2 36 MB (Latest).
 
 ## Altri task da fare, senza riavviare TaDaMoo
 
@@ -2310,15 +2360,19 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 8 dicembre: #1614, #1608, #1611, #1591 aggiornate col main attuale; #1591 A/B rifatto sul nostro master; #1505 confronto con la base fatto; nuova #1864.
 
+**Fatto e problemi risolti**
+
+- 10 dicembre: #1864 unita; #1591, #1608, #1611, #1614 aperte con CI verde, nessuna revisione nuova, nessun rebase richiesto.
+
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Da fare: A/B di #1591 sulla testa della PR quando la CI è verde; serie GPU per #1505; rispondere alle revisioni.
 
-### 136. Configurazione guidata che copra ogni sezione (todo)
+### 136. Configurazione guidata che copra ogni sezione (non iniziato)
 
 9 dicembre, tua richiesta: configurare TaDaMoo oggi è lunghissimo e spaventa; serve un wizard che accompagni sezione per sezione.
 
-### 137. Connettori riordinati: Skill, MCP, Plugin (todo)
+### 137. Connettori riordinati: Skill, MCP, Plugin (non iniziato)
 
 9 dicembre, tua proposta: skill sparse, MCP con le loro skill sotto, plugin con i loro MCP e skill; accensione anche in blocco; una skill in più posti si accende e spegne ovunque insieme; dipendenze segnalate.
 
@@ -2334,26 +2388,9 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - Deciso 9 dicembre: MCP acceso senza skill attive = avviso di basso livello «non funzionante, skill non raggiungibili»; skill con il suo MCP spento = avviso «MCP corrispondente non attivato».
 - Precisato 9 dicembre: l'avviso sull'MCP compare anche se è spenta solo una parte delle sue skill.
 
-### 139. Importazione di upstream Basalt 0.7.2 e riunificazione (in corso)
+### 141. Test di pagina instabili sotto carico (non iniziato)
 
-9 dicembre, tua decisione: importare tutto (anche le altre architetture) senza perdere le nostre funzioni, e spingere le PR che ci separano da upstream, prima di tutte la sessione tecnica.
-
-**Fatto e problemi risolti**
-
-- 9 dicembre: utili per noi Flash-Next con esperti in RAM che decodifica più veloce da solo (8-18%) e con 2-3 richieste (circa 10%), la lettura del prompt a blocchi di 8.192 righe mentre le altre conversazioni continuano, la cache delle conversazioni su disco senza fermare le altre, due correzioni di blocchi su Windows nel server (chiusura dei pipe, uscita del motore), gli strumenti non rigidi che non vanno più in loop di chiamate, la temperatura propria del ragionamento.
-- 9 dicembre: prova di unione sul ramo di importazione: 29 file in conflitto (server, pagina web e dizionari, migrazione della configurazione, motore qwen4exp, convertitore, loader_test). Le PR #1591, #1608, #1611 e #1614 restano aperte; #1864 e #1505 unite.
-- 9 dicembre: unione fatta sul ramo import/upstream-0.7.2 (29 conflitti), motore con tutte le architetture compilato, 170 test CPU passati, test del server 4826 passati con le correzioni.
-- 9 dicembre: PR #1591, #1608, #1611 e #1614 aggiornate col main nuovo e caricate; per la #1614 scritta la prova che chiedeva il revisore (contatore degli sfratti di Windows), da provare su GPU.
-- 9 dicembre: #1591 provata sul codice della PR (sessione tecnica: 239 token riletti invece di 20.665, primo token 0,09 s invece di 0,55; richieste ordinarie invariate), risultati pubblicati; #1614 corretta e provata su GPU, risposta al revisore; CI verde su tutte e quattro.
-
-**Decisioni e punti aperti**
-
-- Fatto il via: adozione del router di upstream come strato dei modelli Basalt (in corso).
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Upstream ha tolto il prefisso qfn da file e tipi del motore qwen4exp: conflitti in più per le nostre modifiche e per le PR #1608 e #1611.
-- La loro pagina web ha ora un selettore di lingua suo (spagnolo, russo): si scontra con i nostri dizionari.
+10 dicembre: 2-3 test di pagina su 564 falliscono a ogni giro completo, sempre diversi, e da soli passano; lo script li rifà una volta (scelta mia, da confermare). Da indagare: errore in agentchat.js riga 1109, pannello Inference nascosto su telefono, Sfoglia di Knowledge bloccato.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
@@ -2538,22 +2575,3 @@ Prova del LoRA su GPU (da riprendere, aspetta il tuo via), test del progetto Ras
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - La prova vera serve il server acceso con STT e TTS, mentre LTX usa la GPU; Playwright per Python non è nella .venv.
-
-### 135. Esperimento: linguette a orecchietta, colonne, zoom, manuale (in attesa)
-
-9 dicembre, tua richiesta, su un ramo separato: un contenitore alla volta dietro linguette a orecchietta, i contenitori lunghi su più colonne, gli elenchi lunghi in riquadri che scorrono; lo zoom con Ctrl+rotella non taglia più le pagine; Conoscenza usa tutta la larghezza; manuale d'uso dal pulsante Aiuto.
-
-**Fatto e problemi risolti**
-
-- 9 dicembre: commit bd9f2f64d e 873bd9459; test del server verdi tranne quelli che falliscono anche su master.
-- 9 dicembre: linguette rifatte dopo la tua prova: una sola fila per sotto-scheda, un contenitore alla volta a tutta larghezza, clic che non vanno più a vuoto; provate con clic veri su 35 pagine a 390, 1600 e 2560 pixel.
-- 9 dicembre, revisione pesante: sotto-schede sopra e linguette sotto; Basalt+, Voice Service, Knowledge, Memorie e Connettori in cartelle per funzione; Scorciatoie nelle Impostazioni; Chat vocali in Voce e avatar; Ricerca web su colonne; Piani, Cron Jobs e Monitor come prima.
-
-**Decisioni e punti aperti**
-
-- Lo tieni o torniamo a master (git switch master)?
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Manuale solo in italiano; screenshot dai tuoi dati (nomi di progetti, nessun valore sensibile).
-- 9 dicembre, già così su master: Ricerca web bianca circa 4 s a ogni apertura (due porte locali chiuse controllate in fila, 2 s l'una su Windows, nessun «Caricamento»); Monitor > Sicurezza limitata a 960 pixel e fuori dalle linguette (classe diversa), registro alto circa 51.000 pixel.

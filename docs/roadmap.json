@@ -3,7 +3,7 @@
   "project": "basalt",
   "title": "LoRA in Basalt-Plus",
   "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
-  "stamp": "09/12/2026",
+  "stamp": "10/12/2026",
   "groups": [
     {
       "id": "engine",
@@ -2874,7 +2874,9 @@
       "branch": "",
       "title": "PR verso upstream: seguito",
       "summary": "8 dicembre: #1614, #1608, #1611, #1591 aggiornate col main attuale; #1591 A/B rifatto sul nostro master; #1505 confronto con la base fatto; nuova #1864.",
-      "solved": [],
+      "solved": [
+        "10 dicembre: #1864 unita; #1591, #1608, #1611, #1614 aperte con CI verde, nessuna revisione nuova, nessun rebase richiesto."
+      ],
       "decisions": [],
       "risks": [
         "Da fare: A/B di #1591 sulla testa della PR quando la CI è verde; serie GPU per #1505; rispondere alle revisioni."
@@ -2903,15 +2905,16 @@
     {
       "id": "rm135",
       "num": 135,
-      "group": "wait",
-      "status": "wait",
+      "group": "done",
+      "status": "done",
       "branch": "exp/card-tabs",
       "title": "Esperimento: linguette a orecchietta, colonne, zoom, manuale",
       "summary": "9 dicembre, tua richiesta, su un ramo separato: un contenitore alla volta dietro linguette a orecchietta, i contenitori lunghi su più colonne, gli elenchi lunghi in riquadri che scorrono; lo zoom con Ctrl+rotella non taglia più le pagine; Conoscenza usa tutta la larghezza; manuale d'uso dal pulsante Aiuto.",
       "solved": [
         "9 dicembre: commit bd9f2f64d e 873bd9459; test del server verdi tranne quelli che falliscono anche su master.",
         "9 dicembre: linguette rifatte dopo la tua prova: una sola fila per sotto-scheda, un contenitore alla volta a tutta larghezza, clic che non vanno più a vuoto; provate con clic veri su 35 pagine a 390, 1600 e 2560 pixel.",
-        "9 dicembre, revisione pesante: sotto-schede sopra e linguette sotto; Basalt+, Voice Service, Knowledge, Memorie e Connettori in cartelle per funzione; Scorciatoie nelle Impostazioni; Chat vocali in Voce e avatar; Ricerca web su colonne; Piani, Cron Jobs e Monitor come prima."
+        "9 dicembre, revisione pesante: sotto-schede sopra e linguette sotto; Basalt+, Voice Service, Knowledge, Memorie e Connettori in cartelle per funzione; Scorciatoie nelle Impostazioni; Chat vocali in Voce e avatar; Ricerca web su colonne; Piani, Cron Jobs e Monitor come prima.",
+        "10 dicembre: ramo exp/card-tabs unito e uscito con la 4.2."
       ],
       "decisions": [
         "Lo tieni o torniamo a master (git switch master)?"
@@ -2925,7 +2928,7 @@
       "id": "rm136",
       "num": 136,
       "group": "todo",
-      "status": "todo",
+      "status": "none",
       "branch": "",
       "title": "Configurazione guidata che copra ogni sezione",
       "summary": "9 dicembre, tua richiesta: configurare TaDaMoo oggi è lunghissimo e spaventa; serve un wizard che accompagni sezione per sezione.",
@@ -2937,7 +2940,7 @@
       "id": "rm137",
       "num": 137,
       "group": "todo",
-      "status": "todo",
+      "status": "none",
       "branch": "",
       "title": "Connettori riordinati: Skill, MCP, Plugin",
       "summary": "9 dicembre, tua proposta: skill sparse, MCP con le loro skill sotto, plugin con i loro MCP e skill; accensione anche in blocco; una skill in più posti si accende e spegne ovunque insieme; dipendenze segnalate.",
@@ -2972,8 +2975,8 @@
     {
       "id": "rm139",
       "num": 139,
-      "group": "todo",
-      "status": "run",
+      "group": "done",
+      "status": "done",
       "branch": "import/upstream-0.7.2",
       "title": "Importazione di upstream Basalt 0.7.2 e riunificazione",
       "summary": "9 dicembre, tua decisione: importare tutto (anche le altre architetture) senza perdere le nostre funzioni, e spingere le PR che ci separano da upstream, prima di tutte la sessione tecnica.",
@@ -2982,7 +2985,8 @@
         "9 dicembre: prova di unione sul ramo di importazione: 29 file in conflitto (server, pagina web e dizionari, migrazione della configurazione, motore qwen4exp, convertitore, loader_test). Le PR #1591, #1608, #1611 e #1614 restano aperte; #1864 e #1505 unite.",
         "9 dicembre: unione fatta sul ramo import/upstream-0.7.2 (29 conflitti), motore con tutte le architetture compilato, 170 test CPU passati, test del server 4826 passati con le correzioni.",
         "9 dicembre: PR #1591, #1608, #1611 e #1614 aggiornate col main nuovo e caricate; per la #1614 scritta la prova che chiedeva il revisore (contatore degli sfratti di Windows), da provare su GPU.",
-        "9 dicembre: #1591 provata sul codice della PR (sessione tecnica: 239 token riletti invece di 20.665, primo token 0,09 s invece di 0,55; richieste ordinarie invariate), risultati pubblicati; #1614 corretta e provata su GPU, risposta al revisore; CI verde su tutte e quattro."
+        "9 dicembre: #1591 provata sul codice della PR (sessione tecnica: 239 token riletti invece di 20.665, primo token 0,09 s invece di 0,55; richieste ordinarie invariate), risultati pubblicati; #1614 corretta e provata su GPU, risposta al revisore; CI verde su tutte e quattro.",
+        "10 dicembre: router di upstream adottato con tutte le nostre funzioni; test CPU, server e pagine verdi, motore nuovo in bin; prova GPU con due modelli (A B A B) passata; uscito con la 4.2."
       ],
       "decisions": [
         "Fatto il via: adozione del router di upstream come strato dei modelli Basalt (in corso)."
@@ -2991,6 +2995,32 @@
         "Upstream ha tolto il prefisso qfn da file e tipi del motore qwen4exp: conflitti in più per le nostre modifiche e per le PR #1608 e #1611.",
         "La loro pagina web ha ora un selettore di lingua suo (spagnolo, russo): si scontra con i nostri dizionari."
       ]
+    },
+    {
+      "id": "rm140",
+      "num": 140,
+      "group": "done",
+      "status": "done",
+      "branch": "",
+      "title": "Release 4.2 (valued-apparel) pubblicata",
+      "summary": "10 dicembre, tua richiesta di full release: motore su Basalt 0.7.2, più modelli in un server, linguette a orecchietta, Connettori a gruppi, Scorciatoie; README e descrizione aggiornati.",
+      "solved": [
+        "10 dicembre: windows-v4.2 752 MB, windows-harness-v4.2 312 MB, android-v4.2 166 MB, linux-complete-v4.2 518 MB, server-linux-v4.2 36 MB (Latest)."
+      ],
+      "decisions": [],
+      "risks": []
+    },
+    {
+      "id": "rm141",
+      "num": 141,
+      "group": "todo",
+      "status": "none",
+      "branch": "",
+      "title": "Test di pagina instabili sotto carico",
+      "summary": "10 dicembre: 2-3 test di pagina su 564 falliscono a ogni giro completo, sempre diversi, e da soli passano; lo script li rifà una volta (scelta mia, da confermare). Da indagare: errore in agentchat.js riga 1109, pannello Inference nascosto su telefono, Sfoglia di Knowledge bloccato.",
+      "solved": [],
+      "decisions": [],
+      "risks": []
     }
   ]
 }
