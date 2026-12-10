@@ -70,8 +70,11 @@
   let C = null, job = null, poll = 0, plan = null, planSeq = 0, cur = null, hf = null, filter = "all", doneSeen = null;
 
   async function api(path, body) {
-    const r = await fetch(path, body === undefined ? { cache: "no-store", headers: authHeaders() } :
-      { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify(body) });
+    let r;
+    try {
+      r = await fetch(path, body === undefined ? { cache: "no-store", headers: authHeaders() } :
+        { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify(body) });
+    } catch (e) { return { r: { ok: false, status: 0 }, j: {} }; }      // no answer (the server restarting, the page leaving): status 0
     const j = await r.json().catch(() => ({}));
     if (r.status === 401) askKey();
     return { r, j };
@@ -184,7 +187,7 @@
     clearTimeout(poll);
     const tick = async () => {
       const { r, j } = await api("api/models/download");
-      if (!r.ok) return;
+      if (!r.ok) { if (r.status === 0) poll = setTimeout(tick, 2000); return; }      // no answer: ask again
       job = j; paintJob();
       if (j.phase === "running" || j.phase === "verifying") { poll = setTimeout(tick, 1000); return; }
       if (j.phase === "done" && doneSeen !== j.finished) {
