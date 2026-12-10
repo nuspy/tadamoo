@@ -40,8 +40,11 @@ if ($LASTEXITCODE) { throw "engine tests failed: bin\ is unchanged" }
 Write-Host '== the tools'' and the server''s tests'
 $py = Join-Path $root '.venv\Scripts\python.exe'
 $env:PYTHONUTF8 = '1'
-& $py -m pytest -q -p no:cacheprovider tools serve/tests --no-header
+& $py -m pytest -q -p no:cacheprovider tools serve/tests --no-header --ignore-glob='serve/tests/test_*_page.py'
 if ($LASTEXITCODE) { throw "tools or server tests failed: bin\ is unchanged" }
+# the page tests, many in a real browser, in a process of their own: what earlier tests leave running does not slow them
+& $py -m pytest -q -p no:cacheprovider (Get-ChildItem (Join-Path $root 'serve/tests') -Filter 'test_*_page.py' | ForEach-Object FullName) --no-header
+if ($LASTEXITCODE) { throw "page tests failed: bin\ is unchanged" }
 
 if ($NoInstall) { 'ALL TESTS PASSED (not installed: -NoInstall)'; return }
 Write-Host '== install into bin\'
