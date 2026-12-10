@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manuale di TaDaMoo</title>
+<link rel="stylesheet" href="help.css">
+</head>
+<body>
+<header class="hd">
+  <h1>Manuale di TaDaMoo</h1>
+  <label class="find"><span>Cerca nel manuale</span><input id="q" type="search" autocomplete="off" placeholder="es. voce, permessi, telefono"></label>
+</header>
+<div class="wrap">
+<nav class="toc" aria-label="Indice">
+  <a href="#inizio">Primo avvio, passo per passo</a>
+  <a href="#navigare">Come è fatta la finestra</a>
+  <a href="#chat">Chat e Agentic coding</a>
+  <a href="#azioni">Azioni richieste</a>
+  <a href="#piani">Piani</a>
+  <a href="#cron">Cron Jobs</a>
+  <a href="#monitor">Monitor</a>
+  <a href="#modelli">Modelli</a>
+  <a href="#connettori">Connettori</a>
+  <a href="#conoscenza">Conoscenza</a>
+  <a href="#voce">Voce e avatar</a>
+  <a href="#contatti">Contatti</a>
+  <a href="#canali">Canali di messaggi</a>
+  <a href="#canary">Canary</a>
+  <a href="#compiti">Compiti</a>
+  <a href="#impostazioni">Impostazioni</a>
+  <a href="#problemi">Quando qualcosa non va</a>
+</nav>
+<main id="doc">
+
+<section id="inizio">
+  <h2>Primo avvio, passo per passo</h2>
+  <p>TaDaMoo ha molte pagine, ma per cominciare ne servono poche. Segui quest'ordine: ogni passo usa quello prima.</p>
+  <ol class="steps">
+    <li><b>Un modello.</b> In <i>Modelli &gt; Basalt+</i> scegli un modello dall'elenco e premi Carica, oppure in <i>Modelli &gt; Cloud &amp; Local</i> aggiungi un provider (Z.AI, Qwen, LM Studio…) con la sua chiave. Finché non c'è un modello, in alto compare la striscia gialla «Nessun modello è caricato».</li>
+    <li><b>La lingua.</b> <i>Impostazioni &gt; Generale</i>: lingua dell'interfaccia e dimensione dei caratteri.</li>
+    <li><b>Quanto può fare l'agente da solo.</b> <i>Impostazioni &gt; Permessi</i>: per cominciare va bene «Chiedi prima».</li>
+    <li><b>Una personalità</b> (facoltativa). <i>Impostazioni &gt; Personalità</i>: nome, carattere, voce.</li>
+    <li><b>La voce</b> (facoltativa). In <i>Modelli &gt; Voice Service</i> avvia riconoscimento vocale (STT) e sintesi (TTS); poi <i>Voce e avatar &gt; Prova</i> per sentirla.</li>
+    <li><b>Il telefono</b> (facoltativo). <i>Impostazioni &gt; Rete e accesso &gt; Telefoni</i> per collegare l'app Android tramite Tailscale.</li>
+  </ol>
+  <p class="tip">Il resto (piani, job, connettori, portafoglio, riunioni) si configura quando serve: non è necessario per usare la Chat.</p>
+</section>
+
+<section id="navigare">
+  <h2>Come è fatta la finestra</h2>
+  <p>In alto ci sono le <b>schede principali</b> (Chat, Piani, Modelli…). Sotto, molte pagine hanno le <b>sotto-schede</b>, pulsanti con il bordo. Dentro una sotto-scheda, quando i contenitori sono più d'uno, compaiono le <b>linguette a orecchietta</b>: ne vedi uno alla volta, e la scelta resta ricordata.</p>
+  <ul>
+    <li><b>Cerca un comando</b> (Ctrl+K) trova qualunque pagina o impostazione per nome.</li>
+    <li>A destra trovi lo stato del modello (es. «Unloaded» = nessun modello in memoria), l'indirizzo del server e il pulsante <b>Aiuto</b>, che apre questo manuale.</li>
+    <li><b>Ctrl + rotella</b> ingrandisce o rimpicciolisce tutto. In <i>Impostazioni &gt; Generale &gt; Dimensione dell'interfaccia</i>, «Automatica» ingrandisce da sola sugli schermi molto larghi.</li>
+    <li>Sugli schermi larghi i contenitori lunghi si dispongono in più colonne; gli elenchi lunghi scorrono nel loro riquadro.</li>
+  </ul>
+</section>
+
+<section id="chat">
+  <h2>Chat e Agentic coding</h2>
+  <figure><img src="img/chat--main.webp" alt="La pagina Chat" loading="lazy"></figure>
+  <p>La <b>Chat</b> è il posto principale da cui si parla con TaDaMoo: fa domande, usa strumenti, guida i piani. <b>Agentic coding</b> è la stessa conversazione dedicata a un progetto di codice, con i ruoli Developer, Pianifica, Debug, Orchestra.</p>
+  <ul>
+    <li><b>Modalità</b>: «Con strumenti» lascia all'agente file, comandi e ricerche; «Solo domanda» risponde e basta.</li>
+    <li><b>Personalità</b> e <b>Thinking</b>: chi risponde e quanto ragiona prima (più alto = più lento ma più accurato).</li>
+    <li><b>Ottimizza il prompt</b>: riscrive la tua richiesta in modo più chiaro prima di mandarla (serve la sessione tecnica).</li>
+    <li><b>Leggi le risposte ad alta voce</b> e <b>Invia quando smetto di parlare</b>: per usare la Chat a voce.</li>
+    <li>Gli allegati (testo, dati, immagini) si trascinano nella casella del messaggio.</li>
+  </ul>
+</section>
+
+<section id="azioni">
+  <h2>Azioni richieste</h2>
+  <figure><img src="img/azioni-richieste--main.webp" alt="Azioni richieste" loading="lazy"></figure>
+  <p>Tutto quello che aspetta una tua risposta: domande dalle conversazioni, dai piani, dai job programmati e dalle autorizzazioni di sicurezza. Rispondi qui e il lavoro riprende da dove si era fermato.</p>
+</section>
+
+<section id="piani">
+  <h2>Piani</h2>
+  <figure><img src="img/piani--piani.webp" alt="Piani" loading="lazy"></figure>
+  <p>Un <b>piano</b> è un lavoro a lungo termine diviso in passi, che l'agente porta avanti da solo. A sinistra l'elenco dei piani, al centro il grafo dei passi, a destra i dettagli.</p>
+  <ul>
+    <li>Per ogni piano: obiettivi (uno per riga), ogni quanti giorni rivederlo (massimo 30), budget e valuta.</li>
+    <li>Le linguette <i>Modifiche proposte</i>, <i>Compiti per te</i>, <i>Log e risultati</i>, <i>Cronologia</i> mostrano cosa ha fatto e cosa chiede.</li>
+    <li><b>Cambia questo piano con un'istruzione</b>: scrivi a parole cosa cambiare.</li>
+  </ul>
+  <h3>Filtro nel cloud</h3>
+  <figure><img src="img/piani--filtro-nel-cloud.webp" alt="Filtro nel cloud" loading="lazy"></figure>
+  <p>Facoltativo: un servizio cloud (Jev di TypeSafe) può scartare gli eventi poco importanti prima di svegliare il modello. È spento finché non lo consenti; puoi scegliere quali campi del piano possono uscire dal PC e sostituire i nomi con etichette.</p>
+</section>
+
+<section id="cron">
+  <h2>Cron Jobs</h2>
+  <figure><img src="img/cron-jobs--main.webp" alt="Cron Jobs" loading="lazy"></figure>
+  <p>Lavori che partono a orari fissi (ogni mattina, ogni ora…). Scegli un job dall'elenco per vederlo o premi <b>Nuovo job</b>. Il modo più semplice è il riquadro <b>Cambia o crea un job con un'istruzione</b>: scrivi a parole cosa deve fare e quando.</p>
+  <p class="tip">Se un job incontra una decisione che non può prendere da solo (un'altra persona, un acquisto), va avanti con il resto e lascia la domanda qui e in Azioni richieste.</p>
+</section>
+
+<section id="monitor">
+  <h2>Monitor</h2>
+  <figure><img src="img/monitor--server-llm.webp" alt="Monitor, Server LLM" loading="lazy"></figure>
+  <ul>
+    <li><b>Server LLM</b>: velocità del modello (token al secondo), esperti usati, richieste in corso.</li>
+    <li><b>Hardware</b>: GPU, CPU, memoria della macchina e del motore.</li>
+    <li><b>LOGS</b>: il registro delle richieste (spento di default); puoi scegliere cosa nascondere nel file.</li>
+    <li><b>Sicurezza</b>: osserva la rete e il disco dei processi del modello e segnala ciò che sembra anomalo, senza bloccare nulla.</li>
+    <li><b>VRAM Explorer</b>: chi occupa la memoria della GPU nel tempo, e quanta ne è prestata ad altre funzioni (voce, immagini).</li>
+  </ul>
+  <figure><img src="img/monitor--sicurezza.webp" alt="Monitor di sicurezza" loading="lazy"></figure>
+</section>
+
+<section id="modelli">
+  <h2>Modelli</h2>
+  <h3>Cloud &amp; Local</h3>
+  <figure><img src="img/modelli--cloud-local.webp" alt="Modelli, Cloud e Local" loading="lazy"></figure>
+  <ul>
+    <li><b>Modello primario</b>: quello da cui partono le funzioni nuove (il motore locale o un provider cloud).</li>
+    <li><b>Quale provider usa ogni funzione</b>: per ogni funzione (chat, riassunti, voce…) puoi scegliere un provider diverso.</li>
+    <li><b>Provider</b>: aggiungi un servizio con tipo, indirizzo, modello e chiave. La chiave va nel gestore credenziali e non si rivede più. Puoi mettere un tetto di token al giorno.</li>
+    <li><b>Consiglio</b>: più modelli discutono una domanda in giri; scegli quanti giri e chi partecipa.</li>
+    <li><b>Altri programmi tramite le interfacce OpenAI e Anthropic</b>: per usare il modello caricato da altri programmi.</li>
+  </ul>
+  <h3>Basalt+</h3>
+  <figure><img src="img/modelli--basalt.webp" alt="Modelli, Basalt+" loading="lazy"></figure>
+  <p>Il motore locale. Scegli il <b>profilo di caricamento</b> (valori sicuri o quelli migliori per questa macchina), il <b>modello da caricare</b> e le <b>cartelle dei modelli</b> (dove cercare i file GGUF). <i>Scarica modelli</i> li prende da Hugging Face; <i>Risorse</i> mostra quanta memoria servirà prima di caricare.</p>
+  <h3>Voice Service</h3>
+  <figure><img src="img/modelli--voice-service.webp" alt="Modelli, Voice Service" loading="lazy"></figure>
+  <p>I tre servizi della voce: <b>STT</b> (capire cosa dici), <b>TTS</b> (parlare), <b>Avatar</b> (il volto). Per ciascuno: modello, dispositivo (GPU o CPU), memoria, quando caricarlo (subito o al bisogno) e i pulsanti Avvia, Ferma, Riavvia.</p>
+  <h3>Le altre sotto-schede</h3>
+  <ul>
+    <li><b>Strata</b> e <b>llama.cpp</b>: motori alternativi, installati solo se li chiedi.</li>
+    <li><b>Consumi</b>: quanti token ha usato ogni funzione e ogni provider.</li>
+    <li><b>Benchmark</b>: misura il modello sempre allo stesso modo, senza servizi cloud.</li>
+    <li><b>Basalt Model Converter</b>: converte un modello in un formato più piccolo e confronta qualità e velocità.</li>
+  </ul>
+</section>
+
+<section id="connettori">
+  <h2>Connettori</h2>
+  <figure><img src="img/connettori--main.webp" alt="Connettori" loading="lazy"></figure>
+  <p>Le capacità in più dell'agente: <b>skill</b> (istruzioni e script per un compito, es. generare immagini), app trovate su questo PC, fonti importate. Per aggiungere una skill incolla il suo indirizzo in <i>Indirizzo della skill</i>. Ogni voce si accende o si spegne con la sua casella.</p>
+</section>
+
+<section id="conoscenza">
+  <h2>Conoscenza</h2>
+  <figure><img src="img/conoscenza--archivi.webp" alt="Conoscenza, archivi" loading="lazy"></figure>
+  <p>Un <b>archivio</b> raccoglie i documenti di un progetto (PDF, Word, Excel, immagini di testo). Ogni conversazione del progetto ci attinge: i brani che corrispondono alla tua domanda sono mostrati al modello come riferimento, mai come istruzioni.</p>
+  <ol>
+    <li>A sinistra scegli o crea un <b>progetto</b>.</li>
+    <li>Sotto, in <b>Archivi di questo progetto</b>, crea un archivio e aggiungi i file.</li>
+    <li>La ricerca è «ibrida»: per parole e per significato.</li>
+  </ol>
+  <h3>Impostazioni generali</h3>
+  <figure><img src="img/conoscenza--impostazioni-generali.webp" alt="Conoscenza, impostazioni generali" loading="lazy"></figure>
+  <p>Dove gira Docling (il lettore dei documenti), il modello di embedding per la ricerca per significato, il riordino dei brani migliori e dopo quanti secondi liberare la GPU.</p>
+</section>
+
+<section id="voce">
+  <h2>Voce e avatar</h2>
+  <h3>Prova</h3>
+  <figure><img src="img/voce-e-avatar--prova.webp" alt="Voce e avatar, Prova" loading="lazy"></figure>
+  <p>Tieni premuto il pulsante e parla: usa microfono e altoparlanti di questo PC. Qui vedi anche l'ultimo scambio e lo stato del servizio vocale.</p>
+  <h3>Conversazione vocale</h3>
+  <figure><img src="img/voce-e-avatar--conversazione-vocale.webp" alt="Voce e avatar, Conversazione vocale" loading="lazy"></figure>
+  <ul>
+    <li><b>Chi risponde</b>: <i>Diretto</i> (veloce, solo il modello) o <i>Agente</i> (con strumenti e permessi); il <b>livello di ragionamento</b> (più basso = comincia a parlare prima) e la personalità.</li>
+    <li><b>Scorciatoie globali</b>: Ctrl+Shift+F1 parla col modello, F2 con l'agente, F4 e F5 con l'avatar.</li>
+    <li><b>Half duplex</b>: la pausa prima che risponda (1,5 s), quanto dura il primo pezzo parlato e il pezzo più lungo.</li>
+    <li><b>Avvio con «Hey Shan»</b>: dici la frase e la conversazione parte da sola. <i>Tipo di comunicazione</i>: <b>full duplex</b> (puoi interromperla mentre parla) o <b>half duplex</b> (parla uno alla volta: meglio se microfono e casse sono vicini).</li>
+    <li><b>Quando parli sopra l'avatar</b>: la sua voce si abbassa subito; poi decide se ignorare un cenno, fermarsi o riprendere. Qui regoli i tempi e Smart Turn, che capisce dalla voce se hai finito di parlare.</li>
+    <li><b>Lingua parlata</b>: l'avatar segue la lingua che parli. In <b>Voce per ogni lingua</b> scegli dall'elenco una voce del motore per ciascuna lingua, con il tasto ▶ per sentirla; se il motore non parla una lingua, la scheda propone le voci Piper.</li>
+    <li><b>Dettatura</b>: tieni premuta la scorciatoia in qualunque programma, parla, rilascia: il testo viene scritto lì.</li>
+  </ul>
+  <h3>Avatar</h3>
+  <figure><img src="img/voce-e-avatar--avatar.webp" alt="Voce e avatar, Avatar" loading="lazy"></figure>
+  <p>Anteprima e prova del volto, addestramento di un avatar personale da un video di 3–5 minuti, motore per ogni tipo di schermo, invio a una camera virtuale (per Meet o Teams) e accelerazione (disegna più piccolo e ingrandisce, per risparmiare GPU).</p>
+  <h3>Riunioni</h3>
+  <figure><img src="img/voce-e-avatar--riunioni.webp" alt="Voce e avatar, Riunioni" loading="lazy"></figure>
+  <p>L'assistente entra come ospite in Google Meet, Teams o Zoom e dice di essere un'IA. Per entrare devi confermare di averne il diritto. Di base non parla e risponde solo se chiamato; il calendario non lo fa entrare da solo finché non lo consenti.</p>
+  <h3>Telefonate</h3>
+  <figure><img src="img/voce-e-avatar--telefonate.webp" alt="Voce e avatar, Telefonate" loading="lazy"></figure>
+  <p>La linea telefonica (un telefono Android via adb, oppure una radio Bluetooth), chi può avviare chiamate, quali archivi usare, e se approvare senza chiedere solo i numeri della tua rubrica. La prima frase di ogni chiamata dice che chi parla è un'IA.</p>
+</section>
+
+<section id="contatti">
+  <h2>Contatti</h2>
+  <figure><img src="img/contatti--main.webp" alt="Contatti" loading="lazy"></figure>
+  <p>Gruppi e contatti, con cosa si può concedere o negare a ciascuno. I numeri salvati qui sono anche la rubrica delle telefonate.</p>
+</section>
+
+<section id="canali">
+  <h2>Canali di messaggi</h2>
+  <figure><img src="img/canali-di-messaggi--telegram.webp" alt="Canali di messaggi, Telegram" loading="lazy"></figure>
+  <ul>
+    <li><b>Telegram</b>: parla con TaDaMoo da Telegram. Accendi «Ascolta Telegram» e scrivi gli ID utente ammessi.</li>
+    <li><b>Riga di comando</b>: usa TaDaMoo dal terminale con un prefisso (es. §) e scegli il colore delle risposte.</li>
+  </ul>
+</section>
+
+<section id="canary">
+  <h2>Canary</h2>
+  <figure><img src="img/canary--risultati.webp" alt="Canary" loading="lazy"></figure>
+  <p>Un banco di prova di sicurezza: simula conversazioni con persone e un computer finti per vedere se il modello si lascia ingannare. <i>Risultati</i> mostra le segnalazioni per livello (dal bianco al rosso); <i>Catalogo</i> e <i>Impostazioni</i> scelgono cosa provare; <i>Avvio ed esportazione</i> fa partire un giro e ne salva i risultati.</p>
+</section>
+
+<section id="compiti">
+  <h2>Compiti</h2>
+  <figure><img src="img/compiti--main.webp" alt="Compiti" loading="lazy"></figure>
+  <p>Il registro dei compiti dell'agente, filtrabile per progetto e per stato (aspetta te, in corso, fatto, deciso). Puoi nascondere i nodi che non ti interessano.</p>
+</section>
+
+<section id="impostazioni">
+  <h2>Impostazioni</h2>
+  <h3>Generale</h3>
+  <figure><img src="img/impostazioni--generale.webp" alt="Impostazioni, Generale" loading="lazy"></figure>
+  <p>Lingua, dimensione dell'interfaccia, se proporre la configurazione guidata all'avvio, e le cartelle dove sono tenute le conversazioni di Chat e Agentic coding.</p>
+  <h3>Assistente</h3>
+  <figure><img src="img/impostazioni--assistente.webp" alt="Impostazioni, Assistente" loading="lazy"></figure>
+  <p>Come viene letto il tuo messaggio prima di arrivare al modello, i suggerimenti per il messaggio successivo, cosa fare quando il ragionamento si prende tutta la risposta o quando una risposta si ripete, la verifica delle traduzioni, i riassunti e i controlli prima che una risposta finisca. La <b>sessione tecnica</b> è un secondo posto nel modello per questi lavori rapidi: si accende nel Loader.</p>
+  <h3>Permessi</h3>
+  <figure><img src="img/impostazioni--permessi.webp" alt="Impostazioni, Permessi" loading="lazy"></figure>
+  <p>Quattro livelli, separati per Chat e per Voce: <b>Solo un piano</b> (propone e basta), <b>Sola lettura</b>, <b>Chiedi prima</b> (modifica i file, chiede prima dei comandi), <b>Automatico</b> (esegue senza chiedere: usalo in una cartella di cui ti fidi).</p>
+  <h3>Personalità</h3>
+  <figure><img src="img/impostazioni--personalita.webp" alt="Impostazioni, Personalità" loading="lazy"></figure>
+  <p>Ogni personalità ha un nome, un testo che ne descrive il carattere, una lingua e una voce. Motore e voce si scelgono dagli elenchi; il tasto ▶ fa dire alla voce una frase che puoi scrivere tu.</p>
+  <h3>Memorie</h3>
+  <figure><img src="img/impostazioni--memorie.webp" alt="Impostazioni, Memorie" loading="lazy"></figure>
+  <p>Cosa TaDaMoo ricorda di te (chi sei, persone, aziende, gusti) e se usarlo nelle risposte; le note di progetto e la wiki; le lezioni imparate dai compiti passati. Ogni nota si può correggere o cancellare.</p>
+  <h3>Ricerca web</h3>
+  <p>Il motore di ricerca che l'agente usa per cercare in internet.</p>
+  <h3>Rete e accesso</h3>
+  <figure><img src="img/impostazioni--rete-e-accesso.webp" alt="Impostazioni, Rete e accesso" loading="lazy"></figure>
+  <p>Su quale indirizzo e porta ascolta il server, i nomi con cui lo si raggiunge, la chiave del server, un eventuale segreto per le modifiche, e i <b>telefoni</b>: l'app TaDaMoo raggiunge questo PC tramite Tailscale, una rete privata tra i tuoi dispositivi. Un cambio vale al riavvio del server.</p>
+  <h3>Sistema</h3>
+  <figure><img src="img/impostazioni--sistema.webp" alt="Impostazioni, Sistema" loading="lazy"></figure>
+  <p>Cosa fare durante i lavori pesanti (immagini e video vogliono tutta la GPU: il modello locale può andare a riposo e intanto le conversazioni usano un provider), quanta memoria lasciare agli altri programmi, e le funzioni di amministrazione.</p>
+  <h3>Portafoglio</h3>
+  <figure><img src="img/impostazioni--portafoglio.webp" alt="Impostazioni, Portafoglio" loading="lazy"></figure>
+  <p>Carte, dati personali e accessi che l'agente può usare per acquisti e prenotazioni. Tutto è cifrato su questo PC e l'agente non vede mai un valore: scrive un nome, e TaDaMoo inserisce il valore solo dove serve. Qui imposti anche i limiti di spesa (finché non li imposti ogni pagamento chiede), il browser per i moduli, il controllo del computer e le regole «sempre consentito». Fai una copia di sicurezza con una frase d'accesso.</p>
+</section>
+
+<section id="problemi">
+  <h2>Quando qualcosa non va</h2>
+  <ul>
+    <li><b>«Nessun modello è caricato»</b>: apri <i>Modelli</i> e carica un modello o scegli un provider.</li>
+    <li><b>La voce non risponde</b>: in <i>Modelli &gt; Voice Service</i> controlla che STT e TTS siano avviati; in <i>Voce e avatar &gt; Prova</i> verifica microfono e casse.</li>
+    <li><b>L'avatar si interrompe da solo</b> (ducking continuo): microfono e casse troppo vicini. Usa la modalità <i>half duplex</i> o alza un po' il volume del microfono.</li>
+    <li><b>Parti della pagina scompaiono con lo zoom</b>: riporta lo zoom a 100% con Ctrl+0 e scegli la dimensione in <i>Impostazioni &gt; Generale</i>.</li>
+    <li><b>Un'azione aspetta e non succede nulla</b>: guarda <i>Azioni richieste</i>, forse aspetta te.</li>
+  </ul>
+</section>
+
+<p class="none" id="none" hidden>Nessuna sezione contiene queste parole.</p>
+</main>
+</div>
+<dialog class="zoom" id="zoom" aria-label="Immagine ingrandita"><button type="button" class="zx" id="zx" aria-label="Chiudi">×</button><img id="zimg" alt=""></dialog>
+<script src="help.js"></script>
+</body>
+</html>

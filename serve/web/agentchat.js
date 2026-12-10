@@ -5,7 +5,7 @@
    Everything the agent or a tool wrote enters the page through text nodes; the Markdown of its answers goes through the
    same safe renderer as the model-only chat. */
 (() => {
-  const MODE_KEY = "tadamoo.chatmode", LAST_KEYS = { chat: "tadamoo.chat.session", agent: "tadamoo.agent.session" }, PROJECT_KEY = "tadamoo.agent.project";
+  const MODE_KEY = "tadamoo.chatmode", LAST_KEYS = { chat: "tadamoo.chat.session", agent: "tadamoo.agent.session", voice: "tadamoo.voice.session" }, PROJECT_KEY = "tadamoo.agent.project";
   const FOLDER_KEY = "tadamoo.chat.folder";
   const MODES = ["agent", "ask", "direct"];
   const FAST_MS = 350, SLOW_MS = 3000, SHOWN_OUTPUT = 1500, EXPLAIN_MAX = 300;
@@ -79,13 +79,17 @@
   let mode = load(MODE_KEY, "agent");
   if (!MODES.includes(mode)) mode = "agent";
   const inAgent = () => document.body.dataset.view === "agent";           // the Agentic coding tab is this page, working in a folder
-  const lastKey = () => LAST_KEYS[inAgent() ? "agent" : "chat"];
+  const inVoice = () => document.body.dataset.view === "voicechat";       // Voice and avatar > Voice chats is this page too, with the voice conversations only
+  const ctxName = () => (inVoice() ? "voice" : inAgent() ? "agent" : "chat");
+  const lastKey = () => LAST_KEYS[ctxName()];
   let projects = [], curProject = load(PROJECT_KEY, ""), defaultWs = "", lastCtx = null;
   let folders = [], curFolder = load(FOLDER_KEY, "");
   let renaming = null;                                 // {kind: "project"|"folder"|"session", id}: which row shows an inline rename field instead of its name
   const sameDir = (a, b) => String(a || "").replace(/[\\/]+$/, "").toLowerCase() === String(b || "").replace(/[\\/]+$/, "").toLowerCase();
   const isChatSession = x => !x.workspace || (defaultWs && sameDir(x.workspace, defaultWs));
-  const inContext = x => (inAgent() ? !isChatSession(x) : isChatSession(x));
+  const isVoiceSession = x => x.channel === "voice";
+  const inContext = x => (inVoice() ? isVoiceSession(x) : !isVoiceSession(x) && (inAgent() ? !isChatSession(x) : isChatSession(x)));
+  const viewOf = x => (isVoiceSession(x) ? "voicechat" : isChatSession(x) ? "chat" : "agent");         // the tab a conversation belongs to
   const curPath = () => (projects.some(x => sameDir(x.path, curProject)) ? curProject : "");
   const setFolder = id => { curFolder = id; keep(FOLDER_KEY, id); };
   const curFolderId = () => (folders.some(f => f.id === curFolder) ? curFolder : "");
@@ -359,7 +363,9 @@
       $("#cv-proj-list").replaceChildren(...projects.map(projectGroup));
       return;
     }
-    $("#cv-folders-list").replaceChildren(...folders.map(folderGroup));
+    $("#cv-title").textContent = T(inVoice() ? "vc.title" : "cv.title");
+    $("#cv-folders").hidden = inVoice();
+    $("#cv-folders-list").replaceChildren(...(inVoice() ? [] : folders.map(folderGroup)));      // the voice conversations are not kept in folders
     const shown = known.filter(s => s.state !== "closed" && inContext(s) && !s.folder_id);
     const fav = shown.filter(s => s.favorite), rest = shown.filter(s => !s.favorite);
     $("#cv-fav-group").hidden = !fav.length;
@@ -1711,13 +1717,13 @@
     if (!agent) showChanges(false);
   }
   async function enterContext() {
-    const agent = inAgent();
-    if (agent === lastCtx) return;
-    lastCtx = agent;
-    const kept = { chat: load(LAST_KEYS.chat, ""), agent: load(LAST_KEYS.agent, "") };
+    const agent = inAgent(), ctx = ctxName();
+    if (ctx === lastCtx) return;
+    lastCtx = ctx;
+    const kept = Object.fromEntries(Object.entries(LAST_KEYS).map(([k, key]) => [k, load(key, "")]));
     forget();                                                                    // what is open belongs to the tab it was opened in
-    keep(LAST_KEYS.chat, kept.chat); keep(LAST_KEYS.agent, kept.agent);       // each tab goes back to its own last conversation
-    if (agent) mode = "agent";
+    Object.entries(kept).forEach(([k, v]) => keep(LAST_KEYS[k], v));           // each tab goes back to its own last conversation
+    if (agent || inVoice()) mode = "agent";
     else { mode = load(MODE_KEY, "agent"); if (!MODES.includes(mode)) mode = "agent"; }
     modeSel.value = mode;
     paintContext();
@@ -1732,7 +1738,7 @@
   }
   window.agentProjects.onChange(list => { projects = list; paintList(); setControls(); });
   window.chatFolders.onChange(list => { folders = list; paintList(); setControls(); });
-  document.addEventListener("tadamoo:view", e => { if (e.detail === "chat" || e.detail === "agent") { enterContext().then(() => { refreshList(); poll(true); }); } });
+  document.addEventListener("tadamoo:view", e => { if (e.detail === "chat" || e.detail === "agent" || e.detail === "voicechat") { enterContext().then(() => { refreshList(); poll(true); }); } });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(true); });
 
   /* ---- what the slash commands (slash.js) use ---- */
@@ -1813,8 +1819,8 @@
     if (!id) return;
     await refreshList();
     const there = known.find(x => x.id === id);
-    if (there && !inContext(there)) { view(inAgent() ? "chat" : "agent"); await enterContext(); }     // a conversation of the other tab: go there
-    else if (viewOn !== (inAgent() ? "agent" : "chat")) view(inAgent() ? "agent" : "chat");           // asked from another tab (Required actions): show it
+    const target = there ? viewOf(there) : viewOn === "voicechat" || viewOn === "agent" ? viewOn : "chat";   // its own tab, also when asked from another one (Required actions)
+    if (viewOn !== target) { view(target); await enterContext(); }
     if (mode === "direct") { mode = "agent"; modeSel.value = mode; keep(MODE_KEY, mode); applyMode(); }
     await openSession(id);
   });
@@ -1831,8 +1837,8 @@
     await refreshList();
     $("#attach").dataset.can = $("#attach").hidden ? "" : "1";
     if (supported === false) { modeSel.querySelectorAll("option").forEach(o => { if (o.value !== "direct") o.disabled = true; }); modeSel.value = "direct"; }
-    lastCtx = inAgent();
-    if (lastCtx) { mode = "agent"; modeSel.value = mode; }
+    lastCtx = ctxName();
+    if (lastCtx !== "chat") { mode = "agent"; modeSel.value = mode; }
     paintContext();
     applyMode();
     const last = load(lastKey(), "");

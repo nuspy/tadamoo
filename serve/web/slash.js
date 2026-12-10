@@ -361,6 +361,6 @@
     if (typeof out === "string") note(out); else note(e.name, () => out);
   });
 
-  document.addEventListener("tadamoo:view", e => { if (e.detail === "chat" || e.detail === "agent") loadSkills(); });
+  document.addEventListener("tadamoo:view", e => { if (e.detail === "chat" || e.detail === "agent" || e.detail === "voicechat") loadSkills(); });
   window.slash = { run, parse, byName, candidates, commands: COMMANDS };
 })();

@@ -42,7 +42,7 @@
 .vt-ex { display: grid; gap: 4px; margin: 0; }
 .vt-ex dt { margin-top: 8px; font-size: 13px; color: var(--fg-2); }
 .vt-ex dd { margin: 0; color: var(--fg); line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
-.vt-ex .vt-full { max-height: 40vh; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--panel); }
+.vt-ex .vt-full { max-height: calc(40vh / var(--z, 1)); overflow-y: auto; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--panel); }
 @media (min-width: 760px) {
   /* As many of the four groups side by side as fit at 320px or more each, stretched to fill the page - two, three or four, never a narrow
      sliver of columns with the rest of the window empty. */

@@ -1,0 +1,83 @@
+"""Folder tabs over the containers of every page, page heights that follow the interface size, and the user manual opened from the Help
+button: the files are loaded, the manual and its pictures are served from their own folder and nothing else leaks out of it."""
+import re
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from serve.tests import test_api_plans as base
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+HTML = (WEB / "index.html").read_text(encoding="utf-8")
+I18N = (WEB / "i18n.js").read_text(encoding="utf-8")
+TABS = (WEB / "cardtabs.js").read_text(encoding="utf-8")
+TABS_CSS = (WEB / "cardtabs.css").read_text(encoding="utf-8")
+SHELL = (WEB / "shell.js").read_text(encoding="utf-8")
+HELP = WEB / "help"
+MANUAL = (HELP / "index.html").read_text(encoding="utf-8")
+DIALOG = (WEB / "helpdialog.js").read_text(encoding="utf-8")
+
+
+class CardTabsPageTest(base.PlansApiBase):
+    def fetch(self, path):
+        try:
+            with urllib.request.urlopen(self.base + path, timeout=10) as r:
+                return r.status, r.headers.get("Content-Type"), r.read(64)
+        except urllib.error.HTTPError as e:
+            return e.code, e.headers.get("Content-Type"), b""
+
+    def test_the_page_loads_the_folder_tabs_and_the_help_dialog(self):
+        for name in ("cardtabs.css", "cardtabs.js", "helpdialog.css", "helpdialog.js"):
+            self.assertEqual(HTML.count(f'web/{name}"'), 1, name)
+        self.assertIn('id="help-open"', HTML)
+        self.assertIn('id="help-dlg"', HTML)
+        self.assertNotIn("<iframe", HTML)                                      # the manual's frame is made when it is first opened
+        self.assertIn('"web/help/index.html"', DIALOG)
+        self.assertIn("applyT(open); applyT(dlg);", DIALOG)
+
+    def test_the_folder_tabs_are_one_row_per_page_for_a_keyboard_and_a_screen_reader_and_never_redrawn_under_a_tap(self):
+        for needle in ('setAttribute("role", "tablist")', 'setAttribute("role", "tab")', 'setAttribute("role", "tabpanel")', '"aria-selected"', '"aria-controls"',
+                       "ArrowRight", "ArrowLeft", "Home", "End", "#view-chat", 'view.querySelector(".ct-tabs")', "data-ct-group", "row.dataset.sig !== sig",
+                       "if (!timer) timer = setTimeout"):
+            self.assertIn(needle, TABS, needle)
+        self.assertIn("min-height: 44px", TABS_CSS)
+        self.assertIn("min-height: 48px", TABS_CSS)
+        self.assertIn("break-inside: avoid", TABS_CSS)
+        self.assertIn("break-after: avoid", TABS_CSS)
+        self.assertIn(".ct-off, .ct-off.ct-cols, .ct-off.ct-flat { display: none !important; }", TABS_CSS)
+        self.assertNotIn("innerHTML", TABS)
+
+    def test_every_viewport_height_follows_the_interface_size(self):
+        unit = re.compile(r"(?<![\w.-])\d+(?:\.\d+)?(?:dvh|svh|lvh|vh|dvw|svw|lvw|vw|vmin|vmax)\b")
+        for css in sorted(WEB.glob("*.css")):
+            text = css.read_text(encoding="utf-8")
+            bare = [m.group(0) for m in unit.finditer(text) if not text[m.end():m.end() + 15].startswith(" / var(--z, 1)")]
+            self.assertEqual(bare, [], css.name)
+            self.assertNotIn("/ var(--z, 1)) / var(--z, 1)", text, css.name)
+
+    def test_auto_size_follows_the_window_not_the_browser_zoom(self):
+        self.assertIn("const windowWidth = () => window.outerWidth || window.innerWidth;", SHELL)
+        self.assertIn("autoScale(windowWidth())", SHELL)
+
+    def test_the_manual_and_its_pictures_are_served_and_nothing_else_leaks_out(self):
+        for path, kind in (("/web/help/index.html", "text/html"), ("/web/help/help.css", "text/css"), ("/web/help/help.js", "javascript"),
+                           ("/web/help/img/chat--main.webp", "image/webp")):
+            code, ctype, _ = self.fetch(path)
+            self.assertEqual(code, 200, path)
+            self.assertIn(kind, ctype, path)
+        for path in ("/web/help/../index.html", "/web/help/%2e%2e/app.js", "/web/help/img/a/b.webp", "/web/help/missing.html", "/web/x.html",
+                     "/web/help/img/chat--main.png", "/web/vendor/index.html"):
+            self.assertEqual(self.fetch(path)[0], 404, path)
+
+    def test_every_picture_the_manual_shows_exists_and_every_section_is_in_the_index(self):
+        pics = re.findall(r'src="img/([\w-]+\.webp)"', MANUAL)
+        self.assertGreaterEqual(len(pics), 30)
+        for name in pics:
+            self.assertTrue((HELP / "img" / name).is_file(), name)
+        for sid in re.findall(r'<section id="([\w-]+)"', MANUAL):
+            self.assertIn(f'href="#{sid}"', MANUAL, sid)
+        self.assertNotIn("innerHTML", (HELP / "help.js").read_text(encoding="utf-8"))
+
+    def test_the_help_strings_are_in_both_languages(self):
+        for key in ("help.label", "help.title", "help.newtab", "help.close", "help.open"):
+            self.assertEqual(I18N.count(f'"{key}":'), 2, key)

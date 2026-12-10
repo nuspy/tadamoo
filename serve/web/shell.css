@@ -18,7 +18,7 @@ kbd { font: 12px/1 var(--font-mono); padding: 3px 6px; border: 1px solid var(--l
 .nomodel .btn { min-height: var(--btn-h); }
 
 /* command palette */
-.palette { width: min(680px, calc(100vw - 48px)); max-height: min(560px, calc(100vh - 96px)); margin-top: 12vh; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); overflow: hidden; }
+.palette { width: min(680px, calc(100vw / var(--z, 1) - 48px)); max-height: min(560px, calc(100vh / var(--z, 1) - 96px)); margin-top: calc(12vh / var(--z, 1)); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); overflow: hidden; }
 .palette[open] { display: flex; flex-direction: column; }
 .palette::backdrop { background: rgba(0, 0, 0, .55); }
 .pal-input { width: 100%; padding: 16px 18px; font-size: 16px; color: var(--fg); background: var(--surface); border: 0; border-bottom: 1px solid var(--line); outline: none; }

@@ -1,7 +1,7 @@
 /* The Long answer dialog. Colours are the app's own variables; the button says "on" in words as well as in its border. */
 #long-open[data-on="1"] { border-color: var(--accent); }
 
-.lad { width: min(640px, 96vw); max-height: calc(94vh / var(--z, 1)); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); overflow: auto; }
+.lad { width: min(640px, calc(96vw / var(--z, 1))); max-height: calc(94vh / var(--z, 1)); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); overflow: auto; }
 .lad::backdrop { background: rgba(0, 0, 0, .65); }
 .lad :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lad-form { display: flex; flex-direction: column; gap: 10px; padding: 14px 20px 20px; }

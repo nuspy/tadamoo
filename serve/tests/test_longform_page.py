@@ -39,7 +39,7 @@ class LongAnswerPage(unittest.TestCase):
 
     def test_buttons_are_at_least_30_px_and_nothing_scrolls_sideways(self):
         self.assertNotRegex(CSS, r"min-width:\s*\d{4,}px")
-        self.assertIn("min(640px, 96vw)", CSS)
+        self.assertIn("min(640px, calc(96vw / var(--z, 1)))", CSS)
         self.assertIn("min-height: 36px", CSS)
 
     def test_a_cut_reply_offers_continue_and_a_loop_does_not(self):

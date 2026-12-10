@@ -59,8 +59,8 @@ async function main() {
       await waitFor(`!!${item("alpha-skill")}`, "the skills of the temporary home");
 
       await check(`${vname}: the tab lists the skills found with their state and fits the screen`, async () => {
-        const heads = await ev(`return qa("#cx-root .cx-bh").map(e => e.textContent).join("|")`);
-        if (heads !== "Installed (2)|Available to install (0)") throw new Error("bands: " + heads);
+        const heads = await ev(`return qa("#cx-root .cx-gh, #cx-root .cx-bh").map(e => e.textContent).join("|")`);
+        if (heads !== "Your skills (Claude Code)2|Available to install (0)") throw new Error("groups: " + heads);      // loose skills by origin, then what can be installed
         const text = await ev(`return ${item("alpha-skill")}.textContent`);
         if (!/On/.test(text) || !/user/.test(text)) throw new Error("state or source not shown: " + text);
         const scopes = await ev(`return qa("#cx-scope button").map(b => b.textContent).join("|")`);
@@ -166,15 +166,16 @@ async function main() {
 
       await check(`${vname}: a plugin opens its dependency tree in a window of its own, where a part is switched off and on again`, async () => {
         const tag = vname.replace(/\W+/g, "-"), pname = "demo-" + tag;
-        const plugin = path.join(FOLDER, "..", "plugins", pname, "skills", "pl-skill-" + tag);
+        const plugins = path.join(FOLDER, "..", "plugins"), root = path.join(plugins, "cache", "market", pname, "1.0");
+        const plugin = path.join(root, "skills", "pl-skill-" + tag);
         fs.mkdirSync(plugin, { recursive: true });
+        fs.writeFileSync(path.join(plugins, "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { [pname + "@market"]: [{ installPath: root }] } }));   // installed in Claude Code
         fs.writeFileSync(path.join(plugin, "SKILL.md"), ["---", "name: pl-skill-" + tag, "description: A skill the plugin brings.", "---", "", "Do it.", ""].join("\n"));
         await post("api/capabilities/rescan", {});                                 // the index reads the new plugin
         await ev(`[...qa("#cx-subtabs button")].find(b => b.textContent === "Plugins").click(); return 1;`);
-        await waitFor(`!!${item(pname)}`, "the plugin row");
-        await ev(`${item(pname)}.querySelector(".cx-open").click(); return 1;`);
-        await waitFor(`!!q("#cx-tree-open")`, "the open-tree button");
-        await ev(`q("#cx-tree-open").click(); return 1;`);
+        const treeBtn = `q("#cx-gtree-plugin-" + ${JSON.stringify(pname)}.replace(/[^a-z0-9]+/gi, "-"))`;
+        await waitFor(`!!${treeBtn}`, "the plugin's group with its tree button");
+        await ev(`${treeBtn}.click(); return 1;`);
         await waitFor(`!!q("#cx-treedlg[open]") && qa("#cx-treedlg .cx-leaf").length === 2`, "the tree window with the plugin and its skill");
         await fits("tree window");
         const toggle = `q('#cx-treedlg button[id^="cx-tn-"]')`;

@@ -76,7 +76,7 @@ class MarkupTest(unittest.TestCase):
         self.assertIn("prefers-reduced-motion: reduce", CSS)
         self.assertIn(":focus-visible", CSS)
         self.assertIn("env(safe-area-inset-bottom)", CSS)
-        self.assertIn("calc(100vw - 24px)", CSS)                                     # fits a 360 px screen
+        self.assertIn("calc(100vw / var(--z, 1) - 24px)", CSS)                                     # fits a 360 px screen
         self.assertNotRegex(CSS, r"overflow-x:\s*(auto|scroll)")
         self.assertNotRegex(CSS, r":hover")                                          # nothing that exists only with a mouse
 

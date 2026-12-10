@@ -24,8 +24,8 @@ class ExternalRequestsRowTest(unittest.TestCase):
         cls.i18n = (WEB / "i18n.js").read_text(encoding="utf-8")
 
     def test_the_row_comes_right_after_the_functions_and_before_the_council(self):
-        call = re.search(r"primarySection\(\), functionsTable\(\), externalRequests\(\), councilSection\(\)", self.js)
-        self.assertTrue(call, "the page must draw functionsTable(), externalRequests(), councilSection() in that order")
+        call = re.search(r"primarySection\(\), providersSection\(\), functionsTable\(\), externalRequests\(\)\);.*together, councilSection\(\)", self.js, re.S)
+        self.assertTrue(call, "the page must draw the main model, the providers, functionsTable(), externalRequests() in one folder, then councilSection()")
 
     def test_the_row_uses_its_three_texts(self):
         body = re.search(r"function externalRequests\(\) \{(.*?)\n  \}", self.js, re.S).group(1)

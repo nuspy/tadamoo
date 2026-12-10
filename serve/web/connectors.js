@@ -9,7 +9,8 @@
 
   const SUBTABS = ["skill", "mcp_server", "mcp_app", "plugin", "mods", "imported", "providers"];
   const OWN_PAGE = ["providers", "mods", "imported"];                          // sub-tabs without the bands of connectors
-  const S = { sub: "skill", scope: "all", query: "", state: "", data: null, detail: "", tree: null, busy: false, off: null, reviews: {}, armed: "", installing: "", failed: {}, originals: null, updates: null, checking: false, nvidia: null, githubToken: null };
+  const GROUPED = ["skill", "mcp_server", "plugin"];                            // sub-tabs drawn as groups: loose skills by origin, servers with their skills, plugins with both
+  const S = { sub: "skill", openGroups: new Set(), scope: "all", query: "", state: "", data: null, detail: "", tree: null, busy: false, off: null, reviews: {}, armed: "", installing: "", failed: {}, originals: null, updates: null, checking: false, nvidia: null, githubToken: null };
   let armTimer = 0;
   const ARM_MS = 4000;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -161,7 +162,7 @@
     showMore();
     if (S.sub === "providers") { await loadProviders(); return; }
     if (S.sub === "mods" || S.sub === "imported") { say(""); draw(); return; }
-    const q = new URLSearchParams({ scope: S.scope, kind: S.sub, q: S.query });
+    const q = new URLSearchParams({ scope: S.scope, kind: GROUPED.includes(S.sub) ? "" : S.sub, q: S.query });   // the grouped sub-tabs need every kind: a plugin holds servers and skills
     if (S.state) q.set("state", S.state);
     const [view, caps] = await Promise.all([api("GET", "api/connectors?" + q), api("GET", "api/capabilities")]);
     if (!view.ok) { say(errText(view), true); return; }
@@ -171,14 +172,18 @@
     draw();
   }
 
-  async function setEnabled(item, enabled) {
+  async function setEnabled(item, enabled) { return setManyEnabled([item.id], enabled, item.id); }
+
+  // one switch for many: a plugin, a server with its skills, a group of skills. A skill listed in several places is one id, so it changes everywhere at once.
+  async function setManyEnabled(ids, enabled, shown) {
     if (S.off === null) { say(T("cx.cannot"), true); return; }
     const off = new Set(S.off);
-    if (enabled) off.delete(item.id); else off.add(item.id);
+    for (const id of ids) { if (enabled) off.delete(id); else off.add(id); }
+    const item = { id: shown || "" };
     const r = await api("POST", "api/capabilities/settings", { off: [...off] });
     if (!r.ok) { say(errText(r), true); return; }
     await load();
-    if (S.detail === item.id) showDetail(item.id);
+    if (item.id && S.detail === item.id) showDetail(item.id);
   }
 
   /* the dependency tree of a plugin in a window of its own: the plugin and what it brings (servers, skills), each with its state, its description, what else uses it and its own switch */
@@ -525,6 +530,86 @@
     return sec;
   }
 
+  /* the grouped sub-tabs (the person's design): Skill holds only loose skills, by origin; MCP the servers on their own, each with the skills that use it;
+     Plugin the plugins, each with its servers (and their skills) and its skills that use no server. Every group switches on or off at once, and the
+     warnings say when a skill's server is off or some skills of a server are off. */
+  const originName = o => { const key = "cx.o." + o.replace(/[^a-z0-9]+/gi, "_"), t = T(key); return t === key ? o : t; };
+  const switchable = i => S.off !== null && i.scope === "external" && i.kind !== "plugin" && i.installed;
+  function alertLines(item) {
+    return (item.alerts || []).map(a => el("p", "cx-alert cx-alert-" + a.level,
+      a.code === "server_off" ? T("cx.alert.server_off", a.server) : a.off === a.of ? T("cx.alert.skills_all_off", a.of) : T("cx.alert.skills_off", a.off, a.of)));
+  }
+  function bulk(items) {
+    const ids = items.filter(switchable).map(i => i.id);
+    if (!ids.length) return null;
+    const on = items.filter(i => switchable(i) && i.state !== "disabled").length;
+    const bar = el("div", "cx-bulk");
+    bar.append(el("span", "cx-tri", T(on === ids.length ? "cx.tri.on" : on ? "cx.tri.partial" : "cx.tri.off")),
+      btn(T("cx.bulk.on"), "", () => setManyEnabled(ids, true), T("cx.bulk.on.tip")), btn(T("cx.bulk.off"), "", () => setManyEnabled(ids, false), T("cx.bulk.off.tip")));
+    return bar;
+  }
+  function group(title, items, rows, extra) {
+    const sec = el("details", "cx-group");
+    sec.open = S.openGroups.has(title);
+    sec.addEventListener("toggle", () => { if (sec.open) S.openGroups.add(title); else S.openGroups.delete(title); });
+    const sum = el("summary", "cx-gh");
+    sum.append(el("span", "cx-name", title), el("span", "cx-badge", String(items.length)));
+    sec.append(sum);
+    const b = bulk(items);
+    if (b) sec.append(b);
+    (extra || []).forEach(x => x && sec.append(x));
+    const ul = el("ul", "cx-list");
+    rows.forEach(r => ul.append(r));
+    sec.append(ul);
+    return sec;
+  }
+  function serverRow(server, all) {
+    const li = row(server);
+    alertLines(server).forEach(a => li.insertBefore(a, li.children[1] || null));
+    const skills = all.filter(i => (i.uses || []).includes(server.id));
+    if (skills.length) {
+      const sub = el("ul", "cx-list cx-nested");
+      skills.forEach(k => { const r = row(k); alertLines(k).forEach(a => r.append(a)); sub.append(r); });
+      const b = bulk([server, ...skills]);
+      if (b) li.append(b);
+      li.append(sub);
+    }
+    return li;
+  }
+  function groupedView(d) {
+    const all = [...d.installed, ...d.available];
+    const byId = new Map(all.map(i => [i.id, i]));
+    const out = [];
+    if (S.sub === "skill") {
+      const loose = d.installed.filter(i => (i.kind === "skill" || i.kind === "personal_skill") && !(i.parents || []).length && !(i.uses || []).length);
+      const origins = [...new Set(loose.map(i => i.source))].sort();
+      if (!loose.length) out.push(el("p", "help", T("cx.none")));
+      origins.forEach(o => { const mine = loose.filter(i => i.source === o); out.push(group(originName(o), mine, mine.map(row))); });
+      out.push(band(T("cx.available"), d.available.filter(i => i.kind === "skill"), T("cx.available.none")));
+    } else if (S.sub === "mcp_server") {
+      const servers = d.installed.filter(i => i.kind === "mcp_server" && !(i.parents || []).length);
+      if (!servers.length) out.push(el("p", "help", T("cx.none")));
+      out.push(group(T("cx.installed"), servers, servers.map(s => serverRow(s, all))));
+      const more = d.available.filter(i => i.kind === "mcp_server");
+      out.push(band(T("cx.available"), more, T("cx.available.none")));
+    } else {
+      const plugins = d.installed.filter(i => i.kind === "plugin");
+      if (!plugins.length) out.push(el("p", "help", T("cx.none")));
+      plugins.forEach(p => {
+        const kids = (p.children || []).map(id => byId.get(id)).filter(Boolean);
+        const servers = kids.filter(k => k.kind === "mcp_server");
+        const skills = kids.filter(k => k.kind !== "mcp_server" && !(k.uses || []).some(u => servers.some(s => s.id === u)));
+        const users = kids.filter(k => k.kind !== "mcp_server" && !skills.includes(k));
+        const tree = btn(T("cx.tree.open"), "", () => treeDialog(p.id), T("cx.tree.open.tip")); tree.id = "cx-gtree-" + p.id.replace(/[^a-z0-9]+/gi, "-"); const treeBar = el("div", "cx-bulk"); treeBar.append(tree);
+        out.push(group(p.name, [...servers, ...skills, ...users], [...servers.map(s => serverRow(s, kids)), ...skills.map(k => { const r = row(k); alertLines(k).forEach(a => r.append(a)); return r; })],
+          [p.description ? el("p", "help", p.description) : null, treeBar]));
+      });
+      const more = d.available.filter(i => i.kind === "plugin");
+      out.push(band(T("cx.available"), more, T("cx.available.none")));
+    }
+    return out;
+  }
+
   /* the sub-tabs, with the number of mod updates on Mods */
   function drawBar() {
     const bar = document.getElementById("cx-subtabs");
@@ -550,12 +635,14 @@
     });
     const host = document.getElementById("cx-bands");
     host.replaceChildren();
+    host.dataset.ctTitle = T("cx.list");                                       // the list is the first folder of the page (cardtabs.js)
     document.getElementById("cx-top").hidden = OWN_PAGE.includes(S.sub);
     if (S.sub === "providers") { host.append(providersView()); return; }
     if (S.sub === "mods") { host.append(modsTab.view()); return; }
     if (S.sub === "imported") return;
     if (!d) return;
     const chk = btn(S.checking ? T("cx.upd.checking") : T("cx.upd.check"), "", checkUpdates, T("cx.upd.check.tip")); chk.id = "cx-upd-check"; chk.disabled = S.checking;
+    if (GROUPED.includes(S.sub)) { host.append(chk, ...groupedView(d)); return; }
     host.append(chk, band(T("cx.installed"), d.installed, T("cx.none")), band(T("cx.available"), d.available, T("cx.available.none")));
   }
 

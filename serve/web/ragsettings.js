@@ -126,7 +126,7 @@
 
   function draw() {
     if (!G) { root.replaceChildren(el("p", "rg-help", note || T("rg.loading"))); return; }
-    const box = x => { const w = el("section", "rg-box"); w.append(x); return w; };
+    const box = x => { const w = el("section", "rg-box"); if (x.tagName === "DETAILS") x.open = true; w.append(x); return w; };      // each block is a folder of the page (cardtabs.js), open inside it
     const status = el("p", "rg-note", note); status.setAttribute("role", "status"); status.dataset.bad = bad ? "1" : ""; status.hidden = !note;
     root.replaceChildren(status, ...[settingsBlock(), semanticBlock(), window.RagImages ? window.RagImages.block(draw) : "", window.RagPostgres ? window.RagPostgres.block(draw) : ""].filter(Boolean).map(box));
   }

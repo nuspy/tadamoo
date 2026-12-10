@@ -87,7 +87,7 @@ class TelegramPageTest(unittest.TestCase):
         self.assertRegex(CSS, r"\.tgm-root \.btn, \.tgm-pop \.btn \{[^}]*min-height: 44px; min-width: 44px")
         self.assertRegex(CSS, r"\.tgm-field input, \.tgm-field select \{[^}]*min-height: 44px")
         self.assertRegex(CSS, r"\.tgm-switch \{[^}]*min-height: 44px")
-        self.assertIn("max-width: calc(100vw - 32px)", CSS)
+        self.assertIn("max-width: calc(100vw / var(--z, 1) - 32px)", CSS)
         self.assertIn("overflow-wrap: anywhere", CSS)
         self.assertIn("prefers-reduced-motion", CSS)
         self.assertNotRegex(CSS, r"overflow-x:\s*scroll")

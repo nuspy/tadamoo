@@ -30,7 +30,7 @@
 .tgm-line { color: var(--fg); overflow-wrap: anywhere; }
 .tgm-pair .tgm-row { margin: 0; }
 .cv-tgm { align-self: flex-start; margin-top: 2px; padding: 0 6px; font: 600 10px/16px var(--font-sans); color: var(--accent); border: 1px solid var(--accent); border-radius: 8px; }
-.tgm-pop { position: fixed; z-index: 60; display: grid; gap: 8px; max-width: calc(100vw - 32px); min-width: 220px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+.tgm-pop { position: fixed; z-index: 60; display: grid; gap: 8px; max-width: calc(100vw / var(--z, 1) - 32px); min-width: 220px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
 .tgm-pop[hidden] { display: none; }
 .tgm-pop .btn { justify-content: flex-start; overflow-wrap: anywhere; }
 .chathead #tgm-move { flex: none; white-space: nowrap; }

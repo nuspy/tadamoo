@@ -70,7 +70,7 @@
 .cv-table .cv-grp th { text-align: left; color: var(--fg-3); font-weight: 600; background: var(--panel); }
 .cv-table td[data-best="1"] { font-weight: 700; color: var(--fg); }
 .cv-table td[data-ref="1"] { color: var(--fg-2); }
-.cv-dlg { max-width: min(560px, calc(100vw - 24px)); width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); }
+.cv-dlg { max-width: min(560px, calc(100vw / var(--z, 1) - 24px)); width: 100%; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); }
 .cv-dlg::backdrop { background: rgba(0, 0, 0, .6); }
 .cv-dlg form, .cv-dlg > div { display: grid; gap: 12px; padding: 16px; grid-template-columns: minmax(0, 1fr); }
 .cv-dlg h3 { margin: 0; font-size: 16px; }

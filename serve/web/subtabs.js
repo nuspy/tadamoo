@@ -1,7 +1,7 @@
 "use strict";
 /* The strip of pages under a tab: Monitor (Server LLM, Hardware, LOGS, Security, VRAM Explorer), Settings (General, Assistant, Permissions,
-   Personalities, Memories, Web search, Network and access, System, Wallet), Voice and avatar (Try it, Voice conversation, Avatar, Meetings,
-   Phone calls), Plans (the plans, the cloud filter), Knowledge (the archives, the general settings) and Message channels (Telegram, Command line). Hardware, LOGS and Wallet are still views of their own, so the scripts that
+   Personalities, Memories, Web search, Network and access, System, Shortcuts, Wallet), Voice and avatar (Try it, Voice conversation, Avatar, Meetings,
+   Phone calls), Plans (the plans, the cloud filter), Knowledge (the archives, the general settings) and Message channels (Telegram). Hardware, LOGS and Wallet are still views of their own, so the scripts that
    serve them keep working; the strip only chooses which one shows. The other pages of a group are sections of one view, picked by data-sub. */
 (function () {
   const GROUPS = {
@@ -26,13 +26,15 @@
       { id: "websearch", view: "settings", label: () => T("sub.websearch") },
       { id: "network", view: "settings", label: () => T("sub.network") },
       { id: "system", view: "settings", label: () => T("sub.system") },
+      { id: "shortcuts", view: "settings", label: () => T("sub.shortcuts") },
       { id: "wallet", view: "wallet", label: () => T("tab.wallet") }],
     voice: [
       { id: "try", view: "voice", label: () => T("sub.v.try") },
       { id: "conversation", view: "voice", label: () => T("sub.v.conversation") },
       { id: "avatar", view: "voice", label: () => T("sub.v.avatar") },
       { id: "meetings", view: "voice", label: () => T("sub.v.meetings") },
-      { id: "calls", view: "voice", label: () => T("sub.v.calls") }],
+      { id: "calls", view: "voice", label: () => T("sub.v.calls") },
+      { id: "voicechat", view: "voicechat", label: () => T("sub.v.chats") }],
     plans: [
       { id: "board", view: "plans", label: () => T("sub.pl.board") },
       { id: "cloud", view: "plans", label: () => T("sub.pl.cloud") }],
@@ -40,8 +42,7 @@
       { id: "archives", view: "rag", label: () => T("sub.rg.archives") },
       { id: "ragset", view: "rag", label: () => T("sub.rg.settings") }],
     channels: [
-      { id: "telegram", view: "channels", label: () => T("sub.ch.telegram") },
-      { id: "terminal", view: "channels", label: () => T("sub.ch.terminal") }],
+      { id: "telegram", view: "channels", label: () => T("sub.ch.telegram") }],
   };
   // the views whose pages are sections of the view itself, and the page each one shows now
   const SUB_OF = { settings: "general", canary: "results", voice: "try", channels: "telegram", plans: "board", rag: "archives" };

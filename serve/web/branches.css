@@ -1,7 +1,7 @@
 /* The branches dialog: the tree of conversations, two continuations side by side, and the preview of the files the agent made.
    Colours are the app's own variables, so the text keeps the contrast the rest of the page is checked for; nothing here is
    told by colour alone (a diff line starts with + or -, a state is written out). */
-.brd { width: min(1100px, 94vw); max-height: 90vh; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); overflow: hidden; }
+.brd { width: min(1100px, calc(94vw / var(--z, 1))); max-height: calc(90vh / var(--z, 1)); padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--fg); overflow: hidden; }
 .brd[open] { display: flex; flex-direction: column; }
 .brd::backdrop { background: rgba(0, 0, 0, .65); }
 .brd-h { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line-soft); flex: none; }
@@ -47,8 +47,8 @@
 .brd-cmps { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
 .brd-cmps .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); }
 .brd-ask { padding: 8px 10px; border-left: 3px solid var(--fg-3); color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
-.brd-ans { max-height: 40vh; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 10px; }
-.brd-diff, .brd-pre { max-height: 40vh; overflow: auto; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: 13px/1.5 var(--font-mono); }
+.brd-ans { max-height: calc(40vh / var(--z, 1)); overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 10px; }
+.brd-diff, .brd-pre { max-height: calc(40vh / var(--z, 1)); overflow: auto; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font: 13px/1.5 var(--font-mono); }
 .brd-diff div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .d-add { color: var(--pl-add); } .d-del { color: var(--pl-del); } .d-ctx { color: var(--fg-2); }
 .brd-pre { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
@@ -57,9 +57,9 @@
 .brd-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 48px; }
 .brd-fn { overflow-wrap: anywhere; }
 .brd-prev { margin-top: 10px; }
-.brd-frame { width: 100%; height: 50vh; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
-.brd-img { max-width: 100%; max-height: 60vh; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
-.brd-md { max-height: 50vh; overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.brd-frame { width: 100%; height: calc(50vh / var(--z, 1)); border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.brd-img { max-width: 100%; max-height: calc(60vh / var(--z, 1)); border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+.brd-md { max-height: calc(50vh / var(--z, 1)); overflow: auto; padding: 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
 
 /* what going back lists before it takes anything off */
 .astays { align-self: flex-end; max-width: 60em; padding: 10px 14px; border: 1px solid var(--pl-block); border-radius: 8px; background: var(--surface); color: var(--fg); }

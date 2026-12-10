@@ -74,7 +74,7 @@
 .vl-facts { display: grid; gap: 2px 12px; margin: 0; grid-template-columns: minmax(0, 1fr); }
 .vl-facts dt { margin-top: 6px; font-size: 13px; color: var(--fg-2); }
 .vl-facts dd { margin: 0; color: var(--fg); line-height: 1.5; overflow-wrap: anywhere; }
-.vl-dlg { width: min(680px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); }
+.vl-dlg { width: min(680px, calc(100vw / var(--z, 1) - 32px)); max-height: calc(100vh / var(--z, 1) - 32px); max-height: calc(100dvh / var(--z, 1) - 32px); padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); }
 .vl-dlg::backdrop { background: rgba(5, 7, 9, .72); }
 .vl-dlg-body { display: grid; gap: 14px; padding: 18px 16px calc(16px + env(safe-area-inset-bottom)); }
 .vl-dlg-h { margin: 0; font: 600 19px/1.35 var(--font-sans); overflow-wrap: anywhere; }

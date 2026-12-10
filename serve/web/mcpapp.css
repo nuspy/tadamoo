@@ -14,7 +14,7 @@
 .mcpwin { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; color: var(--fg); }
 .mcpwin[data-border="0"] { border-color: transparent; }
 .mcpwin[data-display="panel"] { flex: 0 0 clamp(320px, 38%, 560px); }
-.mcpwin[data-display="dialog"] { position: fixed; z-index: 70; right: 24px; bottom: 24px; width: min(480px, calc(100vw - 32px)); height: min(560px, calc(100vh - 64px)); min-width: 260px; min-height: 200px;
+.mcpwin[data-display="dialog"] { position: fixed; z-index: 70; right: 24px; bottom: 24px; width: min(480px, calc(100vw / var(--z, 1) - 32px)); height: min(560px, calc(100vh / var(--z, 1) - 64px)); min-width: 260px; min-height: 200px;
   resize: both; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
 .mcpwin[data-display="dialog"][data-max="1"] { inset: 12px; width: auto; height: auto; resize: none; }
 .mcpwin-head { display: flex; align-items: center; gap: 4px 8px; padding: 4px 4px 4px 10px; border-bottom: 1px solid var(--line); background: var(--surface); touch-action: none; }

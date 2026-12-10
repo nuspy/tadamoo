@@ -67,7 +67,8 @@
     const r = await call("GET", "api/terminal");
     if (r.ok) { state = r.data; draw(); } else root.replaceChildren(h("p", "setnote warnnote", why(r)));
   }
-  document.addEventListener("tadamoo:view", e => { if (e.detail === "channels") load(); });
-  document.addEventListener("tadamoo:permission-level", () => { if (document.body.dataset.view === "channels") load(); });
-  if (document.body.dataset.view === "channels") load();
+  document.addEventListener("tadamoo:sub", e => { if (e.detail === "shortcuts") load(); });                  // Settings > Shortcuts
+  const shown = () => document.body.dataset.view === "settings" && !document.getElementById("tm-section").hidden;
+  document.addEventListener("tadamoo:permission-level", () => { if (shown()) load(); });
+  if (shown()) load();
 })();

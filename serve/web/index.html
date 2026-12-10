@@ -72,6 +72,8 @@
 <link rel="stylesheet" href="web/sideuses.css">
 <link rel="stylesheet" href="web/chatvoice.css">
 <link rel="stylesheet" href="web/narrow.css">
+<link rel="stylesheet" href="web/cardtabs.css">
+<link rel="stylesheet" href="web/helpdialog.css">
 <script defer src="web/i18n.js"></script>
 <script defer src="web/cuttext.js"></script>
 <script defer src="web/risk.js"></script>
@@ -131,6 +133,7 @@
 <script defer src="web/chatvoice.js"></script>
 <script defer src="web/gate.js"></script>
 <script defer src="web/terminal.js"></script>
+<script defer src="web/shortcuts.js"></script>
 <script defer src="web/usage.js"></script>
 <script defer src="web/vrambroker.js"></script>
 <script defer src="web/heavyjobs.js"></script>
@@ -205,6 +208,8 @@
 <script defer src="web/rea.js"></script>
 <script defer src="web/canary.js"></script>
 <script defer src="web/canarytab.js"></script>
+<script defer src="web/cardtabs.js"></script>
+<script defer src="web/helpdialog.js"></script>
 </head>
 <body>
 
@@ -243,11 +248,15 @@
     <select id="model-pick" aria-label="Model: choose one that is not loaded to load it"></select>
     <button type="button" class="keyed" id="unload" hidden>Unload</button>
   </span>
-  <span class="where" id="host"></span>
+  <span class="hostcol"><span class="where" id="host"></span>
+    <button type="button" class="helpbtn" id="help-open" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.5" r="1.2" fill="currentColor"/></svg><span data-t="help.label">Help</span></button></span>
   <button type="button" class="where keyed" id="keyed" hidden data-t="auth.change" title="Enter or change the API key this page uses">API key</button>
   <button type="button" class="where keyed" id="forgetkey" hidden data-t="auth.forget" title="Take the key out of this browser (use it on a computer that is not yours)">Forget key</button>
 </header>
 
+<dialog class="helpdlg" id="help-dlg" aria-labelledby="help-dlg-h">
+  <div class="helpdlg-bar"><b id="help-dlg-h" data-t="help.title">User manual</b><span class="grow"></span><a class="btn helpdlg-out" id="help-out" href="web/help/index.html" target="_blank" rel="noopener" data-t="help.newtab">Open in a new window</a><button type="button" class="btn helpdlg-x" id="help-close" data-t="help.close">Close</button></div>
+</dialog>
 <nav class="subtabs viewsub" id="viewsub" role="tablist" aria-label="Sections" hidden></nav>
 
 <div class="nomodel" id="nomodel" role="status" hidden>
@@ -1009,7 +1018,7 @@
       </div>
       <div class="cx-subtabs" id="cx-subtabs" role="tablist"></div>
       <p class="cx-status" id="cx-status" role="status"></p>
-      <div id="cx-bands"></div>
+      <div id="cx-bands" data-ct-group data-ct-title="List"></div>
       <div class="cx-more" data-cx="skill mcp_server">
         <section class="sec stcaps" aria-labelledby="cp-tree-h">
           <div class="sh"><b id="cp-tree-h" data-t="cp.found">Found on this PC</b></div>
@@ -1211,7 +1220,7 @@
         <section class="sec lddownload" id="ld-download" aria-label="Download models"></section>
         <section class="sec stmodels" id="st-models" aria-label="Models folders"></section>
       </div>
-      <aside class="ldside" id="ld-side"></aside>
+      <aside class="ldside" id="ld-side" data-ct-skip></aside>
     </div>
     </div>
   </div>
@@ -1252,10 +1261,6 @@
     <section class="sec stvoice" data-sub="telegram" id="tgm-section" aria-labelledby="tgm-h">
       <div class="sh"><b id="tgm-h" data-t="tgm.title">Telegram</b></div>
       <div class="pad tgm-root" id="tgm-root"></div>
-    </section>
-    <section class="sec stterminal" data-sub="terminal" id="tm-section" aria-labelledby="tm-h">
-      <div class="sh"><b id="tm-h" data-t="tm.title">Command line</b></div>
-      <div class="pad" id="tm-root"></div>
     </section>
   </div>
   <div class="view rg" id="view-rag" role="tabpanel" aria-labelledby="tab-rag" hidden>
@@ -1415,6 +1420,18 @@
         <div class="kn-actions"><button type="button" class="btn primary" id="inf-open" aria-expanded="false" aria-controls="inf-host" data-t="inf.open">Edit the machine default</button></div>
         <div id="inf-host" class="infhost"></div>
       </div>
+    </section>
+    <section class="sec stshortcuts" data-sub="shortcuts" id="sc-keys" aria-labelledby="sc-keys-h">
+      <div class="sh"><b id="sc-keys-h" data-t="sc.keys.title">Keyboard shortcuts</b></div>
+      <div class="pad" id="sc-keys-root"></div>
+    </section>
+    <section class="sec stshortcuts" data-sub="shortcuts" id="sc-dict" aria-labelledby="sc-dict-h">
+      <div class="sh"><b id="sc-dict-h" data-t="sc.dict.title">Dictation</b></div>
+      <div class="pad" id="sc-dict-root"></div>
+    </section>
+    <section class="sec stterminal" data-sub="shortcuts" id="tm-section" aria-labelledby="tm-h">
+      <div class="sh"><b id="tm-h" data-t="tm.title">Command line</b></div>
+      <div class="pad" id="tm-root"></div>
     </section>
     <section class="sec stheavyjobs" data-sub="system" id="hv-section" aria-labelledby="hv-h">
       <div class="sh"><b id="hv-h" data-t="hv.title">Heavy jobs: images and video</b></div>

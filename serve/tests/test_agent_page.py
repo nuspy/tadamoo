@@ -18,7 +18,7 @@ class AgentPageTest(unittest.TestCase):
             self.assertNotIn(gone, HTML)
         self.assertNotIn('id="view-agent"', HTML)
         self.assertNotIn('id="ag-form"', HTML)
-        self.assertIn('const SHOWN_AS = { agent: "chat" };', APP)
+        self.assertIn('const SHOWN_AS = { agent: "chat", voicechat: "chat" };', APP)
         for script in ("chat.js", "chatset.js", "slash.js", "agentchat.js"):
             self.assertIn('"agent"', (WEB / script).read_text(encoding="utf-8"), script)       # each one that waits for the page waits for it in both tabs
 
@@ -42,13 +42,13 @@ class AgentPageTest(unittest.TestCase):
         self.assertIn('...(inAgent() ? { workspace: curPath(), ...(window.codingUi ? { role: window.codingUi.role() } : {}) } : { folder_id: curFolderId() })', CHAT)
         self.assertIn("if (inAgent() && !curPath() && !(await addFolder()))", CHAT)
         self.assertIn("if (inAgent() && !curPath()) { addFolder(); return; }", CHAT)
-        self.assertIn('if (agent) mode = "agent";', CHAT)                                      # no model-only chat or question-only kind in a folder
+        self.assertIn('if (agent || inVoice()) mode = "agent";', CHAT)                                      # no model-only chat or question-only kind in a folder
         self.assertIn('$("#chatmode-label").hidden = inAgent();', CHAT)
-        self.assertIn("const inContext = x => (inAgent() ? !isChatSession(x) : isChatSession(x));", CHAT)
+        self.assertIn("const inContext = x => (inVoice() ? isVoiceSession(x) : !isVoiceSession(x) && (inAgent() ? !isChatSession(x) : isChatSession(x)));", CHAT)
 
     def test_each_tab_remembers_its_own_last_conversation_and_does_not_clear_the_other(self):
-        self.assertIn('LAST_KEYS = { chat: "tadamoo.chat.session", agent: "tadamoo.agent.session" }', CHAT)
-        self.assertIn("keep(LAST_KEYS.chat, kept.chat); keep(LAST_KEYS.agent, kept.agent);", CHAT)
+        self.assertIn('LAST_KEYS = { chat: "tadamoo.chat.session", agent: "tadamoo.agent.session", voice: "tadamoo.voice.session" }', CHAT)
+        self.assertIn("Object.entries(kept).forEach(([k, v]) => keep(LAST_KEYS[k], v));", CHAT)
         self.assertNotRegex(CHAT, r"\bLAST_KEY\b")
 
     def test_the_changes_panel_is_beside_the_conversation_and_opens_from_the_header(self):

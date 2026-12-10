@@ -1,5 +1,5 @@
 /* The "@" list and the chips of the conversations a message mentions (serve/web/mention.js). It uses the look of the "/" menu; 44 px targets, readable at 360 px. */
-.mnmenu { max-height: min(46vh, 440px); max-height: min(46dvh, 440px); overscroll-behavior: contain; }
+.mnmenu { max-height: min(calc(46vh / var(--z, 1)), 440px); max-height: min(calc(46dvh / var(--z, 1)), 440px); overscroll-behavior: contain; }
 .mn-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: baseline; }
 .mn-name { overflow-wrap: anywhere; }
 .mn-item .slashkind { justify-self: end; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
