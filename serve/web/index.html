@@ -239,6 +239,10 @@
   </span>
   <span class="state" id="state" data-s="offline">Connecting</span>
   <span class="where detail" id="detail" hidden></span>
+  <span class="where models" id="models" hidden>
+    <select id="model-pick" aria-label="Model: choose one that is not loaded to load it"></select>
+    <button type="button" class="keyed" id="unload" hidden>Unload</button>
+  </span>
   <span class="where" id="host"></span>
   <button type="button" class="where keyed" id="keyed" hidden data-t="auth.change" title="Enter or change the API key this page uses">API key</button>
   <button type="button" class="where keyed" id="forgetkey" hidden data-t="auth.forget" title="Take the key out of this browser (use it on a computer that is not yours)">Forget key</button>

@@ -66,6 +66,8 @@ button.keyed { background: none; border: 0; padding: 0; cursor: pointer; text-de
 button.keyed:hover, button.keyed:focus-visible { color: var(--fg); }
 .noengine { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; color: var(--fg-2); font-size: 14px; line-height: 1.5; }
 .state + .where::before, .where + .where::before { content: "·"; margin-right: 16px; color: var(--line); }
+.models { display: inline-flex; gap: 8px; align-items: center; }
+.models select, .models button { min-height: 44px; font: inherit; color: var(--fg-2); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; }
 
 /* Panels: flat, softly rounded, one step lighter than the ground */
 .sec { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; flex: none; }

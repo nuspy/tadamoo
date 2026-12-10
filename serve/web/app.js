@@ -203,10 +203,51 @@ function draw() {
     text("#tl-" + k, sh ? pct(sh[i]) : "-");
   });
 
+  drawModels(M.models || [], (M.engine || {}).model || "");
   drawRequests(live, reqs, busy, multi);
   drawSlots(M, multi);
   drawHardware(eng, st, hw, gpus, names, sh);
 }
+
+/* ---- several models: the list names each one and its state; choosing one that is not loaded loads it, Unload ends the loaded one ---- */
+const MODEL_WORD = { loaded: "loaded", unloaded: "load", loading: "loading", failed: "failed", starting: "checking" };
+let pending = null;          // a load or unload in flight: one post at a time
+function control(path, id) {
+  if (pending) return;
+  pending = { path, id };
+  draw();
+  fetch(path, { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() }, body: JSON.stringify({ model: id }) })
+    .then(async r => { if (!r.ok) throw new Error(await r.json().then(j => (j.error || {}).message, () => null) || `HTTP ${r.status}`); })
+    .catch(e => { text("#detail", `${path === "v1/unload" ? "Unload" : "Load"} failed: ${e.message}`); $("#detail").hidden = false; })
+    .finally(() => { pending = null; draw(); });
+}
+function unloadView(models, live) {
+  const m = models.find(x => x.status.value === "loaded" && !x.asleep);
+  if (!m || live.state === "loading") return { hidden: true };
+  return { hidden: false, id: m.id, disabled: !!pending || live.state === "reading" || live.state === "generating" || live.queued > 0 };
+}
+function drawModels(models, shown) {
+  const box = $("#models"), many = models.length > 1;
+  box.hidden = !many;
+  if (!many) return;
+  const sel = $("#model-pick"), busy = !!pending || models.some(m => m.status.value === "loading" || m.status.value === "starting");
+  const sig = models.map(m => `${m.id}|${m.status.value}|${!!m.asleep}`).join() + `|${shown}|${busy}`;
+  if (sel.dataset.sig !== sig) {
+    sel.dataset.sig = sig;
+    sel.replaceChildren(...models.map(m => {
+      const v = m.status.value, go = v === "unloaded" || (v === "failed" && !m.status.error) || (v === "loaded" && !!m.asleep);
+      const o = new Option(`${m.id} · ${MODEL_WORD[v] || v}`, m.id, false, m.id === shown);
+      o.disabled = busy || (!go && m.id !== shown);
+      o.title = m.status.error || "";
+      return o;
+    }));
+  }
+  const u = unloadView(models, M.live || {}), b = $("#unload");
+  b.hidden = u.hidden;
+  if (!u.hidden) { b.dataset.v = u.id; b.disabled = u.disabled; }
+}
+$("#model-pick").addEventListener("change", e => control("v1/load", e.target.value));
+$("#unload").addEventListener("click", e => control("v1/unload", e.currentTarget.dataset.v));
 
 function drawRequests(live, reqs, busy, multi) {
   const rows = [];
