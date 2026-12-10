@@ -3021,6 +3021,60 @@
       "solved": [],
       "decisions": [],
       "risks": []
+    },
+    {
+      "id": "rm142",
+      "num": 142,
+      "group": "todo",
+      "status": "review",
+      "branch": "",
+      "title": "Setup wizard di TaDaMoo (con e senza motore)",
+      "summary": "10 dicembre: costruito, da giudicare e committare. Wizard in inglese con dieci passi, ognuno con un valore predefinito: benvenuto, dove pensa (motore o cloud), cartelle, modello (lista in diretta da Hugging Face: .basalt pronti di Qwen3.8, Qwen4 e DeepSeek), chi risponde (motore locale o OrcaRouter, riserva facoltativa), voce, avatar, connettori, comportamento, riepilogo e Save. Si apre dal pulsante Setup in alto a destra e dalla fine del setup di Windows. Modello, voce e avatar si possono saltare; i download partono durante il wizard; la bozza resta.",
+      "solved": [
+        "10/12: account Google «gmail» messo come predefinito sul PC dell'utente; prova in sola lettura (elenco dei calendari) riuscita, il token si rinnova da solo.",
+        "10/12: costruito (serve/setup_api.py, serve/hf_models.py, web/setup.js, setup.css; app desktop --setup-wizard; casella alla fine del setup). 26 test verdi, compreso il giro nel browser vero su desktop e due telefoni."
+      ],
+      "decisions": [
+        "10/12: lista dei venti connettori approvata, WhatsApp compreso (solo con ponti non ufficiali).",
+        "10/12: nessun connettore spuntato di serie.",
+        "10/12: Qwen4 e DeepSeek solo come file .basalt gia' pronti (niente conversione nel wizard).",
+        "10/12: percorso senza motore con OpenRouter di serie (verificato: 14 modelli gratuiti; 50 richieste al giorno e 20 al minuto sotto i 10 dollari di crediti comprati).",
+        "10/12: impostazioni scritte alla fine, ma raccolte passo per passo in una bozza che resta: chi ricomincia ritrova tutto e va avanti con Accetta.",
+        "10/12: i download dei modelli voce partono durante il wizard; voce predefinita XTTS v2.",
+        "10/12: kokoro al posto di XTTS v2 sui PC senza GPU NVIDIA.",
+        "10/12: OrcaRouter di serie al posto di OpenRouter (orcarouter/free; 5 modelli gratuiti fra cui DeepSeek V4/V4.1 Flash e GLM-5.3 Flash; la pagina ufficiale dice limite solo di velocita', un sito terzo dice 50 al giorno e account GitHub: da provare con un account vero). OpenRouter resta la seconda scelta nella lista.",
+        "10/12: pulsante Setup in alto a destra accanto a Help; casella alla fine del setup per avviarlo; download di modelli, voce e avatar non obbligatori; sorgente primaria nel wizard; lingua inglese, spiegazioni brevi."
+      ],
+      "risks": [
+        "Da confermare: licenza accettata con la casella di download spuntata di serie (il testo della licenza e' accanto).",
+        "Da confermare: i connettori spuntati non si installano dal wizard ma da Connectors (pulsante con la ricerca gia' scritta), per i doppioni del registro MCP.",
+        "Non provato: l'avvio dell'app senza diritti di amministratore dalla fine di un'installazione vera."
+      ]
+    },
+    {
+      "id": "rm143",
+      "num": 143,
+      "group": "todo",
+      "status": "doing",
+      "branch": "",
+      "title": "Nemotron fino al 3.5 in Basalt (architettura nemotron_h), poi merge di upstream e PR",
+      "summary": "10 dicembre: convertitori (GGUF e checkpoint) e modello nel motore fatti e testati sui kernel; pack 3 Super NVFP4 (67,6 GiB) e heretic IQ4_XS (62,1 GiB) su E:. Manca la prova del modello vero sulla GPU (serve il tuo OK: c'e' il servizio voce), poi merge di upstream e PR.",
+      "solved": [
+        "10/12: progetto con verifica dell'architettura dalla configurazione ufficiale e dal codice di riferimento; router gia' presente nel motore; conti di memoria (Super: esperti NVFP4 59 GiB, parte densa ~6 GiB, 2,5 GiB di esperti letti per token senza cache).",
+        "10/12: passo 1, convertitori da GGUF e da checkpoint NVFP4/BF16 (anche il testo del 3.5 VL), divisore tekken; passo 2, esperti senza gate relu2 su GPU, CPU e seconda scheda.",
+        "10/12: passo 3, src/models/nemotronh (Mamba-2, attenzione a 128 senza posizione, MoE latente nel tier), registro, dialetto, guida e pagina di precisione; test dei kernel verdi (errori ~1e-7), 171 test CPU verdi."
+      ],
+      "decisions": [
+        "10/12: solo Basalt come motore, niente llama.cpp; il riferimento dei controlli e' uno script NumPy sul checkpoint NVIDIA (non sul pack), che controlla anche il convertitore.",
+        "10/12: mai sotto Q4; scaricati su E: il 3 Super NVFP4 di NVIDIA (verificato) e la heretic i1-IQ4_XS (non censurata).",
+        "10/12: obiettivo tutti i Nemotron fino al 3.5 (3 Super, testo del 3.5 Super VL, Nano e densi).",
+        "10/12: dopo i test, merge degli aggiornamenti di upstream; se Nemotron funziona, PR su jesdga/basalt; controllo delle PR aperte (revisioni, rebase, domande); avvisare alla fine."
+      ],
+      "risks": [
+        "Prima versione lenta nel prompt: finestre da 8 token, nessun MMQ; niente MTP.",
+        "Prova GPU accanto al servizio voce dal vivo: serve l'OK dell'utente.",
+        "Da decidere: pubblicazione dei pack (licenza NVIDIA Open Model), download del 3.5 VL."
+      ]
     }
   ]
 }
