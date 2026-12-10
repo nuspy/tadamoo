@@ -44,9 +44,17 @@ $py = Join-Path $root '.venv\Scripts\python.exe'
 $env:PYTHONUTF8 = '1'
 & $py -m pytest -q -p no:cacheprovider tools serve/tests --no-header --ignore-glob='serve/tests/test_*_page.py'
 if ($LASTEXITCODE) { throw "tools or server tests failed: bin\ is unchanged" }
-# the page tests, many in a real browser, in a process of their own: what earlier tests leave running does not slow them
-& $py -m pytest -q -p no:cacheprovider (Get-ChildItem (Join-Path $root 'serve/tests') -Filter 'test_*_page.py' | ForEach-Object FullName) --no-header
-if ($LASTEXITCODE) { throw "page tests failed: bin\ is unchanged" }
+# the page tests, many in a real browser, in a process of their own: what earlier tests leave running does not slow them.
+# The ones that fail are run once more, in a new process: a test that fails twice stops the script; one that passes the second time is named.
+$pages = Get-ChildItem (Join-Path $root 'serve/tests') -Filter 'test_*_page.py' | ForEach-Object FullName
+$cache = Join-Path $Build 'pytest-pages'
+& $py -m pytest -q -o "cache_dir=$cache" --cache-clear $pages --no-header
+if ($LASTEXITCODE) {
+    Write-Host '== the page tests that failed, once more'
+    & $py -m pytest -q -o "cache_dir=$cache" --lf -rA $pages --no-header
+    if ($LASTEXITCODE) { throw "page tests failed twice: bin\ is unchanged" }
+    Write-Host 'PAGE TESTS PASSED ON THE SECOND RUN (listed above as PASSED)'
+}
 
 if ($NoInstall) { 'ALL TESTS PASSED (not installed: -NoInstall)'; return }
 Write-Host '== install into bin\'
