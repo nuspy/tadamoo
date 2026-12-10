@@ -32,6 +32,8 @@ cmake -S . -B $Build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTU
 if ($LASTEXITCODE) { throw "configure failed ($LASTEXITCODE): a Basalt-Plus feature test may be missing (see the message above)" }
 cmake --build $Build --parallel $Jobs
 if ($LASTEXITCODE) { throw "build failed ($LASTEXITCODE): bin\ is unchanged" }
+# the tests run at normal priority: what they start inherits it, and a browser test at a low priority loses its timing to the rest of the machine
+(Get-Process -Id $PID).PriorityClass = 'Normal'
 
 Write-Host '== the engine''s CPU tests'
 ctest --test-dir $Build -L cpu -j $Jobs --output-on-failure --timeout 900
