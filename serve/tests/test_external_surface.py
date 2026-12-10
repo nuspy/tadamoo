@@ -32,6 +32,10 @@ CONTROL_ROUTES = {"/v1/status", "/v1/vram", "/v1/answer_now"}      # answer now 
 PREFIXES = {"/v1/models/", "/v1/responses/", "/v1/"}
 # routes outside /v1: the page, health, and the short forms of the model list and of the control routes
 TOP_LEVEL = {"/", "/health", "/metrics", "/slots", "/props", "/tokenize", "/detokenize", "/apply-template", "/models", "/models/", "/status", "/canary", "/canary/"}      # the Canary page, this PC only
+# the model controls of a several-model server (the router): this PC only; a one-model server without its control
+# secret answers 404 to the load and unload ones (NOT_OFFERED below)
+MODEL_CONTROL_V1 = {"/v1/load", "/v1/unload"}
+MODEL_CONTROL_TOP = {"/load", "/unload", "/sleep", "/wake", "/models/load", "/models/unload"}
 
 # callAPIcall's routes, republished by serve/voice_compat.py with TaDaMoo's own key (tests/test_voice_compat.py): the first path segment of each
 COMPAT_TOP = {"external", "analysis", "transcribe", "tts", "stt", "voices", "models", "session", "personas", "avatar", "meetbot", "meetings", "calendar", "copilot"}
@@ -86,12 +90,12 @@ class ExternalSurfaceTest(unittest.TestCase):
     def test_the_handler_names_no_other_v1_route(self):
         source = (ROOT / "serve" / "handler.py").read_text(encoding="utf-8")
         named = set(re.findall(r'"(/v1/[A-Za-z0-9_/]*)"', source))
-        self.assertEqual(sorted(named - LLM_ROUTES - CONTROL_ROUTES - PREFIXES), [])
+        self.assertEqual(sorted(named - LLM_ROUTES - CONTROL_ROUTES - PREFIXES - MODEL_CONTROL_V1), [])
 
     def test_the_handler_names_no_other_route_outside_the_page_and_the_api(self):
         source = (ROOT / "serve" / "handler.py").read_text(encoding="utf-8")
         named = {m for m in re.findall(r'"(/[A-Za-z0-9_./-]*)"', source) if not re.match(r"/(v1|api|web|fonts)(/|$)", m)}
-        self.assertEqual(sorted(named - TOP_LEVEL), [])
+        self.assertEqual(sorted(named - TOP_LEVEL - MODEL_CONTROL_TOP), [])
 
     def test_callapicall_routes_are_the_table_of_voice_compat_and_none_is_under_v1(self):
         for row in voice_compat.routes_summary():

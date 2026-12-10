@@ -47,7 +47,11 @@ async function main() {
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
       if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
-    const openTab = async () => { await waitFor(`!!q("#tab-connectors") && typeof view === "function"`, "the page"); await ev(`window.connectorsUi.open("skill"); return 1;`); await waitFor(`!q('.cx-more[data-cx="skill"]').hidden`, "the Skills sub-tab of Connectors"); await waitFor(`qa("#sk-root .sk-item").length > 3`, "the list of skills"); };
+    const openTab = async () => { await waitFor(`!!q("#tab-connectors") && typeof view === "function"`, "the page"); await ev(`window.connectorsUi.open("skill"); return 1;`); await waitFor(`!q('.cx-more[data-cx="skill"]').hidden`, "the Skills sub-tab of Connectors"); await waitFor(`qa("#sk-root .sk-item").length > 3`, "the list of skills");
+      // the Skills section is a folder of its own (cardtabs.js): its ear is clicked, as a person does
+      await waitFor(`qa("#view-connectors .ct-tab").some(t => { const b = document.getElementById(t.getAttribute("aria-controls")); return b && b.contains(q("#sk-root")); })`, "the ear of the Skills folder");
+      await ev(`qa("#view-connectors .ct-tab").find(t => { const b = document.getElementById(t.getAttribute("aria-controls")); return b && b.contains(q("#sk-root")); }).click(); return 1;`);
+      await waitFor(`q("#sk-root").offsetParent !== null`, "the Skills folder shown"); };
     const capState = async id => ((await get("api/capabilities")).entries.find(e => e.id === id) || {}).state;
 
     for (const [vname, w, h, mobile] of VIEWPORTS) {

@@ -211,7 +211,7 @@ class AnswerNowServer(unittest.TestCase):
         """Asked at token 5, the first window ends at byte 8, inside the third character: the reply goes on for one more
         window and closes at byte 12, after the fourth."""
         self.engine.THOUGHT, self.engine.WINDOW = "\u20ac" * 600, 4     # three bytes a character, windows of four
-        live = self.svc.live_requests
+        live = self.httpd.router.live
         self.engine.hook = lambda k: k == 5 and live.answer_now(session="eur")
         code, _, b = self.request("/v1/chat/completions", self.chat_body("/v1/chat/completions", False),
                                   {"x-session-id": "eur"})

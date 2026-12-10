@@ -4,6 +4,7 @@
   "engine.conversation-cache-mib": 0,
   "engine.conversation-cache-min-free-mib": 2560,
   "engine.conversation-cache-slots": 4,
+  "engine.cvec-mode": "add",
   "engine.expert-cache": 0,
   "engine.expert-profile-save": null,
   "engine.expert-profile-save-every": 10,
@@ -12,7 +13,7 @@
   "engine.kv-resident": 0,
   "engine.max-context": 4096,
   "engine.mmap-experts": false,
-  "engine.ple-io": "direct",
+  "engine.ple-io": "ram",
   "engine.pool-workers": null,
   "engine.prefill": null,
   "engine.prefill-cpu-share": 0.6,
@@ -25,6 +26,7 @@
   "engine.rope-freq-base": 0,
   "engine.rope-scale": null,
   "engine.rope-scaling": null,
+  "engine.script-filter": "off",
   "engine.spec": 0,
   "engine.vram-elastic": true,
   "engine.vram-reserve-mib": 700,
@@ -32,6 +34,7 @@
   "server.grammar": true,
   "server.max-payload-mib": 256,
   "server.max-running": 1,
+  "server.media-cache": false,
   "server.passage-loop-times": 4,
   "server.passage-loop-tokens": 12,
   "server.passage-loop-window": 2000,
@@ -54,6 +57,7 @@
   "server.vision",
   "server.vision-projector",
   "server.vision-hold",
+  "server.media-cache",
   "engine.max-context",
   "engine.kv",
   "engine.prefill",
@@ -83,6 +87,7 @@
   "engine.rope-scale",
   "engine.rope-freq-base",
   "server.grammar",
+  "engine.script-filter",
   "server.answer-room",
   "server.thinking-loop-tokens",
   "server.passage-loop-tokens",
@@ -95,7 +100,9 @@
   "server.video-max-tokens",
   "server.max-payload-mib",
   "engine.lora-scaled",
-  "engine.no-lora-partial"
+  "engine.no-lora-partial",
+  "engine.control-vector-scaled",
+  "engine.cvec-mode"
  ],
  "gpu": {
   "blackwell": true,
@@ -156,6 +163,7 @@
     "used": 10737418240,
     "vram_part": 31675191552
    },
+   "control_vectors": [],
    "engine_holds": {
     "commit": 0,
     "ram": 0,
@@ -240,6 +248,7 @@
     "engine.conversation-cache-mib": 0,
     "engine.conversation-cache-min-free-mib": 2560,
     "engine.conversation-cache-slots": 4,
+    "engine.cvec-mode": "add",
     "engine.expert-cache": "auto",
     "engine.expert-profile-save": null,
     "engine.expert-profile-save-every": 10,
@@ -261,6 +270,7 @@
     "engine.rope-freq-base": 0,
     "engine.rope-scale": null,
     "engine.rope-scaling": null,
+    "engine.script-filter": "off",
     "engine.spec": 7,
     "engine.vram-elastic": true,
     "engine.vram-reserve-mib": 1536,
@@ -268,6 +278,7 @@
     "server.grammar": true,
     "server.max-payload-mib": 256,
     "server.max-running": 1,
+    "server.media-cache": false,
     "server.passage-loop-times": 4,
     "server.passage-loop-tokens": 12,
     "server.passage-loop-window": 2000,
@@ -342,11 +353,12 @@
     "keep": 23192823398,
     "keep_share": 0.15,
     "limit": 154618822656,
-    "need": 89288363776,
-    "ram_part": 56736951296,
+    "need": 89193991936,
+    "ram_part": 56642579456,
     "used": 10737418240,
     "vram_part": 32551412480
    },
+   "control_vectors": [],
    "engine_holds": {
     "commit": 0,
     "ram": 0,
@@ -399,7 +411,7 @@
       "key": "checkpoints"
      },
      {
-      "bytes": 94371840,
+      "bytes": 28800138240,
       "estimate": false,
       "key": "ple"
      },
@@ -411,7 +423,7 @@
     ],
     "keep": 20615843020,
     "keep_share": 0.15,
-    "need": 56736951296,
+    "need": 85442717696,
     "total": 137438953472
    },
    "relaxed": {
@@ -427,6 +439,7 @@
     "engine.conversation-cache-mib": 0,
     "engine.conversation-cache-min-free-mib": 2560,
     "engine.conversation-cache-slots": 4,
+    "engine.cvec-mode": "add",
     "engine.expert-cache": 0,
     "engine.expert-profile-save": null,
     "engine.expert-profile-save-every": 10,
@@ -435,7 +448,7 @@
     "engine.kv-resident": 0,
     "engine.max-context": 65536,
     "engine.mmap-experts": false,
-    "engine.ple-io": "direct",
+    "engine.ple-io": "ram",
     "engine.pool-workers": null,
     "engine.prefill": null,
     "engine.prefill-cpu-share": 0.6,
@@ -448,6 +461,7 @@
     "engine.rope-freq-base": 0,
     "engine.rope-scale": null,
     "engine.rope-scaling": null,
+    "engine.script-filter": "off",
     "engine.spec": 7,
     "engine.vram-elastic": true,
     "engine.vram-reserve-mib": 700,
@@ -455,6 +469,7 @@
     "server.grammar": true,
     "server.max-payload-mib": 256,
     "server.max-running": 1,
+    "server.media-cache": false,
     "server.passage-loop-times": 4,
     "server.passage-loop-tokens": 12,
     "server.passage-loop-window": 2000,
@@ -550,6 +565,7 @@
    "used": 10737418240,
    "vram_part": 32027648512
   },
+  "control_vectors": [],
   "engine_holds": {
    "commit": 0,
    "ram": 0,
@@ -571,6 +587,7 @@
   },
   "kv_bytes_per_token": 14480,
   "model": {
+   "cvecs": [],
    "dense_bytes": 1538035200,
    "experts_bytes": 53477376000,
    "has_mtp": true,
@@ -704,6 +721,7 @@
    "engine.conversation-cache-mib": 0,
    "engine.conversation-cache-min-free-mib": 2560,
    "engine.conversation-cache-slots": 4,
+   "engine.cvec-mode": "add",
    "engine.expert-cache": "auto",
    "engine.expert-profile-save": null,
    "engine.expert-profile-save-every": 10,
@@ -725,6 +743,7 @@
    "engine.rope-freq-base": 0,
    "engine.rope-scale": null,
    "engine.rope-scaling": null,
+   "engine.script-filter": "off",
    "engine.spec": 7,
    "engine.vram-elastic": true,
    "engine.vram-reserve-mib": 1200,
@@ -732,6 +751,7 @@
    "server.grammar": true,
    "server.max-payload-mib": 256,
    "server.max-running": 1,
+   "server.media-cache": false,
    "server.passage-loop-times": 4,
    "server.passage-loop-tokens": 12,
    "server.passage-loop-window": 2000,
@@ -827,11 +847,11 @@
   },
   "engine.kv": {
    "en": "q4_0: the smallest KV cache, more VRAM left for experts.",
-   "it": "q4_0: la cache KV pi\u00f9 piccola, pi\u00f9 VRAM per gli esperti."
+   "it": "q4_0: la cache KV più piccola, più VRAM per gli esperti."
   },
   "engine.max-context": {
    "en": "The model's full context; with q4_0 its KV cache is 2.1 GiB.",
-   "it": "Il contesto intero del modello; con q4_0 la cache KV \u00e8 di 2,1 GiB."
+   "it": "Il contesto intero del modello; con q4_0 la cache KV è di 2,1 GiB."
   },
   "engine.ple-io": {
    "en": "ram: the PLE table fits in RAM with 15% of RAM and of the commit free.",
@@ -839,7 +859,7 @@
   },
   "engine.pool-workers": {
    "en": "15 CPU workers: the 8 performance cores and half the 16 efficiency cores, less one; the rest stay for the system.",
-   "it": "15 thread CPU: i 8 core performance e met\u00e0 dei 16 core efficienza, meno uno; il resto resta al sistema."
+   "it": "15 thread CPU: i 8 core performance e metà dei 16 core efficienza, meno uno; il resto resta al sistema."
   },
   "engine.prefill": {
    "en": "auto: the prompt is read in large chunks that borrow expert-cache slots.",
@@ -851,19 +871,19 @@
   },
   "engine.spec": {
    "en": "7: the drafter proposes up to 6 tokens per step; the usual best speed.",
-   "it": "7: il drafter propone fino a 6 token per passo; di solito la velocit\u00e0 migliore."
+   "it": "7: il drafter propone fino a 6 token per passo; di solito la velocità migliore."
   },
   "engine.vram-reserve-mib": {
    "en": "1.5 GB stay free on the GPU: 0.5 GB for the driver, +1.0 GB until the configuration wizard confirms where the monitor is. Other programs use 1.0 GB of it now: the expert cache leaves that to them anyway.",
-   "it": "1,5 GB restano liberi sulla GPU: 0,5 GB per il driver, +1,0 GB finch\u00e9 la configurazione guidata non conferma dov'\u00e8 il monitor. Gli altri programmi ne usano ora 1,0 GB: la cache esperti li lascia comunque a loro."
+   "it": "1,5 GB restano liberi sulla GPU: 0,5 GB per il driver, +1,0 GB finché la configurazione guidata non conferma dov'è il monitor. Gli altri programmi ne usano ora 1,0 GB: la cache esperti li lascia comunque a loro."
   },
   "server.max-running": {
    "en": "1: one request at a time gets the whole context and the full speed.",
-   "it": "1: una richiesta alla volta ha tutto il contesto e tutta la velocit\u00e0."
+   "it": "1: una richiesta alla volta ha tutto il contesto e tutta la velocità."
   },
   "server.side-slot": {
    "en": "0: the safe values keep the technical session off; it takes one more slot and a little more memory.",
-   "it": "0: i valori sicuri tengono spenta la sessione tecnica; richiede uno slot in pi\u00f9 e un po' pi\u00f9 di memoria."
+   "it": "0: i valori sicuri tengono spenta la sessione tecnica; richiede uno slot in più e un po' più di memoria."
   },
   "server.vision": {
    "en": "dynamic: images are read inside the engine, no VRAM kept for them.",

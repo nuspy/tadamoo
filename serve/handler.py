@@ -457,6 +457,7 @@ def as_router(target) -> Router:
     router = vars(target).get("router")
     if router is None:
         router = target.router = Router([target])
+        router.client_control = False                   # one model: loading and unloading belong to the page
     return router
 
 
@@ -559,8 +560,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             raw_model_optional = requested is None and path in ("/tokenize", "/detokenize", "/apply-template", "/v1/completions")
             router.await_model(requested)                # a model still being registered is waited for, bounded
             target = router.shown() if raw_model_optional else router.service_for(requested)
-            if target is None and not router.multi and isinstance(requested, str) and requested.strip():
-                target = router.shown()                  # one model: a name that routes nowhere else is still served by it
+            if target is None and not router.multi and isinstance(requested, str) and (
+                    requested.strip() or getattr(router.shown(), "model_catalog", None) is not None):
+                target = router.shown()                  # one model: a name that routes nowhere else is still served by it;
+                                                         # with the folders' catalog (TaDaMoo) an empty name too
             if target is None:
                 self._unknown_model(path, requested)
                 return False
@@ -2199,9 +2202,11 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _client_control(self) -> bool:
             """The model controls of the API (/load, /unload, /sleep, /wake, /v1/load, /v1/unload): from this PC, and with
-            the control secret (header, or the page's cookie) when the server has one; to anyone else they do not exist (404)."""
-            if not (settings.is_loopback(self.client_address[0]) and (
-                    not svc.control_token or key_matches(self._secret_given(), svc.control_token))):
+            the control secret (header, or the page's cookie) when the server has one; a one-model server without a
+            secret keeps loading and unloading for its page; to anyone else they do not exist (404)."""
+            secret = bool(svc.control_token) and key_matches(self._secret_given(), svc.control_token)
+            open_ = not svc.control_token and (getattr(router, "client_control", True) or request_path(self.path) in ("/sleep", "/wake"))
+            if not (settings.is_loopback(self.client_address[0]) and (secret or open_)):
                 self._discard_body()
                 self._json(404, {"error": {"message": "not found"}})
                 return False
@@ -2260,6 +2265,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     result = "loaded"
                 self._json(200, {"status": result, **target.v1_status()})
             except BadBody as e:
+                if e.status == 413 and not self._chunked():
+                    self._discard_body()             # an unread body makes Windows reset the connection before the answer
                 self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
             except ValueError as e:
                 self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})

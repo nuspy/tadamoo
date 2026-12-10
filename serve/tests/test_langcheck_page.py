@@ -10,7 +10,9 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
+from serve import handler
 from serve.engine.mock import MockEngine
 from serve.frontend import ChatTemplate
 from serve.handler import serve
@@ -42,6 +44,8 @@ class LanguageCheckInARealBrowserTest(unittest.TestCase):
         answers = ["</think>\n\nThe sea is wide and quiet.", "</think>\n\nJo reggelt kivanok."]
         svc = Service(MockEngine(tok, answers * 30, max_context=1000000), tok, ChatTemplate.from_file(root / "serve" / "chat_template.jinja"))
         svc.telemetry = _NoTelemetry()
+        cls.sessions = mock.patch.object(handler, "_SESSIONS", None)      # the Chat's conversations of this server, not of an earlier test's
+        cls.sessions.start()
         cls.httpd = serve(svc, port=0)
         cls.url = f"http://127.0.0.1:{cls.httpd.server_address[1]}/"
         for _ in range(80):
@@ -58,6 +62,9 @@ class LanguageCheckInARealBrowserTest(unittest.TestCase):
         if cls.httpd:
             cls.httpd.shutdown()
             cls.httpd.server_close()
+            if handler._SESSIONS is not None:
+                handler._SESSIONS.shutdown()
+            cls.sessions.stop()
         if cls.tmp:
             shutil.rmtree(cls.tmp, ignore_errors=True)
 

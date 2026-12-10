@@ -107,7 +107,7 @@ class Router:
         self.live = LiveRequests()                      # the running requests, for answer now
 
     def replicas_for(self, svc):
-        return self.pools.get(svc, (svc,))
+        return self.pools.get(svc, (svc,)) if self.pools else (svc,)
 
     def load(self, svc) -> None:
         for replica in self.replicas_for(svc):

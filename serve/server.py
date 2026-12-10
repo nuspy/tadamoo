@@ -575,6 +575,7 @@ def listen_early(a, api_key, logs, words: list[str]):
     shared.engine_port = 0
     registry = Registry([(a.alias or Path(a.model).name, Path(a.model).name, int(flag_value(words, "--max-context") or 0))])
     router = Router([], shared=shared, registry=registry)
+    router.client_control = False                       # one model: loading and unloading belong to the page
     try:
         httpd = serve(router, host=a.host, port=a.port)
     except OSError:

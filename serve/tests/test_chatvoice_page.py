@@ -14,7 +14,9 @@ import unittest
 import urllib.request
 import wave
 from pathlib import Path
+from unittest import mock
 
+from serve import handler
 from serve.engine.mock import MockEngine
 from serve.frontend import ChatTemplate
 from serve.handler import serve
@@ -77,6 +79,8 @@ class VoiceOfTheChatTest(unittest.TestCase):
             answers = ["</think>\n\nThe sea is wide and quiet.", "</think>\n\nThe sky is high and `blue`.\n\n```\nx = 1\n```", "</think>\n\nHello to you."]
             svc = Service(MockEngine(tok, answers * 40, max_context=1000000), tok, ChatTemplate.from_file(HERE.parents[1] / "serve" / "chat_template.jinja"))
             svc.telemetry = _NoTelemetry()
+            self.sessions = mock.patch.object(handler, "_SESSIONS", None)      # the Chat's conversations of this server, not of an earlier test's
+            self.sessions.start()
             httpd = serve(svc, port=0)
             url = f"http://127.0.0.1:{httpd.server_address[1]}/"
             for _ in range(80):
@@ -94,6 +98,9 @@ class VoiceOfTheChatTest(unittest.TestCase):
             if httpd:
                 httpd.shutdown()
                 httpd.server_close()
+                if handler._SESSIONS is not None:
+                    handler._SESSIONS.shutdown()
+                self.sessions.stop()
             shutil.rmtree(tmp, ignore_errors=True)
 
 
