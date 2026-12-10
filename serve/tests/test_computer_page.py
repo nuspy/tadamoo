@@ -1,5 +1,6 @@
 """Settings > Wallet > Computer control in a real headless Chrome or Edge, at three screen sizes in English and in Italian: the section, its size, and that turning it on asks first.
 Skipped where there is no browser or no node. The server runs in standby on this system's own backend (it only lists the screens; nothing is clicked or captured)."""
+import http.client
 import json
 import os
 import shutil
@@ -41,7 +42,7 @@ class ComputerSectionInARealBrowserTest(unittest.TestCase):
             try:
                 urllib.request.urlopen(url, timeout=1).read(1)
                 break
-            except OSError:
+            except (OSError, http.client.HTTPException):      # not listening yet, or a connection to our own chosen port
                 time.sleep(0.25)
         else:
             self.skipTest("the server did not start")

@@ -1,6 +1,7 @@
 """The browser selector of Settings > Wallet in a real headless Chrome or Edge, at three screen sizes in English and in Italian: what drives the browser tools (agent-browser or TaDaMoo's own), for
 everything including the vault, sign-ins and payments. It shows its default, it is saved by the server, it is still there after the page is reloaded, and the file the server wrote is what the next
 conversation reads: it starts with the chosen driver (the agent stack is built from the flags the choice gives). Skipped where there is no browser or no node."""
+import http.client
 import json
 import os
 import shutil
@@ -42,7 +43,7 @@ class BrowserSelectorsInARealBrowserTest(unittest.TestCase):
             try:
                 urllib.request.urlopen(url, timeout=1).read(1)
                 break
-            except OSError:
+            except (OSError, http.client.HTTPException):      # not listening yet, or a connection to our own chosen port
                 time.sleep(0.25)
         else:
             self.skipTest("the server did not start")

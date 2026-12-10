@@ -1,6 +1,7 @@
 """The Required actions tab and the dialog for a new entry in a real headless Chrome or Edge on a mock server, at three screen sizes in English and in Italian: the number on the tab, the list with
 its buttons (44 px on a touch screen) and the cause of a security authorization, an answer sent to its source, an entry answered elsewhere, a dialog for a new entry shown once.
 Skipped where there is no browser or no node."""
+import http.client
 import json
 import os
 import shutil
@@ -46,7 +47,7 @@ class ActionsInARealBrowserTest(unittest.TestCase):
             try:
                 urllib.request.urlopen(url, timeout=1).read(1)
                 break
-            except OSError:
+            except (OSError, http.client.HTTPException):      # not listening yet, or a connection to our own chosen port
                 time.sleep(0.25)
         else:
             self.skipTest("the mock server did not start")

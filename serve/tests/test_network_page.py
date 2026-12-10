@@ -1,5 +1,6 @@
 """Settings > Network in a real headless Chrome or Edge on a server in standby with a config file, at three screen sizes in English and in Italian: the form, Save (the values reach the config file
 and the page says they wait for a restart), the test, and the guided set-up. Skipped where there is no browser or no node."""
+import http.client
 import json
 import os
 import shutil
@@ -43,7 +44,7 @@ class NetworkPageInARealBrowserTest(unittest.TestCase):
             try:
                 urllib.request.urlopen(url, timeout=1).read(1)
                 break
-            except OSError:
+            except (OSError, http.client.HTTPException):      # not listening yet, or a connection to our own chosen port
                 time.sleep(0.25)
         else:
             self.skipTest("the server did not start")
