@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 if (-not $Build) { $Build = Join-Path $root 'build-win' }
 $stage = Join-Path $Build 'stage'
-$exes = 'basalt.exe', 'basalt-bench.exe', 'basalt-probe.exe', 'basalt-vision.exe'
+$exes = 'basalt.exe', 'basalt-bench.exe', 'basalt-vision.exe'
 Set-Location $root
 . (Join-Path $root 'tools\windows\vsenv.ps1')
 foreach ($v in 'CL', '_CL_') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
