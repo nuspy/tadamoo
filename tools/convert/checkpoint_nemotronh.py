@@ -117,21 +117,36 @@ def _req(d: dict, key: str):
     return d[key]
 
 
+# a layer's kind as a pattern letter: the 3.x configs spell the pattern as a string, the 3.5 ones as a list of names
+KIND_NAMES = {"mamba": "M", "moe": "E", "attention": "*", "mlp": "-"}
+
+
+def _kinds(text: dict, string_key: str, list_key: str) -> str:
+    if text.get(list_key) is not None:
+        names = text[list_key]
+        if not isinstance(names, list) or any(k not in KIND_NAMES for k in names):
+            raise S.ConvertError(f"config: {list_key} {names!r} names a layer kind other than {sorted(KIND_NAMES)}")
+        return "".join(KIND_NAMES[k] for k in names)
+    return str(text.get(string_key) or "")
+
+
 def mtp_pattern(text: dict) -> str:
     """The MTP layers' kinds after the main stack ('' without them)."""
     n = int(text.get("num_nextn_predict_layers") or 0)
     if n <= 0:
         return ""
-    p = str(text.get("mtp_hybrid_override_pattern") or "")
+    p = _kinds(text, "mtp_hybrid_override_pattern", "mtp_layers_block_type")
     if not p or set(p) - set("ME*-"):
-        raise S.ConvertError(f"config: mtp_hybrid_override_pattern {p!r} with {n} next-n layer(s)")
+        raise S.ConvertError(f"config: MTP layer kinds {p!r} with {n} next-n layer(s)")
     return p
 
 
 def pattern(text: dict) -> str:
-    p = str(_req(text, "hybrid_override_pattern"))
+    p = _kinds(text, "hybrid_override_pattern", "layers_block_type")
+    if not p:
+        raise S.ConvertError("config: missing required key 'hybrid_override_pattern' (or 'layers_block_type')")
     if len(p) != int(_req(text, "num_hidden_layers")) or set(p) - set("ME*-"):
-        raise S.ConvertError(f"config: hybrid_override_pattern {p!r} does not fit num_hidden_layers")
+        raise S.ConvertError(f"config: layer kinds {p!r} do not fit num_hidden_layers")
     return p
 
 

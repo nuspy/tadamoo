@@ -49,7 +49,7 @@ def nvfp4_values(codes, scales, s2):
     return v * np.repeat(N.E4M3[scales], 16, axis=1) * np.float32(s2)
 
 
-def make_checkpoint(root: pathlib.Path, rng, omni=False, bf16_experts=False, mtp=False):
+def make_checkpoint(root: pathlib.Path, rng, omni=False, bf16_experts=False, mtp=False, kind_lists=False):
     root.mkdir(parents=True)
     text = {"model_type": "nemotron_h", "architectures": ["NemotronHForCausalLM"], "hybrid_override_pattern": PATTERN,
             "num_hidden_layers": len(PATTERN), "hidden_size": H, "vocab_size": VOCAB, "max_position_embeddings": 4096,
@@ -61,6 +61,11 @@ def make_checkpoint(root: pathlib.Path, rng, omni=False, bf16_experts=False, mtp
             "intermediate_size": FF}
     if mtp:
         text.update({"num_nextn_predict_layers": 1, "mtp_hybrid_override_pattern": "*E"})
+    if kind_lists:   # the 3.5 configs: the kinds as lists of names
+        names = {"M": "mamba", "E": "moe", "*": "attention", "-": "mlp"}
+        text["layers_block_type"] = [names[c] for c in text.pop("hybrid_override_pattern")]
+        if mtp:
+            text["mtp_layers_block_type"] = [names[c] for c in text.pop("mtp_hybrid_override_pattern")]
     cfg = {"model_type": "nemotron_h_omni", "llm_config": text} if omni else text
     (root / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
     (root / "generation_config.json").write_text(json.dumps({"temperature": 1.0, "top_p": 0.95}), encoding="utf-8")
@@ -288,6 +293,23 @@ class NemotronHCheckpointTest(unittest.TestCase):
             self.assertEqual(b, C.nvfp4_rows(codes, sc).tobytes())
 
     @needs_regex
+    def test_layer_kinds_as_lists(self):
+        rng = np.random.default_rng(17)
+        with tempfile.TemporaryDirectory() as td:
+            root, out = pathlib.Path(td) / "ckpt", pathlib.Path(td) / "mini-lists.basalt"
+            make_checkpoint(root, rng, mtp=True, kind_lists=True)
+            proc = run_convert(root, out)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            kv = json.loads(ModelFile(str(out)).read("meta"))["gguf_kv"]
+            self.assertEqual(kv["nemotron_h_moe.block_count"], len(PATTERN))
+            self.assertEqual(kv["nemotron_h_moe.nextn_layer_kinds"], "*E")
+            cfg = json.loads((root / "config.json").read_text(encoding="utf-8"))
+            cfg["layers_block_type"][0] = "linear"
+            (root / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+            proc = run_convert(root, pathlib.Path(td) / "bad.basalt")
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("layers_block_type", proc.stdout + proc.stderr)
+
     def test_omni_layout_and_bf16_experts(self):
         rng = np.random.default_rng(11)
         with tempfile.TemporaryDirectory() as td:
