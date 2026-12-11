@@ -118,7 +118,8 @@ def _req(d: dict, key: str):
 
 
 # a layer's kind as a pattern letter: the 3.x configs spell the pattern as a string, the 3.5 ones as a list of names
-KIND_NAMES = {"mamba": "M", "moe": "E", "attention": "*", "mlp": "-"}
+# (newer transformers name the Mamba-2 layers linear_attention and the attention ones full_attention)
+KIND_NAMES = {"mamba": "M", "linear_attention": "M", "moe": "E", "attention": "*", "full_attention": "*", "mlp": "-"}
 
 
 def _kinds(text: dict, string_key: str, list_key: str) -> str:
@@ -150,7 +151,7 @@ def pattern(text: dict) -> str:
     p = _kinds(text, "hybrid_override_pattern", "layers_block_type")
     if not p:
         raise S.ConvertError("config: missing required key 'hybrid_override_pattern' (or 'layers_block_type')")
-    if len(p) != int(_req(text, "num_hidden_layers")) or set(p) - set("ME*-"):
+    if len(p) != int(text.get("num_hidden_layers") or len(p)) or set(p) - set("ME*-"):
         raise S.ConvertError(f"config: layer kinds {p!r} do not fit num_hidden_layers")
     return p
 

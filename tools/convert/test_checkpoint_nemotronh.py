@@ -73,8 +73,9 @@ def make_checkpoint(root: pathlib.Path, rng, omni=False, bf16_experts=False, mtp
             "intermediate_size": FF}
     if mtp:
         text.update({"num_nextn_predict_layers": 1, "mtp_hybrid_override_pattern": "*E"})
-    if kind_lists:   # the 3.5 configs: the kinds as lists of names
-        names = {"M": "mamba", "E": "moe", "*": "attention", "-": "mlp"}
+    if kind_lists:   # the 3.5 configs: the kinds as lists of names, under newer transformers' names and without the count
+        names = {"M": "linear_attention", "E": "moe", "*": "full_attention", "-": "mlp"}
+        del text["num_hidden_layers"]
         text["layers_block_type"] = [names[c] for c in text.pop("hybrid_override_pattern")]
         if mtp:
             text["mtp_layers_block_type"] = [names[c] for c in text.pop("mtp_hybrid_override_pattern")]
