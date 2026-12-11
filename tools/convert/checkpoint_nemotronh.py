@@ -130,6 +130,11 @@ def _kinds(text: dict, string_key: str, list_key: str) -> str:
     return str(text.get(string_key) or "")
 
 
+def expert_io(width: int) -> int:
+    """The experts' stored width: `width` rounded up to whole 256-value tiles."""
+    return -(-width // 256) * 256
+
+
 def mtp_pattern(text: dict) -> str:
     """The MTP layers' kinds after the main stack ('' without them)."""
     n = int(text.get("num_nextn_predict_layers") or 0)
@@ -348,7 +353,9 @@ class Plan:
 
 # ------------------------------------------------------------------ experts
 class Experts:
-    """The `experts` section: per MoE layer, n_routed_experts blobs [up | down] in NVFP4 with their FP32 tail."""
+    """The `experts` section: per MoE layer, n_routed_experts blobs [up | down] in NVFP4 with their FP32 tail. The
+    experts' width is stored rounded up to whole 256-value tiles, which the grouped kernels read: the up rows gain zero
+    columns and the down part zero rows."""
 
     def __init__(self, ck: Checkpoint, kinds: str, mtp_kinds: str = ""):
         tx = ck.text
@@ -357,8 +364,9 @@ class Experts:
         self.n_expert = int(_req(tx, "n_routed_experts"))
         self.ff = int(_req(tx, "moe_intermediate_size"))
         self.width = int(tx.get("moe_latent_size") or _req(tx, "hidden_size"))
-        up_b = self.ff * S.nvfp4_row_bytes(self.width)
-        down_b = self.width * S.nvfp4_row_bytes(self.ff)
+        self.width_io = expert_io(self.width)
+        up_b = self.ff * S.nvfp4_row_bytes(self.width_io)
+        down_b = self.width_io * S.nvfp4_row_bytes(self.ff)
         raw = up_b + down_b + 16
         self.blob = -(-raw // BLOB_ALIGN) * BLOB_ALIGN
         self.layers, offset = [], 0
@@ -401,7 +409,8 @@ class Experts:
         def jobs():
             for l, _ in self.layers:
                 for e0 in range(0, self.n_expert, EXPERTS_PER_JOB):
-                    yield ("experts", [(l, e, self._spec(l, e)) for e in range(e0, min(self.n_expert, e0 + EXPERTS_PER_JOB))], self.blob)
+                    yield ("experts", [(l, e, self._spec(l, e)) for e in range(e0, min(self.n_expert, e0 + EXPERTS_PER_JOB))], self.blob,
+                           self.width_io)
         for b in S.bounded_imap(pool, _job, jobs(), depth):
             if isinstance(b, str):
                 raise S.ConvertError(b)
@@ -417,11 +426,11 @@ def _job(args):
             return f"rows {r0}..{r0 + n}: a non-finite value"
         return S.q8_0(v.reshape(-1))
     if kind == "experts":
-        _, batch, blob = args
+        _, batch, blob, width_io = args
         out = []
         for l, e, spec in batch:
             parts, tail = [], []
-            for s in spec:
+            for role, s in enumerate(spec):
                 if s[0] == "nvfp4":
                     _, wp, woff, wn, sp, soff, sn, s2, rows, cols = s
                     codes = np.fromfile(wp, dtype=np.uint8, count=wn, offset=woff).reshape(rows, cols // 2)
@@ -434,6 +443,14 @@ def _job(args):
                     if not np.isfinite(x).all():
                         return f"layer {l} expert {e}: a non-finite value"
                     codes, sc, s2 = C.nvfp4_quantize(x)
+                # up: zero columns up to the stored width; down: zero rows (a zero scale decodes to zero)
+                rows, cols2 = codes.shape
+                if role == 0 and cols2 * 2 < width_io:
+                    codes = np.pad(codes, ((0, 0), (0, width_io // 2 - cols2)))
+                    sc = np.pad(sc, ((0, 0), (0, width_io // 16 - sc.shape[1])))
+                elif role == 1 and rows < width_io:
+                    codes = np.pad(codes, ((0, width_io - rows), (0, 0)))
+                    sc = np.pad(sc, ((0, width_io - rows), (0, 0)))
                 parts.append(C.nvfp4_rows(codes, sc))
                 tail.append(np.float32(s2))
             t = np.array([tail[0], tail[0], tail[1], 0.0], dtype="<f4")

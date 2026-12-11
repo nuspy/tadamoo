@@ -43,6 +43,18 @@ def nvfp4_tensors(rng, rows, cols):
     return codes, scales, s2
 
 
+def up_rows(codes, scales):
+    """An up part as the pack stores it: zero columns up to the experts' stored width."""
+    w = N.expert_io(codes.shape[1] * 2)
+    return C.nvfp4_rows(np.pad(codes, ((0, 0), (0, w // 2 - codes.shape[1]))), np.pad(scales, ((0, 0), (0, w // 16 - scales.shape[1]))))
+
+
+def down_rows(codes, scales):
+    """A down part as the pack stores it: zero rows up to the experts' stored width."""
+    w = N.expert_io(codes.shape[0])
+    return C.nvfp4_rows(np.pad(codes, ((0, w - codes.shape[0]), (0, 0))), np.pad(scales, ((0, w - scales.shape[0]), (0, 0))))
+
+
 def nvfp4_values(codes, scales, s2):
     v = np.empty((codes.shape[0], codes.shape[1] * 2), np.float32)
     v[:, 0::2], v[:, 1::2] = N.E2M1[codes & 0x0F], N.E2M1[codes >> 4]
@@ -210,12 +222,14 @@ class NemotronHCheckpointTest(unittest.TestCase):
             self.assertEqual(lines, [f"1 40 40 0 {ex.blob}", f"3 40 40 {N_EXP * ex.blob} {ex.blob}"])
             self.assertEqual(ex.blob % N.BLOB_ALIGN, 0)
             blobs = mf.read("experts")
-            up_b, down_b = FF * S.nvfp4_row_bytes(LATENT), LATENT * S.nvfp4_row_bytes(FF)
+            # the stored width is whole 256-value tiles: up rows padded with zero columns, down with zero rows
+            self.assertEqual(ex.width_io, 256)
+            up_b, down_b = FF * S.nvfp4_row_bytes(ex.width_io), ex.width_io * S.nvfp4_row_bytes(FF)
             for (l, e), ((uc, us, us2), (dc, ds, ds2)) in experts.items():
                 base = (0 if l == 1 else N_EXP * ex.blob) + e * ex.blob
                 b = blobs[base:base + ex.blob]
-                self.assertEqual(b[:up_b], C.nvfp4_rows(uc, us).tobytes())
-                self.assertEqual(b[up_b:up_b + down_b], C.nvfp4_rows(dc, ds).tobytes())
+                self.assertEqual(b[:up_b], up_rows(uc, us).tobytes())
+                self.assertEqual(b[up_b:up_b + down_b], down_rows(dc, ds).tobytes())
                 np.testing.assert_array_equal(np.frombuffer(b[up_b + down_b:up_b + down_b + 16], "<f4"), [us2, us2, ds2, 0])
                 self.assertEqual(b[up_b + down_b + 16:], bytes(ex.blob - up_b - down_b - 16))
 
@@ -287,10 +301,10 @@ class NemotronHCheckpointTest(unittest.TestCase):
             lines = [ln for ln in mf.read("experts.layout").decode().splitlines() if not ln.startswith("#")]
             self.assertEqual(lines[-1], f"{n + 1} 40 40 {2 * N_EXP * ex.blob} {ex.blob}")
             blobs = mf.read("experts")
-            up_b = FF * S.nvfp4_row_bytes(LATENT)
+            up_b = FF * S.nvfp4_row_bytes(ex.width_io)
             codes, sc, s2 = C.nvfp4_quantize(ref["mtp.layers.1.mixer.experts.2.up_proj.weight"])
             b = blobs[2 * N_EXP * ex.blob + 2 * ex.blob:][:up_b]
-            self.assertEqual(b, C.nvfp4_rows(codes, sc).tobytes())
+            self.assertEqual(b, up_rows(codes, sc).tobytes())
 
     @needs_regex
     def test_layer_kinds_as_lists(self):
@@ -325,7 +339,7 @@ class NemotronHCheckpointTest(unittest.TestCase):
             b = mf.read("experts")[:ex.blob]
             up = ref["backbone.layers.1.mixer.experts.0.up_proj.weight"]
             codes, sc, s2 = C.nvfp4_quantize(up)
-            self.assertEqual(b[:FF * S.nvfp4_row_bytes(LATENT)], C.nvfp4_rows(codes, sc).tobytes())
+            self.assertEqual(b[:FF * S.nvfp4_row_bytes(ex.width_io)], up_rows(codes, sc).tobytes())
 
     def test_unknown_tensor_and_wrong_pattern_are_refused(self):
         rng = np.random.default_rng(3)
