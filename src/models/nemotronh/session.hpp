@@ -28,6 +28,8 @@ struct DevTensor;
 /// The widest window the pass runs, and the widest prompt chunk.
 constexpr int kMaxWindow = 8;
 constexpr int kPromptChunk = 512;
+/// The fewest tokens a prompt chunk takes: below it the chunk's staging of nearly every expert costs more than windows.
+constexpr int kPromptMin = 64;
 
 /// One conversation's caches: every Mamba-2 layer's state and conv history, the attention layers' KV at `context` cells.
 uint64_t state_bytes(const Geometry& g, uint64_t context);

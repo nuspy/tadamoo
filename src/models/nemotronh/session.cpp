@@ -660,8 +660,8 @@ model::Result NemotronSession::prefill_chunk(const model::PrefillRequest& r) {
     std::string err;
     for (int done = 0; done < r.n_tokens;) {
         const int left = r.n_tokens - done;
-        // chunks through the prompt path while more than a window is left, the rest in windows
-        const bool chunk = ws_ && left > kMaxWindow;
+        // chunks through the prompt path while kPromptMin tokens or more are left, the rest in windows
+        const bool chunk = ws_ && left >= kPromptMin;
         const int piece = chunk ? std::min(kPromptChunk, left) : std::min(kMaxWindow, left);
         const bool ok = chunk ? run_prompt(r.tokens + done, piece, r.pos + done, err) : run(r.tokens + done, piece, r.pos + done, 1, err);
         if (!ok) return {model::Status::Error, err};
