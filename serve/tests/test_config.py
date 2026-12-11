@@ -30,6 +30,7 @@ from serve.config import (  # noqa: E402
     load_config_file,
     model_settings,
     running_count,
+    side_slot_for,
     side_slot_tokens,
     parse_settings,
     sampling_defaults_from_config,
@@ -610,6 +611,18 @@ class EveryOption(unittest.TestCase):
             dest = act.dest
             self.assertEqual(getattr(by_cfg, dest), getattr(by_cli, dest), name)
             self.assertNotEqual(getattr(by_cli, dest), ap.get_default(dest), name)
+
+    def test_the_flags_of_a_model_are_asked_with_the_model(self):
+        # a one-slot model's binary leaves the slot flags out, so the start drops the side slot instead of failing
+        run = subprocess.CompletedProcess([], 0, "--model\n--kv\n", "")
+        with mock.patch("serve.config.subprocess.run", return_value=run) as call:
+            known = engine_flags_of("/e/basalt", "/m/x.basalt")
+        self.assertEqual(call.call_args[0][0], ["/e/basalt", "--list-flags", "/m/x.basalt"])
+        a = argparse.Namespace(side_words=(["--max-running", "2", "--side-context", "30000"], 0), max_running=None,
+                               side_slot=30000, side_clamp=None)
+        side_slot_for(a, known)
+        self.assertEqual((a.side_slot, a.side_words[0] if a.side_words else []), (0, []))
+        self.assertIn("no --side-context", a.side_off_why)
 
     def test_every_engine_flag_by_both_paths(self):
         flags = engine_parser_flags()

@@ -38,12 +38,13 @@ REMOVED_SERVER_KEYS = ("reasoning-budget-tokens", "max-answer-tokens")   # serve
 REMOVED_ENGINE_KEYS = ("spec-min-p",)       # engine flags a saved file may still hold: dropped, the engine no longer has them
 
 
-def engine_flags_of(engine_bin: str) -> set[str] | None:
-    """The long flags the engine binary accepts, as it lists them itself (`--list-flags`, which touches no GPU); None when
-    it cannot be run. ValueError for a binary that runs but does not list its flags: it predates the option."""
+def engine_flags_of(engine_bin: str, model: str | None = None) -> set[str] | None:
+    """The long flags the engine binary accepts, as it lists them itself (`--list-flags`, which touches no GPU); with a
+    model, the ones that model takes (a one-slot model takes no slot flags). None when it cannot be run. ValueError for a
+    binary that runs but does not list its flags: it predates the option."""
     try:
-        run = subprocess.run([engine_bin, "--list-flags"], capture_output=True, text=True, encoding="utf-8",
-                             errors="replace", timeout=30)
+        run = subprocess.run([engine_bin, "--list-flags"] + ([model] if model else []), capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
     flags = {w for w in run.stdout.split() if w.startswith("--")}
@@ -388,7 +389,7 @@ def side_slot_for(a, known: set[str] | None) -> None:
     if a.max_running:
         words[at:at] = ["--max-running", str(a.max_running)]
     a.side_words, a.side_slot, a.side_clamp = None, 0, None
-    a.side_off_why = "this engine has no --side-context"
+    a.side_off_why = "this engine or model has no --side-context"
 
 
 def check_engine_flags(words: list[str], known: set[str] | None, where: str) -> None:

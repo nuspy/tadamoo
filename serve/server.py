@@ -648,7 +648,7 @@ def main() -> int:
         if a.lazy and not standby and not a.mock_engine:
             early = listen_early(a, api_key, logs, file_engine + cli_engine)
         try:
-            known = engine_flags_of(a.engine_bin)
+            known = engine_flags_of(a.engine_bin, a.model)
             side_slot_for(a, known)
             check_engine_flags(file_engine, known, f"--config {a.config}")
             check_engine_flags(cli_engine, known, "command line")

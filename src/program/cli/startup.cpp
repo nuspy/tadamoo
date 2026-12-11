@@ -111,11 +111,21 @@ std::optional<int> start(int argc, char** argv, std::unique_ptr<CommonOptions>& 
         std::printf("v%s\n", BASALT_VERSION);
         return 0;
     }
-    if (argc == 2 && std::strcmp(argv[1], "--list-flags") == 0) {   // the server's flag check: before anything touches CUDA
+    // the server's flag check, before anything touches CUDA; with a model, without the slot flags a one-slot model refuses
+    if ((argc == 2 || argc == 3) && std::strcmp(argv[1], "--list-flags") == 0) {
         static const char* const kFlags[] = {
 #include "engine_flags.inc"
         };
-        for (const char* flag : kFlags) std::printf("%s\n", flag);
+        bool one_slot = false;
+        if (argc == 3) {
+            const model::ModelAdapter* a = nullptr;
+            program::PackIdentity id;
+            if (const auto code = resolve_adapter(argv[2], a, id)) return *code;
+            one_slot = a->max_slots() <= 1;
+        }
+        for (const char* flag : kFlags)
+            if (!one_slot || (std::strcmp(flag, "--max-running") != 0 && std::strcmp(flag, "--side-context") != 0))
+                std::printf("%s\n", flag);
         return 0;
     }
     if (argc >= 2 && std::strcmp(argv[1], "serve") == 0) return serve_subcommand(argc, argv);
