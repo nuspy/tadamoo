@@ -6,7 +6,7 @@ Super VL (its checkpoint's `language_model.` tensors; the vision encoder is not 
 
 ## Layers
 
-Three kinds of layer in the order the checkpoint's `hybrid_override_pattern` (3.5: `layers_block_type`) gives, each `x + mixer(rms_norm(x))`:
+Three kinds of layer in the order the checkpoint's `hybrid_override_pattern` (3.5: the `layers_block_type` list, `mamba` or `linear_attention`, `attention` or `full_attention`, `moe`) gives, each `x + mixer(rms_norm(x))`:
 
 - `M`, Mamba-2: `in_proj` into z, xBC and dt; a causal conv of width 4 with SiLU on xBC; the selective scan
   (`dt = softplus(dt + dt_bias)`, `S = exp(dt A) S + dt x B^T`, `y = S C + D x`, groups of heads sharing B and C);
@@ -32,7 +32,9 @@ python3 tools/convert/convert.py --checkpoint NVIDIA-Nemotron-3-Super-120B-A12B-
 The routed experts keep the checkpoint's NVFP4 codes and scales bit for bit, stored at their width rounded up to
 whole 256-value tiles, which the grouped kernels read: zero columns on the up rows and zero rows on the down part
 (2,688 is stored as 2,816); the engine pads their input rows with zeros and keeps the first 2,688 outputs. A GGUF
-keeps its rows as they are, so a GGUF of a model without the latent projection does not open. The projections are rounded once to
+keeps its rows as they are, so a GGUF of a model without the latent projection does not open. A pruned checkpoint
+(`num_experts_per_layer`) is padded to `n_routed_experts` per layer with zero experts whose router rows are zero and
+whose correction bias no top-k takes, so the engine sees one expert count. The projections are rounded once to
 Q8_0, the embedding is BF16, norms, the Mamba-2 constants and the router F32. The MTP block (an attention layer behind
 `eh_proj`, then a MoE whose BF16 experts are rounded once to NVFP4) follows the main stack as `blk.88` and `blk.89`
 under llama.cpp's next-n names, with `nextn_layer_kinds` in the geometry; `block_count` stays the main stack's. A GGUF of `nemotron_h_moe` converts with `--gguf`, its tensors as they are (an IQ4_XS GGUF: IQ4_XS
