@@ -61,7 +61,7 @@ def nvfp4_values(codes, scales, s2):
     return v * np.repeat(N.E4M3[scales], 16, axis=1) * np.float32(s2)
 
 
-def make_checkpoint(root: pathlib.Path, rng, omni=False, bf16_experts=False, mtp=False, kind_lists=False):
+def make_checkpoint(root: pathlib.Path, rng, omni=False, bf16_experts=False, mtp=False, kind_lists=False, pruned=None):
     root.mkdir(parents=True)
     text = {"model_type": "nemotron_h", "architectures": ["NemotronHForCausalLM"], "hybrid_override_pattern": PATTERN,
             "num_hidden_layers": len(PATTERN), "hidden_size": H, "vocab_size": VOCAB, "max_position_embeddings": 4096,
@@ -79,6 +79,9 @@ def make_checkpoint(root: pathlib.Path, rng, omni=False, bf16_experts=False, mtp
         text["layers_block_type"] = [names[c] for c in text.pop("hybrid_override_pattern")]
         if mtp:
             text["mtp_layers_block_type"] = [names[c] for c in text.pop("mtp_hybrid_override_pattern")]
+    pruned = pruned or {}
+    if pruned:   # a pruned checkpoint: some main-stack layers hold fewer experts
+        text["num_experts_per_layer"] = {str(l): pruned.get(l, N_EXP) for l, k in enumerate(PATTERN) if k == "E"}
     cfg = {"model_type": "nemotron_h_omni", "llm_config": text} if omni else text
     (root / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
     (root / "generation_config.json").write_text(json.dumps({"temperature": 1.0, "top_p": 0.95}), encoding="utf-8")
@@ -138,13 +141,15 @@ def make_checkpoint(root: pathlib.Path, rng, omni=False, bf16_experts=False, mtp
                 bf16(p + f"mixer.{n}.weight", (rows, H))
             fp8(p + "mixer.o_proj.weight", H, NH * HD)
         else:
-            t[P + p + "mixer.gate.weight"] = ("BF16", f32_to_bf16(rng.normal(0, 0.1, (N_EXP, H))).reshape(N_EXP, H))
-            t[P + p + "mixer.gate.e_score_correction_bias"] = ("F32", rng.normal(0, 0.1, N_EXP).astype("<f4"))
+            n_l = pruned.get(l, N_EXP)
+            bf16(p + "mixer.gate.weight", (n_l, H))
+            t[P + p + "mixer.gate.e_score_correction_bias"] = ("F32", rng.normal(0, 0.1, n_l).astype("<f4"))
+            ref[p + "mixer.gate.e_score_correction_bias"] = t[P + p + "mixer.gate.e_score_correction_bias"][1]
             fp8(p + "mixer.fc1_latent_proj.weight", LATENT, H)
             bf16(p + "mixer.fc2_latent_proj.weight", (H, LATENT))
             fp8(p + "mixer.shared_experts.up_proj.weight", SH_FF, H)
             nvfp4(p + "mixer.shared_experts.down_proj.weight", H, SH_FF)
-            for e in range(N_EXP):
+            for e in range(n_l):
                 q = p + f"mixer.experts.{e}."
                 if bf16_experts:
                     bf16(q + "up_proj.weight", (FF, LATENT))
@@ -324,6 +329,40 @@ class NemotronHCheckpointTest(unittest.TestCase):
             proc = run_convert(root, pathlib.Path(td) / "bad.basalt")
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("layers_block_type", proc.stdout + proc.stderr)
+
+    def test_pruned_layers_padded_to_the_expert_count(self):
+        rng = np.random.default_rng(19)
+        with tempfile.TemporaryDirectory() as td:
+            root, out = pathlib.Path(td) / "ckpt", pathlib.Path(td) / "mini-pruned.basalt"
+            ref, experts = make_checkpoint(root, rng, pruned={3: N_EXP - 1})
+            proc = run_convert(root, out)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            mf = ModelFile(str(out))
+            meta = json.loads(mf.read("meta"))
+            self.assertEqual(meta["gguf_kv"]["nemotron_h_moe.expert_count"], N_EXP)
+            # the router: the layer's rows, then zero rows; the bias: the layer's, then one no top-k ever takes
+            e, raw = tensor(mf, meta, "blk.3.ffn_gate_inp.weight")
+            self.assertEqual((e["type"], e["shape"]), ("F32", [H, N_EXP]))
+            w = np.frombuffer(raw, "<f4").reshape(N_EXP, H)
+            np.testing.assert_array_equal(w[:N_EXP - 1], ref["backbone.layers.3.mixer.gate.weight"])
+            np.testing.assert_array_equal(w[N_EXP - 1], 0)
+            e, raw = tensor(mf, meta, "blk.3.exp_probs_b.bias")
+            b = np.frombuffer(raw, "<f4")
+            np.testing.assert_array_equal(b[:N_EXP - 1], ref["backbone.layers.3.mixer.gate.e_score_correction_bias"])
+            self.assertEqual(b[N_EXP - 1], np.float32(N.PAD_BIAS))
+            e, raw = tensor(mf, meta, "blk.1.exp_probs_b.bias")
+            self.assertEqual(len(np.frombuffer(raw, "<f4")), N_EXP)
+            # the experts: the layer's own, then a zero blob with unit scales
+            ex = N.Experts(N.Checkpoint(root), PATTERN)
+            blobs = mf.read("experts")
+            up_b = FF * S.nvfp4_row_bytes(ex.width_io)
+            (uc, us, _), _ = experts[(3, N_EXP - 2)]
+            base = N_EXP * ex.blob
+            self.assertEqual(blobs[base + (N_EXP - 2) * ex.blob:][:up_b], up_rows(uc, us).tobytes())
+            last = blobs[base + (N_EXP - 1) * ex.blob:base + N_EXP * ex.blob]
+            self.assertEqual(last[:ex.rows_bytes], bytes(ex.rows_bytes))
+            np.testing.assert_array_equal(np.frombuffer(last[ex.rows_bytes:ex.rows_bytes + 16], "<f4"), [1, 1, 1, 0])
+            self.assertEqual(last[ex.rows_bytes + 16:], bytes(ex.blob - ex.rows_bytes - 16))
 
     def test_omni_layout_and_bf16_experts(self):
         rng = np.random.default_rng(11)

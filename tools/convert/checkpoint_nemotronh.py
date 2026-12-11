@@ -131,6 +131,16 @@ def _kinds(text: dict, string_key: str, list_key: str) -> str:
     return str(text.get(string_key) or "")
 
 
+def experts_in(text: dict, l: int, mtp: bool) -> int:
+    """The experts layer `l` holds: a pruned checkpoint's num_experts_per_layer (main stack only), else n_routed_experts."""
+    per = text.get("num_experts_per_layer") or {}
+    return int(per.get(str(l), _req(text, "n_routed_experts")) if not mtp else _req(text, "n_routed_experts"))
+
+
+# a padded router row: its correction bias keeps it out of every top-k
+PAD_BIAS = -1e30
+
+
 def expert_io(width: int) -> int:
     """The experts' stored width: `width` rounded up to whole 256-value tiles."""
     return -(-width // 256) * 256
@@ -278,13 +288,24 @@ class Plan:
                 unknown.append(k)
                 continue
             gname, form = LAYER[m.group(2)]
-            self._add(f"blk.{m.group(1)}.{gname}", form, k)
+            self._add(f"blk.{m.group(1)}.{gname}", form, k, int(m.group(1)))
         if unknown:
             raise S.ConvertError(f"{len(unknown)} tensors this converter does not know: " + ", ".join(unknown[:6]))
         self._check()
 
-    def _add(self, name: str, form: str, src: str):
+    def _add(self, name: str, form: str, src: str, layer: int = -1):
         _, _, dt, shape, _ = self.ck.entry(src)
+        n_all = int(self.ck.text.get("n_routed_experts") or 0)
+        if layer >= 0 and src.endswith(("mixer.gate.weight", "mixer.gate.e_score_correction_bias")):
+            # a pruned layer's router: its rows are the layer's experts, padded to n_routed_experts
+            n = experts_in(self.ck.text, layer, False)
+            if shape[0] != n or n > n_all:
+                raise S.ConvertError(f"{src}: {shape[0]} rows for the layer's {n} experts of {n_all}")
+            if n < n_all:
+                how = "router" if src.endswith("weight") else "router_bias"
+                ne = [shape[1], n_all] if how == "router" else [n_all]
+                self.tensors[name] = Tensor(name, "F32", ne, how, src)
+                return
         if form == "Q8_0":
             s = _source(self.ck, src)
             rows = shape[0]
@@ -336,6 +357,10 @@ class Plan:
         x = self.ck.values(t.src).astype(np.float32)
         if t.how == "a":
             x = -np.exp(x)
+        elif t.how == "router":
+            x = np.pad(x.reshape(-1, t.ne[0]), ((0, t.ne[1] - x.size // t.ne[0]), (0, 0)))
+        elif t.how == "router_bias":
+            x = np.pad(x.reshape(-1), (0, t.ne[0] - x.size), constant_values=PAD_BIAS)
         x = np.ascontiguousarray(x.reshape(-1), dtype="<f4")
         if not np.isfinite(x).all():
             raise S.ConvertError(f"{name} has a non-finite value")
@@ -368,6 +393,7 @@ class Experts:
         self.width_io = expert_io(self.width)
         up_b = self.ff * S.nvfp4_row_bytes(self.width_io)
         down_b = self.width_io * S.nvfp4_row_bytes(self.ff)
+        self.rows_bytes = up_b + down_b
         raw = up_b + down_b + 16
         self.blob = -(-raw // BLOB_ALIGN) * BLOB_ALIGN
         self.layers, offset = [], 0
@@ -406,12 +432,18 @@ class Experts:
                 out.append(("bf16", str(wp), woff, wn, rows, cols))
         return out
 
+    def held(self, l: int) -> int:
+        """The experts pack layer `l` holds in the checkpoint; the rest of n_routed_experts are zero blobs."""
+        return experts_in(self.ck.text, l, l >= self.n_main)
+
     def chunks(self, pool, depth: int = 8):
         def jobs():
             for l, _ in self.layers:
+                n = self.held(l)
                 for e0 in range(0, self.n_expert, EXPERTS_PER_JOB):
-                    yield ("experts", [(l, e, self._spec(l, e)) for e in range(e0, min(self.n_expert, e0 + EXPERTS_PER_JOB))], self.blob,
-                           self.width_io)
+                    yield ("experts", [(l, e, self._spec(l, e) if e < n else None)
+                                       for e in range(e0, min(self.n_expert, e0 + EXPERTS_PER_JOB))], self.blob, self.width_io,
+                           self.rows_bytes)
         for b in S.bounded_imap(pool, _job, jobs(), depth):
             if isinstance(b, str):
                 raise S.ConvertError(b)
@@ -427,9 +459,13 @@ def _job(args):
             return f"rows {r0}..{r0 + n}: a non-finite value"
         return S.q8_0(v.reshape(-1))
     if kind == "experts":
-        _, batch, blob, width_io = args
+        _, batch, blob, width_io, rows_bytes = args
         out = []
         for l, e, spec in batch:
+            if spec is None:   # a pruned layer's missing expert: zero rows (its router row is never picked), unit scales
+                t = np.array([1.0, 1.0, 1.0, 0.0], dtype="<f4").tobytes()
+                out.append(bytes(rows_bytes) + t + bytes(blob - rows_bytes - len(t)))
+                continue
             parts, tail = [], []
             for role, s in enumerate(spec):
                 if s[0] == "nvfp4":
@@ -573,6 +609,8 @@ METHODS = {
     "f32": "BF16 or F32 widened to F32 (conv1d [channels, 1, kernel] read as [channels, kernel])",
     "a": "A = -exp(A_log), F32",
     "d": "D as F32",
+    "router": "a pruned layer's router rows as F32, zero rows up to n_routed_experts",
+    "router_bias": f"a pruned layer's correction bias as F32, {PAD_BIAS:g} up to n_routed_experts (never picked)",
 }
 
 
