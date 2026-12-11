@@ -1,7 +1,16 @@
 # Diario dei task
 
-Ultimo aggiornamento: 10 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
+Ultimo aggiornamento: 11 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
 (regola nel `CLAUDE.md` globale). Se hai perso il filo, parti dalla lista del 17 novembre e da «Decisioni tue in attesa». Il 17 novembre sono state tolte 7 copie vecchie incollate in fondo al file (sezione «12 novembre» compresa): si leggono con `git show 183b0300:docs/task_diary.md`. Le sezioni dell'8, 7, 5 e 4 novembre sono in `docs/task_diary_archive.md`.
+
+## 11 dicembre
+
+- FATTO (11/12, tua richiesta «proviamolo subito»): Nemotron legge il prompt strato per strato su blocchi fino a 16.384 token, invece che a blocchi da 512 su tutti gli strati. Ogni esperto si copia sulla scheda una volta per strato per tutto il blocco. Lettura del prompt (RTX 5090 a 600 W, pack NVFP4-MTP): 1.775 token in 4,4 s (405 token/s), 12.993 in 7,9 s (1.636 token/s), 22.451 in 17,9 s (1.257 token/s, due blocchi, MTP acceso). Prima: 145 token/s. Risposte giuste in tutti i casi, bozze MTP accettate al 100% dopo il prompt lungo. Qualita': 16 token su 16 uguali alla lettura vecchia. Kernel nuovo scatter_rows_add con test di parita' e microbench. Costo che resta: circa 3,9 s a blocco per copiare gli esperti, poi circa 3.200 token/s di calcolo.
+- Visto (11/12): la scrittura oggi va a 17-19 token/s, stanotte a 22-26. Non e' il codice nuovo: la versione committata, provata subito dopo nelle stesse condizioni, va uguale. Causa non trovata (CPU ferma, piano energetico «Bilanciato» come stanotte per quanto risulta).
+- Attenzione (11/12): la voce, fermata una volta, ripartiva da sola dopo 10 secondi (l'app la riavvia fino a 3 volte in 2 minuti). Le prime prove di oggi hanno quindi girato con la voce accesa. Poi fermata fino all'arresto dei riavvii. Voce da riaccendere a fine lavoro (menu dell'icona: «Riavvia il servizio vocale»).
+- In corso (11/12): PR unica di Nemotron su upstream, testo aggiornato con la lettura nuova e con la parte sul Nemotron 4 e sulle altre famiglie (Granite 4.0-H, Falcon-H1, Zamba2, Mamba-2 puri: servono adattatori propri, lavoro successivo). Non pubblicata: aspetta il tuo si'.
+- Spiegato (11/12): Basalt upstream e' per schede Blackwell; una 3090 o altre schede vecchie servono solo come seconda scheda per gli esperti o per la visione, non come scheda principale.
+- Da fare dopo la PR (11/12, tua domanda): supporto vero delle altre famiglie ibride, una alla volta, prima i Nemotron-H densi e Granite 4.0-H.
 
 ## 10 dicembre
 
