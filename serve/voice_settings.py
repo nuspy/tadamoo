@@ -16,6 +16,7 @@
      "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
+     "custom_words": ["Shan", "TaDaMoo"],
      "wake": {"action": "off|voice|avatar", "phrase": "Hey Shan", "owner_only": true|false,
               "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600, "duplex": "full|half"}}
 A missing value has a default: the folder is `voice/` inside the first models folder of Basalt (else `voice-models/` in the data folder), a
@@ -1048,6 +1049,57 @@ def set_dictation(req) -> dict:
         data["dictation"] = stored
         _write(data)
     return dictation()
+
+
+# ---------------------------------------------------------------------------------------- the person's own words
+CUSTOM_WORD_MAX = 50                    # voice/settings_bridge.py holds the same (a test compares)
+_CUSTOM_WORD_DROP = re.compile(r"[<>\"'&]")
+
+
+def clean_custom_word(value) -> str | None:
+    """One word the speech recognition should know (a name, a product), as the service reads it, or None when it is not one: no spaces, no
+    control characters, at most CUSTOM_WORD_MAX characters once <>"'& are dropped."""
+    if not isinstance(value, str):
+        return None
+    word = _CUSTOM_WORD_DROP.sub("", value.strip())
+    if not word or len(word) > CUSTOM_WORD_MAX or any(c.isspace() or ord(c) < 32 for c in word):
+        return None
+    return word
+
+
+def custom_words() -> dict:
+    """The words given to the speech recognition with every transcription (voice conversations, dictation, push to talk)."""
+    stored = _read().get("custom_words")
+    words = [w for w in (clean_custom_word(v) for v in stored) if w] if isinstance(stored, list) else []
+    return {"words": list(dict.fromkeys(words))}
+
+
+def check_custom_words(req) -> list:
+    """The new list of a request {"words": [...]}, checked: the whole list replaces the stored one, a word given twice counts once."""
+    if not isinstance(req, dict):
+        raise VoiceSettingsError("body", "Send a JSON object.", "Manda un oggetto JSON.")
+    for key in req:
+        if key != "words":
+            raise VoiceSettingsError("field", f"Unknown field: {key}.", f"Campo sconosciuto: {key}.")
+    if not isinstance(req.get("words"), list):
+        raise VoiceSettingsError("words", "words is a list of words.", "words è un elenco di parole.")
+    out = []
+    for value in req["words"]:
+        word = clean_custom_word(value)
+        if word is None:
+            raise VoiceSettingsError("words", f"A word is one word without spaces, up to {CUSTOM_WORD_MAX} characters.",
+                                     f"Una parola è una sola parola senza spazi, al massimo {CUSTOM_WORD_MAX} caratteri.")
+        out.append(word)
+    return list(dict.fromkeys(out))
+
+
+def set_custom_words(req) -> dict:
+    words = check_custom_words(req)
+    with _lock:
+        data = _read(strict=True)
+        data["custom_words"] = words
+        _write(data)
+    return custom_words()
 
 
 # ---------------------------------------------------------------------------------------- wake phrase

@@ -365,13 +365,17 @@ class SharedSttEngine:
 
     # --- trascrizione -----------------------------------------------------------
 
+    def _prompt(self) -> str:
+        """Le parole della persona come prompt iniziale di whisper (come fa Handy): letto a ogni richiesta, una modifica vale subito."""
+        return ", ".join(getattr(self.cfg, "stt_custom_words", ()) or ())
+
     def _invia(self, cmd: str, audio: np.ndarray, lang: str | None, **extra) -> dict:
         pcm = np.ascontiguousarray(audio, dtype="<f4")
         with self._lock:
             # Morto (o mai partito, o configurazione cambiata nel frattempo): lo
             # si rialza al volo; la richiesta in corso paga il caricamento.
             self._allinea_locked()
-            richiesta = ({"cmd": cmd, "lang": lang or "", "n": int(pcm.size), **extra}, pcm.tobytes())
+            richiesta = ({"cmd": cmd, "lang": lang or "", "n": int(pcm.size), "prompt": self._prompt(), **extra}, pcm.tobytes())
             try:
                 try:
                     r = self._request_locked(*richiesta)

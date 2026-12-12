@@ -234,8 +234,8 @@ class WhisperSttEngine:
             raise esito["err"]
         return esito["val"]
 
-    def transcribe(self, audio_f32_16k: np.ndarray, lang: str | None = None) -> str:
-        return self.transcribe_detailed(audio_f32_16k, lang)["text"]
+    def transcribe(self, audio_f32_16k: np.ndarray, lang: str | None = None, prompt: str = "") -> str:
+        return self.transcribe_detailed(audio_f32_16k, lang, prompt=prompt)["text"]
 
     def _detect(self, audio: np.ndarray, allowed=None) -> tuple[str, float, str]:
         """The decoder's language step on the first 30 s of `audio` (no text): (language, probability, language to decode with).
@@ -252,7 +252,7 @@ class WhisperSttEngine:
     def transcribe_detailed(self, audio_f32_16k: np.ndarray,
                             lang: str | None = None,
                             word_timestamps: bool = False,
-                            detect: bool = False, allowed=None) -> dict:
+                            detect: bool = False, allowed=None, prompt: str = "") -> dict:
         """Trascrizione CON i tempi: `{text, segments: [{start_s, end_s, text,
         words?}]}`.
 
@@ -277,6 +277,7 @@ class WhisperSttEngine:
                 heard[0], heard[1], decode = self._detect(pcm, allowed)
             return self._model.transcribe(
                 pcm, language=decode or None, fp16=fp16, word_timestamps=word_timestamps,
+                **({"initial_prompt": prompt} if prompt else {}),       # le parole della persona: whisper le scrive come le ha viste qui
             )
 
         with self._infer_lock:

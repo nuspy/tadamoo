@@ -15,9 +15,9 @@ dipende da cosa sta facendo il resto del sistema.
 
 Protocollo (stdin -> stdout, una risposta JSON per riga per ogni richiesta):
   {"cmd": "load"}\\n                          -> {"ok", "event": "ready", ...}
-  {"cmd": "transcribe", "lang": "it", "n": N}\\n + N float32 LE (16 kHz mono)
+  {"cmd": "transcribe", "lang": "it", "n": N, "prompt": "Shan, TaDaMoo"}\\n + N float32 LE (16 kHz mono; prompt: le parole della persona, "" = nessuna)
                                               -> {"ok", "text", "ms"}
-  {"cmd": "transcribe_detailed", "lang", "n", "words": bool, "detect": bool, "allowed": [codes]}\\n + N float32 LE
+  {"cmd": "transcribe_detailed", "lang", "n", "prompt", "words": bool, "detect": bool, "allowed": [codes]}\\n + N float32 LE
                                               -> {"ok", "text", "segments", "ms"} (+ "language", "language_prob" with "detect")
   {"cmd": "quit"}\\n  oppure EOF (bridge morto) -> uscita
 Errori: {"ok": false, "error": "..."}. Log su stderr.
@@ -143,11 +143,11 @@ def main() -> int:
                 audio = np.frombuffer(data, dtype="<f4").astype(np.float32)
                 t0 = time.perf_counter()
                 if cmd == "transcribe":
-                    out = {"text": engine.transcribe(audio, req.get("lang") or None)}
+                    out = {"text": engine.transcribe(audio, req.get("lang") or None, prompt=req.get("prompt") or "")}
                 else:
                     out = engine.transcribe_detailed(
                         audio, req.get("lang") or None, bool(req.get("words")),
-                        detect=bool(req.get("detect")), allowed=req.get("allowed") or None)
+                        detect=bool(req.get("detect")), allowed=req.get("allowed") or None, prompt=req.get("prompt") or "")
                 _reply({"ok": True, **out,
                         "ms": int((time.perf_counter() - t0) * 1000)})
             except Exception as e:  # noqa: BLE001

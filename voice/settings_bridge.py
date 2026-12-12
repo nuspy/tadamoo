@@ -19,6 +19,7 @@ The file is the one serve/voice_settings.py writes:
                        "duck_min_voice_s": 0.05..2, "interrupt_min_voice_s": 0.1..3, "duck_release_s": 0.5..10, "smart_turn": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
+     "custom_words": ["Shan", "TaDaMoo"],
      "wake": {"action": "off|voice|avatar", "phrase": "Hey Shan", "owner_only": true|false,
               "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600}}
 This module reads it without importing `serve` or `tadamoo` (the service has its own interpreter). A missing, unreadable or damaged file,
@@ -146,6 +147,8 @@ class Dictation:
     hotkey: str = "alt+space"
 
 
+CUSTOM_WORD_MAX = 50        # serve/voice_settings.py holds the same (a test compares)
+_CUSTOM_WORD_DROP = re.compile(r"[<>\"'&]")
 WAKE_ACTIONS = ("off", "voice", "avatar")
 WAKE_PHRASE_MAX = 40
 WAKE_IDLE_RANGE = (5, 600)
@@ -194,6 +197,7 @@ class Settings:
     wake: Wake = Wake()
     venvs_dir: str = ""
     avatar_python: str = ""
+    custom_words: tuple = ()        # the person's own words, given to the speech recognition with every transcription
 
 
 def _read(path) -> dict:
@@ -294,6 +298,19 @@ def _dictation(stored) -> Dictation:
     return Dictation(stored.get("enabled") is not False, hotkey.strip().lower() if hotkey_ok(hotkey) else Dictation.hotkey)
 
 
+def custom_words(stored) -> tuple:
+    """The valid words of the list, without repeats (the same rule as serve/voice_settings.py): one word, no spaces, at most CUSTOM_WORD_MAX
+    characters once <>"'& are dropped."""
+    if not isinstance(stored, list):
+        return ()
+    out = []
+    for value in stored:
+        word = _CUSTOM_WORD_DROP.sub("", value.strip()) if isinstance(value, str) else ""
+        if word and len(word) <= CUSTOM_WORD_MAX and not any(c.isspace() or ord(c) < 32 for c in word):
+            out.append(word)
+    return tuple(dict.fromkeys(out))
+
+
 def _wake(stored) -> Wake:
     stored = stored if isinstance(stored, dict) else {}
     action = stored.get("action") if stored.get("action") in WAKE_ACTIONS else Wake.action
@@ -326,7 +343,8 @@ def load(path, default_models_dir: str = "") -> Settings:
                     str(Path(path).resolve().parent / "call-audit.jsonl"), _avatar(data.get("avatar")),
                     str(Path(path).resolve().parent / "voice" / "avatars"),
                     _meetings(data.get("meetings")), str(Path(path).resolve().parent / "meetings-audit.jsonl"), Interruptions.parse(data.get("interruptions")),
-                    LanguageSettings.parse(data.get("language")), _dictation(data.get("dictation")), _wake(data.get("wake")), venvs_dir, avatar_python)
+                    LanguageSettings.parse(data.get("language")), _dictation(data.get("dictation")), _wake(data.get("wake")), venvs_dir, avatar_python,
+                    custom_words(data.get("custom_words")))
 
 
 def is_enabled(choice: Choice, models_dir: str) -> bool:
@@ -398,6 +416,7 @@ def overrides(settings: Settings) -> dict:
     out.update(language_follow=lang.follow, language_enabled=list(lang.enabled), language_threshold=lang.threshold, language_short_s=lang.short_s,
                language_voices=dict(lang.voices))
     out.update(dictation_enabled=settings.dictation.enabled, dictation_hotkey=settings.dictation.hotkey)
+    out["stt_custom_words"] = settings.custom_words
     w = settings.wake
     out.update(wake_action=w.action, wake_phrase=w.phrase, wake_owner_only=w.owner_only, wake_generic=w.generic, wake_sensitivity=w.sensitivity,
                wake_idle_s=w.idle_s, wake_duplex=w.duplex)

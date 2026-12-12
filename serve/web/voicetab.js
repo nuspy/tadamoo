@@ -220,7 +220,8 @@
     pair.dataset.ctGroup = "1"; pair.dataset.ctTitle = T("vt.set.title");
     pair.append(who, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []));
     left.append(pair, ...(window.VoiceArchives ? [archivesPick(), privateOutput()] : []));
-    right.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []), readerCard());
+    right.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []),
+      ...(window.VoiceWords ? [window.VoiceWords.settingsCard(api)] : []), readerCard());
     grid.append(left, right);
     setRoot.replaceChildren(grid);
     if (setHosts.avatar) setHosts.avatar.replaceChildren(...(window.VoiceAvatar ? [window.VoiceAvatar.settingsCard(api)] : []),

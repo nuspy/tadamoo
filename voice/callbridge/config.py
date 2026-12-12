@@ -389,6 +389,7 @@ class Config:
     stt_device: str = "cuda"               # "cuda" | "cpu" (fallback auto a cpu se CUDA assente)
     stt_gpu_memory: str = "shared"         # "shared" | "dedicated" (solo cuda; shared: impl. Fase 2)
     stt_compute_type: str = "auto"         # "auto" | "float16" | "float32" | "int8"
+    stt_custom_words: tuple = ()           # parole della persona (nomi, prodotti): a whisper come prompt iniziale di ogni trascrizione
     # Tutta l'inferenza whisper in UN SOLO thread (coda di lavori) invece di
     # un thread per chiamante. PyTorch tiene le cache dei piani cuDNN
     # thread_local, quindi un thread nuovo li ricostruisce: la dettatura ne
