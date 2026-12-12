@@ -114,6 +114,7 @@
     marks.add(view).add(on);
     cls(view, "ct-page", true);
     cls(on, "ct-on", true); cls(on, "ct-off", false);
+    if (on.tagName === "DETAILS" && !on.open) on.open = true;            // a collapsible group shown as a folder: its title is the ear, its fields show
     if (on.getAttribute("role") !== "tabpanel") on.setAttribute("role", "tabpanel");
     // what holds the chosen container widens; one that held it side by side with other containers becomes a single column, so the chosen
     // one takes the whole width (a list beside it, which is no container, stays beside it)

@@ -19,6 +19,11 @@ DIALOG = (WEB / "helpdialog.js").read_text(encoding="utf-8")
 
 
 class CardTabsPageTest(base.PlansApiBase):
+
+    def test_a_collapsible_group_shown_as_a_folder_is_opened(self):
+        """A <details> group (the Loader's Advanced, Why these safe values) becomes a folder whose title is the ear: closed, it showed nothing."""
+        self.assertIn("details.ldgroup", TABS)
+        self.assertIn('if (on.tagName === "DETAILS" && !on.open) on.open = true;', TABS)
     def fetch(self, path):
         try:
             with urllib.request.urlopen(self.base + path, timeout=10) as r:
