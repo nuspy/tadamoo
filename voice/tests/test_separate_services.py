@@ -1,7 +1,9 @@
 """The parts that live without TaDaMoo's server: the clipboard history as a program of its own (one copy only), and the voice service that lets
 the voice of the personality and the avatar go when the server is off, keeping the speech to text for dictation."""
+import re
 import threading
 import uuid
+from pathlib import Path
 
 from callbridge import clipboard_history
 from test_service_desktop import FakeDesktop
@@ -58,3 +60,13 @@ def test_the_voice_and_the_avatar_go_once_the_server_is_off_for_two_checks_and_t
 def test_an_open_conversation_keeps_the_voice_until_it_ends():
     open_now = iter([True, True, False])
     assert _watch([False, False, False, False], talking=lambda: next(open_now, False)) == [("tts", "avatar")]
+
+
+def test_turn_on_brings_back_the_clipboard_history_that_turn_off_everything_ended():
+    """"Turn off everything" stops the clipboard history and says it stays off until Turn on: Turn on starts it again when its switch is on."""
+    tray = (Path(__file__).resolve().parents[2] / "tools" / "windows" / "tray" / "TrayApp.cs").read_text(encoding="utf-8")
+    assert re.search(r'Tr\.T\("Accendi", "Turn on"\), supOk, \(\) => Do\(TurnOn\)\)', tray)
+    turn_on = tray[tray.index("async Task TurnOn()"):]
+    turn_on = turn_on[:turn_on.index("bool ClipboardOn")]
+    assert "voice.Start" in turn_on and "if (ClipboardOn && !clip.Running) _ = Task.Run(clip.Start);" in turn_on
+    assert "if (everything) clip.Stop();" in tray

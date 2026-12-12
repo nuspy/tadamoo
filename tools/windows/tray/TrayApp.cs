@@ -187,7 +187,7 @@ sealed class TrayApp : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         if (!supOk) menu.Items.Add(new ToolStripMenuItem(Tr.T("Il gestore non è installato o non risponde", "The supervisor is not installed or does not answer")) { Enabled = false });
         bool running = sup?["running"]?.GetValue<bool>() ?? on;
-        if (!running) menu.Items.Add(Item(Tr.T("Accendi", "Turn on"), supOk, () => Do(async () => { if (!await server.EnsureOn()) Say(server.LastError, true); else _ = Task.Run(voice.Start); })));
+        if (!running) menu.Items.Add(Item(Tr.T("Accendi", "Turn on"), supOk, () => Do(TurnOn)));
         // Turn off TaDaMoo: the server, the engine, the window and the voice of the personality; dictation and the clipboard history stay when on.
         // Turn off everything: those too. Either is offered while something of it runs.
         if (running || WindowOpen())
@@ -330,6 +330,14 @@ sealed class TrayApp : ApplicationContext
         }
         if (everything || !VoiceService.DictationOn()) voice.StopAny();   // with dictation on the service stays and lets the voice go by itself
         if (everything) clip.Stop();
+    }
+
+    // Turn on: what Turn off everything ended comes back, the clipboard history too when its switch is on.
+    async Task TurnOn()
+    {
+        if (!await server.EnsureOn()) { Say(server.LastError, true); return; }
+        _ = Task.Run(voice.Start);
+        if (ClipboardOn && !clip.Running) _ = Task.Run(clip.Start);
     }
 
     bool ClipboardOn => ReadState("clipboard") != "off";
