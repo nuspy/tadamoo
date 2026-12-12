@@ -10,8 +10,9 @@ from serve import voice_catalog as vc
 ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
-SIZED = {"chatterbox", "xtts-v2", "cosyvoice-3", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b"}                                                                          # entries whose pinned sources record each file's size
-PINNED = {"piper", "musetalk-v15", "sherpa-diarization", "chatterbox", "xtts-v2", "cosyvoice-3", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b"}              # entries whose Hugging Face sources are grounded
+SIZED = {"chatterbox", "xtts-v2", "cosyvoice-3", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini"}                                                                          # entries whose pinned sources record each file's size
+PINNED = {"piper", "musetalk-v15", "sherpa-diarization", "chatterbox", "xtts-v2", "cosyvoice-3", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b",
+          "zonos3-mini"}              # entries whose Hugging Face sources are grounded
 CHOSEN_REPOS = {"rhasspy/piper-voices", "vivym/face-parsing-bisenet", "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
                 "ResembleAI/chatterbox", "descript/dac_44khz"}                                              # repositories chosen from a search, not named by the voice code
 
@@ -61,7 +62,8 @@ class CatalogShapeTest(unittest.TestCase):
 class GroundingTest(unittest.TestCase):
     def test_the_repositories_are_the_ones_the_voice_code_names(self):
         code = "".join((ROOT / "voice/callbridge/engines" / n).read_text(encoding="utf-8") for n in
-                       ("cosyvoice_tts_helper.py", "xtts_tts_helper.py", "dia_tts_helper.py", "orpheus_tts_helper.py", "qwen3tts_tts_helper.py"))
+                       ("cosyvoice_tts_helper.py", "xtts_tts_helper.py", "dia_tts_helper.py", "orpheus_tts_helper.py", "qwen3tts_tts_helper.py",
+                        "zonos3_tts_helper.py"))
         code += (ROOT / "voice/avatar/musetalk/download_weights.sh").read_text(encoding="utf-8")
         for e in vc.CATALOG:
             for s in e["sources"]:

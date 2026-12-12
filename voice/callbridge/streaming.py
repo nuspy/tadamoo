@@ -44,7 +44,7 @@ from .interruption import (IGNORE, STOP_AND_INTEGRATE, Decision, Heard, Interrup
                            integration_note, offer_line, voice_verdict)
 from .interruption_policy import Esito, classifica
 from .util import _sembra_sospeso, coalesce_utterances, drain_queue
-from . import language_names, smart_turn
+from . import language_names, smart_turn, voice_style
 from .language_follow import LanguageSettings, iso
 from .language_session import LanguageSession, Outcome
 from .voice_commands import LANG_TABLE, code_for_kokoro_lang, parse_command, table_key
@@ -940,7 +940,7 @@ class StreamingSession:
             # Appena esce dal modello, senza aspettare la frase finita: e' il
             # solo modo di vedere che la LLM ha gia' risposto mentre la
             # sintesi e' ancora indietro.
-            self._mostra_testo("avatar", "".join(raw_parts))
+            self._mostra_testo("avatar", voice_style.strip("".join(raw_parts)))
             for sent in reply.feed(text_chunk).tts_sentences:
                 if not sent.strip():
                     continue
@@ -971,7 +971,7 @@ class StreamingSession:
         # Ultimo aggiornamento della riga, senza passare dal limitatore:
         # l'ultimo pezzo generato cade quasi sempre dentro la sua finestra, e
         # senza questo la risposta a schermo resterebbe monca della coda.
-        self._mostra_testo("avatar", "".join(raw_parts), forza=True)
+        self._mostra_testo("avatar", voice_style.strip("".join(raw_parts)), forza=True)
         full = " ".join(p.strip() for p in spoken_parts if p.strip())
         _tot = time.monotonic() - _t0
         log.info("LLM: TTFT %.2fs, modello %.2fs, sintesi+avatar %.2fs, "
@@ -1030,6 +1030,7 @@ class StreamingSession:
         appena pronta, mentre l'agente genera il resto."""
         self._log_tts_sentence(sentence)
         self._im.add_sentence(sentence)
+        voice_style.send(tts, sentence)
         tts.send_text(sentence)
         tts.flush()
 
@@ -1136,6 +1137,7 @@ class StreamingSession:
         if full:
             log.info("TTS <- %r", full)
             self._remember_answer(full)
+            voice_style.send(tts, full)
             tts.send_text(full)
             tts.flush()
             self._last_response = full

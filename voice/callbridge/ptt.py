@@ -21,6 +21,7 @@ from .desktop import Desktop, DesktopUnsupported, KeyHook
 from .desktop import platform as desktop_platform
 from .handy_client import ensure_models_loaded
 from .streaming import StreamingSession
+from . import voice_style
 from .echo import available as aec_ready
 from .interruption import IGNORE
 
@@ -299,6 +300,7 @@ class AvatarPushToTalkSession(PushToTalkSession):
         #    l'avatar parli — e fra le due si sente la pausa.
         coda = getattr(self, "_coda_frasi", "")
         coda = (coda + " " + sentence.strip()).strip() if coda else sentence.strip()
+        coda = voice_style.Styled(coda, getattr(sentence, "style", None) or {})      # a joined line is spoken with its last sentence's style
         if getattr(self, "_battuta_inviata", False) and len(coda) < _MIN_BATTUTA_CHARS:
             self._coda_frasi = coda
             return
@@ -313,6 +315,7 @@ class AvatarPushToTalkSession(PushToTalkSession):
             return
         self._log_tts_sentence(testo)
         self._barge_in.clear()
+        voice_style.send(tts, testo)
         tts.send_text(testo)
         tts.flush()
         pcm, rate = self._collect_pcm(tts, len(testo))

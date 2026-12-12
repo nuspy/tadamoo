@@ -116,6 +116,10 @@ class HandyTtsClient:
         self._send_json({"type": "config", "voice": voice, "lang": lang,
                          "speed": speed, "engine": engine})
 
+    def set_style(self, style: dict) -> None:
+        """The controls the next text is spoken with (voice_style.py): kept by the engines that have them, ignored by the others."""
+        self._send_json({"type": "style", "style": dict(style or {})})
+
     def send_text(self, chunk: str) -> None:
         """Invia un pezzo di testo da sintetizzare (puo' essere parziale)."""
         if chunk:

@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from . import voice_style
 from .config import Config
 from .text_sanitize import TtsTextFilter
 
@@ -71,6 +72,7 @@ class ReplyProcessor:
                  ramp: tuple[float, float] | None = None) -> None:
         self._buf = ""
         self._extract_media = extract_media
+        self._style: dict = {}          # the voice tags' controls so far (voice_style.py); every answer starts neutral
         self._tts = TtsTextFilter(continuazione=continuazione,
                                   min_caratteri=min_caratteri,
                                   ramp=ramp)
@@ -93,19 +95,38 @@ class ReplyProcessor:
             else:
                 safe, self._buf = self._buf, ""
         else:
-            safe, self._buf = self._buf, ""
-        sentences = self._tts.feed(safe) if safe else []
-        return ReplyChunk(app_text=safe, tts_sentences=sentences, media=media)
+            safe, self._buf = voice_style.hold(self._buf)
+        sentences = self._speak(safe) if safe else []
+        return ReplyChunk(app_text=voice_style.strip(safe), tts_sentences=sentences, media=media)
+
+    def _speak(self, text: str) -> list[str]:
+        """The sentences of `text`, each a `voice_style.Styled` carrying the style it is spoken with: a voice tag closes what is pending and
+        changes the style of what follows."""
+        out: list[str] = []
+        pos = 0
+        for m in voice_style.TAG.finditer(text):
+            if m.start() > pos:
+                out += self._styled(self._tts.feed(text[pos:m.start()]))
+            out += self._styled(self._tts.cut())
+            self._style = voice_style.apply(self._style, m.group(1))
+            pos = m.end()
+        if pos < len(text):
+            out += self._styled(self._tts.feed(text[pos:]))
+        return out
+
+    def _styled(self, sentences: list[str]) -> list[str]:
+        return [voice_style.Styled(s, self._style) for s in sentences]
 
     def flush(self) -> ReplyChunk:
-        text = self._buf
+        text = voice_style.drop_open(self._buf)
         self._buf = ""
         if self._extract_media:
             media = [(m.group(1).lower(), m.group(2).strip())
                      for m in _MEDIA_RE.finditer(text)]
             text = _MEDIA_RE.sub("", text)
-            sentences = (self._tts.feed(text) if text else []) + self._tts.flush()
-            return ReplyChunk(app_text=text, tts_sentences=sentences, media=media)
+            sentences = (self._speak(text) if text else []) + self._styled(self._tts.flush())
+            return ReplyChunk(app_text=voice_style.strip(text), tts_sentences=sentences, media=media)
         # Senza media il buffer e' gia' stato passato al sanitizer ad ogni feed:
         # qui basta il flush finale (comportamento identico a StreamingSession).
-        return ReplyChunk(app_text="", tts_sentences=self._tts.flush(), media=[])
+        sentences = (self._speak(text) if text else []) + self._styled(self._tts.flush())
+        return ReplyChunk(app_text=voice_style.strip(text), tts_sentences=sentences, media=[])

@@ -497,6 +497,8 @@ def build_app(cfg: Config):
                                      data.get("lang", "it"),
                                      float(data.get("speed", 1.0)),
                                      data.get("engine", "") or "")
+                elif t == "style":
+                    client.set_style(data.get("style") if isinstance(data.get("style"), dict) else {})
                 elif t == "text":
                     client.send_text(data.get("chunk", ""))
                 elif t in ("flush", "end"):

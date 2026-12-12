@@ -456,7 +456,7 @@ class TtsRouter:
         self._kokoro.load()
 
     def synth(self, text: str, voice: str, lang: str, speed: float,
-              engine: str = ""):
+              engine: str = "", style: dict | None = None):
         richiedi_attivi()
         # Numeri/unita'/sigle in forma pronunciabile: qui perche' e' il punto di
         # passaggio COMUNE a tutti i motori e a tutti i chiamanti (sessioni
@@ -480,7 +480,7 @@ class TtsRouter:
             # rispondeva "Voice not found" (misurato su /tts/test).
             eng = self._engine_avatar_attivo(voice)
         if eng:
-            return self._synth_con(eng, text, voice, lang, speed)
+            return self._synth_con(eng, text, voice, lang, speed, style)
         # Nessun avatar e nessun motore: si deduce dalla voce, come si e' sempre
         # fatto. Clonata -> Chatterbox, Piper -> Piper, il resto -> Kokoro.
         # Anche qui vale la regola della VRAM: il motore che serve entra da solo
@@ -501,7 +501,7 @@ class TtsRouter:
             # Solo se disponibile: `_synth_con` ripiega richiamando `synth`, e con
             # un motore assente si girerebbe in tondo.
             if self.engine_available(m):
-                return self._synth_con(m, text, voice, lang, speed)
+                return self._synth_con(m, text, voice, lang, speed, style)
         self._solo_questo("kokoro")
         return self._kokoro.synth(text, voice, lang, speed)
 
@@ -520,7 +520,7 @@ class TtsRouter:
                     and catalog.disponibile(self._cfg, s, self))
 
     def synth_stream(self, text: str, voice: str, lang: str, speed: float,
-                     engine: str = ""):
+                     engine: str = "", style: dict | None = None):
         richiedi_attivi()
         """Generatore di (float32 mono, sample_rate) mentre il motore genera.
 
@@ -540,9 +540,9 @@ class TtsRouter:
             eng = self._get_venv_engine(eng_id)
             if eng is not None and eng.available:
                 with caricamento(f"tts:{eng_id}"):
-                    yield from eng.synth_stream(text, voice, lang, speed)
+                    yield from eng.synth_stream(text, voice, lang, speed, style)
                 return
-        yield self.synth(text, voice, lang, speed, engine)
+        yield self.synth(text, voice, lang, speed, engine, style)
 
     def voce_avatar_attivo(self) -> dict:
         """{"engine", "voice"} the avatar speaks with: the active personality's voice, which the service puts on the config; {} when there is none."""
@@ -592,7 +592,7 @@ class TtsRouter:
             self._scarica(tranne=engine_id)
 
     def _synth_con(self, engine_id: str, text: str, voice: str, lang: str,
-                   speed: float):
+                   speed: float, style: dict | None = None):
         """Sintesi col motore RICHIESTO. Se non e' disponibile si ripiega sulla
         deduzione dalla voce: meglio una voce diversa che nessun audio in mezzo
         a una conversazione."""
@@ -622,7 +622,7 @@ class TtsRouter:
             eng = self._get_venv_engine(engine_id)
             if eng is not None and eng.available:
                 with caricamento(f"tts:{engine_id}"):
-                    return eng.synth(text, voice, lang, speed)
+                    return eng.synth(text, voice, lang, speed, style)
         log.warning("motore '%s' non disponibile: ripiego sulla voce '%s'",
                     engine_id, voice)
         return self.synth(text, voice, lang, speed)

@@ -57,6 +57,7 @@ MODELS = {
     "qwen3tts-1.7b": ("tts", "qwen3tts", "Qwen3-TTS 1.7B", ()),
     "orpheus-3b": ("tts", "orpheus", "Orpheus 3B", ()),
     "dia-1.6b": ("tts", "dia", "Dia 1.6B", ()),
+    "zonos3-mini": ("tts", "zonos3", "ZONOS3-Mini", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf")),
     "musetalk-v15": ("avatar", "musetalk", "MuseTalk v1.5 weights", ()),
     "wav2lip-int8": ("avatar", "wav2lip", "Wav2Lip INT8 (for the phones)", ("wav2lip_int8.onnx",)),
     "ultralight-wenet-encoder": ("avatar", "ultralight", "Ultralight wenet audio encoder", ("encoder.onnx",)),

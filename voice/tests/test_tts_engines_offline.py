@@ -100,7 +100,7 @@ def make_venv(cfg, engine_id):
 # --- a missing model stops the engine before a helper process starts --------------------------------
 
 @pytest.mark.parametrize("engine_id,model", [("xtts", "xtts-v2"), ("cosyvoice", "cosyvoice-3"), ("qwen3tts", "qwen3tts-0.6b"),
-                                              ("orpheus", "orpheus-3b"), ("dia", "dia-1.6b")])
+                                              ("orpheus", "orpheus-3b"), ("dia", "dia-1.6b"), ("zonos3", "zonos3-mini")])
 def test_a_venv_engine_without_its_model_never_starts_a_helper(engine_id, model, tmp_path, popen):
     cfg, models = configure(tmp_path)
     make_venv(cfg, engine_id)
@@ -188,7 +188,8 @@ def test_the_engine_catalog_says_which_model_each_engine_needs(tmp_path):
     cfg, models = configure(tmp_path)
     ids = {s.id: catalog.model_id(cfg, s) for s in catalog.SPECS}
     assert ids == {"kokoro": "kokoro", "piper": "piper", "chatterbox": "chatterbox", "xtts": "xtts-v2", "cosyvoice": "cosyvoice-3",
-                   "qwen3tts": "qwen3tts-0.6b", "orpheus": "orpheus-3b", "dia": "dia-1.6b"}
+                   "qwen3tts": "qwen3tts-0.6b", "orpheus": "orpheus-3b", "dia": "dia-1.6b",
+                   "zonos3": "zonos3-mini"}
     assert all(i in ms.MODELS and ms.MODELS[i][0] == "tts" for i in ids.values())
     cfg.qwen3tts_size = "1.7B"
     assert catalog.model_id(cfg, catalog.spec("qwen3tts")) == "qwen3tts-1.7b"

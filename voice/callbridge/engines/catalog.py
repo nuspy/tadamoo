@@ -142,6 +142,15 @@ SPECS: tuple[EngineSpec, ...] = (
         venv="dia", helper="dia_tts_helper.py", model="dia-1.6b",
         note="dialogo con marcatori non verbali — solo inglese",
         realtime=0.5),
+    EngineSpec(
+        id="zonos3", name="ZONOS3-Mini", engine="zonos3", voices_from="zonos3",
+        langs=("it", "en", "fr", "es", "de", "pt", "nl", "pl", "ru", "sv", "tr", "uk", "cs", "da", "fi", "el", "hu",
+               "no", "ro", "sk", "bg", "zh", "ja", "ko", "ar", "he", "vi", "id", "th", "tl", "ms", "ka", "hi",
+               "bn", "ta", "te", "mr", "gu", "kn", "ml", "pa", "or", "ur"),
+        venv="zonos3", helper="zonos3_tts_helper.py", model="zonos3-mini",
+        note="43 lingue con l'ungherese, voci da disegnare e clonare, emozioni e modo di parlare per frase",
+        realtime=25.0, streaming=True,
+        cfg_env={"ZONOS3_DECODER": "zonos3_decoder", "ZONOS3_SPEED": "zonos3_speed"}),
 )
 
 _BY_ID = {s.id: s for s in SPECS}
@@ -231,7 +240,21 @@ def voci(cfg, s: EngineSpec, router=None) -> list[dict]:
             out += [{"voice": v, "lang": lg, "language": "preimpostata"}
                     for v, lg in _QWEN3_PRESET]
         return out
+    if s.voices_from == "zonos3":
+        return zonos3_voci()
     return []
+
+
+def zonos3_voci(base: str | None = None) -> list[dict]:
+    """ZONOS3-Mini's voices: the model's own (with their language) and the person's, saved in <models folder>/tts/zonos3-voices."""
+    from . import zonos3_voices as zv
+    root = models_store.root() if base is None else base
+    own = zv.own_voices(zv.own_dir(root))
+    out = [{"voice": v["name"], "lang": v["lang"], "language": "disegnata" if v["kind"] == "design" else "clonata", "own": True}
+           for v in own.values()]
+    out += [{"voice": n, "lang": v["lang"], "language": "integrata", "gender": v["gender"], "style": v["style"]}
+            for n, v in zv.default_voices(models_store.folder("tts", "zonos3-mini", root)).items() if n not in own]
+    return out
 
 
 _xtts_cache: list[str] | None = None

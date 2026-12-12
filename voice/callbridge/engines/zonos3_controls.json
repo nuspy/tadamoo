@@ -1,0 +1,597 @@
+{
+ "bundle": "studio_mect60k_x10",
+ "groups": [
+  "who",
+  "texture",
+  "room",
+  "delivery",
+  "mood"
+ ],
+ "controls": [
+  {
+   "id": "gender",
+   "group": "who",
+   "type": "bipolar",
+   "poles": [
+    "masculine",
+    "feminine"
+   ],
+   "map": {
+    "-": {
+     "identity.gender": -1
+    },
+    "+": {
+     "identity.gender": 1
+    }
+   },
+   "range": [
+    -3,
+    3
+   ],
+   "safe": [
+    -2,
+    2
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "age",
+   "group": "who",
+   "type": "bipolar",
+   "poles": [
+    "younger",
+    "older"
+   ],
+   "map": {
+    "-": {
+     "identity.age": -1
+    },
+    "+": {
+     "identity.age": 1
+    }
+   },
+   "range": [
+    -3,
+    3
+   ],
+   "safe": [
+    -2,
+    2
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "pitch",
+   "group": "who",
+   "type": "bipolar",
+   "poles": [
+    "lower",
+    "higher"
+   ],
+   "map": {
+    "-": {
+     "pitch.pitch": -1
+    },
+    "+": {
+     "pitch.pitch": 1
+    }
+   },
+   "range": [
+    -3,
+    3
+   ],
+   "safe": [
+    -2,
+    2
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "range",
+   "group": "who",
+   "type": "bipolar",
+   "poles": [
+    "monotone",
+    "varied"
+   ],
+   "map": {
+    "-": {
+     "pitch.pitch_range": -1
+    },
+    "+": {
+     "pitch.pitch_range": 1
+    }
+   },
+   "range": [
+    -3,
+    3
+   ],
+   "safe": [
+    -2,
+    2
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "deep",
+   "group": "texture",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "texture.deep": 1
+    }
+   },
+   "range": [
+    0,
+    6
+   ],
+   "safe": [
+    0,
+    4
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "bright",
+   "group": "texture",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "texture.shrill": 1
+    }
+   },
+   "range": [
+    0,
+    6
+   ],
+   "safe": [
+    0,
+    4
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "husky",
+   "group": "texture",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "texture.husky": 1
+    }
+   },
+   "range": [
+    0,
+    6
+   ],
+   "safe": [
+    0,
+    4
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "raspy",
+   "group": "texture",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "texture.raspy": 1
+    }
+   },
+   "range": [
+    0,
+    6
+   ],
+   "safe": [
+    0,
+    4
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "soft",
+   "group": "texture",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "texture.soft": 1
+    }
+   },
+   "range": [
+    0,
+    6
+   ],
+   "safe": [
+    0,
+    4
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "authority",
+   "group": "texture",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "texture.authoritative": 1
+    }
+   },
+   "range": [
+    0,
+    6
+   ],
+   "safe": [
+    0,
+    4
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "room",
+   "group": "room",
+   "type": "bipolar",
+   "poles": [
+    "phone",
+    "studio"
+   ],
+   "map": {
+    "-": {
+     "room.clean": -1
+    },
+    "+": {
+     "room.clean": 1
+    }
+   },
+   "range": [
+    -4,
+    6
+   ],
+   "safe": [
+    -2,
+    4
+   ],
+   "spannable": false,
+   "raw": true
+  },
+  {
+   "id": "projection",
+   "group": "delivery",
+   "type": "bipolar",
+   "poles": [
+    "whisper",
+    "loud"
+   ],
+   "map": {
+    "-": {
+     "delivery.whisper": 1
+    },
+    "+": {
+     "delivery.loud": 1
+    }
+   },
+   "range": [
+    -3,
+    4
+   ],
+   "safe": [
+    -1.5,
+    2
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "pace",
+   "group": "delivery",
+   "type": "bipolar",
+   "poles": [
+    "slower",
+    "faster"
+   ],
+   "map": {
+    "-": {
+     "delivery.tempo": -1
+    },
+    "+": {
+     "delivery.tempo": 1
+    }
+   },
+   "range": [
+    -3,
+    3
+   ],
+   "safe": [
+    -2,
+    2
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "chatty",
+   "group": "delivery",
+   "type": "bipolar",
+   "poles": [
+    "read",
+    "chatty"
+   ],
+   "map": {
+    "-": {
+     "delivery.conversational": -1
+    },
+    "+": {
+     "delivery.conversational": 1
+    }
+   },
+   "range": [
+    -5,
+    5
+   ],
+   "safe": [
+    -4,
+    4
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "hesitant",
+   "group": "delivery",
+   "type": "bipolar",
+   "poles": [
+    "fluent",
+    "hesitant"
+   ],
+   "map": {
+    "-": {
+     "disfluency.disfluent": -1
+    },
+    "+": {
+     "disfluency.disfluent": 1
+    }
+   },
+   "range": [
+    -8,
+    20
+   ],
+   "safe": [
+    -8,
+    8
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "lively",
+   "group": "delivery",
+   "type": "bipolar",
+   "poles": [
+    "flat",
+    "lively"
+   ],
+   "map": {
+    "-": {
+     "expressive.expressive": -1
+    },
+    "+": {
+     "expressive.expressive": 1
+    }
+   },
+   "range": [
+    -16,
+    16
+   ],
+   "safe": [
+    -8,
+    8
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "emphasis",
+   "group": "delivery",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "emphasis_nv_nodur.emphasis": 4.0,
+     "mood.arousal": 1.0
+    }
+   },
+   "range": [
+    0,
+    6
+   ],
+   "safe": [
+    0,
+    6
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "valence",
+   "group": "mood",
+   "type": "bipolar",
+   "poles": [
+    "negative",
+    "positive"
+   ],
+   "map": {
+    "-": {
+     "mood.valence": -1
+    },
+    "+": {
+     "mood.valence": 1
+    }
+   },
+   "range": [
+    -6,
+    6
+   ],
+   "safe": [
+    -4,
+    4
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "arousal",
+   "group": "mood",
+   "type": "bipolar",
+   "poles": [
+    "calm",
+    "excited"
+   ],
+   "map": {
+    "-": {
+     "mood.arousal": -1
+    },
+    "+": {
+     "mood.arousal": 1
+    }
+   },
+   "range": [
+    -6,
+    6
+   ],
+   "safe": [
+    -4,
+    4
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "angry",
+   "group": "mood",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "emotions.angry": 1
+    }
+   },
+   "range": [
+    0,
+    6
+   ],
+   "safe": [
+    0,
+    4
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "happy",
+   "group": "mood",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "emotions.happy": 1
+    }
+   },
+   "range": [
+    0,
+    6
+   ],
+   "safe": [
+    0,
+    4
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "sad",
+   "group": "mood",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "emotions.sad": 1
+    }
+   },
+   "range": [
+    0,
+    8
+   ],
+   "safe": [
+    0,
+    6
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "calm",
+   "group": "mood",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "emotions.serene": 1
+    }
+   },
+   "range": [
+    0,
+    8
+   ],
+   "safe": [
+    0,
+    6
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "scared",
+   "group": "mood",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "emotions.scared": 1
+    }
+   },
+   "range": [
+    0,
+    14
+   ],
+   "safe": [
+    0,
+    12
+   ],
+   "spannable": true,
+   "raw": false
+  },
+  {
+   "id": "confused",
+   "group": "mood",
+   "type": "unipolar",
+   "map": {
+    "+": {
+     "emotions.confused": 1
+    }
+   },
+   "range": [
+    0,
+    4
+   ],
+   "safe": [
+    0,
+    3
+   ],
+   "spannable": true,
+   "raw": false
+  }
+ ]
+}

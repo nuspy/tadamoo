@@ -512,6 +512,14 @@ class Config:
     qwen3tts_device: str = "cuda"
     qwen3tts_gpu_memory: str = "dedicated"
     qwen3tts_size: str = "0.6B"            # "0.6B" | "1.7B"
+    # ZONOS3-Mini (its native server in tts-venvs/zonos3/bin). The audio decoder: "light" (zac-keep2) or "full" (zac, 2.2 GB more); its own
+    # speed (the audio sped up with the pitch kept); how a voice is cloned: "embedding" (the small speaker encoder) or "reference" (the
+    # reference encoder and its SSL teacher, loaded only while cloning).
+    zonos3_device: str = "cuda"
+    zonos3_gpu_memory: str = "dedicated"
+    zonos3_decoder: str = "light"
+    zonos3_speed: float = 1.1
+    zonos3_clone: str = "embedding"
     # Streaming TTS: i motori che lo sanno fare (catalogo, `streaming=True`)
     # consegnano l'audio A PEZZI mentre generano la frase, invece di attendere
     # la frase intera. Adattivo: si va a pezzi solo quando l'audio gia' pronto

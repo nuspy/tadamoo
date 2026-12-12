@@ -20,6 +20,7 @@ The file is the one serve/voice_settings.py writes:
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
      "custom_words": ["Shan", "TaDaMoo"],
+     "zonos3": {"decoder": "light|full", "speed": 0.7..1.5, "clone": "embedding|reference"},
      "wake": {"action": "off|voice|avatar", "phrase": "Hey Shan", "owner_only": true|false,
               "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600}}
 This module reads it without importing `serve` or `tadamoo` (the service has its own interpreter). A missing, unreadable or damaged file,
@@ -50,7 +51,10 @@ _BASE_URL_RE = re.compile(r"^http://(?:127\.0\.0\.1|localhost|\[::1\]):[0-9]{1,5
 MEMORY = ("vram", "ram")
 # Config field prefix of each TTS engine's (device, memory) pair.
 _TTS_KEYS = {"kokoro": "tts", "piper": "piper", "chatterbox": "chatterbox", "xtts": "xtts", "cosyvoice": "cosyvoice",
-             "qwen3tts": "qwen3tts", "orpheus": "orpheus", "dia": "dia"}
+             "qwen3tts": "qwen3tts", "orpheus": "orpheus", "dia": "dia", "zonos3": "zonos3"}
+ZONOS3_DECODERS = ("light", "full")
+ZONOS3_CLONE = ("embedding", "reference")
+ZONOS3_SPEED = (0.7, 1.5)
 
 
 @dataclass(frozen=True)
@@ -198,6 +202,7 @@ class Settings:
     venvs_dir: str = ""
     avatar_python: str = ""
     custom_words: tuple = ()        # the person's own words, given to the speech recognition with every transcription
+    zonos3: "Zonos3" = None         # ZONOS3-Mini's own settings (None: the defaults)
 
 
 def _read(path) -> dict:
@@ -311,6 +316,21 @@ def custom_words(stored) -> tuple:
     return tuple(dict.fromkeys(out))
 
 
+@dataclass(frozen=True)
+class Zonos3:
+    decoder: str = "light"
+    speed: float = 1.1
+    clone: str = "embedding"
+
+    @classmethod
+    def parse(cls, stored) -> "Zonos3":
+        stored = stored if isinstance(stored, dict) else {}
+        sp = stored.get("speed")
+        ok = isinstance(sp, (int, float)) and not isinstance(sp, bool) and ZONOS3_SPEED[0] <= sp <= ZONOS3_SPEED[1]
+        return cls(stored["decoder"] if stored.get("decoder") in ZONOS3_DECODERS else cls.decoder, round(float(sp), 2) if ok else cls.speed,
+                   stored["clone"] if stored.get("clone") in ZONOS3_CLONE else cls.clone)
+
+
 def _wake(stored) -> Wake:
     stored = stored if isinstance(stored, dict) else {}
     action = stored.get("action") if stored.get("action") in WAKE_ACTIONS else Wake.action
@@ -344,7 +364,7 @@ def load(path, default_models_dir: str = "") -> Settings:
                     str(Path(path).resolve().parent / "voice" / "avatars"),
                     _meetings(data.get("meetings")), str(Path(path).resolve().parent / "meetings-audit.jsonl"), Interruptions.parse(data.get("interruptions")),
                     LanguageSettings.parse(data.get("language")), _dictation(data.get("dictation")), _wake(data.get("wake")), venvs_dir, avatar_python,
-                    custom_words(data.get("custom_words")))
+                    custom_words(data.get("custom_words")), Zonos3.parse(data.get("zonos3")))
 
 
 def is_enabled(choice: Choice, models_dir: str) -> bool:
@@ -417,6 +437,8 @@ def overrides(settings: Settings) -> dict:
                language_voices=dict(lang.voices))
     out.update(dictation_enabled=settings.dictation.enabled, dictation_hotkey=settings.dictation.hotkey)
     out["stt_custom_words"] = settings.custom_words
+    z = settings.zonos3 or Zonos3()
+    out.update(zonos3_decoder=z.decoder, zonos3_speed=z.speed, zonos3_clone=z.clone)
     w = settings.wake
     out.update(wake_action=w.action, wake_phrase=w.phrase, wake_owner_only=w.owner_only, wake_generic=w.generic, wake_sensitivity=w.sensitivity,
                wake_idle_s=w.idle_s, wake_duplex=w.duplex)
@@ -439,7 +461,7 @@ def helper_env(settings: Settings) -> dict[str, dict[str, str]]:
     return env
 
 
-_TTS_FIELDS = ("tts_engine", "qwen3tts_size", "kokoro_model_dir", "piper_model_dir")
+_TTS_FIELDS = ("tts_engine", "qwen3tts_size", "zonos3_decoder", "zonos3_speed", "kokoro_model_dir", "piper_model_dir")
 
 
 def tts_snapshot(config) -> dict:
@@ -460,6 +482,8 @@ def tts_changes(before: dict, after: dict) -> tuple[set | None, bool]:
     changed = {e for e in _TTS_KEYS if before[e] != after[e]}
     if before["qwen3tts_size"] != after["qwen3tts_size"]:
         changed.add("qwen3tts")
+    if (before["zonos3_decoder"], before["zonos3_speed"]) != (after["zonos3_decoder"], after["zonos3_speed"]):
+        changed.add("zonos3")                     # the helper reads them when it starts
     return changed, False
 
 

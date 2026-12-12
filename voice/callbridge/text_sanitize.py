@@ -473,6 +473,12 @@ class TtsTextFilter:
         """Fine risposta: emette il residuo ripulito (scartando blocchi aperti)."""
         return self._drain(final=True)
 
+    def cut(self) -> list[str]:
+        """A boundary the next text must not join (a voice tag starts there): what is pending goes out now, unless a block is still open."""
+        if _OPEN_MARKER.search(_strip_blocks(self._buf)):
+            return []
+        return self._drain(final=True)
+
     def _drain(self, final: bool) -> list[str]:
         # 1) togli i blocchi COMPLETI (think / azioni / tool)
         self._buf = _strip_blocks(self._buf)

@@ -23,8 +23,8 @@ from dataclasses import dataclass
 from .language_follow import iso
 from .voice_commands import LANG_TABLE, table_key
 
-# Engines whose voices are speakers rendered in any language of the engine (catalog.EngineSpec.voices_from == "cloned").
-IDENTITY_ENGINES = ("xtts", "chatterbox", "cosyvoice", "qwen3tts", "dia")
+# Engines whose voices are speakers rendered in any language of the engine (catalog.EngineSpec.voices_from "cloned" or "zonos3").
+IDENTITY_ENGINES = ("xtts", "chatterbox", "cosyvoice", "qwen3tts", "dia", "zonos3")
 
 FALLBACK = "fallback"            # the selected engine cannot speak the language: Piper does
 ENGINE_CANNOT = "engine_cannot"  # it cannot, and Piper has no voice for it either

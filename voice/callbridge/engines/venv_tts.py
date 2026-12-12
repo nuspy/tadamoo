@@ -202,12 +202,12 @@ class VenvTtsEngine:
         self._kill_locked()
         return True
 
-    def synth(self, text: str, voice: str, lang: str, speed: float):
-        """Sintetizza -> (float32 mono, sample_rate). Thread-safe."""
+    def synth(self, text: str, voice: str, lang: str, speed: float, style: dict | None = None):
+        """Sintetizza -> (float32 mono, sample_rate). Thread-safe. `style`: the line's control doses, for the helpers that take them."""
         text = (text or "").strip()
         if not text:
             return np.zeros(0, dtype=np.float32), int(self._sr or 24000)
-        req = {"text": text, "voice": voice or "", "lang": lang or "it", "speed": float(speed)}
+        req = {"text": text, "voice": voice or "", "lang": lang or "it", "speed": float(speed), **({"style": style} if style else {})}
         with self._lock:
             proc = self._invia_locked(req)
             header = _read_exact(proc.stdout, 8)
@@ -239,7 +239,7 @@ class VenvTtsEngine:
             self._sr = int(sr)
             return np.frombuffer(data, dtype="<f4").astype(np.float32), int(sr)
 
-    def synth_stream(self, text: str, voice: str, lang: str, speed: float):
+    def synth_stream(self, text: str, voice: str, lang: str, speed: float, style: dict | None = None):
         """Generatore di (float32 mono, sample_rate) mentre l'helper genera.
 
         Tiene il lucchetto della pipe per tutta la frase: se chi consuma smette
@@ -249,7 +249,8 @@ class VenvTtsEngine:
         text = (text or "").strip()
         if not text:
             return
-        req = {"text": text, "voice": voice or "", "lang": lang or "it", "speed": float(speed), "stream": True}
+        req = {"text": text, "voice": voice or "", "lang": lang or "it", "speed": float(speed), "stream": True,
+               **({"style": style} if style else {})}
         with self._lock:
             proc = self._invia_locked(req)
             consegna = True

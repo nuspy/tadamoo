@@ -450,6 +450,7 @@ class NativeTtsClient:
         self._lang = "it"
         self._speed = 1.0
         self._engine_id = ""    # motore imposto per la voce corrente ("" = deduci)
+        self._style: dict = {}  # the controls of the text being buffered (voice_style.py), for the engines that have them
         # Respiro imposto dopo la punteggiatura. Letto dalla config a ogni job
         # (vedi _worker), così il valore cambiato dalla GUI vale subito.
         self._pausa_frase = float(getattr(cfg, "tts_pause_sentence_s", 0.5)) if cfg else 0.5
@@ -488,6 +489,9 @@ class NativeTtsClient:
         self._voice, self._lang, self._speed = voice, lang, float(speed)
         self._engine_id = (engine or "").strip()
 
+    def set_style(self, style: dict) -> None:
+        self._style = dict(style or {})
+
     def send_text(self, chunk: str) -> None:
         if chunk:
             self._buf.append(chunk)
@@ -497,7 +501,7 @@ class NativeTtsClient:
         self._buf = []
         if text:
             self._jobs.put((text, self.generation, self._voice, self._lang,
-                            self._speed, self._engine_id))
+                            self._speed, self._engine_id, self._style))
 
     def end(self) -> None:
         self.flush()
@@ -564,7 +568,7 @@ class NativeTtsClient:
     def _worker(self) -> None:
         while not self._stop.is_set():
             try:
-                text, gen, voice, lang, speed, engine = self._jobs.get(timeout=0.2)
+                text, gen, voice, lang, speed, engine, style = self._jobs.get(timeout=0.2)
             except queue.Empty:
                 continue
             if gen != self.generation:
@@ -593,7 +597,7 @@ class NativeTtsClient:
                     self._frase_in_corso = self._frase
                     if self._va_streammata(voice, engine):
                         if self._sintetizza_a_pezzi(sent, pausa, gen, voice, lang,
-                                                    speed, engine) != gen:
+                                                    speed, engine, style) != gen:
                             # Interruzione morbida a meta': la frase e' stata
                             # completata, il resto del vecchio testo no.
                             break
@@ -602,8 +606,8 @@ class NativeTtsClient:
                         # `engine` esplicito quando la persona ne ha scelto uno:
                         # il router altrimenti lo deduce dal NOME della voce, e
                         # le voci clonate hanno lo stesso nome su piu' motori.
-                        samples, sr = (self._engine.synth(sent, voice, lang, speed, engine)
-                                       if engine else
+                        samples, sr = (self._engine.synth(sent, voice, lang, speed, engine, **({"style": style} if style else {}))
+                                       if engine or style else
                                        self._engine.synth(sent, voice, lang, speed))
                     except Exception as e:  # noqa: BLE001 - sintesi fallita
                         log.error("TTS nativo: sintesi fallita per %r: %s", sent[:60], e)
@@ -660,7 +664,7 @@ class NativeTtsClient:
             return False
 
     def _sintetizza_a_pezzi(self, sent: str, pausa: float, gen: int, voice: str,
-                            lang: str, speed: float, engine: str) -> int:
+                            lang: str, speed: float, engine: str, style: dict | None = None) -> int:
         """Consegna `sent` a pezzi mentre il motore la genera.
 
         Ritorna la generazione a cui sono stati attribuiti i pezzi: cambia se
@@ -670,7 +674,7 @@ class NativeTtsClient:
         primo = True
         sr = 24000
         t0 = time.perf_counter()
-        stream = self._engine.synth_stream(sent, voice, lang, speed, engine)
+        stream = self._engine.synth_stream(sent, voice, lang, speed, engine, **({"style": style} if style else {}))
         try:
             for samples, sr in stream:
                 if self._stop.is_set():
