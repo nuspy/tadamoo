@@ -38,6 +38,36 @@ class CardTabsPageTest(base.PlansApiBase):
         css = (WEB / "cardtabs.css").read_text(encoding="utf-8")
         self.assertIn(".ct-scroll { max-height: min(var(--ct-list-h, 520px), calc(70vh / var(--z, 1)));", css)
 
+    def test_collapsible_blocks_of_settings_are_always_open_and_viewers_of_long_content_still_fold(self):
+        js = (WEB / "unfold.js").read_text(encoding="utf-8")
+        self.assertIn('const OPEN = "details:not(" + FOLD + ")";', js)
+        for keep in (".think", ".atool", ".agroup", ".compacted", ".orig", ".diagram-src", "[data-fold]"):
+            self.assertIn(keep, js)
+        self.assertIn('if (!d.open) d.open = true;', js)
+        self.assertIn('<script defer src="web/unfold.js"></script>', (WEB.parent / "web" / "index.html").read_text(encoding="utf-8"))
+        marked = {"branches.js": 'd.dataset.fold = ""', "changes.js": 'details.dataset.fold = ""', "checkpoints.js": 'd.dataset.fold = ""',
+                  "download.js": "<details data-fold><summary>", "models.js": "<details data-fold><summary>", "converter.js": "<details data-fold><summary>",
+                  "canary.js": 'ui.repBox.dataset.fold = ""'}
+        for name, text in marked.items():
+            self.assertIn(text, (WEB / name).read_text(encoding="utf-8"), name)
+        self.assertIn("details.unfolded > summary { list-style: none; cursor: default; }", (WEB / "app.css").read_text(encoding="utf-8"))
+        loader = (WEB / "loader.js").read_text(encoding="utf-8")
+        self.assertIn('const fs = document.createElement("fieldset");', loader)       # Models > Basalt+ > Advanced: plain fields
+        self.assertNotIn('adv ? "details" : "fieldset"', loader)
+
+    def test_a_setup_panel_drawn_open_does_not_ask_again_after_a_failure(self):
+        js = (WEB / "voicetrain.js").read_text(encoding="utf-8")
+        self.assertIn("!(setupMsg[engine] || {}).bad) loadSetup(engine, false)", js)
+        self.assertIn('T("vtr.setup.again")', js)
+        self.assertEqual(I18N.count('"vtr.setup.again":'), 2)
+
+    def test_lists_scroll_on_every_page_but_logs_and_the_conversation(self):
+        js = (WEB / "cardtabs.js").read_text(encoding="utf-8")
+        self.assertIn("if (!view.hidden && !view.matches(NO_LIST_VIEW)) scrollLists(view);", js)
+        self.assertIn('const NO_LIST_VIEW = "#view-chat";', js)
+        self.assertIn(".rl-log, .log, [role='log']", js)
+        self.assertIn("const LIST_MAX = 5;", js)
+
     def test_the_locked_technical_session_says_why(self):
         loader = (WEB / "loader.js").read_text(encoding="utf-8")
         self.assertIn('T("side.blocked")', loader)

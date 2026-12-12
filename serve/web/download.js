@@ -171,7 +171,7 @@
       <div class="mdl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(t("job", name))}"><i style="width:${pct}%"></i></div>
       <p class="mdl-job-s">${esc(line.join(" · "))}</p>
       ${err ? `<p class="ferr" role="alert">${esc(err)}</p>` : ""}${res ? `<p class="mdl-job-r">${esc(res)}</p>` : ""}
-      <details><summary>${esc(t("log"))}</summary><pre class="mdl-log">${esc((j.log || []).join("\n"))}</pre></details>
+      <details data-fold><summary>${esc(t("log"))}</summary><pre class="mdl-log">${esc((j.log || []).join("\n"))}</pre></details>
       <div class="mdl-act">${live ? `<button type="button" class="btn ghost" data-d="stop">${esc(t("stop"))}</button>`
         : (j.phase === "failed" || j.phase === "cancelled") && e && e.downloadable ? `<button type="button" class="btn primary" data-d="get" data-id="${esc(j.id)}">${esc(t("resume"))}</button>` : ""}</div>
     </section>`;

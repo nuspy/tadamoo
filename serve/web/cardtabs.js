@@ -9,12 +9,16 @@
   const BOX = "section.sec, section.vt-card, section.vl-card, section.rg-box, div.me-block, [data-ct-group], .ldform fieldset.ldgroup, .ldform details.ldgroup, details.ldsafe";   // the last two: the groups of the engine's load form
   // the pages kept as they were drawn before the tabs: the Chat, Plans, Cron Jobs and every page of Monitor
   const SKIP = "#view-chat, #view-plans, #view-cron, #view-stats, #view-hardware, #view-logs, #view-security, #view-vram, [data-ct-skip], dialog";
+  const NO_LIST_VIEW = "#view-chat";      // the conversation: its replies keep their lists as written
   const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-narrow"];
   const KEY = "tadamoo.cardtabs";
   const LONG = 0.9;                     // a container taller than this share of the window flows into columns
   const COL = 440;                      // the narrowest column, in CSS pixels
-  const LIST_ROWS = 4.5;                // a list of more rows than this scrolls in a box this many rows tall: the half row says there is more
+  const LIST_MAX = 5;                   // a list of more rows than this scrolls,
+  const LIST_ROWS = 4.5;                // in a box this many rows tall: the half row says there is more
   // repeated items that are not a list in the markup but are shown as one; form fields, groups of them and plain paragraphs are not a list
+  // where a list is left as drawn: the load form, the tabs, the text of a reply or a document, code and logs
+  const NO_LIST = ".ldform, .ct-tabs, .msg, .msgs, .md, .bubble, pre, code, dialog, [data-ct-skip], .rl-log, .log, [role='log']";
   const NOT_ITEM = ".field, fieldset, details.ldgroup, label, input, select, textarea, button, p, h2, h3, h4, legend, section, .ct-tabs, .sh";
   const EVERY = 200;                    // at most one redraw in this many milliseconds while a page keeps changing
   let chosen = {};
@@ -179,6 +183,11 @@
     for (const old of box.querySelectorAll(".ct-cols")) if (old !== target || !cols) cls(old, "ct-cols", false);
     // a container that needs no columns is as wide as two of them, not the whole page; tables, charts and grids of its own keep the width
     cls(box, "ct-narrow", !cols && !box.querySelector("table, canvas, svg, video, iframe") && !(target && multi(target)));
+    scrollLists(box);
+  }
+
+  // every long list of a part of the page scrolls in its own box
+  function scrollLists(box) {
     for (const list of lists(box)) {
       if (list.parentElement.closest(".ct-scroll")) { cls(list, "ct-scroll", false); continue; }   // one scrolling box, not one inside another
       const h = rowsHeight(list);
@@ -193,16 +202,16 @@
     const found = new Set(box.querySelectorAll("ul, ol, table, [role='list']"));
     for (const e of box.querySelectorAll("div")) {
       const kids = [...e.children].filter(c => !c.hidden);
-      if (kids.length <= LIST_ROWS || kids.some(c => c.matches(NOT_ITEM) || c.querySelector(".field, fieldset"))) continue;
+      if (kids.length <= LIST_MAX || kids.some(c => c.matches(NOT_ITEM) || c.querySelector(".field, fieldset"))) continue;
       const sig = c => c.tagName + "." + [...c.classList].filter(k => !k.startsWith("ct-")).sort().join(".");
       const counts = new Map();
       for (const c of kids) counts.set(sig(c), (counts.get(sig(c)) || 0) + 1);
       if (Math.max(...counts.values()) >= kids.length * 0.8) found.add(e);
     }
-    return [...found].filter(l => !l.closest(".ldform, .ct-tabs") && l.offsetParent);
+    return [...found].filter(l => !l.closest(NO_LIST) && l.offsetParent);
   }
 
-  // the height of the first LIST_ROWS rows of a list, in CSS pixels; 0 when it has no more rows than that. Items that sit side by side
+  // the height of the first LIST_ROWS rows of a list, in CSS pixels; 0 when it has LIST_MAX rows or fewer. Items that sit side by side
   // (chips, a grid of cards) make one row; the scroll position does not change where an item sits in its list.
   function rowsHeight(list) {
     const items = list.matches("table") ? [...list.querySelectorAll("tr")] : [...list.children];
@@ -212,7 +221,7 @@
       if (!tops.length || it.offsetTop > tops[tops.length - 1].top + 1) tops.push({ top: it.offsetTop, h: it.offsetHeight });
     }
     const whole = Math.floor(LIST_ROWS);
-    if (tops.length <= LIST_ROWS) return 0;
+    if (tops.length <= LIST_MAX) return 0;
     const pad = parseFloat(getComputedStyle(list).paddingTop) || 0;
     return Math.round(pad + tops[whole].top - tops[0].top + tops[whole].h * (LIST_ROWS - whole));
   }
@@ -226,6 +235,7 @@
         const boxes = view.hidden || view.matches(SKIP) ? [] : tabsOf(view);
         if (boxes.length >= 2) draw(view, boxes, marks);
         else if (row) row.remove();
+        if (!view.hidden && !view.matches(NO_LIST_VIEW)) scrollLists(view);   // the pages with no folders too
       }
       // what is no longer part of a row of tabs (its sub-tab changed, it is alone now) is shown as the page draws it
       for (const e of document.querySelectorAll(".ct-off, .ct-on, .ct-wrap, .ct-flat, .ct-page, .ct-narrow")) {

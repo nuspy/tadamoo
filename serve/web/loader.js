@@ -79,11 +79,9 @@
     $("#ld-fields").replaceChildren(...groups.filter(g => !MODEL_GROUPS.includes(g)).map(g => drawn.get(g)));
   }
   function group(g) {
-    const adv = g === "advanced";                     // rarely changed: folded away until opened
-    const head = adv ? "summary" : "legend";
-    const fs = document.createElement(adv ? "details" : "fieldset");
-    fs.className = "ldgroup" + (adv ? " ldadv" : "");
-    fs.innerHTML = `<${head}>${esc(T("ld.g." + g))}</${head}><div class="fields"></div>`;
+    const fs = document.createElement("fieldset");
+    fs.className = "ldgroup" + (g === "advanced" ? " ldadv" : "");
+    fs.innerHTML = `<legend>${esc(T("ld.g." + g))}</legend><div class="fields"></div>`;
     const grid = fs.querySelector(".fields");
     for (const f of FIELDS.filter(x => x.group === g)) {
       const id = fid(f.name), help = `${id}-h`, key = f.name === "mtp" ? "mtp" : f.name;

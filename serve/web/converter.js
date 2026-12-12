@@ -140,7 +140,7 @@
         ((plan.problems || []).length ? `<ul class="cv-bad">${plan.problems.map(p => `<li>${esc(LANG === "it" ? p.text_it : p.text)}</li>`).join("")}</ul>` : "") +
         ((plan.warnings || []).length ? `<ul class="cv-warn">${plan.warnings.map(w => `<li>${esc(say(w))}</li>`).join("")}</ul>` : "") +
         `<p class="dim">${esc(T("cv.steps", plan.steps.map(s => T("cv.step." + s)).join(" → ")))}</p>` +
-        `<details><summary>${esc(T("cv.cmd"))}</summary><pre class="cv-cmd">python tools/convert/convert.py ${esc(plan.args.map(a => /\s/.test(a) ? `"${a}"` : a).join(" "))}</pre></details>`;
+        `<details data-fold><summary>${esc(T("cv.cmd"))}</summary><pre class="cv-cmd">python tools/convert/convert.py ${esc(plan.args.map(a => /\s/.test(a) ? `"${a}"` : a).join(" "))}</pre></details>`;
       go.textContent = T("cv.go.size", gib(plan.estimate_bytes));
       go.disabled = !plan.ok || !!(convJob && convJob.phase === "running");
     }, soon ? 0 : 350);

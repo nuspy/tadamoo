@@ -216,10 +216,21 @@
   function setupPanel(engine) {
     const d = el("details", "vtr-setup");
     d.id = "vtr-setup-" + engine; d.open = !!opened[engine];
-    d.addEventListener("toggle", () => { opened[engine] = d.open; if (d.open && !setups[engine] && !working[engine]) loadSetup(engine, false); });
+    // opened, it loads the setup once; after a failure it waits for Try again, so a panel drawn open does not ask over and over
+    d.addEventListener("toggle", () => { opened[engine] = d.open; if (d.open && !setups[engine] && !working[engine] && !(setupMsg[engine] || {}).bad) loadSetup(engine, false); });
     d.append(el("summary", "", T("vtr.setup")));
     const s = setups[engine];
-    if (!s) { d.append(el("p", "vtr-text", T("vtr.setup.loading")), note((setupMsg[engine] || {}).text, true)); return d; }
+    if (!s) {
+      const failed = (setupMsg[engine] || {}).bad;
+      d.append(el("p", "vtr-text", failed ? "" : T("vtr.setup.loading")), note((setupMsg[engine] || {}).text, true));
+      if (failed) {
+        const again = el("button", "btn", T("vtr.setup.again"));
+        again.type = "button"; again.id = "vtr-setup-again-" + engine; again.disabled = !!working[engine];
+        again.onclick = () => loadSetup(engine, false);
+        d.append(again);
+      }
+      return d;
+    }
     d.append(el("p", "vtr-text", T("vtr.setup.intro")));
     const list = el("ul", "vtr-list vtr-checks");
     for (const c of s.items) {

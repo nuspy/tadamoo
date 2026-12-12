@@ -202,7 +202,7 @@
       <div class="mdl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(t("job." + j.kind, j.name || ""))}"><i style="width:${pct}%"></i></div>
       <p class="mdl-job-s">${running && j.step ? esc(t("step." + j.step)) + " · " : ""}${pct}%${bytes}</p>
       ${j.error ? `<p class="ferr">${esc(j.error)}</p>` : ""}${res ? `<p class="mdl-job-r">${esc(res)}</p>` : ""}
-      <details><summary>${esc(t("log"))}</summary><pre class="mdl-log">${esc((j.log || []).join("\n"))}</pre></details>
+      <details data-fold><summary>${esc(t("log"))}</summary><pre class="mdl-log">${esc((j.log || []).join("\n"))}</pre></details>
       ${running ? `<div class="mdl-act"><button type="button" class="btn ghost" data-m="cancel">${esc(t("stop"))}</button></div>` : ""}
     </section>`;
   }
@@ -287,7 +287,7 @@
             <input id="mdl-out" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="mdl-out-h">
             <p class="help" id="mdl-out-h"></p></div>
           <ul class="mdl-problems" role="alert"></ul>
-          <details><summary>${esc(t("cmd"))}</summary><code class="mdl-cmd"></code></details>
+          <details data-fold><summary>${esc(t("cmd"))}</summary><code class="mdl-cmd"></code></details>
           <div class="setactions"><button value="cancel" class="btn ghost">${esc(t("cancel"))}</button>
             <button type="button" class="btn primary" data-m="go" disabled></button></div>
         </form></dialog>`);
