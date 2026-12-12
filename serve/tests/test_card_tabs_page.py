@@ -38,22 +38,30 @@ class CardTabsPageTest(base.PlansApiBase):
         css = (WEB / "cardtabs.css").read_text(encoding="utf-8")
         self.assertIn(".ct-scroll { max-height: min(var(--ct-list-h, 520px), calc(70vh / var(--z, 1)));", css)
 
-    def test_collapsible_blocks_of_settings_are_always_open_and_viewers_of_long_content_still_fold(self):
+    def test_every_collapsible_block_is_always_open(self):
         js = (WEB / "unfold.js").read_text(encoding="utf-8")
-        self.assertIn('const OPEN = "details:not(" + FOLD + ")";', js)
-        for keep in (".think", ".atool", ".agroup", ".compacted", ".orig", ".diagram-src", "[data-fold]"):
-            self.assertIn(keep, js)
+        self.assertIn('const OPEN = "details";', js)
         self.assertIn('if (!d.open) d.open = true;', js)
-        self.assertIn('<script defer src="web/unfold.js"></script>', (WEB.parent / "web" / "index.html").read_text(encoding="utf-8"))
-        marked = {"branches.js": 'd.dataset.fold = ""', "changes.js": 'details.dataset.fold = ""', "checkpoints.js": 'd.dataset.fold = ""',
-                  "download.js": "<details data-fold><summary>", "models.js": "<details data-fold><summary>", "converter.js": "<details data-fold><summary>",
-                  "canary.js": 'ui.repBox.dataset.fold = ""'}
-        for name, text in marked.items():
-            self.assertIn(text, (WEB / name).read_text(encoding="utf-8"), name)
+        self.assertIn('<script defer src="web/unfold.js"></script>', (WEB / "index.html").read_text(encoding="utf-8"))
+        for name in ("branches.js", "changes.js", "checkpoints.js", "download.js", "models.js", "converter.js", "canary.js"):
+            text = (WEB / name).read_text(encoding="utf-8")
+            self.assertNotIn("data-fold", text, name)
+            self.assertNotIn("dataset.fold", text, name)
+        self.assertIn("details.unfolded pre { max-height:", (WEB / "app.css").read_text(encoding="utf-8"))   # a long log scrolls in its box
         self.assertIn("details.unfolded > summary { list-style: none; cursor: default; }", (WEB / "app.css").read_text(encoding="utf-8"))
         loader = (WEB / "loader.js").read_text(encoding="utf-8")
         self.assertIn('const fs = document.createElement("fieldset");', loader)       # Models > Basalt+ > Advanced: plain fields
         self.assertNotIn('adv ? "details" : "fieldset"', loader)
+
+    def test_the_lists_of_models_are_compact_rows_and_the_picked_one_shows_everything(self):
+        js = (WEB / "rowlist.js").read_text(encoding="utf-8")
+        self.assertIn('const LIST = "ul.mdl-list";', js)
+        self.assertIn('li.classList.toggle("mdl-sel", on)', js)
+        self.assertIn('e.key !== "Enter" && e.key !== " "', js)                      # by keyboard too
+        self.assertIn('<script defer src="web/rowlist.js"></script>', (WEB / "index.html").read_text(encoding="utf-8"))
+        css = (WEB / "app.css").read_text(encoding="utf-8")
+        self.assertIn("ul.mdl-rows > li.mdl-card:not(.mdl-sel) > :not(.mdl-h):not(.chips):not(.mdl-act) { display: none; }", css)
+        self.assertIn("min-height: 48px", css)
 
     def test_a_setup_panel_drawn_open_does_not_ask_again_after_a_failure(self):
         js = (WEB / "voicetrain.js").read_text(encoding="utf-8")

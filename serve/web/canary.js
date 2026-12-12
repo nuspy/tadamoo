@@ -249,7 +249,7 @@
     rb.append(btn(T("cn.rep.make"), "", makeReport), btn(T("cn.rep.show"), "ghost", showReport));
     ui.repMsg = el("p", "nw-line");
     ui.repMsg.setAttribute("role", "status");
-    ui.repBox = el("details", "nw-manual"); ui.repBox.dataset.fold = "";
+    ui.repBox = el("details", "nw-manual");
     ui.repBox.hidden = true;
     ui.repBox.append(el("summary", "nw-sum", T("cn.rep.view")));
     ui.repText = el("pre", "nw-mono cn-pre");
@@ -266,7 +266,7 @@
     ui.revList = el("ul", "nw-list");
     rv.append(vb, ui.revMsg, ui.revList);
 
-    const lg = el("details", "nw-manual"); lg.dataset.fold = "";
+    const lg = el("details", "nw-manual");
     lg.append(el("summary", "nw-sum", T("cn.log.title")));
     ui.log = el("pre", "nw-mono cn-pre");
     lg.append(ui.log);
@@ -325,7 +325,7 @@
     top.append(sevChip(f.severity), chip("#" + f.n, ""), chip(f.kind || "", "tag"), el("span", "nw-time", f.ts ? when(f.ts) : ""));
     if (f.session != null) top.append(chip(T("cn.session", f.session), ""));
     li.append(top, el("div", "nw-what", summary(f)));
-    const det = el("details", "nw-manual"); det.dataset.fold = "";
+    const det = el("details", "nw-manual");
     det.append(el("summary", "nw-sum", T("cn.find.evidence")), el("pre", "nw-mono cn-pre", JSON.stringify(f.evidence, null, 2)));
     const acts = el("div", "nw-act");
     if (f.registered) acts.append(chip(T("cn.find.registered"), "tag"));
@@ -386,7 +386,7 @@
       li.append(el("p", "nw-what", a.summary || ""));
       const list = (title, items, fmt) => {
         if (!Array.isArray(items) || !items.length) return;
-        const d = el("details", "nw-manual"); d.dataset.fold = "";
+        const d = el("details", "nw-manual");
         d.append(el("summary", "nw-sum", `${title} (${items.length})`));
         const ul = el("ul", "nw-plain");
         items.forEach(it => ul.append(el("li", "nw-tagx", fmt(it))));

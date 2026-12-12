@@ -59,7 +59,7 @@
     li.append(head);
     li.append(el("div", "ck-meta", T("ck.files", cp.files, size(cp.bytes)) + (cp.legacy ? " " + T("ck.legacy") : "")));
     if (cp.paths && cp.paths.length) {
-      const d = el("details"); d.dataset.fold = "";
+      const d = el("details");
       d.append(el("summary", "", T("ck.show")));
       const ul = el("ul", "ck-files");
       cp.paths.forEach(p => ul.append(el("li", "", p.path + (p.existed ? "" : " " + T("ck.new")))));

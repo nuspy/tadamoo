@@ -218,7 +218,7 @@
     if (!res.files.length) out.append(mk("p", "brd-dim", T("br.cmp.nofiles")));
     const ul = mk("ul", "brd-files");
     res.files.forEach(f => {
-      const li = mk("li"), d = mk("details"); d.dataset.fold = "";
+      const li = mk("li"), d = mk("details");
       const st = x => x ? T("wc." + x) : T("br.cmp.notin");
       d.append(mk("summary", "", `${f.path} — A: ${st(f.a)}, B: ${st(f.b)} — ${f.same ? T("br.cmp.file.same") : T("br.cmp.file.differ")}`), diffBlock(f.diff || ""));
       li.append(d); ul.append(li);

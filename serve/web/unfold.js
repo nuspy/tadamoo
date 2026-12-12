@@ -1,10 +1,8 @@
 "use strict";
-/* Collapsible blocks of settings and forms are always open: their title stays as a heading and a click on it no longer folds them. The
-   viewers of long content (reasoning and tool calls in a conversation, diffs, logs, commands, reports) keep folding: they match FOLD, or
-   their page marks them data-fold. It only opens blocks and marks them: the pages keep drawing them as before. */
+/* Every collapsible block is always open: its title stays as a heading and a click on it no longer folds it. Long content inside
+   one (a log, a diff, a command) scrolls in its own box. It only opens blocks and marks them: the pages keep drawing them as before. */
 (function () {
-  const FOLD = "[data-fold], .think, .atool, .agroup, .compacted, .orig, .diagram-src, .ac-cause, .um-file, .im-files, .sk-md, .psk-asked, .vtr-more";
-  const OPEN = "details:not(" + FOLD + ")";
+  const OPEN = "details";
 
   function unfold(root) {
     const found = root.matches && root.matches(OPEN) ? [root, ...root.querySelectorAll(OPEN)] : root.querySelectorAll(OPEN);

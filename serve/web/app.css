@@ -703,6 +703,18 @@ fieldset:disabled input, fieldset:disabled select { opacity: .7; }
 .mdl-dirbox { margin: 8px 0 0; }
 .mdl-card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); min-width: 0; }
 .mdl-card[data-s="ready"] { border-left: 4px solid #7EE2A8; }
+/* the lists of models as compact rows (rowlist.js): one line each, the picked one shows everything */
+ul.mdl-rows { gap: 6px; }
+ul.mdl-rows > li.mdl-card { cursor: pointer; }
+ul.mdl-rows > li.mdl-card:not(.mdl-sel) { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 12px; min-height: 48px; }
+ul.mdl-rows > li.mdl-card:not(.mdl-sel) > :not(.mdl-h):not(.chips):not(.mdl-act) { display: none; }
+ul.mdl-rows > li.mdl-card:not(.mdl-sel) > .chips { flex-wrap: nowrap; overflow: hidden; min-width: 0; flex: 1 1 auto; }
+ul.mdl-rows > li.mdl-card:not(.mdl-sel) > .mdl-act { margin-left: auto; }
+ul.mdl-rows > li.mdl-card.mdl-sel { cursor: default; box-shadow: 0 0 0 1px var(--accent, var(--ember-hot)); }
+ul.mdl-rows > li.mdl-card:focus-visible { outline: 2px solid var(--accent, var(--ember-hot)); outline-offset: 2px; }
+@media (max-width: 720px) {
+  ul.mdl-rows > li.mdl-card:not(.mdl-sel) > .chips { display: none; }
+}
 .mdl-card[data-s="convert"] { border-left: 4px solid var(--ember-hot); }
 .mdl-card[data-s="incompatible"] { border-left: 4px solid var(--tadamoo-500); }
 .mdl-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
@@ -1482,3 +1494,4 @@ dialog.afolder .brd-b { display: grid; gap: 8px; padding: 12px 16px 16px; }
 details.unfolded > summary { list-style: none; cursor: default; }
 details.unfolded > summary::-webkit-details-marker { display: none; }
 details.unfolded > summary::before, details.unfolded > summary::after { content: none !important; display: none !important; }
+details.unfolded pre { max-height: min(calc(45vh / var(--z, 1)), 520px); overflow: auto; overscroll-behavior: contain; }

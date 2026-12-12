@@ -134,7 +134,7 @@
 
     if (edit.diff) {
       const details = document.createElement("details");
-      details.dataset.eid = edit.id; details.dataset.fold = "";
+      details.dataset.eid = edit.id;
       details.open = openIds.has(edit.id);
       details.addEventListener("toggle", () => { if (details.open) openIds.add(edit.id); else openIds.delete(edit.id); });
       const summary = document.createElement("summary");
