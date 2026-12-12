@@ -3,6 +3,14 @@
 Ultimo aggiornamento: 11 dicembre 2026 (vedi sezione sotto). Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
 (regola nel `CLAUDE.md` globale). Se hai perso il filo, parti dalla lista del 17 novembre e da «Decisioni tue in attesa». Il 17 novembre sono state tolte 7 copie vecchie incollate in fondo al file (sezione «12 novembre» compresa): si leggono con `git show 183b0300:docs/task_diary.md`. Le sezioni dell'8, 7, 5 e 4 novembre sono in `docs/task_diary_archive.md`.
 
+## 12 dicembre
+
+- FATTO (12/12 notte, tuo «reinstalla la copia in bin»): motore nuovo in bin\ con Nemotron (prima bin\basalt.exe era del 10/12, senza Nemotron: le prove giravano da build-win). build_engine.ps1: test CPU 172/172, Python 4.537 passati, una pagina nel browser passata al secondo giro.
+- FATTO (12/12): Models > Basalt+ vedeva come incompatibili i pack NVFP4 di Nemotron (cercava una sezione «dense» che quei pack tengono nella sezione «gguf»). Corretto, più il vettore di controllo di Qwen4-35B descritto come «drafter MTP»: ora «Vettore di controllo». Commit 7e8d8f2a8, test aggiunti.
+- FATTO (12/12, tuo «gli originali possono essere eliminati» e «facciamo pulizia», elenco confermato): eliminati 507 GB. I 7 checkpoint Nemotron scaricati (E: e D:), il GGUF UD-IQ4_XS di Flash-Next in D:\AI\Models e la cartella delle prove LoRA Valdoria (D:\AI\Models\valdoria_test). Nessun originale di Qwen4-35B-A3B era rimasto su disco: per le prove LoRA andrà riscaricato.
+- FATTO (12/12, tua idea): modelli divisi per famiglia. E:\Modelli\basalt\v2\Qwen (7 pack e il vettore di controllo) ed E:\Modelli\basalt\v2\Nemotron (7 pack; i due Super 3.5 portati da D:, troppo lento). mtp-qwen e ista-gsq-rco restano in v2 perché il convertitore li cerca lì. Aggiornati i percorsi in desktop.json, models.json, profiles.json (4 profili) e tadamoo_config.json; copia dei file prima della modifica nello scratchpad della sessione.
+- FATTO (12/12): PR #1591 unita al main di upstream e417b8c57 (un conflitto in sessions.cpp, tenute entrambe le parti); #1608, #1611, #1614 aggiornate allo stesso main. Misure ABBA (basalt-bench, RTX 5090 a 600 W, Flash-Next IQ4_XS) fatte per tutte; da rifare 1614 predefinito (un altro programma teneva 20 GiB di VRAM in tre giri), 1614 con --release-vram-commit e 1591 (giri rumorosi). Poi le descrizioni nel modello di upstream.
+
 ## 11 dicembre
 
 - Da decidere (11/12 notte): giveen (revisore di upstream) chiede di riscrivere la descrizione delle PR #1608 e #1611 secondo il modello di PR di upstream (sezioni in ordine, tabella delle prove, misure ABBA di basalt-bench prima/dopo alla stessa potenza). Neanche #1614 e #1591 lo seguono. #1591 ora e' in conflitto con il main di upstream (etichetta rebase-needed). La #2338 lo segue gia'.
