@@ -5,12 +5,17 @@ and speaker encoders never load while it speaks.
 
 Protocol (the other helpers' one): stdin {"text","voice","lang","speed","stream","style"}\\n | {"cmd":"quit"}\\n; stdout [u32 LE count]
 [u32 LE sample_rate][count * f32 LE], a stream closed by [0xFFFFFFFF][0]; count 0 = error, its reason on stderr ("sintesi fallita: ...").
-`style`: the line's control doses (zonos3_controls.json ids: happy, pace...), on top of the voice's own. The speed is the engine's own
-(ZONOS3_SPEED, applied to the audio with the pitch kept), not the request's: the shared one is tuned for another engine's natural pace.
+`style`: the line's control doses (zonos3_controls.json ids: happy, pace...), on top of the voice's own. The pace is the engine's own, not
+the request's (the shared one is tuned for another engine): ZONOS3_RATE asks the model to speak that many times its natural rate (the
+speaking-rate condition; each voice's natural rate in a language is measured once on a fixed text and kept in tts/zonos3-voices/.rates.json),
+and ZONOS3_SPEED speeds the audio up on top, the pitch kept.
+
+TTS_PLACEMENT "demand" (a request while the TTS function is not loaded: the chat's voice, coding, a preview) puts the audio decoder on the
+CPU, about 0.7 GB of VRAM less at five times the decoding time, still several times faster than speech.
 
 Weights: Zyphra/ZONOS3-Mini (its gguf folder) in <models folder>/tts/zonos3-mini. Environment: BASALT_VOICE_MODELS_DIR (the weights, and the
 person's voices in tts/zonos3-voices), TTS_DEVICE (cuda | cpu),
-ZONOS3_DECODER (light | full), ZONOS3_SPEED. The server is tied to this process (a kill-on-close job), so it ends with it.
+ZONOS3_DECODER (light | full), ZONOS3_RATE, ZONOS3_SPEED. The server is tied to this process (a kill-on-close job), so it ends with it.
 """
 from __future__ import annotations
 
@@ -71,6 +76,13 @@ class Server:
         self.voices = zv.own_dir(os.environ.get("BASALT_VOICE_MODELS_DIR", ""))
         self.proc: subprocess.Popen | None = None
         self.port = 0
+        self.factor = _number("ZONOS3_RATE", 1.0, 0.5, 2.0)
+        self._rates_file = os.path.join(self.voices, ".rates.json")
+        try:
+            with open(self._rates_file, encoding="utf-8") as f:
+                self.rates = {k: float(v) for k, v in json.load(f).items()}
+        except (OSError, ValueError, AttributeError, TypeError):
+            self.rates = {}
 
     def ensure(self) -> int:
         if self.proc is not None and self.proc.poll() is None:
@@ -86,6 +98,8 @@ class Server:
         gpu = "--cpu" if os.environ.get("TTS_DEVICE", "cuda") == "cpu" else "--gpu"
         args = [exe, os.path.join(self.model, "gguf", "backbone-ptq.gguf"), gpu, "--host", "127.0.0.1", "--port", "0", "--zac", decoder,
                 "--batch", "1", "--zac-threads", "1", "--tts-default-voices-dir", ""]
+        if os.environ.get("TTS_PLACEMENT") == "demand" and gpu == "--gpu":
+            args.append("--zac-cpu")             # a request without the TTS function loaded: the decoder runs on the CPU, less VRAM taken
         log("starting the server: " + " ".join(os.path.basename(a) if os.sep in a else a for a in args))
         kw = {"creationflags": subprocess.CREATE_NO_WINDOW} if hasattr(subprocess, "CREATE_NO_WINDOW") else {}
         self.proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, cwd=bin_dir, **kw)
@@ -118,7 +132,35 @@ class Server:
         """Yields the request's audio as float32 chunks at 44.1 kHz, as the server streams it."""
         voice = zv.find(req.get("voice") or "", self.model, self.voices)
         spk = zv.speaker(voice, self.model, self.voices)
-        body = zv.request(req["text"], req.get("lang") or "it", spk, req.get("style"))
+        lang = req.get("lang") or "it"
+        rate = self.natural(voice, spk, lang) * self.factor if self.factor != 1.0 else None
+        yield from self._audio(zv.request(req["text"], lang, spk, req.get("style"), rate=rate))
+
+    def natural(self, voice: dict, spk: dict, lang: str) -> float:
+        """The voice's natural speaking rate in `lang` (UTF-8 bytes per second), measured once on a fixed text and kept on disk."""
+        stamp = ""
+        for f in (voice.get("audio"), voice.get("embedding"), voice.get("codes")):
+            if f and os.path.isfile(f):
+                stamp = str(int(os.path.getmtime(f)))
+                break
+        text = zv.calibration_text(lang)
+        key = (f"{voice.get('kind')}|{voice.get('name')}|{zv.server_lang(lang)}|{stamp}|{json.dumps(spk.get('controls'), sort_keys=True)}"
+               f"|{len(text)}")
+        if key not in self.rates:
+            body = zv.request(text, lang, spk)
+            body["seed"] = 1
+            samples = sum(len(c) for c in self._audio(body))
+            self.rates[key] = round(len(text.encode("utf-8")) / max(samples / zv.RATE, 0.5), 3)
+            log(f"natural rate of {voice.get('name')} in {lang}: {self.rates[key]} bytes/s")
+            try:
+                os.makedirs(self.voices, exist_ok=True)
+                with open(self._rates_file, "w", encoding="utf-8") as f:
+                    json.dump(self.rates, f)
+            except OSError as e:
+                log(f"rates not saved: {e}")
+        return self.rates[key]
+
+    def _audio(self, body: dict):
         port = self.ensure()
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=300)
         try:
@@ -140,16 +182,16 @@ class Server:
             conn.close()
 
 
-def _speed() -> float:
+def _number(name: str, default: float, lo: float, hi: float) -> float:
     try:
-        return min(max(float(os.environ.get("ZONOS3_SPEED", "1.0")), 0.5), 2.0)
+        return min(max(float(os.environ.get(name, default)), lo), hi)
     except ValueError:
-        return 1.0
+        return default
 
 
 def main() -> int:
     server = Server()
-    speed = _speed()
+    speed = _number("ZONOS3_SPEED", 1.0, 0.5, 2.0)
     try:
         for line in sys.stdin:
             line = line.strip()

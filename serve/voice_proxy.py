@@ -12,7 +12,8 @@ from serve import voice_service
 HOLD_MODES = ("half", "full")
 BRAINS = ("harness", "direct", "")
 SAY_MAX = 300
-TIMEOUTS = {"/meetbot/join": 60.0, "/brain/say": 40.0, "/session/start": 60.0, "/avatar/speak": 120.0, "/wake/record/stop": 90.0}      # a sentence is synthesised and played; a session loads what it needs
+TIMEOUTS = {"/meetbot/join": 60.0, "/brain/say": 40.0, "/session/start": 60.0, "/avatar/speak": 120.0, "/wake/record/stop": 90.0,
+            "/zonos3/preview": 120.0}      # a sentence is synthesised and played; a session loads what it needs
 WIZARD_TIMEOUT_S = 120.0                                    # making an avatar: the face is found, the clip and the voice sample are copied
 AVATAR_NAME = r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}"
 DRAFT = r"[0-9a-f]{32}"
@@ -223,6 +224,61 @@ def _wake_kind(*allowed: str) -> Callable[[Any], dict]:
     return check
 
 
+ZONOS3_NAME = re.compile(r"[^\W_][\w .'-]{0,39}")
+ZONOS3_VOICE = re.compile(rf"(?:{ZONOS3_NAME.pattern}|draft:{DRAFT})")
+ZONOS3_TEXT_MAX = 400
+
+
+def _zonos3_controls(value: Any, key: str) -> dict:
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or len(value) > 40 or any(not isinstance(k, str) or isinstance(v, bool) or not isinstance(v, (int, float))
+                                                            for k, v in value.items()):
+        raise Refused(400, "bad_request", f"{key} is an object of control names and numbers.")
+    return value
+
+
+def _zonos3_lang(body: dict) -> None:
+    if "lang" in body and not (isinstance(body["lang"], str) and LANG.fullmatch(body["lang"])):
+        raise Refused(400, "bad_request", "lang is a language code.")
+
+
+def _zonos3_design(body: Any) -> dict:
+    body = _fields(body, ("base", "controls", "lang"), ("base",))
+    if not isinstance(body["base"], str) or not ZONOS3_NAME.fullmatch(body["base"]):
+        raise Refused(400, "bad_request", "base is the name of a voice.")
+    _zonos3_lang(body)
+    body["controls"] = _zonos3_controls(body.get("controls"), "controls")
+    return body
+
+
+def _zonos3_preview(body: Any) -> dict:
+    body = _fields(body, ("voice", "text", "lang", "style"), ("voice", "text"))
+    if not isinstance(body["voice"], str) or not ZONOS3_VOICE.fullmatch(body["voice"]):
+        raise Refused(400, "bad_request", "voice is the name of a voice or a draft.")
+    if not isinstance(body["text"], str) or not body["text"].strip() or len(body["text"]) > ZONOS3_TEXT_MAX:
+        raise Refused(400, "bad_request", f"text is 1 to {ZONOS3_TEXT_MAX} characters.")
+    _zonos3_lang(body)
+    body["style"] = _zonos3_controls(body.get("style"), "style")
+    return body
+
+
+def _zonos3_save(body: Any) -> dict:
+    body = _fields(body, ("draft", "name"), ("draft", "name"))
+    if not isinstance(body["draft"], str) or not re.fullmatch(rf"draft:{DRAFT}", body["draft"]):
+        raise Refused(400, "bad_request", "draft is the draft to save.")
+    if not isinstance(body["name"], str) or not ZONOS3_NAME.fullmatch(body["name"].strip()):
+        raise Refused(400, "bad_request", "name is 1 to 40 letters, digits, spaces, dots, dashes or apostrophes, starting with a letter or a digit.")
+    return body
+
+
+def _zonos3_delete(body: Any) -> dict:
+    body = _fields(body, ("name",), ("name",))
+    if not isinstance(body["name"], str) or not ZONOS3_NAME.fullmatch(body["name"]):
+        raise Refused(400, "bad_request", "name is the name of a saved voice.")
+    return body
+
+
 def _join_now(body: Any) -> dict:
     body = _fields(body, ("rights_confirmed",), ("rights_confirmed",))
     if body["rights_confirmed"] is not True:
@@ -297,6 +353,12 @@ ROUTES: dict[tuple[str, str], Callable[[Any], Any]] = {
     ("POST", "/wake/train"): _none,
     ("POST", "/wake/false-alarm"): _none,
     ("POST", "/wake/clear"): _wake_kind("pos", "neg", "all"),
+    # ZONOS3-Mini's voices (the clip to clone goes through serve/voice_zonos3.py)
+    ("GET", "/zonos3/studio"): _none,
+    ("POST", "/zonos3/design"): _zonos3_design,
+    ("POST", "/zonos3/preview"): _zonos3_preview,
+    ("POST", "/zonos3/voices"): _zonos3_save,
+    ("POST", "/zonos3/voices/delete"): _zonos3_delete,
 }
 #: (method, pattern of the service route) for the routes that carry an id: the person's answer to a call a program asked for
 PATTERNS: list[tuple[str, "re.Pattern[str]", Callable[[Any], Any]]] = [

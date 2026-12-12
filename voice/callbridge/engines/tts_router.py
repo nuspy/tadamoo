@@ -378,6 +378,7 @@ class TtsRouter:
                 eng = self._get_venv_engine(engine_id)
                 if eng is None:
                     raise RuntimeError("motore senza helper")
+                eng.pin()                       # loaded as the TTS function, not for one request
                 eng.synth(testo, voce, lingua, 1.0)
             dt = time.perf_counter() - t0
             self._set_stato(engine_id, "ready", "", dt)

@@ -1170,3 +1170,66 @@ def set_wake(req) -> dict:
         data["wake"] = stored
         _write(data)
     return wake()
+
+# ---------------------------------------------------------------------------------------- ZONOS3-Mini
+# voice/settings_bridge.py holds the same bounds (a test compares)
+ZONOS3_DEFAULT = {"decoder": "light", "rate": 1.15, "speed": 1.0, "clone": "embedding"}
+ZONOS3_DECODERS = ("light", "full")
+ZONOS3_CLONE = ("embedding", "reference")
+ZONOS3_RATE = (0.7, 1.6)
+ZONOS3_SPEED = (0.7, 1.5)
+
+
+def _zonos3_number(value, bounds) -> float | None:
+    ok = isinstance(value, (int, float)) and not isinstance(value, bool) and bounds[0] <= value <= bounds[1]
+    return round(float(value), 2) if ok else None
+
+
+def zonos3() -> dict:
+    """ZONOS3-Mini's own settings, as the voice service reads them: the audio decoder, the model's speaking rate (a factor of each voice's
+    natural one), a speed-up of the audio on top (the pitch kept) and how a voice is cloned. A missing or bad value is the default."""
+    stored = _read().get("zonos3")
+    stored = stored if isinstance(stored, dict) else {}
+    out = dict(ZONOS3_DEFAULT)
+    if stored.get("decoder") in ZONOS3_DECODERS:
+        out["decoder"] = stored["decoder"]
+    if stored.get("clone") in ZONOS3_CLONE:
+        out["clone"] = stored["clone"]
+    for key, bounds in (("rate", ZONOS3_RATE), ("speed", ZONOS3_SPEED)):
+        value = _zonos3_number(stored.get(key), bounds)
+        if value is not None:
+            out[key] = value
+    return out
+
+
+def check_zonos3(req) -> dict:
+    """The fields of a request to change, checked; only the ones named are returned."""
+    if not isinstance(req, dict):
+        raise VoiceSettingsError("body", "Send a JSON object.", "Manda un oggetto JSON.")
+    out: dict = {}
+    for key, value in req.items():
+        if key in ("decoder", "clone"):
+            allowed = ZONOS3_DECODERS if key == "decoder" else ZONOS3_CLONE
+            if value not in allowed:
+                raise VoiceSettingsError(key, f"{key} is {' or '.join(allowed)}.", f"{key} è {' o '.join(allowed)}.")
+            out[key] = value
+        elif key in ("rate", "speed"):
+            bounds = ZONOS3_RATE if key == "rate" else ZONOS3_SPEED
+            number = _zonos3_number(value, bounds)
+            if number is None:
+                raise VoiceSettingsError(key, f"{key} is a number from {bounds[0]} to {bounds[1]}.", f"{key} è un numero da {bounds[0]} a {bounds[1]}.")
+            out[key] = number
+        else:
+            raise VoiceSettingsError("field", f"Unknown field: {key}.", f"Campo sconosciuto: {key}.")
+    return out
+
+
+def set_zonos3(req) -> dict:
+    changes = check_zonos3(req)
+    with _lock:
+        data = _read(strict=True)
+        stored = data.get("zonos3") if isinstance(data.get("zonos3"), dict) else {}
+        stored.update(changes)
+        data["zonos3"] = stored
+        _write(data)
+    return zonos3()

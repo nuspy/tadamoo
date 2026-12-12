@@ -20,7 +20,7 @@ The file is the one serve/voice_settings.py writes:
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
      "custom_words": ["Shan", "TaDaMoo"],
-     "zonos3": {"decoder": "light|full", "speed": 0.7..1.5, "clone": "embedding|reference"},
+     "zonos3": {"decoder": "light|full", "rate": 0.7..1.6, "speed": 0.7..1.5, "clone": "embedding|reference"},
      "wake": {"action": "off|voice|avatar", "phrase": "Hey Shan", "owner_only": true|false,
               "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600}}
 This module reads it without importing `serve` or `tadamoo` (the service has its own interpreter). A missing, unreadable or damaged file,
@@ -54,6 +54,7 @@ _TTS_KEYS = {"kokoro": "tts", "piper": "piper", "chatterbox": "chatterbox", "xtt
              "qwen3tts": "qwen3tts", "orpheus": "orpheus", "dia": "dia", "zonos3": "zonos3"}
 ZONOS3_DECODERS = ("light", "full")
 ZONOS3_CLONE = ("embedding", "reference")
+ZONOS3_RATE = (0.7, 1.6)
 ZONOS3_SPEED = (0.7, 1.5)
 
 
@@ -319,16 +320,20 @@ def custom_words(stored) -> tuple:
 @dataclass(frozen=True)
 class Zonos3:
     decoder: str = "light"
-    speed: float = 1.1
+    rate: float = 1.15
+    speed: float = 1.0
     clone: str = "embedding"
 
     @classmethod
     def parse(cls, stored) -> "Zonos3":
         stored = stored if isinstance(stored, dict) else {}
-        sp = stored.get("speed")
-        ok = isinstance(sp, (int, float)) and not isinstance(sp, bool) and ZONOS3_SPEED[0] <= sp <= ZONOS3_SPEED[1]
-        return cls(stored["decoder"] if stored.get("decoder") in ZONOS3_DECODERS else cls.decoder, round(float(sp), 2) if ok else cls.speed,
-                   stored["clone"] if stored.get("clone") in ZONOS3_CLONE else cls.clone)
+
+        def number(key, bounds, default):
+            v = stored.get(key)
+            ok = isinstance(v, (int, float)) and not isinstance(v, bool) and bounds[0] <= v <= bounds[1]
+            return round(float(v), 2) if ok else default
+        return cls(stored["decoder"] if stored.get("decoder") in ZONOS3_DECODERS else cls.decoder, number("rate", ZONOS3_RATE, cls.rate),
+                   number("speed", ZONOS3_SPEED, cls.speed), stored["clone"] if stored.get("clone") in ZONOS3_CLONE else cls.clone)
 
 
 def _wake(stored) -> Wake:
@@ -438,7 +443,7 @@ def overrides(settings: Settings) -> dict:
     out.update(dictation_enabled=settings.dictation.enabled, dictation_hotkey=settings.dictation.hotkey)
     out["stt_custom_words"] = settings.custom_words
     z = settings.zonos3 or Zonos3()
-    out.update(zonos3_decoder=z.decoder, zonos3_speed=z.speed, zonos3_clone=z.clone)
+    out.update(zonos3_decoder=z.decoder, zonos3_rate=z.rate, zonos3_speed=z.speed, zonos3_clone=z.clone)
     w = settings.wake
     out.update(wake_action=w.action, wake_phrase=w.phrase, wake_owner_only=w.owner_only, wake_generic=w.generic, wake_sensitivity=w.sensitivity,
                wake_idle_s=w.idle_s, wake_duplex=w.duplex)
@@ -461,7 +466,7 @@ def helper_env(settings: Settings) -> dict[str, dict[str, str]]:
     return env
 
 
-_TTS_FIELDS = ("tts_engine", "qwen3tts_size", "zonos3_decoder", "zonos3_speed", "kokoro_model_dir", "piper_model_dir")
+_TTS_FIELDS = ("tts_engine", "qwen3tts_size", "zonos3_decoder", "zonos3_rate", "zonos3_speed", "kokoro_model_dir", "piper_model_dir")
 
 
 def tts_snapshot(config) -> dict:
@@ -482,7 +487,7 @@ def tts_changes(before: dict, after: dict) -> tuple[set | None, bool]:
     changed = {e for e in _TTS_KEYS if before[e] != after[e]}
     if before["qwen3tts_size"] != after["qwen3tts_size"]:
         changed.add("qwen3tts")
-    if (before["zonos3_decoder"], before["zonos3_speed"]) != (after["zonos3_decoder"], after["zonos3_speed"]):
+    if any(before[k] != after[k] for k in ("zonos3_decoder", "zonos3_rate", "zonos3_speed")):
         changed.add("zonos3")                     # the helper reads them when it starts
     return changed, False
 

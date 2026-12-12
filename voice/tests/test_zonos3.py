@@ -80,6 +80,9 @@ def test_a_line_carries_its_voice_inline_in_reference_mode_unless_a_control_move
         import base64
         assert base64.b64decode(body["speaker_embedding_base64"]) == f.read()            # the .npy file itself, as the server wants
     assert "controls" not in zv.request("Ciao.", "it", spk)
+    assert zv.request("Ciao.", "it", spk, rate=16.6)["condition_values"] == {"speaking_rate": 16.6}       # the model's own pace
+    assert "condition_values" not in zv.request("Ciao.", "it", spk)
+    assert {"it", "hu", "en"} <= set(zv.CALIBRATION) and zv.calibration_text("de") == zv.CALIBRATION["en"]
 
 
 def test_a_draft_is_heard_then_saved_under_a_name_and_a_design_speaks_with_its_bases_voice(models):
@@ -221,17 +224,17 @@ def test_the_native_client_queues_each_line_with_its_style_for_the_engine():
 
 # ---- settings and catalog
 
-def test_voice_json_sets_the_decoder_the_speed_and_the_clone_mode(tmp_path):
+def test_voice_json_sets_the_decoder_the_models_rate_the_speed_up_and_the_clone_mode(tmp_path):
     path = tmp_path / "voice.json"
-    path.write_text(json.dumps({"zonos3": {"decoder": "full", "speed": 1.2, "clone": "reference"}}), encoding="utf-8")
+    path.write_text(json.dumps({"zonos3": {"decoder": "full", "rate": 1.3, "speed": 1.2, "clone": "reference"}}), encoding="utf-8")
     cfg = Config()
     settings_bridge.apply(cfg, settings_bridge.load(path))
-    assert (cfg.zonos3_decoder, cfg.zonos3_speed, cfg.zonos3_clone) == ("full", 1.2, "reference")
-    for bad in ({"decoder": "huge", "speed": 9, "clone": "x"}, {"speed": True}, "x", None):
+    assert (cfg.zonos3_decoder, cfg.zonos3_rate, cfg.zonos3_speed, cfg.zonos3_clone) == ("full", 1.3, 1.2, "reference")
+    for bad in ({"decoder": "huge", "rate": 3, "speed": 9, "clone": "x"}, {"speed": True, "rate": "1.2"}, "x", None):
         path.write_text(json.dumps({"zonos3": bad}), encoding="utf-8")
         cfg = Config()
         settings_bridge.apply(cfg, settings_bridge.load(path))
-        assert (cfg.zonos3_decoder, cfg.zonos3_speed, cfg.zonos3_clone) == ("light", 1.1, "embedding")
+        assert (cfg.zonos3_decoder, cfg.zonos3_rate, cfg.zonos3_speed, cfg.zonos3_clone) == ("light", 1.15, 1.0, "embedding")
 
 
 def test_a_new_decoder_or_speed_restarts_only_the_zonos3_helper(tmp_path):
@@ -240,11 +243,56 @@ def test_a_new_decoder_or_speed_restarts_only_the_zonos3_helper(tmp_path):
     cfg.zonos3_speed = 1.3
     changed, gpu = settings_bridge.tts_changes(before, settings_bridge.tts_snapshot(cfg))
     assert changed == {"zonos3"} and gpu is False
+    cfg = Config()
+    before = settings_bridge.tts_snapshot(cfg)
+    cfg.zonos3_rate = 1.0
+    assert settings_bridge.tts_changes(before, settings_bridge.tts_snapshot(cfg))[0] == {"zonos3"}
 
 
 def test_the_engine_is_in_the_catalog_with_its_helper_and_speaks_hungarian():
     s = catalog.spec("zonos3")
     assert (s.venv, s.helper, s.model, s.streaming, s.voices_from) == ("zonos3", "zonos3_tts_helper.py", "zonos3-mini", True, "zonos3")
     assert {"it", "hu", "en"} <= set(s.langs)
-    assert s.cfg_env == {"ZONOS3_DECODER": "zonos3_decoder", "ZONOS3_SPEED": "zonos3_speed"}
+    assert s.cfg_env == {"ZONOS3_DECODER": "zonos3_decoder", "ZONOS3_RATE": "zonos3_rate", "ZONOS3_SPEED": "zonos3_speed"}
     assert os.path.isfile(catalog.helper_path(s))
+
+
+def test_a_helper_started_for_one_request_is_on_demand_and_the_function_restarts_it_as_its_own(tmp_path, monkeypatch):
+    """The chat's voice or coding ask for speech without the TTS function loaded: ZONOS3-Mini then runs its decoder on the CPU; loading
+    the function ends that helper and the next one is the function's (the decoder on the GPU)."""
+    import subprocess
+    from callbridge.engines import venv_tts
+    launches = []
+
+    class Proc:
+        def __init__(self, args, **kw):
+            launches.append(kw["env"]["TTS_PLACEMENT"])
+            import io
+            self.stdin, self.stdout, self.stderr, self.ended = io.BytesIO(), io.BytesIO(bytes(8)), io.BytesIO(), False
+
+        def poll(self):
+            return 0 if self.ended else None
+
+        def wait(self, timeout=None):
+            self.ended = True
+            return 0
+
+        def kill(self):
+            self.ended = True
+
+    monkeypatch.setattr(subprocess, "Popen", Proc)
+    monkeypatch.setattr(venv_tts.models_store, "require", lambda *_a, **_k: str(tmp_path))
+    cfg = Config()
+    cfg.tts_venvs_dir = str(tmp_path)
+    py = catalog.venv_python(cfg, catalog.spec("zonos3"))
+    os.makedirs(os.path.dirname(py))
+    open(py, "wb").close()
+    eng = venv_tts.VenvTtsEngine(catalog.spec("zonos3"), cfg)
+    eng.load()
+    eng.pin()                                   # the function takes the engine while the on-demand helper runs
+    eng.load()
+    eng.close()
+    eng.load()
+    assert launches == ["demand", "function", "demand"]
+    helper = open(catalog.helper_path(catalog.spec("zonos3")), encoding="utf-8").read()
+    assert 'os.environ.get("TTS_PLACEMENT") == "demand"' in helper and '"--zac-cpu"' in helper

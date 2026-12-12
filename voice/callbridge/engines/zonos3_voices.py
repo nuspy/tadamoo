@@ -171,8 +171,9 @@ def speaker(voice: dict, model_dir: str, folder: str, depth: int = 0) -> dict:
             "mode": voice.get("mode") or ""}
 
 
-def request(text: str, lang: str, spk: dict, style=None, stream: bool = True) -> dict:
-    """The /v2/generate body for `text` spoken by `spk` (from `speaker`), with the line's `style` doses on top of the voice's own."""
+def request(text: str, lang: str, spk: dict, style=None, stream: bool = True, rate: float | None = None) -> dict:
+    """The /v2/generate body for `text` spoken by `spk` (from `speaker`), with the line's `style` doses on top of the voice's own; `rate`:
+    the speaking-rate condition (UTF-8 bytes per second), None leaves it to the model."""
     import numpy as np
     controls = clamp({**spk.get("controls", {}), **(style or {})})
     body = {"text": text, "language": server_lang(lang), "stream": stream}
@@ -187,7 +188,24 @@ def request(text: str, lang: str, spk: dict, style=None, stream: bool = True) ->
         body.update(speaker_mode="reference", speaker_reference_codes=codes.reshape(-1, codes.shape[-1]).tolist())
     if controls:
         body["controls"] = directions(controls)
+    if rate:
+        body["condition_values"] = {"speaking_rate": round(float(rate), 3)}
     return body
+
+
+# a few sentences to measure a voice's natural speaking rate in a language (UTF-8 bytes per second of its audio)
+CALIBRATION = {
+    "it": "Ciao, come stai? Oggi il treno per Milano parte alle sei e un quarto, ma ha dieci minuti di ritardo. Ho controllato anche il "
+          "calendario: domani mattina hai la riunione con Marco, poi nel pomeriggio la chiamata con il commercialista.",
+    "hu": "Szia, hogy vagy? Ma a milánói vonat negyed hétkor indul, de tíz percet késik. A naptárat is megnéztem: holnap reggel "
+          "megbeszélésed van Márkkal, délután pedig hívás a könyvelővel.",
+    "en": "Hi, how are you? Today the train to Milan leaves at a quarter past six, but it is ten minutes late. I also checked the "
+          "calendar: tomorrow morning you meet Mark, then in the afternoon there is the call with the accountant.",
+}
+
+
+def calibration_text(lang: str) -> str:
+    return CALIBRATION.get((lang or "").lower()[:2], CALIBRATION["en"])
 
 
 # ---- the person's voices, saved and drafted (the voice service's side)

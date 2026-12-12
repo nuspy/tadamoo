@@ -186,25 +186,32 @@
     return row;
   }
   /* the voice the Chat reads its answers with: kept by this browser, like the reader itself (chatvoice.js) */
-  const READER_KEY = "tadamoo.chat.voice";
-  let readerVoices = null;
+  const READER_KEY = "tadamoo.chat.voice", READER_ENGINE_KEY = "tadamoo.chat.voice.engine";      // chatvoice.js reads both
+  let readerVoices = null, readerEngine = "";
   function readerCard() {
     const s = el("section", "vt-card"), h = el("h3", "vt-h", T("vt.reader.title")), sel = el("select"), lab = el("label", "", T("vt.reader.voice"));
     h.id = "vt-reader-h"; s.setAttribute("aria-labelledby", h.id);
     sel.id = "vb-reader-voice"; lab.htmlFor = sel.id;
-    let now = "";
-    try { now = localStorage.getItem(READER_KEY) || ""; } catch (e) { /* no storage: the default */ }
+    let now = "", nowEngine = "";
+    try { now = localStorage.getItem(READER_KEY) || ""; nowEngine = localStorage.getItem(READER_ENGINE_KEY) || ""; } catch (e) { /* no storage: the default */ }
     sel.append(new Option(T("vt.reader.default"), ""));
     (readerVoices || []).forEach(v => sel.append(new Option(v.lang ? `${v.voice} (${v.lang})` : v.voice, v.voice)));
-    if (now && !(readerVoices || []).some(v => v.voice === now)) sel.append(new Option(now, now));
+    // a voice chosen with another engine stays visible, marked: the reader uses the active engine's default voice instead of loading that engine
+    const other = now && (nowEngine && readerEngine && nowEngine !== readerEngine || !(readerVoices || []).some(v => v.voice === now));
+    if (other) sel.append(new Option(T("vt.reader.other", now, nowEngine || "?"), now));
     sel.value = now;
-    sel.onchange = () => { try { if (sel.value) localStorage.setItem(READER_KEY, sel.value); else localStorage.removeItem(READER_KEY); } catch (e) { /* kept for this page only */ } };
+    sel.onchange = () => {
+      try {
+        if (sel.value) { localStorage.setItem(READER_KEY, sel.value); localStorage.setItem(READER_ENGINE_KEY, readerEngine); }
+        else { localStorage.removeItem(READER_KEY); localStorage.removeItem(READER_ENGINE_KEY); }
+      } catch (e) { /* kept for this page only */ }
+    };
     const row = el("div", "vt-field");
     row.append(lab, sel);
-    s.append(h, el("p", "vt-help", T("vt.reader.help")), row);
+    s.append(h, el("p", "vt-help", T("vt.reader.help")), ...(readerEngine ? [el("p", "vt-help", T("vt.reader.of", readerEngine))] : []), row);
     if (readerVoices === null) {
       readerVoices = [];
-      api("GET", "tts/voices").then(r => { if (r.ok && Array.isArray(r.data.voices)) { readerVoices = r.data.voices; paintSettings(); } });
+      api("GET", "tts/voices").then(r => { if (r.ok && Array.isArray(r.data.voices)) { readerVoices = r.data.voices; readerEngine = r.data.model || ""; paintSettings(); } });
     }
     return s;
   }
@@ -221,7 +228,8 @@
     pair.append(who, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []));
     left.append(pair, ...(window.VoiceArchives ? [archivesPick(), privateOutput()] : []));
     right.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []),
-      ...(window.VoiceWords ? [window.VoiceWords.settingsCard(api)] : []), readerCard());
+      ...(window.VoiceWords ? [window.VoiceWords.settingsCard(api)] : []), ...(window.VoiceZonos ? [window.VoiceZonos.settingsCard(api)] : []),
+      readerCard());
     grid.append(left, right);
     setRoot.replaceChildren(grid);
     if (setHosts.avatar) setHosts.avatar.replaceChildren(...(window.VoiceAvatar ? [window.VoiceAvatar.settingsCard(api)] : []),

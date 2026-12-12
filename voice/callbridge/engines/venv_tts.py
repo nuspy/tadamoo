@@ -80,6 +80,10 @@ class VenvTtsEngine:
         self._env_cfg = self._valori_env(cfg)
         self._err_cond = threading.Condition()   # l'ultima "sintesi fallita" letta da stderr
         self._ultimo_errore = ""
+        #: True while the TTS function holds this engine (loaded from Voice services or for a session); a helper started for a single
+        #: request without it is "on demand", and a helper that can run leaner then (TTS_PLACEMENT, ZONOS3-Mini's decoder on the CPU) does.
+        self.pinned = False
+        self._placement = ""
 
     def _valori_env(self, cfg) -> dict[str, str]:
         """Variabili d'ambiente dell'helper che vengono dalla config."""
@@ -137,6 +141,7 @@ class VenvTtsEngine:
                 if os.path.isdir(cand):
                     env["ESPEAK_DATA_PATH"] = cand
         env["TTS_DEVICE"] = resolve_device(self.device, self.memory)
+        self._placement = env["TTS_PLACEMENT"] = "function" if self.pinned else "demand"
         for k, v in (self.spec.extra_env or {}).items():
             env[str(k)] = str(v)
         env.update(self._env_cfg)
@@ -302,7 +307,7 @@ class VenvTtsEngine:
         if (nuovo_dev, nuova_mem) != (self.device, self.memory)                 or nuovo_env != self._env_cfg:
             self.device, self.memory = nuovo_dev, nuova_mem
             self._env_cfg = nuovo_env
-            self.close()
+            self._stop()
 
     def _kill_locked(self) -> None:
         if self._proc is not None:
@@ -312,7 +317,20 @@ class VenvTtsEngine:
                 pass
             self._proc = None
 
+    def pin(self) -> None:
+        """The TTS function takes this engine: a helper started on demand is ended, the next one starts as the function's."""
+        self.pinned = True
+        with self._lock:
+            running = self._proc is not None and self._proc.poll() is None
+        if running and self._placement != "function":
+            self._stop()
+
     def close(self) -> None:
+        """Unloaded: the helper ends and the engine is no longer the function's."""
+        self.pinned = False
+        self._stop()
+
+    def _stop(self) -> None:
         with self._lock:
             proc = self._proc
             if proc is not None and proc.poll() is None:

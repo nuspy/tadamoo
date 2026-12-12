@@ -73,8 +73,8 @@ def test_a_voice_chosen_for_a_language_is_used_by_a_cloning_engine_too():
 
 def test_the_identity_engines_are_the_catalogs_cloning_engines():
     for engine in IDENTITY_ENGINES:
-        assert catalog.spec(engine).voices_from == "cloned"
-    assert {s.id for s in catalog.SPECS if s.voices_from == "cloned"} == set(IDENTITY_ENGINES)
+        assert catalog.spec(engine).voices_from in ("cloned", "zonos3")          # ZONOS3-Mini's voices too speak every language of the engine
+    assert {s.id for s in catalog.SPECS if s.voices_from in ("cloned", "zonos3")} == set(IDENTITY_ENGINES)
 
 
 def test_a_cloned_voice_keeps_its_identity_when_its_engine_speaks_the_language():

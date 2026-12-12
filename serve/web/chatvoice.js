@@ -195,10 +195,23 @@
   }
 
   /* ---- speaking ---- */
-  const readerVoice = () => { try { return localStorage.getItem("tadamoo.chat.voice") || ""; } catch (e) { return ""; } };
+  const stored = key => { try { return localStorage.getItem(key) || ""; } catch (e) { return ""; } };
+  let activeEngine = { at: 0, id: "" };
+  // the voice chosen in Voice and avatar, with the engine it belongs to; when the active engine is another one the default voice reads,
+  // so a second engine is not loaded for the reader (a voice of one engine is not a voice of another)
+  async function readerVoice() {
+    const voice = stored("tadamoo.chat.voice"), engine = stored("tadamoo.chat.voice.engine");
+    if (!voice) return {};
+    if (Date.now() - activeEngine.at > 60000) {
+      const r = await fetch("tts/voices", { headers: headers() }).catch(() => null);
+      const j = r && r.ok ? await r.json().catch(() => ({})) : {};
+      activeEngine = { at: Date.now(), id: j.model || "" };
+    }
+    if (engine && activeEngine.id && engine !== activeEngine.id) return {};
+    return { voice, ...(engine ? { engine } : {}) };
+  }
   async function synth(part) {
-    const voice = readerVoice();
-    const body = { text: part, ...(ttsLang() ? { lang: ttsLang() } : {}), ...(voice ? { voice } : {}) };
+    const body = { text: part, ...(ttsLang() ? { lang: ttsLang() } : {}), ...(await readerVoice()) };
     const r = await fetch("tts/test", { method: "POST", headers: headers({ "Content-Type": "application/json" }), body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || j.status === "error" || !j.audio_b64) throw new Error(messageOf(j) || `HTTP ${r.status}`);

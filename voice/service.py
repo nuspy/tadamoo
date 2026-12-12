@@ -29,7 +29,7 @@ from callbridge.config import Config  # noqa: E402
 
 from callbridge.brains import make_brain  # noqa: E402
 
-from voice import avatar_routes, brain_service, desktop_features, functions, gateway, server_watch, settings_bridge, speech_routes, wake_service  # noqa: E402
+from voice import avatar_routes, brain_service, desktop_features, functions, gateway, server_watch, settings_bridge, speech_routes, wake_service, zonos3_routes  # noqa: E402
 from voice.avatar_service import AvatarService  # noqa: E402
 from voice.meetings_service import MeetingsService  # noqa: E402
 
@@ -168,6 +168,7 @@ def build_app(settings_path, token: str, default_models_dir: str = "", host: str
         state.gateway = gateway.Gateway(gateway.Host(state, token))
         gateway.register(app, state.gateway)
     app.register_blueprint(speech_routes.bp)
+    app.register_blueprint(zonos3_routes.bp)
     if stop is not None:
         @app.post("/shutdown")
         def _shutdown():

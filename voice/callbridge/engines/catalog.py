@@ -150,7 +150,7 @@ SPECS: tuple[EngineSpec, ...] = (
         venv="zonos3", helper="zonos3_tts_helper.py", model="zonos3-mini",
         note="43 lingue con l'ungherese, voci da disegnare e clonare, emozioni e modo di parlare per frase",
         realtime=25.0, streaming=True,
-        cfg_env={"ZONOS3_DECODER": "zonos3_decoder", "ZONOS3_SPEED": "zonos3_speed"}),
+        cfg_env={"ZONOS3_DECODER": "zonos3_decoder", "ZONOS3_RATE": "zonos3_rate", "ZONOS3_SPEED": "zonos3_speed"}),
 )
 
 _BY_ID = {s.id: s for s in SPECS}
