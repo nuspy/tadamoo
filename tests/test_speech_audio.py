@@ -109,6 +109,30 @@ def test_pace_counts_syllables_over_the_speech_not_the_silence():
     assert 4.5 <= pace <= 5.5
 
 
+def test_pitch_decoding_leaves_the_other_threads_running_and_gives_the_same_numbers():
+    """The voice service measures the pitch of every utterance while its audio callbacks play: pyin's decoding must not hold the GIL."""
+    import io, wave
+    librosa = pytest.importorskip("librosa")
+    numba = pytest.importorskip("numba")
+    import librosa.sequence as seq
+    from unittest import mock
+    x = np.concatenate([noise(0.3), tone(3.0, 210.0), noise(0.3)])
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)
+        w.writeframes((x * 32767).astype(np.int16).tobytes())
+    got = voiceprint.f0(buf.getvalue())
+    assert seq._viterbi.targetoptions.get("nogil") is True
+    assert got["median_hz"] == pytest.approx(210.0, rel=0.03)
+    y = voiceprint.mono16k(buf.getvalue())
+    args = dict(fmin=70.0, fmax=400.0, sr=voiceprint.RATE, frame_length=1024, hop_length=640)
+    free = librosa.pyin(y, **args)
+    with mock.patch.object(seq, "_viterbi", numba.njit(seq._viterbi.py_func)):          # the decoding as librosa ships it, holding the GIL
+        held = librosa.pyin(y, **args)
+    for a, b in zip(free, held):
+        np.testing.assert_array_equal(a, b)
+
+
 # ---- the respelling
 def test_syllables_of_hungarian_words():
     assert respell.syllables("Brüsszelben") == ["Brüsz", "szel", "ben"]

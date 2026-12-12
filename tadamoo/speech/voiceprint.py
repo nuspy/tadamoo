@@ -16,6 +16,7 @@ import json
 import math
 import re
 import statistics
+import threading
 import wave
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -86,10 +87,26 @@ def pace(wav: bytes, text: str, lang: str = "hu") -> float:
     return syllables(text, lang) / a if a > 0 else 0.0
 
 
+_viterbi_lock = threading.Lock()
+
+
+def _viterbi_without_gil() -> None:
+    """pyin's Viterbi decoding (librosa.sequence._viterbi) compiled again with nogil: the same code and the same numbers, while the other
+    threads of the process keep running. Held, it stopped the voice service's audio callbacks for longer than the sound card's buffer."""
+    import librosa.sequence as seq
+    with _viterbi_lock:
+        fn = getattr(seq, "_viterbi", None)
+        if fn is None or not hasattr(fn, "py_func") or getattr(fn, "targetoptions", {}).get("nogil"):
+            return
+        import numba
+        seq._viterbi = numba.njit(nogil=True)(fn.py_func)
+
+
 def f0(wav: bytes, fmin: float = 70.0, fmax: float = 400.0) -> Dict[str, float]:
     """The median fundamental frequency (Hz) and its spread in semitones (standard deviation of the voiced frames' pitch)."""
     import librosa
     import numpy as np
+    _viterbi_without_gil()
     y = mono16k(wav)
     track, voiced, _ = librosa.pyin(y, fmin=fmin, fmax=fmax, sr=RATE, frame_length=1024, hop_length=640)
     hz = track[voiced & ~np.isnan(track)]
