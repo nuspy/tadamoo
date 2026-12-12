@@ -98,7 +98,7 @@ def test_transcribe_without_the_model_is_a_409_with_the_reason(env):
     r = _post_audio(env)
     assert r.status_code == 409
     assert r.get_json() == {"status": "error", "code": "model_not_installed", "model": "whisper-small",
-                            "message": "Whisper small is not installed: install it from Settings > Voice."}
+                            "message": "Whisper small is not installed: install it from Models > Voice Service."}
     assert env.stt.calls == []
 
 

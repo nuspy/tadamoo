@@ -132,10 +132,35 @@ class VoiceTabPageTest(unittest.TestCase):
 
     def test_the_avatar_card_is_drawn_by_its_own_script(self):
         self.assertIn("window.VoiceAvatar.mount(avatar, avatarCtx)", JS)
-        self.assertIn('pageWithSettings(avatarRoot, "avatar")', JS)
+        self.assertIn('livePage(avatarRoot, "avatar")', JS)                       # the live card; its settings are in Settings > Voice
         self.assertIn("window.VoiceAvatar.update()", JS)
         self.assertNotIn("vt.avatar.off", JS)
 
+
+    def test_configuration_is_in_settings_loading_in_models_and_voice_and_avatar_only_links(self):
+        """The placement rule: Settings > Voice configures, Models > Voice Service loads, Voice and avatar > Links links models to the
+        personality and the functions; the live pages stay in Voice and avatar."""
+        web = Path(__file__).resolve().parents[1] / "web"
+        links = JS[JS.index("    if (setRoot) {"):JS.index("setRoot.replaceChildren(grid)")]
+        config = JS[JS.index("    if (svRoot) {"):JS.index("svRoot.replaceChildren(grid)")]
+        for card in ("personaPick()", "readerCard()", "VoiceEngines"):
+            self.assertIn(card, links)
+            self.assertNotIn(card, config)
+        for card in ("modePick()", "hotkeys()", "turnPause()", "VoiceWake", "VoiceInterrupt", "VoiceLanguage", "VoiceWords", "VoiceZonos",
+                     "VoiceMeet.settingsCard", "VoiceAvatar.settingsCard", "VoiceEnhance", "archivesPick()"):
+            self.assertIn(card, config)
+            self.assertNotIn(card, links)
+        html = (web / "index.html").read_text(encoding="utf-8")
+        settings = html[html.index('id="view-settings"'):]
+        self.assertIn('data-sub="voice" id="sv-section"', settings)
+        self.assertIn('id="vph-set-root"', settings)
+        tel = (web / "telephony.js").read_text(encoding="utf-8")
+        self.assertIn("rulesHost.replaceChildren(telephonyBox())", tel)
+        self.assertIn("host.replaceChildren(liveCard())", tel)
+        self.assertNotIn("telLiveBox()", tel[tel.index("function telephonyBox()"):tel.index("function androidForm()")])
+        self.assertIn('"api/voice/zonos3", { decoder: v }', (web / "voiceload.js").read_text(encoding="utf-8"))
+        self.assertNotIn('"decoder"', (web / "voicezonos.js").read_text(encoding="utf-8"))
+        self.assertIn('{ id: "voice", view: "settings", label: () => T("sub.voice") }', (web / "subtabs.js").read_text(encoding="utf-8"))
 
 if __name__ == "__main__":
     unittest.main()

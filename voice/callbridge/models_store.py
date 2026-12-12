@@ -100,7 +100,7 @@ class ModelNotInstalled(RuntimeError):
     def __init__(self, model: str, service: str = "", detail: str = ""):
         self.model, self.service = model, service
         name = MODELS[model][2] if model in MODELS else model
-        text = f"{name} is not installed: install it from Settings > Voice."
+        text = f"{name} is not installed: install it from Models > Voice Service."
         super().__init__(text + (f" ({detail})" if detail else ""))
 
 

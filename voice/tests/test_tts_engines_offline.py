@@ -108,7 +108,7 @@ def test_a_venv_engine_without_its_model_never_starts_a_helper(engine_id, model,
     for call in (eng.load, lambda: eng.synth("hello", "v", "en", 1.0), lambda: list(eng.synth_stream("hello", "v", "en", 1.0))):
         with pytest.raises(ms.ModelNotInstalled) as e:
             call()
-        assert str(e.value) == f"{ms.MODELS[model][2]} is not installed: install it from Settings > Voice."
+        assert str(e.value) == f"{ms.MODELS[model][2]} is not installed: install it from Models > Voice Service."
     assert popen.launches == []
 
 
@@ -205,7 +205,7 @@ def test_an_engine_is_available_only_with_its_model(tmp_path):
     assert catalog.disponibile(cfg, xtts) is True and catalog.disponibile(cfg, kokoro) is True
     rows = {m["id"]: m for m in catalog.elenca(cfg, con_voci=False)}
     assert rows["xtts"]["is_downloaded"] and rows["xtts"]["reason"] == ""
-    assert rows["dia"]["reason"] == "Dia 1.6B is not installed: install it from Settings > Voice."
+    assert rows["dia"]["reason"] == "Dia 1.6B is not installed: install it from Models > Voice Service."
     assert "ggml" not in rows["qwen3tts"]
 
 
@@ -226,7 +226,7 @@ def test_activating_an_engine_whose_model_is_missing_says_so(tmp_path):
     cfg, models = configure(tmp_path)
     router = tts_router.TtsRouter(cfg)
     info = router.attiva("dia")
-    assert info["warming"] is False and info["message"] == "Dia 1.6B is not installed: install it from Settings > Voice."
+    assert info["warming"] is False and info["message"] == "Dia 1.6B is not installed: install it from Models > Voice Service."
     assert router.stato_motori()["dia"]["state"] == "error"
 
 
@@ -297,7 +297,7 @@ def test_status_reports_the_energy_detector_as_degraded_when_silero_is_missing(t
     app, state = service.build_app(settings, "token")
     vad = state.status()["services"]["vad"]
     assert vad["installed"] is False and vad["degraded"] is True
-    assert vad["degraded_reason"] == ("Silero VAD v4 is not installed: install it from Settings > Voice. "
+    assert vad["degraded_reason"] == ("Silero VAD v4 is not installed: install it from Models > Voice Service. "
                                       "Speech detection uses the energy detector instead.")
     install(models, "vad", "silero-vad-v4", {"silero_vad_v4.onnx": 4})
     vad = state.status()["services"]["vad"]
@@ -309,7 +309,7 @@ def test_status_names_the_missing_tts_model(tmp_path):
     write_settings(settings, tmp_path / "models", {"selected": "xtts-v2"})
     app, state = service.build_app(settings, "token")
     tts = state.status()["services"]["tts"]
-    assert tts["installed"] is False and tts["reason"] == "XTTS v2 is not installed: install it from Settings > Voice."
+    assert tts["installed"] is False and tts["reason"] == "XTTS v2 is not installed: install it from Models > Voice Service."
 
 
 # --- a CUDA error in the helper ---------------------------------------------------------------------------------

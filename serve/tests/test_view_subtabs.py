@@ -36,7 +36,7 @@ class ViewSubtabsTest(unittest.TestCase):
         sections = re.findall(r'<section class="sec [^>]*>', block)
         self.assertGreaterEqual(len(sections), 7)
         for tag in sections:
-            self.assertRegex(tag, r'data-sub="(general|assistant|permissions|personas|memories|websearch|network|system|shortcuts)"', tag)
+            self.assertRegex(tag, r'data-sub="(general|assistant|permissions|personas|voice|memories|websearch|network|system|shortcuts)"', tag)
 
     def test_every_page_of_voice_and_of_the_channels_is_a_section_of_its_view(self):
         voice = HTML[HTML.index('id="view-voice"'):HTML.index('id="view-contacts"')]

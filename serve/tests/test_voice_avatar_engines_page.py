@@ -28,7 +28,9 @@ class EnginesPage(unittest.TestCase):
         self.assertLess(HTML.index("web/voiceengines.js"), HTML.index("web/voicetab.js"))
         self.assertIn("window.VoiceEngines = { settingsCard, refresh, webLine }", JS)
         self.assertIn("window.VoiceEngines.settingsCard(api)", TAB)
-        self.assertLess(TAB.index("window.VoiceAvatar.settingsCard(api)"), TAB.index("window.VoiceEngines.settingsCard(api)"))
+        links, config = TAB[TAB.index("    if (setRoot) {"):TAB.index("    if (svRoot) {")], TAB[TAB.index("    if (svRoot) {"):]
+        self.assertIn("window.VoiceEngines.settingsCard(api)", links)              # which engine draws the avatar: a link (Voice and avatar > Links)
+        self.assertIn("window.VoiceAvatar.settingsCard(api)", config)              # the avatar's output: configuration (Settings > Voice)
 
     def test_the_two_requests_are_routes_the_server_answers(self):
         calls = re.findall(r'api\(\s*"(GET|POST)"\s*,\s*"([^"]+)"', JS)

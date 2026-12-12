@@ -2,7 +2,7 @@
 run in a Python environment of their own.
 
 The upstream scripts of an engine are vendored in `vendor/<engine>/` (byte for byte, see its VENDORED.md); the weights they load are not: they are installed on
-request from Settings > Voice (`engine-landmarks`, `feathertalk-weights`, `ultralight-wenet-encoder`) under `<models folder>/avatar-engines/`. Before a script runs, the
+request from Models > Voice Service (`engine-landmarks`, `feathertalk-weights`, `ultralight-wenet-encoder`) under `<models folder>/avatar-engines/`. Before a script runs, the
 vendored folder is copied to `<models folder>/avatar-engines/<engine>/run/` and the weights are copied to the places the scripts read them from (the scripts open them
 by relative path); the scripts run there as subprocesses, offline, with the Python named by TADAMOO_AVATAR_ENGINES_PYTHON (nothing installs that Python). What one
 avatar gets lives under `<avatar>/engines/<engine>/`:

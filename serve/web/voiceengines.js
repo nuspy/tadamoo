@@ -1,9 +1,9 @@
 "use strict";
-/* The Avatar engines card of Settings > Voice: for each kind of screen (this PC, the web page, the Android app, the ESP32) the engines that run there,
+/* The Avatar engines card of Voice and avatar > Links: for each kind of screen (this PC, the web page, the Android app, the ESP32) the engines that run there,
    with what each costs (size, speed note, licence, what it needs), whether it can be used for the avatar of the chosen personality, a radio to choose
    it and the output height to draw at. The engines and their availability come from the voice service (GET api/voice/avatar/engines, which the server
    completes with the choice kept in voice.json); a choice is POST api/voice/avatar/engines/select. Everything the server says enters the page as text.
-   voicetab.js puts the card under the Avatar output card; the Avatar card of the Voice tab shows webLine(). */
+   voicetab.js puts the card in Voice and avatar > Links; the Avatar card of the Voice tab shows webLine(). */
 (function () {
   const TARGETS = ["pc", "web", "android", "esp32"];
   const REFRESH_MS = 30000;

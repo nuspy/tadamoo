@@ -80,7 +80,7 @@ def set_python(path: str, base: str | None = None) -> str:
     """Keep the path of the engine Python (an existing file); "" forgets it. ValueError with a plain reason."""
     root = _engines_root(base)
     if root is None:
-        raise ValueError("there is no models folder to keep it in: choose one in Settings > Voice")
+        raise ValueError("there is no models folder to keep it in: choose one in Models > Voice Service")
     path = checked_python(path)
     root.mkdir(parents=True, exist_ok=True)
     (root / PYTHON_FILE).write_text(json.dumps({"python": path}), encoding="utf-8")
@@ -111,7 +111,7 @@ def stage_code(engine: str, base: str | None = None, vendor: Path | None = None)
     dest = code_dir(engine, base)
     files = vendor_files(engine, vendor)
     if dest is None:
-        raise EngineNotReady("there is no models folder to run the engine in: choose one in Settings > Voice")
+        raise EngineNotReady("there is no models folder to run the engine in: choose one in Models > Voice Service")
     if not files:
         raise EngineNotReady(f"the code of this engine is missing from this installation (voice/avatar_engines/vendor/{engine})")
     root = (vendor or VENDOR) / engine
@@ -132,8 +132,8 @@ def not_installed(model_ids, base: str | None = None) -> list[tuple]:
         if models_store.is_installed(model_id, base):
             continue
         name, where = models_store.MODELS[model_id][2], models_store.folder("avatar", model_id, base)
-        out.append((f"{name} is not installed: install it from Settings > Voice" + (f" or put it in {where}" if where else ""),
-                    f"{name} non è installato: installarlo da Settings > Voice" + (f" o metterlo in {where}" if where else "")))
+        out.append((f"{name} is not installed: install it from Models > Voice Service" + (f" or put it in {where}" if where else ""),
+                    f"{name} non è installato: installarlo da Modelli > Voice Service" + (f" o metterlo in {where}" if where else "")))
     return out
 
 

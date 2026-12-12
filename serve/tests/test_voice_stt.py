@@ -73,10 +73,10 @@ class SpeechTests(unittest.TestCase):
         self.assertEqual([(r["method"], r["path"]) for r in self.service.seen], [("GET", "/functions")])
 
     def test_a_model_that_is_not_installed_gives_the_services_reason(self):
-        self.service.stt = {"state": "unloaded", "installed": False, "reason": "Whisper small is not installed: install it from Settings > Voice."}
+        self.service.stt = {"state": "unloaded", "installed": False, "reason": "Whisper small is not installed: install it from Models > Voice Service."}
         with self.assertRaises(SpeechError) as got:
             self.speech.check()
-        self.assertEqual((got.exception.kind, got.exception.reason), ("unavailable", "Whisper small is not installed: install it from Settings > Voice."))
+        self.assertEqual((got.exception.kind, got.exception.reason), ("unavailable", "Whisper small is not installed: install it from Models > Voice Service."))
 
     def test_a_model_that_is_not_loaded_says_so_and_names_where_to_load_it(self):
         self.service.stt = {"state": "unloaded", "installed": True, "error": None}

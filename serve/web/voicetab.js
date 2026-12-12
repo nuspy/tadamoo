@@ -1,13 +1,16 @@
 "use strict";
-/* The Voice and avatar tab, five pages under the strip (subtabs.js): Try it (Hold to talk, Speak a test sentence, the last exchange, the voice
-   service's own up/down state - read only: it is chosen and loaded in Models > Voice services), Voice conversation (who answers, direct or the
-   agent, the personality, the hotkeys, the wake phrase, the archives, barge-in, the spoken language, dictation; the permission level is only shown,
-   it is set in Settings > Permissions), Avatar (voiceavatar.js - the avatars, the creation of a new one - with the avatar's output, engines and
-   acceleration), Meetings (voicemeet.js with its settings) and Phone calls (telephony.js). The microphone and the speakers are the PC's, and the
-   voice service owns them; the page only asks the server, which forwards a fixed list of requests (serve/voice_proxy.py). Everything the server
-   says enters the page as text. */
+/* The Voice and avatar tab, pages under the strip (subtabs.js): Try it (Hold to talk, Speak a test sentence, the last exchange, the voice
+   service's own up/down state - read only: it is chosen and loaded in Models > Voice Service), Links (which personality answers and with which
+   voice, the Chat reader's voice, the avatar's engine for each screen), Avatar (voiceavatar.js live: the avatars, the creation of a new one),
+   Meetings (voicemeet.js live) and Phone calls (telephony.js live). How the voice works is configured in Settings > Voice, which this script
+   also paints (svRoot): the conversation, the wake phrase, the archives, barge-in, meetings, the avatar's output and acceleration, the spoken
+   language, the person's words and ZONOS3-Mini; the permission level is only shown, it is set in Settings > Permissions. The microphone and
+   the speakers are the PC's, and the voice service owns them; the page only asks the server, which forwards a fixed list of requests
+   (serve/voice_proxy.py). Everything the server says enters the page as text. */
 (function () {
-  const root = document.getElementById("vt-root"), setRoot = document.getElementById("vb-root");
+  // Voice and avatar > Links (setRoot): which personality answers and with which voice, the Chat reader's voice, the avatar's engine per screen.
+  // Settings > Voice (svRoot): how the voice works. Its loading (model, device, memory, start and stop) is Models > Voice Service.
+  const root = document.getElementById("vt-root"), setRoot = document.getElementById("vb-root"), svRoot = document.getElementById("sv-root");
   const avatarRoot = document.getElementById("va-root"), meetRoot = document.getElementById("vm-root");
   if (!root) return;
 
@@ -23,6 +26,7 @@
   const btn = (text, cls, onclick, id) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (id) b.id = id; return b; };
   const errText = r => r.status === 0 ? T("vt.e.offline") : (r.data && r.data.error && (LANG === "it" && r.data.error.message_it ? r.data.error.message_it : r.data.error.message)) || `HTTP ${r.status}`;
   const active = () => document.body.dataset.view === "voice" && !document.getElementById("view-voice").hidden;
+  const settingsShown = () => document.body.dataset.view === "settings" && svRoot && !svRoot.closest("section").hidden;
 
   async function api(method, path, body) {
     try {
@@ -35,7 +39,7 @@
   const svc = (method, path, body) => api("POST", "api/voice/service/call", { method, path, ...(body ? { body } : {}) });
 
   /* ---- the skeleton: the cards, each repainted on its own; the avatar's and the meetings' have a page each ---- */
-  const parts = {}, setHosts = {};
+  const parts = {};
   function card(id, host) {
     const key = { talk: "vt.talk", last: "vt.last", service: "vt.service", avatar: "vt.avatar", meetings: "vt.meetings" }[id];
     const s = el("section", "vt-card"), h = el("h3", "vt-h", T(key));
@@ -45,14 +49,11 @@
     host.append(s);
     return s;
   }
-  function pageWithSettings(host, id) {                                  // the live card on the left, its settings on the right
+  function livePage(host, id) {                                         // the live card; its settings are in Settings > Voice
     if (!host) return null;
-    const grid = el("div", "vt-grid"), col = el("div", "vt-col vt-col-avatar"), set = el("div", "vt-col vb-set");
-    set.id = "vt-set-" + id;
-    host.replaceChildren(grid);
-    grid.append(col, set);
+    const col = el("div", "vt-col vt-col-avatar");
+    host.replaceChildren(col);
     card(id, col);
-    setHosts[id] = set;
     return parts[id].s;
   }
   function build() {
@@ -68,7 +69,7 @@
       grid.append(col);
     }
     root.append(grid);
-    const avatar = pageWithSettings(avatarRoot, "avatar"), meetings = pageWithSettings(meetRoot, "meetings");
+    const avatar = livePage(avatarRoot, "avatar"), meetings = livePage(meetRoot, "meetings");
     if (window.VoiceAvatar && avatar) window.VoiceAvatar.mount(avatar, avatarCtx);
     if (window.VoiceMeet && meetings) window.VoiceMeet.mount(meetings, avatarCtx);
   }
@@ -216,25 +217,35 @@
     return s;
   }
   function paintSettings() {
-    if (!setRoot) return;
-    if (!B) { setRoot.replaceChildren(el("p", "vt-help", loadFailed || T("vt.loading"))); return; }
-    const who = el("section", "vt-card"), h = el("h3", "vt-h", T("vt.set.title"));
-    h.id = "vb-h2"; who.setAttribute("aria-labelledby", h.id);
-    who.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), effortPick(), personaPick(), permission(), hotkeys(), turnPause(), firstPiece(), pieceMax(), note(brainMsg.text, brainMsg.bad));
-    const grid = el("div", "vt-grid"), left = el("div", "vt-col"), right = el("div", "vt-col");
-    // who answers and the wake phrase that opens the conversation are one folder, side by side (cardtabs.js); dictation is in Settings > Shortcuts
-    const pair = el("div", "vt-pair");
-    pair.dataset.ctGroup = "1"; pair.dataset.ctTitle = T("vt.set.title");
-    pair.append(who, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []));
-    left.append(pair, ...(window.VoiceArchives ? [archivesPick(), privateOutput()] : []));
-    right.append(...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []), ...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []),
-      ...(window.VoiceWords ? [window.VoiceWords.settingsCard(api)] : []), ...(window.VoiceZonos ? [window.VoiceZonos.settingsCard(api)] : []),
-      readerCard());
-    grid.append(left, right);
-    setRoot.replaceChildren(grid);
-    if (setHosts.avatar) setHosts.avatar.replaceChildren(...(window.VoiceAvatar ? [window.VoiceAvatar.settingsCard(api)] : []),
-      ...(window.VoiceEngines ? [window.VoiceEngines.settingsCard(api)] : []), ...(window.VoiceEnhance ? [window.VoiceEnhance.settingsCard(api)] : []));
-    if (setHosts.meetings) setHosts.meetings.replaceChildren(...(window.VoiceMeet ? [window.VoiceMeet.settingsCard(api)] : []));
+    if (!setRoot && !svRoot) return;
+    if (!B) { for (const r of [setRoot, svRoot]) if (r) r.replaceChildren(el("p", "vt-help", loadFailed || T("vt.loading"))); return; }
+    if (setRoot) {
+      const who = el("section", "vt-card"), h = el("h3", "vt-h", T("vt.link.title"));
+      h.id = "vb-h2"; who.setAttribute("aria-labelledby", h.id);
+      who.append(h, el("p", "vt-help", T("vt.link.intro")), personaPick(), note(brainMsg.text, brainMsg.bad));
+      const grid = el("div", "vt-grid"), left = el("div", "vt-col"), right = el("div", "vt-col");
+      left.append(who, readerCard());
+      right.append(...(window.VoiceEngines ? [window.VoiceEngines.settingsCard(api)] : []));
+      grid.append(left, right);
+      setRoot.replaceChildren(grid);
+    }
+    if (svRoot) {
+      const conv = el("section", "vt-card"), h = el("h3", "vt-h", T("vt.set.title"));
+      h.id = "sv-h2"; conv.setAttribute("aria-labelledby", h.id);
+      conv.append(h, el("p", "vt-help", T("vt.set.intro")), modePick(), effortPick(), permission(), hotkeys(), turnPause(), firstPiece(), pieceMax(), note(brainMsg.text, brainMsg.bad));
+      const grid = el("div", "vt-grid"), left = el("div", "vt-col"), right = el("div", "vt-col");
+      // the conversation and the wake phrase that opens it are one folder, side by side (cardtabs.js); dictation is in Settings > Shortcuts
+      const pair = el("div", "vt-pair");
+      pair.dataset.ctGroup = "1"; pair.dataset.ctTitle = T("vt.set.title");
+      pair.append(conv, ...(window.VoiceWake ? [window.VoiceWake.settingsCard(api)] : []));
+      left.append(pair, ...(window.VoiceArchives ? [archivesPick(), privateOutput()] : []), ...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []),
+        ...(window.VoiceMeet ? [window.VoiceMeet.settingsCard(api)] : []), ...(window.VoiceAvatar ? [window.VoiceAvatar.settingsCard(api)] : []),
+        ...(window.VoiceEnhance ? [window.VoiceEnhance.settingsCard(api)] : []));
+      right.append(...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []), ...(window.VoiceWords ? [window.VoiceWords.settingsCard(api)] : []),
+        ...(window.VoiceZonos ? [window.VoiceZonos.settingsCard(api)] : []));
+      grid.append(left, right);
+      svRoot.replaceChildren(grid);
+    }
   }
 
   /* ---- try it ---- */
@@ -395,7 +406,8 @@
   document.addEventListener("tadamoo:view", e => {
     if (e.detail === "voice") { loadSettings(); tick(); } else clearTimeout(timer);
   });
-  document.addEventListener("tadamoo:permission-level", () => { if (active()) loadSettings(); });
+  document.addEventListener("tadamoo:permission-level", () => { if (active() || settingsShown()) loadSettings(); });
+  document.addEventListener("tadamoo:sub", e => { if (e.detail === "voice") loadSettings(); });           // Settings > Voice
   document.addEventListener("tadamoo:lang", () => { sayText = T("vt.say.sample"); translate(); build(); paintAll(); });
   document.addEventListener("visibilitychange", () => { if (document.hidden) release(); else if (active()) tick(); });
   window.addEventListener("blur", () => release());

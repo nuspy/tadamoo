@@ -32,9 +32,9 @@ class FeatherTalkEngine(PersonalisedEngine):
     def audio_checks(self, base: str, opts: dict) -> list[Check]:
         have = bool(base) and self.weights_file(base).is_file()
         return [Check("audio", have, "the FeatherHuBERT weights are installed (trained on Chinese speech only: Italian is unverified)" if have else
-                      "the FeatherHuBERT weights are not installed: install `feathertalk-weights` from Settings > Voice",
+                      "the FeatherHuBERT weights are not installed: install `feathertalk-weights` from Models > Voice Service",
                       "i pesi FeatherHuBERT sono installati (addestrati solo su voce cinese: l'italiano non è verificato)" if have else
-                      "i pesi FeatherHuBERT non sono installati: installa `feathertalk-weights` da Settings > Voice",
+                      "i pesi FeatherHuBERT non sono installati: installa `feathertalk-weights` da Modelli > Voice Service",
                       install="" if have else "feathertalk-weights", where=str(self.weights_dir(base)) if base else "")]
 
     def preprocess_cmd(self, python, code, base, video, opts):

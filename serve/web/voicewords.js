@@ -1,5 +1,5 @@
 "use strict";
-/* The "Your words" card of Voice and avatar > Voice conversation: names and terms the speech recognition should write the way the person does (Shan,
+/* The "Your words" card of Settings > Voice: names and terms the speech recognition should write the way the person does (Shan,
    TaDaMoo, a colleague's surname). The list is voice.json `custom_words` (GET and POST api/voice/custom-words, this PC only; a POST replaces the
    whole list). The voice service gives the words to whisper with every transcription (conversation, dictation, push to talk) as its initial
    prompt, like Handy does: a change reaches it within a moment, no restart. voicetab.js puts the card under the language card. */

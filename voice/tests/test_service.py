@@ -71,7 +71,7 @@ def test_standby_with_nothing_installed(env):
         assert s["reason"]
     stt = st["services"]["stt"]
     assert (stt["model"], stt["engine"], stt["device"], stt["memory"]) == ("whisper-small", "whisper", "auto", "vram")
-    assert stt["reason"] == "Whisper small is not installed: install it from Settings > Voice."
+    assert stt["reason"] == "Whisper small is not installed: install it from Models > Voice Service."
     assert st["offline"] is True
     assert not env.models.exists()                      # status creates nothing
 
@@ -141,7 +141,7 @@ def test_offline_environment_is_set(env):
 def test_model_not_installed_message(env):
     with pytest.raises(ms.ModelNotInstalled) as e:
         ms.require("whisper-medium", str(env.models))
-    assert str(e.value) == "Whisper medium is not installed: install it from Settings > Voice."
+    assert str(e.value) == "Whisper medium is not installed: install it from Models > Voice Service."
     assert (e.value.model, e.value.service) == ("whisper-medium", "stt")
     with pytest.raises(ms.ModelNotInstalled):
         ms.whisper_checkpoint("tiny", str(env.models))
@@ -172,7 +172,7 @@ def test_kokoro_refuses_to_run_without_its_files(env):
     eng = kokoro_tts.KokoroTtsEngine(str(env.models / "tts" / "kokoro"), device="cpu")
     with pytest.raises(ms.ModelNotInstalled) as e:
         eng.load()
-    assert "Kokoro is not installed" in str(e.value) and "Settings > Voice" in str(e.value)
+    assert "Kokoro is not installed" in str(e.value) and "Models > Voice Service" in str(e.value)
     gpu = kokoro_tts.KokoroTtsEngine(str(env.models / "tts" / "kokoro"), device="cuda")
     with pytest.raises(ms.ModelNotInstalled):
         gpu.load()                                                                       # before any helper process is started

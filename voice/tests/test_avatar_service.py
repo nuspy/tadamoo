@@ -162,7 +162,7 @@ def test_a_model_that_is_not_installed_stays_unloaded_with_the_plain_reason(rig)
     marker = rig.models / "avatar" / "musetalk-v15" / ".basalt-model.json"
     marker.write_text(json.dumps({"files": [{"name": "musetalkV15/unet.pth", "size": 99}]}), encoding="utf-8")
     out = rig.apply().get_json()["report"]["avatar"]
-    assert out["state"] == "unloaded" and "is not installed: install it from Settings > Voice" in out["error"]
+    assert out["state"] == "unloaded" and "is not installed: install it from Models > Voice Service" in out["error"]
     assert rig.app.config.get("CB_AVATAR") is None or rig.app.config["CB_AVATAR"]._proc is None
 
 

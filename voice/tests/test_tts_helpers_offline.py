@@ -107,7 +107,7 @@ def test_a_missing_model_raises_before_any_heavy_import(name, models, monkeypatc
     mod = helper(monkeypatch, name)
     with pytest.raises(ms.ModelNotInstalled) as e:
         LOADERS[name](mod)
-    assert str(e.value) == f"{NAMES[name]} is not installed: install it from Settings > Voice."
+    assert str(e.value) == f"{NAMES[name]} is not installed: install it from Models > Voice Service."
 
 
 def test_chatterbox_stops_at_the_model_check(models, monkeypatch, capsys):

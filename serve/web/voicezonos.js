@@ -1,9 +1,10 @@
 "use strict";
-/* The ZONOS3-Mini card of Voice and avatar > Voice conversation: the engine's settings (GET and POST api/voice/zonos3: the audio decoder, the
-   model's speaking rate as a factor of each voice's natural one, a speed-up of the audio on top, how a voice is cloned), its voices (heard,
+/* The ZONOS3-Mini card of Settings > Voice: the engine's settings (GET and POST api/voice/zonos3: the model's speaking rate as a factor
+   of each voice's natural one, a speed-up of the audio on top, how a voice is cloned; its audio decoder is a loading choice, in Models >
+   Voice Service), its voices (heard,
    the person's removed), a voice designed with the bundle's controls and a voice cloned from a file or the microphone, each heard as a draft
    before it is saved under a name. The voice service does the work (POST api/voice/service/call with /zonos3/...; the clip goes to
-   api/voice/zonos3/clone, relayed unread). voicetab.js puts the card under the words card. Nothing the service says goes into HTML. */
+   api/voice/zonos3/clone, relayed unread). voicetab.js puts the card in Settings > Voice. Nothing the service says goes into HTML. */
 (function () {
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const msgOf = r => {
@@ -53,7 +54,6 @@
   function settingsBlock() {
     const box = el("div", "zs-block");
     box.append(el("h4", "zs-sub", T("zs.set.title")));
-    ui.decoder = select("zs-decoder", T("zs.decoder"), [["light", T("zs.decoder.light")], ["full", T("zs.decoder.full")]], v => saveSetting("decoder", v), box, T("zs.decoder.help"));
     ui.rate = range("zs-rate", T("zs.rate"), 0.7, 1.6, 0.05, v => saveSetting("rate", v), box, T("zs.rate.help"));
     ui.speed = range("zs-speed", T("zs.speed"), 0.7, 1.5, 0.05, v => saveSetting("speed", v), box, T("zs.speed.help"));
     ui.clone = select("zs-clone", T("zs.clone.mode"), [["embedding", T("zs.clone.embedding")], ["reference", T("zs.clone.reference")]], v => saveSetting("clone", v), box, T("zs.clone.help"));
@@ -296,12 +296,11 @@
   function paint() {
     if (!ui.body) return;
     const s = st.settings, busy = !!st.busy;
-    if (s && ui.decoder) {
-      ui.decoder.value = s.decoder; ui.clone.value = s.clone;
+    if (s && ui.clone) {
+      ui.clone.value = s.clone;
       ui.rate.value = s.rate; ui.rate.out.textContent = pct(s.rate);
       ui.speed.value = s.speed; ui.speed.out.textContent = pct(s.speed);
-      const dec = (st.studio && st.studio.decoders) || {}, cl = (st.studio && st.studio.clone) || {};
-      [...ui.decoder.options].forEach(o => { o.disabled = dec[o.value] === false; });
+      const cl = (st.studio && st.studio.clone) || {};
       [...ui.clone.options].forEach(o => { o.disabled = cl[o.value] === false; });
     }
     if (ui.voices) paintVoices();

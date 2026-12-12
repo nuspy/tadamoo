@@ -117,7 +117,7 @@ def test_a_new_service_lists_the_three_functions_unloaded_with_the_free_vram(rig
     snap = rig.f.snapshot()
     assert list(snap["functions"]) == ["stt", "tts", "avatar"] and snap["free_vram_mib"] == 20000
     for name, f in snap["functions"].items():
-        assert f["state"] == "unloaded" and f["installed"] is False and f["reason"].endswith("install it from Settings > Voice.")
+        assert f["state"] == "unloaded" and f["installed"] is False and f["reason"].endswith("install it from Models > Voice Service.")
         assert f["measured_mib"] is None and f["estimated_mib"] is None and f["error"] is None
     assert snap["functions"]["stt"]["model"] == "whisper-small" and snap["functions"]["avatar"]["engine"] == "musetalk"
     assert snap["functions"]["avatar"]["label"] == "Avatar video from the PC (emergency, uses VRAM)" and snap["functions"]["avatar"]["enabled"] is False     # off by default
@@ -232,7 +232,7 @@ def test_a_missing_model_leaves_that_function_unloaded_with_the_plain_reason_and
     rig.install("stt", "whisper-small")
     rig.install("avatar", "musetalk-v15")
     out = rig.f.apply(ALL_ON)["report"]
-    assert out["tts"]["state"] == "unloaded" and out["tts"]["error"] == "Kokoro is not installed: install it from Settings > Voice."
+    assert out["tts"]["state"] == "unloaded" and out["tts"]["error"] == "Kokoro is not installed: install it from Models > Voice Service."
     assert out["tts"]["measured_mib"] is None
     assert out["stt"]["state"] == "loaded" and out["avatar"]["state"] == "loaded"
     assert ("load", "tts") not in [e[:2] for e in rig.log]                           # nothing was attempted, nothing fetched

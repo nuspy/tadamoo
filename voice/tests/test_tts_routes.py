@@ -79,7 +79,7 @@ def test_tts_test_answers_409_with_the_plain_message(models):
     status, body = run(Router(), steps)
     assert status == 409
     assert body == {"status": "error", "code": "model_not_installed", "model": "xtts-v2",
-                    "message": "XTTS v2 is not installed: install it from Settings > Voice."}
+                    "message": "XTTS v2 is not installed: install it from Models > Voice Service."}
 
 
 def test_other_synthesis_errors_keep_their_old_answer(models):
@@ -97,7 +97,7 @@ def test_loading_a_model_that_is_missing_answers_409(models):
         return r.status, await r.json()
 
     status, body = run(Router(), steps)
-    assert status == 409 and body["code"] == "model_not_installed" and "Settings > Voice" in body["message"]
+    assert status == 409 and body["code"] == "model_not_installed" and "Models > Voice Service" in body["message"]
 
 
 def test_cloned_voices_are_kept_in_the_tts_voices_folder(models):
@@ -160,4 +160,4 @@ def test_a_streaming_client_reports_a_missing_model():
                 pass
     finally:
         client.close()
-    assert message == "XTTS v2 is not installed: install it from Settings > Voice."
+    assert message == "XTTS v2 is not installed: install it from Models > Voice Service."

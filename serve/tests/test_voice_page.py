@@ -21,7 +21,7 @@ class VoicePageTest(unittest.TestCase):
         self.assertNotIn('id="vi-root"', HTML)
         self.assertIn('<script defer src="web/voice.js"></script>', HTML)
         self.assertIn('href="web/voice.css"', HTML)
-        self.assertNotIn('id: "voice", view: "settings"', SUBTABS)
+        self.assertNotIn('id="vo-root"', HTML[HTML.index('id="view-settings"'):])          # the models are loaded in Models, Settings > Voice configures
         self.assertIn('modelsAt("voicesvc", "vo-h")', (WEB / "shell.js").read_text(encoding="utf-8"))
 
     def test_every_route_of_the_server_is_used_and_the_data_loads_when_the_tab_is_shown(self):

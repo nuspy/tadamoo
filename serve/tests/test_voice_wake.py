@@ -143,11 +143,11 @@ class AutoDownloadTest(Base):
 
 
 class PageTest(unittest.TestCase):
-    def test_the_card_is_on_the_voice_conversation_page_and_loaded(self):
+    def test_the_card_is_in_settings_voice_and_loaded(self):
         self.assertIn('<script defer src="web/voicewake.js"></script>', HTML)
         self.assertIn('<link rel="stylesheet" href="web/voicewake.css">', HTML)
         self.assertIn("window.VoiceWake.settingsCard(api)", TAB)
-        page = TAB[TAB.index("  function paintSettings() {"):TAB.index("setRoot.replaceChildren(grid)")]
+        page = TAB[TAB.index("    if (svRoot) {"):TAB.index("svRoot.replaceChildren(grid)")]          # Settings > Voice: configuration
         self.assertIn("VoiceWake", page)
 
     def test_every_string_is_in_both_languages(self):

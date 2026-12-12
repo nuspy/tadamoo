@@ -1,10 +1,11 @@
 "use strict";
-/* Voice and avatar > Phone calls: the rules for real phone calls the voice service makes or takes (transport, approval, who may be called,
-   the disclosure and auto-answer policy) and what is live now (pending approvals, the recent log, who is on the line). Split out of
+/* Real phone calls: the rules the voice service follows (transport, approval, who may be called, the disclosure and auto-answer policy) in
+   Settings > Voice, and what is live now (pending approvals, the recent log, who is on the line) in Voice and avatar > Phone calls. Split out of
    voice.js, which keeps only the helper models. The numbers automatic calls may reach are the Contacts tab's: this page links there.
    Everything the server says enters the page as text. */
 (function () {
   const host = document.getElementById("vph-root");
+  const rulesHost = document.getElementById("vph-set-root");
   if (!host) return;
 
   const POLL_MS = 3000;
@@ -79,9 +80,18 @@
   }
 
   function paint() {
-    const focus = document.activeElement && host.contains(document.activeElement) ? document.activeElement.id : "";
-    host.replaceChildren(telephonyBox());
+    const focus = document.activeElement && document.activeElement.id;
+    if (rulesHost) rulesHost.replaceChildren(telephonyBox());
+    host.replaceChildren(liveCard());
     if (focus) { const f = document.getElementById(focus); if (f) f.focus(); }
+  }
+  // Voice and avatar > Phone calls: what is live (pending approvals, the recent log, who is on the line); the rules are in Settings > Voice
+  function liveCard() {
+    const box = el("div", "vo-card vo-tel"), h = el("h3", "vo-h", T("sub.v.calls"));
+    h.id = "vo-tel-live-h";
+    box.setAttribute("aria-labelledby", h.id);
+    box.append(h, el("p", "vo-help", T("sv.calls.live")), note(telMsg.text, telMsg.bad), telLiveBox());
+    return box;
   }
   function telephonyBox() {
     const box = el("div", "vo-card vo-tel"), h = el("h3", "vo-h", T("vo.tel.title"));
@@ -106,7 +116,7 @@
     const who = el("input"), form = el("div", "vo-form");
     who.type = "text"; who.value = TEL.on_behalf_of; who.maxLength = 80; who.autocomplete = "off";
     form.append(field("vo-tel-behalf", T("vo.tel.behalf"), who), btn(T("vo.tel.save"), "primary", () => saveTel({ on_behalf_of: who.value.trim() }), "vo-tel-save"));
-    box.append(form, listsForm(), note(telMsg.text, telMsg.bad), telLiveBox());
+    box.append(form, listsForm(), note(telMsg.text, telMsg.bad));
     return box;
   }
   function androidForm() {
@@ -211,7 +221,10 @@
     loadTelLive().then(() => { repaintTelLive(); telTimer = setTimeout(poll, POLL_MS); });
   }
 
-  document.addEventListener("tadamoo:sub", e => { if (e.detail === "voice:calls") refresh().then(poll); else clearTimeout(telTimer); });
+  document.addEventListener("tadamoo:sub", e => {
+    if (e.detail === "voice:calls") refresh().then(poll);
+    else { clearTimeout(telTimer); if (e.detail === "voice") refresh(); }             // Settings > Voice: the rules
+  });
   document.addEventListener("tadamoo:lang", () => { if (TEL) paint(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && active()) poll(); });
   if (active()) refresh().then(poll);

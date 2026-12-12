@@ -45,7 +45,7 @@ def reason(base: str | None = None) -> str:
         return ""
     where = folder(base) or "<models folder>/avatar/" + MODEL_ID
     shown = ", ".join(absent[:4]) + (f" and {len(absent) - 4} more" if len(absent) > 4 else "")
-    return f"The avatar is missing {len(absent)} weight file(s) in {where}: {shown}. Install the MuseTalk model from Settings > Voice."
+    return f"The avatar is missing {len(absent)} weight file(s) in {where}: {shown}. Install the MuseTalk model from Models > Voice Service."
 
 
 def env(base: str | None = None) -> dict[str, str]:

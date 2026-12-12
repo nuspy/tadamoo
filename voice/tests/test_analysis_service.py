@@ -115,7 +115,7 @@ def test_without_the_stt_model_the_start_is_a_409_with_the_reason_and_nothing_is
     body = r.get_json()
     assert r.status_code == 409
     assert body["code"] == "model_not_installed" and body["model"] == "whisper-small"
-    assert body["error"] == "Whisper small is not installed: install it from Settings > Voice."
+    assert body["error"] == "Whisper small is not installed: install it from Models > Voice Service."
     assert not env.root.exists()
     assert env.calls == []
 

@@ -725,9 +725,9 @@ CATALOG = [_whisper(s) for s in _WHISPER] + [
             _url(_OWW + "embedding_model.onnx", "embedding_model.onnx", "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f", 1_326_578)],
            size=2_414_536, verify=("sha256",), probe=["melspectrogram.onnx", "embedding_model.onnx"],
            venv=_t("Runs inside the voice service with onnxruntime, on the CPU.", "Gira dentro il servizio vocale con onnxruntime, sulla CPU."),
-           notes=_t("The audio features of the wake phrase (Settings > Voice/Avatar > Common, Hey Shan): the mel spectrogram and the speech embedding of the v0.5.1 release of "
+           notes=_t("The audio features of the wake phrase (Settings > Voice, Hey Shan): the mel spectrogram and the speech embedding of the v0.5.1 release of "
                     "dscripka/openWakeWord (Apache 2.0). The network that recognises the phrase is trained on this PC from your own recordings.",
-                    "Le caratteristiche audio della frase di attivazione (Impostazioni > Voce/Avatar > Comune, Hey Shan): lo spettrogramma mel e l'embedding del parlato della release "
+                    "Le caratteristiche audio della frase di attivazione (Impostazioni > Voce, Hey Shan): lo spettrogramma mel e l'embedding del parlato della release "
                     "v0.5.1 di dscripka/openWakeWord (Apache 2.0). La rete che riconosce la frase si addestra su questo PC con le tue registrazioni.")),
 ]
 CATALOG += ENGINE_PACKS
