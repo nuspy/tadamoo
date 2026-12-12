@@ -30,6 +30,10 @@
 /* a long container in two columns, a long list in its own scrolling box */
 .ct-cols { display: block !important; column-width: 440px; column-gap: 40px; column-rule: 1px solid var(--line-soft); column-fill: balance; }
 .ct-cols > * { break-inside: avoid; margin-top: 0; margin-bottom: var(--ct-gap, 12px); }
+/* a folder holding columns takes the height of its content: squeezed to the window (a flex item that shrinks, with overflow hidden), the
+   columns that did not fit went off to the side and were cut, and zooming in cut more of them */
+.ct-on:has(.ct-cols), .ct-on.ct-cols { flex: 0 0 auto !important; height: auto !important; max-height: none !important; overflow: visible !important; }
+.ct-cols { height: auto !important; max-height: none !important; }
 .ct-cols > :is(h2, h3, h4, h5, legend, .vt-h, .vlg-sub, .sub-h, .sh) { break-after: avoid; }
 .ct-scroll { max-height: min(calc(60vh / var(--z, 1)), 520px); overflow: auto; overscroll-behavior: contain; }
 table.ct-scroll { display: block; }

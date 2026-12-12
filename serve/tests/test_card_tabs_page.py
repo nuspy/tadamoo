@@ -20,6 +20,19 @@ DIALOG = (WEB / "helpdialog.js").read_text(encoding="utf-8")
 
 class CardTabsPageTest(base.PlansApiBase):
 
+    def test_a_folder_with_columns_takes_its_contents_height_so_no_column_is_cut(self):
+        """Squeezed to the window, the columns that did not fit went off to the side and were cut, more of them when zoomed in."""
+        css = (WEB / "cardtabs.css").read_text(encoding="utf-8")
+        self.assertIn(".ct-on:has(.ct-cols), .ct-on.ct-cols { flex: 0 0 auto !important; height: auto !important; max-height: none !important; overflow: visible !important; }", css)
+        app = (WEB / "app.css").read_text(encoding="utf-8")
+        self.assertIn("#view-loader .ldmodelsec.ct-on { display: block !important; flex: 0 0 auto !important;", app)     # Basalt+ > Model in columns
+        self.assertIn("#view-loader .ldmodelsec.ct-on > .sh, #view-loader .ldmodelsec.ct-on > #ld-models { column-span: all; }", app)
+
+    def test_the_locked_technical_session_says_why(self):
+        loader = (WEB / "loader.js").read_text(encoding="utf-8")
+        self.assertIn('T("side.blocked")', loader)
+        self.assertEqual(I18N.count('"side.blocked":'), 2)
+
     def test_a_collapsible_group_shown_as_a_folder_is_opened(self):
         """A <details> group (the Loader's Advanced, Why these safe values) becomes a folder whose title is the ear: closed, it showed nothing."""
         self.assertIn("details.ldgroup", TABS)

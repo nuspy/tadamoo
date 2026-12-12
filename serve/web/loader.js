@@ -358,8 +358,8 @@
     // the technical session: relaxed drafting and it exclude each other
     const side = Number(el(SIDE).value || 0);
     el(SIDE).disabled = rx && !(side > 0);
-    const note = $("#side-note");
-    if (note) { note.hidden = !(side > 0); note.textContent = side > 0 ? T("side.on", nfmt(side)) : ""; }
+    const note = $("#side-note"), blocked = rx && !(side > 0);
+    if (note) { note.hidden = !(side > 0) && !blocked; note.textContent = side > 0 ? T("side.on", nfmt(side)) : blocked ? T("side.blocked") : ""; }
   }
 
   /* ---- the prediction: resources, speed, the Load button ---- */
