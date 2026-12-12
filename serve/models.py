@@ -48,7 +48,7 @@ DIRS_MAX = 8
 WALK_DEPTH_MAX = 8                     # folders below a models folder
 WALK_FILES_MAX = 20000                 # entries looked at per folder, so a whole disk cannot stall the page
 META_MAX = 64 << 20                    # a .basalt meta section larger than this is not read
-CACHE_VERSION = 9                      # 9: a pack's drafters and origin; 8: a control vector's model, layers and width; 7: a projector with other float types is rewritten at the load, not refused; 6: a .basalt's context length (GET /v1/models)
+CACHE_VERSION = 10                     # 10: a pack's dense weights in its gguf section; 9: a pack's drafters and origin; 8: a control vector's model, layers and width; 7: a projector with other float types is rewritten at the load, not refused; 6: a .basalt's context length (GET /v1/models)
 COMMIT_MAX = 0.75                      # a conversion starts only below this share of the commit limit
 DISK_MARGIN = 2 * GiB                  # free space left on the disk after a conversion
 MTP_SECTION_BYTES = 116099072 + 707788800      # mtp/dense + mtp/experts in a converted file
@@ -671,7 +671,10 @@ def basalt_info(path: str, size: int) -> dict:
     if info["has_vision"]:                               # a projector the engine would refuse: no image input
         info["vision_problem"] = embedded_projector_problem(path)
     info["profile_plain"] = profile_plain(path)          # converted without a routing profile: a slow GPU cache
-    missing = [n for n in ("meta", "dense", "experts", "experts.layout") if n not in sec]
+    # the dense weights are a "dense" section, or a pack's own "gguf" section (Nemotron-H's packs)
+    missing = [n for n in ("meta", "experts", "experts.layout") if n not in sec]
+    if "dense" not in sec and "gguf" not in sec:
+        missing.insert(1, "dense")
     if missing:
         info["error"] = "sections"
         info["missing"] = missing
@@ -1065,6 +1068,11 @@ def _attach(models: list, extras: list) -> None:
                     m["mmproj"] = x["path"]
                     m["vision"] = True
                     m.pop("vision_problem", None)
+        elif x["role"] == "cvec":
+            hint = f" per «{x['hint']}»" if x.get("hint") else ""
+            x["reason"] = _say(f"Vettore di controllo{hint}: non è un modello; si sceglie nel Loader, nella cartella LoRA.",
+                               f"Control vector{' for “' + x['hint'] + '”' if x.get('hint') else ''}: not a model; it is "
+                               "chosen in the Loader, under LoRA.")
         else:
             x["reason"] = _say(f"File del drafter MTP{f' di «{owner}»' if owner else ''}: non è un modello da solo; "
                                "Basalt-Plus usa il drafter MTP originale di Qwen.",

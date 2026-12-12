@@ -215,6 +215,18 @@ class Scan(Base):
         self.assertEqual(m["expert_types"], "IQ3_XXS + IQ4_NL (down)")
         self.assertEqual(models.facts_for(m["path"])["experts_bytes"], 8000)
 
+    def test_a_pack_with_its_dense_weights_in_a_gguf_section_is_ready(self):
+        path = self.models / "Hybrid-NVFP4.basalt"
+        w = ModelWriter(str(path))
+        w.add_bytes("meta", json.dumps({"format": "basalt", "version": 1, "name": "Hybrid"}).encode())
+        w.add_bytes("gguf", b"\1" * 5000)
+        w.add_bytes("experts", b"\2" * 8000)
+        w.add_bytes("experts.layout", b"# experts v5: layer gu_type d_type offset blob_bytes (n_expert 4, total 8000)\n"
+                                      b"0 18 20 0 1000\n1 18 20 4000 1000\n")
+        w.close()
+        (m,) = models.scan([str(self.models)])["models"]
+        self.assertEqual(m["status"], "ready", m["reason"])
+
     def test_broken_basalt_files_say_why(self):
         good = tiny_basalt(self.models / "a.basalt")
         (self.models / "magic.basalt").write_bytes(b"NOTBASALT" + b"\0" * 100)

@@ -54,6 +54,23 @@ class Scan(unittest.TestCase):
             self.assertEqual(models._gguf_role(info, p.name), "cvec")
 
 
+    def test_the_scan_says_a_control_vector_is_not_a_model(self):
+        import numpy as np
+        from gguf_writer import GGUFWriter
+        with tempfile.TemporaryDirectory() as tmp:
+            w = GGUFWriter()
+            w.add("general.architecture", "controlvector")
+            w.add("controlvector.model_hint", "qwen4exp")
+            w.add("controlvector.layers", 3, "i32")
+            for i in range(1, 4):
+                w.add_f32(f"direction.{i}", np.zeros(64, dtype=np.float32))
+            w.write(Path(tmp) / "steer.gguf")
+            (x,) = models.scan([tmp])["models"]
+            self.assertEqual((x["role"], x["status"]), ("cvec", "incompatible"))
+            self.assertIn("Vettore di controllo", x["reason"]["it"])
+            self.assertNotIn("drafter", x["reason"]["it"])
+
+
 class Values(unittest.TestCase):
     def test_file_and_scale_and_mode(self):
         self.assertEqual(settings.check_value("engine", "control-vector-scaled", " E:/m/a.gguf:1.0 "), "E:/m/a.gguf:1.0")
