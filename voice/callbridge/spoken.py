@@ -65,8 +65,20 @@ _CODE_LINE = re.compile(r"^(?: {4}|\t)\S|^\s*(?:\$ |>>> |diff --git|@@ |[+-]{3} 
 
 
 def plain_speech(text: str) -> str:
-    """A reply made speakable: code (fenced, inline, indented, command lines), reasoning and markup are gone."""
-    kept = [ln for ln in strip_code(text or "").split("\n") if not _CODE_LINE.match(ln)]
+    """A reply made speakable: code (fenced, inline, indented, command lines), reasoning and markup are gone; the voice tags stay as they
+    are (voice_style.py), for the reply processor to take out and turn into the voice's expression."""
+    from . import voice_style
+    out, pos = [], 0
+    text = text or ""
+    for m in voice_style.TAG.finditer(text):
+        out += [_plain(text[pos:m.start()]), m.group(0)]
+        pos = m.end()
+    out.append(_plain(text[pos:]))
+    return " ".join(p for p in out if p).strip()
+
+
+def _plain(text: str) -> str:
+    kept = [ln for ln in strip_code(text).split("\n") if not _CODE_LINE.match(ln)]
     return sanitize_for_tts("\n".join(kept)).strip()
 
 

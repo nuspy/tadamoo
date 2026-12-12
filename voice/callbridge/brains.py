@@ -32,7 +32,7 @@ from dataclasses import asdict, dataclass, field
 
 from tadamoo.local_time import local_now, local_time_line
 
-from . import spoken
+from . import spoken, voice_style
 from .config import Config
 from .language_follow import iso
 from .language_session import state_note
@@ -127,6 +127,7 @@ class DirectBrain:
         parts = [self.cfg.direct_system_prompt.strip()]
         if persona.strip():
             parts.append(persona.strip())
+        parts.append(voice_style.instructions(self.cfg))                        # "" unless the voice that speaks has expression controls
         if reply_language or self._reply_lang:
             parts.append(f"Reply in {reply_language or self._reply_lang}.")
         if memory.strip():
@@ -190,6 +191,7 @@ class HarnessBrain:
         self._lang = cfg.default_lang
         self._persona = ""
         self._sid = ""
+        self._expression_told = ""       # the conversation that was told about voice tags
         self._made: tuple = ()           # (persona, workspace) the conversation was made with
         self._cursor = 0
         self._turn = ""
@@ -394,6 +396,10 @@ class HarnessBrain:
                     return
             self._ensure(api)
             self._facts = spoken.Facts()
+            expression = voice_style.instructions(self.cfg)
+            if expression and self._expression_told != self._sid:       # once for each conversation, like the reply language
+                state = "\n".join(p for p in (f"[state] voice_expression: {expression}", state) if p)
+                self._expression_told = self._sid
             sent = api.post(f"/api/agent/sessions/{self._sid}/send", {"text": f"{state}\n{text}" if state else text})
             self._turn = str(sent.get("turn") or "")
             yield from self._finish(api, text, source, full)

@@ -1,8 +1,8 @@
 # Voice: text to speech
 
-The engines are Kokoro, Piper, Chatterbox, XTTS v2, CosyVoice 3, Qwen3-TTS (0.6B and 1.7B), Orpheus 3B and Dia 1.6B. Their code is in
+The engines are Kokoro, Piper, Chatterbox, XTTS v2, CosyVoice 3, Qwen3-TTS (0.6B and 1.7B), Orpheus 3B, Dia 1.6B and ZONOS3-Mini (`zonos3.md`). Their code is in
 `voice/callbridge/engines/` (`catalog.py`, `tts_router.py`, `venv_tts.py` and the `*_tts_helper.py` scripts). Nothing here downloads: a
-model is installed on request from Settings > Voice (see `models.md`) and only read afterwards.
+model is installed on request from Models > Voice Service (see `models.md`) and only read afterwards.
 
 ## Where the weights are read
 
@@ -19,6 +19,7 @@ Every engine reads its weights from `<models folder>/tts/<model id>/`, the folde
 | Qwen3-TTS | `qwen3tts-0.6b/` or `qwen3tts-1.7b/`, with `base/` and `custom-voice/` | `FasterQwen3TTS.from_pretrained(<folder>)` |
 | Orpheus 3B | `orpheus-3b/`, the SNAC codec in `orpheus-3b/snac_24khz/` | `from_pretrained(<folder>, local_files_only=True)`; `SNAC.from_pretrained(<folder>)` |
 | Dia 1.6B | `dia-1.6b/` | `from_pretrained(<folder>, local_files_only=True)` |
+| ZONOS3-Mini | `zonos3-mini/gguf/` | its native server (`zonos3-server <folder>/gguf/backbone-ptq.gguf`) |
 
 The size of Qwen3-TTS comes from the model chosen in Settings (`qwen3tts_size`). The Qwen3-TTS GGUF backend and its `--prefetch`
 command are gone: they fetched weights the catalog does not install. The cache folder settings (`HF_HUB_CACHE`, `TTS_MODELS_DIR`) are
@@ -29,7 +30,7 @@ or the Whisper checkpoint; it imports only the standard library.
 ## When a model is missing
 
 - The engine raises `ModelNotInstalled` before it starts a helper process, and each helper checks again before it imports torch,
-  transformers or any other heavy library. The text is always `<Model name> is not installed: install it from Settings > Voice.`
+  transformers or any other heavy library. The text is always `<Model name> is not installed: install it from Models > Voice Service.`
 - The router does not fall back to another engine: asking for an engine whose model is missing, a voice that belongs to one, or no
   voice at all while that engine is chosen, raises the same error.
 - `GET /status` of the service has, for `tts`, `installed: false` and the `reason`. For `vad` it also has `degraded: true` and

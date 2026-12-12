@@ -41,6 +41,28 @@ for _ids, _sign, _words in (
 _ITEM = re.compile(r"^\s*([^\W\d_][\w']*)\s*(?:[:=]?\s*([+-]?\d+(?:[.,]\d+)?))?\s*$")
 
 
+EXPRESSIVE_ENGINES = ("zonos3",)
+INSTRUCTIONS = (
+    "Your voice can carry feeling. Before a sentence you may write a voice tag such as [[voce: gioia 2, ritmo 1]]: it is never read aloud, "
+    "it holds for the sentences that follow it until the next tag, and [[voce: neutro]] goes back to your normal voice; every answer starts "
+    "neutral. Use tags sparingly and only when the feeling is real (good news, sympathy, a joke, something urgent, a calm explanation): most "
+    "answers need none, and a tag on every sentence sounds false. Put a tag at the start of a sentence, never inside a word or a number.\n"
+    "Mood: gioia, tristezza, rabbia, calma, paura, confusione (0 to 4; tristezza up to 6); umore -4 to 4 (negative to positive); "
+    "energia -4 to 4 (calm to excited).\n"
+    "Way of speaking: ritmo -2 to 2 (slower to faster); vivace -8 to 8; esitante -8 to 8; colloquiale -4 to 4 (read to chatty); "
+    "enfasi 0 to 6; sussurro (a whisper) or forte (loud).\n"
+    "The voice itself, only for a character or a role you are asked to play, never in normal talk: genere -2 to 2 (masculine to feminine), "
+    "età -2 to 2, altezza -2 to 2, intonazione -2 to 2 (monotone to varied), profondo, brillante, roco, raschiato, morbido, autorevole "
+    "(0 to 4), stanza -2 to 4 (phone to studio).\n"
+    "A word alone takes a moderate dose; a number past a range is brought back inside it.")
+
+
+def instructions(cfg) -> str:
+    """What the brain is told about voice tags, when the voice that speaks has the controls (ZONOS3-Mini); "" otherwise."""
+    engines = {(getattr(cfg, "tts_engine", "") or "").strip().lower(), (getattr(cfg, "avatar_voice_engine", "") or "").strip().lower()}
+    return INSTRUCTIONS if engines & set(EXPRESSIVE_ENGINES) else ""
+
+
 def _bare(control: str) -> float:
     """The dose of a word without a number: half of the safe side it points to."""
     lo, hi = zv.CONTROLS[control]["safe"]

@@ -296,3 +296,51 @@ def test_a_helper_started_for_one_request_is_on_demand_and_the_function_restarts
     assert launches == ["demand", "function", "demand"]
     helper = open(catalog.helper_path(catalog.spec("zonos3")), encoding="utf-8").read()
     assert 'os.environ.get("TTS_PLACEMENT") == "demand"' in helper and '"--zac-cpu"' in helper
+
+
+# ---- the brains are told about the tags only when the voice has them
+
+def test_the_direct_brain_is_told_about_voice_tags_only_when_zonos3_speaks():
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
+    from fakes import FakeApi
+    from callbridge.brains import DirectBrain
+    for engine, told in (("xtts", False), ("zonos3", True)):
+        cfg = Config()
+        cfg.tts_engine = engine
+        api = FakeApi()
+        "".join(DirectBrain(cfg, api, sink=lambda _e: None).respond_stream("ciao"))
+        system = [c for c in api.calls if c[0] == "CHAT"][-1][1][0]["content"]
+        assert ("[[voce: gioia 2, ritmo 1]]" in system) is told
+    cfg = Config()
+    cfg.avatar_voice_engine = "zonos3"                    # the personality's voice is a ZONOS3-Mini one
+    assert voice_style.instructions(cfg) == voice_style.INSTRUCTIONS
+
+
+def test_the_agent_is_told_once_for_each_conversation():
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__)))
+    from fakes import FakeApi, ev_done
+    from callbridge.brains import HarnessBrain
+    cfg = Config()
+    cfg.tts_engine, cfg.agent_max_wait_s = "zonos3", 5.0
+    api = FakeApi()
+    b = HarnessBrain(cfg, api, sink=lambda _e: None, sleep=lambda s: None, clock=lambda: 0.0)
+    for _ in range(2):
+        api.script = [[ev_done("Fatto.")]]
+        list(b.respond_stream("ciao"))
+    b.reset_session()
+    api.script = [[ev_done("Fatto.")]]
+    list(b.respond_stream("di nuovo"))
+    sent = [c[2]["text"] for c in api.calls if c[0] == "POST" and c[1].endswith("/send")]
+    assert [s.startswith("[state] voice_expression: ") for s in sent] == [True, False, True]
+    assert sent[1] == "ciao" and sent[2].endswith("\ndi nuovo")
+
+
+def test_the_agents_speakable_reply_keeps_its_voice_tags_for_the_reply_processor():
+    from callbridge.spoken import plain_speech
+    said = plain_speech("[[voce: gioia 2]] Che **bella** notizia! [[voce: neutro]] Ora torniamo seri.")
+    assert said.startswith("[[voce: gioia 2]] Che bella notizia!") and "[[voce: neutro]]" in said and "**" not in said
+    rp = ReplyProcessor(extract_media=False)
+    out = rp.feed(said).tts_sentences + rp.flush().tts_sentences
+    assert [(str(s), s.style) for s in out] == [("Che bella notizia!", {"happy": 2.0}), ("Ora torniamo seri", {})]
