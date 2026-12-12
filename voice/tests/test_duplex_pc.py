@@ -74,6 +74,27 @@ def test_words_the_judge_calls_noise_are_ignored_and_the_voice_goes_back_up():
     assert judge.calls == 1 and s.brain.asked == [] and not s._duck.abbassato and tts.generation == 0
 
 
+class LiveVoice:
+    """A stand-in recognizer whose VAD still hears the person right now."""
+
+    @property
+    def voice_at(self):
+        return time.monotonic()
+
+
+def test_while_the_person_still_speaks_an_ignored_mangled_take_does_not_raise_the_voice():
+    # the echo canceller leaves the person's words noisy and the recognizer garbles a first take; judged "ignore", it must not pop the
+    # voice back up while they are still speaking, or the voice ducks and then carries on
+    judge = Judge("ignore", relation="new", urgency="low")
+    s, stt, tts = session(judge), Stt(), Tts()
+    s._stt_client = LiveVoice()
+    speaking(s)
+    s._duck.abbassa()
+    drive(s, stt, tts, "e av offen", until=lambda: judge.calls)
+    time.sleep(0.1)
+    assert judge.calls == 1 and s._duck.abbassato and tts.generation == 0    # still down, waiting for a clean take
+
+
 def test_a_new_request_that_cannot_wait_stops_the_voice_is_answered_and_the_rest_is_kept():
     s, stt, tts = session(Judge("stop_and_answer_now", relation="new", urgency="high")), Stt(), Tts()
     speaking(s)

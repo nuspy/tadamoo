@@ -236,7 +236,12 @@ class StreamingSession:
         d = self._im.decide(Heard(utterance), can_integrate=getattr(self.brain, "mode", "") == "direct", said=(spoken_part, left))
         log.info("Sopra la voce %r -> %s (%s, %s)", utterance[:48], d.action, d.source, d.reason)
         if d.action == IGNORE:
-            self._release_voice(getattr(self, "_audio_io", None), "parole che non la fermano")
+            # While the person is still speaking (the VAD heard voice within VOICE_FRESH_S), a mangled transcription judged "ignore"
+            # must not pop the voice back up: the echo canceller leaves their words noisy and the recognizer often garbles a first
+            # take, and releasing on it is what made the voice duck and then carry on. Stay down; _follow_voice releases it once they
+            # actually stop. With the energy path (no VAD) last_voice stays stale, so this releases as before.
+            if time.monotonic() - self.last_voice > VOICE_FRESH_S:
+                self._release_voice(getattr(self, "_audio_io", None), "parole che non la fermano")
             return d, ""
         if d.action == STOP_AND_INTEGRATE:
             self._im.park("")
