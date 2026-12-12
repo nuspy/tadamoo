@@ -456,3 +456,9 @@ def test_whispers_phantoms_said_over_the_avatar_are_ignored():
     for text in ("Thank you.", "Bye-bye.", "Thanks.", "I don't think I need anything."):
         assert classifica(text)[0] is Esito.IGNORA, text
     assert classifica("Thank you so much for the help")[0] is not Esito.IGNORA      # a real sentence still counts
+
+
+def test_the_judge_is_told_that_speaking_over_the_voice_is_usually_urgent():
+    # the judge still decides; it is only told what speaking over the voice usually means
+    assert "Speaking over the voice is itself a sign that it matters to the person now" in im.SYSTEM
+    assert "unless it is noise, agreement or plainly a remark that can wait" in im.SYSTEM

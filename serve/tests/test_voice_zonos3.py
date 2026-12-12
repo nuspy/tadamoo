@@ -23,8 +23,8 @@ class SettingsTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def test_defaults_then_a_change_is_kept_and_a_bad_value_is_refused_without_writing(self):
-        self.assertEqual(vs.zonos3(), {"decoder": "light", "rate": 1.15, "speed": 1.0, "clone": "embedding"})
-        self.assertEqual(vs.set_zonos3({"rate": 1.3, "decoder": "full"}), {"decoder": "full", "rate": 1.3, "speed": 1.0, "clone": "embedding"})
+        self.assertEqual(vs.zonos3(), {"decoder": "light", "rate": 1.0, "speed": 1.15, "clone": "embedding"})
+        self.assertEqual(vs.set_zonos3({"rate": 1.3, "decoder": "full"}), {"decoder": "full", "rate": 1.3, "speed": 1.15, "clone": "embedding"})
         self.assertEqual(vs.set_zonos3({"speed": 1.1, "clone": "reference"})["speed"], 1.1)
         for bad in ({"rate": 3}, {"speed": True}, {"decoder": "huge"}, {"clone": "x"}, {"other": 1}, [], "x"):
             with self.assertRaises(vs.VoiceSettingsError, msg=str(bad)):

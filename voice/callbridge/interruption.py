@@ -64,6 +64,8 @@ SYSTEM = (
     "relation: related when what the person said adds to, corrects or asks about the answer being given, new when it is another subject. "
     "urgency: high only when the person needs something now, such as danger or a correction that makes the rest of the answer wrong; "
     "low when it can wait. "
+    "Speaking over the voice is itself a sign that it matters to the person now: a request or a question said over it is usually urgent, "
+    "unless it is noise, agreement or plainly a remark that can wait. "
     "action: ignore for noise or agreement that needs no reply; finish_then_answer when the avatar can finish and then answer; "
     "stop_and_integrate when it is related and the rest of the answer should change; "
     "stop_and_answer_now when it is a new request that cannot wait."

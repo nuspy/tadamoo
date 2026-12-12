@@ -243,7 +243,7 @@ def test_voice_json_sets_the_decoder_the_models_rate_the_speed_up_and_the_clone_
         path.write_text(json.dumps({"zonos3": bad}), encoding="utf-8")
         cfg = Config()
         settings_bridge.apply(cfg, settings_bridge.load(path))
-        assert (cfg.zonos3_decoder, cfg.zonos3_rate, cfg.zonos3_speed, cfg.zonos3_clone) == ("light", 1.15, 1.0, "embedding")
+        assert (cfg.zonos3_decoder, cfg.zonos3_rate, cfg.zonos3_speed, cfg.zonos3_clone) == ("light", 1.0, 1.15, "embedding")
 
 
 def test_a_new_decoder_or_speed_restarts_only_the_zonos3_helper(tmp_path):
@@ -254,7 +254,7 @@ def test_a_new_decoder_or_speed_restarts_only_the_zonos3_helper(tmp_path):
     assert changed == {"zonos3"} and gpu is False
     cfg = Config()
     before = settings_bridge.tts_snapshot(cfg)
-    cfg.zonos3_rate = 1.0
+    cfg.zonos3_rate = 1.2
     assert settings_bridge.tts_changes(before, settings_bridge.tts_snapshot(cfg))[0] == {"zonos3"}
 
 

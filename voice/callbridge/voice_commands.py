@@ -175,3 +175,57 @@ def parse_command(text: str) -> dict | None:
 
     # Cambio lingua/voce, o ritorno alla lingua automatica (callbridge/language_names.py).
     return parse_language_command(t)
+
+
+# --- the language of a text ----------------------------------------------
+
+# words that give a Latin-script language away (at least two must be there)
+_LATIN_HINTS = {
+    "it": {"ciao", "come", "stai", "grazie", "bene", "sono", "una", "che", "non",
+           "perché", "anche", "quando", "dove", "cosa", "questo", "buongiorno",
+           "buonasera", "allora", "però", "ancora", "molto", "ho", "hai",
+           "abbiamo", "voglio", "puoi", "devo", "siamo", "adesso", "vorrei"},
+    "en": {"hello", "hi", "hey", "how", "are", "you", "the", "is", "what",
+           "thank", "thanks", "please", "good", "morning", "yes", "no", "can",
+           "want", "need", "know", "think", "that", "this", "with", "have",
+           "don't", "do", "does", "will", "would", "should", "could"},
+    "fr": {"bonjour", "salut", "merci", "oui", "non", "comment", "ça", "bien",
+           "avec", "pour", "dans", "une", "que", "qui", "est", "pas", "vous",
+           "je", "suis", "avoir", "faire", "veux", "peux"},
+    "es": {"hola", "gracias", "sí", "cómo", "estás", "bien", "por", "qué",
+           "donde", "cuando", "puedo", "quiero", "necesito", "buenos", "días",
+           "noche", "tengo", "eres", "esto", "ahora"},
+    "pt": {"olá", "obrigado", "obrigada", "como", "está", "bem", "sim", "não",
+           "por", "que", "onde", "quando", "posso", "quero", "bom", "dia",
+           "noite", "tenho", "você", "isso", "agora"},
+    "hu": {"szia", "köszönöm", "igen", "nem", "napot", "kérem", "hogy", "van",
+           "és", "egy", "nagyon", "vagyok", "beszélek", "magyarul", "reggelt",
+           "estét", "viszlát", "kérlek", "szeretnék", "vagy", "mit", "ez", "az",
+           "nincs", "lesz", "volt", "mert", "csak", "már", "még", "akkor", "ha"},
+}
+
+
+def detect_language(text: str) -> str | None:
+    """The language of `text` (a LANG_TABLE key), or None when it does not show.
+
+    Devanagari, kana and CJK characters give hi, ja and cmn; for the Latin-script languages the one with the most hint words wins, with at
+    least two of them and more than any other language has."""
+    t = (text or "").lower().strip()
+    if not t:
+        return None
+    cjk = len(re.findall(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]", t))
+    kana = len(re.findall(r"[\u3040-\u309f\u30a0-\u30ff]", t))
+    deva = len(re.findall(r"[\u0900-\u097f]", t))
+    if deva >= 2:
+        return "hi"
+    if kana >= 2:
+        return "ja"
+    if cjk >= 2 and kana == 0:
+        return "cmn"
+    words = re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", t, re.UNICODE)
+    if not words:
+        return None
+    scores = {code: sum(1 for w in words if w in hints) for code, hints in _LATIN_HINTS.items()}
+    ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
+    best, score = ranked[0]
+    return best if score >= 2 and score > ranked[1][1] else None

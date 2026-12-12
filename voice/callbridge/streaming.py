@@ -47,7 +47,7 @@ from .util import _sembra_sospeso, coalesce_utterances, drain_queue
 from . import language_names, smart_turn, voice_style
 from .language_follow import LanguageSettings, iso
 from .language_session import LanguageSession, Outcome
-from .voice_commands import LANG_TABLE, code_for_kokoro_lang, parse_command, table_key
+from .voice_commands import LANG_TABLE, code_for_kokoro_lang, detect_language, parse_command, table_key
 
 log = logging.getLogger("callbridge.streaming")
 
@@ -997,6 +997,8 @@ class StreamingSession:
         else:
             # Avatar / non-streaming: risposta INTERA in un colpo (le sottoclassi
             # la instradano al worker video). "" se interrotta -> no-op.
+            if full and not interrupted:
+                self._follow_answer_language(tts, full)
             self._deliver_response(tts, full if not interrupted else "", stt)
         self._answer_open = False
 
@@ -1025,9 +1027,18 @@ class StreamingSession:
         non era diagnosticabile (il log riportava solo il numero di frasi)."""
         log.info("TTS <- %r", sentence[:160])
 
+    def _follow_answer_language(self, tts: HandyTtsClient, text: str) -> None:
+        """Before a sentence is spoken: when it is in another enabled language, the voice and the synthesis follow it."""
+        if self._lang_session is None:
+            return
+        out = self._lang_session.on_reply(detect_language(voice_style.strip(text)))
+        if out is not None:
+            self._apply_outcome(tts, None, out, speak=False)
+
     def _stream_sentence(self, tts: HandyTtsClient, sentence: str) -> None:
         """Sintetizza e accoda SUBITO una frase (streaming): l'uplink la riproduce
         appena pronta, mentre l'agente genera il resto."""
+        self._follow_answer_language(tts, sentence)
         self._log_tts_sentence(sentence)
         self._im.add_sentence(sentence)
         voice_style.send(tts, sentence)

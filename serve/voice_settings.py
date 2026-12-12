@@ -1173,7 +1173,7 @@ def set_wake(req) -> dict:
 
 # ---------------------------------------------------------------------------------------- ZONOS3-Mini
 # voice/settings_bridge.py holds the same bounds (a test compares)
-ZONOS3_DEFAULT = {"decoder": "light", "rate": 1.15, "speed": 1.0, "clone": "embedding"}
+ZONOS3_DEFAULT = {"decoder": "light", "rate": 1.0, "speed": 1.15, "clone": "embedding"}
 ZONOS3_DECODERS = ("light", "full")
 ZONOS3_CLONE = ("embedding", "reference")
 ZONOS3_RATE = (0.7, 1.6)

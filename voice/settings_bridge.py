@@ -320,8 +320,8 @@ def custom_words(stored) -> tuple:
 @dataclass(frozen=True)
 class Zonos3:
     decoder: str = "light"
-    rate: float = 1.15
-    speed: float = 1.0
+    rate: float = 1.0
+    speed: float = 1.15
     clone: str = "embedding"
 
     @classmethod

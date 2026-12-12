@@ -45,10 +45,10 @@ the decoder on the CPU (`--zac-cpu`): 1.3 GB of VRAM, still five times faster th
 
 Two settings in Settings > Voice (`voice.json` `zonos3`):
 
-- **The model's rate** (`rate`, default 1.15) asks for that factor of each voice's natural speaking rate through the speaking-rate
+- **The model's rate** (`rate`, default 1.0: off) asks for that factor of each voice's natural speaking rate through the speaking-rate
   condition. The natural rate is measured once per voice and language on a fixed text and kept in `zonos3-voices/.rates.json`. The model
-  follows it loosely: a sentence may come out faster than another.
-- **The speed-up** (`speed`, default 1.0) speeds the finished audio up or down by exactly that factor, with the pitch kept: WSOLA on the
+  follows it loosely, and above 1 it often cuts the end of a sentence: 4 of 12 sentences came out whole at 1.15, 12 of 12 without it.
+- **The speed-up** (`speed`, default 1.15) speeds the finished audio up or down by exactly that factor, with the pitch kept: WSOLA on the
   stream, `zonos3_voices.Stretch`.
 
 The shared `tts_speed` does not apply: it is tuned for another engine's natural pace.

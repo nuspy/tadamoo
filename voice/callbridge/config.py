@@ -519,8 +519,8 @@ class Config:
     zonos3_device: str = "cuda"
     zonos3_gpu_memory: str = "dedicated"
     zonos3_decoder: str = "light"
-    zonos3_rate: float = 1.15
-    zonos3_speed: float = 1.0
+    zonos3_rate: float = 1.0
+    zonos3_speed: float = 1.15
     zonos3_clone: str = "embedding"
     # Streaming TTS: i motori che lo sanno fare (catalogo, `streaming=True`)
     # consegnano l'audio A PEZZI mentre generano la frase, invece di attendere

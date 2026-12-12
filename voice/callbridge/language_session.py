@@ -3,6 +3,7 @@
 A session holds a `LanguageFollower` (callbridge/language_follow.py) and the voice in use. Two things reach it:
 
 - a detection (`on_detection`): what the recognizer heard in an utterance of the person, applied only in follow mode;
+- the answer's own language (`on_reply`): the text the avatar is about to say, in follow mode, so its voice speaks that language;
 - a command (`on_command`, `request`): the person asked for a language, or for the automatic mode back.
 
 Both are honoured only for the person's own input (`owner=True`: the person's microphone, their typed text or their own panel). Speech of a
@@ -142,6 +143,16 @@ class LanguageSession:
             self.follower.set_current(previous)
             return None
         return self._apply(sw.language, previous, "detected")
+
+    def on_reply(self, code: str | None) -> Outcome | None:
+        """The avatar's answer is in `code` (voice_commands.detect_language on its text): in follow mode its voice follows it, so words of an
+        enabled language are not read with another language's voice. None when nothing changes."""
+        code = iso(code) if code else ""
+        if not code or code == self.language or self.mode != FOLLOW or not self.follower.is_enabled(code) or code in self._no_voice:
+            return None
+        previous = self.language
+        self.follower.set_current(code)
+        return self._apply(code, previous, "reply")
 
     def on_command(self, cmd: dict | None, owner: bool) -> Outcome | None:
         """A parsed command (voice_commands.parse_command); None when it is not a language command, came from someone else, or is a bare
