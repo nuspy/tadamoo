@@ -163,6 +163,7 @@ Flow Request::complete() {
             sl.sfx = std::move(sfx);
             sl.active = true;
             sl.pen_n = req_sp.penalty_last_n;
+            sl.relax = relax;   // relaxed drafting goes on in the slot's windows
             slot_init(sl);
             sl.x = x;
             sl.p = p;
@@ -244,6 +245,9 @@ Flow Request::complete() {
         basalt::log::info("basalt serve", "%s, %lld generated in %.0f ms (%.1f tok/s), drafts accepted %lld of %lld, %zu checkpoints%s",
                           prompt_txt, (long long) produced_n, decode_ms, decode_ms > 0 ? 1000.0 * produced_n / decode_ms : 0.0,
                           (long long) draft_accepted, (long long) draft_offered, runtime_.checks.size(), cancelled ? " (cancelled)" : "");
+        if (relax.on())
+            basalt::log::info("basalt serve", "relaxed drafting %.2f: %lld of the %lld accepted drafts kept by it", (double) relax.p,
+                              (long long) relax.kept, (long long) draft_accepted);
         report_request(dc);
     }
 

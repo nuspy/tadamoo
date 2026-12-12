@@ -590,7 +590,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
             problems.append({"code": "vision", "it": projector["problem"]["it"], "en": projector["problem"]["en"]})
     rd = v["engine.relaxed-drafting"]
     p_relaxed = 0.5 if rd is True else float(rd or 0)
-    why_not = [] if not p_relaxed else [code for code, bad in (("spec", spec < 2), ("mtp", not facts.get("has_mtp")), ("parallel", par > 1), ("side", side > 0)) if bad]
+    why_not = [] if not p_relaxed else [code for code, bad in (("spec", spec < 2), ("mtp", not facts.get("has_mtp"))) if bad]
     return {
         "relaxed": {"p": p_relaxed, "effective": not why_not, "why": why_not}, "notes": notes,
         "values": v, "slot_context": ctx, "parallel": par, "side_context": side,

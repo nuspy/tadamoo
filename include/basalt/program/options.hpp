@@ -122,6 +122,14 @@ struct CommonOptions {
     /// of the drafter's drafts, where the draft policy expects it to pay (basalt/spec/draft_policy.hpp).  Read by the models
     /// that take --suffix-draft; 0 = the drafter only.
     int suffix_draft = 3;
+    /// --relaxed-drafting [P]: under sampling, a draft the target gives probability >= P is kept even when the target's own draw
+    /// differs (0 = exact).  This changes the output distribution: docs/precision/qwen38-flash-next.md#relaxed-drafting.  Solo and
+    /// batch windows (serve/relax.hpp); a request's relax=P key overrides it.
+    float relaxed_drafting = 0.0f;
+    /// Never relaxed: the added tokens (ids from relax_special_from on) and every token between the tool-call tags.  The models
+    /// that take --relaxed-drafting set them; -1 leaves the rule off.
+    int64_t relax_special_from = -1;
+    int64_t relax_call_open = -1, relax_call_close = -1;
     /// The MTP's own window cap (0 = --spec): with --spec 6 --mtp-max-t 4 the long windows come from suffix matches.
     /// Read by the models with an MTP; the serve INFO line reports it for every model.
     int mtp_max_t = 0;

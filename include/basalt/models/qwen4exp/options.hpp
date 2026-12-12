@@ -12,6 +12,12 @@
 namespace basalt::models::qwen4exp {
 
 struct Options : CommonOptions {
+    /// The vocabulary's added tokens and tool-call tags, which relaxed drafting never relaxes.
+    Options() {
+        relax_special_from = 248044;
+        relax_call_open = 248058;
+        relax_call_close = 248059;
+    }
     /// The forms the pack's weights are in, from its sections (engine_run): the prompt path's readers and buffers follow them.
     bool native_dense = false;   ///< the dense projections are native GGUF blocks (no int8 copy)
     bool hc_bf16 = false;        ///< the hyper-connection matrices are BF16 (no int8 or FP8 copy)
@@ -102,14 +108,6 @@ struct Options : CommonOptions {
     /// After every processed position, append the residual after the last layer (hc x n_embd floats, the MTP draft
     /// head's input) to this file.  Token path only.
     std::string dump_final_r;
-    /// --relaxed-drafting [P]: under sampling, a draft the target gives probability >= P is kept even when the target's
-    /// own draw differs (0 = exact; the flag alone = kRelaxedDraftingDefault).  This changes the output distribution:
-    /// docs/precision/qwen38-flash-next.md#relaxed-drafting.  Solo decode only; a request's relax=P key overrides it.
-    float relaxed_drafting = 0.0f;
-    /// Never relaxed: the added tokens (control and tool tags, ids from relax_special_from on) and every token
-    /// between the tool-call tags, so tool calls are sampled exactly.
-    int64_t relax_special_from = 248044;
-    int64_t relax_call_open = 248058, relax_call_close = 248059;
     int spec_corrupt = 0;         // --spec-corrupt N > 0 replaces every Nth draft with a wrong token
     /// Names the model's draft layer when it has one (the file); empty means no drafter.
     std::string mtp;

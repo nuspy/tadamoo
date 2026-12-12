@@ -14,6 +14,7 @@ public:
     int slot() const { return b_; }
 
     basalt::model::Result decode_window(const basalt::model::DecodeRequest& r) override;
+    void take_draft_probs(const basalt::model::DecodeRequest& r) const;
     basalt::model::Result prefill_chunk(const basalt::model::PrefillRequest& r) override;
     void end_prompt() override;
     void admissions_follow(bool more) override { e_.keep_own_ = more; }

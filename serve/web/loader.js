@@ -349,15 +349,12 @@
     if (mm) { el("engine.resident-experts").checked = false; el("engine.resident-budget-gib").value = ""; }
     el("engine.resident-experts").disabled = mm || bad.has("engine.resident-experts");
     el("engine.resident-budget-gib").disabled = mm || bad.has("engine.resident-budget-gib");
-    // while relaxed drafting is on, the drafter stays on and one conversation at a time is served (what it needs)
+    // while relaxed drafting is on, the drafter stays on (what it needs)
     const rx = !!el(RX).value;
     el("mtp").disabled = rx && el("mtp").checked;
-    el("server.max-running").disabled = rx && par <= 1;
-    // the technical session: relaxed drafting and it exclude each other
     const side = Number(el(SIDE).value || 0);
-    el(SIDE).disabled = rx && !(side > 0);
-    const note = $("#side-note"), blocked = rx && !(side > 0);
-    if (note) { note.hidden = !(side > 0) && !blocked; note.textContent = side > 0 ? T("side.on", nfmt(side)) : blocked ? T("side.blocked") : ""; }
+    const note = $("#side-note");
+    if (note) { note.hidden = !(side > 0); note.textContent = side > 0 ? T("side.on", nfmt(side)) : ""; }
   }
 
   /* ---- the prediction: resources, speed, the Load button ---- */

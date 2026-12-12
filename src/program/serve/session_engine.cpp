@@ -1460,6 +1460,7 @@ public:
         req_sp.counter = draws_;
         tree_acc_ = -1;
         if (T > 1 && !tail_only && own_drafts_ && !grammar_mutated_ && ppl == nullptr) d.tree_accepted = &tree_acc_;
+        d.draft_prob = !tail_only && e0 == 0 && !grammar_mutated_ ? relax.window(T) : nullptr;
         const basalt::model::Result r = rt_.session().decode_window(d);
         if (r.ok() && tree_acc_ >= 0)
             for (int i = 1; i <= tree_acc_; ++i) window[(size_t) i] = outv[(size_t) i - 1];
@@ -1472,11 +1473,11 @@ public:
     bool window_failed() const { return false; }
     bool window_refused() const { return refused_; }
     const char* window_error() const { return error_.c_str(); }
-    void relax_note_forced(int) {}
+    void relax_note_forced(int a) { relax.emitted(outv.data(), a + 1, runtime_.o); }
     int accept_drafts(int T) {
-        if (tree_acc_ >= 0) return tree_acc_;
-        int a = 0;
-        while (a < T - 1 && window[(size_t) a + 1] == outv[(size_t) a]) ++a;
+        const int a = tree_acc_ >= 0 ? tree_acc_ : relax.accept(window.data(), outv.data(), T, runtime_.o);
+        relax.asked = false;
+        relax.emitted(outv.data(), a + 1, runtime_.o);
         return a;
     }
     int tree_acc_ = -1;
@@ -1636,6 +1637,8 @@ private:
     }
     Flow set_sampling() override {
         hist_n = req_sp.penalty_last_n;
+        relax.begin(req_relax, !req_sp.greedy && req_sp.temperature > 0.0f && !req_bias_present && ppl == nullptr, runtime_.o,
+                    ids.data(), (int64_t) ids.size());
         const basalt::model::Result r = rt_.session().set_logit_bias(req_bias_present ? req_bias.data() : nullptr);
         if (!r.ok()) {
             std::printf("ERR %s\n", r.message.c_str());

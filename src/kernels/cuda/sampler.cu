@@ -1359,7 +1359,8 @@ sampler_sort_kernel(const float* __restrict__ logits, int n_vocab, const int* __
         ts.id[lane] = r.id < n_vocab ? r.id : 0;
     }
     tail_pair_sync();
-    sampled_tail_pair(ts, k, p, tl, out, query, nq, qprob);
+    if (prow != nullptr && p.probe_query != nullptr) sampled_tail_pair(ts, k, p, tl, out, p.probe_query, 1, p.probe_out);
+    else sampled_tail_pair(ts, k, p, tl, out, query, nq, qprob);
 }
 
 // A stream being captured into a graph must not reach `split_scratch` (cudaMalloc): it

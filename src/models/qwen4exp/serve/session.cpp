@@ -107,6 +107,14 @@ bool Session::batch_forward(const basalt::model::BatchView& v, std::string& err)
 void Session::batch_take(const basalt::model::BatchView& v, int i) {
     const basalt::model::DecodeRequest& r = v.reqs[i];
     if (r.logits != nullptr) e_.chain(chain_).v0->copy_logits(r0_ + rows_ - 1, r.logits);
+    take_draft_probs(r);
+}
+
+// relaxed drafting: the probabilities the window's rows of this slot gave its drafts (a greedy window leaves them as they were)
+void Session::take_draft_probs(const basalt::model::DecodeRequest& r) const {
+    if (r.draft_prob == nullptr || r.sampling == nullptr || r.sampling->greedy || r.sampling->temperature <= 0.0f) return;
+    const basalt::core::Verifier& v = *e_.chain(chain_).v0;
+    for (int t = 0; t + 1 < rows_; ++t) r.draft_prob[t] = v.draft_prob(r0_ + t);
 }
 
 // The 2-card split-pipeline hooks (batch_driver.hpp), with chain B on (pipe_batch_on) on two cards with the drafter on card 0.
@@ -190,6 +198,7 @@ Result Session::decode_window(const basalt::model::DecodeRequest& r) {
     if (!e_.slot_windows(&self, &r, 1, err)) return {Status::Error, err};
     if (r.row_tokens != nullptr) std::copy(e_.chain(0).out, e_.chain(0).out + r.n_tokens, r.row_tokens);
     if (r.next_token != nullptr) *r.next_token = e_.chain(0).out[r.n_tokens - 1];
+    take_draft_probs(r);
     if (r.logits != nullptr && !e_.ver.copy_logits(r.n_tokens - 1, r.logits)) return {Status::Error, "qwen4exp: the logits read failed"};
     return {};
 }

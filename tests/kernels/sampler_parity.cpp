@@ -677,6 +677,88 @@ int probe_parity() {
     return bad;
 }
 
+// The batch window's probe: rows of one sample_rows_sorted launch, each with its own params, query and output (relaxed drafting
+// on several slots), against the one-row sample_tokens_probe of the same row and params, bit for bit; a greedy row and a row
+// without a query leave their output as it was.
+int rows_probe_parity() {
+    const int NV = 248320, R = 12;
+    int bad = 0;
+    std::mt19937 rng(4343);
+    std::normal_distribution<float> g(0.0f, 3.0f);
+    std::vector<float> l((size_t) NV * R);
+    for (auto& v : l) v = g(rng);
+    for (int t = 0; t < R; t += 2) l[(size_t) t * NV + (size_t) (t * 1543) % NV] += 12.0f + (float) t;   // peaked rows
+    float *d_l = nullptr, *d_p = nullptr, *d_one = nullptr;
+    int *d_o = nullptr, *d_q = nullptr, *d_o1 = nullptr;
+    check(cudaMalloc(&d_l, l.size() * sizeof(float)), "rows probe logits");
+    check(cudaMalloc(&d_p, (size_t) R * sizeof(float)), "rows probe probs");
+    check(cudaMalloc(&d_one, sizeof(float)), "rows probe one");
+    check(cudaMalloc(&d_o, (size_t) R * sizeof(int)), "rows probe out");
+    check(cudaMalloc(&d_o1, sizeof(int)), "rows probe out one");
+    check(cudaMalloc(&d_q, (size_t) R * sizeof(int)), "rows probe query");
+    check(cudaMemcpy(d_l, l.data(), l.size() * sizeof(float), cudaMemcpyHostToDevice), "rows probe copy");
+    // per row: its slot's params (three slots of different sampling), the draft it asks about (the top token, the second, a token
+    // further down the list or outside it)
+    struct Slot { int top_k; float top_p, min_p, temp; };
+    const Slot slots[] = {{20, 0.95f, 0.0f, 0.6f}, {32, 1.0f, 0.05f, 1.0f}, {24, 0.9f, 0.0f, 1.3f}};   // the row launch's lists (<= 32)
+    std::vector<basalt::kernels::SamplerParams> rows((size_t) R);
+    std::vector<int> q((size_t) R);
+    for (int t = 0; t < R; ++t) {
+        const Slot& s = slots[t % 3];
+        basalt::kernels::SamplerParams& p = rows[(size_t) t];
+        p.top_k = s.top_k; p.top_p = s.top_p; p.min_p = s.min_p; p.temperature = s.temp; p.seed = 90 + (uint64_t) (t % 3);
+        p.counter = 5000 + (uint64_t) t * 3;
+        const SelList sl = mirror_sorted(l.data() + (size_t) t * NV, NV, {}, p);
+        const int m = t % 4;
+        q[(size_t) t] = m == 0 ? sl.ids[0] : m == 1 ? sl.ids[1] : m == 2 ? sl.ids[5] : sl.ids[900];
+        p.probe_query = d_q + t;
+        p.probe_out = d_p + t;
+    }
+    rows[4].greedy = true;              // a greedy row: not sampled here, its output left alone
+    rows[4].temperature = 0.0f;
+    rows[7].probe_query = nullptr;      // a row whose slot asked for no probe
+    rows[7].probe_out = nullptr;
+    check(cudaMemcpy(d_q, q.data(), (size_t) R * sizeof(int), cudaMemcpyHostToDevice), "rows probe query copy");
+    check(cudaMemset(d_p, 0xFF, (size_t) R * sizeof(float)), "rows probe fill");
+    check(cudaMemset(d_o, 0xFF, (size_t) R * sizeof(int)), "rows probe fill out");
+    if (!basalt::kernels::sample_rows_supported(rows.data(), R, NV, nullptr)) {
+        std::printf("  rows probe: the row launch does not take these rows  *** WRONG ***\n");
+        return 1;
+    }
+    basalt::kernels::sample_rows_sorted(d_l, R, NV, nullptr, 0, rows.data(), d_o, nullptr);
+    check(cudaDeviceSynchronize(), "rows probe sync");
+    std::vector<float> pr((size_t) R);
+    std::vector<int> picks((size_t) R);
+    check(cudaMemcpy(pr.data(), d_p, (size_t) R * sizeof(float), cudaMemcpyDeviceToHost), "rows probe back");
+    check(cudaMemcpy(picks.data(), d_o, (size_t) R * sizeof(int), cudaMemcpyDeviceToHost), "rows probe back");
+    int diff = 0, untouched = 0, inside = 0;
+    for (int t = 0; t < R; ++t) {
+        uint32_t bits;
+        std::memcpy(&bits, &pr[(size_t) t], 4);
+        if (t == 4 || t == 7) {
+            if (bits != 0xFFFFFFFFu) ++untouched;
+            continue;
+        }
+        basalt::kernels::SamplerParams p1 = rows[(size_t) t];
+        p1.probe_query = nullptr;
+        p1.probe_out = nullptr;
+        basalt::kernels::sample_tokens_probe(d_l + (size_t) t * NV, 1, NV, nullptr, 0, p1, d_o1, d_q + t, 1, d_one, nullptr);
+        float one = 0.0f;
+        int pick1 = -1;
+        check(cudaMemcpy(&one, d_one, 4, cudaMemcpyDeviceToHost), "rows probe one back");
+        check(cudaMemcpy(&pick1, d_o1, 4, cudaMemcpyDeviceToHost), "rows probe one back");
+        if (std::memcmp(&one, &pr[(size_t) t], 4) != 0 || pick1 != picks[(size_t) t]) ++diff;
+        if (pr[(size_t) t] > 0.0f) ++inside;
+    }
+    const bool fail = diff > 0 || untouched > 0 || inside == 0;
+    std::printf("  rows probe, %d rows of 3 slots: picks and probabilities %s vs one row each, greedy and unasked rows %s, %d drafts "
+                "inside their lists%s\n", R, diff ? "DIFFER" : "identical", untouched ? "WRITTEN" : "untouched", inside,
+                fail ? "  *** WRONG ***" : "");
+    bad += fail ? 1 : 0;
+    cudaFree(d_l); cudaFree(d_p); cudaFree(d_one); cudaFree(d_o); cudaFree(d_o1); cudaFree(d_q);
+    return bad;
+}
+
 // Rows uploaded once and sampled under many parameter sets: `sample` returns the picks of one launch on `stream`
 // (nullptr: the legacy stream), -1 prefilled as in `run`.
 struct DeviceRows {
@@ -2321,6 +2403,7 @@ int main(int argc, char** argv) {
     }
 
     bad += probe_parity();
+    bad += rows_probe_parity();
     bad += split_parity(false);
 
     std::printf("\nsampler: %d failures\n", bad);

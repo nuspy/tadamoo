@@ -250,6 +250,7 @@ bool Engine::slot_windows_s0(Session* const* ss, const basalt::model::DecodeRequ
                     sp.q_n = dflash2.config().top_k;
                 }
             }
+            sp.draft_probe = r.draft_prob != nullptr && r.n_tokens > 1;
             ch.v0->set_slot_sampling(s.b_, sp);
         }
         lens[i] = r.n_tokens;

@@ -143,6 +143,10 @@ struct DecodeRequest {
     /// Optional: if non-null and the session verified a draft tree, written with the accepted draft count (0..n_tokens-1),
     /// and row_tokens[0..*tree_accepted] holds the accepted tokens followed by the bonus token.
     int* tree_accepted = nullptr;
+    /// Optional [n_tokens - 1], for relaxed drafting: after a sampled window, draft_prob[t] is the probability row t's final
+    /// distribution gives the window's token t + 1 (0 outside its kept list).  A session that cannot give it leaves the
+    /// array as it was.
+    float* draft_prob = nullptr;
 };
 
 /// The merged tokens of an encoded picture or video group: `nx` across, `ny` down (0: placed as a sequence).

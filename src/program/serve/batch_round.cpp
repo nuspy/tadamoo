@@ -143,6 +143,7 @@ void Runtime::slot_window_begin(int b, SlotWin& w, int limit) {
     if (T > 1 && !w.from_sfx && !w.from_grammar) w.d.tree_accepted = &w.tree_acc;
     w.d.sampling = &sp;
     w.d.drawn_drafts = !w.from_sfx && !grammar_added && T > 1;
+    w.d.draft_prob = w.from_grammar ? nullptr : sl.relax.window(T);
     if (sl.pen_n > 0) {
         w.history.resize((size_t) T * sl.pen_n);
         basalt::kernels::penalty_rows(sl.ids.data(), (int64_t) sl.ids.size(), w.win.data(), T, sl.pen_n, w.history.data());
@@ -208,7 +209,8 @@ bool Runtime::slot_window_accept(int b, SlotWin& w) {
     std::vector<int32_t>& out_ = w.out;
     int a = 0;
     if (w.tree_acc >= 0) a = w.tree_acc;
-    else while (a < T - 1 && win_[(size_t) a + 1] == out_[(size_t) a]) ++a;
+    else a = sl.relax.accept(win_.data(), out_.data(), T, o);
+    sl.relax.asked = false;
     const int64_t ctx = slot_context(b);
     int emit_a = a;   // last row whose pick is emitted (-1 if grammar hits a dead end on row 0)
     if (sl.script_guard.on && script_vocab) {
@@ -298,6 +300,7 @@ bool Runtime::slot_window_accept(int b, SlotWin& w) {
     }
     sl.drafts_offered += T - 1;
     sl.drafts_accepted += std::max(0, emit_a);
+    sl.relax.emitted(out_.data(), emit_a + 1, o);
     ++sl.windows;
     std::string line = emit_a >= 0 ? ("BT " + std::to_string(b)) : std::string();
     const char* fin = nullptr;
@@ -505,6 +508,9 @@ void Runtime::end_slot(int b, const char* fin) {
                           (long long) (sl.sum_drafts_accepted + sl.drafts_accepted), (long long) (sl.sum_drafts_offered + sl.drafts_offered),
                           sl.checks.size(), std::strcmp(fin, "cancel") == 0 ? " (cancelled)" : "");
         log_expert_counts(sl.sum_hits + lc.hits, sl.sum_lookups + lc.lookups, sl.sum_offloaded + lc.offloaded);
+        if (sl.relax.on())
+            basalt::log::info("basalt serve", "relaxed drafting %.2f: %lld of the %lld accepted drafts kept by it", (double) sl.relax.p,
+                              (long long) sl.relax.kept, (long long) (sl.sum_drafts_accepted + sl.drafts_accepted));
     }
     const bool was_swapped = sl.swapped;
     sl.swapped = false;

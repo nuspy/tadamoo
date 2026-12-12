@@ -369,6 +369,14 @@ bool Verifier::sample_rows(int S, std::string& err, bool sync) {
         }
         if (phase_.active()) { sp.temperature = phase_.think_temperature; sp.greedy = false; }
 
+        // relaxed drafting: a row followed by a draft of its own segment leaves the draft's probability in qp[t]
+        if (sp.draft_probe && h_segb_[t].j + 1 < h_segb_[t].n) {
+            sp.probe_query = m_tok_ + t + 1;
+            sp.probe_out = m_qp_ + t;
+        } else {
+            sp.probe_query = nullptr;
+            sp.probe_out = nullptr;
+        }
         const bool pen = bh_d_ != nullptr && sp.penalty_last_n > 0;
         sp.counter = (uint64_t) last_pos_b_[t];   // Philox(seed, position): the solo window's draw for this position
         if (!pen) sp.penalty_last_n = 0;
@@ -387,9 +395,11 @@ bool Verifier::sample_rows(int S, std::string& err, bool sync) {
         const bool greedy = sp.greedy || sp.temperature <= 0.0f;
         if (greedy && !pen) continue;   // the recorded greedy pick stands
         if (batched && !greedy) continue;
-        basalt::kernels::sample_tokens(head_logits_ + (size_t) t * (size_t) n_vocab_, 1, (int) n_vocab_,
-                                       pen ? bh_d_ + (size_t) t * (size_t) bh_len_ : nullptr, pen ? bh_len_ : 0, sp,
-                                       m_out_ + t, cs_);
+        const bool probe = !greedy && sp.probe_query != nullptr;
+        basalt::kernels::sample_tokens_probe(head_logits_ + (size_t) t * (size_t) n_vocab_, 1, (int) n_vocab_,
+                                             pen ? bh_d_ + (size_t) t * (size_t) bh_len_ : nullptr, pen ? bh_len_ : 0, sp,
+                                             m_out_ + t, probe ? sp.probe_query : nullptr, probe ? 1 : 0,
+                                             probe ? sp.probe_out : nullptr, cs_);
         any = true;
     }
     if (any && sync && cudaStreamSynchronize(cs_) != cudaSuccess) { err = "verify batch: the row sampling failed"; return false; }

@@ -152,6 +152,8 @@ Result Engine::solo_window(int b, const basalt::model::DecodeRequest& r) {
         }
     }
     ver.set_sampling(sp);
+    const bool probe = r.draft_prob != nullptr && r.n_tokens > 1 && !sp.greedy && sp.temperature > 0.0f;
+    ver.set_draft_probe(probe);   // relaxed drafting: each row's probability of the draft after it
     // a list longer than the top_k kernels keep is sampled through sorted rows: their buffers before the window
     if (!sp.greedy && basalt::kernels::sampler_list_len(sp.top_k, (int) n_vocab) > basalt::kernels::kSamplerNarrowMax &&
         !ver.reserve_wide_sampler(e))
@@ -210,6 +212,8 @@ Result Engine::solo_window(int b, const basalt::model::DecodeRequest& r) {
     solo_own_ = r.drawn_drafts;
     if (r.row_tokens != nullptr) std::copy(solo_out, solo_out + r.n_tokens, r.row_tokens);
     if (r.next_token != nullptr) *r.next_token = solo_out[r.n_tokens - 1];
+    if (probe)
+        for (int t = 0; t + 1 < r.n_tokens; ++t) r.draft_prob[t] = ver.draft_prob(t);
     if (r.logits != nullptr && !ver.copy_logits(r.n_tokens - 1, r.logits)) return {Status::Error, "qwen4exp: the logits read failed"};
     return {};
 }

@@ -217,13 +217,13 @@ class PlanAccounting(unittest.TestCase):
         self.assertEqual(p["side_context"], 16384)
 
 
-    def test_the_technical_session_adds_a_draft_cache_and_turns_relaxed_drafting_off(self):
+    def test_the_technical_session_adds_a_draft_cache_and_relaxed_drafting_still_acts(self):
         spec = {"engine.spec": 7}
         off, on = self.plan(**spec), self.plan(**spec, **{"server.side-slot": 30000})
         cell = loader.KV_CELL_BYTES["int8"] + 128
         self.assertEqual(item(on, "vram", "drafter") - item(off, "vram", "drafter"), cell * 30000)
         rx = self.plan(**spec, **{"engine.relaxed-drafting": 0.3, "server.side-slot": 30000})["relaxed"]
-        self.assertEqual((rx["effective"], rx["why"]), (False, ["side"]))
+        self.assertEqual((rx["effective"], rx["why"]), (True, []))
         self.assertTrue(self.plan(**spec, **{"engine.relaxed-drafting": 0.3})["relaxed"]["effective"])
 
     def test_the_technical_session_is_saved_and_checked(self):

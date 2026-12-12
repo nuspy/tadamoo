@@ -48,18 +48,21 @@ class ThePlan(unittest.TestCase):
     def test_off_says_nothing(self):
         self.assertEqual(self.plan(), {"p": 0.0, "effective": True, "why": []})
 
-    def test_on_with_the_drafter_and_one_slot_acts(self):
+    def test_on_with_the_drafter_acts(self):
         self.assertEqual(self.plan(**{"engine.relaxed-drafting": 0.5}), {"p": 0.5, "effective": True, "why": []})
         self.assertEqual(self.plan(**{"engine.relaxed-drafting": True})["p"], 0.5)
 
+    def test_it_acts_with_several_slots_and_the_technical_session(self):
+        got = self.plan(**{"engine.relaxed-drafting": 0.3, "server.max-running": 3, "server.side-slot": 30000})
+        self.assertEqual((got["effective"], got["why"]), (True, []))
+
     def test_it_says_why_it_would_do_nothing(self):
         self.assertEqual(self.plan(**{"engine.relaxed-drafting": 0.3, "engine.spec": 0})["why"], ["spec"])
-        self.assertEqual(self.plan(**{"engine.relaxed-drafting": 0.3, "server.max-running": 2})["why"], ["parallel"])
         no_drafter = loader.plan({**self.base, "engine.relaxed-drafting": 0.3}, {**loader.DEMO_FACTS, "has_mtp": False}, ROOMY)["relaxed"]
         self.assertEqual(no_drafter["why"], ["mtp"])
         self.assertFalse(no_drafter["effective"])
-        both = self.plan(**{"engine.relaxed-drafting": 0.3, "engine.spec": 1, "server.max-running": 3})
-        self.assertEqual(both["why"], ["spec", "parallel"])
+        both = self.plan(**{"engine.relaxed-drafting": 0.3, "engine.spec": 1, "server.max-running": 3}, facts={**loader.DEMO_FACTS, "has_mtp": False})
+        self.assertEqual(both["why"], ["spec", "mtp"])
 
 
 @unittest.skipUnless(NODE, "node is needed to run the page's rule")
@@ -73,16 +76,15 @@ class ThePageRule(unittest.TestCase):
     def test_switching_on_sets_what_it_needs_and_remembers_what_there_was(self):
         got = self.run_js('''const cur={mtp:false,"engine.spec":"","server.max-running":"3"};
           console.log(JSON.stringify(R.enter(cur)))''')
-        self.assertEqual(got["set"], {"mtp": True, "engine.spec": "7", "server.max-running": "1"})
-        self.assertEqual(got["before"], {"mtp": False, "engine.spec": "", "server.max-running": "3"})
+        self.assertEqual(got["set"], {"mtp": True, "engine.spec": "7"})
+        self.assertEqual(got["before"], {"mtp": False, "engine.spec": ""})
 
-    def test_switching_on_turns_the_technical_session_off_and_gives_it_back(self):
-        got = self.run_js('''const cur={mtp:true,"engine.spec":"7","server.max-running":"1","server.side-slot":"30000"};
-          const u=R.enter(cur);
-          console.log(JSON.stringify({u,l:R.leave({...cur,"server.side-slot":"0"},u),kept:R.leave({...cur,"server.side-slot":"20000"},u)}))''')
-        self.assertEqual(got["u"], {"before": {"server.side-slot": "30000"}, "set": {"server.side-slot": "0"}})
-        self.assertEqual(got["l"]["restore"], {"server.side-slot": "30000"})
-        self.assertEqual(got["kept"]["kept"], ["server.side-slot"])               # changed by hand since: left as it is
+    def test_switching_on_leaves_the_slots_and_the_technical_session_as_they_are(self):
+        got = self.run_js('''const cur={mtp:true,"engine.spec":"7","server.max-running":"3","server.side-slot":"30000"};
+          console.log(JSON.stringify({u:R.enter(cur),names:R.NAMES}))''')
+        self.assertEqual(got["u"], {"before": {}, "set": {}})
+        self.assertNotIn("server.side-slot", got["names"])
+        self.assertNotIn("server.max-running", got["names"])
 
     def test_it_no_longer_touches_the_drafting_floor(self):
         got = self.run_js('''const cur={mtp:false,"engine.spec":"","server.max-running":"3","engine.spec-min-p":""};
@@ -106,12 +108,12 @@ class ThePageRule(unittest.TestCase):
           const a=R.leave(now,u);
           const b=R.leave({...now,"engine.spec":"6"},u);
           console.log(JSON.stringify({a,b,holds:R.holds(now,u),gone:R.holds({...now,"server.max-running":"2"},u),none:R.holds(now,null)}))''')
-        self.assertEqual(got["a"]["restore"], {"mtp": False, "engine.spec": "", "server.max-running": "3"})
+        self.assertEqual(got["a"]["restore"], {"mtp": False, "engine.spec": ""})
         self.assertEqual(got["a"]["kept"], [])
         self.assertEqual(got["b"]["kept"], ["engine.spec"])
         self.assertNotIn("engine.spec", got["b"]["restore"])
-        self.assertEqual(got["b"]["restore"]["server.max-running"], "3")
-        self.assertEqual((got["holds"], got["gone"], got["none"]), (True, False, False))
+        self.assertEqual(got["b"]["restore"]["mtp"], False)
+        self.assertEqual((got["holds"], got["gone"], got["none"]), (True, True, False))   # the slots are not its business
 
 
 class ThePage(unittest.TestCase):
@@ -129,8 +131,8 @@ class ThePage(unittest.TestCase):
         js = (WEB / "loader.js").read_text(encoding="utf-8") + (WEB / "relaxed.js").read_text(encoding="utf-8")
         i18n = (WEB / "i18n.js").read_text(encoding="utf-8")
         en, it = i18n.index("  en: {"), i18n.index("  it: {")
-        keys = {k for k in re.findall(r'T\("(rx\.[a-z.-]+)"', js) if not k.endswith(".")} | {f"rx.why.{n}" for n in ("mtp", "engine.spec", "server.max-running")}
-        keys |= {"rx.no.spec", "rx.no.mtp", "rx.no.parallel", "rx.no.side", "rx.why.server.side-slot", "f.engine.relaxed-drafting", "h.engine.relaxed-drafting"}
+        keys = {k for k in re.findall(r'T\("(rx\.[a-z.-]+)"', js) if not k.endswith(".")} | {f"rx.why.{n}" for n in ("mtp", "engine.spec")}
+        keys |= {"rx.no.spec", "rx.no.mtp", "f.engine.relaxed-drafting", "h.engine.relaxed-drafting"}
         keys |= {"f.server.side-slot", "h.server.side-slot", "side.on", "pn.side"}
         keys |= {f"o.engine.relaxed-drafting.{v}" for v in ("0.5", "0.3", "0.2")}
         self.assertGreater(len(keys), 15)

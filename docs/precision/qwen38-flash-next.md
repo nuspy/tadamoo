@@ -217,8 +217,8 @@ at any width, and a rejected row leaves no trace.
 ## Relaxed drafting
 
 Under sampling, a draft with target probability P or more is kept even when the target's own draw would differ. At that row the output
-is then greedy: total-variation distance from the model's distribution is 1 - p(d), and 0 elsewhere. Greedy, `logit_bias`, JSON
-formats, the quality gate, batch slots and tool-name tokens stay exact.
+is then greedy: total-variation distance from the model's distribution is 1 - p(d), and 0 elsewhere. Solo and batch windows apply it
+alike (a batch row's draft probability is the solo row's, bit for bit). Greedy, `logit_bias`, JSON, the quality gate and tool calls stay exact.
 
 Replay, per generated token (TV = mean total-variation per token; gain = extra tokens per window):
 

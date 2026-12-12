@@ -83,6 +83,12 @@ struct SamplerParams {
     const float* q_p = nullptr;
     int q_n = 0;
     int n_drawn = 0;
+    // The row launch's probe (sample_rows_sorted, and the batch window's one-row fallback): a sampled row with
+    // probe_query set also writes *probe_out = the probability of token *probe_query under its final distribution (0
+    // outside the kept list), as sample_tokens_probe gives it.  Device (or mapped) pointers; ignored elsewhere.
+    const int* probe_query = nullptr;
+    float* probe_out = nullptr;
+    bool draft_probe = false;   // the slot's windows ask for the probe (the verifier sets the two pointers per row)
 };
 
 // logits (n_tokens, n_vocab) -> one sampled token id per row in `out`.

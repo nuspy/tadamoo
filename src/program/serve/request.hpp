@@ -1,6 +1,7 @@
 // src/program/serve/request_base.hpp - one request's state and the phases every model shares.
 #pragma once
 
+#include "relax.hpp"
 #include "state.hpp"
 
 namespace basalt::program::serve {
@@ -55,6 +56,7 @@ protected:
     std::string req_grammar_text{};   // grammar=<compact ASCII JSON, spaces as \u0020>: the request's grammar (--grammar on)
     int req_cvec{};
     float req_relax{};
+    Relax relax{};   ///< relaxed drafting's state (relax.hpp)
     int req_ppl{};
     int req_ppl_t{};
     long long req_score{};
@@ -178,7 +180,6 @@ protected:
     Flow complete();
     template <class B> Flow decode_loop(B& b);
     virtual bool parse_begin() { return true; }
-    virtual float default_relax() const { return 0.0f; }
     // ---- the end of a request
     virtual Flow complete_begin() { return Flow::proceed; }
     virtual DoneCounts done_counts() { return {}; }

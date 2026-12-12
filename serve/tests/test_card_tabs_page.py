@@ -68,10 +68,11 @@ class CardTabsPageTest(base.PlansApiBase):
         self.assertIn(".rl-log, .log, [role='log']", js)
         self.assertIn("const LIST_MAX = 5;", js)
 
-    def test_the_locked_technical_session_says_why(self):
+    def test_relaxed_drafting_no_longer_locks_the_technical_session_or_the_slots(self):
         loader = (WEB / "loader.js").read_text(encoding="utf-8")
-        self.assertIn('T("side.blocked")', loader)
-        self.assertEqual(I18N.count('"side.blocked":'), 2)
+        self.assertNotIn("el(SIDE).disabled", loader)
+        self.assertNotIn('el("server.max-running").disabled', loader)
+        self.assertNotIn('"side.blocked":', I18N)
 
     def test_a_collapsible_group_shown_as_a_folder_is_opened(self):
         """A <details> group (the Loader's Advanced, Why these safe values) becomes a folder whose title is the ear: closed, it showed nothing."""
