@@ -27,6 +27,8 @@
 .tk-gitline { overflow-wrap: anywhere; }
 .tk-git { font-family: ui-monospace, Consolas, monospace; font-size: 0.9em; }
 .tk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+/* a long label wraps inside its button: on a phone an open block's button is never wider than the screen */
+.tk-acts > .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .tk-more summary { min-height: 44px; display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; color: var(--fg-2); }
 .tk-more summary::-webkit-details-marker { display: none; }
 .tk-more summary::before { content: "\25B8"; }

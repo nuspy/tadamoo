@@ -95,7 +95,7 @@ async function main() {
         if (!/1 taken from the new version, 0 kept as you changed them, 1 joined inside the file, 1 need your choice/.test(info.counts)) throw new Error("counts: " + info.counts);
         const rows = Object.fromEntries(info.rows.map(r => [r[0], r[1]]));
         if (rows["SKILL.md"] !== "conflict" || rows["notes.md"] !== "merged" || rows["new.md"] !== "upstream") throw new Error("outcomes: " + JSON.stringify(info.rows));
-        if (info.open.join() !== "SKILL.md") throw new Error("only the file that needs a choice opens by itself: " + info.open);
+        if (info.open.slice().sort().join() !== "SKILL.md,new.md,notes.md") throw new Error("every file is open (no block folds): " + info.open);
         if (!info.words) throw new Error("neither a description nor the note that there is none");
         const notes = await ev(`const d = ${rowOf("notes.md")}; d.open = true; return JSON.stringify([...d.querySelectorAll(".um-pane")].map(p => [p.dataset.version, (p.querySelector(".um-text") || {}).textContent || ""]));`).then(JSON.parse);
         const by = Object.fromEntries(notes);
