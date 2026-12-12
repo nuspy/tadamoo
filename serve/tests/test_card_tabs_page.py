@@ -28,6 +28,16 @@ class CardTabsPageTest(base.PlansApiBase):
         self.assertIn("#view-loader .ldmodelsec.ct-on { display: block !important; flex: 0 0 auto !important;", app)     # Basalt+ > Model in columns
         self.assertIn("#view-loader .ldmodelsec.ct-on > .sh, #view-loader .ldmodelsec.ct-on > #ld-models { column-span: all; }", app)
 
+    def test_a_long_list_scrolls_with_four_rows_and_a_half_in_view(self):
+        """Lists of the markup and repeated items shown as a list; side-by-side items make one row; opening a block re-measures them."""
+        js = (WEB / "cardtabs.js").read_text(encoding="utf-8")
+        self.assertIn("const LIST_ROWS = 4.5;", js)
+        self.assertIn("function rowsHeight(list)", js)
+        self.assertIn('list.style.setProperty("--ct-list-h", h + "px")', js)
+        self.assertIn('attributeFilter: ["hidden", "open"]', js)
+        css = (WEB / "cardtabs.css").read_text(encoding="utf-8")
+        self.assertIn(".ct-scroll { max-height: min(var(--ct-list-h, 520px), calc(70vh / var(--z, 1)));", css)
+
     def test_the_locked_technical_session_says_why(self):
         loader = (WEB / "loader.js").read_text(encoding="utf-8")
         self.assertIn('T("side.blocked")', loader)

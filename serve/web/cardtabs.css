@@ -35,7 +35,7 @@
 .ct-on:has(.ct-cols), .ct-on.ct-cols { flex: 0 0 auto !important; height: auto !important; max-height: none !important; overflow: visible !important; }
 .ct-cols { height: auto !important; max-height: none !important; }
 .ct-cols > :is(h2, h3, h4, h5, legend, .vt-h, .vlg-sub, .sub-h, .sh) { break-after: avoid; }
-.ct-scroll { max-height: min(calc(60vh / var(--z, 1)), 520px); overflow: auto; overscroll-behavior: contain; }
+.ct-scroll { max-height: min(var(--ct-list-h, 520px), calc(70vh / var(--z, 1))); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 table.ct-scroll { display: block; }
 /* last, so a hidden container stays hidden whatever else these tabs gave it */
 .ct-off, .ct-off.ct-cols, .ct-off.ct-flat { display: none !important; }
