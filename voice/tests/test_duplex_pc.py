@@ -112,6 +112,40 @@ def test_something_that_can_wait_is_answered_once_the_voice_has_finished():
     assert time.monotonic() - t0 >= 0.4 and tts.generation == 0           # not cut: it waited
 
 
+class Judges:
+    """One verdict per call, in order: the first words over the voice, then the next."""
+
+    def __init__(self, *verdicts):
+        self.verdicts = [{"relation": r, "urgency": u, "action": a} for a, r, u in verdicts]
+        self.calls = 0
+
+    def __call__(self, system, user, timeout_s):
+        v = self.verdicts[min(self.calls, len(self.verdicts) - 1)]
+        self.calls += 1
+        return json.dumps(v)
+
+
+def test_while_the_voice_finishes_an_urgent_request_still_stops_it():
+    judge = Judges(("finish_then_answer", "new", "normal"), ("stop_and_answer_now", "new", "high"))
+    s, stt, tts = session(judge), Stt(), Tts()
+    speaking(s, seconds=300.0)                                            # a long answer: it would never end by itself here
+    threading.Thread(target=lambda: (time.sleep(0.3), stt.utterances.put("fermati subito che è urgente davvero")), daemon=True).start()
+    drive(s, stt, tts, "ma è vera questa cosa che dici", until=lambda: s.brain.asked)
+    assert judge.calls == 2 and tts.generation == 1                      # the second words were judged and cut the voice
+    assert s.brain.asked[0][0] == "ma è vera questa cosa che dici fermati subito che è urgente davvero"
+
+
+def test_while_the_voice_finishes_a_request_that_can_wait_joins_the_one_waiting():
+    judge = Judges(("finish_then_answer", "new", "normal"), ("finish_then_answer", "new", "low"))
+    s, stt, tts = session(judge), Stt(), Tts()
+    speaking(s)
+    threading.Thread(target=lambda: (time.sleep(0.2), stt.utterances.put("e poi ricordami il pane domattina")), daemon=True).start()
+    threading.Timer(0.6, s._tts_active.clear).start()
+    drive(s, stt, tts, "ma è vera questa cosa che dici", until=lambda: s.brain.asked)
+    assert judge.calls == 2 and tts.generation == 0 and len(s.brain.asked) == 1
+    assert s.brain.asked[0][0] == "ma è vera questa cosa che dici e poi ricordami il pane domattina"
+
+
 def test_a_stop_word_stops_at_once_without_asking_the_judge():
     judge = Judge("ignore")
     s, stt, tts = session(judge), Stt(), Tts()

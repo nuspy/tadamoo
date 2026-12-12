@@ -764,7 +764,7 @@ class StreamingSession:
                     self._interrupt_tts(tts)
                 else:
                     # finish_then_answer: the voice finishes what it was saying, then the answer comes.
-                    self._wait_tts_finished(tts)
+                    utterance, note = self._finish_then_answer(stt, tts, utterance)
 
             try:
                 # Comando vocale (cambio lingua / nuova conversazione)
@@ -1153,6 +1153,32 @@ class StreamingSession:
         if not self._answer_open:
             self._im.begin_answer("")
         self._im.add_sentence(full)
+
+    def _finish_then_answer(self, stt: HandySttClient, tts: HandyTtsClient, utterance: str) -> tuple[str, str]:
+        """The voice finishes what it was saying while what the person says meanwhile is still judged: words that stop the voice stop it at
+        once, other requests join the one waiting. The turn to answer and its note for the brain."""
+        waiting, note = [utterance], ""
+        done = threading.Event()
+        threading.Thread(target=lambda: (self._wait_tts_finished(tts), done.set()), name="voice-finish", daemon=True).start()
+        while not done.is_set() and not self._stop.is_set():
+            try:
+                said = stt.utterances.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if not self._tts_active.is_set():                # the voice has just ended: it is part of the request
+                waiting.append(said)
+                continue
+            d, said_note = self._decide_over_voice(said)
+            if d.action == IGNORE:
+                continue
+            waiting.append(said)
+            if d.stops:
+                self._interrupt_tts(tts)
+                note = said_note
+                break
+        if len(waiting) > 1:
+            log.info("Richieste unite mentre la voce finiva: %d", len(waiting))
+        return " ".join(waiting), note
 
     def _wait_tts_finished(self, tts: HandyTtsClient,
                            start_timeout: float = 12.0, quiet: float = 1.5) -> None:
