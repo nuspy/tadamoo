@@ -135,7 +135,7 @@ def own_voices(folder: str) -> dict:
         return out
     for fn in sorted(os.listdir(folder)):
         stem, ext = os.path.splitext(fn)
-        if ext == ".json":
+        if ext == ".json" and not stem.startswith("."):           # .rates.json is the helper's, not a voice
             v = _read(folder, stem)
             if v is not None:
                 out[v["name"]] = v

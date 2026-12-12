@@ -109,6 +109,15 @@ def test_a_draft_is_heard_then_saved_under_a_name_and_a_design_speaks_with_its_b
         zv.delete(own, "Shan profonda")
 
 
+def test_the_helpers_own_files_in_the_voices_folder_are_not_voices(models):
+    model, own = _dirs(models)
+    os.makedirs(own)
+    with open(os.path.join(own, ".rates.json"), "w", encoding="utf-8") as f:
+        json.dump({"default|Ginevra|it|1|{}|200": 14.4}, f)
+    assert zv.own_voices(own) == {}
+    assert ".rates" not in [v["voice"] for v in catalog.zonos3_voci(str(models))]
+
+
 def test_a_cloned_voice_in_embedding_mode_never_sends_codes(models):
     model, own = _dirs(models)
     name, stem = zv.new_draft(own, {"kind": "clone", "mode": "embedding", "lang": "hu"})
