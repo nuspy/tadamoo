@@ -185,7 +185,34 @@ def dump_after(t0: float) -> dict:
     return found
 
 
-def run_case(case: str, clips: Path, takes: list, out: Path, n: int) -> dict:
+def beep() -> tuple[float, float]:
+    """A short tone: the person's cue to say the line (--live)."""
+    rate = 16000
+    t = np.arange(int(rate * 0.15)) / rate
+    tone = (0.5 * np.sin(2 * np.pi * 880 * t) * np.hanning(t.size)).astype(np.float32)
+    t0 = time.time()
+    sd.play(tone, rate, blocking=True)
+    return t0, time.time()
+
+
+def onset_after(dump: dict, after: float) -> float | None:
+    """When a voice the speakers did not play starts in the room after `after`: the first 50 ms of the raw microphone well above its level in
+    the second before (Shan's echo), from the session's recording."""
+    if not dump.get("mic"):
+        return None
+    mic, rate = read_wav(dump["mic"])
+    w = int(rate * 0.05)
+    k = int((after - dump["start"]) * rate)
+    if k < rate or k >= mic.size:
+        return None
+    base = float(np.sqrt(np.mean(mic[k - rate:k] ** 2)))
+    for i in range(k, min(mic.size - w, k + 8 * rate), w):
+        if float(np.sqrt(np.mean(mic[i:i + w] ** 2))) > max(2.5 * base, 0.003):
+            return dump["start"] + i / rate
+    return None
+
+
+def run_case(case: str, clips: Path, takes: list, out: Path, n: int, live: bool = False) -> dict:
     r = {"case": case, "run": n, "checks": [], "times": {}, "said": [], "heard": [], "answers": []}
 
     def check(name, ok, detail=""):
@@ -226,14 +253,25 @@ def run_case(case: str, clips: Path, takes: list, out: Path, n: int) -> dict:
     check(f"primo audio entro {FIRST_AUDIO_MAX_S:.0f} s dalla fine della domanda", first_audio[0] - a1 <= FIRST_AUDIO_MAX_S, f"{first_audio[0] - a1:.2f} s")
     # 3. the male voice over her answer
     time.sleep(max(0.0, first_audio[0] + OVER_AFTER_S - time.time()))
-    o0, o1 = play(clips / f"{case}.wav")
+    if live:                                                   # the person says the line after the tone
+        b0, b1 = beep()
+        print(f"BEEP [{case}]: say the line now", flush=True)
+        heard_line = log.wait(r"^STT -> ", b1 + 0.3, 30)
+        o0, o1 = b1, heard_line[0] if heard_line else b1 + 5.0   # refined below from the recording: the person's voice onset
+    else:
+        o0, o1 = play(clips / f"{case}.wav")
     r["said"].append({"what": case, "start": o0 - t0, "end": o1 - t0})
     # 4. the conversation closes by itself after its idle time
     closed = log.wait(r"sessione chiusa|Sessione di streaming terminata", o1, 300)
     check("la conversazione si chiude da sola alla fine", closed)
     time.sleep(2.0)
     lines = log.lines()
-    duck = first(lines, r"Voce abbassata", o0)
+    if live:
+        voice = onset_after(dump_after(t0), o0)
+        if voice is not None:
+            r["times"]["voice_after_beep_s"] = round(voice - o0, 2)
+            o0 = voice
+    duck = first(lines, r"Voce abbassata", o0 - 0.3)
     pause = first(lines, r"Voce in pausa", o0)
     decision = first(lines, r"Sopra la voce .* -> ", o0)
     if duck:
@@ -337,12 +375,17 @@ def main() -> int:
     ap.add_argument("out", type=Path)
     ap.add_argument("--reps", type=int, default=2)
     ap.add_argument("--cases", default=",".join(CASES))
+    ap.add_argument("--live", action="store_true", help="a tone, and the person says the line, instead of the recorded male voice")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
-    status = api("api/loader/status")
-    if not status.get("loaded"):
-        print("FAIL the model is not loaded: load it with the technical session on, then run again")
-        return 2
+    if not api("api/loader/status").get("loaded"):           # unloaded when idle: loaded again as its next request would
+        api("api/loader/autoload", {})
+        end = time.time() + 180
+        while time.time() < end and not api("api/loader/status").get("loaded"):
+            time.sleep(3)
+        if not api("api/loader/status").get("loaded"):
+            print("FAIL the model does not load: load it with the technical session on, then run again")
+            return 2
     takes = sorted(WAKE_TAKES.glob("*.wav"))
     if not takes:
         print(f"FAIL no recorded take of the wake phrase in {WAKE_TAKES}")
@@ -354,7 +397,7 @@ def main() -> int:
         n = 0
         for rep in range(1, a.reps + 1):
             for case in a.cases.split(","):
-                r = run_case(case, a.clips, takes, a.out, n)
+                r = run_case(case, a.clips, takes, a.out, n, a.live)
                 results.append(r)
                 n += 1
                 (a.out / "results.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
