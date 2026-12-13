@@ -26,7 +26,7 @@ from tadamoo import telegram as tg
 from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
 from serve import ROOT, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
-from serve import origin_guard, voice_avatar, voice_calls, voice_gateway_relay, voice_phone_call, voice_zonos3
+from serve import origin_guard, voice_avatar, voice_calls, voice_connector, voice_gateway_relay, voice_phone_call, voice_zonos3
 from serve import setup_api
 from serve import lang as lang_mod
 from serve.config import RUNNING_MAX, checked_sampling
@@ -1398,7 +1398,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif path == voice_avatar.BASE or path.startswith(voice_avatar.BASE + "/"):      # the avatar: settings, the preview stream, a portrait (serve/voice_avatar.py)
                 if self._authorized():
                     voice_avatar.get(self, path)
-            elif path in ("/api/voice/models", "/api/voice/download/plan", "/api/voice/download/status", "/api/voice/service", "/api/voice/functions", "/api/voice/brain", "/api/voice/telephony", "/api/voice/meetings", "/api/voice/interruptions", "/api/voice/language", "/api/voice/calls", "/api/voice/dictation", "/api/voice/custom-words", "/api/voice/wake", "/api/voice/zonos3"):
+            elif path in ("/api/voice/models", "/api/voice/download/plan", "/api/voice/download/status", "/api/voice/service", "/api/voice/functions", "/api/voice/brain", "/api/voice/telephony", "/api/voice/meetings", "/api/voice/interruptions", "/api/voice/language", "/api/voice/calls", "/api/voice/connector", "/api/voice/dictation", "/api/voice/custom-words", "/api/voice/wake", "/api/voice/zonos3"):
                 if self._authorized():
                     if not settings.is_loopback(self.client_address[0]):
                         return self._json(403, {"error": {"type": "forbidden", "message": "the voice models and service are shown only on the PC the server runs on"}})
@@ -4061,6 +4061,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return self._json(200, voice_settings.language())
                 if path == "/api/voice/calls":
                     return self._json(200, voice_calls.calls())
+                if path == "/api/voice/connector":
+                    return self._json(200, voice_connector.info())
                 if path == "/api/voice/dictation":
                     return self._json(200, voice_settings.dictation())
                 if path == "/api/voice/custom-words":
@@ -4096,6 +4098,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                       "/api/voice/functions/reload-llm": lambda r: voice_loader.reload_llm(svc, r)}
             if path == "/api/voice/service/call":                 # the Voice tab's request to the voice service, from the list in voice_proxy
                 status, out = voice_api.service_call(req)
+                return self._json(status, out)
+            if path == "/api/voice/connector/install":            # opens Zadig for the dongle the person chose (serve/voice_connector.py)
+                status, out = voice_connector.install(req)
                 return self._json(status, out)
             if path not in routes:
                 return self._json(404, {"error": {"message": "not found"}})

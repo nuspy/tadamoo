@@ -124,6 +124,40 @@
     box.append(form, listsForm(), note(telMsg.text, telMsg.bad));
     return box;
   }
+  // The Android connector: the dongle's driver (libusbK), installed with Zadig for the one dongle the person chooses
+  let connector = null, connectorMsg = { text: "", bad: false };
+  async function loadConnector() {
+    const r = await api("GET", "api/voice/connector");
+    connector = r.ok ? r.data : { devices: [], zadig: false };
+    connectorMsg = r.ok ? { text: "", bad: false } : { text: errText(r), bad: true };
+    paint();
+  }
+  async function installConnector(d, confirmed) {
+    const r = await api("POST", "api/voice/connector/install", { vid: d.vid, pid: d.pid, ...(confirmed ? { confirm_windows_radio: true } : {}) });
+    const err = r.data && r.data.error;
+    if (r.ok && r.data.status === "started") connectorMsg = { text: T("vo.tel.conn.started") + " " + (r.data.steps || []).join(" "), bad: false };
+    else if (r.ok) connectorMsg = { text: T("vo.tel.conn.ready"), bad: false };
+    else if (err && err.code === "windows_radio") { if (window.confirm(T("vo.tel.conn.windows"))) return installConnector(d, true); connectorMsg = { text: "", bad: false }; }
+    else connectorMsg = { text: errText(r), bad: true };
+    paint();
+    if (r.ok) loadConnector();
+  }
+  function connectorBox() {
+    const box = el("div", "vo-form vo-connector"), open = btn(T("vo.tel.conn.button"), "primary", loadConnector, "vo-tel-connector");
+    box.append(open, el("p", "vo-help", T("vo.tel.conn.help")));
+    if (connector) {
+      if (!connector.devices.length) box.append(note(T("vo.tel.conn.none"), true));
+      connector.devices.forEach(d => {
+        const row = el("div", "vo-bar"), label = el("span", "", `${d.name || "?"} (${d.vid.toUpperCase()} ${d.pid.toUpperCase()})`);
+        row.append(label, chip(d.ready ? T("vo.tel.conn.ok") : d.windows_bluetooth ? T("vo.tel.conn.windowsdrv") : d.driver, d.ready ? "ok" : ""));
+        if (!d.ready) row.append(btn(T("vo.tel.conn.install"), "", () => installConnector(d, false), "vo-tel-connector-install"));
+        box.append(row);
+      });
+      if (!connector.zadig) box.append(note(T("vo.tel.conn.nozadig"), true));
+    }
+    box.append(note(connectorMsg.text, connectorMsg.bad));
+    return box;
+  }
   function bluetoothForm() {
     const form = el("div", "vo-form vo-bluetooth"), addr = el("input"), current = TEL.bluetooth_radio || "";
     const options = [["", T("vo.tel.bt.off")], ["auto", T("vo.tel.bt.auto")]];
@@ -135,6 +169,7 @@
       form.append(field("vo-tel-btphone", T("vo.tel.btphone"), addr), btn(T("vo.tel.save"), "primary", () => saveTel({ bluetooth_phone: addr.value.trim() }), "vo-tel-btphone-save"),
         el("p", "vo-help", T("vo.tel.btphone.help")));
     }
+    form.append(connectorBox());
     return form;
   }
   function androidForm() {
