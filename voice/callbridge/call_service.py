@@ -12,6 +12,7 @@ import logging
 import threading
 from dataclasses import dataclass
 
+from .call_settings import call_config
 from .call_log import CallLog, Transcript, contact_name, entry_for, summarize_later
 from .call_policy import AuditError, CallRecord, Policy, incoming_greeting
 
@@ -95,7 +96,7 @@ class CallService:
 
     def _direct_brain(self):
         from .brains import DirectBrain
-        brain = DirectBrain(self.cfg)
+        brain = DirectBrain(call_config(self.cfg))
         if self.cfg.calls_archives:                    # this call's own archives: the other side is a third party, so what the archives say to it asks first (rag_client)
             from .rag_client import Knowledge
             brain.knowledge = Knowledge(self.cfg, "call", self.cfg.calls_archives, lang=self.cfg.default_lang)

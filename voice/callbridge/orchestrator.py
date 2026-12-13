@@ -18,6 +18,7 @@ from .config import Config
 from .handy_client import HandyControlClient, HandyError, ensure_models_loaded
 from .lang_map import voice_lang_for_number
 from .adb_phone import make_phone
+from .call_settings import call_config, call_voice
 from .phone_client import PhoneControlClient, PhoneError
 from .streaming import StreamingSession
 
@@ -41,8 +42,10 @@ class CallSession(StreamingSession):
         lang: str,
         phone: PhoneControlClient,
         audio_factory=None,
+        voice_engine: str = "",
+        half_duplex: bool = False,
     ) -> None:
-        super().__init__(config, brain, in_idx, out_idx, hfp_rate, voice, lang, audio_factory=audio_factory)
+        super().__init__(config, brain, in_idx, out_idx, hfp_rate, voice, lang, half_duplex=half_duplex, voice_engine=voice_engine, audio_factory=audio_factory)
         self.phone = phone
 
     def _extra_threads(self) -> list[threading.Thread]:
@@ -89,6 +92,11 @@ class CallBridge:
         self._session_busy = False  # slot prenotato durante il setup (guarda _session_lock)
         self._session_lock = threading.Lock()
 
+    @property
+    def call_cfg(self):
+        """The settings a call runs with: the Voice's with the choices for calls over them, read when the call starts."""
+        return call_config(self.cfg)
+
     # --- comandi (usati da CLI e da control_server) ----------------------
 
     def prepare(self, stt_model: str | None = None, tts: bool = True) -> dict:
@@ -115,7 +123,7 @@ class CallBridge:
 
         `brain` scavalca `self.brain` per QUESTA chiamata (es. l'ExternalBrain
         delle chiamate pilotate via REST)."""
-        voice = voice or self.cfg.default_voice
+        voice = voice or call_voice(self.cfg, self.cfg.default_voice)
         lang = lang or self.cfg.default_lang
         if stt_model is None:
             stt_model = self.cfg.default_stt_model
@@ -307,7 +315,7 @@ class CallBridge:
             log.error("status() fallito: %s", e)
             return
         lang, voice = voice_lang_for_number(
-            number, self.cfg.default_lang, self.cfg.default_voice
+            number, self.cfg.default_lang, call_voice(self.cfg, self.cfg.default_voice)
         )
         log.info("Chiamata in arrivo da %s -> lingua=%s voce=%s",
                  number or "?", lang, voice)
@@ -426,8 +434,9 @@ class CallBridge:
             brain_for_session = brain if brain is not None else self.brain
 
             session = CallSession(
-                self.cfg, brain_for_session, in_idx, out_idx, rate, voice, lang,
-                self.phone, audio_factory=self.radio.audio_io if self.radio is not None else None)
+                self.call_cfg, brain_for_session, in_idx, out_idx, rate, voice, lang,
+                self.phone, audio_factory=self.radio.audio_io if self.radio is not None else None,
+                voice_engine=self.cfg.call_voice_engine if voice == self.cfg.call_voice else "", half_duplex=self.cfg.call_duplex == "half")
             with self._session_lock:
                 self._session = session
             session.run()

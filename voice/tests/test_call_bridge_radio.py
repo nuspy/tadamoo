@@ -105,7 +105,7 @@ def test_the_session_gets_the_radios_audio(monkeypatch):
     seen = {}
 
     class Session:
-        def __init__(self, cfg, brain, in_idx, out_idx, rate, voice, lang, phone, audio_factory=None):
+        def __init__(self, cfg, brain, in_idx, out_idx, rate, voice, lang, phone, audio_factory=None, **more):
             seen.update(in_idx=in_idx, out_idx=out_idx, rate=rate, factory=audio_factory)
 
         def run(self):
@@ -122,7 +122,7 @@ def test_the_usual_phone_gives_the_session_no_factory(monkeypatch):
     seen = {}
 
     class Session:
-        def __init__(self, cfg, brain, in_idx, out_idx, rate, voice, lang, phone, audio_factory=None):
+        def __init__(self, cfg, brain, in_idx, out_idx, rate, voice, lang, phone, audio_factory=None, **more):
             seen["factory"] = audio_factory
 
         def run(self):

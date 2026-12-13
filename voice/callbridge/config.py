@@ -310,6 +310,12 @@ class Config:
     ai_disclosure_on_start: bool = True    # la prima frase dice che chi chiama e' un'IA
     incoming_auto_answer: bool = False     # l'IA risponde da sola alle chiamate in arrivo (GSM e Android)
     incoming_answer_after_rings: int = 4   # ... ma solo se la persona non ha risposto entro questo squillo (1-10)
+    # Quello che una chiamata cambia delle impostazioni della Voce (serve/voice_calls.py): i nomi dei campi di questa Config, solo per cio' che e' stato scelto
+    call_overrides: dict = field(default_factory=dict)
+    call_voice: str = ""                   # la voce delle chiamate ("" = quella della personalita')
+    call_voice_engine: str = ""            # e il suo motore ("" = lo deduce il router dal nome)
+    call_duplex: str = ""                  # "", full o half: half = il microfono tace mentre l'assistente parla
+    call_closing_s: int = 10               # a fine chiamata: quanto si aspetta il saluto dell'altro dopo il congedo
     call_on_behalf_of: str = ""            # per conto di chi, nella frase di apertura
     call_premium_prefixes: list = field(default_factory=lambda: list(DEFAULT_PREMIUM_PREFIXES))   # numeri a pagamento: l'agente e i programmi non li chiamano
     call_auto_contacts_only: bool = False  # "auto" vale solo per i numeri della scheda Contatti; gli altri chiedono

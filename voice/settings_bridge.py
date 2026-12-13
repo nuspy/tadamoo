@@ -33,7 +33,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from callbridge import models_store as ms
@@ -190,6 +190,40 @@ def hotkey_ok(value) -> bool:
 
 
 @dataclass(frozen=True)
+class Calls:
+    """What a phone call changes of the Voice's settings (serve/voice_calls.py writes it as `calls`): `overrides` are the Config's own field names, only for
+    what was chosen for calls."""
+    overrides: dict = field(default_factory=dict)
+    voice: str = ""
+    voice_engine: str = ""
+    duplex: str = ""
+    closing_seconds: int = 10
+
+    @classmethod
+    def parse(cls, stored) -> "Calls":
+        s = stored if isinstance(stored, dict) else {}
+        brain = s.get("brain") if isinstance(s.get("brain"), dict) else {}
+        voice = s.get("voice") if isinstance(s.get("voice"), dict) else {}
+        out: dict = {}
+        if brain.get("mode") in ("direct", "harness"):
+            out["brain_mode"] = brain["mode"]
+        if brain.get("effort") in ("none", "minimal", "low", "medium", "high", "xhigh", "max"):
+            out["brain_effort"] = brain["effort"]
+        if isinstance(s.get("interruptions"), dict):
+            i = Interruptions.parse(s["interruptions"])
+            out.update(interruptions_enabled=i.enabled, interruption_judge_timeout_ms=i.judge_timeout_ms, interruption_duck_level=i.duck_level,
+                       interruption_resume_offer=i.resume_offer, duck_min_voice_s=i.duck_min_voice_s, interrupt_min_voice_s=i.interrupt_min_voice_s,
+                       duck_release_s=i.duck_release_s, smart_turn_enabled=i.smart_turn)
+        if isinstance(s.get("language"), dict):
+            lang = LanguageSettings.parse(s["language"])
+            out.update(language_follow=lang.follow, language_enabled=list(lang.enabled), language_threshold=lang.threshold, language_short_s=lang.short_s,
+                       language_voices=dict(lang.voices))
+        seconds = s.get("closing_seconds")
+        return cls(out, _text(voice.get("name"), 80), _text(voice.get("engine"), 40), s["duplex"] if s.get("duplex") in ("full", "half") else "",
+                   seconds if isinstance(seconds, int) and not isinstance(seconds, bool) and 3 <= seconds <= 60 else 10)
+
+
+@dataclass(frozen=True)
 class Settings:
     models_dir: str
     services: dict[str, Choice]
@@ -208,6 +242,7 @@ class Settings:
     avatar_python: str = ""
     custom_words: tuple = ()        # the person's own words, given to the speech recognition with every transcription
     zonos3: "Zonos3" = None         # ZONOS3-Mini's own settings (None: the defaults)
+    calls: Calls = Calls()          # what a phone call changes of the above
 
 
 def _read(path) -> dict:
@@ -370,12 +405,13 @@ def load(path, default_models_dir: str = "") -> Settings:
     venvs_dir = venvs if isinstance(venvs, str) and os.path.isabs(venvs) else ""
     av_py = data.get("avatar_python")
     avatar_python = av_py if isinstance(av_py, str) and os.path.isabs(av_py) else ""
-    return Settings(models_dir, {s: _choice(s, stored.get(s)) for s in ms.SERVICES}, _brain(data.get("brain")), _telephony(data.get("telephony")),
+    settings = Settings(models_dir, {s: _choice(s, stored.get(s)) for s in ms.SERVICES}, _brain(data.get("brain")), _telephony(data.get("telephony")),
                     str(Path(path).resolve().parent / "call-audit.jsonl"), _avatar(data.get("avatar")),
                     str(Path(path).resolve().parent / "voice" / "avatars"),
                     _meetings(data.get("meetings")), str(Path(path).resolve().parent / "meetings-audit.jsonl"), Interruptions.parse(data.get("interruptions")),
                     LanguageSettings.parse(data.get("language")), _dictation(data.get("dictation")), _wake(data.get("wake")), venvs_dir, avatar_python,
                     custom_words(data.get("custom_words")), Zonos3.parse(data.get("zonos3")))
+    return replace(settings, calls=Calls.parse(data.get("calls")))
 
 
 def is_enabled(choice: Choice, models_dir: str) -> bool:
@@ -435,6 +471,8 @@ def overrides(settings: Settings) -> dict:
     out["phone_control"], out["phone_adb_address"] = t.android_control, t.adb_address
     out["bt_radio"], out["bt_phone_address"] = t.bluetooth_radio, t.bluetooth_phone
     out["incoming_answer_after_rings"] = t.answer_after_rings
+    c = settings.calls
+    out["call_overrides"], out["call_voice"], out["call_voice_engine"], out["call_duplex"], out["call_closing_s"] = dict(c.overrides), c.voice, c.voice_engine, c.duplex, c.closing_seconds
     if settings.audit_file:
         out["call_log_file"] = os.path.join(os.path.dirname(settings.audit_file), "calls.jsonl")           # the log of calls, next to the audit
         radio_dir = os.path.join(os.path.dirname(settings.audit_file), "bluetooth")             # the radio's own folder in the app's data
