@@ -77,6 +77,13 @@ def _voice_confirm(body: Any) -> dict:
     return {"contact_id": contact_id}
 
 
+def _call_open(body: Any) -> dict:
+    call_id = body.get("id") if isinstance(body, dict) and set(body) == {"id"} else None
+    if not isinstance(call_id, str) or not call_id or len(call_id) > 64:
+        raise Refused(400, "bad_request", "Send id: the call to open.")
+    return {"id": call_id}
+
+
 def _fields(body: Any, allowed: tuple, required: tuple = ()) -> dict:
     if not isinstance(body, dict) or set(body) - set(allowed) or any(k not in body for k in required):
         raise Refused(400, "bad_request", "Send " + ", ".join(allowed) + ".")
@@ -313,6 +320,8 @@ ROUTES: dict[tuple[str, str], Callable[[Any], Any]] = {
     ("POST", "/brain/voice/confirm"): _voice_confirm,
     ("GET", "/call/approvals"): _none,
     ("GET", "/call/audit"): _none,
+    ("GET", "/call/log"): _none,
+    ("POST", "/call/log/open"): _call_open,
     ("GET", "/call/voice"): _none,
     ("POST", "/call/voice/confirm"): _voice_confirm,
     # the avatar (the files of the wizard, the training video upload and the preview stream pass through serve/voice_avatar.py, not here)

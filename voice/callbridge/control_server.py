@@ -14,6 +14,8 @@ Endpoint:
   GET  /call/approvals     - chiamate di un programma in attesa del via della persona
   POST /call/approvals/<id>/approve|deny
   GET  /call/audit         - ultime righe del registro delle chiamate
+  GET  /call/log           - il registro per la persona: le ultime chiamate con numero, orario, oggetto e riassunto (?limit=N)
+  POST /call/log/open      - una chiamata del registro con la trascrizione intera {id}
   (le chiamate di un programma o dell'agente: /external/*, vedi api_external.py)
 
 Auth: header `Authorization: Bearer <control_auth_token>` (tranne /health).
@@ -184,6 +186,21 @@ def create_app(
         """Le ultime righe del registro delle chiamate (numero mascherato, nessuna trascrizione)."""
         limit = min(max(request.args.get("limit", default=20, type=int), 1), 200)
         return jsonify({"rows": calls.policy.audit.tail(limit)})
+
+    @app.get("/call/log")
+    def call_log_rows():
+        """Le ultime chiamate del registro per la persona (callbridge/call_log.py), senza trascrizioni."""
+        limit = min(max(request.args.get("limit", default=100, type=int), 1), 500)
+        store = calls.calls_log
+        return jsonify({"rows": store.rows(limit) if store is not None else [], "enabled": store is not None})
+
+    @app.post("/call/log/open")
+    def call_log_open():
+        call_id = str((request.get_json(silent=True) or {}).get("id") or "")
+        entry = calls.calls_log.get(call_id) if calls.calls_log is not None and call_id else None
+        if entry is None:
+            return jsonify({"error": "no such call in the log", "code": "unknown"}), 404
+        return jsonify(entry)
 
     @app.get("/call/voice")
     def call_voice():

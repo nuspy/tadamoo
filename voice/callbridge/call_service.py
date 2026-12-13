@@ -12,6 +12,7 @@ import logging
 import threading
 from dataclasses import dataclass
 
+from .call_log import CallLog, Transcript, contact_name, entry_for, summarize_later
 from .call_policy import AuditError, CallRecord, Policy, incoming_greeting
 
 log = logging.getLogger("callbridge.calls")
@@ -22,18 +23,32 @@ CALL_TRANSPORTS = ("gsm", "android")
 class GuardedBrain:
     """The brain of one call: the given brain, the call's record, and the opening line when the transport does not speak it itself."""
 
-    def __init__(self, inner, record: CallRecord, opening: str = "") -> None:
+    def __init__(self, inner, record: CallRecord, opening: str = "", log_to: "CallLog | None" = None, cfg=None, hint: str = "") -> None:
         self._inner = inner
         self.record = record
         self.opening = opening
+        self.transcript = Transcript()
+        self._log_to, self._cfg, self._hint = log_to, cfg, hint
+
+    def said_first(self, text: str) -> None:
+        """The opening a transport says by itself (the modem's session), for the transcript."""
+        self.transcript.assistant(text)
 
     def respond_stream(self, text: str, source: str = "remote"):
         self.record.turns += 1
         if self.opening:
             line, self.opening = self.opening, ""
+            self.transcript.assistant(line)
             yield line
             return
-        yield from self._inner.respond_stream(text, source)
+        self.transcript.them(text)
+        said = []
+        try:
+            for piece in self._inner.respond_stream(text, source):
+                said.append(piece)
+                yield piece
+        finally:
+            self.transcript.assistant("".join(said))                 # what was said before the person spoke over it, too
 
     def call_ended(self) -> None:
         try:
@@ -41,7 +56,20 @@ class GuardedBrain:
             if callable(ended):
                 ended()
         finally:
-            self.record.end()
+            if self.record.end():
+                self._write_log()
+
+    def _write_log(self) -> None:
+        """The call's entry in the log of calls, at once; its subject and summary are made in the background."""
+        if self._log_to is None:
+            return
+        try:
+            entry = entry_for(self.record, self.transcript, contact=contact_name(self.record.number), subject=self._hint)
+            self._log_to.add(entry)
+            from .brains import _api_of
+            summarize_later(self._log_to, entry, _api_of(self._cfg, None), self._hint, getattr(self._cfg, "default_lang", "en"))
+        except Exception as e:  # noqa: BLE001 - the log must never keep a call from ending
+            log.warning("telephony: the call was not logged: %s", e)
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -57,6 +85,7 @@ class CallService:
     def __init__(self, cfg, bridge, policy: Policy, brain_factory=None, router_factory=None) -> None:
         self.cfg, self.bridge, self.policy = cfg, bridge, policy
         self._brain_factory = brain_factory or self._direct_brain
+        self.calls_log = CallLog(cfg.call_log_file) if getattr(cfg, "call_log_file", "") else None
         self._router_factory = router_factory or self._make_router
         self._router = None
         self._lock = threading.RLock()
@@ -132,7 +161,7 @@ class CallService:
             self.policy.refuse("outgoing", origin, decision.number, "busy", transport or "")
             return 409, {"error": "a call is already running", "code": "busy"}
         inner = brain_for(decision) if brain_for is not None else self._brain_factory()
-        guard = GuardedBrain(inner, rec, decision.greeting if brain_for is None else "")
+        guard = GuardedBrain(inner, rec, decision.greeting if brain_for is None else "", self.calls_log, self.cfg, decision.greeting)
         try:
             result = self.router().place_call(decision.number, voice=voice, lang=lang, greeting=decision.greeting, force=transport or None, brain=guard)
         except Exception as e:  # noqa: BLE001
@@ -145,6 +174,7 @@ class CallService:
         rec.transport = result.get("transport") or ""
         if rec.transport == "gsm":
             guard.opening = ""                          # the GSM session says the greeting itself
+            guard.said_first(decision.greeting)
         return 200, result
 
     def hangup(self) -> dict:
@@ -176,7 +206,9 @@ class CallService:
             p.refuse("incoming", "caller", number, "busy", transport)
             return None
         opening = incoming_greeting(p.who, self.cfg.default_lang) if p.disclosure_on else "Pronto?"
-        guard = GuardedBrain(self._brain_factory(), rec, opening if transport == "android" else "")
+        guard = GuardedBrain(self._brain_factory(), rec, opening if transport == "android" else "", self.calls_log, self.cfg)
+        if transport != "android":
+            guard.said_first(opening)
         return IncomingPlan(guard, opening)
 
     # -- state

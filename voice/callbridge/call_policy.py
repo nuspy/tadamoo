@@ -326,6 +326,10 @@ class CallRecord:
         """Ends the call once: writes its row and frees the slot. False when it had already ended."""
         return self._policy._finish(self, outcome)
 
+    def elapsed(self) -> float:
+        """Seconds since the call took the slot."""
+        return self._policy.monotonic() - self.started
+
 
 def contact_numbers() -> list[str]:
     """The phone numbers of the Contacts tab (tadamoo/contacts.py, userdata contacts.json): the address book automatic calls may reach."""

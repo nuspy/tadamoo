@@ -433,6 +433,7 @@ def overrides(settings: Settings) -> dict:
     out["phone_control"], out["phone_adb_address"] = t.android_control, t.adb_address
     out["bt_radio"], out["bt_phone_address"] = t.bluetooth_radio, t.bluetooth_phone
     if settings.audit_file:
+        out["call_log_file"] = os.path.join(os.path.dirname(settings.audit_file), "calls.jsonl")           # the log of calls, next to the audit
         radio_dir = os.path.join(os.path.dirname(settings.audit_file), "bluetooth")             # the radio's own folder in the app's data
         out["bt_keys_file"] = os.path.join(radio_dir, "keys.json")                              # its pairing with the phone
         out["bt_firmware_dir"] = os.path.join(radio_dir, "firmware")                            # the firmware file its chip needs

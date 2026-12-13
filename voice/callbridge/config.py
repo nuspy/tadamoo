@@ -313,6 +313,7 @@ class Config:
     call_premium_prefixes: list = field(default_factory=lambda: list(DEFAULT_PREMIUM_PREFIXES))   # numeri a pagamento: l'agente e i programmi non li chiamano
     call_auto_contacts_only: bool = False  # "auto" vale solo per i numeri della scheda Contatti; gli altri chiedono
     call_audit_file: str = ""              # registro delle chiamate (JSON per riga, senza trascrizioni)
+    call_log_file: str = ""                # il registro per la persona: numero, orario, trascrizione, oggetto e riassunto (callbridge/call_log.py)
     gsm_max_call_s: float = 600.0          # durata massima chiamata (paracadute anti-loop)
     gsm_max_empty_turns: int = 3           # turni vuoti di fila prima di chiudere
 

@@ -200,6 +200,27 @@ def test_the_audit_route_returns_masked_rows(env):
     assert rows and rows[0]["number"] == "***567" and "333" not in json.dumps(rows)
 
 
+def test_the_call_log_routes_need_the_token_and_say_when_there_is_no_log(env):
+    assert env.client.get("/call/log").status_code == 401
+    assert env.client.post("/call/log/open", json={"id": "x"}).status_code == 401
+    assert env.client.get("/call/log", headers=AUTH).get_json() == {"rows": [], "enabled": False}
+    assert env.client.post("/call/log/open", json={"id": "x"}, headers=AUTH).status_code == 404
+
+
+def test_the_call_log_lists_the_calls_and_opens_one_with_its_transcript(env):
+    from callbridge.call_log import CallLog
+    log = CallLog(str(env.tmp / "calls.jsonl"))
+    log.add({"id": "a1", "started": 5, "number": "+36301234567", "subject": "orario", "summary": "chiesto l'orario",
+             "transcript": [{"who": "them", "text": "che ore sono", "at": 1.0}]})
+    env.calls.calls_log = log
+    listed = env.client.get("/call/log?limit=10", headers=AUTH).get_json()
+    assert listed["enabled"] is True and [r["id"] for r in listed["rows"]] == ["a1"] and "transcript" not in listed["rows"][0]
+    opened = env.client.post("/call/log/open", json={"id": "a1"}, headers=AUTH).get_json()
+    assert opened["transcript"][0]["text"] == "che ore sono"
+    assert env.client.post("/call/log/open", json={"id": "nope"}, headers=AUTH).status_code == 404
+    assert env.client.post("/call/log/open", json={}, headers=AUTH).status_code == 404
+
+
 def test_the_summary_reports_the_telephony_settings_without_touching_a_device(env):
     s = env.calls.summary()
     assert s == {"transport": "auto", "outgoing_approval": "manual", "ai_disclosure_on_start": True, "incoming_auto_answer": False, "busy": False}

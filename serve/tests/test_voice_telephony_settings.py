@@ -181,6 +181,11 @@ class RoutesTest(unittest.TestCase):
     def test_the_voice_tab_may_list_and_answer_the_calls_a_program_asked_for_and_read_the_log(self):
         self.assertIn(("GET", "/call/approvals"), voice_proxy.ROUTES)
         self.assertIn(("GET", "/call/audit"), voice_proxy.ROUTES)
+        self.assertIn(("GET", "/call/log"), voice_proxy.ROUTES)
+        self.assertEqual(voice_proxy.ROUTES[("POST", "/call/log/open")]({"id": "abc123"}), {"id": "abc123"})
+        for bad in ({}, {"id": ""}, {"id": 5}, {"id": "x" * 65}, {"id": "a", "more": 1}):
+            with self.assertRaises(voice_proxy.Refused):
+                voice_proxy.ROUTES[("POST", "/call/log/open")](bad)
         for verdict in ("approve", "deny"):
             self.assertTrue(any(m == "POST" and p.fullmatch(f"/call/approvals/0123456789abcdef/{verdict}") for m, p, _ in voice_proxy.PATTERNS))
 
