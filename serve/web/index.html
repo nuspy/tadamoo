@@ -31,6 +31,7 @@
 <link rel="stylesheet" href="web/setup.css">
 <link rel="stylesheet" href="web/permissions.css">
 <link rel="stylesheet" href="web/contacts.css">
+<link rel="stylesheet" href="web/phone.css">
 <link rel="stylesheet" href="web/voiceavatar.css">
 <link rel="stylesheet" href="web/voicemeet.css">
 <link rel="stylesheet" href="web/voiceplan.css">
@@ -207,6 +208,7 @@
 <script defer src="web/voicetrain.js"></script>
 <script defer src="web/voicetab.js"></script>
 <script defer src="web/contacts.js"></script>
+<script defer src="web/phone.js"></script>
 <script defer src="web/telegram.js"></script>
 <script defer src="web/permissions.js"></script>
 <script defer src="web/wallet.js"></script>
@@ -240,6 +242,7 @@
     <button class="tab" role="tab" id="tab-rag" data-view="rag" aria-controls="view-rag" aria-selected="false" tabindex="-1" data-t="tab.rag">Knowledge</button>
     <button class="tab" role="tab" id="tab-voice" data-view="voice" aria-controls="view-voice" aria-selected="false" tabindex="-1" data-t="tab.voice">Voice and avatar</button>
     <button class="tab" role="tab" id="tab-contacts" data-view="contacts" aria-controls="view-contacts" aria-selected="false" tabindex="-1" data-t="tab.contacts">Contacts</button>
+    <button class="tab" role="tab" id="tab-phone" data-view="phone" aria-controls="view-phone" aria-selected="false" tabindex="-1" data-t="tab.phone">Phone</button>
     <button class="tab" role="tab" id="tab-channels" data-view="channels" aria-controls="view-channels" aria-selected="false" tabindex="-1" data-t="tab.channels">Message channels</button>
     <button class="tab" role="tab" id="tab-canary" data-view="canary" aria-controls="view-canary" aria-selected="false" tabindex="-1" data-t="tab.canary">Canary</button>
     <button class="tab" role="tab" id="tab-tasks" data-view="tasks" aria-controls="view-tasks" aria-selected="false" tabindex="-1" data-t="tab.tasks">Tasks</button>
@@ -1265,6 +1268,12 @@
     <section class="sec ct-sec" aria-labelledby="ct-h">
       <div class="sh"><b id="ct-h" data-t="ct.title">Contacts</b></div>
       <div class="pad ct-root" id="ct-root"></div>
+    </section>
+  </div>
+  <div class="view ph" id="view-phone" role="tabpanel" aria-labelledby="tab-phone" hidden>
+    <section class="sec ph-sec" aria-labelledby="ph-h">
+      <div class="sh"><b id="ph-h" data-t="tab.phone">Phone</b></div>
+      <div class="pad ph-root" id="ph-root"></div>
     </section>
   </div>
   <div class="view chn" id="view-channels" role="tabpanel" aria-labelledby="tab-channels" hidden>

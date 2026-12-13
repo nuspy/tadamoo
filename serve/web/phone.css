@@ -1,0 +1,14 @@
+/* The Phone tab: the log of calls. Mobile first: one column, 48 px targets, text that wraps. */
+.ph-bar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.ph-bar .btn, .ph-call .btn { min-height: 48px; min-width: 48px; }
+.ph-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ph-call { border: 1px solid var(--line, #3a3f4b); border-radius: 10px; padding: 12px 16px; background: var(--panel, transparent); }
+.ph-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.ph-who { font-size: 1.05rem; overflow-wrap: anywhere; }
+.ph-dir, .ph-when, .ph-number, .ph-note { color: var(--muted, #8b93a3); font-size: 0.9rem; margin: 2px 0; }
+.ph-subject { font-weight: 600; margin: 6px 0 2px; overflow-wrap: anywhere; }
+.ph-summary { margin: 2px 0 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.ph-transcript { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line, #3a3f4b); }
+.ph-turn { margin: 4px 0; line-height: 1.5; overflow-wrap: anywhere; }
+.ph-turn[data-who="assistant"] b { color: var(--accent, #6aa9ff); }
+@media (min-width: 900px) { .ph-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
