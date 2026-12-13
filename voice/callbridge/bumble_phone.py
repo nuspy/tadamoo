@@ -343,6 +343,12 @@ class BumblePhone:
             self._error = self._error or f"{type(e).__name__}: {e}"
             log.error("the Bluetooth radio stopped: %s", self._error)
         finally:
+            pending = [t for t in asyncio.all_tasks(self._loop) if not t.done()]
+            for task in pending:
+                task.cancel()
+            if pending:
+                self._loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+            self._loop.close()
             self._ready.set()
 
     def _driver_factory(self, source):
