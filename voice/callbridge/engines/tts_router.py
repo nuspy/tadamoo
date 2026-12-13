@@ -613,6 +613,13 @@ class TtsRouter:
             self._solo_questo(engine_id)
             with caricamento("tts:chatterbox"):
                 return self._get_chatterbox().synth(text, voice, lang, speed)
+        if engine_id == "cloud":
+            # Nessuna memoria da liberare: la sintesi la fa il provider. Se non e' pronto o rifiuta, l'errore arriva com'e': niente voce locale al suo posto.
+            from .. import cloud_speech
+            speaker = cloud_speech.adapter(getattr(self._cfg, "cloud_tts_provider", ""), "tts")
+            if speaker is None:
+                raise cloud_speech.SpeechError("the cloud voice is not set up: choose a text-to-speech provider with a key")
+            return speaker.synth(text, voice, lang, speed)
         # Gli altri rami scaricano PRIMA di sintetizzare; qui invece si istanziava
         # il motore nuovo e solo dopo si liberava il vecchio, tenendone due in
         # memoria proprio nell'istante del picco. Si controlla la disponibilita'

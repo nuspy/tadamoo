@@ -111,6 +111,40 @@ class CallsSettingsTest(Base):
         self.assertEqual((out["interruptions"]["enabled"], out["interruptions"]["duck_level"]), (False, vs.INTERRUPTIONS_DEFAULT["duck_level"]))
         self.assertTrue(out["language"]["same"])
 
+    def test_the_cloud_voice_and_listening_are_chosen_and_reach_the_service(self):
+        out = vc.calls()
+        self.assertEqual((out["cloud"], out["listen"]), ({"tts": "", "stt": ""}, ""))
+        vc.set_calls({"cloud": {"tts": "qwen-tts-1"}, "listen": "cloud", "voice": {"engine": "cloud", "name": "longanlingxin"}})
+        vc.set_calls({"cloud": {"stt": "qwen-stt-1"}})                                    # the other one stays
+        self.assertEqual(vc.calls()["cloud"], {"tts": "qwen-tts-1", "stt": "qwen-stt-1"})
+        cfg = self.config()
+        self.assertEqual((cfg.cloud_tts_provider, cfg.cloud_stt_provider, cfg.call_voice_engine, cfg.call_voice), ("qwen-tts-1", "qwen-stt-1", "cloud", "longanlingxin"))
+        self.assertIs(cfg.call_overrides.get("stt_cloud"), True)
+        from callbridge.call_settings import call_config
+        self.assertIs(call_config(cfg).stt_cloud, True)
+        self.assertFalse(cfg.stt_cloud)                                                      # only the calls listen to the cloud
+        vc.set_calls({"listen": "local"})
+        self.assertNotIn("stt_cloud", self.config().call_overrides)
+
+    def test_a_bad_cloud_choice_changes_nothing(self):
+        vc.set_calls({"cloud": {"tts": "p1"}, "listen": "cloud"})
+        for bad in ({"cloud": {"tts": "x y"}}, {"cloud": {"other": "a"}}, {"cloud": {"tts": 5}}, {"cloud": "p1"}, {"listen": "both"}, {"listen": True}):
+            with self.assertRaises(vs.VoiceSettingsError, msg=str(bad)):
+                vc.set_calls(bad)
+        self.assertEqual((vc.calls()["cloud"]["tts"], vc.calls()["listen"]), ("p1", "cloud"))
+
+    def test_the_providers_offered_are_the_speech_ones_and_never_show_a_key(self):
+        class Registry:
+            def load(self):
+                return {"providers": [{"id": "c1", "type": "qwen", "name": "Chat", "api_key": "sk-1"},
+                                      {"id": "t1", "type": "qwen_tts", "name": "Qwen voice", "api_key": "sk-secret"},
+                                      {"id": "s1", "type": "openai_stt", "name": "Listener", "api_key": ""},
+                                      {"id": "r1", "type": "qwen_realtime", "name": "Realtime", "api_key": "sk-3"}]}
+        with mock.patch("tadamoo.llm.store.SecureRegistry", Registry):
+            found = vc.speech_providers()
+        self.assertEqual(found, [{"id": "t1", "name": "Qwen voice", "role": "tts", "ready": True}, {"id": "s1", "name": "Listener", "role": "stt", "ready": False}])
+        self.assertNotIn("sk-secret", str(found))
+
     def test_the_routes_are_in_the_handler(self):
         for needle in ('"/api/voice/calls"', "voice_calls.calls()", "voice_calls.set_calls"):
             self.assertIn(needle, HANDLER)

@@ -151,6 +151,9 @@ SPECS: tuple[EngineSpec, ...] = (
         note="43 lingue con l'ungherese, voci da disegnare e clonare, emozioni e modo di parlare per frase",
         realtime=25.0, streaming=True,
         cfg_env={"ZONOS3_DECODER": "zonos3_decoder", "ZONOS3_RATE": "zonos3_rate", "ZONOS3_SPEED": "zonos3_speed"}),
+    EngineSpec(
+        id="cloud", name="Cloud", engine="cloud", voices_from="cloud", langs=(),
+        note="la voce di un provider nel cloud (Qwen Cloud o compatibile OpenAI): il testo parlato va al provider"),
 )
 
 _BY_ID = {s.id: s for s in SPECS}
@@ -198,6 +201,9 @@ def disponibile(cfg, s: EngineSpec, router=None) -> bool:
     """
     if s.id == "piper":
         return bool(router is not None and router.piper_available)
+    if s.id == "cloud":
+        from .. import cloud_speech
+        return cloud_speech.available(getattr(cfg, "cloud_tts_provider", ""), "tts")
     if modello_mancante(cfg, s):
         return False
     if s.id == "kokoro":
@@ -212,6 +218,9 @@ def voci(cfg, s: EngineSpec, router=None) -> list[dict]:
     """Voci offerte dal motore, nella forma {voice, lang, language}."""
     if s.voices_from == "builtin":
         return [{"voice": v, "lang": lg, "language": lg} for v, lg in s.voices]
+    if s.voices_from == "cloud":
+        from .. import cloud_speech
+        return [{"voice": v, "lang": lg, "language": lg} for v, lg in cloud_speech.voices(getattr(cfg, "cloud_tts_provider", ""))]
     if s.voices_from == "piper":
         nomi = router.piper_voices() if router is not None else []
         # Il nome del modello Piper porta la lingua: hu_HU-anna-medium -> hu

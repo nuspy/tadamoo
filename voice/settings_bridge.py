@@ -198,9 +198,11 @@ class Calls:
     voice_engine: str = ""
     duplex: str = ""
     closing_seconds: int = 10
+    cloud_tts: str = ""             # the providers of Models > Providers that speak and listen for any session that chooses the cloud
+    cloud_stt: str = ""
 
     @classmethod
-    def parse(cls, stored) -> "Calls":
+    def parse(cls, stored, cloud=None) -> "Calls":
         s = stored if isinstance(stored, dict) else {}
         brain = s.get("brain") if isinstance(s.get("brain"), dict) else {}
         voice = s.get("voice") if isinstance(s.get("voice"), dict) else {}
@@ -218,9 +220,13 @@ class Calls:
             lang = LanguageSettings.parse(s["language"])
             out.update(language_follow=lang.follow, language_enabled=list(lang.enabled), language_threshold=lang.threshold, language_short_s=lang.short_s,
                        language_voices=dict(lang.voices))
+        if s.get("listen") == "cloud":
+            out["stt_cloud"] = True
         seconds = s.get("closing_seconds")
+        cloud = cloud if isinstance(cloud, dict) else {}
         return cls(out, _text(voice.get("name"), 80), _text(voice.get("engine"), 40), s["duplex"] if s.get("duplex") in ("full", "half") else "",
-                   seconds if isinstance(seconds, int) and not isinstance(seconds, bool) and 3 <= seconds <= 60 else 10)
+                   seconds if isinstance(seconds, int) and not isinstance(seconds, bool) and 3 <= seconds <= 60 else 10,
+                   _text(cloud.get("tts"), 64), _text(cloud.get("stt"), 64))
 
 
 @dataclass(frozen=True)
@@ -411,7 +417,7 @@ def load(path, default_models_dir: str = "") -> Settings:
                     _meetings(data.get("meetings")), str(Path(path).resolve().parent / "meetings-audit.jsonl"), Interruptions.parse(data.get("interruptions")),
                     LanguageSettings.parse(data.get("language")), _dictation(data.get("dictation")), _wake(data.get("wake")), venvs_dir, avatar_python,
                     custom_words(data.get("custom_words")), Zonos3.parse(data.get("zonos3")))
-    return replace(settings, calls=Calls.parse(data.get("calls")))
+    return replace(settings, calls=Calls.parse(data.get("calls"), data.get("cloud_speech")))
 
 
 def is_enabled(choice: Choice, models_dir: str) -> bool:
@@ -473,6 +479,7 @@ def overrides(settings: Settings) -> dict:
     out["incoming_answer_after_rings"] = t.answer_after_rings
     c = settings.calls
     out["call_overrides"], out["call_voice"], out["call_voice_engine"], out["call_duplex"], out["call_closing_s"] = dict(c.overrides), c.voice, c.voice_engine, c.duplex, c.closing_seconds
+    out["cloud_tts_provider"], out["cloud_stt_provider"] = c.cloud_tts, c.cloud_stt
     if settings.audit_file:
         out["call_log_file"] = os.path.join(os.path.dirname(settings.audit_file), "calls.jsonl")           # the log of calls, next to the audit
         out["call_instructions_file"] = os.path.join(os.path.dirname(settings.audit_file), "call-instructions.json")

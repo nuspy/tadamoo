@@ -248,5 +248,15 @@ def adapter(provider_id: str, role: str, registry=None, http=http_request):
     return ADAPTERS[prov["type"]](address, key, model, http)
 
 
+VOICES = {"qwen_tts": (("longanlingxin", ""), ("longanlufeng", "")),
+          "openai_tts": tuple((v, "") for v in ("alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer"))}
+
+
+def voices(provider_id: str, registry=None) -> tuple:
+    """The voices a speaker offers, as (name, language) pairs: the ones its documentation names. Any other voice of the service can be typed in by name."""
+    prov = load_provider(provider_id, registry)
+    return VOICES.get((prov or {}).get("type", ""), ())
+
+
 def available(provider_id: str, role: str, registry=None) -> bool:
     return adapter(provider_id, role, registry) is not None

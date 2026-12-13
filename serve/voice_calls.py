@@ -4,7 +4,8 @@ starts as the avatar does and each choice is made only where a call must differ.
 
     "calls": {"brain": {"mode": "direct|harness", "effort": "none..max"}, "voice": {"engine": "...", "name": "..."}, "duplex": "full|half",
               "interruptions": {the fields of Settings > Voice > Speaking over the avatar}, "language": {the fields of the language settings},
-              "closing_seconds": 3..60}
+              "closing_seconds": 3..60, "listen": "local|cloud"}
+    "cloud_speech": {"tts": "<id of a provider of Models > Providers>", "stt": "<id>"}      # the cloud voice and recognizer any session may use
 
 The voice service reads it through voice/settings_bridge.py as `call_overrides` (the Config's own field names, only for what was chosen)."""
 from __future__ import annotations
@@ -18,7 +19,9 @@ CALL_DUPLEX = ("", "full", "half")
 CLOSING_SECONDS = (3, 60)
 CLOSING_DEFAULT = 10
 _ENGINE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
-_KEYS = ("brain", "voice", "duplex", "interruptions", "language", "closing_seconds")
+LISTEN = ("", "local", "cloud")
+_PROVIDER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{0,64}$")
+_KEYS = ("brain", "voice", "duplex", "interruptions", "language", "closing_seconds", "listen", "cloud")
 
 
 def _stored() -> dict:
@@ -56,6 +59,21 @@ def _clean_language(part: dict) -> dict:
     return out
 
 
+def speech_providers() -> list[dict]:
+    """The providers of the cloud speech kinds from Models > Providers, without their keys: what a call can be given to speak and listen with."""
+    try:
+        from tadamoo.llm.store import SecureRegistry
+        found = SecureRegistry().load().get("providers", [])
+    except Exception:  # noqa: BLE001 - no registry: no cloud
+        return []
+    out = []
+    for p in found:
+        kind = str(p.get("type") or "")
+        if kind.endswith(("_tts", "_stt")):
+            out.append({"id": p.get("id"), "name": p.get("name") or kind, "role": kind.rsplit("_", 1)[1], "ready": bool((p.get("api_key") or "").strip())})
+    return out
+
+
 def calls() -> dict:
     """The choices for calls, with the values the voice service uses: a missing or bad value is the Voice's own."""
     stored = _stored()
@@ -71,7 +89,16 @@ def calls() -> dict:
             "duplex": stored.get("duplex") if stored.get("duplex") in CALL_DUPLEX else "",
             "interruptions": {"same": same_i, **interruptions},
             "language": {"same": same_l, **language},
-            "closing_seconds": seconds if vs._whole_in(seconds, *CLOSING_SECONDS) else CLOSING_DEFAULT}
+            "closing_seconds": seconds if vs._whole_in(seconds, *CLOSING_SECONDS) else CLOSING_DEFAULT,
+            "listen": stored.get("listen") if stored.get("listen") in LISTEN else "",
+            "cloud": cloud(), "providers": speech_providers()}
+
+
+def cloud() -> dict:
+    """The cloud providers chosen for speaking and listening (their ids; empty for none)."""
+    stored = vs._read().get("cloud_speech")
+    stored = stored if isinstance(stored, dict) else {}
+    return {role: stored[role] if isinstance(stored.get(role), str) and _PROVIDER_ID_RE.match(stored[role]) else "" for role in ("tts", "stt")}
 
 
 def check_calls(req) -> dict:
@@ -116,6 +143,15 @@ def check_calls(req) -> dict:
     if "language" in req:
         part = req["language"]
         out["language"] = None if part is None else vs.check_language({k: v for k, v in part.items() if k != "same"} if isinstance(part, dict) else part)
+    if "listen" in req:
+        if req["listen"] not in LISTEN:
+            raise VoiceSettingsError("listen", "Listening is local or cloud, or empty for the Voice's own.", "L'ascolto è local o cloud, oppure vuoto per quello della Voce.")
+        out["listen"] = req["listen"]
+    if "cloud" in req:
+        part = req["cloud"]
+        if not isinstance(part, dict) or set(part) - {"tts", "stt"} or any(not (isinstance(v, str) and _PROVIDER_ID_RE.match(v)) for v in part.values()):
+            raise VoiceSettingsError("cloud", "Give the id of a provider for tts and stt, or empty.", "Scrivi l'id di un provider per tts e stt, oppure vuoto.")
+        out["cloud"] = part
     if "closing_seconds" in req:
         if not vs._whole_in(req["closing_seconds"], *CLOSING_SECONDS):
             raise VoiceSettingsError("closing_seconds", f"The wait for the goodbye is a whole number of seconds from {CLOSING_SECONDS[0]} to {CLOSING_SECONDS[1]}.",
@@ -142,6 +178,8 @@ def set_calls(req) -> dict:
                     stored.pop(key, None)
                 else:
                     stored[key] = {**(stored.get(key) if isinstance(stored.get(key), dict) else {}), **value}
+            elif key == "cloud":
+                data["cloud_speech"] = {**current["cloud"], **value}
             else:
                 stored[key] = value
         data["calls"] = stored
@@ -162,6 +200,8 @@ def overrides() -> dict:
         out.update(interruptions_enabled=i["enabled"], interruption_judge_timeout_ms=i["judge_timeout_ms"], interruption_duck_level=i["duck_level"],
                    interruption_resume_offer=i["resume_offer"], duck_min_voice_s=i["duck_min_voice_s"], interrupt_min_voice_s=i["interrupt_min_voice_s"],
                    duck_release_s=i["duck_release_s"], smart_turn_enabled=i["smart_turn"])
+    if now["listen"] == "cloud":
+        out["stt_cloud"] = True
     if not now["language"]["same"]:
         lang = now["language"]
         out.update(language_follow=lang["follow"], language_enabled=list(lang["enabled"]), language_threshold=lang["threshold"], language_short_s=lang["short_s"],

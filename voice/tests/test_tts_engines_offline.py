@@ -186,7 +186,8 @@ def test_kokoro_helper_gets_the_chosen_gpu_too(tmp_path, popen):
 
 def test_the_engine_catalog_says_which_model_each_engine_needs(tmp_path):
     cfg, models = configure(tmp_path)
-    ids = {s.id: catalog.model_id(cfg, s) for s in catalog.SPECS}
+    assert catalog.model_id(cfg, catalog.spec("cloud")) == ""                      # the cloud voice is a provider, not a model of this PC
+    ids = {s.id: catalog.model_id(cfg, s) for s in catalog.SPECS if s.id != "cloud"}
     assert ids == {"kokoro": "kokoro", "piper": "piper", "chatterbox": "chatterbox", "xtts": "xtts-v2", "cosyvoice": "cosyvoice-3",
                    "qwen3tts": "qwen3tts-0.6b", "orpheus": "orpheus-3b", "dia": "dia-1.6b",
                    "zonos3": "zonos3-mini"}

@@ -322,6 +322,10 @@ class Config:
     call_audit_file: str = ""              # registro delle chiamate (JSON per riga, senza trascrizioni)
     call_log_file: str = ""                # il registro per la persona: numero, orario, trascrizione, oggetto e riassunto (callbridge/call_log.py)
     call_instructions_file: str = ""       # le istruzioni permanenti per le chiamate, scritte dall'agente (callbridge/call_instructions.py)
+    # Voce dal cloud (callbridge/cloud_speech.py): i provider scelti (id nel registro dei provider) e se il riconoscimento di questa sessione e' il loro
+    cloud_tts_provider: str = ""
+    cloud_stt_provider: str = ""
+    stt_cloud: bool = False
     gsm_max_call_s: float = 600.0          # durata massima chiamata (paracadute anti-loop)
     gsm_max_empty_turns: int = 3           # turni vuoti di fila prima di chiudere
 

@@ -240,9 +240,16 @@ def make_stt_client(cfg, follow: bool = False):
 
     `follow`: the utterances come with the language the recognizer heard (callbridge/language_follow.py), so the language is detected, not
     hinted, and `take_language_info()` gives it."""
-    if getattr(cfg, "stt_backend", "handy") == "native":
+    cloud = None
+    if getattr(cfg, "stt_cloud", False):
+        from .cloud_stt import CloudSttEngine
+        cloud = CloudSttEngine(cfg)
+        if not cloud.loaded:
+            log.warning("riconoscimento nel cloud scelto ma non pronto: si usa quello di questo PC")
+            cloud = None
+    if cloud is not None or getattr(cfg, "stt_backend", "handy") == "native":
         return NativeSttClient(
-            _get_stt_engine(cfg), lang=(None if follow else cfg.stt_language or None),
+            cloud if cloud is not None else _get_stt_engine(cfg), lang=(None if follow else cfg.stt_language or None),
             report_language=follow,
             allowed_languages=tuple(getattr(cfg, "language_enabled", ()) or ()),
             vad_threshold=cfg.stt_vad_threshold,
