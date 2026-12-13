@@ -41,15 +41,15 @@ TYPES.setdefault("qwen_tts", {
     "label": "Qwen Cloud: text to speech", "auth": "api_key", "api": "tts", "local": False, "speech": True,
     "base_url": "https://WORKSPACE.ap-southeast-1.maas.aliyuncs.com", "model": "qwen-audio-3.0-tts-plus", "key_env": "DASHSCOPE_API_KEY",
     "console": "https://modelstudio.console.alibabacloud.com/",
-    "note": "The voice of the assistant, made by Alibaba Cloud Model Studio. Replace WORKSPACE with your workspace id. The key needs the speech models switched on in Model Studio "
-            "(pay as you go): a Token Plan key does not cover them. The words the assistant speaks go to the provider.",
+    "note": "The voice of the assistant, made by Alibaba Cloud Model Studio. Replace WORKSPACE with your workspace id. A Token Plan key lists this model but its terms limit it to interactive use in "
+            "coding and agent tools, and the service may refuse a call made by an application; a Model Studio key for applications has no such limit. The words the assistant speaks go to the provider.",
 })
 TYPES.setdefault("qwen_stt", {
     "label": "Qwen Cloud: speech recognition", "auth": "api_key", "api": "stt", "local": False, "speech": True,
     "base_url": "https://WORKSPACE.ap-southeast-1.maas.aliyuncs.com", "model": "qwen-audio-3.0-asr-flash", "key_env": "DASHSCOPE_API_KEY",
     "console": "https://modelstudio.console.alibabacloud.com/",
-    "note": "Listens to the other side of a call, made by Alibaba Cloud Model Studio. Replace WORKSPACE with your workspace id. The key needs the speech models switched on in "
-            "Model Studio (pay as you go). What is said goes to the provider.",
+    "note": "Listens to the other side of a call, made by Alibaba Cloud Model Studio. Replace WORKSPACE with your workspace id. A Token Plan key lists this model but its terms limit it to "
+            "interactive use in coding and agent tools, and the service may refuse a call made by an application. What is said goes to the provider.",
 })
 TYPES.setdefault("qwen_realtime", {
     "label": "Qwen Cloud: real-time conversation", "auth": "api_key", "api": "realtime", "local": False, "speech": True,
