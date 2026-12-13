@@ -52,7 +52,7 @@ def list_models(prov: Dict[str, Any]) -> List[Dict[str, str]]:
     try:
         if api == "cli":
             return _p._cli_models(prov, spec)
-        if api == "judge" or spec.get("this_server"):
+        if api == "judge" or api in ("tts", "stt", "realtime") or spec.get("this_server"):
             raise RuntimeError("this kind has no list of models to load")
         base = _address(prov)
         if not base:
@@ -81,7 +81,7 @@ def try_request(prov: Dict[str, Any], session: Any = None) -> Dict[str, Any]:
         return {"ok": True, "ms": 0, "note": "this server"}
     started = time.monotonic()
     try:
-        if api == "judge":
+        if api == "judge" or api in ("tts", "stt", "realtime"):          # no billable request is made to test a speech service: the key must be there
             return {"ok": bool(key), "ms": 0, "error": "" if key else "no key yet"}
         if api == "cli":
             _p._cli_models(prov, spec)

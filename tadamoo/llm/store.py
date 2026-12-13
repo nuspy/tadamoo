@@ -34,6 +34,39 @@ TYPES.setdefault("jev", {
     "key_env": "TYPESAFE_API_KEY", "console": "https://console.typesafe.ai/home",
     "note": "Answers typed questions (a choice, a score). It does not chat. Only short excerpts go to it, never whole documents.",
 })
+# The cloud services that speak and listen, for the voice and the phone (voice/callbridge/cloud_speech.py): one provider each for what it does, with the model
+# name in the provider's own `model` field. They do not chat, so no function can be assigned to them.
+SPEECH_APIS = ("tts", "stt", "realtime")
+TYPES.setdefault("qwen_tts", {
+    "label": "Qwen Cloud: text to speech", "auth": "api_key", "api": "tts", "local": False, "speech": True,
+    "base_url": "https://WORKSPACE.ap-southeast-1.maas.aliyuncs.com", "model": "qwen-audio-3.0-tts-plus", "key_env": "DASHSCOPE_API_KEY",
+    "console": "https://modelstudio.console.alibabacloud.com/",
+    "note": "The voice of the assistant, made by Alibaba Cloud Model Studio. Replace WORKSPACE with your workspace id. The key needs the speech models switched on in Model Studio "
+            "(pay as you go): a Token Plan key does not cover them. The words the assistant speaks go to the provider.",
+})
+TYPES.setdefault("qwen_stt", {
+    "label": "Qwen Cloud: speech recognition", "auth": "api_key", "api": "stt", "local": False, "speech": True,
+    "base_url": "https://WORKSPACE.ap-southeast-1.maas.aliyuncs.com", "model": "qwen-audio-3.0-asr-flash", "key_env": "DASHSCOPE_API_KEY",
+    "console": "https://modelstudio.console.alibabacloud.com/",
+    "note": "Listens to the other side of a call, made by Alibaba Cloud Model Studio. Replace WORKSPACE with your workspace id. The key needs the speech models switched on in "
+            "Model Studio (pay as you go). What is said goes to the provider.",
+})
+TYPES.setdefault("qwen_realtime", {
+    "label": "Qwen Cloud: real-time conversation", "auth": "api_key", "api": "realtime", "local": False, "speech": True,
+    "base_url": "wss://WORKSPACE.ap-southeast-1.maas.aliyuncs.com", "model": "qwen-audio-3.0-realtime-plus", "key_env": "DASHSCOPE_API_KEY",
+    "console": "https://modelstudio.console.alibabacloud.com/",
+    "note": "A speech-to-speech model that listens and answers in voice, by Alibaba Cloud Model Studio, with no local equivalent. Listed for the voice; it is not used by a call yet.",
+})
+TYPES.setdefault("openai_tts", {
+    "label": "OpenAI-compatible: text to speech", "auth": "api_key", "api": "tts", "local": False, "speech": True,
+    "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini-tts", "key_env": "OPENAI_API_KEY",
+    "note": "Any service with the /audio/speech route (OpenAI or a compatible one). The words the assistant speaks go to the provider.",
+})
+TYPES.setdefault("openai_stt", {
+    "label": "OpenAI-compatible: speech recognition", "auth": "api_key", "api": "stt", "local": False, "speech": True,
+    "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini-transcribe", "key_env": "OPENAI_API_KEY",
+    "note": "Any service with the /audio/transcriptions route (OpenAI or a compatible one). What is said goes to the provider.",
+})
 PRIMARY = "@primary"                               # an assignment that follows the Primary model, whatever it is at the moment of the call
 LOCAL_EXPLICIT = "@local"                          # "From Local Engine" chosen by hand while new functions default to the Primary model
 SECRET_FIELDS = ("api_key",)

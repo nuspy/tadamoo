@@ -22,7 +22,8 @@ TECHNICAL_ID, TECHNICAL_NAME = "technical-%s", "Technical session: %s"
 TECHNICAL_WINDOW = 8192                                    # the context assumed for such a model until the person states it
 SHOWN_TYPES = ("basalt", "lmstudio", "vllm", "llamacpp", "openai", "claude", "gemini", "openai_compat", "anthropic_compat", "zai_coding", "zai",
                "deepseek", "kimi", "qwen", "nebius", "deepinfra", "chutes", "siliconflow", "orcarouter", "groq", "together", "fireworks",
-               "cerebras", "openrouter", "novita", "hyperbolic", "nvidia", "grok", "bonsai", "jev", "claude_cli", "codex_cli")
+               "cerebras", "openrouter", "novita", "hyperbolic", "nvidia", "grok", "bonsai", "jev", "claude_cli", "codex_cli",
+               "qwen_tts", "qwen_stt", "qwen_realtime", "openai_tts", "openai_stt")
 
 
 class LlmError(ValueError):
@@ -51,7 +52,8 @@ class LlmApi:
                 "this_server": bool(TYPES.get(prov.get("type") or "", {}).get("this_server")), "used_today": self.ledger.used(prov["id"]),
                 "is_local": is_local(prov, self.registry.local_hosts), "runs_here": runs_here(prov, self.registry.local_hosts),
                 "agent_only": TYPES.get(prov.get("type") or "", {}).get("api") == "cli",
-                "judge_only": TYPES.get(prov.get("type") or "", {}).get("api") == "judge"}
+                "judge_only": TYPES.get(prov.get("type") or "", {}).get("api") == "judge",
+                "speech_only": TYPES.get(prov.get("type") or "", {}).get("api") in ("tts", "stt", "realtime")}
 
     def _local(self) -> Dict[str, Any]:
         return self.local_status() if self.local_status else {"loaded": None, "model": ""}
@@ -75,7 +77,7 @@ class LlmApi:
     def primary_view(self, local: Dict[str, Any]) -> Dict[str, Any]:
         data = self.registry.load()
         options = [{"id": p["id"], "label": self._label(p["id"], local), "type": p.get("type")} for p in data["providers"]
-                   if TYPES.get(p.get("type") or "", {}).get("api") != "judge" and not TYPES.get(p.get("type") or "", {}).get("this_server")]
+                   if TYPES.get(p.get("type") or "", {}).get("api") not in ("judge", "tts", "stt", "realtime") and not TYPES.get(p.get("type") or "", {}).get("this_server")]
         return {"id": self.registry.primary(), "options": options, "default_for_new": self.registry.default_primary(), "label": self._label(self.registry.primary() or None, local)}
 
     def overview(self) -> Dict[str, Any]:
@@ -408,7 +410,7 @@ class LlmApi:
         spec = TYPES.get(prov.get("type") or "", {})
         if spec.get("this_server"):
             return {"ok": True, "note": "this server"}
-        if spec.get("api") == "judge":
+        if spec.get("api") in ("judge", "tts", "stt", "realtime"):
             return {"ok": bool((prov.get("api_key") or "").strip()), "note": "the key is there" if prov.get("api_key") else "no key yet"}
         return self.registry.test(pid)
 

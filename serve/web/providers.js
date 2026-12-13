@@ -156,7 +156,7 @@
   function providerOptions(f) {
     const opts = [Object.assign(h("option", "", T("pv.local")), { value: "" }), Object.assign(h("option", "", T("pv.primary.option")), { value: PRIMARY })];
     state.providers.forEach(p => {
-      if (f.kind === "chat" && p.judge_only) return;
+      if (f.kind === "chat" && (p.judge_only || p.speech_only)) return;
       if (f.kind === "chat" && f.tools && p.agent_only) return;
       opts.push(Object.assign(h("option", "", `${p.name} (${p.is_local ? T("pv.onpc") : T("pv.outside")})`), { value: p.id }));
     });
@@ -207,7 +207,7 @@
   const clone = o => JSON.parse(JSON.stringify(o));
   const outsideRoute = pid => { const to = pid === PRIMARY ? state.primary.id : pid; return !!to && !((state.providers.find(p => p.id === to) || {}).is_local); };
   const option = (value, text) => Object.assign(h("option", "", text), { value });
-  const routeOptions = () => [option("", T("pv.local")), option(PRIMARY, T("pv.primary.option")), ...state.providers.filter(p => !p.judge_only).map(p => option(p.id, `${p.name} (${p.is_local ? T("pv.onpc") : T("pv.outside")})`))];
+  const routeOptions = () => [option("", T("pv.local")), option(PRIMARY, T("pv.primary.option")), ...state.providers.filter(p => !p.judge_only && !p.speech_only).map(p => option(p.id, `${p.name} (${p.is_local ? T("pv.onpc") : T("pv.outside")})`))];
   const personaOptions = role => [option("", T("pv.council.persona.none")), ...personas.map(x => option(x.slug, x.name)),
     ...(role.persona && !personas.some(x => x.slug === role.persona) ? [option(role.persona, T("pe.gone", role.persona))] : [])];
   const nameOfRoute = pid => pid === PRIMARY ? T("pv.primary.option") : (state.providers.find(p => p.id === pid) || {}).name || T("pv.local.short");
@@ -308,7 +308,7 @@
     const card = h("li", "pv-card");
     dragRows(card, p, i);
     const head = h("div", "pv-head", orderControls(p, i, n), h("b", "", p.name), h("span", "pv-badge", p.is_local ? T("pv.onpc") : T("pv.outside")),
-      p.judge_only ? h("span", "pv-badge", T("pv.judgeOnly")) : null, p.agent_only ? h("span", "pv-badge", T("pv.agentOnly")) : null);
+      p.judge_only ? h("span", "pv-badge", T("pv.judgeOnly")) : null, p.speech_only ? h("span", "pv-badge", T("pv.speechOnly")) : null, p.agent_only ? h("span", "pv-badge", T("pv.agentOnly")) : null);
     const meta = h("p", "dim pv-meta", `${p.label || p.type}${p.model ? " · " + p.model : ""}${p.base_url ? " · " + p.base_url : ""} · ${p.has_key ? T("pv.key.yes") : T("pv.key.no")}`);
     const cap = p.daily_token_cap ? h("p", "dim pv-meta", T("pv.cap", nfmt(p.used_today), nfmt(p.daily_token_cap))) : null;
     const row = h("div", "pv-actions");

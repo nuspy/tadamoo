@@ -3575,7 +3575,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             providers = [{"id": p["id"], "name": p.get("name") or p.get("label") or p.get("type") or p["id"], "model": p.get("model") or "",
                           "is_local": bool(p.get("is_local")), "this_server": bool(p.get("this_server")), "runs_here": bool(p.get("runs_here")),
                           "type": p.get("type") or "", "context_window": int(p.get("context_window") or 0)}
-                         for p in view["providers"] if not p.get("agent_only") and not p.get("judge_only")]
+                         for p in view["providers"] if not p.get("agent_only") and not p.get("judge_only") and not p.get("speech_only")]
             return {"provider": row.get("provider") or "", "ok": bool(row.get("ok", True)), "why": row.get("why") or "", "consent": bool(row.get("consent")),
                     "needs_consent": bool(row.get("needs_consent")), "providers": providers}
 
