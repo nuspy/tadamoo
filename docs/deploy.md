@@ -21,6 +21,8 @@ sudo deploy/linux/install.sh install --components harness,strata --strata-varian
 deploy/linux/install.sh status          sudo deploy/linux/install.sh uninstall [--purge]
 ```
 
+**Updating.** Unpack the new archive and run `sudo deploy/linux/install.sh update` from it; `install` and `update` are the same command. It goes on from what is installed: the address and port, the engine and its model, the folders and the account are read from `/etc/systemd/system/tadamoo.service`, the data folder from `tadamoo.env`, and only the options you give change them. The configuration file is completed, never rewritten (names, `remote-admin`, `no-web` and any other section stay; a file from an older release gets `"version": 2` and the `models` list), and the server key stays unless you give `--api-key` or `--generate-key`. An archive without the engine keeps the engine that is installed. `tools/vendored` and its licence files are not taken away by an archive built without them. With `rsync` the program folder is mirrored; without it the old folder is kept beside the new one as `program.old-<date>` (delete it when the new one runs well).
+
 `--dry-run` says what would be done and changes nothing. The service is `tadamoo.service`; its configuration is in `/etc/tadamoo/` (`tadamoo_config.json`, `tadamoo.env`, `proxy/`), the data in `/var/lib/tadamoo`.
 The listening address is `--host` (this machine only by default) and the port `--port`. `--no-web` makes a harness that serves only its API (`no-web: true` in the config file; the root answers
 `{"web": false}`, the page's files and fonts are not there): for a server that the desktop app, the phone app or other programs use.

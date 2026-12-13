@@ -14,10 +14,15 @@ CMD="${1:-}"; [ $# -gt 0 ] && shift
 
 PREFIX=/opt/tadamoo; DATA=/var/lib/tadamoo; CONF=/etc/tadamoo; RUN_USER=tadamoo
 HOST=127.0.0.1; PORT=7232; COMPONENTS=harness; PUBLIC=(); API_KEY=""; GENERATE_KEY=0; NO_WEB=0; REMOTE_ADMIN=0
+GIVEN=""          # the options the command line gave: an installation that is already there keeps everything else
+UNIT="${TADAMOO_UNIT_FILE:-/etc/systemd/system/tadamoo.service}"
 BASALT_BIN=""; STRATA_DIR=""; STRATA_DOWNLOAD=0; STRATA_VARIANT=""; BUILD_BASALT=0; MODEL=""; PROXY=none; START=1; DRY=0; YES=0; PURGE=0
 
 usage() {
   cat <<'EOF'
+install and update are the same command: what is already installed (the configuration, the server key, the address and port, the engine and its model, the
+folders and the account) is kept, and only the options given here change it. A program folder that has to be replaced is kept beside it as program.old-<date>.
+
 Options of install and update:
   --components LIST    harness[,basalt][,strata]            (default: harness)
   --prefix DIR         where the program goes               (default: /opt/tadamoo)
@@ -50,13 +55,13 @@ has() { case ",$COMPONENTS," in *",$1,"*) return 0;; *) return 1;; esac; }
 parse() {
   while [ $# -gt 0 ]; do
     case "$1" in
-      --components) COMPONENTS="$2"; shift 2;;
-      --prefix) PREFIX="$2"; shift 2;;
-      --data) DATA="$2"; shift 2;;
-      --config-dir) CONF="$2"; shift 2;;
-      --user) RUN_USER="$2"; shift 2;;
-      --host) HOST="$2"; shift 2;;
-      --port) PORT="$2"; shift 2;;
+      --components) COMPONENTS="$2"; GIVEN="$GIVEN components"; shift 2;;
+      --prefix) PREFIX="$2"; GIVEN="$GIVEN prefix"; shift 2;;
+      --data) DATA="$2"; GIVEN="$GIVEN data"; shift 2;;
+      --config-dir) CONF="$2"; GIVEN="$GIVEN config-dir"; shift 2;;
+      --user) RUN_USER="$2"; GIVEN="$GIVEN user"; shift 2;;
+      --host) HOST="$2"; GIVEN="$GIVEN host"; shift 2;;
+      --port) PORT="$2"; GIVEN="$GIVEN port"; shift 2;;
       --public-name) PUBLIC+=("$2"); shift 2;;
       --no-web) NO_WEB=1; shift;;
       --remote-admin) REMOTE_ADMIN=1; shift;;
@@ -67,7 +72,7 @@ parse() {
       --strata-dir) STRATA_DIR="$2"; shift 2;;
       --strata-download) STRATA_DOWNLOAD=1; shift;;
       --strata-variant) STRATA_VARIANT="$2"; STRATA_DOWNLOAD=1; shift 2;;
-      --model) MODEL="$2"; shift 2;;
+      --model) MODEL="$2"; GIVEN="$GIVEN model"; shift 2;;
       --proxy) PROXY="$2"; shift 2;;
       --no-start) START=0; shift;;
       --dry-run) DRY=1; shift;;
@@ -85,21 +90,62 @@ parse() {
 
 need_root() { [ "$DRY" = 1 ] || [ "$(id -u)" = 0 ] || die "run as root (sudo): the service and its folders are system ones"; }
 
+given() { case " $GIVEN " in *" $1 "*) return 0;; esac; return 1; }
+
+# An installation that is already there goes on as it is: the unit file says where the program, the configuration and the user data are, who runs it, where it listens, which engine
+# and model it starts with; the key file says where the data is. Each is taken up unless the command line gave it.
+inherit_install() {
+  [ -f "$UNIT" ] || return 0
+  local exec wd envf usr v
+  exec="$(sed -n 's/^ExecStart=//p' "$UNIT" | head -1)"; wd="$(sed -n 's/^WorkingDirectory=//p' "$UNIT" | head -1)"
+  envf="$(sed -n 's/^EnvironmentFile=//p' "$UNIT" | head -1)"; usr="$(sed -n 's/^User=//p' "$UNIT" | head -1)"
+  flag_of() { printf '%s' "$exec" | tr ' ' '\n' | awk -v f="$1" 'p {print; exit} $0 == f {p = 1}'; }
+  if ! given prefix && [ -n "$wd" ]; then PREFIX="${wd%/program}"; fi
+  if ! given config-dir && [ -n "$envf" ]; then CONF="$(dirname "$envf")"; fi
+  if ! given user && [ -n "$usr" ]; then RUN_USER="$usr"; fi
+  v="$(flag_of --host)"; if ! given host && [ -n "$v" ]; then HOST="$v"; fi
+  v="$(flag_of --port)"; if ! given port && [ -n "$v" ]; then PORT="$v"; fi
+  v="$(flag_of --model)"; if ! given model && [ -n "$v" ]; then MODEL="$v"; fi
+  if ! given components; then
+    case "$exec" in
+      *"/engines/basalt/"*) COMPONENTS="harness,basalt";;
+      *"/engines/strata/"*) COMPONENTS="harness,strata";;
+    esac
+  fi
+  if ! given data && [ -f "$CONF/tadamoo.env" ]; then
+    v="$(sed -n 's/^TADAMOO_DATA=//p' "$CONF/tadamoo.env" | head -1)"; [ -n "$v" ] && DATA="$v"
+  fi
+  return 0
+}
+
 python_bin() {
+  [ -n "${TADAMOO_INSTALL_PYTHON:-}" ] && { printf '%s\n' "$TADAMOO_INSTALL_PYTHON"; return; }
   for p in python3.13 python3.12 python3.11 python3.10 python3; do
     command -v "$p" >/dev/null 2>&1 && "$p" -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' 2>/dev/null && { command -v "$p"; return; }
   done
   die "Python 3.10 or newer is needed (python3, venv and pip)"
 }
 
+# tools/vendored and the licence files that come with it (<name>-<target>-linux-gnu.txt in the program's top folder) belong to the complete release; a server archive built without them
+# must not take them away from an installation that has them: rsync protects them from its --delete, and the copy without rsync puts them back.
 copy_program() {
   run mkdir -p "$PREFIX"
-  if command -v rsync >/dev/null 2>&1; then
-    run rsync -a --delete --exclude /engines --exclude /third_party --exclude .git --exclude .venv --exclude __pycache__ --exclude tests --exclude build --exclude build-win --exclude dist --exclude .claude --exclude '*.exe' --exclude node_modules "$SRC"/ "$PREFIX"/program/
+  if [ "${TADAMOO_INSTALL_NO_RSYNC:-}" != 1 ] && command -v rsync >/dev/null 2>&1; then
+    run rsync -a --delete --filter 'P /tools/vendored' --filter 'P /*-linux-gnu.txt' --exclude /engines --exclude /third_party --exclude .git --exclude .venv --exclude __pycache__ --exclude tests --exclude build --exclude build-win --exclude dist --exclude .claude --exclude '*.exe' --exclude node_modules "$SRC"/ "$PREFIX"/program/
   else
-    run rm -rf "$PREFIX/program"; run mkdir -p "$PREFIX/program"
+    local old="" f
+    if [ -d "$PREFIX/program" ]; then old="$PREFIX/program.old-$(date +%Y%m%d%H%M%S)"; run mv "$PREFIX/program" "$old"; fi
+    run mkdir -p "$PREFIX/program"
     run bash -c "cd '$SRC' && tar -c --exclude=./engines --exclude=./third_party --exclude=.git --exclude=.venv --exclude=__pycache__ --exclude=tests --exclude=build --exclude=build-win --exclude=dist --exclude=.claude --exclude='*.exe' --exclude=node_modules . | tar -x -C '$PREFIX/program'"
+    if [ -n "$old" ] && [ "$DRY" != 1 ]; then
+      if [ -d "$old/tools/vendored" ] && [ ! -d "$PREFIX/program/tools/vendored" ]; then mkdir -p "$PREFIX/program/tools"; cp -a "$old/tools/vendored" "$PREFIX/program/tools/vendored"; fi
+      for f in "$old"/*-linux-gnu.txt; do
+        if [ -e "$f" ] && [ ! -e "$PREFIX/program/$(basename "$f")" ]; then cp -a "$f" "$PREFIX/program/"; fi
+      done
+    fi
+    [ -n "$old" ] && say "the previous program is kept in $old (delete it when the new one runs well)"
   fi
+  return 0
 }
 
 # agent-desktop (computer control) and agent-browser (the browser tools' default driver) are built from third_party/ by the vendored-tools workflow; the complete release has them in
@@ -128,6 +174,8 @@ engine_bin() {
     run cmake -S "$SRC" -B "$PREFIX/engines/basalt/build" -DCMAKE_BUILD_TYPE=Release
     run cmake --build "$PREFIX/engines/basalt/build" -j
     run mkdir -p "$PREFIX/engines/basalt/bin"; run install -m 0755 "$PREFIX/engines/basalt/build/bin/basalt" "$PREFIX/engines/basalt/bin/basalt"
+  elif [ -x "$PREFIX/engines/basalt/bin/basalt" ]; then
+    say "the Basalt-Plus engine that is installed stays (this archive brings none)"
   else
     die "basalt asked: give --engine-bin FILE (a built binary) or --build-basalt (the complete release has the engine in engines/basalt)"
   fi
@@ -164,28 +212,74 @@ strata_bin() {
     run mkdir -p "$PREFIX/engines/strata"; run cp -a "$STRATA_DIR"/. "$PREFIX/engines/strata/"
   elif [ "$STRATA_DOWNLOAD" = 1 ]; then
     strata_download
+  elif [ -x "$PREFIX/engines/strata/strata" ]; then
+    say "the Strata engine that is installed stays"
   else
     die "strata asked: give --strata-dir DIR (the folder of its binaries) or --strata-download"
   fi
 }
 
+# The configuration file is made once and then only completed: a file that is there keeps everything it says (the allowed names, remote-admin, no-web, an engine section);
+# a name, --remote-admin or --no-web from the command line is added to it, and a file from an older release gets the "version": 2 and the "models" list this release asks for.
 write_config() {
   run mkdir -p "$CONF" "$DATA"
-  local hosts="" n
-  for n in "${PUBLIC[@]+"${PUBLIC[@]}"}"; do hosts="$hosts\"$n\", "; done
-  hosts="[${hosts%, }]"
-  local web=""
-  [ "$NO_WEB" = 1 ] && web=', "no-web": true'
-  [ "$REMOTE_ADMIN" = 1 ] && web="$web"', "remote-admin": true'
-  if [ "$DRY" = 1 ]; then say "+ write $CONF/tadamoo_config.json (allowed-hosts $hosts${web:+, no-web})"; else
-    printf '{"version": 2, "server": {"allowed-hosts": %s%s}, "models": []}\n' "$hosts" "$web" > "$CONF/tadamoo_config.json"
+  local names="" n cfg="$CONF/tadamoo_config.json"
+  for n in "${PUBLIC[@]+"${PUBLIC[@]}"}"; do names="$names,$n"; done; names="${names#,}"
+  if [ "$DRY" = 1 ]; then say "+ write or complete $cfg (names: ${names:-none}; remote-admin $REMOTE_ADMIN, no-web $NO_WEB)"; else
+    "$(python_bin)" - "$cfg" "$names" "$REMOTE_ADMIN" "$NO_WEB" <<'PY' || die "the configuration file could not be completed (nothing was changed in it)"
+import json, os, sys
+path, names, remote, noweb = sys.argv[1], [n for n in sys.argv[2].split(",") if n], sys.argv[3] == "1", sys.argv[4] == "1"
+existed = os.path.exists(path)
+cfg = {}
+if existed:
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except ValueError as e:
+        sys.exit(f"{path} is not valid JSON ({e}): fix or remove it")
+    if not isinstance(cfg, dict) or not isinstance(cfg.get("server", {}), dict):
+        sys.exit(f'{path} is not a JSON object with a "server" object: fix or remove it')
+before = json.dumps(cfg, sort_keys=True)
+if cfg.get("version", 2) != 2:
+    print(f'note: {path} says "version": {cfg["version"]}; this release reads version 2, so the file is left as it is')
+else:
+    cfg = {"version": 2, **{k: v for k, v in cfg.items() if k != "version"}}
+    cfg.setdefault("models", [])
+server = cfg.setdefault("server", {})
+hosts = list(server.get("allowed-hosts", []))
+hosts += [n for n in names if n not in hosts]
+if hosts or "allowed-hosts" in server or not existed:
+    server["allowed-hosts"] = hosts
+if remote:
+    server["remote-admin"] = True
+if noweb:
+    server["no-web"] = True
+if not existed:
+    cfg = {"version": 2, "server": server, "models": cfg.get("models", [])}
+if not existed or json.dumps(cfg, sort_keys=True) != before:
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(json.dumps(cfg) + "\n")
+    print(f"configuration: {'written' if not existed else 'completed'} ({path})")
+else:
+    print(f"configuration: kept as it is ({path})")
+PY
   fi
-  [ "$GENERATE_KEY" = 1 ] && [ -z "$API_KEY" ] && API_KEY="$(head -c 24 /dev/urandom | base64 | tr -d '=+/' | cut -c1-32)"
-  if [ "$DRY" = 1 ]; then say "+ write $CONF/tadamoo.env (mode 600)"; else
+  local env="$CONF/tadamoo.env" old_key="" extra=""
+  if [ -f "$env" ]; then
+    old_key="$(sed -n 's/^TADAMOO_API_KEY=//p' "$env" | head -1)"
+    extra="$(grep -vE '^(TADAMOO_DATA|TADAMOO_API_KEY)=' "$env" || true)"
+  fi
+  [ "$GENERATE_KEY" = 1 ] && [ -z "$API_KEY" ] && API_KEY="$(head -c 48 /dev/urandom | base64 | tr -d '\n=+/' | cut -c1-32)"
+  local key="${API_KEY:-$old_key}"
+  local what="there is none"
+  if [ -n "$API_KEY" ]; then what="the one given"; elif [ -n "$old_key" ]; then what="stays as it is"; fi
+  if [ "$DRY" = 1 ]; then say "+ write $env (mode 600; the server key: $what)"; else
     umask 077
-    printf 'TADAMOO_DATA=%s\nTADAMOO_API_KEY=%s\n' "$DATA" "$API_KEY" > "$CONF/tadamoo.env"
-    [ -n "$API_KEY" ] && say "server key: $API_KEY   (kept in $CONF/tadamoo.env)"
+    { printf 'TADAMOO_DATA=%s\nTADAMOO_API_KEY=%s\n' "$DATA" "$key"; if [ -n "$extra" ]; then printf '%s\n' "$extra"; fi; } > "$env"
+    if [ -n "$API_KEY" ]; then say "server key: $API_KEY   (kept in $env)"
+    elif [ -n "$old_key" ]; then say "server key: kept as it was"; fi
   fi
+  return 0
 }
 
 write_unit() {
@@ -207,7 +301,7 @@ RestartSec=5
 
 [Install]
 WantedBy=multi-user.target"
-  if [ "$DRY" = 1 ]; then say "+ write /etc/systemd/system/tadamoo.service:"; printf '%s\n' "$unit" | sed 's/^/    /'; else printf '%s\n' "$unit" > /etc/systemd/system/tadamoo.service; fi
+  if [ "$DRY" = 1 ]; then say "+ write $UNIT:"; printf '%s\n' "$unit" | sed 's/^/    /'; else printf '%s\n' "$unit" > "$UNIT"; fi
 }
 
 write_proxy() {
@@ -251,7 +345,9 @@ The name '$name' is already in allowed-hosts of this server (the proxy sends it 
 
 do_install() {
   parse "$@"; need_root
+  inherit_install
   say "components: $COMPONENTS   listens on $HOST:$PORT   program $PREFIX   data $DATA"
+  if [ -f "$UNIT" ]; then say "an installation is there: its settings stand, and only the options given here change them"; fi
   if [ "$YES" = 0 ] && [ "$DRY" = 0 ] && [ -t 0 ]; then read -r -p "go on? [y/N] " a; [ "$a" = y ] || [ "$a" = Y ] || die "stopped"; fi
   id "$RUN_USER" >/dev/null 2>&1 || run useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin "$RUN_USER"
   copy_program; vendored_tools; make_venv; engine_bin; strata_bin; write_config; write_unit; write_proxy
@@ -264,13 +360,14 @@ do_install() {
 do_uninstall() {
   parse "$@"; need_root
   run systemctl disable --now tadamoo || true
-  run rm -f /etc/systemd/system/tadamoo.service; run systemctl daemon-reload
+  run rm -f "$UNIT"; run systemctl daemon-reload
   run rm -rf "$PREFIX" "$CONF"
   [ "$PURGE" = 1 ] && run rm -rf "$DATA" || say "the data in $DATA is kept (--purge removes it)"
 }
 
 do_status() { systemctl status tadamoo --no-pager 2>&1 | sed -n 1,12p; curl -s -m 5 "http://127.0.0.1:${PORT}/health" || true; echo; }
 
+[ "${TADAMOO_INSTALL_NO_RUN:-}" = 1 ] && return 0 2>/dev/null     # the tests load the functions without running a command
 case "$CMD" in
   install|update) do_install "$@";;
   uninstall) do_uninstall "$@";;
