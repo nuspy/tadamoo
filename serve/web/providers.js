@@ -91,8 +91,25 @@
       const pe = await call("GET", "api/personas");                              // the personalities a council role can take its job from
       personas = pe.ok ? (pe.data.personas || []).map(x => ({ slug: x.slug, name: x.name })) : [];
       draw();
-    } else if (!state) { panel.replaceChildren(h("p", "setnote warnnote", explain(r))); }
+    } else if (!state) { panel.replaceChildren(r.status === 401 ? keyForm(explain(r)) : h("p", "setnote warnnote", explain(r))); }
   }
+  /* A server that wants a key answers 401 to every request while the page's key is missing or wrong: the panel says so and takes the key itself,
+     so the tab is not a dead end. The key goes the way the page's own key box sends it, and the panel loads again when one arrives. */
+  function keyForm(message) {
+    const f = h("form", "sec pv-key"), input = h("input");
+    input.type = "password"; input.id = "pv-key-input"; input.autocomplete = "off"; input.placeholder = T("pv.key.label"); input.setAttribute("aria-label", T("pv.key.label"));
+    const go = h("button", "primary", T("pv.key.go")); go.type = "submit";
+    f.append(h("p", "setnote warnnote", message), h("p", "setnote", T("pv.key.help")), input, go);
+    f.onsubmit = e => {
+      e.preventDefault();
+      const key = input.value.trim();
+      if (!key) { input.focus(); return; }
+      window.setServerKey(key);
+      document.dispatchEvent(new CustomEvent("tadamoo:key"));
+    };
+    return f;
+  }
+  document.addEventListener("tadamoo:key", () => { if (!state) refresh(); });
 
   /* ---- the strip: what is loaded and who uses it ---- */
   async function strip() {
