@@ -48,6 +48,9 @@ class GuardedBrain:
         said = []
         try:
             for piece in self._inner.respond_stream(text, source, **more):
+                if isinstance(piece, dict):                                # a message to the session (the end of the call, a change of voice), not words
+                    yield piece
+                    continue
                 said.append(piece)
                 yield piece
         finally:

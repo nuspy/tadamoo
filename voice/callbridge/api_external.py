@@ -14,7 +14,8 @@ Endpoint (stessa auth Bearer del control server):
        `outgoing_approval` = manual un programma riceve 202 e `approval_id`, la
        persona approva, e la stessa richiesta con `approval_id` parte; l'agente
        di TaDaMoo manda `X-Call-Origin: agent` e chiede lui alla persona.
-  POST /external/<cid>/say           {text}      accoda la prossima battuta
+  POST /external/<cid>/say           {text, final?}  accoda la prossima battuta; `final`: e' il congedo, la chiamata si chiude al saluto dell'altro
+                                     o entro `call_closing_s` secondi dalla fine del congedo
   GET  /external/<cid>/heard?after=N&timeout_s=T
                                      prossimo turno del chiamato dopo l'indice
                                      N (blocca fino a T s) -> {text|null, index}
@@ -90,7 +91,7 @@ def external_say(call_id: str):
         return jsonify({"error": "campo 'text' mancante"}), 400
     if s.status == "ended":
         return jsonify({"error": "chiamata terminata"}), 409
-    s.say_q.put(text)
+    s.say_q.put((text, True) if (request.get_json(silent=True) or {}).get("final") is True else text)
     return jsonify({"status": "queued", "call_id": call_id})
 
 

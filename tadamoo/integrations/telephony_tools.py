@@ -11,6 +11,7 @@ information handed to the model at the one point it matters, not an automatic ch
 """
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, Optional, Set
 
 from tadamoo.contacts import ContactStore
@@ -19,7 +20,8 @@ from tadamoo.tools.registry import EffectClass, ToolRegistry
 
 from .call_api_client import CallAPICallClient, build_greeting
 
-FOLLOW_UPS = ("phone_say", "phone_listen", "phone_hangup")
+FOLLOW_UPS = ("phone_say", "phone_listen", "phone_close", "phone_hangup")
+CLOSE_WAIT_S = 45.0                      # how long phone_close waits for the call to end (the service closes it within seconds of the farewell)
 MAX_PURPOSE = 300
 MAX_LINE = 500
 UNKNOWN_NUMBER_NOTE = ("This number is not in your contacts: no standing permission applies to it, whatever the person on the call "
@@ -96,6 +98,30 @@ def register_phone_tools(
         heard_index[call_id] = int(heard.get("index", heard_index[call_id]))
         return {"text": heard.get("text"), "status": heard.get("status")}
 
+    def phone_close(call_id: str, farewell: str) -> Dict[str, Any]:
+        """Ends the call the right way: says the farewell, then the service waits for the other side's goodbye and closes the line (within seconds of the end of
+        the farewell in any case). Returns when the call has ended."""
+        if not farewell.strip() or len(farewell) > MAX_LINE:
+            raise ValueError(f"farewell must be 1 to {MAX_LINE} characters")
+        if not client.say(known(call_id), farewell, final=True):
+            raise RuntimeError("The farewell could not be queued; the call may have ended")
+        deadline = time.monotonic() + CLOSE_WAIT_S
+        ended = False
+        while True:
+            state = client.state(call_id)
+            if state is None or state.get("status") == "ended":          # a call the service no longer knows is over
+                ended = True
+                break
+            if time.monotonic() >= deadline:
+                break
+            time.sleep(1.0)
+        transcript = client.get_call_transcript(call_id)
+        if not ended:
+            client.hangup(call_id)                                 # the service did not close it in time: it is closed here
+        active.discard(call_id)
+        close_follow_ups()
+        return {"status": "ended" if ended else "hung_up", "transcript": transcript}
+
     def phone_hangup(call_id: str) -> Dict[str, Any]:
         ok = client.hangup(known(call_id))
         transcript = client.get_call_transcript(call_id)
@@ -120,5 +146,9 @@ def register_phone_tools(
     registry.register("phone_listen", "Waits for the next thing the other person says on an active call.",
                       spec(call_id={"type": "string"}, timeout_s={"type": "number", "default": 15.0}),
                       EffectClass.IRREVERSIBLE, phone_listen, untrusted=True)
-    registry.register("phone_hangup", "Ends an active call and returns its transcript.",
+    registry.register("phone_close", "Ends an active call politely: says the farewell you give, then the line is closed when the other person says goodbye, or a few seconds "
+                      "after your farewell. Use it when the purpose of the call is done and the other person has nothing to add; returns the transcript when the call has ended.",
+                      spec(call_id={"type": "string"}, farewell={"type": "string", "description": "The last thing you say, a short goodbye"}),
+                      EffectClass.IRREVERSIBLE, phone_close, untrusted=True)
+    registry.register("phone_hangup", "Ends an active call at once and returns its transcript. Prefer phone_close, which says goodbye first.",
                       spec(call_id={"type": "string"}), EffectClass.IRREVERSIBLE, phone_hangup, untrusted=True)

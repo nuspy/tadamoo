@@ -118,6 +118,7 @@ class StreamingSession:
     # Set by the session's starter when full duplex was chosen because the echo canceller is there: if the canceller does not start, the
     # session goes back to half duplex instead of hearing its own voice from the speakers.
     half_if_no_aec = False
+    follow_other_party_language = False    # a call follows the language its other side speaks; the voice commands stay the owner's
 
     def __init__(
         self,
@@ -214,7 +215,7 @@ class StreamingSession:
         # Stato della lingua parlata (callbridge/language_session.py): solo dove i comandi vocali sono
         # attivi, cioe' con il microfono della persona. Telefonate e riunioni non ce l'hanno: la loro
         # lingua e' quella configurata e resta ferma.
-        self._lang_session: LanguageSession | None = self._make_language_session() if self.voice_commands_enabled else None
+        self._lang_session: LanguageSession | None = self._make_language_session() if (self.voice_commands_enabled or self.follow_other_party_language) else None
         # Voice identification (tadamoo/speech/voiceid.py, via tadamoo/contacts.py): who the downlink audio belongs to, best-effort.
         # Optional on purpose - a contacts store that fails to open, or the WavLM model not being installed, must never break a call.
         self._voice_channel = "mic" if self.utterance_source == "mic" else "phone"
@@ -541,6 +542,13 @@ class StreamingSession:
         """Thread aggiuntivi specifici della sottoclasse (default: nessuno)."""
         return []
 
+    def _farewell_done(self) -> None:
+        """The reply that said goodbye has been played in full. A session that can end by itself (a call) starts waiting for the other side's goodbye."""
+
+    def _after_farewell(self, utterance: str) -> bool:
+        """True when `utterance` is what the other side said after the farewell: it is not answered."""
+        return False
+
     # --- thread di lavoro -------------------------------------------------
 
     def _downlink(self, audio: HfpAudioIO, stt: HandySttClient) -> None:
@@ -756,6 +764,8 @@ class StreamingSession:
                     unfinished=self._turn_unfinished)
 
             log.info("Interlocutore: %s", utterance)
+            if self._after_farewell(utterance):
+                continue
             self.last_heard = time.monotonic()
             self._identify_speaker_async()
             heard = self._take_language_info(stt)
@@ -800,7 +810,7 @@ class StreamingSession:
                     # Lingua seguita dal parlato: se la persona parla un'altra lingua (rilevata da whisper,
                     # con isteresi), voce/lingua cambiano PRIMA di interrogare il cervello.
                     if self._lang_session is not None:
-                        lang_out = self._lang_session.on_detection(utterance, heard, owner)
+                        lang_out = self._lang_session.on_detection(utterance, heard, owner or self.follow_other_party_language)
                         if lang_out is not None:
                             self._apply_outcome(tts, stt, lang_out)
                     self._run_llm_turn(utterance, stt, tts, note=note)
@@ -894,6 +904,7 @@ class StreamingSession:
         raw_parts: list[str] = []
         streaming = self.stream_tts
         started = False  # almeno una frase inviata al TTS (streaming)
+        end_call = False  # il cervello ha detto addio: finita la risposta, la sessione aspetta il saluto dell'altro
         _t0 = time.monotonic()
         _ttft = None  # time-to-first-token (diagnostica lag)
         _fuori_llm = 0.0   # tempo speso in sintesi/avatar dentro il ciclo
@@ -922,6 +933,8 @@ class StreamingSession:
                 break
             # Metadati speciali: voice_change per cambio lingua/voce TTS a runtime
             if isinstance(text_chunk, dict):
+                if text_chunk.get("end_call"):
+                    end_call = True
                 vc = text_chunk.get("voice_change")
                 if vc and isinstance(vc, dict):
                     # `keep_voice` (avatar): la voce della persona non si
@@ -1013,6 +1026,8 @@ class StreamingSession:
                 self._follow_answer_language(tts, full)
             self._deliver_response(tts, full if not interrupted else "", stt)
         self._answer_open = False
+        if end_call and not interrupted:
+            self._farewell_done()
 
     def _words_while_writing(self, utterance: str, stt) -> bool:
         """Words heard while the brain writes, before anything is spoken. Noise, echo and a nod are dropped; a stop word drops the answer

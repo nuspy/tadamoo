@@ -158,9 +158,10 @@ class CallAPICallClient:
             raise ValueError(f"mode must be one of {sorted(TRANSPORTS)}")
         return self.place_call(phone_number, build_greeting(persona_prompt, goal), transport=TRANSPORTS[mode])
 
-    def say(self, call_id: str, text: str) -> bool:
+    def say(self, call_id: str, text: str, final: bool = False) -> bool:
+        """Queues one line. `final`: it is the farewell; the call closes when the other side says goodbye, or a few seconds after the line."""
         try:
-            self._call("POST", f"/external/{self._check_id(call_id)}/say", {"text": text})
+            self._call("POST", f"/external/{self._check_id(call_id)}/say", {"text": text, "final": True} if final else {"text": text})
         except ServiceError:
             return False
         return True

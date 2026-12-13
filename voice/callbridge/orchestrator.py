@@ -24,6 +24,7 @@ from .streaming import StreamingSession
 
 log = logging.getLogger("callbridge.orchestrator")
 
+GOODBYE_GRACE_S = 0.7               # after the other side's goodbye, the pause before the line is closed
 RING_SECONDS = 4.0                  # about how long one ring and its pause last, for a phone that cannot say how many it has rung
 
 
@@ -47,6 +48,34 @@ class CallSession(StreamingSession):
     ) -> None:
         super().__init__(config, brain, in_idx, out_idx, hfp_rate, voice, lang, half_duplex=half_duplex, voice_engine=voice_engine, audio_factory=audio_factory)
         self.phone = phone
+        self._closing: threading.Timer | None = None
+
+    follow_other_party_language = True
+
+    def _farewell_done(self) -> None:
+        """The goodbye is said: the call ends when the other side answers it, and in any case after `call_closing_s` seconds."""
+        seconds = max(1.0, float(getattr(self.cfg, "call_closing_s", 10) or 10))
+        self._closing = threading.Timer(seconds, self._hang_up, args=("the goodbye got no answer",))
+        self._closing.daemon = True
+        self._closing.start()
+        log.info("Congedo detto: la chiamata si chiude al saluto dell'altro o tra %.0f s", seconds)
+
+    def _after_farewell(self, utterance: str) -> bool:
+        timer = self._closing
+        if timer is None:
+            return False
+        timer.cancel()
+        self._closing = None
+        threading.Timer(GOODBYE_GRACE_S, self._hang_up, args=("the other side said goodbye",)).start()
+        return True
+
+    def _hang_up(self, why: str) -> None:
+        log.info("Chiudo la chiamata: %s", why)
+        try:
+            self.phone.hangup()
+        except PhoneError as e:
+            log.error("hangup() fallito: %s", e)
+        self.stop()
 
     def _extra_threads(self) -> list[threading.Thread]:
         return [

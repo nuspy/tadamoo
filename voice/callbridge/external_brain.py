@@ -43,7 +43,7 @@ class ExternalCallSession:
         self.status = "calling"            # calling | active | ended
         self.transport: str | None = None
         self.events: list[dict] = []       # [{"speaker","text"}] in ordine
-        self.say_q: queue.Queue[str] = queue.Queue()
+        self.say_q: queue.Queue = queue.Queue()          # lines to say: a text, or (text, True) for the farewell that ends the call
         self.cond = threading.Condition()
         self.created_at = time.time()
         self.ended_at: float | None = None
@@ -113,8 +113,13 @@ class ExternalBrain:
             log.info("external[%s]: nessuna battuta entro %.0fs, cedo il turno",
                      s.id, self.reply_wait_s)
             return
+        final = isinstance(line, tuple)                      # a farewell: (text, True), see /external/<cid>/say
+        if final:
+            line = line[0]
         s.add("assistant", line)
         yield line
+        if final:
+            yield {"end_call": True}
 
     def call_ended(self) -> None:
         self.session.mark_ended()
