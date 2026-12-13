@@ -113,10 +113,11 @@ class BumblePhone:
     loop in a thread; the voice session calls read()/write() from another thread."""
 
     def __init__(self, transport: str = DEFAULT_TRANSPORT, keystore_path: str | None = None, name: str = "TaDaMoo Phone",
-                 block_ms: int = 20):
+                 peer_address: str | None = None, block_ms: int = 20):
         self.transport = transport
         self.keystore_path = keystore_path
         self.name = name
+        self.peer_address = peer_address        # the phone's address: when set, we connect to it (it does not reconnect on its own)
         self.bridge = _ScoBridge(block_frames=int(SCO_RATE * block_ms / 1000))
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
@@ -125,6 +126,8 @@ class BumblePhone:
         self._device = None
         self._sco_handle: int | None = None
         self._audio_asked = False
+        self._rx_packets = 0
+        self._tx_packets = 0
 
     # -- lifecycle --------------------------------------------------------------------------------
     def start(self, timeout: float = 30.0) -> None:
@@ -196,9 +199,38 @@ class BumblePhone:
             await device.set_connectable(True)
             await device.set_discoverable(True)
             log.info("bumble phone up: %s '%s' (audio class), HFP channel %s", device.public_address, self.name, channel)
+            if self.peer_address:
+                asyncio.create_task(self._connect_to_phone(device, hfp, rfcomm))
             self._ready.set()
+            last = (0, 0)
             while not self._stop.is_set():
-                await asyncio.sleep(0.2)
+                await asyncio.sleep(2.0)
+                if self.bridge.active and (self._rx_packets, self._tx_packets) != last:
+                    log.info("call audio flowing: %d packets in, %d out", self._rx_packets, self._tx_packets)
+                    last = (self._rx_packets, self._tx_packets)
+
+    async def _connect_to_phone(self, device, hfp, rfcomm) -> None:
+        """A phone does not reconnect to a bonded handsfree on its own; the HF connects to it (4.2 HF-initiated SLC). Connect the link,
+        find the phone's Handsfree Audio Gateway RFCOMM channel, open it, and run HFP."""
+        from bumble.core import BT_HANDSFREE_AUDIO_GATEWAY_SERVICE, PhysicalTransport
+        for attempt in range(1, 8):
+            if self._stop.is_set():
+                return
+            try:
+                conn = await asyncio.wait_for(device.connect(self.peer_address, transport=PhysicalTransport.BR_EDR), timeout=15)
+                await conn.authenticate()                   # bonded: this encrypts the link from the saved key
+                channel = await rfcomm.find_rfcomm_channel_with_uuid(conn, BT_HANDSFREE_AUDIO_GATEWAY_SERVICE)
+                if not channel:
+                    log.warning("the phone exposes no Handsfree Audio Gateway service")
+                    return
+                mux = await rfcomm.Client(conn).start()
+                dlc = await mux.open_dlc(channel)
+                log.info("connected to the phone %s, Handsfree channel %s", self.peer_address, channel)
+                self._on_hfp(hfp, dlc)
+                return
+            except Exception as e:  # noqa: BLE001
+                log.warning("connecting to the phone (try %d): %s", attempt, e)
+                await asyncio.sleep(3)
 
     def _on_hfp(self, hfp, dlc) -> None:
         protocol = hfp.HfProtocol(dlc, _hf_configuration())
@@ -215,6 +247,7 @@ class BumblePhone:
 
         def on_indicator(state):
             name = getattr(state.indicator, "name", "")
+            log.info("phone indicator %s = %s", name, state.current_status)
             if name in ("CALL", "CALL_SETUP") and state.current_status:
                 asyncio.create_task(ask_audio())
             elif name == "CALL" and not state.current_status:
@@ -222,10 +255,26 @@ class BumblePhone:
 
         protocol.on(protocol.EVENT_AG_INDICATOR, on_indicator)
 
+        async def poll_calls():
+            # Some phones do not report the call indicator to an HF they did not themselves connect; also ask directly (AT+CLCC) and
+            # request the audio as soon as a call is there, so the SCO comes to us instead of the earpiece.
+            while not self._stop.is_set():
+                await asyncio.sleep(2.0)
+                try:
+                    calls = await protocol.query_current_calls()
+                except Exception:  # noqa: BLE001
+                    continue
+                if calls and not self._audio_asked:
+                    log.info("a call is up (%d), requesting the audio", len(calls))
+                    await ask_audio()
+                elif not calls:
+                    self._audio_asked = False
+
         async def slc():
             try:
                 await protocol.initiate_slc()
                 log.info("HFP service-level connection up (we are the phone's handsfree)")
+                asyncio.create_task(poll_calls())
             except Exception as e:  # noqa: BLE001
                 log.warning("SLC: %s", e)
         asyncio.create_task(slc())
@@ -242,7 +291,9 @@ class BumblePhone:
         if data:
             n = len(data) // 2
             self.bridge.on_rx(np.frombuffer(data[: n * 2], dtype="<i2"))
+            self._rx_packets += 1
             tx = self.bridge.take_tx(n)
+            self._tx_packets += 1
             if self._sco_handle is not None and self._device is not None:
                 try:
                     self._device.host.send_sco_sdu(self._sco_handle, tx.tobytes())
@@ -257,10 +308,11 @@ def _main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--transport", default=DEFAULT_TRANSPORT)
     ap.add_argument("--keys", default=None)
+    ap.add_argument("--phone", default=None, help="the phone's Bluetooth address: when given, connect to it instead of waiting")
     ap.add_argument("--seconds", type=int, default=600)
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
-    phone = BumblePhone(transport=a.transport, keystore_path=a.keys)
+    phone = BumblePhone(transport=a.transport, keystore_path=a.keys, peer_address=a.phone)
     phone.start()
     log.info("running for %d s (pair the phone to '%s', then place a call to see the SCO)", a.seconds, phone.name)
     try:
