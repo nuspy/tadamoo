@@ -38,8 +38,9 @@ class CallSession(StreamingSession):
         voice: str,
         lang: str,
         phone: PhoneControlClient,
+        audio_factory=None,
     ) -> None:
-        super().__init__(config, brain, in_idx, out_idx, hfp_rate, voice, lang)
+        super().__init__(config, brain, in_idx, out_idx, hfp_rate, voice, lang, audio_factory=audio_factory)
         self.phone = phone
 
     def _extra_threads(self) -> list[threading.Thread]:
@@ -75,7 +76,12 @@ class CallBridge:
         # sospensione (lo mostra /components/status).
         self.watcher_sospeso = False
         self.gate = None                   # CallService: decide se rispondere e come aprire la chiamata
-        self.phone = make_phone(config)
+        #: the dedicated Bluetooth radio (callbridge/bumble_phone.py) when the Config asks for one: it carries both the call's audio and its control
+        self.radio = None
+        if (getattr(config, "bt_radio", "") or "").strip():
+            from .bumble_phone import open_configured
+            self.radio = open_configured(config)
+        self.phone = self.radio if self.radio is not None else make_phone(config)
         self.handy = HandyControlClient(config)
         self._session: CallSession | None = None
         self._session_busy = False  # slot prenotato durante il setup (guarda _session_lock)
@@ -396,7 +402,7 @@ class CallBridge:
 
             session = CallSession(
                 self.cfg, brain_for_session, in_idx, out_idx, rate, voice, lang,
-                self.phone)
+                self.phone, audio_factory=self.radio.audio_io if self.radio is not None else None)
             with self._session_lock:
                 self._session = session
             session.run()
@@ -412,6 +418,9 @@ class CallBridge:
                 self._session_busy = False
 
     def _resolve_devices(self) -> tuple[int, int, int]:
+        if self.radio is not None:
+            from .bumble_phone import SCO_RATE
+            return None, None, SCO_RATE                      # the radio carries the audio: no sound device to find
         in_idx = self.cfg.hfp_input_device
         out_idx = self.cfg.hfp_output_device
         if in_idx is None or out_idx is None:

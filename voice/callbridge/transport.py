@@ -117,8 +117,11 @@ def detect_gsm(cfg: Config, existing=None) -> TransportInfo:
             pass
 
 
-def detect_android(cfg: Config) -> TransportInfo:
-    """Rileva il telefono Android: adb (cavo o rete) o l'app di controllo, secondo `phone_control`."""
+def detect_android(cfg: Config, radio=None) -> TransportInfo:
+    """Rileva il telefono Android: la radio Bluetooth dedicata se c'e', altrimenti adb (cavo o rete) o l'app di controllo, secondo `phone_control`."""
+    if radio is not None:
+        linked = bool(radio.health())
+        return TransportInfo("android", True, linked, {"control": "bluetooth", "radio": radio.name, "linked": linked})
     phone = make_phone(cfg)
     try:
         ok = bool(phone.health())
@@ -130,7 +133,7 @@ def detect_android(cfg: Config) -> TransportInfo:
     return TransportInfo("android", ok, ok, {"control": "app", "host": cfg.base_url()})
 
 
-def select(cfg: Config, existing_gsm=None) -> tuple[str | None, dict[str, TransportInfo]]:
+def select(cfg: Config, existing_gsm=None, radio=None) -> tuple[str | None, dict[str, TransportInfo]]:
     """Rileva e sceglie il trasposto. Ritorna (selezionato|None, {info per nome})."""
     mode = (cfg.call_transport or "auto").lower()
     if mode == "off":
@@ -139,7 +142,7 @@ def select(cfg: Config, existing_gsm=None) -> tuple[str | None, dict[str, Transp
     if mode in ("auto", "gsm"):
         infos["gsm"] = detect_gsm(cfg, existing_gsm)
     if mode in ("auto", "android"):
-        infos["android"] = detect_android(cfg)
+        infos["android"] = detect_android(cfg, radio)
 
     if mode == "gsm":
         sel = "gsm" if infos["gsm"].can_call else None
@@ -190,7 +193,7 @@ class CallRouter:
         # GSM e' attiva: i comandi si interlaccerebbero con la sessione in corso.
         if self._gsm_busy():
             return self._selected
-        sel, infos = select(self.cfg, self._gsm_modem)
+        sel, infos = select(self.cfg, self._gsm_modem, getattr(self.bridge, "radio", None))
         with self._lock:
             self._selected = sel
             self._infos = infos

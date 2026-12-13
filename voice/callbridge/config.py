@@ -30,6 +30,13 @@ class Config:
     adb_exe: str = ""                      # percorso di adb, se non e' nel PATH
     phone_control: str = "auto"            # auto (adb se vede il telefono, se no l'app) | adb | app
     phone_adb_address: str = ""            # host[:porta] del telefono per adb in rete (Wi-Fi o Tailscale)
+    # Linea telefonica su una radio Bluetooth USB dedicata (callbridge/bumble_phone.py): audio e comandi della chiamata passano da li,
+    # senza adb ne' audio Bluetooth di Windows. "" = spenta, "auto" = l'unica radio apribile, oppure "VID:PID" in esadecimale.
+    bt_radio: str = ""
+    bt_radio_name: str = "TaDaMoo"         # il nome con cui la radio si presenta al telefono
+    bt_phone_address: str = ""             # indirizzo Bluetooth del telefono: se dato, la radio si collega da sola (altrimenti e' il telefono a collegarsi)
+    bt_firmware_dir: str = ""              # cartella dei firmware della radio (Realtek: rtl8761bu_fw.bin e simili)
+    bt_keys_file: str = ""                 # dove la radio salva l'abbinamento col telefono
 
     # --- Audio HFP (endpoint Bluetooth del telefono su Windows) ---
     # None = autodetect (cerca "Hands-Free HF Audio" del telefono target).

@@ -130,8 +130,11 @@ class StreamingSession:
         lang: str,
         half_duplex: bool = False,
         voice_engine: str = "",
+        audio_factory=None,
     ) -> None:
         self.cfg = config
+        #: (rate, block_ms, gain) -> audio, for a line that is not a sound device (the Bluetooth radio's phone line); None = HfpAudioIO
+        self._audio_factory = audio_factory
         self.brain = brain
         self.in_idx = in_idx
         self.out_idx = out_idx
@@ -487,16 +490,20 @@ class StreamingSession:
         # e lo STT trascrive la voce dell'avatar — misurato, la frase intera a
         # qualunque volume. WebRTC's own, in this process (callbridge/echo.py); without it the audio goes on as before.
         aec = None
-        if getattr(self.cfg, "aec_pc", True):
-            from . import echo
-            aec = echo.shared(("pc", self.in_idx, self.out_idx), self.audio_rate,
-                              noise_suppression=bool(getattr(self.cfg, "aec_noise_suppression", True)),
-                              gain_control=bool(getattr(self.cfg, "aec_gain_control", True)))
-        if aec is None and self.half_if_no_aec and not self.half_duplex:
-            self.half_duplex = True
-            log.warning("Cancellazione d'eco non attiva: la sessione torna half-duplex (microfono muto mentre la voce parla)")
-        with HfpAudioIO(self.in_idx, self.out_idx, self.audio_rate,
-                        self.cfg.block_ms, aec=aec, gain=self._duck, dump=_echo_dump() if aec is not None else None) as audio:
+        if self._audio_factory is not None:
+            audio_io = self._audio_factory(self.audio_rate, self.cfg.block_ms, self._duck)       # a digital line: no speakers, no echo
+        else:
+            if getattr(self.cfg, "aec_pc", True):
+                from . import echo
+                aec = echo.shared(("pc", self.in_idx, self.out_idx), self.audio_rate,
+                                  noise_suppression=bool(getattr(self.cfg, "aec_noise_suppression", True)),
+                                  gain_control=bool(getattr(self.cfg, "aec_gain_control", True)))
+            if aec is None and self.half_if_no_aec and not self.half_duplex:
+                self.half_duplex = True
+                log.warning("Cancellazione d'eco non attiva: la sessione torna half-duplex (microfono muto mentre la voce parla)")
+            audio_io = HfpAudioIO(self.in_idx, self.out_idx, self.audio_rate,
+                                  self.cfg.block_ms, aec=aec, gain=self._duck, dump=_echo_dump() if aec is not None else None)
+        with audio_io as audio:
             self._threads = [
                 threading.Thread(target=self._downlink, args=(audio, stt),
                                  name="downlink", daemon=True),
