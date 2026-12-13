@@ -113,6 +113,7 @@ class Pacer:
 
     MAX_ADJUST = 0.002            # the clock correction never exceeds 0.2%
     SETTLE_S = 30.0               # a clock error is taken out over about this many seconds
+    RESYNC = 1536                 # samples: a larger error is not a clock drift, the stream is moved at once
 
     def __init__(self, send, samples: int = 24, lead: int = 6, rate: int = 8000, clock=time.perf_counter) -> None:
         self._send, self.samples, self.lead, self.rate, self._clock = send, samples, lead, rate, clock
@@ -122,9 +123,15 @@ class Pacer:
         self._error = 0.0            # smoothed samples by which we are ahead of the radio, beyond the lead
         self._virtual = 0.0          # samples of time elapsed, as counted with the adjusted clock
         self._last = None
+        self._waiting = False
 
-    def start(self) -> None:
-        """The first packets, so that the radio has some in hand; the clock runs from here."""
+    def start(self, wait: bool = False) -> None:
+        """The first packets, so that the radio has some in hand; the clock runs from here. With wait, nothing goes until the radio delivers its first batch: the
+        radio starts handing over audio some time after the link is up, and what is sent before is more than its few buffers hold."""
+        if wait:
+            self._waiting, self._last = True, None
+            return
+        self._waiting = False
         self._last = self._clock()
         self.sent = self.received = 0
         self._virtual = 0.0
@@ -152,7 +159,16 @@ class Pacer:
 
     def on_received(self, samples: int) -> None:
         """A batch of `samples` came from the radio: how far ahead of it we are decides the correction."""
+        if self._waiting:
+            self.start()                                 # this first batch only says that the radio is running: the count starts after it
+            return
         self.received += samples
         ahead = (self.sent - self.lead) * self.samples - self.received
         self._error = 0.9 * self._error + 0.1 * ahead
+        if abs(self._error) > self.RESYNC:
+            if self._error > 0:
+                self._virtual -= self._error                                  # too far ahead: pause until the radio has caught up
+            else:
+                self._virtual += min(-self._error, self.lead * self.samples)  # too far behind: bring the stream forward, but only as far as the radio holds
+            self._error = 0.0
         self.adjust = max(-self.MAX_ADJUST, min(self.MAX_ADJUST, -self._error / (self.rate * self.SETTLE_S)))

@@ -167,6 +167,30 @@ class PacerTest(unittest.TestCase):
         self.clock.t += 0.012
         self.assertEqual(self.pacer.tick(), 4)
 
+    def test_started_to_wait_sends_nothing_until_the_radio_delivers_its_first_batch(self):
+        self.make()
+        self.pacer.start(wait=True)
+        self.clock.t += 1.0
+        self.assertEqual((self.pacer.tick(), len(self.packets)), (0, 0))
+        self.pacer.on_received(1024)                       # the first batch only starts the clock
+        self.assertEqual((len(self.packets), self.pacer.received), (6, 0))
+        self.clock.t += 0.030
+        self.pacer.tick()
+        self.assertEqual(len(self.packets), 6 + 10)
+
+    def test_far_ahead_of_the_radio_it_pauses_until_the_radio_has_caught_up(self):
+        self.make()
+        self.pacer.start()
+        for _ in range(200):                                # 0.8 s with no word from the radio: we run ahead by about 270 ms of audio
+            self.clock.t += 0.004
+            self.pacer.tick()
+        self.assertGreater(self.pacer.sent, 250)
+        for _ in range(6):
+            self.pacer.on_received(0)                        # the radio has delivered nothing of it
+        self.assertEqual(self.pacer.tick(), 0)
+        self.clock.t += 0.100
+        self.assertEqual(self.pacer.tick(), 0)
+
     def test_nothing_goes_before_start(self):
         self.make()
         self.clock.t += 1.0
