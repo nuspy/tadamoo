@@ -46,6 +46,12 @@ def test_the_radio_off_keeps_the_usual_phone(monkeypatch):
     assert bridge.radio is None and bridge.phone is not None
 
 
+def test_telephony_off_does_not_open_the_radio(monkeypatch):
+    monkeypatch.setattr(bumble_phone, "open_configured", lambda cfg: (_ for _ in ()).throw(AssertionError("must not open the radio")))
+    bridge = orchestrator.CallBridge(Config(bt_radio="auto", call_transport="off"), brain=object())
+    assert bridge.radio is None
+
+
 def test_a_radio_that_does_not_come_up_leaves_the_usual_phone(monkeypatch):
     bridge = bridge_with(monkeypatch, None)
     assert bridge.radio is None and bridge.phone is not None

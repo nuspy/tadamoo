@@ -111,7 +111,7 @@ class Telephony:
     archives: tuple = ()                                    # ids of the knowledge archives a call may draw on
     android_control: str = "auto"                           # adb when it sees the phone, else the control app; or adb, or app
     adb_address: str = ""                                   # host[:port] of the phone for adb over the network (Wi-Fi or Tailscale)
-    bluetooth_radio: str = ""                               # the dedicated USB Bluetooth radio that carries the phone line: off, auto, or VID:PID
+    bluetooth_radio: str = "auto"                           # the dedicated USB Bluetooth radio that carries the phone line: "" off, auto (the default), or VID:PID; adb is the fallback
     bluetooth_phone: str = ""                               # the phone's Bluetooth address, for a radio that connects to it by itself
 
 
@@ -273,7 +273,7 @@ def _telephony(stored) -> Telephony:
                      stored.get("auto_contacts_only") is True, archive_ids(stored.get("archives")),
                      stored.get("android_control") if stored.get("android_control") in ("auto", "adb", "app") else "auto",
                      _text(stored.get("adb_address"), 80),
-                     _text(stored.get("bluetooth_radio"), 16), _text(stored.get("bluetooth_phone"), 17))
+                     _text(stored.get("bluetooth_radio"), 16, "auto") if isinstance(stored.get("bluetooth_radio"), str) else "auto", _text(stored.get("bluetooth_phone"), 17))
 
 
 def _text(value, limit: int, default: str = "") -> str:

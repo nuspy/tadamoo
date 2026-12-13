@@ -34,7 +34,7 @@ class Base(unittest.TestCase):
 
 CAREFUL = {"transport": "off", "outgoing_approval": "manual", "ai_disclosure_on_start": True, "incoming_auto_answer": False, "on_behalf_of": "",
            "premium_prefixes": list(vs.DEFAULT_PREMIUM_PREFIXES), "auto_contacts_only": False, "phone_calls": False, "archives": [],
-           "android_control": "auto", "adb_address": "", "bluetooth_radio": "", "bluetooth_phone": ""}
+           "android_control": "auto", "adb_address": "", "bluetooth_radio": "auto", "bluetooth_phone": ""}
 
 
 class TelephonySettingsTest(Base):
@@ -108,7 +108,7 @@ class TelephonySettingsTest(Base):
     def test_the_bluetooth_radio_is_stored_checked_and_reaches_the_service(self):
         from voice import settings_bridge
         from callbridge.config import Config
-        self.assertEqual(vs.telephony()["bluetooth_radio"], "")
+        self.assertEqual(vs.telephony()["bluetooth_radio"], "auto")                  # the default: calls go through the Bluetooth radio, adb is the fallback
         vs.set_telephony({"bluetooth_radio": " auto ", "bluetooth_phone": "c4:77:64:98:a9:0c"})
         self.assertEqual((vs.telephony()["bluetooth_radio"], vs.telephony()["bluetooth_phone"]), ("auto", "C4:77:64:98:A9:0C"))
         cfg = Config()

@@ -78,7 +78,7 @@ class CallBridge:
         self.gate = None                   # CallService: decide se rispondere e come aprire la chiamata
         #: the dedicated Bluetooth radio (callbridge/bumble_phone.py) when the Config asks for one: it carries both the call's audio and its control
         self.radio = None
-        if (getattr(config, "bt_radio", "") or "").strip():
+        if (getattr(config, "bt_radio", "") or "").strip() and (config.call_transport or "").lower() in ("auto", "android"):      # only when telephony is on
             from .bumble_phone import open_configured
             self.radio = open_configured(config)
         self.phone = self.radio if self.radio is not None else make_phone(config)

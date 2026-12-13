@@ -452,7 +452,7 @@ def telephony() -> dict:
             "archives": archive_ids(stored.get("archives")),
             "android_control": stored.get("android_control") if stored.get("android_control") in ANDROID_CONTROLS else "auto",
             "adb_address": stored.get("adb_address") if isinstance(stored.get("adb_address"), str) and _ADB_ADDRESS_RE.match(stored.get("adb_address")) else "",
-            "bluetooth_radio": stored.get("bluetooth_radio") if isinstance(stored.get("bluetooth_radio"), str) and _BT_RADIO_RE.match(stored.get("bluetooth_radio")) else "",
+            "bluetooth_radio": stored["bluetooth_radio"] if isinstance(stored.get("bluetooth_radio"), str) and (stored["bluetooth_radio"] == "" or _BT_RADIO_RE.match(stored["bluetooth_radio"])) else "auto",
             "bluetooth_phone": stored.get("bluetooth_phone") if isinstance(stored.get("bluetooth_phone"), str) and _BT_ADDRESS_RE.match(stored.get("bluetooth_phone")) else ""}
 
 
