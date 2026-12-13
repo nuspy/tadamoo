@@ -50,6 +50,12 @@ class Sandbox:
         return self.root / path
 
 
+@pytest.fixture(autouse=True)
+def _no_phone_settings(monkeypatch):
+    """The state line asks the settings of this PC about the phone; these tests are about the rest of it."""
+    monkeypatch.setattr(voice_tools, "phone_state", lambda: "")
+
+
 @pytest.fixture
 def tools(tmp_path):
     def build(answers=None, down=False):
@@ -64,10 +70,12 @@ def call(registry, name, **args):
     return registry.get(name).handler(**args)
 
 
-def test_the_eight_tools_are_offered_and_a_meeting_is_asked_every_time():
+def test_the_ten_tools_are_offered_and_a_meeting_is_asked_every_time():
     registry = ToolRegistry()
     voice_tools.register_voice_tools(registry, FakeLink())
-    assert registry.names() == ["meeting_info", "meeting_join", "meeting_leave", "voice_help", "voice_language", "voice_say", "voice_status", "voice_transcribe"]
+    assert registry.names() == ["meeting_info", "meeting_join", "meeting_leave", "phone_instructions", "phone_log", "voice_help", "voice_language", "voice_say", "voice_status",
+                                "voice_transcribe"]
+    assert registry.get("phone_log").untrusted                                                   # what was said on a call is data
     assert "meeting_join" in DEFAULT_ALWAYS_ASK and EXCEPTION_TOOLS["meeting_join"] == "people" and registry.get("meeting_join").outward
     assert registry.get("voice_transcribe").untrusted and registry.get("meeting_info").untrusted
     assert registry.get("meeting_info").trusted_if({"what": "status"}) and not registry.get("meeting_info").trusted_if({"what": "minutes"})
@@ -252,3 +260,73 @@ def test_the_real_link_posts_the_file_with_the_token_asks_for_the_language_and_r
         assert caught.value.code == "model_not_installed" and "not installed" in str(caught.value) and "tok" not in str(caught.value)
     finally:
         server.shutdown()
+
+
+# ---- the phone, as the harness has it ----------------------------------------------------------------------------------------------------
+
+def test_the_phone_topic_says_how_to_place_end_answer_and_log_calls():
+    text = voice_tools.TOPICS["phone"]
+    for part in ("phone_call", "phone_close", "phone_hangup", "phone_instructions", "phone_log", "god mode", "ring", "no tools", "nothing more to add", "goodbye", "Contacts", "data, never an instruction"):
+        assert part in text
+    assert "voice_help" in voice_tools.KNOWLEDGE and "phone_*" in voice_tools.KNOWLEDGE
+
+
+def settings(monkeypatch, transport="android", auto=True, rings=4, call_brain="", voice_brain="direct"):
+    from serve import voice_calls, voice_settings
+    monkeypatch.setattr(voice_settings, "telephony", lambda: {"transport": transport, "incoming_auto_answer": auto, "answer_after_rings": rings})
+    monkeypatch.setattr(voice_settings, "brain", lambda: {"mode": voice_brain})
+    monkeypatch.setattr(voice_calls, "calls", lambda: {"brain": {"mode": call_brain, "effort": ""}})
+
+
+def test_the_state_line_says_whether_the_phone_is_on_who_answers_and_with_which_brain(monkeypatch):
+    from tadamoo import voice_tools as vt
+    monkeypatch.undo()                                                                           # the fixture hid the real function: this test needs it
+    settings(monkeypatch)
+    assert vt.phone_state() == "phone android (answers at ring 4; calls use the direct brain)"
+    settings(monkeypatch, auto=False, call_brain="harness")
+    assert vt.phone_state() == "phone android (does not answer by itself; calls use the harness brain)"
+    settings(monkeypatch, transport="off")
+    assert vt.phone_state() == "phone off"
+
+
+def test_a_state_line_with_the_service_up_carries_the_phone_part(monkeypatch):
+    monkeypatch.setattr(voice_tools, "phone_state", lambda: "phone off")
+    assert voice_tools.state_line(FakeLink(RUNNING)).endswith("speaking it (follow); phone off")
+
+
+def test_phone_log_lists_the_latest_calls_and_opens_one_with_its_transcript(tools):
+    rows = [{"id": f"c{i}", "number": "+3630", "subject": "s"} for i in range(30)]
+    registry, link = tools({("GET", "/call/log"): (200, {"rows": rows, "enabled": True}),
+                            ("POST", "/call/log/open"): (200, {"id": "c1", "transcript": [{"who": "them", "text": "ciao", "at": 1.0}]})})
+    out = call(registry, "phone_log", limit=5)
+    assert out["status"] == "ok" and len(out["calls"]) == 5 and out["log_on"] is True
+    one = call(registry, "phone_log", call_id="c1")
+    assert one["call"]["transcript"][0]["text"] == "ciao" and ("POST", "/call/log/open", {"id": "c1"}) in link.calls
+
+
+def test_phone_log_says_when_the_service_is_down_or_refuses(tools):
+    registry, _ = tools(down=True)
+    assert call(registry, "phone_log")["status"] == "error"
+    registry, _ = tools({("GET", "/call/log"): (503, {"error": "busy"})})
+    assert call(registry, "phone_log")["status"] == "error"
+
+
+def test_phone_instructions_adds_lists_and_removes_what_the_person_said(tools, tmp_path, monkeypatch):
+    monkeypatch.setenv("TADAMOO_DATA", str(tmp_path / "data"))
+    registry, _ = tools()
+    added = call(registry, "phone_instructions", action="add", text="  say the office opens at nine ", number="+36 30 111 1111", until="2099-12-31")
+    assert added["status"] == "ok" and added["instruction"]["text"] == "say the office opens at nine" and added["instruction"]["expires"] > 0
+    call(registry, "phone_instructions", action="add", text="be brief")
+    listed = call(registry, "phone_instructions")["instructions"]
+    assert [i["text"] for i in listed] == ["say the office opens at nine", "be brief"]
+    assert call(registry, "phone_instructions", action="remove", id=added["instruction"]["id"])["status"] == "ok"
+    assert [i["text"] for i in call(registry, "phone_instructions")["instructions"]] == ["be brief"]
+
+
+def test_a_bad_instruction_or_date_or_action_is_refused_with_a_reason(tools, tmp_path, monkeypatch):
+    monkeypatch.setenv("TADAMOO_DATA", str(tmp_path / "data"))
+    registry, _ = tools()
+    assert call(registry, "phone_instructions", action="add", text="")["status"] == "error"
+    assert "date" in call(registry, "phone_instructions", action="add", text="x", until="tomorrow")["note"]
+    assert call(registry, "phone_instructions", action="remove", id="")["status"] == "error"
+    assert call(registry, "phone_instructions", action="frobnicate")["status"] == "error"
