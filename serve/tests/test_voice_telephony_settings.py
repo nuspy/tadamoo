@@ -34,7 +34,7 @@ class Base(unittest.TestCase):
 
 CAREFUL = {"transport": "off", "outgoing_approval": "manual", "ai_disclosure_on_start": True, "incoming_auto_answer": False, "on_behalf_of": "",
            "premium_prefixes": list(vs.DEFAULT_PREMIUM_PREFIXES), "auto_contacts_only": False, "phone_calls": False, "archives": [],
-           "android_control": "auto", "adb_address": ""}
+           "android_control": "auto", "adb_address": "", "bluetooth_radio": "", "bluetooth_phone": ""}
 
 
 class TelephonySettingsTest(Base):
@@ -104,6 +104,25 @@ class TelephonySettingsTest(Base):
         self.assertEqual(vs.telephony()["adb_address"], "100.101.102.103:5555")
         vs.set_telephony({"adb_address": ""})
         self.assertEqual(vs.telephony()["adb_address"], "")
+
+    def test_the_bluetooth_radio_is_stored_checked_and_reaches_the_service(self):
+        from voice import settings_bridge
+        from callbridge.config import Config
+        self.assertEqual(vs.telephony()["bluetooth_radio"], "")
+        vs.set_telephony({"bluetooth_radio": " auto ", "bluetooth_phone": "c4:77:64:98:a9:0c"})
+        self.assertEqual((vs.telephony()["bluetooth_radio"], vs.telephony()["bluetooth_phone"]), ("auto", "C4:77:64:98:A9:0C"))
+        cfg = Config()
+        settings_bridge.apply(cfg, settings_bridge.load(self.root / "data" / "voice.json"))
+        self.assertEqual((cfg.bt_radio, cfg.bt_phone_address), ("auto", "C4:77:64:98:A9:0C"))
+        vs.set_telephony({"bluetooth_radio": "37AD:0600"})
+        settings_bridge.apply(cfg, settings_bridge.load(self.root / "data" / "voice.json"))
+        self.assertEqual(cfg.bt_radio, "37AD:0600")
+        for bad in ({"bluetooth_radio": "usb"}, {"bluetooth_radio": "37ad:0600; rm"}, {"bluetooth_radio": 5}, {"bluetooth_phone": "C4:77:64"}, {"bluetooth_phone": "x" * 17}):
+            with self.assertRaises(vs.VoiceSettingsError):
+                vs.set_telephony(bad)
+        self.assertEqual(vs.telephony()["bluetooth_radio"], "37AD:0600")
+        vs.set_telephony({"bluetooth_radio": "", "bluetooth_phone": ""})
+        self.assertEqual((vs.telephony()["bluetooth_radio"], vs.telephony()["bluetooth_phone"]), ("", ""))
 
     def test_the_values_the_server_accepts_are_the_ones_the_service_accepts(self):
         from callbridge import call_policy
@@ -196,7 +215,8 @@ class PageTest(unittest.TestCase):
 
     def test_the_card_has_every_control_and_a_warning_for_each_risky_choice(self):
         for control in ("vo-tel-transport", "vo-tel-approval", "vo-tel-disclosure", "vo-tel-answer", "vo-tel-behalf", "vo-tel-save", "vo-tel-refresh", "vo-tel-contacts-only", "vo-tel-contacts-open",
-                        "vo-tel-premium", "vo-tel-lists-save", "vo-tel-phone", "vo-tel-control", "vo-tel-adb", "vo-tel-adb-save"):
+                        "vo-tel-premium", "vo-tel-lists-save", "vo-tel-phone", "vo-tel-control", "vo-tel-adb", "vo-tel-adb-save", "vo-tel-bt", "vo-tel-btphone",
+                        "vo-tel-btphone-save"):
             self.assertIn(control, JS)
         for key in ("vo.tel.approval.warn", "vo.tel.disclosure.warn", "vo.tel.answer.warn", "vo.tel.premium.warn", "vo.tel.phone.warn"):
             self.assertIn(f'T("{key}")', JS)

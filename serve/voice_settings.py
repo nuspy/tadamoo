@@ -12,7 +12,8 @@
      "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "ai_disclosure_on_start": true|false,
                    "incoming_auto_answer": true|false, "on_behalf_of": "<name>", "premium_prefixes": ["+39 89", "0900"],
                    "auto_contacts_only": true|false, "phone_calls": true|false,
-                   "android_control": "auto|adb|app", "adb_address": "<host[:port]>"},
+                   "android_control": "auto|adb|app", "adb_address": "<host[:port]>",
+                   "bluetooth_radio": "|auto|<VID:PID>", "bluetooth_phone": "<AA:BB:CC:DD:EE:FF>"},
      "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
@@ -395,9 +396,11 @@ TRANSPORTS = ("off", "auto", "gsm", "android")
 APPROVALS = ("manual", "auto")                   # who approves a call the agent or a program starts: the person, or nobody
 ANDROID_CONTROLS = ("auto", "adb", "app")        # what places and answers calls on the Android phone: adb when it sees the phone else the app, adb, the app
 ADB_ADDRESS_MAX = 80
+_BT_RADIO_RE = re.compile(r"^(auto|[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4})$")      # the dedicated USB Bluetooth radio: the only one the program can open, or its vendor:product id
+_BT_ADDRESS_RE = re.compile(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
 _ADB_ADDRESS_RE = re.compile(r"^[A-Za-z0-9._\-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:]+\](:[0-9]{1,5})?$")
 _TELEPHONY_KEYS = ("transport", "outgoing_approval", "ai_disclosure_on_start", "incoming_auto_answer", "on_behalf_of", "premium_prefixes",
-                   "auto_contacts_only", "phone_calls", "archives", "android_control", "adb_address")
+                   "auto_contacts_only", "phone_calls", "archives", "android_control", "adb_address", "bluetooth_radio", "bluetooth_phone")
 ON_BEHALF_MAX = 80
 # Numbers the agent and programs never call (the service's own list: voice/callbridge/call_policy.py). A `+` entry is read against a number
 # with a country code, the others against a national one.
@@ -448,7 +451,9 @@ def telephony() -> dict:
             "phone_calls": stored.get("phone_calls") is True,
             "archives": archive_ids(stored.get("archives")),
             "android_control": stored.get("android_control") if stored.get("android_control") in ANDROID_CONTROLS else "auto",
-            "adb_address": stored.get("adb_address") if isinstance(stored.get("adb_address"), str) and _ADB_ADDRESS_RE.match(stored.get("adb_address")) else ""}
+            "adb_address": stored.get("adb_address") if isinstance(stored.get("adb_address"), str) and _ADB_ADDRESS_RE.match(stored.get("adb_address")) else "",
+            "bluetooth_radio": stored.get("bluetooth_radio") if isinstance(stored.get("bluetooth_radio"), str) and _BT_RADIO_RE.match(stored.get("bluetooth_radio")) else "",
+            "bluetooth_phone": stored.get("bluetooth_phone") if isinstance(stored.get("bluetooth_phone"), str) and _BT_ADDRESS_RE.match(stored.get("bluetooth_phone")) else ""}
 
 
 def check_telephony(req) -> dict:
@@ -496,6 +501,18 @@ def check_telephony(req) -> dict:
             raise VoiceSettingsError("adb_address", "Give the phone's address as host or host:port (for example 100.101.102.103:5555), or nothing.",
                                      "Scrivi l'indirizzo del telefono come host o host:porta (per esempio 100.101.102.103:5555), oppure niente.")
         out["adb_address"] = address
+    if "bluetooth_radio" in req:
+        radio = req["bluetooth_radio"].strip() if isinstance(req["bluetooth_radio"], str) else None
+        if radio is None or (radio and not _BT_RADIO_RE.match(radio)):
+            raise VoiceSettingsError("bluetooth_radio", "Give auto, the radio's vendor and product id as 0a12:0001, or nothing.",
+                                     "Scrivi auto, gli id di costruttore e prodotto della radio come 0a12:0001, oppure niente.")
+        out["bluetooth_radio"] = radio
+    if "bluetooth_phone" in req:
+        address = req["bluetooth_phone"].strip() if isinstance(req["bluetooth_phone"], str) else None
+        if address is None or (address and not _BT_ADDRESS_RE.match(address)):
+            raise VoiceSettingsError("bluetooth_phone", "Give the phone's Bluetooth address as AA:BB:CC:DD:EE:FF, or nothing.",
+                                     "Scrivi l'indirizzo Bluetooth del telefono come AA:BB:CC:DD:EE:FF, oppure niente.")
+        out["bluetooth_phone"] = address.upper()
     return out
 
 

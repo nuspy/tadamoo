@@ -65,7 +65,7 @@
   }
   async function saveTel(change) {
     const r = await api("POST", "api/voice/telephony", change);
-    if (r.ok) { TEL = r.data; telMsg = { text: change.on_behalf_of !== undefined || change.contacts !== undefined || change.adb_address !== undefined ? T("vo.tel.saved") : "", bad: false }; } else telMsg = { text: errText(r), bad: true };
+    if (r.ok) { TEL = r.data; telMsg = { text: change.on_behalf_of !== undefined || change.contacts !== undefined || change.adb_address !== undefined || change.bluetooth_phone !== undefined ? T("vo.tel.saved") : "", bad: false }; } else telMsg = { text: errText(r), bad: true };
     paint();
   }
   function telSelect(id, label, options, value, key) {
@@ -100,7 +100,7 @@
     box.append(h, el("p", "vo-help", T("vo.tel.intro")));
     if (!TEL) { box.append(note(telMsg.text, telMsg.bad)); return box; }
     box.append(telSelect("vo-tel-transport", T("vo.tel.transport"), Object.keys(TRANSPORTS).map(v => [v, TRANSPORTS[v]()]), TEL.transport, "transport"));
-    if (TEL.transport === "auto" || TEL.transport === "android") box.append(androidForm());
+    if (TEL.transport === "auto" || TEL.transport === "android") box.append(bluetoothForm(), androidForm());
     box.append(telSelect("vo-tel-approval", T("vo.tel.approval"), Object.keys(APPROVALS).map(v => [v, APPROVALS[v]()]), TEL.outgoing_approval, "outgoing_approval"),
       el("p", "vo-help", T("vo.tel.approval.help")));
     if (window.VoiceArchives) box.append(window.VoiceArchives.picker({ id: "vo-tel-archives", label: T("va.calls.label"), help: T("va.calls.help"), ids: TEL.archives || [],
@@ -118,6 +118,19 @@
     form.append(field("vo-tel-behalf", T("vo.tel.behalf"), who), btn(T("vo.tel.save"), "primary", () => saveTel({ on_behalf_of: who.value.trim() }), "vo-tel-save"));
     box.append(form, listsForm(), note(telMsg.text, telMsg.bad));
     return box;
+  }
+  function bluetoothForm() {
+    const form = el("div", "vo-form vo-bluetooth"), addr = el("input"), current = TEL.bluetooth_radio || "";
+    const options = [["", T("vo.tel.bt.off")], ["auto", T("vo.tel.bt.auto")]];
+    if (current && current !== "auto") options.push([current, current]);
+    form.append(telSelect("vo-tel-bt", T("vo.tel.bt"), options, current, "bluetooth_radio"), el("p", "vo-help", T("vo.tel.bt.help")));
+    if (current) {
+      addr.type = "text"; addr.value = TEL.bluetooth_phone || ""; addr.maxLength = 17; addr.autocomplete = "off"; addr.spellcheck = false;
+      addr.placeholder = "AA:BB:CC:DD:EE:FF";
+      form.append(field("vo-tel-btphone", T("vo.tel.btphone"), addr), btn(T("vo.tel.save"), "primary", () => saveTel({ bluetooth_phone: addr.value.trim() }), "vo-tel-btphone-save"),
+        el("p", "vo-help", T("vo.tel.btphone.help")));
+    }
+    return form;
   }
   function androidForm() {
     const form = el("div", "vo-form vo-android"), addr = el("input");

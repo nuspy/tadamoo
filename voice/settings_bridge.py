@@ -8,7 +8,8 @@ The file is the one serve/voice_settings.py writes:
                "tts_piece_max_s": 5..60},
      "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "ai_disclosure_on_start": true|false,
                    "incoming_auto_answer": true|false, "on_behalf_of": "<name>", "premium_prefixes": ["+39 89", "0900"],
-                   "auto_contacts_only": true|false, "android_control": "auto|adb|app", "adb_address": "<host[:port]>"},
+                   "auto_contacts_only": true|false, "android_control": "auto|adb|app", "adb_address": "<host[:port]>",
+                   "bluetooth_radio": "|auto|<VID:PID>", "bluetooth_phone": "<AA:BB:CC:DD:EE:FF>"},
      "meetings": {"speak": true|false, "camera": true|false, "proactive": true|false, "consent_mode": "window|explicit", "consent_window_s": 20..300, "on_behalf_of": "<name>",
                   "display_name": "<name>", "virtual_mic": "<part of a device name>", "wake_phrase": "<phrase>", "autojoin": true|false, "allow_programs_join": true|false,
                   "copilot_replies": 1..6, "copilot_audio_reply": true|false, "copilot_hide_from_capture": true|false},
@@ -110,6 +111,8 @@ class Telephony:
     archives: tuple = ()                                    # ids of the knowledge archives a call may draw on
     android_control: str = "auto"                           # adb when it sees the phone, else the control app; or adb, or app
     adb_address: str = ""                                   # host[:port] of the phone for adb over the network (Wi-Fi or Tailscale)
+    bluetooth_radio: str = ""                               # the dedicated USB Bluetooth radio that carries the phone line: off, auto, or VID:PID
+    bluetooth_phone: str = ""                               # the phone's Bluetooth address, for a radio that connects to it by itself
 
 
 @dataclass(frozen=True)
@@ -269,7 +272,8 @@ def _telephony(stored) -> Telephony:
                      tuple(clean_prefixes(stored["premium_prefixes"])) if isinstance(stored.get("premium_prefixes"), list) else DEFAULT_PREMIUM_PREFIXES,
                      stored.get("auto_contacts_only") is True, archive_ids(stored.get("archives")),
                      stored.get("android_control") if stored.get("android_control") in ("auto", "adb", "app") else "auto",
-                     _text(stored.get("adb_address"), 80))
+                     _text(stored.get("adb_address"), 80),
+                     _text(stored.get("bluetooth_radio"), 16), _text(stored.get("bluetooth_phone"), 17))
 
 
 def _text(value, limit: int, default: str = "") -> str:
@@ -427,6 +431,9 @@ def overrides(settings: Settings) -> dict:
     out["call_premium_prefixes"], out["call_auto_contacts_only"] = list(t.premium_prefixes), t.auto_contacts_only
     out["calls_archives"] = t.archives
     out["phone_control"], out["phone_adb_address"] = t.android_control, t.adb_address
+    out["bt_radio"], out["bt_phone_address"] = t.bluetooth_radio, t.bluetooth_phone
+    if settings.audit_file:
+        out["bt_keys_file"] = os.path.join(os.path.dirname(settings.audit_file), "bluetooth_keys.json")        # the radio's pairing with the phone
     out["avatar_enabled"] = is_enabled(settings.services["avatar"], root)
     out["avatar_preload"] = out["avatar_enabled"] and settings.services["avatar"].load != "on_request"       # the worker starts with the function, unless it loads when asked for
     out["avatar_virtual_camera"], out["avatars_dir"] = settings.avatar.virtual_camera, settings.avatars_dir
