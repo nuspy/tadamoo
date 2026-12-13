@@ -41,7 +41,7 @@ callAPIcall's routes (`docs/voice/api.md`) answer the refusal in their own shape
 By IP address and by the PC's own name nothing is needed. For any other name, list it in the `--config` file:
 
 ```json
-{"server": {"allowed-hosts": ["my-pc.tail1234.ts.net", "my-pc.lan"]}}
+{"version": 2, "server": {"allowed-hosts": ["my-pc.tail1234.ts.net", "my-pc.lan"]}, "models": []}
 ```
 
 or give `--allowed-hosts NAME` on the command line, once per name. Names only: no scheme, port, path or wildcard; an IP address is always
@@ -62,7 +62,7 @@ A page of another site (a development server of your own, a web app you wrote) i
 in the `--config` file or give `--allowed-origins ORIGIN` once per origin:
 
 ```json
-{"server": {"allowed-origins": ["http://localhost:3000"]}}
+{"version": 2, "server": {"allowed-origins": ["http://localhost:3000"]}, "models": []}
 ```
 
 An origin is a scheme, a host and an optional port (`http://localhost:3000`, `https://app.example.com`): no path, no wildcard, no login. Only

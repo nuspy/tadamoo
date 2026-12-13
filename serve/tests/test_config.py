@@ -212,6 +212,14 @@ class ConfigFile(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "whole number"):
                 load_config_file(conf({"version": bad, "models": entry}), ap)
 
+    def test_the_refusal_says_which_part_of_a_v2_config_is_missing(self):
+        ap = build_parser()
+        with self.assertRaisesRegex(ValueError, 'no "models" list.*"models": \\[\\]'):
+            load_config_file(conf({"server": {"allowed-hosts": ["a.example.org"]}}), ap)     # what the Linux installer wrote before this release
+        with self.assertRaisesRegex(ValueError, '"version" is 1; a v2 file has "version": 2'):
+            load_config_file(conf({"version": 1, "models": []}), ap)
+        load_config_file(conf({"version": 2, "server": {"allowed-hosts": ["a.example.org"]}, "models": []}), ap)
+
     def test_top_level_settings_a_model_lacks_are_left_out_for_it(self):
         p = conf({"engine": {"kv": "int8", "spec": 7, "pool-workers": 8},
                   "models": [{"model": "a.basalt"}, {"model": "b.basalt", "route-prior": 1}]})

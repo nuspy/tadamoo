@@ -197,8 +197,11 @@ def read_config(path: str) -> dict:
         raise ValueError('"version" must be a whole number')
     if version > CONFIG_VERSION:
         raise ValueError(f"this is a v{version} config; this Basalt reads v{CONFIG_VERSION}")
-    if version < CONFIG_VERSION or "models" not in raw:
-        raise ValueError(f'not a v{CONFIG_VERSION} config: it has "version": {CONFIG_VERSION} and a "models" list '
+    if version < CONFIG_VERSION:
+        raise ValueError(f'not a v{CONFIG_VERSION} config: its "version" is {version}; a v{CONFIG_VERSION} file has "version": {CONFIG_VERSION} and a "models" list '
+                         '(docs/configuration/models.md)')
+    if "models" not in raw:
+        raise ValueError(f'not a v{CONFIG_VERSION} config: it has no "models" list; a server with no model of its own has "models": [] '
                          '(docs/configuration/models.md)')
     extra = set(raw) - {"version", "server", "engine", "models"}
     if extra:
