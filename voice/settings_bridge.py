@@ -475,6 +475,7 @@ def overrides(settings: Settings) -> dict:
     out["call_overrides"], out["call_voice"], out["call_voice_engine"], out["call_duplex"], out["call_closing_s"] = dict(c.overrides), c.voice, c.voice_engine, c.duplex, c.closing_seconds
     if settings.audit_file:
         out["call_log_file"] = os.path.join(os.path.dirname(settings.audit_file), "calls.jsonl")           # the log of calls, next to the audit
+        out["call_instructions_file"] = os.path.join(os.path.dirname(settings.audit_file), "call-instructions.json")
         radio_dir = os.path.join(os.path.dirname(settings.audit_file), "bluetooth")             # the radio's own folder in the app's data
         out["bt_keys_file"] = os.path.join(radio_dir, "keys.json")                              # its pairing with the phone
         out["bt_firmware_dir"] = os.path.join(radio_dir, "firmware")                            # the firmware file its chip needs

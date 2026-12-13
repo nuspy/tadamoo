@@ -12,6 +12,8 @@ import logging
 import threading
 from dataclasses import dataclass
 
+from . import call_instructions
+from .call_brain import identify, make_brain
 from .call_settings import call_config
 from .call_log import CallLog, Transcript, contact_name, entry_for, summarize_later
 from .call_policy import AuditError, CallRecord, Policy, incoming_greeting
@@ -35,7 +37,7 @@ class GuardedBrain:
         """The opening a transport says by itself (the modem's session), for the transcript."""
         self.transcript.assistant(text)
 
-    def respond_stream(self, text: str, source: str = "remote"):
+    def respond_stream(self, text: str, source: str = "remote", **more):
         self.record.turns += 1
         if self.opening:
             line, self.opening = self.opening, ""
@@ -45,7 +47,7 @@ class GuardedBrain:
         self.transcript.them(text)
         said = []
         try:
-            for piece in self._inner.respond_stream(text, source):
+            for piece in self._inner.respond_stream(text, source, **more):
                 said.append(piece)
                 yield piece
         finally:
@@ -86,6 +88,7 @@ class CallService:
     def __init__(self, cfg, bridge, policy: Policy, brain_factory=None, router_factory=None) -> None:
         self.cfg, self.bridge, self.policy = cfg, bridge, policy
         self._brain_factory = brain_factory or self._direct_brain
+        self._own_brains = brain_factory is None           # the brains of calls are made for the caller; a factory given is used as it is
         self.calls_log = CallLog(cfg.call_log_file) if getattr(cfg, "call_log_file", "") else None
         self._router_factory = router_factory or self._make_router
         self._router = None
@@ -93,6 +96,18 @@ class CallService:
         self._watching = False
         if bridge is not None:
             bridge.gate = self
+
+    def _brain_for(self, number: str):
+        """The brain of a call with `number`: who is calling decides it (call_brain.py); a brain factory given at the start is used as it is."""
+        if not self._own_brains:
+            return self._brain_factory()
+        cfg = call_config(self.cfg)
+        path = getattr(self.cfg, "call_instructions_file", "")
+
+        def agent():
+            from .brains import HarnessBrain
+            return HarnessBrain(cfg)
+        return make_brain(cfg, identify(number or ""), call_instructions.active(path, number or "") if path else [], self._direct_brain, agent)
 
     def _direct_brain(self):
         from .brains import DirectBrain
@@ -161,7 +176,7 @@ class CallService:
         if rec is None:
             self.policy.refuse("outgoing", origin, decision.number, "busy", transport or "")
             return 409, {"error": "a call is already running", "code": "busy"}
-        inner = brain_for(decision) if brain_for is not None else self._brain_factory()
+        inner = brain_for(decision) if brain_for is not None else self._brain_for(decision.number)
         guard = GuardedBrain(inner, rec, decision.greeting if brain_for is None else "", self.calls_log, self.cfg, decision.greeting)
         try:
             result = self.router().place_call(decision.number, voice=voice, lang=lang, greeting=decision.greeting, force=transport or None, brain=guard)
@@ -207,7 +222,7 @@ class CallService:
             p.refuse("incoming", "caller", number, "busy", transport)
             return None
         opening = incoming_greeting(p.who, self.cfg.default_lang) if p.disclosure_on else "Pronto?"
-        guard = GuardedBrain(self._brain_factory(), rec, opening if transport == "android" else "", self.calls_log, self.cfg)
+        guard = GuardedBrain(self._brain_for(number), rec, opening if transport == "android" else "", self.calls_log, self.cfg)
         if transport != "android":
             guard.said_first(opening)
         return IncomingPlan(guard, opening)
