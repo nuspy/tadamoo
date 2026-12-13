@@ -23,6 +23,8 @@ from .streaming import StreamingSession
 
 log = logging.getLogger("callbridge.orchestrator")
 
+RING_SECONDS = 4.0                  # about how long one ring and its pause last, for a phone that cannot say how many it has rung
+
 
 class CallSession(StreamingSession):
     """Sessione di una telefonata: `StreamingSession` + watcher di stato che
@@ -295,6 +297,9 @@ class CallBridge:
                 log.warning("Chiamata in arrivo ignorata: sessione gia' attiva")
                 return
 
+        if not explicit and not self._rang_enough():
+            return
+
         # 1. numero del chiamante -> lingua/voce dal prefisso internazionale
         try:
             number = self.phone.status().get("number", "")
@@ -320,6 +325,26 @@ class CallBridge:
             ended = getattr(brain, "call_ended", None)
             if callable(ended):
                 ended()
+
+    def _rang_enough(self) -> bool:
+        """True when the call has rung as many times as the settings say and is still ringing: the person had their chance to answer first. A phone
+        that does not count its rings (adb) is waited for by the clock."""
+        need = max(1, int(getattr(self.cfg, "incoming_answer_after_rings", 4) or 1))
+        start = time.monotonic()
+        while True:
+            try:
+                status = self.phone.status()
+            except PhoneError:
+                return False
+            if status.get("state") != "RINGING":
+                return False                                    # answered on the phone, or stopped ringing
+            rings = status.get("rings")
+            if rings is not None:
+                if rings >= need:
+                    return True
+            elif time.monotonic() - start >= need * RING_SECONDS:
+                return True
+            time.sleep(self.cfg.poll_status_interval_s)
 
     def _answer_incoming(self, number: str, lang: str, voice: str, brain) -> None:
         # 2. carica i modelli in VRAM

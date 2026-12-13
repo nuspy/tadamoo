@@ -110,7 +110,12 @@
     box.append(telCheck("vo-tel-disclosure", T("vo.tel.disclosure"), TEL.ai_disclosure_on_start, "ai_disclosure_on_start"));
     if (!TEL.ai_disclosure_on_start) box.append(note(T("vo.tel.disclosure.warn"), true));
     box.append(telCheck("vo-tel-answer", T("vo.tel.answer"), TEL.incoming_auto_answer, "incoming_auto_answer"), el("p", "vo-help", T("vo.tel.answer.help")));
-    if (TEL.incoming_auto_answer) box.append(note(T("vo.tel.answer.warn"), true));
+    if (TEL.incoming_auto_answer) {
+      const rings = el("input");
+      rings.type = "number"; rings.min = "1"; rings.max = "10"; rings.step = "1"; rings.inputMode = "numeric"; rings.value = String(TEL.answer_after_rings || 4);
+      rings.onchange = () => saveTel({ answer_after_rings: Number(rings.value) });
+      box.append(field("vo-tel-rings", T("vo.tel.rings"), rings), el("p", "vo-help", T("vo.tel.rings.help")), note(T("vo.tel.answer.warn"), true));
+    }
     box.append(telCheck("vo-tel-phone", T("vo.tel.phone"), TEL.phone_calls, "phone_calls"), el("p", "vo-help", T("vo.tel.phone.help")));
     if (TEL.phone_calls) box.append(note(T("vo.tel.phone.warn"), true));
     const who = el("input"), form = el("div", "vo-form");

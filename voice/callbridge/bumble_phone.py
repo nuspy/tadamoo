@@ -269,6 +269,7 @@ class BumblePhone:
         self._ind = {"call": 0, "callsetup": 0, "callheld": 0}
         self._direction = ""
         self._number = ""
+        self._rings = 0                        # the rings of the incoming call, as the phone reports them
         self._driving = False                  # the call in progress was placed or answered by this radio
         self._sco_handle: int | None = None
         self._iso = None
@@ -300,7 +301,10 @@ class BumblePhone:
 
     def status(self) -> dict:
         state = phone_state(self._ind["call"], self._ind["callsetup"])
-        return {"state": state, "direction": self._direction if state != "IDLE" else "", "number": self._number if state != "IDLE" else ""}
+        out = {"state": state, "direction": self._direction if state != "IDLE" else "", "number": self._number if state != "IDLE" else ""}
+        if state == "RINGING":
+            out["rings"] = self._rings
+        return out
 
     def call(self, number: str) -> dict:
         number = number.strip()
@@ -487,6 +491,7 @@ class BumblePhone:
         self._protocol = protocol
         protocol.on(protocol.EVENT_AG_INDICATOR, self._on_indicator)
         protocol.on(protocol.EVENT_CLI_NOTIFICATION, lambda cli: self._on_caller(cli))
+        protocol.on(protocol.EVENT_RING, self._on_ring)
 
         async def go():
             try:
@@ -514,7 +519,7 @@ class BumblePhone:
             self._ind[name] = int(state.current_status)
         if name == "callsetup":
             if self._ind["callsetup"] == 1:
-                self._direction = "INCOMING"
+                self._direction, self._rings = "INCOMING", 0
             elif self._ind["callsetup"] in (2, 3):
                 self._direction = "OUTGOING"
         elif name == "call" and not self._ind["call"] and not self._ind["callsetup"]:
@@ -533,6 +538,9 @@ class BumblePhone:
             await self._protocol.execute_command("AT+BCC", timeout=10)
         except Exception as e:  # noqa: BLE001 - the phone may refuse
             log.warning("the phone did not move the call's audio here: %s: %s", type(e).__name__, e)
+
+    def _on_ring(self) -> None:
+        self._rings += 1
 
     def _on_caller(self, cli) -> None:
         number = getattr(cli, "number", "") or ""

@@ -117,6 +117,19 @@ class Ind:
         self.current_status = value
 
 
+def test_the_rings_of_an_incoming_call_are_counted_and_start_again_with_the_next_call():
+    p = make_phone()
+    p._on_indicator(Ind("callsetup", 1))
+    assert p.status()["rings"] == 0
+    for _ in range(3):
+        p._on_ring()
+    assert p.status()["rings"] == 3
+    p._on_indicator(Ind("callsetup", 0))
+    assert "rings" not in p.status()
+    p._on_indicator(Ind("callsetup", 1))
+    assert p.status()["rings"] == 0
+
+
 def make_phone():
     return BumblePhone("usb:37ad:0600", "realtek")
 
@@ -137,7 +150,7 @@ def test_an_incoming_call_rings_with_the_callers_number():
     p = make_phone()
     p._on_indicator(Ind("callsetup", 1))
     p._on_caller(type("Cli", (), {"number": "+3612345678"})())
-    assert p.status() == {"state": "RINGING", "direction": "INCOMING", "number": "+3612345678"}
+    assert p.status() == {"state": "RINGING", "direction": "INCOMING", "number": "+3612345678", "rings": 0}
 
 
 def test_the_link_going_down_ends_the_call_state():

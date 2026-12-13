@@ -12,7 +12,7 @@
      "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "ai_disclosure_on_start": true|false,
                    "incoming_auto_answer": true|false, "on_behalf_of": "<name>", "premium_prefixes": ["+39 89", "0900"],
                    "auto_contacts_only": true|false, "phone_calls": true|false,
-                   "android_control": "auto|adb|app", "adb_address": "<host[:port]>",
+                   "android_control": "auto|adb|app", "adb_address": "<host[:port]>", "answer_after_rings": 1..10,
                    "bluetooth_radio": "|auto|<VID:PID>", "bluetooth_phone": "<AA:BB:CC:DD:EE:FF>"},
      "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
@@ -400,7 +400,7 @@ _BT_RADIO_RE = re.compile(r"^(auto|[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4})$")      # the 
 _BT_ADDRESS_RE = re.compile(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
 _ADB_ADDRESS_RE = re.compile(r"^[A-Za-z0-9._\-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:]+\](:[0-9]{1,5})?$")
 _TELEPHONY_KEYS = ("transport", "outgoing_approval", "ai_disclosure_on_start", "incoming_auto_answer", "on_behalf_of", "premium_prefixes",
-                   "auto_contacts_only", "phone_calls", "archives", "android_control", "adb_address", "bluetooth_radio", "bluetooth_phone")
+                   "auto_contacts_only", "phone_calls", "archives", "android_control", "adb_address", "bluetooth_radio", "bluetooth_phone", "answer_after_rings")
 ON_BEHALF_MAX = 80
 # Numbers the agent and programs never call (the service's own list: voice/callbridge/call_policy.py). A `+` entry is read against a number
 # with a country code, the others against a national one.
@@ -453,6 +453,7 @@ def telephony() -> dict:
             "android_control": stored.get("android_control") if stored.get("android_control") in ANDROID_CONTROLS else "auto",
             "adb_address": stored.get("adb_address") if isinstance(stored.get("adb_address"), str) and _ADB_ADDRESS_RE.match(stored.get("adb_address")) else "",
             "bluetooth_radio": stored["bluetooth_radio"] if isinstance(stored.get("bluetooth_radio"), str) and (stored["bluetooth_radio"] == "" or _BT_RADIO_RE.match(stored["bluetooth_radio"])) else "auto",
+            "answer_after_rings": stored["answer_after_rings"] if type(stored.get("answer_after_rings")) is int and 1 <= stored["answer_after_rings"] <= 10 else 4,
             "bluetooth_phone": stored.get("bluetooth_phone") if isinstance(stored.get("bluetooth_phone"), str) and _BT_ADDRESS_RE.match(stored.get("bluetooth_phone")) else ""}
 
 
@@ -507,6 +508,12 @@ def check_telephony(req) -> dict:
             raise VoiceSettingsError("bluetooth_radio", "Give auto, the radio's vendor and product id as 0a12:0001, or nothing.",
                                      "Scrivi auto, gli id di costruttore e prodotto della radio come 0a12:0001, oppure niente.")
         out["bluetooth_radio"] = radio
+    if "answer_after_rings" in req:
+        rings = req["answer_after_rings"]
+        if type(rings) is not int or not 1 <= rings <= 10:
+            raise VoiceSettingsError("answer_after_rings", "Give how many rings to wait before answering, from 1 to 10.",
+                                     "Scrivi dopo quanti squilli rispondere, da 1 a 10.")
+        out["answer_after_rings"] = rings
     if "bluetooth_phone" in req:
         address = req["bluetooth_phone"].strip() if isinstance(req["bluetooth_phone"], str) else None
         if address is None or (address and not _BT_ADDRESS_RE.match(address)):

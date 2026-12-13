@@ -8,7 +8,7 @@ The file is the one serve/voice_settings.py writes:
                "tts_piece_max_s": 5..60},
      "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "ai_disclosure_on_start": true|false,
                    "incoming_auto_answer": true|false, "on_behalf_of": "<name>", "premium_prefixes": ["+39 89", "0900"],
-                   "auto_contacts_only": true|false, "android_control": "auto|adb|app", "adb_address": "<host[:port]>",
+                   "auto_contacts_only": true|false, "android_control": "auto|adb|app", "adb_address": "<host[:port]>", "answer_after_rings": 1..10,
                    "bluetooth_radio": "|auto|<VID:PID>", "bluetooth_phone": "<AA:BB:CC:DD:EE:FF>"},
      "meetings": {"speak": true|false, "camera": true|false, "proactive": true|false, "consent_mode": "window|explicit", "consent_window_s": 20..300, "on_behalf_of": "<name>",
                   "display_name": "<name>", "virtual_mic": "<part of a device name>", "wake_phrase": "<phrase>", "autojoin": true|false, "allow_programs_join": true|false,
@@ -113,6 +113,7 @@ class Telephony:
     adb_address: str = ""                                   # host[:port] of the phone for adb over the network (Wi-Fi or Tailscale)
     bluetooth_radio: str = "auto"                           # the dedicated USB Bluetooth radio that carries the phone line: "" off, auto (the default), or VID:PID; adb is the fallback
     bluetooth_phone: str = ""                               # the phone's Bluetooth address, for a radio that connects to it by itself
+    answer_after_rings: int = 4                             # an incoming call is answered by the assistant when the person has not answered by this ring
 
 
 @dataclass(frozen=True)
@@ -273,7 +274,8 @@ def _telephony(stored) -> Telephony:
                      stored.get("auto_contacts_only") is True, archive_ids(stored.get("archives")),
                      stored.get("android_control") if stored.get("android_control") in ("auto", "adb", "app") else "auto",
                      _text(stored.get("adb_address"), 80),
-                     _text(stored.get("bluetooth_radio"), 16, "auto") if isinstance(stored.get("bluetooth_radio"), str) else "auto", _text(stored.get("bluetooth_phone"), 17))
+                     _text(stored.get("bluetooth_radio"), 16, "auto") if isinstance(stored.get("bluetooth_radio"), str) else "auto", _text(stored.get("bluetooth_phone"), 17),
+                     stored["answer_after_rings"] if type(stored.get("answer_after_rings")) is int and 1 <= stored["answer_after_rings"] <= 10 else 4)
 
 
 def _text(value, limit: int, default: str = "") -> str:
@@ -432,6 +434,7 @@ def overrides(settings: Settings) -> dict:
     out["calls_archives"] = t.archives
     out["phone_control"], out["phone_adb_address"] = t.android_control, t.adb_address
     out["bt_radio"], out["bt_phone_address"] = t.bluetooth_radio, t.bluetooth_phone
+    out["incoming_answer_after_rings"] = t.answer_after_rings
     if settings.audit_file:
         out["call_log_file"] = os.path.join(os.path.dirname(settings.audit_file), "calls.jsonl")           # the log of calls, next to the audit
         radio_dir = os.path.join(os.path.dirname(settings.audit_file), "bluetooth")             # the radio's own folder in the app's data

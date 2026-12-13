@@ -309,6 +309,7 @@ class Config:
     outgoing_approval: str = "manual"      # chiamate dell'agente o di un programma: "manual" (si chiede alla persona) | "auto"
     ai_disclosure_on_start: bool = True    # la prima frase dice che chi chiama e' un'IA
     incoming_auto_answer: bool = False     # l'IA risponde da sola alle chiamate in arrivo (GSM e Android)
+    incoming_answer_after_rings: int = 4   # ... ma solo se la persona non ha risposto entro questo squillo (1-10)
     call_on_behalf_of: str = ""            # per conto di chi, nella frase di apertura
     call_premium_prefixes: list = field(default_factory=lambda: list(DEFAULT_PREMIUM_PREFIXES))   # numeri a pagamento: l'agente e i programmi non li chiamano
     call_auto_contacts_only: bool = False  # "auto" vale solo per i numeri della scheda Contatti; gli altri chiedono

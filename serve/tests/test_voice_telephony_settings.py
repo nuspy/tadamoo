@@ -34,7 +34,7 @@ class Base(unittest.TestCase):
 
 CAREFUL = {"transport": "off", "outgoing_approval": "manual", "ai_disclosure_on_start": True, "incoming_auto_answer": False, "on_behalf_of": "",
            "premium_prefixes": list(vs.DEFAULT_PREMIUM_PREFIXES), "auto_contacts_only": False, "phone_calls": False, "archives": [],
-           "android_control": "auto", "adb_address": "", "bluetooth_radio": "auto", "bluetooth_phone": ""}
+           "android_control": "auto", "adb_address": "", "bluetooth_radio": "auto", "bluetooth_phone": "", "answer_after_rings": 4}
 
 
 class TelephonySettingsTest(Base):
@@ -123,6 +123,19 @@ class TelephonySettingsTest(Base):
         self.assertEqual(vs.telephony()["bluetooth_radio"], "37AD:0600")
         vs.set_telephony({"bluetooth_radio": "", "bluetooth_phone": ""})
         self.assertEqual((vs.telephony()["bluetooth_radio"], vs.telephony()["bluetooth_phone"]), ("", ""))
+
+    def test_the_ring_to_answer_at_is_stored_checked_and_reaches_the_service(self):
+        from voice import settings_bridge
+        from callbridge.config import Config
+        self.assertEqual(vs.telephony()["answer_after_rings"], 4)
+        vs.set_telephony({"answer_after_rings": 6})
+        cfg = Config()
+        settings_bridge.apply(cfg, settings_bridge.load(self.root / "data" / "voice.json"))
+        self.assertEqual((vs.telephony()["answer_after_rings"], cfg.incoming_answer_after_rings), (6, 6))
+        for bad in (0, 11, "4", 2.5, True, None):
+            with self.assertRaises(vs.VoiceSettingsError):
+                vs.set_telephony({"answer_after_rings": bad})
+        self.assertEqual(vs.telephony()["answer_after_rings"], 6)
 
     def test_the_values_the_server_accepts_are_the_ones_the_service_accepts(self):
         from callbridge import call_policy
@@ -220,7 +233,7 @@ class PageTest(unittest.TestCase):
 
     def test_the_card_has_every_control_and_a_warning_for_each_risky_choice(self):
         for control in ("vo-tel-transport", "vo-tel-approval", "vo-tel-disclosure", "vo-tel-answer", "vo-tel-behalf", "vo-tel-save", "vo-tel-refresh", "vo-tel-contacts-only", "vo-tel-contacts-open",
-                        "vo-tel-premium", "vo-tel-lists-save", "vo-tel-phone", "vo-tel-control", "vo-tel-adb", "vo-tel-adb-save", "vo-tel-bt", "vo-tel-btphone",
+                        "vo-tel-premium", "vo-tel-lists-save", "vo-tel-phone", "vo-tel-control", "vo-tel-adb", "vo-tel-adb-save", "vo-tel-bt", "vo-tel-btphone", "vo-tel-rings",
                         "vo-tel-btphone-save"):
             self.assertIn(control, JS)
         for key in ("vo.tel.approval.warn", "vo.tel.disclosure.warn", "vo.tel.answer.warn", "vo.tel.premium.warn", "vo.tel.phone.warn"):
