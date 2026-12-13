@@ -433,7 +433,9 @@ def overrides(settings: Settings) -> dict:
     out["phone_control"], out["phone_adb_address"] = t.android_control, t.adb_address
     out["bt_radio"], out["bt_phone_address"] = t.bluetooth_radio, t.bluetooth_phone
     if settings.audit_file:
-        out["bt_keys_file"] = os.path.join(os.path.dirname(settings.audit_file), "bluetooth_keys.json")        # the radio's pairing with the phone
+        radio_dir = os.path.join(os.path.dirname(settings.audit_file), "bluetooth")             # the radio's own folder in the app's data
+        out["bt_keys_file"] = os.path.join(radio_dir, "keys.json")                              # its pairing with the phone
+        out["bt_firmware_dir"] = os.path.join(radio_dir, "firmware")                            # the firmware file its chip needs
     out["avatar_enabled"] = is_enabled(settings.services["avatar"], root)
     out["avatar_preload"] = out["avatar_enabled"] and settings.services["avatar"].load != "on_request"       # the worker starts with the function, unless it loads when asked for
     out["avatar_virtual_camera"], out["avatars_dir"] = settings.avatar.virtual_camera, settings.avatars_dir

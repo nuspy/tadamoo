@@ -34,6 +34,12 @@ log = logging.getLogger("callbridge.bumble_phone")
 COD_AUDIO_HANDSFREE = 0x200408            # service: Audio | major: Audio/Video | minor: Hands-free
 SCO_RATE = 8000                           # CVSD narrowband
 SCO_PACKET_SAMPLES = 24                   # the radio takes SCO packets of exactly 48 bytes
+PHONE_LISTEN_S = 10.0                     # between two calls to the phone, the radio only listens
+PHONE_FIRST_S = 2.0                       # and before the first, the phone's own connection gets this long
+PHONE_OPENS_S = 1.5                       # after the link is made, the time the phone has to open the hands-free channel itself
+PHONE_CALL_S = 15.0                       # the time the radio gives its own call to the phone to connect
+PHONE_LINK_PATIENCE_S = 30.0              # how long a link the phone made may take to reach the hands-free channel
+AUDIO_GRACE_S = 4.0                       # how long a call that this radio placed or answered may go without its audio here before the phone is asked for it
 SCO_LEAD = 10                             # packets kept ahead of the radio: enough to ride out a busy process, under the 12 buffers of its controller
 SCO_ALTERNATE = 2                         # USB alternate setting of the radio's SCO interface for 16-bit audio
 # The classic accept with the HFP S4 settings: latency 12 ms, retransmissions on, EV3 and 2-EV3 packets. Left to the peer (latency
@@ -263,6 +269,7 @@ class BumblePhone:
         self._ind = {"call": 0, "callsetup": 0, "callheld": 0}
         self._direction = ""
         self._number = ""
+        self._driving = False                  # the call in progress was placed or answered by this radio
         self._sco_handle: int | None = None
         self._iso = None
         self._pacer = None
@@ -299,11 +306,12 @@ class BumblePhone:
         number = number.strip()
         if not number or not all(c in "+0123456789*#" for c in number):
             raise PhoneError(f"not a number to dial: {number!r}")
-        self._direction, self._number = "OUTGOING", number
+        self._direction, self._number, self._driving = "OUTGOING", number, True
         self._command(f"ATD{number};", timeout=15)
         return {"status": "ok"}
 
     def answer(self) -> dict:
+        self._driving = True
         self._command("ATA", timeout=10)
         return {"status": "ok"}
 
@@ -417,33 +425,62 @@ class BumblePhone:
             await transport.__aexit__(None, None, None)
 
     # -- the link to the phone -----------------------------------------------------------------------------------------------------------
+    def _phone_link(self, device):
+        """The link the phone has to this radio, when it has one: a phone that sees its hands-free connects by itself within a second or two."""
+        want = self.peer_address.upper()
+        return next((c for c in device.connections.values() if str(c.peer_address).split("/")[0].upper() == want), None)
+
     async def _keep_phone(self, device, hfp, rfcomm) -> None:
-        """When the phone does not connect to us, we connect to it as its hands-free, with a time limit on every step; and again when the link drops."""
+        """Brings the phone's hands-free link up and keeps it up. The phone usually connects to the radio by itself, and a connection the radio
+        asks for at that moment is cancelled with the phone's own: so the radio waits for the phone, leaves alone a link the phone is making,
+        and only after a quiet spell calls the phone itself, with a time limit on every step."""
         from bumble.core import BT_HANDSFREE_AUDIO_GATEWAY_SERVICE, PhysicalTransport
+        quiet = seen = time.monotonic() - (PHONE_LISTEN_S - PHONE_FIRST_S)
         while not self._stop.is_set():
+            now = time.monotonic()
+            link = self._phone_link(device)
             if self._slc_up:
-                await asyncio.sleep(2)
-                continue
-            conn = None
-            try:
-                conn = await asyncio.wait_for(device.connect(self.peer_address, transport=PhysicalTransport.BR_EDR), timeout=20)
-                await asyncio.wait_for(conn.authenticate(), timeout=20)
-                channel = await asyncio.wait_for(rfcomm.find_rfcomm_channel_with_uuid(conn, BT_HANDSFREE_AUDIO_GATEWAY_SERVICE), timeout=20)
-                if not channel:
-                    raise RuntimeError("the phone offers no hands-free audio gateway")
-                mux = await asyncio.wait_for(rfcomm.Client(conn).start(), timeout=20)
-                dlc = await asyncio.wait_for(mux.open_dlc(channel), timeout=20)
-                log.info("connected to the phone %s, hands-free channel %s", self.peer_address, channel)
-                self._on_hfp(hfp, dlc)
-                await asyncio.sleep(5)
-            except Exception as e:  # noqa: BLE001
-                log.warning("connecting to the phone: %s: %s", type(e).__name__, e)
-                if conn is not None:
+                quiet = seen = now
+            elif link is not None:
+                if now - seen > PHONE_LINK_PATIENCE_S:                      # a link that never gets to the hands-free channel is let go
+                    log.info("the phone's link did not reach the hands-free channel: closing it")
                     try:
-                        await asyncio.wait_for(conn.disconnect(), timeout=5)
+                        await asyncio.wait_for(link.disconnect(), timeout=5)
                     except Exception:  # noqa: BLE001
                         pass
-                await asyncio.sleep(5)
+                    quiet = seen = time.monotonic()
+            else:
+                seen = now
+                if now - quiet >= PHONE_LISTEN_S:
+                    quiet = now
+                    await self._call_phone(device, hfp, rfcomm, BT_HANDSFREE_AUDIO_GATEWAY_SERVICE, PhysicalTransport.BR_EDR)
+                    quiet = time.monotonic()
+            await asyncio.sleep(1)
+
+    async def _call_phone(self, device, hfp, rfcomm, service, transport) -> None:
+        conn = None
+        try:
+            conn = await asyncio.wait_for(device.connect(self.peer_address, transport=transport), timeout=PHONE_CALL_S)
+            await asyncio.wait_for(conn.authenticate(), timeout=20)
+            await asyncio.wait_for(conn.encrypt(), timeout=10)                # the phone does not answer a service search on a link that is not encrypted
+            for _ in range(int(PHONE_OPENS_S * 4)):                           # a phone that sees its hands-free opens the channel itself, and two openings at once collide
+                if self._slc_up or self._protocol is not None:
+                    return
+                await asyncio.sleep(0.25)
+            channel = await asyncio.wait_for(rfcomm.find_rfcomm_channel_with_uuid(conn, service), timeout=15)
+            if not channel:
+                raise RuntimeError("the phone offers no hands-free audio gateway")
+            mux = await asyncio.wait_for(rfcomm.Client(conn).start(), timeout=15)
+            dlc = await asyncio.wait_for(mux.open_dlc(channel), timeout=15)
+            log.info("connected to the phone %s, hands-free channel %s", self.peer_address, channel)
+            self._on_hfp(hfp, dlc)
+        except Exception as e:  # noqa: BLE001
+            log.warning("connecting to the phone: %s: %s", type(e).__name__, e)
+            if conn is not None:
+                try:
+                    await asyncio.wait_for(conn.disconnect(), timeout=5)
+                except Exception:  # noqa: BLE001
+                    pass
 
     def _on_hfp(self, hfp, dlc) -> None:
         protocol = hfp.HfProtocol(dlc, _hf_configuration())
@@ -481,8 +518,21 @@ class BumblePhone:
             elif self._ind["callsetup"] in (2, 3):
                 self._direction = "OUTGOING"
         elif name == "call" and not self._ind["call"] and not self._ind["callsetup"]:
-            self._direction, self._number = "", ""
+            self._direction, self._number, self._driving = "", "", False
+        if name == "call" and self._ind["call"] and self._driving and self._loop is not None and self._loop.is_running():
+            asyncio.ensure_future(self._audio_watch(), loop=self._loop)
         log.info("phone: call=%s callsetup=%s -> %s", self._ind["call"], self._ind["callsetup"], phone_state(self._ind["call"], self._ind["callsetup"]))
+
+    async def _audio_watch(self) -> None:
+        """A phone may route the audio of a call to its own earpiece; when this radio is the one that placed or answered the call, ask for it once."""
+        await asyncio.sleep(AUDIO_GRACE_S)
+        if self._protocol is None or not self._driving or self.stream.active or phone_state(self._ind["call"], self._ind["callsetup"]) != "OFFHOOK":
+            return
+        log.info("the call is up but its audio is not on this radio: asking the phone for it")
+        try:
+            await self._protocol.execute_command("AT+BCC", timeout=10)
+        except Exception as e:  # noqa: BLE001 - the phone may refuse
+            log.warning("the phone did not move the call's audio here: %s: %s", type(e).__name__, e)
 
     def _on_caller(self, cli) -> None:
         number = getattr(cli, "number", "") or ""
@@ -584,8 +634,11 @@ def open_configured(cfg) -> "BumblePhone | None":
         if key is None:
             log.warning("Bluetooth radio: none chosen (%s; openable radios: %s)", wanted, [f"{v:04x}:{p:04x}" for v, p in radios])
             return None
+        keys = getattr(cfg, "bt_keys_file", "") or None
+        if keys:
+            os.makedirs(os.path.dirname(keys), exist_ok=True)
         phone = BumblePhone(f"usb:{key[0]:04x}:{key[1]:04x}", radio_kind(key[0]), getattr(cfg, "bt_firmware_dir", ""),
-                            getattr(cfg, "bt_keys_file", "") or None, getattr(cfg, "bt_radio_name", "TaDaMoo") or "TaDaMoo",
+                            keys, getattr(cfg, "bt_radio_name", "TaDaMoo") or "TaDaMoo",
                             getattr(cfg, "bt_phone_address", ""))
         phone.start()
         return phone

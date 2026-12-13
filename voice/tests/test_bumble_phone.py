@@ -1,11 +1,13 @@
 """bumble_phone without a radio: the SCO audio stream and the voice session's view of it, the call state from the Hands-Free indicators, the choice
 of the dedicated radio, and the call control on a phone that is not connected. The radio itself is exercised by running the module against the device."""
+import asyncio
 import threading
 import time
 
 import numpy as np
 import pytest
 
+from callbridge import bumble_phone
 from callbridge.bumble_phone import (SCO_RATE, BumbleAudioIO, BumblePhone, PhoneError, ScoStream, choose_radio, phone_state, radio_kind)
 
 
@@ -185,3 +187,51 @@ def test_the_firmware_loader_follows_the_vendor():
 def test_the_transport_always_selects_the_audio_interface():
     assert make_phone().transport == "usb:37ad:0600+sco=2"
     assert BumblePhone("usb:37ad:0600+sco=2", "realtek").transport == "usb:37ad:0600+sco=2"
+
+
+# ---- the call's audio asked for when the phone kept it ---------------------------------------------------------------------------------
+
+class FakeProtocol:
+    def __init__(self, fail=False):
+        self.sent, self.fail = [], fail
+
+    async def execute_command(self, text, timeout=1.0):
+        self.sent.append(text)
+        if self.fail:
+            raise RuntimeError("ERROR")
+
+
+def watched(driving=True, active=False, call=1, fail=False, monkeypatch=None):
+    p = make_phone()
+    p._protocol, p._driving, p._ind["call"] = FakeProtocol(fail), driving, call
+    p.stream.active = active
+    monkeypatch.setattr(bumble_phone, "AUDIO_GRACE_S", 0.0)
+    asyncio.run(p._audio_watch())
+    return p
+
+
+def test_a_call_this_radio_placed_without_its_audio_asks_the_phone_for_it(monkeypatch):
+    assert watched(monkeypatch=monkeypatch)._protocol.sent == ["AT+BCC"]
+
+
+def test_the_phone_refusing_is_not_an_error_of_the_radio(monkeypatch):
+    assert watched(fail=True, monkeypatch=monkeypatch)._protocol.sent == ["AT+BCC"]
+
+
+def test_nothing_is_asked_when_the_audio_is_here_the_call_is_not_ours_or_it_is_over(monkeypatch):
+    assert watched(active=True, monkeypatch=monkeypatch)._protocol.sent == []
+    assert watched(driving=False, monkeypatch=monkeypatch)._protocol.sent == []
+    assert watched(call=0, monkeypatch=monkeypatch)._protocol.sent == []
+
+
+def test_placing_or_answering_marks_the_call_as_ours_and_its_end_clears_it():
+    p = make_phone()
+    p._protocol, p._slc_up, p._loop = object(), True, None
+    p._command = lambda text, timeout: None
+    p.call("+36301234567")
+    assert p._driving is True
+    p._on_indicator(Ind("call", 1))
+    p._on_indicator(Ind("call", 0))
+    assert p._driving is False
+    p.answer()
+    assert p._driving is True

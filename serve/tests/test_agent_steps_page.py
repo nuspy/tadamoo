@@ -24,7 +24,7 @@ def strings():
               "vm.createContext(ctx);"
               f"vm.runInContext(fs.readFileSync({json.dumps(str(WEB / 'i18n.js'))},'utf8')+';this.S=STRINGS;',ctx);"
               "console.log(JSON.stringify(ctx.S))")
-    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, encoding="utf-8", timeout=30)
     if out.returncode:
         raise RuntimeError(out.stderr)
     return json.loads(out.stdout)

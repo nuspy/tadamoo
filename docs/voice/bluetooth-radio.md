@@ -36,3 +36,39 @@ secure sends go one at a time, because the bootloader advertises more commands i
 
 Tried on a real radio: the AX201 of an ASUS TUF B760M-PLUS WIFI D4 (chipset CNVi, variant 0x19, `ibt-1040-4150`).
 The other families follow Linux's code and have not met a radio yet.
+
+## Driver
+
+The call's audio crosses the radio's isochronous USB endpoints. WinUSB does not carry them continuously (a short burst, then nothing),
+so a radio that carries calls needs libusbK, the driver Zadig and libwdi install. The WinUSB step of setup above is therefore not
+enough for the audio; moving it to libusbK is not done yet. The PC's own Bluetooth is never touched: only a radio on that driver can be
+opened, and `bt_radio` names which one.
+
+## Realtek
+
+`voice/callbridge/bt_realtek.py` makes Bumble's Realtek driver work on the common dongles: it reads both firmware layouts (the older
+one and the newer sectioned one), asks the chip for its ROM version and key id, and loads the file in 252-byte pieces; the radio need not
+be in Bumble's list of USB ids. The firmware file of the chip goes in the radio's folder (below). A radio that already runs its firmware is
+left as it is. CSR radios need no firmware.
+
+    python -m voice.callbridge.bt_realtek probe|load [--transport usb:VID:PID] [--firmware-dir DIR]
+
+## The phone line
+
+`voice/callbridge/bumble_phone.py` (`BumblePhone`) presents the radio as a hands-free to the phone. It is the phone CallBridge talks to
+(dial with `ATD`, answer, hang up, the state from the phone's call indicators: no adb) and the audio of the call (`audio_io()`, 8 kHz).
+Settings > Voice > Phone calls > Bluetooth radio switches it on: off, automatic (the only radio that can be opened) or `VID:PID`,
+with the phone's Bluetooth address when the radio should connect by itself.
+
+- **The radio's folder** is `bluetooth/` in the app's data folder: `keys.json` is the pairing with the phone (made once, from the phone),
+  `firmware/` holds the firmware file the chip needs.
+- **The link.** The phone connects to a radio it knows. When it does not, the radio calls the phone after a short quiet spell, with a time
+  limit on every step; the link is authenticated and encrypted before the phone is asked for its hands-free channel, and a link
+  the phone is making is never cancelled by a call of the radio's own.
+- **The audio.** The controller takes SCO packets of exactly 48 bytes; they are written as isochronous transfers queued back to back
+  (`usb_sco.py`) and paced by the PC's clock, with the radio's own counts correcting the drift, because the radio hands over what it
+  received in batches. The link is accepted with the classic accept and the HFP S4 settings (latency 12 ms, retransmissions on, EV3 and
+  2-EV3): left to the peer, it comes up without retransmissions.
+- **A phone that keeps the audio.** When a call this radio placed or answered has no audio here after a few seconds, the radio asks the phone once
+  to move it (`AT+BCC`).
+- **The first reset** of a radio can go unanswered; the radio is opened again and the reset repeated.
