@@ -2,7 +2,7 @@
 queue grow; the packet is the one the radio takes. No radio: the USB device is a stand-in that records what is submitted and finishes transfers when told to."""
 import unittest
 
-from callbridge.usb_sco import HEADER, IsoOut, sco_packet
+from callbridge.usb_sco import HEADER, IsoOut, Pacer, sco_packet
 
 
 class FakeTransfer:
@@ -126,6 +126,87 @@ class BuildTest(unittest.TestCase):
             IsoOut.from_sink(FakeSink(None))                                    # the transport was opened without +sco
         with self.assertRaises(ValueError):
             IsoOut.from_sink(FakeSink(FakeEndpoint(0x03, 0)))                   # the alternate setting 0 has no bandwidth
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 100.0
+
+    def __call__(self):
+        return self.t
+
+
+class PacerTest(unittest.TestCase):
+    def make(self, lead=6):
+        self.clock, self.packets = FakeClock(), []
+        self.pacer = Pacer(lambda: self.packets.append(1), samples=24, lead=lead, rate=8000, clock=self.clock)
+
+    def run_for(self, seconds, step=0.004, radio_ahead=0.0):
+        """Ticks every `step` s; the radio delivers its samples in batches of 128 ms, at a rate `radio_ahead` (fraction) faster than the local clock."""
+        end, next_batch, total, given = self.clock.t + seconds, self.clock.t + 0.128, 0.0, 0
+        while self.clock.t < end:
+            self.clock.t += step
+            self.pacer.tick()
+            if self.clock.t >= next_batch:
+                total += 0.128 * 8000 * (1 + radio_ahead)
+                self.pacer.on_received(int(total) - given)
+                given = int(total)
+                next_batch += 0.128
+
+    def test_the_lead_goes_out_at_the_start_and_then_one_packet_every_three_ms(self):
+        self.make()
+        self.pacer.start()
+        self.assertEqual(len(self.packets), 6)
+        self.clock.t += 0.030
+        self.pacer.tick()
+        self.assertEqual(len(self.packets), 6 + 10)
+
+    def test_a_late_tick_catches_up_with_the_packets_that_came_due(self):
+        self.make()
+        self.pacer.start()
+        self.clock.t += 0.012
+        self.assertEqual(self.pacer.tick(), 4)
+
+    def test_nothing_goes_before_start(self):
+        self.make()
+        self.clock.t += 1.0
+        self.assertEqual(self.pacer.tick(), 0)
+
+    def test_the_radio_arriving_in_bursts_does_not_make_the_output_bursty(self):
+        self.make()
+        self.pacer.start()
+        biggest = 0
+        for _ in range(500):
+            self.clock.t += 0.004
+            biggest = max(biggest, self.pacer.tick())
+            if _ % 32 == 31:
+                self.pacer.on_received(1024)
+        self.assertLessEqual(biggest, 3)
+
+    def test_a_radio_clock_that_runs_fast_pulls_the_local_clock_up_but_within_the_limit(self):
+        self.make()
+        self.pacer.start()
+        self.run_for(60.0, radio_ahead=0.0005)
+        self.assertGreater(self.pacer.adjust, 0.0)
+        self.assertLessEqual(self.pacer.adjust, Pacer.MAX_ADJUST)
+        ahead = (self.pacer.sent - 6) * 24 - self.pacer.received
+        self.assertLess(abs(ahead), 8000 * 0.2)               # within 200 ms of the radio after a minute
+
+    def test_a_radio_clock_that_runs_slow_pulls_it_down(self):
+        self.make()
+        self.pacer.start()
+        self.run_for(60.0, radio_ahead=-0.0005)
+        self.assertLess(self.pacer.adjust, 0.0)
+
+    def test_the_correction_never_passes_the_limit_even_with_a_silent_radio(self):
+        self.make()
+        self.pacer.start()
+        for _ in range(2000):
+            self.clock.t += 0.004
+            self.pacer.tick()
+        self.pacer.on_received(0)
+        self.assertGreaterEqual(self.pacer.adjust, -Pacer.MAX_ADJUST)
+        self.assertLessEqual(self.pacer.adjust, Pacer.MAX_ADJUST)
 
 
 if __name__ == "__main__":
