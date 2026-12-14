@@ -4,8 +4,9 @@
 // E8M0 scale bytes 118..123), in expert_mmq.cpp's sequence (16-expert groups, q8_1 of the activations, gate/up,
 // SwiGLU, q8_1 of H, down).  The parity runs once per gate/up format of the UD file's MXFP4 layers: IQ2_XXS,
 // IQ2_XS and IQ2_S.  Checked against two CPU references:
-//   - `same`: double-precision math on MMQ's own roundings (x and H rounded to int8 per 32 values the way the
-//     quantizer does).  The gate/up product isolates the loader and the dot: only fp32 accumulation order differs.
+//   - `same`: double-precision math on MMQ's own roundings (x as the device's quantizer left it, read back from the
+//     q8_1 buffer; H rounded to int8 per 32 values the way the quantizer does).  The gate/up product isolates the
+//     loader and the dot: only fp32 accumulation order differs.
 //     Tolerance: RMS 1e-5, worst row 1e-4.  After the down product an H value whose x/d lands within fp32 rounding
 //     of a .5 tie takes the neighbouring int8 code, so the tolerance there is RMS 2e-4, worst row 1e-2.
 //   - `double`: the unrounded activations - the int8 activation rounding every MMQ format has.  Tolerance: RMS 2.5e-2.
@@ -93,6 +94,18 @@ void q8_round(const float* x, float* y, int n) {
         for (int j = 0; j < 32; ++j) amax = std::max(amax, std::fabs(x[b + j]));
         const float d_inv = 127.0f / amax, d = 1.0f / d_inv;
         for (int j = 0; j < 32; ++j) y[b + j] = amax == 0.0f ? 0.0f : std::round(x[b + j] * d_inv) * d;
+    }
+}
+
+// the device quantizer's activations of row p (block_q8_1_mmq in scale layout D4: four fp32 scales, then 128 int8
+// codes per 128 values; the blocks of one column chunk of every row come together), back as floats; a value a hair
+// from a .5 tie takes the device's code, not the host's
+void q8_device_row(const uint8_t* xq, int64_t rows, int64_t p, float* y, int n) {
+    for (int b = 0; b < n / 128; ++b) {
+        const uint8_t* blk = xq + ((size_t) b * (size_t) rows + (size_t) p) * 144;
+        float d[4];
+        std::memcpy(d, blk, sizeof d);
+        for (int j = 0; j < 128; ++j) y[b * 128 + j] = (float) (int8_t) blk[16 + j] * d[j / 32];
     }
 }
 
@@ -297,6 +310,8 @@ int parity(cudaStream_t s, const Gate& gate) {
     std::vector<float> r_same((size_t) rows * N), r_dbl((size_t) rows * N), r_gu((size_t) rows * 2 * FF);
     const auto* tr_gu = ggml_get_type_traits((ggml_type) gate.type);
     const auto* tr_d = ggml_get_type_traits(GGML_TYPE_MXFP4);
+    std::vector<uint8_t> xq_host(mmq::q8_bytes(rows, N));
+    ck(cudaMemcpy(xq_host.data(), b.xq.p, xq_host.size(), cudaMemcpyDeviceToHost), "xq download");
     parallel(E, [&](int e) {
         if (L.cnt[(size_t) e] == 0) return;
         std::vector<float> wgu((size_t) 2 * FF * N), wd((size_t) N * FF);
@@ -308,7 +323,7 @@ int parity(cudaStream_t s, const Gate& gate) {
         std::vector<float> xr(N), h(FF), hr(FF), hd(FF);
         for (int32_t p = L.off[(size_t) e]; p < L.off[(size_t) e + 1]; ++p) {
             const float* xt = x.data() + (size_t) L.src[(size_t) p] * N;
-            q8_round(xt, xr.data(), N);
+            q8_device_row(xq_host.data(), rows, p, xr.data(), N);
             for (int k = 0; k < FF; ++k) {
                 const float* wg = wgu.data() + (size_t) k * N;
                 const float* wu = wgu.data() + (size_t) (FF + k) * N;
