@@ -179,6 +179,10 @@ int main() {
         const uint64_t floor = r.bytes_for(4 * kGrid);
         if (!res.hold(floor, gran, basalt::core::vmm_page_source(), err)) return fail("hold the floor", err);
         if (res.owned_bytes() != floor || res.free_bytes() != floor - r.mapped_bytes()) return fail("the cells backed before count toward the floor");
+        // the driver may back a page made for the floor only when it is first mapped (WDDM): one trip up to the floor and back, so
+        // that what is measured below is the floor giving its pages and not the driver backing them
+        if (!r.map(4 * kGrid, err) || !r.unmap(kGrid, err)) return fail("warm the floor's pages", err);
+        if (res.free_bytes() != floor - r.mapped_bytes()) return fail("the warm-up gives its pages back to the floor");
         // inside the floor
         const size_t held = free_beside();
         const uint64_t b1 = (uint64_t) kGrid / kPage * page_bytes[0];
