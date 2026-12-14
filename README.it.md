@@ -90,7 +90,7 @@ Tutto ciò che segue è nel repository. Il [manuale](docs/harness-manual.it.md) 
 - **Voce.** Riconoscimento vocale (Whisper) e sintesi con Kokoro, Piper, XTTS v2, Chatterbox, CosyVoice 3, Qwen3-TTS, Orpheus e Dia, una voce per ogni personalità, voci clonate conservate sul tuo PC.
 - **Avatar.** Un volto con una voce: sul telefono con Wav2Lip o forme della bocca, senza GPU; sul PC con MuseTalk, Wav2Lip v2, SadTalker ed ER-NeRF, oppure addestrato una volta da un video della persona (Ultralight-Digital-Human, FeatherTalk). Ciascuno ha la personalità e la memoria sue.
 - **Parla come una persona.** Puoi interromperlo: la voce si abbassa e ricorda ciò che non aveva ancora detto. Segue la lingua in cui parli. Tieni premuto per parlare o continuo, dettatura con tasto rapido, push-to-talk e cronologia degli appunti sul desktop, e un terminale ESP32.
-- **Telefono e riunioni.** L'assistente può entrare in Meet, Teams o Zoom come ospite dichiarato e suggerire risposte, e fare o ricevere telefonate con un modem GSM o il telefono, con una sola regola che chiede ogni volta. Vedi [voce](docs/voice/service.md).
+- **Telefono e riunioni.** L'assistente può entrare in Meet, Teams o Zoom come ospite dichiarato e suggerire risposte, e fare o ricevere telefonate con un modem GSM, il telefono o una radio Bluetooth USB dedicata senza cavo né adb, con una sola regola che chiede ogni volta. Alla chiamata in arrivo risponde allo squillo che scegli; la scheda Telefono tiene il registro con la trascrizione completa e un riassunto, e ogni chiamata ha le sue impostazioni (cervello, voce, lingua, come finisce). Vedi [voce](docs/voice/service.md) e [chiamate](docs/voice/calls.md).
 - **Telegram.** Un bot che parla con l'agente con le stesse funzioni. Vedi [Telegram](docs/telegram.md).
 - **Importazione** da callAPIcall: personalità, video, memoria e l'avatar preparato.
 
@@ -149,15 +149,15 @@ Il server parla entrambe le API anche verso l'esterno, su due porte: la **7233**
 
 ## Installazione
 
-**Release attuale: 4.2, *valued-apparel*.**
+**Release attuale: 5.1, *auspicious-rod*.**
 
 | Cosa | Dove | Per |
 |---|---|---|
-| **Windows**, completo | [windows-v4.2](https://github.com/nuspy/tadamoo/releases/tag/windows-v4.2) | app, motore, server e Python su un solo PC |
-| **Windows**, harness senza motore di inferenza | [windows-harness-v4.2](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v4.2) | app, server e Python, che rispondono tramite i provider; senza Basalt-Plus (vedi [il pacchetto](docs/windows-harness.md)) |
-| **Linux**, completo | [linux-complete-v4.2](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v4.2) | harness, installer e motore Basalt-Plus |
-| **Linux**, server | [server-linux-v4.2](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v4.2) | harness e installer |
-| **Android** | [android-v4.2](https://github.com/nuspy/tadamoo/releases/tag/android-v4.2) | l'app per il telefono |
+| **Windows**, completo | [windows-v5.1](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.1) | app, motore, server e Python su un solo PC |
+| **Windows**, harness senza motore di inferenza | [windows-harness-v5.1](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.1) | app, server e Python, che rispondono tramite i provider; senza Basalt-Plus (vedi [il pacchetto](docs/windows-harness.md)) |
+| **Linux**, completo | [linux-complete-v5.1](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.1) | harness, installer e motore Basalt-Plus |
+| **Linux**, server | [server-linux-v5.1](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.1) | harness e installer |
+| **Android** | [android-v5.1](https://github.com/nuspy/tadamoo/releases/tag/android-v5.1) | l'app per il telefono |
 | **Mac** | da compilare da questo repository | la finestra su un server (predisposto in [deploy/mac](deploy/mac/README.md)) |
 
 agent-desktop e agent-browser (Vercel Labs, Apache-2.0) sono compilati da `third_party/` e stanno dentro i pacchetti Windows e Linux.
@@ -165,7 +165,7 @@ agent-desktop e agent-browser (Vercel Labs, Apache-2.0) sono compilati da `third
 Su Linux:
 
 ```
-tar xzf TaDaMoo-linux-complete-v4.2.tar.gz && cd tadamoo-4.2
+tar xzf TaDaMoo-linux-complete-v5.1.tar.gz && cd tadamoo-5.1
 sudo deploy/linux/install.sh install --components harness,basalt --public-name tadamoo.example.org --proxy nginx --generate-key
 ```
 
