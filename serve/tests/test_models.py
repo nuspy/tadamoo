@@ -554,7 +554,7 @@ class WithModel(Base):
                                         "engine": {"kv": "int8"}}), encoding="utf-8")
 
     def test_profiles_keep_their_model(self):
-        profiles.change({"action": "save", "name": "Con B", "values": {"engine.kv": "q4_0"}, "model": str(self.b)})
+        profiles.change({"action": "save", "name": "Con B", "values": {"engine.kv": "nvfp4"}, "model": str(self.b)})
         with self.assertRaises(ValueError):
             profiles.change({"action": "save", "name": "x", "values": {}, "model": str(self.root / "no.basalt")})
         with self.assertRaises(ValueError):
@@ -568,7 +568,7 @@ class WithModel(Base):
         profiles.apply("Con B", str(self.cfg))
         new = json.loads(self.cfg.read_text(encoding="utf-8"))
         self.assertEqual((new["models"][0]["model"], new["models"][0]["alias"], new["engine"]["kv"]),
-                         (self.b.as_posix(), "Modello B", "q4_0"))
+                         (self.b.as_posix(), "Modello B", "nvfp4"))
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(profiles.main(["apply", profiles.SAFE_NAME, "--config", str(self.cfg),
                                             "--model", str(self.a)]), 0)
@@ -593,7 +593,7 @@ class WithModel(Base):
             with self.assertRaises(loader_api.Refused) as e:
                 loader_api.load(svc, {"values": {}, "model": str(self.models / "nope.basalt")})
             self.assertEqual(e.exception.status, 400)
-            out = loader_api.load(svc, {"values": {"engine.kv": "q4_0", "engine.expert-cache": 8},
+            out = loader_api.load(svc, {"values": {"engine.kv": "nvfp4", "engine.expert-cache": 8},
                                          "model": str(self.b)})
         self.assertEqual((out["status"], out["notes"]), ("saved", ["model_on_restart"]))
         self.assertIn("server.model", out["changed"])

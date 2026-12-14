@@ -106,7 +106,7 @@ class Language(Isolated):
 
 class Compare(Isolated):
     RUNNING = {"server.port": 7232, "server.max-running": 1, "server.vision": "dynamic",
-               "engine.max-context": 65536, "engine.kv": "q4_0", "engine.spec": 7,
+               "engine.max-context": 65536, "engine.kv": "nvfp4", "engine.spec": 7,
                "engine.expert-cache": "auto", "engine.prefill": "auto", "engine.resident-experts": True,
                "engine.vram-reserve-mib": 1536, "engine.ple-io": "direct", "engine.pool-workers": 15}
 
@@ -129,7 +129,7 @@ class Compare(Isolated):
                              None, 7232, 7240)
         self.assertEqual(sorted(d["field"] for d in r["differences"]),
                          ["engine.max-context", "engine.spec", "server.port"])
-        self.assertTrue(profiles.compare(self.RUNNING, None, self.requested(**{"engine.kv": "Q4_0"}), None)["same"])
+        self.assertTrue(profiles.compare(self.RUNNING, None, self.requested(**{"engine.kv": "NVFP4"}), None)["same"])
         absent = profiles.compare({}, None, {"engine.kv": "fp16"}, None)                 # the engine's defaults
         self.assertTrue(absent["same"], absent)
 

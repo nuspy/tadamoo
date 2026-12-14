@@ -79,7 +79,7 @@ def file_values(svc) -> dict:
     if not path:
         return {}
     try:
-        return settings.values_of(settings.read_file(path), settings.LOADER_FIELDS)
+        return settings.migrate_values(settings.values_of(settings.read_file(path), settings.LOADER_FIELDS))
     except (OSError, ValueError):
         return {}
 
@@ -132,7 +132,7 @@ def with_projectors(facts: dict) -> dict:
 
 
 def evaluate(svc, values: dict, lang: str = "en", model: str | None = None, voice_commit: int | None = None) -> dict:
-    """The plan and speed of `values` ({"engine.kv": "q4_0", ...}; None = the engine's default) against now, for the
+    """The plan and speed of `values` ({"engine.kv": "nvfp4", ...}; None = the engine's default) against now, for the
     running model or `model` (a .basalt file). The voice functions that load before the model take commit too: `voice_commit` bytes
     (by default what voice_loader.pending_commit says) are counted as in use already."""
     sup = sup_of(svc)
@@ -167,7 +167,7 @@ def evaluate(svc, values: dict, lang: str = "en", model: str | None = None, voic
 def clean(values) -> dict:
     """The form's values for the Loader's fields; ValueError for anything else."""
     if not isinstance(values, dict):
-        raise ValueError('send {"values": {"engine.kv": "q4_0", ...}}')
+        raise ValueError('send {"values": {"engine.kv": "nvfp4", ...}}')
     out = {}
     for name, value in values.items():
         if name in settings.REMOVED_KEYS:

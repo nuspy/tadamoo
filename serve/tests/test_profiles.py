@@ -42,7 +42,7 @@ class Store(unittest.TestCase):
         lst = profiles.listing(ROOMY)
         self.assertEqual(lst["load"][0]["name"], profiles.SAFE_NAME)
         self.assertTrue(lst["load"][0]["builtin"] and lst["load"][0]["default"])
-        self.assertEqual(lst["load"][0]["summary"]["text"], "256K · q4_0 · spec 7")
+        self.assertEqual(lst["load"][0]["summary"]["text"], "256K · nvfp4 · spec 7")
         self.assertIn("vram_gb", lst["load"][0]["summary"])
         for req in ({"action": "delete", "name": profiles.SAFE_NAME},
                     {"action": "rename", "name": profiles.SAFE_NAME, "new_name": "x"},
@@ -203,7 +203,7 @@ class Store(unittest.TestCase):
             self.assertEqual(profiles.main(["apply", "Nessuno", "--config", cfg]), 1)
             self.assertIn("Valori sicuri", err.getvalue())
             self.assertEqual(profiles.main(["apply", profiles.SAFE_NAME, "--config", cfg]), 0)
-        self.assertEqual(json.loads(out.getvalue())["values"]["engine.kv"], "q4_0")
+        self.assertEqual(json.loads(out.getvalue())["values"]["engine.kv"], "nvfp4")
         self.assertEqual(json.loads(Path(cfg).read_text(encoding="utf-8"))["engine"]["max-context"], 262144)
 
 

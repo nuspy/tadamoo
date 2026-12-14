@@ -14,7 +14,8 @@ from serve.origin_guard import check_hostname
 from serve.config import RUNNING_MAX, REMOVED_ENGINE_KEYS, REMOVED_SERVER_KEYS, SIDE_SLOT_DEFAULT, SIDE_SLOT_MIN, build_parser, single_settings, read_config, ENTRY_OPTIONS, MODEL_OPTIONS
 from serve.engine.vision import VISION_MODES, vision_mode
 
-KV_MODES = ("fp16", "int8", "nvfp4", "k8v5", "q4_0", "k8v4")          # the engine's --kv (q4 is read as q4_0)
+KV_MODES = ("fp16", "int8", "nvfp4", "k8v5", "k8v4")                    # the engine's --kv
+RENAMED_KV = {"q4_0": "nvfp4", "q4": "nvfp4"}                          # q4_0 left the engine; nvfp4 takes the same bytes per token
 SPEC_MAX = 8                                         # kVerifyMaxT: the longest verify window
 CONTEXT_MAX = 2147483647 - 8                         # the engine keeps positions below 2^31
 VRAM_RESERVE_MIN_MIB = 256                         # the engine refuses a smaller reserve
@@ -192,7 +193,7 @@ def check_value(section: str, key: str, value):
         return _whole(value, what, 1, CONTEXT_MAX)
     if key == "kv":
         text = str(value).strip().lower() if isinstance(value, str) else None
-        text = "q4_0" if text == "q4" else text
+        text = RENAMED_KV.get(text, text)
         if text not in KV_MODES:
             raise ValueError(f"{what}: one of {', '.join(KV_MODES)}, not {value!r}")
         return text
@@ -312,6 +313,15 @@ def check_value(section: str, key: str, value):
             raise ValueError(f"{what}: 0 (the model's own) or a base above 1, not {value!r}")
         return n
     raise ValueError(f"{what}: not a field this page sets")
+
+
+def migrate_values(values: dict) -> dict:
+    """Stored settings (a config file's, a saved profile's) with the removed values given their successors: engine.kv q4_0 is nvfp4."""
+    out = dict(values)
+    kv = out.get("engine.kv")
+    if isinstance(kv, str) and kv.strip().lower() in RENAMED_KV:
+        out["engine.kv"] = RENAMED_KV[kv.strip().lower()]
+    return out
 
 
 def check_combination(eng: dict) -> None:

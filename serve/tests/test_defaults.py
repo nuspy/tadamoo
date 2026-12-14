@@ -76,7 +76,7 @@ class DefaultProfile(unittest.TestCase):
         self.dir.cleanup()
 
     def save(self, name, kind="load"):
-        body = {"values": {"engine.kv": "q4_0"}} if kind == "load" else {"settings": {"temperature": 0.7}}
+        body = {"values": {"engine.kv": "nvfp4"}} if kind == "load" else {"settings": {"temperature": 0.7}}
         profiles.change({"action": "save", "kind": kind, "name": name, **body})
 
     def test_valori_sicuri_without_a_machine_default(self):

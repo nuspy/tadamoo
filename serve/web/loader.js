@@ -9,7 +9,7 @@
     { group: "reserve", name: "engine.vram-reserve-mib", kind: "reserve" },
     { group: "context", name: "engine.max-context", kind: "int", min: 256, max: 262144, step: 1024,
       list: [4096, 8192, 16384, 32768, 65536, 131072, 262144] },
-    { group: "context", name: "engine.kv", kind: "choice", options: ["fp16", "int8", "nvfp4", "k8v5", "k8v4", "q4_0"] },
+    { group: "context", name: "engine.kv", kind: "choice", options: ["fp16", "int8", "nvfp4", "k8v5", "k8v4"] },
     { group: "context", name: "kv-ram-auto", kind: "bool", virtual: true },       // "auto" in engine.kv-resident: the Loader decides the split
     { group: "context", name: "engine.kv-resident", kind: "int", min: 0, max: 262144, step: 1024 },
     { group: "context", name: "engine.rope-scaling", kind: "choice", options: ["none", "linear", "yarn"], defText: "d.model" },

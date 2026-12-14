@@ -111,7 +111,7 @@ class Proposals(Isolated):
     def test_the_tested_values_on_a_roomy_pc(self):
         p = loader.wizard_proposal(self.hw(), loader.DEMO_FACTS)
         v = p["values"]
-        self.assertEqual((v["engine.kv"], v["engine.prefill"], v["engine.spec"]), ("q4_0", "auto", 7))
+        self.assertEqual((v["engine.kv"], v["engine.prefill"], v["engine.spec"]), ("nvfp4", "auto", 7))
         self.assertNotIn("engine.spec-min-p", v)
         self.assertEqual(v["engine.max-context"], 262144)
         self.assertTrue(v["engine.resident-experts"])
@@ -436,9 +436,9 @@ class PendingMeasure(Isolated):
         self.assertFalse(loader_api.pending_measure(svc))
         loader.save_machine_settings({"pending_measure": {"model": "C:/m/b.basalt", "values": {}}})
         self.assertFalse(loader_api.pending_measure(svc))                       # another model: not this one
-        loader.save_machine_settings({"pending_measure": {"model": "C:/m/a.basalt", "values": {"engine.kv": "q4_0"}}})
+        loader.save_machine_settings({"pending_measure": {"model": "C:/m/a.basalt", "values": {"engine.kv": "nvfp4"}}})
         self.assertTrue(loader_api.pending_measure(svc))
-        svc.supervisor.measure.assert_called_once_with({"engine.kv": "q4_0"})
+        svc.supervisor.measure.assert_called_once_with({"engine.kv": "nvfp4"})
         self.assertIsNone(loader.machine_settings()["pending_measure"])
 
 

@@ -88,6 +88,30 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class RemovedFormat(unittest.TestCase):
+    """q4_0 left the engine (upstream removed it); what was stored with it reads as nvfp4, which takes the same bytes."""
+
+    def test_stored_values_are_given_their_successor(self):
+        self.assertEqual(settings.migrate_values({"engine.kv": "q4_0", "engine.max-context": 4096}), {"engine.kv": "nvfp4", "engine.max-context": 4096})
+        self.assertEqual(settings.migrate_values({"engine.kv": " Q4 "})["engine.kv"], "nvfp4")
+        self.assertEqual(settings.migrate_values({"engine.kv": "int8"})["engine.kv"], "int8")
+        self.assertEqual(settings.migrate_values({})   , {})
+
+    def test_a_profile_saved_with_it_is_read_with_the_successor(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"TADAMOO_CACHE": d, "TADAMOO_DATA": d}):
+            Path(profiles.path()).write_text(json.dumps({"load": {"Vecchio": {"values": {"engine.kv": "q4_0", "server.port": 7300}}}}), encoding="utf-8")
+            self.assertEqual(profiles.get_load("Vecchio")["engine.kv"], "nvfp4")
+
+    def test_the_server_start_gives_the_engine_the_successor(self):
+        from serve import config
+        self.assertEqual(config.engine_words("kv", "q4_0"), ["--kv", "nvfp4"])
+        self.assertEqual(config.engine_words("kv", "int8"), ["--kv", "int8"])
+
+    def test_the_loader_no_longer_sizes_it(self):
+        self.assertNotIn("q4_0", loader.KV_TOKEN_BYTES)
+        self.assertEqual(loader.SAFE["engine.kv"], "nvfp4")
+
+
 class Calibration(unittest.TestCase):
     def test_a_measure_made_with_the_number_is_found_for_the_word_that_comes_to_it(self):
         p = loader.plan(AUTO, FACTS, dict(SMALL))

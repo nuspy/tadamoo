@@ -94,6 +94,9 @@ def engine_words(key: str, value) -> list[str]:
     flag = "--" + name
     if name in REMOVED_ENGINE_KEYS:
         return []
+    if name == "kv" and isinstance(value, str) and value.strip().lower() in ("q4_0", "q4"):
+        print(tagged("engine", "engine.kv q4_0 left the engine; nvfp4 takes the same bytes per token: starting with nvfp4"), flush=True)
+        value = "nvfp4"
     if isinstance(value, bool):
         return [flag] if value else (["--no-vram-elastic"] if flag == "--vram-elastic" else [])
     form = ENGINE_VALUE_FORMS.get(name)

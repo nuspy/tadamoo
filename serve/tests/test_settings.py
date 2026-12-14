@@ -35,7 +35,7 @@ class Rules(unittest.TestCase):
     def test_accepted(self):
         ok = [("server", "port", 1, 1), ("server", "port", 65535, 65535), ("server", "max-running", 8, 8),
               ("server", "vision", "Dynamic", "dynamic"), ("engine", "max-context", 4096, 4096),
-              ("engine", "kv", "q4", "q4_0"), ("engine", "kv", "k8v4", "k8v4"), ("engine", "spec", 0, 0),
+              ("engine", "kv", "q4", "nvfp4"), ("engine", "kv", "q4_0", "nvfp4"), ("engine", "kv", "k8v4", "k8v4"), ("engine", "spec", 0, 0),
               ("engine", "spec", 8, 8),
               ("engine", "expert-cache", "auto", "auto"), ("engine", "expert-cache", 700, 700),
               ("engine", "expert-cache", "700", 700), ("engine", "prefill", "auto:16384", "auto:16384"),
@@ -185,7 +185,7 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(body["running"]["engine.spec"], 3)
         self.assertEqual(body["from_command_line"], ["engine.spec"])
         self.assertIn("engine.kv", body["fields"])
-        self.assertEqual(body["limits"]["kv"], ["fp16", "int8", "nvfp4", "k8v5", "q4_0", "k8v4"])
+        self.assertEqual(body["limits"]["kv"], ["fp16", "int8", "nvfp4", "k8v5", "k8v4"])
         self.assertIn("started again", body["note"])
 
     def test_save(self):

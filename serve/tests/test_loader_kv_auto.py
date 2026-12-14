@@ -106,7 +106,7 @@ class PageRule(unittest.TestCase):
         self.assertEqual(s, {"auto": False, "autoLocked": True, "numberLocked": True, "clearNumber": True, "note": "k8v4"})
 
     def test_the_new_formats_can_be_streamed_and_automatic(self):
-        for kv in ("nvfp4", "k8v5", "int8", "q4_0", "fp16"):
+        for kv in ("nvfp4", "k8v5", "int8", "fp16"):
             s = self.run_js(f'console.log(JSON.stringify(K.state("{kv}", true)))')
             self.assertTrue(s["auto"] and not s["autoLocked"], kv)
 
@@ -120,7 +120,7 @@ class PageWiring(unittest.TestCase):
         html = (WEB / "index.html").read_text(encoding="utf-8")
         self.assertLess(html.index("web/kvram.js"), html.index("web/loader.js"))
         js = (WEB / "loader.js").read_text(encoding="utf-8")
-        self.assertIn('options: ["fp16", "int8", "nvfp4", "k8v5", "k8v4", "q4_0"]', js)
+        self.assertIn('options: ["fp16", "int8", "nvfp4", "k8v5", "k8v4"]', js)
         self.assertIn('name: "kv-ram-auto", kind: "bool", virtual: true', js)
         self.assertLess(js.index('name: "kv-ram-auto"'), js.index('name: "engine.kv-resident"'))
 

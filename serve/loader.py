@@ -44,8 +44,8 @@ CONTEXT_UI_MAX = 262144                 # the longest context the Loader offers
 
 # KV + indexer state per token of one session: 12 attention layers x (K/V cell + fp32 pooled indexer key 128 B +
 # page table 1 B) + RoPE table and cell scores (layer.cpp qsa_state_bytes, session.cpp session_bytes)
-KV_TOKEN_BYTES = {"fp16": 26384, "int8": 14480, "nvfp4": 8720, "k8v5": 12944, "q4_0": 8720, "k8v4": 11600}
-KV_CELL_BYTES = {"fp16": 2048, "int8": 1056, "nvfp4": 576, "k8v5": 928, "q4_0": 576, "k8v4": 816}    # one layer's K/V of one token
+KV_TOKEN_BYTES = {"fp16": 26384, "int8": 14480, "nvfp4": 8720, "k8v5": 12944, "k8v4": 11600}
+KV_CELL_BYTES = {"fp16": 2048, "int8": 1056, "nvfp4": 576, "k8v5": 928, "k8v4": 816}    # one layer's K/V of one token
 SESSION_FIXED = 126 * MiB               # GDN recurrence and conv history (36 layers) and the scratch of one session
 VERIFY_WINDOWS = 96 * MiB               # kWindowMib
 LATE_DEVICE = 96 * MiB                  # late allocations the engine keeps back in serve mode
@@ -90,7 +90,7 @@ ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.pref
 # "Valori sicuri" are computed from this PC and the model (safe()); SAFE is what that gives on one example PC (an RTX
 # 5090 with 32 GiB, 128 GiB of RAM, a processor with 8 performance and 16 efficiency cores, the IQ3_XXS file with its
 # drafter and vision projector), kept as a documented example and for the tests
-SAFE = {"engine.max-context": 262144, "engine.kv": "q4_0", "engine.prefill": "auto", "engine.spec": 7,
+SAFE = {"engine.max-context": 262144, "engine.kv": "nvfp4", "engine.prefill": "auto", "engine.spec": 7,
         "engine.expert-cache": "auto", "engine.resident-experts": True,
         "engine.vram-reserve-mib": 1536, "engine.ple-io": "direct", "engine.pool-workers": 15,
         "server.max-running": 1, "server.side-slot": 0, "server.vision": "dynamic"}
@@ -655,10 +655,10 @@ def problem_text(p: dict, lang: str = "en") -> str:
                 "start. Set image input to “off”.")
     if p["code"] == "vram":
         return (f"Non entra in VRAM: servono {g(p['need'])} GiB (riserva compresa), ne sono liberi {g(p['have'])}. "
-                "Riduci il contesto, usa una cache KV più piccola (q4_0), abbassa la riserva o spegni il drafter."
+                "Riduci il contesto, usa una cache KV più piccola (nvfp4), abbassa la riserva o spegni il drafter."
                 if lang == "it" else
                 f"Does not fit the VRAM: {g(p['need'])} GiB needed (reserve included), {g(p['have'])} GiB free. "
-                "Lower the context, use a smaller KV cache (q4_0), lower the reserve or turn the drafter off.")
+                "Lower the context, use a smaller KV cache (nvfp4), lower the reserve or turn the drafter off.")
     if p["code"] == "ple_ram":
         return (f"La tabella PLE in RAM non ci sta: servono {g(p['need'])} GiB di RAM, disponibili {g(p['have'])} "
                 f"e {g(p['keep'])} devono restare liberi ({sh}). Usa PLE direct."
@@ -728,7 +728,7 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
     """The safe values for this PC and this model, computed with the same rules as every plan: the user's share of
     the RAM and of the commit limit stays free (`keep_share`, else the saved one, else 15%); the VRAM reserve is
     `reserve_mib`, else the one the wizard saved, else reserve_proposal() for where the monitor is (`monitor`, else
-    the wizard's answer); the KV cache is the smallest (q4_0) and the context the longest that fits; the drafter is
+    the wizard's answer); the KV cache is the smallest (nvfp4) and the context the longest that fits; the drafter is
     on (spec 7) when the file has one; prefill auto; the experts are resident in RAM and the PLE table
     in RAM when they fit; the CPU workers follow the cores (hardware.pool_workers). `why`, when given, is filled with
     each value's reason {key: (English, Italian)}."""
@@ -753,7 +753,7 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
     mtp = bool(facts.get("has_mtp"))
     picked = pick_projector("auto", facts)
     vision = "dynamic" if picked and not picked["problem"] else "off"
-    out = {"engine.max-context": CONTEXT_STEPS[-1], "engine.kv": "q4_0", "engine.prefill": "auto",
+    out = {"engine.max-context": CONTEXT_STEPS[-1], "engine.kv": "nvfp4", "engine.prefill": "auto",
            "engine.spec": 7 if mtp else 0, "engine.expert-cache": "auto",
            "engine.resident-experts": True, "engine.vram-elastic": True, "engine.vram-reserve-mib": reserve, "engine.ple-io": "direct",
            "engine.pool-workers": workers, "server.max-running": 1, "server.side-slot": 0,
@@ -772,15 +772,15 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
         if with_ram["fits"] and "ram" not in with_ram["unknown"]:
             out["engine.ple-io"] = "ram"
     ctx = out["engine.max-context"]
-    kv = KV_TOKEN_BYTES["q4_0"] * ctx
+    kv = KV_TOKEN_BYTES["nvfp4"] * ctx
     reasons.update({
         "engine.max-context": (
             f"{ctx:,} tokens: the longest context that fits this PC with the rest of these values "
-            f"(KV cache {g(kv)} GiB in q4_0)." if ctx < CONTEXT_STEPS[0] else
-            f"The model's full context; with q4_0 its KV cache is {g(kv)} GiB.",
+            f"(KV cache {g(kv)} GiB in nvfp4)." if ctx < CONTEXT_STEPS[0] else
+            f"The model's full context; with nvfp4 its KV cache is {g(kv)} GiB.",
             f"{ctx:,} token: il contesto più lungo che ci sta su questo PC con gli altri valori (cache KV "
-            f"{gi(kv)} GiB in q4_0).".replace(",", ".", 1) if ctx < CONTEXT_STEPS[0] else
-            f"Il contesto intero del modello; con q4_0 la cache KV è di {gi(kv)} GiB."),
+            f"{gi(kv)} GiB in nvfp4).".replace(",", ".", 1) if ctx < CONTEXT_STEPS[0] else
+            f"Il contesto intero del modello; con nvfp4 la cache KV è di {gi(kv)} GiB."),
     })
     if not fitted:
         reasons["engine.max-context"] = (
@@ -789,8 +789,8 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
             f"{ctx:,} token, il più corto: con quello che è libero ora non ci sta nessun contesto; chiudi altri "
             "programmi (la previsione dice cosa manca).".replace(",", ".", 1))
     reasons.update({
-        "engine.kv": ("q4_0: the smallest KV cache, more VRAM left for experts.",
-                      "q4_0: la cache KV più piccola, più VRAM per gli esperti."),
+        "engine.kv": ("nvfp4: the smallest KV cache, more VRAM left for experts.",
+                      "nvfp4: la cache KV più piccola, più VRAM per gli esperti."),
         "engine.prefill": ("auto: the prompt is read in large chunks that borrow expert-cache slots.",
                            "auto: il prompt si legge a blocchi grandi che prendono in prestito posti della cache esperti."),
         "engine.spec": (("7: the drafter proposes up to 6 tokens per step; the usual best speed." if mtp else

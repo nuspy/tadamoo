@@ -588,7 +588,7 @@ class TheLoadersLoad(Base):
         voice_settings.set_enabled("avatar", True)                                     # a function waiting to load
         self.voice.calls.clear()
         self.log.clear()
-        code, body = self.req("POST", "/api/loader/load", {"values": {"engine.kv": "q4_0", **FITS}, "model": str(self.b)})
+        code, body = self.req("POST", "/api/loader/load", {"values": {"engine.kv": "nvfp4", **FITS}, "model": str(self.b)})
         self.assertEqual((code, body["status"], body["notes"]), (202, "restarting", ["model_restart"]))
         self.wait(self.svc.exit_request.is_set, "the server was not asked to end")
         self.assertEqual(self.voice.calls, [])                                         # not asked, not unloaded, not loaded

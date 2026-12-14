@@ -128,7 +128,6 @@
    "int8",
    "nvfp4",
    "k8v5",
-   "q4_0",
    "k8v4"
   ],
   "ple_io": [
@@ -256,7 +255,7 @@
     "engine.expert-profile-save": null,
     "engine.expert-profile-save-every": 10,
     "engine.keep-vram-commit": false,
-    "engine.kv": "q4_0",
+    "engine.kv": "nvfp4",
     "engine.kv-resident": 0,
     "engine.max-context": 262144,
     "engine.mmap-experts": false,
@@ -541,7 +540,7 @@
   },
   "safe": {
    "engine.expert-cache": "auto",
-   "engine.kv": "q4_0",
+   "engine.kv": "nvfp4",
    "engine.max-context": 262144,
    "engine.ple-io": "ram",
    "engine.pool-workers": 15,
@@ -832,7 +831,7 @@
  },
  "safe": {
   "engine.expert-cache": "auto",
-  "engine.kv": "q4_0",
+  "engine.kv": "nvfp4",
   "engine.max-context": 262144,
   "engine.ple-io": "ram",
   "engine.pool-workers": 15,
@@ -851,12 +850,12 @@
    "it": "auto: tutta la VRAM che resta oltre la riserva contiene esperti."
   },
   "engine.kv": {
-   "en": "q4_0: the smallest KV cache, more VRAM left for experts.",
-   "it": "q4_0: la cache KV più piccola, più VRAM per gli esperti."
+   "en": "nvfp4: the smallest KV cache, more VRAM left for experts.",
+   "it": "nvfp4: la cache KV più piccola, più VRAM per gli esperti."
   },
   "engine.max-context": {
-   "en": "The model's full context; with q4_0 its KV cache is 2.1 GiB.",
-   "it": "Il contesto intero del modello; con q4_0 la cache KV è di 2,1 GiB."
+   "en": "The model's full context; with nvfp4 its KV cache is 2.1 GiB.",
+   "it": "Il contesto intero del modello; con nvfp4 la cache KV è di 2,1 GiB."
   },
   "engine.ple-io": {
    "en": "ram: the PLE table fits in RAM with 15% of RAM and of the commit free.",

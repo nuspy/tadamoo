@@ -39,7 +39,7 @@ class Plan(unittest.TestCase):
             p = loader.plan({"engine.kv": kv, "engine.max-context": 100000, "server.side-slot": 0}, F, ROOMY)
             kv_item = next(i for i in p["vram"]["items"] if i["key"] == "kv")
             self.assertEqual(kv_item["bytes"], per * 100000 + loader.SESSION_FIXED, kv)
-        self.assertLess(loader.KV_TOKEN_BYTES["q4_0"], loader.KV_TOKEN_BYTES["k8v4"] < loader.KV_TOKEN_BYTES["int8"]
+        self.assertLess(loader.KV_TOKEN_BYTES["nvfp4"], loader.KV_TOKEN_BYTES["k8v4"] < loader.KV_TOKEN_BYTES["int8"]
                         and loader.KV_TOKEN_BYTES["int8"])
 
     def test_each_conversation_may_reach_the_whole_context_and_the_pool_is_counted_once(self):
@@ -270,7 +270,7 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertTrue(body["editable"], body["reason"])
         self.assertEqual(body["values"]["engine.kv"], "int8")
-        self.assertEqual(body["safe"]["engine.kv"], "q4_0")
+        self.assertEqual(body["safe"]["engine.kv"], "nvfp4")
         self.assertEqual(body["safe"]["engine.ple-io"], "ram")          # roomy: the PLE table fits
         self.assertIn("it", body["safe_why"]["engine.kv"])
         self.assertTrue(body["plan"]["fits"])
@@ -284,9 +284,9 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertNotIn("engine.spec-min-p", body["values"])
         self.assertNotIn("engine.spec-min-p", body["fields"])
-        code, body = self.post("plan", {"values": {"engine.kv": "q4_0", "engine.spec-min-p": 0.5}})   # an old form
+        code, body = self.post("plan", {"values": {"engine.kv": "nvfp4", "engine.spec-min-p": 0.5}})   # an old form
         self.assertEqual(code, 200, body)
-        code, body = self.post("load", {"values": {"engine.kv": "q4_0", "engine.spec-min-p": 0.5}},
+        code, body = self.post("load", {"values": {"engine.kv": "nvfp4", "engine.spec-min-p": 0.5}},
                                Origin=f"http://127.0.0.1:{self.port}")
         self.assertEqual(code, 202, body)
         self.assertEqual(body["changed"], ["engine.kv"])
@@ -294,7 +294,7 @@ class OverHttp(unittest.TestCase):
         self.assertNotIn("spec-min-p", json.loads(Path(self.path).read_text(encoding="utf-8"))["engine"])
 
     def test_plan_is_a_computation(self):
-        code, body = self.post("plan", {"values": {"engine.kv": "q4_0", "engine.max-context": 262144}})
+        code, body = self.post("plan", {"values": {"engine.kv": "nvfp4", "engine.max-context": 262144}})
         self.assertEqual(code, 200, body)
         self.assertIn("speed", body)
         self.assertEqual(body["slot_context"], 262144)
@@ -401,22 +401,22 @@ class EngineRestart(unittest.TestCase):
                 seen.append(("release", svc.loading))
                 orig.release()
         svc.fifo = Watch()
-        cfg = {"engine_bin": "new-bin", "args": ["--model", "m", "--kv", "q4_0"], "log": "log2"}
+        cfg = {"engine_bin": "new-bin", "args": ["--model", "m", "--kv", "nvfp4"], "log": "log2"}
         a = mock.Mock(model="m", engine_bin="new-bin", gpu=None, vision="off", max_running=None,
                       port=7232, config=None, shared_context=None, sampling_launch={}, sampling_cli=set())
         sup = supervisor.Supervisor(svc, [], mock=False)
         sup.auto_calibrate = False
         with mock.patch.object(supervisor, "engine_config", return_value=cfg), \
-                mock.patch.object(sup, "_parse", return_value=(a, ["--kv", "q4_0"])), \
+                mock.patch.object(sup, "_parse", return_value=(a, ["--kv", "nvfp4"])), \
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertTrue(sup.reload(wait=True))
         self.assertEqual(sup.status()["phase"], "ready", sup.status())
-        self.assertEqual(svc.engine.calls, ["close", ("restart", 1, ("--model", "m", "--kv", "q4_0"))])
+        self.assertEqual(svc.engine.calls, ["close", ("restart", 1, ("--model", "m", "--kv", "nvfp4"))])
         self.assertEqual(svc.engine.spawn[0], "new-bin")
         self.assertEqual(svc.engine.spawn[3], "log2")
         self.assertEqual(seen, [("acquire", False), ("restart", True), ("release", False)])   # loading under the fifo
         self.assertFalse(svc.loading)
-        self.assertEqual(svc.settings_info["running"]["engine.kv"], "q4_0")
+        self.assertEqual(svc.settings_info["running"]["engine.kv"], "nvfp4")
 
 
 class CommitLimit(unittest.TestCase):

@@ -287,7 +287,7 @@ class ProfileSummaries(unittest.TestCase):
             c.close()
 
     def test_summaries_match_the_loaders_plan(self):
-        values = {"engine.max-context": 131072, "engine.kv": "q4_0", "engine.spec": 7}
+        values = {"engine.max-context": 131072, "engine.kv": "nvfp4", "engine.spec": 7}
         profiles.change({"action": "save", "kind": "load", "name": "Machine Default", "values": values})
         code, lst = self.req("GET", "/api/profiles")
         self.assertEqual(code, 200)
