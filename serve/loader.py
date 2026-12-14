@@ -44,8 +44,8 @@ CONTEXT_UI_MAX = 262144                 # the longest context the Loader offers
 
 # KV + indexer state per token of one session: 12 attention layers x (K/V cell + fp32 pooled indexer key 128 B +
 # page table 1 B) + RoPE table and cell scores (layer.cpp qsa_state_bytes, session.cpp session_bytes)
-KV_TOKEN_BYTES = {"fp16": 26384, "int8": 14480, "q4_0": 8720, "k8v4": 11600}
-KV_CELL_BYTES = {"fp16": 2048, "int8": 1056, "q4_0": 576, "k8v4": 816}    # one layer's K/V of one token
+KV_TOKEN_BYTES = {"fp16": 26384, "int8": 14480, "nvfp4": 8720, "k8v5": 12944, "q4_0": 8720, "k8v4": 11600}
+KV_CELL_BYTES = {"fp16": 2048, "int8": 1056, "nvfp4": 576, "k8v5": 928, "q4_0": 576, "k8v4": 816}    # one layer's K/V of one token
 SESSION_FIXED = 126 * MiB               # GDN recurrence and conv history (36 layers) and the scratch of one session
 VERIFY_WINDOWS = 96 * MiB               # kWindowMib
 LATE_DEVICE = 96 * MiB                  # late allocations the engine keeps back in serve mode
@@ -327,6 +327,24 @@ def effective(values: dict) -> dict:
     return out
 
 
+def is_kv_auto(value) -> bool:
+    """`engine.kv-resident` left to the Loader: the word "auto" instead of a number of cells."""
+    return isinstance(value, str) and value.strip().lower() == "auto"
+
+
+def kv_auto_cells(first: dict, v: dict) -> int:
+    """The cells of each layer's KV that stay in VRAM when the Loader decides, from `first`, the plan with all the KV in
+    VRAM: 0 (all of it) while that plan fits, else all but what the VRAM is short of, never fewer than KV_RESIDENT_MIN;
+    0 as well for a format the engine cannot stream and for a context no longer than the cells a streamed layer keeps."""
+    kvf = v["engine.kv"] if v["engine.kv"] in KV_CELL_BYTES else "fp16"
+    ctx = slot_context(v)
+    short = max((x["need"] - x["have"] for x in first["problems"] if x["code"] == "vram" and x.get("have") is not None), default=0)
+    if short <= 0 or kvf == "k8v4" or ctx <= KV_RESIDENT_MIN:
+        return 0
+    keep = ctx - -(-short // (ATTENTION_LAYERS * KV_CELL_BYTES[kvf]))
+    return 0 if keep >= ctx else max(KV_RESIDENT_MIN, keep)
+
+
 def slot_context(v: dict) -> int:
     """The context a conversation may reach: the whole --max-context (the engine's KV pool always holds one of that size)."""
     return int(v["engine.max-context"])
@@ -448,6 +466,11 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     adds what an earlier load of this model really took above its plan. Bytes throughout."""
     share = free_share() if keep_share is None else keep_share
     v = effective(values)
+    auto_kv = None
+    if is_kv_auto(v["engine.kv-resident"]):             # the Loader decides: the plan with all the KV in VRAM says how much does not fit
+        first = plan({**values, "engine.kv-resident": 0}, facts, system, holds, holds_vram, keep_share, correction)
+        auto_kv = kv_auto_cells(first, v)
+        v = effective({**values, "engine.kv-resident": auto_kv})
     holds = holds or {"ram": 0, "commit": 0}
     par = max(1, int(v["server.max-running"]))
     ctx = slot_context(v)
@@ -474,6 +497,10 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     kv_host = pool_cell * ctx if streamed else 0
     if streamed:
         notes.append({"code": "kv_stream", "cells": vram_cells, "vram": kv, "host": kv_host})
+    if auto_kv is not None and streamed:
+        notes.append({"code": "kv_auto", "cells": auto_kv})
+    elif auto_kv is not None:
+        notes.append({"code": "kv_auto_fits"})
     # the technical session: one more session of its own, short context (the engine carves it like the others)
     side = side_context(v)
     side_streamed = streamed and side > vram_cells
@@ -608,6 +635,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
         "unknown": [k for k, x in (("vram", vram_avail), ("ram", ram_avail), ("commit", commit_avail)) if x is None],
         "fits": not problems, "problems": problems,
         "kv_bytes_per_token": KV_TOKEN_BYTES[kvf],
+        "kv_auto": None if auto_kv is None else {"cells": auto_kv},
         "vision_hold": {"release": released, "bytes": held if released else 0},
         "projector": None if projector is None else {k: projector[k] for k in ("value", "name", "bytes", "fix")},
         "projectors": [{k: o[k] for k in ("value", "name", "bytes", "fix", "problem")} for o in projector_options(facts)],

@@ -126,6 +126,8 @@
   "kv": [
    "fp16",
    "int8",
+   "nvfp4",
+   "k8v5",
    "q4_0",
    "k8v4"
   ],
@@ -170,6 +172,7 @@
     "vram": 0
    },
    "fits": true,
+   "kv_auto": null,
    "kv_bytes_per_token": 8720,
    "notes": [],
    "parallel": 1,
@@ -365,6 +368,7 @@
     "vram": 0
    },
    "fits": true,
+   "kv_auto": null,
    "kv_bytes_per_token": 14480,
    "notes": [
     {
@@ -585,6 +589,7 @@
    "vram_free": 33285996544,
    "vram_total": 34359738368
   },
+  "kv_auto": null,
   "kv_bytes_per_token": 14480,
   "model": {
    "cvecs": [],

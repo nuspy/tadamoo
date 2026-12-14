@@ -331,7 +331,7 @@ class ProxyTests(ServerBase):
                          sorted(["GET /status", "GET /components/status", "GET /functions", "GET /brain/state", "GET /session/state", "GET /diag/brain", "POST /session/start",
                                  "GET /session/language", "POST /session/language", "GET /engines/voices", "GET /voices/cloned",
                                  "POST /session/stop", "POST /session/new", "POST /brain/say", "POST /brain/voice/confirm", "GET /call/approvals", "GET /call/audit",
-                                 "GET /call/voice", "POST /call/voice/confirm", "GET /gateway",
+                                 "GET /call/voice", "POST /call/voice/confirm", "GET /call/log", "POST /call/log/open", "GET /gateway",
                                  # the avatar (serve/tests/test_voice_avatar_proxy.py)
                                  "GET /avatar/state", "GET /avatar/list", "GET /avatar/output", "GET /avatar/enhance", "GET /avatar/engines", "GET /avatar/prepare", "POST /avatar/prepare", "POST /avatar/prepare/cancel",
                                  "POST /avatar/speak", "POST /avatar/start", "POST /avatar/wizard/start",

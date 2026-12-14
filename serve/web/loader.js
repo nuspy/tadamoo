@@ -9,7 +9,8 @@
     { group: "reserve", name: "engine.vram-reserve-mib", kind: "reserve" },
     { group: "context", name: "engine.max-context", kind: "int", min: 256, max: 262144, step: 1024,
       list: [4096, 8192, 16384, 32768, 65536, 131072, 262144] },
-    { group: "context", name: "engine.kv", kind: "choice", options: ["fp16", "int8", "k8v4", "q4_0"] },
+    { group: "context", name: "engine.kv", kind: "choice", options: ["fp16", "int8", "nvfp4", "k8v5", "k8v4", "q4_0"] },
+    { group: "context", name: "kv-ram-auto", kind: "bool", virtual: true },       // "auto" in engine.kv-resident: the Loader decides the split
     { group: "context", name: "engine.kv-resident", kind: "int", min: 0, max: 262144, step: 1024 },
     { group: "context", name: "engine.rope-scaling", kind: "choice", options: ["none", "linear", "yarn"], defText: "d.model" },
     { group: "context", name: "engine.rope-scale", kind: "num", min: 1, max: 1024, step: "any" },
@@ -67,7 +68,7 @@
   const GiBn = 2 ** 30;
   const gib = n => nfmt(n / GiBn, 1);
   let INFO = null, PROF = null, seq = 0, timer = 0, poll = 0;
-  const RX = "engine.relaxed-drafting", SIDE = "server.side-slot";
+  const RX = "engine.relaxed-drafting", SIDE = "server.side-slot", KVAUTO = "kv-ram-auto", KVRES = "engine.kv-resident";
   const fallback = { "engine.relaxed-drafting": "off", "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.kv": "fp16", "engine.ple-io": "ram", "engine.script-filter": "off" };
 
   /* ---- the form: the model's own groups go in the Model section, under the model to load; the others below it ---- */
@@ -119,6 +120,7 @@
       }
       if (f.name === RX) d.insertAdjacentHTML("beforeend", '<div class="rx-note" id="rx-note" role="status" aria-live="polite"></div>');
       if (f.name === SIDE) d.insertAdjacentHTML("beforeend", '<div class="rx-note" id="side-note" role="status" aria-live="polite" hidden></div>');
+      if (f.name === KVRES) d.insertAdjacentHTML("beforeend", '<div class="rx-note" id="kvram-note" role="status" aria-live="polite"></div>');
       d.insertAdjacentHTML("beforeend", `<p class="help unsup" hidden>${esc(T(f.windows ? "ld.windows" : "ld.unsupported"))}</p>`);
       grid.append(d);
     }
@@ -235,6 +237,7 @@
       if (isNum(f)) { const n = Number(raw.replace(",", ".")); out[f.name] = Number.isFinite(n) ? n : raw; continue; }
       out[f.name] = f.kind !== "path" && /^\d+$/.test(raw) ? Number(raw) : raw;
     }
+    out[KVRES] = TadamooKvRam.toValue(el(KVAUTO).checked, out[KVRES]);
     if (!el("mtp").checked) out["engine.spec"] = 0;
     else if (out["engine.spec"] == null || out["engine.spec"] < 2) out["engine.spec"] = 7;
     out[CV] = cvecValue();
@@ -272,6 +275,9 @@
       } else e.value = x == null ? "" : String(x);
     }
     cvecWrite(v[CV]);
+    const kvAuto = TadamooKvRam.isAuto(v[KVRES]);
+    el(KVAUTO).checked = kvAuto;
+    if (kvAuto) el(KVRES).value = "";
     const spec = Number(v["engine.spec"] ?? 0);
     el("mtp").checked = spec >= 2;
     if (spec < 2) el("engine.spec").value = "";
@@ -352,6 +358,14 @@
     // while relaxed drafting is on, the drafter stays on (what it needs)
     const rx = !!el(RX).value;
     el("mtp").disabled = rx && el("mtp").checked;
+    // KV cache in RAM: the automatic switch takes the cell count out of the user's hands; k8v4 cannot be streamed at all
+    const kvf = el("engine.kv").value || ((INFO && INFO.defaults) || {})["engine.kv"] || "fp16";
+    const kvs = TadamooKvRam.state(kvf, el(KVAUTO).checked);
+    el(KVAUTO).checked = kvs.auto;
+    el(KVAUTO).disabled = kvs.autoLocked;
+    el(KVRES).disabled = kvs.numberLocked || bad.has(KVRES);
+    if (kvs.clearNumber) el(KVRES).value = "";
+    kvNote(null);
     const side = Number(el(SIDE).value || 0);
     const note = $("#side-note");
     if (note) { note.hidden = !(side > 0); note.textContent = side > 0 ? T("side.on", nfmt(side)) : ""; }
@@ -390,7 +404,26 @@
           <button type="button" class="btn" data-act="length-set" ${can ? "" : "disabled"}>${esc(T("ln.set.save"))}</button></div>
       </section>`;
   }
+  /* the line under the KV-in-RAM fields: what the switch does now and, from the last plan, how much RAM the KV takes */
+  let kvPlan = null;
+  function kvNote(p) {
+    if (p) kvPlan = p;
+    const box = $("#kvram-note");
+    if (!box) return;
+    const kvf = el("engine.kv").value || "fp16";
+    const host = kvPlan ? ((kvPlan.ram && kvPlan.ram.items) || []).find(i => i.key === "kv_host") : null;
+    const gbHost = host ? gib(host.bytes) : "0";
+    let text;
+    const mode = TadamooKvRam.state(kvf, el(KVAUTO).checked).note;
+    if (mode === "k8v4") text = T("kvram.k8v4");
+    else if (mode === "auto") {
+      const cells = kvPlan && kvPlan.kv_auto ? kvPlan.kv_auto.cells : null;
+      text = cells == null ? T("kvram.auto.wait") : cells > 0 ? T("kvram.auto.some", nfmt(cells), gbHost) : T("kvram.auto.none");
+    } else text = host && host.bytes > 0 ? T("kvram.manual.some", gbHost) : T("kvram.manual.none");
+    box.textContent = text;
+  }
   function sideHtml(p) {
+    kvNote(p);
     const v = p.vram, r = p.ram, c = p.commit, s = p.speed || {}, h = p.engine_holds || {};
     const holds = ((h.ram || h.commit) ? [T("pr.holds", gib((h.commit || 0) + (h.vram || 0)))] : [])
       .concat(p.vision_hold && p.vision_hold.release ? [T("pr.vision.released", gib(p.vision_hold.bytes))] : []);
@@ -399,7 +432,7 @@
     // what the memory settings did to the figures: the KV split, the resident budget, the caches' formula
     const gb = n => gib(n || 0);
     const noteText = n => T("pn." + n.code, ...({
-      kv_stream: [nfmt(n.cells), gb(n.vram), gb(n.host)], kv_fits: [nfmt(n.cells)], kv_k8v4: [], mmap_wins: [], side: [nfmt(n.context), gb(n.kv)],
+      kv_stream: [nfmt(n.cells), gb(n.vram), gb(n.host)], kv_fits: [nfmt(n.cells)], kv_k8v4: [], kv_auto: [nfmt(n.cells)], kv_auto_fits: [], mmap_wins: [], side: [nfmt(n.context), gb(n.kv)],
       budget: [gb(n.bytes)], caches: [nfmt(n.checkpoints), nfmt(n.slots), gb(n.parked)],
     }[n.code] || []));
     const pnotes = (p.notes || []).map(noteText);

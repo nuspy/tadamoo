@@ -185,7 +185,7 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(body["running"]["engine.spec"], 3)
         self.assertEqual(body["from_command_line"], ["engine.spec"])
         self.assertIn("engine.kv", body["fields"])
-        self.assertEqual(body["limits"]["kv"], ["fp16", "int8", "q4_0", "k8v4"])
+        self.assertEqual(body["limits"]["kv"], ["fp16", "int8", "nvfp4", "k8v5", "q4_0", "k8v4"])
         self.assertIn("started again", body["note"])
 
     def test_save(self):

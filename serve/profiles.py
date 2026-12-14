@@ -160,6 +160,9 @@ def check_load(values) -> dict:
         if value is None or value == "":
             continue
         section, key = name.split(".", 1)
+        if name == "engine.kv-resident" and loader.is_kv_auto(value):    # the switch "KV cache in RAM: automatic": kept as the word
+            out[name] = "auto"
+            continue
         out[name] = settings.check_value(section, key, value)
     settings.check_combination({k.split(".", 1)[1]: v for k, v in out.items() if k.startswith("engine.")})
     return out
@@ -293,10 +296,12 @@ def summary(values: dict, facts: dict, system: dict | None, holds: dict | None =
         parts.append(f"{v['server.max-running']} slots")
     if int(v["server.side-slot"] or 0) > 0:
         parts.append(f"technical session {v['server.side-slot']}")
+    if loader.is_kv_auto(v["engine.kv-resident"]):
+        parts.append("KV in RAM auto")
     out = {"text": " · ".join(parts), "port": values.get("server.port", DEFAULT_PORT)}
     if system:
         p = loader.plan(values, facts, system, holds, holds_vram)
-        s = loader.predict_speed(p, loader.best_calibration(facts, values))   # as the Loader's own prediction
+        s = loader.predict_speed(p, loader.best_calibration(facts, {**values, "engine.kv-resident": p["values"]["engine.kv-resident"]}))   # as the Loader's own prediction
         out.update(vram_gb=round(p["vram"]["need"] / 1e9, 1), tok_s=round(s["decode"]), fits=p["fits"])
     return out
 
@@ -528,6 +533,21 @@ def export() -> dict:
     return {"format": "basalt-profiles", "version": 1, "load": _read()["load"]}
 
 
+def _kv_auto_now(values: dict, model: str | None, reserve_mib: int | None) -> int:
+    """The cells of KV kept in VRAM that "KV cache in RAM: automatic" comes to for `model` on this PC now (0: all in VRAM,
+    also when the model or the memory cannot be read)."""
+    facts = _model_facts(model, None)
+    if not facts:
+        return 0
+    if reserve_mib is not None:
+        values = {**values, "engine.vram-reserve-mib": reserve_mib}
+    try:
+        cells = (loader.plan(values, facts, loader.system_now())["kv_auto"] or {}).get("cells", 0)
+    except (OSError, ValueError, KeyError):
+        return 0
+    return int(cells)
+
+
 def apply(name: str, config: str, model: str | None = None, reserve_mib: int | None = None) -> dict:
     """Write load profile `name` into the config file (FILE.bak kept, every other key as it was); its values. The
     model is `model` when given, else the profile's, else the config file's stays (Valori sicuri); `reserve_mib`,
@@ -541,6 +561,8 @@ def apply(name: str, config: str, model: str | None = None, reserve_mib: int | N
     values = get_load(name, facts)
     if values is None:
         raise KeyError(name)
+    if loader.is_kv_auto(values.get("engine.kv-resident")):      # the config file gets the number the plan chooses now, never the word
+        values = {**values, "engine.kv-resident": _kv_auto_now(values, model or get_model(name) or settings.model_of(config), reserve_mib)}
     if reserve_mib is not None:
         values = {**values, "engine.vram-reserve-mib": settings.check_value("engine", "vram-reserve-mib", reserve_mib)}
     current = settings.values_of(settings.read_file(config), settings.LOADER_FIELDS)
@@ -590,6 +612,8 @@ def compare(running: dict, running_model: str | None, requested: dict, requested
     if requested_model and not _same_path(requested_model, running_model):
         out.append({"field": "server.model", "running": running_model, "requested": requested_model})
     for f in COMPARED:
+        if f == "engine.kv-resident" and loader.is_kv_auto(q.get(f)):    # the Loader chooses it at each load: nothing to compare
+            continue
         if not _same_value(r.get(f), q.get(f)):
             item = {"field": f, "running": r.get(f), "requested": q.get(f)}
             if f == "server.vision":                        # a GPU number is shown with the card's name

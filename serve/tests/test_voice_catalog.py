@@ -50,7 +50,7 @@ class CatalogShapeTest(unittest.TestCase):
 
     def test_the_tts_engines_match_the_voice_services_own_catalog(self):
         text = (ROOT / "voice/callbridge/engines/catalog.py").read_text(encoding="utf-8")
-        ids = set(re.findall(r'EngineSpec\(\s*id="(\w+)"', text))
+        ids = set(re.findall(r'EngineSpec\(\s*id="(\w+)"', text)) - {"cloud"}      # a provider's voice (Models > Providers), not a model
         self.assertEqual({e["engine"] for e in vc.models_of("tts")}, ids)
         langs = {m.group(1): re.findall(r'"(\w\w)"', m.group(2)) for m in
                  re.finditer(r'id="(xtts|cosyvoice|qwen3tts|orpheus|dia|chatterbox)".*?langs=\(([^)]*)\)', text, re.S)}

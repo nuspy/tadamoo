@@ -14,7 +14,7 @@ from serve.origin_guard import check_hostname
 from serve.config import RUNNING_MAX, REMOVED_ENGINE_KEYS, REMOVED_SERVER_KEYS, SIDE_SLOT_DEFAULT, SIDE_SLOT_MIN, build_parser, single_settings, read_config, ENTRY_OPTIONS, MODEL_OPTIONS
 from serve.engine.vision import VISION_MODES, vision_mode
 
-KV_MODES = ("fp16", "int8", "q4_0", "k8v4")          # the engine's --kv (q4 is read as q4_0)
+KV_MODES = ("fp16", "int8", "nvfp4", "k8v5", "q4_0", "k8v4")          # the engine's --kv (q4 is read as q4_0)
 SPEC_MAX = 8                                         # kVerifyMaxT: the longest verify window
 CONTEXT_MAX = 2147483647 - 8                         # the engine keeps positions below 2^31
 VRAM_RESERVE_MIN_MIB = 256                         # the engine refuses a smaller reserve
@@ -316,7 +316,9 @@ def check_value(section: str, key: str, value):
 
 def check_combination(eng: dict) -> None:
     """ValueError for engine settings that cannot go together; `eng` maps engine keys (normalized, no section) to values."""
-    if str(eng.get("kv", "")).lower() == "k8v4" and eng.get("kv-resident") not in (None, False, 0, "0"):
+    resident = eng.get("kv-resident")
+    auto = isinstance(resident, str) and resident.strip().lower() == "auto"      # a load profile's word: the Loader decides, and keeps k8v4 whole
+    if str(eng.get("kv", "")).lower() == "k8v4" and resident not in (None, False, 0, "0") and not auto:
         raise ValueError("engine.kv: k8v4 does not work with kv-resident streaming")
     if eng.get("mmap-experts") is True and (eng.get("resident-experts") is True
                                             or eng.get("resident-budget-gib") not in (None, False)):

@@ -156,7 +156,7 @@ def evaluate(svc, values: dict, lang: str = "en", model: str | None = None, voic
     p["vision_gpu"] = {"index": int(mode), "name": hardware.gpu_name(mode)} if mode.isdigit() else None
     p["gpu"] = hardware.gpu(getattr(svc, "gpu_index", 0))
     p["warnings"] = loader.reserve_warnings(values, p["gpu"])
-    cal = loader.best_calibration(facts, values)
+    cal = loader.best_calibration(facts, {**values, "engine.kv-resident": p["values"]["engine.kv-resident"]})   # "auto" as the number it came to
     p["speed"] = loader.predict_speed(p, cal)
     p["problems"] = [{**x, "text": loader.problem_text(x, "en"), "text_it": loader.problem_text(x, "it")}
                      for x in p["problems"]]
@@ -175,6 +175,9 @@ def clean(values) -> dict:
         if name not in FIELD_NAMES:
             raise ValueError(f"{name}: not a field the Loader sets")
         section, key = name.split(".", 1)
+        if name == "engine.kv-resident" and loader.is_kv_auto(value):    # the Loader's own word: resolved to a number at each load
+            out[name] = "auto"
+            continue
         out[name] = None if value is None or value == "" else settings.check_value(section, key, value)
     return out
 
@@ -259,7 +262,8 @@ def load(svc, req: dict, voice_done: bool = False) -> dict:
     model = req.get("model") if isinstance(req, dict) else None
     try:
         values = clean(req.get("values") if isinstance(req, dict) else None)
-        settings.preview(path, values, settings.LOADER_FIELDS) if values else None
+        auto_kv = values.get("engine.kv-resident") == "auto"       # the file gets the number the plan chooses, never the word
+        settings.preview(path, {**values, "engine.kv-resident": 0} if auto_kv else values, settings.LOADER_FIELDS) if values else None
         if model is not None:
             model = settings.check_model_value("model", model)
     except ValueError as e:
@@ -289,6 +293,10 @@ def load(svc, req: dict, voice_done: bool = False) -> dict:
         if first is not None:
             return first
     p = evaluate(svc, merged, model=model, voice_commit=voice_commit)
+    if auto_kv:
+        cells = (p.get("kv_auto") or {}).get("cells", 0)
+        values = {**values, "engine.kv-resident": cells}
+        merged = {**merged, "engine.kv-resident": cells}
     if not p["fits"] and not force:
         raise Refused(422, {"error": {"type": "insufficient_memory", "code": "does_not_fit",
                                       "message": " ".join(x["text"] for x in p["problems"])},
