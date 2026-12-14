@@ -3,8 +3,9 @@
 //   ds41_vision_reserve_test
 //
 // Writes a one-layer deepseek41v projector and encodes a small and a large picture with fresh encoders as the reference.
-// Then, with the card filled: the projector upload and the large picture's work buffers are refused with no CUDA error
-// left behind, and the small picture still reserves. With the room given back (what the expert tier's lend does), the
+// Then, with the card filled: the large picture's work buffers are refused, and the projector upload is refused or, on a
+// driver that pages out to the host, lands with the room query reading the card full - with no CUDA error left behind -
+// and the small picture still reserves. With the room given back (what the expert tier's lend does), the
 // same encoder encodes both pictures bit for bit as the fresh ones did. Exit status 77 without a CUDA device, or when
 // the card stops answering the harness's calls and nothing had failed yet (the operation that said no is printed, and
 // the checks after it are skipped rather than run against a dead context); 1 when any check failed, including one that
@@ -307,11 +308,19 @@ int main() {
         return skip(tight.why(), "the card was never filled, so the projector refusal would prove nothing");
     }
     {
+        // A driver that pages allocations out to the host's RAM (WDDM) grants a request this small past what the card
+        // reports free; the weights then land and the room query reads the card full, which is what the session's floor
+        // check reads.  Elsewhere the upload is refused.
         VisionEncoder late;
         err.clear();
         const bool loaded = late.init(mp, blas, err);
-        check("projector upload is refused" + (loaded ? std::string() : ": " + err), !loaded && !err.empty());
-        check("no CUDA error left behind by the refusal", cudaGetLastError() == cudaSuccess);
+        size_t free_now = 0, total_now = 0;
+        const bool asked = cudaMemGetInfo(&free_now, &total_now) == cudaSuccess;
+        if (loaded)
+            check("projector upload lands and the room query reads the card full", asked && free_now <= ((size_t) 8 << 20));
+        else
+            check("projector upload is refused: " + err, !err.empty());
+        check("no CUDA error left behind by the upload", cudaGetLastError() == cudaSuccess);
     }
     tight.release();
     if (!tight.healthy()) {
