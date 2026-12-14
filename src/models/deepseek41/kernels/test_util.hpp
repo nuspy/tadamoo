@@ -86,9 +86,89 @@ bool read_vec(const std::string& path, std::vector<T>& v) {
     return true;
 }
 
+/// std::normal_distribution<float> as libstdc++ draws it from an mt19937, with the same bits on every platform.  The
+/// engine's frozen hashes are of kernel outputs on inputs drawn this way; the other libraries' distributions (and their
+/// log) give other floats, so the same kernel would hash differently there.  Marsaglia's polar method, the uniform from
+/// one 32-bit draw, and logf as glibc computes it (a table, then a polynomial in double with fused multiply-adds, spelled
+/// out so no compiler's contraction changes it).
+class Normal {
+public:
+    Normal(float mean = 0.f, float sigma = 1.f) : mean_(mean), sigma_(sigma) {}
+    template <class G>
+    float operator()(G& g) {
+        float ret;
+        if (have_) {
+            have_ = false;
+            ret = saved_;
+        } else {
+            float x, y, r2;
+            do {
+                x = (float) ((double) (2.0f * unit(g)) - 1.0);
+                y = (float) ((double) (2.0f * unit(g)) - 1.0);
+                const volatile float xx = x * x, yy = y * y;   // stored, so never fused into the add
+                r2 = xx + yy;
+            } while ((double) r2 > 1.0 || (double) r2 == 0.0);
+            const float mult = std::sqrt(-2 * logf_glibc(r2) / r2);
+            saved_ = x * mult;
+            have_ = true;
+            ret = y * mult;
+        }
+        const volatile float scaled = ret * sigma_;
+        return scaled + mean_;
+    }
+
+private:
+    template <class G>
+    static float unit(G& g) {
+        const float u = (float) (uint32_t) g() / 4294967296.0f;
+        return u >= 1.0f ? std::nextafter(1.0f, 0.0f) : u;
+    }
+    static float logf_glibc(float x) {   // x finite and above 0
+        static const struct { double invc, logc; } T[16] = {
+            {1.398907162146528, -0.33569133332882284},
+            {1.3403141896637998, -0.2929040563774074},
+            {1.286432210124115, -0.2518726580937369},
+            {1.2367150214269895, -0.21245868807117255},
+            {1.1906977166711752, -0.17453945183745634},
+            {1.1479821020556429, -0.1380057072319758},
+            {1.1082251448272158, -0.10275976698545139},
+            {1.0711297413057381, -0.06871392447020525},
+            {1.036437278977283, -0.0357891387398228},
+            {1.0, 0.0},
+            {0.9492859795739057, 0.05204517742929496},
+            {0.8951049428609004, 0.11081431298787942},
+            {0.8476821620351103, 0.1652495223695143},
+            {0.8050314851692001, 0.21687389031699977},
+            {0.7664671008843108, 0.2659635028121397},
+            {0.731428603316328, 0.3127556664073557},
+        };
+        constexpr double kLn2 = 0.6931471805599453, kA0 = -0.25089342214237154, kA1 = 0.333456765744066,
+                         kA2 = -0.4999997485802103;
+        uint32_t ix;
+        std::memcpy(&ix, &x, 4);
+        if (ix == 0x3f800000u) return 0.0f;
+        const uint32_t tmp = ix - 0x3f330000u;
+        const int i = (int) ((tmp >> 19) % 16);
+        const int k = (int32_t) tmp >> 23;
+        const uint32_t iz = ix - (tmp & 0xff800000u);
+        float zf;
+        std::memcpy(&zf, &iz, 4);
+        const double r = std::fma((double) zf, T[i].invc, -1.0);
+        const double y0 = std::fma((double) k, kLn2, T[i].logc);
+        const double r2 = r * r;
+        double y = std::fma(kA1, r, kA2);
+        y = std::fma(kA0, r2, y);
+        y = std::fma(y, r2, y0 + r);
+        return (float) y;
+    }
+    float mean_, sigma_;
+    float saved_ = 0.f;
+    bool have_ = false;
+};
+
 inline std::vector<float> randn(size_t n, uint32_t seed, float sigma = 1.f, float mean = 0.f) {
     std::mt19937 g(seed);
-    std::normal_distribution<float> d(mean, sigma);
+    Normal d(mean, sigma);
     std::vector<float> v(n);
     for (auto& x : v) x = d(g);
     return v;

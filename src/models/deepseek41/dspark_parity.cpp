@@ -102,7 +102,7 @@ void verdict(const char* what, const dstest::Err& e, double tol) {
 
 int main() {
     std::mt19937 rng(7);
-    std::normal_distribution<float> nd(0.f, 1.f);
+    dstest::Normal nd(0.f, 1.f);
     cudaEvent_t e0, e1;
     cudaEventCreate(&e0);
     cudaEventCreate(&e1);

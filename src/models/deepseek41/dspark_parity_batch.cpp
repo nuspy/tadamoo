@@ -25,7 +25,7 @@ using dstest::Dev;
 
 namespace dspark_parity_detail {
 
-void dspark_parity_batch(std::mt19937& rng, std::normal_distribution<float>& nd, cudaEvent_t e0, cudaEvent_t e1, const dstest::Dev<uint8_t>& dg, const dstest::Dev<uint8_t>& du, const dstest::Dev<uint8_t>& dd, cudaStream_t qs, int kV, const dstest::Dev<uint16_t>& dw2, const dstest::Dev<float>& dcw) {
+void dspark_parity_batch(std::mt19937& rng, dstest::Normal& nd, cudaEvent_t e0, cudaEvent_t e1, const dstest::Dev<uint8_t>& dg, const dstest::Dev<uint8_t>& du, const dstest::Dev<uint8_t>& dd, cudaStream_t qs, int kV, const dstest::Dev<uint16_t>& dw2, const dstest::Dev<float>& dcw) {
     constexpr int kS = kDsparkMaxBatchSlots;
     constexpr int kMetaStride = 4 * kT + kT * kT + 2;
 

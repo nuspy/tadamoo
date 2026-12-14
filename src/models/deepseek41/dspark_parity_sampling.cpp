@@ -25,7 +25,7 @@ using dstest::Dev;
 
 namespace dspark_parity_detail {
 
-void dspark_parity_sampling(std::mt19937& rng, std::normal_distribution<float>& nd, cudaEvent_t e0, cudaEvent_t e1, cudaStream_t qs, int kV) {
+void dspark_parity_sampling(std::mt19937& rng, dstest::Normal& nd, cudaEvent_t e0, cudaEvent_t e1, cudaStream_t qs, int kV) {
     auto host_philox = [](uint64_t seed, uint64_t counter, uint32_t purpose) -> float {
         uint32_t c0 = (uint32_t) counter, c1 = (uint32_t) (counter >> 32);
         uint32_t c2 = (uint32_t) seed, c3 = (uint32_t) (seed >> 32);
