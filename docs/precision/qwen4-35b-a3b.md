@@ -20,6 +20,10 @@ What the `qwen4exp` pack of Qwen4-35B-A3B costs against the BF16 model. Where ea
   accumulation) when that union holds at most 2,048 blocks and the tile's last query reads at most 32,768 cells; any
   other tile takes split-D per query, which sums in another order. A query's bits depend on its tile alone;
   `qsa_prompt_union_parity` bounds both kernels against FP64.
+- **Prompt products:** the BF16 and FP16 weights of the prompt path run one cuBLASLt algorithm per weight shape, with
+  split-K 1 and the same algorithm at every chunk width, so a token's output does not depend on how many rows share
+  its launch (`prefill_width_test`). A candidate that splits K is taken whole; a shape with no algorithm valid at every
+  width takes `cublasGemmEx` and logs it.
 - **Batching:** every slot's tokens are bitwise its tokens alone (`tools/batch_identity.py` at 2, 8, 16 and 64 slots).
 
 ## Where each stage rounds

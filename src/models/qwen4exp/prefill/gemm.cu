@@ -204,8 +204,9 @@ cublasHandle_t g_prepared[16] = {};
 // its K split from the whole problem shape, T included, so the same token row got different bits from a 37-row chunk
 // than from a 512-row one.  One algorithm is therefore chosen per weight shape (types, N, K, ldy) at the width a full
 // window is read with, with split-K 1 so the K reduction stays one pass, and every width of that shape runs it through
-// cublasLt.  A shape whose algorithm is not valid at every probed width takes cublasGemmEx at every width instead:
-// never one width the pinned algorithm and another the heuristic.  A width the probe did not cover can still reject the
+// cublasLt.  The first candidate of the heuristic that is valid at every probed width is the one, a candidate that
+// splits K taken with split-K 1.  A shape with none takes cublasGemmEx at every width instead: never one width the
+// pinned algorithm and another the heuristic.  A width the probe did not cover can still reject the
 // algorithm at run time; that width alone falls back to cublasGemmEx and says so once per shape, because its bits can
 // then differ from a pinned width's.  The plan is shared by every stage's Gemm, so a peer prompt stage that
 // --diag-main-card-bits asks to match the main card runs it too, at every width.
@@ -257,39 +258,50 @@ Pinned& pinned(int type, int64_t N, int64_t K, int64_t ldy, size_t ws) {
          cublasLtMatmulPreferenceCreate(&pref) == CUBLAS_STATUS_SUCCESS &&
          cublasLtMatmulPreferenceSetAttribute(pref, CUBLASLT_MATMUL_PREF_MAX_WORKSPACE_BYTES, &ws, sizeof ws) ==
              CUBLAS_STATUS_SUCCESS;
-    cublasLtMatmulHeuristicResult_t rs[16]{};
+    // the algorithm has to be valid at every probed width; `need` is the workspace it asks for at the full window
+    const auto valid_everywhere = [&](const cublasLtMatmulAlgo_t& algo, size_t& need) {
+        for (int64_t t : PIN_PROBE) {
+            cublasLtMatrixLayout_t bt = nullptr, ct = nullptr;
+            bool good = cublasLtMatrixLayoutCreate(&bt, dt, (uint64_t) K, (uint64_t) t, K) == CUBLAS_STATUS_SUCCESS &&
+                        cublasLtMatrixLayoutCreate(&ct, CUDA_R_32F, (uint64_t) N, (uint64_t) t, ldy) == CUBLAS_STATUS_SUCCESS;
+            if (good) {
+                cublasLtMatmulHeuristicResult_t chk{};
+                good = cublasLtMatmulAlgoCheck(g_pin_lt, p.op, p.a, bt, ct, ct, &algo, &chk) == CUBLAS_STATUS_SUCCESS &&
+                       chk.state == CUBLAS_STATUS_SUCCESS && chk.workspaceSize <= ws;
+                if (good && t == PIN_T) need = chk.workspaceSize;
+            }
+            if (bt != nullptr) cublasLtMatrixLayoutDestroy(bt);
+            if (ct != nullptr) cublasLtMatrixLayoutDestroy(ct);
+            if (!good) return false;
+        }
+        return true;
+    };
+    constexpr int kCandidates = 64;
+    cublasLtMatmulHeuristicResult_t rs[kCandidates]{};
     int got = 0;
     bool found = false;
-    if (ok) ok = cublasLtMatmulAlgoGetHeuristic(g_pin_lt, p.op, p.a, b, c, c, pref, 16, rs, &got) == CUBLAS_STATUS_SUCCESS;
+    if (ok)
+        ok = cublasLtMatmulAlgoGetHeuristic(g_pin_lt, p.op, p.a, b, c, c, pref, kCandidates, rs, &got) ==
+             CUBLAS_STATUS_SUCCESS;
     for (int i = 0; ok && i < got && !found; i++) {    // the best that keeps the K reduction in one pass
-        int sp = 0;
-        size_t ret = 0;
-        if (rs[i].state == CUBLAS_STATUS_SUCCESS && rs[i].workspaceSize <= ws &&
-            cublasLtMatmulAlgoConfigGetAttribute(&rs[i].algo, CUBLASLT_ALGO_CONFIG_SPLITK_NUM, &sp, sizeof sp, &ret) ==
+        if (rs[i].state != CUBLAS_STATUS_SUCCESS) continue;
+        cublasLtMatmulAlgo_t algo = rs[i].algo;
+        const int one = 1, none = (int) CUBLASLT_REDUCTION_SCHEME_NONE;   // a split candidate is taken whole
+        size_t need = 0;
+        if (cublasLtMatmulAlgoConfigSetAttribute(&algo, CUBLASLT_ALGO_CONFIG_SPLITK_NUM, &one, sizeof one) ==
                 CUBLAS_STATUS_SUCCESS &&
-            sp == 1) {
-            p.algo = rs[i].algo;
-            p.need_ws = rs[i].workspaceSize;
+            cublasLtMatmulAlgoConfigSetAttribute(&algo, CUBLASLT_ALGO_CONFIG_REDUCTION_SCHEME, &none, sizeof none) ==
+                CUBLAS_STATUS_SUCCESS &&
+            valid_everywhere(algo, need)) {
+            p.algo = algo;
+            p.need_ws = need;
             found = true;
         }
     }
     if (pref != nullptr) cublasLtMatmulPreferenceDestroy(pref);
     if (b != nullptr) cublasLtMatrixLayoutDestroy(b);
     if (c != nullptr) cublasLtMatrixLayoutDestroy(c);
-    ok = ok && found;                       // no split-K 1 candidate: every width takes cublasGemmEx
-    for (int64_t t : PIN_PROBE) {           // the same algorithm has to be valid at every width
-        if (!ok) break;
-        cublasLtMatrixLayout_t bt = nullptr, ct = nullptr;
-        if (cublasLtMatrixLayoutCreate(&bt, dt, (uint64_t) K, (uint64_t) t, K) != CUBLAS_STATUS_SUCCESS ||
-            cublasLtMatrixLayoutCreate(&ct, CUDA_R_32F, (uint64_t) N, (uint64_t) t, ldy) != CUBLAS_STATUS_SUCCESS) {
-            ok = false;
-        } else {
-            cublasLtMatmulHeuristicResult_t chk{};
-            ok = cublasLtMatmulAlgoCheck(g_pin_lt, p.op, p.a, bt, ct, ct, &p.algo, &chk) == CUBLAS_STATUS_SUCCESS;
-        }
-        if (bt != nullptr) cublasLtMatrixLayoutDestroy(bt);
-        if (ct != nullptr) cublasLtMatrixLayoutDestroy(ct);
-    }
+    ok = ok && found;                       // no split-K 1 candidate valid at every width: every width takes cublasGemmEx
     p.ok = ok;
     if (!ok)
         basalt::log::warn("basalt", "prefill gemm: no one algorithm for a %lld x %lld product at every window width: "
