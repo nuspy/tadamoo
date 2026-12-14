@@ -381,6 +381,7 @@ Result Session::encode_patches(const std::vector<float>& patches, int w, int h, 
 void Session::images_done() { e_.vis_release(); }
 
 Result Session::prefill_embeddings(const float* rows, int n_rows, int64_t pos, basalt::model::ImageGrid grid) {
+    clear_drawn();
     reading_ = true;
     return e_.slot_embeddings(b_, rows, n_rows, pos, grid);
 }

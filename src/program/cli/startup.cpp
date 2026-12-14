@@ -1,5 +1,6 @@
 #include "startup.hpp"
 #include "arguments.hpp"
+#include "doctor.hpp"
 #include "help.hpp"
 #include "serve.hpp"
 
@@ -7,6 +8,7 @@
 #include "basalt/core/model_file.hpp"
 #include "basalt/log.hpp"
 #include "basalt/model/adapter.hpp"
+#include "basalt/model/flag_table.hpp"
 #include "basalt/platform/memory.hpp"
 #include "basalt/platform/process.hpp"
 #include "basalt/platform/system.hpp"
@@ -113,9 +115,6 @@ std::optional<int> start(int argc, char** argv, std::unique_ptr<CommonOptions>& 
     }
     // the server's flag check, before anything touches CUDA; with a model, without the slot flags a one-slot model refuses
     if ((argc == 2 || argc == 3) && std::strcmp(argv[1], "--list-flags") == 0) {
-        static const char* const kFlags[] = {
-#include "engine_flags.inc"
-        };
         bool one_slot = false;
         if (argc == 3) {
             const model::ModelAdapter* a = nullptr;
@@ -123,12 +122,14 @@ std::optional<int> start(int argc, char** argv, std::unique_ptr<CommonOptions>& 
             if (const auto code = resolve_adapter(argv[2], a, id)) return *code;
             one_slot = a->max_slots() <= 1;
         }
-        for (const char* flag : kFlags)
+        for (const char* flag : model::built_flag_names())
             if (!one_slot || (std::strcmp(flag, "--max-running") != 0 && std::strcmp(flag, "--side-context") != 0))
                 std::printf("%s\n", flag);
         return 0;
     }
     if (argc >= 2 && std::strcmp(argv[1], "serve") == 0) return serve_subcommand(argc, argv);
+    if (argc >= 2 && std::strcmp(argv[1], "doctor") == 0) return doctor_subcommand(argc, argv);
+    if (argc >= 2 && std::strcmp(argv[1], "config") == 0) return config_subcommand(argc, argv);
     basalt::platform::install_crash_handler();
     // if memory runs out the kernel ends this process first, not the rest of the machine
     basalt::platform::prefer_oom_victim();

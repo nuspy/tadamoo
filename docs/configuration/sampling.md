@@ -60,7 +60,7 @@ option set it and unmarked when it comes from the model file. A launch option ov
 that key; the others stay.
 | `temperature` | number >= 0 | `0` is greedy. Greedy requests stay exact under every other setting. |
 | `top_p` | (0, 1] | Keep the smallest set reaching this probability. `1` is off. |
-| `top_k` | integer >= 0 | Keep the K likeliest tokens. `0` or `-1` is off. |
+| `top_k` | integer >= -1 | Keep the K likeliest tokens. `0` or `-1` is off. |
 | `min_p` | [0, 1] | Drop tokens below `min_p` times the top token's probability. |
 | `repetition_penalty` | > 0 | Multiplicative penalty on tokens in the window. `1` is off. |
 | `presence_penalty`, `frequency_penalty` | number | Flat, and count-based, penalties. `0` is off. |

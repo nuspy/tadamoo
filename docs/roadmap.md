@@ -2422,7 +2422,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 ### 143. Nemotron fino al 3.5 in Basalt (architettura nemotron_h), poi merge di upstream e PR (da committare)
 
-11 dicembre: Nemotron 3 Super funziona in Basalt (pack NVFP4 e heretic IQ4_XS), confrontato con un riferimento F32 del checkpoint NVIDIA (stesso primo candidato su tutti i token provati). Lettura del prompt 145 token/s, scrittura 24-26 token/s, con la bozza MTP (--spec 2) fino a +10%. Merge di upstream fatto; PR a upstream: prima le parti piccole utili a tutti.
+11 dicembre: Nemotron in Basalt, PR unica pubblicata su upstream (#2338). Girano Nemotron 3 Super (NVFP4, heretic), Nano 3, 3.5 Lightning (anche abliterated) e il testo del 3.5 Super (potata NVFP4, heretic GGUF). Merge di upstream fe453b14c fatto.
 
 **Fatto e problemi risolti**
 
@@ -2432,6 +2432,10 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - 11/12: prova sulla GPU riuscita; corretti router fino a 32 esperti, logprob, arena degli esperti, margine VRAM 3 GiB, ordine di caricamento, server con modelli a slot unico.
 - 11/12: percorso dei prompt a blocchi di 512 token con MMQ: da 20 a 145 token/s, verificato contro il riferimento su 1775 token.
 - 11/12: meno attese GPU-CPU (+5%) e bozza MTP (+10% con bozze accettate al 95%, ~0% sulla chat); merge di upstream (108 commit) e merge pubblicati per #1608 e #1611.
+- 11/12: lettura del prompt strato per strato su blocchi fino a 16.384 token: 405 token/s a 1.775 token, 1.636 a 12.993, 1.257 a 22.451; F32: 16/16, scarto 0,0061. Commit 4decd91e4.
+- 11/12: convertitore legge le liste di strati delle configurazioni 3.5 (layers_block_type). Commit 03bbee99c.
+- 11/12: Nemotron 3.5 Lightning 30B-A3B NVFP4 scaricato, convertito e provato: scrittura 167-179 token/s (184-199 con MTP), prompt di 12.993 token in 2,4-3,1 s. Esperti a larghezza multipla di 256 nel convertitore e nel motore (vale anche per il Nano). Commit 511f084c3, 273eeb004.
+- 11/12 sera: merge di upstream fe453b14c (60778b38f); misure di 7 pack Nemotron con Qwen4-35B-A3B come confronto; convertitore per i nomi nuovi e i checkpoint potati; PR https://github.com/jesdga95/basalt/pull/2338 pubblicata.
 
 **Decisioni e punti aperti**
 

@@ -5,6 +5,7 @@ Binary: **CLI** = `bin/basalt` one-shot (`--tokens IDS`), **serve** = `--serve` 
 
 ## One-shot generation
 
+<!-- flag rows: engine -->
 | Flag | Binary | Default | What it does |
 |---|---|---|---|
 | `--tokens`, `--tokens-file` | CLI | required | The prompt as token ids. |
@@ -20,86 +21,8 @@ Binary: **CLI** = `bin/basalt` one-shot (`--tokens IDS`), **serve** = `--serve` 
 
 ## Timing and profiles
 
+<!-- flag rows: engine -->
 | Flag | Binary | What it does |
-| --- | --- | --- |
-| `--stats` | CLI | Print the per-token wall time, its host phases and the expert pool's breakdown. |
-| `--no-pool` | CLI | Skip the CPU expert pool: the GPU-only floor, without the experts the CPU computes. |
-| `--no-capture` | CLI | Run the layers directly instead of replaying graphs. Needs `--no-pool`. |
-| `--stage-timing` | CLI | Per-stage shares by kernel count, not a time profile (an uncaptured interval includes host gaps). Needs `--no-capture`. |
-| `--graph-only` | CLI | Replay the per-layer `pre` graphs only and time them. Leaves out the `post` graphs and the head, so it is not the GPU floor. |
-| `--gpu-only-full` | CLI | Replay every layer's graphs and the head with no pool: the per-token GPU floor. Not with a layer split. |
-| `--gpu-stages` | CLI | Capture each layer as three graphs (mixer, FFN and router, post), time them from outside the capture, print and exit. Not with a layer split. |
-| `--profile` | serve | GPU stage times of the decode windows, per request. Turns programmatic dependent launch off, so not for A/B timing. |
-| `--wait-stats` | serve | The host's wait times in the decode loop, one report per 200 windows. |
-| `--decode-timing` | serve | One line per request: where its decode time went. |
-| `--draft-log` | serve | Path. One line per verify window (width, accepted, time), for studying the draft policy. |
-
-## Speculation tests
-
-| Flag | Binary | Value | What it does |
-| --- | --- | --- | --- |
-| `--spec-oracle` | CLI | path | With `--spec N` on a pack without a drafter: draft from a token file (the expected continuation), the exactness test of the verify path. Prompt lookup windows still take precedence. |
-| `--spec-corrupt` | CLI | integer, 0 | Replace every Nth draft with a wrong token, to test rejection. |
-
-## Scheduling tests
-
-| Flag | Binary | What it does |
-| --- | --- | --- |
-| `--force-zero-doorbell` | serve | Run every decode window, solo and batch, on the zero-doorbell graph a fully resident pack uses, whatever the residency. The routed experts not in VRAM drop out, so the output is wrong: it tests the windows' scheduling on a card that cannot hold every expert. |
-
-## The n-gram table reads
-
-The per-layer n-gram (PLE) table stays on disk and its rows are read as needed.
-
-| Flag | Binary | Value, default | What it does |
-| --- | --- | --- | --- |
-| `--ple-io` | engine | `direct`, `ram`; `direct` | `direct`: unbuffered reads, the table never enters RAM or the file cache. `ram`: map the file with the whole table locked in RAM at start. |
-| `--ple-row-cache` | engine | rows, 1048576 | A bounded cache of fetched rows, 90 B each; `0` turns it off. |
-| `--ple-inflight` | engine | integer, 256 | Outstanding reads. |
-| `--ple-delay-us` | engine | microseconds, 0 | Fault injection: each row read completes no earlier than this. |
-
-## Quality gate
-
-`basalt-bench --quality` runs it; [how quality is measured](../precision/quality.md) has the method.
-
-| Flag or key | Binary | Value, default | What it does |
-| --- | --- | --- | --- |
-| `--quality` | bench | chunks, 20 | Run the PPL/KLD/top-1 gate through the decode path. Alone it runs only the gate; with `-p` or `-t` it runs after them. |
-| `--kld-base` | bench | path | The llama.cpp KL-divergence base file. |
-| `--quality-t` | bench | tokens, 3 | Tokens per verify window in the gate. |
-| `--ppl-base` | serve | path | The base file that `ppl=` requests score against. |
-| `--ppl-out` | serve | path | Where `ppl=` requests write their per-row lines. |
-| `--ppl-write-base` | serve | | The `--ppl-base` file holds only its header and tokens: `ppl=` requests write this engine's rows into it. |
-| `ppl=K` | request key | chunk index | Score chunk K of `--ppl-base`, the rest of the chunk teacher-forced through verify windows. |
-| `ppl_t=T` | request key | tokens, 3 | The window width of a `ppl=` request. |
-
-The request keys go on a `GEN` line of the engine's stdin protocol, before the token ids.
-
-## basalt-bench
-
-`basalt-bench --help` gives the full text and how the fixtures are made; [building](../building.md) has the community
-preset (`--community`, `--submitter`, `--community-file`).
-
-| Flag | Value, default | What it does |
-| --- | --- | --- |
-| `-t` | any of `conv,struct,prose` | Decode fixtures, always run in that order (draft state carries across requests). |
-| `-p` | depths in tokens (`32k` style accepted) | Prefill depths. Without `-t` or `-p` the bench runs `-p 16384 -t conv,struct,prose`. |
-| `-r` | integer, 1 | Repetitions of the whole set; above 1 the table shows mean and standard deviation, the first repetition cold. |
-| `--seed` | integer >= 1 | Seed every decode request, so the sampled fixtures give the same text each run. |
-| `--model`, `--gpu`, `--spec` | as for the engine | Passed to the engine; `--spec 0` is a plain-decode baseline. |
-| `--set` | `"FLAG VALUE ..."` | Replace or add engine arguments; repeatable. Arguments after `--` do the same. |
-| `--engine` | path | The engine binary; default the one built with the bench. |
-| `--fixtures` | directory, `data/bench` | Where the pre-tokenized prompts are. |
-| `-o` | `md`, `json`; `md` | A markdown table, or the full detail as JSON on stdout. |
-| `--power-label` | watts | The power limit to print instead of the one read from the GPU. |
-| `--logs` | directory | Keep the engine log, the draft log and the quality rows there. |
-| `--no-windows` | switch | Do not ask the engine for the per-window log; no window statistics. |
-| `--print-command` | switch | Print the engine command and exit. |
-| `--hardware` | switch | Measure and print the CPU, RAM read speed and each GPU's PCIe link and copy speed, then exit; no model. |
-
-`basalt-device`, a helper in the build directory, takes `--list-devices` (every GPU the runtime sees and whether this
-build runs on it), `--link-rates` (one `pcie_h2d BUS_ID GB_PER_S` line per GPU, which `--hardware` reads) and
-`--selftest`; with no flag it prints the main GPU and the memory plan.
 |---|---|---|
 | `--stats` | CLI | Per-token wall time, host phases and the pool's breakdown. |
 | `--no-pool` | CLI | Skip the CPU expert pool: the GPU-only floor. |
@@ -110,12 +33,12 @@ build runs on it), `--link-rates` (one `pcie_h2d BUS_ID GB_PER_S` line per GPU, 
 | `--gpu-stages` | CLI | Time each layer's three graphs, print, exit. Not with `gpu-mode split`. |
 | `--profile` | serve | GPU stage times per request. Not for A/B timing. |
 | `--wait-stats` | serve | Host wait times in the decode loop. |
-| `--gap-warnings[=N\|all]` | serve | A warning line per decode gap over N ms (default 50), naming its cause; `all` drops the per-slot limit; at most 1000 lines an hour, then one capped line. `basalt serve --debug` turns it on. |
+| `--gap-warnings [N\|all]` (or `=N\|all`) | serve | A warning line per decode gap over N ms (default 50), naming its cause; `all` drops the per-slot limit; at most 1000 lines an hour, then one capped line. `basalt serve --debug` turns it on. |
 | `--trace-ring[=S]` | serve | Flight recorder: keeps the last S s of trace events in RAM (default 10, at most 60), dumped to a JSON file by `POST /v1/trace`; the dumps open in [ui.perfetto.dev](https://ui.perfetto.dev). `basalt serve --debug` turns it on. |
 | `--trace-dir DIR` | serve | Where the trace dumps go (default `basalt-traces`). |
 | `--trace-gap-ms MS` | serve | A decode gap of MS ms or more dumps the flight recorder on its own too, at most once a minute. |
 | `--decode-timing` | serve | Qwen4: decode windows, host phases and adaptive swap bytes. |
-| `--draft-log FILE` | serve | One line per verify window (width, accepted, time). |
+| `--draft-log FILE` | serve | One line per verify window (width, accepted, time), and a `K` line each time prompt lookup skips the drafter launch (match, proposals, window). |
 | `--reproducible` | serve | Decisions that otherwise follow measured times use fixed costs: the draft policy prices a window by its size's prior shape, batch rounds take their fixed rules, the adaptive tier takes each step at a fixed round (waiting for its copies), the prompt split keeps its first cut, and the expert split plans with the link rate the driver reports (generation and width, not probed) and the pool's prior cost. Greedy requests replayed one at a time from the same start then repeat their text and expert placement; concurrent requests repeat only when they are admitted at the same windows. The elastic KV plans its expert-cache cuts from the free VRAM after startup checkpoint reservation (rounded to 32 MiB). If that query fails, it uses live room; otherwise only live room more than 256 MiB below the plan overrides it. Both fallbacks warn. It changes which path computes an expert (GPU or CPU), not the arithmetic of either. `qwen4exp` packs (Flash-Next, Qwen4-MoE) have all of these; other models the draft policy and batch rounds. For benchmarks. Config: `"reproducible": true` under `engine`. |
 
 On the Qwen4 request decode loop, `--decode-timing` prints `basalt decode timing` and `basalt decode host`.
@@ -128,6 +51,7 @@ other slots' work and must not be summed across slots.
 
 ## Dumps and speculation tests
 
+<!-- flag rows: engine -->
 | Flag | Binary | What it does |
 |---|---|---|
 | `--dump-residual`, `--dump-mixed`, `--dump-final-r` | CLI | Write residual or head inputs as f32, for bisecting. |
@@ -153,6 +77,7 @@ other slots' work and must not be summed across slots.
 
 ## Experts and n-gram table
 
+<!-- flag rows: engine -->
 | Flag | Binary | Default | What it does |
 |---|---|---|---|
 | `--ple-delay-us U` | engine | 0 | Fault injection: each n-gram row read completes no earlier than U microseconds. Settings of the table's reads (`ple-io`, `ple-row-cache`, `ple-inflight`) are in [configuration](index.md#expert-cache-and-memory). |
@@ -160,6 +85,7 @@ other slots' work and must not be summed across slots.
 
 ## Quality suite, KLD gate and bench
 
+<!-- flag rows: bench engine -->
 | Flag or key | Binary | Default | What it does |
 |---|---|---|---|
 | `--quality FILE` | bench | | Run the quality suite against a stored BF16 `.safetensors` reference. [quality suite](../precision/quality-suite.md) |
@@ -175,6 +101,7 @@ other slots' work and must not be summed across slots.
 | `ppl=K`, `ppl_t=T` | request keys | | Wikitext KLD gate: score chunk K; window width T. |
 | `score=N`, `score_top=K` | request keys | | Teacher-force the request's own ids and write the rows from position N to `--ppl-out` with their K likeliest ids (0: the whole row). [quality suite](../precision/quality-suite.md) |
 
+<!-- flag rows: bench -->
 | Bench flag | Default | What it does |
 |---|---|---|
 | `-t conv,struct,prose[,grammar]` | `conv,struct,prose` | Decode fixtures, run in that order. `grammar` is opt-in: runs `conv.ids` under a multi-field JSON-object schema and passes `--grammar on` unless overridden. |
@@ -187,7 +114,7 @@ other slots' work and must not be summed across slots.
 | `--power-label W` | read from the GPU | The power limit to print. |
 | `--logs DIR`, `--no-windows`, `--print-command` | | Logs, window stats, command printing. |
 | `--hardware` | | Measure CPU, RAM and each GPU's link, then exit. |
-| `--community`, `--submitter NAME`, `--community-dir DIR` | bench | | The community preset and its row, which names the model ([community runs](../community.md)). |
+| `--community`, `--submitter NAME`, `--community-dir DIR` | | The community preset and its row, which names the model ([community runs](../community.md)). |
 
 `basalt-device` (the build folder, or an unpacked release's `bin/`): `--list-devices`, `--link-rates`, `--selftest`.
 
