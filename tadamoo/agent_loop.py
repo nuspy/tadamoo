@@ -33,7 +33,7 @@ from tadamoo.rule_of_two import CONTENT_TOOLS, leak_question
 from tadamoo import inject_screen, outward_calls, provenance, shell_egress
 from tadamoo.hooks import AskPerson, HookManager
 from tadamoo.output_guard import RepetitionAbort, RepetitionWatch, raised_penalty, repetition_dominated
-from tadamoo.permissions import PermissionManager
+from tadamoo.permissions import PermissionLevel, PermissionManager
 from tadamoo.pipeline import Card, Pipeline, feedback
 from tadamoo.sandbox import cancel_scope
 from tadamoo.secrets_broker import SecretsBroker
@@ -277,7 +277,9 @@ class AgentLoop:
         self.lessons_for: Optional[Callable[[str], str]] = None               # the lessons of earlier work that bear on a request, as a note, or "" (tadamoo/lessons.py)
         self.learn: Optional[Callable[[Dict[str, Any], List[Dict[str, Any]]], None]] = None   # told how a request went and what it taught, when its run ends
         self._recorder: Any = None
-        self._answered = False                    # the last run ended on an answer: a message that follows may correct it
+        self.capture: Any = None                  # keeps the calls of each request for the learned capabilities (tadamoo/learned/capture.py)
+        self._tracer: Any = None
+        self._answered = False                   # the last run ended on an answer: a message that follows may correct it
         self.course: Any = None                   # the watch on the course of a request (tadamoo/course.py): notes to the agent, then a card to the person
         self.mission: Dict[str, Any] = {}         # the request in hand and what the harness knows of it, for self_status
         self._earlier_request = ""                # the request before the one in hand: a short follow-up ("write the answer") is read with it
@@ -386,7 +388,7 @@ class AgentLoop:
         rewrite = getattr(self.context, "rewrite", None)
         words = shown if shown is not None else text                     # `shown`: the person's own words, when `text` also holds their files
         self.append({"role": "user", "content": rewrite(text) if rewrite and not steer and shown is None else text})
-        if not steer and self.learn is not None and self._answered and self.last_user_text and CORRECTION.search(words[:140]):
+        if not steer and (self.learn is not None or self.capture is not None) and self._answered and self.last_user_text and CORRECTION.search(words[:140]):
             self._note_correction(words)
         self.last_user_text, self.untrusted_since_user = words, False
         if not steer:
@@ -430,6 +432,12 @@ class AgentLoop:
         if action is None:
             return False
         self._audit("course_check", {"kind": action.kind, "stage": action.stage, "problem": action.problem[:200]})
+        auto = self.permissions is not None and self.permissions.level == PermissionLevel.AUTO
+        if action.stage == "card" and auto:                   # at the Auto level the person is not asked: the agent changes course by itself
+            first = action.card()["questions"][0]["options"][0]
+            self._emit({"type": "course_check", "kind": action.kind, "stage": "note", "problem": action.problem[:200]})
+            self.append({"role": "user", "content": f"[harness] Course check: {action.problem[:200]}. {first['description']}", "note": True})
+            return False
         if action.stage == "card":
             ask = self.tools.get("ask_user")
             if ask is not None:
@@ -447,6 +455,13 @@ class AgentLoop:
     def _note_correction(self, words: str) -> None:
         """The person's message tells the last answer was wrong: that is kept as an outcome of its own, with their words (masked) for the lessons view."""
         mask = self.secrets.mask_secrets if self.secrets is not None else (lambda t: t)
+        if self.capture is not None:
+            try:
+                self.capture.corrected()
+            except Exception:
+                pass
+        if self.learn is None:
+            return
         try:
             self.learn({"result": "corrected", "corrected_by_person": True, "request": mask(self.last_user_text)[:200], "correction": mask(words)[:200], "steps": 0}, [])
         except Exception:
@@ -477,6 +492,11 @@ class AgentLoop:
         """A request of the person starts: what earlier work taught about it is added after it, and what happens is recorded to teach the next one."""
         if self.subagent:
             return
+        if self.capture is not None:
+            try:
+                self._tracer = self.capture.begin(request)
+            except Exception:
+                self._tracer = None
         if self.lessons_for is not None:
             try:
                 block = self.lessons_for(request)
@@ -492,11 +512,17 @@ class AgentLoop:
             self._learn_started = time.monotonic()
 
     def _end_learning(self) -> None:
+        from tadamoo.lessons import result_for
+        tracer, self._tracer = self._tracer, None
+        if tracer is not None:
+            try:
+                self.capture.end(tracer, result_for(self.stop_reason, cancelled_by_person=self.cancel.is_set()), tokens=self.total_tokens)
+            except Exception:
+                pass
         recorder, self._recorder = self._recorder, None
         if recorder is None or self.learn is None:
             return
         try:
-            from tadamoo.lessons import result_for
             record, candidates = recorder.finish(result_for(self.stop_reason, cancelled_by_person=self.cancel.is_set()), self._learn_from, steps=len(self.turns),
                                                  tokens=self.total_tokens, seconds=round(time.monotonic() - self._learn_started, 1), loop_strikes=self._loop_strikes)
             self.learn(record, candidates)
@@ -550,6 +576,8 @@ class AgentLoop:
         """Tells an observer what is happening (assistant text, tool start and end); it can never affect the run."""
         if self._recorder is not None:
             self._recorder.observe(event)
+        if self._tracer is not None:
+            self._tracer.observe(event)
         if self.course is not None:
             self.course.observe(event)
         self._count_attempt(event)

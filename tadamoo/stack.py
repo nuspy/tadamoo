@@ -24,6 +24,7 @@ from tadamoo.context_patterns import PatternContext, Snapshots, normalize_config
 from tadamoo.gate import DEFAULT_ROUNDS, MAX_ROUNDS, MODES as VERIFY_MODES, VerifyGate, clean_commands
 from tadamoo.hooks import HookManager, load_hook_files
 from tadamoo.knowledge import LocalKnowledge, cag_prefix, choose_strategy, register_local_search
+from tadamoo.learned import capture as learned_capture
 from tadamoo.memory import MemoryStore, canonical_workspace, default_db_path, estimate_tokens, register_memory_tools
 from tadamoo.permissions import PermissionLevel, PermissionManager
 from tadamoo.plan_mode import MODES_AFTER_PLAN, PlanGate, register_plan_tool
@@ -187,7 +188,7 @@ def add_agent_arguments(parser: argparse.ArgumentParser, max_turns: int = -1, pe
                         help="the points a project note must score from the words it shares with a request to be added to it (a shared word is up to 1 point, a specific one up to 2; 0: the best matches whatever they share)")
     parser.add_argument("--memory-notes", type=int, default=DEFAULT_MEMORY_NOTES, help="most project notes added to a request")
     parser.add_argument("--memory-budget", type=int, default=DEFAULT_MEMORY_BUDGET, help="most tokens the project notes added to a request may take")
-    parser.add_argument("--phone", action="store_true", help="offer the phone tools (callAPIcall; CALLAPICALL_URL and CALLAPICALL_TOKEN); every call asks you")
+    parser.add_argument("--phone", action="store_true", help="offer the phone tools (the voice service; TADAMOO_VOICE_URL and TADAMOO_VOICE_TOKEN override the running voice service); every call asks you")
     parser.add_argument("--on-behalf-of", default="", help="name the phone assistant gives when it calls")
     parser.add_argument("--context-patterns", default="", metavar="JSON", help="what shapes the context (tadamoo/context_patterns.py)")
     parser.add_argument("--context-threshold", type=float, default=0.7, help="the share of the context window at which pruning or a summary starts")
@@ -368,7 +369,7 @@ class AgentConfig:
     report: bool = False               # tell the server's Agentic coding tab about the run and its edits
     run_id: str = ""                    # names the run in the Monitor; the server gives one when it starts the agent
     progress: bool = False              # print a line for each tool call as the run goes
-    phone: bool = False                 # offer the phone tools (callAPIcall from the environment)
+    phone: bool = False                 # offer the phone tools (the running voice service)
     phone_on_behalf_of: str = ""
     voice: bool = False                 # offer the voice tools and tell the model about the voice (tadamoo/voice_tools.py)
     skill_paths: List[str] = field(default_factory=list)
@@ -613,6 +614,54 @@ def _oauth_for(url: str) -> Any:
     return McpOAuth(url, OAuthStore(user_data_dir() / "mcp_oauth.json", default_store(user_data_dir())))
 
 
+VISIBLE_BROWSER_PORT = 9223
+
+
+def _visible_browser(root: Path, executable: Optional[str], wait: float = 15.0) -> str:
+    """With "visible": true in browser.json (off by default: the person sees the browser only when they ask, as in a live test), the address of a
+    Chrome running in the person's own session, started there by the desktop helper when it is not running yet: a browser this process
+    started would be invisible, the server runs outside that session. '' when visibility is off or that browser cannot be had."""
+    import subprocess
+    import urllib.request
+    try:
+        if not json.loads((root / "browser.json").read_text(encoding="utf-8")).get("visible"):
+            return ""
+    except (OSError, ValueError):
+        return ""
+    url = f"http://127.0.0.1:{VISIBLE_BROWSER_PORT}"
+
+    def answers() -> bool:
+        try:
+            with urllib.request.urlopen(url + "/json/version", timeout=2):
+                return True
+        except OSError:
+            return False
+
+    if answers():
+        return url
+    from tadamoo.browser import find_browser
+    exe = find_browser(executable or "")
+    if not exe:
+        return ""
+    command = [exe, f"--remote-debugging-port={VISIBLE_BROWSER_PORT}", f"--user-data-dir={root / 'browser-visible'}", "--no-first-run",
+               "--no-default-browser-check", "--new-window", "about:blank"]
+    try:
+        from tadamoo.desktop import outside_desktop
+        if outside_desktop():
+            from tadamoo.desktop.bridge import call
+            call("run_visible", {"command": command})
+        else:
+            subprocess.Popen(command)
+    except Exception:
+        return ""
+    end = time.monotonic() + wait
+    while time.monotonic() < end:
+        if answers():
+            return url
+        time.sleep(0.5)
+    return ""
+
+
 def _agent_browser(cfg: "AgentConfig", secrets: Any, permissions: Any, audit: Any, data: Path, executable: Optional[str]) -> Optional[Any]:
     """The browser tools' driver on agent-browser, or None when the program is not found (the tools then use TaDaMoo's own driver)."""
     from tadamoo import vendored
@@ -627,7 +676,8 @@ def _agent_browser(cfg: "AgentConfig", secrets: Any, permissions: Any, audit: An
     if not path:
         return None
     session = session_name()
-    cli = AbCli([path], session, tools / "config.json", tools / "home", executable=executable or "", cdp_url=cfg.browser_cdp_url, headed=not cfg.browser_headless,
+    cdp_url = cfg.browser_cdp_url or _visible_browser(root, executable)
+    cli = AbCli([path], session, tools / "config.json", tools / "home", executable=executable or "", cdp_url=cdp_url, headed=not cfg.browser_headless,
                 profile=cfg.browser_profile, downloads=str(root / "browser-downloads" / session))
     return AgentBrowser(cli, headless=cfg.browser_headless, allow_private=cfg.browser_private, mask=secrets.mask_secrets if secrets is not None else None, persistent=bool(cfg.browser_profile),
                         consent=cfg.browser_consent, permissions=cfg.browser_permissions, confirm=lambda tool, args: bool(permissions.confirm_callback and permissions.confirm_callback(tool, args)),
@@ -703,7 +753,8 @@ def _offer_capabilities(cfg: AgentConfig, workspace: Path, registry: Any, builde
         return Server(name, command, env=getattr(command, "env", None))      # the keys of a server TaDaMoo installed come from the vault at this moment
 
     index.vault_dir = Path(cfg.vault_dir) if cfg.vault_dir else None
-    register_capability_tools(registry, index, hub_factory=hub_for)
+    register_capability_tools(registry, index, hub_factory=hub_for,
+                              present={"phone": cfg.phone, "browser": cfg.browser, "computer": cfg.computer, "vault": bool(cfg.vault_dir), "voice": cfg.voice})
     registry.mcp_asker = asker                                # the session points it at the conversation's confirmations
     from tadamoo.mcp_apps import AppHost
     registry.mcp_apps = AppHost(lambda: index.settings()["apps"], index.server_for, lambda entry_id: str((index.get(entry_id) or {}).get("name") or entry_id))
@@ -1227,6 +1278,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
 
         agent.lessons_for = lambda request: lessons.block_for(request, lessons_store)
         agent.learn = keep_lessons
+    if cfg.lessons_dir:
+        agent.capture = learned_capture.for_agent(agent, Path(cfg.lessons_dir).parent / "learned", workspace)     # next to the global lessons, in the user's data
     def earlier_reply(which: Any) -> Optional[str]:
         """What a file tool copies from the conversation: one of the replies the agent wrote as an answer (not a step with a tool call), "last" or by a number.
         A reply the conversation kept as a file (tadamoo/session.py `file_ref`) is copied whole from that file."""

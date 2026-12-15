@@ -1,0 +1,17 @@
+/* Settings > Memories > Learned capabilities (the blocks, cards and switch are those of lessons.css) */
+.lrn-options summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font: 600 14px/1.3 var(--font-sans); color: var(--fg); }
+.lrn-options summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lrn-form { display: grid; gap: 12px; margin: 8px 0 0; }
+.lrn-field { display: grid; gap: 4px; margin: 10px 0 0; }
+.lrn-field label { font-weight: 600; }
+.lrn-field input, .lrn-field select { min-height: 48px; max-width: 100%; padding: 8px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: 16px/1.5 var(--font-sans); }
+.lrn-field input { inline-size: 9ch; }
+.lrn-field select { inline-size: min(100%, 44ch); }
+.lrn-field .help { overflow-wrap: anywhere; }
+.lrn-form .btn, #lrn-root .ls-bar2 .btn, #lrn-root > .ls-block > .btn { min-height: 48px; min-width: 48px; justify-self: start; }
+/* the verdict is said in words; the border only repeats it */
+.lrn-v-direct { border-style: solid; }
+.lrn-v-offer { border-style: dashed; }
+.lrn-v-wait { border-style: dotted; }
+.lrn-v-no { border-color: var(--line); color: var(--fg-2); }
+@media (max-width: 520px) { .lrn-field select, .lrn-form .btn { inline-size: 100%; } }
