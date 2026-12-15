@@ -98,6 +98,7 @@
       { label: T("pal.set.memories"), group: T("pal.g.settings"), run: settingsAt("me-h", "memories") },
       { label: T("pal.set.personas"), group: T("pal.g.settings"), run: settingsAt("pe-h", "personas") },
       { label: T("pal.set.lessons"), group: T("pal.g.settings"), run: settingsAt("ls-h", "memories") },
+      { label: T("pal.set.learned"), group: T("pal.g.settings"), run: settingsAt("lrn-h", "memories") },
       { label: T("pal.set.websearch"), group: T("pal.g.settings"), run: settingsAt("ws-h", "websearch") },
       { label: T("pal.set.voice"), group: T("pal.g.settings"), run: modelsAt("voicesvc", "vo-h") },
       { label: T("pal.set.telegram"), group: T("pal.g.settings"), run: pageAt("channels", "telegram", "tgm-h") },

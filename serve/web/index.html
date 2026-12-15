@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="web/ragdb.css">
 <link rel="stylesheet" href="web/ragsync.css">
 <link rel="stylesheet" href="web/lessons.css">
+<link rel="stylesheet" href="web/learned.css">
 <link rel="stylesheet" href="web/bench.css">
 <link rel="stylesheet" href="web/websearch.css">
 <link rel="stylesheet" href="web/voice.css">
@@ -39,6 +40,8 @@
 <link rel="stylesheet" href="web/voiceinterrupt.css">
 <link rel="stylesheet" href="web/voicelanguage.css">
 <link rel="stylesheet" href="web/voicewords.css">
+<link rel="stylesheet" href="web/voiceclone.css">
+<link rel="stylesheet" href="web/voicespeech.css">
 <link rel="stylesheet" href="web/voicezonos.css">
 <link rel="stylesheet" href="web/voicedictation.css">
 <link rel="stylesheet" href="web/voicewake.css">
@@ -58,6 +61,7 @@
 <link rel="stylesheet" href="web/tasks.css">
 <link rel="stylesheet" href="web/actions.css">
 <link rel="stylesheet" href="web/network.css">
+<link rel="stylesheet" href="web/a2a.css">
 <link rel="stylesheet" href="web/mention.css">
 <link rel="stylesheet" href="web/peer.css">
 <link rel="stylesheet" href="web/mcpapp.css">
@@ -125,6 +129,7 @@
 <script defer src="web/tasks.js"></script>
 <script defer src="web/actions.js"></script>
 <script defer src="web/network.js"></script>
+<script defer src="web/a2a.js"></script>
 <script defer src="web/mention.js"></script>
 <script defer src="web/mcpapp.js"></script>
 <script defer src="web/knowledge.js"></script>
@@ -186,6 +191,7 @@
 <script defer src="web/ragpick.js"></script>
 <script defer src="web/skillpick.js"></script>
 <script defer src="web/lessons.js"></script>
+<script defer src="web/learned.js"></script>
 <script defer src="web/bench.js"></script>
 <script defer src="web/websearch.js"></script>
 <script defer src="web/voicedl.js"></script>
@@ -200,6 +206,10 @@
 <script defer src="web/voiceinterrupt.js"></script>
 <script defer src="web/voicelanguage.js"></script>
 <script defer src="web/voicewords.js"></script>
+<script defer src="web/voicepreview.js"></script>
+<script defer src="web/voicespeech.js"></script>
+<script defer src="web/voiceclone.js"></script>
+<script defer src="web/voicerec.js"></script>
 <script defer src="web/voicezonos.js"></script>
 <script defer src="web/voicedictation.js"></script>
 <script defer src="web/voicewake.js"></script>
@@ -1332,6 +1342,10 @@
       <div class="sh"><b id="nw-h" data-t="sub.network">Network</b></div>
       <div class="pad nw-root" id="nw-root"></div>
     </section>
+    <section class="sec sta2a" data-sub="network" id="a2a-section" aria-labelledby="a2a-sh">
+      <div class="sh"><b id="a2a-sh" data-t="a2a.title">Agents (A2A)</b></div>
+      <div class="pad" id="a2a-root"></div>
+    </section>
     <section class="sec stsecret" data-sub="network" id="cs-section" aria-labelledby="cs-h">
       <div class="sh"><b id="cs-h" data-t="cs.title">Secret for changes</b></div>
       <div class="pad" id="cs-root"></div>
@@ -1360,6 +1374,10 @@
     <section class="sec stlessons" data-sub="memories" id="ls-section" aria-labelledby="ls-h">
       <div class="sh"><b id="ls-h" data-t="ls.title">Lessons from earlier tasks</b></div>
       <div class="pad" id="ls-root"></div>
+    </section>
+    <section class="sec stlearned" data-sub="memories" id="lrn-section" aria-labelledby="lrn-h">
+      <div class="sh"><b id="lrn-h" data-t="lrn.title">Learned capabilities</b></div>
+      <div class="pad" id="lrn-root"></div>
     </section>
     <section class="sec stperms" data-sub="permissions" id="pm-section" aria-labelledby="pm-h">
       <div class="sh"><b id="pm-h" data-t="pm.title">Permissions</b></div>

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import closing
 import json
+import math
 import os
 import shutil
 import re
@@ -25,11 +26,13 @@ from tadamoo import calltag, exec_level, nextsteps, persistence, side_uses
 from tadamoo import telegram as tg
 from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
-from serve import ROOT, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
+from serve import ROOT, a2a_api, a2a_server, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
 from serve import origin_guard, voice_avatar, voice_calls, voice_connector, voice_gateway_relay, voice_phone_call, voice_zonos3
+from serve import monitor, voice_clone_sample
+from serve.api.families import unimplemented_family
 from serve import setup_api
 from serve import lang as lang_mod
-from serve.config import RUNNING_MAX, checked_sampling
+from serve.config import PENALTY_WINDOW_MAX, RUNNING_MAX, _num, checked_sampling
 from serve.engine.vision import VISION_MODES
 from serve.api.anthropic import anthropic_collect, anthropic_events
 from serve.engine.errors import ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy
@@ -44,12 +47,14 @@ from serve.api.documents import sources as document_sources
 from serve.api.logit_bias import REQUEST_KEY as BIAS_KEY, add_end_turn, checked as checked_bias
 from serve.frontend import anthropic_to_messages, forced_call, openai_to_messages
 from serve.api.longform import long_answer_chunks, long_collect, long_request
+from serve.api.openapi import docs_page, spec as openapi_spec
 from serve.api.openai import (checked_n, checked_return_progress, checked_stream_options, finish_reason, openai_chunks,
                               openai_collect, retry_messages, structured_retries, structured_retry_chunks)
 from serve.api.responses import ResponsesError
 from serve.prompt import CTX_SLACK, PromptText, primed
 from serve.security import key_matches
-from serve.service import LOG_FIRST_LINES, LOG_MAX_LINES, QUEUE_BEAT_S, Service, _debug_req
+from serve.service import Service, _debug_req
+from serve.service_core import LOG_FIRST_LINES, LOG_MAX_LINES, QUEUE_BEAT_S
 from serve.router import POOL_PREFIX_CHARS, Router
 from serve.startup import RETRY_AFTER_S
 from serve.api.structured import StructuredOutputError, anthropic_format, check_format, json_validator
@@ -89,6 +94,7 @@ from tadamoo.skillmanager.jobs import Jobs
 from tadamoo.forget import Forgetter
 from tadamoo.personal_memory import PersonalMemory, PersonalMemoryError
 from serve.lessons_api import LessonsApi, LessonsError
+from serve.learned_api import LearnedApi, LearnedError
 from serve.bench_api import ACTIONS as BENCH_ACTIONS, BenchApi, BenchApiError
 from serve.memories_api import MemoriesApi
 from serve import export_api, traces_api
@@ -147,6 +153,7 @@ MEMORY_EXPORT = "memory-export"                        # the folder of the expor
 _PAST = None                                          # the index of earlier conversations, made on first use
 _MEMORIES = None                                      # the Memories page's side of them
 _LESSONS = None                                       # the Lessons page's side
+_LEARNED = None                                       # the Learned capabilities page's side
 _BENCHMARKS = None                                    # the Benchmarks tab's side, made on first use
 GPU_BUSY_UTIL_PCT = 40                                # a GPU this busy while the server is idle belongs to another program
 BENCH_GET = ("/api/bench", "/api/bench/preflight", "/api/bench/run", "/api/bench/report", "/api/bench/ranking")
@@ -339,8 +346,22 @@ CONTROL_PATHS = ("/api/control/load", "/api/control/unload")   # not part of the
 HOSTED_TOOLS_NOTED_MAX = 64                 # cap tracked unknown hosted-tool names per service
 POST_ONLY_PATHS = frozenset({
     "/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
-    "/tokenize", "/detokenize",
+    "/tokenize", "/detokenize", "/api/v1/generate", "/api/extra/generate/stream", "/api/extra/tokencount",
 })
+# Routes that change what the server does: a JSON body and no foreign Origin, before any body is read, so another site's page cannot control the model
+OWN_PAGE_ROUTES = {
+    "/api/monitor/clear": "the request monitor can be cleared",
+    "/sleep": "the model can be put to sleep or woken",
+    "/wake": "the model can be put to sleep or woken",
+    "/unload": "the model can be loaded or unloaded",
+    "/load": "the model can be loaded or unloaded",
+    "/v1/load": "the model can be loaded or unloaded",
+    "/v1/unload": "the model can be loaded or unloaded",
+    "/models/load": "the model can be loaded or unloaded",
+    "/models/unload": "the model can be loaded or unloaded",
+    "/v1/trace": "a trace dump can be written",
+    "/v1/cache/clear": "the conversation cache can be emptied",
+}
 CLIENT_CONTROL = ("/load", "/unload", "/sleep", "/wake", "/v1/load", "/v1/unload", "/models/load", "/models/unload")
 CONTROL_HEADER = "X-Tadamoo-Control"
 CAPABILITIES = ["answer_now", "logprobs", "documents"]   # listed under /props "basalt"
@@ -352,7 +373,7 @@ API_PATHS = ("/v1/chat/completions", "/v1/responses", "/v1/messages")      # the
 ENGINE_GET = ("/health", "/v1/models", "/models", "/v1/status", "/props", "/slots", "/metrics")
 HEALTH_RETRY_AFTER_S = 5                             # the Retry-After of /health's 503 while a model loads (--health-loading 503)
 ENGINE_POST = ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
-               "/v1/answer_now", "/tokenize", "/detokenize", "/apply-template")
+               "/v1/answer_now", "/tokenize", "/detokenize", "/apply-template", "/api/v1/generate", "/api/extra/generate/stream", "/api/extra/tokencount")
 REQLOG_CHARS_MAX = 64 << 20                 # the most one GET /api/reqlog answer may hold
 
 
@@ -399,7 +420,7 @@ def _inside(path: Path, folder: Path) -> bool:
 
 TURN_POLL_S = 0.5                           # how soon a request waiting for its turn notices its client left
 MODEL_POST = ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
-              "/tokenize", "/detokenize", "/apply-template")     # the requests that name the model they are for
+              "/tokenize", "/detokenize", "/apply-template", "/api/v1/generate", "/api/extra/generate/stream", "/api/extra/tokencount")     # the requests that name the model they are for
 
 
 SHARED_DEFAULTS = {"control_token": "", "remote_admin": False, "allowed_origins": (), "public_name": "", "web": True,
@@ -564,7 +585,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _route_model(self, path: str, req: dict) -> bool:
             """Bind `svc` to the model the request names; False after the 404 for a name that serves nothing."""
             requested = req.get("model")
-            raw_model_optional = requested is None and path in ("/tokenize", "/detokenize", "/apply-template", "/v1/completions")
+            raw_model_optional = requested is None and path in ("/tokenize", "/detokenize", "/apply-template", "/v1/completions", "/api/v1/generate", "/api/extra/generate/stream", "/api/extra/tokencount")
             router.await_model(requested)                # a model still being registered is waited for, bounded
             target = router.shown() if raw_model_optional else router.service_for(requested)
             if target is None and not router.multi and isinstance(requested, str) and (
@@ -617,14 +638,14 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _metrics(self) -> None:
             """GET /metrics: the shown model's (or ?model=NAME's) numbers as JSON, or every model's in Prometheus text
             (Accept: text/plain or ?format=prometheus)."""
-            from serve.prometheus import CONTENT_TYPE as PROM_CT, render_prometheus, wants_prometheus
+            from serve.prometheus import CONTENT_TYPE as PROM_CT, prom_entries, render_prometheus, wants_prometheus
             qs = parse_qs(urlsplit(self.path).query)
             name = qs.get("model", [None])[0]
             if wants_prometheus(self.headers.get("Accept"), qs.get("format", [None])[0]):
                 svcs = [router.service_for(name)] if name is not None else list(router.services)
                 if None in svcs:
                     return self._json(404, {"error": {"message": "model not found"}})
-                body = render_prometheus([(router.metrics(s, model_queue=True), router.prom_snapshot(s)) for s in svcs]).encode("utf-8")
+                body = render_prometheus(prom_entries(router, svcs)).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", PROM_CT)
                 self.send_header("Cache-Control", "no-cache")
@@ -678,7 +699,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return False
             refused = origin_guard.refusal(self.command, self.path, self.headers, host_rule=not (self.remote_listener or svc.api_key),
                                            proven=self._proven(), allowed=getattr(svc, "allowed_hosts", ()), own_name=socket.gethostname(),
-                                           allowed_origins=getattr(svc, "allowed_origins", ()))
+                                           allowed_origins=(*getattr(svc, "allowed_origins", ()), *getattr(svc, "trusted_origins", ())))
             if refused is None:
                 self._remote_admin()
                 return True
@@ -851,10 +872,19 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             threading.Thread(target=watch, daemon=True, name="client-watch").start()
 
         def _cors(self):
-            """CORS headers for /v1/*: any web page may use it."""
+            """CORS headers for /v1/*, never for the server's own controls. With no `cors_origins` set (the default) any web page may use it; with a list only those
+            origins ("*": every one)."""
             if not self.path.split("?")[0].startswith("/v1/"):
                 return
-            self.send_header("Access-Control-Allow-Origin", "*")
+            allowed = getattr(svc, "cors_origins", None)
+            if not allowed or "*" in allowed:
+                self.send_header("Access-Control-Allow-Origin", "*")
+            else:
+                origin = (self.headers.get("Origin") or "").strip().rstrip("/")
+                if origin not in allowed:
+                    return
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             # echo the requested headers: "*" does not cover Authorization
             asked = self.headers.get("Access-Control-Request-Headers")
@@ -1020,6 +1050,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         @starting_guard
         def do_GET(self):
+            if a2a_server.owns(request_path(self.path)):               # another program's agent task: its own key, not the server's
+                return a2a_server.handle(self, "GET", request_path(self.path), self._agent_sessions, self._body)
             if self._compat():
                 return
             if self.remote_listener and not self._authorized():          # every request to the listener for phones needs a key
@@ -1064,6 +1096,18 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path.startswith("/api/export/held/"):
                 self._export_held(path[len("/api/export/held/"):])
+                return
+            if path == "/openapi.json":                          # the API's own document; inert without a client, like the page
+                shown = router.shown() if router.services else None
+                version = (getattr(shown.engine, "info", {}) or {}).get("version") if shown else None
+                return self._json(200, openapi_spec(str(version) if version else None))
+            if path in ("/docs", "/redoc"):
+                body = docs_page(path).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
                 return
             if path == "/metrics":
                 if self._authorized():
@@ -1217,6 +1261,17 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif path == "/api/network":
                 if self._authorized():
                     self._json(200, network_api.view(svc, self.server.server_address[:2], settings.is_loopback(self.client_address[0])))
+            elif path == "/api/a2a":
+                if self._authorized():
+                    self._json(200, a2a_api.view(self.headers.get("Host", ""), str(self.client_address[0])))
+            elif path == "/api/monitor":
+                if self._authorized():
+                    rid = (parse_qs(urlsplit(self.path).query).get("id") or [None])[0]
+                    data = monitor.gather(router.services, rid)
+                    if rid is not None and data is None:
+                        self._json(404, {"error": {"message": "request not found"}})
+                    else:
+                        self._json(200, data)
             elif path == "/api/attention":
                 if self._authorized():
                     self._json(200, {"cron": _ROUTINES.attention() if _ROUTINES is not None else {"t": 0.0},
@@ -1328,6 +1383,11 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif path in BENCH_GET:
                 if self._authorized():
                     self._benchmarks_get(path)
+            elif path == "/api/learned":
+                if self._authorized():
+                    if not settings.is_loopback(self.client_address[0]):
+                        return self._json(403, {"error": {"type": "forbidden", "message": "the learned capabilities are shown only on the PC the server runs on"}})
+                    self._json(200, self._learned().overview())
             elif path == "/api/lessons":
                 if self._authorized():
                     if not settings.is_loopback(self.client_address[0]):
@@ -1397,7 +1457,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif path == voice_avatar.BASE or path.startswith(voice_avatar.BASE + "/"):      # the avatar: settings, the preview stream, a portrait (serve/voice_avatar.py)
                 if self._authorized():
                     voice_avatar.get(self, path)
-            elif path in ("/api/voice/models", "/api/voice/download/plan", "/api/voice/download/status", "/api/voice/service", "/api/voice/functions", "/api/voice/brain", "/api/voice/telephony", "/api/voice/meetings", "/api/voice/interruptions", "/api/voice/language", "/api/voice/calls", "/api/voice/connector", "/api/voice/dictation", "/api/voice/custom-words", "/api/voice/wake", "/api/voice/zonos3"):
+            elif path in ("/api/voice/models", "/api/voice/download/plan", "/api/voice/download/status", "/api/voice/service", "/api/voice/functions", "/api/voice/brain", "/api/voice/telephony", "/api/voice/meetings", "/api/voice/interruptions", "/api/voice/language", "/api/voice/calls", "/api/voice/connector", "/api/voice/dictation", "/api/voice/custom-words", "/api/voice/wake", "/api/voice/zonos3", "/api/voice/clone-engine", "/api/voice/speech-params"):
                 if self._authorized():
                     if not settings.is_loopback(self.client_address[0]):
                         return self._json(403, {"error": {"type": "forbidden", "message": "the voice models and service are shown only on the PC the server runs on"}})
@@ -1537,6 +1597,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if self._authorized():
                     loaded = not hasattr(svc.engine, "alive") or svc.engine.alive()
                     self._json(200, svc.slot_table()[0] if loaded else [])
+            elif path == "/api/extra/version":
+                self._json(200, {"result": "KoboldCpp", "version": "1.122.1-basalt-raw"})
             elif path == "/v1/status":
                 if self._authorized():
                     status = svc.v1_status() if router.services else {"service": "tadamoo"}
@@ -1546,7 +1608,16 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._json(405, {"error": {"type": "invalid_request_error",
                                            "message": f"{path} answers a POST, not a GET"}}, headers={"Allow": "POST"})
             else:
-                self._json(404, {"error": {"message": "not found"}})
+                family = unimplemented_family(path)           # a GET on an unserved family, like the POSTs beside it
+                if family is None:
+                    self._json(404, {"error": {"message": "not found"}})
+                elif self._authorized():
+                    self._unsupported(family)
+
+        def _unsupported(self, family: str) -> None:
+            """The 501 for an OpenAI family this server does not implement, naming what it does serve."""
+            self._json(501, {"error": {"type": "unsupported", "param": None, "code": "unsupported_endpoint",
+                                       "message": f"{family} is not implemented: this server serves /v1/chat/completions, /v1/completions, /v1/responses and /v1/messages"}})
 
         def _discard_body(self, limit: int = 4 << 20) -> None:
             """Read and drop a request body that will not be used, so the client can finish sending it and read
@@ -1568,6 +1639,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         @starting_guard
         def do_POST(self):
+            if a2a_server.owns(request_path(self.path)):
+                return a2a_server.handle(self, "POST", request_path(self.path), self._agent_sessions, self._body)
             if (self.engine_listener or not self._router_model_route()) and self._compat():
                 return
             if not self._authorized():
@@ -1739,6 +1812,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if path == voice_zonos3.PATH:                          # a clip to clone a ZONOS3-Mini voice from: relayed to the service unread
                 voice_zonos3.post(self)
                 return
+            if path == voice_clone_sample.PATH:                    # a sample to clone a voice from (XTTS v2, Qwen3-TTS): relayed to the service unread
+                voice_clone_sample.post(self)
+                return
             if path == voice_phone_call.PATH:                     # a call the person places from the phone app: its origin comes from the channel
                 voice_phone_call.post(self, svc)
                 return
@@ -1750,6 +1826,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path.startswith("/api/lessons/"):
                 self._lessons_post(path)
+                return
+            if path.startswith("/api/learned/"):
+                self._learned_post(path)
                 return
             if path == "/api/cli/render":                       # an answer's Markdown coloured for a terminal (tadamoo/cli_render.py)
                 if self._authorized():
@@ -1820,6 +1899,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path in ("/api/network", "/api/network/test"):
                 self._network_post(path)
+                return
+            if path in ("/api/a2a", "/api/a2a/keys", "/api/a2a/keys/auth", "/api/a2a/keys/delete", "/api/a2a/sets", "/api/a2a/sets/delete"):
+                self._a2a_post(path)
                 return
             if path == "/api/server-key":
                 self._server_key_post()
@@ -1902,10 +1984,15 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if path.startswith("/api/bench/"):
                 self._bench_post(path[len("/api/bench/"):])
                 return
+            own_what = OWN_PAGE_ROUTES.get(path)
+            if own_what is not None and not self._own_page(own_what):
+                return
             if path in CLIENT_CONTROL and not self._client_control():
                 return
-            if path in (*CONTROL_PATHS, "/load", "/unload") and not self._control_body():
+            if path in (*CONTROL_PATHS, "/load", "/unload", "/api/monitor/clear") and not self._control_body():     # these answer here and never read the body again
                 return
+            if path == "/api/monitor/clear":                 # forget the finished requests of the monitor; the ones running stay
+                return self._json(200, monitor.clear(router.services))
             # this PC and the secret of this server: an application that only knows the API key must not control the model
             if path in CONTROL_PATHS and not (self._control_local() and self._control_secret()):
                 return
@@ -1994,6 +2081,46 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self._json(404, responses_error_body("this server keeps no responses (stateless); send the "
                                                          "whole conversation to POST /v1/responses", code="not_found"))
                     return
+                if path == "/api/pricing":
+                    shown = router.shown()
+                    updates: dict[str, float | None] = {}
+                    for field in ("cost_input_per_million", "cost_output_per_million",
+                                  "cost_cache_write_per_million", "cost_cache_hit_per_million"):
+                        if field in req:
+                            v = req[field]
+                            if v is not None:
+                                if isinstance(v, bool) or not isinstance(v, (int, float)):
+                                    raise ValueError(f"{field}: a number or null")
+                                if not math.isfinite(v):
+                                    raise ValueError(f"{field}: a finite number or null")
+                                if v < 0:
+                                    raise ValueError(f"{field}: a non-negative number or null")
+                            updates[field] = float(v) if v is not None else None
+                    from serve.totals import totals_with_cost
+                    with shown.status_lock:
+                        for attr, val in updates.items():
+                            setattr(shown, attr, val)
+                        if shown.totals_path:
+                            shown._save_totals()
+                        totals = {"since": int(shown.totals_since), "requests": shown.requests_done, **shown.totals}
+                        totals_with_cost(totals, shown.cost_input_per_million, shown.cost_output_per_million,
+                                         shown.cost_cache_write_per_million, shown.cost_cache_hit_per_million)
+                    self._json(200, {"status": "ok", "changed": list(updates), "totals": totals})
+                    return
+                if path == "/api/totals-reset":
+                    shown = router.shown()
+                    if not shown.totals_path:
+                        self._json(400, {"error": {"message": "no totals file configured"}})
+                        return
+                    from serve.totals import totals_reset_file
+                    with shown.status_lock:
+                        prev = totals_reset_file(shown.totals_path)
+                        shown.totals = {"prompt": 0, "reused": 0, "written": 0, "prompt_ms": 0.0, "decode_ms": 0.0}
+                        shown.requests_done = 0
+                        shown.totals_since = time.time()
+                        shown._save_totals()
+                    self._json(200, {"status": "reset", "previous": str(prev) if prev else None})
+                    return
                 if path == "/v1/answer_now":                 # close a running request's thinking and let it answer
                     rid = req.get("request_id")
                     if rid is not None and not isinstance(rid, str):
@@ -2012,6 +2139,26 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         self._json(202 if out.get("status") == "pending" else 200, out)
                     except EngineDied as e:
                         self._json(503, {"error": {"type": "server_error", "message": str(e)}})
+                    return
+                if path == "/v1/trace":                      # a flight recorder dump (--trace-ring), also mid-decode
+                    try:
+                        self._json(200, router.trace())
+                    except TimeoutError as e:
+                        self._json(504, {"error": {"type": "server_error", "message": str(e)}})
+                    except EngineDied as e:
+                        self._json(503, {"error": {"type": "server_error", "message": str(e)}})
+                    except ValueError as e:
+                        self._json(409, {"error": {"type": "server_error", "message": str(e)}})
+                    return
+                if path == "/v1/cache/clear":                # empty the conversation cache's RAM and disk tiers
+                    try:
+                        self._json(200, router.clear_cache())
+                    except TimeoutError as e:
+                        self._json(504, {"error": {"type": "server_error", "message": str(e)}})
+                    except EngineDied as e:
+                        self._json(503, {"error": {"type": "server_error", "message": str(e)}})
+                    except ValueError as e:
+                        self._json(409, {"error": {"type": "server_error", "message": str(e)}})
                     return
                 if path in MODEL_POST and not self._route_model(path, req):
                     return
@@ -2035,6 +2182,13 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         self._openai(req)
                     elif path == "/v1/completions":
                         self._completions(req)
+                    elif path == "/api/v1/generate" or path == "/api/extra/generate/stream":
+                        self._kobold_generate(req)
+                    elif path == "/api/extra/tokencount":
+                        text = req.get("prompt")
+                        if not isinstance(text, str):
+                            raise ValueError("prompt: a string")
+                        self._json(200, {"results": [{"value": len(svc.tok.encode(text, parse_special=True))}]})
                     elif path == "/v1/messages":
                         self._anthropic(req)
                     elif path == "/v1/messages/count_tokens":
@@ -2046,7 +2200,14 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     elif path == "/apply-template":
                         self._apply_template(req)
                     else:
-                        self._json(404, {"error": {"message": "not found"}})
+                        family = unimplemented_family(path)   # a family with no route here is not an unknown URL
+                        if family is not None:
+                            self._unsupported(family)
+                        elif path.startswith("/v1/"):         # OpenAI's own shape, which clients parse
+                            self._json(404, {"error": {"type": "invalid_request_error", "param": None,
+                                                       "code": "unknown_url", "message": f"Invalid URL (POST {path})"}})
+                        else:
+                            self._json(404, {"error": {"message": "not found"}})
             except EngineError as e:                         # the engine failed: not the request's fault
                 if path == "/v1/responses":
                     self._json(500, responses_error_body(str(e), "server_error", code="server_error"))
@@ -2216,6 +2377,24 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return False
             return isinstance(name, str) and router.service_for(name) is not None
 
+        def _own_page(self, what: str) -> bool:
+            """A JSON body and no foreign Origin: the server's own page (or a program, which sends no Origin) may do it, another site's page may not."""
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                self._discard_body()
+                self._json(415, {"error": {"message": "send application/json"}})
+                return False
+            origin = (self.headers.get("Origin") or "").strip().rstrip("/")
+            if origin:
+                host = (self.headers.get("Host") or "").strip().lower()
+                scheme, sep, rest = origin.lower().partition("://")
+                same_host = bool(sep and host and scheme in ("http", "https") and rest == host)
+                trusted = any(origin.lower() == str(t).strip().rstrip("/").lower() for t in (*getattr(svc, "allowed_origins", ()), *getattr(svc, "trusted_origins", ())))
+                if not same_host and not trusted:
+                    self._discard_body()
+                    self._json(403, {"error": {"message": f"{what} only from the server's own page"}})
+                    return False
+            return True
+
         def _client_control(self) -> bool:
             """The model controls of the API (/load, /unload, /sleep, /wake, /v1/load, /v1/unload): from this PC, and with
             the control secret (header, or the page's cookie) when the server has one; a one-model server without a
@@ -2241,9 +2420,17 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if path in ("/sleep", "/wake"):
-                    if req:
-                        raise ValueError("send an empty JSON object")
-                    result = router.sleep_control(wake=path == "/wake")
+                    if req and set(req) != {"model"}:
+                        raise ValueError('send an empty JSON object, or {"model": NAME}')
+                    if req:                                     # one model, as idle-sleep: its next request wakes it
+                        router.await_model(req["model"])
+                        target = router.service_for(req["model"])
+                        if target is None:
+                            self._json(404, {"error": {"message": "model not found"}})
+                            return
+                        result = router.sleep_model(target, wake=path == "/wake")
+                    else:                                       # every loaded model, held until POST /wake
+                        result = router.sleep_control(wake=path == "/wake")
                     code = (200 if result in ("asleep", "awake") else 409 if result == "busy"
                             else 501 if result == "unsupported" else 503)
                     body = {"status": str(result)}
@@ -3129,6 +3316,34 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(500, {"error": {"type": "server_error", "message": f"cannot keep the setting: {e.strerror or e}"}})
             print(f"[server] computer control {'on' if out['enabled'] else 'off'}, screen {out['monitor'] or 'all'}, backend {out['backend']}", flush=True)
             self._json(200, out)
+
+        def _a2a_post(self, path):
+            try:
+                raw = self._body(1 << 16)
+            except BadBody as e:
+                return self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            if not settings.is_loopback(self.client_address[0]):
+                return self._json(403, {"error": {"type": "forbidden", "message": "the agent settings can be changed only from the PC the server runs on"}})
+            try:
+                req = json.loads(raw or b"{}")
+                made = None
+                if path == "/api/a2a":
+                    a2a_api.save(req)
+                elif path == "/api/a2a/keys":
+                    made = a2a_api.create_key(req)
+                elif path == "/api/a2a/keys/auth":
+                    a2a_api.key_auth(req)
+                elif path == "/api/a2a/sets":
+                    a2a_api.save_set(req)
+                elif path == "/api/a2a/sets/delete":
+                    a2a_api.delete_set(req)
+                else:
+                    a2a_api.delete_key(req)
+            except (a2a_api.A2ASettingsError, ValueError) as e:
+                return self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            except OSError as e:
+                return self._json(500, {"error": {"type": "server_error", "message": f"cannot write the settings: {e.strerror or e}"}})
+            self._json(200, {**a2a_api.view(self.headers.get("Host", ""), str(self.client_address[0])), **({"made": made} if made else {})})
 
         def _network_post(self, path):
             """POST /api/network | /api/network/test: this PC only (it writes the config file, and the test makes the server reach out)."""
@@ -4068,6 +4283,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return self._json(200, voice_settings.custom_words())
                 if path == "/api/voice/zonos3":
                     return self._json(200, voice_settings.zonos3())
+                if path == "/api/voice/clone-engine":
+                    return self._json(200, voice_settings.clone_engine())
+                if path == "/api/voice/speech-params":
+                    return self._json(200, voice_settings.speech_params())
                 if path == "/api/voice/wake":
                     return self._json(200, voice_settings.wake())
                 return self._json(200, voice_api.plan((query.get("id") or [""])[0]))
@@ -4090,7 +4309,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(400, {"error": {"type": "invalid_request_error", "message": "the body is not valid JSON"}})
             routes = {"/api/voice/select": voice_api.select, "/api/voice/placement": voice_api.placement,
                       "/api/voice/models-dir": voice_api.set_models_dir, "/api/voice/download": voice_api.download,
-                      "/api/voice/download/cancel": lambda _req: voice_api.cancel(), "/api/voice/enabled": voice_api.set_enabled, "/api/voice/load-mode": voice_api.set_load_mode, "/api/voice/brain": voice_api.set_brain, "/api/voice/telephony": voice_api.set_telephony, "/api/voice/meetings": voice_settings.set_meetings, "/api/voice/interruptions": voice_settings.set_interruptions, "/api/voice/language": voice_settings.set_language, "/api/voice/calls": voice_calls.set_calls, "/api/voice/dictation": voice_settings.set_dictation, "/api/voice/custom-words": voice_settings.set_custom_words, "/api/voice/zonos3": voice_settings.set_zonos3, "/api/voice/wake": voice_api.set_wake,
+                      "/api/voice/download/cancel": lambda _req: voice_api.cancel(), "/api/voice/enabled": voice_api.set_enabled, "/api/voice/load-mode": voice_api.set_load_mode, "/api/voice/brain": voice_api.set_brain, "/api/voice/telephony": voice_api.set_telephony, "/api/voice/meetings": voice_settings.set_meetings, "/api/voice/interruptions": voice_settings.set_interruptions, "/api/voice/language": voice_settings.set_language, "/api/voice/calls": voice_calls.set_calls, "/api/voice/dictation": voice_settings.set_dictation, "/api/voice/custom-words": voice_settings.set_custom_words, "/api/voice/zonos3": voice_settings.set_zonos3, "/api/voice/clone-engine": voice_settings.set_clone_engine, "/api/voice/speech-params": voice_settings.set_speech_params, "/api/voice/wake": voice_api.set_wake,
                       "/api/voice/functions/plan": lambda r: voice_loader.plan(svc, r.get("desired"), only=r.get("only")),
                       "/api/voice/functions/apply": lambda r: voice_loader.apply(svc, r),
                       "/api/voice/functions/stop": lambda r: voice_loader.stop(svc, r),
@@ -4613,6 +4832,28 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(e.status, {"error": {"type": e.kind, "message": str(e)}})
             except (ValueError, TypeError) as e:
                 return self._json(400, {"error": {"type": "bench", "message": str(e)}})
+
+        def _learned(self) -> LearnedApi:
+            global _LEARNED
+            if _LEARNED is None:
+                _LEARNED = LearnedApi(userdata.path("learned"))
+            return _LEARNED
+
+        def _learned_post(self, path):
+            if not settings.is_loopback(self.client_address[0]):
+                self._discard_body()
+                return self._json(403, {"error": {"type": "forbidden", "message": "the learned capabilities are changed only from the PC the server runs on"}})
+            try:
+                raw = self._body(1 << 16)
+            except BadBody as e:
+                return self._json(e.status, {"error": {"message": str(e)}})
+            try:
+                req = json.loads(raw or b"{}")
+                if not isinstance(req, dict):
+                    raise ValueError("send a JSON object")
+                return self._json(200, self._learned().post(path[len("/api/learned/"):], req))
+            except (LearnedError, ValueError, TypeError) as e:
+                return self._json(400, {"error": {"type": "learned", "message": str(e)}})
 
         def _lessons_post(self, path):
             if not settings.is_loopback(self.client_address[0]):
@@ -5216,7 +5457,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                            file_owners_path=userdata.path(FILE_OWNERS_FILE),
                                            attachments_dir=userdata.path("attachments"), outputs_dir=userdata.path("outputs"),
                                            vault_dir=userdata.path("vault"), payments_dir=userdata.path("payments"),
-                                           browser_prefs=BrowserPrefs(userdata.path("browser.json")).read, computer_prefs=ComputerPrefs(userdata.path("computer.json")), knowledge_flags=KnowledgePrefs(userdata.path("knowledge.json")).flags,
+                                           browser_prefs=BrowserPrefs(userdata.path("browser.json")).read, computer_prefs=ComputerPrefs(userdata.path("computer.json")), phone_prefs=voice_settings.telephony, knowledge_flags=KnowledgePrefs(userdata.path("knowledge.json")).flags,
                                            intake_flags=IntakePrefs(userdata.path("intake.json")).flags,
                                            gate_flags=GatePrefs(userdata.path("gate.json")).flags, coding=CodingPrefs(userdata.path("coding.json")),
                                            plan_effort=lambda plan_id, node_id: self._plan_service().node_effort(plan_id, node_id),
@@ -5739,7 +5980,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 raise ValueError("suffix: a string")
             echo = bool(req.get("echo"))
             asked = req.get("max_tokens", req.get("max_completion_tokens")) or 0
-            if isinstance(asked, bool) or not isinstance(asked, int):
+            if isinstance(asked, bool) or not isinstance(asked, int) or asked < -1:
                 raise ValueError("max_tokens: a whole number (0 or -1: the rest of the context)")
             stop_strings(req)                                 # a bad stop is a 400 before streaming
             checked_sampling(req)                             # likewise a sampling value out of range
@@ -5827,6 +6068,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"),
                                                                            req.get("response_format")))
             asked = int(req.get("max_completion_tokens") or req.get("max_tokens") or 0)   # 0/-1: the rest of the context
+            checked_n(req)                                    # one choice per request: n of 2 is a 400, not a shorter reply
             svc.reasoning_budget(req)                         # a bad value is a 400 before streaming
             checked_sampling(req)                             # likewise a sampling value out of range
             svc.answer_cap(req)                               # likewise a bad answer cap
@@ -5866,7 +6108,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             self._send_chunks(chunks, cancel)
 
         def _openai_long(self, req):
-            """A chat completion with `long_answer`: written in segments (serve/longform.py), answered as the others are."""
+            """A chat completion with `long_answer`: written in segments (tadamoo/longform.py), answered as the others are."""
             spec, system, prior = long_request(req)
             self._take_turn(bool(req.get("stream")))
             svc.load()
@@ -6163,6 +6405,118 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except ValueError as e:                          # engine ERR after the stream started
                 err = {"type": "error", "error": {"type": "api_error", "message": str(e)}}
                 self._stream_failed(err, b"event: error\ndata: " + json.dumps(err).encode() + b"\n\n")
+
+        def _sampling_from_raw(self, req, kobold: bool) -> dict:
+            """The raw APIs' sampling fields into the engine's sampling dict; checked_sampling validates it.
+            `kobold` adds the KoboldCpp/Horde field names (rep_pen, max_length as max_tokens elsewhere...)."""
+            s = {}
+            g = req.get
+            for k in ("temperature", "top_p", "min_p", "top_k", "presence_penalty", "frequency_penalty",
+                      "repetition_penalty", "penalty_last_n", "seed", "tfs", "typical", "top_a",
+                      "xtc_threshold", "xtc_probability", "dynatemp_min", "dynatemp_max", "dynatemp_exponent",
+                      "smoothing_factor", "smoothing_curve", "thinking_temperature"):
+                v = g(k)
+                if v is not None:
+                    s[k] = v
+            if kobold:
+                for k_src, k_dst in (("rep_pen", "repetition_penalty"), ("rep_pen_range", "penalty_last_n"),
+                                     ("sampler_seed", "seed")):
+                    v = g(k_src)
+                    if v is not None:
+                        s[k_dst] = v
+                if g("rep_pen_range") == 0 and _num(g("rep_pen")) and float(g("rep_pen")) != 1.0:
+                    # koboldcpp reads a range of 0 as the whole context; the engine's cap is the window max
+                    s["penalty_last_n"] = PENALTY_WINDOW_MAX
+                dr = g("dynatemp_range")
+                if dr is not None and _num(dr) and float(dr) > 0 and "dynatemp_min" not in s:
+                    temp = float(g("temperature") or 1.0)
+                    s["dynatemp_min"] = max(0.0, temp - float(dr))
+                    s["dynatemp_max"] = max(0.0, temp + float(dr))
+            lo, hi = s.get("dynatemp_min"), s.get("dynatemp_max")
+            if _num(lo) and _num(hi) and float(lo) > float(hi):
+                raise ValueError("dynatemp_min must not exceed dynatemp_max")
+            checked_sampling(s)
+            svc.require_more_samplers(s)
+            # koboldcpp's field is singular, the horde's plural; both name the same thing
+            order = g("samplers_order")
+            if order is None:
+                order = g("sampler_order")
+            checked_sampling({"mirostat": g("mirostat"), "samplers_order": order,
+                              "rep_pen_slope": g("rep_pen_slope")})
+            return s
+
+        def _kobold_generate(self, req):
+            """KoboldCpp's POST /api/v1/generate (sync) and /api/extra/generate/stream (SSE): the horde worker's
+            text API.  The prompt continues raw; the samplers are the horde set (rep_pen, top_a, tfs, typical,
+            dynatemp, smoothing, xtc; mirostat is refused).  `stop_sequence` strings end the generation and are
+            left out of the text, as koboldcpp's `trim_stop` (its default, true) has them; with `trim_stop`
+            false the stop string that ended the generation is the text's end."""
+            kobold_stream = self.path.split("?")[0].rstrip("/") == "/api/extra/generate/stream"
+            prompt = req.get("prompt")
+            if not isinstance(prompt, str):
+                raise ValueError("prompt: a string")
+            max_new = int(req.get("max_length") or 0)
+            sampling = self._sampling_from_raw(req, kobold=True)
+            spec = self._request_grammar(req)
+            if spec is not None:
+                sampling[GRAMMAR_KEY] = dict(spec, think=False)      # held from the first generated token
+            stop = req.get("stop_sequence")
+            if stop is not None and not isinstance(stop, list):
+                raise ValueError("stop_sequence: a list of strings")
+            if stop:
+                sampling["stop"] = stop
+            trim_stop = req.get("trim_stop")
+            if trim_stop is not None and not isinstance(trim_stop, bool):
+                raise ValueError("trim_stop: true or false")
+            self._open_live("kcpp-" + uuid.uuid4().hex[:24], req)
+            self._take_turn(kobold_stream, prompt=prompt)
+            svc.load()
+            ctx = svc.engine.max_context
+            if ctx <= 0:
+                ctx = getattr(svc.engine, "known_ctx", 0)
+            unset = max_new <= 0
+            if unset:
+                max_new = max(0, ctx - CTX_SLACK) if ctx else 4096
+            prompt_text = PromptText(svc.tok, prompt, (), clip=unset or svc.fit_max_tokens)
+            prompt_text.max_new = max_new
+            cancel = WakeEvent()
+            self._watch_client(cancel)
+
+            pieces = []
+
+            def kept_stop(done):
+                """The stop string the text keeps: koboldcpp leaves it in only with trim_stop false."""
+                return (done.get("stop_sequence") or "") if trim_stop is False else ""
+
+            def collect():
+                text, done = [], None
+                for kind, x in svc.run_raw(prompt_text, max_new, sampling, cancel,
+                                                session=self._session_id(req), live=self.live):
+                    if kind == "piece":
+                        text.append(x)
+                    elif kind == "done":
+                        done = x
+                return "".join(text), done
+
+            if not kobold_stream:
+                text, done = collect()
+                return self._json(200, {"results": [{"text": text + kept_stop(done)}]})
+            self._sse()
+            try:
+                for kind, x in svc.run_raw(prompt_text, max_new, sampling, cancel,
+                                                session=self._session_id(req), live=self.live):
+                    if kind == "piece":
+                        pieces.append(x)
+                        self.wfile.write(b"data: " + json.dumps({"token": x}).encode() + b"\n\n")
+                    elif kind == "ping":
+                        self.wfile.write(b": keep-alive\n\n")
+                    elif kind == "done":
+                        text = "".join(pieces) + kept_stop(x)
+                        self.wfile.write(b"data: " + json.dumps({"text": text, "events": None,
+                                                                 "finish_reason": x["finish"]}).encode() + b"\n\n")
+                    self.wfile.flush()
+            except ClientGone:
+                pass
 
     return Handler
 
