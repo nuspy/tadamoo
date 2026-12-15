@@ -13,6 +13,8 @@
 // --phone-radio none | INSTANCE-ID  the Bluetooth radio to give the phone line (WinUSB); without it a question asks (with --no-ui: none)
 // --voice yes|no  the voice service's environment (voice\venv: PyTorch with CUDA and voice\requirements.txt, several GB from the internet);
 //                 without it a question asks (with --no-ui: no)
+// --engines none|all|NAME,NAME  the heavy voice engines' environments and the avatar's (voice-engines in the user data folder; serve.voice_engines_env;
+//                 tens of GB from the internet; needs --voice yes). Default: none; they can be made later with `python -m serve.voice_engines_env install`.
 // --test-no-admin-check  for tests only: runs without administrator rights
 // Exit code: 0 ready, 1 failed (the reason is in setup.log in the installed folder), 2 wrong arguments or folder.
 using System.Diagnostics;
@@ -99,7 +101,7 @@ static class Program
 
 sealed class Options
 {
-    public string Root, Lang, Error, Skills, Cli, PhoneRadio, Voice;
+    public string Root, Lang, Error, Skills, Cli, PhoneRadio, Voice, Engines;
     public bool NoUi, DryRun, KeepFiles, TestNoAdminCheck;
 
     public static Options Parse(string[] args)
@@ -118,11 +120,12 @@ sealed class Options
                 case "--cli": o.Cli = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (o.Cli != "yes" && o.Cli != "no") o.Error = "--cli: yes | no"; break;
                 case "--phone-radio": o.PhoneRadio = i + 1 < args.Length ? args[++i].Trim() : null; if (string.IsNullOrEmpty(o.PhoneRadio)) o.Error = "--phone-radio: none | INSTANCE-ID"; break;
                 case "--voice": o.Voice = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (o.Voice != "yes" && o.Voice != "no") o.Error = "--voice: yes | no"; break;
+                case "--engines": o.Engines = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (string.IsNullOrEmpty(o.Engines)) o.Error = "--engines: none | all | NAME,NAME"; break;
                 case "--no-ui": o.NoUi = true; break;
                 case "--dry-run": o.DryRun = true; break;
                 case "--keep-files": o.KeepFiles = true; break;
                 case "--test-no-admin-check": o.TestNoAdminCheck = true; break;
-                default: o.Error = $"? {args[i]}\nTaDaMooSetup.exe [--root DIR] [--lang it|en] [--skills all|none|NAME,NAME] [--cli yes|no] [--voice yes|no] [--phone-radio none|INSTANCE-ID] [--no-ui] [--dry-run] [--keep-files]"; break;
+                default: o.Error = $"? {args[i]}\nTaDaMooSetup.exe [--root DIR] [--lang it|en] [--skills all|none|NAME,NAME] [--cli yes|no] [--voice yes|no] [--engines none|all|NAME,NAME] [--phone-radio none|INSTANCE-ID] [--no-ui] [--dry-run] [--keep-files]"; break;
             }
         }
         if (o.Root == null) o.Root = FindRoot(AppContext.BaseDirectory);
@@ -390,6 +393,7 @@ sealed class Installer
 
             Step(Tr.T("Servizio voce…", "Voice service…"));
             VoiceEnvironment(py);
+            VoiceEngines();
 
             Step(Tr.T("Radio Bluetooth delle telefonate…", "Bluetooth radio for phone calls…"));
             PhoneRadio();
@@ -726,6 +730,22 @@ sealed class Installer
             log.Line(Tr.T($"Avviso: servizio voce non installato ({e.Message}); si può riprovare rilanciando il setup.",
                           $"Warning: the voice service was not installed ({e.Message}); run the setup again to retry."));
         }
+    }
+
+    // The heavy engines' environments (XTTS, Dia, ...) and the avatar's, made by serve/voice_engines_env.py from voice/engines/engines.json.
+    // Only on request: they are tens of GB. A failure is told and does not stop the setup.
+    void VoiceEngines()
+    {
+        string want = (o.Engines ?? "none").Trim();
+        if (want == "none" || want.Length == 0) { log.Line("voice engines: not installed"); return; }
+        if (!File.Exists(VoicePy)) { log.Line(Tr.T("Motori vocali: servono il servizio voce (--voice yes), saltati.", "Voice engines: they need the voice service (--voice yes), skipped.")); return; }
+        string names = want == "all" ? "" : string.Join(" ", want.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(n => "--engine " + n));
+        if (o.DryRun) { log.Line($"would run: {VoicePy} -m serve.voice_engines_env install {names}"); return; }
+        log.Line(Tr.T("Ambienti dei motori vocali (decine di GB)…", "The voice engines' environments (tens of GB)…"));
+        int code = Run(VoicePy, $"-m serve.voice_engines_env install {names}", o.Root, 14400000);
+        log.Line(code == 0 ? Tr.T("Motori vocali pronti.", "Voice engines ready.")
+                           : Tr.T($"Avviso: alcuni motori vocali non sono stati installati (codice {code}); si può riprovare con python -m serve.voice_engines_env install.",
+                                  $"Warning: some voice engines were not installed (code {code}); retry with python -m serve.voice_engines_env install."));
     }
 
     // ------------------------------------------------------------------ permissions

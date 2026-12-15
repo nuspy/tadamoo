@@ -830,7 +830,7 @@ def set_profile(path: str, profile: bytes, backup: str | None = None) -> dict:
     entry_at = HEADER.size + index * ENTRY.size
     with open(path, "r+b") as f:
         f.seek(entry_at)
-        name, e_off, e_size, e_digest, _ = ENTRY.unpack(f.read(ENTRY.size))
+        name, e_off, e_size, e_digest, *_rest = ENTRY.unpack(f.read(ENTRY.size))
         if name.rstrip(b"\0") != b"profile" or (e_off, e_size, e_digest) != (off, size, old_digest):
             raise ValueError(f"{path}: the section table changed while it was read")
         f.seek(off)

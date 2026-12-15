@@ -10,7 +10,8 @@ namespace TaDaMooSupervisor;
 
 public sealed class Pipe
 {
-    public const string Name = "tadamoo-supervisor";
+    // TADAMOO_SUPERVISOR_PIPE names a channel of its own (a test of the supervisor, which must not reach the one that runs the server); without it the channel is the usual one
+    public static string Name => Environment.GetEnvironmentVariable("TADAMOO_SUPERVISOR_PIPE") is { Length: > 0 } n ? "tadamoo-supervisor-" + n : "tadamoo-supervisor";
     readonly Supervisor sup;
     readonly Log log;
 

@@ -21,6 +21,33 @@ sealed class ClipboardService
 
     public bool Running { get { lock (gate) return proc != null && !proc.HasExited; } }
 
+    // the name the program holds while it runs (voice/clipboard_service.py), so a copy started by another app is seen too
+    const string MutexName = "Local\\TaDaMooClipboardHistory";
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern IntPtr OpenMutexW(uint access, bool inherit, string name);
+
+    /// <summary>Whether the program runs now, started by this app or by another one.</summary>
+    public bool RunsAnywhere()
+    {
+        if (Running) return true;
+        IntPtr h = OpenMutexW(0x00100000, false, MutexName);        // SYNCHRONIZE
+        if (h == IntPtr.Zero) return false;
+        VoiceService.CloseHandle(h);
+        return true;
+    }
+
+    /// <summary>Starts it and checks that it is still there after it had time to take its keys: a missing Python or a crash on start is told, not left silent.</summary>
+    public bool StartAndCheck()
+    {
+        if (!Start()) return false;
+        for (int i = 0; i < 12; i++)
+        {
+            Thread.Sleep(250);
+            if (!RunsAnywhere()) { Log("not running 3 seconds after the start"); return false; }
+        }
+        return true;
+    }
+
     public bool Start()
     {
         lock (gate)

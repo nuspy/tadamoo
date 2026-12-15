@@ -44,7 +44,7 @@ sealed class TrayApp : ApplicationContext
         timer.Start();
         // dictation and the clipboard history live without TaDaMoo: each starts with the icon when it is on (the voice service holds the speech to text)
         if (VoiceService.DictationOn()) _ = Task.Run(voice.Start);       // a missing Python is only a line in its log
-        if (ClipboardOn) _ = Task.Run(clip.Start);
+        if (TakeBackClipboard() || ClipboardOn) _ = Task.Run(StartClipboard);
         _ = Refresh();
     }
 
@@ -329,18 +329,39 @@ sealed class TrayApp : ApplicationContext
             }
         }
         if (everything || !VoiceService.DictationOn()) voice.StopAny();   // with dictation on the service stays and lets the voice go by itself
-        if (everything) clip.Stop();
+        if (everything)
+        {
+            WriteState("clipboard_resume", ClipboardOn ? "on" : "off");      // the switch shows what runs; Turn on and the next start of the icon put it back
+            WriteState("clipboard", "off");
+            clip.Stop();
+        }
     }
 
-    // Turn on: what Turn off everything ended comes back, the clipboard history too when its switch is on.
+    // Turn on: what Turn off everything ended comes back, the clipboard history too when it was on.
     async Task TurnOn()
     {
         if (!await server.EnsureOn()) { Say(server.LastError, true); return; }
         _ = Task.Run(voice.Start);
-        if (ClipboardOn && !clip.Running) _ = Task.Run(clip.Start);
+        if (TakeBackClipboard() || ClipboardOn) _ = Task.Run(StartClipboard);
     }
 
     bool ClipboardOn => ReadState("clipboard") != "off";
+
+    // The switch goes back on when Turn off everything had it on; true when it did.
+    bool TakeBackClipboard()
+    {
+        if (ReadState("clipboard_resume") != "on") return false;
+        WriteState("clipboard_resume", "off");
+        WriteState("clipboard", "on");
+        return true;
+    }
+
+    // Starts the clipboard history and checks that it runs; when it does not, the icon says so (the reason is in logs/clipboard.log).
+    void StartClipboard()
+    {
+        if (clip.RunsAnywhere()) return;
+        if (!clip.StartAndCheck()) Say(Tr.T("Gli appunti intelligenti non partono: la causa è in logs\\clipboard.log.", "The clipboard history does not start: the reason is in logs\\clipboard.log."), true);
+    }
 
     // dictation on or off: saved in voice.json; the voice service starts for it, or ends when nothing else needs it (TaDaMoo off)
     void SetDictation(bool on)
@@ -355,7 +376,8 @@ sealed class TrayApp : ApplicationContext
     void SetClipboard(bool on)
     {
         WriteState("clipboard", on ? "on" : "off");
-        if (on) clip.Start(); else clip.Stop();
+        WriteState("clipboard_resume", "off");                      // the person's own choice wins over what Turn off everything remembered
+        if (on) StartClipboard(); else clip.Stop();
     }
 
     bool WindowOpen() { var w = Windows(); w.ForEach(p => p.Dispose()); return w.Count > 0; }
