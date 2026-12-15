@@ -18,7 +18,7 @@ from collections import Counter
 from typing import Any, Dict, List
 
 from serve import longflow as lfw
-from serve import longform as lf
+from tadamoo import longform as lf
 
 CHARS_PER_TOKEN = 3.4
 WINDOW = 891_808                     # the context window of the route of the real run

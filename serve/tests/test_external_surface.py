@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from serve.api.families import unimplemented_family
 from serve import handler, voice_compat
 from serve.engine.mock import MockEngine
 from serve.frontend import ChatTemplate
@@ -27,11 +28,11 @@ ROOT = Path(__file__).resolve().parents[2]
 LLM_ROUTES = {"/v1/chat/completions", "/v1/completions", "/v1/responses", "/v1/messages", "/v1/messages/count_tokens", "/v1/models",
               "/v1/v1/messages", "/v1/v1/messages/count_tokens"}      # the last two: an Anthropic client whose base URL already ends in /v1
 # control of the loaded model, for the server's own page
-CONTROL_ROUTES = {"/v1/status", "/v1/vram", "/v1/answer_now"}      # answer now closes a running request's thinking
+CONTROL_ROUTES = {"/v1/status", "/v1/vram", "/v1/answer_now", "/v1/trace", "/v1/cache/clear"}      # answer now closes a running request's thinking; a trace dump; the conversation cache emptied (this PC only)
 # prefixes of the above: one model's entry, and the refusal for stored responses; "/v1/" alone is the namespace test
 PREFIXES = {"/v1/models/", "/v1/responses/", "/v1/"}
 # routes outside /v1: the page, health, and the short forms of the model list and of the control routes
-TOP_LEVEL = {"/", "/health", "/metrics", "/slots", "/props", "/tokenize", "/detokenize", "/apply-template", "/models", "/models/", "/status", "/canary", "/canary/"}      # the Canary page, this PC only
+TOP_LEVEL = {"/", "/health", "/metrics", "/slots", "/props", "/tokenize", "/detokenize", "/apply-template", "/models", "/models/", "/status", "/canary", "/canary/", "/openapi.json", "/docs", "/redoc"}      # the Canary page, this PC only
 # the model controls of a several-model server (the router): this PC only; a one-model server without its control
 # secret answers 404 to the load and unload ones (NOT_OFFERED below)
 MODEL_CONTROL_V1 = {"/v1/load", "/v1/unload"}
@@ -115,8 +116,10 @@ class ExternalSurfaceTest(unittest.TestCase):
 
     def test_routes_of_other_services_are_not_offered(self):
         for path in NOT_OFFERED:
-            self.assertEqual(self.call("GET", path)[0], 404, f"GET {path}")
-            self.assertEqual(self.call("POST", path, {})[0], 404, f"POST {path}")
+            # an OpenAI family this server has none of is told "not implemented" (501); any other path is an unknown URL (404)
+            want = 501 if unimplemented_family(path) else 404
+            self.assertEqual(self.call("GET", path)[0], want, f"GET {path}")
+            self.assertEqual(self.call("POST", path, {})[0], want, f"POST {path}")
 
     def test_the_three_interfaces_answer_for_the_loaded_model(self):
         ask = [{"role": "user", "content": "hi"}]

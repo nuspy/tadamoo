@@ -329,6 +329,14 @@ def test_the_mouse_in_a_corner_stops_every_call_for_a_while(rig):
     assert call(registry, "computer_click", x=5, y=5).startswith("Clicked")
 
 
+def test_at_the_auto_level_the_mouse_in_a_corner_does_not_stop_the_agent(rig):
+    registry, backend, computer, audit, pictures, state = rig
+    state["auto"] = True
+    call(registry, "computer_screenshot", window=10)
+    backend.pos = (2, 3)
+    assert call(registry, "computer_click", x=5, y=5).startswith("Clicked") and not [a for a in audit if a[0] == "corner_stop"]
+
+
 def test_the_agent_does_not_aim_at_a_corner(rig):
     registry, backend, *_ = rig
     call(registry, "computer_screenshot", monitor=1)

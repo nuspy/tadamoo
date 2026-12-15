@@ -18,7 +18,7 @@ def block(text, start, end):
 
 
 def run_node(code):
-    out = subprocess.run([NODE, "-e", code], capture_output=True, text=True, timeout=30)
+    out = subprocess.run([NODE, "-e", code], capture_output=True, text=True, encoding="utf-8", timeout=30)
     if out.returncode:
         raise RuntimeError(out.stderr)
     return json.loads(out.stdout)

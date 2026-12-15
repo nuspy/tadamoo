@@ -148,7 +148,7 @@ def test_the_page_made_from_the_projects_roadmap_draws_every_node_in_a_real_brow
     data = json.loads((ROOT / "docs" / "roadmap.json").read_text(encoding="utf-8"))
     page = tmp_path / "page.html"
     page.write_text(roadmap.render_page(data), encoding="utf-8")
-    out = subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--virtual-time-budget=4000", "--dump-dom", page.as_uri()], capture_output=True, text=True, timeout=120).stdout
+    out = subprocess.run([_browser(), "--headless=new", "--disable-gpu", "--virtual-time-budget=4000", "--dump-dom", page.as_uri()], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120).stdout
     assert len(re.findall(r'<button class="node(?: branch)?"', out)) == len(data["nodes"]) and out.count('class="branch-sep"') == len({n["group"] for n in data["nodes"]})
     assert data["title"] in out and "Stato al" in out and "{{" not in out
     assert 'class="chip"' in out                                                   # the filters were built by the page's own script

@@ -2,6 +2,7 @@
 like the Chat page's, with the same safeguards: this PC only, the voice token for `voice`, and no passage of an archive that is not cleared for cloud models."""
 import io
 import json
+import types
 
 import pytest
 
@@ -82,7 +83,7 @@ def test_a_voice_request_goes_to_the_swaps_provider_for_the_voice_function_witho
         def close(self):
             pass
 
-    monkeypatch.setattr(heavy_forward.requests, "post", lambda url, json=None, headers=None, **k: sent.update(url=url, body=json, headers=headers) or Reply())
+    monkeypatch.setattr(heavy_forward, "_session", lambda base: types.SimpleNamespace(post=lambda url, json=None, headers=None, **k: sent.update(url=url, body=json, headers=headers) or Reply()))
     monkeypatch.setattr(heavy_forward, "_record", lambda pid, tokens: sent.update(tokens=tokens))
     local = rt_block.build(["[Secret / plan.pdf]\nthe launch is in May"], True, False)
     cleared = rt_block.build(["[Open / notes.txt]\nthe fair is in June"], True, True)
@@ -98,7 +99,7 @@ def test_a_voice_request_goes_to_the_swaps_provider_for_the_voice_function_witho
 
 def test_the_chat_page_still_uses_the_chat_function(monkeypatch):
     seen = {}
-    monkeypatch.setattr(heavy_forward.requests, "post", lambda *a, **k: seen.setdefault("called", True) and (_ for _ in ()).throw(heavy_forward.requests.ConnectionError("x")))
+    monkeypatch.setattr(heavy_forward, "_session", lambda base: types.SimpleNamespace(post=lambda *a, **k: seen.setdefault("called", True) and (_ for _ in ()).throw(heavy_forward.requests.ConnectionError("x"))))
     svc, handler = Svc(), Handler("chat", voice=False)
     assert heavy_forward.forward(handler, svc, b'{"messages": []}') is True and svc.heavy_swap.registry.asked == ["chat"] and handler.status == 502
 
@@ -115,7 +116,7 @@ def test_a_provider_of_the_lm_studio_kind_also_takes_the_voice(monkeypatch):
         def close(self):
             pass
 
-    monkeypatch.setattr(heavy_forward.requests, "post", lambda url, json=None, headers=None, **k: sent.update(url=url, body=json) or Reply())
+    monkeypatch.setattr(heavy_forward, "_session", lambda base: types.SimpleNamespace(post=lambda url, json=None, headers=None, **k: sent.update(url=url, body=json) or Reply()))
     svc = Svc(False)
     svc.heavy_swap.registry.provider_for = lambda function: {"id": "lmstudio", "name": "Flash", "type": "lmstudio"}
     handler = Handler("voice")

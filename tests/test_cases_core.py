@@ -20,7 +20,7 @@ from tadamoo.eval.cases.core import (Arm, CaseTrial, Context, Experiment, Guard,
 from tadamoo.eval.cases.fixtures import error_scenarios, gate_tasks, intake_prompts, longform_texts, long_turn_repo, optimize_prompts, shop_repo
 from tadamoo.eval.tasks import Task, make_workspace, run_checks
 from tadamoo.stack import AgentConfig
-from serve import longform as lf
+from tadamoo import longform as lf
 
 
 # -- the shared part ----------------------------------------------------------------------------------------------

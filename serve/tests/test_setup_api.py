@@ -226,8 +226,8 @@ class HfModelsTest(unittest.TestCase):
 
     def test_a_file_whose_header_is_not_a_current_basalt_is_left_out(self):
         from model_file import HEADER, MAGIC, VERSION
-        good = HEADER.pack(MAGIC, VERSION, 0, 1 << 20, b"")
-        old = HEADER.pack(MAGIC, VERSION - 1, 0, 1 << 20, b"")
+        good = HEADER.pack(MAGIC, VERSION, 0, 1 << 20, 0, 0, b"", b"")
+        old = HEADER.pack(MAGIC, VERSION - 1, 0, 1 << 20, 0, 0, b"", b"")
 
         def opener(body):
             class R(io.BytesIO):

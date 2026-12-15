@@ -1,4 +1,4 @@
-"""Contract tests of the wikibridge and callAPIcall clients against local fakes."""
+"""Contract tests of the wikibridge and voice-service clients against local fakes."""
 import sys
 from pathlib import Path
 
@@ -337,3 +337,16 @@ def test_a_redirect_never_carries_the_credentials_to_another_host():
     finally:
         bouncer.close()
         target.close()
+
+
+def test_the_phone_client_without_an_address_follows_the_running_voice_service(monkeypatch):
+    from serve import voice_service
+    monkeypatch.delenv("TADAMOO_VOICE_URL", raising=False)
+    monkeypatch.setattr(voice_service, "endpoint", lambda: ("127.0.0.1", 51972, "tok"))
+    c = CallAPICallClient.from_environment()
+    assert c._target() == ("http://127.0.0.1:51972", "tok")
+    monkeypatch.setattr(voice_service, "endpoint", lambda: ("127.0.0.1", 40000, "tok2"))
+    assert c._target() == ("http://127.0.0.1:40000", "tok2")
+    monkeypatch.setenv("TADAMOO_VOICE_URL", "http://127.0.0.1:8770/")
+    monkeypatch.setenv("TADAMOO_VOICE_TOKEN", "given")
+    assert CallAPICallClient.from_environment()._target() == ("http://127.0.0.1:8770", "given")

@@ -125,7 +125,7 @@ def test_the_loop_tells_the_agent_and_then_asks_the_person_and_ends_the_turn_the
     ws.mkdir()
     steps = [call("read_file", {"path": f"missing{i}.txt"}, f"c{i}") for i in range(8)] + [say("never reached")]
     client = ScriptedClient(*steps)
-    agent, _ = make(ws, client, permissions=PermissionManager(level=PermissionLevel.AUTO))
+    agent, _ = make(ws, client, permissions=PermissionManager(level=PermissionLevel.DEFAULT))
     asked = []
 
     def ask_user(questions, intro=""):
@@ -140,6 +140,22 @@ def test_the_loop_tells_the_agent_and_then_asks_the_person_and_ends_the_turn_the
     kinds = [(e["kind"], e["stage"]) for e in seen if e.get("type") == "course_check"]
     assert kinds[0] == ("repeat_error", "note") and kinds[-1] == ("repeat_error", "card")
     assert agent.stop_reason == "asked" and asked and asked[0][1].startswith("I keep running into the same problem")
+    assert any("Course check" in str(m.get("content")) for m in agent.messages if m.get("role") == "user")
+
+
+def test_at_the_auto_level_the_loop_never_asks_the_person_and_the_agent_changes_course(tmp_path):
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    steps = [call("read_file", {"path": f"missing{i}.txt"}, f"c{i}") for i in range(8)] + [say("done")]
+    agent, _ = make(ws, ScriptedClient(*steps), permissions=PermissionManager(level=PermissionLevel.AUTO))
+    asked = []
+    agent.tools.register("ask_user", "asks", {"type": "object", "properties": {}}, EffectClass.PURE, lambda questions, intro="": asked.append(intro))
+    agent.course = course.Watcher()
+    seen = []
+    agent.on_event = seen.append
+    agent.run("read the missing files")
+    stages = [e["stage"] for e in seen if e.get("type") == "course_check"]
+    assert stages and set(stages) == {"note"} and not asked and agent.stop_reason != "asked"
     assert any("Course check" in str(m.get("content")) for m in agent.messages if m.get("role") == "user")
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -348,7 +349,9 @@ for raw in sys.stdin:
 
 class EngineProcess(unittest.TestCase):
     def test_info_lines_feed_the_preemption_clock_and_a_read_stamps_admission(self):
-        with tempfile.TemporaryDirectory() as d:
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)               # after the engine is closed: a Windows process holds its log
+        if True:
             script = Path(d) / "fake_engine.py"
             script.write_text(FAKE, encoding="utf-8")
             real = subprocess.Popen

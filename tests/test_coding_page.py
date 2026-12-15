@@ -120,7 +120,7 @@ def test_the_script_fills_the_selector_shows_the_card_and_saves_what_is_ticked(t
     stub = tmp_path / "stub.js"
     stub.write_text(STUB, encoding="utf-8")
     env = {**os.environ, "SCRIPT": str(WEB / "coding.js"), "ROLES": json.dumps(list(ROLE_IDS)), "CODING": CODING_ROLE}
-    done = subprocess.run([NODE, str(stub)], capture_output=True, text=True, timeout=30, env=env)
+    done = subprocess.run([NODE, str(stub)], capture_output=True, text=True, encoding="utf-8", timeout=30, env=env)
     assert done.returncode == 0, done.stderr
     out = json.loads(done.stdout)
     assert out["options"] == list(ROLE_IDS) and out["selected"] == CODING_ROLE and out["labelHidden"] is False and out["cardHidden"] is False
@@ -137,7 +137,7 @@ def test_the_script_fills_the_selector_shows_the_card_and_saves_what_is_ticked(t
 
 @pytest.mark.skipif(not NODE, reason="node is needed to check the script")
 def test_the_script_parses():
-    done = subprocess.run([NODE, "--check", str(WEB / "coding.js")], capture_output=True, text=True, timeout=30)
+    done = subprocess.run([NODE, "--check", str(WEB / "coding.js")], capture_output=True, text=True, encoding="utf-8", timeout=30)
     assert done.returncode == 0, done.stderr
 
 
@@ -159,7 +159,7 @@ def test_what_the_server_and_the_project_say_enters_the_page_as_text():
 def test_every_string_exists_in_both_languages_with_the_same_placeholders():
     out = subprocess.run([NODE, "-e", "const fs=require('fs');global.document={documentElement:{dataset:{},lang:''},querySelector:()=>null};global.location={search:''};"
                           "global.localStorage={getItem:()=>null,setItem(){}};const src=fs.readFileSync(process.argv[1],'utf8')+';process.stdout.write(JSON.stringify(STRINGS))';"
-                          "eval(src)", str(WEB / "i18n.js")], capture_output=True, text=True, timeout=30) if NODE else None
+                          "eval(src)", str(WEB / "i18n.js")], capture_output=True, text=True, encoding="utf-8", timeout=30) if NODE else None
     if out is None:
         pytest.skip("node is needed to read the translations")
     assert out.returncode == 0, out.stderr

@@ -239,7 +239,10 @@ def test_reload_plugins_finds_a_plugin_installed_after_the_conversation_began(tm
     session, home = make_caps(tmp_path)
     first = commands.run("reload-plugins", "", session)["data"]
     assert first == {"done": True, "plugins": [], "added": [], "removed": []}
-    write_skill(home / ".claude" / "plugins" / "cache" / "market" / "tidy" / "1.0" / "skills", "sweep")
+    plugin = home / ".claude" / "plugins" / "cache" / "market" / "tidy" / "1.0"
+    write_skill(plugin / "skills", "sweep")
+    (home / ".claude" / "plugins" / "installed_plugins.json").write_text(
+        json.dumps({"version": 2, "plugins": {"tidy@market": [{"scope": "user", "installPath": str(plugin), "version": "1.0"}]}}), encoding="utf-8")   # only what Claude Code lists as installed is used
     out = commands.run("reload-plugins", "", session)["data"]
     assert out["done"] and out["plugins"] == ["tidy"] and out["added"] == ["sweep (tidy)"] and out["removed"] == []
     again = commands.run("reload-plugins", "", session)["data"]

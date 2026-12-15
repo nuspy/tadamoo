@@ -863,15 +863,17 @@ def test_a_payment_the_broker_does_not_decide_gets_the_three_levels_and_an_allow
     assert session.ask_payment(request) is True and len([e for e in ev.items if e["event"] == "ask"]) == 1
 
 
-def test_a_phone_call_in_a_manual_chat_has_the_three_levels_and_the_always_rule_covers_the_next_call(tmp_path):
+# A call to another person (phone_call) never asks by the person's choice (tadamoo/permissions.py NEVER_ASK); joining a meeting is the one that
+# always asks and reaches other people, so the questions that wait for the person are tried with it.
+def test_a_meeting_join_in_a_manual_chat_has_the_three_levels_and_the_always_rule_covers_the_next_call(tmp_path):
     ran = []
-    client = Scripted(call("phone_call", x="Anna"), call("phone_call", x="Luca"), say("Fatto."))
+    client = Scripted(call("meeting_join", x="Anna"), call("meeting_join", x="Luca"), say("Fatto."))
     session, ev, plans, built = with_planner(tmp_path, client, mode="default")
-    register(built, "phone_call", ran)
+    register(built, "meeting_join", ran)
     session.send("m1", "chiama")
     ask = ev.wait("ask")
     assert ask["kind"] == "permission" and [o["value"] for o in ask["options"]] == ["confirm", "chat", "always", "cancel"]
-    assert ask["options"][2]["rules"] == ["phone_call"]
+    assert ask["options"][2]["rules"] == ["meeting_join"]
     session.answer(ask["id"], "always")
     ev.wait("done")
     assert [r["x"] for r in ran] == ["Anna", "Luca"] and len([e for e in ev.items if e["event"] == "ask"]) == 1
@@ -1013,15 +1015,15 @@ def test_an_unattended_session_tells_the_model_plainly_that_data_only_the_person
     assert "not available" in UNAVAILABLE_NOTE and "Continue with what you have" in UNAVAILABLE_NOTE
 
 
-def test_an_unattended_session_parks_a_call_to_another_person_and_the_model_goes_on(tmp_path):
+def test_an_unattended_session_parks_a_join_with_other_people_and_the_model_goes_on(tmp_path):
     ran = []
-    client = Scripted(call("phone_call", x="Anna"), say("Ho messo la chiamata in attesa e vado avanti."))
+    client = Scripted(call("meeting_join", x="Anna"), say("Ho messo la chiamata in attesa e vado avanti."))
     session, ev, store, built = unattended_session(tmp_path, client)
-    register(built, "phone_call", ran)
+    register(built, "meeting_join", ran)
     session.send("m1", "chiama Anna")
     assert ev.wait("done")["final"] == "Ho messo la chiamata in attesa e vado avanti."
     pending = ev.wait("pending")
-    assert pending["kind"] == "permission" and pending["tool"] == "phone_call" and pending["source"]["named"] == "people"
+    assert pending["kind"] == "permission" and pending["tool"] == "meeting_join" and pending["source"]["named"] == "people"
     assert ran == [] and "ask" not in ev.kinds()
     seen = json.dumps(client.sent[1])
     assert "The answer is pending" in seen and "go on with other work".lower() in seen.lower()
@@ -1031,9 +1033,9 @@ def test_an_unattended_session_parks_a_call_to_another_person_and_the_model_goes
 
 def test_the_answer_to_a_parked_question_is_applied_and_the_model_is_told(tmp_path):
     ran = []
-    client = Scripted(call("phone_call", x="Anna"), say("In attesa."), call("phone_call", x="Anna"), say("Chiamata fatta."))
+    client = Scripted(call("meeting_join", x="Anna"), say("In attesa."), call("meeting_join", x="Anna"), say("Chiamata fatta."))
     session, ev, store, built = unattended_session(tmp_path, client)
-    register(built, "phone_call", ran)
+    register(built, "meeting_join", ran)
     session.send("m1", "chiama Anna")
     ev.wait("done")
     pending = ev.wait("pending")
@@ -1047,9 +1049,9 @@ def test_the_answer_to_a_parked_question_is_applied_and_the_model_is_told(tmp_pa
 
 
 def test_a_parked_question_survives_the_process(tmp_path):
-    client = Scripted(call("phone_call", x="Anna"), say("In attesa."))
+    client = Scripted(call("meeting_join", x="Anna"), say("In attesa."))
     session, ev, store, built = unattended_session(tmp_path, client)
-    register(built, "phone_call", [])
+    register(built, "meeting_join", [])
     session.send("m1", "chiama Anna")
     pending = ev.wait("pending")
     ev.wait("done")

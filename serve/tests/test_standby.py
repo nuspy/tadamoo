@@ -104,13 +104,13 @@ class InProcess(unittest.TestCase):
 
     def test_another_model_restarts_the_server_when_its_owner_can(self):
         self.svc.relaunch_on_model_change = True
-        code, body = self.req("POST", "/api/loader/load", {"values": {"engine.kv": "q4_0", **FITS}, "model": str(self.b)})
+        code, body = self.req("POST", "/api/loader/load", {"values": {"engine.kv": "int8", **FITS}, "model": str(self.b)})
         self.assertEqual(code, 202, body)
         self.assertEqual((body["status"], body["notes"]), ("restarting", ["model_restart"]))
         self.wait(self.svc.exit_request.is_set, "the server was not asked to end")
         saved = json.loads(self.cfg.read_text(encoding="utf-8"))
         self.assertEqual(Path(saved["models"][0]["model"]), self.b)        # the new start reads it from the file
-        self.assertEqual(saved["engine"]["kv"], "q4_0")
+        self.assertEqual(saved["engine"]["kv"], "int8")
 
     def test_without_an_owner_the_model_waits_for_the_next_start(self):
         code, body = self.req("POST", "/api/loader/load", {"values": FITS, "model": str(self.b)})

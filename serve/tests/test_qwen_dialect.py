@@ -9,7 +9,7 @@ from pathlib import Path
 from serve import frontend
 from serve.engine.mock import MockEngine
 from serve.handler import serve
-from serve.models.qwen import Qwen
+from serve.dialects.qwen import Qwen
 from serve.service import Service
 from serve.util.text import ByteTokenizer
 

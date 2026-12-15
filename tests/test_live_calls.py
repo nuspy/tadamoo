@@ -1,5 +1,5 @@
-"""The telephony checks of tests/QUEUE_live_calls.md. By default they run against an in-process stand-in of the callAPIcall service (tests/fake_services.py): the client, the greeting with its
-AI disclosure and the hang-up are the real ones, no line is touched and nothing dials. With TADAMOO_LIVE_CALLS=1 (and TADAMOO_LIVE_CALL_NUMBER, CALLAPICALL_TOKEN) the same tests go to the real
+"""The telephony checks of tests/QUEUE_live_calls.md. By default they run against an in-process stand-in of the voice service (tests/fake_services.py): the client, the greeting with its
+AI disclosure and the hang-up are the real ones, no line is touched and nothing dials. With TADAMOO_LIVE_CALLS=1 (and TADAMOO_LIVE_CALL_NUMBER, TADAMOO_VOICE_TOKEN) the same tests go to the real
 service and ring the owner's own number; that needs the owner's explicit go."""
 import os
 import sys

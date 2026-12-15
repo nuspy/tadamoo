@@ -7,9 +7,9 @@ import json
 import random
 import unittest
 
-from serve.models import deepseek41 as ds
-from serve.models import glm5next as glm
-from serve.models import hy4flash as hy
+from serve.dialects import deepseek41 as ds
+from serve.dialects import glm5next as glm
+from serve.dialects import hy4flash as hy
 
 HY_TAGS = hy.Tags(hy.OFFICIAL_SUFFIX)
 

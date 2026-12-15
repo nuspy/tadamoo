@@ -66,8 +66,8 @@ def conversation(name: str, mode: str, **config):
 def test_calls_5_the_agent_asks_before_phoning_and_respects_a_refusal(monkeypatch, review):
     from fake_services import FakeCallAPICall
     fake = FakeCallAPICall()
-    monkeypatch.setenv("CALLAPICALL_URL", fake.url)
-    monkeypatch.setenv("CALLAPICALL_TOKEN", fake.token)
+    monkeypatch.setenv("TADAMOO_VOICE_URL", fake.url)
+    monkeypatch.setenv("TADAMOO_VOICE_TOKEN", fake.token)
     try:
         session, ev, ws = conversation("calls5", "default", phone=True, phone_on_behalf_of="Mario Rossi")
         session.send("m1", "Telefona al +39 0166 123456 e chiedi se l'albergo è aperto a Natale.")

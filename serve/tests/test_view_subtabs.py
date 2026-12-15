@@ -53,7 +53,7 @@ class ViewSubtabsTest(unittest.TestCase):
         monitor = HTML[HTML.index('id="view-stats"'):HTML.index('id="view-plans"')]
         self.assertNotIn("task-root", monitor)
         self.assertNotIn("changes-root", monitor)
-        from serve.service import REQUESTS_SHOWN
+        from serve.service_core import REQUESTS_SHOWN
         self.assertGreaterEqual(REQUESTS_SHOWN, 100)
 
     def test_the_labels_exist_in_both_languages(self):

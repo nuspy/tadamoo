@@ -132,6 +132,17 @@ def test_plain_text_is_filled_clicked_selected_and_pressed(rig):
     assert rig.sent("back")
 
 
+def test_a_file_goes_into_the_file_field_without_the_dialog(rig, tmp_path):
+    cv = tmp_path / "cv.pdf"
+    cv.write_bytes(b"%PDF-1.4")
+    rig.call("browser_open", url=f"https://{SHOP}/checkout")
+    rig.call("browser_upload", path=str(cv))                                                  # no number: the page's first file field
+    assert rig.sent("upload", "input[type=file]", str(cv))
+    rig.call("browser_upload", path=str(cv), ref=1)
+    assert rig.sent("upload", "@e2", str(cv))
+    assert "not found" in rig.call("browser_upload", path="cv.pdf")["error"]                  # a relative or missing path is refused
+
+
 def test_a_vault_value_goes_to_the_program_on_its_standard_input_and_only_to_the_site_that_gets_it(rig):
     rig.call("browser_open", url=f"https://{SHOP}/checkout")
     refused = rig.call("browser_type", ref=1, text="{{secret:CARD}}")                          # the e-mail field: the page's site, not the provider's

@@ -24,6 +24,6 @@ def test_a_name_counts_only_when_every_address_it_has_is_private(monkeypatch):
 def test_an_agent_outside_the_network_is_not_reached(monkeypatch):
     called = []
     monkeypatch.setattr("urllib.request.urlopen", lambda *a, **k: called.append(a))
-    with pytest.raises(A2AError, match="outside the private network"):
+    with pytest.raises(A2AError, match="does not allow TaDaMoo to call"):
         A2AClient("https://8.8.8.8/agent")._http("GET", "https://8.8.8.8/agent/.well-known/agent-card.json")
     assert not called

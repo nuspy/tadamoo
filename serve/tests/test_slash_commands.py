@@ -15,7 +15,7 @@ NODE = shutil.which("node")
 class SlashCommandsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        out = subprocess.run([NODE, str(HERE / "slash_check.js")], capture_output=True, text=True, timeout=60)
+        out = subprocess.run([NODE, str(HERE / "slash_check.js")], capture_output=True, text=True, encoding="utf-8", timeout=60)
         if out.returncode:
             raise RuntimeError(out.stderr)
         cls.r = json.loads(out.stdout)

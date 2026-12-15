@@ -15,7 +15,7 @@ vanno al servizio vero), la 5 è `tests/queuecheck/test_gpu_agent.py::test_calls
 ```powershell
 $env:TADAMOO_LIVE_CALLS = "1"                 # senza questa variabile i test girano contro il servizio finto
 $env:TADAMOO_LIVE_CALL_NUMBER = "+39..."      # numero di prova scelto dall'utente
-$env:CALLAPICALL_TOKEN = "<control_auth_token di callAPIcall>"
+$env:TADAMOO_VOICE_TOKEN = "<token del servizio vocale, voice-service.token>"
 python -m pytest tests/test_live_calls.py -v -p no:cacheprovider
 ```
 

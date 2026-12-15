@@ -212,6 +212,13 @@ def test_text_with_no_element_goes_to_the_element_that_has_the_focus(rig):
     assert rig.sent("snapshot")[-1]["argv"][:3] == ["snapshot", "--surface", "focused"]
     assert rig.sent("type")[-1]["argv"] == ["--headed", "type", "@s1:e3", "--stdin"]           # the focused element of the tree
     rig.set("snapshot", ok("snapshot", {"complete": True, "snapshot_id": "s9", "tree": {"role": "window", "name": "w", "bounds": box(0, 0, 9, 9)}}))
+    assert "not in the window's tree" in rig.call("computer_type_text", text="ab")         # a field the tree does not show: the keyboard types it
+    assert [e for e in rig.native.events if e[0] == "char"] == [("char", "a"), ("char", "b")]
+
+
+def test_with_no_focused_element_and_no_keyboard_of_its_own_typing_is_refused(tmp_path):
+    rig = Rig(tmp_path, native=False)
+    rig.set("snapshot", ok("snapshot", {"complete": True, "snapshot_id": "s9", "tree": {"role": "window", "name": "w", "bounds": box(0, 0, 9, 9)}}))
     assert "no element has the keyboard focus" in rig.call("computer_type_text", text="abc")["error"]
 
 

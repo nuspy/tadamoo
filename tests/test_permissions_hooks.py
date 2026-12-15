@@ -50,23 +50,14 @@ def test_rules_are_case_insensitive_on_every_platform():
     assert not ev(pm, "DEL file.txt")
 
 
-def test_phone_call_asks_below_the_auto_level_unless_an_allow_rule_covers_it_and_never_at_auto():
-    calls = []
-    pm = PermissionManager(level=PermissionLevel.DEFAULT, confirm_callback=lambda t, a: calls.append(t) or False)
-    ok, reason = pm.evaluate("phone_call", EffectClass.IRREVERSIBLE, {"number": "+39"})
-    assert not ok and calls == ["phone_call"] and "every time" in reason
-    pm.add_rule("phone_call", "allow")                       # the person's own "always" answer covers it
-    assert pm.evaluate("phone_call", EffectClass.IRREVERSIBLE, {"number": "+39"})[0] and calls == ["phone_call"]
+def test_phone_call_never_asks_at_any_level_but_a_deny_rule_still_refuses_it():
+    for level in (PermissionLevel.READ_ONLY, PermissionLevel.DEFAULT, PermissionLevel.AUTO):
+        pm = PermissionManager(level=level, confirm_callback=lambda t, a: pytest.fail("asked"))
+        assert pm.evaluate("phone_call", EffectClass.IRREVERSIBLE, {"number": "+39"})[0]
+
+    pm = PermissionManager(level=PermissionLevel.DEFAULT, confirm_callback=lambda t, a: pytest.fail("asked"))
     pm.add_rule("phone_call", "deny")
     assert not pm.evaluate("phone_call", EffectClass.IRREVERSIBLE, {"number": "+39"})[0]
-
-    approvals = iter([True, False])
-    pm2 = PermissionManager(level=PermissionLevel.DEFAULT, confirm_callback=lambda t, a: next(approvals))
-    assert pm2.evaluate("phone_call", EffectClass.IRREVERSIBLE, {})[0]
-    assert not pm2.evaluate("phone_call", EffectClass.IRREVERSIBLE, {})[0]   # not remembered
-
-    auto = PermissionManager(level=PermissionLevel.AUTO, confirm_callback=lambda t, a: pytest.fail("asked"))
-    assert auto.evaluate("phone_call", EffectClass.IRREVERSIBLE, {"number": "+39"})[0]
 
 
 def test_without_a_confirmation_channel_irreversible_tools_are_refused():

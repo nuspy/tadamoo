@@ -1,5 +1,5 @@
 """Where the Markdown chunker (tadamoo/markdown_chunks.py) is wired: a very long text read in parts (digest), shown to the model from an
-attachment (compose_message, read_range), and a long answer delivered and joined in pieces (serve/longform.py). Plain code, no model."""
+attachment (compose_message, read_range), and a long answer delivered and joined in pieces (tadamoo/longform.py). Plain code, no model."""
 import re
 import sys
 from pathlib import Path
@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from tadamoo import attachments as at
 from tadamoo import digest
 from tadamoo.markdown_chunks import joiner, safe_line_end, whole_blocks
-from serve import longform as lf
+from tadamoo import longform as lf
 
 
 def open_fence(piece):

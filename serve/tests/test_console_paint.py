@@ -27,7 +27,9 @@ def strip_sgr(text: str) -> str:
 
 class ConsoleStyling(unittest.TestCase):
     def setUp(self):
-        self.enterContext(mock.patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "", "COLORTERM": "truecolor"}))
+        environ = mock.patch.dict(os.environ, {"TERM": "xterm", "NO_COLOR": "", "COLORTERM": "truecolor"})
+        environ.start()
+        self.addCleanup(environ.stop)
         self.raw = Tty()
         self.stream = ColorStream.wrap(self.raw)
 

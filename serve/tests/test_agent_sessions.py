@@ -893,6 +893,21 @@ def test_a_conversation_gets_computer_control_unless_the_person_turned_it_off(ma
     assert "--computer" not in mgr._command("s1", {**rec, "ask_only": True}, tmp_path / "h")          # a question-only conversation gets none of it
 
 
+def test_a_conversation_gets_the_phone_tools_only_when_the_person_turned_calls_on(make, ws, tmp_path):
+    tel = {"phone_calls": False, "on_behalf_of": ""}
+    mgr = make(command=None, phone_prefs=lambda: dict(tel))
+    mgr.command = mgr._command
+    rec = {"id": "s1", "workspace": ws, "mode": "default", "ask_only": False}
+    assert "--phone" not in mgr._command("s1", rec, tmp_path / "h")                                   # Settings > Voice > Phone calls is off: no phone_call tool
+    tel["phone_calls"] = True
+    cmd = mgr._command("s1", rec, tmp_path / "h")
+    assert "--phone" in cmd and "--on-behalf-of" not in cmd
+    tel["on_behalf_of"] = "Mario Rossi"
+    cmd = mgr._command("s1", rec, tmp_path / "h")
+    assert cmd[cmd.index("--on-behalf-of") + 1] == "Mario Rossi"
+    assert "--phone" not in mgr._command("s1", {**rec, "ask_only": True}, tmp_path / "h")              # a question-only conversation gets none of it
+
+
 # -- going back over actions that stay done, the tree of branches, two continuations compared -----------------------------------
 
 

@@ -46,7 +46,7 @@ console.log(JSON.stringify(shape));
 
 def shape(blocks, reasoning="full", tooling="full", flat=False, paint_modes=None):
     args = [str(WEB), json.dumps(blocks), json.dumps({"reasoning": reasoning, "tooling": tooling}), "flat" if flat else "-"] + ([json.dumps(paint_modes)] if paint_modes else [])
-    out = subprocess.run([NODE, "-e", DRIVER, *args], capture_output=True, text=True, timeout=60)
+    out = subprocess.run([NODE, "-e", DRIVER, *args], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr
     return json.loads(out.stdout)
 

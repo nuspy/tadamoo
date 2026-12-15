@@ -6,7 +6,7 @@ import re
 import pytest
 
 from serve import longflow as lfw
-from serve import longform as lf
+from tadamoo import longform as lf
 
 CAP = lf.capacity(15000, 60)            # what one reply holds; a part is that long and a text of three parts is the test's size
 PART = CAP.words

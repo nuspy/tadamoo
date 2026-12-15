@@ -192,7 +192,7 @@ def test_an_approved_call_opens_with_the_ai_disclosure_and_ends_with_its_permiss
         agent = phone_setup(fake, perms, ws, steps, approvals)
         assert len(fake.placed) == 1 and "intelligenza artificiale" in fake.placed[0]["greeting"]
         assert fake.said == ["Siete aperti?"]                        # the line after the hang-up never went out
-        assert approvals.count("phone_call") == 1 and "phone_say" in approvals   # asked once at the end, refused
+        assert "phone_call" not in approvals and "phone_say" in approvals   # the call itself is never asked; the line after the hang-up is
         texts = tool_texts(agent)
         assert untrusted.normalize(texts[2]).startswith("<untrusted_data source=\"phone_listen\">") and "Pronto?" in texts[2]
         assert "Permission denied" in texts[4]

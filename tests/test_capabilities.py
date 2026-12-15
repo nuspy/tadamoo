@@ -190,6 +190,7 @@ def test_the_tools_search_load_and_call_what_is_found(world):
     assert "Do the thing." in registry.execute("load_capability", {"id": "skill:ocr-reader"})
     assert "look(): Looks at an image" in registry.execute("call_capability", {"id": "mcp:vision-mcp"})
     assert registry.execute("call_capability", {"id": "mcp:vision-mcp", "tool": "look", "arguments": {"path": "a.png"}}).endswith("look/{'path': 'a.png'}")
+    assert "look(): Looks at an image" in registry.execute("call_capability", {"id": "vision-mcp"})        # the name without "mcp:" finds the same server
     assert started == [("mcp:vision-mcp", ["python", "-m", "vision_server"])] and "K" not in json.dumps(started)       # once; no environment
     assert "No MCP server" in registry.execute("call_capability", {"id": "skill:ocr-reader"})
     assert registry.get("call_capability").effect.value == "irreversible" and registry.get("find_capability").untrusted

@@ -6,8 +6,12 @@ from types import SimpleNamespace
 from serve import handler
 
 
+class Service(SimpleNamespace):
+    __hash__ = object.__hash__               # the router keys its tables by service
+
+
 def request(remote_admin, key, given, address="203.0.113.5"):
-    svc = SimpleNamespace(api_key=key, remote_admin=remote_admin, keys=None, retired_keys=())
+    svc = Service(api_key=key, remote_admin=remote_admin, keys=None, retired_keys=())
     cls = handler.make_handler(svc)
     req = cls.__new__(cls)
     req.client_address = (address, 4000)

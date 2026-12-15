@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-from serve import longform as lf
+from tadamoo import longform as lf
 
 
 # -- a client that plays a model --------------------------------------------------------------------------------------

@@ -9,7 +9,7 @@ import time
 
 state = os.environ["FAKE_AD_STATE"]
 argv = sys.argv[1:]
-stdin = sys.stdin.read() if "--stdin" in argv else None
+stdin = sys.stdin.buffer.read().decode("utf-8") if "--stdin" in argv else None          # the bytes the tool sends, not the console's code page
 with open(os.path.join(state, "calls.jsonl"), "a", encoding="utf-8") as f:
     f.write(json.dumps({"argv": argv, "stdin": stdin, "home": os.environ.get("AGENT_DESKTOP_HOME")}) + "\n")
 command = next((a for a in argv if not a.startswith("-")), "")

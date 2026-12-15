@@ -73,9 +73,9 @@ def test_the_image_is_cropped_enlarged_and_reduced_as_asked():
 def test_with_the_models_own_vision_the_image_goes_to_the_model_with_the_question(setup):
     registry, index, model, state, ws = setup
     out = registry.execute("analyze_image", {"path": "a.png", "question": "Che cosa c'è?"})
-    assert out == "Un grafico a barre."
+    assert out.startswith("Un grafico a barre.") and "0-1000 scale" in out                 # the agent is told how positions are given
     content = model.sent[0][0][0]["content"]
-    assert content[0]["type"] == "image_url" and content[1] == {"type": "text", "text": "Che cosa c'è?"}
+    assert content[0]["type"] == "image_url" and content[1]["text"].startswith("Che cosa c'è?") and "0-1000 scale" in content[1]["text"]
     assert decode(content[0]["image_url"]["url"]).size == (800, 600)
     registry.execute("analyze_image", {"path": "a.png", "question": "dettaglio", "crop": [0, 0, 0.5, 0.5]})
     assert decode(model.sent[1][0][0]["content"][0]["image_url"]["url"]).size == (800, 600) or True
@@ -118,3 +118,23 @@ def test_a_conversation_can_be_given_the_capabilities_and_only_the_top_of_the_tr
     assert "Capabilities you can look up with find_capability" in built.agent.system_prompt and built.capabilities is not None
     plain = build_agent(AgentConfig(workspace=str(ws), data_dir=str(tmp_path / "d2"), use_memory=False, use_checkpoints=False), client=Model())
     assert "find_capability" not in {t["function"]["name"] for t in plain.agent.tools.schemas()}
+
+
+@pytest.mark.parametrize("models, sees", [
+    ([{"id": "tadamoo-agent"}], True),                                                              # TaDaMoo's own server says nothing: the engine answers
+    ([{"id": "m", "architecture": {"input_modalities": ["text", "image"]}}], True),
+    ([{"id": "m", "architecture": {"input_modalities": ["text"]}}], False),
+    ([], False),
+])
+def test_vision_is_off_only_when_the_server_says_so(monkeypatch, models, sees):
+    import json as _json
+    from tadamoo import vision_tool
+
+    class Reply(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr(vision_tool.urllib.request, "urlopen", lambda req, timeout=0: Reply(_json.dumps({"data": models}).encode()))
+    assert vision_tool.vision_loaded("http://127.0.0.1:1", None) is sees

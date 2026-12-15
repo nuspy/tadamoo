@@ -1,7 +1,8 @@
 """The supervisor (tools/windows/supervisor) run for real in console mode, with a stand-in server: a crash is started again, a clean exit stays
 stopped, Stop holds until Start, Restart starts it again, the autostart choice is kept, and the commands travel on the named pipe. It needs
-Windows and the built exe (dotnet build -c Release -o bin/out in tools/windows/supervisor); otherwise it is skipped. The real server is never
-touched: the stand-in listens nowhere and the port is one nobody uses."""
+Windows and the built exe (dotnet build -c Release -o bin/test in tools/windows/supervisor); otherwise it is skipped. The real server is never
+touched: the stand-in listens nowhere, the port is one nobody uses, and the test's supervisor and its commands use a pipe of their own
+(TADAMOO_SUPERVISOR_PIPE), because the usual one belongs to the supervisor that runs the real server."""
 import json
 import os
 import subprocess
@@ -11,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-EXE = Path(__file__).resolve().parents[1] / "tools" / "windows" / "supervisor" / "bin" / "out" / "TaDaMooSupervisor.exe"
+EXE = Path(__file__).resolve().parents[1] / "tools" / "windows" / "supervisor" / "bin" / "test" / "TaDaMooSupervisor.exe"     # a build of its own: bin/out is the one that runs the server
 pytestmark = pytest.mark.skipif(sys.platform != "win32" or not EXE.exists(), reason="Windows and the built supervisor")
 
 FAKE = r'''
@@ -29,8 +30,11 @@ while True:
 '''
 
 
+PIPE = f"test-{os.getpid()}"
+
+
 def ask(*args):
-    out = subprocess.run([str(EXE), *args], capture_output=True, text=True, timeout=120)
+    out = subprocess.run([str(EXE), *args], capture_output=True, text=True, timeout=120, env={**os.environ, "TADAMOO_SUPERVISOR_PIPE": PIPE})
     return json.loads(out.stdout.strip().splitlines()[-1])
 
 
@@ -52,7 +56,7 @@ def sup(tmp_path):
     (tmp_path / "fake.py").write_text(FAKE)
     (data / "supervisor.json").write_text(json.dumps({"autostart": True, "root": str(tmp_path), "exe": sys.executable,
                                                        "args": f'"{tmp_path / "fake.py"}" "{work}"', "port": 59871}))
-    env = {**os.environ, "TADAMOO_DATA": str(data)}
+    env = {**os.environ, "TADAMOO_DATA": str(data), "TADAMOO_SUPERVISOR_PIPE": PIPE}
     proc = subprocess.Popen([str(EXE), "--console"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
     try:
