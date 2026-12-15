@@ -11,12 +11,11 @@ this page). Nothing is downloaded or started except by a POST the person made, u
 from __future__ import annotations
 
 import json
-import threading
-import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from tadamoo import postgres_setup
+from serve.idle_services import IdleServices
 from tadamoo.rag import RagError, RagStore
 
 OWN = "own.json"
@@ -24,49 +23,11 @@ SUPERUSER_ENTRY = "rag-postgres-super"
 IDLE_S = 600.0             # our own PostgreSQL stops after this long with no project actually using it
 SWEEP_S = 30.0
 
-_SHARED: Dict[str, postgres_setup.PostgresService] = {}      # our own PostgreSQL of each programs folder: the API is made again at each request, the process is not
-_LAST_USED: Dict[str, float] = {}
-_sweeper_started = False
-_sweeper_lock = threading.Lock()
-
-
-def stop_all() -> None:
-    """Stops the PostgreSQL processes this server started (called when the server ends)."""
-    for service in list(_SHARED.values()):
-        try:
-            service.stop()
-        except Exception:
-            pass
-    _SHARED.clear()
-
-
-def _touch(key: str, clock: Callable[[], float] = time.time) -> None:
-    _LAST_USED[key] = clock()
-
-
-def sweep(clock: Callable[[], float] = time.time) -> None:
-    """Stops a running copy of ours that went unused for `IDLE_S`: called by the background sweeper, and directly by tests."""
-    now = clock()
-    for key, service in list(_SHARED.items()):
-        try:
-            if service.running() and now - _LAST_USED.get(key, now) > IDLE_S:
-                service.stop()
-        except Exception:
-            pass
-
-
-def _ensure_sweeper() -> None:
-    global _sweeper_started
-    with _sweeper_lock:
-        if _sweeper_started:
-            return
-        _sweeper_started = True
-
-        def loop() -> None:
-            while True:
-                time.sleep(SWEEP_S)
-                sweep()
-        threading.Thread(target=loop, daemon=True, name="postgres-idle").start()
+_IDLE = IdleServices("postgres-idle", IDLE_S, SWEEP_S)
+_SHARED = _IDLE.shared
+_LAST_USED = _IDLE.last_used
+stop_all = _IDLE.stop_all
+sweep = _IDLE.sweep
 
 
 def _put_secret(vault_dir: Any, entry: str, secret: str) -> None:
@@ -161,7 +122,7 @@ class RagPostgresApi:
         self._service = postgres_setup.PostgresService(bin_dir, self.tools / "data", port, password, runner=self._runner) if self._runner else \
             postgres_setup.PostgresService(bin_dir, self.tools / "data", port, password)
         self._service.start()
-        _touch(str(self.tools))
+        _IDLE.touch(str(self.tools))
         self._put(SUPERUSER_ENTRY, password)
         self._own_file().write_text(json.dumps({"port": port}), encoding="utf-8")
         return self.overview()
@@ -177,7 +138,7 @@ class RagPostgresApi:
         self._service = postgres_setup.PostgresService(bin_dir, self.tools / "data", int(own["port"]), password, runner=self._runner) if self._runner else \
             postgres_setup.PostgresService(bin_dir, self.tools / "data", int(own["port"]), password)
         self._service.start()
-        _touch(str(self.tools))
+        _IDLE.touch(str(self.tools))
         return self.overview()
 
     def autostart(self) -> bool:
@@ -205,7 +166,7 @@ class RagPostgresApi:
 
         def used(cfg: Dict[str, Any]) -> None:
             if own_port is not None and cfg.get("kind") == "postgres" and cfg.get("host") == "127.0.0.1" and int(cfg.get("port") or 0) == own_port:
-                _touch(key)
-                _ensure_sweeper()
+                _IDLE.touch(key)
+                _IDLE.ensure_sweeper()
                 self.autostart()
         self.store.router.on_open = used

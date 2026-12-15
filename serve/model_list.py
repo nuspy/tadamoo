@@ -147,7 +147,7 @@ def served(svc, local: bool) -> list[dict]:
         return []
     path = served_path(svc)
     ctx = _context(svc)
-    model = {"id": svc.model, "object": "model", "created": _mtime(path) if path else STARTED, "owned_by": OWNER,
+    model = {"id": svc.model, "object": "model", "created": _mtime(path) if path else int(svc.started_at), "owned_by": OWNER,
              "display_name": svc.model,
              # like llama-server's router: listed, and "unloaded" when it loads on use
              "status": {"value": "loading" if loading else "loaded" if loaded else "unloaded"},

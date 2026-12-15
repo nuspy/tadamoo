@@ -83,3 +83,25 @@ def lan_addresses() -> list[str]:
         pass
     ok = lambda ip: ip and not ip.startswith(("127.", "169.254.", "0."))
     return ([first] if ok(first) else []) + sorted(ip for ip in ips if ok(ip) and ip != first)
+
+
+def origins_of(value, key: str, wildcard: bool) -> list[str]:
+    """An origin or list of origins (scheme://host[:port], no path); "*" only when `wildcard`; a bad entry raises."""
+    if value is None or value == "" or value == []:
+        return []
+    items = [value] if isinstance(value, str) else value
+    if not isinstance(items, list) or not all(isinstance(x, str) for x in items):
+        raise SystemExit(f"[server] error: {key}: expected an origin or a list of origins")
+    out = []
+    for x in items:
+        x = x.strip().rstrip("/")
+        if x == "*" and wildcard:
+            out.append(x)
+            continue
+        scheme, sep, rest = x.partition("://")
+        if scheme.lower() not in ("http", "https") or not sep or not rest or "/" in rest or "*" in rest \
+                or any(ord(c) < 0x20 or ord(c) == 0x7f for c in x):
+            raise SystemExit(f"[server] error: {key}: {x!r} is not an origin like https://chat.example.com"
+                             + ("" if wildcard else " (no wildcards)"))
+        out.append(x)
+    return out

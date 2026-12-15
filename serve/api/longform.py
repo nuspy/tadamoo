@@ -1,4 +1,4 @@
-"""The `long_answer` field of a chat completion: the text is written in segments by the loaded model (serve/longform.py).
+"""The `long_answer` field of a chat completion: the text is written in segments by the loaded model (tadamoo/longform.py).
 
 Progress goes in the stream as chunks with an empty delta and a `long_answer` event; the text goes as ordinary content deltas, one
 checked segment at a time. The last chunk carries the totals and every warning.
@@ -14,7 +14,7 @@ from serve.api.logit_bias import REQUEST_KEY as BIAS_KEY, add_end_turn, checked 
 from serve.api.openai import openai_chunks, openai_collect
 from serve.frontend import openai_to_messages
 from serve.longflow import LongFlow, NotLong
-from serve.longform import SAMPLING_FIELDS, LongAnswer, LongformError, Spec, capacity
+from tadamoo.longform import SAMPLING_FIELDS, LongAnswer, LongformError, Spec, capacity
 from serve.prompt import primed
 from serve.service import Service
 from serve.util.text import IM_END

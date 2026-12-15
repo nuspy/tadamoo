@@ -10,7 +10,7 @@ from serve.service_core import done_line, prompt_tokens_seen, request_timings
 class ServiceFinish:
     """Service's request accounting: what a request writes to the status, the totals, the history and the log."""
 
-    def _start_request(self, st, rate, par, wait_key, path, ids, max_new) -> None:
+    def _start_request(self, st, rate, par, wait_key, path, ids, max_new, sampling=None) -> None:
         """The request leaves the queue and the engine starts reading its prompt."""
         with self.status_lock:
             self.status["queued"] -= 1
@@ -25,6 +25,8 @@ class ServiceFinish:
             if par:
                 self.live_reqs[id(st)] = (st, rate)
                 self.status.update(st)
+            if par and (sampling or {}).get("cache_slot") == "side" and self._side_slot() is not None                     and len(ids) + 8 < self._slot_context(self._side_slot()):
+                st["slot"] = self._side_slot()      # the engine confirms or releases it once it has routed the request
             self.last_request_at = time.time()
             rate.clear()                    # drop the previous request's samples
 
@@ -146,3 +148,4 @@ class ServiceFinish:
         print(done_line(self._slot_of(st), seen, n, finish, cancel.is_set(), timings, ttft, rate,
                         dl, hit_rate, pcie_share, ssd_share), flush=True)
         return timings
+

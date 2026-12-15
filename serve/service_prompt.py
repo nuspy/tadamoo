@@ -393,3 +393,4 @@ class ServicePrompt:
         print(f"[server] images={len(images)} videos={len(videos)} image_tokens={tokens} "
               f"vision_mode={self.vision.mode} media_ms={ms:.1f}", flush=True)
         return results
+

@@ -49,3 +49,4 @@ class ServiceSleep:
         if avail - used < self.SLEEP_RAM_MARGIN_MIB:
             return RamShort(avail, used, self.SLEEP_RAM_MARGIN_MIB)
         return None
+

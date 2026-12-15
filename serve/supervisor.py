@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from serve import lengthprobe, loader, settings
-from serve.service import voice_first
+from serve.service_tadamoo import voice_first
 from serve.config import build_parser, check_engine_flags, engine_flags_of, grammar_words, sampling_defaults_from_config, sampling_line, single_settings
 from serve.engine.errors import EngineStartError
 from serve.engine.flags import flag_index, flag_value

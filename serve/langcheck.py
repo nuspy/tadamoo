@@ -6,7 +6,7 @@ The list is `language_check.json` in the user data folder:
 
 The model is a provider of the Providers page that runs on this PC or its network (an Ollama or llama.cpp server with a model for that language), never a
 cloud one: the text of a conversation goes to it. Code, maths, links, file paths and the other content that must not change are put away before the call
-(serve/longform.py `protect`) and put back after it, so the model never sees them; a part whose markers did not come back as they went in is kept as written.
+(tadamoo/longform.py `protect`) and put back after it, so the model never sees them; a part whose markers did not come back as they went in is kept as written.
 
 The harness, not a model, checks each answer: not empty, not repeating itself, about as long as the part, every marker back. A part that fails is asked once more
 with what was wrong, then kept as it was.
@@ -24,7 +24,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import requests
 
-from serve import longform
+from tadamoo import longform
 from tadamoo import digest
 
 log = logging.getLogger("tadamoo.langcheck")

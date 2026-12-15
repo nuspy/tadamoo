@@ -7,7 +7,7 @@
    a fix whose quote is not found, or is found twice, is reported and never guessed. The passage is written again by a focused call,
    its protected content and length are checked, and then it is put in. At most two rounds.
 
-The short calls (1, 2, 4) carry the side session's request fields (`serve.longform._side`); the parts and the rewritten passages
+The short calls (1, 2, 4) carry the side session's request fields (`tadamoo.longform._side`); the parts and the rewritten passages
 are written by the conversation's own session. Everything else here is a pure function.
 """
 from __future__ import annotations
@@ -19,8 +19,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from serve import longform as lf
-from serve.longform import Segment
+from tadamoo import longform as lf
+from tadamoo.longform import Segment
 
 log = logging.getLogger("tadamoo.longflow")
 

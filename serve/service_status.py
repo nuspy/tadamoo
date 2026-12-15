@@ -19,19 +19,6 @@ def pool_kv(kvs: list[dict]) -> dict:
 class ServiceStatus:
     """Service's reports: token rates, the slot table, metrics, the best requests and the status body."""
 
-    def start_telemetry(self):
-        """Start the hardware sampler behind GET /metrics, including this server's speeds."""
-        if getattr(self, "telemetry", None) is None:
-            from serve.util.telemetry import Telemetry
-            self.telemetry = Telemetry(extra=self.telemetry_extra, gpu_indices=getattr(self, "gpu_indices", None) or [0])
-
-    def vram_explorer(self):
-        """The VRAM Explorer's collectors, made at the first request."""
-        if getattr(self, "_vram_explorer", None) is None:
-            from serve.vram_explorer import VramExplorer
-            self._vram_explorer = VramExplorer()
-        return self._vram_explorer
-
     def telemetry_extra(self) -> dict:
         """This model's speeds, for the hardware sampler behind GET /metrics."""
         return {"tok_s": self._tok_s(), "prefill_tok_s_mean": self._prefill_tok_s_mean(),
@@ -85,54 +72,6 @@ class ServiceStatus:
         return {"total": max(1, total), "active": max(0, min(max(1, total), running - waiting)),
                 "queue_depth": queued + waiting, "side_slot": side,
                 "conversations": max(1, total - (1 if side is not None else 0))}
-
-    def _side_slot(self) -> int | None:
-        """The technical session's slot among the engine's batch slots; None when it has none."""
-        side = getattr(self.engine, "side_slot", None)
-        return side if isinstance(side, int) and not isinstance(side, bool) else None
-
-    def _slot_context(self, slot: int) -> int:
-        """The context `slot` holds."""
-        of = getattr(self.engine, "slot_context", None)
-        return int(of(slot)) if callable(of) else int(self.engine.max_context)
-
-    def _free_slot(self, taken: set, total: int) -> int | None:
-        """The lowest slot no request holds, apart from the technical session's (only its own calls run there)."""
-        side = self._side_slot()
-        return next((i for i in range(total) if i not in taken and i != side), None)
-
-    def _claim_side(self, st: dict) -> None:
-        """A request the engine runs in the technical session holds that slot in the table."""
-        served, side = getattr(self.engine, "served_slot", None), self._side_slot()
-        if side is None or not callable(served):
-            return
-        with self.status_lock:
-            if served() == "side":
-                st["slot"] = side
-            elif st.get("slot") == side:
-                st["slot"] = None
-
-    def _count_side(self, sampling: dict, done: dict, seconds: float) -> None:
-        """One call that asked for the technical session, counted under the use it named: whether the session served it or an ordinary
-        slot did, whether it ended cut off or was cancelled, and the time it took."""
-        if sampling.get("cache_slot") not in ("side", "side_only") or not isinstance(sampling.get("side_use"), str):
-            return
-        with self.status_lock:
-            row = self.side_stats.setdefault(sampling["side_use"], {"calls": 0, "main": 0, "cut": 0, "cancelled": 0, "seconds": 0.0})
-            row["calls"] += 1
-            row["main"] += done.get("cache_slot") != "side"
-            row["cut"] += done.get("finish") == "length"
-            row["cancelled"] += done.get("finish") == "cancel"
-            row["seconds"] = round(row["seconds"] + seconds, 3)
-
-    def side_stats_view(self) -> dict:
-        with self.status_lock:
-            return {k: dict(v) for k, v in self.side_stats.items()}
-
-    def side_slot_info(self) -> dict | None:
-        """The technical session as the status routes show it: {"slot": index, "context": tokens}, or None."""
-        side = self._side_slot()
-        return None if side is None else {"slot": side, "context": self._slot_context(side)}
 
     def _engine_slots(self, total: int) -> list[dict] | None:
         """The engine's own slots (ProcessEngine.slot_view), when it has one per row; None otherwise."""
@@ -290,7 +229,7 @@ class ServiceStatus:
         account = self.accounting
         with self.status_lock:
             hist = list(self.history)
-            totals = {"since": int(account.started_at), "requests": account.requests_done, **account.totals}
+            totals = {"since": int(account.totals_since), "requests": account.requests_done, **account.totals}
             from serve.totals import totals_with_cost
             totals_with_cost(totals, account.cost_input_per_million, account.cost_output_per_million,
                              account.cost_cache_write_per_million, account.cost_cache_hit_per_million)
@@ -318,7 +257,8 @@ class ServiceStatus:
                 "engine": engine, "live": live, "requests": hist[::-1][:REQUESTS_SHOWN], "best": best,
                 "experts_map": console.expert_map() if console is not None else None,
                 "gaps": console.gaps() if console is not None else None,
-                "totals": totals, "conversation": dict(getattr(self.engine, "conversation", None) or {}),
+                "started": int(self.started_at), "totals": totals,
+                "conversation": dict(getattr(self.engine, "conversation", None) or {}),
                 "hardware": hardware_view(tel["now"], tel["static"], info, cards, l3), "hardware_static": tel["static"],
                 "history": tel["history"]}
 
@@ -385,6 +325,11 @@ class ServiceStatus:
 
         busy, ctx = bool(s.get("busy")), self.engine.max_context
         images = self.vision is not None
+        info = getattr(self.engine, "info", {}) or {}
+        serving = max(1, int(getattr(self.engine, "batch", 0) or 0))
+        asked = int(info.get("batch_slots_asked") or 0)
+        requested = asked if asked > 0 else serving
+        side = 1 if self._side_slot() is not None else 0
         return {
             "service": "tadamoo", "model": self.model,
             "loaded": self.loaded(), "loading": self.loading, "load": self.load_progress(), "asleep": getattr(self.engine, "asleep", False) is True,
@@ -397,14 +342,13 @@ class ServiceStatus:
                                   "retry_fallback": {"request_key": "structured_retries", "default": 0, "max": 5,
                                                      "content_buffered": True, "reasoning_streamed": True}},
             "request_log": {"enabled": self.reqlog.enabled, "capacity_chars": self.reqlog.max_chars},
-            "engine": (getattr(self.engine, "info", {}) or {}).get("version"),
+            "engine": info.get("version"),
             "started": int(self.started_at), "uptime_s": int(time.time() - self.started_at),
             "cache_max_tokens": ctx,
             # the cells of K/V all sessions together can hold before a request is refused (None: no elastic KV)
             "context": {"native": ctx, "max_positions": ctx,
-                        "elastic_kv_ceiling": (getattr(self.engine, "info", {}) or {}).get("elastic_kv_ceiling")},
-            "concurrency": {"serving": self.slot_stats()["conversations"],      # the technical session's slot is not one
-                            "requested": self.slot_stats()["conversations"],
+                        "elastic_kv_ceiling": info.get("elastic_kv_ceiling")},
+            "concurrency": {"serving": max(1, serving - side), "requested": max(1, requested - side),      # the technical session's slot is not one
                             **self.scheduler(), "side_slot": self.side_slot_info()},
             "dialects": ["/v1/chat/completions", "/v1/messages", "/v1/responses"],
             "length": self.lengths.summary() if self.lengths is not None else {"known": False},
@@ -412,8 +356,8 @@ class ServiceStatus:
             "activity": {"requests": self.requests_done + int(busy), "in_flight": int(busy) + int(s.get("queued") or 0),
                          "last_request_at": int(last_at) if last_at else None},
             "last_timings": last_t,
-            "vram": dict((getattr(self.engine, "info", {}) or {}).get("vram") or {},
-                         elastic=bool((getattr(self.engine, "info", {}) or {}).get("vram_elastic")),
+            "vram": dict(info.get("vram") or {},
+                         elastic=bool(info.get("vram_elastic")),
                          **self.vram_state()),
             "machine": {
                 "at": int(time.time()),
@@ -422,3 +366,4 @@ class ServiceStatus:
                         "temp_c": hw.get("temp"), "power_w": hw.get("power")} if name else None,
                 "ram": {"used_gib": scaled(ram.get("ram_used"), 2 ** 30, 1),
                         "total_gib": scaled(ram.get("ram_total"), 2 ** 30, 1)} if ram.get("ram_total") else None}}
+

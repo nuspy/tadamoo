@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from tadamoo import codeblocks, digest, side_uses
 from serve import chatctx
-from serve.longform import request_language
+from tadamoo.longform import request_language
 from serve.userdata import user_data_dir
 
 CODE_ABSTRACT_PROMPT = (

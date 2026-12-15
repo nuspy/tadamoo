@@ -628,7 +628,7 @@
     if (lengthCut(m) && !m.capped && (head == null || fresh.trim()) && (m.chain || 0) < chatSettings.autoContinue()) send(m, true);
   }
 
-  /* the events of a long answer (serve/longform.py) as one line under the text, and the totals at the end */
+  /* the events of a long answer (tadamoo/longform.py) as one line under the text, and the totals at the end */
   function longEvent(m, ev) {
     if (ev.event === "plan") m.progress = T("la.p.plan", ev.segments.length);
     else if (ev.event === "segment_start") m.progress = T("la.p.part", ev.index, ev.of);

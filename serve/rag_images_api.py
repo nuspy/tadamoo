@@ -14,12 +14,11 @@ from __future__ import annotations
 
 import json
 import shutil
-import threading
-import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from tadamoo import minio_setup
+from serve.idle_services import IdleServices
 from tadamoo.rag import RagError, RagStore
 from tadamoo.rag.s3store import S3Error, S3ImageStore
 
@@ -34,49 +33,11 @@ def _put_secret(vault_dir: Any, entry: str, secret: str) -> None:
     Vault(vault_dir).put(entry, kind="secret", label="Secret key of the image store (MinIO)", fields={"value": secret})
 
 
-_SHARED: Dict[str, minio_setup.MinioService] = {}        # our own MinIO of each programs folder: the API is made again at each request, the process it started is not
-_LAST_USED: Dict[str, float] = {}
-_sweeper_started = False
-_sweeper_lock = threading.Lock()
-
-
-def stop_all() -> None:
-    """Stops the MinIO processes this server started (called when the server ends)."""
-    for service in list(_SHARED.values()):
-        try:
-            service.stop()
-        except Exception:                                   # a process that is already gone is stopped
-            pass
-    _SHARED.clear()
-
-
-def _touch(key: str, clock: Callable[[], float] = time.time) -> None:
-    _LAST_USED[key] = clock()
-
-
-def sweep(clock: Callable[[], float] = time.time) -> None:
-    """Stops a running copy of ours that went unused for `IDLE_S`: called by the background sweeper, and directly by tests."""
-    now = clock()
-    for key, service in list(_SHARED.items()):
-        try:
-            if service.running() and now - _LAST_USED.get(key, now) > IDLE_S:
-                service.stop()
-        except Exception:                                    # a process already gone, or one that refuses to stop, is not this sweep's problem
-            pass
-
-
-def _ensure_sweeper() -> None:
-    global _sweeper_started
-    with _sweeper_lock:
-        if _sweeper_started:
-            return
-        _sweeper_started = True
-
-        def loop() -> None:
-            while True:
-                time.sleep(SWEEP_S)
-                sweep()
-        threading.Thread(target=loop, daemon=True, name="minio-idle").start()
+_IDLE = IdleServices("minio-idle", IDLE_S, SWEEP_S)
+_SHARED = _IDLE.shared
+_LAST_USED = _IDLE.last_used
+stop_all = _IDLE.stop_all
+sweep = _IDLE.sweep
 
 
 class RagImagesApi:
@@ -116,8 +77,8 @@ class RagImagesApi:
         key = str(self.tools)
 
         def used() -> None:
-            _touch(key)
-            _ensure_sweeper()
+            _IDLE.touch(key)
+            _IDLE.ensure_sweeper()
             self.autostart()
         self.store.on_image_store_use = used
 
@@ -236,7 +197,7 @@ class RagImagesApi:
             keys["secret_key"] = self._get(SECRET_ENTRY)
         self._service = minio_setup.MinioService(program, data_dir, port, keys["access_key"], keys["secret_key"], self._launcher)
         endpoint = self._service.start()
-        _touch(str(self.tools))
+        _IDLE.touch(str(self.tools))
         self._check(endpoint, minio_setup.LOCAL_BUCKET, keys["access_key"], keys["secret_key"], False)
         minio_setup.provision(self.store, self._put, endpoint, keys["access_key"], keys["secret_key"], minio_setup.LOCAL_BUCKET, SECRET_ENTRY)
         f = self._own_file()
@@ -254,7 +215,7 @@ class RagImagesApi:
         data_dir = Path(own.get("data_dir") or (Path(self.tools) / "data"))
         self._service = minio_setup.MinioService(exe, data_dir, int(own["port"]), own["access_key"], secret, self._launcher)
         self._service.start()
-        _touch(str(self.tools))
+        _IDLE.touch(str(self.tools))
         return self.overview()
 
     def move_minio_folder(self, path: Any) -> Dict[str, Any]:

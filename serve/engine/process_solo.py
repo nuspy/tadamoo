@@ -1,6 +1,8 @@
 """A single run: one request on the engine's request line."""
 from __future__ import annotations
 
+import threading
+
 import queue
 import time
 
@@ -208,3 +210,4 @@ class EngineSolo:
                         break
                     if not self.can_stop:
                         heard = time.monotonic()
+

@@ -9,7 +9,7 @@ import threading
 
 from tadamoo import compacted, digest, side_uses
 from serve.frontend import images_of, openai_to_messages
-from serve.service import CTX_SLACK
+from serve.prompt import CTX_SLACK
 
 POLICIES = ("stop", "rolling", "compact")
 DEFAULT_RESERVE = 1024           # room kept for the answer when the request leaves max_tokens open

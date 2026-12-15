@@ -6,7 +6,8 @@ import subprocess
 import threading
 import time
 
-from serve.engine.errors import EngineDied, EngineStartError, EngineStuck, GpuBusy, WakeBlocked
+from serve.service_tadamoo import STANDBY_MESSAGE, voice_first
+from serve.engine.errors import EngineDied, EngineStarting, EngineStartError, EngineStuck, GpuBusy, WakeBlocked
 from serve.util import vram
 from serve.api.grammar import grammar_spec, unenforced
 from serve.config import more_samplers_on
@@ -393,13 +394,6 @@ class ServiceLoad:
                 print(f"[server] warning: VRAM reserve of {self.vram_reserve} MiB not applied ({e})", flush=True)
         return True
 
-    heavy_hold: str | None = None                        # why the engine is kept asleep or unloaded (a heavy job runs); None when nothing keeps it so
-
-    def wake_now(self):
-        """Wake the engine if it sleeps, for whoever put it to sleep on purpose."""
-        with self.fifo:
-            if getattr(self.engine, "asleep", False) is True:
-                self._wake()
     WAKE_VRAM_WAIT_S = 15.0                              # for memory just released elsewhere
 
     def _wake_vram_check(self, parked: dict[int, int] | None) -> str | None:
@@ -582,3 +576,4 @@ class ServiceLoad:
                 except EngineStuck as e:                # retried next turn
                     print(f"[server] warning: idle unload failed ({e})", flush=True)
         threading.Thread(target=loop, daemon=True).start()
+

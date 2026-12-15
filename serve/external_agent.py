@@ -110,8 +110,15 @@ def prompt_for(turns: List[Dict[str, str]], fresh: bool) -> str:
     return "The program that calls you sent this before its message:\n" + "\n\n".join(lines) + "\n\nIts message:\n" + turns[last]["text"]
 
 
-def run(sessions, key: str, prompt: str, alive: Callable[[], None]) -> str:
-    """Sends the prompt to the program's conversation and waits for the agent's final answer. `alive` is called while it works."""
+class Cancelled(Exception):
+    """The caller stopped the run: the agent was told to stop."""
+
+
+def run(sessions, key: str, prompt: str, alive: Callable[[], None], cancelled: Optional[Callable[[], bool]] = None, asked: Optional[list] = None,
+        mode: str = MODE, confirm: bool = True) -> str:
+    """Sends the prompt to the program's conversation and waits for the agent's final answer. `alive` is called while it works; `cancelled` is asked
+    every turn of the wait, and when it says yes the agent is stopped (Cancelled); a question for the person is also put in `asked` when one is given.
+    `mode` is the mode a new conversation starts in; with `confirm` off the agent's requests for a confirmation are declined instead of accepted."""
     with PROGRAMS.turn(key or uuid.uuid4().hex):
         sid = PROGRAMS.get(key) if key else None
         if sid is not None:
@@ -121,7 +128,7 @@ def run(sessions, key: str, prompt: str, alive: Callable[[], None]) -> str:
             except Exception:
                 sid = None
         if sid is None:
-            sid = sessions.create(None, mode=MODE, title="API: " + (key or "one request"))["id"]
+            sid = sessions.create(None, mode=mode, title="API: " + (key or "one request"))["id"]
             sessions.for_program(sid)
             if key:
                 PROGRAMS.put(key, sid)
@@ -129,6 +136,9 @@ def run(sessions, key: str, prompt: str, alive: Callable[[], None]) -> str:
         sessions.send(sid, prompt)
         answer, pieces, beat = "", [], time.monotonic()
         while True:
+            if cancelled is not None and cancelled():
+                sessions.cancel(sid)
+                raise Cancelled()
             out = sessions.events(sid, cursor)
             for ev in out.get("events", []):
                 kind = ev.get("event")
@@ -137,9 +147,12 @@ def run(sessions, key: str, prompt: str, alive: Callable[[], None]) -> str:
                 elif kind == "agent" and isinstance(ev.get("data"), dict) and ev["data"].get("type") == "assistant":
                     answer, pieces = str(ev["data"].get("content") or ""), []
                 elif kind == "ask" and ev.get("mode") == "confirm" and not ev.get("free") and ev.get("id"):
-                    sessions.answer(sid, ev["id"], "confirm")          # full automatic authorization
+                    sessions.answer(sid, ev["id"], "confirm" if confirm else "cancel")          # full automatic authorization, or none
                 elif kind == "ask":                                     # a question for the person: the program's next message answers it
-                    return str(ev.get("question") or ev.get("kind") or "?").strip()
+                    question = str(ev.get("question") or ev.get("kind") or "?").strip()
+                    if asked is not None:
+                        asked.append(question)
+                    return question
                 elif kind == "blocked":
                     raise RuntimeError(str(ev.get("detail") or ev.get("reason") or "the agent stopped"))
                 elif kind == "done" and not ev.get("more"):

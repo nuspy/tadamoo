@@ -1,10 +1,10 @@
 "use strict";
 /* The Long answer control: a button beside Send that opens a small dialog. Confirming it chooses how long it stays armed - once (the default: only
    the next prompt, then it turns itself off) or for the whole conversation, until it is turned off by hand; a new conversation starts as the "new
-   conversations" box says. In the Chat the options go to the server as `long_answer` (serve/longform.py writes the text in parts); in the Agent
+   conversations" box says. In the Chat the options go to the server as `long_answer` (tadamoo/longform.py writes the text in parts); in the Agent
    the message carries one line that the harness reads, and the harness itself writes the text in parts.
    How long (`size`): "fixed" asks for the words given, as before. "heuristic" gives no number at all: the harness judges once it has actually
-   looked at the request (serve/longform.py's own estimate, already there for `write_long` with no word count - this only reaches it from the
+   looked at the request (tadamoo/longform.py's own estimate, already there for `write_long` with no word count - this only reaches it from the
    person's own control for the first time). "hybrid" gives an approximate number that bounds that same judgment instead of fixing it. */
 (() => {
   const KEY = "tadamoo.longanswer", ON_KEY = "tadamoo.longanswer.on", MAX_KEPT = 200, NEW = "new";

@@ -243,21 +243,6 @@ class ServiceRaw:
                 "timings": timings, "prompt_tokens": len(ids)}
         if stops is not None and stops.hit is not None:
             done["stop_sequence"] = stops.hit
-        if repeated:
-            done["repeated"] = True                     # the reply was a loop: going on would only write it again
-        if capped:
-            done["answer_capped"] = True
-        if (sampling or {}).get("cache_slot") is not None:      # the request chose a slot: say which kind served it
-            served = getattr(self.engine, "served_slot", None)
-            done["cache_slot"] = (served() if callable(served) else None) or "main"
-            self._count_side(sampling, done, time.time() - t_run)
-        if trace is not None:
-            trace.run_done(done)
-        if self.usage_log is not None:
-            self.usage_log.record("local", "Local engine", getattr(self.request_ctx, "model", None) or self.model, getattr(self.request_ctx, "function", None) or "",
-                                  getattr(ids, "n", None) or len(ids), n, done.get("reused") or 0, getattr(self.request_ctx, "path", None) or "",
-                                  session=getattr(self.request_ctx, "session", None) or "", request=getattr(self.request_ctx, "request", None) or "",
-                                  ms=int((time.time() - t_run) * 1000))
         yield "done", done
 
     def _note_text(self, n, piece, st, rate, par) -> None:
@@ -269,3 +254,4 @@ class ServiceRaw:
                 st["first_token"] = now
             if par:
                 rate.append((now, n))
+

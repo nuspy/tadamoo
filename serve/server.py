@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import signal
 import struct
 import sys
@@ -47,7 +48,8 @@ from serve.dialects import dialect_for  # noqa: E402
 from serve.engine import modelfile  # noqa: E402
 from serve.security import LOOPBACK_NAMES, api_key_from_file, api_key_of, exposed_without_key, lan_addresses  # noqa: E402
 from serve.router import Router  # noqa: E402
-from serve.service import Service, meminfo_mib  # noqa: E402
+from serve.service import Service  # noqa: E402
+from serve.service_sleep import meminfo_mib  # noqa: E402
 from serve.startup import Registry, Shared  # noqa: E402
 from serve.util.lazy import Lazy  # noqa: E402
 from serve.util.parallel import parallel_map  # noqa: E402
@@ -227,6 +229,7 @@ def replica_configs(cfg: dict) -> list[dict]:
     """Give each replica its own CUDA view, engine log and disk conversation cache."""
     if "pool_plans" not in cfg:
         return [cfg]
+    share = f"pool-{os.getpid()}-{secrets.token_hex(6)}"
     replicas = []
     for plan in cfg["pool_plans"]:
         card = plan["cards"][0]
@@ -237,6 +240,7 @@ def replica_configs(cfg: dict) -> list[dict]:
         if where:
             args += ["--conversation-cache-dir", str(Path(where) / suffix)]
         replicas.append({**cfg, "gpu": plan["devices"], "gpu_smi": [card["smi"]], "args": args,
+                         "ram_table_share": share,
                          "log": str(log.with_stem(f"{log.stem}-{suffix}")),
                          "start_lines": plan.get("notes") or [],
                          "items": [*cfg["items"], f"pool replica {suffix}"]})
@@ -323,6 +327,7 @@ def check_model(a, file_engine: list[str], cli_engine: list[str], used_argv: lis
                 lines.append(f"[server] warning: {plan['warning']}")
             cfg["gpu"] = plan["devices"]
             cfg["spec"] = plan.get("spec")
+            cfg["kv"] = plan.get("kv")                          # the model's --kv formats, if it takes the flag
             cfg["gpu_smi"] = [c.get("smi", -1) for c in plan.get("cards") or []]
             if "pool_plans" not in cfg:
                 cfg["args"] += ["--gpu", ",".join(str(i) for i in range(len(plan.get("cards") or [])))]
@@ -482,6 +487,7 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
     svc.force_call_on_reopen = a.force_call_on_reopen
     svc.gpu_indices = gpus_in_play(cfg, engine_args(cfg) if not a.mock_engine else [])   # the cards /metrics reads
     svc.gpu_index = svc.gpu_indices[0]
+    svc.kv_formats = cfg.get("kv")
     if multi:
         svc.start_tries = SWAP_START_TRIES
     return svc
@@ -683,6 +689,7 @@ def main() -> int:
                 print(f"[server] warning: {plan['warning']}", flush=True)
             cfg["gpu"] = plan["devices"]
             cfg["spec"] = plan.get("spec")
+            cfg["kv"] = plan.get("kv")                          # the model's --kv formats, if it takes the flag
             cfg["gpu_smi"] = [c.get("smi", -1) for c in plan.get("cards") or []]
             cfg["args"] += ["--gpu", ",".join(str(i) for i in range(len(plan.get("cards") or [])))]
             for flag, value in (("--gpu-mode", gpu_text(a.gpu_mode)), ("--gpu-share", gpu_text(a.gpu_share))):
@@ -818,6 +825,7 @@ def main() -> int:
     svc.lengths = lengthprobe.Lengths(lambda: svc.supervisor.facts)
     svc.gpu_indices = gpus_in_play(cfg, engine_args(cfg) if cfg.get("args") else [])   # the cards /metrics reads
     svc.gpu_index = svc.gpu_indices[0]
+    svc.kv_formats = cfg.get("kv")
     os.environ["TADAMOO_URL"] = f"http://127.0.0.1:{a.port}"      # the workers and helpers this server starts ask it for VRAM leases here
     svc.control_token = write_control_token(a.port, a.control_secret_value) if a.control_secret else ""
     from tadamoo.llm.usage import UsageLog

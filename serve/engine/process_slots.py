@@ -299,9 +299,9 @@ class EngineSlots:
         except (IndexError, ValueError):
             raise EngineError(f"the engine's reply to a prompt was not understood: {line}") from None
 
-    def _meet(self, handle: int, born: int) -> list[int]:
-        """Per slot, the tokens of the held prompt its idle conversation covers (the engine's matching); the caller
-        holds the control lines. The engine's counts of what each idle slot holds also correct ours."""
+    def _meet(self, handle: int, born: int) -> tuple[list[int], set[int]]:
+        """The tokens each slot covers and the slots whose latest turn this prompt keeps. The caller holds the
+        control lines. The engine's counts of what each idle slot holds also correct ours."""
         self._send(f"PMATCH {handle}")
         line = self._drain_control("PMATCH", born=born)
         if line is None:
@@ -309,54 +309,27 @@ class EngineSlots:
         if line.startswith("ERR"):
             raise request_err(line[4:].strip())
         meet = [0] * self.batch
+        turns = set()
         try:
             for b, w in enumerate(line.split()[2:self.batch + 2]):
+                if w.endswith(":turn"):
+                    turns.add(b)
+                    w = w.removesuffix(":turn")
                 match, held = (int(v) for v in w.split(":"))
                 meet[b] = match
                 if not self.slot_busy[b]:
                     self.slot_held[b] = held
         except ValueError:
             raise EngineError(f"the engine's reply to a prompt was not understood: {line}") from None
-        return meet
+        return meet, turns
 
     def queue_depth(self) -> int:
         """Requests waiting for the engine or a free slot."""
         with self.slot_cv:
             return self.waiting + len(self.admission) + self.side_queued
 
-    def main_slots(self) -> list[int]:
-        """The slots ordinary requests run in: every batch slot but the technical session's."""
-        return [b for b in range(self.batch) if b != self.side_slot]
-
-    def slot_context(self, slot: int) -> int:
-        """The tokens a prompt and its answer may take in `slot`."""
-        if 0 <= slot < len(self.slot_ctx):
-            return self.slot_ctx[slot]
-        return int((getattr(self, "info", None) or {}).get("slot_context") or 0) or self.max_context
-
-    def side_context(self) -> int:
-        """The technical session's context; 0 when the engine has none."""
-        return self.slot_context(self.side_slot) if self.side_slot is not None else 0
-
-    def served_slot(self) -> str | None:
-        """Which kind of slot served this thread's last request: "side", "main", or None before one."""
-        return getattr(self.__dict__.setdefault("_stl", threading.local()), "served", None)
-
-    def _route_side(self, ids, max_new: int, sampling: dict | None, clip: bool) -> tuple[bool, int]:
-        """(whether a request asking for the technical session goes there, its max_new). It stays out of it, for the
-        ordinary slots, when the engine has none or the prompt and the answer do not fit its context."""
-        asked = (sampling or {}).get("cache_slot") == "side"
-        room = self.side_context() - SLOT_MARGIN - len(ids)
-        if not asked or self.side_slot is None or room < 1 or not (clip or max_new <= room):
-            return False, max_new
-        return True, min(max_new, room)
-
-    def _pick(self, meet, size, session, pin_session, side):
-        """pick_slot, naming the technical session's lane only when it is asked for (pick_slot keeps upstream's arguments)."""
-        return self.pick_slot(meet, size, session, pin_session, side=True) if side else self.pick_slot(meet, size, session, pin_session)
-
     def pick_slot(self, meet: list[int], size: int, session: str | None = None, pin_session: bool = False,
-                  side: bool = False) -> int | None:
+                  turns=(), side: bool = False) -> int | None:
         """A free slot for a prompt of `size` tokens (caller holds slot_cv; `meet`: the tokens of it each slot's idle
         conversation covers, as the engine matched them): one of this session's own slots whose conversation this
         prompt continues first (the longest held prefix - a conversation stays where its K/V sits), then an unowned
@@ -364,10 +337,8 @@ class EngineSlots:
         own slot, and only then another session's: that owner lost its conversation.  None when none is free.
         With `pin_session` (per-request `x-session-conversations: 1`), the session stays on its own slot: waits if
         that slot is busy and reuses it on a new conversation rather than taking an unowned slot.
-        A prompt continues a slot's conversation only when it covers everything that slot holds: one that shares a
-        head with a longer idle conversation saves a few tokens and would cost that conversation its K/V.
-        With `pin_session` (per-request `x-session-conversations: 1`), the session stays on its own slot: waits if
-        that slot is busy and reuses it on a new conversation rather than taking an unowned slot.
+        A session may also continue its own latest turn checkpoint when the client omits the reply's thinking.
+        A shared system prompt alone does not continue a conversation.
         Read-only: `claim_slot` records the choice."""
         if side:   # only the technical session's slot, and never it otherwise
             return self.side_slot if self.side_slot is not None and not self.slot_busy[self.side_slot] else None
@@ -384,10 +355,9 @@ class EngineSlots:
             return bool(cancelled and b < len(cancelled) and cancelled[b])
 
         def held_prefix(b):
-            # all of what the slot holds, or nothing: a prompt that shares a head with a longer idle conversation would
-            # read a few tokens less and cost that conversation its K/V, so the slot holding nothing goes first
             m = meet[b]
-            return m if 0 < m < size and m >= self.slot_held[b] else 0
+            own_turn = b in turns and session is not None and self.slot_owner.get(b) == session
+            return m if 0 < m < size and (m >= self.slot_held[b] or own_turn) else 0
 
         def shared_head(b):
             # a start the prompt shares with a slot's idle conversation without continuing all of it (a system prompt
@@ -430,3 +400,4 @@ class EngineSlots:
         with self.slot_cv:
             return [{"owner": self.slot_thread[b] if self.slot_busy[b] else None, "held": self.slot_held[b]}
                     for b in range(self.batch)]
+

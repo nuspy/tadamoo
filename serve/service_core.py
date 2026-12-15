@@ -5,14 +5,15 @@ import collections
 import threading
 import time
 
+from serve.util.reqlog import RequestLog
+from serve.util.reqtrace import GpuTicker
+from serve.service_tadamoo import REPEAT_NGRAM
 from serve.engine.mock import Engine
 from serve.frontend import LITERAL_TAGS, ChatTemplate
 from serve.prompt import CTX_SLACK
 from serve.util.logbuf import LogBuffer
 from serve.security import LOOPBACK_NAMES
 from serve.util.lazy import Lazy
-from serve.util.reqlog import RequestLog
-from serve.util.reqtrace import GpuTicker
 from serve.dialects import Dialect, dialect_for
 from serve.util.text import Detokenizer, control_literals
 from serve.engine.image_source import ImageSources
@@ -26,12 +27,7 @@ EFFORT_TEXT = {"low": "Reasoning effort is set to low. Keep your thinking brief 
                       "conclusion without unnecessary elaboration.",
                "medium": "Reasoning effort is set to medium. Think as much as the task needs, without unnecessary "
                          "elaboration."}
-VISION_START = "<|vision_start|>"
-# closes the thinking: the template's own end, written when the model ends its turn inside it, reaches the thinking
-# budget or repeats one token
-# a passage of this many tokens written this many times within this many tokens is a loop, and ends the reply ("length");
-# Service.repeat_ngram, None: off. Code fences are not watched.
-REPEAT_NGRAM = (12, 4, 2000)
+# the Qwen dialect's closer of thinking; other dialects carry their own
 REASONING_CLOSE = "\n</think>\n\n"
 REASONING_WRAP_UP = "\n\nI have thought about this long enough; time to give my answer.\n</think>\n\n"
 # Automatic answer room: thinking leaves the answer max(512, cap // 4) tokens, at most half the cap; a cap below
@@ -377,6 +373,7 @@ class ServiceCore:
         self.standby = False                             # --standby: no engine until the Loader's Load
         self.standby_wake = None                         # asked by a request that finds the server in standby: loads the Machine Default, True when it is there
         self.exit_request = threading.Event()            # --relaunch-on-model-change: end so the owner starts again
+        self.totals_since = self.started_at
         self.status_lock = threading.Lock()
         self.side_stats: dict[str, dict] = {}          # the technical session's work, by the use the harness named in the call
         self.monitor = Monitor(self)
@@ -400,47 +397,6 @@ class ServiceCore:
         self.anthropic_think_unasked = True               # "anthropic_thinking": "on_request" -> False
         self._stop_ids = None
 
-    @property
-    def logs(self) -> LogBuffer:
-        return self._logs
-
-    @logs.setter
-    def logs(self, buffer: LogBuffer) -> None:
-        """The buffer behind GET /api/logs; every line added to it is copied to the request log."""
-        self._logs = buffer
-        if buffer is not None:
-            buffer.sink = self.log_line
-
-    def log_line(self, src: str, lvl: str, msg: str) -> None:
-        """A server or engine line, for the request log (no request: it is the server's own doing)."""
-        self.reqlog.add(None, "engine" if src == "eng" else "server", {"level": lvl}, msg)
-
-    def hardware_now(self) -> dict | None:
-        """The hardware figures the sampler last read (cards, RAM, CPU), or None when there are none."""
-        tel = getattr(self, "telemetry", None)
-        if tel is None:
-            return None
-        snap = tel.snapshot()
-        now = snap.get("now") or {}
-        names = {g.get("index"): g.get("name") for g in (snap.get("static") or {}).get("gpus") or []}
-
-        def mib(v):
-            return round(v / 2 ** 20) if isinstance(v, (int, float)) else None
-        gpus = []
-        for g in now.get("gpus") or []:
-            card = {"index": g.get("index"), "name": names.get(g.get("index")), "used_mib": mib(g.get("mem_used")),
-                    "total_mib": mib(g.get("mem_total")), "util_pct": g.get("util"), "temp_c": g.get("temp"),
-                    "power_w": g.get("power")}
-            gpus.append({k: v for k, v in card.items() if v is not None})
-        out = {}
-        if gpus:
-            out["gpus"] = gpus
-        if isinstance(now.get("ram_used"), (int, float)) and isinstance(now.get("ram_total"), (int, float)):
-            out["ram"] = {"used_mib": mib(now["ram_used"]), "total_mib": mib(now["ram_total"])}
-        if isinstance(now.get("cpu"), (int, float)):
-            out["cpu_pct"] = round(now["cpu"], 1)
-        return out or None
-
     def loaded(self) -> bool:
         if getattr(self, "standby", False):
             return False
@@ -458,15 +414,14 @@ class ServiceCore:
         saved = totals_load_file(self.totals_path)
         if saved:
             with self.status_lock:
-                snap = {"since": int(self.started_at), "requests": self.requests_done, **self.totals}
+                snap = {"since": int(self.totals_since), "requests": self.requests_done, **self.totals}
                 merged = totals_add_saved(snap, saved)
                 for k in ("prompt", "reused", "written", "prompt_ms", "decode_ms"):
                     if k in merged:
                         self.totals[k] = merged[k]
                 if "requests" in merged:
                     self.requests_done = merged["requests"]
-                if "since" in merged:
-                    self.started_at = merged["since"]
+                self.totals_since = merged["since"]
             cli_set = pricing_cli or set()
             field_to_cli = {"cost_input_per_million": "cost_in",
                             "cost_output_per_million": "cost_out",
@@ -485,7 +440,7 @@ class ServiceCore:
             return
         from serve.totals import totals_write_file, totals_with_cost
         try:
-            snap = {"since": int(self.started_at), "requests": self.requests_done, **self.totals}
+            snap = {"since": int(self.totals_since), "requests": self.requests_done, **self.totals}
             totals_with_cost(snap, self.cost_input_per_million, self.cost_output_per_million,
                              self.cost_cache_write_per_million, self.cost_cache_hit_per_million)
             # Save the raw cache rates, not the resolved ones: a None rate stays null in the
@@ -518,36 +473,6 @@ class ServiceCore:
         if isinstance(value, bool) or not isinstance(value, int):
             raise ValueError(f"reasoning_budget_tokens: expected a whole number (0 or -1 = no limit), not {value!r}")
         return value if value > 0 else None
-
-    def apply_limits(self, a) -> None:
-        """The limits of the thinking and the answer from the parsed options (the start, and a reload from the Loader)."""
-        if getattr(a, "answer_room", None) is not None:      # 0, "auto" or a number of tokens
-            self.answer_room = a.answer_room
-        self.reasoning_effort = getattr(a, "reasoning_effort", None)
-        value = getattr(a, "thinking_loop_tokens", None)
-        if isinstance(value, int) and not isinstance(value, bool):
-            self.thinking_loop_tokens = value
-        value = getattr(a, "thinking_max_codeblocks", None)
-        if isinstance(value, int) and not isinstance(value, bool):
-            self.thinking_max_codeblocks = value
-        n, times, window = (getattr(a, "thinking_passage_loop_" + k, None) for k in ("tokens", "times", "window"))
-        if all(isinstance(v, int) and not isinstance(v, bool) for v in (n, times, window)):
-            self.think_ngram = (n, times, window) if n > 0 and times > 0 and window > 0 else None
-        n, times, window = (getattr(a, "passage_loop_" + k, None) for k in ("tokens", "times", "window"))
-        if all(isinstance(v, int) and not isinstance(v, bool) for v in (n, times, window)):
-            self.repeat_ngram = (n, times, window) if n > 0 and times > 0 and window > 0 else None
-
-    def answer_cap(self, req) -> int:
-        """The request's `max_answer_tokens`: the most the answer text may take, not counting the thinking (0: none); ValueError for a
-        value that is not a whole number. 0 or -1 = no limit. The reply ends as "length" when it is reached."""
-        value = (req if isinstance(req, dict) else {}).get("max_answer_tokens")
-        if value is None:
-            return 0
-        if isinstance(value, float) and value.is_integer():
-            value = int(value)
-        if isinstance(value, bool) or not isinstance(value, int):
-            raise ValueError(f"max_answer_tokens: a whole number of tokens (0 or -1 = no limit), not {value!r}")
-        return max(value, 0)
 
     def with_defaults(self, sampling):
         """The request's sampling with the server's defaults in the fields it leaves out. A greedy request
@@ -603,3 +528,4 @@ class ServiceCore:
                   flush=True)
             return room
         return budget
+

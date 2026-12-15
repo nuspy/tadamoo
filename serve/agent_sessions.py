@@ -155,6 +155,7 @@ class SessionManager:
                  attachments_dir: Optional[Path] = None, outputs_dir: Optional[Path] = None, worktrees: Optional[Worktrees] = None,
                  vault_dir: Optional[Path] = None, payments_dir: Optional[Path] = None,
                  browser_prefs: Optional[Callable[[], Dict[str, bool]]] = None, browser_profile: Optional[Path] = None, computer_prefs: Any = None,
+                 phone_prefs: Optional[Callable[[], Dict[str, Any]]] = None,
                  plan_effect: Optional[Callable[[str, str, str, str, str], Any]] = None, compare_wait_s: Optional[float] = None,
                  skills_dir: Optional[Path] = None, projects: Any = None, chat_folders: Any = None, personal_dir: Optional[Path] = None, personal_keys: Optional[Path] = None,
                  learn: Optional[Callable[[Dict[str, Any]], Any]] = None, knowledge_flags: Optional[Callable[[], List[str]]] = None,
@@ -207,6 +208,7 @@ class SessionManager:
         self.browser_profile = browser_profile                  # where the browser keeps its sign-ins when the person chose that
         self.browser_prefs = browser_prefs                      # whether the conversations have a browser, and whether it shows a window
         self.computer_prefs = computer_prefs                    # whether the conversations can control this PC (screen, mouse, keyboard), and on which screen (tadamoo/computer/prefs.py)
+        self.phone_prefs = phone_prefs                          # whether the conversations may place phone calls, and who they call on behalf of (Settings > Voice > Phone calls)
         self.knowledge_flags = knowledge_flags                  # the options for the project notes, the wiki and the reference documents (Settings, Memories)
         self.intake_flags = intake_flags                        # the options for the look at a request, the questions and the suggestions (Settings, General)
         self.coding = coding                                    # what the person accepted for each folder (serve/coding_prefs.py)
@@ -1350,6 +1352,11 @@ class SessionManager:
             cmd += ["--browser-consent", str(prefs.get("consent", "follow")), "--browser-permissions", str(prefs.get("permissions", "follow")), "--browser-backend", str(prefs.get("backend", "agent-browser"))]
         if self.computer_prefs is not None and not rec.get("ask_only") and self.computer_prefs.read()["enabled"]:
             cmd += ["--computer", "--computer-prefs", str(self.computer_prefs.path)]
+        tel = self.phone_prefs() if self.phone_prefs else {}
+        if not rec.get("ask_only") and tel.get("phone_calls"):
+            cmd.append("--phone")
+            if tel.get("on_behalf_of"):
+                cmd += ["--on-behalf-of", str(tel["on_behalf_of"])]
         if self.knowledge_flags:
             cmd += self.knowledge_flags()
         if self.intake_flags:

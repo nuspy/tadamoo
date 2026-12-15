@@ -655,7 +655,7 @@ def basalt_info(path: str, size: int) -> dict:
             head = f.read(HEADER.size)
         if len(head) < HEADER.size or head[:8] != b"BASALTMF":
             return {"kind": "basalt", "error": "magic", "detail": "not a .basalt model file"}
-        _, version, _, file_bytes, _ = HEADER.unpack_from(head, 0)
+        _magic, version, _n, file_bytes, *_rest = HEADER.unpack_from(head, 0)
         if version != VERSION:
             return {"kind": "basalt", "error": "version", "version": version, "want": VERSION}
         if size < file_bytes or size < HEADER_BYTES:
