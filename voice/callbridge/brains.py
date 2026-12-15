@@ -32,7 +32,7 @@ from dataclasses import asdict, dataclass, field
 
 from tadamoo.local_time import local_now, local_time_line
 
-from . import spoken, voice_style
+from . import call_tools, spoken, voice_style
 from .config import Config
 from .language_follow import iso
 from .language_session import state_note
@@ -94,6 +94,7 @@ class DirectBrain:
         self._lock = threading.Lock()
         self.clock = local_now           # the person's local time, told to the model with each request (24-hour clock)
         self.knowledge = None            # the archives of the one conversation this brain serves (a call's own brain); a shared brain never holds one: sessions pass theirs
+        self.tools = None                # the read-only tools a call's brain may run (call_tools.CallTools); None: it only talks
 
     # -- session hooks the sessions call when they exist
     def begin_session(self, persona=None) -> None:
@@ -154,7 +155,7 @@ class DirectBrain:
             found = k.fetch(text, how="speech")                   # inside the function's time budget; late or failed: no passages, and the note says so
             tail, note = found.block, ("; ".join(p for p in ("archives: " + ", ".join(found.names) if found.names else "", found.marker) if p))
         try:
-            for piece in api.chat_stream(self.messages(api, text, context_note, reply_language, tail), max_tokens=int(self.cfg.direct_max_tokens) or None, temperature=float(self.cfg.direct_temperature), extra=_with_effort(SIDE, self.cfg)):
+            for piece in self._answer(api, self.messages(api, text, context_note, reply_language, tail)):
                 raw.append(piece)
                 clean = stripper.feed(piece)
                 if clean:
@@ -171,6 +172,29 @@ class DirectBrain:
                 with self._lock:
                     self._history += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
             self._sink(Exchange(text, reply or error, "".join(said), "direct", error=error, note=note))
+
+    def _answer(self, api, messages: list[dict]) -> Iterator[str]:
+        """The text pieces of the answer. With tools, a request for them is run and the model goes on with the result, a few times at most."""
+        extra = _with_effort(SIDE, self.cfg)
+        kw = {"max_tokens": int(self.cfg.direct_max_tokens) or None, "temperature": float(self.cfg.direct_temperature)}
+        if self.tools is None or not self.tools.names:
+            yield from api.chat_stream(messages, extra=extra, **kw)
+            return
+        extra = {**extra, "tools": self.tools.schemas()}
+        for turn in range(call_tools.MAX_ROUNDS + 1):
+            asked, said = [], []
+            for kind, value in api.chat_events(messages, extra=extra if turn < call_tools.MAX_ROUNDS else {k: v for k, v in extra.items() if k != "tools"}, **kw):
+                if kind == "text":
+                    said.append(value)
+                    yield value
+                else:
+                    asked = value
+            if not asked:
+                return
+            messages = [*messages, {"role": "assistant", "content": "".join(said) or None,
+                                    "tool_calls": [{"id": c["id"] or f"call_{i}", "type": "function", "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
+                                                   for i, c in enumerate(asked)]},
+                        *({"role": "tool", "tool_call_id": c["id"] or f"call_{i}", "content": self.tools.run(c["name"], c["arguments"])} for i, c in enumerate(asked))]
 
     def ask_stream(self, text: str, source: str = "remote") -> Iterator[str]:
         """The full answer for a screen or an analysis: the model alone, no personality, no memory, no history, nothing spoken-style."""

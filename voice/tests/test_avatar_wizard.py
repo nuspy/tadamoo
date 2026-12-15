@@ -193,24 +193,67 @@ def test_without_a_cloning_engine_the_voice_stays_and_the_reason_is_said(w, monk
     w.upload(d, "voce", Storage(wav_bytes(5.0)))
     out = w.finish(d, "Cy")
     assert out["voice"] == {} and out["voice_sample"] == "Cy"
-    assert "saved as Cy but not used yet" in out["voice_note"] and "Kokoro" in out["voice_note"] and "no voice-cloning engine is installed" in out["voice_note"]
+    assert "saved as Cy but not used yet" in out["voice_note"] and "Kokoro" in out["voice_note"] and "XTTS v2" in out["voice_note"]
     assert (w.models / "tts" / "voices" / "Cy.wav").is_file()                          # the sample is kept for when an engine is installed
     assert w.store.voice_of("Cy") == {} and w.store.metadata("Cy")["voice_sample"] == "Cy"
 
 
-def test_the_engine_is_the_best_installed_one_that_speaks_the_language(w, monkeypatch):
-    asked = []
-
-    def available(cfg, spec, router=None):
-        asked.append(spec.id)
-        return spec.id in ("chatterbox", "qwen3tts")
-    monkeypatch.setattr(catalog, "disponibile", available)
-    assert avatar_wizard.cloning_engine(w.cfg, "it") == ("qwen3tts", "")
+def test_the_engine_is_the_one_chosen_in_the_settings_when_it_is_installed_and_speaks_the_language(w, monkeypatch):
+    monkeypatch.setattr(catalog, "disponibile", lambda cfg, spec, router=None: spec.id in ("xtts", "qwen3tts", "zonos3"))
+    assert avatar_wizard.cloning_engine(w.cfg, "it") == ("xtts", "")                    # XTTS v2 until another is chosen
+    assert avatar_wizard.cloning_engine(w.cfg, "hu") == ("xtts", "")
+    assert avatar_wizard.cloning_engine(w.cfg, "sv")[0] == "" and "does not speak sv" in avatar_wizard.cloning_engine(w.cfg, "sv")[1]
+    w.cfg.clone_engine = "qwen3tts"
     assert avatar_wizard.cloning_engine(w.cfg, "ru") == ("qwen3tts", "")
     assert avatar_wizard.cloning_engine(w.cfg, "hu")[0] == "" and "does not speak hu" in avatar_wizard.cloning_engine(w.cfg, "hu")[1]
-    monkeypatch.setattr(catalog, "disponibile", lambda cfg, spec, router=None: spec.id == "dia")
-    assert avatar_wizard.cloning_engine(w.cfg, "it")[0] == ""                          # Dia is English only
-    assert avatar_wizard.cloning_engine(w.cfg, "en") == ("dia", "")
+    w.cfg.clone_engine = "zonos3"
+    assert avatar_wizard.cloning_engine(w.cfg, "hu") == ("zonos3", "")
+    w.cfg.clone_engine = "dia"                                                          # not one of the three: XTTS v2
+    assert avatar_wizard.cloning_engine(w.cfg, "it") == ("xtts", "")
+    monkeypatch.setattr(catalog, "disponibile", lambda cfg, spec, router=None: spec.id == "qwen3tts")
+    w.cfg.clone_engine = "xtts"
+    engine, why = avatar_wizard.cloning_engine(w.cfg, "it")
+    assert engine == "" and "XTTS v2" in why                                            # the chosen engine is not swapped for another one
+
+
+def test_zonos3_makes_a_voice_of_its_own_from_the_sample(w, monkeypatch):
+    from callbridge.engines import zonos3_voices as zv
+    from voice import zonos3_routes
+    monkeypatch.setattr(catalog, "disponibile", lambda cfg, spec, router=None: spec.id == "zonos3")
+    w.cfg.clone_engine = "zonos3"
+    seen = []
+
+    def make_clone(cfg, raw, mode, lang=""):
+        seen.append((raw, mode, lang))
+        draft_id, stem = zv.new_draft(zv.own_dir(str(w.models)), {"kind": "clone", "mode": mode, "lang": lang})
+        open(stem + ".embedding.npy", "wb").close()
+        return {"draft": draft_id, "seconds": 5.0, "mode": mode}
+    monkeypatch.setattr(zonos3_routes, "make_clone", make_clone)
+    d = draft(w)
+    w.upload(d, "foto", Storage(photo_bytes()))
+    w.upload(d, "voce", Storage(wav_bytes(5.0)))
+    out = w.finish(d, "Dee", "hu")
+    assert out["voice"] == {"engine": "zonos3", "voice": "Dee"} and out["voice_sample"] == "Dee" and out["voice_note"] == ""
+    assert seen == [(wav_bytes(5.0), "embedding", "hu")]
+    assert "Dee" in zv.own_voices(zv.own_dir(str(w.models)))
+    assert (w.models / "tts" / "voices" / "Dee.wav").is_file()                          # the sample stays for another engine
+    assert w.store.voice_of("Dee") == {"engine": "zonos3", "voice": "Dee"}
+
+
+def test_a_clip_zonos3_cannot_clone_leaves_the_voice_and_says_why(w, monkeypatch):
+    from voice import zonos3_routes
+    monkeypatch.setattr(catalog, "disponibile", lambda cfg, spec, router=None: spec.id == "zonos3")
+    w.cfg.clone_engine = "zonos3"
+
+    def refuse(cfg, raw, mode, lang=""):
+        raise zonos3_routes.CloneError("the clip must hold at least 3 seconds of voice")
+    monkeypatch.setattr(zonos3_routes, "make_clone", refuse)
+    d = draft(w)
+    w.upload(d, "foto", Storage(photo_bytes()))
+    w.upload(d, "voce", Storage(wav_bytes(5.0)))
+    out = w.finish(d, "Eli", "it")
+    assert out["voice"] == {} and "ZONOS3-Mini did not clone it" in out["voice_note"] and "at least 3 seconds" in out["voice_note"]
+    assert (w.models / "tts" / "voices" / "Eli.wav").is_file()
 
 
 def test_a_sample_name_that_is_taken_gets_a_number(w, monkeypatch):

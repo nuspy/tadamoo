@@ -140,9 +140,11 @@ def _list_cloned() -> list[dict]:
                 continue
             p = os.path.join(d, fn)
             st = os.stat(p)
-            out.append({"name": os.path.splitext(fn)[0], "format": ext,
+            stem = os.path.splitext(fn)[0]
+            out.append({"name": stem, "format": ext,
                         "size_bytes": st.st_size,
-                        "modified": int(st.st_mtime)})
+                        "modified": int(st.st_mtime),
+                        "transcript": os.path.isfile(os.path.join(d, stem + ".txt"))})
     except OSError:
         pass
     return out
@@ -491,7 +493,7 @@ def build_app(cfg: Config):
                 if t == "config":
                     # `engine`: senza, il router lo deduce dal nome della voce e
                     # sbaglia motore per le voci omonime fra Kokoro/XTTS/
-                    # Chatterbox. Opzionale, per restare compatibili con i
+                    # Qwen3-TTS. Opzionale, per restare compatibili con i
                     # client che non lo mandano.
                     client.configure(data.get("voice", "if_sara"),
                                      data.get("lang", "it"),

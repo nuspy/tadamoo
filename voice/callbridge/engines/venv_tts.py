@@ -1,6 +1,6 @@
 """Engine TTS generico pilotato da un helper in un venv separato.
 
-Generalizzazione di `ChatterboxTtsEngine`: XTTS, CosyVoice, Orpheus e Dia
+XTTS, Qwen3-TTS, Orpheus, Dia e ZONOS3
 hanno stack torch/CUDA incompatibili fra loro e col processo del bridge, quindi
 girano ognuno nel proprio venv come subprocess, parlando lo STESSO protocollo
 stdio binario degli helper storici:
@@ -207,12 +207,13 @@ class VenvTtsEngine:
         self._kill_locked()
         return True
 
-    def synth(self, text: str, voice: str, lang: str, speed: float, style: dict | None = None):
+    def synth(self, text: str, voice: str, lang: str, speed: float, style: dict | None = None, params: dict | None = None):
         """Sintetizza -> (float32 mono, sample_rate). Thread-safe. `style`: the line's control doses, for the helpers that take them."""
         text = (text or "").strip()
         if not text:
             return np.zeros(0, dtype=np.float32), int(self._sr or 24000)
-        req = {"text": text, "voice": voice or "", "lang": lang or "it", "speed": float(speed), **({"style": style} if style else {})}
+        req = {"text": text, "voice": voice or "", "lang": lang or "it", "speed": float(speed), **({"style": style} if style else {}),
+               **({"params": params} if params else {})}
         with self._lock:
             proc = self._invia_locked(req)
             header = _read_exact(proc.stdout, 8)
@@ -244,7 +245,7 @@ class VenvTtsEngine:
             self._sr = int(sr)
             return np.frombuffer(data, dtype="<f4").astype(np.float32), int(sr)
 
-    def synth_stream(self, text: str, voice: str, lang: str, speed: float, style: dict | None = None):
+    def synth_stream(self, text: str, voice: str, lang: str, speed: float, style: dict | None = None, params: dict | None = None):
         """Generatore di (float32 mono, sample_rate) mentre l'helper genera.
 
         Tiene il lucchetto della pipe per tutta la frase: se chi consuma smette
@@ -255,7 +256,7 @@ class VenvTtsEngine:
         if not text:
             return
         req = {"text": text, "voice": voice or "", "lang": lang or "it", "speed": float(speed), "stream": True,
-               **({"style": style} if style else {})}
+               **({"style": style} if style else {}), **({"params": params} if params else {})}
         with self._lock:
             proc = self._invia_locked(req)
             consegna = True

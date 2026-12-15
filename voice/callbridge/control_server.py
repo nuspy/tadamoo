@@ -85,14 +85,12 @@ def create_app(
     from .api_diag import bp as diag_bp
     from .api_external import bp as external_bp
     from .api_gpu import bp as gpu_bp
-    from .api_knowledge import bp as knowledge_bp
-    from .api_llm import bp as llm_bp
     from .api_meetings import bp as meetings_bp
     from .api_personas import bp as personas_bp
     from .api_session import bp as session_bp
     for blueprint in (session_bp, personas_bp, config_bp, components_bp,
-                      diag_bp, gpu_bp, analysis_bp, meetings_bp, llm_bp,
-                      external_bp, knowledge_bp):
+                      diag_bp, gpu_bp, analysis_bp, meetings_bp,
+                      external_bp):
         app.register_blueprint(blueprint)
 
     # --- Chiamate: la politica di sicurezza e il router dei trasporti (GSM preferito, Android di ripiego)

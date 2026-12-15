@@ -107,7 +107,7 @@ _FOLLOW_ME = re.compile(r"(?:follow\s+my\s+language|segui\s+la\s+mia\s+lingua|su
                         r"segue\s+a\s+minha\s+língua)", re.IGNORECASE)
 MAX_WORDS = 9
 # A language command names a language and nothing else: a phrase about an engine or a model is never one ("use the Italian engine").
-_ENGINE = re.compile(r"(?<!\w)(?:engines?|motor[ie]?|moteur|modell?[oi]?|models?|mod[eè]le|piper|kokoro|xtts|chatterbox|cosyvoice|qwen\w*|orpheus|dia|whisper|"
+_ENGINE = re.compile(r"(?<!\w)(?:engines?|motor[ie]?|moteur|modell?[oi]?|models?|mod[eè]le|piper|kokoro|xtts|qwen\w*|orpheus|dia|whisper|"
                      r"synth\w*|sintesi|tts|stt)(?!\w)", re.IGNORECASE)
 _GENDER_F = re.compile(r"\b(femmin[ae]|donna|female|woman)\b", re.IGNORECASE)
 _GENDER_M = re.compile(r"\b(maschi[oale]|uomo|male|man)\b", re.IGNORECASE)

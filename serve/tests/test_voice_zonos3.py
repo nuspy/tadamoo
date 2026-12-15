@@ -109,7 +109,9 @@ class PageTest(unittest.TestCase):
         js = (self.WEB / "voicezonos.js").read_text(encoding="utf-8")
         html = (self.WEB / "index.html").read_text(encoding="utf-8")
         i18n = (self.WEB / "i18n.js").read_text(encoding="utf-8")
-        self.assertIn("window.VoiceZonos.settingsCard(api)", (self.WEB / "voicetab.js").read_text(encoding="utf-8"))
+        self.assertIn("window.VoiceZonos.settingsCard(ui.api)", (self.WEB / "voiceclone.js").read_text(encoding="utf-8"))         # shown in the cloning card when ZONOS3-Mini is the engine
+        self.assertNotIn("VoiceZonos", (self.WEB / "voicetab.js").read_text(encoding="utf-8"))
+        self.assertIn('src="web/voicerec.js"', html)
         self.assertIn('src="web/voicezonos.js"', html)
         self.assertIn('href="web/voicezonos.css"', html)
         keys = set(__import__("re").findall(r'T\("(zs\.[\w.]+)"', js))

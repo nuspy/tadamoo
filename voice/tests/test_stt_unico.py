@@ -311,7 +311,7 @@ def test_router_reconfigure_solo_tocca_i_motori_indicati():
             chiusure.append(self.nome)
 
     r = object.__new__(TtsRouter)
-    r._kokoro, r._piper, r._chatterbox = Eng("kokoro"), Eng("piper"), Eng("chatterbox")
+    r._kokoro, r._piper = Eng("kokoro"), Eng("piper")
     r._venv_engines = {"xtts": Eng("xtts"), "orpheus": Eng("orpheus")}
     r._stato = {"kokoro": {"state": "ready"}, "xtts": {"state": "ready"}}
     r.reconfigure(_cfg(), {"xtts"})
@@ -319,7 +319,7 @@ def test_router_reconfigure_solo_tocca_i_motori_indicati():
     assert "kokoro" in r._stato and "xtts" not in r._stato
     chiusure.clear()
     r.reconfigure(_cfg())                              # None = tutti, come prima
-    assert set(chiusure) == {"kokoro", "chatterbox", "xtts", "orpheus"}  # piper svuota solo le voci
+    assert set(chiusure) == {"kokoro", "xtts", "orpheus"}  # piper svuota solo le voci
 
 
 def test_campi_tts_appartengono_al_loro_motore():

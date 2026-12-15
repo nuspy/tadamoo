@@ -80,7 +80,7 @@ def _get_tts_engine(cfg) -> TtsRouter:
     global _tts_engine
     with _lock:
         if _tts_engine is None:
-            # Router: Kokoro per le voci builtin, Chatterbox per le clonate.
+            # Router: Kokoro per le voci builtin, il motore di cloning scelto per le clonate.
             # Stessa interfaccia di KokoroTtsEngine (model_dir/load/synth/close).
             _tts_engine = TtsRouter(cfg)
         return _tts_engine
@@ -111,7 +111,7 @@ def _release_gpu_memory() -> None:
     le sessioni onnxruntime (Kokoro/Piper) trattengono la VRAM finche' non si forza
     `gc.collect()` (esegue i finalizzatori che liberano le allocazioni CUDA) +
     `torch.cuda.empty_cache()` (ritorna i blocchi liberi al driver). Best-effort:
-    Chatterbox/avatar liberano gia' da soli uccidendo il proprio subprocess."""
+    l'avatar libera gia' da solo uccidendo il proprio subprocess."""
     import gc
     import sys
     gc.collect()

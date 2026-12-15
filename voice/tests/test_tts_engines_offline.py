@@ -12,7 +12,6 @@ import pytest
 from callbridge import engines, models_store as ms
 from callbridge.config import Config
 from callbridge.engines import catalog, tts_router
-from callbridge.engines.chatterbox_tts import ChatterboxTtsEngine
 from callbridge.engines.venv_tts import VenvTtsEngine
 from voice import service, settings_bridge
 
@@ -99,7 +98,7 @@ def make_venv(cfg, engine_id):
 
 # --- a missing model stops the engine before a helper process starts --------------------------------
 
-@pytest.mark.parametrize("engine_id,model", [("xtts", "xtts-v2"), ("cosyvoice", "cosyvoice-3"), ("qwen3tts", "qwen3tts-0.6b"),
+@pytest.mark.parametrize("engine_id,model", [("xtts", "xtts-v2"), ("qwen3tts", "qwen3tts-0.6b"),
                                               ("orpheus", "orpheus-3b"), ("dia", "dia-1.6b"), ("zonos3", "zonos3-mini")])
 def test_a_venv_engine_without_its_model_never_starts_a_helper(engine_id, model, tmp_path, popen):
     cfg, models = configure(tmp_path)
@@ -109,16 +108,6 @@ def test_a_venv_engine_without_its_model_never_starts_a_helper(engine_id, model,
         with pytest.raises(ms.ModelNotInstalled) as e:
             call()
         assert str(e.value) == f"{ms.MODELS[model][2]} is not installed: install it from Models > Voice Service."
-    assert popen.launches == []
-
-
-def test_chatterbox_without_its_model_never_starts_a_helper(tmp_path, popen):
-    cfg, models = configure(tmp_path)
-    py = tmp_path / "py.exe"
-    py.write_bytes(b"")
-    eng = ChatterboxTtsEngine(str(py), device="cuda")
-    with pytest.raises(ms.ModelNotInstalled):
-        eng.load()
     assert popen.launches == []
 
 
@@ -188,7 +177,7 @@ def test_the_engine_catalog_says_which_model_each_engine_needs(tmp_path):
     cfg, models = configure(tmp_path)
     assert catalog.model_id(cfg, catalog.spec("cloud")) == ""                      # the cloud voice is a provider, not a model of this PC
     ids = {s.id: catalog.model_id(cfg, s) for s in catalog.SPECS if s.id != "cloud"}
-    assert ids == {"kokoro": "kokoro", "piper": "piper", "chatterbox": "chatterbox", "xtts": "xtts-v2", "cosyvoice": "cosyvoice-3",
+    assert ids == {"kokoro": "kokoro", "piper": "piper", "xtts": "xtts-v2",
                    "qwen3tts": "qwen3tts-0.6b", "orpheus": "orpheus-3b", "dia": "dia-1.6b",
                    "zonos3": "zonos3-mini"}
     assert all(i in ms.MODELS and ms.MODELS[i][0] == "tts" for i in ids.values())

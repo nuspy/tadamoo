@@ -62,11 +62,38 @@ def test_an_open_conversation_keeps_the_voice_until_it_ends():
     assert _watch([False, False, False, False], talking=lambda: next(open_now, False)) == [("tts", "avatar")]
 
 
+TRAY = Path(__file__).resolve().parents[2] / "tools" / "windows" / "tray" / "TrayApp.cs"
+
+
+def _between(text, start, end):
+    text = text[text.index(start):]
+    return text[:text.index(end)]
+
+
 def test_turn_on_brings_back_the_clipboard_history_that_turn_off_everything_ended():
-    """"Turn off everything" stops the clipboard history and says it stays off until Turn on: Turn on starts it again when its switch is on."""
-    tray = (Path(__file__).resolve().parents[2] / "tools" / "windows" / "tray" / "TrayApp.cs").read_text(encoding="utf-8")
+    """"Turn off everything" stops the clipboard history and says it stays off until Turn on: Turn on starts it again when it was on."""
+    tray = TRAY.read_text(encoding="utf-8")
     assert re.search(r'Tr\.T\("Accendi", "Turn on"\), supOk, \(\) => Do\(TurnOn\)\)', tray)
-    turn_on = tray[tray.index("async Task TurnOn()"):]
-    turn_on = turn_on[:turn_on.index("bool ClipboardOn")]
-    assert "voice.Start" in turn_on and "if (ClipboardOn && !clip.Running) _ = Task.Run(clip.Start);" in turn_on
-    assert "if (everything) clip.Stop();" in tray
+    turn_on = _between(tray, "async Task TurnOn()", "bool ClipboardOn")
+    assert "voice.Start" in turn_on and "if (TakeBackClipboard() || ClipboardOn) _ = Task.Run(StartClipboard);" in turn_on
+    assert "clip.Stop();" in _between(tray, "void TurnOff(bool everything)", "async Task TurnOn()")
+
+
+def test_turn_off_everything_marks_the_clipboard_switch_off_and_turn_on_or_the_next_start_puts_it_back():
+    tray = TRAY.read_text(encoding="utf-8")
+    off = _between(tray, "if (everything)\n", "async Task TurnOn()")
+    assert 'WriteState("clipboard_resume", ClipboardOn ? "on" : "off");' in off and 'WriteState("clipboard", "off");' in off and "clip.Stop();" in off
+    take_back = _between(tray, "bool TakeBackClipboard()", "void StartClipboard()")
+    assert 'ReadState("clipboard_resume") != "on") return false;' in take_back and 'WriteState("clipboard", "on");' in take_back
+    assert "if (TakeBackClipboard() || ClipboardOn) _ = Task.Run(StartClipboard);" in _between(tray, "public TrayApp()", "static Icon LoadIcon()")
+    assert 'WriteState("clipboard_resume", "off");' in _between(tray, "void SetClipboard(bool on)", "bool WindowOpen()")      # the person's own switch wins
+
+
+def test_the_tray_checks_that_the_clipboard_history_runs_and_says_so_when_it_does_not():
+    tray = TRAY.read_text(encoding="utf-8")
+    start = _between(tray, "void StartClipboard()", "// dictation on or off")
+    assert "clip.StartAndCheck()" in start and "Say(" in start and "clipboard.log" in start
+    assert "if (on) StartClipboard(); else clip.Stop();" in tray
+    service = (TRAY.parents[1] / "desktop" / "ClipboardService.cs").read_text(encoding="utf-8")
+    assert 'MutexName = "Local\\\\TaDaMooClipboardHistory"' in service
+    assert 'MUTEX = "Local\\\\TaDaMooClipboardHistory"' in (Path(__file__).resolve().parents[1] / "clipboard_service.py").read_text(encoding="utf-8")

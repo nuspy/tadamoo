@@ -83,7 +83,7 @@ class PiperTtsEngine:
     def load(self) -> None:  # simmetria con gli altri engine; il load e' pigro
         pass
 
-    def synth(self, text: str, voice: str, lang: str, speed: float):
+    def synth(self, text: str, voice: str, lang: str, speed: float, params: dict | None = None):
         """Sintetizza `text` con la voce Piper `voice` -> (float32 mono, sr).
 
         `lang` e' implicito nella voce (hu_HU-... e' ungherese). `speed` mappa su
@@ -95,7 +95,8 @@ class PiperTtsEngine:
         if not text:
             return np.zeros(0, dtype=np.float32), sr
         length_scale = 1.0 / float(speed) if speed and speed > 0 else 1.0
-        cfg = SynthesisConfig(length_scale=length_scale)
+        extra = {k: float(params[k]) for k in ("noise_scale", "noise_w_scale", "volume") if params and k in params}
+        cfg = SynthesisConfig(length_scale=length_scale, **extra)
         parts = [c.audio_int16_array for c in v.synthesize(text, cfg)]
         if not parts:
             return np.zeros(0, dtype=np.float32), sr

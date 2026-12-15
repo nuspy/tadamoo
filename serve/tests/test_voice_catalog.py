@@ -10,11 +10,11 @@ from serve import voice_catalog as vc
 ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
-SIZED = {"chatterbox", "xtts-v2", "cosyvoice-3", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini"}                                                                          # entries whose pinned sources record each file's size
-PINNED = {"piper", "musetalk-v15", "sherpa-diarization", "chatterbox", "xtts-v2", "cosyvoice-3", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b",
+SIZED = {"xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini"}                                                                          # entries whose pinned sources record each file's size
+PINNED = {"piper", "musetalk-v15", "sherpa-diarization", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b",
           "zonos3-mini"}              # entries whose Hugging Face sources are grounded
 CHOSEN_REPOS = {"rhasspy/piper-voices", "vivym/face-parsing-bisenet", "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
-                "ResembleAI/chatterbox", "descript/dac_44khz"}                                              # repositories chosen from a search, not named by the voice code
+                "descript/dac_44khz"}                                              # repositories chosen from a search, not named by the voice code
 
 
 class CatalogShapeTest(unittest.TestCase):
@@ -34,7 +34,7 @@ class CatalogShapeTest(unittest.TestCase):
 
     def test_the_services_and_engines_of_the_plan_are_all_there(self):
         engines = {(e["service"], e["engine"]) for e in vc.CATALOG}
-        for want in [("tts", n) for n in ("kokoro", "piper", "chatterbox", "xtts", "cosyvoice", "qwen3tts", "orpheus", "dia")] + [
+        for want in [("tts", n) for n in ("kokoro", "piper", "xtts", "qwen3tts", "orpheus", "dia")] + [
                 ("avatar", "musetalk"), ("diarization", "sherpa-onnx"), ("vad", "silero"), ("stt", "whisper")]:
             self.assertIn(want, engines)
         self.assertEqual({e["id"] for e in vc.models_of("stt")}, {f"whisper-{s}" for s in ("tiny", "base", "small", "medium", "large-v3")})
@@ -53,7 +53,7 @@ class CatalogShapeTest(unittest.TestCase):
         ids = set(re.findall(r'EngineSpec\(\s*id="(\w+)"', text)) - {"cloud"}      # a provider's voice (Models > Providers), not a model
         self.assertEqual({e["engine"] for e in vc.models_of("tts")}, ids)
         langs = {m.group(1): re.findall(r'"(\w\w)"', m.group(2)) for m in
-                 re.finditer(r'id="(xtts|cosyvoice|qwen3tts|orpheus|dia|chatterbox)".*?langs=\(([^)]*)\)', text, re.S)}
+                 re.finditer(r'id="(xtts|qwen3tts|orpheus|dia)".*?langs=\(([^)]*)\)', text, re.S)}
         for e in vc.models_of("tts"):
             if e["engine"] in langs:
                 self.assertEqual(sorted(e["languages"]), sorted(langs[e["engine"]]), e["id"])
@@ -62,7 +62,7 @@ class CatalogShapeTest(unittest.TestCase):
 class GroundingTest(unittest.TestCase):
     def test_the_repositories_are_the_ones_the_voice_code_names(self):
         code = "".join((ROOT / "voice/callbridge/engines" / n).read_text(encoding="utf-8") for n in
-                       ("cosyvoice_tts_helper.py", "xtts_tts_helper.py", "dia_tts_helper.py", "orpheus_tts_helper.py", "qwen3tts_tts_helper.py",
+                       ("xtts_tts_helper.py", "dia_tts_helper.py", "orpheus_tts_helper.py", "qwen3tts_tts_helper.py",
                         "zonos3_tts_helper.py"))
         code += (ROOT / "voice/avatar/musetalk/download_weights.sh").read_text(encoding="utf-8")
         for e in vc.CATALOG:
@@ -108,7 +108,7 @@ class GroundingTest(unittest.TestCase):
 
 class LicenseAndVerifyTest(unittest.TestCase):
     def test_the_known_licenses(self):
-        want = {"xtts-v2": "cpml-1.0", "cosyvoice-3": "apache-2.0", "chatterbox": "mit", "qwen3tts-0.6b": "apache-2.0", "qwen3tts-1.7b": "apache-2.0",
+        want = {"xtts-v2": "cpml-1.0", "qwen3tts-0.6b": "apache-2.0", "qwen3tts-1.7b": "apache-2.0",
                 "musetalk-v15": "musetalk", "kokoro": "apache-2.0", "piper": "piper-voices", "silero-vad-v4": "mit", "whisper-small": "mit",
                 "whisper-large-v3": "mit", "sherpa-diarization": "pyannote-camplus"}
         for model, lic in want.items():
@@ -192,14 +192,6 @@ class LicenseAndVerifyTest(unittest.TestCase):
             if e["id"] in SIZED:
                 self.assertEqual(e["size"], sum(n for s in e["sources"] for n in s["sizes"].values()), e["id"])
 
-    def test_chatterbox_has_the_files_the_package_loads_from_a_folder(self):
-        (s,) = vc.find("chatterbox")["sources"]
-        self.assertEqual((s["repo"], s["subdir"]), ("ResembleAI/chatterbox", ""))
-        for name in ("ve.pt", "t3_mtl23ls_v2.safetensors", "s3gen.pt", "grapheme_mtl_merged_expanded_v1.json", "conds.pt"):      # from_local of chatterbox-tts 0.1.7
-            self.assertIn(name, s["files"])
-        self.assertEqual(s["revision"], "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18")
-        self.assertEqual(s["pins"]["s3gen.pt"], "9b9ff07e60b20c136e2b1b3d7563a24604e8d2c4c267888d1ee929dd0151d2a3")
-
     def test_xtts_has_the_files_the_helper_loads_and_the_license_text_in_its_folder(self):
         e = vc.find("xtts-v2")
         (s,) = e["sources"]
@@ -207,16 +199,6 @@ class LicenseAndVerifyTest(unittest.TestCase):
         self.assertEqual(sorted(s["files"]), ["LICENSE.txt", "config.json", "dvae.pth", "mel_stats.pth", "model.pth", "speakers_xtts.pth", "vocab.json"])
         self.assertEqual(s["pins"]["model.pth"], "c7ea20001c6a0a841c77e252d8409f6a74fb423e79b3206a0771ba5989776187")
         self.assertTrue(e["noncommercial"])
-
-    def test_cosyvoice_has_the_files_cosyvoice3_reads_at_the_top_of_its_folder(self):
-        e = vc.find("cosyvoice-3")
-        (s,) = e["sources"]
-        self.assertEqual((s["repo"], s["subdir"], s["revision"]), ("FunAudioLLM/Fun-CosyVoice3-0.5B-2512", "", "29e01c4e8d000f4bcd70751be16fa94bf3d85a18"))
-        for name in ("cosyvoice3.yaml", "campplus.onnx", "speech_tokenizer_v3.onnx", "llm.pt", "flow.pt", "hift.pt", "CosyVoice-BlankEN/model.safetensors",
-                     "CosyVoice-BlankEN/vocab.json", "CosyVoice-BlankEN/merges.txt"):                           # CosyVoice3.__init__ and the Qwen tokenizer
-            self.assertIn(name, s["files"])
-        self.assertFalse([n for n in s["files"] if n.startswith("flow.decoder") or n.endswith("batch.onnx") or n == "llm.rl.pt"])
-        self.assertEqual(e["verify"], ())
 
     def test_qwen3tts_has_the_base_and_custom_voice_repositories_in_the_folders_the_helper_reads(self):
         for size in ("0.6B", "1.7B"):

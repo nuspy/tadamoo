@@ -13,7 +13,7 @@ text of its environment requirement, its sources and its `probe` files.
 | Service | Entries |
 |---|---|
 | `stt` | Whisper tiny, base, small, medium, large-v3 |
-| `tts` | Kokoro, Piper, Chatterbox, XTTS v2, CosyVoice 3, Qwen3-TTS 0.6B and 1.7B, Orpheus 3B, Dia 1.6B |
+| `tts` | Kokoro, Piper, XTTS v2, Qwen3-TTS 0.6B and 1.7B, Orpheus 3B, Dia 1.6B |
 | `avatar` | MuseTalk v1.5 weights |
 | `diarization` | sherpa-onnx (pyannote segmentation and CAM++) |
 | `vad` | Silero VAD v4 |
@@ -40,9 +40,7 @@ Hugging Face copies give for a file of the same size (it is checked at download,
 | openWakeWord audio features | `melspectrogram.onnx` and `embedding_model.onnx` of the v0.5.1 release of `dscripka/openWakeWord` | Apache-2.0 |
 | Diarization | `csukuangfj/sherpa-onnx-pyannote-segmentation-3-0` (`model.onnx`) and the CAM++ file of the sherpa-onnx release | MIT (pyannote) and Apache-2.0 (CAM++) |
 | MuseTalk | 11 files: MuseTalk v1.5, sd-vae-ft-mse, whisper-tiny, DWPose, `vivym/face-parsing-bisenet`, ResNet-18 (pytorch.org), S3FD (its author's server) | `noncommercial`: see below |
-| Chatterbox | `ResembleAI/chatterbox`: the six files `ChatterboxMultilingualTTS.from_local` of chatterbox-tts 0.1.7 reads (v3 and English-only files left out) | MIT |
 | XTTS v2 | `coqui/XTTS-v2`: model, config, vocab, DVAE, mel stats, speakers, `LICENSE.txt` (samples left out) | CPML, `noncommercial` |
-| CosyVoice 3 | `FunAudioLLM/Fun-CosyVoice3-0.5B-2512`: twelve files (YAML, `llm.pt`, `flow.pt`, `hift.pt`, two tokenizers, `CosyVoice-BlankEN/`) | Apache-2.0 |
 | Qwen3-TTS 0.6B, 1.7B | `Qwen/Qwen3-TTS-12Hz-<size>-Base` (`base/`) and `-CustomVoice` (`custom-voice/`), every file but the README | Apache-2.0 |
 | Orpheus 3B | `unsloth/orpheus-3b-0.1-ft` and the codec `hubertsiuzdak/snac_24khz` (`snac_24khz/`) | Apache-2.0 on the card, the Llama 3.2 base terms unchecked (`verify: license`); SNAC MIT |
 | Dia 1.6B | `nari-labs/Dia-1.6B-0626` (transformers files) and the codec `descript/dac_44khz` (`dac_44khz/`) | Apache-2.0; DAC MIT on GitHub, none stated on its Hugging Face copy |
@@ -98,8 +96,8 @@ request and renamed only when the SHA-256 matches, one download at a time, the t
 
 - `models_dir`: an absolute path, existing or creatable. Default: `voice/` in the first models folder of Basalt, else `voice-models/` in
   the user data folder. Changing it moves nothing.
-- `venvs_dir` (optional): an absolute path to the folder with one Python environment per heavy TTS engine (`xtts`, `cosyvoice`, `dia`,
-  `orpheus`). Without it the engines look in `tts-venvs/` of the repository.
+- `venvs_dir` (optional): an absolute path to the folder with one Python environment per heavy TTS engine (`xtts`, `dia`,
+  `orpheus`). Without it the engines look in `voice-engines/` of the user data folder.
 - `selected`: a model id of that service; the default is Whisper small for `stt`, Kokoro for `tts`, MuseTalk for `avatar`.
 - `device`: `auto`, `cpu` or `cuda:N`; `memory`: `vram` or `ram`. The CPU with `vram` is refused. `diarization`, `vad` and `wake`
   default to the CPU and RAM, the others to `auto` and `vram`.

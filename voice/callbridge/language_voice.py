@@ -3,7 +3,7 @@
 The selected engine and voice stay whenever they can speak the new language. For a language L with the selected engine E:
 
 1. E speaks L (the catalogue's languages of E):
-   - an engine whose voices are speakers rendered in any of its languages (XTTS, Chatterbox, CosyVoice, Qwen3-TTS, Dia): the voice the person mapped
+   - an engine whose voices are speakers rendered in any of its languages (XTTS, Qwen3-TTS, Dia): the voice the person mapped
      to L when it is one of that engine's speakers or a cloned voice, else the selected voice: the same identity;
    - Kokoro: the voice the person mapped to L when it is a Kokoro voice, else the standard Kokoro voice of L;
    - Piper: the voice the person mapped to L when it is a Piper voice, else an installed Piper voice of L;
@@ -24,7 +24,7 @@ from .language_follow import iso
 from .voice_commands import LANG_TABLE, table_key
 
 # Engines whose voices are speakers rendered in any language of the engine (catalog.EngineSpec.voices_from "cloned" or "zonos3").
-IDENTITY_ENGINES = ("xtts", "chatterbox", "cosyvoice", "qwen3tts", "dia", "zonos3")
+IDENTITY_ENGINES = ("xtts", "qwen3tts", "dia", "zonos3")
 
 FALLBACK = "fallback"            # the selected engine cannot speak the language: Piper does
 ENGINE_CANNOT = "engine_cannot"  # it cannot, and Piper has no voice for it either

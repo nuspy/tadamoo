@@ -12,8 +12,7 @@ negli appunti del sistema, quindi anche un Ctrl+V normale incolla quello.
 Memoria: tutto cio' che passa dagli appunti (anche un Ctrl+C qualunque) entra
 in cima; un contenuto gia' presente risale in cima invece di duplicarsi.
 Restano gli ultimi 50 testi e le ultime 10 immagini, su disco in
-%LOCALAPPDATA%\\callAPIcall\\clipboard su Windows, ~/.local/share/callAPIcall/clipboard
-su Linux (sopravvivono al riavvio). Cio' che e'
+`clipboard` nella cartella dati di TaDaMoo (sopravvivono al riavvio). Ciò che è
 marcato "da non registrare" (le password dei password manager, i passaggi
 temporanei della dettatura) non entra.
 
@@ -47,9 +46,8 @@ _THUMB = (352, 200)
 
 
 def _default_dir() -> Path:
-    base = (os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME")
-            or str(Path.home() / ".local" / "share"))
-    return Path(base) / "callAPIcall" / "clipboard"
+    from serve import userdata
+    return Path(userdata.path("clipboard"))
 
 
 class ClipStore:

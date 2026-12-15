@@ -26,7 +26,7 @@ CHILD_ENV_NAMES = frozenset((
 CHILD_ENV_PREFIXES = (
     "LC_", "XDG_", "CUDA", "CUDNN", "NVIDIA_", "NV_", "CUBLAS", "TORCH", "PYTORCH_", "PYTHON", "CONDA", "HF_", "HUGGINGFACE_HUB_CACHE",
     "TRANSFORMERS_", "TOKENIZERS_", "OMP_", "MKL_", "KMP_", "OPENBLAS_", "ONNX", "ORT_", "MIMALLOC_", "ESPEAK", "PHONEMIZER_",
-    "BASALT_VOICE_", "TTS_", "KOKORO_", "XTTS_", "CHATTERBOX_", "QWEN3TTS_", "AVATAR_", "MUSETALK_", "DICT_STT_", "CALLBRIDGE_", "CB_",
+    "BASALT_VOICE_", "TTS_", "KOKORO_", "XTTS_", "QWEN3TTS_", "AVATAR_", "MUSETALK_", "DICT_STT_", "CALLBRIDGE_", "CB_",
     "FAKE_",                                                       # the stand-in engines of the tests
 )
 _SECRET_NAME = re.compile(r"TOKEN(?!IZER)|SECRET|PASSW|CREDENTIAL|(?:^|_)(?:API)?KEY(?:$|_)|APIKEY|_AUTH(?:$|_)")
@@ -50,9 +50,7 @@ MODELS = {
     "whisper-large-v3": ("stt", "whisper", "Whisper large-v3", ("large-v3.pt",)),
     "kokoro": ("tts", "kokoro", "Kokoro", ("kokoro-v1.0.fp16.onnx", "voices-v1.0.bin")),
     "piper": ("tts", "piper", "Piper", ("it_IT-riccardo-x_low.onnx", "it_IT-serena-medium.onnx", "en_US-ljspeech-medium.onnx", "en_GB-cori-medium.onnx")),
-    "chatterbox": ("tts", "chatterbox", "Chatterbox Multilingual", ()),
     "xtts-v2": ("tts", "xtts", "XTTS v2", ()),
-    "cosyvoice-3": ("tts", "cosyvoice", "CosyVoice 3 (0.5B)", ()),
     "qwen3tts-0.6b": ("tts", "qwen3tts", "Qwen3-TTS 0.6B", ()),
     "qwen3tts-1.7b": ("tts", "qwen3tts", "Qwen3-TTS 1.7B", ()),
     "orpheus-3b": ("tts", "orpheus", "Orpheus 3B", ()),

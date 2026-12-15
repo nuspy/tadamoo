@@ -209,7 +209,8 @@
     };
     const row = el("div", "vt-field");
     row.append(lab, sel);
-    s.append(h, el("p", "vt-help", T("vt.reader.help")), ...(readerEngine ? [el("p", "vt-help", T("vt.reader.of", readerEngine))] : []), row);
+    s.append(h, el("p", "vt-help", T("vt.reader.help")), ...(readerEngine ? [el("p", "vt-help", T("vt.reader.of", readerEngine))] : []), row,
+      ...(readerEngine && window.VoiceSpeech ? [window.VoiceSpeech.link(readerEngine)] : []));
     if (readerVoices === null) {
       readerVoices = [];
       api("GET", "tts/voices").then(r => { if (r.ok && Array.isArray(r.data.voices)) { readerVoices = r.data.voices; readerEngine = r.data.model || ""; paintSettings(); } });
@@ -242,7 +243,7 @@
         ...(window.VoiceMeet ? [window.VoiceMeet.settingsCard(api)] : []), ...(window.VoiceAvatar ? [window.VoiceAvatar.settingsCard(api)] : []),
         ...(window.VoiceEnhance ? [window.VoiceEnhance.settingsCard(api)] : []));
       right.append(...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []), ...(window.VoiceWords ? [window.VoiceWords.settingsCard(api)] : []),
-        ...(window.VoiceZonos ? [window.VoiceZonos.settingsCard(api)] : []));
+        ...(window.VoiceSpeech ? [window.VoiceSpeech.settingsCard(api)] : []), ...(window.VoiceClone ? [window.VoiceClone.settingsCard(api)] : []));
       grid.append(left, right);
       svRoot.replaceChildren(grid);
     }

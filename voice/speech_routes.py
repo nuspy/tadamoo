@@ -83,8 +83,11 @@ def tts_test():
     asked = body.get("engine") or body.get("model") or ""
     engine = hc._engine_id_valido(asked) if asked else ""
     from callbridge import engines
+    from callbridge.engines import speech_params
+    # a try of the settings in a card: the values the person has not saved yet, for this sentence only
+    params = speech_params.clean(engine, body.get("params")) if engine and isinstance(body.get("params"), dict) else None
     try:
-        samples, rate = engines._get_tts_engine(cfg).synth(text, voice, lang, cfg.tts_speed, engine)
+        samples, rate = engines._get_tts_engine(cfg).synth(text, voice, lang, cfg.tts_speed, engine, None, params)
     except Exception as e:                                               # noqa: BLE001
         return _missing(e) or (jsonify({"status": "error", "message": str(e)}), 500)
     wav = hc._pcm_f32_to_wav_bytes(samples, rate)
@@ -142,6 +145,74 @@ def voice_clone():
     except (ValueError, OSError) as e:
         return jsonify({"status": "error", "message": str(e)}), 400
     return jsonify({"status": "ok", "voices": [v["name"] for v in hc._list_cloned()]})
+
+
+SAMPLE_MAX = 25 << 20                                        # a voice sample: an upload of at most this many bytes
+SAMPLE_MAGIC = {"wav": lambda h: h[:4] == b"RIFF" and h[8:12] == b"WAVE", "flac": lambda h: h[:4] == b"fLaC", "ogg": lambda h: h[:4] == b"OggS",
+                "mp3": lambda h: h[:3] == b"ID3" or (h[0] == 0xFF and h[1] & 0xE0 == 0xE0)}
+TRANSCRIPT_MAX = 2000
+
+
+def _sample_files(folder: str, name: str) -> list[str]:
+    """The files of the voice `name`: its sample (one per audio type) and the transcript beside it."""
+    hc = _hc()
+    if not folder or not os.path.isdir(folder):
+        return []
+    return [os.path.join(folder, fn) for fn in os.listdir(folder)
+            if os.path.splitext(fn)[0] == name and os.path.splitext(fn)[1].lstrip(".").lower() in (*hc._CLONE_EXTS, "txt")]
+
+
+@bp.post("/voices/clone/upload")
+def voice_clone_upload():
+    """A voice sample sent as a file (multipart `file`, `name`, and `transcript` when the person wrote what is said): saved in the cloning folder.
+    A voice of that name is replaced, with its old sample and transcript: this is also how a voice is made again from a new sample."""
+    hc = _hc()
+    name = str(request.form.get("name") or "").strip()
+    sent = request.files.get("file")
+    transcript = str(request.form.get("transcript") or "").strip()
+    if not name or sent is None:
+        return jsonify({"status": "error", "message": "name and file are needed"}), 400
+    if not hc._CLONE_NAME.match(name) or os.path.basename(name) != name:
+        return jsonify({"status": "error", "message": "invalid name"}), 400
+    if len(transcript) > TRANSCRIPT_MAX:
+        return jsonify({"status": "error", "message": f"the transcript is at most {TRANSCRIPT_MAX} characters"}), 400
+    raw = sent.read(SAMPLE_MAX + 1)
+    if len(raw) > SAMPLE_MAX:
+        return jsonify({"status": "error", "message": f"the sample is at most {SAMPLE_MAX >> 20} MB"}), 413
+    head = raw[:16].ljust(16, b"\0")
+    kind = next((k for k, test in SAMPLE_MAGIC.items() if test(head)), "")
+    if not kind:
+        return jsonify({"status": "error", "message": "the sample must be a WAV, MP3, FLAC or OGG file"}), 400
+    folder = hc._cloned_dir()
+    if not folder:
+        return jsonify({"status": "error", "message": "there is no models folder for the voices"}), 409
+    try:
+        os.makedirs(folder, exist_ok=True)
+        replaced = bool(_sample_files(folder, name))
+        for old in _sample_files(folder, name):
+            os.remove(old)
+        with open(os.path.join(folder, f"{name}.{kind}"), "wb") as f:
+            f.write(raw)
+        if transcript:
+            with open(os.path.join(folder, f"{name}.txt"), "w", encoding="utf-8") as f:
+                f.write(transcript + "\n")
+    except OSError as e:
+        return jsonify({"status": "error", "message": str(e)}), 500
+    return jsonify({"status": "ok", "name": name, "replaced": replaced, "voices": hc._list_cloned()})
+
+
+@bp.post("/voices/cloned/delete")
+def voice_cloned_delete():
+    """The voice `name` removed with its transcript (the page's way: the route below is the compatible one)."""
+    hc = _hc()
+    body = request.get_json(silent=True) or {}
+    name = str(body.get("name") or "").strip()
+    files = _sample_files(hc._cloned_dir(), name) if name and hc._CLONE_NAME.match(name) else []
+    if not files:
+        return jsonify({"status": "error", "message": "voice not found"}), 404
+    for f in files:
+        os.remove(f)
+    return jsonify({"status": "ok", "voices": hc._list_cloned()})
 
 
 @bp.delete("/voices/cloned/<name>")

@@ -56,10 +56,11 @@ class Tts:
     def __init__(self, error=None):
         self.error, self.asked = error, []
 
-    def synth(self, text, voice, lang, speed, engine=""):
+    def synth(self, text, voice, lang, speed, engine="", style=None, params=None):
         if self.error:
             raise self.error
         self.asked.append((text, voice, lang, engine))
+        self.params = params
         return np.zeros(2400, dtype=np.float32), 24000
 
     def catalogo(self):
@@ -128,6 +129,15 @@ def test_tts_test_returns_a_wav_and_the_engine_it_was_asked_for(env):
     assert base64.b64decode(body["audio_b64"])[:4] == b"RIFF"
     assert env.tts.asked == [("Ciao", "if_sara", "it", "kokoro")]
     assert env.client.post("/tts/test", json={"text": " "}, headers=AUTH).status_code == 400
+
+
+def test_tts_test_tries_unsaved_settings_for_one_sentence_and_drops_the_bad_ones(env):
+    env.client.post("/tts/test", json={"text": "Ciao", "engine": "xtts", "params": {"temperature": 0.9, "top_k": 999, "nope": 1}}, headers=AUTH)
+    assert env.tts.params == {"temperature": 0.9}
+    env.client.post("/tts/test", json={"text": "Ciao", "engine": "xtts"}, headers=AUTH)
+    assert env.tts.params is None
+    env.client.post("/tts/test", json={"text": "Ciao", "params": {"temperature": 0.9}}, headers=AUTH)        # no engine asked: nothing to try the settings on
+    assert env.tts.params is None
 
 
 def test_tts_test_with_a_missing_model_is_a_409_and_other_errors_keep_their_text(env):

@@ -19,14 +19,29 @@ class CallsPageTest(unittest.TestCase):
     def test_it_asks_the_server_only_through_its_own_route(self):
         self.assertIn('"api/voice/calls"', JS)
         self.assertNotRegex(JS, r'fetch\(\s*["`]/')
-        self.assertEqual(set(re.findall(r'api\("(?:GET|POST)", "([^"]+)"', JS)), {"api/voice/calls"})
+        self.assertEqual(set(re.findall(r'api\("(?:GET|POST)", "([^"]+)"', JS)), {"api/voice/calls", "api/voice/models", "api/voice/service/call"})
+        # the voice service is asked only for the lists of engines and voices, by reading
+        self.assertEqual(sorted(re.findall(r'svc\("(GET|POST)", "([^"]+)"', JS)), [("GET", "/engines/voices"), ("GET", "/voices/cloned")])
+
+    def test_the_engine_and_the_voice_are_dropdowns_filled_from_the_voice_service_and_the_cloud_is_a_choice(self):
+        self.assertIn('select("vc-voice-engine"', JS)
+        self.assertIn('select("vc-voice-name"', JS)
+        self.assertIn('["cloud", T("vc.voice.engine.cloud")]', JS)
+        self.assertIn("e.is_downloaded", JS)                                       # only the engines that are installed
+        self.assertIn("e.engine === v.engine", JS)                                 # the voices are those of the chosen engine
+        self.assertIn("voice: { engine: x, name: \"\" }", JS)                       # another engine, another list: the voice goes back to the engine's own
+        self.assertIn('text("vc-voice-name"', JS)                                  # the cloud and a silent voice service: the name is typed
+
+    def test_the_read_only_tools_of_the_brain_are_chosen_in_the_card(self):
+        self.assertIn('check("vc-tool-" + t', JS)
+        self.assertIn("brain: { tools:", JS)
 
     def test_what_the_server_says_enters_the_page_as_text(self):
         for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
             self.assertNotIn(banned, JS)
 
     def test_there_is_a_control_for_every_choice(self):
-        for control in ("vc-brain", "vc-effort", "vc-voice-engine", "vc-voice-name", "vc-listen", "vc-cloud-tts", "vc-cloud-stt", "vc-duplex", "vc-closing", "vc-over-same",
+        for control in ("vc-brain", "vc-effort", "vc-tool-", "vc-voice-engine", "vc-voice-name", "vc-listen", "vc-cloud-tts", "vc-cloud-stt", "vc-duplex", "vc-closing", "vc-over-same",
                         "vc-over-enabled", "vc-over-timeout", "vc-over-duck", "vc-over-offer", "vc-over-smart", "vc-lang-same", "vc-lang-follow"):
             self.assertIn(control, JS)
         for key in ("duck_min_voice_s", "interrupt_min_voice_s", "duck_release_s"):

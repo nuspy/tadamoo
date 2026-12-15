@@ -102,7 +102,7 @@ di supporto. Il piano usa proprio questo: le funzioni si caricano **prima**, e i
 | 0 | Importazione del codice (senza `config.json`, modelli, ambienti) in `voice/`, licenze dei modelli da controllare, struttura, ambienti | – |
 | 1 | Servizio vocale, possesso da parte dell'app C#, standby, catalogo motori, collocazione VRAM/RAM, rotte base con token | 0 |
 | 2 | STT (Whisper, tutte le taglie), dettatura, appunti avanzati; Windows e X11; attivi all'avvio | 1 |
-| 3 | TTS (Kokoro, Piper, Chatterbox, XTTS, CosyVoice, Qwen3, Orpheus, Dia), voci clonate, Voice settings | 1 |
+| 3 | TTS (Kokoro, Piper, XTTS, Qwen3, Orpheus, Dia, ZONOS3), voci clonate, Voice settings | 1 |
 | 4 | Ordine di caricamento, riserva misurata, tab del Loader, dialog "Funzioni vocali", "Cambia servizi in memoria" | 1, 3 |
 | 5 | Personalità (Settings, memoria cifrata, menu in Chat e Codice), avatar diretto + harness, filtro del codice, permessi in Voice, chat e codice in voce | 2, 3, 4 |
 | 6 | RAG: archivi, indice ibrido, tab, collegamento alle personalità | 5 |
@@ -145,8 +145,6 @@ di supporto. Il piano usa proprio questo: le funzioni si caricano **prima**, e i
 | Componente | Licenza | Uso commerciale |
 |---|---|---|
 | MuseTalk (codice) | MIT | sì; i pesi "per qualunque scopo, anche commerciale"; i dati di prova no; i modelli di terzi che usa (Whisper, sd-vae, DWPose, face-parsing, SyncNet) seguono ciascuno la propria licenza, e per S3FD il repository non ne indica una |
-| CosyVoice | Apache 2.0 | sì |
-| Chatterbox | MIT | sì |
 | Qwen3-TTS (modelli e tokenizer) | Apache 2.0 secondo il rapporto tecnico e i riferimenti a valle; la scheda ufficiale su Hugging Face non l'ho letta | sì, da riconfermare sulla scheda |
 | XTTS v2 | Coqui Public Model License 1.0: solo uso non commerciale; Coqui ha chiuso e non c'è una via commerciale | **no** |
 

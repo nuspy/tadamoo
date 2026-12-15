@@ -2,7 +2,7 @@
 """Helper TTS Qwen3-TTS (Alibaba Qwen) — voci preimpostate + cloning zero-shot.
 
 Runtime: `faster-qwen3-tts` (CUDA graphs, streaming vero, gira su Windows),
-nel venv `tts-venvs/dia` (condiviso con Dia: stesso torch cu128, transformers
+nel venv `voice-engines/dia` (condiviso con Dia: stesso torch cu128, transformers
 fissato a 5.15.1 perche' lo shim di qwen-tts-hf legge `config.rope_theta`, che
 dalla 5.19 non esiste piu').
 
@@ -189,8 +189,10 @@ def _generatore(req: dict):
     lang = LINGUE.get((req.get("lang") or "it").lower().split("-")[0], "auto")
     stream = bool(req.get("stream"))
     passi = int(os.environ.get("QWEN3TTS_CHUNK") or 8)
-    istruzione = (req.get("instruct") or "").strip() or None
+    p = req.get("params") or {}
+    istruzione = (req.get("instruct") or p.get("instruct") or "").strip() or None
     tetto = _tetto_token(testo)
+    campionamento = {k: p[k] for k in ("temperature", "top_k", "top_p", "repetition_penalty") if k in p}
 
     if voce.lower() in PRESET:
         m = _carica("preset")
@@ -203,12 +205,12 @@ def _generatore(req: dict):
             for pezzo, sr, _t in m.generate_custom_voice_streaming(
                     text=testo, speaker=speaker, language=lang,
                     instruct=istruzione, chunk_size=passi,
-                    max_new_tokens=tetto):
+                    max_new_tokens=tetto, **campionamento):
                 yield pezzo, sr
         else:
             wavs, sr = m.generate_custom_voice(text=testo, speaker=speaker,
                                                language=lang, instruct=istruzione,
-                                               max_new_tokens=tetto)
+                                               max_new_tokens=tetto, **campionamento)
             yield wavs[0], sr
         return
 
@@ -218,7 +220,7 @@ def _generatore(req: dict):
     m = _carica("clone")
     ref_text = _trascrizione(rif)
     kw = dict(text=testo, language=lang, ref_audio=rif, ref_text=ref_text,
-              xvec_only=not ref_text, max_new_tokens=tetto)
+              xvec_only=not ref_text, max_new_tokens=tetto, **campionamento)
     if stream:
         for pezzo, sr, _t in m.generate_voice_clone_streaming(chunk_size=passi, **kw):
             yield pezzo, sr

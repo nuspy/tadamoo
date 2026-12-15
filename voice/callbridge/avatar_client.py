@@ -34,6 +34,16 @@ HERE = Path(__file__).resolve().parent
 WORKER = HERE.parent / "avatar" / "avatar_worker.py"
 CODE_DIR = HERE.parent / "avatar" / "musetalk"
 PYTHON_ENV = "TADAMOO_AVATAR_PYTHON"
+
+
+def _default_python() -> str:
+    """The Python of the avatar environment in TaDaMoo's own `voice-engines` folder, when it is there."""
+    from serve import userdata
+    for rel in ("Scripts/python.exe", "bin/python"):
+        found = Path(userdata.path("voice-engines")) / "avatar" / rel
+        if found.is_file():
+            return str(found)
+    return ""
 MAGIC = b"AVI4"                                   # the frame header of avatar_worker.py and avatar_webrtc.py
 HEADER = struct.Struct("<4sII")
 MAX_SIDE = 4096
@@ -420,7 +430,8 @@ class AvatarClient:
         return env
 
     def _python(self) -> str:
-        return str(getattr(self.cfg, "avatar_python", "") or os.environ.get(PYTHON_ENV, "")).strip()
+        named = str(getattr(self.cfg, "avatar_python", "") or os.environ.get(PYTHON_ENV, "")).strip()
+        return named or _default_python()
 
     def _check_ready_to_start(self) -> str:
         """"" when the worker can start, else why not."""

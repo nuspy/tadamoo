@@ -83,6 +83,14 @@ class TadamooApi:
     def chat_stream(self, messages: list[dict], max_tokens: int | None = 400, timeout: float = 120.0, temperature: float | None = None,
                     extra: dict | None = None) -> Iterator[str]:
         """The `content` pieces of a streamed /v1/chat/completions answer. Reasoning pieces are not returned. `extra` fields go in the request."""
+        for kind, value in self.chat_events(messages, max_tokens, timeout, temperature, extra):
+            if kind == "text":
+                yield value
+
+    def chat_events(self, messages: list[dict], max_tokens: int | None = 400, timeout: float = 120.0, temperature: float | None = None,
+                    extra: dict | None = None) -> Iterator[tuple[str, object]]:
+        """A streamed /v1/chat/completions answer as ("text", piece) and, once at the end when the model asked for tools (`tools` in `extra`),
+        ("tool_calls", [{"id", "name", "arguments"}]). Reasoning pieces are not returned."""
         request = {**(extra or {}), "messages": messages, "stream": True, **({"max_tokens": max_tokens} if max_tokens else {})}
         if temperature is not None:
             request["temperature"] = temperature
@@ -101,26 +109,37 @@ class TadamooApi:
                     data = None
                 message, code = error_text(data)
                 raise ApiError(message or f"TaDaMoo answered {r.status}", r.status, code)
+            asked: dict[int, dict] = {}
             while True:
                 try:
                     line = r.readline()
                 except (OSError, http.client.HTTPException) as e:
                     raise ApiError(f"the answer was cut ({e.__class__.__name__})") from None
                 if not line:
-                    return
+                    break
                 line = line.strip()
                 if not line.startswith(b"data:"):
                     continue
                 data = line[5:].strip()
                 if data == b"[DONE]":
-                    return
+                    break
                 try:
                     delta = json.loads(data)["choices"][0].get("delta") or {}
                 except (ValueError, KeyError, IndexError, TypeError):
                     continue
                 piece = delta.get("content")
                 if isinstance(piece, str) and piece:
-                    yield piece
+                    yield "text", piece
+                for part in delta.get("tool_calls") or []:
+                    if not isinstance(part, dict):
+                        continue
+                    call = asked.setdefault(part.get("index") if isinstance(part.get("index"), int) else len(asked), {"id": "", "name": "", "arguments": ""})
+                    fn = part.get("function") or {}
+                    call["id"] = part.get("id") or call["id"]
+                    call["name"] += fn.get("name") or ""
+                    call["arguments"] += fn.get("arguments") or ""
+            if asked:
+                yield "tool_calls", [asked[i] for i in sorted(asked)]
         finally:
             conn.close()
 

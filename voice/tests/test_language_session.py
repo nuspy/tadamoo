@@ -86,11 +86,11 @@ def test_a_cloned_voice_keeps_its_identity_when_its_engine_speaks_the_language()
 
 
 def test_a_cloning_engine_that_cannot_speak_the_language_is_routed_to_piper_not_to_another_engine():
-    r = FakeRouter("chatterbox", clones=["mia"], piper=["hu_HU-anna-medium"])
-    c = choose_voice("hu", voice="mia", engine="chatterbox", router=r)             # chatterbox has no Hungarian
+    r = FakeRouter("qwen3tts", clones=["mia"], piper=["hu_HU-anna-medium"])
+    c = choose_voice("hu", voice="mia", engine="qwen3tts", router=r)             # qwen3tts has no Hungarian
     assert (c.ok, c.voice, c.engine, c.tts_lang, c.reason) == (True, "hu_HU-anna-medium", "piper", "hu", "fallback")
-    c = choose_voice("ja", voice="mia", engine="chatterbox", router=FakeRouter("chatterbox", clones=["mia"]))     # no Piper voice: nothing, not Kokoro
-    assert (c.ok, c.voice, c.engine, c.reason) == (False, "mia", "chatterbox", "engine_cannot")
+    c = choose_voice("hu", voice="mia", engine="qwen3tts", router=FakeRouter("qwen3tts", clones=["mia"]))     # no Piper voice: nothing, not Kokoro
+    assert (c.ok, c.voice, c.engine, c.reason) == (False, "mia", "qwen3tts", "engine_cannot")
 
 
 @pytest.mark.parametrize("code,gender,voice,lang", [("fr", None, "ff_siwis", "fr-fr"), ("en", "m", "am_michael", "en-us"), ("zh", "f", "zf_xiaoxiao", "cmn"),

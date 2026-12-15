@@ -1,0 +1,21 @@
+/* The "Cloning voices" card of Settings > Voice/Avatar > Voice. Mobile first: one column, every target 44px or more, nothing wider than the screen. */
+.cl-field { display: grid; gap: 4px; min-width: 0; margin: 0 0 12px; }
+.cl-field > label { font-weight: 600; color: var(--fg); }
+.cl-field select { min-height: 44px; max-width: 320px; min-width: 0; padding: 8px 10px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: 16px/1.4 var(--font-sans); box-sizing: border-box; }
+.cl-field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 520px) { .cl-field select { max-width: none; } }
+.cl-engine-panel { display: grid; gap: 12px; min-width: 0; margin-top: 8px; }
+.cl-panel, .cl-form { display: grid; gap: 8px; min-width: 0; }
+.cl-sub { margin: 8px 0 0; font: 600 14px/1.4 var(--font-sans); color: var(--fg); }
+.cl-voices { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; }
+.cl-voice { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px 12px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+.cl-vname { font-weight: 600; overflow-wrap: anywhere; }
+.cl-vinfo { color: var(--fg-2); font-size: 13px; overflow-wrap: anywhere; }
+.cl-acts, .cl-row { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.cl-acts .btn, .cl-row .btn, .cl-form > .btn { min-height: 44px; min-width: 44px; }
+.cl-form input[type="text"], .cl-form textarea { max-width: 420px; min-width: 0; min-height: 44px; padding: 8px 10px; color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font: 16px/1.4 var(--font-sans); box-sizing: border-box; }
+.cl-form textarea { width: 100%; }
+.cl-form input[type="file"] { max-width: 100%; min-height: 44px; }
+.cl-form input:focus-visible, .cl-form textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 720px) { .cl-voice { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .cl-vinfo { grid-column: 1; } .cl-acts { grid-column: 2; grid-row: 1 / span 2; } }
+@media (max-width: 520px) { .cl-form input[type="text"] { max-width: none; } }

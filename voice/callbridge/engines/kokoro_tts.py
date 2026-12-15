@@ -5,9 +5,7 @@ Sostituisce il WebSocket `/tts/stream` di Handy sintetizzando in-process con
 `HandyTtsClient` (start/configure/send_text/flush/end/close/bump_generation,
 coda `audio` di `TtsSegment`), cosi' `StreamingSession` non cambia.
 
-Le voci CLONATE (Chatterbox/ZONOS2) restano fuori scope di questo modulo: il
-dispatcher engine<->voce e gli helper subprocess arrivano nella sotto-fase
-"Avatar + voci selezionate".
+Le voci CLONATE restano fuori scope di questo modulo: le smista il router, ognuna al motore che le parla.
 """
 
 from __future__ import annotations
@@ -118,7 +116,7 @@ def _units_with_pauses(text: str, pausa_frase: float,
     if corrente.strip():
         unita.append((corrente.strip(), 0.0))
     # Unisci gli spezzoni vuoti o di sola punteggiatura al precedente, e con
-    # loro quelli TROPPO CORTI: i modelli autoregressivi (XTTS, CosyVoice)
+    # loro quelli TROPPO CORTI: i modelli autoregressivi (XTTS)
     # allucinano sugli input di poche sillabe — continuano a generare oltre il
     # testo e ne esce farfugliato. Misurato su XTTS: "Ciao." produce 7,5s di
     # audio contro 1,1s di "Ciao", e un "." da solo quasi 4s. Spezzare su ogni
@@ -208,7 +206,7 @@ class KokoroTtsEngine:
     (`kokoro_tts_helper.py`): nel processo del bridge c'e' torch, che occupa le
     cuDNN e impedisce a onnxruntime di usare le proprie -> la sintesi ripiegava
     su CPU (~0,5x realtime) o falliva del tutto. Isolato, va sulla GPU davvero:
-    misurato ~17x realtime contro ~0,5x. Stesso trucco gia' usato per Chatterbox.
+    misurato ~17x realtime contro ~0,5x.
     """
 
     def __init__(self, model_dir: str = "", device: str = "cpu",
@@ -484,7 +482,7 @@ class NativeTtsClient:
         """`engine` = motore da usare per QUESTA voce ("" = lo deduce il router).
 
         Serve perché le voci clonate esistono su PIÙ motori con lo stesso nome
-        (`Pluto` sta su Chatterbox, XTTS e CosyVoice): senza dirlo, la persona
+        (`Pluto` sta su XTTS e Qwen3-TTS): senza dirlo, la persona
         che ha scelto XTTS si sentiva rispondere da un altro motore."""
         self._voice, self._lang, self._speed = voice, lang, float(speed)
         self._engine_id = (engine or "").strip()

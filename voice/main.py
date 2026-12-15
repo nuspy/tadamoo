@@ -28,7 +28,7 @@ import time
 # onnxruntime, Whisper finisce su CPU (molto peggio del TTS su CPU).
 # Priorità a torch => STT su CUDA; Kokoro resta su CPU (usare int8, più veloce
 # lì di fp16). Per avere entrambi su GPU serve isolare Kokoro in un subprocess,
-# come già fa Chatterbox.
+# come già fa l'avatar.
 
 from callbridge.config import Config  # noqa: E402
 from callbridge.orchestrator import CallBridge  # noqa: E402

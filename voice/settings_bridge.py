@@ -21,6 +21,8 @@ The file is the one serve/voice_settings.py writes:
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
      "custom_words": ["Shan", "TaDaMoo"],
+     "clone_engine": "xtts|qwen3tts|zonos3",
+     "speech": {"<engine>": {"<setting>": <value>}},                 (engines/speech_params.json: what each speech engine lets the person set)
      "zonos3": {"decoder": "light|full", "rate": 0.7..1.6, "speed": 0.7..1.5, "clone": "embedding|reference"},
      "wake": {"action": "off|voice|avatar", "phrase": "Hey Shan", "owner_only": true|false,
               "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600}}
@@ -45,14 +47,27 @@ from callbridge.interruption import Interruptions
 from callbridge.language_follow import LanguageSettings
 from voice.avatar_engines import selection as engine_selection
 
+
+def _speech_params():
+    """engines/speech_params.py loaded by its file: the package it sits in starts the engines, which reading a settings file must not do."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("speech_params", Path(__file__).resolve().parent / "callbridge" / "engines" / "speech_params.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+speech_params = _speech_params()
+
 _DEVICE_RE = re.compile(r"^(auto|cpu|cuda:[0-9]{1,2})$")
 BRAIN_MODES = ("direct", "harness")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
 _BASE_URL_RE = re.compile(r"^http://(?:127\.0\.0\.1|localhost|\[::1\]):[0-9]{1,5}/?$")
 MEMORY = ("vram", "ram")
 # Config field prefix of each TTS engine's (device, memory) pair.
-_TTS_KEYS = {"kokoro": "tts", "piper": "piper", "chatterbox": "chatterbox", "xtts": "xtts", "cosyvoice": "cosyvoice",
+_TTS_KEYS = {"kokoro": "tts", "piper": "piper", "xtts": "xtts",
              "qwen3tts": "qwen3tts", "orpheus": "orpheus", "dia": "dia", "zonos3": "zonos3"}
+CLONE_ENGINES = ("xtts", "qwen3tts", "zonos3")        # the engines a voice can be cloned with (engines/catalog.py)
 ZONOS3_DECODERS = ("light", "full")
 ZONOS3_CLONE = ("embedding", "reference")
 ZONOS3_RATE = (0.7, 1.6)
@@ -211,6 +226,10 @@ class Calls:
             out["brain_mode"] = brain["mode"]
         if brain.get("effort") in ("none", "minimal", "low", "medium", "high", "xhigh", "max"):
             out["brain_effort"] = brain["effort"]
+        if isinstance(brain.get("tools"), list):
+            tools = tuple(t for t in ("calendar",) if t in brain["tools"])
+            if tools:
+                out["brain_tools"] = tools
         if isinstance(s.get("interruptions"), dict):
             i = Interruptions.parse(s["interruptions"])
             out.update(interruptions_enabled=i.enabled, interruption_judge_timeout_ms=i.judge_timeout_ms, interruption_duck_level=i.duck_level,
@@ -248,6 +267,8 @@ class Settings:
     avatar_python: str = ""
     custom_words: tuple = ()        # the person's own words, given to the speech recognition with every transcription
     zonos3: "Zonos3" = None         # ZONOS3-Mini's own settings (None: the defaults)
+    clone_engine: str = "xtts"      # the engine a voice is cloned with: one of CLONE_ENGINES
+    speech: dict = field(default_factory=dict)         # engine -> its settings that differ from the defaults (engines/speech_params.json)
     calls: Calls = Calls()          # what a phone call changes of the above
 
 
@@ -416,7 +437,9 @@ def load(path, default_models_dir: str = "") -> Settings:
                     str(Path(path).resolve().parent / "voice" / "avatars"),
                     _meetings(data.get("meetings")), str(Path(path).resolve().parent / "meetings-audit.jsonl"), Interruptions.parse(data.get("interruptions")),
                     LanguageSettings.parse(data.get("language")), _dictation(data.get("dictation")), _wake(data.get("wake")), venvs_dir, avatar_python,
-                    custom_words(data.get("custom_words")), Zonos3.parse(data.get("zonos3")))
+                    custom_words(data.get("custom_words")), Zonos3.parse(data.get("zonos3")),
+                    data["clone_engine"] if data.get("clone_engine") in CLONE_ENGINES else Settings.clone_engine,
+                    speech_params.clean_all(data.get("speech")))
     return replace(settings, calls=Calls.parse(data.get("calls"), data.get("cloud_speech")))
 
 
@@ -503,6 +526,8 @@ def overrides(settings: Settings) -> dict:
     out["stt_custom_words"] = settings.custom_words
     z = settings.zonos3 or Zonos3()
     out.update(zonos3_decoder=z.decoder, zonos3_rate=z.rate, zonos3_speed=z.speed, zonos3_clone=z.clone)
+    out["clone_engine"] = settings.clone_engine
+    out["speech_params"] = settings.speech
     w = settings.wake
     out.update(wake_action=w.action, wake_phrase=w.phrase, wake_owner_only=w.owner_only, wake_generic=w.generic, wake_sensitivity=w.sensitivity,
                wake_idle_s=w.idle_s, wake_duplex=w.duplex)

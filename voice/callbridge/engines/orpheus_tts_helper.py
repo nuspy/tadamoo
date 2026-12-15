@@ -151,9 +151,11 @@ def main() -> int:
                 torch.tensor([[INIZIO_UMANO]]), ids,
                 torch.tensor([[FINE_TESTO, FINE_UMANO]])], dim=1).to(_device)
             with torch.inference_mode():
+                p = req.get("params") or {}
                 out = _modello.generate(
-                    ids, max_new_tokens=3500, do_sample=True,
-                    temperature=0.6, top_p=0.95, repetition_penalty=1.1,
+                    ids, max_new_tokens=int(p.get("max_new_tokens", 3500)), do_sample=True,
+                    temperature=float(p.get("temperature", 0.6)), top_p=float(p.get("top_p", 0.95)),
+                    repetition_penalty=float(p.get("repetition_penalty", 1.1)),
                     eos_token_id=FINE_GENERAZIONE,
                     attention_mask=torch.ones_like(ids))
             gen = out[0][ids.shape[1]:].tolist()

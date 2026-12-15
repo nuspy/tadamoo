@@ -8,7 +8,7 @@ before it is saved, saved under a name, removed.
     POST /zonos3/voices {draft, name}                      the draft becomes the voice `name`: {voice, voices}
     POST /zonos3/voices/delete {name}                      a saved voice removed (refused while a designed voice is built on it): {voices}
 
-Cloning runs the model's own encoders as programs (tts-venvs/zonos3/bin), which end when they are done: the small speaker encoder for an
+Cloning runs the model's own encoders as programs (voice-engines/zonos3/bin), which end when they are done: the small speaker encoder for an
 embedding, and in reference mode also the reference encoder with its SSL teacher (about 5.6 GB of VRAM for a few seconds). The voice that
 speaks never needs them: its embedding and codes are saved beside it (engines/zonos3_voices.py)."""
 from __future__ import annotations
@@ -130,26 +130,31 @@ def _run(cfg, args: list) -> None:
         raise RuntimeError(f"{os.path.basename(args[0])} failed: {' | '.join(tail)}")
 
 
-@bp.post("/zonos3/clone")
-def clone():
-    cfg = _cfg()
-    mode = request.args.get("mode") or getattr(cfg, "zonos3_clone", "embedding")
+class CloneError(Exception):
+    """The clip cannot be cloned; the message says why and `status` is the HTTP answer the route gives."""
+
+    def __init__(self, message: str, status: int = 400) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def make_clone(cfg, raw: bytes | None, mode: str, lang: str = "") -> dict:
+    """A draft voice cloned from the clip `raw` (what the route and the avatar wizard both use): {draft, seconds, mode}."""
     if mode not in MODES:
-        return _error("mode is embedding or reference")
+        raise CloneError("mode is embedding or reference")
     if not models_store.is_installed("zonos3-mini"):
-        return _error("ZONOS3-Mini is not installed: install it from Models > Voice models", 409)
+        raise CloneError("ZONOS3-Mini is not installed: install it from Models > Voice models", 409)
     if not _ready(cfg)[mode]:
-        return _error(f"cloning in {mode} mode needs its encoder files and programs (tools/windows/build_zonos3.ps1)", 409)
-    sent = request.files.get("file")
-    if sent is None:
-        return _error("send the clip as a multipart file named file")
+        raise CloneError(f"cloning in {mode} mode needs its encoder files and programs (tools/windows/build_zonos3.ps1)", 409)
+    if raw is None:
+        raise CloneError("send the clip as a multipart file named file")
     try:
-        audio = _clip(sent.read())
+        audio = _clip(raw)
     except zv.VoiceError as e:
-        return _error(str(e))
+        raise CloneError(str(e)) from e
     except Exception as e:                                               # noqa: BLE001 (any decoder error: the file is not audio)
-        return _error(f"the clip cannot be read (WAV, FLAC or OGG): {e}")
-    draft, stem = zv.new_draft(_own(), {"kind": "clone", "mode": mode, "lang": _lang(request.args.get("lang"))})
+        raise CloneError(f"the clip cannot be read (WAV, FLAC or OGG): {e}") from e
+    draft, stem = zv.new_draft(_own(), {"kind": "clone", "mode": mode, "lang": _lang(lang)})
     gguf = os.path.join(_model(), "gguf")
     device = "--cpu" if getattr(cfg, "zonos3_device", "cuda") == "cpu" else "--gpu"
     try:
@@ -164,8 +169,19 @@ def clone():
         for suffix in (".json", ".wav", ".embedding.npy", ".codes.npy"):
             if os.path.isfile(stem + suffix):
                 os.remove(stem + suffix)
-        return _error(f"the voice was not cloned: {e}", 500)
-    return jsonify({"draft": draft, "seconds": round(len(audio) / zv.RATE, 1), "mode": mode})
+        raise CloneError(f"the voice was not cloned: {e}", 500) from e
+    return {"draft": draft, "seconds": round(len(audio) / zv.RATE, 1), "mode": mode}
+
+
+@bp.post("/zonos3/clone")
+def clone():
+    cfg = _cfg()
+    sent = request.files.get("file")
+    mode = request.args.get("mode") or getattr(cfg, "zonos3_clone", "embedding")
+    try:
+        return jsonify(make_clone(cfg, sent.read() if sent is not None else None, mode, request.args.get("lang")))
+    except CloneError as e:
+        return _error(str(e), e.status)
 
 
 @bp.post("/zonos3/preview")

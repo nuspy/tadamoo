@@ -13,9 +13,9 @@ Qui ogni motore e' una `EngineSpec` che dichiara:
 `elenca(cfg)` restituisce il catalogo con la disponibilita' REALE su disco, ed
 e' quello che alimentano sia `GET /tts/models` sia `GET /tts/voices`.
 
-Perche' i venv separati: XTTS, CosyVoice, Dia e Orpheus hanno stack torch/CUDA
-incompatibili tra loro e col processo del bridge (che usa onnxruntime). Girano
-quindi come subprocess helper, esattamente come gia' faceva Chatterbox.
+Perche' i venv separati: XTTS, Dia e Orpheus hanno stack torch/CUDA
+incompatibili col processo del bridge (che usa onnxruntime). Girano quindi
+come subprocess helper.
 """
 
 from __future__ import annotations
@@ -28,9 +28,10 @@ from .. import models_store
 
 log = logging.getLogger("callbridge.engines.catalog")
 
-# Radice dei venv dei motori pesanti (uno per motore, creati a mano).
-_VENV_ROOT_DEFAULT = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "..", "..", "tts-venvs"))
+def engines_dir() -> str:
+    """Radice dei venv dei motori pesanti (uno per motore) e dell'avatar: `voice-engines` nella cartella dati di TaDaMoo."""
+    from serve import userdata
+    return str(userdata.path("voice-engines"))
 
 
 @dataclass(frozen=True)
@@ -99,25 +100,12 @@ SPECS: tuple[EngineSpec, ...] = (
         note="un modello .onnx per voce, copre le lingue assenti "
              "da Kokoro (es. ungherese)", realtime=5.0),
     EngineSpec(
-        id="chatterbox", name="Chatterbox", engine="chatterbox",
-        voices_from="cloned",
-        langs=("it", "en", "fr", "es", "ru", "de", "pt"),
-        venv="", helper="chatterbox_tts_helper.py", model="chatterbox",
-        note="voice cloning, qualita' alta ma lento", realtime=0.6),
-    EngineSpec(
         id="xtts", name="XTTS v2", engine="xtts", voices_from="cloned",
         langs=("it", "en", "fr", "es", "ru", "de", "pt", "pl", "tr", "nl",
                "cs", "ar", "zh", "ja", "ko", "hu", "hi"),
         venv="xtts", helper="xtts_tts_helper.py", model="xtts-v2",
         note="Coqui, 17 lingue incluso l'ungherese, cloning zero-shot",
         realtime=3.3, streaming=True),
-    EngineSpec(
-        id="cosyvoice", name="CosyVoice 3", engine="cosyvoice",
-        voices_from="cloned",
-        langs=("it", "en", "fr", "es", "ru", "de", "ja", "ko", "zh"),
-        venv="cosyvoice", helper="cosyvoice_tts_helper.py",
-        model="cosyvoice-3", note="miglior resa dichiarata sull'italiano; niente ungherese",
-        realtime=0.8, streaming=True),
     EngineSpec(
         id="qwen3tts", name="Qwen3-TTS", engine="qwen3tts",
         voices_from="cloned",
@@ -163,6 +151,24 @@ def spec(engine_id: str) -> EngineSpec | None:
     return _BY_ID.get((engine_id or "").strip().lower())
 
 
+# The engines a voice can be cloned with, as Settings > Voice offers them; XTTS and Qwen3-TTS keep the sample in the cloning folder,
+# ZONOS3-Mini makes a voice of its own from it.
+CLONE_ENGINES = ("xtts", "qwen3tts", "zonos3")
+SAMPLE_ENGINES = ("xtts", "qwen3tts")
+
+
+def clone_engine(cfg) -> str:
+    """The engine chosen in Settings > Voice to clone a voice with; XTTS v2 until one is chosen."""
+    chosen = (getattr(cfg, "clone_engine", "") or "").strip().lower()
+    return chosen if chosen in CLONE_ENGINES else "xtts"
+
+
+def sample_engine(cfg) -> str:
+    """The engine that speaks a voice kept as a sample in the cloning folder: the chosen one when it reads that folder, else XTTS v2."""
+    chosen = clone_engine(cfg)
+    return chosen if chosen in SAMPLE_ENGINES else "xtts"
+
+
 def model_id(cfg, s: EngineSpec) -> str:
     """Id del modello vocale che il motore carica ("" se non ne ha uno)."""
     size = (getattr(cfg, "qwen3tts_size", "") or "0.6B").strip().lower()
@@ -177,7 +183,7 @@ def modello_mancante(cfg, s: EngineSpec) -> str:
 
 
 def venv_root(cfg) -> str:
-    return (getattr(cfg, "tts_venvs_dir", "") or "").strip() or _VENV_ROOT_DEFAULT
+    return (getattr(cfg, "tts_venvs_dir", "") or "").strip() or engines_dir()
 
 
 def venv_python(cfg, s: EngineSpec) -> str:
@@ -196,8 +202,7 @@ def disponibile(cfg, s: EngineSpec, router=None) -> bool:
 
     Piper lo sa il router (ha le sue voci in una cartella); per gli altri serve il
     modello nella cartella dei modelli e, per i motori pesanti, il venv e
-    l'helper su disco. Chatterbox e' un caso a parte: il suo venv non sta sotto
-    tts-venvs/ ma dove l'aveva creato Handy, quindi lo decide il router.
+    l'helper su disco.
     """
     if s.id == "piper":
         return bool(router is not None and router.piper_available)
@@ -208,8 +213,6 @@ def disponibile(cfg, s: EngineSpec, router=None) -> bool:
         return False
     if s.id == "kokoro":
         return True
-    if s.id == "chatterbox":
-        return bool(router is not None and router.clone_available)
     py = venv_python(cfg, s)
     return bool(py and os.path.isfile(py) and os.path.isfile(helper_path(s)))
 
@@ -238,11 +241,6 @@ def voci(cfg, s: EngineSpec, router=None) -> list[dict]:
         if s.id == "xtts":
             out += [{"voice": n, "lang": "", "language": "integrata"}
                     for n in _xtts_speakers(router)]
-        # Chatterbox ha UNA voce di serie, che l'helper usa quando il nome non
-        # corrisponde a nessun campione. Era raggiungibile solo per sbaglio:
-        # qui diventa una scelta, utile a chi non ha clonato niente.
-        if s.id == "chatterbox":
-            out.append({"voice": "default", "lang": "", "language": "integrata"})
         # Qwen3-TTS: le voci del modello CustomVoice accanto ai cloni (che usano
         # il modello Base): l'helper sceglie il modello dalla voce.
         if s.id == "qwen3tts":

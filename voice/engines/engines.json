@@ -1,0 +1,58 @@
+{
+  "index": {"cu128": "https://download.pytorch.org/whl/cu128"},
+  "engines": {
+    "xtts": {
+      "name": "XTTS v2",
+      "python": "3.10",
+      "requirements": "requirements/xtts.txt",
+      "index": "cu128"
+    },
+    "dia": {
+      "name": "Dia and Qwen3-TTS",
+      "python": "3.10",
+      "requirements": "requirements/dia.txt",
+      "index": "cu128",
+      "wheels": ["qwentts_cpp_python-0.5.0+cu13win-py3-none-win_amd64.whl"]
+    },
+    "orpheus": {
+      "name": "Orpheus",
+      "python": "3.10",
+      "requirements": "requirements/orpheus.txt",
+      "index": "cu128"
+    },
+    "voxcpm": {
+      "name": "VoxCPM2",
+      "python": "3.12",
+      "requirements": "requirements/voxcpm.txt",
+      "index": "cu128"
+    },
+    "moss-nano": {
+      "name": "MOSS-TTS Nano",
+      "python": "3.12",
+      "requirements": "requirements/moss-nano.txt",
+      "index": "cu128",
+      "repos": [{"dir": "moss-nano-repo", "url": "https://github.com/OpenMOSS/MOSS-TTS-Nano.git", "commit": "dc75ef90620157bc73cd2950614c79b4eba3ee01", "editable": true}]
+    },
+    "moss-tts": {
+      "name": "MOSS-TTS Realtime",
+      "python": "3.12",
+      "requirements": "requirements/moss-tts.txt",
+      "index": "cu128",
+      "repos": [{"dir": "moss-tts-repo", "url": "https://github.com/OpenMOSS/MOSS-TTS.git", "commit": "6d24d68d3cb785c9ce8b627e18e1ae83c162c7f0", "editable": true}]
+    },
+    "zonos3": {
+      "name": "ZONOS3-Mini",
+      "python": "3.12",
+      "requirements": "requirements/zonos3.txt",
+      "repos": [{"dir": "zonos3-repo", "url": "https://github.com/Zyphra/ZONOS3-Mini.git", "commit": "77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74", "submodules": true}],
+      "then": "tools/windows/build_zonos3.ps1"
+    },
+    "avatar": {
+      "name": "Avatar (MuseTalk)",
+      "python": "3.10",
+      "overlay": true,
+      "requirements": "requirements/avatar.txt",
+      "then": "tools/windows/build_mmcv.ps1"
+    }
+  }
+}

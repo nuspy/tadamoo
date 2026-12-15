@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Helper TTS ZONOS3-Mini: the model's native ggml/CUDA server (tts-venvs/zonos3/bin, built by tools/windows/build_zonos3.ps1), started lean:
+"""Helper TTS ZONOS3-Mini: the model's native ggml/CUDA server (voice-engines/zonos3/bin, built by tools/windows/build_zonos3.ps1), started lean:
 one synthesis at a time, one audio decoder, no voices of its own (each request carries its voice inline, see zonos3_voices.py), so the reference
 and speaker encoders never load while it speaks.
 

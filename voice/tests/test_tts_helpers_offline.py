@@ -15,8 +15,7 @@ import pytest
 from callbridge import models_store as ms
 
 ENGINES = Path(__file__).resolve().parents[1] / "callbridge" / "engines"
-HEAVY = ("torch", "torchaudio", "soundfile", "transformers", "TTS", "snac", "faster_qwen3_tts", "whisper", "chatterbox", "cosyvoice",
-         "huggingface_hub")
+HEAVY = ("torch", "torchaudio", "soundfile", "transformers", "TTS", "snac", "faster_qwen3_tts", "whisper", "huggingface_hub")
 
 
 @pytest.fixture
@@ -92,12 +91,11 @@ class Recorder:
 
 LOADERS = {
     "xtts_tts_helper": lambda m: m._carica(),
-    "cosyvoice_tts_helper": lambda m: m._carica(),
     "dia_tts_helper": lambda m: m._carica(),
     "orpheus_tts_helper": lambda m: m._carica(),
     "qwen3tts_tts_helper": lambda m: m._carica("clone"),
 }
-NAMES = {"xtts_tts_helper": "XTTS v2", "cosyvoice_tts_helper": "CosyVoice 3 (0.5B)", "dia_tts_helper": "Dia 1.6B",
+NAMES = {"xtts_tts_helper": "XTTS v2", "dia_tts_helper": "Dia 1.6B",
          "orpheus_tts_helper": "Orpheus 3B", "qwen3tts_tts_helper": "Qwen3-TTS 0.6B"}
 
 
@@ -108,14 +106,6 @@ def test_a_missing_model_raises_before_any_heavy_import(name, models, monkeypatc
     with pytest.raises(ms.ModelNotInstalled) as e:
         LOADERS[name](mod)
     assert str(e.value) == f"{NAMES[name]} is not installed: install it from Models > Voice Service."
-
-
-def test_chatterbox_stops_at_the_model_check(models, monkeypatch, capsys):
-    block_heavy(monkeypatch)
-    mod = helper(monkeypatch, "chatterbox_tts_helper")
-    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
-    assert mod.main() == 1
-    assert "Chatterbox Multilingual is not installed" in capsys.readouterr().err
 
 
 def test_without_a_models_folder_nothing_loads(monkeypatch):
@@ -186,27 +176,6 @@ def test_xtts_loads_from_the_local_folder(models, monkeypatch):
     assert seen == {"config": str(folder / "config.json"), "checkpoint_dir": str(folder)}
 
 
-def test_cosyvoice_loads_from_the_local_folder(models, monkeypatch):
-    folder = install(models, "tts", "cosyvoice-3", {"cosyvoice3.yaml": 2})
-    seen = {}
-
-    class AutoModel:
-        sample_rate = 24000
-
-        def __init__(self, model_dir, **k):
-            seen["model_dir"] = model_dir
-
-    fake_torch(monkeypatch)
-    fake(monkeypatch, "soundfile")
-    fake(monkeypatch, "torchaudio")
-    for pkg in ("cosyvoice", "cosyvoice.cli"):
-        fake(monkeypatch, pkg)
-    fake(monkeypatch, "cosyvoice.cli.cosyvoice", AutoModel=AutoModel)
-    mod = helper(monkeypatch, "cosyvoice_tts_helper")
-    mod._carica()
-    assert seen["model_dir"] == str(folder)
-
-
 @pytest.mark.parametrize("size,family,sub", [("0.6B", "clone", "base"), ("0.6B", "preset", "custom-voice"),
                                               ("1.7B", "clone", "base"), ("1.7B", "preset", "custom-voice")])
 def test_qwen3tts_loads_the_folder_of_its_size_and_family(size, family, sub, models, monkeypatch):
@@ -224,31 +193,6 @@ def test_qwen3tts_loads_the_folder_of_its_size_and_family(size, family, sub, mod
 def test_qwen3tts_has_no_download_entry_point(monkeypatch):
     mod = helper(monkeypatch, "qwen3tts_tts_helper")
     assert not hasattr(mod, "prefetch") and not hasattr(mod, "_backend")
-
-
-def test_chatterbox_loads_from_the_local_folder(models, monkeypatch):
-    folder = install(models, "tts", "chatterbox", {"ve.pt": 2})
-    seen = {}
-
-    class Multilingual:
-        sr = 24000
-
-        @classmethod
-        def from_local(cls, path, device):
-            seen["local"] = (path, device)
-            return cls()
-
-        @classmethod
-        def from_pretrained(cls, *a, **k):
-            pytest.fail("Chatterbox must not use from_pretrained")
-
-    fake_torch(monkeypatch)
-    fake(monkeypatch, "chatterbox")
-    fake(monkeypatch, "chatterbox.mtl_tts", ChatterboxMultilingualTTS=Multilingual)
-    mod = helper(monkeypatch, "chatterbox_tts_helper")
-    monkeypatch.setattr(sys, "stdin", io.StringIO('{"cmd": "quit"}\n'))
-    assert mod.main() == 0
-    assert seen["local"] == (str(folder), "cpu")
 
 
 # --- voice samples and the Whisper checkpoint -------------------------------------------------------
@@ -277,9 +221,8 @@ def test_a_voice_transcript_uses_the_local_whisper_checkpoint(models, monkeypatc
             return {"text": " hello "}
 
     fake(monkeypatch, "whisper", load_model=lambda arg: loaded.append(arg) or Whisper())
-    mod = helper(monkeypatch, "cosyvoice_tts_helper")
-    with pytest.raises(ms.ModelNotInstalled):
-        mod._trascrizione(str(sample))
+    mod = helper(monkeypatch, "qwen3tts_tts_helper")
+    assert mod._trascrizione(str(sample)) == ""
     assert loaded == []                                                    # the model is checked before the library is used
     folder = install(models, "stt", "whisper-small", {"small.pt": 4})
     assert mod._trascrizione(str(sample)) == "hello"

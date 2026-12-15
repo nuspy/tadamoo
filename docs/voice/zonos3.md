@@ -5,9 +5,9 @@ speaking. It runs as the model's own native ggml/CUDA server, which the engine's
 
 ## Runtime and weights
 
-- **Code.** The Zyphra/ZONOS3-Mini checkout lives beside the other engines' code, in `tts-venvs/zonos3-repo`, at the commit named in
+- **Code.** The Zyphra/ZONOS3-Mini checkout lives beside the other engines' code, in `voice-engines/zonos3-repo`, at the commit named in
   `tools/windows/build_zonos3.ps1`. That script builds `zonos3-server`, `zac-encoder-cli` and `spk-encoder-cli` for the GPU architecture
-  given (default sm_120) and copies them, with the ggml DLLs, into `tts-venvs/zonos3/bin`. The same folder is the helper's Python
+  given (default sm_120) and copies them, with the ggml DLLs, into `voice-engines/zonos3/bin`. The same folder is the helper's Python
   environment, with numpy only.
 - **Weights.** The `gguf/` folder of the Hugging Face repository at a pinned commit, without the speech-editing variant, goes into
   `<models folder>/tts/zonos3-mini/` (`serve/voice_catalog.py`, downloaded from Models > Voice Service like the other models). The

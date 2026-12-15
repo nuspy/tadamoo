@@ -32,7 +32,7 @@ class Base(unittest.TestCase):
 class CallsSettingsTest(Base):
     def test_a_call_starts_as_the_voice_with_nothing_chosen(self):
         out = vc.calls()
-        self.assertEqual(out["brain"], {"mode": "", "effort": ""})
+        self.assertEqual(out["brain"], {"mode": "", "effort": "", "tools": []})
         self.assertEqual(out["voice"], {"engine": "", "name": ""})
         self.assertEqual((out["duplex"], out["closing_seconds"]), ("", 10))
         self.assertTrue(out["interruptions"]["same"] and out["language"]["same"])
@@ -45,14 +45,25 @@ class CallsSettingsTest(Base):
         vc.set_calls({"brain": {"mode": "harness", "effort": "high"}, "voice": {"engine": "kokoro", "name": "if_sara"}, "duplex": "half", "closing_seconds": 15})
         out = vc.calls()
         self.assertEqual((out["brain"], out["voice"], out["duplex"], out["closing_seconds"]),
-                         ({"mode": "harness", "effort": "high"}, {"engine": "kokoro", "name": "if_sara"}, "half", 15))
+                         ({"mode": "harness", "effort": "high", "tools": []}, {"engine": "kokoro", "name": "if_sara"}, "half", 15))
         cfg = self.config()
         self.assertEqual(cfg.call_overrides, {"brain_mode": "harness", "brain_effort": "high"})
         self.assertEqual((cfg.call_voice, cfg.call_voice_engine, cfg.call_duplex, cfg.call_closing_s), ("if_sara", "kokoro", "half", 15))
         vc.set_calls({"brain": {"effort": ""}})                                    # back to the Voice's own effort, the mode stays
-        self.assertEqual(vc.calls()["brain"], {"mode": "harness", "effort": ""})
+        self.assertEqual(vc.calls()["brain"], {"mode": "harness", "effort": "", "tools": []})
         vc.set_calls({"brain": None, "voice": None})
-        self.assertEqual((vc.calls()["brain"], vc.calls()["voice"]), ({"mode": "", "effort": ""}, {"engine": "", "name": ""}))
+        self.assertEqual((vc.calls()["brain"], vc.calls()["voice"]), ({"mode": "", "effort": "", "tools": []}, {"engine": "", "name": ""}))
+
+    def test_the_read_only_tools_of_the_calls_are_stored_checked_and_reach_the_service(self):
+        vc.set_calls({"brain": {"tools": ["calendar", "calendar"]}})
+        self.assertEqual(vc.calls()["brain"]["tools"], ["calendar"])
+        self.assertEqual(vc.overrides(), {"brain_tools": ("calendar",)})
+        self.assertEqual(self.config().call_overrides, {"brain_tools": ("calendar",)})
+        for bad in ({"brain": {"tools": ["calendar", "shell"]}}, {"brain": {"tools": "calendar"}}):
+            with self.assertRaises(vs.VoiceSettingsError):
+                vc.set_calls(bad)
+        vc.set_calls({"brain": {"tools": []}})                                       # none: back to talking only
+        self.assertEqual((vc.calls()["brain"]["tools"], vc.overrides()), ([], {}))
 
     def test_speaking_over_the_call_starts_from_the_avatars_and_keeps_its_own_after_that(self):
         vs.set_interruptions({"duck_level": 0.5})
@@ -106,7 +117,7 @@ class CallsSettingsTest(Base):
                          "interruptions": {"duck_level": 9, "enabled": False}, "language": "nope"}
         vs._write(data)
         out = vc.calls()
-        self.assertEqual((out["brain"], out["voice"], out["duplex"], out["closing_seconds"]), ({"mode": "", "effort": ""}, {"engine": "", "name": ""}, "", 10))
+        self.assertEqual((out["brain"], out["voice"], out["duplex"], out["closing_seconds"]), ({"mode": "", "effort": "", "tools": []}, {"engine": "", "name": ""}, "", 10))
         self.assertFalse(out["interruptions"]["same"])
         self.assertEqual((out["interruptions"]["enabled"], out["interruptions"]["duck_level"]), (False, vs.INTERRUPTIONS_DEFAULT["duck_level"]))
         self.assertTrue(out["language"]["same"])

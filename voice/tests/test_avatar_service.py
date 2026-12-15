@@ -264,9 +264,9 @@ def test_speaking_uses_the_personalitys_engine_and_voice_and_needs_the_avatar_lo
     client = rig.app.config["CB_AVATAR"]
     assert client.wait_until_playing(5) and client.wait_until_spoken(5)
     rig.api.personas[0]["voice"] = {"engine": "", "voice": ""}
-    rig.store.write_metadata("ada", voice={"engine": "cosyvoice", "voice": "made"})
+    rig.store.write_metadata("ada", voice={"engine": "xtts", "voice": "made"})
     rig.post("/avatar/speak", {"text": "again"})
-    assert said[-1][1:3] == ("cosyvoice", "made")                                      # no voice on the personality: the one the wizard made
+    assert said[-1][1:3] == ("xtts", "made")                                      # no voice on the personality: the one the wizard made
     for bad in ({}, {"text": ""}, {"text": "x" * 601}, {"text": 5}, {"text": "hi", "lang": "../x"}):
         assert rig.post("/avatar/speak", bad).status_code == 400, bad
 
@@ -549,7 +549,7 @@ def test_the_images_are_served_on_callapicalls_paths(rig):
 
 def test_the_wizard_over_http_from_the_photo_to_the_avatar(rig, monkeypatch):
     from callbridge.engines import catalog
-    monkeypatch.setattr(catalog, "disponibile", lambda cfg, spec, router=None: spec.id == "cosyvoice")
+    monkeypatch.setattr(catalog, "disponibile", lambda cfg, spec, router=None: spec.id == "xtts")
     monkeypatch.setenv(ms.ROOT_ENV, str(rig.models))
     draft = rig.post("/avatar/wizard/start").get_json()["draft_id"]
     up = lambda step, data, name="f": rig.post(f"/avatar/wizard/{draft}/{step}", data={"file": (io.BytesIO(data), name)}, content_type="multipart/form-data")
@@ -563,7 +563,7 @@ def test_the_wizard_over_http_from_the_photo_to_the_avatar(rig, monkeypatch):
     assert rig.post(f"/avatar/wizard/{'0' * 32}/foto", data={"file": (io.BytesIO(photo_bytes()), "x")}).status_code == 404
     assert rig.post(f"/avatar/wizard/{draft}/elabora", {"name": ""}).status_code == 400
     out = rig.post(f"/avatar/wizard/{draft}/elabora", {"name": "Zoe", "language": "it"}).get_json()
-    assert out["avatar"] == "Zoe" and out["clips"] == ["Zoe.mp4"] and out["voice"] == {"engine": "cosyvoice", "voice": "Zoe"} and out["can_prepare"] is False
+    assert out["avatar"] == "Zoe" and out["clips"] == ["Zoe.mp4"] and out["voice"] == {"engine": "xtts", "voice": "Zoe"} and out["can_prepare"] is False
     assert rig.get("/avatar/list").get_json()["avatars"][-1]["name"] in ("Zoe", "ada")
     assert [a["name"] for a in rig.get("/avatar/list").get_json()["avatars"]] == ["Zoe", "ada"]
     assert rig.get(f"/avatar/wizard/{draft}").status_code == 404                        # the draft is gone once it is an avatar

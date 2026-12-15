@@ -15,7 +15,7 @@ Non ha voci predefinite: senza condizionamento il timbro cambia a ogni
 generazione. Con una voce clonata in <models folder>/tts/voices/ si usa il
 riferimento come audio prompt, cosi' il timbro resta stabile.
 
-Ambiente: venv `tts-venvs/dia` (torch cu128 + transformers + soundfile).
+Ambiente: venv `voice-engines/dia` (torch cu128 + transformers + soundfile).
 `speed` non e' supportato: viene ignorato.
 """
 from __future__ import annotations
@@ -142,9 +142,11 @@ def main() -> int:
                 kwargs["sampling_rate"] = sr_rif
             inputs = _proc(**kwargs).to(_device)
             with torch.inference_mode():
-                out = _modello.generate(**inputs, max_new_tokens=3072,
-                                        guidance_scale=3.0, temperature=1.8,
-                                        top_p=0.90, top_k=45)
+                p = req.get("params") or {}
+                out = _modello.generate(**inputs, max_new_tokens=int(p.get("max_new_tokens", 3072)),
+                                        guidance_scale=float(p.get("guidance_scale", 3.0)),
+                                        temperature=float(p.get("temperature", 1.8)),
+                                        top_p=float(p.get("top_p", 0.90)), top_k=int(p.get("top_k", 45)))
             onda = _proc.batch_decode(out)[0]
             _scrivi(onda, SR)
         except Exception as e:  # noqa: BLE001

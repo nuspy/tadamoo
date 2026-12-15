@@ -186,8 +186,8 @@ def _qwen(size: str) -> dict:
     return _entry(f"qwen3tts-{size.lower()}", "tts", "qwen3tts", f"Qwen3-TTS {size}", "qwen3-tts", "apache-2.0", srcs,
                   size=sum(_total(f, _QWEN_COMMON) for _, f in _QWEN[size].values()),
                   languages=("it", "en", "fr", "de", "es", "pt", "ru", "ja", "ko", "zh"),
-                  venv=_t("Own Python environment (tts-venvs/dia, shared with Dia), torch with CUDA, the faster-qwen3-tts runtime.",
-                          "Ambiente Python proprio (tts-venvs/dia, condiviso con Dia), torch con CUDA, il runtime faster-qwen3-tts."),
+                  venv=_t("Own Python environment (voice-engines/dia, shared with Dia), torch with CUDA, the faster-qwen3-tts runtime.",
+                          "Ambiente Python proprio (voice-engines/dia, condiviso con Dia), torch con CUDA, il runtime faster-qwen3-tts."),
                   notes=_t("Voice cloning (the Base model) and nine preset voices (the CustomVoice model); both are installed, each at one commit with the files the "
                            "repository holds besides its README, the speech tokenizer included. Streaming.",
                            "Clonazione di voce (modello Base) e nove voci preimpostate (modello CustomVoice); si installano entrambi, ciascuno a un commit con i file "
@@ -323,16 +323,6 @@ _PIPER_VOICES = [
 _PIPER_SOURCES = [_pinned(_PIPER, _PIPER_REV, [(f"{d}/{n}.onnx", h1), (f"{d}/{n}.onnx.json", h2)], strip=d + "/") for n, d, h1, h2, _ in _PIPER_VOICES]
 
 # The files of the TTS entries below: (path, SHA-256, size), the LFS id or the hash of the small file, read from the repository's tree at that commit.
-# ResembleAI/chatterbox at 5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18
-_CHATTERBOX_FILES = [
-    ("ve.pt", "4b16d836bc598509860f6fa068165a8bb5e9ac84f05582dfcf278a5a372879f1", 5_698_626),
-    ("t3_mtl23ls_v2.safetensors", "b1237586127ce98e7800a68e49938eb5092846862aabcb6e17b2fda7889a6c75", 2_143_989_752),
-    ("s3gen.pt", "9b9ff07e60b20c136e2b1b3d7563a24604e8d2c4c267888d1ee929dd0151d2a3", 1_057_165_844),
-    ("grapheme_mtl_merged_expanded_v1.json", "69632f47220a788a52ce2661d096453c5655e9bf25289d89a8d832c46ee07dbf", 69_989),
-    ("conds.pt", "6552d70568833628ba019c6b03459e77fe71ca197d5c560cef9411bee9d87f4e", 107_374),
-    ("Cangjie5_TC.json", "7073fd9de919443ae88e0bd2449917a65fe54898a4413ed1edcc4b67f28bce8c", 1_920_163),
-]
-
 # coqui/XTTS-v2 at 6c2b0d75eae4b7047358e3b6bd9325f857d43f77
 _XTTS_FILES = [
     ("LICENSE.txt", "190f6d7c19b8984f91b97712b94ce92d2b2e640fc677dacab966e955ece9d043", 4_014),
@@ -342,22 +332,6 @@ _XTTS_FILES = [
     ("model.pth", "c7ea20001c6a0a841c77e252d8409f6a74fb423e79b3206a0771ba5989776187", 1_867_929_118),
     ("speakers_xtts.pth", "f0f6137c19a4eab0cbbe4c99b5babacf68b1746e50da90807708c10e645b943b", 7_754_818),
     ("vocab.json", "928260878a59da8a72a2a5b7687fea29d5106137669d90945430fe17e415304a", 361_219),
-]
-
-# FunAudioLLM/Fun-CosyVoice3-0.5B-2512 at 29e01c4e8d000f4bcd70751be16fa94bf3d85a18
-_COSYVOICE_FILES = [
-    ("cosyvoice3.yaml", "f5a6b2c6f05139d0f18861a1fe506f751e787026b77c05f7e8fef9f8a4405965", 6_934),
-    ("campplus.onnx", "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73", 28_303_423),
-    ("speech_tokenizer_v3.onnx", "23236a74175dbdda47afc66dbadd5bcb41303c467a57c261cb8539ad9db9208d", 969_451_503),
-    ("flow.pt", "a6fab32a7825e5b0bc855ddd948f8db9370b0a786fbc249caa4595e95b608e4b", 1_329_116_148),
-    ("hift.pt", "b279d7641eb97ae55b3b540cfba4f953c26492a2df758328a89a4d007ab87a65", 83_202_622),
-    ("llm.pt", "69f43bd545131c30e98947fb360ea8b4dc9916d8e83dded7757c7ea4f5a24970", 2_024_669_519),
-    ("CosyVoice-BlankEN/config.json", "168aa1bd401abc3bc262ba15ba4e499627a8b4e006e9d050b47c22de20660185", 659),
-    ("CosyVoice-BlankEN/generation_config.json", "e558847a8b4402616f1273797b015104dc266fe4b520056fca88823ba8f8ebe6", 242),
-    ("CosyVoice-BlankEN/merges.txt", "ac8ff86a72bee70828fbc1119bc4398c6f3a9a6e490d7b0dbe917be025478bd0", 1_402_109),
-    ("CosyVoice-BlankEN/model.safetensors", "130282af0dfa9fe5840737cc49a0d339d06075f83c5a315c3372c9a0740d0b96", 988_097_824),
-    ("CosyVoice-BlankEN/tokenizer_config.json", "482bd979881423375ca5414e4e0d94cd7c5349dbb17fffd46b4d36d71e62a1bc", 1_287),
-    ("CosyVoice-BlankEN/vocab.json", "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910", 2_776_833),
 ]
 
 # Qwen3-TTS-12Hz: the files every one of the four repositories has alike, then each repository's commit, config.json and model.safetensors.
@@ -541,53 +515,22 @@ CATALOG = [_whisper(s) for s in _WHISPER] + [
                     "Quattro voci dal repository rhasspy/piper-voices, un file .onnx e il suo .onnx.json ciascuna: italiano Riccardo (x_low) e Serena (medium), "
                     "inglese US LJ Speech (medium) e inglese GB Cori (medium). Il nome della voce è il nome base del file. Altre voci (l'ungherese, per esempio) si mettono "
                     "a mano nella stessa cartella. Paola (italiano) e Alba (inglese) mancano di proposito: derivano dalla voce Lessac, i cui dati sono solo per ricerca.")),
-    _entry("chatterbox", "tts", "chatterbox", "Chatterbox Multilingual", "chatterbox", "mit",
-           [_pinned("ResembleAI/chatterbox", "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18", _CHATTERBOX_FILES)], size=_total(_CHATTERBOX_FILES),
-           languages=("it", "en", "fr", "es", "ru", "de", "pt"),
-           venv=_t("Own Python environment (chatterbox-venv with the chatterbox-tts package, 0.1.7 installed), torch with CUDA. The package also pulls resemble-perth, "
-                   "which watermarks the audio it makes.",
-                   "Ambiente Python proprio (chatterbox-venv con il pacchetto chatterbox-tts, installato la 0.1.7), torch con CUDA. Il pacchetto porta anche resemble-perth, "
-                   "che mette una filigrana nell'audio prodotto."),
-           notes=_t("Voice cloning, high quality, slow. The six files are those that ChatterboxMultilingualTTS.from_local of chatterbox-tts 0.1.7 reads from the folder "
-                    "(its own download list for ResembleAI/chatterbox); the repository's newer v3 and the English-only files are not installed. The package supports 23 "
-                    "languages, the voice service lists seven. Cangjie5_TC.json is only for Chinese and 0.1.7 asks Hugging Face for it by itself; a later package version "
-                    "may want other files.",
-                    "Clonazione di voce, qualità alta, lento. I sei file sono quelli che ChatterboxMultilingualTTS.from_local di chatterbox-tts 0.1.7 legge dalla cartella "
-                    "(la sua lista di download di ResembleAI/chatterbox); i v3 più recenti del repository e i file solo inglese non si installano. Il pacchetto supporta 23 "
-                    "lingue, il servizio vocale ne elenca sette. Cangjie5_TC.json serve solo al cinese e la 0.1.7 lo chiede da sé a Hugging Face; una versione più recente "
-                    "del pacchetto potrebbe volere altri file.")),
     _entry("xtts-v2", "tts", "xtts", "XTTS v2", "xtts", "cpml-1.0",
            [_pinned("coqui/XTTS-v2", "6c2b0d75eae4b7047358e3b6bd9325f857d43f77", _XTTS_FILES)], size=_total(_XTTS_FILES), noncommercial=True,
            languages=("it", "en", "fr", "es", "ru", "de", "pt", "pl", "tr", "nl", "cs", "ar", "zh", "ja", "ko", "hu", "hi"),
-           venv=_t("Own Python environment (tts-venvs/xtts), torch with CUDA, the coqui-tts package with transformers older than 5.",
-                   "Ambiente Python proprio (tts-venvs/xtts), torch con CUDA, il pacchetto coqui-tts con transformers precedente alla 5."),
+           venv=_t("Own Python environment (voice-engines/xtts), torch with CUDA, the coqui-tts package with transformers older than 5.",
+                   "Ambiente Python proprio (voice-engines/xtts), torch con CUDA, il pacchetto coqui-tts con transformers precedente alla 5."),
            notes=_t("Zero-shot voice cloning, 17 languages and 58 built-in speakers. Non-commercial use only (the license text, LICENSE.txt, is installed with it). "
                     "The seven files are what the repository's main branch holds for running it, at one commit; its sample WAV files and hash.md5 are left out.",
                     "Clonazione di voce zero-shot, 17 lingue e 58 voci integrate. Solo uso non commerciale (il testo della licenza, LICENSE.txt, si installa con il modello). "
                     "I sette file sono quelli che il ramo main del repository ha per farlo girare, a un commit fisso; gli WAV di esempio e hash.md5 non ci sono.")),
-    _entry("cosyvoice-3", "tts", "cosyvoice", "CosyVoice 3 (0.5B)", "cosyvoice", "apache-2.0",
-           [_pinned("FunAudioLLM/Fun-CosyVoice3-0.5B-2512", "29e01c4e8d000f4bcd70751be16fa94bf3d85a18", _COSYVOICE_FILES)], size=_total(_COSYVOICE_FILES),
-           languages=("it", "en", "fr", "es", "ru", "de", "ja", "ko", "zh"),
-           venv=_t("Own Python environment (tts-venvs/cosyvoice, torch with CUDA) and the CosyVoice code in tts-venvs/cosyvoice-repo (FunAudioLLM/CosyVoice, Apache-2.0), "
-                   "neither part of this download.",
-                   "Ambiente Python proprio (tts-venvs/cosyvoice, torch con CUDA) e il codice di CosyVoice in tts-venvs/cosyvoice-repo (FunAudioLLM/CosyVoice, Apache-2.0), "
-                   "nessuno dei due fa parte di questo download."),
-           notes=_t("Voice cloning, streaming; the best rendering of Italian of the engines here. No Hungarian. The twelve files are what CosyVoice3 reads with "
-                    "load_trt and load_vllm off (the helper's setting): the YAML, the language model, flow and vocoder weights, the speaker and speech tokenizers and the "
-                    "Qwen2 skeleton in CosyVoice-BlankEN. Left out: the TensorRT estimator and the batch tokenizer (not loaded), llm.rl.pt (the reinforcement-trained "
-                    "variant, which the code does not load), the optional ttsfrd text normaliser. The list comes from the code at the commit the helper uses, not from a run.",
-                    "Clonazione di voce, streaming; la miglior resa dell'italiano tra i motori qui. Niente ungherese. I dodici file sono quelli che CosyVoice3 legge con "
-                    "load_trt e load_vllm spenti (l'impostazione dell'helper): il file YAML, i pesi del modello di linguaggio, del flow e del vocoder, i tokenizzatori di "
-                    "voce e di parlante e lo scheletro Qwen2 in CosyVoice-BlankEN. Esclusi: lo stimatore TensorRT e il tokenizzatore batch (non caricati), llm.rl.pt (la "
-                    "variante addestrata con rinforzo, che il codice non carica), il normalizzatore di testo ttsfrd facoltativo. L'elenco viene dal codice al commit che usa "
-                    "l'helper, non da una prova.")),
     _qwen("0.6B"), _qwen("1.7B"),
     _entry("orpheus-3b", "tts", "orpheus", "Orpheus 3B", "orpheus", "orpheus-llama",
            [_pinned("unsloth/orpheus-3b-0.1-ft", "eae2b6e5e429c81b95ac42a883ac64f126583d43", _ORPHEUS_FILES),
             _pinned("hubertsiuzdak/snac_24khz", "d73ad176a12188fcf4f360ba3bf2c2fbbe8f58ec", _SNAC_FILES, subdir="snac_24khz")],
            size=_total(_ORPHEUS_FILES, _SNAC_FILES), languages=("en",), verify=("license",),
-           venv=_t("Own Python environment (tts-venvs/orpheus), torch with CUDA, transformers and the snac package.",
-                   "Ambiente Python proprio (tts-venvs/orpheus), torch con CUDA, transformers e il pacchetto snac."),
+           venv=_t("Own Python environment (voice-engines/orpheus), torch with CUDA, transformers and the snac package.",
+                   "Ambiente Python proprio (voice-engines/orpheus), torch con CUDA, transformers e il pacchetto snac."),
            notes=_t("Eight fixed voices and expressive tags such as <laugh>; English only. It also needs the SNAC audio codec, installed with it in snac_24khz/. "
                     "The official canopylabs repositories are gated on Hugging Face (a login and accepted terms, and they list no file hashes), so the entry uses unsloth's "
                     "open copy of orpheus-3b-0.1-ft, as the helper does. The multilingual research releases (canopylabs/3b-es_it-ft-research_release for Italian, and the "
@@ -600,8 +543,8 @@ CATALOG = [_whisper(s) for s in _WHISPER] + [
            [_pinned("nari-labs/Dia-1.6B-0626", "ef2795fcc29c5abe6ffc91fd33808588b49bbc66", _DIA_FILES),
             _pinned("descript/dac_44khz", "c1bc521685adf9cfe247bc39a5ca58917eda1ac4", _DAC_FILES, subdir="dac_44khz")],
            size=_total(_DIA_FILES, _DAC_FILES), languages=("en",), verify=("dac-local",),
-           venv=_t("Own Python environment (tts-venvs/dia, shared with Qwen3-TTS), torch with CUDA, a transformers release that has DiaForConditionalGeneration.",
-                   "Ambiente Python proprio (tts-venvs/dia, condiviso con Qwen3-TTS), torch con CUDA, una versione di transformers che ha DiaForConditionalGeneration."),
+           venv=_t("Own Python environment (voice-engines/dia, shared with Qwen3-TTS), torch with CUDA, a transformers release that has DiaForConditionalGeneration.",
+                   "Ambiente Python proprio (voice-engines/dia, condiviso con Qwen3-TTS), torch con CUDA, una versione di transformers che ha DiaForConditionalGeneration."),
            notes=_t("Dialogue with non-verbal markers; English only. The model is the Hugging Face (transformers) format of the 0626 release; the repository's duplicate "
                     "dia-v1.pth and pytorch_model.bin (6.4 GB each) are left out. Its weights are stored in 32 bits and the helper loads them in 16. The processor also needs "
                     "Descript's DAC 44 kHz codec: audio_tokenizer_config.json names it as descript/dac_44khz on the Hub, so it is installed in dac_44khz/, but the helper "
@@ -615,9 +558,9 @@ CATALOG = [_whisper(s) for s in _WHISPER] + [
            probe=["gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf"],
            languages=("it", "en", "fr", "es", "de", "pt", "nl", "pl", "ru", "sv", "tr", "uk", "cs", "da", "fi", "el", "hu", "no", "ro", "sk", "bg",
                       "zh", "ja", "ko", "ar", "he", "vi", "id", "th", "tl", "ms", "ka", "hi", "bn", "ta", "te", "mr", "gu", "kn", "ml", "pa", "or", "ur"),
-           venv=_t("Own environment (tts-venvs/zonos3): Python with numpy for the helper, and in its bin folder the model's native ggml/CUDA server "
+           venv=_t("Own environment (voice-engines/zonos3): Python with numpy for the helper, and in its bin folder the model's native ggml/CUDA server "
                    "and its two reference encoders, built from the Zyphra/ZONOS3-Mini code by tools/windows/build_zonos3.ps1.",
-                   "Ambiente proprio (tts-venvs/zonos3): Python con numpy per l'helper e, nella sua cartella bin, il server nativo ggml/CUDA del modello "
+                   "Ambiente proprio (voice-engines/zonos3): Python con numpy per l'helper e, nella sua cartella bin, il server nativo ggml/CUDA del modello "
                    "e i suoi due codificatori di riferimento, compilati dal codice di Zyphra/ZONOS3-Mini con tools/windows/build_zonos3.ps1."),
            notes=_t("43 languages with Hungarian, streaming, 27 built-in voices; voices designed with sliders or cloned from a clip, emotions and way of "
                     "speaking per line. It speaks in about 2 GB of VRAM: the backbone (0.66 GB) and the light audio decoder (0.45 GB); the full "

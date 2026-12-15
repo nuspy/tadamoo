@@ -54,8 +54,6 @@
   function settingsBlock() {
     const box = el("div", "zs-block");
     box.append(el("h4", "zs-sub", T("zs.set.title")));
-    ui.rate = range("zs-rate", T("zs.rate"), 0.7, 1.6, 0.05, v => saveSetting("rate", v), box, T("zs.rate.help"));
-    ui.speed = range("zs-speed", T("zs.speed"), 0.7, 1.5, 0.05, v => saveSetting("speed", v), box, T("zs.speed.help"));
     ui.clone = select("zs-clone", T("zs.clone.mode"), [["embedding", T("zs.clone.embedding")], ["reference", T("zs.clone.reference")]], v => saveSetting("clone", v), box, T("zs.clone.help"));
     return box;
   }
@@ -105,6 +103,18 @@
       hear.setAttribute("aria-label", T("zs.hear.voice", v.voice));
       hear.onclick = () => step("hear", async () => play(await preview(v.voice)));
       acts.append(hear);
+      if (v.own && v.language === "clonata") {
+        const again = el("button", "btn", T("zs.redo"));
+        again.type = "button"; again.disabled = !!st.busy;
+        again.setAttribute("aria-label", T("zs.redo.voice", v.voice));
+        again.onclick = () => {
+          const name = document.getElementById("zs-name-clone");
+          if (name) name.value = v.voice;
+          say(T("zs.redo.hint", v.voice));
+          if (ui.file) { ui.file.scrollIntoView({ block: "center" }); ui.file.focus(); }
+        };
+        acts.append(again);
+      }
       if (v.own) {
         const del = el("button", "btn zs-del", st.confirm === v.voice ? T("zs.del.confirm") : T("zs.del"));
         del.type = "button"; del.disabled = !!st.busy;
@@ -196,37 +206,18 @@
     return step("clone", async () => {
       const mode = (st.settings && st.settings.clone) || "embedding", lang = ui.lang.value;
       say(T(mode === "reference" ? "zs.cloning.reference" : "zs.cloning"));
-      const r = await upload(blob, `api/voice/zonos3/clone?mode=${encodeURIComponent(mode)}&lang=${encodeURIComponent(lang)}`);
+      const r = await VoiceRec.upload(blob, `api/voice/zonos3/clone?mode=${encodeURIComponent(mode)}&lang=${encodeURIComponent(lang)}`);
       if (!r.ok) { say(msgOf(r), true); return; }
       st.cloneDraft = r.data.draft; st.cloneSeconds = r.data.seconds;
       say(T("zs.cloned", r.data.seconds));
       play(await preview(st.cloneDraft));
     });
   }
-  function upload(blob, url) {
-    return new Promise(resolve => {
-      const x = new XMLHttpRequest(), form = new FormData();
-      form.append("file", blob, blob.name || "clip.wav");
-      x.open("POST", url);
-      const h = authHeaders();
-      Object.keys(h).forEach(k => x.setRequestHeader(k, h[k]));
-      x.onload = () => { let data = {}; try { data = JSON.parse(x.responseText); } catch (e) { /* no body */ } resolve({ ok: x.status >= 200 && x.status < 300, status: x.status, data }); };
-      x.onerror = () => resolve({ ok: false, status: 0, data: {} });
-      x.send(form);
-    });
-  }
   async function startRec() {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC) { say(T("zs.e.mic"), true); return; }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      const ctx = new AC(), src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
-      proc.onaudioprocess = e => {
-        chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-        if (chunks.length * 4096 / ctx.sampleRate >= CLIP_MAX_S) stopRec();
-      };
-      src.connect(proc); proc.connect(ctx.destination);
-      st.rec = { stream, ctx, proc, chunks, t0: Date.now() };
+      const rec = await VoiceRec.start(CLIP_MAX_S, () => stopRec());
+      if (!rec) { say(T("zs.e.mic"), true); return; }
+      st.rec = rec;
       say(T("zs.rec.on")); paint();
     } catch (e) { say(T("zs.e.mic"), true); }
   }
@@ -234,22 +225,9 @@
     const r = st.rec;
     if (!r) return;
     st.rec = null;
-    try { r.proc.disconnect(); r.stream.getTracks().forEach(t => t.stop()); } catch (e) { /* already stopped */ }
-    const rate = r.ctx.sampleRate;
-    r.ctx.close();
-    const n = r.chunks.reduce((a, c) => a + c.length, 0), all = new Float32Array(n);
-    let o = 0;
-    for (const c of r.chunks) { all.set(c, o); o += c.length; }
-    if (n / rate < CLIP_MIN_S) { say(T("zs.e.short", CLIP_MIN_S), true); paint(); return; }
-    cloneFrom(new File([wav(all, rate)], "microphone.wav", { type: "audio/wav" }));
-  }
-  function wav(x, rate) {
-    const buf = new ArrayBuffer(44 + x.length * 2), v = new DataView(buf), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-    w(0, "RIFF"); v.setUint32(4, 36 + x.length * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
-    v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-    w(36, "data"); v.setUint32(40, x.length * 2, true);
-    for (let i = 0; i < x.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[i])) * 32767, true);
-    return buf;
+    const file = r.stop(CLIP_MIN_S);
+    if (!file) { say(T("zs.e.short", CLIP_MIN_S), true); paint(); return; }
+    cloneFrom(file);
   }
 
   /* ---- saving a draft */
@@ -298,8 +276,6 @@
     const s = st.settings, busy = !!st.busy;
     if (s && ui.clone) {
       ui.clone.value = s.clone;
-      ui.rate.value = s.rate; ui.rate.out.textContent = pct(s.rate);
-      ui.speed.value = s.speed; ui.speed.out.textContent = pct(s.speed);
       const cl = (st.studio && st.studio.clone) || {};
       [...ui.clone.options].forEach(o => { o.disabled = cl[o.value] === false; });
     }

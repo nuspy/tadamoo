@@ -37,8 +37,8 @@ brain as it is. The PC's `/session/language` route and the page ask through the 
 
 The selected engine and voice stay whenever they can speak the new language. For a new language L with the selected engine E:
 
-1. E speaks L (the engine catalogue's languages): a multilingual engine with cloned or built-in speakers (XTTS, Chatterbox, CosyVoice,
-   Qwen3-TTS, Dia) uses the voice the person mapped to L when it is one of that engine's speakers or a cloned voice, else keeps the same voice
+1. E speaks L (the engine catalogue's languages): a multilingual engine with cloned or built-in speakers (XTTS,
+   Qwen3-TTS, Dia, ZONOS3-Mini) uses the voice the person mapped to L when it is one of that engine's speakers or a cloned voice, else keeps the same voice
    and identity, with the new `lang`; Kokoro uses the voice the person mapped to L, else its standard voice of L; Piper uses the voice mapped to
    L, else an installed Piper voice of L.
 2. E cannot speak L, or has no voice for it: the reply is synthesised with Piper, as a routing decision for the turn: the Piper voice mapped to L,

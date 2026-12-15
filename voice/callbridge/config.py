@@ -211,6 +211,7 @@ class Config:
     brain_mode: str = "direct"              # direct | harness: the brain a session starts with
     brain_persona: str = ""                 # slug of the personality both brains speak as; "" = none
     brain_effort: str = ""                  # how long the model thinks before a spoken answer (none..max); "" = the model's own default
+    brain_tools: tuple = ()                 # read-only tools the direct brain of a call may use (call_tools.py); () = none
     brain_workspace: str = ""               # folder of the harness conversation; "" = the server's default
     # Ids of the knowledge archives each voice function draws on (set from voice.json by settings_bridge); empty = none.
     brain_archives: tuple = ()              # the avatar and the voice chat
@@ -230,36 +231,6 @@ class Config:
     direct_temperature: float = 0.3
     agent_max_wait_s: float = 900.0         # how long one spoken request waits for the harness turn to end
     agent_poll_s: float = 0.7
-    # Models of the services that read text with an OpenAI-compatible server (the external LLM registry).
-    lmstudio_base_url: str = "http://127.0.0.1:1234/v1"
-    lmstudio_model: str = ""                # "" = the first model the server has loaded
-    lmstudio_api_key: str = "lm-studio"
-    lmstudio_response_timeout_s: float = 120.0
-    # --- Backend LLM della chat avatar: LM Studio OPPURE vLLM ---
-    # Scelta ESPLICITA dalla GUI. "" = auto (retrocompatibile: vLLM se
-    # `vllm_model` e' valorizzato, altrimenti LM Studio). Vale SOLO per la chat
-    # avatar.
-    #
-    # Regole di prontezza applicate a ogni warm-up/inizio sessione (llm_backend.py):
-    #  - backend giu'            -> lo si avvia (LM Studio: `lms server start`)
-    #  - nessun modello caricato -> si carica quello scelto qui sotto
-    #  - modello gia' caricato   -> si usa QUELLO (nessuno swap forzato)
-    avatar_llm_backend: str = ""             # "lmstudio" | "vllm" | "" (auto)
-    # Avvio automatico di LM Studio quando e' il backend scelto ed e' spento.
-    lmstudio_autostart: bool = True
-    lmstudio_lms_cli: str = ""               # "" = `lms` dal PATH / ~/.lmstudio/bin
-    lmstudio_app_path: str = ""              # "" = LM Studio.exe in %LOCALAPPDATA%
-    lmstudio_start_timeout_s: float = 90.0   # attesa che :1234 risponda
-    lmstudio_load_timeout_s: float = 300.0   # attesa di `lms load` (modello grande)
-    # --- Backend vLLM via manager (servizio "vLLM Manager" su :7860) ---
-    # Il MANAGER e' il gestore: avvia/ferma le istanze e decide i parametri di
-    # caricamento (eager, max-model-len, VRAM, swap) dalle sue ricette per-modello.
-    # callAPIcall gli dice solo QUALE modello vuole (`POST /api/ensure {model}`) e
-    # usa l'URL che ritorna; se c'e' gia' un'istanza attiva usa quella col SUO
-    # modello. Nessun tuning da qui: passarlo scavalcherebbe le ricette del manager.
-    vllm_manager_url: str = "http://127.0.0.1:7860"
-    vllm_model: str = ""                     # es. sahilchachra/Qwen3.6-35B-A3B-uncensored-heretic-AWQ
-    vllm_ensure_timeout_s: float = 300.0     # quanto attendiamo il cold start (pesi + JIT)
 
     # --- Turn-taking / barge-in (Task #7) ---
     # Se l'interlocutore parla mentre il TTS sta suonando, la risposta in corso
@@ -343,28 +314,6 @@ class Config:
     meetings_dir: str = "meetings"          # set by the service to <user data>/voice/meetings
     meetings_audit_file: str = ""           # meetings-audit.jsonl next to voice.json
     calendar_poll_s: int = 300
-
-    # --- Conoscenza per progetto (wikibridge, repo separato) ---
-    # Server wikibridge (LLM Wiki per progetti) e radice dei suoi dati.
-    # Il server NON ha autostart: viene avviato on-demand da chi lo usa
-    # (GUI e push riunioni) con il comando qui sotto.
-    knowledge_api_url: str = "http://127.0.0.1:8775"
-    knowledge_api_token: str = ""
-    knowledge_root: str = r"C:\Projects\wikibridge\data"
-    knowledge_serve_cmd: str = r"C:\Projects\wikibridge\.venv\Scripts\wikibridge.exe serve"
-    # Come il cervello riceve la conoscenza del progetto:
-    #  "path" = puntatore alla wiki su disco (solo single-user: scavalca le ACL)
-    #  "api"  = estratti già filtrati per i permessi dell'utente (/rag/context)
-    #  "auto" = "api" se wikibridge ha un identity provider (multi-utente)
-    knowledge_access: str = "auto"
-    # Utente wikibridge per cui si fa inferenza. Con wikibridge su LDAP/AD:
-    # username qui e password nella variabile d'ambiente
-    # CALLBRIDGE_KNOWLEDGE_PASSWORD (non qui). Con wikibridge su SSO (OIDC)
-    # non servono: al primo bisogno si apre il browser sul login aziendale.
-    knowledge_username: str = ""
-    knowledge_password: str = ""
-    knowledge_context_chars: int = 12000   # budget di testo per risposta
-    knowledge_context_blocks: int = 8
 
     # --- Analisi video/audio (endpoint /analysis/*) ---
     # Cartella degli artifact (relativa a call-bridge/ se non assoluta).
@@ -488,39 +437,36 @@ class Config:
     # max), "fp16" (kokoro-v1.0.fp16.onnx, default), "int8" (kokoro-v1.0.int8.onnx,
     # piu' leggero/veloce). Il file deve essere presente in kokoro_model_dir.
     kokoro_precision: str = "fp16"         # "fp32" | "fp16" | "int8"
-    # Voci CLONATE (Chatterbox Multilingual, come Handy): quando la voce richiesta
-    # corrisponde a un file in <cartella modelli>/tts/voices/, la sintesi passa
-    # all'helper Chatterbox (subprocess, protocollo stdio binario) invece di Kokoro.
-    # I path vuoti fanno autodetect dal venv/helper lasciati da Handy.
+    # Voci CLONATE: quando la voce richiesta corrisponde a un file in
+    # <cartella modelli>/tts/voices/, la sintesi passa al motore di cloning scelto
+    # (`clone_engine`) invece di Kokoro.
     clone_tts_enabled: bool = True         # False = ignora le voci clonate (solo Kokoro)
-    chatterbox_venv_python: str = ""       # "" = autodetect chatterbox-venv di Handy
-    chatterbox_helper: str = ""            # "" = autodetect chatterbox_tts_helper.py
+    # Il motore con cui si clona una voce (Impostazioni > Voce): xtts | qwen3tts | zonos3.
+    clone_engine: str = "xtts"
+    # Le impostazioni dei motori vocali che differiscono dai valori di serie: motore -> {impostazione: valore} (engines/speech_params.json).
+    speech_params: dict = field(default_factory=dict)
     # Piper: TTS per le lingue assenti da Kokoro (Ungherese, Polacco, ...). Le voci
     # sono file <piper_model_dir>/<voce>.onnx (+ .onnx.json) da rhasspy/piper-voices.
     # Quando la voce richiesta corrisponde a un file Piper, la sintesi usa Piper.
     piper_enabled: bool = True
     piper_model_dir: str = ""              # "" = autodetect <kokoro_model_dir>/piper_voices
-    # Device/memoria per Piper e per la voce clonata (Chatterbox), come Kokoro.
+    # Device/memoria per Piper, come Kokoro.
     # device: "cpu"|"cuda"; memory: "dedicated"|"shared". cuda+dedicated=GPU VRAM;
     # cuda+shared=CPU (shared VRAM reale non ottenibile: shared = CPU, 0 VRAM
     # dedicata, per non contendere con altri sistemi). Kokoro usa tts_device/
     # tts_gpu_memory; Whisper stt_device/stt_gpu_memory.
     piper_device: str = "cpu"              # "cpu" | "cuda"
     piper_gpu_memory: str = "dedicated"    # "dedicated" | "shared"
-    chatterbox_device: str = "cuda"        # "cpu" | "cuda"
-    chatterbox_gpu_memory: str = "dedicated"
     # Motore TTS scelto nella GUI (id del catalogo in engines/catalog.py:
-    # kokoro | piper | chatterbox | xtts | cosyvoice | orpheus | dia).
+    # kokoro | piper | xtts | qwen3tts | orpheus | dia | zonos3).
     # Persistente: prima viveva solo in memoria e ogni riavvio tornava a Kokoro.
     tts_engine: str = "kokoro"
-    # Radice dei venv dei motori pesanti, uno per motore ("" = <repo>/tts-venvs).
+    # Radice dei venv dei motori pesanti, uno per motore ("" = the voice-engines folder of the user data).
     # Ognuno gira come subprocess perche' hanno stack torch/CUDA incompatibili
     # fra loro e con onnxruntime del bridge.
     tts_venvs_dir: str = ""
     xtts_device: str = "cuda"              # "cpu" | "cuda"
     xtts_gpu_memory: str = "dedicated"     # "dedicated" | "shared"
-    cosyvoice_device: str = "cuda"
-    cosyvoice_gpu_memory: str = "dedicated"
     orpheus_device: str = "cuda"
     orpheus_gpu_memory: str = "dedicated"
     dia_device: str = "cuda"
@@ -532,7 +478,7 @@ class Config:
     qwen3tts_device: str = "cuda"
     qwen3tts_gpu_memory: str = "dedicated"
     qwen3tts_size: str = "0.6B"            # "0.6B" | "1.7B"
-    # ZONOS3-Mini (its native server in tts-venvs/zonos3/bin). The audio decoder: "light" (zac-keep2) or "full" (zac, 2.2 GB more); the
+    # ZONOS3-Mini (its native server in voice-engines/zonos3/bin). The audio decoder: "light" (zac-keep2) or "full" (zac, 2.2 GB more); the
     # model's own speaking rate, as a factor of each voice's natural one (the speaking-rate condition); a speed-up of the audio on top, the
     # pitch kept; how a voice is cloned: "embedding" (the small speaker encoder) or "reference" (the reference encoder and its SSL teacher,
     # loaded only while cloning).

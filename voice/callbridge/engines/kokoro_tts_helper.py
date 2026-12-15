@@ -8,7 +8,7 @@ onnxruntime-gpu, arrivando secondo, trova quelle sbagliate e o ripiega su CPU
 non c'e' torch, quindi onnxruntime ha le sue DLL e la sintesi va davvero su GPU
 (misurato ~16x realtime contro ~0,5x su CPU).
 
-Protocollo stdio identico agli altri helper (chatterbox/piper):
+Protocollo stdio identico agli altri helper:
   stdin:  {"text": "...", "voice": "if_sara", "lang": "it", "speed": 1.0}\n
           {"cmd": "quit"}\n
   stdout: [u32 LE count][u32 LE sample_rate][count * f32 LE]
@@ -20,7 +20,7 @@ Env:
   KOKORO_PRECISION   fp16 | fp32 | int8      (default fp16; su GPU usare fp16)
   KOKORO_DEVICE      cuda | cpu              (default cuda)
 
-ATTENZIONE (gotcha gia' pagato con l'helper Chatterbox): qualunque `print()` di
+ATTENZIONE: qualunque `print()` di
 una libreria finirebbe su stdout e CORROMPEREBBE il flusso binario. Qui stdout
 viene protetto subito: il vero stdout e' tenuto da parte per il protocollo e
 `sys.stdout` viene rimappato su stderr.

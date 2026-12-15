@@ -12,7 +12,7 @@ genera, chiuso da [0xFFFFFFFF][0]) identico agli altri helper del bridge:
 cambiare voce costa solo la prima frase. I pesi (coqui/XTTS-v2) si leggono solo da
 <models folder>/tts/xtts-v2/ (BASALT_VOICE_MODELS_DIR): nessun download.
 
-Ambiente: venv `tts-venvs/xtts` (coqui-tts + torch cu128, transformers<5 —
+Ambiente: venv `voice-engines/xtts` (coqui-tts + torch cu128, transformers<5 —
 con transformers 5.x manca `isin_mps_friendly` e il modello non carica).
 `speed` e' supportato nativamente da XTTS.
 """
@@ -194,10 +194,20 @@ def _carica():
     return _modello
 
 
-def _lat(m, rif: str):
-    if rif not in _latents:
-        _latents[rif] = m.get_conditioning_latents(audio_path=[rif])
-    return _latents[rif]
+_CAMPIONE = ("max_ref_length", "gpt_cond_len", "sound_norm_refs")      # how the sample of a voice is read (the voice settings of the card)
+_CAMPIONAMENTO = ("temperature", "top_k", "top_p", "repetition_penalty", "length_penalty")
+
+
+def _lat(m, rif: str, params: dict | None = None):
+    kw = {k: params[k] for k in _CAMPIONE if params and k in params}
+    chiave = (rif, tuple(sorted(kw.items())))
+    if chiave not in _latents:
+        _latents[chiave] = m.get_conditioning_latents(audio_path=[rif], **kw)
+    return _latents[chiave]
+
+
+def _campionamento(params: dict | None) -> dict:
+    return {k: params[k] for k in _CAMPIONAMENTO if params and k in params}
 
 
 def speakers_integrati(dir_modello: str) -> dict:
@@ -325,7 +335,7 @@ def main() -> int:
             voce = (req.get("voice") or "").strip()
             rif = _riferimento(voce)
             if rif is not None:
-                gpt_lat, spk_emb = _lat(m, rif)
+                gpt_lat, spk_emb = _lat(m, rif, req.get("params"))
             else:
                 # Nessun campione con quel nome: puo' essere uno dei 58 speaker
                 # di serie, che portano gia' i propri latenti.
@@ -352,7 +362,7 @@ def main() -> int:
                             testo, _lingua(req.get("lang")), gpt_lat, spk_emb,
                             stream_chunk_size=_TOKEN_PER_BLOCCO,
                             speed=float(req.get("speed") or 1.0),
-                            **_limite_generazione(testo)):
+                            **_campionamento(req.get("params")), **_limite_generazione(testo)):
                         a = pezzo.float().cpu().numpy() if hasattr(pezzo, "cpu") else pezzo
                         n += a.size
                         _scrivi(a, 24000)
@@ -365,7 +375,7 @@ def main() -> int:
                     text=testo, language=_lingua(req.get("lang")),
                     gpt_cond_latent=gpt_lat, speaker_embedding=spk_emb,
                     speed=float(req.get("speed") or 1.0),
-                    **_limite_generazione(testo))
+                    **_campionamento(req.get("params")), **_limite_generazione(testo))
             import numpy as _np
             _n = _np.asarray(out["wav"]).size
             log(f"sintesi: {_n/24000:.2f}s di audio per {len(testo)} char "

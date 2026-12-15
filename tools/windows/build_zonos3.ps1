@@ -1,26 +1,26 @@
 <#
 .SYNOPSIS
     Builds the ZONOS3-Mini native server and its two reference encoders (zonos3.cpp, the ggml/CUDA runtime Zyphra ships for machines without
-    Mini-SGLang) and installs them in the zonos3 engine's environment, tts-venvs\zonos3\bin, where voice/callbridge/engines/zonos3_tts_helper.py
+    Mini-SGLang) and installs them in the zonos3 engine's environment, voice-engines\zonos3\bin, where voice/callbridge/engines/zonos3_tts_helper.py
     starts them.
 .DESCRIPTION
     A maintainer step, like the other engines' environments. The source is the Zyphra/ZONOS3-Mini checkout at the commit below (Apache-2.0), kept
-    beside the other engines' code in tts-venvs\zonos3-repo with its three submodules at the commits it pins. Its configure step applies the
+    beside the other engines' code in voice-engines\zonos3-repo with its three submodules at the commits it pins. Its configure step applies the
     project's ggml patches with `git apply`; a submodule taken from an archive is not a git worktree, and inside another repository `git apply
     --check` passes without patching anything, so the ggml folder becomes a repository of its own first. Only the three programs the engine
     runs are built, for the GPU architecture given.
     Needs: Visual Studio with the v143 toolset (tools\windows\vsenv.ps1), the CUDA toolkit, CMake, Ninja and a Rust toolchain (the text normaliser).
 .PARAMETER Source
-    The ZONOS3-Mini checkout. Default: tts-venvs\zonos3-repo next to the venvs folder.
+    The ZONOS3-Mini checkout. Default: voice-engines\zonos3-repo next to the venvs folder.
 .PARAMETER Venvs
-    The engines' venvs folder. Default: C:\Projects\callAPIcall\tts-venvs (the voice service's default, voice.json `venvs_dir` overrides it).
+    The engines' venvs folder. Default: %APPDATA%\TaDaMoo\voice-engines (the voice service's default, voice.json `venvs_dir` overrides it).
 .PARAMETER Arch
     CUDA architecture. Default: 120 (Blackwell).
 .EXAMPLE
     .\tools\windows\build_zonos3.ps1
 #>
 param(
-    [string]$Venvs = 'C:\Projects\callAPIcall\tts-venvs',
+    [string]$Venvs = (Join-Path $env:APPDATA 'TaDaMoo\voice-engines'),
     [string]$Source = '',
     [string]$Arch = '120'
 )

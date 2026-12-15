@@ -9,12 +9,12 @@ Come si sceglie il motore, in ordine:
   1. `engine` esplicito passato a `synth()` — quello che la GUI manda quando
      l'utente ha scelto modello e voce nei due dropdown;
   2. altrimenti si deduce dalla voce, come si e' sempre fatto: voce clonata ->
-     motore di cloning corrente, voce Piper -> Piper, il resto -> Kokoro.
+     motore di cloning scelto in Impostazioni > Voce, voce Piper -> Piper, il resto -> Kokoro.
 
 Il punto 2 resta perche' le voci salvate nelle persone e nella config sono nomi
 nudi: senza deduzione, ogni configurazione esistente smetterebbe di funzionare.
 
-I motori pesanti (Chatterbox, XTTS, CosyVoice, Orpheus, Dia) girano come
+I motori pesanti (XTTS, Qwen3-TTS, Orpheus, Dia, ZONOS3) girano come
 subprocess in venv separati e vengono creati PIGRAMENTE, al primo uso: chi usa
 solo Kokoro non paga nulla.
 
@@ -38,8 +38,7 @@ import time
 
 from .. import models_store
 from ..sospensione import in_sospensione, richiedi_attivi
-from . import catalog
-from .chatterbox_tts import ChatterboxTtsEngine
+from . import catalog, speech_params, split_text
 from .kokoro_tts import KokoroTtsEngine
 from .piper_tts import PiperTtsEngine, _default_piper_dir
 from .venv_tts import VenvTtsEngine
@@ -51,15 +50,6 @@ _CLONE_EXTS = (".wav", ".mp3", ".flac", ".ogg")
 
 def _piper_dir(cfg, model_dir: str) -> str:
     return getattr(cfg, "piper_model_dir", "") or _default_piper_dir(model_dir)
-
-
-def _nuovo_chatterbox(cfg) -> ChatterboxTtsEngine:
-    """Oggetto Chatterbox (leggero: non avvia nulla fino a `load`/`synth`)."""
-    return ChatterboxTtsEngine(
-        getattr(cfg, "chatterbox_venv_python", ""),
-        getattr(cfg, "chatterbox_helper", ""),
-        getattr(cfg, "chatterbox_device", "cuda"),
-        getattr(cfg, "chatterbox_gpu_memory", "dedicated"))
 
 
 def disponibile_senza_router(cfg, s) -> bool:
@@ -74,11 +64,6 @@ def disponibile_senza_router(cfg, s) -> bool:
         if not bool(getattr(cfg, "piper_enabled", True)):
             return False
         return PiperTtsEngine(_piper_dir(cfg, model_dir)).available
-    if s.id == "chatterbox":
-        if not bool(getattr(cfg, "clone_tts_enabled", True)):
-            return False
-        return (not catalog.modello_mancante(cfg, s)
-                and _nuovo_chatterbox(cfg).available)
     return catalog.disponibile(cfg, s, None)
 
 
@@ -92,7 +77,6 @@ class TtsRouter:
             getattr(cfg, "kokoro_precision", "fp16"))
         self.model_dir = self._kokoro.model_dir
         self._clone_enabled = bool(getattr(cfg, "clone_tts_enabled", True))
-        self._chatterbox: ChatterboxTtsEngine | None = None
         # Piper: engine per le lingue assenti da Kokoro (Ungherese, ...). Le voci
         # Piper hanno nomi propri (es. hu_HU-anna-medium), distinti dalle Kokoro.
         self._piper_enabled = bool(getattr(cfg, "piper_enabled", True))
@@ -101,7 +85,7 @@ class TtsRouter:
             getattr(cfg, "piper_device", "cpu"),
             getattr(cfg, "piper_gpu_memory", "dedicated")) \
             if self._piper_enabled else None
-        # Motori in venv separato (XTTS, CosyVoice, Orpheus, Dia): istanziati
+        # Motori in venv separato (XTTS, Qwen3-TTS, Orpheus, Dia, ZONOS3): istanziati
         # al primo uso, uno per id.
         self._venv_engines: dict[str, VenvTtsEngine] = {}
         self._lock = threading.Lock()
@@ -157,13 +141,13 @@ class TtsRouter:
             return ""
         # Il motore ATTIVO ha la precedenza quando conosce questa voce: le voci
         # clonate appartengono a piu' motori di cloning insieme, e attribuirle
-        # sempre a Chatterbox direbbe le lingue sbagliate quando a parlare e'
-        # un altro (CosyVoice e Chatterbox non coprono le stesse).
+        # sempre allo stesso direbbe le lingue sbagliate quando a parlare e'
+        # un altro (XTTS e Qwen3-TTS non coprono le stesse).
         attivo = self._attivo
         if attivo and any(v.get("voice") == voice for v in self.voci_di(attivo)):
             return attivo
         if self.is_cloned(voice):
-            return "chatterbox"
+            return self.clone_engine
         if self.is_piper(voice):
             return "piper"
         for s in catalog.SPECS:
@@ -195,8 +179,6 @@ class TtsRouter:
             return self._kokoro
         if engine_id == "piper":
             return self._piper
-        if engine_id == "chatterbox":
-            return self._chatterbox
         return self._venv_engines.get(engine_id)
 
     def _caricato(self, engine_id: str) -> bool:
@@ -302,15 +284,6 @@ class TtsRouter:
                     log.warning("chiusura di %s fallita", eid, exc_info=True)
                 self._venv_engines.pop(eid, None)
                 self._set_stato(eid, "unloaded")
-            if tranne != "chatterbox" and self._chatterbox is not None:
-                if self._caricato("chatterbox"):
-                    scaricati.append("chatterbox")
-                try:
-                    self._chatterbox.close()
-                except Exception:  # noqa: BLE001
-                    log.warning("chiusura di chatterbox fallita", exc_info=True)
-                self._chatterbox = None
-                self._set_stato("chatterbox", "unloaded")
             if tranne != "kokoro" and self._caricato("kokoro"):
                 self._kokoro.close()
                 scaricati.append("kokoro")
@@ -372,8 +345,6 @@ class TtsRouter:
                 self._kokoro.synth(testo, voce, lingua, 1.0)
             elif engine_id == "piper" and self._piper is not None:
                 self._piper.synth(testo, voce, lingua, 1.0)
-            elif engine_id == "chatterbox":
-                self._get_chatterbox().synth(testo, voce, lingua, 1.0)
             else:
                 eng = self._get_venv_engine(engine_id)
                 if eng is None:
@@ -388,23 +359,10 @@ class TtsRouter:
             self._set_stato(engine_id, "error", str(e), time.perf_counter() - t0)
             log.error("TTS: precaricamento di '%s' fallito: %s", engine_id, e)
 
-    # --- Chatterbox pigro -------------------------------------------------
-
-    def _get_chatterbox(self) -> ChatterboxTtsEngine:
-        with self._lock:
-            if self._chatterbox is None:
-                self._chatterbox = _nuovo_chatterbox(self._cfg)
-            return self._chatterbox
-
     @property
-    def clone_available(self) -> bool:
-        """True se il clone (venv + helper) e' disponibile su disco."""
-        if not self._clone_enabled:
-            return False
-        try:
-            return self._get_chatterbox().available
-        except Exception:  # noqa: BLE001
-            return False
+    def clone_engine(self) -> str:
+        """The engine that speaks a voice kept as a sample in the cloning folder when nothing says which: the one chosen in Settings > Voice, if it reads that folder."""
+        return catalog.sample_engine(self._cfg)
 
     def _cloned_ref(self, voice: str) -> str | None:
         """Path del wav di riferimento se `voice` e' una voce clonata, altrimenti None."""
@@ -457,7 +415,7 @@ class TtsRouter:
         self._kokoro.load()
 
     def synth(self, text: str, voice: str, lang: str, speed: float,
-              engine: str = "", style: dict | None = None):
+              engine: str = "", style: dict | None = None, params: dict | None = None):
         richiedi_attivi()
         # Numeri/unita'/sigle in forma pronunciabile: qui perche' e' il punto di
         # passaggio COMUNE a tutti i motori e a tutti i chiamanti (sessioni
@@ -481,28 +439,27 @@ class TtsRouter:
             # rispondeva "Voice not found" (misurato su /tts/test).
             eng = self._engine_avatar_attivo(voice)
         if eng:
-            return self._synth_con(eng, text, voice, lang, speed, style)
+            return self._synth_con(eng, text, voice, lang, speed, style, params)
         # Nessun avatar e nessun motore: si deduce dalla voce, come si e' sempre
-        # fatto. Clonata -> Chatterbox, Piper -> Piper, il resto -> Kokoro.
+        # fatto. Clonata -> il motore di cloning scelto, Piper -> Piper, il resto -> Kokoro.
         # Anche qui vale la regola della VRAM: il motore che serve entra da solo
         # in memoria, quindi gli altri devono uscire.
         if self.is_cloned(voice):
-            self._solo_questo("chatterbox")
-            return self._get_chatterbox().synth(text, voice, lang, speed)
+            return self._synth_con(self.clone_engine, text, voice, lang, speed, style, params)
         if self.is_piper(voice):
             self._solo_questo("piper")
             return self._piper.synth(text, voice, lang, speed)
         # Voci proprie di un motore del catalogo (es. "ryan" di Qwen3-TTS, gli
         # speaker di serie di XTTS): finivano a Kokoro, che non le conosce.
         m = self.motore_di_voce(voice)
-        if m and m not in ("kokoro", "piper", "chatterbox"):
+        if m and m not in ("kokoro", "piper"):
             # La voce e' di un motore il cui modello puo' mancare: lo si dice,
             # invece di farla leggere a Kokoro che non la conosce.
             self._richiedi_modello(m)
             # Solo se disponibile: `_synth_con` ripiega richiamando `synth`, e con
             # un motore assente si girerebbe in tondo.
             if self.engine_available(m):
-                return self._synth_con(m, text, voice, lang, speed, style)
+                return self._synth_con(m, text, voice, lang, speed, style, params)
         self._solo_questo("kokoro")
         return self._kokoro.synth(text, voice, lang, speed)
 
@@ -541,7 +498,7 @@ class TtsRouter:
             eng = self._get_venv_engine(eng_id)
             if eng is not None and eng.available:
                 with caricamento(f"tts:{eng_id}"):
-                    yield from eng.synth_stream(text, voice, lang, speed, style)
+                    yield from eng.synth_stream(text, voice, lang, speed, style, self._to_engine(eng_id, None))
                 return
         yield self.synth(text, voice, lang, speed, engine, style)
 
@@ -592,8 +549,33 @@ class TtsRouter:
                      engine_id, ", ".join(altri))
             self._scarica(tranne=engine_id)
 
+    def _params_for(self, engine_id: str, override: dict | None = None) -> dict:
+        """Every setting of the engine: default, the saved value, the value one request gives."""
+        return speech_params.effective(getattr(self._cfg, "speech_params", {}), engine_id, override)
+
+    def _to_engine(self, engine_id: str, override: dict | None) -> dict:
+        """What the engine is sent: its settings that differ from its own defaults (the text splitting is done here, not by the engine)."""
+        sent = speech_params.changed(engine_id, self._params_for(engine_id, override))
+        return {k: v for k, v in sent.items() if k not in ("split", "split_chars")}
+
+    def _in_parti(self, engine_id: str, text: str, override: dict | None, uno):
+        """`uno(part, sent_settings)` for the whole text, or for its parts when the engine's \"read in parts\" setting is on: the audio is joined with a short pause."""
+        p = self._params_for(engine_id, override)
+        sent = self._to_engine(engine_id, override)
+        parts = split_text.split(text, int(p["split_chars"])) if p.get("split") else [text]
+        if len(parts) < 2:
+            return uno(text, sent)
+        import numpy as np
+        out, rate = [], 0
+        for part in parts:
+            samples, rate = uno(part, sent)
+            if out:
+                out.append(np.zeros(int(0.15 * rate), dtype=np.float32))
+            out.append(np.asarray(samples, dtype=np.float32))
+        return np.concatenate(out), rate
+
     def _synth_con(self, engine_id: str, text: str, voice: str, lang: str,
-                   speed: float, style: dict | None = None):
+                   speed: float, style: dict | None = None, params: dict | None = None):
         """Sintesi col motore RICHIESTO. Se non e' disponibile si ripiega sulla
         deduzione dalla voce: meglio una voce diversa che nessun audio in mezzo
         a una conversazione."""
@@ -604,15 +586,11 @@ class TtsRouter:
         if engine_id == "kokoro":
             self._solo_questo(engine_id)
             with caricamento("tts:kokoro"):
-                return self._kokoro.synth(text, voice, lang, speed)
+                return self._in_parti(engine_id, text, params, lambda t, ps: self._kokoro.synth(t, voice, lang, speed))
         if engine_id == "piper" and self._piper is not None:
             self._solo_questo(engine_id)
             with caricamento("tts:piper"):
-                return self._piper.synth(text, voice, lang, speed)
-        if engine_id == "chatterbox":
-            self._solo_questo(engine_id)
-            with caricamento("tts:chatterbox"):
-                return self._get_chatterbox().synth(text, voice, lang, speed)
+                return self._in_parti(engine_id, text, params, lambda t, ps: self._piper.synth(t, voice, lang, speed, ps))
         if engine_id == "cloud":
             # Nessuna memoria da liberare: la sintesi la fa il provider. Se non e' pronto o rifiuta, l'errore arriva com'e': niente voce locale al suo posto.
             from .. import cloud_speech
@@ -630,7 +608,7 @@ class TtsRouter:
             eng = self._get_venv_engine(engine_id)
             if eng is not None and eng.available:
                 with caricamento(f"tts:{engine_id}"):
-                    return eng.synth(text, voice, lang, speed, style)
+                    return self._in_parti(engine_id, text, params, lambda t, ps: eng.synth(t, voice, lang, speed, style, ps))
         log.warning("motore '%s' non disponibile: ripiego sulla voce '%s'",
                     engine_id, voice)
         return self.synth(text, voice, lang, speed)
@@ -666,13 +644,6 @@ class TtsRouter:
             self._piper.device = getattr(cfg, "piper_device", "cpu")
             self._piper.memory = getattr(cfg, "piper_gpu_memory", "dedicated")
             self._piper._voices.clear()
-        # Chatterbox: chiudi il subprocess -> ricreato col nuovo device al prossimo uso
-        if self._chatterbox is not None and tocca("chatterbox"):
-            try:
-                self._chatterbox.close()
-            except Exception:  # noqa: BLE001
-                pass
-            self._chatterbox = None
         # Motori in venv: il device si passa all'avvio, quindi si riavviano solo
         # se e' davvero cambiato (riavviarli tutti costerebbe un reload da GB).
         for eid, eng in list(self._venv_engines.items()):
@@ -691,8 +662,6 @@ class TtsRouter:
                 self._stato.pop(eid, None)
 
     def close(self) -> None:
-        if self._chatterbox is not None:
-            self._chatterbox.close()
         for eng in list(self._venv_engines.values()):
             try:
                 eng.close()

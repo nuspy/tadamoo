@@ -1195,6 +1195,79 @@ def set_wake(req) -> dict:
         _write(data)
     return wake()
 
+# ---------------------------------------------------------------------------------------- the engine a voice is cloned with
+CLONE_ENGINES = ("xtts", "qwen3tts", "zonos3")        # voice/settings_bridge.py holds the same list (a test compares)
+
+
+def clone_engine() -> dict:
+    """The engine a voice is cloned with (the avatar wizard's voice sample, a voice made from a clip): one of CLONE_ENGINES, XTTS v2 until chosen."""
+    stored = _read().get("clone_engine")
+    return {"engine": stored if stored in CLONE_ENGINES else CLONE_ENGINES[0], "engines": list(CLONE_ENGINES)}
+
+
+def set_clone_engine(req) -> dict:
+    if not isinstance(req, dict) or set(req) != {"engine"}:
+        raise VoiceSettingsError("body", "Send {\"engine\": ...}.", "Manda {\"engine\": ...}.")
+    if req["engine"] not in CLONE_ENGINES:
+        raise VoiceSettingsError("engine", f"engine is {', '.join(CLONE_ENGINES)}.", f"engine è {', '.join(CLONE_ENGINES)}.")
+    with _lock:
+        data = _read(strict=True)
+        data["clone_engine"] = req["engine"]
+        _write(data)
+    return clone_engine()
+
+
+# ---------------------------------------------------------------------------------------- the settings of each speech engine
+_speech_module = None
+
+
+def _speech():
+    """voice/callbridge/engines/speech_params.py, loaded by its file (the package it sits in starts the engines): the list of what each engine lets the person set."""
+    global _speech_module
+    if _speech_module is None:
+        import importlib.util
+        path = Path(__file__).resolve().parent.parent / "voice" / "callbridge" / "engines" / "speech_params.py"
+        spec = importlib.util.spec_from_file_location("speech_params", path)
+        _speech_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_speech_module)
+    return _speech_module
+
+
+def _speech_entry(sp, engine: str, saved) -> dict:
+    return {"id": engine, "specs": sp.specs(engine), "values": sp.effective(saved, engine), "defaults": sp.defaults(engine)}
+
+
+def speech_params() -> dict:
+    """Every speech engine with what can be set on it (range, default) and the values in use."""
+    sp, saved = _speech(), _read().get("speech")
+    return {"engines": [_speech_entry(sp, e, saved) for e in sp.engines()]}
+
+
+def set_speech_params(req) -> dict:
+    """{"engine": id, "values": {setting: value}}: the engine's settings as the card shows them; only what differs from the defaults is kept. Answers the engine's entry."""
+    sp = _speech()
+    if not isinstance(req, dict) or set(req) != {"engine", "values"}:
+        raise VoiceSettingsError("body", "Send {\"engine\": ..., \"values\": {...}}.", "Manda {\"engine\": ..., \"values\": {...}}.")
+    engine = req["engine"]
+    if engine not in sp.engines():
+        raise VoiceSettingsError("engine", f"engine is {', '.join(sp.engines())}.", f"engine è {', '.join(sp.engines())}.")
+    try:
+        values = sp.clean(engine, req["values"], strict=True)
+    except ValueError as e:
+        raise VoiceSettingsError("values", str(e), str(e)) from None
+    with _lock:
+        data = _read(strict=True)
+        speech = dict(data.get("speech") or {})
+        part = sp.changed(engine, {**sp.defaults(engine), **values})
+        if part:
+            speech[engine] = part
+        else:
+            speech.pop(engine, None)
+        data["speech"] = speech
+        _write(data)
+    return _speech_entry(sp, engine, speech)
+
+
 # ---------------------------------------------------------------------------------------- ZONOS3-Mini
 # voice/settings_bridge.py holds the same bounds (a test compares)
 ZONOS3_DEFAULT = {"decoder": "light", "rate": 1.0, "speed": 1.15, "clone": "embedding"}

@@ -127,7 +127,7 @@ def test_release_between_sweeps_before_the_first_line_and_after_each(monkeypatch
 
 
 def test_every_voice_process_sweeps():
-    for name in ("chatterbox", "cosyvoice", "dia", "kokoro", "orpheus", "qwen3tts", "xtts"):
+    for name in ("dia", "kokoro", "orpheus", "qwen3tts", "xtts"):
         text = (ENGINES / f"{name}_tts_helper.py").read_text(encoding="utf-8")
         assert "import vram_backing" in text and "vram_backing.release_between(sys.stdin)" in text, name
     stt = (ENGINES / "dictation_stt_helper.py").read_text(encoding="utf-8")

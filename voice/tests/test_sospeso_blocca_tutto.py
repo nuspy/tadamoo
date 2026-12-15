@@ -114,7 +114,7 @@ def test_tts_scelta_del_motore_si_salva_senza_caricare(sospeso):
     r._attivo = "kokoro"
     r._stato = {}
     r._venv_engines = {}
-    r._chatterbox = r._piper = None
+    r._piper = None
     r._lock = threading.Lock()
     r._cfg = Config()
     r._kokoro = types.SimpleNamespace(close=lambda: None)

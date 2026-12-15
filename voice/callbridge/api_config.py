@@ -175,7 +175,7 @@ def config_put():
             # modello/device/precisione. TTS: il motore attivo che era in memoria
             # viene ricaricato subito, gli altri al prossimo uso.
             # I campi si derivano dal CATALOGO dei motori: la lista era cablata e
-            # i motori aggiunti dopo (XTTS, CosyVoice, Orpheus, Dia) cambiavano
+            # i motori aggiunti dopo (XTTS, Orpheus, Dia) cambiavano
             # device senza che il loro helper venisse mai riavviato — restava
             # acceso col device precedente.
             # Cambio di avatar attivo: il motore TTS segue la voce della

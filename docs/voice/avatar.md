@@ -83,8 +83,8 @@ in this order: name, photo, voice sample (optional), short video (optional). The
   MuseTalk: a video, when given, waits for `POST /avatar/prepare`, which the person starts. Without OpenCV a photo is refused with
   `needs opencv` (501) and an avatar already made has no mouth files. A video is not used for the mouth shapes yet: they come from the photo.
 - The voice sample is copied to `<models folder>/tts/voices/<name>.<ext>` (the cloning folder, same name rules as `POST /voices/clone`). The
-  avatar's voice is that sample on the first installed cloning engine that speaks the language (CosyVoice, XTTS, Qwen3-TTS, Chatterbox, Dia);
-  with none installed no voice is set and `voice_note` says why (the personality keeps its Kokoro voice). The page then offers "Use for a
+  avatar's voice is that sample cloned by the engine chosen in Settings > Voice (XTTS v2, Qwen3-TTS or ZONOS3-Mini; `clone_engine` in
+  `voice.json`, XTTS v2 until chosen), when it is installed and speaks the language; otherwise no voice is set and `voice_note` says why (the personality keeps its Kokoro voice). The page then offers "Use for a
   personality", which sets the personality's `avatar` and, when there is one, its `voice`.
 - Preparing a clip for MuseTalk (the emergency video: frames, DWPose, latents, masks) is a job of the worker: `POST /avatar/prepare {avatar, clip}`,
   `GET /avatar/prepare` (state, `progress` with phase, percent and `eta_s`), `POST /avatar/prepare/cancel`. One at a time, cancellable

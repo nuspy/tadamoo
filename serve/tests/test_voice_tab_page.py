@@ -146,7 +146,7 @@ class VoiceTabPageTest(unittest.TestCase):
         for card in ("personaPick()", "readerCard()", "VoiceEngines"):
             self.assertIn(card, links)
             self.assertNotIn(card, config)
-        for card in ("modePick()", "hotkeys()", "turnPause()", "VoiceWake", "VoiceInterrupt", "VoiceLanguage", "VoiceWords", "VoiceZonos",
+        for card in ("modePick()", "hotkeys()", "turnPause()", "VoiceWake", "VoiceInterrupt", "VoiceLanguage", "VoiceWords", "VoiceClone",
                      "VoiceMeet.settingsCard", "VoiceAvatar.settingsCard", "VoiceEnhance", "archivesPick()"):
             self.assertIn(card, config)
             self.assertNotIn(card, links)

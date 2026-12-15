@@ -32,7 +32,7 @@ Parameters and limits: [references/parameters.md](references/parameters.md). Wha
 
 ## Speed: what is installed and how to use it
 
-XTTS runs in its own Python (`tts-venvs/xtts`): PyTorch 2.11 with CUDA 12.8, transformers 4.57, the same torch as LTX Studio's inference environment. What it uses: PyTorch's SDPA attention, the model's
+XTTS runs in its own Python (`voice-engines/xtts`): PyTorch 2.11 with CUDA 12.8, transformers 4.57, the same torch as LTX Studio's inference environment. What it uses: PyTorch's SDPA attention, the model's
 key-value cache, the model and the speakers' conditioning latents kept loaded, the seeds of a sentence in one batched pass, takes kept by text and seeds (`--cache FOLDER`), and the longest time of a run
 from the length of its audio (`tadamoo/jobtime.py`).
 

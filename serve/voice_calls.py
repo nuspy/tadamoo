@@ -2,7 +2,7 @@
 long a call may wait for the goodbye of the other side. Stored in voice.json as `calls`; every part that is not there is the Voice's own, so a call
 starts as the avatar does and each choice is made only where a call must differ.
 
-    "calls": {"brain": {"mode": "direct|harness", "effort": "none..max"}, "voice": {"engine": "...", "name": "..."}, "duplex": "full|half",
+    "calls": {"brain": {"mode": "direct|harness", "effort": "none..max", "tools": ["calendar"]}, "voice": {"engine": "...", "name": "..."}, "duplex": "full|half",
               "interruptions": {the fields of Settings > Voice > Speaking over the avatar}, "language": {the fields of the language settings},
               "closing_seconds": 3..60, "listen": "local|cloud"}
     "cloud_speech": {"tts": "<id of a provider of Models > Providers>", "stt": "<id>"}      # the cloud voice and recognizer any session may use
@@ -16,6 +16,7 @@ from serve import voice_settings as vs
 from serve.voice_settings import VoiceSettingsError
 
 CALL_DUPLEX = ("", "full", "half")
+CALL_TOOLS = ("calendar",)          # the read-only tools the direct brain of a call may use besides talking (voice/callbridge/call_tools.py)
 CLOSING_SECONDS = (3, 60)
 CLOSING_DEFAULT = 10
 _ENGINE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
@@ -74,6 +75,11 @@ def speech_providers() -> list[dict]:
     return out
 
 
+def _tools(value) -> list:
+    """The tools of a stored list that calls know, once each, in the order of CALL_TOOLS."""
+    return [t for t in CALL_TOOLS if isinstance(value, list) and t in value]
+
+
 def calls() -> dict:
     """The choices for calls, with the values the voice service uses: a missing or bad value is the Voice's own."""
     stored = _stored()
@@ -83,7 +89,8 @@ def calls() -> dict:
     same_l, language = _merged(stored.get("language"), vs.language(), _clean_language)
     seconds = stored.get("closing_seconds")
     return {"brain": {"mode": brain.get("mode") if brain.get("mode") in vs.BRAIN_MODES else "",
-                      "effort": brain.get("effort") if brain.get("effort") in vs.BRAIN_EFFORTS else ""},
+                      "effort": brain.get("effort") if brain.get("effort") in vs.BRAIN_EFFORTS else "",
+                      "tools": _tools(brain.get("tools"))},
             "voice": {"engine": voice.get("engine") if isinstance(voice.get("engine"), str) and _ENGINE_RE.match(voice["engine"]) else "",
                       "name": voice.get("name") if vs._voice_name_ok(voice.get("name")) else ""},
             "duplex": stored.get("duplex") if stored.get("duplex") in CALL_DUPLEX else "",
@@ -112,8 +119,10 @@ def check_calls(req) -> dict:
     if "brain" in req:
         part = req["brain"]
         if part is not None:
-            if not isinstance(part, dict) or set(part) - {"mode", "effort"}:
-                raise VoiceSettingsError("brain", "The brain of a call has a mode and an effort.", "Il cervello di una chiamata ha una modalità e uno sforzo.")
+            if not isinstance(part, dict) or set(part) - {"mode", "effort", "tools"}:
+                raise VoiceSettingsError("brain", "The brain of a call has a mode, an effort and tools.", "Il cervello di una chiamata ha una modalità, uno sforzo e degli strumenti.")
+            if "tools" in part and not (isinstance(part["tools"], list) and all(t in CALL_TOOLS for t in part["tools"])):
+                raise VoiceSettingsError("tools", "The tools are a list with any of: " + ", ".join(CALL_TOOLS) + ".", "Gli strumenti sono un elenco con alcuni tra: " + ", ".join(CALL_TOOLS) + ".")
             if "mode" in part and part["mode"] != "" and part["mode"] not in vs.BRAIN_MODES:
                 raise VoiceSettingsError("mode", "The mode is direct or harness, or empty for the Voice's own.", "La modalità è direct o harness, oppure vuota per quella della Voce.")
             if "effort" in part and part["effort"] not in vs.BRAIN_EFFORTS:
@@ -195,6 +204,8 @@ def overrides() -> dict:
         out["brain_mode"] = now["brain"]["mode"]
     if now["brain"]["effort"]:
         out["brain_effort"] = now["brain"]["effort"]
+    if now["brain"]["tools"]:
+        out["brain_tools"] = tuple(now["brain"]["tools"])
     if not now["interruptions"]["same"]:
         i = now["interruptions"]
         out.update(interruptions_enabled=i["enabled"], interruption_judge_timeout_ms=i["judge_timeout_ms"], interruption_duck_level=i["duck_level"],

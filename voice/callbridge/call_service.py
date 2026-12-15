@@ -114,7 +114,11 @@ class CallService:
 
     def _direct_brain(self):
         from .brains import DirectBrain
-        brain = DirectBrain(call_config(self.cfg))
+        cfg = call_config(self.cfg)
+        brain = DirectBrain(cfg)
+        if getattr(cfg, "brain_tools", ()):             # the read-only tools the person chose for calls (call_tools.py)
+            from .call_tools import CallTools
+            brain.tools = CallTools(cfg, cfg.brain_tools)
         if self.cfg.calls_archives:                    # this call's own archives: the other side is a third party, so what the archives say to it asks first (rag_client)
             from .rag_client import Knowledge
             brain.knowledge = Knowledge(self.cfg, "call", self.cfg.calls_archives, lang=self.cfg.default_lang)

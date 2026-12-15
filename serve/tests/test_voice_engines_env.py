@@ -1,0 +1,109 @@
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from serve import voice_engines_env as env
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def _make_env(root: Path, name: str) -> None:
+    py = root / name / "Scripts" / "python.exe"
+    py.parent.mkdir(parents=True)
+    py.write_text("")
+
+
+def test_every_engine_has_its_requirements_and_its_finishing_program():
+    data = env.manifest()
+    for name, spec in data["engines"].items():
+        assert (env.ENGINES_DIR / spec["requirements"]).is_file(), name
+        if spec.get("then"):
+            assert (REPO / spec["then"]).is_file(), name
+        assert spec.get("index", "cu128") in data["index"]
+
+
+def test_the_requirements_name_nothing_outside_the_pypi_and_nothing_of_the_old_project():
+    for f in (env.ENGINES_DIR / "requirements").glob("*.txt"):
+        for line in f.read_text(encoding="utf-8").splitlines():
+            assert " @ " not in line and not line.startswith("-e"), (f.name, line)
+            assert "callAPIcall" not in line
+
+
+def test_the_manifest_covers_every_environment_the_engine_catalog_asks_for():
+    catalog = (REPO / "voice" / "callbridge" / "engines" / "catalog.py").read_text(encoding="utf-8")
+    asked = set(re.findall(r'venv="([a-z0-9-]+)"', catalog)) - {""}
+    assert asked <= set(env.manifest()["engines"]), asked
+
+
+def test_the_avatar_is_an_overlay_on_the_voice_python_and_the_others_are_not():
+    steps = env.plan(["avatar", "xtts"], Path("R"), base_python="VOICE_PY", have_uv=False)
+    avatar = [s for s in steps if s["engine"] == "avatar" and s["what"] == "environment"][0]
+    assert avatar["argv"][:5] == ["VOICE_PY", "-m", "venv", "--system-site-packages", str(Path("R") / "avatar")]
+    xtts = [s for s in steps if s["engine"] == "xtts" and s["what"] == "environment"][0]
+    assert xtts["argv"][:3] == ["py", "-3.10", "-m"] and "--system-site-packages" not in xtts["argv"]
+
+
+def test_with_uv_the_environment_and_the_packages_come_from_uv_with_the_gpu_index():
+    steps = env.plan(["voxcpm"], Path("R"), have_uv=True)
+    assert [s["what"] for s in steps] == ["environment", "packages"]
+    assert steps[0]["argv"][1:4] == ["venv", "--python", "3.12"]
+    packages = steps[1]["argv"]
+    assert "--extra-index-url" in packages and packages[packages.index("--extra-index-url") + 1].endswith("/cu128")
+    assert str(env.ENGINES_DIR / "requirements" / "voxcpm.txt") in packages
+
+
+def test_a_code_repository_is_cloned_at_its_commit_and_installed_editable_when_the_manifest_says_so():
+    steps = env.plan(["moss-nano"], Path("R"), have_uv=False)
+    kinds = [s["what"] for s in steps]
+    assert kinds == ["environment", "packages", "clone", "checkout", "editable"]
+    spec = env.manifest()["engines"]["moss-nano"]["repos"][0]
+    assert steps[3]["argv"][-1] == spec["commit"] and len(spec["commit"]) == 40
+    assert "-e" in steps[4]["argv"]
+
+
+def test_an_existing_environment_is_left_alone(tmp_path):
+    _make_env(tmp_path, "xtts")
+    steps = env.plan(["xtts"], tmp_path, have_uv=False)
+    assert [s["what"] for s in steps] == ["exists"]
+    ran = []
+    assert env.install(["xtts"], tmp_path, run=lambda argv: ran.append(argv) or 0, have_uv=False) == {"xtts": "exists"}
+    assert ran == []
+
+
+def test_a_missing_wheel_is_said_and_not_attempted(tmp_path):
+    steps = env.plan(["dia"], tmp_path, have_uv=False)
+    wheel = [s for s in steps if s["what"] == "wheel"][0]
+    assert wheel["argv"] == [] and "build-wheel.ps1" in wheel["note"]
+    (tmp_path / "wheels").mkdir()
+    (tmp_path / "wheels" / env.manifest()["engines"]["dia"]["wheels"][0]).write_text("")
+    wheel = [s for s in env.plan(["dia"], tmp_path, have_uv=False) if s["what"] == "wheel"][0]
+    assert wheel["argv"][-1].endswith(".whl")
+
+
+def test_a_failed_step_stops_that_engine_and_not_the_next_one(tmp_path):
+    seen = []
+
+    def run(argv):
+        seen.append(argv)
+        return 1 if "xtts" in " ".join(argv) and len(seen) == 2 else 0
+
+    out = env.install(["xtts", "orpheus"], tmp_path, run=run, have_uv=False)
+    assert out["xtts"].startswith("packages failed") and out["orpheus"] == "ok"
+    assert not any("xtts" in " ".join(a) and "pip" in a and len(a) > 5 and a is not seen[1] for a in seen[2:])
+
+
+def test_an_unknown_engine_is_refused():
+    with pytest.raises(ValueError):
+        env.plan(["nope"], Path("R"))
+
+
+def test_the_default_folder_is_the_one_in_voice_json_else_the_data_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("TADAMOO_DATA", str(tmp_path))
+    from serve import voice_settings
+    monkeypatch.setattr(voice_settings, "_read", lambda strict=False: {})
+    assert env.default_root() == tmp_path / "voice-engines"
+    named = str(tmp_path / "elsewhere")
+    monkeypatch.setattr(voice_settings, "_read", lambda strict=False: {"venvs_dir": named})
+    assert env.default_root() == Path(named)

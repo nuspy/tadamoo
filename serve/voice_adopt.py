@@ -26,9 +26,7 @@ _REPARSE = 0x400
 
 def default_roots() -> list[str]:
     home = Path.home()
-    roots = [home / ".cache" / "whisper", r"C:\Projects\callAPIcall\call-bridge\models", r"C:\Projects\callAPIcall\tts-venvs\modelli",
-             r"C:\Projects\callAPIcall\avatar\MuseTalk\models", home / "AppData" / "Roaming" / "com.pais.handy" / "models",
-             home / ".cache" / "huggingface" / "hub"]
+    roots = [home / ".cache" / "whisper", home / "AppData" / "Roaming" / "com.pais.handy" / "models", home / ".cache" / "huggingface" / "hub"]
     return [str(r) for r in roots]
 
 

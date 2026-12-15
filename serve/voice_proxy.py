@@ -17,6 +17,7 @@ TIMEOUTS = {"/meetbot/join": 60.0, "/brain/say": 40.0, "/session/start": 60.0, "
 WIZARD_TIMEOUT_S = 120.0                                    # making an avatar: the face is found, the clip and the voice sample are copied
 AVATAR_NAME = r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}"
 DRAFT = r"[0-9a-f]{32}"
+CLONE_NAME = re.compile(r"\w[\w .-]{0,63}")                 # the name of a voice sample (voice/callbridge/handy_compat.py)
 LANG = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})?")
 PYTHON_NAME = re.compile(r"(?:.*[\\/])?(?:python[0-9.]*|py)(?:\.exe)?", re.IGNORECASE)
 NETWORK_PREFIXES = ("\\\\", "//", "\\/", "/\\")
@@ -293,6 +294,13 @@ def _join_now(body: Any) -> dict:
     return body
 
 
+def _voice_name(body: Any) -> dict:
+    body = _fields(body, ("name",), ("name",))
+    if not isinstance(body["name"], str) or not CLONE_NAME.fullmatch(body["name"]):
+        raise Refused(400, "bad_request", "Send the name of a cloned voice.")
+    return body
+
+
 def _autojoin(body: Any) -> dict:
     body = _fields(body, ("enabled",), ("enabled",))
     if not isinstance(body["enabled"], bool):
@@ -317,6 +325,7 @@ ROUTES: dict[tuple[str, str], Callable[[Any], Any]] = {
     ("POST", "/session/new"): _none,
     ("POST", "/brain/say"): _say,
     ("GET", "/voices/cloned"): _none,
+    ("POST", "/voices/cloned/delete"): _voice_name,
     ("POST", "/brain/voice/confirm"): _voice_confirm,
     ("GET", "/call/approvals"): _none,
     ("GET", "/call/audit"): _none,

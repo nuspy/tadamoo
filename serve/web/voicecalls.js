@@ -1,15 +1,18 @@
 "use strict";
-/* Settings > Voice > Phone calls: how a call is answered. What differs from the Voice for a call: the brain and its effort, the voice, the cloud providers that speak and
-   listen, full or half duplex, the wait for the goodbye, speaking over the call and the language. Each part starts as the Voice's own ("same"); the choices are
-   voice.json `calls` and `cloud_speech` (GET and POST api/voice/calls, this PC only). A change reaches the next call, never one in progress. What the server says enters
-   the page as text. */
+/* Settings > Voice > Phone calls: how a call is answered. What differs from the Voice for a call: the brain, its effort and its read-only tools, the voice engine and
+   the voice (chosen from what the voice service has installed, or the cloud), the cloud providers that speak and listen, full or half duplex, the wait for the goodbye,
+   speaking over the call and the language. Each part starts as the Voice's own ("same"); the choices are voice.json `calls` and `cloud_speech` (GET and POST
+   api/voice/calls, this PC only). The engines and their voices are read from the voice service (the same lists as the personalities'). A change reaches the next
+   call, never one in progress. What the server says enters the page as text. */
 (function () {
   const host = document.getElementById("vph-calls-root");
   if (!host) return;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
   const SECONDS = [["duck_min_voice_s", 0.05, 2], ["interrupt_min_voice_s", 0.1, 3], ["duck_release_s", 0.5, 10]];
+  const TOOLS = ["calendar"];
   let cfg = null, note = { text: "", bad: false };
+  let catalog = null;       // {entries, cloned, model}: the voice service's engines with their voices, and the engine the Voice speaks with; null while it does not answer
 
   const msgOf = r => {
     const e = r.data && r.data.error;
@@ -43,6 +46,14 @@
     sel.onchange = () => onchange(sel.value);
     return field(id, label, sel, help);
   }
+  const svc = (method, path) => api("POST", "api/voice/service/call", { method, path });
+  async function loadCatalog() {
+    const [list, cloned, models] = await Promise.all([svc("GET", "/engines/voices"), svc("GET", "/voices/cloned"), api("GET", "api/voice/models")]);
+    if (!list.ok) { catalog = null; return; }
+    const tts = models.ok ? (models.data.services || []).find(x => x.id === "tts") : null;
+    catalog = { entries: list.data.models || [], model: tts ? tts.selected : "",
+      cloned: ((cloned.ok && cloned.data.voices) || []).map(x => (typeof x === "string" ? x : (x && x.name) || "")).filter(Boolean) };
+  }
   function check(id, label, checked, onchange) {
     const row = el("label", "vo-check"), input = el("input");
     input.type = "checkbox"; input.id = id; input.checked = checked; input.onchange = () => onchange(input.checked);
@@ -64,15 +75,31 @@
   const same = [["", T("vc.same")]];
 
   function brainBlock() {
-    const b = cfg.brain;
+    const b = cfg.brain, on = new Set(b.tools || []);
+    const tools = TOOLS.map(t => check("vc-tool-" + t, T("vc.tools." + t), on.has(t), v => save({ brain: { tools: TOOLS.filter(x => (x === t ? v : on.has(x))) } })));
     return [select("vc-brain", T("vc.brain"), [...same, ["direct", T("vc.brain.direct")], ["harness", T("vc.brain.harness")]], b.mode, v => save({ brain: { mode: v } }), T("vc.brain.help")),
-      select("vc-effort", T("vc.effort"), [...same, ...EFFORTS.map(e => [e, e])], b.effort, v => save({ brain: { effort: v } }))];
+      select("vc-effort", T("vc.effort"), [...same, ...EFFORTS.map(e => [e, e])], b.effort, v => save({ brain: { effort: v } })),
+      el("h4", "vo-h", T("vc.tools")), el("p", "vo-help", T("vc.tools.help")), ...tools];
+  }
+  function engineField(v) {
+    const options = [...same, ["cloud", T("vc.voice.engine.cloud")], ...(catalog ? catalog.entries.filter(e => e.is_downloaded).map(e => [e.engine, e.name]) : [])];
+    if (v.engine && !options.some(o => o[0] === v.engine)) options.push([v.engine, v.engine]);        // a stored engine the service does not list stays visible
+    // another engine has other voices: the voice goes back to the engine's own when the engine changes
+    return select("vc-voice-engine", T("vc.voice.engine"), options, v.engine, x => save({ voice: { engine: x, name: "" } }), T(catalog ? "vc.voice.engine.help" : "vc.voice.engine.down"));
+  }
+  function voiceField(v) {
+    const entry = !catalog || v.engine === "cloud" ? null
+      : v.engine ? catalog.entries.find(e => e.engine === v.engine) : catalog.entries.find(e => e.model === catalog.model);
+    if (!entry) return text("vc-voice-name", T("vc.voice.name"), v.name, 80, x => save({ voice: { name: x } }), "", T(v.engine === "cloud" ? "vc.voice.name.cloud" : "vc.voice.name.free"));
+    const names = [...new Set([...(entry.voices || []).map(x => x.voice), ...(entry.is_cloning ? catalog.cloned : [])])];
+    const options = [...same, ...names.map(n => [n, n])];
+    if (v.name && !names.includes(v.name)) options.push([v.name, v.name]);                              // a stored voice the engine does not list stays visible
+    return select("vc-voice-name", T("vc.voice.name"), options, v.name, x => save({ voice: { name: x } }), names.length ? "" : T("vc.voice.name.none", entry.name));
   }
   function voiceBlock() {
     const v = cfg.voice, listen = cfg.listen, tts = cfg.providers.filter(p => p.role === "tts"), stt = cfg.providers.filter(p => p.role === "stt");
     const provider = (id, label, list, value, role) => select(id, label, [["", T("vc.cloud.none")], ...list.map(p => [p.id, p.name + (p.ready ? "" : " (" + T("vc.cloud.nokey") + ")")])], value, x => save({ cloud: { [role]: x } }));
-    return [text("vc-voice-engine", T("vc.voice.engine"), v.engine, 40, x => save({ voice: { engine: x } }), "cloud", T("vc.voice.engine.help")),
-      text("vc-voice-name", T("vc.voice.name"), v.name, 80, x => save({ voice: { name: x } })),
+    return [engineField(v), voiceField(v),
       select("vc-listen", T("vc.listen"), [...same, ["local", T("vc.listen.local")], ["cloud", T("vc.listen.cloud")]], listen, x => save({ listen: x })),
       provider("vc-cloud-tts", T("vc.cloud.tts"), tts, cfg.cloud.tts, "tts"), provider("vc-cloud-stt", T("vc.cloud.stt"), stt, cfg.cloud.stt, "stt"), el("p", "vo-help", T("vc.cloud.help"))];
   }
@@ -115,6 +142,8 @@
   async function refresh() {
     const r = await api("GET", "api/voice/calls");
     if (r.ok) cfg = r.data; else note = { text: msgOf(r), bad: true };
+    paint();
+    await loadCatalog();
     paint();
   }
   paint();

@@ -186,6 +186,7 @@
     chips.append(chip(state, f.state === "loaded" ? "vl-ok" : f.state === "error" ? "vl-warn" : ""));
     if (!f.installed) chips.append(chip(T("vl.notinstalled"), "vl-warn"));
     box.append(h, chips);
+    if (f.id === "tts" && window.VoiceSpeech && f.engine) box.append(window.VoiceSpeech.link(f.engine));
 
     // the choices: each one is written to the voice settings as it is made
     const sw = el("label", "vl-check"), cb = el("input");

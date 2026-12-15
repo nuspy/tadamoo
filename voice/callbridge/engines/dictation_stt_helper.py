@@ -42,8 +42,7 @@ except ImportError:
     import vram_backing
 
 # Protezione dello stdout del protocollo PRIMA di importare librerie: un loro
-# print() finirebbe nel flusso e lo corromperebbe (gotcha gia' pagato con
-# l'helper Chatterbox).
+# print() finirebbe nel flusso e lo corromperebbe.
 _OUT = sys.stdout.buffer
 sys.stdout = sys.stderr
 

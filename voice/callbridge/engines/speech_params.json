@@ -1,0 +1,45 @@
+{
+  "common": [
+    {"id": "split", "kind": "bool", "default": false, "scope": "read", "group": "text"},
+    {"id": "split_chars", "kind": "int", "min": 60, "max": 400, "step": 10, "default": 200, "scope": "read", "group": "text"}
+  ],
+  "engines": {
+    "kokoro": [],
+    "piper": [
+      {"id": "noise_scale", "kind": "float", "min": 0.0, "max": 1.0, "step": 0.01, "default": 0.667, "scope": "read", "group": "voice"},
+      {"id": "noise_w_scale", "kind": "float", "min": 0.0, "max": 1.0, "step": 0.01, "default": 0.8, "scope": "read", "group": "voice"},
+      {"id": "volume", "kind": "float", "min": 0.2, "max": 2.0, "step": 0.05, "default": 1.0, "scope": "read", "group": "voice"}
+    ],
+    "xtts": [
+      {"id": "temperature", "kind": "float", "min": 0.1, "max": 1.5, "step": 0.05, "default": 0.75, "scope": "read", "group": "voice"},
+      {"id": "top_k", "kind": "int", "min": 1, "max": 100, "step": 1, "default": 50, "scope": "read", "group": "voice"},
+      {"id": "top_p", "kind": "float", "min": 0.1, "max": 1.0, "step": 0.05, "default": 0.85, "scope": "read", "group": "voice"},
+      {"id": "repetition_penalty", "kind": "float", "min": 1.0, "max": 20.0, "step": 0.5, "default": 10.0, "scope": "read", "group": "voice"},
+      {"id": "length_penalty", "kind": "float", "min": 0.5, "max": 2.0, "step": 0.1, "default": 1.0, "scope": "read", "group": "voice"},
+      {"id": "max_ref_length", "kind": "int", "min": 6, "max": 30, "step": 1, "default": 30, "scope": "clone", "group": "sample"},
+      {"id": "gpt_cond_len", "kind": "int", "min": 3, "max": 30, "step": 1, "default": 6, "scope": "clone", "group": "sample"},
+      {"id": "sound_norm_refs", "kind": "bool", "default": false, "scope": "clone", "group": "sample"}
+    ],
+    "qwen3tts": [
+      {"id": "instruct", "kind": "text", "max": 200, "default": "", "scope": "read", "group": "voice"},
+      {"id": "temperature", "kind": "float", "min": 0.1, "max": 1.5, "step": 0.05, "default": 0.9, "scope": "read", "group": "voice"},
+      {"id": "top_k", "kind": "int", "min": 1, "max": 100, "step": 1, "default": 50, "scope": "read", "group": "voice"},
+      {"id": "top_p", "kind": "float", "min": 0.1, "max": 1.0, "step": 0.05, "default": 1.0, "scope": "read", "group": "voice"},
+      {"id": "repetition_penalty", "kind": "float", "min": 1.0, "max": 2.0, "step": 0.05, "default": 1.05, "scope": "read", "group": "voice"}
+    ],
+    "orpheus": [
+      {"id": "temperature", "kind": "float", "min": 0.1, "max": 1.5, "step": 0.05, "default": 0.6, "scope": "read", "group": "voice"},
+      {"id": "top_p", "kind": "float", "min": 0.1, "max": 1.0, "step": 0.05, "default": 0.95, "scope": "read", "group": "voice"},
+      {"id": "repetition_penalty", "kind": "float", "min": 1.0, "max": 2.0, "step": 0.05, "default": 1.1, "scope": "read", "group": "voice"},
+      {"id": "max_new_tokens", "kind": "int", "min": 500, "max": 6000, "step": 100, "default": 3500, "scope": "read", "group": "length"}
+    ],
+    "dia": [
+      {"id": "guidance_scale", "kind": "float", "min": 1.0, "max": 8.0, "step": 0.5, "default": 3.0, "scope": "read", "group": "voice"},
+      {"id": "temperature", "kind": "float", "min": 0.5, "max": 2.5, "step": 0.1, "default": 1.8, "scope": "read", "group": "voice"},
+      {"id": "top_p", "kind": "float", "min": 0.1, "max": 1.0, "step": 0.05, "default": 0.9, "scope": "read", "group": "voice"},
+      {"id": "top_k", "kind": "int", "min": 1, "max": 100, "step": 1, "default": 45, "scope": "read", "group": "voice"},
+      {"id": "max_new_tokens", "kind": "int", "min": 500, "max": 6000, "step": 100, "default": 3072, "scope": "read", "group": "length"}
+    ],
+    "zonos3": []
+  }
+}

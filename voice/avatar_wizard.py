@@ -9,8 +9,8 @@ folder and short enough. The file name the client sent is never used and a draft
 `finish` writes `<avatars>/<name>/`: `poster.jpg`, `wav2lip/` (the straightened face and the mouth box, with a default mouth position the person
 can correct), `visemes/` (the mouth sprites made from the photo), `clips/` with the video, `poses/`, and `avatar.json`. It answers with the render
 modes the files allow. The voice sample goes to the cloning folder of the TTS, `<models folder>/tts/
-voices/<name>.<ext>`; the avatar's voice is that sample on a cloning engine only when such an engine is installed, else nothing is set and the
-reason is said. The MuseTalk preparation of the clip is a separate job (`AvatarClient.prepare`)."""
+voices/<name>.<ext>`; the avatar's voice is that sample cloned by the engine chosen in Settings > Voice (XTTS v2, Qwen3-TTS or ZONOS3-Mini) only when it is installed, else nothing
+is set and the reason is said. The MuseTalk preparation of the clip is a separate job (`AvatarClient.prepare`)."""
 from __future__ import annotations
 
 import logging
@@ -38,8 +38,6 @@ VIDEO_MAX_S = 120.0
 SAMPLE_S = (3.0, 120.0)                     # a voice sample, when its length can be read (wav)
 NAME_MAX = 40
 DRAFT_RE = re.compile(r"[0-9a-f]{32}")
-# a cloning engine, best first for a wizard that mostly serves Italian; the engine must cover the language and be installed
-CLONING_ORDER = ("cosyvoice", "xtts", "qwen3tts", "chatterbox", "dia")
 AUDIO_MAGIC = {"wav": lambda h: h[:4] == b"RIFF" and h[8:12] == b"WAVE", "mp3": lambda h: h[:3] == b"ID3" or (h[0] == 0xFF and h[1] & 0xE0 == 0xE0),
                "flac": lambda h: h[:4] == b"fLaC", "ogg": lambda h: h[:4] == b"OggS"}
 
@@ -109,20 +107,14 @@ def _wav_seconds(path: Path) -> float | None:
 
 
 def cloning_engine(cfg, language: str = "it", router=None) -> tuple[str, str]:
-    """(engine id, "") of the first installed cloning engine that covers `language`, else ("", why not)."""
+    """(engine id, "") of the engine chosen in Settings > Voice to clone with, when it covers `language` and is installed, else ("", why not)."""
     from callbridge.engines import catalog
-    reasons = []
-    for engine in CLONING_ORDER:
-        spec = catalog.spec(engine)
-        if spec is None:
-            continue
-        if spec.langs and language not in spec.langs:
-            reasons.append(f"{spec.name} does not speak {language}")
-        elif catalog.disponibile(cfg, spec, router):
-            return engine, ""
-        else:
-            reasons.append(catalog.modello_mancante(cfg, spec) or f"{spec.name} has no environment installed")
-    return "", "no voice-cloning engine is installed (" + "; ".join(reasons[:3]) + ")"
+    spec = catalog.spec(catalog.clone_engine(cfg))
+    if spec.langs and language not in spec.langs:
+        return "", f"{spec.name} does not speak {language}"
+    if catalog.disponibile(cfg, spec, router):
+        return spec.id, ""
+    return "", catalog.modello_mancante(cfg, spec) or f"{spec.name} has no environment installed"
 
 
 class Wizard:
@@ -305,4 +297,23 @@ class Wizard:
         engine, why = cloning_engine(self.cfg, language, router)
         if not engine:
             return {"voice": {}, "voice_sample": name, "voice_note": f"the voice sample is saved as {name} but not used yet: {why}. The personality keeps its Kokoro voice."}
+        if engine == "zonos3":
+            return self._zonos3_voice(folder / f"{name}.{ext}", name, language)
         return {"voice": {"engine": engine, "voice": name}, "voice_sample": name, "voice_note": ""}
+
+    def _zonos3_voice(self, sample: Path, name: str, language: str) -> dict:
+        """ZONOS3-Mini makes a voice of its own from the sample, saved under a name no other of its voices has."""
+        from callbridge.engines import zonos3_voices as zv
+        from voice import zonos3_routes
+        own, model = zv.own_dir(models_store.root()), models_store.folder("tts", "zonos3-mini")
+        taken = set(zv.own_voices(own)) | set(zv.default_voices(model))
+        voice, n = name, 1
+        while voice in taken:
+            n += 1
+            voice = f"{name}-{n}"
+        try:
+            made = zonos3_routes.make_clone(self.cfg, sample.read_bytes(), getattr(self.cfg, "zonos3_clone", "embedding"), language)
+            zv.save(own, made["draft"], voice, model)
+        except (zonos3_routes.CloneError, zv.VoiceError, OSError) as e:
+            return {"voice": {}, "voice_sample": name, "voice_note": f"the voice sample is saved as {name} but ZONOS3-Mini did not clone it: {e}. The personality keeps its Kokoro voice."}
+        return {"voice": {"engine": "zonos3", "voice": voice}, "voice_sample": name, "voice_note": ""}
