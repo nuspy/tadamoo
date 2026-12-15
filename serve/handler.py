@@ -164,7 +164,6 @@ _SKILLS = None                                        # the skill manager's side
 _SKILLS_JOBS = Jobs()                                 # the one installation that runs at a time, whichever request asks
 _LLM = None                                           # the Providers page's side of llmswitch, made on first use
 
-
 def _project_store() -> ProjectStore:
     global _PROJECTS
     if _PROJECTS is None:

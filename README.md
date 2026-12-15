@@ -172,7 +172,6 @@ sudo deploy/linux/install.sh install --components harness,basalt --public-name t
 The installer takes the engine you ask for (`--components harness,basalt,strata`), writes the systemd service and a ready recipe for nginx, Caddy or Nginx Proxy Manager, and fetches Strata from its own release with a checksum (`--strata-download`). Docker files and a Helm chart for Kubernetes and k3s are in `deploy/`. See [docs/deploy.md](docs/deploy.md).
 
 Basalt-Plus needs an NVIDIA Blackwell GPU (RTX 50 series, compute capability 12.0). Without one the harness still runs through any provider above.
-
 ## Learn more
 
 - [Manual](docs/harness-manual.md) and [harness reference](docs/harness.md)
@@ -182,13 +181,11 @@ Basalt-Plus needs an NVIDIA Blackwell GPU (RTX 50 series, compute capability 12.
 - [Voice and avatars](docs/voice/service.md), [media](docs/media/README.md), [Telegram](docs/telegram.md), [computer control](docs/computer-control.md)
 - [Engines](docs/engines-protocol.md), [building from source](docs/building.md), [the `.basalt` model file](docs/model-file.md)
 - [Reference](docs/reference/differences-from-basalt.md): what this fork changes in Basalt, the settings one by one, the Windows scripts and the original Basalt README
-
 ## Status
 
 **The first version is almost finished.** Two things are still missing, and they do not work yet: telephony (calls through a real phone) and the USB device with its model. Everything else is built and in use.
 
 TaDaMoo is under active development. Some parts were built and tested with stand-ins and are not yet proven on every real device: parts of the voice stack, the phone avatars, the remote-server setup and computer control, whose test on a real screen is still to be run. Each documentation page says what was run and what was not.
-
 ## License
 
 The code in this repository is not licensed under one licence. What is whose:

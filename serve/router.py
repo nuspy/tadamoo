@@ -23,6 +23,7 @@ from serve.engine.errors import EngineDied, EngineStartError, EngineStuck, GpuBu
 from serve.live import LiveRequests
 from serve.parking import ModelCache
 from serve.service import Outcome, available_ram_mib
+from serve.prometheus import Peaks
 from serve.startup import FAILED, READY, REGISTER_WAIT_S, STARTING
 
 WAITING, GRANTED, FAILED, LEFT = "waiting", "granted", "failed", "left"
@@ -105,6 +106,7 @@ class Router:
         self.stopping = False
         self.worker = None
         self.live = LiveRequests()                      # the running requests, for answer now
+        self.peaks = Peaks()                            # each model's high-water marks since start, for /metrics
 
     def replicas_for(self, svc):
         return self.pools.get(svc, (svc,)) if self.pools else (svc,)
@@ -258,6 +260,9 @@ class Router:
                 (sum(x[j][0] for x in acc if j < len(x)), sum(x[j][1] for x in acc if j < len(x)))
                 for j in range(n)
             ]
+        pre = [s["preemptions"] for s in snaps if isinstance(s.get("preemptions"), dict)]
+        if pre:
+            snap["preemptions"] = {"count": sum(x["count"] for x in pre), "seconds": sum(x["seconds"] for x in pre)}
         ct = [s["conversation_totals"] for s in snaps if isinstance(s.get("conversation_totals"), dict)]
         if ct:
             snap["conversation_totals"] = {
