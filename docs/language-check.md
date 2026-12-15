@@ -19,5 +19,5 @@ an old conversation. The switch *After a translation… offer to check it* in th
 ## What the model sees
 
 The text is cut into parts of about 1,800 characters. Code blocks, inline code, maths, links, file paths, images and front matter are put away before the call and put
-back after it (`serve/longform.py`, `protect`), so the model never sees them. The harness, not a model, checks each answer: not empty, not repeating itself, about as long
+back after it (`tadamoo/longform.py`, `protect`), so the model never sees them. The harness, not a model, checks each answer: not empty, not repeating itself, about as long
 as the part (it corrects, it does not rewrite), every marker back. A part that fails is asked once more with what was wrong, then kept as written; the panel says how many.

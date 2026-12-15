@@ -2,14 +2,14 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 10/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 15/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 103 |
-| in corso | 4 |
+| fatto | 108 |
+| in corso | 5 |
 | da committare | 2 |
-| decisione aperta | 4 |
+| decisione aperta | 5 |
 | in attesa | 21 |
 | non iniziato | 9 |
 
@@ -1946,6 +1946,86 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - 10 dicembre: windows-v4.2 752 MB, windows-harness-v4.2 312 MB, android-v4.2 166 MB, linux-complete-v4.2 518 MB, server-linux-v4.2 36 MB (Latest).
 
+### 145. Voce: restano tre motori per clonare, e scegli tu quale (fatto)
+
+15 dicembre, tua richiesta: tolti Chatterbox e CosyVoice. Restano XTTS v2, Qwen3-TTS e ZONOS3-Mini. Nuova scheda «Clonare le voci» in Impostazioni > Voce.
+
+**Fatto e problemi risolti**
+
+- Cancellati motore, helper, voci del catalogo, ambiente nel manifest, requirements, testi e test dei due motori.
+- Il campione di voce di un nuovo avatar usa il motore scelto (XTTS v2 finché non scegli); con ZONOS3-Mini la procedura guidata ne fa una voce sua.
+- Se il motore scelto non è installato lo dice e non ne usa un altro. Suite voice: 2152 test passati.
+
+**Decisioni e punti aperti**
+
+- Sul disco restano, da cancellare solo se lo chiedi: l'ambiente cosyvoice (6,1 GB), i pesi cosyvoice-3 (5,1 GB) e chatterbox (3,0 GB).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Nessuna prova di una clonazione vera con ZONOS3-Mini dalla procedura guidata (solo test con motori finti).
+
+### 147. Riscrittura dell'upstream in serve/ portata (fatto)
+
+15 dicembre: Service, motore (process), router, metriche, rotte Kobold, openapi e intestazione dei modelli sono quelli dell'upstream con le nostre aggiunte a parte. I 102 test di serve che fallivano passano.
+
+**Fatto e problemi risolti**
+
+- Service e motore a mixin come l'upstream; le nostre aggiunte in service_tadamoo.py e process_tadamoo.py.
+- Rotte aggiunte al handler: Kobold, /openapi.json, /docs, /redoc, /api/totals-reset, /api/pricing, /sleep per un modello.
+- Cancellati handler_chat, handler_pages, handler_raw e il client wikibridge della voce; i tre cercatori di Python del RAG sono uno; lo spegnimento per inattività di MinIO e PostgreSQL è in un modulo solo.
+- Suite di serve: 9 rossi su 4.757 nel giro lungo, tutti sistemati o dovuti al carico (le prove con browser passano da sole).
+
+**Decisioni e punti aperti**
+
+- Restano da decidere le funzioni dell'upstream che non abbiamo adottato: tabella delle opzioni (flags.toml), porta della pagina separata, politica delle immagini (rifiutata), controllo della RAM con messaggi, doctor: 36 file di prova nuovi che qui non ci sono.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il servizio e il motore ora girano su codice portato: la prova vera su GPU (caricare un modello e rispondere) non è fatta.
+
+### 148. TaDaMoo è anche un server A2A (fatto)
+
+15 dicembre, tua richiesta, con la sessione TaDaJou: altri agenti mandano compiti a TaDaMoo (Agent Card, message:send, tasks, cancel, file) sulla porta 7232.
+
+**Fatto e problemi risolti**
+
+- Rete scelta nella GUI per chi chiama e per chi TaDaMoo chiama: questo PC, rete interna, Tailscale, tutti, elenco di indirizzi.
+- Più chiavi, ognuna con un insieme di autorizzazioni (competenze, livello, regola sulle domande) da una lista o fatto sulla chiave; la chiave è facoltativa.
+- Prova completa da TaDaJuu: ricerca breve completata in 30 s. Documento docs/a2a-server.md; 59 test.
+
+**Decisioni e punti aperti**
+
+- La chiave per TaDaJuu non è stata creata: il sistema ha bloccato il salvataggio di una credenziale in un file; la fa l'utente dalla GUI.
+
+### 149. Schede dei motori vocali: lettura e clonazione (fatto)
+
+15 dicembre, tua richiesta: Impostazioni > Voce ha «Voci di lettura» (una linguetta per motore) e «Clonare le voci»; ogni motore ha i suoi parametri e l'anteprima.
+
+**Fatto e problemi risolti**
+
+- Parametri veri di XTTS, Qwen3-TTS, Orpheus, Dia e Piper, e «leggi il testo a pezzi» per tutti, con anteprima di una frase.
+- Voci clonate di XTTS e Qwen3: elenco con Ascolta, Rifai e Togli e modulo per un campione nuovo da file o microfono.
+- Qwen3-TTS e Dia ora installati (mancavano pochi file piccoli) e provati con un parametro.
+- Pagina di revisione con gli audio a pezzi spenti e accesi, per giudicare a orecchio: D:\scratch_envtest\voice_review\index.html.
+
+**Decisioni e punti aperti**
+
+- Da giudicare tu a orecchio se la lettura a pezzi migliora XTTS, Qwen3-TTS, Orpheus e Dia; di serie resta spenta.
+
+### 150. Test dell'harness e funzioni dell'upstream sistemati (fatto)
+
+15 dicembre: i 14 test falliti dell'harness e i nove file di test dell'upstream messi da parte ora passano.
+
+**Fatto e problemi risolti**
+
+- Il test del supervisore parlava con il supervisore vero (canale dal nome fisso) e fermava il server: ora usa un canale e un build propri.
+- Test aggiornati alle scelte già prese (a Auto non si chiede nulla, il telefono non chiede, solo i plugin installati) e a Windows (UTF-8, percorsi).
+- Portate: /api/monitor, /api/monitor/clear, 501 per le famiglie OpenAI non servite, n diverso da 1, max_tokens minore di -1, formati KV, CORS a elenco, origini fidate.
+
+**Decisioni e punti aperti**
+
+- Non portati, perché contraddicono scelte tue: limiti sul pensiero (budget), limiti dei campionatori, politica delle immagini; né la riscrittura di config, doctor e porta separata del web.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2449,6 +2529,43 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - La #661 quasi uguale e' stata chiusa da upstream: il modello va proposto dopo le PR piccole, spiegando cosa cambia.
 - Il limite della scrittura e' la banda della RAM: ~2/3 degli esperti stanno in RAM.
 - Da decidere: cancellare il vecchio pack senza MTP (67,6 GiB).
+
+### 144. Capacità apprese: script deterministici dalle attività riuscite (in corso)
+
+15 dicembre: piano in docs/architecture/learned-scripts/ (nove pagine) e fase 0 scritta: cattura delle tracce, prova del successo, scheda di convenienza, conteggio dei pezzi che ricorrono. Tutto spento finché l'interruttore non viene acceso; niente viene eseguito.
+
+**Fatto e problemi risolti**
+
+- 15/12: piano scritto dopo aver letto il codice (lezioni, capacità, permessi, sessione, abilità personali).
+- 15/12: aggiunte al piano chieste da te: il risultato passa dal modello della conversazione, Giusto e Sbagliato, cosa conviene imparare, sotto-capacità.
+- 15/12: fase 0 in tadamoo/learned/ con 760 controlli automatici verdi, compreso il confronto dei permessi tra una chiamata fatta per la persona e una del modello (720 casi).
+
+**Decisioni e punti aperti**
+
+- In attesa di te: le 14 scelte in fondo a index.md (le proposte sono usate come valori di partenza).
+- Manca l'interruttore nelle Impostazioni: finché non c'è la funzione resta spenta.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- La ricerca in solo codice può far partire una ricetta per una frase che non era quella richiesta: con le telefonate nessuna domanda la ferma.
+
+### 146. Ambienti dei motori vocali: un solo ambiente con transformers 5 e torch cu130? (decisione aperta)
+
+15 dicembre: XTTS v2 e Orpheus girano sull'ambiente unico (transformers 5.20, torch 2.11 cu130); ZONOS3 è un server nativo, non dipende dall'ambiente; Qwen3-TTS e Dia non sono ancora provati sull'ambiente unico.
+
+**Fatto e problemi risolti**
+
+- Su D: ambiente di prova con transformers 5.20.2, torch 2.11.0+cu130, coqui-tts 0.28.0, Python 3.10: XTTS v2 parla e Whisper capisce la frase.
+- CosyVoice (ora tolto) su transformers 4.57 dava audio senza senso e su 5 andava in errore.
+
+**Decisioni e punti aperti**
+
+- Da provare nell'ambiente unico: Qwen3-TTS (oggi nell'ambiente dia), Orpheus, Dia e ZONOS3-Mini. MOSS Nano fissa transformers 4.57.1.
+- Solo dopo le prove si ricostruiscono gli ambienti veri; gli attuali non sono toccati.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Le prove sono su CPU: la GPU della voce è in uso.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

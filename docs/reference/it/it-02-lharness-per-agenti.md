@@ -242,7 +242,7 @@ scegli; ogni modello arriva dalla cartella dei modelli vocali e, dove il catalog
 
 - **Tre funzioni vocali**, ognuna con la sua casella: riconoscimento vocale (Whisper), sintesi vocale e avatar. Un solo comando le carica o le
   scarica e un arbitro della VRAM evita che tolgano memoria al motore ([caricamento](../../voice/loading.md)).
-- **Sintesi vocale**: Kokoro, Piper, XTTS v2, Chatterbox, CosyVoice 3, Qwen3-TTS, Orpheus 3B e Dia 1.6B, una voce per personalità, con le voci
+- **Sintesi vocale**: Kokoro, Piper, XTTS v2, Qwen3-TTS, ZONOS3-Mini, Orpheus 3B e Dia 1.6B, una voce per personalità, con le voci
   clonate nella cartella dei modelli ([TTS](../../voice/tts.md), [modelli](../../voice/models.md)).
 - **Lingua parlata che ti segue**: l'avatar passa alla lingua che parli, o tiene quella che chiedi («parla francese»), con un'isteresi che
   evita i cambi per una parola sola. Il motore non cambia mai a comando vocale; se la voce non ha la lingua si ripiega su Piper

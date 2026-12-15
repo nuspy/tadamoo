@@ -9,7 +9,7 @@ every model comes from the folder you set for the voice models, checked against 
 
 - **Three voice functions**, each switched on or off by its own box: speech recognition (Whisper), speech synthesis and the avatar. One command
   loads or unloads them and a VRAM arbiter keeps them from taking the engine's memory ([loading](../voice/loading.md)).
-- **Speech synthesis**: Kokoro, Piper, XTTS v2, Chatterbox, CosyVoice 3, Qwen3-TTS, Orpheus 3B and Dia 1.6B, one voice per personality, with
+- **Speech synthesis**: Kokoro, Piper, XTTS v2, Qwen3-TTS, ZONOS3-Mini, Orpheus 3B and Dia 1.6B, one voice per personality, with
   cloned voices kept in the models folder ([TTS](../voice/tts.md), [models](../voice/models.md)).
 - **Spoken language that follows you**: the avatar switches to the language you speak, or keeps the one you ask for ("speak French"), with a
   hysteresis so a stray word does not change it. The engine never changes by voice; a voice that lacks the language falls back to Piper

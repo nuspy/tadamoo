@@ -99,7 +99,7 @@ never a whole-document rewrite (it returns to the ceiling in section 1).
 sections, never summarise or conclude unless last, copy every `⟦...⟧` token unchanged, use the glossary terms exactly, keep
 numbering and headings, keep the target length, output nothing but the text.
 
-**Where it plugs in.** New `serve/longform.py` (pure functions: splitter, protect/restore, schemas, verifier, state
+**Where it plugs in.** New `tadamoo/longform.py` (pure functions: splitter, protect/restore, schemas, verifier, state
 machine; unit-testable without a model); new `serve/api/longform.py` with `long_answer_chunks(...)` modelled on
 `structured_retry_chunks` in `serve/api/openai.py`; a request field `long_answer` on `POST /v1/chat/completions`
 (`{mode, target_words, target_language, source, style, glossary, sections, budget, preserve}`; `true` means defaults; the last

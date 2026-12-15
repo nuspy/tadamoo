@@ -233,7 +233,7 @@ joins cleanly: one call, parts of 1000, 2000 or 2500 words, or parts written fro
 | `A~aa` | `A` again | |
 
 `D` fixes the outline instead of asking the model for one, so that the plan's effect is not mixed with the model's planning luck; there is
-nothing to plan in a translation, where `D` is left out. The run drives `serve/longform.py` directly with the model's client (the engine of both
+nothing to plan in a translation, where `D` is left out. The run drives `tadamoo/longform.py` directly with the model's client (the engine of both
 the request field and the tool).
 
 **Fixture** (`fixtures/longform_texts.py`): five tasks, the long texts generated from fixed seeds: write 3000, 6000 and 10000 words on a topic;

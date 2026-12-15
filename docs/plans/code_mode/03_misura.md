@@ -63,7 +63,7 @@ L'audit dell'harness vede solo le conversazioni dell'agente. L'executor però è
 - il denominatore di Code Mode sono solo le chiamate executor che hanno `session` e una richiesta con almeno una chiamata a strumento in quella sessione;
 - il resto si conta a parte, come «fuori dal perimetro», e deve restare uguale tra prima e dopo: è il controllo.
 
-Le parti dei testi lunghi (`serve/longform.py`) non usano strumenti tra una parte e l'altra, quindi Code Mode non le tocca. **[I]**, da confermare con il report: le loro righe devono restare uguali.
+Le parti dei testi lunghi (`tadamoo/longform.py`) non usano strumenti tra una parte e l'altra, quindi Code Mode non le tocca. **[I]**, da confermare con il report: le loro righe devono restare uguali.
 
 ## 3.4 Le metriche
 

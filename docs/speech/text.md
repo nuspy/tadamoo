@@ -38,7 +38,7 @@ review page; a piece that never matches is flagged, not hidden. A speech-to-text
 
 ## Hungarian (what was found, 12 November 2026)
 
-Only XTTS v2 of the engines in the voice service speaks Hungarian. Chatterbox, CosyVoice 3 and Orpheus refuse it, Kokoro reads it as Italian or English (word error 1.2), Qwen3-TTS and Dia
+Only XTTS v2 of the engines in the voice service speaks Hungarian. Orpheus refuses it, Kokoro reads it as Italian or English (word error 1.2), Qwen3-TTS and Dia
 are not installed, F5-TTS and Fish (LTX Studio) have no Hungarian model. Candidates outside the service were tried on the same three sentences: Piper hu_HU (anna, berta, imre, CC0
 dataset) and MMS-TTS (CC-BY-NC), and compared with eight XTTS built-in voices by the read-back (Whisper medium): word error between 0.06 and 0.26 for the XTTS voices and Piper anna,
 0.22 for MMS; the sample is three sentences, and two readings of the same voice differ by 0.1, so the order is not a ranking. What fails: the engine is not stable on "Brüsszelben" (read

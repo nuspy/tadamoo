@@ -532,7 +532,7 @@ its time unless you set a *time limit* in seconds in the editor. Read the script
 ## 19. What it does not do
 
 - It does not isolate files and network for commands: *Automatic* belongs in a folder you can lose.
-- TaDaMoo is an A2A **client** only; it does not receive tasks from other agents. The ACP agent has no `terminal/*` and was not tried in a real editor; it does have `session/load`, `authenticate` and `fs/*`.
+- TaDaMoo is an A2A client (`ask_a2a_agent`) and, since 15 Dec 2026, an A2A server: other agents send it tasks with a key of their own, from the networks the person allows (`docs/a2a-server.md`). The ACP agent has no `terminal/*` and was not tried in a real editor; it does have `session/load`, `authenticate` and `fs/*`.
 - It does not read bank accounts through an aggregator, and Stripe and Google Pay checkouts were not tried on live services.
 - Audio and video need the callAPIcall service; without it the file is kept and the agent says so.
 - Nothing here measures which context strategy is best; that needs the real model.

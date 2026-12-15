@@ -1,7 +1,7 @@
 # Long answers
 
 A model asked for a long final text ends its turn early, well short of the length asked, however large the output limit is. This page describes what TaDaMoo does about it. The reasons and the design are in
-[harness-study/long-answers.md](harness-study/long-answers.md). Code: `serve/longform.py` (the engine of the mode: pure functions and
+[harness-study/long-answers.md](harness-study/long-answers.md). Code: `tadamoo/longform.py` (the engine of the mode: pure functions and
 `LongAnswer`), `serve/longflow.py` (the flow the harness drives: estimate, plan, parts, check), `serve/api/longform.py` (the `long_answer`
 field), `serve/web/longform.js` and `longform.css` (the control), `tadamoo/session.py` (`_long_step`, `_long_run`), and the guards in
 `serve/service.py` and `serve/util/ngram.py`.
@@ -73,7 +73,7 @@ holds, see [the capacity](#the-capacity-of-a-reply)), and the segments are put t
 
 Every size below comes from one number, the **capacity**: the tokens one reply of the model in use holds, times the **words a token makes** (a
 percent). The tokens are the reply length written by hand for the model or the provider ([length](configuration/length.md)), else 10,000. The percent is a setting of the conversation (Settings > Assistant, "Words per token", with an "i" that lists typical values by
-language), 60 when empty, because a language and a tokenizer decide it. Their product is the words one part holds (`serve.longform.Capacity`); the
+language), 60 when empty, because a language and a tokenizer decide it. Their product is the words one part holds (`tadamoo.longform.Capacity`); the
 same place turns words into tokens (`tokens_for`). A text over those words is written in parts, each of at most that many words, and the number of parts
 is the words over that, rounded up. Nothing else is derived from it: no least size of a part, no most parts (only one the person writes, `max_segments`),
 and no limit of ours on the output of a call, so a part, a plan or a fix is not cut by us. A part that the server cut is asked to go on until it
@@ -129,7 +129,7 @@ line carries them explicitly.
 
 `LongFlow` (`serve/longflow.py`) is `LongAnswer` with a step before the parts and one after. Calls 1, 2 and 4 are short and carry only
 what they need (no tools, no history, thinking off, temperature 0, a grammar-constrained form); they also carry the side session's request
-fields (`serve.longform._side`, empty where the build has no side session). The parts (3) and the rewritten passages stay on the
+fields (`tadamoo.longform._side`, empty where the build has no side session). The parts (3) and the rewritten passages stay on the
 conversation's own session, with the earlier text turns of the conversation ahead of them.
 
 1. **Estimate.** The question alone, the form `{words, reason}`. The words are at least 50 (there is no most) and bounded: within 0.8 to 1.25 times
