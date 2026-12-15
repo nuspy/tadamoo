@@ -1363,6 +1363,19 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
                       {"type": "object", "properties": {"entry": {"type": "string", "description": "the name of the login in the vault"},
                                                         "submit": {"type": "boolean", "description": "press Enter after the password"}}, "required": ["entry"]},
                       EffectClass.IRREVERSIBLE, guard(sign_in), untrusted=True, outward=True)
+    if hasattr(b, "upload"):
+        def upload(path: str, ref: Optional[int] = None) -> Any:
+            files = [p.strip() for p in str(path or "").split(";") if p.strip()]
+            missing = [p for p in files if not Path(p).is_absolute() or not Path(p).is_file()]
+            if not files or missing:
+                return {"error": f"give the full path of a file on this PC (several separated by ;): not found {', '.join(missing) or path}"}
+            return shown(b.upload(ref, files))
+
+        registry.register(tool_name("upload"), "Puts a file of this PC (a CV, a letter) in a file field of the page, without the file dialog: the field's number, "
+                          "or none for the page's first file field (it is often hidden behind its button).",
+                          {"type": "object", "properties": {"path": {"type": "string", "description": "the full path of the file; several separated by ;"},
+                                                            **{k: {**v, "description": v["description"] + " (optional)"} for k, v in ref_prop.items()}},
+                           "required": ["path"]}, EffectClass.IRREVERSIBLE, guard(upload), untrusted=True, outward=True)
     registry.register(tool_name("select"), "Chooses an option in a list of the page, by its value or its visible text.",
                       {"type": "object", "properties": shot_prop({**ref_prop, "value": {"type": "string"}}), "required": ["ref", "value"]}, EffectClass.IRREVERSIBLE,
                       with_shot(guard(lambda ref, value: shown(b.select(ref, value)))), untrusted=True, outward=True)

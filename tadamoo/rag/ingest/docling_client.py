@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
+from tadamoo.rag.embed_env import own_venv as _own_venv, python_in
 from tadamoo.rag.errors import RagError
 
 WORKER = Path(__file__).with_name("docling_worker.py")
@@ -33,20 +34,6 @@ class Cancelled(RagError):
         super().__init__("the reading was cancelled", "cancelled")
 
 
-def _python_of(root: Path) -> Optional[Path]:
-    for rel in ("Scripts/python.exe", "bin/python"):
-        if (root / rel).is_file():
-            return root / rel
-    return None
-
-
-def _own_venv() -> Optional[Path]:
-    """Our own embeddings environment (tadamoo/rag/embed_env.py): it already has torch, transformers and docling, so it reads documents too. The same
-    fallback embed_client.py uses for embeddings, so installing that one environment covers both without a second, separate install."""
-    from tadamoo.rag import embed_env
-    return embed_env.shared()._venv_python()
-
-
 def find_python(configured: str = "", roots: Sequence[str] = VENV_ROOTS, own: Optional[Callable[[], Optional[Path]]] = _own_venv) -> str:
     """The Python to run the worker with: the configured one when it is a file, else our own embeddings environment when it is installed, else the
     first Docling environment under `roots`; "" when none. The environment variable `TADAMOO_DOCLING=off` says there is none, whatever the setting."""
@@ -59,7 +46,7 @@ def find_python(configured: str = "", roots: Sequence[str] = VENV_ROOTS, own: Op
         return str(found_own)
     for root in roots:
         for name in VENV_NAMES:
-            found = _python_of(Path(root) / name)
+            found = python_in(Path(root) / name)
             if found is not None:
                 return str(found)
     return ""

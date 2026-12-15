@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional
 import requests
 
 from tadamoo.client import TadamooError, _collect_stream
-from serve.longform import GENERAL_REPLY_TOKENS
+from tadamoo.longform import GENERAL_REPLY_TOKENS
 from tadamoo import side_uses
 from tadamoo.llm import functions, power
 from tadamoo.llm.profile import RouteProfile, route_profile

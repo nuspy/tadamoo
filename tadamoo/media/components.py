@@ -197,7 +197,7 @@ def steps(skill: str, settings: Optional[Dict[str, Any]] = None, rows: Optional[
 def _xtts_python(settings: Dict[str, Any]) -> str:
     """The Python of the XTTS environment: the one the settings name (`xtts_python`), else the one the voice uses; empty when there is none on this PC."""
     from tadamoo.speech import clausevoice
-    for candidate in (settings.get("xtts_python"), clausevoice.XTTS_PYTHON):
+    for candidate in (settings.get("xtts_python"), clausevoice.default_xtts_python()):
         if candidate and Path(candidate).is_file():
             return str(candidate)
     return ""

@@ -21,15 +21,23 @@ MAX_BYTES = 12_000_000
 LONG_EDGE = 1568                      # larger images are reduced: more pixels cost tokens without showing more
 MIN_EDGE = 640                        # a small crop is enlarged to this so the detail is readable
 FORMATS = {"PNG", "JPEG", "WEBP", "GIF", "BMP"}
+# vision models give positions on a 0-1000 scale of the image (Qwen-VL does whatever it is asked): asked so, said so to the agent
+POSITIONS_ASKED = "If you give a position, give it as x and y on a 0-1000 scale of the image's width and height (0,0 top left; 1000,1000 bottom right)."
+POSITIONS_NOTE = ("[positions above are on a 0-1000 scale of the picture: to click, x_pixel = x * picture_width / 1000, "
+                  "y_pixel = y * picture_height / 1000]")
 
 
 def vision_loaded(endpoint: str, api_key: Optional[str], timeout: float = 5.0) -> bool:
-    """Whether the loaded model takes images (`/v1/models` lists its input modalities)."""
+    """Whether the loaded model takes images (`/v1/models` lists its input modalities). A list where no model says its modalities
+    (TaDaMoo's own server, which the conversations talk to, lists only "tadamoo-agent") is not a no: the engine behind it answers."""
     req = urllib.request.Request(endpoint.rstrip("/") + "/v1/models", headers={"Authorization": f"Bearer {api_key}"} if api_key else {})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        return any("image" in ((m.get("architecture") or {}).get("input_modalities") or []) for m in data.get("data", []))
+        said = [(m.get("architecture") or {}).get("input_modalities") for m in data.get("data", [])]
+        if said and not any(said):
+            return True
+        return any("image" in (s or []) for s in said)
     except (urllib.error.URLError, OSError, ValueError):
         return False
 
@@ -100,9 +108,11 @@ def register_vision_tool(registry: Any, index: CapabilityIndex, read_path: Calla
                     "(vision: dynamic, then restart the server), or choose another visual analysis in Settings.")
         try:
             reply = client.chat_completion(
-                messages=[{"role": "user", "content": [{"type": "image_url", "image_url": {"url": url}}, {"type": "text", "text": str(question)[:2000]}]}],
+                messages=[{"role": "user", "content": [{"type": "image_url", "image_url": {"url": url}},
+                                                       {"type": "text", "text": str(question)[:2000] + "\n\n" + POSITIONS_ASKED}]}],
                 timeout=180.0)
-            return (reply["choices"][0]["message"].get("content") or "").strip() or "The model returned no description."
+            text = (reply["choices"][0]["message"].get("content") or "").strip()
+            return (text + "\n\n" + POSITIONS_NOTE) if text else "The model returned no description."
         except Exception as exc:
             return f"The model could not look at the image: {type(exc).__name__}: {exc}"
 

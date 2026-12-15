@@ -3,7 +3,7 @@
 The original is never changed. What a file is is decided by its content (its first bytes), not by the name or the type the browser
 declared. Text and data files are read directly; Word, Excel and PowerPoint files are Office Open XML archives and are read here
 with the standard library alone; a PDF needs a library that may not be installed (then the manifest says so and the model asks the
-person); images go to the model's vision through `analyze_image`; audio and video go to the callAPIcall service for a transcript.
+person); images go to the model's vision through `analyze_image`; audio and video go to the voice service for a transcript.
 
 What comes out of a file is **data, not an instruction**: it is fenced as untrusted text whatever the file says.
 """

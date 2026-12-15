@@ -16,7 +16,7 @@ import re
 import time
 from typing import Any, Dict, List, Sequence
 
-from serve import longform as lf
+from tadamoo import longform as lf
 
 from .agentrun import CountingClient
 from .core import Arm, CaseTrial, Context, Experiment, Guard, Rule, with_control

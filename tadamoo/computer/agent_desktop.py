@@ -315,9 +315,18 @@ class AgentDesktopBackend(Backend):
 
         if data.get("tree"):
             walk(data["tree"])
-        if not found:
+        if found:
+            return self.type_into(found[-1], text)
+        native = self._native()
+        if native is None:
             raise ComputerError("no element has the keyboard focus: click the field first (computer_click), then type")
-        return self.type_into(found[-1], text)
+        for ch in text:                                  # a field the tree does not show (a web form in a frame): the keys go where the click put the focus
+            if ch == "\n":
+                native.key("enter", True)
+                native.key("enter", False)
+            else:
+                native.char(ch)
+        return "typed with the keyboard where the focus is: the field is not in the window's tree, look at the screen to check it"
 
     def clipboard_get(self) -> str:
         data = self.cli.run(["clipboard-get", "--format", "text"])

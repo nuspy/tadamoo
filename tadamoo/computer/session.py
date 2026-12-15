@@ -79,8 +79,9 @@ def _intersect(a: Tuple[int, int, int, int], b: Tuple[int, int, int, int]) -> Op
 class Computer:
     def __init__(self, backend: Backend, monitor: Callable[[], int] = lambda: 0, audit: Optional[Callable[[str, Dict[str, Any]], None]] = None,
                  approve: Optional[Callable[[str, Dict[str, Any]], Optional[bool]]] = None, sleep: Callable[[float], None] = time.sleep,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, halts: Callable[[], bool] = lambda: True) -> None:
         self.backend, self.monitor, self.audit, self.approve, self.sleep, self.clock = backend, monitor, audit, approve, sleep, clock
+        self.halts = halts                         # whether the pointer in a corner stops the agent: not at the Auto level
         self.view: Optional[View] = None
         self.elements: Dict[int, UiNode] = {}
         self.typed_secret = False                  # a value from the vault was typed here: a picture could show it
@@ -119,7 +120,7 @@ class Computer:
         if cancelled():
             raise ComputerError(PRESSED_STOP)
         now = self.clock()
-        if self.backend.can_see_cursor():                      # a system that cannot tell where the pointer is has no corner stop
+        if self.halts() and self.backend.can_see_cursor():     # a system that cannot tell where the pointer is has no corner stop
             x, y = self.backend.cursor()
             if any(abs(x - cx) < CORNER_PX and abs(y - cy) < CORNER_PX for cx, cy in corners(self.backend.monitors())):
                 if now >= self.halted_until:

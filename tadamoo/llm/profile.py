@@ -7,7 +7,7 @@ cloud route carries:
   Anthropic routes unless the record says `"cache_control": false`.
 * `context_window`, `max_output` and `reply_length`: whole numbers of tokens the person put in the provider's record (`set_limits`), else unknown (None).
   The client keeps a request's output inside `max_output`, the agent plans its context by `context_window`, and `reply_length` is how long a reply the
-  model writes well: with the words a token makes (a setting of the conversation) it gives the words one reply holds, the size of a part (serve/longform.py
+  model writes well: with the words a token makes (a setting of the conversation) it gives the words one reply holds, the size of a part (tadamoo/longform.py
   `Capacity`).
 * `stateless`: every call carries the whole conversation. `accepts_ids` is the other kind, a provider that can refer to what it already
   holds by id; none of the types here does, and the record may say `"accepts_ids": true` for one that does.

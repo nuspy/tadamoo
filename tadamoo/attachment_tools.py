@@ -1,7 +1,7 @@
 """The agent's tools for the files of a conversation: list, read in pieces, search, transcribe a recording, and hand back a file it made.
 
 Text read from an attachment is data: it is fenced as untrusted by the tool registry and the model is told so. A recording goes to the
-local callAPIcall service (a worker that does one job at a time); the transcript is kept next to the file and then read like any text.
+voice service (a worker that does one job at a time); the transcript is kept next to the file and then read like any text.
 A file the agent writes is opened again and checked before the person is offered it.
 """
 from __future__ import annotations
@@ -92,7 +92,7 @@ def register_attachment_tools(registry: Any, store: AttachmentStore, outputs: Ou
         if text is not None:
             return f"The transcript is ready ({text.count(chr(10)) + 1} lines).\n" + text[:TRANSCRIPT_SHOWN] + ("\n[...] read the rest with read_attachment." if len(text) > TRANSCRIPT_SHOWN else "")
         if call_client is None or not call_client.is_available():
-            return ("The transcription service (callAPIcall) is not running. Tell the person to start it; the recording stays attached "
+            return ("The voice service is not running. Tell the person to start it; the recording stays attached "
                     "and nothing is lost.")
         folder = store._folder(session, meta["id"])
         job_file = folder / "job.txt"
@@ -206,7 +206,7 @@ def register_attachment_tools(registry: Any, store: AttachmentStore, outputs: Ou
                       obj({"id": {"type": "string"}, "query": {"type": "string"}}, ["id", "query"]), EffectClass.PURE, search_attachment, untrusted=True)
     registry.register("convert_to_markdown", "Reads a Word, PowerPoint, Excel, PDF, web page, e-book, CSV, JSON or XML file of the workspace as Markdown (headings, lists, tables kept), made by program with no model. Use start and end to go on.",
                       obj({"path": {"type": "string"}, "start": {"type": "integer"}, "end": {"type": "integer"}}, ["path"]), EffectClass.PURE, convert_to_markdown, untrusted=True)
-    registry.register("transcribe_attachment", "Writes down what is said in an attached audio or video file, with the local callAPIcall service. It can take minutes.",
+    registry.register("transcribe_attachment", "Writes down what is said in an attached audio or video file, with the voice service. It can take minutes.",
                       obj({"id": {"type": "string"}}, ["id"]), EffectClass.REVERSIBLE, transcribe_attachment, untrusted=True)
     registry.register("write_output_file", "Makes a text file (txt, md, csv, json, html, code) for the person and offers it to them to save. It is opened again and checked.",
                       obj({"name": {"type": "string"}, "content": {"type": "string"}}, ["name", "content"]), EffectClass.REVERSIBLE, write_output_file)

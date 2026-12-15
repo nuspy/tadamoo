@@ -14,7 +14,7 @@ FEATURES = (
     ("browser", "no interactive browser (clicking, forms, signing in): the person has not enabled it"),
     ("computer", "no computer control (the screen, mouse and keyboard): the person has not enabled it"),
     ("vault", "no vault: it cannot sign in or fill in personal data"),
-    ("phone", "no phone calls"),
+    ("phone", "no phone calls: off in Settings > Voice > Phone calls"),
     ("voice", "no voice: it cannot listen, speak or show an avatar"),
     ("memory", "no project notes"),
     ("personal_memory", "no memories of the person"),
@@ -24,6 +24,28 @@ FEATURES = (
     ("mcp", "no tool servers connected"),
     ("media", "no picture or video making (LTX Studio is not set up, or the person turned it off in the media settings)"),
 )
+
+# a request that names one of these words, when the feature is absent, is answered at once with FEATURES' own reason
+# instead of an empty search: looking elsewhere (a skill, a shell command, a port) would not find a built-in that is simply off.
+_KEYWORDS = {
+    "browser": ("browser", "click a page", "fill in a form", "sign in to a site"),
+    "computer": ("computer control", "mouse", "keyboard", "the screen"),
+    "vault": ("vault", "saved password", "saved card"),
+    "phone": ("phone", "call", "dial", "telefono", "telefonata", "chiamata", "chiamare"),
+    "voice": ("voice", "speak", "listen", "avatar", "microphone"),
+    "mcp": ("mcp server",),
+}
+
+
+def missing_feature_note(query: str, present: Dict[str, bool]) -> str:
+    """When `query` names a built-in feature that `present` marks absent, its own reason from FEATURES; else "".
+    `present` only needs the keys this conversation actually knows (a missing key counts as present, not absent)."""
+    q = query.lower()
+    by_key = dict(FEATURES)
+    for key, words in _KEYWORDS.items():
+        if key in present and not present[key] and any(w in q for w in words):
+            return by_key[key]
+    return ""
 
 
 def editing_line(names) -> str:
@@ -64,7 +86,7 @@ def web_line(names) -> str:
 
 def _band_text(exact: bool) -> str:
     """The share of a stated length within which a text is right, as the self model says it."""
-    from serve import longform as lf
+    from tadamoo import longform as lf
     low, high = lf.EXACT_BAND if exact else lf.ASKED_BAND
     return f"{round(low * 100)}% to {round(high * 100)}%"
 

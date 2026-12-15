@@ -28,7 +28,7 @@ MEETING_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
 KNOWLEDGE = (
     "- Voice: TaDaMoo can listen, speak and show a face. `voice_status` says what is on now. Speech to text (Whisper): `voice_transcribe` reads an audio file and says the language it heard. "
-    "Speech synthesis (Kokoro, Piper, XTTS, Chatterbox, CosyVoice, Qwen3-TTS, Orpheus, Dia): `voice_say` speaks a sentence aloud on this PC in the voice of the person's personality; give `lang` "
+    "Speech synthesis (Kokoro, Piper, XTTS, Qwen3-TTS, Orpheus, Dia, ZONOS3-Mini): `voice_say` speaks a sentence aloud on this PC in the voice of the person's personality; give `lang` "
     "(a code: it, en, hu, fr...) and the voice that language gets in the avatar's own order is used, so the language of the voice can change from one call to the next without the person "
     "touching a setting; `avatar: true` makes the avatar say it. In a voice session (push-to-talk, the phone's Avatar tab) the avatar follows the language the person speaks (the recognizer "
     "reports it for every utterance) and keeps one the person asked for (\"speak French\" until \"back to automatic\"): a message that starts with `[state] reply_language=fr` came from such a "
@@ -48,7 +48,7 @@ TOPICS: Dict[str, str] = {
     "speak": (
         "`voice_say(text, lang?, voice?, engine?, avatar?)` synthesises with the TTS that is loaded and plays it on this PC. At most 300 characters are spoken at a time and the tool splits a "
         "longer text at sentence ends, up to 1500 characters; ask the person before reading more aloud. Without `voice` it uses the personality's own voice. With `lang` and no voice it "
-        "uses the voice that language gets when the avatar changes language: a multilingual engine (XTTS, Chatterbox, CosyVoice, Qwen3-TTS, Dia) keeps the same voice and identity, Kokoro and "
+        "uses the voice that language gets when the avatar changes language: a multilingual engine (XTTS, Qwen3-TTS, Dia, ZONOS3-Mini) keeps the same voice and identity, Kokoro and "
         "Piper use the voice the person mapped to the language or their standard one; an engine that cannot speak the language is replaced by Piper for that sentence, and when no voice "
         "speaks it the tool says so and nothing is spoken. Never choose an engine by yourself: pass `engine` only with a `voice` the person named. Only one sentence plays at a time (busy "
         "answers wait a moment)."),

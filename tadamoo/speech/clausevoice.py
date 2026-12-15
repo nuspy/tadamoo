@@ -31,8 +31,18 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from tadamoo.speech import audiofx, audiojoin as J, textnorm, voicecheck, voiceprint, xtts_run
 
 RUNNER = Path(__file__).with_name("xtts_run.py")
-XTTS_PYTHON = r"C:\Projects\callAPIcall\tts-venvs\xtts\Scripts\python.exe"
-XTTS_MODEL = r"C:\Projects\callAPIcall\tts-venvs\modelli\xtts_v2"
+
+
+def default_xtts_python() -> str:
+    """The Python of the XTTS environment in TaDaMoo's own `voice-engines` folder."""
+    from serve import userdata
+    return str(Path(userdata.path("voice-engines")) / "xtts" / "Scripts" / "python.exe")
+
+
+def default_xtts_model() -> str:
+    """The XTTS v2 weights in the voice models folder."""
+    from serve import voice_settings
+    return str(Path(voice_settings.models_dir()) / "tts" / "xtts-v2")
 
 
 class VoiceFailed(RuntimeError):
@@ -71,8 +81,8 @@ class Params:
     clause_pace_max: float = 6.2
     pace_centre: float = 5.4                       # the pace the choice leans towards
     loudness_lufs: float = -16.0
-    xtts_python: str = XTTS_PYTHON
-    xtts_model: str = XTTS_MODEL
+    xtts_python: str = field(default_factory=default_xtts_python)
+    xtts_model: str = field(default_factory=default_xtts_model)
     xtts_batch: int = 12                           # takes of one sentence made in one autoregressive pass (the seeds of a round); a pass that runs out of memory is made again in halves
     xtts_precision: str = "fp32"                   # "fp32", "tf32" (fp32 with TensorFloat-32 matrix products), "fp16" or "bf16" (autocast over the autoregressive pass only; the vocoder stays fp32)
     xtts_compile: str = "off"                      # "on": the transformer of the autoregressive pass is compiled with torch.compile when Triton is installed; a compile that fails is given up

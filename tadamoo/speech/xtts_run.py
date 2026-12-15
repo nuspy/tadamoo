@@ -1,6 +1,6 @@
 """Runs XTTS v2 on lists of jobs with the sampling parameters and the seed under our control (the voice service takes neither). Run with the XTTS venv's Python:
-    C:\\Projects\\callAPIcall\\tts-venvs\\xtts\\Scripts\\python.exe xtts_run.py job.json [job2.json ...]
-    C:\\Projects\\callAPIcall\\tts-venvs\\xtts\\Scripts\\python.exe xtts_run.py --serve        (the path of a job file on each line of the standard input)
+    <voice-engines>/xtts/Scripts/python.exe xtts_run.py job.json [job2.json ...]
+    <voice-engines>/xtts/Scripts/python.exe xtts_run.py --serve       (the path of a job file on each line of the standard input)
 job.json: {"model_dir", "speaker", "out_dir", "precision", "batch", "compile", "items": [{"id", "text", "lang", "seed", "temperature", "top_p", "top_k", "repetition_penalty", "length_penalty", "speed"}]}
 Each item becomes out_dir/<id>.wav (24 kHz mono 16-bit); a line per item is printed as JSON, and a line {"batch": "done"} when a job file is finished. The model is loaded for the first
 job and stays loaded for the next ones: loading it takes longer than reading a short sentence.

@@ -58,6 +58,14 @@ def find_python(candidates: Optional[List[str]] = None) -> str:
     return ""
 
 
+def python_in(root: Path) -> Optional[Path]:
+    """The interpreter of the virtual environment at `root` (Windows or POSIX layout), or None."""
+    for rel in ("Scripts/python.exe", "bin/python"):
+        if (Path(root) / rel).is_file():
+            return Path(root) / rel
+    return None
+
+
 class Runtime:
     """One venv, under `base`, with torch (CUDA 13), transformers and docling installed; built from a Python already on this PC."""
 
@@ -67,11 +75,7 @@ class Runtime:
         self._run = runner
 
     def _venv_python(self) -> Optional[Path]:
-        for rel in ("Scripts/python.exe", "bin/python"):
-            p = self.venv / rel
-            if p.is_file():
-                return p
-        return None
+        return python_in(self.venv)
 
     def installed(self) -> bool:
         return self._venv_python() is not None
@@ -126,6 +130,12 @@ class Runtime:
 
 
 _SHARED: Optional[Runtime] = None
+
+
+def own_venv() -> Optional[Path]:
+    """The interpreter of our own embeddings environment when it is installed: it has torch, transformers and docling, so it embeds and reads documents."""
+    return shared()._venv_python()
+
 
 
 def shared() -> Runtime:

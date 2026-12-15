@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from tadamoo import questions as qs
 from tadamoo import side_uses
 from tadamoo.side import side_extra
-from serve import longform as lf
+from tadamoo import longform as lf
 
 log = logging.getLogger("tadamoo.optimize")
 

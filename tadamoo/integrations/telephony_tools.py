@@ -1,4 +1,4 @@
-"""Phone tools for the agent, on top of the callAPIcall client.
+"""Phone tools for the agent, on top of the voice service client.
 
 Placing a call always needs the user's confirmation, every time (the permission manager lists
 `phone_call` as always-ask). Once a call is approved and running, saying a line, listening and

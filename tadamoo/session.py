@@ -71,7 +71,7 @@ from tadamoo.llmswitch import reasoning
 from tadamoo.netaddr import valid_base
 from tadamoo.mcp_apps import APP_CALL, AppError, tool_ui, visible_to
 from serve import longflow as lfw
-from serve import longform as lf
+from tadamoo import longform as lf
 from tadamoo import questions as qs
 from tadamoo import suggestions as sg
 from tadamoo.client import StreamCancelled
@@ -1616,7 +1616,7 @@ class Session:
         return kept
 
     def _long_step(self, task: Task, facts: Optional[Dict[str, Any]] = None) -> bool:
-        """A request for a text too long for one reply (serve/longform.py): where the person is, a card offers to write it in parts and the
+        """A request for a text too long for one reply (tadamoo/longform.py): where the person is, a card offers to write it in parts and the
         turn ends on it (True); where nobody watches the offer is taken at once. Once taken, the harness writes the text itself
         (`_long_run`). Never raises."""
         agent = task.agent

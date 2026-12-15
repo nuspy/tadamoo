@@ -32,11 +32,11 @@ def _long_words(agent: Any) -> int:
 
 
 def long_answer(message: Any, over_words: int = 0) -> str:
-    """Whether the person's latest message carries the Long answer control line (serve/longform.py `parse_hint`), in words; `over_words` is the length
+    """Whether the person's latest message carries the Long answer control line (tadamoo/longform.py `parse_hint`), in words; `over_words` is the length
     above which a text is written in parts for the route the conversation runs on."""
     if not isinstance(message, str) or not message:
         return "off"
-    from serve import longform
+    from tadamoo import longform
     hint = longform.parse_hint(message)
     if hint is None:
         return "off"

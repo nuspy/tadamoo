@@ -28,6 +28,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tupl
 
 import numpy as np
 
+from tadamoo.rag.embed_env import own_venv as _own_venv, python_in
 from tadamoo.rag.errors import RagError
 from tadamoo.vram_lease import VramLease
 
@@ -83,25 +84,13 @@ def system_pythons() -> List[str]:
     return [found] if found else []
 
 
-def _venv_python(root: Path) -> Optional[Path]:
-    for rel in ("Scripts/python.exe", "bin/python"):
-        if (root / rel).is_file():
-            return root / rel
-    return None
-
-
-def _own_venv() -> Optional[Path]:
-    from tadamoo.rag import embed_env
-    return embed_env.shared()._venv_python()
-
-
 def venv_python(roots: Sequence[str] = VENV_ROOTS, own: Optional[Callable[[], Optional[Path]]] = _own_venv) -> str:
     found_own = own() if own is not None else None
     if found_own is not None:
         return str(found_own)
     for root in roots:
         for name in VENV_NAMES:
-            found = _venv_python(Path(root) / name)
+            found = python_in(Path(root) / name)
             if found is not None:
                 return str(found)
     return ""

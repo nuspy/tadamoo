@@ -45,7 +45,8 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
         except Exception:
             return False
 
-    c = computer or Computer(backend or pick_backend(backend_choice, tools_dir), monitor, audit, approve, sleep)
+    c = computer or Computer(backend or pick_backend(backend_choice, tools_dir), monitor, audit, approve, sleep,
+                             halts=lambda: not (auto is not None and auto()))
 
     def guard(fn: Callable[..., Any]) -> Callable[..., Any]:
         def run(**kw: Any) -> Any:

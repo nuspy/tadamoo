@@ -1,6 +1,6 @@
-"""Client for the callAPIcall telephony service (REST control port).
+"""Client for the voice service's telephony and transcription routes (REST control port).
 
-Contract (callAPIcall external API, Bearer token, default port 8770). The caller decides every turn:
+Contract (the voice service's external API, Bearer token; its address and token are read from voice-service.json and voice-service.token). The caller decides every turn:
   POST /external/call {number, greeting, voice?, lang?, transport?}  -> {"call_id", "status", "transport"}
   POST /external/<id>/say {text}                                      -> {"status": "queued"}
   GET  /external/<id>/heard?after=N&timeout_s=T                       -> {"text" | null, "index"}
@@ -30,7 +30,7 @@ import os
 import re
 import time
 import urllib.parse
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ._http import ServiceError, request_json, request_multipart
 
@@ -57,6 +57,13 @@ def build_greeting(on_behalf_of: str, purpose: str) -> str:
     return f"Buongiorno, sono un assistente virtuale basato su intelligenza artificiale e chiamo per conto di {who}. {why}."
 
 
+def _voice_service_target() -> Tuple[str, str]:
+    """The running voice service's address and token (the same files the rest of TaDaMoo reads)."""
+    from serve import voice_service
+    host, port, token = voice_service.endpoint()
+    return f"http://{host}:{port}", token
+
+
 class CallAPICallClient:
     def __init__(
         self,
@@ -65,26 +72,41 @@ class CallAPICallClient:
         token: Optional[str] = None,
         place_timeout: float = 20.0,
         upload_timeout: float = 900.0,
+        resolve: Optional[Callable[[], Tuple[str, str]]] = None,
     ) -> None:
-        self.endpoint = endpoint.rstrip("/")
+        self._endpoint = endpoint.rstrip("/")
         self.timeout = timeout
         self.place_timeout = place_timeout
         self.upload_timeout = upload_timeout
         self._token = token
+        self._resolve = resolve
+
+    @property
+    def endpoint(self) -> str:
+        return self._target()[0]
+
+    def _target(self) -> Tuple[str, str]:
+        """(base URL, token) now: the running voice service when no address was given, else the given ones."""
+        if self._resolve is not None:
+            try:
+                return self._resolve()
+            except Exception:
+                pass
+        return self._endpoint, self._token or ""
 
     @classmethod
     def from_environment(cls, **kwargs: Any) -> "CallAPICallClient":
-        return cls(
-            endpoint=os.environ.get("CALLAPICALL_URL", DEFAULT_URL),
-            token=os.environ.get("CALLAPICALL_TOKEN") or None,
-            **kwargs,
-        )
+        url = os.environ.get("TADAMOO_VOICE_URL")
+        if url:
+            return cls(endpoint=url, token=os.environ.get("TADAMOO_VOICE_TOKEN") or None, **kwargs)
+        return cls(resolve=_voice_service_target, **kwargs)
 
     def _call(self, method: str, path: str, payload: Optional[Dict[str, Any]] = None, timeout: Optional[float] = None,
               extra_headers: Optional[Dict[str, str]] = None) -> Any:
-        headers = {"Authorization": f"Bearer {self._token}"} if self._token else {}
+        base, token = self._target()
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
         headers.update(extra_headers or {})
-        return request_json(method, self.endpoint + path, payload, headers, timeout or self.timeout)
+        return request_json(method, base + path, payload, headers, timeout or self.timeout)
 
     @staticmethod
     def _check_id(call_id: str) -> str:
@@ -140,17 +162,17 @@ class CallAPICallClient:
             return {**out, "status": "unknown", "reason": e.kind,
                     "error": "the connection broke before the service answered; the call may have started: check it before placing another"}
         if e.kind == "offline":
-            return {**out, "status": "failed", "reason": "offline", "error": f"callAPIcall is not running or cannot be reached at {self.endpoint}; start it"}
+            return {**out, "status": "failed", "reason": "offline", "error": f"the voice service is not running or cannot be reached at {self.endpoint}; start it"}
         if e.kind == "unauthorized":
-            return {**out, "status": "failed", "reason": "unauthorized", "error": f"callAPIcall refused the token (HTTP {e.status}){said}"}
+            return {**out, "status": "failed", "reason": "unauthorized", "error": f"the voice service refused the token (HTTP {e.status}){said}"}
         if e.status == 409:
-            return {**out, "status": "failed", "reason": "busy", "error": f"callAPIcall is already in a call (HTTP 409){said}"}
+            return {**out, "status": "failed", "reason": "busy", "error": f"the voice service is already in a call (HTTP 409){said}"}
         if e.kind == "not_found":
-            return {**out, "status": "failed", "reason": "not_found", "error": f"callAPIcall does not offer /external/call (HTTP 404){said}"}
+            return {**out, "status": "failed", "reason": "not_found", "error": f"the voice service does not offer /external/call (HTTP 404){said}"}
         if e.status is not None and e.status >= 500:
             return {**out, "status": "unknown", "reason": "server_error",
-                    "error": f"callAPIcall reported an error (HTTP {e.status}){said}; the call may have started: check it before placing another"}
-        return {**out, "status": "failed", "reason": "refused", "error": f"callAPIcall refused the call (HTTP {e.status}){said}"}
+                    "error": f"the voice service reported an error (HTTP {e.status}){said}; the call may have started: check it before placing another"}
+        return {**out, "status": "failed", "reason": "refused", "error": f"the voice service refused the call (HTTP {e.status}){said}"}
 
     def make_phone_call(self, phone_number: str, goal: str, persona_prompt: str = "", mode: str = "gsm_modem") -> Dict[str, Any]:
         """Places a call on behalf of `persona_prompt` for `goal`; conversation turns follow via say/heard."""
@@ -218,9 +240,10 @@ class CallAPICallClient:
             fields["analyze"] = "0"          # the transcript only: a service that does not know the field still makes its summary
         if title:
             fields["title"] = title
-        headers = {"Authorization": f"Bearer {self._token}"} if self._token else {}
+        base, token = self._target()
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
         try:
-            res = request_multipart(self.endpoint + "/analysis/start", fields, "file", path, os.path.basename(path),
+            res = request_multipart(base + "/analysis/start", fields, "file", path, os.path.basename(path),
                                     headers, self.upload_timeout)
         except ServiceError as e:
             if e.status == 409:
@@ -229,9 +252,9 @@ class CallAPICallClient:
                 # The upload may have been accepted: look at the analyses before sending it again.
                 return {"status": "unknown", "error": "no answer in time; check the analyses before sending it again"}
             why = e.detail or e.kind
-            return {"status": "failed", "error": f"callAPIcall could not take the file: {why}"}
+            return {"status": "failed", "error": f"the voice service could not take the file: {why}"}
         if not isinstance(res, dict) or not isinstance(res.get("id"), str) or not _CALL_ID.match(res["id"]):
-            return {"status": "failed", "error": "callAPIcall answered without an analysis id"}
+            return {"status": "failed", "error": "the voice service answered without an analysis id"}
         return {"status": "queued", "id": res["id"]}
 
     def media_analysis(self, job_id: str) -> Optional[Dict[str, Any]]:

@@ -356,6 +356,13 @@ class AgentBrowser(Browser):
             if isinstance(entry, dict) and not entry.get("success", True):
                 raise explain(self.mask(str(entry.get("error") or "")), str(entry.get("code") or ""))
 
+    def upload(self, ref: Optional[int], paths: List[str]) -> Dict[str, Any]:
+        """Puts files in a file field: the element given, or the page's first `input[type=file]` (often hidden behind its button)."""
+        element = self._where(ref)[0] if ref is not None else "input[type=file]"
+        self.cli.run(["upload", element, *paths])
+        self._settle()
+        return self.snapshot()
+
     def select(self, ref: int, value: str) -> Dict[str, Any]:
         element, _ = self._where(ref)
         self.cli.run(["select", element, value])

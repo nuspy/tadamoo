@@ -424,8 +424,8 @@ class CapabilityIndex:
             {"id": "builtin:vision", "name": "The model's vision", "kind": "builtin", "origin": "builtin", "path": "", "sha": "", "command": "",
              "description": "Reads an image with the vision projector of the loaded model, with a crop and zoom for fine detail.",
              "tags": ["vision"], "forced_node": VISION_ANALYSIS},
-            {"id": "builtin:phone_media", "name": "Audio and video with callAPIcall", "kind": "builtin", "origin": "builtin", "path": "", "sha": "", "command": "",
-             "description": "Transcribes an audio or video file with the local callAPIcall service.", "tags": ["audio_video"], "forced_node": "audio_video"},
+            {"id": "builtin:phone_media", "name": "Audio and video with the voice service", "kind": "builtin", "origin": "builtin", "path": "", "sha": "", "command": "",
+             "description": "Transcribes an audio or video file with the voice service.", "tags": ["audio_video"], "forced_node": "audio_video"},
             {"id": "builtin:orchestration", "name": "Messaging other conversations", "kind": "builtin", "origin": "builtin", "path": "", "sha": "", "command": "",
              "description": "Send a message to another conversation, see whether it is free, start a new one on a task of its own, or make a "
                             "schedule of your own. load_capability turns these tools on for the rest of this conversation.",
@@ -693,11 +693,15 @@ def _handed(hub: Any, app: Optional[Dict[str, Any]], host: Any, shown: Optional[
         host.finish(shown, raw)
 
 
-def register_capability_tools(registry: Any, index: CapabilityIndex, hub_factory: Optional[Callable[[str, List[str]], Any]] = None) -> None:
+def register_capability_tools(registry: Any, index: CapabilityIndex, hub_factory: Optional[Callable[[str, List[str]], Any]] = None,
+                              present: Optional[Dict[str, bool]] = None) -> None:
     """`hub_factory(id, command)` starts a server and returns an object with `tools` (the server's tool definitions) and `call(tool, arguments)`.
 
     `find_capability`, `load_capability`, `read_capability` and `call_capability`: four fixed definitions however many entries there are.
-    `read_capability` calls only a tool its server declares read-only, so it is a pure operation; `call_capability` calls any tool."""
+    `read_capability` calls only a tool its server declares read-only, so it is a pure operation; `call_capability` calls any tool.
+    `present` (this conversation's `phone`/`browser`/`computer`/`vault`/`voice`/`mcp`): when a query names one of these and it is absent, an
+    empty search says so plainly (tadamoo/awareness.py), instead of letting a built-in that is simply off be mistaken for something to keep
+    searching or working around."""
     from tadamoo.tools.registry import EffectClass
     hubs: Dict[str, Any] = {}
 
@@ -757,6 +761,11 @@ def register_capability_tools(registry: Any, index: CapabilityIndex, hub_factory
         index.follow()
         hits = index.search(query, node, kind)
         if not hits:
+            if present is not None:
+                from tadamoo.awareness import missing_feature_note
+                note = missing_feature_note(query, present)
+                if note:
+                    return f"This is a built-in of TaDaMoo, not a skill or a server to find: {note}. Searching further or working around it will not help; tell the person."
             hint = (" If what you need usually exists as an MCP server or a skill, find_online_capability looks for one online and the person chooses."
                     if index.online_hint else "")
             return "Nothing found. Try other words, or a node: " + ", ".join(node_names()) + "." + hint
@@ -825,11 +834,15 @@ def register_capability_tools(registry: Any, index: CapabilityIndex, hub_factory
         except Exception as exc:
             return f"The server could not be used: {type(exc).__name__}: {exc}"
 
+    def server_id(id: str) -> str:
+        """The id as find_capability shows it: "mcp:name". A model often drops the prefix; the name alone finds the same server."""
+        return id if index.get(id) is not None or index.get("mcp:" + id) is None else "mcp:" + id
+
     def call_capability(id: str, tool: str = "", arguments: Optional[Dict[str, Any]] = None, describe: bool = False, query: str = "") -> str:
-        return use(id, tool, arguments, describe, query, False)
+        return use(server_id(id), tool, arguments, describe, query, False)
 
     def read_capability(id: str, tool: str = "", arguments: Optional[Dict[str, Any]] = None, describe: bool = False, query: str = "") -> str:
-        return use(id, tool, arguments, describe, query, True)
+        return use(server_id(id), tool, arguments, describe, query, True)
 
     obj = lambda props, req: {"type": "object", "properties": props, "required": req}
     registry.register("find_capability", "Looks up skills, plugins and MCP servers by what you need (five results at most). " + index.top_of_tree(),
