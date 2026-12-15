@@ -296,7 +296,7 @@ def test_the_worker_and_the_lease_are_given_back_after_the_idle_time_and_come_ba
         emb.embed_query("a boat")
         assert svc._worker is not None
         for _ in range(100):
-            if svc._worker is None:
+            if svc._worker is None and Lease.made[0].released:
                 break
             time.sleep(0.05)
         assert svc._worker is None and Lease.made[0].released and svc.info()["device"] == ""

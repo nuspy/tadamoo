@@ -257,6 +257,7 @@ class IdleSleepRefusal(unittest.TestCase):
         tok = ByteTokenizer()
         engine = RefusingEngine(tok)
         svc = Service(engine, tok, ChatTemplate.from_file(Path(__file__).resolve().parents[1] / "chat_template.jinja"))
+        svc.started_at -= 10                                                  # the request below must differ from the start by more than the clock's tick
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             self.assertEqual(svc.sleep(idle_for=0), "unsupported")            # asked the engine, refused
