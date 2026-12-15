@@ -38,12 +38,12 @@ def _read(source: str, start: int, end: int) -> bytes:
 def table(source: str) -> dict:
     """{section name: (offset, size, sha256 bytes)} of a .basalt file."""
     head = _read(source, 0, HEADER_BYTES - 1)
-    magic, version, n, _, _ = HEADER.unpack_from(head, 0)
+    magic, version, n = HEADER.unpack_from(head, 0)[:3]
     if not magic.startswith(b"BASALTMF"):
         raise ValueError(f"{source}: not a .basalt model file")
     rows = {}
     for i in range(n):
-        name, off, size, digest, _ = ENTRY.unpack_from(head, HEADER.size + i * ENTRY.size)
+        name, off, size, digest = ENTRY.unpack_from(head, HEADER.size + i * ENTRY.size)[:4]
         rows[name.rstrip(b"\0").decode()] = (off, size, digest)
     return rows
 

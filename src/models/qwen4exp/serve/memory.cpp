@@ -252,7 +252,7 @@ bool Engine::vram_command(const std::string& cmd, std::string& e, bool for_sleep
             }
         res_upload();
         if (!shrunk) { release_quota_homes(); return false; }
-    } else if (plan.kind == basalt::program::serve::VramArbiter::Plan::grow) {
+    } else if (plan.kind == basalt::program::serve::VramArbiter::Plan::grow || !vram_evicted.empty()) {
         std::string gerr;
         if (!xcache.grow(plan.bytes, gerr)) note = " (" + gerr + ")";
         const int64_t live = xcache.slots();
