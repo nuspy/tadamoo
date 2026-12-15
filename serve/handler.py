@@ -911,6 +911,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             else:
                 data = b"data: " + json.dumps({"error": err}, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n"
             self.wfile.write(data)
+            self.wfile.flush()
 
         def _json(self, code, obj, headers=None):
             if self.sse_open:
@@ -6130,19 +6131,20 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         self.wfile.write(b"data: " + json.dumps(c, ensure_ascii=False).encode() + b"\n\n")
                     self.wfile.flush()
                 self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
             except OSError:
                 cancel.set()                                 # client left: stop the engine
                 chunks.close()
                 self._left()
             except EngineDied as e:                          # mid-stream
                 err = {"error": {"type": "server_error", "message": f"{e}; the next request restarts it"}}
-                self._stream_failed(err, b"data: " + json.dumps(err).encode() + b"\n\ndata: [DONE]\n\n")
+                self._stream_failed(err, b"data: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n")
             except StructuredOutputError as e:
                 err = {"error": {"type": "structured_output_failed", "code": "structured_output_failed", "message": str(e)}}
-                self._stream_failed(err, b"data: " + json.dumps(err).encode() + b"\n\ndata: [DONE]\n\n")
+                self._stream_failed(err, b"data: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n")
             except ValueError as e:                          # engine ERR after the stream started: no 400 now
                 err = {"error": {"type": "server_error", "message": str(e)}}
-                self._stream_failed(err, b"data: " + json.dumps(err).encode() + b"\n\ndata: [DONE]\n\n")
+                self._stream_failed(err, b"data: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n")
 
         def _left(self) -> None:
             """The client closed the connection while the answer was being sent."""
@@ -6154,6 +6156,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if self.trace is not None:
                 self.trace.error_body(None, body)
             self.wfile.write(wire)
+            self.wfile.flush()
 
         def _responses(self, req):
             """POST /v1/responses (serve/api/responses.py); after the stream starts, errors are response.failed."""
@@ -6401,10 +6404,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._left()
             except EngineDied as e:                          # mid-stream: an Anthropic error event
                 err = {"type": "error", "error": {"type": "api_error", "message": f"{e}; the next request restarts it"}}
-                self._stream_failed(err, b"event: error\ndata: " + json.dumps(err).encode() + b"\n\n")
+                self._stream_failed(err, b"event: error\ndata: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\n")
             except ValueError as e:                          # engine ERR after the stream started
                 err = {"type": "error", "error": {"type": "api_error", "message": str(e)}}
-                self._stream_failed(err, b"event: error\ndata: " + json.dumps(err).encode() + b"\n\n")
+                self._stream_failed(err, b"event: error\ndata: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\n")
 
         def _sampling_from_raw(self, req, kobold: bool) -> dict:
             """The raw APIs' sampling fields into the engine's sampling dict; checked_sampling validates it.

@@ -231,11 +231,19 @@ def replica_configs(cfg: dict) -> list[dict]:
         return [cfg]
     share = f"pool-{os.getpid()}-{secrets.token_hex(6)}"
     replicas = []
-    for plan in cfg["pool_plans"]:
+    cards = cfg.get("max_running_cards")                # per-card slot counts, checked in check_model
+    for i, plan in enumerate(cfg["pool_plans"]):
         card = plan["cards"][0]
         suffix = f"gpu-{card['smi'] if card['smi'] >= 0 else card['visible']}"
         log = Path(cfg["log"])
         args = cfg["args"] + ["--gpu", "0"]
+        if cards:
+            # this card's own slot count in place of the shared (largest) one
+            args = list(args)
+            if "--max-running" in args:
+                args[args.index("--max-running") + 1] = str(cards[i])
+            else:
+                args += ["--max-running", str(cards[i])]
         where = flag_value(args, "--conversation-cache-dir")
         if where:
             args += ["--conversation-cache-dir", str(Path(where) / suffix)]
@@ -317,6 +325,16 @@ def check_model(a, file_engine: list[str], cli_engine: list[str], used_argv: lis
                 raise ModelError(f"{a.model}: {plan}")
             if isinstance(plan, list):
                 cfg["pool_plans"], plan = plan, plan[0]
+            # a per-card slot list ("max-running": "16,8") is a pool setting: one count per replica, in gpu order
+            cards = getattr(a, "max_running_cards", None)
+            if isinstance(cards, list) and cards:
+                if "pool_plans" not in cfg:
+                    raise ModelError(f"{a.model}: max-running {','.join(map(str, cards))}: one count per card needs "
+                                     "gpu-mode pool; other modes take one number")
+                if len(cards) != len(cfg["pool_plans"]):
+                    raise ModelError(f"{a.model}: max-running names {len(cards)} counts for "
+                                     f"{len(cfg['pool_plans'])} pool cards: give one per card, in the order of gpu")
+                cfg["max_running_cards"] = list(cards)
             card = vision_card(mode)
             if card is not None:                       # a numbered sidecar card: the engine's sm_120 rule is the
                 if gpu_card_name(card) is None:        # engine's; the sidecar is its own build and says whether

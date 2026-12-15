@@ -358,6 +358,12 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(), 
     for act in ap._actions:                                # a repeatable command-line option replaces the file's
         if isinstance(act, argparse._AppendAction) and getattr(a_cli, act.dest) != act.default:
             setattr(a, act.dest, getattr(a_cli, act.dest))
+    # A per-card list ("16,8", pool only) is kept aside for the replicas; everything else sees the largest count,
+    # which is also what the engine words carry until each replica swaps in its own (server.replica_configs).
+    a.max_running_cards = None
+    if isinstance(a.max_running, tuple):
+        a.max_running_cards = list(a.max_running)
+        a.max_running = max(a.max_running_cards)
     # the technical session: one slot more than the conversations', the last, of its own size (--side-context)
     if a.side_slot is None:
         a.side_slot = 0 if a.mock_engine or not side else SIDE_SLOT_DEFAULT   # a mock engine, or several models, have none unless asked
@@ -678,15 +684,22 @@ def _allowed_origin(text: str) -> str:
         raise argparse.ArgumentTypeError(str(e)) from None
 
 
-def running_count(text: str) -> int:
-    """argparse type: a whole number of request slots, 1..RUNNING_MAX."""
-    try:
-        n = int(text)
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"expected a whole number 1..{RUNNING_MAX}, not {text!r}") from None
-    if not 1 <= n <= RUNNING_MAX:
-        raise argparse.ArgumentTypeError(f"expected 1..{RUNNING_MAX}, not {n}")
-    return n
+def running_count(text: str) -> int | tuple[int, ...]:
+    """argparse type: a whole number of request slots, 1..RUNNING_MAX; or, for `gpu-mode pool`, one such number per
+    card in the order of `gpu` ("16,8"), returned as a tuple (parse_args turns it into `max_running_cards`)."""
+    parts = [p.strip() for p in str(text).split(",")]
+    counts = []
+    for part in parts:
+        try:
+            n = int(part)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"expected a whole number 1..{RUNNING_MAX}, or one per pool card "
+                                             f"(16,8), not {text!r}") from None
+        if not 1 <= n <= RUNNING_MAX:
+            raise argparse.ArgumentTypeError(f"expected 1..{RUNNING_MAX}, not {n}")
+        counts.append(n)
+    # one number stays a plain int, so every single-count path is untouched
+    return counts[0] if len(counts) == 1 else tuple(counts)
 
 
 def side_slot_tokens(text: str) -> int:
