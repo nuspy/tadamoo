@@ -53,7 +53,7 @@ class A2AClient:
 
     def _http(self, method: str, url: str, body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         try:
-            netscope.require_private(url)
+            netscope.require_allowed(url)
         except netscope.OutsideNetwork as exc:
             raise A2AError(str(exc)) from None
         headers = {"Accept": MEDIA_TYPE + ", application/json"}

@@ -1,0 +1,30 @@
+.a2a-root { display: grid; gap: 16px; min-width: 0; }
+#a2a-root { display: grid; gap: 16px; min-width: 0; }
+.a2a-card { display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.a2a-h { margin: 0; font: 600 16px/1.4 var(--font-sans); color: var(--fg); }
+.a2a-sub { margin: 8px 0 0; font: 600 14px/1.4 var(--font-sans); color: var(--fg); }
+.a2a-help { margin: 0; color: var(--fg-2); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.a2a-check { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; column-gap: 4px; min-height: 44px; }
+.a2a-check input { width: 24px; height: 24px; margin: 10px; }
+.a2a-check .a2a-sub-help, .a2a-check .a2a-help { grid-column: 2; }
+.a2a-scopes { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.a2a-scopes legend { padding: 0 6px; font-weight: 600; }
+.a2a-field { display: grid; gap: 4px; min-width: 0; }
+.a2a-field label { font-weight: 600; }
+.a2a-card input[type="text"], .a2a-card textarea, .a2a-card select { min-width: 0; max-width: 520px; min-height: 44px; padding: 8px 10px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 16px/1.4 var(--font-sans); box-sizing: border-box; width: 100%; }
+.a2a-card input:focus-visible, .a2a-card textarea:focus-visible, .a2a-card select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.a2a-copy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.a2a-label { font-weight: 600; }
+.a2a-code { display: block; padding: 8px 10px; overflow-wrap: anywhere; word-break: break-all; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 13px/1.5 var(--font-mono, monospace); }
+.a2a-clients { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
+.a2a-client { display: grid; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.a2a-clientline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.a2a-name { font-weight: 600; overflow-wrap: anywhere; }
+.a2a-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.a2a-card .btn { min-height: 44px; min-width: 44px; }
+.a2a-make, .a2a-setform { display: grid; gap: 10px; min-width: 0; }
+.a2a-once { display: grid; gap: 8px; padding: 10px; border: 2px solid var(--accent); border-radius: 8px; }
+.a2a-strong { margin: 0; font-weight: 600; }
+.a2a-note[data-bad="1"], .a2a-help[data-bad="1"] { color: var(--bad, #E5484D); }
+.a2a-note:empty { display: none; }
+@media (min-width: 720px) { .a2a-copy { grid-template-columns: 9em minmax(0, 1fr) auto; align-items: center; gap: 8px; } }
