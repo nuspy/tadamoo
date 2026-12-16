@@ -86,6 +86,12 @@ def tts_test():
     from callbridge.engines import speech_params
     # a try of the settings in a card: the values the person has not saved yet, for this sentence only
     params = speech_params.clean(engine, body.get("params")) if engine and isinstance(body.get("params"), dict) else None
+    if engine == "zonos3" and isinstance(body.get("params"), dict):             # its reading settings are not in the generic list: a try carries them as they are
+        params = dict(params or {})
+        for key, lo, hi in (("rate", 0.7, 1.6), ("speed", 0.7, 1.5)):
+            value = body["params"].get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                params[key] = min(max(float(value), lo), hi)
     try:
         samples, rate = engines._get_tts_engine(cfg).synth(text, voice, lang, cfg.tts_speed, engine, None, params)
     except Exception as e:                                               # noqa: BLE001

@@ -556,7 +556,12 @@ class TtsRouter:
     def _to_engine(self, engine_id: str, override: dict | None) -> dict:
         """What the engine is sent: its settings that differ from its own defaults (the text splitting is done here, not by the engine)."""
         sent = speech_params.changed(engine_id, self._params_for(engine_id, override))
-        return {k: v for k, v in sent.items() if k not in ("split", "split_chars")}
+        sent = {k: v for k, v in sent.items() if k not in ("split", "split_chars")}
+        if engine_id == "zonos3" and override:
+            for key in ("rate", "speed"):                                  # a try of its two reading settings, for this request only
+                if isinstance(override.get(key), (int, float)) and not isinstance(override.get(key), bool):
+                    sent[key] = float(override[key])
+        return sent
 
     def _in_parti(self, engine_id: str, text: str, override: dict | None, uno):
         """`uno(part, sent_settings)` for the whole text, or for its parts when the engine's \"read in parts\" setting is on: the audio is joined with a short pause."""

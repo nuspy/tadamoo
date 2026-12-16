@@ -2,7 +2,8 @@
    They are a third level, drawn unlike the second-level sub-tabs (bordered buttons): rounded only on top, standing on a line. */
 .ct-tabs {
   display: flex; flex-wrap: wrap; gap: 4px; align-items: flex-end;                        /* ears that do not fit go to a second line, never out of sight */
-  padding: 6px 2px 0; border-bottom: 1px solid var(--line); position: relative; z-index: 1;
+  padding: 6px 2px 0; border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 5; background: var(--bg);                           /* the row stays at the top of the page while a long container scrolls under it */
 }
 .ct-tab {
   flex: none; position: relative; min-height: 44px; max-width: 26ch; padding: 8px 16px 9px;
@@ -24,6 +25,8 @@
 .ct-page > .ct-tabs, .ct-page > .ct-on, .ct-page > .ct-wrap { grid-column: 1 / -1; }
 .ct-wrap, .ct-on { width: auto !important; max-width: none !important; min-width: 0; flex: 1 1 auto; }
 .ct-flat { display: block !important; }
+.ct-stack { display: block !important; }                                                 /* containers that stood side by side, one under the other, each as wide as the page */
+.ct-stack > * { width: auto !important; max-width: none !important; margin-bottom: var(--ct-gap, 12px); }
 .ct-on.ct-narrow { max-width: min(100%, 920px) !important; }      /* two columns of 440 px and their gap */
 .ct-tabs + .ct-on { border-top-left-radius: 0; border-top-right-radius: 0; }
 

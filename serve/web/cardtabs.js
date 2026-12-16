@@ -10,9 +10,9 @@
   // the pages kept as they were drawn before the tabs: the Chat, Plans, Cron Jobs and every page of Monitor
   const SKIP = "#view-chat, #view-plans, #view-cron, #view-stats, #view-hardware, #view-logs, #view-security, #view-vram, [data-ct-skip], dialog";
   const NO_LIST_VIEW = "#view-chat";      // the conversation: its replies keep their lists as written
-  const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-narrow"];
+  const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-narrow", "ct-stack"];
   const KEY = "tadamoo.cardtabs";
-  const LONG = 0.9;                     // a container taller than this share of the window flows into columns
+  const LONG = 0.6;                     // a container taller than this share of the window flows into columns
   const COL = 440;                      // the narrowest column, in CSS pixels
   const LIST_MAX = 5;                   // a list of more rows than this scrolls,
   const LIST_ROWS = 4.5;                // in a box this many rows tall: the half row says there is more
@@ -180,9 +180,18 @@
       }
       if (was && !cols) target.classList.remove("ct-cols");
     }
+    // a folder of two or more containers side by side that is long as a whole (a long one next to a short one): they go one under the other, each as
+    // wide as the page, and each long one flows into columns: the width that was empty beside the long one is used and the page is not scrolled down
+    let stacked = false, parts = [];
+    if (!target && !cols && !box.querySelector("table, canvas, svg, video, iframe")) {
+      parts = [...box.children].filter(c => c.matches(BOX) && !c.hidden && getComputedStyle(c).display !== "none");
+      stacked = parts.length >= 2 && (box.classList.contains("ct-stack") || box.getBoundingClientRect().height > window.innerHeight * LONG);
+    }
+    cls(box, "ct-stack", stacked);
     for (const old of box.querySelectorAll(".ct-cols")) if (old !== target || !cols) cls(old, "ct-cols", false);
     // a container that needs no columns is as wide as two of them, not the whole page; tables, charts and grids of its own keep the width
-    cls(box, "ct-narrow", !cols && !box.querySelector("table, canvas, svg, video, iframe") && !(target && multi(target)));
+    cls(box, "ct-narrow", !cols && !stacked && !box.querySelector("table, canvas, svg, video, iframe") && !(target && multi(target)));
+    if (stacked) for (const p of parts) shape(p);                   // after the cleanup above: the columns of a part are its own
     scrollLists(box);
   }
 
@@ -240,7 +249,7 @@
       // what is no longer part of a row of tabs (its sub-tab changed, it is alone now) is shown as the page draws it
       for (const e of document.querySelectorAll(".ct-off, .ct-on, .ct-wrap, .ct-flat, .ct-page, .ct-narrow")) {
         if (marks.has(e)) {
-          if (e.classList.contains("ct-off")) for (const c of ["ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-cols", "ct-narrow"]) cls(e, c, false);
+          if (e.classList.contains("ct-off")) for (const c of ["ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-cols", "ct-narrow", "ct-stack"]) cls(e, c, false);
         } else for (const c of MINE) cls(e, c, false);
       }
     } finally {

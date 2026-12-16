@@ -81,3 +81,26 @@ class PageTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExplicitSaveTest(unittest.TestCase):
+    """The reading voices card keeps its values only when Save is pressed; Hear uses what the card shows, saved or not, for every engine."""
+
+    def test_a_change_waits_for_save_and_hear_takes_the_values_on_the_card(self):
+        self.assertIn("function control(api, entry, spec, onSaved, onChange, manual)", SPEECH)
+        self.assertIn("if (!manual) keep(api, entry.id, onSaved);", SPEECH)                       # the cloning card's own settings are still kept as they are made
+        self.assertIn('fields(api, entry, "read", onSaved, refresh, true)', SPEECH)                # the reading panel asks for the manual way
+        self.assertIn('T("spk.save")', SPEECH)
+        self.assertIn('api("POST", "api/voice/speech-params", { engine: entry.id, values: entry.values })', SPEECH)
+        self.assertIn("params: { ...entry.values, ...(entry.zonos || {}) }", SPEECH)               # Hear: the values shown, ZONOS3's two included
+        clone = (WEB / "voiceclone.js").read_text(encoding="utf-8")
+        self.assertNotIn('"read", onSaved, refresh, true', clone)
+
+    def test_zonos3_reading_settings_wait_for_save_as_well(self):
+        self.assertNotIn('api("POST", "api/voice/zonos3", { [key]:', SPEECH)                       # no longer posted as the slider moves
+        self.assertIn('api("POST", "api/voice/zonos3", entry.zonos)', SPEECH)
+
+    def test_the_texts_exist_in_both_languages(self):
+        i18n = (WEB / "i18n.js").read_text(encoding="utf-8")
+        for key in ("spk.save", "spk.revert", "spk.unsaved"):
+            self.assertEqual(i18n.count(f'"{key}"'), 2, key)

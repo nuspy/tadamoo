@@ -148,3 +148,16 @@ class CardTabsPageTest(base.PlansApiBase):
     def test_the_help_strings_are_in_both_languages(self):
         for key in ("help.label", "help.title", "help.newtab", "help.close", "help.open"):
             self.assertEqual(I18N.count(f'"{key}":'), 2, key)
+
+
+class CardTabsStickyAndStackedTest(base.PlansApiBase):
+
+    def test_the_row_of_ears_stays_at_the_top_of_the_page_while_a_long_container_scrolls_under_it(self):
+        self.assertRegex(TABS_CSS, r"\.ct-tabs \{[^}]*position: sticky; top: 0; z-index: 5; background: var\(--bg\);")
+
+    def test_containers_that_stood_side_by_side_go_one_under_the_other_when_the_folder_is_long_so_each_can_flow_into_columns(self):
+        self.assertIn('cls(box, "ct-stack", stacked);', TABS)
+        self.assertIn("if (stacked) for (const p of parts) shape(p);", TABS)
+        self.assertIn('"ct-stack"', TABS)                                                       # it is one of the classes this module owns and cleans up
+        self.assertIn(".ct-stack { display: block !important; }", TABS_CSS)
+        self.assertRegex(TABS, r"const LONG = 0\.[3-7]\d?;")                                      # a container taller than about half the window flows into columns

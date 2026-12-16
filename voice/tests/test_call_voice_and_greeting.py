@@ -121,3 +121,13 @@ def test_what_a_call_would_load_in_the_middle_of_it_is_loaded_while_the_phone_ri
     seen.clear()
     make(smart_turn_enabled=False)._prewarm_call_models()
     assert seen == []
+
+
+def test_a_try_of_the_zonos3_reading_settings_reaches_the_request_without_being_saved():
+    from callbridge.engines import tts_router
+    router = tts_router.TtsRouter.__new__(tts_router.TtsRouter)
+    router._cfg = Config(speech_params={})
+    assert router._to_engine("zonos3", None) == {}
+    assert router._to_engine("zonos3", {"rate": 1.3, "speed": 1.2}) == {"rate": 1.3, "speed": 1.2}
+    assert router._to_engine("zonos3", {"rate": True}) == {}                                        # not a number
+    assert router._to_engine("xtts", {"rate": 1.3}) == {}                                           # other engines take their own list only

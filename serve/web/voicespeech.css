@@ -17,6 +17,8 @@
 .sp-ctl input:focus-visible, .sp-preview input:focus-visible, .sp-preview select:focus-visible, .sp-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sp-sub { margin: 8px 0 0; font: 600 14px/1.4 var(--font-sans); color: var(--fg); }
 .sp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sp-tab[data-dirty="1"]::after { content: " \2022"; }
+.sp-unsaved[hidden] { display: none; }
 .sp-actions .btn { min-height: 44px; min-width: 44px; }
 .sp-status[data-bad="1"], .sp-saved[data-bad="1"] { color: var(--bad, #E5484D); }
 .sp-saved:empty, .sp-status:empty { display: none; }

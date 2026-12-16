@@ -51,10 +51,10 @@
   }
 
   /* ---- one setting */
-  function control(api, entry, spec, onSaved, onChange) {
+  function control(api, entry, spec, onSaved, onChange, manual) {
     const id = `sp-${entry.id}-${spec.id}`, wrap = el("div", "sp-ctl"), label = el("label", "", T("spk.p." + spec.id));
     label.htmlFor = id;
-    const set = v => { entry.values[spec.id] = v; keep(api, entry.id, onSaved); if (onChange) onChange(); };
+    const set = v => { entry.values[spec.id] = v; if (!manual) keep(api, entry.id, onSaved); if (onChange) onChange(); };
     const help = el("p", "vt-help sp-help", T("spk.h." + spec.id));
     help.id = id + "-h";
     let input;
@@ -85,7 +85,7 @@
   }
 
   /* the settings of one scope ("read": how the engine speaks; "clone": how a voice sample is read) as groups of controls */
-  function fields(api, entry, scope, onSaved, onChange) {
+  function fields(api, entry, scope, onSaved, onChange, manual) {
     const box = el("div", "sp-fields");
     const groups = [];
     for (const s of entry.specs.filter(x => x.scope === scope)) {
@@ -96,7 +96,7 @@
     for (const g of groups) {
       const fs = el("fieldset", "sp-group"), lg = el("legend", "", T("spk.g." + g.name));
       fs.append(lg);
-      for (const s of g.specs) fs.append(control(api, entry, s, onSaved, onChange));
+      for (const s of g.specs) fs.append(control(api, entry, s, onSaved, onChange, manual));
       box.append(fs);
     }
     return box;
@@ -155,7 +155,7 @@
       if (!text.value.trim()) { status.textContent = T("spk.pv.empty"); status.dataset.bad = "1"; return; }
       hear.disabled = true; stop.hidden = false; status.dataset.bad = "0";
       status.textContent = T("spk.pv.working", entry.name);
-      const r = await VoicePreview.hear(api, { engine: entry.id, voice: voice.value, lang: lang.value, text: text.value.trim(), params: entry.values });
+      const r = await VoicePreview.hear(api, { engine: entry.id, voice: voice.value, lang: lang.value, text: text.value.trim(), params: { ...entry.values, ...(entry.zonos || {}) } });
       if (!r.ok) { status.textContent = r.message; status.dataset.bad = "1"; idle(); return; }
       status.textContent = T("spk.pv.done", r.seconds.toFixed(1), r.wall.toFixed(1));
       r.finished.then(idle);
@@ -166,18 +166,19 @@
   }
 
   /* ZONOS3-Mini's own reading settings, kept by the server with the others of the engine (api/voice/zonos3): how fast it speaks and how fast the words come */
-  function zonosReading(api, onSaved) {
+  function zonosReading(api, entry, onSaved, refresh) {
     const box = el("fieldset", "sp-group"), lg = el("legend", "", T("spk.g.voice"));
     box.append(lg);
     const pct = v => (v >= 1 ? "+" : "\u2212") + Math.round(Math.abs(v - 1) * 100) + "%";
     api("GET", "api/voice/zonos3").then(r => {
       if (!r.ok) { onSaved(msgOf(r)); return; }
+      if (!entry.zonosSaved) entry.zonosSaved = { rate: r.data.rate, speed: r.data.speed };
+      if (!entry.zonos) entry.zonos = { ...entry.zonosSaved };
       for (const [key, label, help, min, max] of [["rate", "zs.rate", "zs.rate.help", 0.7, 1.6], ["speed", "zs.speed", "zs.speed.help", 0.7, 1.5]]) {
         const id = "sp-zonos3-" + key, wrap = el("div", "sp-ctl"), lab = el("label", "", T(label)), row = el("div", "sp-row"), input = el("input"), out = el("output", "sp-out"), h = el("p", "vt-help sp-help", T(help));
-        input.type = "range"; input.min = min; input.max = max; input.step = 0.05; input.value = r.data[key]; input.id = id; lab.htmlFor = id; out.htmlFor = id; out.textContent = pct(Number(input.value));
+        input.type = "range"; input.min = min; input.max = max; input.step = 0.05; input.value = entry.zonos[key]; input.id = id; lab.htmlFor = id; out.htmlFor = id; out.textContent = pct(Number(input.value));
         h.id = id + "-h"; input.setAttribute("aria-describedby", h.id);
-        input.oninput = () => { out.textContent = pct(Number(input.value)); };
-        input.onchange = async () => { const w = await api("POST", "api/voice/zonos3", { [key]: Number(input.value) }); onSaved(w.ok ? "" : msgOf(w)); };
+        input.oninput = () => { out.textContent = pct(Number(input.value)); entry.zonos[key] = Number(input.value); refresh(); };
         row.append(input, out);
         wrap.append(lab, row, h);
         box.append(wrap);
@@ -194,14 +195,39 @@
     if (v && !v.is_downloaded && v.reason) box.append(el("p", "vt-note", v.reason));
     const note = el("p", "vt-help sp-saved"); note.setAttribute("role", "status");
     const onSaved = bad => { note.textContent = bad || T("spk.saved"); note.dataset.bad = bad ? "1" : "0"; };
-    if (entry.id === "zonos3") box.append(zonosReading(api, onSaved));
-    box.append(fields(api, entry, "read", onSaved));
-    const reset = el("button", "btn", T("spk.reset"));
-    reset.type = "button";
-    reset.onclick = () => { Object.assign(entry.values, entry.defaults); keep(api, entry.id, onSaved); const keepTab = entry.id; remember(keepTab); render(); };
+    // the values on the card are kept only when Save is pressed; Hear uses what the card shows
+    if (!entry.saved) entry.saved = { ...entry.values };
+    const save = el("button", "btn primary", T("spk.save")), revert = el("button", "btn", T("spk.revert")), reset = el("button", "btn", T("spk.reset"));
+    const unsaved = el("p", "vt-note sp-unsaved", T("spk.unsaved"));
+    save.type = "button"; revert.type = "button"; reset.type = "button";
+    const dirty = () => JSON.stringify(entry.values) !== JSON.stringify(entry.saved) || (!!entry.zonos && JSON.stringify(entry.zonos) !== JSON.stringify(entry.zonosSaved));
+    const refresh = () => {
+      const d = dirty();
+      save.disabled = !d; revert.disabled = !d; unsaved.hidden = !d;
+      const tab = document.getElementById("sp-tab-" + entry.id);
+      if (tab) tab.dataset.dirty = d ? "1" : "";
+    };
+    if (entry.id === "zonos3") box.append(zonosReading(api, entry, onSaved, refresh));
+    box.append(fields(api, entry, "read", onSaved, refresh, true));
+    save.onclick = async () => {
+      let bad = "";
+      if (JSON.stringify(entry.values) !== JSON.stringify(entry.saved)) {
+        const r = await api("POST", "api/voice/speech-params", { engine: entry.id, values: entry.values });
+        if (r.ok) { Object.assign(entry, r.data); entry.saved = { ...entry.values }; } else bad = msgOf(r);
+      }
+      if (!bad && entry.zonos && JSON.stringify(entry.zonos) !== JSON.stringify(entry.zonosSaved)) {
+        const w = await api("POST", "api/voice/zonos3", entry.zonos);
+        if (w.ok) entry.zonosSaved = { ...entry.zonos }; else bad = msgOf(w);
+      }
+      onSaved(bad);
+      refresh();
+    };
+    revert.onclick = () => { entry.values = { ...entry.saved }; if (entry.zonosSaved) entry.zonos = { ...entry.zonosSaved }; remember(entry.id); render(); };
+    reset.onclick = () => { Object.assign(entry.values, entry.defaults); if (entry.zonos) entry.zonos = { rate: 1.0, speed: 1.15 }; remember(entry.id); render(); };
     const row = el("div", "sp-actions");
-    row.append(reset);
-    box.append(row, note, preview(api, entry, ui));
+    row.append(save, revert, reset);
+    box.append(unsaved, row, note, preview(api, entry, ui));
+    refresh();
     return box;
   }
 

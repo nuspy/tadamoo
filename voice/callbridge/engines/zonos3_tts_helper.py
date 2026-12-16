@@ -133,7 +133,8 @@ class Server:
         voice = zv.find(req.get("voice") or "", self.model, self.voices)
         spk = zv.speaker(voice, self.model, self.voices)
         lang = req.get("lang") or "it"
-        rate = self.natural(voice, spk, lang) * self.factor if self.factor != 1.0 else None
+        factor = _asked(req, "rate", self.factor, 0.5, 2.0)                 # one request's own rate (a try of the card's values), else the saved one
+        rate = self.natural(voice, spk, lang) * factor if factor != 1.0 else None
         yield from self._audio(zv.request(req["text"], lang, spk, req.get("style"), rate=rate))
 
     def natural(self, voice: dict, spk: dict, lang: str) -> float:
@@ -189,6 +190,14 @@ def _number(name: str, default: float, lo: float, hi: float) -> float:
         return default
 
 
+def _asked(req: dict, key: str, default: float, lo: float, hi: float) -> float:
+    """A number the request carries in its params, within bounds, else the default."""
+    value = (req.get("params") or {}).get(key) if isinstance(req.get("params"), dict) else None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return min(max(float(value), lo), hi)
+    return default
+
+
 def main() -> int:
     server = Server()
     speed = _number("ZONOS3_SPEED", 1.0, 0.5, 2.0)
@@ -208,7 +217,7 @@ def main() -> int:
                 _error("testo vuoto")
                 continue
             stream = bool(req.get("stream"))
-            stretch = zv.Stretch(zv.RATE, speed)
+            stretch = zv.Stretch(zv.RATE, _asked(req, "speed", speed, 0.5, 2.0))
             parts = []
             try:
                 for chunk in server.generate(req):
