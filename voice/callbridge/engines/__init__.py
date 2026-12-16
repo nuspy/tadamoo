@@ -304,3 +304,20 @@ def warm_up(cfg, engine: str = "") -> bool:
             log.error("warm-up TTS nativo fallito: %s", e)
             ok = False
     return ok
+
+
+def wait_tts_ready(cfg, timeout: float = 180.0) -> bool:
+    """Aspetta che il motore TTS attivo sia in memoria: il warm-up di `warm_up` parte in background e ritorna subito. True se e' pronto (o se non c'e'
+    nulla da aspettare), False se il caricamento fallisce o scade il tempo."""
+    if getattr(cfg, "tts_backend", "handy") != "native":
+        return True
+    eng = _get_tts_engine(cfg)
+    fine = time.monotonic() + timeout
+    while True:
+        stati = eng.stato_motori()
+        attivo = next((s for s in stati.values() if s.get("active")), None)
+        if attivo is None or attivo.get("state") == "ready":
+            return True
+        if attivo.get("state") in ("error", "unloaded") or time.monotonic() >= fine:
+            return False
+        time.sleep(0.25)

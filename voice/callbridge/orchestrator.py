@@ -140,6 +140,13 @@ class CallBridge:
             return {"status": "error", "message": "i motori voce di questo processo non si sono caricati"}
         return self.handy.load_models(stt_model=stt_model, tts=tts)
 
+    def _tts_ready(self) -> bool:
+        """True when the voice engine the call speaks with is in memory (its warm-up runs in the background and `_load_models` returns before it ends)."""
+        if self.cfg.tts_backend != "native":
+            return True
+        from .engines import wait_tts_ready
+        return wait_tts_ready(self.cfg)
+
     def _prewarm_call_models(self) -> None:
         """What a call would load in the middle of it, loaded while the phone rings: the end-of-turn model and the voice identification (the WavLM embedder and
         the pitch tracker). Loaded on the first words of the other side, they hold the interpreter for long stretches and the call's audio, paced in this
@@ -332,30 +339,28 @@ class CallBridge:
         brain=None, greeting: str = "", engine: str = "",
     ) -> None:
         try:
-            # 1. COMPONI SUBITO: il caricamento dei motori (decine di secondi) non
-            # deve ritardare la composizione, altrimenti il chiamato non squilla
-            # per un minuto e riaggancia. La chiamata parte, i modelli si scaldano
-            # mentre suona.
+            # 1. i motori voce PRIMA di comporre: chi risponde sente il saluto subito. Un motore gia' in memoria e' lo stesso di prima e non si
+            # ricarica; uno diverso o scaricato si carica qui, e la chiamata parte quando e' pronto.
+            try:
+                r = self._load_models(stt_model=stt_model, tts=True, engine=engine)
+                err = r.get("message") if r.get("status") == "error" else None
+                if err is None and not self._tts_ready():
+                    err = "il motore della voce non si e' caricato"
+                if err is None:
+                    self._prewarm_call_models()
+            except Exception as e:  # noqa: BLE001
+                err = str(e)
+            if err is not None:
+                log.error("motori voce non pronti, non compongo: %s", err)
+                return
+
+            # 2. componi
             try:
                 self.phone.call(number)
             except PhoneError as e:
                 log.error("chiamata fallita: %s", e)
                 return
-            log.info("Chiamata OUTGOING a %s: composta, scaldo i motori mentre squilla", number)
-
-            # 2. carica i motori voce IN PARALLELO (mentre il telefono squilla)
-            prep: dict = {"ok": False, "err": None}
-
-            def _carica_motori() -> None:
-                try:
-                    r = self._load_models(stt_model=stt_model, tts=True, engine=engine)
-                    prep["ok"] = (r.get("status") != "error")
-                    prep["err"] = r.get("message")
-                    self._prewarm_call_models()
-                except Exception as e:  # noqa: BLE001
-                    prep["err"] = str(e)
-            tload = threading.Thread(target=_carica_motori, name="call-prepare", daemon=True)
-            tload.start()
+            log.info("Chiamata OUTGOING a %s: composta", number)
 
             # 3. attendi che diventi attiva (l'utente risponde)
             if not self._wait_for_state("OFFHOOK", timeout=60):
@@ -363,13 +368,6 @@ class CallBridge:
                 self._safe_hangup()
                 return
             log.info("Chiamata OUTGOING attiva (OFFHOOK)")
-
-            # 4. assicura i motori pronti (il caricamento parallelo deve finire)
-            tload.join(timeout=120)
-            if not prep["ok"]:
-                log.error("motori voce non pronti: %s", prep.get("err"))
-                self._safe_hangup()
-                return
 
             # 5. risolvi i device audio HFP ORA: il canale SCO è attivo solo a
             # chiamata in corso, e gli endpoint WDM-KS del telefono compaiono/si
