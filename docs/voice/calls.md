@@ -49,6 +49,10 @@ other side answers, and in any case after the seconds of the settings (10 by def
 The Phone tab lists the calls with number, contact, time, length, subject and summary, and opens the whole transcript. The voice service writes the entry when a call ends (`callbridge/call_log.py`,
 `calls.jsonl` in the data folder) and the model adds the subject and the summary a little later. The agent reads it with `phone_log`.
 
+The list also shows the start of what the other side said. The search box looks in numbers, contacts, subjects, summaries and the words of both sides, ignoring case and accents
+(`POST /call/log/search`); a call is deleted from the log for good with two presses (`POST /call/log/delete`; the audit, which holds no words, keeps its row). The same log is shown in
+Voice and avatar > Phone calls (`web/phone.js`).
+
 ## Speech from the cloud
 
 Models > Providers lists cloud speech services (Qwen Cloud text to speech, speech recognition and real-time conversation; any service with OpenAI's `/audio` routes). A provider that is chosen

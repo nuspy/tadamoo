@@ -74,7 +74,7 @@ modification time changes, so a choice made in Settings > Voice shows in `/statu
 | `avatar_python` | `avatar_python` (only when it is an absolute path) |
 | `brain` (mode, personality, folder, server address, hotkeys) | `brain_mode`, `brain_persona`, `brain_workspace`, `tadamoo_base_url` (`chat.md`); the level is the server's (`../permission-levels.md`) |
 | `dictation` (enabled, hotkey) | `dictation_enabled`, `dictation_hotkey`; a change is applied to the running service (`desktop.md`) |
-| `telephony` (transport, approval, disclosure, auto-answer, name) | `call_transport`, `outgoing_approval`, `ai_disclosure_on_start`, `incoming_auto_answer`, `call_on_behalf_of`, `call_audit_file` (`telephony.md`) |
+| `telephony` (transport, approval, disclosure, auto-answer, name) | `call_transport`, `outgoing_approval`, `call_intro`, `call_ai_name`, `ai_disclosure_on_start` (true for `ai` and `ai_behalf`), `incoming_auto_answer`, `call_on_behalf_of`, `call_audit_file` (`telephony.md`) |
 
 `ram`, or the device `cpu`, means the CPU. `cuda:N` is not a `Config` field: the service gives the helper processes of that service
 `CUDA_VISIBLE_DEVICES=N`, so a helper sees the chosen GPU as `cuda:0`.

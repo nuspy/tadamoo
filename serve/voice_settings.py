@@ -9,7 +9,7 @@
      "meetings": {"speak": true|false, "camera": true|false, "proactive": true|false, "consent_mode": "window|explicit", "consent_window_s": 20..300, "on_behalf_of": "<name>",
                   "display_name": "<name>", "virtual_mic": "<part of a device name>", "wake_phrase": "<phrase>", "autojoin": true|false, "allow_programs_join": true|false,
                   "copilot_replies": 1..6, "copilot_audio_reply": true|false, "copilot_hide_from_capture": true|false},
-     "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "ai_disclosure_on_start": true|false,
+     "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "call_intro": "ai|ai_behalf|name|none", "ai_name": "<name>",
                    "incoming_auto_answer": true|false, "on_behalf_of": "<name>", "premium_prefixes": ["+39 89", "0900"],
                    "auto_contacts_only": true|false, "phone_calls": true|false,
                    "android_control": "auto|adb|app", "adb_address": "<host[:port]>", "answer_after_rings": 1..10,
@@ -399,9 +399,22 @@ ADB_ADDRESS_MAX = 80
 _BT_RADIO_RE = re.compile(r"^(auto|[0-9A-Fa-f]{4}:[0-9A-Fa-f]{4})$")      # the dedicated USB Bluetooth radio: the only one the program can open, or its vendor:product id
 _BT_ADDRESS_RE = re.compile(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
 _ADB_ADDRESS_RE = re.compile(r"^[A-Za-z0-9._\-]+(:[0-9]{1,5})?$|^\[[0-9A-Fa-f:]+\](:[0-9]{1,5})?$")
-_TELEPHONY_KEYS = ("transport", "outgoing_approval", "ai_disclosure_on_start", "incoming_auto_answer", "on_behalf_of", "premium_prefixes",
+_TELEPHONY_KEYS = ("transport", "outgoing_approval", "call_intro", "ai_name", "incoming_auto_answer", "on_behalf_of", "premium_prefixes",
                    "auto_contacts_only", "phone_calls", "archives", "android_control", "adb_address", "bluetooth_radio", "bluetooth_phone", "answer_after_rings")
 ON_BEHALF_MAX = 80
+# What a call says first: its name and that it is an AI (ai), also for whom it calls (ai_behalf), only its name (name), nothing (none).
+INTRO_MODES = ("ai", "ai_behalf", "name", "none")
+
+
+def _intro(stored: dict) -> str:
+    """The stored choice; a file from before the choice existed has only the old on/off switch of the AI disclosure."""
+    if stored.get("call_intro") in INTRO_MODES:
+        return stored["call_intro"]
+    return "none" if stored.get("ai_disclosure_on_start") is False else "ai_behalf"
+
+
+def _name(value) -> str:
+    return value.strip()[:ON_BEHALF_MAX] if isinstance(value, str) and not any(ord(c) < 32 for c in value) else ""
 # Numbers the agent and programs never call (the service's own list: voice/callbridge/call_policy.py). A `+` entry is read against a number
 # with a country code, the others against a national one.
 DEFAULT_PREMIUM_PREFIXES = (
@@ -443,7 +456,9 @@ def telephony() -> dict:
     transport, approval, who = stored.get("transport"), stored.get("outgoing_approval"), stored.get("on_behalf_of")
     return {"transport": transport if transport in TRANSPORTS else "off",
             "outgoing_approval": approval if approval in APPROVALS else "manual",
-            "ai_disclosure_on_start": stored.get("ai_disclosure_on_start") is not False,
+            "call_intro": _intro(stored),
+            "ai_name": _name(stored.get("ai_name")),
+            "ai_disclosure_on_start": _intro(stored) in ("ai", "ai_behalf"),
             "incoming_auto_answer": stored.get("incoming_auto_answer") is True,
             "on_behalf_of": who.strip()[:ON_BEHALF_MAX] if isinstance(who, str) and not any(ord(c) < 32 for c in who) else "",
             "premium_prefixes": _stored_list(stored.get("premium_prefixes"), _PREFIX_RE, MAX_PREMIUM_PREFIXES, list(DEFAULT_PREMIUM_PREFIXES)),
@@ -473,7 +488,17 @@ def check_telephony(req) -> dict:
         if req["outgoing_approval"] not in APPROVALS:
             raise VoiceSettingsError("outgoing_approval", "The approval is manual or auto.", "L'approvazione è manual o auto.")
         out["outgoing_approval"] = req["outgoing_approval"]
-    for key in ("ai_disclosure_on_start", "incoming_auto_answer", "auto_contacts_only", "phone_calls"):
+    if "call_intro" in req:
+        if req["call_intro"] not in INTRO_MODES:
+            raise VoiceSettingsError("call_intro", "The introduction is ai, ai_behalf, name or none.", "L'introduzione è ai, ai_behalf, name o none.")
+        out["call_intro"] = req["call_intro"]
+    if "ai_name" in req:
+        name = req["ai_name"]
+        if not isinstance(name, str) or len(name.strip()) > ON_BEHALF_MAX or any(ord(c) < 32 for c in name):
+            raise VoiceSettingsError("ai_name", f"Give a name of at most {ON_BEHALF_MAX} characters, or nothing.",
+                                     f"Scrivi un nome di al massimo {ON_BEHALF_MAX} caratteri, oppure niente.")
+        out["ai_name"] = name.strip()
+    for key in ("incoming_auto_answer", "auto_contacts_only", "phone_calls"):
         if key in req:
             if not isinstance(req[key], bool):
                 raise VoiceSettingsError(key, f"{key} is true or false.", f"{key} è true o false.")
@@ -532,7 +557,7 @@ def set_telephony(req) -> dict:
         stored.update(changes)
         data["telephony"] = stored
         _write(data)
-    if changes.get("ai_disclosure_on_start") is False and before["ai_disclosure_on_start"]:
+    if changes.get("call_intro") in ("name", "none") and before["ai_disclosure_on_start"]:
         log.info("telephony: the AI disclosure at the start of calls was turned off by the person")
     if changes.get("phone_calls") is True and not before["phone_calls"]:
         log.info("telephony: calls from a phone with its key were turned on by the person")

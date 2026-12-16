@@ -92,3 +92,41 @@ def test_a_line_says_up_to_which_words_of_the_other_side_it_was_written_for():
     registry.get("phone_listen").handler("c1", 1.0)                                    # reads up to event 4
     registry.get("phone_say").handler("c1", "Milano, che bello")
     assert client.said[-1] == ("c1", "Milano, che bello", False, 4)
+
+
+def test_the_opening_follows_the_persons_choice():
+    g = call_api_client.build_greeting
+    assert g("Andrea", "Per il Natale.", "Shan", "ai") == "Buongiorno, sono Shan, un assistente virtuale basato su intelligenza artificiale. Per il Natale."
+    assert g("Andrea", "Per il Natale.", "", "ai") == "Buongiorno, sono un assistente virtuale basato su intelligenza artificiale. Per il Natale."
+    assert g("Andrea", "Per il Natale.", "Shan", "name") == "Buongiorno, sono Shan. Per il Natale."
+    assert g("Andrea", "Per il Natale.", "", "name") == "Buongiorno. Per il Natale."
+    assert g("Andrea", "Per il Natale.", "Shan", "none") == "Buongiorno. Per il Natale."
+    assert "per conto di Andrea" in g("Andrea", "Per il Natale.", "Shan", "ai_behalf")
+
+
+def test_the_settings_of_the_person_decide_the_name_the_opening_and_for_whom_it_calls():
+    chosen = {"intro": "ai_behalf", "ai_name": "Luna", "on_behalf_of": "Rossi Srl"}
+    client, registry = Client(), ToolRegistry()
+    telephony_tools.register_phone_tools(registry, client, None, "Andrea", assistant=lambda slug: ("shan", "Shan"), intro=lambda: chosen)
+    registry.get("phone_call").handler("+36301234567", "Per un preventivo.")
+    g = client.placed[0]
+    assert "sono Luna," in g["greeting"] and "per conto di Rossi Srl" in g["greeting"] and g["disclose"] is True
+    chosen.update(ai_name="", intro="name")                                   # no name set: the personality's; the opening says only that
+    registry.get("phone_call").handler("+36301234567", "Per un preventivo.")
+    g = client.placed[1]
+    assert g["greeting"] == "Buongiorno, sono Shan. Per un preventivo." and g["disclose"] is False
+    chosen.update(intro="none")
+    registry.get("phone_call").handler("+36301234567", "Per un preventivo.")
+    assert client.placed[2]["greeting"] == "Buongiorno. Per un preventivo." and client.placed[2]["disclose"] is False
+
+
+def test_a_client_places_a_call_without_the_ai_statement_only_when_the_person_chose_so():
+    c = call_api_client.CallAPICallClient.__new__(call_api_client.CallAPICallClient)
+    try:
+        c.place_call("+36301234567", "Buongiorno. Per un preventivo.")
+        raise AssertionError("a greeting without the AI statement was accepted")
+    except ValueError:
+        pass
+    c._call = lambda *a, **k: {"call_id": "c1", "status": "calling"}
+    c.place_timeout = 5
+    assert c.place_call("+36301234567", "Buongiorno. Per un preventivo.", disclose=False)["status"] == "calling"

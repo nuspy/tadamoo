@@ -1007,8 +1007,13 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
                 return slug, str(PersonaStore(cfg.personas_dir).get(slug).get("name") or "")
             except Exception:  # noqa: BLE001 (no such personality: a call without a name of its own, not a call that is not placed)
                 return slug, ""
+        def phone_intro() -> dict:
+            """What the person chose for the start of a call (Settings > Voice > Phone calls): read again at every call."""
+            from serve import voice_settings
+            t = voice_settings.telephony()
+            return {"intro": t["call_intro"], "ai_name": t["ai_name"], "on_behalf_of": t["on_behalf_of"]}
         register_phone_tools(registry, CallAPICallClient.from_environment(), permissions, cfg.phone_on_behalf_of,
-                             contacts=ContactStore(userdata.path("contacts.json")), assistant=phone_assistant)
+                             contacts=ContactStore(userdata.path("contacts.json")), assistant=phone_assistant, intro=phone_intro)
 
     voice_link = None
     if cfg.voice:

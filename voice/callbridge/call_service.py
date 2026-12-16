@@ -236,7 +236,7 @@ class CallService:
         if rec is None:
             p.refuse("incoming", "caller", number, "busy", transport)
             return None
-        opening = incoming_greeting(p.who, self.cfg.default_lang) if p.disclosure_on else "Pronto?"
+        opening = incoming_greeting(p.who, self.cfg.default_lang, p.intro, p.ai_name)
         guard = GuardedBrain(self._brain_for(number), rec, opening if transport == "android" else "", self.calls_log, self.cfg)
         if transport != "android":
             guard.said_first(opening)

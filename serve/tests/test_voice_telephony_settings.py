@@ -32,7 +32,7 @@ class Base(unittest.TestCase):
         return json.loads((self.root / "data" / "voice.json").read_text(encoding="utf-8"))
 
 
-CAREFUL = {"transport": "off", "outgoing_approval": "manual", "ai_disclosure_on_start": True, "incoming_auto_answer": False, "on_behalf_of": "",
+CAREFUL = {"transport": "off", "outgoing_approval": "manual", "ai_disclosure_on_start": True, "call_intro": "ai_behalf", "ai_name": "", "incoming_auto_answer": False, "on_behalf_of": "",
            "premium_prefixes": list(vs.DEFAULT_PREMIUM_PREFIXES), "auto_contacts_only": False, "phone_calls": False, "archives": [],
            "android_control": "auto", "adb_address": "", "bluetooth_radio": "auto", "bluetooth_phone": "", "answer_after_rings": 4}
 
@@ -54,15 +54,37 @@ class TelephonySettingsTest(Base):
 
     def test_the_two_safety_switches_are_real_booleans_and_say_so_when_they_are_turned(self):
         with self.assertLogs("serve.voice_settings", "INFO") as logged:
-            out = vs.set_telephony({"ai_disclosure_on_start": False, "incoming_auto_answer": True})
+            out = vs.set_telephony({"call_intro": "none", "incoming_auto_answer": True})
         self.assertFalse(out["ai_disclosure_on_start"])
         self.assertTrue(out["incoming_auto_answer"])
         self.assertTrue(any("disclosure" in line for line in logged.output))
-        for key in ("ai_disclosure_on_start", "incoming_auto_answer"):
-            for bad in ("false", 0, None, "no"):
-                with self.assertRaises(vs.VoiceSettingsError) as ctx:
-                    vs.set_telephony({key: bad})
-                self.assertEqual(ctx.exception.code, key)
+        for bad in ("false", 0, None, "no"):
+            with self.assertRaises(vs.VoiceSettingsError) as ctx:
+                vs.set_telephony({"incoming_auto_answer": bad})
+            self.assertEqual(ctx.exception.code, "incoming_auto_answer")
+        for bad in ("yes", 0, None, "AI", ""):
+            with self.assertRaises(vs.VoiceSettingsError) as ctx:
+                vs.set_telephony({"call_intro": bad})
+            self.assertEqual(ctx.exception.code, "call_intro")
+        with self.assertRaises(vs.VoiceSettingsError):
+            vs.set_telephony({"ai_disclosure_on_start": False})                       # the old switch is gone: the choice of the opening replaces it
+
+    def test_the_opening_is_one_of_four_choices_and_only_the_first_two_say_it_is_an_ai(self):
+        for intro, says_ai in (("ai", True), ("ai_behalf", True), ("name", False), ("none", False)):
+            out = vs.set_telephony({"call_intro": intro, "ai_name": "  Luna "})
+            self.assertEqual((out["call_intro"], out["ai_name"], out["ai_disclosure_on_start"]), (intro, "Luna", says_ai))
+        for bad in ("x" * 81, "a\nb", 5, None):
+            with self.assertRaises(vs.VoiceSettingsError):
+                vs.set_telephony({"ai_name": bad})
+        self.assertEqual(vs.set_telephony({"ai_name": ""})["ai_name"], "")
+
+    def test_a_file_from_before_the_choice_reads_the_old_switch(self):
+        (self.root / "data").mkdir(parents=True)
+        path = self.root / "data" / "voice.json"
+        path.write_text(json.dumps({"telephony": {"ai_disclosure_on_start": False}}), encoding="utf-8")
+        self.assertEqual((vs.telephony()["call_intro"], vs.telephony()["ai_disclosure_on_start"]), ("none", False))
+        path.write_text(json.dumps({"telephony": {"ai_disclosure_on_start": False, "call_intro": "name"}}), encoding="utf-8")
+        self.assertEqual(vs.telephony()["call_intro"], "name")                       # the choice wins over the old switch
 
     def test_a_bad_request_changes_nothing(self):
         vs.set_telephony({"transport": "auto"})
@@ -83,11 +105,11 @@ class TelephonySettingsTest(Base):
 
     def test_what_the_server_writes_is_what_the_service_reads(self):
         from voice import settings_bridge
-        vs.set_telephony({"transport": "android", "outgoing_approval": "auto", "ai_disclosure_on_start": False, "incoming_auto_answer": True,
+        vs.set_telephony({"transport": "android", "outgoing_approval": "auto", "call_intro": "name", "ai_name": "Luna", "incoming_auto_answer": True,
                           "on_behalf_of": "Mario"})
         got = settings_bridge.load(self.root / "data" / "voice.json").telephony
-        self.assertEqual((got.transport, got.outgoing_approval, got.ai_disclosure_on_start, got.incoming_auto_answer, got.on_behalf_of),
-                         ("android", "auto", False, True, "Mario"))
+        self.assertEqual((got.transport, got.outgoing_approval, got.ai_disclosure_on_start, got.incoming_auto_answer, got.on_behalf_of, got.call_intro, got.ai_name),
+                         ("android", "auto", False, True, "Mario", "name", "Luna"))
 
     def test_the_android_control_and_the_adb_address_are_stored_checked_and_reach_the_service(self):
         from voice import settings_bridge
@@ -232,11 +254,11 @@ class PageTest(unittest.TestCase):
             self.assertNotIn(banned, JS)
 
     def test_the_card_has_every_control_and_a_warning_for_each_risky_choice(self):
-        for control in ("vo-tel-transport", "vo-tel-approval", "vo-tel-disclosure", "vo-tel-answer", "vo-tel-behalf", "vo-tel-save", "vo-tel-refresh", "vo-tel-contacts-only", "vo-tel-contacts-open",
+        for control in ("vo-tel-transport", "vo-tel-approval", "vo-tel-intro", "vo-tel-answer", "vo-tel-ainame", "vo-tel-behalf", "vo-tel-save", "vo-tel-refresh", "vo-tel-contacts-only", "vo-tel-contacts-open",
                         "vo-tel-premium", "vo-tel-lists-save", "vo-tel-phone", "vo-tel-control", "vo-tel-adb", "vo-tel-adb-save", "vo-tel-bt", "vo-tel-btphone", "vo-tel-rings",
                         "vo-tel-btphone-save"):
             self.assertIn(control, JS)
-        for key in ("vo.tel.approval.warn", "vo.tel.disclosure.warn", "vo.tel.answer.warn", "vo.tel.premium.warn", "vo.tel.phone.warn"):
+        for key in ("vo.tel.approval.warn", "vo.tel.opening.warn", "vo.tel.answer.warn", "vo.tel.premium.warn", "vo.tel.phone.warn"):
             self.assertIn(f'T("{key}")', JS)
         self.assertIn('aria-labelledby', JS)
 

@@ -35,6 +35,7 @@ def register_phone_tools(
     on_behalf_of: str = "",
     contacts: Optional[ContactStore] = None,
     assistant: Optional[Callable[[str], Tuple[str, str]]] = None,
+    intro: Optional[Callable[[], Dict[str, str]]] = None,
 ) -> None:
     active: Set[str] = set()
     heard_index: Dict[str, int] = {}
@@ -75,11 +76,14 @@ def register_phone_tools(
         if not purpose.strip() or len(purpose) > MAX_PURPOSE:
             raise ValueError(f"purpose must be 1 to {MAX_PURPOSE} characters")
         slug, name = assistant(persona.strip()) if assistant is not None else (persona.strip(), "")
-        who = on_behalf_of
+        chosen = intro() if intro is not None else {}                 # the person's settings, read at every call: the opening, the assistant's name, for whom it calls
+        mode = chosen.get("intro") or "ai_behalf"
+        name = (chosen.get("ai_name") or "").strip() or name         # a name set in the settings wins over the personality's
+        who = (chosen.get("on_behalf_of") or "").strip() or on_behalf_of
         if name and who.strip().lower() == name.lower() and contacts is not None:
             owner = contacts.self_contact()                  # the name set for "on behalf of" is the assistant's own: the owner's is the one on the contact marked as self
             who = str((owner or {}).get("name") or who)
-        res = client.place_call(number, build_greeting(who, purpose, name), persona=slug or None)
+        res = client.place_call(number, build_greeting(who, purpose, name, mode), persona=slug or None, disclose=mode in ("ai", "ai_behalf"))
         if res.get("status") == "unknown":                 # it may have started: say so, and do not suggest trying again
             raise RuntimeError(f"The call may have started: {res.get('error') or 'no answer'}. Do not place it again by yourself: "
                                "tell the user and ask them whether the phone rang.")

@@ -103,7 +103,7 @@ request and renamed only when the SHA-256 matches, one download at a time, the t
   default to the CPU and RAM, the others to `auto` and `vram`.
 
 - `enabled`: a boolean, whether the function is loaded with the others (`loading.md`); off when absent, except for an installed `stt`.
-- `telephony`: `transport`, `outgoing_approval`, `ai_disclosure_on_start`, `incoming_auto_answer` and `on_behalf_of`, with the careful defaults of
+- `telephony`: `transport`, `outgoing_approval`, `call_intro`, `ai_name`, `incoming_auto_answer` and `on_behalf_of`, with the careful defaults of
   `telephony.md` (telephony off, calls of the agent asked, the AI said first, no call answered by itself).
 - `meetings`: the meeting bot and the copilot (`speak`, `proactive`, `consent_mode`, `consent_window_s`, `on_behalf_of`, and the rest), with the careful defaults of `meetings.md`.
 

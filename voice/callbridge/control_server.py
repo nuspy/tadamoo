@@ -14,6 +14,8 @@ Endpoint:
   GET  /call/approvals     - chiamate di un programma in attesa del via della persona
   POST /call/approvals/<id>/approve|deny
   GET  /call/audit         - ultime righe del registro delle chiamate
+  POST /call/log/search    - le chiamate del registro che contengono le parole cercate (anche nelle battute)
+  POST /call/log/delete    - toglie una chiamata dal registro
   GET  /call/log           - il registro per la persona: le ultime chiamate con numero, orario, oggetto e riassunto (?limit=N)
   POST /call/log/open      - una chiamata del registro con la trascrizione intera {id}
   (le chiamate di un programma o dell'agente: /external/*, vedi api_external.py)
@@ -191,6 +193,22 @@ def create_app(
         limit = min(max(request.args.get("limit", default=100, type=int), 1), 500)
         store = calls.calls_log
         return jsonify({"rows": store.rows(limit) if store is not None else [], "enabled": store is not None})
+
+    @app.post("/call/log/search")
+    def call_log_search():
+        """The calls of the log that contain the words asked for, in their number, contact, subject, summary or what either side said."""
+        body = request.get_json(silent=True) or {}
+        query = str(body.get("q") or "")
+        limit = min(max(int(body.get("limit") or 100), 1), 500) if isinstance(body.get("limit"), int) or not body.get("limit") else 100
+        store = calls.calls_log
+        return jsonify({"rows": store.rows(limit, query) if store is not None else [], "enabled": store is not None})
+
+    @app.post("/call/log/delete")
+    def call_log_delete():
+        call_id = str((request.get_json(silent=True) or {}).get("id") or "")
+        if calls.calls_log is None or not call_id or not calls.calls_log.delete(call_id):
+            return jsonify({"error": "no such call in the log", "code": "unknown"}), 404
+        return jsonify({"deleted": call_id})
 
     @app.post("/call/log/open")
     def call_log_open():

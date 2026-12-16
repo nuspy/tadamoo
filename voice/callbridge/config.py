@@ -291,6 +291,8 @@ class Config:
     call_duplex: str = ""                  # "", full o half: half = il microfono tace mentre l'assistente parla
     call_closing_s: int = 10               # a fine chiamata: quanto si aspetta il saluto dell'altro dopo il congedo
     call_on_behalf_of: str = ""            # per conto di chi, nella frase di apertura
+    call_intro: str = ""                   # cosa dice per prima una chiamata: ai | ai_behalf | name | none ("" = lo dice l'interruttore ai_disclosure_on_start)
+    call_ai_name: str = ""                 # il nome che la chiamata da' all'assistente ("" = nessuno: quello della personalita' lo mette chi scrive il saluto)
     call_premium_prefixes: list = field(default_factory=lambda: list(DEFAULT_PREMIUM_PREFIXES))   # numeri a pagamento: l'agente e i programmi non li chiamano
     call_auto_contacts_only: bool = False  # "auto" vale solo per i numeri della scheda Contatti; gli altri chiedono
     call_audit_file: str = ""              # registro delle chiamate (JSON per riga, senza trascrizioni)

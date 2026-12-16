@@ -411,3 +411,35 @@ def test_the_contacts_are_the_numbers_of_the_contacts_tab(tmp_path, monkeypatch)
     _, policy, _ = make(tmp_path, outgoing_approval="auto", call_auto_contacts_only=True, book=contact_numbers)
     assert policy.authorize("program", "333 1234567", GREETING).approval == "auto"      # read again at every call: a new contact counts at once
     assert policy.authorize("program", "+39 345 0000000", GREETING).status == 202
+
+
+def test_the_opening_of_a_call_follows_the_persons_choice():
+    from callbridge.call_policy import opening_sentence
+    assert opening_sentence("ai", "Luna", "Rossi Srl") == "Sono Luna, un assistente virtuale basato su intelligenza artificiale."
+    assert opening_sentence("ai_behalf", "Luna", "Rossi Srl") == "Sono Luna, un assistente virtuale basato su intelligenza artificiale e chiamo per conto di Rossi Srl."
+    assert opening_sentence("ai_behalf", "", "Rossi Srl") == disclosure_sentence("Rossi Srl", "it")
+    assert opening_sentence("name", "Luna", "Rossi Srl") == "Sono Luna." and opening_sentence("name", "", "Rossi Srl") == ""
+    assert opening_sentence("none", "Luna", "Rossi Srl") == ""
+    assert opening_sentence("ai", "Luna", "", "en") == "I am Luna, a virtual assistant based on artificial intelligence."
+
+
+def test_an_incoming_call_is_answered_as_the_person_chose():
+    assert "sono Luna, un assistente virtuale" in incoming_greeting("Rossi Srl", "it", "ai_behalf", "Luna") and "per conto di Rossi Srl" in incoming_greeting("Rossi Srl", "it", "ai_behalf", "Luna")
+    assert "per conto di" not in incoming_greeting("Rossi Srl", "it", "ai", "Luna")
+    assert incoming_greeting("Rossi Srl", "it", "name", "Luna").startswith("Buongiorno, sono Luna.")
+    assert incoming_greeting("Rossi Srl", "it", "name", "") == "Pronto?" and incoming_greeting("Rossi Srl", "it", "none", "Luna") == "Pronto?"
+
+
+def test_a_call_dialed_by_the_person_opens_with_the_chosen_sentence(tmp_path):
+    for intro, expected in (("ai", "Sono Luna, un assistente virtuale basato su intelligenza artificiale. Pronto?"), ("name", "Sono Luna. Pronto?"), ("none", "Pronto?")):
+        _, policy, _ = make(tmp_path, call_intro=intro, call_ai_name="Luna", call_on_behalf_of="Rossi Srl", outgoing_approval="auto")
+        d = policy.authorize("user", "+36301234567", "Pronto?", "it")
+        assert d.ok and d.greeting == expected, (intro, d.greeting)
+        assert d.disclosure == ("on" if intro == "ai" else "off")
+
+
+def test_a_choice_that_says_nothing_about_ai_lets_an_agent_greeting_through(tmp_path):
+    _, policy, _ = make(tmp_path, call_intro="name", call_ai_name="Luna", outgoing_approval="auto")
+    assert policy.authorize("agent", "+36301234567", "Buongiorno, sono Luna. Per un preventivo.", "it").ok
+    _, policy, _ = make(tmp_path, call_intro="ai", outgoing_approval="auto")
+    assert policy.authorize("agent", "+36301234567", "Buongiorno. Per un preventivo.", "it").code == "no_disclosure"

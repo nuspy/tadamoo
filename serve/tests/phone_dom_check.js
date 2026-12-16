@@ -27,10 +27,12 @@ const fetchStub = async (url, opt) => {
   if (status !== 200) return { ok: false, status, json: async () => ({ error: { message: "down" } }) };
   if (req && req.path === "/call/log") return { ok: true, status: 200, json: async () => ({ rows, enabled }) };
   if (req && req.path === "/call/log/open") return { ok: true, status: 200, json: async () => ({ id: req.body.id, transcript }) };
+  if (req && req.path === "/call/log/search") return { ok: true, status: 200, json: async () => ({ rows, enabled }) };
+  if (req && req.path === "/call/log/delete") return { ok: true, status: 200, json: async () => ({ deleted: req.body.id }) };
   return { ok: false, status: 404, json: async () => ({}) };
 };
 const T = (k, ...a) => k + (a.length ? ":" + a.join(",") : "");
-const ctx = { document: doc, fetch: fetchStub, T, LANG: "en", authHeaders: () => ({}), setInterval: () => 0, console, Date };
+const ctx = { document: doc, fetch: fetchStub, T, LANG: "en", authHeaders: () => ({}), setInterval: () => 0, setTimeout, clearTimeout, console, Date, globalThis: {} };
 vm.createContext(ctx);
 const load = () => vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "web", "phone.js"), "utf8"), ctx);
 
@@ -43,7 +45,7 @@ const buttons = () => root.all().filter(e => e.tagName === "BUTTON");
 
 (async () => {
   const row = { id: "c1", direction: "incoming", number: "+36301234567", contact: "Mario Rossi", started: 1800000000, duration_s: 95, outcome: "completed",
-                subject: "A table for two", summary: "He asked for a table at eight.", summary_state: "done" };
+                subject: "A table for two", summary: "He asked for a table at eight.", summary_state: "done", heard: "A table for two, please" };
   rows = [row, { id: "c2", direction: "outgoing", number: "+3912345", contact: "", started: 1800000100, duration_s: 12, outcome: "no_conversation", subject: "", summary: "", summary_state: "pending" }];
   load();
   await settle();
@@ -80,6 +82,44 @@ const buttons = () => root.all().filter(e => e.tagName === "BUTTON");
     buttons().find(b => b.textContent === "ph.close").onclick();
     await settle();
     eq(root.all().filter(e => e.className === "ph-turn").length, 0, "turns");
+  });
+
+  await test("the list shows what the other side said", async () => {
+    if (!root.textContent.includes("ph.heard:A table for two, please")) throw new Error("what they said is not shown");
+  });
+
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const input = () => root.all().find(e => e.tagName === "INPUT");
+
+  await test("a search asks the service for the words and says when nothing matches", async () => {
+    input().value = "table"; input().oninput();
+    await wait(450); await settle();
+    eq(calls[calls.length - 1], ["api/voice/service/call", { method: "POST", path: "/call/log/search", body: { q: "table" } }], "request");
+    if (!root.textContent.includes("Mario Rossi")) throw new Error("the match is not shown");
+    rows = [];
+    input().value = "zzz"; input().oninput();
+    await wait(450); await settle();
+    if (!root.textContent.includes("ph.search.none")) throw new Error("no 'nothing matches' text");
+    rows = [row];
+    input().value = ""; input().oninput();
+    await wait(450); await settle();
+    eq(calls[calls.length - 1], ["api/voice/service/call", { method: "GET", path: "/call/log" }], "back to the whole log");
+  });
+
+  await test("a call is deleted only with the second press", async () => {
+    const deletes = () => calls.filter(c => c[1] && c[1].path === "/call/log/delete");
+    buttons().find(b => b.textContent === "ph.delete").onclick();
+    await settle();
+    eq(deletes().length, 0, "deleted at the first press");
+    if (!buttons().some(b => b.textContent === "ph.delete.confirm")) throw new Error("the button does not ask again");
+    rows = [];
+    buttons().find(b => b.textContent === "ph.delete.confirm").onclick();
+    await settle();
+    eq(deletes().map(c => c[1].body), [{ id: "c1" }], "deleted");
+    if (!root.textContent.includes("ph.empty")) throw new Error("the list was not read again");
+    rows = [row];
+    buttons()[0].onclick();
+    await settle();
   });
 
   await test("an empty log says there are no calls, and a service that is down says so", async () => {

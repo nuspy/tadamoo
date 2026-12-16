@@ -221,6 +221,21 @@ def test_the_call_log_lists_the_calls_and_opens_one_with_its_transcript(env):
     assert env.client.post("/call/log/open", json={}, headers=AUTH).status_code == 404
 
 
+def test_the_call_log_is_searched_and_a_call_is_deleted_through_the_service(env):
+    from callbridge.call_log import CallLog
+    log = CallLog(str(env.tmp / "calls2.jsonl"))
+    log.add({"id": "a1", "started": 5, "number": "+36301234567", "transcript": [{"who": "them", "text": "vado a Milano", "at": 1.0}]})
+    log.add({"id": "b2", "started": 6, "number": "+36301234568", "transcript": [{"who": "them", "text": "no grazie", "at": 1.0}]})
+    env.calls.calls_log = log
+    found = env.client.post("/call/log/search", json={"q": "milano"}, headers=AUTH).get_json()
+    assert [r["id"] for r in found["rows"]] == ["a1"] and found["rows"][0]["heard"] == "vado a Milano"
+    assert env.client.post("/call/log/search", json={"q": "milano"}).status_code == 401
+    assert env.client.post("/call/log/delete", json={"id": "a1"}).status_code == 401
+    assert env.client.post("/call/log/delete", json={"id": "a1"}, headers=AUTH).get_json() == {"deleted": "a1"}
+    assert [r["id"] for r in env.client.get("/call/log", headers=AUTH).get_json()["rows"]] == ["b2"]
+    assert env.client.post("/call/log/delete", json={"id": "a1"}, headers=AUTH).status_code == 404
+
+
 def test_the_summary_reports_the_telephony_settings_without_touching_a_device(env):
     s = env.calls.summary()
     assert s == {"transport": "auto", "outgoing_approval": "manual", "ai_disclosure_on_start": True, "incoming_auto_answer": False, "busy": False}

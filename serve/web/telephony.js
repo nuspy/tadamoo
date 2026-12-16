@@ -11,6 +11,7 @@
   const POLL_MS = 3000;
   const TRANSPORTS = { off: () => T("vo.tel.transport.off"), auto: () => T("vo.tel.transport.auto"), gsm: () => T("vo.tel.transport.gsm"), android: () => T("vo.tel.transport.android") };
   const APPROVALS = { manual: () => T("vo.tel.approval.manual"), auto: () => T("vo.tel.approval.auto") };
+  const INTROS = { ai: () => T("vo.tel.opening.ai"), ai_behalf: () => T("vo.tel.opening.ai_behalf"), name: () => T("vo.tel.opening.name"), none: () => T("vo.tel.opening.none") };
   const CONTROLS = { auto: () => T("vo.tel.control.auto"), adb: () => T("vo.tel.control.adb"), app: () => T("vo.tel.control.app") };
   let TEL = null, telMsg = { text: "", bad: false }, telLive = { pending: [], rows: [], down: false, voice: { active: false } }, telTimer = 0;
   let telVoiceConfirm = { busy: false, msg: "", bad: false, pick: "" }, telContactsCache = null;
@@ -65,7 +66,7 @@
   }
   async function saveTel(change) {
     const r = await api("POST", "api/voice/telephony", change);
-    if (r.ok) { TEL = r.data; telMsg = { text: change.on_behalf_of !== undefined || change.contacts !== undefined || change.adb_address !== undefined || change.bluetooth_phone !== undefined ? T("vo.tel.saved") : "", bad: false }; } else telMsg = { text: errText(r), bad: true };
+    if (r.ok) { TEL = r.data; telMsg = { text: change.on_behalf_of !== undefined || change.ai_name !== undefined || change.contacts !== undefined || change.adb_address !== undefined || change.bluetooth_phone !== undefined ? T("vo.tel.saved") : "", bad: false }; } else telMsg = { text: errText(r), bad: true };
     paint();
   }
   function telSelect(id, label, options, value, key) {
@@ -82,8 +83,21 @@
   function paint() {
     const focus = document.activeElement && document.activeElement.id;
     if (rulesHost) rulesHost.replaceChildren(telephonyBox());
-    host.replaceChildren(liveCard());
+    host.replaceChildren(liveCard(), ...(callsLogCard() ? [callsLogCard()] : []));
     if (focus) { const f = document.getElementById(focus); if (f) f.focus(); }
+  }
+  // The log of calls with what both sides said, a search and the deletion (web/phone.js), mounted once: a repaint of the page moves it, it keeps its state
+  let logBox = null;
+  function callsLogCard() {
+    if (!logBox && globalThis.PhoneLog) {                    // phone.js loads after this file: a first paint that comes sooner shows the card on the next one
+      logBox = el("div", "vo-card vo-tel");
+      const h = el("h3", "vo-h", T("vo.tel.log")), root = el("div", "ph-root");
+      h.id = "vo-tel-log-h";
+      logBox.setAttribute("aria-labelledby", h.id);
+      logBox.append(h, root);
+      globalThis.PhoneLog.mount(root, { prefix: "vo-tel-log", active });
+    }
+    return logBox;
   }
   // Voice and avatar > Phone calls: what is live (pending approvals, the recent log, who is on the line); the rules are in Settings > Voice
   function liveCard() {
@@ -107,8 +121,8 @@
       onSave: async ids => { const r = await api("POST", "api/voice/telephony", { archives: ids }); if (r.ok) TEL = r.data; } }));       // no repaint: the checklist keeps its focus
     if (TEL.outgoing_approval === "auto") box.append(note(T("vo.tel.approval.warn"), true));
     box.append(telCheck("vo-tel-contacts-only", T("vo.tel.contacts.only"), TEL.auto_contacts_only, "auto_contacts_only"), el("p", "vo-help", T("vo.tel.contacts.only.help")));
-    box.append(telCheck("vo-tel-disclosure", T("vo.tel.disclosure"), TEL.ai_disclosure_on_start, "ai_disclosure_on_start"));
-    if (!TEL.ai_disclosure_on_start) box.append(note(T("vo.tel.disclosure.warn"), true));
+    box.append(telSelect("vo-tel-intro", T("vo.tel.opening"), Object.keys(INTROS).map(v => [v, INTROS[v]()]), TEL.call_intro, "call_intro"), el("p", "vo-help", T("vo.tel.opening.help")));
+    if (!TEL.ai_disclosure_on_start) box.append(note(T("vo.tel.opening.warn"), true));
     box.append(telCheck("vo-tel-answer", T("vo.tel.answer"), TEL.incoming_auto_answer, "incoming_auto_answer"), el("p", "vo-help", T("vo.tel.answer.help")));
     if (TEL.incoming_auto_answer) {
       const rings = el("input");
@@ -118,9 +132,12 @@
     }
     box.append(telCheck("vo-tel-phone", T("vo.tel.phone"), TEL.phone_calls, "phone_calls"), el("p", "vo-help", T("vo.tel.phone.help")));
     if (TEL.phone_calls) box.append(note(T("vo.tel.phone.warn"), true));
-    const who = el("input"), form = el("div", "vo-form");
+    const aiName = el("input"), who = el("input"), form = el("div", "vo-form");
+    aiName.type = "text"; aiName.value = TEL.ai_name; aiName.maxLength = 80; aiName.autocomplete = "off"; aiName.placeholder = T("vo.tel.aiName.empty");
     who.type = "text"; who.value = TEL.on_behalf_of; who.maxLength = 80; who.autocomplete = "off";
-    form.append(field("vo-tel-behalf", T("vo.tel.behalf"), who), btn(T("vo.tel.save"), "primary", () => saveTel({ on_behalf_of: who.value.trim() }), "vo-tel-save"));
+    form.append(field("vo-tel-ainame", T("vo.tel.aiName"), aiName), el("p", "vo-help", T("vo.tel.aiName.help")),
+      field("vo-tel-behalf", T("vo.tel.behalf"), who), el("p", "vo-help", T("vo.tel.behalf.help")),
+      btn(T("vo.tel.save"), "primary", () => saveTel({ ai_name: aiName.value.trim(), on_behalf_of: who.value.trim() }), "vo-tel-save"));
     box.append(form, listsForm(), note(telMsg.text, telMsg.bad));
     return box;
   }

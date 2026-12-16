@@ -6,7 +6,7 @@ The file is the one serve/voice_settings.py writes:
      "brain": {"mode": "direct|harness", "persona": "<slug>", "workspace": "<folder>",
                "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "effort": ""|none..max, "turn_pause_s": 0.8..5, "tts_first_s": 1..10,
                "tts_piece_max_s": 5..60},
-     "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "ai_disclosure_on_start": true|false,
+     "telephony": {"transport": "off|auto|gsm|android", "outgoing_approval": "manual|auto", "call_intro": "ai|ai_behalf|name|none", "ai_name": "<name>",
                    "incoming_auto_answer": true|false, "on_behalf_of": "<name>", "premium_prefixes": ["+39 89", "0900"],
                    "auto_contacts_only": true|false, "android_control": "auto|adb|app", "adb_address": "<host[:port]>", "answer_after_rings": 1..10,
                    "bluetooth_radio": "|auto|<VID:PID>", "bluetooth_phone": "<AA:BB:CC:DD:EE:FF>"},
@@ -136,6 +136,8 @@ class Telephony:
     bluetooth_radio: str = "auto"                           # the dedicated USB Bluetooth radio that carries the phone line: "" off, auto (the default), or VID:PID; adb is the fallback
     bluetooth_phone: str = ""                               # the phone's Bluetooth address, for a radio that connects to it by itself
     answer_after_rings: int = 4                             # an incoming call is answered by the assistant when the person has not answered by this ring
+    call_intro: str = "ai_behalf"                           # what a call says first: its name and that it is an AI (ai), also for whom it calls (ai_behalf), only its name (name), nothing (none)
+    ai_name: str = ""                                       # the name a call gives for the assistant; empty = the personality's
 
 
 @dataclass(frozen=True)
@@ -337,12 +339,18 @@ def archive_ids(values) -> tuple:
     return tuple(dict.fromkeys(v for v in values if isinstance(v, str) and ok.match(v)))[:20] if isinstance(values, list) else ()
 
 
+INTRO_MODES = ("ai", "ai_behalf", "name", "none")
+
+
 def _telephony(stored) -> Telephony:
     stored = stored if isinstance(stored, dict) else {}
     transport, approval, who = stored.get("transport"), stored.get("outgoing_approval"), stored.get("on_behalf_of")
+    intro = stored.get("call_intro")
+    if intro not in INTRO_MODES:
+        intro = "none" if stored.get("ai_disclosure_on_start") is False else "ai_behalf"      # a file from before the choice has only the old switch
     return Telephony(transport if transport in TRANSPORT_MODES else "off",
                      approval if approval in APPROVAL_MODES else "manual",
-                     stored.get("ai_disclosure_on_start") is not False,
+                     intro in ("ai", "ai_behalf"),
                      stored.get("incoming_auto_answer") is True,
                      who.strip()[:80] if isinstance(who, str) and not any(ord(c) < 32 for c in who) else "",
                      tuple(clean_prefixes(stored["premium_prefixes"])) if isinstance(stored.get("premium_prefixes"), list) else DEFAULT_PREMIUM_PREFIXES,
@@ -350,7 +358,8 @@ def _telephony(stored) -> Telephony:
                      stored.get("android_control") if stored.get("android_control") in ("auto", "adb", "app") else "auto",
                      _text(stored.get("adb_address"), 80),
                      _text(stored.get("bluetooth_radio"), 16, "auto") if isinstance(stored.get("bluetooth_radio"), str) else "auto", _text(stored.get("bluetooth_phone"), 17),
-                     stored["answer_after_rings"] if type(stored.get("answer_after_rings")) is int and 1 <= stored["answer_after_rings"] <= 10 else 4)
+                     stored["answer_after_rings"] if type(stored.get("answer_after_rings")) is int and 1 <= stored["answer_after_rings"] <= 10 else 4,
+                     call_intro=intro, ai_name=_text(stored.get("ai_name"), 80))
 
 
 def _text(value, limit: int, default: str = "") -> str:
@@ -509,6 +518,7 @@ def overrides(settings: Settings) -> dict:
     out["call_transport"], out["outgoing_approval"], out["ai_disclosure_on_start"] = t.transport, t.outgoing_approval, t.ai_disclosure_on_start
     out["incoming_auto_answer"], out["call_on_behalf_of"], out["call_audit_file"] = t.incoming_auto_answer, t.on_behalf_of, settings.audit_file
     out["call_premium_prefixes"], out["call_auto_contacts_only"] = list(t.premium_prefixes), t.auto_contacts_only
+    out["call_intro"], out["call_ai_name"] = t.call_intro, t.ai_name
     out["calls_archives"] = t.archives
     out["phone_control"], out["phone_adb_address"] = t.android_control, t.adb_address
     out["bt_radio"], out["bt_phone_address"] = t.bluetooth_radio, t.bluetooth_phone

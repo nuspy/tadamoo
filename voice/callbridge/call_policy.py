@@ -29,6 +29,7 @@ from .util import is_valid_phone_number, normalize_phone_number
 log = logging.getLogger("callbridge.policy")
 
 APPROVAL_MODES = ("manual", "auto")
+INTRO_MODES = ("ai", "ai_behalf", "name", "none")      # what a call says first: its name and that it is an AI, also for whom it calls, only its name, nothing
 TRANSPORT_MODES = ("off", "auto", "gsm", "android")
 ORIGINS = ("user", "agent", "program")
 DISCLOSURE_MARKERS = ("intelligenza artificiale", "assistente virtuale", "artificial intelligence", "virtual assistant")
@@ -155,26 +156,51 @@ def _is_it(lang: str) -> bool:
     return not lang or lang.lower().startswith("it")
 
 
-def disclosure_sentence(who: str, lang: str = "it") -> str:
-    """One sentence that says the caller is an AI and for whom it calls."""
-    who = (who or "").strip()
+def disclosure_sentence(who: str, lang: str = "it", name: str = "", behalf: bool = True) -> str:
+    """One sentence that says the caller is an AI (with its name, when it has one) and, with `behalf`, for whom it calls."""
+    who, name = (who or "").strip(), (name or "").strip()
     if _is_it(lang):
-        return f"Sono un assistente virtuale basato su intelligenza artificiale e chiamo per conto di {who or 'una persona'}."
-    return f"I am a virtual assistant based on artificial intelligence, calling on behalf of {who or 'someone'}."
+        head = f"Sono {name}, un assistente virtuale basato su intelligenza artificiale" if name else "Sono un assistente virtuale basato su intelligenza artificiale"
+        return f"{head} e chiamo per conto di {who or 'una persona'}." if behalf else f"{head}."
+    head = f"I am {name}, a virtual assistant based on artificial intelligence" if name else "I am a virtual assistant based on artificial intelligence"
+    return f"{head}, calling on behalf of {who or 'someone'}." if behalf else f"{head}."
 
 
-def outgoing_greeting(who: str, lang: str = "it", purpose: str = "") -> str:
-    head = disclosure_sentence(who, lang)
-    head = ("Buongiorno. " if _is_it(lang) else "Hello. ") + head
+def opening_sentence(intro: str, name: str, who: str, lang: str = "it") -> str:
+    """What a call says about itself first, by the person's choice (`INTRO_MODES`); nothing for `none`, and for `name` without a name."""
+    name = (name or "").strip()
+    if intro == "ai":
+        return disclosure_sentence(who, lang, name, behalf=False)
+    if intro == "ai_behalf":
+        return disclosure_sentence(who, lang, name)
+    if intro == "name" and name:
+        return f"Sono {name}." if _is_it(lang) else f"I am {name}."
+    return ""
+
+
+def outgoing_greeting(who: str, lang: str = "it", purpose: str = "", intro: str = "ai_behalf", name: str = "") -> str:
+    head = ("Buongiorno." if _is_it(lang) else "Hello.")
+    opening = opening_sentence(intro, name, who, lang)
     purpose = (purpose or "").strip()
-    return f"{head} {purpose}" if purpose else head
+    return " ".join(part for part in (head, opening, purpose) if part)
 
 
-def incoming_greeting(who: str, lang: str = "it") -> str:
-    who = (who or "").strip()
-    if _is_it(lang):
-        return f"Buongiorno, sono un assistente virtuale basato su intelligenza artificiale e rispondo per conto di {who or 'una persona'}. Come posso aiutarla?"
-    return f"Hello, I am a virtual assistant based on artificial intelligence, answering on behalf of {who or 'someone'}. How can I help you?"
+def incoming_greeting(who: str, lang: str = "it", intro: str = "ai_behalf", name: str = "") -> str:
+    """What the assistant says when it answers: the opening by the person's choice, then the offer of help; `Pronto?` when the choice says nothing."""
+    who, name = (who or "").strip(), (name or "").strip()
+    if intro == "ai_behalf" and _is_it(lang):
+        head = f"sono {name}, un assistente virtuale basato su intelligenza artificiale" if name else "sono un assistente virtuale basato su intelligenza artificiale"
+        return f"Buongiorno, {head} e rispondo per conto di {who or 'una persona'}. Come posso aiutarla?"
+    if intro == "ai_behalf":
+        head = f"I am {name}, a virtual assistant based on artificial intelligence" if name else "I am a virtual assistant based on artificial intelligence"
+        return f"Hello, {head}, answering on behalf of {who or 'someone'}. How can I help you?"
+    if intro == "ai":
+        head = (f"sono {name}, un assistente virtuale basato su intelligenza artificiale" if name else "sono un assistente virtuale basato su intelligenza artificiale") if _is_it(lang) \
+            else (f"I am {name}, a virtual assistant based on artificial intelligence" if name else "I am a virtual assistant based on artificial intelligence")
+        return f"Buongiorno, {head}. Come posso aiutarla?" if _is_it(lang) else f"Hello, {head}. How can I help you?"
+    if intro == "name" and name:
+        return f"Buongiorno, sono {name}. Come posso aiutarla?" if _is_it(lang) else f"Hello, I am {name}. How can I help you?"
+    return "Pronto?" if _is_it(lang) else "Hello?"
 
 
 @dataclass
@@ -358,8 +384,20 @@ class Policy:
         return self.cfg.outgoing_approval if self.cfg.outgoing_approval in APPROVAL_MODES else "manual"
 
     @property
+    def intro(self) -> str:
+        """What a call says first: the person's choice, or the one the old on/off switch of the AI disclosure stands for."""
+        choice = getattr(self.cfg, "call_intro", "")
+        if choice in INTRO_MODES:
+            return choice
+        return "none" if self.cfg.ai_disclosure_on_start is False else "ai_behalf"
+
+    @property
+    def ai_name(self) -> str:
+        return (getattr(self.cfg, "call_ai_name", "") or "").strip()
+
+    @property
     def disclosure_on(self) -> bool:
-        return self.cfg.ai_disclosure_on_start is not False
+        return self.intro in ("ai", "ai_behalf")
 
     @property
     def auto_answer(self) -> bool:
@@ -408,8 +446,9 @@ class Policy:
         greeting = (greeting or "").strip()
         on = self.disclosure_on
         if origin == "user":
-            if on and not has_disclosure(greeting):
-                greeting = f"{disclosure_sentence(self.who, lang)} {greeting}".strip()
+            opening = opening_sentence(self.intro, self.ai_name, self.who, lang)
+            if opening and not has_disclosure(greeting):
+                greeting = f"{opening} {greeting}".strip()
             greeting = greeting or ("Pronto?" if _is_it(lang) else "Hello?")
         elif not greeting:
             return Decision(False, 400, "greeting_missing", "the greeting is missing: it is the first sentence of the call and the caller decides it", number=clean)

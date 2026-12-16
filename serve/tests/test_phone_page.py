@@ -23,7 +23,7 @@ class PhoneTabTest(unittest.TestCase):
         out = subprocess.run([NODE, str(HERE / "phone_dom_check.js")], capture_output=True, text=True, encoding="utf-8", timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr)
         results = json.loads(out.stdout.strip().splitlines()[-1])
-        self.assertGreaterEqual(len(results), 6)
+        self.assertGreaterEqual(len(results), 9)
         self.assertEqual([r for r in results if not r["ok"]], [])
 
     def test_the_tab_is_wired_into_the_page(self):
@@ -34,7 +34,7 @@ class PhoneTabTest(unittest.TestCase):
 
     def test_it_asks_the_server_only_through_the_voice_services_route_and_only_for_the_log(self):
         self.assertEqual(set(re.findall(r'"api/voice/service/call"', JS)), {'"api/voice/service/call"'})
-        self.assertEqual(set(re.findall(r'service\("(?:GET|POST)", "([^"]+)"', JS)), {"/call/log", "/call/log/open"})
+        self.assertEqual(set(re.findall(r'service\("(?:GET|POST)", "([^"]+)"', JS)), {"/call/log", "/call/log/open", "/call/log/search", "/call/log/delete"})
         self.assertNotRegex(JS, r'fetch\(\s*["`]/')
 
     def test_what_the_service_says_enters_the_page_as_text(self):

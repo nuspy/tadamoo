@@ -50,14 +50,25 @@ def has_ai_disclosure(text: str) -> bool:
     return any(m in low for m in AI_DISCLOSURE_MARKERS)
 
 
-def build_greeting(on_behalf_of: str, purpose: str, assistant: str = "") -> str:
-    """First sentence of a call: who the caller is (the personality's name, when it has one), that it is an AI, on whose behalf it calls and why."""
+INTRO_MODES = ("ai", "ai_behalf", "name", "none")
+
+
+def build_greeting(on_behalf_of: str, purpose: str, assistant: str = "", intro: str = "ai_behalf") -> str:
+    """First sentence of a call, by the person's choice `intro`: who the caller is (its name, when it has one) and that it is an AI (ai), also on whose
+    behalf it calls (ai_behalf), only its name (name), or nothing about itself (none); then why it calls."""
     who = on_behalf_of.strip() or "una persona"
     why = purpose.strip().rstrip(".")
     name = assistant.strip()
+    ai = f"sono {name}, un assistente virtuale basato su intelligenza artificiale" if name else "sono un assistente virtuale basato su intelligenza artificiale"
+    if intro == "ai":
+        return f"Buongiorno, {ai}. {why}."
+    if intro == "name" and name:
+        return f"Buongiorno, sono {name}. {why}."
+    if intro in ("name", "none"):
+        return f"Buongiorno. {why}."
     if name:
-        return f"Buongiorno, sono {name}, un assistente virtuale basato su intelligenza artificiale, e chiamo per conto di {who}. {why}."
-    return f"Buongiorno, sono un assistente virtuale basato su intelligenza artificiale e chiamo per conto di {who}. {why}."
+        return f"Buongiorno, {ai}, e chiamo per conto di {who}. {why}."
+    return f"Buongiorno, {ai} e chiamo per conto di {who}. {why}."
 
 
 def _voice_service_target() -> Tuple[str, str]:
@@ -133,11 +144,13 @@ class CallAPICallClient:
         lang: Optional[str] = None,
         transport: Optional[str] = None,
         persona: Optional[str] = None,
+        disclose: bool = True,
     ) -> Dict[str, Any]:
-        """Places one call. Raises ValueError for a bad number or a greeting without AI disclosure."""
+        """Places one call. Raises ValueError for a bad number or, unless the person chose an opening that does not say it (`disclose` False), a greeting
+        without AI disclosure; the voice service decides again with the person's settings."""
         if not isinstance(number, str) or not _NUMBER.match(number.strip()):
             raise ValueError("invalid phone number")
-        if not has_ai_disclosure(greeting):
+        if disclose and not has_ai_disclosure(greeting):
             raise ValueError("the greeting must state that the caller is an AI")
         payload: Dict[str, Any] = {"number": number.strip(), "greeting": greeting}
         for key, value in (("voice", voice), ("lang", lang), ("transport", transport), ("persona", persona)):

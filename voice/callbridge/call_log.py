@@ -12,6 +12,7 @@ import logging
 import os
 import threading
 import time
+import unicodedata
 
 log = logging.getLogger("callbridge.call_log")
 
@@ -19,6 +20,8 @@ TURN_MAX = 4000                  # characters of one turn that are kept
 SUMMARY_TURNS_MAX = 120          # the last turns of a long call that go to the summary
 SUBJECT_MAX = 120
 SUMMARY_MAX = 900
+HEARD_MAX = 300                  # characters of what the other side said, shown in the list
+QUERY_MAX = 200
 LIST_FIELDS = ("id", "direction", "number", "contact", "started", "duration_s", "outcome", "subject", "summary", "summary_state", "origin")
 
 
@@ -75,16 +78,34 @@ class CallLog:
                 out.append(row)
         return out
 
-    def rows(self, limit: int = 100) -> list[dict]:
-        """The latest calls first, without their transcripts."""
+    def rows(self, limit: int = 100, query: str = "") -> list[dict]:
+        """The latest calls first, without their transcripts but with the start of what the other side said (`heard`). With a `query`, only the calls
+        whose number, contact, subject, summary or words (of either side) contain it, ignoring case and accents."""
         with self._lock:
             rows = self._read()
         rows.sort(key=lambda r: r.get("started", 0), reverse=True)
-        return [{k: r.get(k, "") for k in LIST_FIELDS} for r in rows[:max(1, limit)]]
+        needle = _fold(query)[:QUERY_MAX]
+        if needle:
+            rows = [r for r in rows if needle in _fold(_haystack(r))]
+        return [{**{k: r.get(k, "") for k in LIST_FIELDS}, "heard": _heard(r)} for r in rows[:max(1, limit)]]
 
     def get(self, call_id: str) -> dict | None:
         with self._lock:
             return next((r for r in self._read() if r["id"] == call_id), None)
+
+    def delete(self, call_id: str) -> bool:
+        """Takes the call out of the log for good; False when there is no such call."""
+        with self._lock:
+            rows = self._read()
+            kept = [r for r in rows if r["id"] != call_id]
+            if len(kept) == len(rows):
+                return False
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                for r in kept:
+                    f.write(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n")
+            os.replace(tmp, self.path)
+            return True
 
     def update(self, call_id: str, **fields) -> bool:
         with self._lock:
@@ -99,6 +120,20 @@ class CallLog:
                     f.write(json.dumps(r, ensure_ascii=False, separators=(",", ":")) + "\n")
             os.replace(tmp, self.path)
             return True
+
+
+def _fold(text: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", str(text or "").lower()) if not unicodedata.combining(c))
+
+
+def _haystack(row: dict) -> str:
+    turns = row.get("transcript") if isinstance(row.get("transcript"), list) else []
+    return " ".join([str(row.get(k) or "") for k in ("number", "contact", "subject", "summary")] + [str(t.get("text") or "") for t in turns if isinstance(t, dict)])
+
+
+def _heard(row: dict) -> str:
+    turns = row.get("transcript") if isinstance(row.get("transcript"), list) else []
+    return " / ".join(str(t.get("text") or "") for t in turns if isinstance(t, dict) and t.get("who") == "them")[:HEARD_MAX]
 
 
 def contact_name(number: str) -> str:

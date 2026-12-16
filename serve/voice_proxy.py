@@ -85,6 +85,12 @@ def _call_open(body: Any) -> dict:
     return {"id": call_id}
 
 
+def _call_search(body: Any) -> dict:
+    if not isinstance(body, dict) or set(body) != {"q"} or not isinstance(body["q"], str) or len(body["q"]) > 200:
+        raise Refused(400, "bad_request", "Send q: the words to look for, at most 200 characters.")
+    return {"q": body["q"]}
+
+
 def _fields(body: Any, allowed: tuple, required: tuple = ()) -> dict:
     if not isinstance(body, dict) or set(body) - set(allowed) or any(k not in body for k in required):
         raise Refused(400, "bad_request", "Send " + ", ".join(allowed) + ".")
@@ -331,6 +337,8 @@ ROUTES: dict[tuple[str, str], Callable[[Any], Any]] = {
     ("GET", "/call/audit"): _none,
     ("GET", "/call/log"): _none,
     ("POST", "/call/log/open"): _call_open,
+    ("POST", "/call/log/delete"): _call_open,
+    ("POST", "/call/log/search"): _call_search,
     ("GET", "/call/voice"): _none,
     ("POST", "/call/voice/confirm"): _voice_confirm,
     # the avatar (the files of the wizard, the training video upload and the preview stream pass through serve/voice_avatar.py, not here)

@@ -181,3 +181,39 @@ def test_the_modems_own_opening_is_in_the_transcript():
     guard = call_service.GuardedBrain(Brain(), Record())
     guard.said_first("Pronto?")
     assert guard.transcript.turns[0]["who"] == "assistant"
+
+
+def log_with(tmp_path, *entries):
+    log = CallLog(str(tmp_path / "calls.jsonl"))
+    for e in entries:
+        log.add(e)
+    return log
+
+
+def call(cid, started, turns, **kw):
+    return {"id": cid, "direction": "outgoing", "number": "+36301234567", "contact": kw.get("contact", ""), "started": started, "duration_s": 30, "outcome": "completed",
+            "subject": kw.get("subject", ""), "summary": kw.get("summary", ""), "summary_state": "done", "origin": "agent",
+            "transcript": [{"who": w, "text": t, "at": i} for i, (w, t) in enumerate(turns)]}
+
+
+def test_the_list_shows_what_the_other_side_said(tmp_path):
+    log = log_with(tmp_path, call("a", 1, [("assistant", "Buongiorno."), ("them", "Vado a Milano."), ("assistant", "Bello."), ("them", "Torno il 27.")]))
+    row = log.rows()[0]
+    assert row["heard"] == "Vado a Milano. / Torno il 27." and "transcript" not in row
+
+
+def test_a_call_can_be_found_by_what_either_side_said_ignoring_case_and_accents(tmp_path):
+    log = log_with(tmp_path, call("a", 1, [("assistant", "Parliamo di una crociera."), ("them", "No, grazie")]),
+                   call("b", 2, [("assistant", "Buongiorno."), ("them", "Sì, già prenotato a Capodanno")], contact="Maria"))
+    assert [r["id"] for r in log.rows(query="CROCIERA")] == ["a"]
+    assert [r["id"] for r in log.rows(query="gia prenotato")] == ["b"]
+    assert [r["id"] for r in log.rows(query="maria")] == ["b"]
+    assert [r["id"] for r in log.rows(query="")] == ["b", "a"] and log.rows(query="inesistente") == []
+
+
+def test_a_call_taken_out_of_the_log_is_gone_and_the_others_stay(tmp_path):
+    log = log_with(tmp_path, call("a", 1, [("them", "uno")]), call("b", 2, [("them", "due")]))
+    assert log.delete("a") is True
+    assert [r["id"] for r in log.rows()] == ["b"] and log.get("a") is None
+    assert log.delete("a") is False and log.delete("") is False
+    assert not list(tmp_path.glob("*.tmp"))

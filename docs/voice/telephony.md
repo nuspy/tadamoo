@@ -20,10 +20,11 @@ route answers 409 `telephony_off`. When incoming auto-answer is on, the modem is
 |---|---|---|---|
 | `transport` | `off`, `auto`, `gsm`, `android` | `off` | which line is used |
 | `outgoing_approval` | `manual`, `auto` | `manual` | calls started by the agent or by a program: asked, or approved by the service |
-| `ai_disclosure_on_start` | true, false | true | the first sentence of every call says the caller is an AI |
+| `call_intro` | `ai`, `ai_behalf`, `name`, `none` | `ai_behalf` | what a call says first: its name and that it is an AI (`ai`), also for whom it calls (`ai_behalf`), only its name (`name`), nothing about itself (`none`). The first two say it is an AI; the others are written in the log. A file from before the choice reads the old `ai_disclosure_on_start` switch (off is `none`) |
+| `ai_name` | text, 80 characters | empty | the name the AI gives for itself; empty is the name of the personality that speaks |
 | `incoming_auto_answer` | true, false | false | the AI answers a call that rings (GSM and Android) |
 | `phone_calls` | true, false | false | the phone app with its key may start a call by hand through this PC (a setting of the server, the service does not read it) |
-| `on_behalf_of` | text, 80 characters | empty | the name the AI gives when it calls |
+| `on_behalf_of` | text, 80 characters | empty | the truster: the person or company the call is made for |
 | `premium_prefixes` | list of digit prefixes, up to 200 | the built-in list (IT, US/CA, UK, FR, DE, satellite and international premium) | numbers the agent and programs never call; `[]` turns the block off |
 | `auto_contacts_only` | true, false | false | with `auto`, only the numbers of the Contacts tab (`contacts.json`, read again at every call) are approved without asking; any other number asks as in `manual` |
 | `android_control` | `auto`, `adb`, `app` | `auto` | what dials and answers on the Android phone: adb when it sees the phone, else the dialer app |
