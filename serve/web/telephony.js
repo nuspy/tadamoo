@@ -191,7 +191,7 @@
     };
     box.append(choice("", T("vo.tel.phones.auto"), []));
     p.phones.forEach(ph => box.append(choice(ph.address.toUpperCase(), ph.name ? `${ph.name} (${ph.address})` : `${T("vo.tel.phones.unnamed")} (${ph.address})`,
-      [ph.connected ? chip(T("vo.tel.phones.connected"), "ok") : null, ph.paired ? chip(T("vo.tel.phones.paired")) : null].filter(Boolean))));
+      [ph.connected ? chip(T("vo.tel.phones.connected"), "ok") : null, ph.paired ? chip(T("vo.tel.phones.paired")) : chip(T("vo.tel.phones.notpaired"), "warn")].filter(Boolean))));
     if (!p.phones.length) box.append(note(p.down ? T("vo.tel.down") : T("vo.tel.phones.none"), false));
     box.append(btn(T("vo.tel.phones.refresh"), "ghost", async () => { await loadTelLive(); paint(); }, "vo-tel-phones-refresh"));
     return box;

@@ -259,6 +259,7 @@ class BumblePhone:
         self._peer = peer_address
         self.peer_source = None                 # where the chosen phone is read from while running (the settings), when it is not fixed
         self.phone: dict = {}                   # the phone on the hands-free link now: {"address", "name"}
+        self._seen: dict = {}                   # the phones that connected to the radio in this run, paired or not: {address: name}
         self._last = ""                         # the phone that was on the line last, tried first by an automatic radio
         self._try = 0                           # which of the paired phones the radio calls next, when none has connected
         self.stream = ScoStream()
@@ -356,7 +357,7 @@ class BumblePhone:
         bonded, names = self.bonded(), self._names()
         here = self.phone.get("address", "")
         out = []
-        for address in ([here] if here else []) + bonded:
+        for address in ([here] if here else []) + bonded + list(self._seen):
             if address and all(p["address"] != address for p in out):
                 out.append({"address": address, "name": names.get(address, "") or (self.phone.get("name", "") if address == here else ""),
                             "connected": address == here and self._slc_up, "paired": address in bonded, "chosen": address == self.peer_address.upper()})
@@ -483,6 +484,7 @@ class BumblePhone:
                 device.keystore = JsonKeyStore(namespace="tadamoo", filename=self.keystore_path)
             device.pairing_config_factory = lambda conn: PairingConfig(
                 sc=True, mitm=False, bonding=True, delegate=PairingDelegate(PairingDelegate.NO_OUTPUT_NO_INPUT))
+            device.on("connection", self._on_connection)
             device.host.on("sco_packet", self._on_sco_packet)
             device.host.on("disconnection", self._on_disconnection)
             device.on("sco_connection", self._on_sco_connection)
@@ -586,6 +588,25 @@ class BumblePhone:
             finally:
                 self._on_link_down(protocol)
         asyncio.create_task(go())
+
+    def _on_connection(self, connection) -> None:
+        """Any device that connects to the radio, so that a phone that is not paired yet, or whose pairing fails, is seen and named instead of silent."""
+        address = str(connection.peer_address).split("/")[0].upper()
+        log.info("a device connected to the radio: %s", address)
+        connection.on("pairing", lambda keys: log.info("paired with %s", address))
+        connection.on("pairing_failure", lambda reason: log.warning("pairing with %s failed: %s", address, reason))
+
+        async def name_it():
+            try:
+                name = str(await asyncio.wait_for(self._device.request_remote_name(connection), timeout=8) or "")
+            except Exception:  # noqa: BLE001 - a device that does not tell its name is listed by its address
+                name = ""
+            self._seen[address] = name or self._seen.get(address, "")
+            if name:
+                self._remember_name(address, name)
+                log.info("the device %s is called %s", address, name)
+        self._seen.setdefault(address, "")
+        asyncio.create_task(name_it())
 
     async def _learn_phone(self, dlc) -> None:
         """Who the phone on the hands-free link is: its address and, when it tells, its name (kept for the list of phones)."""

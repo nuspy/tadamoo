@@ -81,3 +81,11 @@ def test_the_phone_chosen_in_the_settings_is_read_while_the_radio_runs(tmp_path)
     assert r._targets() == [A, B]
     chosen["v"] = B.lower()
     assert r._targets() == [B] and r.peer_address == B.lower()
+
+
+def test_a_device_that_connected_but_is_not_paired_is_listed_with_its_name(tmp_path):
+    r = radio(tmp_path, (A,), names={B: "Pixel nuovo"})
+    r._seen = {B: ""}
+    got = {p["address"]: p for p in r.phones()}
+    assert got[B] == {"address": B, "name": "Pixel nuovo", "connected": False, "paired": False, "chosen": False}
+    assert list(got) == [A, B] and got[A]["paired"] is True
