@@ -127,7 +127,7 @@ Everything below is in the repository. The [manual](docs/harness-manual.md) says
 TaDaMoo is not tied to one engine or one vendor. Settings > Providers holds the connections, and each function of the harness can use the primary model or a model of its own. You also say what is allowed to leave your PC.
 
 - **Your own engines.** Two, one active at a time, both run by the same server:
-  - **Basalt-Plus** is our revision of Basalt 0.7 (itself a fork of Strata) for NVIDIA Blackwell. It runs Qwen3.8-Flash-Next and Qwen4-35B-A3B with the experts spread over the GPU, a second GPU, RAM and the CPU, and adds a native Windows port, a slot of its own for the technical session, VRAM that can be lent to other programs while the cache stays fast, and a Loader that predicts memory and speed before anything is loaded.
+  - **Basalt-Plus** is our revision of Basalt 0.8 (itself a fork of Strata) for NVIDIA Blackwell. It runs Qwen3.8-Flash-Next and Qwen4-35B-A3B with the experts spread over the GPU, a second GPU, RAM and the CPU, and adds a native Windows port, a slot of its own for the technical session, VRAM that can be lent to other programs while the cache stays fast, and a Loader that predicts memory and speed before anything is loaded.
   - **Strata** covers the hardware Basalt-Plus does not: RTX 20, 30 and 40, AMD, Intel, Apple silicon and unified-memory machines, with the Qwen3.6 and DeepSeek models. It runs as a managed child of the same server, with its own models tab in the Loader.
 - **Subscriptions.** Claude through your Claude Code subscription and OpenAI through your Codex CLI subscription.
 - **Token factories and gateways.** Nebius Token Factory, OpenRouter, Together, Fireworks, Groq, DeepInfra, Cerebras, Hyperbolic, Novita, SiliconFlow, Chutes, NVIDIA NIM and OrcaRouter.
@@ -149,15 +149,15 @@ The server also speaks both APIs outward, on two ports: **7233** is the loaded m
 
 ## Install
 
-**Current release: 5.1, *auspicious-rod*.**
+**Current release: 5.2, *auspicious-rod*.**
 
 | What | Where | For |
 |---|---|---|
-| **Windows**, complete | [windows-v5.1](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.1) | the app, the engine, the server and Python on one PC |
-| **Windows**, harness without the inference engine | [windows-harness-v5.1](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.1) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
-| **Linux**, complete | [linux-complete-v5.1](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.1) | the harness, the installer and the Basalt-Plus engine |
-| **Linux**, server | [server-linux-v5.1](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.1) | the harness and the installer |
-| **Android** | [android-v5.1](https://github.com/nuspy/tadamoo/releases/tag/android-v5.1) | the phone app |
+| **Windows**, complete | [windows-v5.2](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.2) | the app, the engine, the server and Python on one PC |
+| **Windows**, harness without the inference engine | [windows-harness-v5.2](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.2) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
+| **Linux**, complete | [linux-complete-v5.2](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.2) | the harness, the installer and the Basalt-Plus engine |
+| **Linux**, server | [server-linux-v5.2](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.2) | the harness and the installer |
+| **Android** | [android-v5.2](https://github.com/nuspy/tadamoo/releases/tag/android-v5.2) | the phone app |
 | **Mac** | compile from this repository | the window on a server (prepared in [deploy/mac](deploy/mac/README.md)) |
 
 agent-desktop and agent-browser (Vercel Labs, Apache-2.0) are built from `third_party/` and ship inside the Windows and Linux packages.
@@ -165,7 +165,7 @@ agent-desktop and agent-browser (Vercel Labs, Apache-2.0) are built from `third_
 On Linux:
 
 ```
-tar xzf TaDaMoo-linux-complete-v5.1.tar.gz && cd tadamoo-5.1
+tar xzf TaDaMoo-linux-complete-v5.2.tar.gz && cd tadamoo-5.2
 sudo deploy/linux/install.sh install --components harness,basalt --public-name tadamoo.example.org --proxy nginx --generate-key
 ```
 

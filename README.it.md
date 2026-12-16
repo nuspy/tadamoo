@@ -127,7 +127,7 @@ Tutto ciò che segue è nel repository. Il [manuale](docs/harness-manual.it.md) 
 TaDaMoo non è legato a un solo motore o a un solo fornitore. Impostazioni > Providers contiene i collegamenti, e ciascuna funzione dell'harness può usare il modello principale o uno suo. Decidi anche cosa può uscire dal tuo PC.
 
 - **I tuoi motori.** Due, uno attivo alla volta, entrambi eseguiti dallo stesso server:
-  - **Basalt-Plus** è la nostra revisione di Basalt 0.7 (a sua volta un fork di Strata) per NVIDIA Blackwell. Esegue Qwen3.8-Flash-Next e Qwen4-35B-A3B con gli esperti distribuiti su scheda video, seconda scheda, RAM e CPU, e aggiunge un port nativo per Windows, uno slot tutto suo per la sessione tecnica, VRAM che si può prestare ad altri programmi mentre la cache resta veloce, e un Loader che prevede memoria e velocità prima di caricare qualsiasi cosa.
+  - **Basalt-Plus** è la nostra revisione di Basalt 0.8 (a sua volta un fork di Strata) per NVIDIA Blackwell. Esegue Qwen3.8-Flash-Next e Qwen4-35B-A3B con gli esperti distribuiti su scheda video, seconda scheda, RAM e CPU, e aggiunge un port nativo per Windows, uno slot tutto suo per la sessione tecnica, VRAM che si può prestare ad altri programmi mentre la cache resta veloce, e un Loader che prevede memoria e velocità prima di caricare qualsiasi cosa.
   - **Strata** copre l'hardware che Basalt-Plus non copre: RTX 20, 30 e 40, AMD, Intel, Apple silicon e macchine a memoria unificata, con i modelli Qwen3.6 e DeepSeek. Gira come processo figlio gestito dallo stesso server, con una sua scheda dei modelli nel Loader.
 - **Abbonamenti.** Claude con il tuo abbonamento Claude Code e OpenAI con il tuo abbonamento Codex CLI.
 - **Token factory e gateway.** Nebius Token Factory, OpenRouter, Together, Fireworks, Groq, DeepInfra, Cerebras, Hyperbolic, Novita, SiliconFlow, Chutes, NVIDIA NIM e OrcaRouter.
@@ -149,15 +149,15 @@ Il server parla entrambe le API anche verso l'esterno, su due porte: la **7233**
 
 ## Installazione
 
-**Release attuale: 5.1, *auspicious-rod*.**
+**Release attuale: 5.2, *auspicious-rod*.**
 
 | Cosa | Dove | Per |
 |---|---|---|
-| **Windows**, completo | [windows-v5.1](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.1) | app, motore, server e Python su un solo PC |
-| **Windows**, harness senza motore di inferenza | [windows-harness-v5.1](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.1) | app, server e Python, che rispondono tramite i provider; senza Basalt-Plus (vedi [il pacchetto](docs/windows-harness.md)) |
-| **Linux**, completo | [linux-complete-v5.1](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.1) | harness, installer e motore Basalt-Plus |
-| **Linux**, server | [server-linux-v5.1](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.1) | harness e installer |
-| **Android** | [android-v5.1](https://github.com/nuspy/tadamoo/releases/tag/android-v5.1) | l'app per il telefono |
+| **Windows**, completo | [windows-v5.2](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.2) | app, motore, server e Python su un solo PC |
+| **Windows**, harness senza motore di inferenza | [windows-harness-v5.2](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.2) | app, server e Python, che rispondono tramite i provider; senza Basalt-Plus (vedi [il pacchetto](docs/windows-harness.md)) |
+| **Linux**, completo | [linux-complete-v5.2](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.2) | harness, installer e motore Basalt-Plus |
+| **Linux**, server | [server-linux-v5.2](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.2) | harness e installer |
+| **Android** | [android-v5.2](https://github.com/nuspy/tadamoo/releases/tag/android-v5.2) | l'app per il telefono |
 | **Mac** | da compilare da questo repository | la finestra su un server (predisposto in [deploy/mac](deploy/mac/README.md)) |
 
 agent-desktop e agent-browser (Vercel Labs, Apache-2.0) sono compilati da `third_party/` e stanno dentro i pacchetti Windows e Linux.
@@ -165,7 +165,7 @@ agent-desktop e agent-browser (Vercel Labs, Apache-2.0) sono compilati da `third
 Su Linux:
 
 ```
-tar xzf TaDaMoo-linux-complete-v5.1.tar.gz && cd tadamoo-5.1
+tar xzf TaDaMoo-linux-complete-v5.2.tar.gz && cd tadamoo-5.2
 sudo deploy/linux/install.sh install --components harness,basalt --public-name tadamoo.example.org --proxy nginx --generate-key
 ```
 
