@@ -140,6 +140,11 @@ class CallBridge:
             return {"status": "error", "message": "i motori voce di questo processo non si sono caricati"}
         return self.handy.load_models(stt_model=stt_model, tts=tts)
 
+    def phone_info(self) -> dict:
+        """The phone line's radio, the phone on it and the phones to choose from; an empty answer when the line has no radio of its own."""
+        info = getattr(self.radio, "phone_info", None)
+        return info() if callable(info) else {"radio": "", "connected": False, "address": "", "name": "", "chosen": "", "phones": []}
+
     def _tts_ready(self) -> bool:
         """True when the voice engine the call speaks with is in memory (its warm-up runs in the background and `_load_models` returns before it ends)."""
         if self.cfg.tts_backend != "native":

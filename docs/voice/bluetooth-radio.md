@@ -53,6 +53,18 @@ left as it is. CSR radios need no firmware.
 
     python -m voice.callbridge.bt_realtek probe|load [--transport usb:VID:PID] [--firmware-dir DIR]
 
+## Which phone
+
+The radio knows the phones paired with it (`bluetooth/keys.json`, the pairing keys Bumble keeps) and the one on the line. When the hands-free link
+comes up it asks the phone for its name and keeps it in `bluetooth/phones.json`, so the list shows the name when the phone is away.
+`GET /call/phone` gives the radio, the phone on the line (address, name) and the list; Settings > Voice > Phone calls shows it and the person chooses:
+
+- **Automatic** (no address): the phone that connects is the one used. When none has connected the radio calls the paired phones one after the other at each quiet
+  spell, the one that was on the line last first.
+- **A phone chosen** (`bluetooth_phone`): the radio calls only that one. The choice is read while the radio runs, with no restart.
+
+The old phone is not forgotten when a new one is paired: both stay in the list. With adb as the control (no radio of its own) the phone is the first on the cable.
+
 ## The phone line
 
 `voice/callbridge/bumble_phone.py` (`BumblePhone`) presents the radio as a hands-free to the phone. It is the phone CallBridge talks to

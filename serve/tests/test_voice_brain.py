@@ -330,7 +330,7 @@ class ProxyTests(ServerBase):
         self.assertEqual(sorted(f"{m} {p}" for m, p in voice_proxy.ROUTES),
                          sorted(["GET /status", "GET /components/status", "GET /functions", "GET /brain/state", "GET /session/state", "GET /diag/brain", "POST /session/start",
                                  "GET /session/language", "POST /session/language", "GET /engines/voices", "GET /voices/cloned", "POST /voices/cloned/delete",
-                                 "POST /session/stop", "POST /session/new", "POST /brain/say", "POST /brain/voice/confirm", "GET /call/approvals", "GET /call/audit",
+                                 "POST /session/stop", "POST /session/new", "POST /brain/say", "POST /brain/voice/confirm", "GET /call/approvals", "GET /call/audit", "GET /call/phone",
                                  "GET /call/voice", "POST /call/voice/confirm", "GET /call/log", "POST /call/log/open", "POST /call/log/delete", "POST /call/log/search", "GET /gateway",
                                  # the avatar (serve/tests/test_voice_avatar_proxy.py)
                                  "GET /avatar/state", "GET /avatar/list", "GET /avatar/output", "GET /avatar/enhance", "GET /avatar/engines", "GET /avatar/prepare", "POST /avatar/prepare", "POST /avatar/prepare/cancel",

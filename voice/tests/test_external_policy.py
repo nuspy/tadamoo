@@ -236,6 +236,14 @@ def test_the_call_log_is_searched_and_a_call_is_deleted_through_the_service(env)
     assert env.client.post("/call/log/delete", json={"id": "a1"}, headers=AUTH).status_code == 404
 
 
+def test_the_phone_route_tells_the_phone_on_the_line_and_the_phones_to_choose_from(env):
+    import callbridge.control_server as cs
+    got = {"radio": "TaDaMoo", "connected": True, "address": "AA:BB:CC:DD:EE:01", "name": "Pixel", "chosen": "", "phones": [{"address": "AA:BB:CC:DD:EE:01", "name": "Pixel", "connected": True, "paired": True, "chosen": False}]}
+    app = cs.create_app(env.cfg, bridge=type("B", (), {"phone_info": lambda self: got, "gate": None, "hangups": 0, "watchers": 0, "start_incoming_watcher": lambda self: None, "hangup": lambda self: {"status": "ok"}})(), ptt=None)
+    assert app.test_client().get("/call/phone").status_code == 401
+    assert app.test_client().get("/call/phone", headers=AUTH).get_json() == got
+
+
 def test_the_summary_reports_the_telephony_settings_without_touching_a_device(env):
     s = env.calls.summary()
     assert s == {"transport": "auto", "outgoing_approval": "manual", "ai_disclosure_on_start": True, "incoming_auto_answer": False, "busy": False}

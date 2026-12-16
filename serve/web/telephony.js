@@ -13,6 +13,7 @@
   const APPROVALS = { manual: () => T("vo.tel.approval.manual"), auto: () => T("vo.tel.approval.auto") };
   const INTROS = { ai: () => T("vo.tel.opening.ai"), ai_behalf: () => T("vo.tel.opening.ai_behalf"), name: () => T("vo.tel.opening.name"), none: () => T("vo.tel.opening.none") };
   const CONTROLS = { auto: () => T("vo.tel.control.auto"), adb: () => T("vo.tel.control.adb"), app: () => T("vo.tel.control.app") };
+  let telPhones = { radio: "", connected: false, address: "", name: "", chosen: "", phones: [], down: true };
   let TEL = null, telMsg = { text: "", bad: false }, telLive = { pending: [], rows: [], down: false, voice: { active: false } }, telTimer = 0;
   let telVoiceConfirm = { busy: false, msg: "", bad: false, pick: "" }, telContactsCache = null;
 
@@ -60,7 +61,8 @@
     return t.ok;
   }
   async function loadTelLive() {
-    const [a, l, v] = await Promise.all([serviceGet("/call/approvals"), serviceGet("/call/audit"), serviceGet("/call/voice")]);
+    const [a, l, v, ph] = await Promise.all([serviceGet("/call/approvals"), serviceGet("/call/audit"), serviceGet("/call/voice"), serviceGet("/call/phone")]);
+    telPhones = ph.ok && Array.isArray(ph.data.phones) ? { ...ph.data, down: false } : { radio: "", connected: false, address: "", name: "", chosen: "", phones: [], down: true };
     telLive = { pending: a.ok && Array.isArray(a.data.pending) ? a.data.pending : [], rows: l.ok && Array.isArray(l.data.rows) ? l.data.rows : [],
       down: !a.ok, voice: v.ok ? v.data : { active: false } };
   }
@@ -175,12 +177,32 @@
     box.append(note(connectorMsg.text, connectorMsg.bad));
     return box;
   }
+  // The phones to choose from: the ones paired with the radio and the one on the line, by the name they gave; none chosen is automatic (the phone that connects)
+  function phonesBox() {
+    const box = el("div", "vo-phones"), p = telPhones, chosen = (TEL.bluetooth_phone || "").toUpperCase();
+    box.append(el("h4", "vo-h2", T("vo.tel.phones")), el("p", "vo-help", T("vo.tel.phones.help", p.radio || "TaDaMoo")));
+    if (p.connected) box.append(el("p", "vo-line", T("vo.tel.phones.now", p.name ? `${p.name} (${p.address})` : p.address)));
+    const choice = (value, label, chips) => {
+      const row = el("label", "vo-check"), input = el("input");
+      input.type = "radio"; input.name = "vo-tel-phone-choice"; input.value = value; input.checked = chosen === value;
+      input.onchange = () => saveTel({ bluetooth_phone: value });
+      row.append(input, el("span", "", label), ...chips);
+      return row;
+    };
+    box.append(choice("", T("vo.tel.phones.auto"), []));
+    p.phones.forEach(ph => box.append(choice(ph.address.toUpperCase(), ph.name ? `${ph.name} (${ph.address})` : `${T("vo.tel.phones.unnamed")} (${ph.address})`,
+      [ph.connected ? chip(T("vo.tel.phones.connected"), "ok") : null, ph.paired ? chip(T("vo.tel.phones.paired")) : null].filter(Boolean))));
+    if (!p.phones.length) box.append(note(p.down ? T("vo.tel.down") : T("vo.tel.phones.none"), false));
+    box.append(btn(T("vo.tel.phones.refresh"), "ghost", async () => { await loadTelLive(); paint(); }, "vo-tel-phones-refresh"));
+    return box;
+  }
   function bluetoothForm() {
     const form = el("div", "vo-form vo-bluetooth"), addr = el("input"), current = TEL.bluetooth_radio || "";
     const options = [["", T("vo.tel.bt.off")], ["auto", T("vo.tel.bt.auto")]];
     if (current && current !== "auto") options.push([current, current]);
     form.append(telSelect("vo-tel-bt", T("vo.tel.bt"), options, current, "bluetooth_radio"), el("p", "vo-help", T("vo.tel.bt.help")));
     if (current) {
+      form.append(phonesBox());
       addr.type = "text"; addr.value = TEL.bluetooth_phone || ""; addr.maxLength = 17; addr.autocomplete = "off"; addr.spellcheck = false;
       addr.placeholder = "AA:BB:CC:DD:EE:FF";
       form.append(field("vo-tel-btphone", T("vo.tel.btphone"), addr), btn(T("vo.tel.save"), "primary", () => saveTel({ bluetooth_phone: addr.value.trim() }), "vo-tel-btphone-save"),

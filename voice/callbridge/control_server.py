@@ -13,6 +13,7 @@ Endpoint:
   GET  /transport          - trasporto selezionato (?refresh=1 ri-rileva)
   GET  /call/approvals     - chiamate di un programma in attesa del via della persona
   POST /call/approvals/<id>/approve|deny
+  GET  /call/phone         - il telefono sulla linea e quelli tra cui scegliere (accoppiati o collegati alla chiavetta)
   GET  /call/audit         - ultime righe del registro delle chiamate
   POST /call/log/search    - le chiamate del registro che contengono le parole cercate (anche nelle battute)
   POST /call/log/delete    - toglie una chiamata dal registro
@@ -217,6 +218,11 @@ def create_app(
         if entry is None:
             return jsonify({"error": "no such call in the log", "code": "unknown"}), 404
         return jsonify(entry)
+
+    @app.get("/call/phone")
+    def call_phone():
+        """The phone line's radio, the phone on it and the phones to choose from (paired with the radio or connected to it), with the names they gave."""
+        return jsonify(bridge.phone_info())
 
     @app.get("/call/voice")
     def call_voice():

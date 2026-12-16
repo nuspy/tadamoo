@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import concurrent.futures
+import json
 import logging
 import os
 import threading
@@ -255,7 +256,11 @@ class BumblePhone:
         self.firmware_dir = firmware_dir
         self.keystore_path = keystore_path
         self.name = name
-        self.peer_address = peer_address        # the phone's address: when set, the radio also connects to it (it does not always connect to us)
+        self._peer = peer_address
+        self.peer_source = None                 # where the chosen phone is read from while running (the settings), when it is not fixed
+        self.phone: dict = {}                   # the phone on the hands-free link now: {"address", "name"}
+        self._last = ""                         # the phone that was on the line last, tried first by an automatic radio
+        self._try = 0                           # which of the paired phones the radio calls next, when none has connected
         self.stream = ScoStream()
         self.bt_name = name
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -292,12 +297,81 @@ class BumblePhone:
     def ready(self) -> bool:
         return self._ready.is_set() and not self._error
 
+    @property
+    def peer_address(self) -> str:
+        """The phone chosen for the line: when set, the radio also connects to it (it does not always connect to us); empty is automatic."""
+        return (self.peer_source() if self.peer_source is not None else self._peer) or ""
+
+    @peer_address.setter
+    def peer_address(self, value: str) -> None:
+        self._peer, self.peer_source = value, None
+
     # -- what CallBridge asks of a phone -------------------------------------------------------------------------------------------------------
     def health(self) -> bool:
         return self.ready and self._slc_up
 
     def identify(self) -> dict:
         return {"bt_name": self.bt_name, "control": "bluetooth"}
+
+    # -- the phones this radio knows ------------------------------------------------------------------------------------------------------
+    def bonded(self) -> list[str]:
+        """The addresses of the phones paired with this radio (its keys file), upper case."""
+        try:
+            with open(self.keystore_path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, TypeError, ValueError):
+            return []
+        keys = data.get("tadamoo") if isinstance(data, dict) else None
+        return [str(a).split("/")[0].upper() for a in keys] if isinstance(keys, dict) else []
+
+    def _names_path(self) -> str:
+        return os.path.join(os.path.dirname(self.keystore_path), "phones.json") if self.keystore_path else ""
+
+    def _names(self) -> dict:
+        try:
+            with open(self._names_path(), encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, TypeError, ValueError):
+            return {}
+        return {str(k).upper(): str(v) for k, v in data.items() if isinstance(v, str)} if isinstance(data, dict) else {}
+
+    def _remember_name(self, address: str, name: str) -> None:
+        """The name a phone gave, kept so that the list shows it when the phone is away."""
+        path = self._names_path()
+        if not path:
+            return
+        names = self._names()
+        if names.get(address) == name:
+            return
+        names[address] = name
+        try:
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(names, f, ensure_ascii=False)
+            os.replace(path + ".tmp", path)
+        except OSError as e:
+            log.debug("the phone's name was not kept: %s", e)
+
+    def phones(self) -> list[dict]:
+        """The phones the person can choose from: the one on the line, then the ones paired with this radio. `name` is "" until a phone has told it."""
+        bonded, names = self.bonded(), self._names()
+        here = self.phone.get("address", "")
+        out = []
+        for address in ([here] if here else []) + bonded:
+            if address and all(p["address"] != address for p in out):
+                out.append({"address": address, "name": names.get(address, "") or (self.phone.get("name", "") if address == here else ""),
+                            "connected": address == here and self._slc_up, "paired": address in bonded, "chosen": address == self.peer_address.upper()})
+        return out
+
+    def phone_info(self) -> dict:
+        return {"radio": self.bt_name, "connected": self._slc_up, "address": self.phone.get("address", ""), "name": self.phone.get("name", ""),
+                "chosen": self.peer_address.upper(), "phones": self.phones()}
+
+    def _targets(self) -> list[str]:
+        """The phones the radio calls when none has connected: the chosen one; with none chosen, the paired ones, the last on the line first."""
+        if self.peer_address:
+            return [self.peer_address.upper()]
+        bonded = self.bonded()
+        return ([self._last] if self._last in bonded else []) + [a for a in bonded if a != self._last]
 
     def status(self) -> dict:
         state = phone_state(self._ind["call"], self._ind["callsetup"])
@@ -421,7 +495,7 @@ class BumblePhone:
             await device.set_discoverable(True)
             log.info("Bluetooth radio up: %s '%s', hands-free channel %s", device.public_address, self.name, channel)
             self._ready.set()
-            if self.peer_address:
+            if self._targets():
                 asyncio.create_task(self._keep_phone(device, hfp, rfcomm))
             while not self._stop.is_set():
                 await asyncio.sleep(0.5)
@@ -432,8 +506,8 @@ class BumblePhone:
     # -- the link to the phone -----------------------------------------------------------------------------------------------------------
     def _phone_link(self, device):
         """The link the phone has to this radio, when it has one: a phone that sees its hands-free connects by itself within a second or two."""
-        want = self.peer_address.upper()
-        return next((c for c in device.connections.values() if str(c.peer_address).split("/")[0].upper() == want), None)
+        want = set(self._targets())
+        return next((c for c in device.connections.values() if str(c.peer_address).split("/")[0].upper() in want), None)
 
     async def _keep_phone(self, device, hfp, rfcomm) -> None:
         """Brings the phone's hands-free link up and keeps it up. The phone usually connects to the radio by itself, and a connection the radio
@@ -458,14 +532,18 @@ class BumblePhone:
                 seen = now
                 if now - quiet >= PHONE_LISTEN_S:
                     quiet = now
-                    await self._call_phone(device, hfp, rfcomm, BT_HANDSFREE_AUDIO_GATEWAY_SERVICE, PhysicalTransport.BR_EDR)
+                    targets = self._targets()
+                    if targets:
+                        await self._call_phone(device, hfp, rfcomm, BT_HANDSFREE_AUDIO_GATEWAY_SERVICE, PhysicalTransport.BR_EDR, targets[self._try % len(targets)])
+                        if not self._slc_up and self._protocol is None:
+                            self._try += 1                                  # no hands-free link: the next paired phone is tried at the next quiet spell
                     quiet = time.monotonic()
             await asyncio.sleep(1)
 
-    async def _call_phone(self, device, hfp, rfcomm, service, transport) -> None:
+    async def _call_phone(self, device, hfp, rfcomm, service, transport, target: str) -> None:
         conn = None
         try:
-            conn = await asyncio.wait_for(device.connect(self.peer_address, transport=transport), timeout=PHONE_CALL_S)
+            conn = await asyncio.wait_for(device.connect(target, transport=transport), timeout=PHONE_CALL_S)
             await asyncio.wait_for(conn.authenticate(), timeout=20)
             await asyncio.wait_for(conn.encrypt(), timeout=10)                # the phone does not answer a service search on a link that is not encrypted
             for _ in range(int(PHONE_OPENS_S * 4)):                           # a phone that sees its hands-free opens the channel itself, and two openings at once collide
@@ -477,7 +555,7 @@ class BumblePhone:
                 raise RuntimeError("the phone offers no hands-free audio gateway")
             mux = await asyncio.wait_for(rfcomm.Client(conn).start(), timeout=15)
             dlc = await asyncio.wait_for(mux.open_dlc(channel), timeout=15)
-            log.info("connected to the phone %s, hands-free channel %s", self.peer_address, channel)
+            log.info("connected to the phone %s, hands-free channel %s", target, channel)
             self._on_hfp(hfp, dlc)
         except Exception as e:  # noqa: BLE001
             log.warning("connecting to the phone: %s: %s", type(e).__name__, e)
@@ -501,6 +579,7 @@ class BumblePhone:
                     self._on_indicator(indicator)
                 self._slc_up = True
                 log.info("hands-free link to the phone is up")
+                asyncio.create_task(self._learn_phone(dlc))
                 await protocol.run()                                      # then the protocol's loop: +BCS, +CIEV, RING, +CLIP
             except Exception as e:  # noqa: BLE001
                 log.warning("hands-free link ended: %s: %s", type(e).__name__, e)
@@ -508,9 +587,31 @@ class BumblePhone:
                 self._on_link_down(protocol)
         asyncio.create_task(go())
 
+    async def _learn_phone(self, dlc) -> None:
+        """Who the phone on the hands-free link is: its address and, when it tells, its name (kept for the list of phones)."""
+        try:
+            conn = getattr(getattr(getattr(dlc, "multiplexer", None), "l2cap_channel", None), "connection", None)
+            if conn is None and self._device is not None:
+                links = list(self._device.connections.values())
+                conn = links[0] if len(links) == 1 else None
+            if conn is None:
+                return
+            address = str(conn.peer_address).split("/")[0].upper()
+            name = self._names().get(address, "")
+            try:
+                name = str(await asyncio.wait_for(self._device.request_remote_name(conn), timeout=5) or name)
+            except Exception:  # noqa: BLE001 - a phone that does not tell its name is listed by its address
+                pass
+            self.phone, self._last, self._try = {"address": address, "name": name}, address, 0
+            if name:
+                self._remember_name(address, name)
+            log.info("the phone on the line: %s %s", address, name)
+        except Exception as e:  # noqa: BLE001
+            log.debug("who the phone is: %s: %s", type(e).__name__, e)
+
     def _on_link_down(self, protocol) -> None:
         if self._protocol is protocol:
-            self._protocol, self._slc_up = None, False
+            self._protocol, self._slc_up, self.phone = None, False, {}
             self._ind.update(call=0, callsetup=0, callheld=0)
             log.info("hands-free link to the phone is down")
 
@@ -659,6 +760,7 @@ def open_configured(cfg) -> "BumblePhone | None":
         phone = BumblePhone(f"usb:{key[0]:04x}:{key[1]:04x}", radio_kind(key[0]), getattr(cfg, "bt_firmware_dir", ""),
                             keys, getattr(cfg, "bt_radio_name", "TaDaMoo") or "TaDaMoo",
                             getattr(cfg, "bt_phone_address", ""))
+        phone.peer_source = lambda: getattr(cfg, "bt_phone_address", "")           # a phone chosen later in the settings is used without restarting
         phone.start()
         return phone
     except Exception as e:  # noqa: BLE001
