@@ -247,7 +247,7 @@ class Config:
     # room is learnt in the session); below it, what the VAD heard can be the avatar's own echo left by the canceller.
     duck_echo_margin: float = 3.0
     duck_min_voice_s: float = 0.2
-    interrupt_min_voice_s: float = 0.5
+    interrupt_min_voice_s: float = 0.0     # 0: la voce si abbassa soltanto e va avanti mentre le parole vengono giudicate; altrimenti si ferma dopo tanta voce
     duck_release_s: float = 2.0
 
     # --- Voice gateway for the phone app (voice/gateway.py) ---

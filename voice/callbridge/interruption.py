@@ -87,12 +87,12 @@ class Interruptions:
     # the PC's full duplex, by the VAD on the cleaned microphone (docs/voice/duplex.md): seconds of voice before ducking and before
     # pausing, seconds of silence before the voice comes back; Smart Turn on the end of a turn
     duck_min_voice_s: float = 0.2
-    interrupt_min_voice_s: float = 0.5
+    interrupt_min_voice_s: float = 0.0       # 0: the voice only ducks and goes on while the words are judged
     duck_release_s: float = 2.0
     smart_turn: bool = True
 
     #: the allowed range of each number of seconds (voice.json; serve/voice_settings.py holds the same)
-    SECONDS = {"duck_min_voice_s": (0.05, 2.0), "interrupt_min_voice_s": (0.1, 3.0), "duck_release_s": (0.5, 10.0)}
+    SECONDS = {"duck_min_voice_s": (0.05, 2.0), "interrupt_min_voice_s": (0.0, 3.0), "duck_release_s": (0.5, 10.0)}
 
     @classmethod
     def parse(cls, stored) -> "Interruptions":

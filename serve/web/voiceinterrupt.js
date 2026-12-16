@@ -64,7 +64,7 @@
       return [w, i];
     };
     const [d1w, d1] = secs("duck_min_voice_s", "vi-duck-voice", 0.05, 2);
-    const [d2w, d2] = secs("interrupt_min_voice_s", "vi-pause-voice", 0.1, 3);
+    const [d2w, d2] = secs("interrupt_min_voice_s", "vi-pause-voice", 0, 3);
     const [d3w, d3] = secs("duck_release_s", "vi-release", 0.5, 10);
     const [sw, smart] = check("vi-smart", "vi.smart_turn", "vi.smart_turn.help", () => save(api, { smart_turn: smart.checked }));
     const status = el("p", "vt-note"); status.id = "vi-note"; status.hidden = true;

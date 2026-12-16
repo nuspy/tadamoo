@@ -37,7 +37,7 @@ from ._http import ServiceError, request_json, request_multipart
 DEFAULT_URL = "http://127.0.0.1:8770"
 AGENT_ORIGIN = {"X-Call-Origin": "agent"}      # tells the service this placement comes from TaDaMoo's agent, which asked the person itself
 TRANSPORTS = {"gsm_modem": "gsm", "bluetooth_android": "android"}
-AI_DISCLOSURE_MARKERS = ("intelligenza artificiale", "assistente virtuale", "artificial intelligence", "virtual assistant")
+AI_DISCLOSURE_MARKERS = ("intelligenza artificiale", "assistente virtuale", "artificial intelligence", "virtual assistant", "mesterséges intelligencia", "virtuális asszisztens", "künstliche intelligenz", "virtueller assistent", "intelligence artificielle", "assistant virtuel", "inteligencia artificial", "asistente virtual")
 _NUMBER = re.compile(r"^\+?[0-9][0-9 ()\-]{5,19}$")
 _CALL_ID = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 VIDEO_EXT = frozenset({".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".ts"})
@@ -51,24 +51,58 @@ def has_ai_disclosure(text: str) -> bool:
 
 
 INTRO_MODES = ("ai", "ai_behalf", "name", "none")
+# The opening of a call in each language it can be spoken in: hello; the AI with a name; the AI without; on whose behalf; a person; only the name.
+_OPENINGS = {
+    "it": ("Buongiorno", "sono {name}, un assistente virtuale basato su intelligenza artificiale", "sono un assistente virtuale basato su intelligenza artificiale",
+           "e chiamo per conto di {who}", "una persona", "sono {name}"),
+    "en": ("Hello", "I am {name}, a virtual assistant based on artificial intelligence", "I am a virtual assistant based on artificial intelligence",
+           "calling on behalf of {who}", "someone", "I am {name}"),
+    "hu": ("Jó napot kívánok", "{name} vagyok, egy mesterséges intelligenciára épülő virtuális asszisztens", "egy mesterséges intelligenciára épülő virtuális asszisztens vagyok",
+           "és {who} nevében telefonálok", "valaki", "{name} vagyok"),
+    "de": ("Guten Tag", "ich bin {name}, ein virtueller Assistent auf Basis künstlicher Intelligenz", "ich bin ein virtueller Assistent auf Basis künstlicher Intelligenz",
+           "und rufe im Auftrag von {who} an", "jemandem", "ich bin {name}"),
+    "fr": ("Bonjour", "je suis {name}, un assistant virtuel basé sur l'intelligence artificielle", "je suis un assistant virtuel basé sur l'intelligence artificielle",
+           "et j'appelle de la part de {who}", "quelqu'un", "je suis {name}"),
+    "es": ("Buenos días", "soy {name}, un asistente virtual basado en inteligencia artificial", "soy un asistente virtual basado en inteligencia artificial",
+           "y llamo de parte de {who}", "alguien", "soy {name}"),
+}
+_LANGUAGE_NAMES = {"it": ("italian", "italiano", "italienisch", "olasz"), "en": ("english", "inglese", "englisch", "angol"),
+                   "hu": ("hungarian", "ungherese", "magyar", "ungarisch", "hongrois", "húngaro", "hungaro"),
+                   "de": ("german", "tedesco", "deutsch", "német", "allemand", "alemán"), "fr": ("french", "francese", "francais", "français", "französisch", "francia"),
+                   "es": ("spanish", "spagnolo", "espanol", "español", "spanisch", "spanyol")}
 
 
-def build_greeting(on_behalf_of: str, purpose: str, assistant: str = "", intro: str = "ai_behalf") -> str:
+def language_code(value: str) -> str:
+    """The two-letter code of a language given by a code or a name ("hu", "Hungarian", "ungherese"); "" for none; ValueError when it is neither."""
+    text = (value or "").strip().lower()
+    if not text:
+        return ""
+    for code, names in _LANGUAGE_NAMES.items():
+        if text == code or text in names:
+            return code
+    if re.fullmatch(r"[a-z]{2}", text):
+        return text
+    raise ValueError(f"language: give a two-letter language code such as it, en, hu, de, fr or es (not {value!r})")
+
+
+def build_greeting(on_behalf_of: str, purpose: str, assistant: str = "", intro: str = "ai_behalf", language: str = "") -> str:
     """First sentence of a call, by the person's choice `intro`: who the caller is (its name, when it has one) and that it is an AI (ai), also on whose
-    behalf it calls (ai_behalf), only its name (name), or nothing about itself (none); then why it calls."""
-    who = on_behalf_of.strip() or "una persona"
-    why = purpose.strip().rstrip(".")
+    behalf it calls (ai_behalf), only its name (name), or nothing about itself (none); then why it calls. The frame is in the language of the call (one
+    without a frame of its own opens in English); `purpose` is already in that language."""
+    frame = _OPENINGS.get(language) or (_OPENINGS["en"] if language else _OPENINGS["it"])
+    hello, with_name, without, behalf, someone, only_name = frame
     name = assistant.strip()
-    ai = f"sono {name}, un assistente virtuale basato su intelligenza artificiale" if name else "sono un assistente virtuale basato su intelligenza artificiale"
+    ai = with_name.format(name=name) if name else without
+    behalf = behalf.format(who=on_behalf_of.strip() or someone)
+    why = purpose.strip().rstrip(".")
     if intro == "ai":
-        return f"Buongiorno, {ai}. {why}."
+        return f"{hello}, {ai}. {why}."
     if intro == "name" and name:
-        return f"Buongiorno, sono {name}. {why}."
+        return f"{hello}, {only_name.format(name=name)}. {why}."
     if intro in ("name", "none"):
-        return f"Buongiorno. {why}."
-    if name:
-        return f"Buongiorno, {ai}, e chiamo per conto di {who}. {why}."
-    return f"Buongiorno, {ai} e chiamo per conto di {who}. {why}."
+        return f"{hello}. {why}."
+    joiner = " " if frame is _OPENINGS["it"] and not name else ", "
+    return f"{hello}, {ai}{joiner}{behalf}. {why}."
 
 
 def _voice_service_target() -> Tuple[str, str]:

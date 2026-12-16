@@ -43,6 +43,12 @@ def digits(number: Any) -> str:
     return re.sub(r"[^\d+]", "", str(number or "").strip())
 
 
+def _fold(text: Any) -> str:
+    """Lower case without accents, for finding a name however it was typed or heard."""
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", str(text or "").strip().lower()) if not unicodedata.combining(c))
+
+
 def _text(value: Any, limit: int) -> str:
     return " ".join(str(value or "").split())[:limit]
 
@@ -313,6 +319,26 @@ class ContactStore:
         base = group["permissions"] if group else {}
         overrides = contact.get("overrides") or {}
         return {t["id"]: overrides[t["id"]] if t["id"] in overrides else base.get(t["id"], False) for t in data["permission_types"]}
+
+    def find(self, query: Any, limit: int = 5) -> List[Dict[str, Any]]:
+        """The contacts whose name or organization matches `query`, best first: the whole name, a word of it, the start of it, a part of it; ignoring case and
+        accents. A query that is a phone number gives the contact that has it."""
+        text = _fold(query)
+        if not text:
+            return []
+        if re.fullmatch(r"\+?\d{4,20}", digits(query)) and not re.search(r"[a-z]", text):
+            one = self.match_phone(query)
+            return [one] if one else []
+        scored = []
+        for c in self.load()["contacts"]:
+            for field in (c["name"], c["organization"]):
+                f = _fold(field)
+                rank = None if not f else 0 if f == text else 1 if text in f.split() else 2 if f.startswith(text) else 3 if text in f else None
+                if rank is not None:
+                    scored.append((rank, c))
+                    break
+        scored.sort(key=lambda x: x[0])
+        return [c for _, c in scored[:max(1, limit)]]
 
     def match_phone(self, number: Any) -> Optional[Dict[str, Any]]:
         """The one contact whose own phone number matches, or None - a number not saved here is not a contact, whatever the caller

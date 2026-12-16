@@ -402,6 +402,7 @@ def _follow(monkeypatch):
 
 def test_the_voice_ducks_then_pauses_as_the_person_keeps_talking_by_the_vad(monkeypatch):
     s, stt, out, clock = _follow(monkeypatch)
+    s.cfg.interrupt_min_voice_s = 0.5                        # a pause is asked for: the default is to duck only
     for step in range(7):                                    # 0.6 s of voice heard by the VAD, every 0.1 s
         stt.voice_at = clock.t
         s._follow_voice(out, stt)
@@ -415,6 +416,7 @@ def test_the_voice_ducks_then_pauses_as_the_person_keeps_talking_by_the_vad(monk
 
 def test_a_short_noise_ducks_nothing_and_a_pause_comes_back_when_nobody_speaks(monkeypatch):
     s, stt, out, clock = _follow(monkeypatch)
+    s.cfg.interrupt_min_voice_s = 0.5
     stt.voice_at = clock.t
     s._follow_voice(out, stt)
     clock.t += 1.0                                           # one VAD window, then silence
@@ -429,6 +431,19 @@ def test_a_short_noise_ducks_nothing_and_a_pause_comes_back_when_nobody_speaks(m
     clock.t += 2.1                                           # nobody speaks for longer than duck_release_s, and nothing was said
     s._follow_voice(out, stt)
     assert not out.paused and not s._duck.abbassato
+
+
+def test_by_default_the_voice_only_ducks_and_goes_on_while_the_person_talks(monkeypatch):
+    s, stt, out, clock = _follow(monkeypatch)
+    assert s.cfg.interrupt_min_voice_s == 0                  # the default: no pause
+    for _ in range(40):                                      # four seconds of voice heard by the VAD
+        stt.voice_at = clock.t
+        s._follow_voice(out, stt)
+        clock.t += 0.1
+    assert s._duck.abbassato and not out.paused              # ducked all along, never paused: it goes on while the words are judged
+    clock.t += 2.1                                           # nobody speaks and nothing was said: the voice comes back up
+    s._follow_voice(out, stt)
+    assert not s._duck.abbassato and not out.paused
 
 
 def test_with_the_vad_the_microphone_always_reaches_the_transcription(monkeypatch):

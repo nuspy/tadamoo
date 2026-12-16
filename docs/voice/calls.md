@@ -21,6 +21,7 @@ can instead make it wait for the person who answers. The greeting says who the a
 for "on behalf of", or the owner's contact when that name is the assistant's own) and why.
 
 A call speaks as a personality: the one chosen in Phone calls, else the voice chat's, and a task, a plan or a prompt can name another for one call (`phone_call`'s `persona`).
+`phone_call`'s `number` may be the name of a contact: the number saved for them is used (a name that matches no one, several people or a contact with several numbers is an error that says what to ask the user). `contact_find` gives the numbers and emails saved for a name, for the tools that need an address. `language` (a code or a name: `hu`, `Hungarian`) is the language of the whole call: the greeting is opened in it (`it`, `en`, `hu`, `de`, `fr`, `es`; another language opens in English), the voice speaks it, and the result carries a reminder that every line follows it. The purpose is said aloud, so it is written in that language.
 Its voice and the engine that voice names are the ones the call uses, loaded while the phone rings, and the engine does not change during the call.
 
 The agent that holds a call says one line at a time. Each line carries up to which words of the other side it was written after reading; a line written before their latest words is not said

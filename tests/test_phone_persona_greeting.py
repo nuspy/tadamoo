@@ -130,3 +130,81 @@ def test_a_client_places_a_call_without_the_ai_statement_only_when_the_person_ch
     c._call = lambda *a, **k: {"call_id": "c1", "status": "calling"}
     c.place_timeout = 5
     assert c.place_call("+36301234567", "Buongiorno. Per un preventivo.", disclose=False)["status"] == "calling"
+
+
+class Book:
+    """A stand-in for the Contacts: `find` and `match_phone` as the store has them."""
+    def __init__(self, *contacts):
+        self.items = contacts
+
+    def self_contact(self):
+        return None
+
+    def match_phone(self, number):
+        return None
+
+    def find(self, query, limit=5):
+        from tadamoo.contacts import _fold
+        q = _fold(query)
+        return [c for c in self.items if q in _fold(c["name"])]
+
+
+def contact(name, phones=("+36304083580",), org="", emails=()):
+    return {"name": name, "organization": org, "role": "", "relationship_notes": "", "sharing_notes": "",
+            "phones": [{"number": n, "label": ""} for n in phones], "emails": [{"address": e, "label": ""} for e in emails]}
+
+
+def with_book(*contacts):
+    client, registry = Client(), ToolRegistry()
+    telephony_tools.register_phone_tools(registry, client, None, "Andrea", contacts=Book(*contacts), assistant=lambda slug: ("shan", "Shan"))
+    return client, registry
+
+
+def test_a_call_to_a_name_takes_the_number_saved_for_that_contact():
+    client, registry = with_book(contact("Sanyi"), contact("Martina", ("+36201112222",)))
+    registry.get("phone_call").handler("sanyi", "Karácsony.")
+    assert client.placed[0]["number"] == "+36304083580"
+
+
+def test_a_name_that_is_unknown_ambiguous_or_has_two_numbers_is_asked_not_guessed():
+    import pytest
+    client, registry = with_book(contact("Martina Rossi"), contact("Martina Bianchi"), contact("Sanyi", ("+36304083580", "+36201112222")), contact("Luca", ()))
+    call = registry.get("phone_call").handler
+    for who, said in (("Nessuno", "No contact is called"), ("Martina", "More than one contact"), ("Sanyi", "more than one number"), ("Luca", "no phone number")):
+        with pytest.raises(ValueError, match=said):
+            call(who, "Per un favore.")
+    assert client.placed == []
+    call("+36301234567", "Per un favore.")                                      # a number is still a number
+    assert client.placed[0]["number"] == "+36301234567"
+
+
+def test_the_contact_lookup_gives_numbers_and_emails():
+    _, registry = with_book(contact("Martina Rossi", ("+36201112222",), "Studio Rossi", ("martina@example.com",)))
+    got = registry.get("contact_find").handler("martina")
+    assert got["matches"][0]["emails"] == [{"label": "", "address": "martina@example.com"}]
+    assert got["matches"][0]["phones"] == [{"label": "", "number": "+36201112222"}] and got["note"] == ""
+    assert registry.get("contact_find").handler("nobody")["note"].startswith("No contact matches")
+
+
+def test_the_language_asked_for_is_the_language_of_the_greeting_the_voice_and_the_reminder():
+    client, registry = with_book(contact("Sanyi"))
+    out = registry.get("phone_call").handler("Sanyi", "Mit csinálsz karácsonykor?", "", "Hungarian")
+    g = client.placed[0]
+    assert g["lang"] == "hu" and g["disclose"] is True
+    assert g["greeting"] == "Jó napot kívánok, Shan vagyok, egy mesterséges intelligenciára épülő virtuális asszisztens, és Andrea nevében telefonálok. Mit csinálsz karácsonykor?."
+    assert out["language"] == "hu" and "every line you say" in out["reminder"]
+    registry.get("phone_call").handler("+36301234567", "Per il Natale.")      # no language: as before, in Italian and with the default voice language
+    assert client.placed[1]["lang"] is None and client.placed[1]["greeting"].startswith("Buongiorno, sono Shan,")
+
+
+def test_a_language_is_a_code_or_a_name_and_the_greeting_exists_in_each():
+    from tadamoo.integrations.call_api_client import build_greeting, language_code, has_ai_disclosure
+    import pytest
+    assert [language_code(x) for x in ("hu", "Ungherese", "ENGLISH", "tedesco", "français", "es", "", "pl")] == ["hu", "hu", "en", "de", "fr", "es", "", "pl"]
+    with pytest.raises(ValueError):
+        language_code("klingon-like")
+    for code in ("it", "en", "hu", "de", "fr", "es", "pl"):                    # a language without a frame opens in English
+        g = build_greeting("Andrea", "Why.", "Shan", "ai_behalf", code)
+        assert has_ai_disclosure(g), code
+    assert build_greeting("Andrea", "Why.", "Shan", "ai_behalf", "pl").startswith("Hello, I am Shan,")
+    assert build_greeting("Andrea", "Perche'.", "", "ai_behalf", "it") == "Buongiorno, sono un assistente virtuale basato su intelligenza artificiale e chiamo per conto di Andrea. Perche'."

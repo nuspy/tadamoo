@@ -9,7 +9,7 @@
   if (!host) return;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
-  const SECONDS = [["duck_min_voice_s", 0.05, 2], ["interrupt_min_voice_s", 0.1, 3], ["duck_release_s", 0.5, 10]];
+  const SECONDS = [["duck_min_voice_s", 0.05, 2], ["interrupt_min_voice_s", 0, 3], ["duck_release_s", 0.5, 10]];
   const TOOLS = ["calendar"];
   let cfg = null, note = { text: "", bad: false };
   let personas = [];        // [{slug, name}] of Settings > Personalities; empty while the server does not answer

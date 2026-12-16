@@ -857,9 +857,9 @@ def set_meetings(req) -> dict:
 
 # ---------------------------------------------------------------------------------------- speaking over the avatar
 INTERRUPTIONS_DEFAULT = {"enabled": True, "judge_timeout_ms": 800, "duck_level": 0.3, "resume_offer": True,
-                         "duck_min_voice_s": 0.2, "interrupt_min_voice_s": 0.5, "duck_release_s": 2.0, "smart_turn": True}    # voice/callbridge/interruption.py holds the same (a test compares)
+                         "duck_min_voice_s": 0.2, "interrupt_min_voice_s": 0.0, "duck_release_s": 2.0, "smart_turn": True}    # voice/callbridge/interruption.py holds the same (a test compares)
 # the PC's full duplex (docs/voice/duplex.md): allowed seconds of voice before ducking and before pausing, of silence before going on
-INTERRUPTION_SECONDS = {"duck_min_voice_s": (0.05, 2.0), "interrupt_min_voice_s": (0.1, 3.0), "duck_release_s": (0.5, 10.0)}
+INTERRUPTION_SECONDS = {"duck_min_voice_s": (0.05, 2.0), "interrupt_min_voice_s": (0.0, 3.0), "duck_release_s": (0.5, 10.0)}
 JUDGE_TIMEOUT_MS = (200, 5000)
 DUCK_LEVEL = (0.0, 0.9)
 

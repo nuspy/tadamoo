@@ -82,7 +82,7 @@ is taken back after 60 s with `resume_offer {text: ""}`. A stop word leaves noth
 | `duck_level` | 0.3 | 0 to 0.9 (the PC's ducking too) |
 | `resume_offer` | true | |
 | `duck_min_voice_s` | 0.2 | 0.05 to 2: the PC's voice before ducking (`duplex.md`) |
-| `interrupt_min_voice_s` | 0.5 | 0.1 to 3: the PC's voice before pausing |
+| `interrupt_min_voice_s` | 0 | 0 to 3: the PC's voice before pausing; 0 never pauses: the voice only ducks, goes on while the words are judged, then the decision above applies |
 | `duck_release_s` | 2.0 | 0.5 to 10: silence before the PC's voice goes on |
 | `smart_turn` | true | Smart Turn on the end of a turn (`duplex.md`) |
 

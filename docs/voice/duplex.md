@@ -25,7 +25,7 @@ transcription while the avatar speaks, and `streaming._follow_voice` moves the v
 | After | What happens | Setting |
 |---|---|---|
 | 0.2 s of the person's voice | the avatar ducks (gain `DUCK_G`, applied in the output callback, so at the next 10 ms block) | `duck_min_voice_s` |
-| 0.5 s | the speakers pause; what is queued waits | `interrupt_min_voice_s` |
+| `interrupt_min_voice_s` (0 by default) | the speakers pause; what is queued waits. At 0 the voice only ducks and goes on while the words are judged | `interrupt_min_voice_s` |
 | the words arrive | `interruptions.md` decides: ignored words resume the voice, a request stops it | |
 | 2 s with nobody speaking and no words | the voice comes back up and goes on (a noise) | `duck_release_s` |
 

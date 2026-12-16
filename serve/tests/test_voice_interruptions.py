@@ -23,7 +23,7 @@ I18N = (WEB / "i18n.js").read_text(encoding="utf-8")
 HANDLER = (WEB.parent / "handler.py").read_text(encoding="utf-8")
 
 DEFAULT = {"enabled": True, "judge_timeout_ms": 800, "duck_level": 0.3, "resume_offer": True,
-           "duck_min_voice_s": 0.2, "interrupt_min_voice_s": 0.5, "duck_release_s": 2.0, "smart_turn": True}
+           "duck_min_voice_s": 0.2, "interrupt_min_voice_s": 0.0, "duck_release_s": 2.0, "smart_turn": True}
 
 
 class Base(unittest.TestCase):

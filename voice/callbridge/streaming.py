@@ -601,7 +601,7 @@ class StreamingSession:
             stt.send_audio(chunk)
 
     def _follow_voice(self, audio, stt) -> None:
-        """The person's voice over the avatar, by the VAD: after duck_min_voice_s of it the voice ducks, after interrupt_min_voice_s it
+        """The person's voice over the avatar, by the VAD: after duck_min_voice_s of it the voice ducks, after interrupt_min_voice_s (when it is not 0) it
         pauses, and with nobody speaking for duck_release_s it comes back up and goes on (a noise, or words judged not to stop it)."""
         now = time.monotonic()
         heard = float(getattr(stt, "voice_at", 0.0) or 0.0)
@@ -615,7 +615,8 @@ class StreamingSession:
             if run >= float(getattr(self.cfg, "duck_min_voice_s", 0.2)) and not self._duck.abbassato:
                 self._duck.abbassa()
                 log.info("Voce abbassata a %.2f: l'utente parla (%.2f s di voce; %s)", self._duck.level, run, self._why_voice)
-            if run >= float(getattr(self.cfg, "interrupt_min_voice_s", 0.5)) and not getattr(audio, "paused", False):
+            pause_s = float(getattr(self.cfg, "interrupt_min_voice_s", 0.0))
+            if pause_s > 0 and run >= pause_s and not getattr(audio, "paused", False):                 # 0: the voice only ducks, and goes on while the words are judged
                 audio.pause()
                 log.info("Voce in pausa: l'utente parla da %.2f s (%s)", run, self._why_voice)
             return
