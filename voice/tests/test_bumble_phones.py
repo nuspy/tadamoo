@@ -89,3 +89,70 @@ def test_a_device_that_connected_but_is_not_paired_is_listed_with_its_name(tmp_p
     got = {p["address"]: p for p in r.phones()}
     assert got[B] == {"address": B, "name": "Pixel nuovo", "connected": False, "paired": False, "chosen": False}
     assert list(got) == [A, B] and got[A]["paired"] is True
+
+
+class Protocol:
+    def __init__(self):
+        self.asked = []
+
+    async def execute_command(self, command, timeout=0):
+        self.asked.append(command)
+
+
+def running_loop():
+    import asyncio
+    import threading
+    loop = asyncio.new_event_loop()
+    threading.Thread(target=loop.run_forever, daemon=True).start()
+    return loop
+
+
+def call_up(tmp_path, monkeypatch):
+    from callbridge import bumble_phone
+    monkeypatch.setattr(bumble_phone, "AUDIO_RETRY_S", 0.01)
+    monkeypatch.setattr(bumble_phone, "AUDIO_GRACE_S", 0.01)
+    r = radio(tmp_path, (A,))
+    r._loop, r._protocol, r._driving, r._sco_handle = running_loop(), Protocol(), True, 5
+    r._ind.update(call=1, callsetup=0)
+    return r
+
+
+def settle(r, n):
+    import time
+    for _ in range(100):
+        if len(r._protocol.asked) >= n:
+            break
+        time.sleep(0.02)
+    time.sleep(0.1)
+
+
+def test_a_phone_that_closes_the_audio_of_a_call_that_goes_on_is_asked_for_it_again(tmp_path, monkeypatch):
+    r = call_up(tmp_path, monkeypatch)
+    r._on_disconnection(5, 0x13)
+    settle(r, 1)
+    assert r._protocol.asked == ["AT+BCC"]
+
+
+def test_the_phone_is_asked_a_few_times_per_call_and_the_count_starts_again_with_the_next_call(tmp_path, monkeypatch):
+    r = call_up(tmp_path, monkeypatch)
+    for i in range(5):
+        r._sco_handle = 5
+        r._on_disconnection(5, 0x13)
+        settle(r, min(i + 1, 3))
+    assert r._protocol.asked == ["AT+BCC"] * 3
+    r._ind.update(call=0, callsetup=0)
+    r._on_indicator(type("S", (), {"indicator": type("I", (), {"value": "CALL"})(), "current_status": 0})())
+    assert r._audio_asks == 0
+
+
+def test_no_one_is_asked_when_the_audio_ends_with_the_call_or_the_call_is_not_ours(tmp_path, monkeypatch):
+    r = call_up(tmp_path, monkeypatch)
+    r._ind.update(call=0, callsetup=0)
+    r._on_disconnection(5, 0x16)
+    settle(r, 1)
+    assert r._protocol.asked == []
+    r = call_up(tmp_path / "second", monkeypatch)
+    r._driving = False
+    r._on_disconnection(5, 0x13)
+    settle(r, 1)
+    assert r._protocol.asked == []

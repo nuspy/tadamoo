@@ -40,6 +40,8 @@ PHONE_FIRST_S = 2.0                       # and before the first, the phone's ow
 PHONE_OPENS_S = 1.5                       # after the link is made, the time the phone has to open the hands-free channel itself
 PHONE_CALL_S = 15.0                       # the time the radio gives its own call to the phone to connect
 PHONE_LINK_PATIENCE_S = 30.0              # how long a link the phone made may take to reach the hands-free channel
+AUDIO_RETRY_S = 1.5                       # after the phone closes the audio of a call that goes on, the time before it is asked to bring it back
+AUDIO_ASKS_MAX = 3                        # how many times a call asks the phone for its audio
 AUDIO_GRACE_S = 4.0                       # how long a call that this radio placed or answered may go without its audio here before the phone is asked for it
 SCO_LEAD = 10                             # packets kept ahead of the radio: enough to ride out a busy process, under the 12 buffers of its controller
 SCO_ALTERNATE = 2                         # USB alternate setting of the radio's SCO interface for 16-bit audio
@@ -277,6 +279,7 @@ class BumblePhone:
         self._number = ""
         self._rings = 0                        # the rings of the incoming call, as the phone reports them
         self._driving = False                  # the call in progress was placed or answered by this radio
+        self._audio_asks = 0                   # how many times the phone was asked, in this call, to bring the audio back
         self._sco_handle: int | None = None
         self._iso = None
         self._pacer = None
@@ -646,17 +649,20 @@ class BumblePhone:
             elif self._ind["callsetup"] in (2, 3):
                 self._direction = "OUTGOING"
         elif name == "call" and not self._ind["call"] and not self._ind["callsetup"]:
-            self._direction, self._number, self._driving = "", "", False
+            self._direction, self._number, self._driving, self._audio_asks = "", "", False, 0
         if name == "call" and self._ind["call"] and self._driving and self._loop is not None and self._loop.is_running():
             asyncio.ensure_future(self._audio_watch(), loop=self._loop)
         log.info("phone: call=%s callsetup=%s -> %s", self._ind["call"], self._ind["callsetup"], phone_state(self._ind["call"], self._ind["callsetup"]))
 
-    async def _audio_watch(self) -> None:
+    async def _audio_watch(self, grace: float = AUDIO_GRACE_S) -> None:
         """A phone may route the audio of a call to its own earpiece; when this radio is the one that placed or answered the call, ask for it once."""
-        await asyncio.sleep(AUDIO_GRACE_S)
+        await asyncio.sleep(grace)
         if self._protocol is None or not self._driving or self.stream.active or phone_state(self._ind["call"], self._ind["callsetup"]) != "OFFHOOK":
             return
-        log.info("the call is up but its audio is not on this radio: asking the phone for it")
+        if self._audio_asks >= AUDIO_ASKS_MAX:
+            return
+        self._audio_asks += 1
+        log.info("the call is up but its audio is not on this radio: asking the phone for it (%d of %d)", self._audio_asks, AUDIO_ASKS_MAX)
         try:
             await self._protocol.execute_command("AT+BCC", timeout=10)
         except Exception as e:  # noqa: BLE001 - the phone may refuse
@@ -725,7 +731,9 @@ class BumblePhone:
     def _on_disconnection(self, handle: int, reason) -> None:
         if handle == self._sco_handle:
             self._end_audio()
-            log.info("call audio down")
+            log.info("call audio down (reason %s)", reason)
+            if self._driving and self._ind["call"] and self._loop is not None and self._loop.is_running():       # a phone may close the audio of a call that goes on: ask for it again
+                asyncio.run_coroutine_threadsafe(self._audio_watch(AUDIO_RETRY_S), self._loop)
 
     def _end_audio(self) -> None:
         iso, self._iso, self._pacer, self._sco_handle = self._iso, None, None, None
