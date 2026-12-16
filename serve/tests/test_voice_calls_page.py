@@ -78,3 +78,14 @@ class CallsPageTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClonedVoicesRefreshTest(unittest.TestCase):
+    """A voice cloned, made again or removed reaches every picker without reloading the page: the cloning card says it (`voices:changed`), the others read the lists again."""
+
+    def test_the_cloning_card_announces_and_the_pickers_listen(self):
+        web = Path(__file__).resolve().parents[1] / "web"
+        src = {n: (web / f"{n}.js").read_text(encoding="utf-8") for n in ("voiceclone", "personas", "voicecalls", "voicespeech", "voicelanguage")}
+        self.assertIn('dispatchEvent(new Event("voices:changed"))', src["voiceclone"])
+        for name in ("personas", "voicecalls", "voicespeech", "voicelanguage"):
+            self.assertIn('addEventListener("voices:changed"', src[name], name)

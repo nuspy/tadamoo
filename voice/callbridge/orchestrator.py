@@ -140,6 +140,35 @@ class CallBridge:
             return {"status": "error", "message": "i motori voce di questo processo non si sono caricati"}
         return self.handy.load_models(stt_model=stt_model, tts=tts)
 
+    def _prewarm_call_models(self) -> None:
+        """What a call would load in the middle of it, loaded while the phone rings: the end-of-turn model and the voice identification (the WavLM embedder and
+        the pitch tracker). Loaded on the first words of the other side, they hold the interpreter for long stretches and the call's audio, paced in this
+        process, runs dry: the voice crackles."""
+        try:
+            import numpy as np
+            from . import smart_turn
+            from .stt_client import STT_RATE
+            if getattr(self.cfg, "smart_turn_enabled", True):
+                smart_turn.shared().probability(np.zeros(STT_RATE, dtype=np.float32))
+        except Exception as e:  # noqa: BLE001 (a model that does not load is loaded or refused later, as before)
+            log.debug("prewarm: Smart Turn: %s", e)
+        try:
+            if StreamingSession._open_contacts() is not None:
+                import io
+                import wave
+                import numpy as np
+                from tadamoo.speech import voiceid
+                pcm = (np.random.default_rng(1).normal(0, 600, 16000)).astype("<i2")
+                buf = io.BytesIO()
+                with wave.open(buf, "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(16000)
+                    w.writeframes(pcm.tobytes())
+                voiceid.read(buf.getvalue())
+        except Exception as e:  # noqa: BLE001
+            log.debug("prewarm: voice identification: %s", e)
+
     def _call_voice(self, voice: str | None, persona: str = "") -> tuple[str, str]:
         """(voice, engine) a call speaks with: the voice asked for this call; else the one chosen for calls; else the voice of the personality the call
         speaks as (this call's, else the one chosen for calls, else the voice chat's: the same voice a chat session has); else the generic default.
@@ -322,6 +351,7 @@ class CallBridge:
                     r = self._load_models(stt_model=stt_model, tts=True, engine=engine)
                     prep["ok"] = (r.get("status") != "error")
                     prep["err"] = r.get("message")
+                    self._prewarm_call_models()
                 except Exception as e:  # noqa: BLE001
                     prep["err"] = str(e)
             tload = threading.Thread(target=_carica_motori, name="call-prepare", daemon=True)
@@ -428,6 +458,7 @@ class CallBridge:
             if result.get("status") == "error":
                 log.error("prepare fallito: %s", result.get("message"))
                 return
+            self._prewarm_call_models()
         except HandyError as e:
             log.error("prepare fallito: %s", e)
             return

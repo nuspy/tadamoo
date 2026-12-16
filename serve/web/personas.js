@@ -150,6 +150,7 @@
   /* ---- the voice: chosen from what the voice service has, and tried aloud ---- */
   const svc = (method, path, body) => api("POST", "api/voice/service/call", body === undefined ? { method, path } : { method, path, body });
   let catalog = null;
+  window.addEventListener("voices:changed", () => { catalog = null; });          // a voice was cloned, made again or removed: the next picker reads the lists again
   async function voiceCatalog() {
     if (catalog) return catalog;
     const [v, c] = await Promise.all([svc("GET", "/engines/voices"), svc("GET", "/voices/cloned")]);

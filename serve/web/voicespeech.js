@@ -19,6 +19,7 @@
   const langName = code => { try { return new Intl.DisplayNames([LANG], { type: "language" }).of(code) || code; } catch (e) { return code; } };
 
   const state = { entries: null, voices: null, cloned: [], loading: null, saving: {}, timers: {} };
+  window.addEventListener("voices:changed", () => { state.loading = null; });          // a voice was cloned, made again or removed: the next read takes the lists again
 
   /* ---- reading and keeping */
   function load(api, force) {

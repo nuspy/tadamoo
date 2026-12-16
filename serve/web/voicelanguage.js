@@ -25,6 +25,8 @@
   let voiceEntries = [], voiceCloned = [], ttsModel = "", apiFn = null, svcFn = null, voiceFilter = "";
   const ui = {};
 
+  window.addEventListener("voices:changed", () => { if (apiFn && svcFn) loadVoiceOptions(); });          // a voice was cloned, made again or removed
+
   async function loadVoiceOptions() {
     const [models, voices, cloned] = await Promise.all([apiFn("GET", "api/voice/models"), svcFn("GET", "/engines/voices"), svcFn("GET", "/voices/cloned")]);
     if (models.ok) { const tts = (models.data.services || []).find(s => s.id === "tts"); ttsModel = tts ? tts.selected : ""; }

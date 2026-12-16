@@ -102,3 +102,22 @@ def test_the_warm_up_loads_the_engine_the_voice_needs(monkeypatch):
     monkeypatch.setattr(engines, "_get_stt_engine", lambda cfg: type("S", (), {"load": lambda self: None})())
     cfg = Config(stt_backend="native", tts_backend="native", tts_engine="kokoro")
     assert engines.warm_up(cfg, "xtts") is True and calls == ["xtts"]
+
+
+def test_what_a_call_would_load_in_the_middle_of_it_is_loaded_while_the_phone_rings(monkeypatch):
+    from callbridge import smart_turn
+    from callbridge.streaming import StreamingSession
+    seen = []
+
+    class Turn:
+        def probability(self, audio):
+            seen.append(("smart-turn", len(audio)))
+            return 0.5
+
+    monkeypatch.setattr(smart_turn, "shared", lambda: Turn())
+    monkeypatch.setattr(StreamingSession, "_open_contacts", staticmethod(lambda: None))
+    make(smart_turn_enabled=True)._prewarm_call_models()
+    assert seen == [("smart-turn", 16000)]
+    seen.clear()
+    make(smart_turn_enabled=False)._prewarm_call_models()
+    assert seen == []

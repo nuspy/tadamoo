@@ -48,6 +48,7 @@
     const r = await svc("GET", "/voices/cloned");
     if (r.ok) st.voices = (r.data && r.data.voices) || []; else { st.voices = []; say(msgOf(r), true); }
     paint();
+    window.dispatchEvent(new Event("voices:changed"));            // the pickers of the other cards read the list again (a voice made, made again or removed)
   }
   function paintVoices() {
     if (!ui.voices) return;

@@ -166,6 +166,7 @@
     await loadCatalog();
     paint();
   }
+  window.addEventListener("voices:changed", () => { if (cfg) loadCatalog().then(paint); });          // a voice was cloned, made again or removed
   paint();
   refresh();
 })();
