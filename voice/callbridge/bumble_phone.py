@@ -523,7 +523,17 @@ class BumblePhone:
         while not self._stop.is_set():
             now = time.monotonic()
             link = self._phone_link(device)
-            if self._slc_up:
+            here = self.phone.get("address", "")
+            if self._slc_up and here and not self._wanted(here) and phone_state(self._ind["call"], self._ind["callsetup"]) == "IDLE":
+                other = next((c for c in device.connections.values() if str(c.peer_address).split("/")[0].upper() == here), None)
+                log.info("the phone %s is not the chosen one: its link is closed so that the chosen phone can take the line", here)
+                if other is not None:
+                    try:
+                        await asyncio.wait_for(other.disconnect(), timeout=5)
+                    except Exception:  # noqa: BLE001
+                        pass
+                quiet = seen = time.monotonic() - (PHONE_LISTEN_S - PHONE_FIRST_S)
+            elif self._slc_up:
                 quiet = seen = now
             elif link is not None:
                 if now - seen > PHONE_LINK_PATIENCE_S:                      # a link that never gets to the hands-free channel is let go
@@ -571,6 +581,13 @@ class BumblePhone:
                     pass
 
     def _on_hfp(self, hfp, dlc) -> None:
+        conn = self._link_of(dlc)
+        address = str(conn.peer_address).split("/")[0].upper() if conn is not None else ""
+        if self._protocol is not None or (address and not self._wanted(address)):
+            log.info("the phone %s is let go: %s", address or "?", "another phone is on the line" if self._protocol is not None else "it is not the chosen one")
+            if conn is not None and self._loop is not None:
+                asyncio.run_coroutine_threadsafe(conn.disconnect(), self._loop)
+            return
         protocol = hfp.HfProtocol(dlc, _hf_configuration())
         self._protocol = protocol
         protocol.on(protocol.EVENT_AG_INDICATOR, self._on_indicator)
@@ -611,13 +628,23 @@ class BumblePhone:
         self._seen.setdefault(address, "")
         asyncio.create_task(name_it())
 
+    def _link_of(self, dlc):
+        """The connection a hands-free channel runs on: from the channel itself, else the only connection the radio has."""
+        conn = getattr(getattr(getattr(dlc, "multiplexer", None), "l2cap_channel", None), "connection", None)
+        if conn is None and self._device is not None:
+            links = list(self._device.connections.values())
+            conn = links[0] if len(links) == 1 else None
+        return conn
+
+    def _wanted(self, address: str) -> bool:
+        """A phone may take the line when none is chosen (automatic) or when it is the chosen one: the other phones paired with the radio stay paired but do not take the line."""
+        chosen = self.peer_address.upper()
+        return not chosen or address.upper() == chosen
+
     async def _learn_phone(self, dlc) -> None:
         """Who the phone on the hands-free link is: its address and, when it tells, its name (kept for the list of phones)."""
         try:
-            conn = getattr(getattr(getattr(dlc, "multiplexer", None), "l2cap_channel", None), "connection", None)
-            if conn is None and self._device is not None:
-                links = list(self._device.connections.values())
-                conn = links[0] if len(links) == 1 else None
+            conn = self._link_of(dlc)
             if conn is None:
                 return
             address = str(conn.peer_address).split("/")[0].upper()

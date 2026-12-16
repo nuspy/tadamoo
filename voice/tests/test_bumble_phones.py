@@ -156,3 +156,40 @@ def test_no_one_is_asked_when_the_audio_ends_with_the_call_or_the_call_is_not_ou
     r._on_disconnection(5, 0x13)
     settle(r, 1)
     assert r._protocol.asked == []
+
+
+def test_only_the_chosen_phone_may_take_the_line_and_with_none_chosen_any_may(tmp_path):
+    r = radio(tmp_path, (A, B))
+    assert r._wanted(A) and r._wanted(B)
+    r.peer_address = B
+    assert r._wanted(B.lower()) and not r._wanted(A)
+
+
+class FakeLink:
+    def __init__(self, address):
+        self.peer_address, self.closed = address + "/P", False
+
+    async def disconnect(self):
+        self.closed = True
+
+
+class FakeDlc:
+    def __init__(self, link):
+        self.multiplexer = type("M", (), {"l2cap_channel": type("C", (), {"connection": link})()})()
+
+
+def test_a_phone_that_is_not_the_chosen_one_is_let_go_and_so_is_a_second_phone(tmp_path):
+    import time
+    r = radio(tmp_path, (A, B))
+    r._loop = running_loop()
+    r.peer_address = B
+    link = FakeLink(A)
+    r._on_hfp(None, FakeDlc(link))                                         # not the chosen one: let go before anything is built on it
+    time.sleep(0.2)
+    assert link.closed and r._protocol is None
+    r.peer_address = ""
+    r._protocol = object()                                                 # a phone is already on the line
+    other = FakeLink(B)
+    r._on_hfp(None, FakeDlc(other))
+    time.sleep(0.2)
+    assert other.closed
