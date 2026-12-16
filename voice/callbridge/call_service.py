@@ -9,6 +9,7 @@ Whatever the other side says is untrusted text. The brain of a call is a fresh d
 from __future__ import annotations
 
 import logging
+import re
 import threading
 from dataclasses import dataclass
 
@@ -17,6 +18,8 @@ from .call_brain import identify, make_brain
 from .call_settings import call_config
 from .call_log import CallLog, Transcript, contact_name, entry_for, summarize_later
 from .call_policy import AuditError, CallRecord, Policy, incoming_greeting
+
+_PERSONA_RE = re.compile(r"^(@chat|@default|[a-z0-9][a-z0-9-]{0,60})$")        # a personality of Settings > Personalities, or "@chat" / "@default"
 
 log = logging.getLogger("callbridge.calls")
 
@@ -165,11 +168,13 @@ class CallService:
 
     # -- outgoing
     def place(self, origin: str, number: str, *, greeting: str = "", voice=None, lang=None, transport=None, approval_id: str = "",
-              brain_for=None) -> tuple[int, dict]:
+              brain_for=None, persona: str = "") -> tuple[int, dict]:
         """(HTTP status, body). Never retries: whatever happens, one placement is one attempt. `brain_for(decision)` makes the brain of the call
         once the policy has agreed (a program-driven call); without it the call talks to a fresh direct brain."""
         if transport not in (None, "", *CALL_TRANSPORTS):
             return 400, {"error": "the transport is gsm or android", "code": "transport"}
+        if persona and not _PERSONA_RE.match(persona):
+            return 400, {"error": "the personality is the slug of one of Settings > Personalities", "code": "persona"}
         decision = self.policy.authorize(origin, number, greeting, lang or self.cfg.default_lang, approval_id)
         if not decision.ok:
             if decision.status != 202:
@@ -185,8 +190,10 @@ class CallService:
             return 409, {"error": "a call is already running", "code": "busy"}
         inner = brain_for(decision) if brain_for is not None else self._brain_for(decision.number)
         guard = GuardedBrain(inner, rec, decision.greeting if brain_for is None else "", self.calls_log, self.cfg, decision.greeting)
+        agent_first = getattr(self.cfg, "call_speak_first", "agent") != "callee"
         try:
-            result = self.router().place_call(decision.number, voice=voice, lang=lang, greeting=decision.greeting, force=transport or None, brain=guard)
+            result = self.router().place_call(decision.number, voice=voice, lang=lang, greeting=decision.greeting, force=transport or None, brain=guard,
+                                              persona=persona, agent_first=agent_first)
         except Exception as e:  # noqa: BLE001
             log.error("telephony: the call was not placed: %s", e)
             rec.end("error")
@@ -195,8 +202,9 @@ class CallService:
             rec.end("failed")
             return 502, result
         rec.transport = result.get("transport") or ""
-        if rec.transport == "gsm":
-            guard.opening = ""                          # the GSM session says the greeting itself
+        result["agent_first"] = agent_first
+        if rec.transport == "gsm" or (rec.transport == "android" and agent_first):
+            guard.opening = ""                          # these sessions say the greeting themselves, as soon as the other side answers
             guard.said_first(decision.greeting)
         return 200, result
 

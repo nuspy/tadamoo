@@ -43,7 +43,8 @@ class ExternalCallSession:
         self.status = "calling"            # calling | active | ended
         self.transport: str | None = None
         self.events: list[dict] = []       # [{"speaker","text"}] in ordine
-        self.say_q: queue.Queue = queue.Queue()          # lines to say: a text, or (text, True) for the farewell that ends the call
+        self.say_q: queue.Queue = queue.Queue()          # lines to say: a text, or (text, True) for the farewell that ends the call; (text, False, N): a line written having read up to event N
+        self.unsaid: list[str] = []         # lines the agent wrote before the other side's latest words: not said, handed back to the agent with what it missed
         self.cond = threading.Condition()
         self.created_at = time.time()
         self.ended_at: float | None = None
@@ -54,20 +55,32 @@ class ExternalCallSession:
             self.cond.notify_all()
 
     def wait_heard(self, after: int, timeout_s: float) -> tuple[dict | None, int]:
-        """Prossimo turno del CHIAMATO con indice > `after` (blocca fino a
-        `timeout_s`). Ritorna (evento|None, indice dell'ultimo evento visto)."""
+        """Quanto ha detto il CHIAMATO dopo l'indice `after`, in un solo testo (blocca fino a `timeout_s`): chi legge una battuta alla volta, se
+        pensa piu' lentamente di quanto l'altro parla, resta indietro di un turno e risponde a cose gia' superate. Ritorna (evento|None,
+        indice dell'ultimo evento letto)."""
         deadline = time.time() + max(0.0, timeout_s)
         with self.cond:
             while True:
-                for i in range(max(0, after + 1), len(self.events)):
-                    if self.events[i]["speaker"] != "assistant":
-                        return dict(self.events[i]), i
+                heard = [i for i in range(max(0, after + 1), len(self.events)) if self.events[i]["speaker"] != "assistant"]
+                if heard:
+                    text = " ".join(str(self.events[i]["text"]).strip() for i in heard if str(self.events[i]["text"]).strip())
+                    return {**self.events[heard[-1]], "text": text}, heard[-1]
                 if self.status == "ended":
                     return None, len(self.events) - 1
                 left = deadline - time.time()
                 if left <= 0:
                     return None, len(self.events) - 1
                 self.cond.wait(timeout=min(left, 1.0))
+
+    def take_unsaid(self) -> list[str]:
+        with self.cond:
+            out, self.unsaid = self.unsaid, []
+            return out
+
+    def last_callee_index(self) -> int:
+        """The index of the newest event that is the other side's words (-1 for none)."""
+        with self.cond:
+            return next((i for i in range(len(self.events) - 1, -1, -1) if self.events[i]["speaker"] != "assistant"), -1)
 
     def mark_ended(self) -> None:
         with self.cond:
@@ -107,19 +120,27 @@ class ExternalBrain:
             s.add("assistant", s.greeting)
             yield s.greeting
             return
-        try:
-            line = s.say_q.get(timeout=self.reply_wait_s)
-        except queue.Empty:
-            log.info("external[%s]: nessuna battuta entro %.0fs, cedo il turno",
-                     s.id, self.reply_wait_s)
+        deadline = time.time() + self.reply_wait_s
+        while True:
+            try:
+                line = s.say_q.get(timeout=max(0.1, deadline - time.time()))
+            except queue.Empty:
+                log.info("external[%s]: nessuna battuta entro %.0fs, cedo il turno",
+                         s.id, self.reply_wait_s)
+                return
+            text_, final, read_to = line if isinstance(line, tuple) and len(line) == 3 else (line[0], True, None) if isinstance(line, tuple) else (line, False, None)
+            if not final and read_to is not None and read_to < s.last_callee_index():
+                # written before the last words of the other side: it answers something already overtaken, and said now it would be a turn late
+                log.info("external[%s]: battuta scartata, scritta prima delle ultime parole dell'altro (letto fino a %d, ultimo %d)",
+                         s.id, read_to, s.last_callee_index())
+                with s.cond:
+                    s.unsaid.append(text_)
+                continue
+            s.add("assistant", text_)
+            yield text_
+            if final:
+                yield {"end_call": True}
             return
-        final = isinstance(line, tuple)                      # a farewell: (text, True), see /external/<cid>/say
-        if final:
-            line = line[0]
-        s.add("assistant", line)
-        yield line
-        if final:
-            yield {"end_call": True}
 
     def call_ended(self) -> None:
         self.session.mark_ended()

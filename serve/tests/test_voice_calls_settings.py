@@ -163,3 +163,35 @@ class CallsSettingsTest(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CallsPersonaAndFirstSpeakerTest(Base):
+    def test_a_call_speaks_as_the_voice_chat_personality_and_the_assistant_greets_first_until_chosen_otherwise(self):
+        out = vc.calls()
+        self.assertEqual((out["persona"], out["speak_first"]), ("@chat", "agent"))
+        self.assertEqual(out["default_persona"], {"name": "", "engine": "", "voice": ""})
+        cfg = self.config()
+        self.assertEqual((cfg.call_persona, cfg.call_speak_first, cfg.call_default_persona), ("@chat", "agent", {"name": "", "engine": "", "voice": ""}))
+
+    def test_the_personality_and_who_speaks_first_are_stored_checked_and_reach_the_service(self):
+        vc.set_calls({"persona": "shan", "speak_first": "callee"})
+        out = vc.calls()
+        self.assertEqual((out["persona"], out["speak_first"]), ("shan", "callee"))
+        cfg = self.config()
+        self.assertEqual((cfg.call_persona, cfg.call_speak_first), ("shan", "callee"))
+        vc.set_calls({"persona": "@chat", "speak_first": "agent"})
+        self.assertEqual((vc.calls()["persona"], vc.calls()["speak_first"]), ("@chat", "agent"))
+
+    def test_the_default_personality_of_calls_has_a_name_an_engine_and_a_voice(self):
+        vc.set_calls({"persona": "@default", "default_persona": {"name": "Shan", "engine": "xtts", "voice": "Shan clone"}})
+        self.assertEqual((vc.calls()["persona"], vc.calls()["default_persona"]), ("@default", {"name": "Shan", "engine": "xtts", "voice": "Shan clone"}))
+        cfg = self.config()
+        self.assertEqual((cfg.call_persona, cfg.call_default_persona), ("@default", {"name": "Shan", "engine": "xtts", "voice": "Shan clone"}))
+        vc.set_calls({"default_persona": {"voice": "Altra"}})                       # a part changes, the others stay
+        self.assertEqual(vc.calls()["default_persona"], {"name": "Shan", "engine": "xtts", "voice": "Altra"})
+
+    def test_a_bad_personality_or_first_speaker_is_refused(self):
+        for bad in ({"persona": "Not A Slug"}, {"persona": 3}, {"persona": ""}, {"speak_first": "both"}, {"default_persona": {"name": "x" * 61}},
+                    {"default_persona": {"engine": "Bad Engine"}}, {"default_persona": {"colour": "red"}}):
+            with self.assertRaises(vs.VoiceSettingsError):
+                vc.set_calls(bad)

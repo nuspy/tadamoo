@@ -64,7 +64,7 @@ def external_call():
     origin = "agent" if request.headers.get("X-Call-Origin") == "agent" else "program"
     code, result = _calls().place(origin, str(body.get("number") or ""), greeting=str(body.get("greeting") or ""), voice=body.get("voice"),
                                   lang=body.get("lang"), transport=body.get("transport"), approval_id=str(body.get("approval_id") or ""),
-                                  brain_for=brain_for)
+                                  brain_for=brain_for, persona=str(body.get("persona") or ""))
     session = made.get("session")
     if code != 200:
         if session is not None:
@@ -73,8 +73,8 @@ def external_call():
         return jsonify(result), code
 
     session.transport = result.get("transport")
-    if session.transport == "gsm":
-        # il greeting lo pronuncia run_outgoing() prima di ascoltare:
+    if session.transport == "gsm" or (session.transport == "android" and result.get("agent_first")):
+        # il greeting lo pronuncia la sessione prima di ascoltare (run_outgoing() sul modem, la sessione di streaming al "pronto" di Android):
         # il brain non deve ripeterlo, ma va registrato nel transcript
         made["brain"].greeting_pending = False
         session.add("assistant", made["greeting"])
@@ -91,7 +91,14 @@ def external_say(call_id: str):
         return jsonify({"error": "campo 'text' mancante"}), 400
     if s.status == "ended":
         return jsonify({"error": "chiamata terminata"}), 409
-    s.say_q.put((text, True) if (request.get_json(silent=True) or {}).get("final") is True else text)
+    body = request.get_json(silent=True) or {}
+    read_to = body.get("reply_to")
+    if body.get("final") is True:
+        s.say_q.put((text, True))
+    elif isinstance(read_to, int) and not isinstance(read_to, bool):
+        s.say_q.put((text, False, read_to))                  # the line says up to which words of the other side it was written for
+    else:
+        s.say_q.put(text)
     return jsonify({"status": "queued", "call_id": call_id})
 
 
@@ -104,7 +111,7 @@ def external_heard(call_id: str):
     timeout_s = min(request.args.get("timeout_s", default=15.0, type=float), 60.0)
     ev, index = s.wait_heard(after, timeout_s)
     return jsonify({"call_id": call_id, "status": s.status,
-                    "text": ev["text"] if ev else None, "index": index})
+                    "text": ev["text"] if ev else None, "index": index, "unsaid": s.take_unsaid() if ev else []})
 
 
 @bp.get("/external/<call_id>/transcript")

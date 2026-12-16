@@ -19,18 +19,27 @@ class CallsPageTest(unittest.TestCase):
     def test_it_asks_the_server_only_through_its_own_route(self):
         self.assertIn('"api/voice/calls"', JS)
         self.assertNotRegex(JS, r'fetch\(\s*["`]/')
-        self.assertEqual(set(re.findall(r'api\("(?:GET|POST)", "([^"]+)"', JS)), {"api/voice/calls", "api/voice/models", "api/voice/service/call"})
+        self.assertEqual(set(re.findall(r'api\("(?:GET|POST)", "([^"]+)"', JS)), {"api/voice/calls", "api/voice/models", "api/voice/service/call", "api/personas"})
         # the voice service is asked only for the lists of engines and voices, by reading
         self.assertEqual(sorted(re.findall(r'svc\("(GET|POST)", "([^"]+)"', JS)), [("GET", "/engines/voices"), ("GET", "/voices/cloned")])
 
     def test_the_engine_and_the_voice_are_dropdowns_filled_from_the_voice_service_and_the_cloud_is_a_choice(self):
-        self.assertIn('select("vc-voice-engine"', JS)
-        self.assertIn('select("vc-voice-name"', JS)
+        self.assertIn('function engineField(v, id = "vc-voice-engine"', JS)
+        self.assertIn('function voiceField(v, id = "vc-voice-name"', JS)
+        self.assertIn('select(id, T("vc.voice.engine")', JS)
+        self.assertIn('select(id, T("vc.voice.name")', JS)
         self.assertIn('["cloud", T("vc.voice.engine.cloud")]', JS)
         self.assertIn("e.is_downloaded", JS)                                       # only the engines that are installed
         self.assertIn("e.engine === v.engine", JS)                                 # the voices are those of the chosen engine
-        self.assertIn("voice: { engine: x, name: \"\" }", JS)                       # another engine, another list: the voice goes back to the engine's own
-        self.assertIn('text("vc-voice-name"', JS)                                  # the cloud and a silent voice service: the name is typed
+        self.assertIn('put({ engine: x, name: "" })', JS)                          # another engine, another list: the voice goes back to the engine's own
+        self.assertIn('text(id, T("vc.voice.name")', JS)                           # the cloud and a silent voice service: the name is typed
+
+    def test_the_personality_has_explicit_choices_and_the_default_one_has_a_name_an_engine_and_a_voice(self):
+        self.assertIn('["@chat", T("vc.persona.chat")]', JS)
+        self.assertIn('["@default", T("vc.persona.default")]', JS)
+        self.assertNotIn('T("vc.persona.same")', JS)                                # no empty choice
+        for ident in ("vc-default-name", "vc-default-engine", "vc-default-voice", "vc-first"):
+            self.assertIn(ident, JS)
 
     def test_the_read_only_tools_of_the_brain_are_chosen_in_the_card(self):
         self.assertIn('check("vc-tool-" + t', JS)

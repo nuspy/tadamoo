@@ -270,8 +270,9 @@ def make_tts_client(cfg):
     return HandyTtsClient(cfg.handy_tts_url())
 
 
-def warm_up(cfg) -> bool:
-    """Scalda in anticipo i motori nativi selezionati. True se ok."""
+def warm_up(cfg, engine: str = "") -> bool:
+    """Scalda in anticipo i motori nativi selezionati. True se ok. `engine`: il motore che serve alla voce di una chiamata (scavalca quello dell'avatar
+    e della config: la chiamata non deve cambiare motore a meta')."""
     ok = True
     if getattr(cfg, "stt_backend", "handy") == "native":
         try:
@@ -287,8 +288,8 @@ def warm_up(cfg) -> bool:
             # ripiego quando non c'e' un avatar. Senza questo, al riavvio si
             # scaldava il motore vecchio (2,3 GB di XTTS con l'avatar ormai su
             # Kokoro) e il primo turno pagava lo swap: ~60 s misurati.
-            attivo = ""
-            if hasattr(eng, "voce_avatar_attivo"):
+            attivo = (engine or "").strip().lower()
+            if not attivo and hasattr(eng, "voce_avatar_attivo"):
                 attivo = (eng.voce_avatar_attivo().get("engine") or "").strip().lower()
             if not attivo:
                 attivo = (getattr(cfg, "tts_engine", "") or "kokoro").strip().lower()

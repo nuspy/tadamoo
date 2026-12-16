@@ -41,6 +41,7 @@ def ensure_models_loaded(
     timeout: float = 180.0,
     in_process: bool = True,
     keepalive: bool = False,
+    tts_engine: str = "",
 ) -> bool:
     """Best-effort: chiede a Handy di caricare (o tenere caldi) i modelli.
 
@@ -73,7 +74,7 @@ def ensure_models_loaded(
                 # calda. Per un uso non automatico e' un rifiuto: False.
                 solo_stt = _scalda_solo_stt(config)
                 return solo_stt if keepalive else False
-            native_ok = warm_up(config)
+            native_ok = warm_up(config, tts_engine)
         except Exception as e:  # noqa: BLE001
             log.error("warm-up motori nativi fallito: %s", e)
             native_ok = False

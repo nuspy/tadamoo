@@ -50,10 +50,13 @@ def has_ai_disclosure(text: str) -> bool:
     return any(m in low for m in AI_DISCLOSURE_MARKERS)
 
 
-def build_greeting(on_behalf_of: str, purpose: str) -> str:
-    """First sentence of a call: states that the caller is an AI and why it calls."""
+def build_greeting(on_behalf_of: str, purpose: str, assistant: str = "") -> str:
+    """First sentence of a call: who the caller is (the personality's name, when it has one), that it is an AI, on whose behalf it calls and why."""
     who = on_behalf_of.strip() or "una persona"
     why = purpose.strip().rstrip(".")
+    name = assistant.strip()
+    if name:
+        return f"Buongiorno, sono {name}, un assistente virtuale basato su intelligenza artificiale, e chiamo per conto di {who}. {why}."
     return f"Buongiorno, sono un assistente virtuale basato su intelligenza artificiale e chiamo per conto di {who}. {why}."
 
 
@@ -129,6 +132,7 @@ class CallAPICallClient:
         voice: Optional[str] = None,
         lang: Optional[str] = None,
         transport: Optional[str] = None,
+        persona: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Places one call. Raises ValueError for a bad number or a greeting without AI disclosure."""
         if not isinstance(number, str) or not _NUMBER.match(number.strip()):
@@ -136,7 +140,7 @@ class CallAPICallClient:
         if not has_ai_disclosure(greeting):
             raise ValueError("the greeting must state that the caller is an AI")
         payload: Dict[str, Any] = {"number": number.strip(), "greeting": greeting}
-        for key, value in (("voice", voice), ("lang", lang), ("transport", transport)):
+        for key, value in (("voice", voice), ("lang", lang), ("transport", transport), ("persona", persona)):
             if value:
                 payload[key] = value
         try:
@@ -180,10 +184,15 @@ class CallAPICallClient:
             raise ValueError(f"mode must be one of {sorted(TRANSPORTS)}")
         return self.place_call(phone_number, build_greeting(persona_prompt, goal), transport=TRANSPORTS[mode])
 
-    def say(self, call_id: str, text: str, final: bool = False) -> bool:
-        """Queues one line. `final`: it is the farewell; the call closes when the other side says goodbye, or a few seconds after the line."""
+    def say(self, call_id: str, text: str, final: bool = False, reply_to: Optional[int] = None) -> bool:
+        """Queues one line. `final`: it is the farewell; the call closes when the other side says goodbye, or a few seconds after the line.
+        `reply_to`: the index of the last thing the other side said that the line was written after reading; a line written before their latest
+        words is not said, because it answers something already overtaken."""
+        body: Dict[str, Any] = {"text": text, "final": True} if final else {"text": text}
+        if reply_to is not None and not final:
+            body["reply_to"] = int(reply_to)
         try:
-            self._call("POST", f"/external/{self._check_id(call_id)}/say", {"text": text, "final": True} if final else {"text": text})
+            self._call("POST", f"/external/{self._check_id(call_id)}/say", body)
         except ServiceError:
             return False
         return True

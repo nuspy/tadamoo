@@ -285,6 +285,9 @@ class Config:
     call_overrides: dict = field(default_factory=dict)
     call_voice: str = ""                   # la voce delle chiamate ("" = quella della personalita')
     call_voice_engine: str = ""            # e il suo motore ("" = lo deduce il router dal nome)
+    call_persona: str = "@chat"            # la personalita' delle chiamate: "@chat" = quella della chat vocale (brain_persona), "@default" = la predefinita, o lo slug di una
+    call_default_persona: dict = field(default_factory=dict)       # la personalita' predefinita delle chiamate: {"name", "engine", "voice"}
+    call_speak_first: str = "agent"        # chi parla per primo in una chiamata fatta da noi: "agent" (saluta appena l'altro risponde) o "callee" (aspetta che parli)
     call_duplex: str = ""                  # "", full o half: half = il microfono tace mentre l'assistente parla
     call_closing_s: int = 10               # a fine chiamata: quanto si aspetta il saluto dell'altro dopo il congedo
     call_on_behalf_of: str = ""            # per conto di chi, nella frase di apertura

@@ -441,6 +441,7 @@ def _troppo_debole(audio: np.ndarray) -> bool:
         log.info("STT: segmento scartato per energia (rms %.4f < %.3f, %.2fs)",
                  rms, _MIN_RMS, audio.size / STT_RATE)
         return True
+    log.info("STT: segmento accettato (rms %.4f, %.2fs)", rms, audio.size / STT_RATE)    # il livello della voce ricevuta, per giudicare la linea
     return False
 
 

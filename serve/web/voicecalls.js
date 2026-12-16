@@ -12,6 +12,7 @@
   const SECONDS = [["duck_min_voice_s", 0.05, 2], ["interrupt_min_voice_s", 0.1, 3], ["duck_release_s", 0.5, 10]];
   const TOOLS = ["calendar"];
   let cfg = null, note = { text: "", bad: false };
+  let personas = [];        // [{slug, name}] of Settings > Personalities; empty while the server does not answer
   let catalog = null;       // {entries, cloned, model}: the voice service's engines with their voices, and the engine the Voice speaks with; null while it does not answer
 
   const msgOf = r => {
@@ -81,20 +82,36 @@
       select("vc-effort", T("vc.effort"), [...same, ...EFFORTS.map(e => [e, e])], b.effort, v => save({ brain: { effort: v } })),
       el("h4", "vo-h", T("vc.tools")), el("p", "vo-help", T("vc.tools.help")), ...tools];
   }
-  function engineField(v) {
+  function personaBlock() {
+    const options = [["@chat", T("vc.persona.chat")], ["@default", T("vc.persona.default")], ...personas.map(p => [p.slug, p.name || p.slug])];
+    if (cfg.persona && !options.some(o => o[0] === cfg.persona)) options.push([cfg.persona, T("vc.persona.missing", cfg.persona)]);
+    const out = [select("vc-persona", T("vc.persona"), options, cfg.persona || "@chat", v => save({ persona: v }), T("vc.persona.help"))];
+    if (cfg.persona === "@default") {                                                 // the default personality of calls: what it is called, and its engine and voice
+      const d = cfg.default_persona || { name: "", engine: "", voice: "" };
+      const as = { engine: d.engine, name: d.voice };
+      const put = ch => save({ default_persona: "engine" in ch ? { engine: ch.engine, voice: "" } : { voice: ch.name } });
+      out.push(text("vc-default-name", T("vc.default.name"), d.name, 60, x => save({ default_persona: { name: x } }), "", T("vc.default.name.help")),
+        engineField(as, "vc-default-engine", put), voiceField(as, "vc-default-voice", put));
+    }
+    return out;
+  }
+  function firstBlock() {
+    return [select("vc-first", T("vc.first"), [["agent", T("vc.first.agent")], ["callee", T("vc.first.callee")]], cfg.speak_first || "agent", v => save({ speak_first: v }), T("vc.first.help"))];
+  }
+  function engineField(v, id = "vc-voice-engine", put = ch => save({ voice: ch })) {
     const options = [...same, ["cloud", T("vc.voice.engine.cloud")], ...(catalog ? catalog.entries.filter(e => e.is_downloaded).map(e => [e.engine, e.name]) : [])];
     if (v.engine && !options.some(o => o[0] === v.engine)) options.push([v.engine, v.engine]);        // a stored engine the service does not list stays visible
     // another engine has other voices: the voice goes back to the engine's own when the engine changes
-    return select("vc-voice-engine", T("vc.voice.engine"), options, v.engine, x => save({ voice: { engine: x, name: "" } }), T(catalog ? "vc.voice.engine.help" : "vc.voice.engine.down"));
+    return select(id, T("vc.voice.engine"), options, v.engine, x => put({ engine: x, name: "" }), T(catalog ? "vc.voice.engine.help" : "vc.voice.engine.down"));
   }
-  function voiceField(v) {
+  function voiceField(v, id = "vc-voice-name", put = ch => save({ voice: ch })) {
     const entry = !catalog || v.engine === "cloud" ? null
       : v.engine ? catalog.entries.find(e => e.engine === v.engine) : catalog.entries.find(e => e.model === catalog.model);
-    if (!entry) return text("vc-voice-name", T("vc.voice.name"), v.name, 80, x => save({ voice: { name: x } }), "", T(v.engine === "cloud" ? "vc.voice.name.cloud" : "vc.voice.name.free"));
+    if (!entry) return text(id, T("vc.voice.name"), v.name, 80, x => put({ name: x }), "", T(v.engine === "cloud" ? "vc.voice.name.cloud" : "vc.voice.name.free"));
     const names = [...new Set([...(entry.voices || []).map(x => x.voice), ...(entry.is_cloning ? catalog.cloned : [])])];
     const options = [...same, ...names.map(n => [n, n])];
     if (v.name && !names.includes(v.name)) options.push([v.name, v.name]);                              // a stored voice the engine does not list stays visible
-    return select("vc-voice-name", T("vc.voice.name"), options, v.name, x => save({ voice: { name: x } }), names.length ? "" : T("vc.voice.name.none", entry.name));
+    return select(id, T("vc.voice.name"), options, v.name, x => put({ name: x }), names.length ? "" : T("vc.voice.name.none", entry.name));
   }
   function voiceBlock() {
     const v = cfg.voice, listen = cfg.listen, tts = cfg.providers.filter(p => p.role === "tts"), stt = cfg.providers.filter(p => p.role === "stt");
@@ -130,7 +147,7 @@
     h.id = "vc-h"; box.setAttribute("aria-labelledby", h.id);
     box.append(h, el("p", "vo-help", T("vc.intro")));
     if (!cfg) { box.append(note.text ? el("p", "vo-note", note.text) : el("p", "vo-help", "…")); host.append(box); return; }
-    box.append(...brainBlock(), ...voiceBlock(),
+    box.append(...brainBlock(), ...personaBlock(), ...firstBlock(), ...voiceBlock(),
       select("vc-duplex", T("vc.duplex"), [...same, ["full", T("vc.duplex.full")], ["half", T("vc.duplex.half")]], cfg.duplex, v => save({ duplex: v })),
       number("vc-closing", T("vc.closing"), cfg.closing_seconds, 3, 60, 1, v => save({ closing_seconds: v }), T("vc.closing.help")),
       ...overBlock(), ...languageBlock());
@@ -142,6 +159,9 @@
   async function refresh() {
     const r = await api("GET", "api/voice/calls");
     if (r.ok) cfg = r.data; else note = { text: msgOf(r), bad: true };
+    paint();
+    const p = await api("GET", "api/personas");
+    personas = p.ok ? (p.data.personas || []) : [];
     paint();
     await loadCatalog();
     paint();

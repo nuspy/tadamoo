@@ -991,8 +991,24 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         from tadamoo.contacts import ContactStore
         from tadamoo.integrations.call_api_client import CallAPICallClient
         from tadamoo.integrations.telephony_tools import register_phone_tools
+        def phone_assistant(slug: str = "") -> tuple:
+            """(slug, name) of the personality a call speaks as: the one asked for, else the one chosen for calls; "@chat" is the voice chat's, "@default" the default one of calls."""
+            from serve import voice_calls, voice_settings
+            from tadamoo.personas import PersonaStore
+            chosen = voice_calls.calls()
+            slug = slug or chosen.get("persona") or "@chat"
+            if slug == "@default":
+                return "@default", str((chosen.get("default_persona") or {}).get("name") or "")
+            if slug == "@chat":
+                slug = voice_settings.brain().get("persona") or ""
+            if not slug:
+                return "", ""
+            try:
+                return slug, str(PersonaStore(cfg.personas_dir).get(slug).get("name") or "")
+            except Exception:  # noqa: BLE001 (no such personality: a call without a name of its own, not a call that is not placed)
+                return slug, ""
         register_phone_tools(registry, CallAPICallClient.from_environment(), permissions, cfg.phone_on_behalf_of,
-                             contacts=ContactStore(userdata.path("contacts.json")))
+                             contacts=ContactStore(userdata.path("contacts.json")), assistant=phone_assistant)
 
     voice_link = None
     if cfg.voice:

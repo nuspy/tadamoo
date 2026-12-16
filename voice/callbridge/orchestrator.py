@@ -18,7 +18,7 @@ from .config import Config
 from .handy_client import HandyControlClient, HandyError, ensure_models_loaded
 from .lang_map import voice_lang_for_number
 from .adb_phone import make_phone
-from .call_settings import call_config, call_voice
+from .call_settings import call_config
 from .phone_client import PhoneControlClient, PhoneError
 from .streaming import StreamingSession
 
@@ -132,13 +132,47 @@ class CallBridge:
         """Carica i modelli in VRAM in vista di una chiamata."""
         return self._load_models(stt_model=stt_model, tts=tts)
 
-    def _load_models(self, stt_model: str | None = None, tts: bool = True) -> dict:
-        """{'status': 'ready'|'error', ...}: i motori di questo processo quando sono nativi, altrimenti quelli di Handy."""
+    def _load_models(self, stt_model: str | None = None, tts: bool = True, engine: str = "") -> dict:
+        """{'status': 'ready'|'error', ...}: i motori di questo processo quando sono nativi, altrimenti quelli di Handy. `engine`: quello della voce della chiamata."""
         if self.cfg.stt_backend == "native" or self.cfg.tts_backend == "native":
-            if ensure_models_loaded(self.cfg, stt_model=stt_model, tts=tts):
+            if ensure_models_loaded(self.cfg, stt_model=stt_model, tts=tts, tts_engine=engine):
                 return {"status": "ready"}
             return {"status": "error", "message": "i motori voce di questo processo non si sono caricati"}
         return self.handy.load_models(stt_model=stt_model, tts=tts)
+
+    def _call_voice(self, voice: str | None, persona: str = "") -> tuple[str, str]:
+        """(voice, engine) a call speaks with: the voice asked for this call; else the one chosen for calls; else the voice of the personality the call
+        speaks as (this call's, else the one chosen for calls, else the voice chat's: the same voice a chat session has); else the generic default.
+        The engine goes with the name, and the warm-up loads that engine: a call never changes engine in the middle."""
+        if voice:
+            return voice, ""
+        if getattr(self.cfg, "call_voice", ""):
+            return self.cfg.call_voice, (self.cfg.call_voice_engine or "").strip()
+        slug = (persona or getattr(self.cfg, "call_persona", "") or "@chat").strip()
+        if slug == "@chat":
+            slug = (self.cfg.brain_persona or "").strip()                       # the voice chat's own personality
+        elif slug == "@default":
+            d = getattr(self.cfg, "call_default_persona", None) or {}
+            if d.get("voice"):
+                engine = (d.get("engine") or getattr(self.cfg, "tts_engine", "") or "").strip()
+                log.info("call voice: %s (%s, the default personality of calls)", d["voice"], engine or "?")
+                return d["voice"], engine
+            log.warning("call voice: the default personality of calls has no voice, default %s", self.cfg.default_voice)
+            slug = ""
+        if slug:
+            try:
+                from voice import persona_link
+                from .tadamoo_api import TadamooApi
+                found = persona_link.voice_of(slug, TadamooApi(self.cfg.tadamoo_base_url, self.cfg.tadamoo_token, timeout=5))
+            except Exception as e:  # noqa: BLE001 (a lookup that fails is a generic voice, not a call that does not start)
+                log.warning("call voice: the voice of personality %r was not read: %s", slug, e)
+                found = {}
+            if found.get("voice"):
+                engine = (found.get("engine") or getattr(self.cfg, "tts_engine", "") or "").strip()     # a voice with no engine of its own keeps the selected engine
+                log.info("call voice: %s (%s, personality %s)", found["voice"], engine or "?", slug)
+                return found["voice"], engine
+            log.warning("call voice: no voice for personality %r, default %s", slug, self.cfg.default_voice)
+        return self.cfg.default_voice, ""
 
     def start_outgoing_call(
         self,
@@ -147,19 +181,22 @@ class CallBridge:
         lang: str | None = None,
         stt_model: str | None = None,
         brain=None,
+        greeting: str = "",
+        persona: str = "",
     ) -> threading.Thread:
         """Avvia una chiamata in uscita. Non bloccante: ritorna il thread driver.
 
         `brain` scavalca `self.brain` per QUESTA chiamata (es. l'ExternalBrain
-        delle chiamate pilotate via REST)."""
-        voice = voice or call_voice(self.cfg, self.cfg.default_voice)
+        delle chiamate pilotate via REST). `greeting`: la frase di apertura, detta appena l'altro risponde, senza aspettare
+        che parli. `persona`: la personalita' di questa chiamata (la sua voce); senza, quella scelta per le chiamate."""
+        voice, engine = self._call_voice(voice, persona)
         lang = lang or self.cfg.default_lang
         if stt_model is None:
             stt_model = self.cfg.default_stt_model
 
         t = threading.Thread(
             target=self._drive_outgoing_call,
-            args=(number, voice, lang, stt_model, brain),
+            args=(number, voice, lang, stt_model, brain, greeting, engine),
             name="call-driver",
             daemon=True,
         )
@@ -263,7 +300,7 @@ class CallBridge:
 
     def _drive_outgoing_call(
         self, number: str, voice: str, lang: str, stt_model: str | None,
-        brain=None,
+        brain=None, greeting: str = "", engine: str = "",
     ) -> None:
         try:
             # 1. COMPONI SUBITO: il caricamento dei motori (decine di secondi) non
@@ -282,7 +319,7 @@ class CallBridge:
 
             def _carica_motori() -> None:
                 try:
-                    r = self._load_models(stt_model=stt_model, tts=True)
+                    r = self._load_models(stt_model=stt_model, tts=True, engine=engine)
                     prep["ok"] = (r.get("status") != "error")
                     prep["err"] = r.get("message")
                 except Exception as e:  # noqa: BLE001
@@ -316,7 +353,7 @@ class CallBridge:
 
             # 6. esegui la sessione di streaming
             self._run_session(in_idx, out_idx, rate, voice, lang,
-                              direction="OUTGOING", number=number, brain=brain)
+                              direction="OUTGOING", number=number, brain=brain, greeting=greeting, voice_engine=engine)
         finally:
             # un brain esterno resterebbe in attesa per sempre su un early
             # return (prepare/device/chiamata falliti): va avvisato comunque
@@ -343,9 +380,10 @@ class CallBridge:
         except PhoneError as e:
             log.error("status() fallito: %s", e)
             return
-        lang, voice = voice_lang_for_number(
-            number, self.cfg.default_lang, call_voice(self.cfg, self.cfg.default_voice)
-        )
+        base_voice, engine = self._call_voice("")
+        lang, voice = voice_lang_for_number(number, self.cfg.default_lang, base_voice)
+        if voice != base_voice:
+            engine = ""                                       # the voice of the number's language is another voice: the router finds its engine
         log.info("Chiamata in arrivo da %s -> lingua=%s voce=%s",
                  number or "?", lang, voice)
         brain = None
@@ -357,7 +395,7 @@ class CallBridge:
         elif not explicit and not self.cfg.incoming_auto_answer:
             return
         try:
-            self._answer_incoming(number, lang, voice, brain)
+            self._answer_incoming(number, lang, voice, brain, engine)
         finally:
             ended = getattr(brain, "call_ended", None)
             if callable(ended):
@@ -383,10 +421,10 @@ class CallBridge:
                 return True
             time.sleep(self.cfg.poll_status_interval_s)
 
-    def _answer_incoming(self, number: str, lang: str, voice: str, brain) -> None:
+    def _answer_incoming(self, number: str, lang: str, voice: str, brain, engine: str = "") -> None:
         # 2. carica i modelli in VRAM
         try:
-            result = self._load_models(tts=True)
+            result = self._load_models(tts=True, engine=engine)
             if result.get("status") == "error":
                 log.error("prepare fallito: %s", result.get("message"))
                 return
@@ -414,7 +452,7 @@ class CallBridge:
 
         # 5. esegui la sessione di streaming
         self._run_session(in_idx, out_idx, rate, voice, lang,
-                          direction="INCOMING", number=number, brain=brain)
+                          direction="INCOMING", number=number, brain=brain, voice_engine=engine)
 
     def _wait_for_incoming(self, timeout: float | None) -> bool:
         """Attende RINGING + direction INCOMING. `timeout=None` = indefinito."""
@@ -441,10 +479,12 @@ class CallBridge:
         direction: str,
         number: str = "",
         brain=None,
+        greeting: str = "",
+        voice_engine: str = "",
     ) -> None:
         """Avvia una sessione di streaming.
 
-        `brain` scavalca `self.brain` per questa sessione (chiamate esterne).
+        `brain` scavalca `self.brain` per questa sessione (chiamate esterne). `greeting`: la prima frase, detta subito, prima di ascoltare.
         """
         # Prenota lo slot sessione ATOMICAMENTE prima di qualunque lavoro: una
         # outgoing (dal control server) e una incoming (dal watcher) concorrenti
@@ -465,7 +505,8 @@ class CallBridge:
             session = CallSession(
                 self.call_cfg, brain_for_session, in_idx, out_idx, rate, voice, lang,
                 self.phone, audio_factory=self.radio.audio_io if self.radio is not None else None,
-                voice_engine=self.cfg.call_voice_engine if voice == self.cfg.call_voice else "", half_duplex=self.cfg.call_duplex == "half")
+                voice_engine=voice_engine, half_duplex=self.cfg.call_duplex == "half")
+            session.greeting = greeting
             with self._session_lock:
                 self._session = session
             session.run()

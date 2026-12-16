@@ -198,14 +198,23 @@ def test_the_transport_can_only_be_gsm_or_android(tmp_path):
     assert svc.place("user", NUMBER, transport="android")[0] == 200 and router.placed[0]["force"] == "android"
 
 
-def test_the_greeting_reaches_the_transport_and_android_says_it_first(tmp_path):
+def test_the_greeting_reaches_the_transport_and_android_says_it_as_soon_as_the_other_side_answers(tmp_path):
     router = FakeRouter(transport="android")
     _, _, svc = make(tmp_path, router)
     svc.place("user", NUMBER, greeting="")
     sent = router.placed[0]["greeting"]
-    assert has_disclosure(sent)
-    # on Android the brain says the opening on its first turn, then the reply of the call brain
-    assert "".join(router.brain.respond_stream("Pronto?")) == sent
+    assert has_disclosure(sent) and router.placed[0]["agent_first"] is True
+    # the session says the opening itself at pickup: the brain's first turn is already the reply to what the other side said
+    assert "".join(router.brain.respond_stream("Pronto?")) == "ok. "
+
+
+def test_with_the_other_side_first_android_says_the_greeting_on_the_first_turn(tmp_path):
+    router = FakeRouter(transport="android")
+    _, _, svc = make(tmp_path, router, call_speak_first="callee")
+    svc.place("user", NUMBER, greeting="")
+    sent = router.placed[0]["greeting"]
+    assert router.placed[0]["agent_first"] is False and has_disclosure(sent)
+    assert "".join(router.brain.respond_stream("Pronto?")) == sent             # the opening waits for the first words of the other side
     assert "".join(router.brain.respond_stream("Dica")) == "ok. "
 
 

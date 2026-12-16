@@ -62,6 +62,13 @@ speech_params = _speech_params()
 _DEVICE_RE = re.compile(r"^(auto|cpu|cuda:[0-9]{1,2})$")
 BRAIN_MODES = ("direct", "harness")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
+_CALL_PERSONA_RE = re.compile(r"^(@chat|@default|[a-z0-9][a-z0-9-]{0,60})$")
+
+
+def _default_persona(value) -> dict:
+    """The default personality of calls ({"name", "engine", "voice"}), each part text of a sensible length; a missing part is empty."""
+    d = value if isinstance(value, dict) else {}
+    return {"name": _text(d.get("name"), 60), "engine": _text(d.get("engine"), 40), "voice": _text(d.get("voice"), 80)}
 _BASE_URL_RE = re.compile(r"^http://(?:127\.0\.0\.1|localhost|\[::1\]):[0-9]{1,5}/?$")
 MEMORY = ("vram", "ram")
 # Config field prefix of each TTS engine's (device, memory) pair.
@@ -215,6 +222,9 @@ class Calls:
     closing_seconds: int = 10
     cloud_tts: str = ""             # the providers of Models > Providers that speak and listen for any session that chooses the cloud
     cloud_stt: str = ""
+    persona: str = "@chat"          # the personality calls speak as: "@chat" the voice chat's, "@default" the default one of calls, or the slug of one
+    default_persona: dict = field(default_factory=dict)       # the default personality of calls: {"name", "engine", "voice"}
+    speak_first: str = "agent"      # who speaks first on a call we place: "agent" greets as soon as the other side answers, "callee" waits to be spoken to
 
     @classmethod
     def parse(cls, stored, cloud=None) -> "Calls":
@@ -245,7 +255,10 @@ class Calls:
         cloud = cloud if isinstance(cloud, dict) else {}
         return cls(out, _text(voice.get("name"), 80), _text(voice.get("engine"), 40), s["duplex"] if s.get("duplex") in ("full", "half") else "",
                    seconds if isinstance(seconds, int) and not isinstance(seconds, bool) and 3 <= seconds <= 60 else 10,
-                   _text(cloud.get("tts"), 64), _text(cloud.get("stt"), 64))
+                   _text(cloud.get("tts"), 64), _text(cloud.get("stt"), 64),
+                   s["persona"] if isinstance(s.get("persona"), str) and _CALL_PERSONA_RE.match(s["persona"]) else "@chat",
+                   _default_persona(s.get("default_persona")),
+                   "callee" if s.get("speak_first") == "callee" else "agent")
 
 
 @dataclass(frozen=True)
@@ -503,6 +516,7 @@ def overrides(settings: Settings) -> dict:
     c = settings.calls
     out["call_overrides"], out["call_voice"], out["call_voice_engine"], out["call_duplex"], out["call_closing_s"] = dict(c.overrides), c.voice, c.voice_engine, c.duplex, c.closing_seconds
     out["cloud_tts_provider"], out["cloud_stt_provider"] = c.cloud_tts, c.cloud_stt
+    out["call_persona"], out["call_default_persona"], out["call_speak_first"] = c.persona, dict(c.default_persona), c.speak_first
     if settings.audit_file:
         out["call_log_file"] = os.path.join(os.path.dirname(settings.audit_file), "calls.jsonl")           # the log of calls, next to the audit
         out["call_instructions_file"] = os.path.join(os.path.dirname(settings.audit_file), "call-instructions.json")

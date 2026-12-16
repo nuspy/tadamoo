@@ -1,8 +1,8 @@
-"""What differs from the Voice for a phone call: the brain and its effort, the voice, full or half duplex, speaking over the call, the language, and how
-long a call may wait for the goodbye of the other side. Stored in voice.json as `calls`; every part that is not there is the Voice's own, so a call
+"""What differs from the Voice for a phone call: the brain and its effort, the personality, the voice, full or half duplex, speaking over the call, the language,
+and how long a call may wait for the goodbye of the other side. Stored in voice.json as `calls`; every part that is not there is the Voice's own, so a call
 starts as the avatar does and each choice is made only where a call must differ.
 
-    "calls": {"brain": {"mode": "direct|harness", "effort": "none..max", "tools": ["calendar"]}, "voice": {"engine": "...", "name": "..."}, "duplex": "full|half",
+    "calls": {"brain": {"mode": "direct|harness", "effort": "none..max", "tools": ["calendar"]}, "persona": "@chat|@default|<slug>", "default_persona": {"name": "...", "engine": "...", "voice": "..."}, "speak_first": "agent|callee", "voice": {"engine": "...", "name": "..."}, "duplex": "full|half",
               "interruptions": {the fields of Settings > Voice > Speaking over the avatar}, "language": {the fields of the language settings},
               "closing_seconds": 3..60, "listen": "local|cloud"}
     "cloud_speech": {"tts": "<id of a provider of Models > Providers>", "stt": "<id>"}      # the cloud voice and recognizer any session may use
@@ -16,13 +16,15 @@ from serve import voice_settings as vs
 from serve.voice_settings import VoiceSettingsError
 
 CALL_DUPLEX = ("", "full", "half")
+SPEAK_FIRST = ("agent", "callee")
 CALL_TOOLS = ("calendar",)          # the read-only tools the direct brain of a call may use besides talking (voice/callbridge/call_tools.py)
 CLOSING_SECONDS = (3, 60)
 CLOSING_DEFAULT = 10
 _ENGINE_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 LISTEN = ("", "local", "cloud")
 _PROVIDER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{0,64}$")
-_KEYS = ("brain", "voice", "duplex", "interruptions", "language", "closing_seconds", "listen", "cloud")
+_KEYS = ("brain", "persona", "default_persona", "speak_first", "voice", "duplex", "interruptions", "language", "closing_seconds", "listen", "cloud")
+_SLUG_RE = re.compile(r"^(@chat|@default|[a-z0-9][a-z0-9-]{0,60})$")        # the personality of calls: the voice chat's, the default of calls, or the slug of one
 
 
 def _stored() -> dict:
@@ -75,6 +77,14 @@ def speech_providers() -> list[dict]:
     return out
 
 
+def _default_persona(value) -> dict:
+    d = value if isinstance(value, dict) else {}
+    name, engine, voice = d.get("name"), d.get("engine"), d.get("voice")
+    return {"name": name if isinstance(name, str) and len(name) <= 60 else "",
+            "engine": engine if isinstance(engine, str) and _ENGINE_RE.match(engine) else "",
+            "voice": voice if vs._voice_name_ok(voice) else ""}
+
+
 def _tools(value) -> list:
     """The tools of a stored list that calls know, once each, in the order of CALL_TOOLS."""
     return [t for t in CALL_TOOLS if isinstance(value, list) and t in value]
@@ -93,6 +103,9 @@ def calls() -> dict:
                       "tools": _tools(brain.get("tools"))},
             "voice": {"engine": voice.get("engine") if isinstance(voice.get("engine"), str) and _ENGINE_RE.match(voice["engine"]) else "",
                       "name": voice.get("name") if vs._voice_name_ok(voice.get("name")) else ""},
+            "persona": stored["persona"] if isinstance(stored.get("persona"), str) and _SLUG_RE.match(stored["persona"]) else "@chat",
+            "default_persona": _default_persona(stored.get("default_persona")),
+            "speak_first": "callee" if stored.get("speak_first") == "callee" else "agent",
             "duplex": stored.get("duplex") if stored.get("duplex") in CALL_DUPLEX else "",
             "interruptions": {"same": same_i, **interruptions},
             "language": {"same": same_l, **language},
@@ -142,6 +155,30 @@ def check_calls(req) -> dict:
                 raise VoiceSettingsError("name", f"The voice is a name of up to {vs.LANGUAGE_VOICE_MAX} letters, digits, spaces, dots, dashes or underscores, or empty.",
                                          f"La voce è un nome fino a {vs.LANGUAGE_VOICE_MAX} tra lettere, cifre, spazi, punti, trattini o trattini bassi, oppure vuoto.")
         out["voice"] = part
+    if "persona" in req:
+        if not (isinstance(req["persona"], str) and _SLUG_RE.match(req["persona"])):
+            raise VoiceSettingsError("persona", "The personality of calls is @chat (the voice chat's), @default (the default one of calls) or the slug of a personality.",
+                                     "La personalità delle chiamate è @chat (quella della chat vocale), @default (la predefinita delle chiamate) o lo slug di una personalità.")
+        out["persona"] = req["persona"]
+    if "default_persona" in req:
+        part = req["default_persona"]
+        if not isinstance(part, dict) or set(part) - {"name", "engine", "voice"}:
+            raise VoiceSettingsError("default_persona", "The default personality has a name, an engine and a voice.", "La personalità predefinita ha un nome, un motore e una voce.")
+        name, engine, voice = part.get("name", ""), part.get("engine", ""), part.get("voice", "")
+        if not (isinstance(name, str) and len(name) <= 60 and "\n" not in name):
+            raise VoiceSettingsError("name", "The name is up to 60 characters on one line.", "Il nome è di al massimo 60 caratteri su una riga.")
+        if not (engine == "" or (isinstance(engine, str) and _ENGINE_RE.match(engine))):
+            raise VoiceSettingsError("engine", "The engine is a short id of lower case letters, digits, dashes or underscores, or empty.",
+                                     "Il motore è un id breve di minuscole, cifre, trattini o trattini bassi, oppure vuoto.")
+        if not (voice == "" or vs._voice_name_ok(voice)):
+            raise VoiceSettingsError("voice", f"The voice is a name of up to {vs.LANGUAGE_VOICE_MAX} letters, digits, spaces, dots, dashes or underscores, or empty.",
+                                     f"La voce è un nome fino a {vs.LANGUAGE_VOICE_MAX} tra lettere, cifre, spazi, punti, trattini o trattini bassi, oppure vuoto.")
+        out["default_persona"] = part
+    if "speak_first" in req:
+        if req["speak_first"] not in SPEAK_FIRST:
+            raise VoiceSettingsError("speak_first", "Who speaks first is agent (the assistant greets as soon as the other side answers) or callee (it waits to be spoken to).",
+                                     "Chi parla per primo è agent (l'assistente saluta appena l'altro risponde) o callee (aspetta che l'altro parli).")
+        out["speak_first"] = req["speak_first"]
     if "duplex" in req:
         if req["duplex"] not in CALL_DUPLEX:
             raise VoiceSettingsError("duplex", "Duplex is full or half, or empty for the Voice's own.", "Il duplex è full o half, oppure vuoto per quello della Voce.")
@@ -182,7 +219,7 @@ def set_calls(req) -> dict:
                 else:
                     base = {k: v for k, v in current[key].items() if k != "same"} if stored.get(key) is None else stored[key]
                     stored[key] = {**base, **value}
-            elif key in ("brain", "voice"):
+            elif key in ("brain", "voice", "default_persona"):
                 if value is None:
                     stored.pop(key, None)
                 else:

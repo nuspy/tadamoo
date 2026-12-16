@@ -109,7 +109,7 @@ def test_nessun_uso_toglie_la_sospensione(monkeypatch):
     from callbridge import engines, handy_client
     cfg = types.SimpleNamespace(stt_backend="native", tts_backend="native")
     chiamate, solo_stt = [], []
-    monkeypatch.setattr(engines, "warm_up", lambda c: chiamate.append(1) or True)
+    monkeypatch.setattr(engines, "warm_up", lambda c, engine="": chiamate.append(1) or True)
     monkeypatch.setattr(handy_client, "_scalda_solo_stt",
                         lambda c: solo_stt.append(1) or True)
     engines.riprendi()

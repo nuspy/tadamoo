@@ -252,3 +252,48 @@ def test_no_pairing_token_is_written_in_the_code_and_the_service_takes_it_from_t
     monkeypatch.delenv(service.PHONE_TOKEN_ENV)
     _, state = service.build_app(settings, TOKEN)
     assert state.config.auth_token == ""
+
+
+# ---------------------------------------------------------------------------------------- the agent's lines follow what the other side said
+def _session():
+    from callbridge import external_brain
+    s = external_brain.ExternalCallSession("+36300000000", "Buongiorno, sono un assistente virtuale basato su intelligenza artificiale.")
+    s.add("assistant", s.greeting)
+    return s, external_brain.ExternalBrain(s, reply_wait_s=0.3)
+
+
+def test_what_the_other_side_said_since_the_last_read_comes_as_one_text():
+    s, _ = _session()
+    s.add("callee", "vado a trovare i miei genitori")
+    s.add("callee", "a Milano")
+    ev, index = s.wait_heard(0, 0.1)
+    assert ev["text"] == "vado a trovare i miei genitori a Milano" and index == 2
+    assert s.wait_heard(index, 0.1) == (None, 2)
+
+
+def test_a_stale_line_is_dropped_and_the_fresh_one_is_said():
+    s, brain = _session()
+    brain.greeting_pending = False
+    s.say_q.put(("Risposta vecchia", False, -1))       # written having read nothing
+    s.say_q.put(("Risposta nuova", False, 1))          # written having read up to the other side's words (event 1)
+    assert "".join(p for p in brain.respond_stream("ho detto Milano") if isinstance(p, str)) == "Risposta nuova"
+    assert [e["text"] for e in s.events if e["speaker"] == "assistant"][-1] == "Risposta nuova"
+
+
+def test_the_dropped_line_comes_back_to_the_agent_with_what_it_missed():
+    s, brain = _session()
+    brain.greeting_pending = False
+    s.say_q.put(("Risposta vecchia", False, -1))
+    s.say_q.put(("Risposta nuova", False, 1))
+    list(brain.respond_stream("ho detto Milano"))
+    assert s.take_unsaid() == ["Risposta vecchia"] and s.take_unsaid() == []
+
+
+def test_a_farewell_and_a_line_with_no_mark_are_always_said():
+    s, brain = _session()
+    brain.greeting_pending = False
+    s.say_q.put("senza segno")
+    assert "".join(brain.respond_stream("a")) == "senza segno"
+    s.say_q.put(("Arrivederci", True))
+    out = list(brain.respond_stream("b"))
+    assert out[0] == "Arrivederci" and out[1] == {"end_call": True}

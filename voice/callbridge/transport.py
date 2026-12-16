@@ -269,7 +269,7 @@ class CallRouter:
     # --- API ---------------------------------------------------------------
 
     def place_call(self, number: str, voice=None, lang=None, greeting=None,
-                   force: str | None = None, brain=None) -> dict:
+                   force: str | None = None, brain=None, persona: str = "", agent_first: bool = True) -> dict:
         """Piazza una chiamata sul trasporto scelto (ri-rileva al momento).
 
         `brain` scavalca il cervello di default PER QUESTA chiamata (es.
@@ -306,7 +306,7 @@ class CallRouter:
             return {"status": "calling", "transport": "gsm", "number": number}
         if sel == "android":
             self.bridge.start_outgoing_call(number, voice=voice, lang=lang,
-                                            brain=brain)
+                                            brain=brain, greeting=(greeting or "") if agent_first else "", persona=persona)
             return {"status": "calling", "transport": "android", "number": number}
         return {"status": "error", "message": "nessun trasporto disponibile",
                 "detail": self.status()}

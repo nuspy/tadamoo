@@ -16,8 +16,8 @@ class FakeRouter:
         self.hangups = 0
         self._gsm_modem = None
 
-    def place_call(self, number, voice=None, lang=None, greeting=None, force=None, brain=None):
-        self.placed.append({"number": number, "voice": voice, "lang": lang, "greeting": greeting, "force": force})
+    def place_call(self, number, voice=None, lang=None, greeting=None, force=None, brain=None, persona="", agent_first=True):
+        self.placed.append({"number": number, "voice": voice, "lang": lang, "greeting": greeting, "force": force, "persona": persona, "agent_first": agent_first})
         if self.raises:
             raise self.raises
         self.brain = brain

@@ -12,7 +12,7 @@ information handed to the model at the one point it matters, not an automatic ch
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, Optional, Set
+from typing import Any, Callable, Dict, Optional, Set, Tuple
 
 from tadamoo.contacts import ContactStore
 from tadamoo.permissions import PermissionManager
@@ -34,6 +34,7 @@ def register_phone_tools(
     permissions: Optional[PermissionManager] = None,
     on_behalf_of: str = "",
     contacts: Optional[ContactStore] = None,
+    assistant: Optional[Callable[[str], Tuple[str, str]]] = None,
 ) -> None:
     active: Set[str] = set()
     heard_index: Dict[str, int] = {}
@@ -70,10 +71,15 @@ def register_phone_tools(
             raise ValueError(f"No active call '{call_id}' was placed in this session")
         return call_id
 
-    def phone_call(number: str, purpose: str) -> Dict[str, Any]:
+    def phone_call(number: str, purpose: str, persona: str = "") -> Dict[str, Any]:
         if not purpose.strip() or len(purpose) > MAX_PURPOSE:
             raise ValueError(f"purpose must be 1 to {MAX_PURPOSE} characters")
-        res = client.place_call(number, build_greeting(on_behalf_of, purpose))
+        slug, name = assistant(persona.strip()) if assistant is not None else (persona.strip(), "")
+        who = on_behalf_of
+        if name and who.strip().lower() == name.lower() and contacts is not None:
+            owner = contacts.self_contact()                  # the name set for "on behalf of" is the assistant's own: the owner's is the one on the contact marked as self
+            who = str((owner or {}).get("name") or who)
+        res = client.place_call(number, build_greeting(who, purpose, name), persona=slug or None)
         if res.get("status") == "unknown":                 # it may have started: say so, and do not suggest trying again
             raise RuntimeError(f"The call may have started: {res.get('error') or 'no answer'}. Do not place it again by yourself: "
                                "tell the user and ask them whether the phone rang.")
@@ -87,7 +93,7 @@ def register_phone_tools(
     def phone_say(call_id: str, text: str) -> str:
         if not text.strip() or len(text) > MAX_LINE:
             raise ValueError(f"text must be 1 to {MAX_LINE} characters")
-        if not client.say(known(call_id), text):
+        if not client.say(known(call_id), text, reply_to=heard_index.get(call_id)):
             raise RuntimeError("The line could not be queued; the call may have ended")
         return "queued"
 
@@ -96,7 +102,10 @@ def register_phone_tools(
         if heard is None:
             raise RuntimeError("Nothing could be read from the call; it may have ended")
         heard_index[call_id] = int(heard.get("index", heard_index[call_id]))
-        return {"text": heard.get("text"), "status": heard.get("status")}
+        out = {"text": heard.get("text"), "status": heard.get("status")}
+        if heard.get("unsaid"):                                     # lines of yours that were not said because the other side spoke again first
+            out["unsaid"] = [str(x) for x in heard["unsaid"]]
+        return out
 
     def phone_close(call_id: str, farewell: str) -> Dict[str, Any]:
         """Ends the call the right way: says the farewell, then the service waits for the other side's goodbye and closes the line (within seconds of the end of
@@ -139,11 +148,13 @@ def register_phone_tools(
         "Places a real phone call. The call opens by saying it is an AI assistant calling on behalf of the user. "
         "Every call needs the user's confirmation.",
         spec(number={"type": "string", "description": "Phone number with country code"},
-             purpose={"type": "string", "description": "Why you are calling, in one or two sentences"}),
+             purpose={"type": "string", "description": "Why you are calling, in one or two sentences, as a reason said aloud in the greeting (not as an instruction)"},
+             persona={"type": "string", "description": "Optional: the slug of the personality that makes this call (its name and voice), \"@default\" for the default personality of calls or \"@chat\" for the voice chat's; without it the call uses the one chosen for calls", "default": ""}),
         EffectClass.IRREVERSIBLE, phone_call)
     registry.register("phone_say", "Says one line to the person on an active call.",
                       spec(call_id={"type": "string"}, text={"type": "string"}), EffectClass.IRREVERSIBLE, phone_say)
-    registry.register("phone_listen", "Waits for the next thing the other person says on an active call.",
+    registry.register("phone_listen", "Waits for what the other person says on an active call: everything they said since you last listened, as one text. Answer what you read here, not an earlier turn. "
+                      "If `unsaid` comes back, those lines of yours were not said (the other person spoke again first): write one answer that takes up that point and what they said last.",
                       spec(call_id={"type": "string"}, timeout_s={"type": "number", "default": 15.0}),
                       EffectClass.IRREVERSIBLE, phone_listen, untrusted=True)
     registry.register("phone_close", "Ends an active call politely: says the farewell you give, then the line is closed when the other person says goodbye, or a few seconds "

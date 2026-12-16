@@ -14,6 +14,18 @@ The caller is identified by the number (the Contacts tab) and, during the call, 
 
 An incoming call is answered by the assistant when the person has not answered by the ring named in Settings > Voice > Phone calls (the 4th by default), for everybody.
 
+## Who speaks first, and as whom
+
+On a call the assistant places, it greets as soon as the other side answers (about two seconds), without waiting to be spoken to; Settings > Voice > Phone calls > Who speaks first
+can instead make it wait for the person who answers. The greeting says who the assistant is (the name of the personality), that it is an AI, on whose behalf it calls (the name set
+for "on behalf of", or the owner's contact when that name is the assistant's own) and why.
+
+A call speaks as a personality: the one chosen in Phone calls, else the voice chat's, and a task, a plan or a prompt can name another for one call (`phone_call`'s `persona`).
+Its voice and the engine that voice names are the ones the call uses, loaded while the phone rings, and the engine does not change during the call.
+
+The agent that holds a call says one line at a time. Each line carries up to which words of the other side it was written after reading; a line written before their latest words is not said
+(it answers something already overtaken), and `phone_listen` returns everything they said since the last read as one text.
+
 ## Settings
 
 Settings > Voice > Phone calls: the line (modem, Android, off), approvals, disclosure, the ring to answer at, the Bluetooth radio, and a card that says how a call is answered. Each of its parts
