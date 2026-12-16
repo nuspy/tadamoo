@@ -65,6 +65,7 @@ from serve.util import peer
 from serve.util.winjob import contain
 
 EVENTS_KEPT = 3000
+VOLATILE_TTL_S = 600.0                      # a volatile conversation whose window is not heard from for this long is deleted
 APP_WAIT_S = 3600.0                                                  # an MCP app's request may wait as long as a tool call of the model
 SESSIONS_FILE = "agent_sessions.json"
 TITLE_CHARS = 80
@@ -361,10 +362,54 @@ class SessionManager:
             raise RunError("That file is not there, or it is one the agent keeps for itself.", "no_file")
         return target, target.name
 
-    def view(self) -> Dict[str, Any]:
+    def view(self, window: str = "") -> Dict[str, Any]:
+        """The conversations, newest first. A volatile one is listed only to the window that made it."""
+        self.sweep_volatile()
         with self._lock:
-            return {"sessions": [dict(r) for r in sorted(self.records, key=lambda r: r.get("updated", 0), reverse=True)],
+            return {"sessions": [dict(r) for r in sorted(self.records, key=lambda r: r.get("updated", 0), reverse=True)
+                                 if not r.get("volatile") or (window and r.get("window") == window)],
                     "default_workspace": str(self.default_workspace) if self.default_workspace else ""}
+
+    # -- volatile conversations: they live while the window that made them is open, and are taken away for good after it
+    def volatile_ping(self, window: Any) -> Dict[str, Any]:
+        """The window says it is still open: its volatile conversations are kept a while longer."""
+        win, now = str(window or "")[:64], time.time()
+        with self._lock:
+            mine = [r for r in self.records if r.get("volatile") and r.get("window") == win]
+            for r in mine:
+                r["window_seen"] = now
+            if mine:
+                self._save()
+        self.sweep_volatile()
+        return {"volatile": [r["id"] for r in mine]}
+
+    def volatile_end(self, window: Any) -> Dict[str, Any]:
+        """The window is closed: its volatile conversations go now, with their folder, their files and their messages."""
+        win = str(window or "")[:64]
+        with self._lock:
+            ids = [r["id"] for r in self.records if r.get("volatile") and r.get("window") == win] if win else []
+        done = []
+        for sid in ids:
+            try:
+                self.delete(sid)
+                done.append(sid)
+            except RunError:
+                pass
+        return {"deleted": done}
+
+    def sweep_volatile(self, ttl: float = VOLATILE_TTL_S) -> List[str]:
+        """The volatile conversations whose window has not been heard from for `ttl` seconds (it was closed, or the device went away): deleted."""
+        now = time.time()
+        with self._lock:
+            old = [r["id"] for r in self.records if r.get("volatile") and now - float(r.get("window_seen") or r.get("created") or 0) > ttl]
+        gone = []
+        for sid in old:
+            try:
+                self.delete(sid)
+                gone.append(sid)
+            except RunError:
+                pass
+        return gone
 
     def _registry(self, workspace: Any) -> None:
         """Tells the folder's own registry what conversations are held in it."""
@@ -1060,7 +1105,7 @@ class SessionManager:
                images: Any = "", charts: Any = "", unattended: bool = False, role: Any = GENERAL_ROLE, private: bool = False,
                alias: Any = "", cross_commands: Any = None, parent: Any = "", operating_rules: Any = None,
                budget_day_tokens: Any = None, persona: Any = "", channel: str = "chat", knowledge: Any = None, council: Any = False,
-               inference_settings: Any = None, folder_id: Any = "", inference_ref: Any = None) -> Dict[str, Any]:
+               inference_settings: Any = None, folder_id: Any = "", inference_ref: Any = None, volatile: bool = False, window: Any = "") -> Dict[str, Any]:
         """A new conversation. Its inference settings are a profile and the differences from it (`inference_ref`); with `inference_settings` (the panel's)
         they are what those settings change in the machine default; with neither, the machine default. The plain arguments (`max_turns`, `effort`,
         `context_policy`, `context_threshold`, `end_turn_bias`) are differences for this conversation."""
@@ -1158,6 +1203,8 @@ class SessionManager:
             rec["workdir"] = str(self._own_folder(sid))             # a Chat conversation works in a folder of its own, not in the one all of them would share
         if attached:
             rec["knowledge"] = attached
+        if volatile is True:
+            rec["volatile"], rec["window"], rec["window_seen"] = True, str(window or "")[:64], time.time()       # kept while its window is open, then deleted
         if private is True:
             rec["private"] = True                                  # left out of the index of earlier conversations and of what is learned about the person
         if senders:
@@ -1953,6 +2000,17 @@ class SessionManager:
             by_id = {r["id"]: r for r in self.records}
             return [{"id": m, "name": self._mention_name(by_id[m])} for m in dict.fromkeys(mentions) if m in by_id and m != own][:MENTIONS_MAX]
 
+    def _contacts_note(self, text: str) -> str:
+        """What the Contacts hold about the people the message names with a `#`: it goes to the model after the person's words (serve/contact_refs.py)."""
+        if "#" not in text:
+            return ""
+        try:
+            from serve import contact_refs, userdata
+            from tadamoo.contacts import ContactStore
+            return contact_refs.note_for(text, ContactStore(userdata.path("contacts.json")))
+        except Exception:  # noqa: BLE001 - no Contacts: the message goes as it is
+            return ""
+
     def send(self, sid: str, text: Any, attachments: Any = None, place: Any = None, optimize: Any = None, reader: Any = None, mentions: Any = None,
              address: Any = None, terminal: Any = None) -> Dict[str, Any]:
         if not isinstance(text, str) or not text.strip():
@@ -1972,7 +2030,7 @@ class SessionManager:
                 rec["address"] = valid_base(address)  # where the person reaches this server from where they are: "" at this machine (docs/remote-devices.md)
             live = self._ensure(sid)
             held = self._place_for(sid, place)
-            cmd = {"cmd": "send", "id": turn, "text": text, **({"attachments": [c["id"] for c in cards]} if cards else {}), **({"place": held} if held else {}),
+            cmd = {"cmd": "send", "id": turn, "text": text + self._contacts_note(text), **({"attachments": [c["id"] for c in cards]} if cards else {}), **({"place": held} if held else {}),
                    **({"optimize": False} if optimize is False else {}), **({"reader": reader} if reader in READERS else {}),
                    **({"address": rec["address"]} if isinstance(address, str) else {}), **({"mentions": mentioned} if mentioned else {}),
                    **({"terminal": terminal} if isinstance(terminal, dict) else {})}      # "Send my original instead": this message is not rewritten; the conversations it names ride along for a later routing

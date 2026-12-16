@@ -192,7 +192,7 @@ def register_phone_tools(
              persona={"type": "string", "description": "Optional: the slug of the personality that makes this call (its name and voice), \"@default\" for the default personality of calls or \"@chat\" for the voice chat's; without it the call uses the one chosen for calls", "default": ""}),
         EffectClass.IRREVERSIBLE, phone_call)
     registry.register("contact_find", "Looks up the user's contacts by name or organization and returns their phone numbers and emails. Use it when the user names a person they have saved "
-                      "(for example \"call Martina\", \"email Martina\", or a name written with an @), instead of asking for the number or the address.",
+                      "(for example \"call Martina\", \"email Martina\", or a name written with a # in front), instead of asking for the number or the address.",
                       spec(query={"type": "string", "description": "The name or organization to look for"}), EffectClass.PURE, contact_find)
     registry.register("phone_say", "Says one line to the person on an active call. The voice reads numbers and dates: write them with digits (\"dal 23 al 27\"), not spelled out.",
                       spec(call_id={"type": "string"}, text={"type": "string"}), EffectClass.IRREVERSIBLE, phone_say)

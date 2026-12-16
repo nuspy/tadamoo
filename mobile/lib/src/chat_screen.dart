@@ -162,10 +162,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  /// Asked for every new conversation: permanent (true is volatile, false permanent, null: not started).
+  Future<bool?> _askKeep() {
+    final big = ButtonStyle(minimumSize: WidgetStateProperty.all(const Size.fromHeight(48)));
+    return showDialog<bool?>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(Texts.t('keep.title')),
+        content: Text(Texts.t('keep.help')),
+        actionsOverflowDirection: VerticalDirection.down,
+        actions: [
+          FilledButton(style: big, onPressed: () => Navigator.pop(c, false), child: Text(Texts.t('keep.permanent'))),
+          OutlinedButton(style: big, onPressed: () => Navigator.pop(c, true), child: Text(Texts.t('keep.volatile'))),
+          TextButton(style: big, onPressed: () => Navigator.pop(c, null), child: Text(Texts.t('keep.cancel'))),
+        ],
+      ),
+    );
+  }
+
   Future<bool> _ensure() async {
     if (ctl.ready) return true;
+    final keep = await _askKeep();
+    if (keep == null || !mounted) return false;
     try {
-      await ctl.create(workspace: widget.workspace, options: pending ?? NewChat(mode: widget.settings.mode));
+      await ctl.create(workspace: widget.workspace, options: (pending ?? NewChat(mode: widget.settings.mode)).copy(volatile: keep));
       return true;
     } on ApiError catch (e) {
       _say(e.message);

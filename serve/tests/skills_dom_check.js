@@ -116,7 +116,7 @@ async function main() {
       await check(`${vname}: /install-skill with a conversation puts the panel in it, shows what a skill weighs and installs only on the button`, async () => {
         await ev(`q("#tab-chat").click(); return 1;`);
         await waitFor(`!!q("#prompt") && q("#prompt").offsetParent !== null`, "the message box");
-        await ev(`const s = q("#chatmode"); s.value = "agent"; s.dispatchEvent(new Event("change", { bubbles: true })); const p = q("#prompt"); p.value = "/install-skill video-modification"; p.dispatchEvent(new Event("input", { bubbles: true })); q("#send").click(); return 1;`);
+        await ev(`const s = q("#chatmode"); s.value = "agent"; s.dispatchEvent(new Event("change", { bubbles: true })); const p = q("#prompt"); p.value = "/install-skill video-modification"; p.dispatchEvent(new Event("input", { bubbles: true })); q("#send").click(); await (async () => { for (let i = 0; i < 40; i++) { const d = document.querySelector(".keep-dialog"); if (d) { d.querySelector("button").click(); return; } await new Promise(r => setTimeout(r, 50)); } })(); return 1;`);
         await waitFor(`!!q("#amsgs .sk-chat .sk-found")`, "the preview in the conversation");
         const t = await ev(`return q("#amsgs .sk-chat .sk-found").textContent`);
         if (!/Install “Video modification”\?/.test(t) || !/about 60 GB/.test(t)) throw new Error("the preview does not say what it is: " + t);
@@ -130,7 +130,7 @@ async function main() {
       await check(`${vname}: /install-skill with no conversation opens Connectors > Skills, and a skill with no models is installed from its preview`, async () => {
         const about = (await get("api/skills")).skills.find(r => r.name === "gamma-skill");
         if (about.has_models || about.state !== "not_installed") throw new Error("the test skill must have no models and not be installed: " + JSON.stringify(about));
-        await ev(`q("#tab-chat").click(); const s = q("#chatmode"); s.value = "direct"; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(300); const p = q("#prompt"); p.value = "/install-skill gamma-skill"; p.dispatchEvent(new Event("input", { bubbles: true })); q("#send").click(); return 1;`);
+        await ev(`q("#tab-chat").click(); const s = q("#chatmode"); s.value = "direct"; s.dispatchEvent(new Event("change", { bubbles: true })); await wait(300); const p = q("#prompt"); p.value = "/install-skill gamma-skill"; p.dispatchEvent(new Event("input", { bubbles: true })); q("#send").click(); await (async () => { for (let i = 0; i < 40; i++) { const d = document.querySelector(".keep-dialog"); if (d) { d.querySelector("button").click(); return; } await new Promise(r => setTimeout(r, 50)); } })(); return 1;`);
         await waitFor(`document.body.dataset.view === "connectors" && !q('.cx-more[data-cx="skill"]').hidden && !!q("#sk-root .sk-found")`, "the Skills tab with the preview", 40);
         const t = await ev(`return q("#sk-root .sk-found").textContent`);
         if (!/Install “Gamma skill”\?/.test(t) || !/Nothing else to download/.test(t)) throw new Error("preview: " + t);

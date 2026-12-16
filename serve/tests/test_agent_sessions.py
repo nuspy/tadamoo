@@ -1386,3 +1386,52 @@ def test_the_words_per_token_of_a_conversation_is_kept_given_to_its_process_and_
     for bad in ("9", 201, "many", True):
         with pytest.raises(RunError):
             mgr.set_inference(plain["id"], {"words_per_token": bad})
+
+
+# ---- volatile conversations: kept while their window is open, taken away for good after it
+
+def test_a_volatile_conversation_is_listed_only_to_its_window(make, ws):
+    mgr = make()
+    a = mgr.create(ws, volatile=True, window="w1")["id"]
+    b = mgr.create(ws)["id"]
+    ids = lambda window="": [s["id"] for s in mgr.view(window)["sessions"]]
+    assert b in ids() and a not in ids() and a not in ids("w2") and a in ids("w1")
+
+
+def test_a_window_that_closes_takes_its_volatile_conversations_with_it(make, ws):
+    mgr = make()
+    a = mgr.create(ws, volatile=True, window="w1")["id"]
+    b = mgr.create(ws, volatile=True, window="w2")["id"]
+    kept = mgr.create(ws)["id"]
+    assert mgr.volatile_end("w1") == {"deleted": [a]}
+    ids = [r["id"] for r in mgr.records]
+    assert a not in ids and b in ids and kept in ids
+    assert mgr.volatile_end("") == {"deleted": []}                      # no window named: nothing goes
+
+
+def test_a_volatile_conversation_whose_window_went_quiet_is_swept_and_a_beat_keeps_it(make, ws):
+    mgr = make()
+    quiet = mgr.create(ws, volatile=True, window="w1")["id"]
+    alive = mgr.create(ws, volatile=True, window="w2")["id"]
+    with mgr._lock:
+        for r in mgr.records:
+            r["window_seen"] = time.time() - 1000                       # both windows silent for longer than the limit
+    assert mgr.volatile_ping("w2") == {"volatile": [alive]}             # w2 is heard from again; the sweep that follows takes only the other
+    ids = [r["id"] for r in mgr.records]
+    assert alive in ids and quiet not in ids
+
+
+def test_a_chat_volatile_conversation_takes_its_own_folder_with_it(make, tmp_path):
+    chat = tmp_path / "chat"
+    mgr = make(default_workspace=chat)
+    rec = mgr.create("", volatile=True, window="w1")
+    own = Path(rec["workdir"])
+    (own / "note.txt").write_text("x", encoding="utf-8")
+    assert own.is_dir()
+    mgr.volatile_end("w1")
+    assert not own.exists()
+
+
+def test_a_permanent_conversation_is_not_volatile(make, ws):
+    rec = make().create(ws)
+    assert "volatile" not in rec and "window" not in rec

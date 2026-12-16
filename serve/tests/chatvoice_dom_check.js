@@ -99,7 +99,7 @@ async function main() {
       await check(`${vname}: with Read answers aloud on, the finished answer is cleaned and said, in parts, and Stop ends it`, async () => {
         await ev(`const c = q("#vc-speak"); c.click(); return 1;`);
         const before = await answers(), said = await ev(`return window.__vc.tts.length;`);
-        await ev(`const p = q("#prompt"); p.value = "Say hello."; p.dispatchEvent(new Event("input")); q("#send").click(); return 1;`);
+        await ev(`const p = q("#prompt"); p.value = "Say hello."; p.dispatchEvent(new Event("input")); q("#send").click(); await (async () => { for (let i = 0; i < 40; i++) { const d = document.querySelector(".keep-dialog"); if (d) { d.querySelector("button").click(); return; } await new Promise(r => setTimeout(r, 50)); } })(); return 1;`);
         await waitFor(`qa("#amsgs .aend").length === ${before + 1}`, "the answer");
         await waitFor(`window.__vc.tts.length > ${said}`, "the speech request");
         const tts = JSON.parse(await ev(`return JSON.stringify(window.__vc.tts[window.__vc.tts.length - 1]);`));
@@ -112,7 +112,7 @@ async function main() {
         await ev(`window.__vc.sttFail = true; q("#vc-mic").click(); return 1;`);
         await waitFor(`/could not be written down: the speech model is not installed/.test(q("#vc-state").textContent) && q("#vc-state").dataset.bad === "1"`, "the speech-to-text error");
         await ev(`window.__vc.sttFail = false; return 1;`);
-        await ev(`window.__vc.ttsFail = true; q("#vc-speak").click(); const p = q("#prompt"); p.value = "Say it again."; p.dispatchEvent(new Event("input")); q("#send").click(); return 1;`);
+        await ev(`window.__vc.ttsFail = true; q("#vc-speak").click(); const p = q("#prompt"); p.value = "Say it again."; p.dispatchEvent(new Event("input")); q("#send").click(); await (async () => { for (let i = 0; i < 40; i++) { const d = document.querySelector(".keep-dialog"); if (d) { d.querySelector("button").click(); return; } await new Promise(r => setTimeout(r, 50)); } })(); return 1;`);
         await waitFor(`/could not be read aloud: no voice installed/.test(q("#vc-state").textContent)`, "the voice error");
         await ev(`window.__vc.ttsFail = false; const c = q("#vc-speak"); if (c.checked) c.click(); return 1;`);
       });

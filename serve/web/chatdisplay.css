@@ -8,3 +8,10 @@
 .agroup-b { display: flex; flex-direction: column; gap: 6px; padding: 4px 8px 8px; min-width: 0; }
 .agroup:focus-within { outline: 2px solid var(--accent, currentColor); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .agroup > summary::before { transition: none; } }
+
+/* the question asked when a conversation is made: permanent or volatile */
+.keep-dialog { max-width: min(92vw, 28rem); padding: 16px 18px; color: var(--fg); background: var(--surface, #1e2128); border: 1px solid var(--line); border-radius: 12px; }
+.keep-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
+.keep-help { margin: 8px 0 14px; line-height: 1.5; color: var(--fg-2); }
+.keep-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.keep-bar .btn { min-height: 48px; min-width: 48px; flex: 1 1 8rem; }

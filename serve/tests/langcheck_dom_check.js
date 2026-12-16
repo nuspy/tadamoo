@@ -106,7 +106,7 @@ async function main() {
         await ev(`q("#tab-chat").click(); return 1;`);
         await waitFor(`!!q("#prompt")`, "the composer");
         const ask = async text => {
-          await ev(`const p = q("#prompt"); p.value = ${JSON.stringify(text)}; p.dispatchEvent(new Event("input")); q("#send").click(); return 1;`);
+          await ev(`const p = q("#prompt"); p.value = ${JSON.stringify(text)}; p.dispatchEvent(new Event("input")); q("#send").click(); await (async () => { for (let i = 0; i < 40; i++) { const d = document.querySelector(".keep-dialog"); if (d) { d.querySelector("button").click(); return; } await new Promise(r => setTimeout(r, 50)); } })(); return 1;`);
         };
         await waitFor(`!!q("#amsgs") && !q("#amsgs").hidden`, "the conversation view");
         const base = await ev(`return qa("#amsgs .aend .lkbtn").length;`);                      // answers of an earlier visit to the same conversation are there already

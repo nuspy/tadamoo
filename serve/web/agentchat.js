@@ -114,6 +114,33 @@
   }
   const errText = r => (r.json && r.json.error && r.json.error.message) || `HTTP ${r.status}`;
 
+  /* Volatile conversations: asked when a conversation is made, kept while this window is open (a beat every 20 s, the same window id after a reload), deleted by the server after it */
+  const WIN = (() => {
+    try {
+      let w = sessionStorage.getItem("tdm-window");
+      if (!w) { w = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)); sessionStorage.setItem("tdm-window", w); }
+      return w;
+    } catch (e) { return "w" + Date.now(); }
+  })();
+  let volatileNext = null;                                       // the choice for the conversation about to be made: true volatile, false permanent, null not asked yet
+  function askKeep() {
+    return new Promise(resolve => {
+      const d = document.createElement("dialog"), mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+      d.className = "keep-dialog"; d.setAttribute("aria-labelledby", "keep-h");
+      const h = mk("h3", "", T("ch.keep.title")), help = mk("p", "keep-help", T("ch.keep.help")), bar = mk("div", "keep-bar");
+      h.id = "keep-h";
+      const perm = mk("button", "btn primary", T("ch.keep.permanent")), vol = mk("button", "btn", T("ch.keep.volatile")), no = mk("button", "btn ghost", T("ch.keep.cancel"));
+      [perm, vol, no].forEach(b => { b.type = "button"; });
+      let done = false;
+      const finish = v => { if (done) return; done = true; d.close(); d.remove(); resolve(v); };
+      perm.onclick = () => finish(false); vol.onclick = () => finish(true); no.onclick = () => finish(null);
+      d.addEventListener("cancel", e => { e.preventDefault(); finish(null); });                 // Escape
+      bar.append(perm, vol, no); d.append(h, help, bar); document.body.append(d); d.showModal(); perm.focus();
+    });
+  }
+  setInterval(() => { if (!document.hidden) api("POST", "/volatile/ping", { window: WIN }); }, 20000);
+  api("POST", "/volatile/ping", { window: WIN });
+
   /* ---- the mode: conversations (with tools or question only) or the model-only chat of chat.js ---- */
   const active = () => mode !== "direct" && supported !== false;
   function applyMode() {
@@ -374,7 +401,7 @@
     $("#cv-empty").hidden = shown.length > 0;
   }
   async function refreshList() {
-    const r = await api("GET", "");
+    const r = await api("GET", "?window=" + encodeURIComponent(WIN));
     if (!r.ok) { supported = r.status === 404 || r.status === 0 ? false : supported; return; }
     supported = true;
     known = r.json.sessions || [];
@@ -413,7 +440,7 @@
   function newChat(opts) {
     if (inAgent() && !curPath()) { addFolder(); return; }                      // a conversation in the Agentic coding tab needs a folder to work in
     if (!inAgent() && !(opts && opts.keepFolder)) setFolder("");               // "New conversation" always starts outside any folder; a folder's own "+" keeps it
-    forget(); status(T("ch.new")); setControls(); paintList();
+    forget(); volatileNext = null; status(T("ch.new")); setControls(); paintList();
   }
   async function openSession(id) {
     forget();
@@ -1611,10 +1638,12 @@
   async function ensure() {
     if (sid) return true;
     if (inAgent() && !curPath() && !(await addFolder())) { status(T("ag.noproject")); return false; }
-    const r = await api("POST", "", { ...(inAgent() ? { workspace: curPath(), ...(window.codingUi ? { role: window.codingUi.role() } : {}) } : { folder_id: curFolderId() }), mode: permMode(), allow: allowRules(), ask_only: mode === "ask", inference: chatSettings.read(), worktree: copyMode(), ...visuals(), ...(window.personaUi && window.personaUi.pending() ? { persona: window.personaUi.pending() } : {}), ...(window.councilUi && window.councilUi.pending() ? { council: true } : {}), ...(window.privacy && window.privacy.pending() ? { private: true } : {}) });
+    if (volatileNext === null) { const v = await askKeep(); if (v === null) return false; volatileNext = v; }      // permanent or volatile: asked for every new conversation
+    const r = await api("POST", "", { ...(volatileNext ? { volatile: true, window: WIN } : {}), ...(inAgent() ? { workspace: curPath(), ...(window.codingUi ? { role: window.codingUi.role() } : {}) } : { folder_id: curFolderId() }), mode: permMode(), allow: allowRules(), ask_only: mode === "ask", inference: chatSettings.read(), worktree: copyMode(), ...visuals(), ...(window.personaUi && window.personaUi.pending() ? { persona: window.personaUi.pending() } : {}), ...(window.councilUi && window.councilUi.pending() ? { council: true } : {}), ...(window.privacy && window.privacy.pending() ? { private: true } : {}) });
     if (!r.ok) { status(errText(r)); if (r.json.error && r.json.error.code === "level_above_channel") loadLevel(); return false; }
     sid = r.json.session.id; rec = r.json.session; keep(lastKey(), sid); after = 0; conversationChanged(true);
     await refreshList();
+    if (volatileNext) status(T("ch.keep.now"));
     return true;
   }
   async function send(text) {

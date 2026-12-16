@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -154,6 +155,7 @@ class ChatController extends ChangeNotifier {
 
   /// A new conversation, made in a folder (empty: the Chat's own), with the options the person chose.
   Future<void> create({String workspace = '', required NewChat options}) async {
+    _endVolatile();                                       // the conversation this one replaces, when it was volatile, goes now
     final r = await api.post('/api/agent/sessions', {
       if (workspace.isNotEmpty) 'workspace': workspace,
       ...options.body(),
@@ -162,6 +164,11 @@ class ChatController extends ChangeNotifier {
     sid = '${rec['id']}';
     info = SessionInfo(rec);
     state = info!.state;
+    if (options.volatile) {                               // volatile: it lives while this window is open; a beat says so, leaving it ends it
+      _volatile = true;
+      _beat?.cancel();
+      _beat = Timer.periodic(const Duration(seconds: 20), (_) => api.post('/api/agent/sessions/volatile/ping', {'window': NewChat.window}).catchError((_) => <String, dynamic>{}));
+    }
     items.clear();
     _byTurn.clear();
     _current = null;
@@ -170,10 +177,23 @@ class ChatController extends ChangeNotifier {
     _schedule();
   }
 
+  bool _volatile = false;
+  Timer? _beat;
+
+  /// Takes a volatile conversation away at once (the server also does it, after a while, when the beat stops).
+  void _endVolatile() {
+    _beat?.cancel();
+    if (_volatile) {
+      _volatile = false;
+      api.post('/api/agent/sessions/volatile/end', {'window': NewChat.window}).catchError((_) => <String, dynamic>{});
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    _endVolatile();
     super.dispose();
   }
 
@@ -705,7 +725,13 @@ class ChatController extends ChangeNotifier {
 
 /// What a new conversation starts with: the same fields the PC's page sends when it makes one.
 class NewChat {
-  NewChat({this.mode = 'default', this.effort = '', this.allow = const [], this.worktree = 'auto', this.askOnly = false, this.role = '', this.persona = '', this.council = false, this.images = '', this.charts = ''});
+  NewChat({this.mode = 'default', this.effort = '', this.allow = const [], this.worktree = 'auto', this.askOnly = false, this.role = '', this.persona = '', this.council = false, this.images = '', this.charts = '', this.volatile = false});
+
+  /// The id of this app's window for the server: its volatile conversations are the ones it keeps alive with a beat and deletes when it leaves.
+  static final String window = 'app-${DateTime.now().microsecondsSinceEpoch}-${Random().nextInt(1 << 30)}';
+
+  /// Whether the conversation exists only while it is open (it is deleted when the person leaves it).
+  final bool volatile;
   final String mode;
 
   /// How present pictures and charts are in the conversation ('' = not at all, else one of `visualLevels`).
@@ -729,8 +755,8 @@ class NewChat {
   final String worktree;
   final bool askOnly;
 
-  NewChat copy({String? mode, String? effort, List<String>? allow, String? worktree, bool? askOnly, String? role, String? persona, bool? council, String? images, String? charts}) =>
-      NewChat(mode: mode ?? this.mode, effort: effort ?? this.effort, allow: allow ?? this.allow, worktree: worktree ?? this.worktree, askOnly: askOnly ?? this.askOnly, role: role ?? this.role, persona: persona ?? this.persona, council: council ?? this.council, images: images ?? this.images, charts: charts ?? this.charts);
+  NewChat copy({String? mode, String? effort, List<String>? allow, String? worktree, bool? askOnly, String? role, String? persona, bool? council, String? images, String? charts, bool? volatile}) =>
+      NewChat(mode: mode ?? this.mode, effort: effort ?? this.effort, allow: allow ?? this.allow, worktree: worktree ?? this.worktree, askOnly: askOnly ?? this.askOnly, role: role ?? this.role, persona: persona ?? this.persona, council: council ?? this.council, images: images ?? this.images, charts: charts ?? this.charts, volatile: volatile ?? this.volatile);
 
-  Map<String, dynamic> body() => {'mode': mode, 'allow': allow, 'ask_only': askOnly, 'effort': effort, 'worktree': worktree, if (role.isNotEmpty) 'role': role, if (persona.isNotEmpty) 'persona': persona, if (council) 'council': true, if (images.isNotEmpty) 'images': images, if (charts.isNotEmpty) 'charts': charts};
+  Map<String, dynamic> body() => {'mode': mode, 'allow': allow, 'ask_only': askOnly, 'effort': effort, 'worktree': worktree, if (role.isNotEmpty) 'role': role, if (persona.isNotEmpty) 'persona': persona, if (council) 'council': true, if (images.isNotEmpty) 'images': images, if (charts.isNotEmpty) 'charts': charts, if (volatile) 'volatile': true, if (volatile) 'window': window};
 }

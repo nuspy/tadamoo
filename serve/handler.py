@@ -5500,7 +5500,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if parts[0] == "sessions":
                     mgr = self._agent_sessions()
                     if parts == ["sessions"]:
-                        return self._json(200, mgr.view())
+                        return self._json(200, mgr.view((parse_qs(urlsplit(self.path).query).get("window") or [""])[0]))
                     if parts == ["sessions", "tree"]:
                         return self._json(200, mgr.tree())
                     if parts == ["sessions", "mentions"]:                      # the "@" picker: the other conversations, newest use first, a page at a time
@@ -5650,6 +5650,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     if channel and len(parts) == 3 and parts[2] == "send":
                         own = channel != "chat" and mgr.get(parts[1]).get("channel") == channel
                         mgr.hold_level(parts[1], permission_levels().get(channel), follow=own)
+                    if parts == ["sessions", "volatile", "ping"]:
+                        return self._json(200, mgr.volatile_ping(req.get("window")))
+                    if parts == ["sessions", "volatile", "end"]:
+                        return self._json(200, mgr.volatile_end(req.get("window")))
                     if parts == ["sessions"] and req.get("origin") == "terminal":          # `tadamoo` in a folder: a conversation with a name of its own that stays, listed with the folder
                         if not str(req.get("title") or "").strip():
                             req = {**req, "title": mgr.fresh_name()}
@@ -5665,7 +5669,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                                                       req.get("unattended") is True, req.get("role", "general"), req.get("private") is True,
                                                                       req.get("alias", ""), req.get("cross_commands"), req.get("parent", ""), req.get("rules"),
                                                                       req.get("budget_day_tokens"), req.get("persona", ""), channel or "chat", req.get("knowledge"),
-                                                                      req.get("council") is True, req.get("inference"), req.get("folder_id", ""))})
+                                                                      req.get("council") is True, req.get("inference"), req.get("folder_id", ""),
+                                                                      volatile=req.get("volatile") is True, window=req.get("window", ""))})
                     if len(parts) == 4 and parts[2] == "copy" and parts[3] == "apply":
                         return self._json(200, mgr.copy_apply(parts[1], req.get("paths")))
                     if len(parts) == 4 and parts[2] == "copy" and parts[3] == "discard":

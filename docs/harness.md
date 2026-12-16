@@ -96,7 +96,8 @@ skills, connections) and the history is kept between messages. The server starts
 
 | route | what it does |
 |---|---|
-| `GET /api/agent/sessions` | the conversations, newest first, with their state: `dormant`, `starting`, `idle`, `busy`, `blocked`, `closed` |
+| `GET /api/agent/sessions` | the conversations, newest first, with their state: `dormant`, `starting`, `idle`, `busy`, `blocked`, `closed`. A volatile one is listed only with `?window=<its window>` |
+| `POST /api/agent/sessions/volatile/ping`, `.../volatile/end` | `{window}`: the window that made volatile conversations (`volatile: true` and `window` on create) says it is still open, or is closed. Ending deletes them for good, with their folder, files and messages (`delete`); a window not heard from for 10 minutes (`VOLATILE_TTL_S`) is swept the same way. The page asks permanent or volatile for every new conversation and beats every 20 s; the phone asks the same and ends them when the person leaves the conversation |
 | `POST /api/agent/sessions` | creates one: `workspace`, `mode`, `allow`, `ask_only` (answers without tools), `title`, `inference` (the settings panel's values; without it the machine default, see [inference-settings.md](inference-settings.md)), `max_turns` (the steps one answer may take: `-1`, the default, for no limit, or 1 and more) |
 | `POST .../<id>/send` | `{"text"}`; a dormant conversation wakes from its saved history; 409 while it is still answering |
 | `GET .../<id>/events?after=N` | what happened since event N: `user`, `ready`, `accepted`, `agent` (assistant text, tool start and end), `retrying`, `restarting`, `stalled`, `ask`, `answered`, `auto_answered`, `pending`, `pending_done`, `done`, `blocked` |
