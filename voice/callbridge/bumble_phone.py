@@ -399,6 +399,7 @@ class BumblePhone:
         from bumble.keys import JsonKeyStore
         from bumble.pairing import PairingConfig, PairingDelegate
         _fine_timers()
+        _audio_thread_priority()
         transport, host = await self._open_host()
         try:
             device = Device(config=DeviceConfiguration(
@@ -619,6 +620,16 @@ def _hf_configuration():
         supported_hf_indicators=[hfp.HfIndicator.BATTERY_LEVEL],
         supported_audio_codecs=[hfp.AudioCodec.CVSD],      # narrowband only: the controller does the codec, SCO carries PCM
     )
+
+
+def _audio_thread_priority() -> None:
+    """The thread that paces the call's audio runs above the others of the process: a stall of a hundred milliseconds empties the radio's few buffers."""
+    try:
+        import ctypes
+        kernel = ctypes.windll.kernel32
+        kernel.SetThreadPriority(kernel.GetCurrentThread(), 2)          # THREAD_PRIORITY_HIGHEST
+    except (AttributeError, OSError):
+        pass
 
 
 def _fine_timers() -> None:

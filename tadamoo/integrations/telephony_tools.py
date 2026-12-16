@@ -151,7 +151,7 @@ def register_phone_tools(
              purpose={"type": "string", "description": "Why you are calling, in one or two sentences, as a reason said aloud in the greeting (not as an instruction)"},
              persona={"type": "string", "description": "Optional: the slug of the personality that makes this call (its name and voice), \"@default\" for the default personality of calls or \"@chat\" for the voice chat's; without it the call uses the one chosen for calls", "default": ""}),
         EffectClass.IRREVERSIBLE, phone_call)
-    registry.register("phone_say", "Says one line to the person on an active call.",
+    registry.register("phone_say", "Says one line to the person on an active call. The voice reads numbers and dates: write them with digits (\"dal 23 al 27\"), not spelled out.",
                       spec(call_id={"type": "string"}, text={"type": "string"}), EffectClass.IRREVERSIBLE, phone_say)
     registry.register("phone_listen", "Waits for what the other person says on an active call: everything they said since you last listened, as one text. Answer what you read here, not an earlier turn. "
                       "If `unsaid` comes back, those lines of yours were not said (the other person spoke again first): write one answer that takes up that point and what they said last.",

@@ -148,7 +148,8 @@ class VenvTtsEngine:
         env.update(models_store.OFFLINE_ENV)    # mai un download, qualunque cosa abbiano messo sopra
         popen_kw: dict = {}
         if hasattr(subprocess, "CREATE_NO_WINDOW"):   # niente console pop-up
-            popen_kw["creationflags"] = subprocess.CREATE_NO_WINDOW
+            # sotto la normale: il motore voce che sintetizza non toglie la CPU al thread che porta l'audio della chiamata alla radio
+            popen_kw["creationflags"] = subprocess.CREATE_NO_WINDOW | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
         t0 = time.perf_counter()
         log.info("%s: avvio helper (%s)...", self.spec.name,
                  os.path.basename(self._helper))
