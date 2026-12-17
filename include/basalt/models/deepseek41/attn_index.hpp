@@ -85,12 +85,18 @@ void kv_window_batch(const float* kv_raw, const float* norm_w, const int32_t* po
 /// Bytes of device workspace compress() needs.
 size_t compress_workspace_bytes();
 
+/// The types the compressor and the indexer's query projection read: ggml's BF16, Q8_0 and Q5_K.
+constexpr int kProjBf16 = 30, kProjQ8_0 = 8, kProjQ5_K = 13;
+constexpr bool proj_type_supported(int type) { return type == kProjBf16 || type == kProjQ8_0 || type == kProjQ5_K; }
+
 struct CompressArgs {
     int ratio = 2;                      ///< 1 (HCA layers) or 2 (CSA layers)
     float rms_eps = 1e-20f;
     int n_embd = 5120;
-    const uint16_t* w_kv = nullptr;     ///< bf16 [512][n_embd]  (attn_compressor_kv)
-    const uint16_t* w_gate = nullptr;   ///< bf16 [512][n_embd]  (attn_compressor_gate); null for ratio 1
+    const uint16_t* w_kv = nullptr;     ///< [512][n_embd] of w_kv_type  (attn_compressor_kv)
+    const uint16_t* w_gate = nullptr;   ///< [512][n_embd] of w_gate_type  (attn_compressor_gate); null for ratio 1
+    int w_kv_type = kProjBf16;          ///< a projection type (proj_type_supported)
+    int w_gate_type = kProjBf16;
     const float* norm_w = nullptr;      ///< [512]  (attn_compressor_norm)
     const uint16_t* w_idx_k = nullptr;  ///< bf16 [128][512] (indexer.attn_k); null when the layer has no indexer key
     const float* idx_k_norm_w = nullptr;///< [128]
@@ -135,7 +141,8 @@ struct IndexerArgs {
                                         ///< only the rows the last token can see are read or scored
     int block_size = 8;                 ///< candidate block size (rows)
     int cand_blocks = kMaxCandBlocks;   ///< candidate blocks kept by Level1 (at most kMaxCandBlocks)
-    const uint16_t* w_q = nullptr;      ///< bf16 [4096][1280]  (indexer.attn_q_b)
+    const uint16_t* w_q = nullptr;      ///< [4096][1280] of w_q_type  (indexer.attn_q_b)
+    int w_q_type = kProjBf16;           ///< a projection type (proj_type_supported)
     const uint16_t* w_proj = nullptr;   ///< bf16 [32][n_embd]  (indexer.proj)
     const float* rope_freq = nullptr;   ///< the layer's table
     CacheFormat format = CacheFormat::Fp8;
@@ -168,5 +175,10 @@ size_t top_rows_workspace_bytes(int max_rows);
 
 /// y[t][o] = dot(w[o][0..in), x[t][0..in)) with bf16 weights, in a multiple of 8, T <= kMaxT.
 void gemv_bf16(const uint16_t* w, const float* x, int n_tokens, int in, int out, float* y, void* stream);
+
+/// gemv_bf16 for a weight of ggml type `type`: BF16 as gemv_bf16, Q8_0 and Q5_K read block by block as published, each
+/// value dequantized to fp32 as ggml does and multiplied by the fp32 activation (no weight is rounded to a narrower
+/// type). `in` is a multiple of 8 (BF16), 32 (Q8_0) or 256 (Q5_K).
+void gemv_w(int type, const void* w, const float* x, int n_tokens, int in, int out, float* y, void* stream);
 
 }  // namespace basalt::models::deepseek41

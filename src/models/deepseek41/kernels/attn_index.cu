@@ -68,11 +68,14 @@ void rope_freq_table(const RopeParams& p, float* out) {
 }
 }  // namespace basalt::models::deepseek41
 
+#include <climits>
+
 #include "attn_index_common.cuh"
 #include "attn_index_window.cuh"
 #include "attn_index_score.cuh"
 #include "attn_index_topk.cuh"
 #include "attn_index_batch.cuh"
+#include "attn_index_qproj.cuh"
 
 namespace basalt::models::deepseek41 {
 
@@ -83,6 +86,28 @@ void gemv_bf16(const uint16_t* w, const float* x, int n_tokens, int in, int out,
     gemv_bf16_kernel<<<(out * n_tokens + kGemvWarps - 1) / kGemvWarps, 32 * kGemvWarps, 0, as_stream(stream)>>>(
         w, x, n_tokens, in, out, y);
     check_launch("gemv_bf16");
+}
+
+namespace {
+void gemv_q(int type, const void* w, const float* x, int n_tokens, int in, int out, float* y, void* stream) {
+    if (type != kProjQ8_0 && type != kProjQ5_K) throw std::invalid_argument("gemv_q: unsupported weight type");
+    if (n_tokens < 1 || in % (type == kProjQ8_0 ? 32 : 256) || out < 1) throw std::invalid_argument("gemv_q: bad shape");
+    const int64_t warps = (int64_t) out * n_tokens;
+    if (warps > (int64_t) INT_MAX - kGemvWarps) throw std::invalid_argument("gemv_q: too many rows");
+    const int blocks = (int) ((warps + kGemvWarps - 1) / kGemvWarps);
+    const uint8_t* wb = static_cast<const uint8_t*>(w);
+    if (type == kProjQ8_0)
+        gemv_q_kernel<kProjQ8_0><<<blocks, 32 * kGemvWarps, 0, as_stream(stream)>>>(wb, x, n_tokens, in, out, y);
+    else
+        gemv_q_kernel<kProjQ5_K><<<blocks, 32 * kGemvWarps, 0, as_stream(stream)>>>(wb, x, n_tokens, in, out, y);
+    check_launch("gemv_q");
+}
+}  // namespace
+
+void gemv_w(int type, const void* w, const float* x, int n_tokens, int in, int out, float* y, void* stream) {
+    if (type == kProjBf16) return gemv_bf16(static_cast<const uint16_t*>(w), x, n_tokens, in, out, y, stream);
+    if (n_tokens > kMaxT) throw std::invalid_argument("gemv_w: bad token count");
+    gemv_q(type, w, x, n_tokens, in, out, y, stream);
 }
 
 void kv_window(const float* kv_raw, const float* norm_w, const int32_t* pos, int n_tokens, float rms_eps,
@@ -125,8 +150,8 @@ void compress(const CompressArgs& a, const float* x, const int32_t* pos, int n_t
     float* csc = ckv + kMaxT * kLatent;
     float* pre = csc + kMaxT * kLatent;
     int32_t* row_of = reinterpret_cast<int32_t*>(pre + kMaxT * kLatent);
-    gemv_bf16(a.w_kv, x, n_tokens, a.n_embd, kLatent, ckv, stream);
-    if (a.ratio > 1) gemv_bf16(a.w_gate, x, n_tokens, a.n_embd, kLatent, csc, stream);
+    gemv_w(a.w_kv_type, a.w_kv, x, n_tokens, a.n_embd, kLatent, ckv, stream);
+    if (a.ratio > 1) gemv_w(a.w_gate_type, a.w_gate, x, n_tokens, a.n_embd, kLatent, csc, stream);
     compress_kernel<<<1, kLatent, 0, s>>>(ckv, a.ratio > 1 ? csc : nullptr, pos, n_tokens, a.ratio, a.rms_eps, a.norm_w,
                                           a.rope_freq, a.state_kv, a.state_score,
                                           a.comp_kv, pre, row_of, a.format == CacheFormat::Fp8);
@@ -144,8 +169,8 @@ void compress_window(const CompressArgs& a, const float* x, const int32_t* pos, 
     float* csc = ckv + kMaxT * kLatent;
     float* pre = csc + kMaxT * kLatent;
     int32_t* row_of = reinterpret_cast<int32_t*>(pre + kMaxT * kLatent);
-    gemv_bf16(a.w_kv, x, n_tokens, a.n_embd, kLatent, ckv, stream);
-    if (a.ratio > 1) gemv_bf16(a.w_gate, x, n_tokens, a.n_embd, kLatent, csc, stream);
+    gemv_w(a.w_kv_type, a.w_kv, x, n_tokens, a.n_embd, kLatent, ckv, stream);
+    if (a.ratio > 1) gemv_w(a.w_gate_type, a.w_gate, x, n_tokens, a.n_embd, kLatent, csc, stream);
     compress_batch_kernel<<<n_tokens, kLatent, 0, s>>>(ckv, a.ratio > 1 ? csc : nullptr, pos, a.ratio, a.rms_eps, a.norm_w,
                                                        a.rope_freq, a.state_kv, a.state_score,
                                                        a.comp_kv, pre, row_of, a.format == CacheFormat::Fp8);
@@ -237,7 +262,7 @@ void indexer_rank(const IndexerArgs& a, const float* qr, const int32_t* pos, int
     if (n_tokens < 1 || n_tokens > kMaxT || a.n_comp < 1) throw std::invalid_argument("indexer_rank: bad args");
     cudaStream_t s = as_stream(stream);
     const IdxWs w = carve(workspace, a.n_comp);
-    gemv_bf16(a.w_q, qr, n_tokens, 1280, kIdxHeads * kIdxDim, w.iq, stream);
+    gemv_w(a.w_q_type, a.w_q, qr, n_tokens, 1280, kIdxHeads * kIdxDim, w.iq, stream);
     idx_rope_round_kernel<<<dim3(n_tokens, kIdxHeads), kIdxDim, 0, s>>>(w.iq, pos, a.rope_freq, a.format == CacheFormat::Fp8);
     const int n_blk = (a.n_comp + a.block_size - 1) / a.block_size;
     const float w_scale = 1.0f / sqrtf((float) (kIdxHeads * kIdxDim));
@@ -292,6 +317,11 @@ void gemm_bf16(const uint16_t* w, const float* x, int n_tokens, int in, int out,
     check_launch("gemm_bf16");
 }
 
+void gemm_w(int type, const void* w, const float* x, int n_tokens, int in, int out, float* y, void* stream) {
+    if (type == kProjBf16) return gemm_bf16(static_cast<const uint16_t*>(w), x, n_tokens, in, out, y, stream);
+    gemv_q(type, w, x, n_tokens, in, out, y, stream);
+}
+
 void window_stage_copy(const uint8_t* ring, uint8_t* stage, int stage_cap, int64_t p_lo, int count, CacheFormat fmt,
                        void* stream) {
     if (count <= 0) return;
@@ -320,8 +350,8 @@ void compress_batch(const CompressArgs& a, const float* x, const int32_t* pos, i
     float* csc = ckv + (size_t) n_tokens * kLatent;
     float* pre = csc + (size_t) n_tokens * kLatent;
     int32_t* row_of = reinterpret_cast<int32_t*>(pre + (size_t) n_tokens * kLatent);
-    gemm_bf16(a.w_kv, x, n_tokens, a.n_embd, kLatent, ckv, stream);
-    if (a.ratio > 1) gemm_bf16(a.w_gate, x, n_tokens, a.n_embd, kLatent, csc, stream);
+    gemm_w(a.w_kv_type, a.w_kv, x, n_tokens, a.n_embd, kLatent, ckv, stream);
+    if (a.ratio > 1) gemm_w(a.w_gate_type, a.w_gate, x, n_tokens, a.n_embd, kLatent, csc, stream);
     const float* sc = a.ratio > 1 ? csc : nullptr;
     compress_batch_kernel<<<n_tokens, kLatent, 0, s>>>(ckv, sc, pos, a.ratio, a.rms_eps, a.norm_w, a.rope_freq, a.state_kv,
                                                        a.state_score, a.comp_kv, pre, row_of, a.format == CacheFormat::Fp8);
@@ -356,7 +386,7 @@ void indexer_select_batch(const IndexerArgs& a, const float* qr, const float* x,
     if (n_tokens < 1 || n_tokens > 65535 || a.n_comp < 1) throw std::invalid_argument("indexer_select_batch: bad args");
     cudaStream_t s = as_stream(stream);
     const IdxWs w = carve_batch(workspace, n_tokens, a.n_comp);
-    gemm_bf16(a.w_q, qr, n_tokens, 1280, kIdxHeads * kIdxDim, w.iq, stream);
+    gemm_w(a.w_q_type, a.w_q, qr, n_tokens, 1280, kIdxHeads * kIdxDim, w.iq, stream);
     idx_rope_round_kernel<<<dim3(n_tokens, kIdxHeads), kIdxDim, 0, s>>>(w.iq, pos, a.rope_freq, a.format == CacheFormat::Fp8);
     gemm_bf16(a.w_proj, x, n_tokens, a.n_embd, kIdxHeads, w.iw, stream);
     const int n_blk = (a.n_comp + a.block_size - 1) / a.block_size;

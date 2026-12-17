@@ -1,7 +1,9 @@
 // Parity test of the DeepSeek-V4.1 attention index side (window ring, compressor, indexer) at the real geometry:
 // random inputs against a double-precision host reference with the cache roundings, the packed window rows against the
 // CPU packing byte for byte, independence from the call width T and the position, and a microbench.
+#include "basalt/artifact/dequant.hpp"
 #include "basalt/models/deepseek41/attn_index.hpp"
+#include "basalt/models/deepseek41/prefill_index.hpp"
 #include "test_util.hpp"
 
 #include <cuda_fp16.h>
@@ -232,6 +234,73 @@ void test_frozen(Verdict& v) {
                 (unsigned long long) hg, (unsigned long long) kGemv, (unsigned long long) hc, (unsigned long long) kComp);
     v.expect(hg == kGemv, "gemv_bf16 bits equal the frozen kernel");
     v.expect(hc == kComp, "compressor rows and index keys equal the frozen kernels");
+}
+
+// Q8_0 and Q5_K weights, read as published: every value is ggml's dequantization to fp32, so the sums match a
+// double-precision sum of those values to fp32 accumulation, and a (row, token) sum does not depend on the call width.
+std::vector<uint8_t> rand_blocks(int type, int rows, int in, uint32_t seed) {
+    std::mt19937 g(seed);
+    const int per = type == kProjQ8_0 ? 32 : 256, bytes = type == kProjQ8_0 ? 34 : 176;
+    std::vector<uint8_t> b((size_t) rows * (in / per) * bytes);
+    for (auto& x : b) x = (uint8_t) g();
+    for (size_t blk = 0; blk < b.size() / bytes; ++blk) {      // fp16 scales of a size real weights have
+        uint8_t* p = &b[blk * bytes];
+        for (int f = 0; f < (type == kProjQ8_0 ? 1 : 2); ++f) {
+            const __half h = __float2half(0.0005f + 0.002f * (float) (g() % 1000) / 1000.f);
+            std::memcpy(p + 2 * f, &h, 2);
+        }
+    }
+    return b;
+}
+
+void test_quantized_projections(Verdict& v) {
+    const int shapes[][2] = {{D, kLatent}, {1280, kIdxHeads * kIdxDim}};
+    for (int type : {kProjQ8_0, kProjQ5_K}) {
+        const int per = type == kProjQ8_0 ? 32 : 256, bytes = type == kProjQ8_0 ? 34 : 176;
+        for (const auto& sh : shapes) {
+            const int in = sh[0], out = sh[1];
+            const auto blocks = rand_blocks(type, out, in, 70 + type);
+            std::vector<float> wf((size_t) out * in);
+            for (size_t b = 0; b < blocks.size() / bytes; ++b) {
+                if (type == kProjQ8_0) basalt::dequantize_q8_0(&blocks[b * bytes], &wf[b * per]);
+                else basalt::dequantize_q5_K(&blocks[b * bytes], &wf[b * per]);
+            }
+            const int T = 6;
+            const auto x = randn((size_t) T * in, 71, 1.f);
+            Dev<uint8_t> w(blocks);
+            Dev<float> dx(x), y((size_t) kMaxT * out), y1((size_t) out), yb((size_t) 40 * out);
+            gemv_w(type, w.p, dx.p, T, in, out, y.p, nullptr);
+            gemv_w(type, w.p, dx.p + (size_t) 3 * in, 1, in, out, y1.p, nullptr);
+            check(cudaDeviceSynchronize(), "gemv_w");
+            const auto got = y.down(), one = y1.down();
+            double worst = 0;
+            bool narrow = true;
+            for (int t = 0; t < T; ++t)
+                for (int o = 0; o < out; ++o) {
+                    double ref = 0, mag = 0;
+                    for (int i = 0; i < in; ++i) {
+                        const double p = (double) wf[(size_t) o * in + i] * (double) x[(size_t) t * in + i];
+                        ref += p;
+                        mag += std::fabs(p);
+                    }
+                    worst = std::max(worst, std::fabs(got[(size_t) t * out + o] - ref) / (mag + 1e-30));
+                    if (t == 3 && got[(size_t) t * out + o] != one[o]) narrow = false;
+                }
+            std::printf("quantized projection type %d [%d][%d]: worst error %.2e of the sum of magnitudes, width %s\n", type, out,
+                        in, worst, narrow ? "independent" : "DEPENDENT");
+            v.expect(worst < 1e-5, "quantized projection matches the double-precision sum of ggml's values");
+            v.expect(narrow, "a quantized projection row does not depend on the call width");
+            // the prompt path's entry point: any T, the same sums
+            const int Tb = 40;
+            Dev<float> dxb(randn((size_t) Tb * in, 72, 1.f));
+            gemm_w(type, w.p, dxb.p, Tb, in, out, yb.p, nullptr);
+            gemv_w(type, w.p, dxb.p, kMaxT, in, out, y.p, nullptr);
+            check(cudaDeviceSynchronize(), "gemm_w");
+            const auto gb = yb.down(), gv = y.down();
+            v.expect(std::memcmp(gb.data(), gv.data(), (size_t) kMaxT * out * sizeof(float)) == 0,
+                     "gemm_w equals gemv_w on the same rows, bitwise");
+        }
+    }
 }
 
 void test_compress(Verdict& v) {
@@ -721,6 +790,7 @@ int main(int argc, char** argv) {
         test_indexer(v);
     }
     test_frozen(v);
+    test_quantized_projections(v);
     g_fmt = CacheFormat::Fp8;
     test_top_rows(v);
     bench();

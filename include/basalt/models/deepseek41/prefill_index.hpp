@@ -12,6 +12,9 @@ namespace basalt::models::deepseek41 {
 /// y[t][o] = dot(w[o][0..in), x[t][0..in)) for any T; w is bf16, in a multiple of 32.
 void gemm_bf16(const uint16_t* w, const float* x, int n_tokens, int in, int out, float* y, void* stream);
 
+/// gemm_bf16 for a weight of ggml type `type` (gemv_w's types); Q8_0 and Q5_K go through gemv_w's kernel for any T.
+void gemm_w(int type, const void* w, const float* x, int n_tokens, int in, int out, float* y, void* stream);
+
 /// Copies the window rows of positions [p_lo, p_lo + count) from the decode ring (slot p % kWindowSlots) to the
 /// staging ring (slot p % stage_cap, [stage_cap][win_row_bytes(fmt)]).
 void window_stage_copy(const uint8_t* ring, uint8_t* stage, int stage_cap, int64_t p_lo, int count, CacheFormat fmt,

@@ -278,6 +278,8 @@ private:
         ca.n_embd = kAttnEmbd;
         ca.w_kv = (const uint16_t*) wc->ptr;
         ca.w_gate = wg ? (const uint16_t*) wg->ptr : nullptr;
+        ca.w_kv_type = wc->type;
+        ca.w_gate_type = wg ? wg->type : kProjBf16;
         ca.norm_w = (const float*) cn->ptr;
         ca.w_idx_k = ik ? (const uint16_t*) ik->ptr : nullptr;
         ca.idx_k_norm_w = ikn ? (const float*) ikn->ptr : nullptr;
@@ -335,6 +337,7 @@ private:
                     ia.n_embd = kAttnEmbd;
                     ia.n_comp = std::max<int>(1, (int) ((p0 + g0 + n) / ratio));
                     ia.w_q = (const uint16_t*) iqb->ptr;
+                    ia.w_q_type = iqb->type;
                     ia.w_proj = (const uint16_t*) ipj->ptr;
                     ia.rope_freq = c_.freq[1];
                     ia.comp_ik = (*c_.comp_ik)[(size_t) ks];

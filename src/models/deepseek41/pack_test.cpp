@@ -415,10 +415,13 @@ int main() {
             R"("blk.0.indexer.attn_k.weight":{"type_id":30,"shape":[256,16],"offset":80,"bytes":16},)"
             R"("blk.0.ffn_gate_inp.weight":{"type_id":30,"shape":[256,4],"offset":96,"bytes":16},)"
             R"("blk.1.ffn_gate_inp.weight":{"type_id":0,"shape":[256,4],"offset":112,"bytes":16},)"
-            R"("blk.0.attn_kv.weight":{"type_id":8,"shape":[256,16],"offset":128,"bytes":16}})";
+            R"("blk.0.attn_kv.weight":{"type_id":8,"shape":[256,16],"offset":128,"bytes":16},)"
+            R"("blk.1.attn_compressor_kv.weight":{"type_id":8,"shape":[256,16],"offset":144,"bytes":16},)"
+            R"("blk.1.attn_compressor_gate.weight":{"type_id":13,"shape":[256,16],"offset":160,"bytes":16},)"
+            R"("blk.1.indexer.attn_q_b.weight":{"type_id":8,"shape":[256,16],"offset":176,"bytes":16}})";
         Pack p;
         std::string err;
-        check(try_open(sp, p, err), "valid F32/BF16 native tensors + F32/BF16 router + Q8_0 attn_kv accepted", err);
+        check(try_open(sp, p, err), "valid F32/BF16 native tensors + F32/BF16 router + Q8_0 attn_kv + Q8_0/Q5_K compressor and indexer query accepted", err);
     }
     for (const auto& [tname, tid, want] : std::vector<std::tuple<const char*, int, const char*>>{
              {"blk.0.hc_attn_fn.weight", 8, "expected F32 (type 0)"},
@@ -427,10 +430,10 @@ int main() {
              {"blk.0.exp_probs_b_vl.bias", 8, "expected F32 (type 0)"},
              {"output_norm.weight", 8, "expected F32 (type 0)"},
              {"blk.0.ffn_gate_inp.weight", 8, "expected F32 (type 0) or BF16 (type 30)"},
-             {"blk.0.attn_compressor_kv.weight", 8, "expected BF16 (type 30)"},
-             {"blk.0.attn_compressor_gate.weight", 0, "expected BF16 (type 30)"},
+             {"blk.0.attn_compressor_kv.weight", 0, "expected BF16 (type 30), Q8_0 (type 8) or Q5_K (type 13)"},
+             {"blk.0.attn_compressor_gate.weight", 14, "expected BF16 (type 30), Q8_0 (type 8) or Q5_K (type 13)"},
              {"blk.0.indexer.attn_k.weight", 8, "expected BF16 (type 30)"},
-             {"blk.0.indexer.attn_q_b.weight", 0, "expected BF16 (type 30)"},
+             {"blk.0.indexer.attn_q_b.weight", 0, "expected BF16 (type 30), Q8_0 (type 8) or Q5_K (type 13)"},
              {"blk.0.indexer.proj.weight", 8, "expected BF16 (type 30)"},
          }) {
         Spec sp;

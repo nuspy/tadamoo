@@ -16,6 +16,8 @@ CompressArgs KernelOps::compress_args(int il) {
     ca.n_embd = kAttnEmbd;
     ca.w_kv = wc ? (const uint16_t*) wc->ptr : nullptr;
     ca.w_gate = wg ? (const uint16_t*) wg->ptr : nullptr;
+    ca.w_kv_type = wc ? wc->type : kProjBf16;
+    ca.w_gate_type = wg ? wg->type : kProjBf16;
     ca.norm_w = cn ? (const float*) cn->ptr : nullptr;
     ca.w_idx_k = ik ? (const uint16_t*) ik->ptr : nullptr;
     ca.idx_k_norm_w = ikn ? (const float*) ikn->ptr : nullptr;
@@ -136,6 +138,7 @@ bool KernelOps::attn_rows(int il, int n_segs, KernelOps* const* seg, const int* 
         ia.n_embd = kAttnEmbd;
         ia.n_comp = ctx_ / ratio + 1;   // the buffers' row capacity; only the visible rows are scored
         ia.w_q = (const uint16_t*) iqb->ptr;
+        ia.w_q_type = iqb->type;
         ia.w_proj = (const uint16_t*) ipj->ptr;
         ia.rope_freq = freq_[1];
     }

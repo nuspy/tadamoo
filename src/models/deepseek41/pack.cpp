@@ -99,8 +99,9 @@ bool open_pack(const std::string& path, Pack& p, std::string& err) {
         return false;
     }
 
-    // Tensors whose kernels read raw F32 (type 0) or BF16 (type 30) directly without a quantized matvec path.
-    // Keep in sync with F32_GLOBAL / F32_LAYER / F32_OR_BF16_LAYER / BF16_LAYER in tools/convert/arch/deepseek41.py.
+    // Tensors whose kernels read raw F32 (type 0) or BF16 (type 30) directly without a quantized matvec path; the
+    // compressor and the indexer's query projection also read Q8_0 and Q5_K blocks (gemv_w).
+    // Keep in sync with F32_GLOBAL / F32_LAYER / F32_OR_BF16_LAYER / BF16_LAYER / PROJ_LAYER in tools/convert/arch/deepseek41.py.
     const auto validate_tensor_type = [&](const std::string& name, int type) -> bool {
         const char* want = nullptr;
         bool ok = true;
@@ -124,8 +125,10 @@ bool open_pack(const std::string& path, Pack& p, std::string& err) {
                     ok = type == 0 || type == 30;
                     want = "F32 (type 0) or BF16 (type 30)";
                 } else if (suf == "attn_compressor_kv.weight" || suf == "attn_compressor_gate.weight" ||
-                           suf == "indexer.attn_k.weight" || suf == "indexer.attn_q_b.weight" ||
-                           suf == "indexer.proj.weight") {
+                           suf == "indexer.attn_q_b.weight") {
+                    ok = type == 30 || type == 8 || type == 13;
+                    want = "BF16 (type 30), Q8_0 (type 8) or Q5_K (type 13)";
+                } else if (suf == "indexer.attn_k.weight" || suf == "indexer.proj.weight") {
                     ok = type == 30;
                     want = "BF16 (type 30)";
                 }
