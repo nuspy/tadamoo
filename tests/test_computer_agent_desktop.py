@@ -386,3 +386,80 @@ def test_the_backend_choice_is_kept_beside_the_screen_choice(tmp_path):
     prefs = ComputerPrefs(tmp_path / "computer.json")
     assert prefs.write(True, 2, "agent-desktop")["backend"] == "agent-desktop"
     assert prefs.read() == {"enabled": True, "monitor": 2, "backend": "agent-desktop"}
+
+# -- release 1.4: the default mode refuses what takes the focus, the clipboard or the front window; typing and a click by position are tried without real input -----------------
+
+def modern(tmp_path, **responses):
+    return Rig(tmp_path, responses={"version": ok("version", {"version": "1.4.1", "os": "windows"}), **responses})
+
+
+def test_the_fast_ref_switch_goes_to_the_program_unless_the_person_turns_it_off(tmp_path, monkeypatch):
+    rig = Rig(tmp_path / "one")
+    rig.call("computer_ui_tree")
+    assert {c["fast_refs"] for c in rig.calls()} == {"1"}
+    monkeypatch.setenv("TADAMOO_COMPUTER_FAST_REFS", "0")
+    off = Rig(tmp_path / "two")
+    off.call("computer_ui_tree")
+    assert {c["fast_refs"] for c in off.calls()} == {None}
+
+
+def test_from_release_1_4_a_key_the_clipboard_and_the_window_in_front_ask_for_real_input_at_once(tmp_path):
+    rig = modern(tmp_path)
+    rig.call("computer_key", combo="Ctrl+S")
+    assert rig.sent("press")[-1]["argv"] == ["--headed", "press", "ctrl+s"]
+    rig.call("computer_clipboard_set", text="abc")
+    assert rig.sent("clipboard-set")[-1]["argv"] == ["--headed", "clipboard-set", "--stdin"]
+    rig.call("computer_focus_window", window=10)
+    assert rig.sent("focus-window")[-1]["argv"] == ["--headed", "focus-window", "--window-id", "w-10"]
+    assert len(rig.sent("press")) == 1 and len(rig.sent("clipboard-set")) == 1                 # no refused first try to spend a call on
+
+
+def test_an_older_program_keeps_the_calls_it_always_had(rig):
+    rig.call("computer_key", combo="Ctrl+S")
+    assert rig.sent("press")[-1]["argv"] == ["press", "ctrl+s"]
+    rig.call("computer_clipboard_set", text="abc")
+    assert rig.sent("clipboard-set")[-1]["argv"] == ["clipboard-set", "--stdin"]
+
+
+def test_from_release_1_4_typing_on_windows_is_tried_without_real_input_and_once_with_it_when_the_program_refuses_before_sending(tmp_path):
+    rig = modern(tmp_path / "a")
+    rig.call("computer_ui_tree")
+    assert rig.call("computer_type_text", text="abc", element=2) == "Typed 3 character(s)."
+    assert [c["argv"] for c in rig.sent("type")] == [["type", "@s1:e3", "--stdin"]]
+    refused = modern(tmp_path / "b", type=[err("type", "POLICY_DENIED"), ok("type", {})])
+    refused.call("computer_ui_tree")
+    assert refused.call("computer_type_text", text="abc", element=2) == "Typed 3 character(s)."
+    assert [c["argv"] for c in refused.sent("type")] == [["type", "@s1:e3", "--stdin"], ["--headed", "type", "@s1:e3", "--stdin"]]
+    sent_already = modern(tmp_path / "c", type=err("type", "POLICY_DENIED", retry="unsafe"))
+    sent_already.call("computer_ui_tree")
+    assert "error" in sent_already.call("computer_type_text", text="abc", element=2)
+    assert len(sent_already.sent("type")) == 1                                                 # it may have been typed: never typed a second time
+
+
+def test_from_release_1_4_a_left_click_by_position_presses_what_is_there_without_the_pointer(tmp_path):
+    rig = modern(tmp_path)
+    rig.call("computer_screenshot", window=10)
+    rig.call("computer_click", x=10, y=20)
+    assert rig.sent("mouse-click")[-1]["argv"] == ["mouse-click", "--window-id", "w-10", "--window-xy=10,20", "--button", "left", "--count", "1"]
+    assert len(rig.sent("mouse-click")) == 1
+
+
+def test_a_click_by_position_falls_back_to_the_pointer_when_nothing_there_can_be_pressed_or_the_click_is_not_a_plain_left_one(tmp_path):
+    rig = modern(tmp_path / "a", **{"mouse-click": [err("mouse-click", "ACTION_NOT_SUPPORTED"), ok("mouse-click", {})]})
+    rig.call("computer_screenshot", window=10)
+    rig.call("computer_click", x=10, y=20)
+    assert [c["argv"] for c in rig.sent("mouse-click")] == [["mouse-click", "--window-id", "w-10", "--window-xy=10,20", "--button", "left", "--count", "1"],
+                                                            ["--headed", "mouse-click", "--xy=110,120", "--button", "left", "--count", "1"]]
+    other = modern(tmp_path / "b")
+    other.call("computer_screenshot", window=10)
+    other.call("computer_click", x=10, y=20, button="right")
+    other.call("computer_click", x=10, y=20, double=True)
+    assert all(c["argv"][0] == "--headed" for c in other.sent("mouse-click"))
+
+
+def test_a_click_by_position_over_two_windows_is_made_with_the_pointer(tmp_path):
+    overlapping = [dict(WINDOWS[0]), dict(WINDOWS[1], bounds=box(150, 150, 400, 300)), WINDOWS[2]]
+    rig = modern(tmp_path, **{"list-windows": ok("list-windows", overlapping)})
+    rig.call("computer_screenshot", window=10)
+    rig.call("computer_click", x=100, y=100)                                                   # screen 200,200: both windows cover it
+    assert rig.sent("mouse-click")[-1]["argv"][0] == "--headed"

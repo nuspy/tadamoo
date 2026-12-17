@@ -93,6 +93,15 @@ key left pressed would be worse); a read is. A dangerous shortcut (Alt+F4, Win+L
 repeating is safe (`disposition.retry`): nothing was sent, or it may already have happened, so look at the screen first. The program's own state (snapshots, which can hold private screen text) is in
 `<data>/tools/agent-desktop/state/`. `launch` (starting programs) is not offered: it would start any program outside the shell's deny list.
 
+**Release 1.4 and later.** The program's default mode then refuses a key (`press`) without `--app` or `--window-id`, the clipboard and bringing a window forward, before sending anything, so TaDaMoo asks for real input
+(`--headed`) for those at once. Typing on Windows and a plain left click by position are tried without it first: a click is made on what is pressable at that point of the one window that covers it (`mouse-click --window-id
+--window-xy`, no pointer, the window stays where it is), and when nothing there can be pressed, or several windows cover the point, it is made with the pointer. A refusal that sent nothing is repeated once with real input; one that may
+have sent something is not. Older releases keep the calls they always had.
+
+**Fast refs.** The vendored program carries a local patch (`third_party/agent-desktop/patches/`, [vendored-tools.md](vendored-tools.md)) and TaDaMoo runs it with `AGENT_DESKTOP_FAST_REFS=1`: a ref that was unique when the tree was read, also
+one scoped by its ancestors, is landed at its recorded path and confirmed on the element, without reading the whole window again: about 55 to 85 ms instead of 250 to 480 on Explorer. What it gives up is that the program no longer refuses a ref
+that became ambiguous after the tree was read (an identical element that appeared in between). `TADAMOO_COMPUTER_FAST_REFS=0` in the server's environment keeps the program's full resolution. A release without the patch ignores the variable.
+
 **Updating.** agent-desktop is shipped with the installers; a newer release is taken with Wallet > Computer control > Update agent-desktop, or `python -m tadamoo.computer install` (`status` and `path` too; `--dir`, `--tag`), whose copy is used before the shipped one. Only on that click or command: it reads the latest release from
 `api.github.com`, downloads the archive for this system from `github.com/vercel-labs/agent-desktop/releases/download` (anything else is refused), checks its SHA-256 against the release's digest or `checksums.txt`
 (a release with no checksum is installed with that said), unpacks plain files only, replaces the old files and keeps `state/`. The page shows the version and `agent-desktop status` (accessibility access).

@@ -3,7 +3,9 @@ by a ref, without moving the mouse. It is run as a subprocess, one command at a 
 `disposition`). The tools and the session are the same as with the native backend (docs/computer-control.md): element numbers are mapped to the refs here.
 
 What it does that the native backend cannot: act on an element without the pointer or the focus (click, set a value, scroll), on any window, also one behind another.
-What it still does with the real pointer and keyboard (`--headed`): double and right click, typing and dragging on Windows, and anything by position.
+What it still does with the real pointer and keyboard (`--headed`): double and right click, dragging, typing where the program says it needs it, and anything by position that no
+element at that point can take. From release 1.4 it tries without the pointer first for typing on Windows and for a plain left click by position, and asks for real input only
+for what takes the keyboard focus, the clipboard or the window in front by itself (a key, the clipboard, bringing a window forward).
 Typed text goes to the program on its standard input, never in its arguments (a vault value would show in the list of processes).
 Pictures, the list of screens and the pointer position come from this system's native backend when it can give them (a picture of an area, scaled), else from the program.
 """
@@ -24,6 +26,9 @@ from tadamoo.sandbox import cancelled
 
 PROTOCOL = "2"                       # the major version of the JSON envelope this code reads
 CALL_SECONDS = 60.0
+MODERN = (1, 4, 0)                   # from this release the default mode refuses a key, the clipboard and the window in front without real input, and a click by position can be made without the pointer
+FAST_REFS_VARIABLE = "AGENT_DESKTOP_FAST_REFS"          # the program's own switch: a ref unique at capture is landed at its recorded path and confirmed, without counting the whole window
+FAST_REFS_OFF = "TADAMOO_COMPUTER_FAST_REFS"            # set to 0 to keep the program's full resolution of every ref (slower, and it refuses a ref that turned ambiguous after the tree was read)
 SNAPSHOT_MS = 8000                   # the observation budget of a snapshot (a Chromium window can take a while to settle)
 TREE_DEPTH = 14
 # Commands that need real pointer or keyboard input (--headed) whatever the system; and those that need it on Windows only.
@@ -31,6 +36,8 @@ ALWAYS_HEADED = {"mouse-click", "mouse-move", "mouse-wheel", "drag", "double-cli
 WINDOWS_HEADED = {"type", "right-click", "focus"}
 # On other systems these are tried without the pointer first; a refusal for want of physical input (POLICY_DENIED) is tried once with it.
 RETRY_HEADED = {"type", "right-click", "focus", "focus-window", "scroll"}
+# From MODERN: asked for with real input at once, because refusing them is what the program does by default.
+MODERN_HEADED = {"press", "clipboard-set", "clipboard-clear", "focus-window"}
 # Real input is never cut short by Stop: a pointer button or a key left pressed would be worse than the second it takes to finish.
 UNINTERRUPTIBLE = ALWAYS_HEADED | {"press", "type", "right-click", "click", "set-value", "clear", "select", "toggle", "check", "uncheck", "expand", "collapse", "scroll", "clipboard-set"}
 KEY_NAMES = {"enter": "return", "win": "cmd", "escape": "escape", "backspace": "backspace"}
@@ -81,6 +88,10 @@ class AdCli:
         if self.home is not None:
             self.home.parent.mkdir(parents=True, exist_ok=True)     # the program makes the folder itself: it refuses one it did not make (its permissions must be private)
             env["AGENT_DESKTOP_HOME"] = str(self.home)             # snapshots can hold private screen text: they stay in TaDaMoo's own folder
+        if env.get(FAST_REFS_OFF, "") == "0":
+            env.pop(FAST_REFS_VARIABLE, None)
+        else:
+            env[FAST_REFS_VARIABLE] = "1"                           # a program without the switch ignores it
         return env
 
     def run(self, args: List[str], stdin: Optional[str] = None, headed: bool = False, timeout: Optional[float] = None, interruptible: bool = True) -> Dict[str, Any]:
@@ -118,6 +129,12 @@ class AdCli:
         return envelope.get("data") or {}
 
 
+def version_tuple(text: str) -> Tuple[int, int, int]:
+    """'1.4.1' as (1, 4, 1); (0, 0, 0) for anything else."""
+    m = re.match(r"(\d+)\.(\d+)(?:\.(\d+))?", str(text))
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3) or 0)) if m else (0, 0, 0)
+
+
 def _window_number(window_id: str) -> Optional[int]:
     m = re.fullmatch(r"w-(\d+)", str(window_id))
     return int(m.group(1)) if m else None
@@ -144,6 +161,9 @@ class AgentDesktopBackend(Backend):
         except ComputerError as e:
             return str(e)
         return ""
+
+    def _modern(self) -> bool:
+        return not self.unavailable() and version_tuple(self.version) >= MODERN
 
     def _native(self) -> Optional[Backend]:
         return self.native if self.native is not None and not self.native.unavailable() else None
@@ -252,14 +272,18 @@ class AgentDesktopBackend(Backend):
 
     # -- acting -------------------------------------------------------------------------------------------------------
 
-    def _act(self, command: str, args: List[str], stdin: Optional[str] = None, interruptible: Optional[bool] = None) -> str:
+    def _act(self, command: str, args: List[str], stdin: Optional[str] = None, interruptible: Optional[bool] = None, headed: Optional[bool] = None) -> str:
         """One command that changes something; returns a few words about its delivery. Real input (`--headed`) only where it is needed."""
-        headed = command in ALWAYS_HEADED or (self.platform == "win32" and command in WINDOWS_HEADED)
+        modern = self._modern()
+        if headed is None:
+            windows_headed = WINDOWS_HEADED - {"type"} if modern else WINDOWS_HEADED          # from MODERN typing is tried without real input first
+            headed = command in ALWAYS_HEADED or (self.platform == "win32" and command in windows_headed) or (modern and command in MODERN_HEADED)
         flexible = interruptible if interruptible is not None else command not in UNINTERRUPTIBLE
         try:
             data = self.cli.run([command, *args], stdin=stdin, headed=headed, interruptible=flexible)
         except AdError as e:
-            if headed or e.code != "POLICY_DENIED" or command not in RETRY_HEADED:
+            refused = e.code == "POLICY_DENIED" or (modern and command == "type" and e.code == "ACTION_NOT_SUPPORTED")
+            if headed or not refused or command not in RETRY_HEADED or (modern and e.retry == "unsafe"):
                 raise
             data = self.cli.run([command, *args], stdin=stdin, headed=True, interruptible=flexible)
         delivery = str((data.get("disposition") or {}).get("delivery") or "")
@@ -281,7 +305,25 @@ class AgentDesktopBackend(Backend):
             if button == "left" and count == 2:
                 return self._act("double-click", [target])
             raise ComputerError("that click needs a position (x and y), not an element")
+        if button == "left" and count == 1 and self._modern():
+            done = self._click_in_window(target)
+            if done is not None:
+                return done
         return self._act("mouse-click", [f"--xy={self._xy(target)}", "--button", button, "--count", str(count)])
+
+    def _click_in_window(self, point: Tuple[int, int]) -> Optional[str]:
+        """A plain left click on what is pressable at `point` of the one window that covers it, without the pointer and without raising the window. None when it cannot be done
+        that way (no window or several cover the point, or nothing there can be pressed), so the click is made with the pointer."""
+        covering = [w for w in self.windows() if not w.minimized and w.left <= point[0] < w.left + w.width and w.top <= point[1] < w.top + w.height]
+        if len(covering) != 1:
+            return None
+        w = covering[0]
+        try:
+            return self._act("mouse-click", ["--window-id", f"w-{w.id}", f"--window-xy={point[0] - w.left},{point[1] - w.top}", "--button", "left", "--count", "1"], headed=False)
+        except AdError as e:
+            if e.code in ("ACTION_NOT_SUPPORTED", "POLICY_DENIED") and e.retry != "unsafe":
+                return None
+            raise
 
     def drag(self, source: Target, destination: Target) -> str:
         args: List[str] = []

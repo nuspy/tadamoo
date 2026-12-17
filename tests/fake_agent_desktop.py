@@ -1,7 +1,7 @@
 """A stand-in for the agent-desktop program, for the tests (tests/test_computer_agent_desktop.py): it prints JSON envelopes from a file and records every call.
 
 FAKE_AD_STATE is a folder with responses.json: {command: envelope or [envelopes, used one by one] or {"raw": text} or {"sleep": seconds, "then": envelope}}. A command with no
-entry answers ok with a verified delivery. calls.jsonl gets one line per call: the arguments, what came on standard input, and AGENT_DESKTOP_HOME."""
+entry answers ok with a verified delivery. calls.jsonl gets one line per call: the arguments, what came on standard input, AGENT_DESKTOP_HOME and AGENT_DESKTOP_FAST_REFS."""
 import json
 import os
 import sys
@@ -11,7 +11,7 @@ state = os.environ["FAKE_AD_STATE"]
 argv = sys.argv[1:]
 stdin = sys.stdin.buffer.read().decode("utf-8") if "--stdin" in argv else None          # the bytes the tool sends, not the console's code page
 with open(os.path.join(state, "calls.jsonl"), "a", encoding="utf-8") as f:
-    f.write(json.dumps({"argv": argv, "stdin": stdin, "home": os.environ.get("AGENT_DESKTOP_HOME")}) + "\n")
+    f.write(json.dumps({"argv": argv, "stdin": stdin, "home": os.environ.get("AGENT_DESKTOP_HOME"), "fast_refs": os.environ.get("AGENT_DESKTOP_FAST_REFS")}) + "\n")
 command = next((a for a in argv if not a.startswith("-")), "")
 path = os.path.join(state, "responses.json")
 responses = json.load(open(path, encoding="utf-8"))
