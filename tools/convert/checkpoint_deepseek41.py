@@ -513,7 +513,9 @@ def write_dspark(job, directory, kv, name, workers, source_record):
     keys = ["deepseek41.embedding_length", "deepseek41.block_count", "tokenizer.ggml.tokens"]
     keys.extend(k for k in release if k.startswith("deepseek41.dspark."))
     for key in keys:
-        if kv.get(key) != release[key]:
+        if key not in kv and key.startswith("deepseek41.dspark."):
+            kv[key] = release[key]       # a GGUF without the drafter's settings takes the release's
+        elif kv.get(key) != release[key]:
             raise S.ConvertError(f"--dspark: {key} differs between the checkpoint and GGUF")
     with multiprocessing.Pool(workers) as pool:
         c = Converter(ck, pool)

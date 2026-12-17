@@ -126,10 +126,10 @@ class DeepSeek41(Arch):
         "hc_ffn_fn.weight", "hc_ffn_scale.weight", "hc_ffn_base.weight",
     })
     F32_OR_BF16_LAYER = frozenset({"ffn_gate_inp.weight"})
-    BF16_LAYER = frozenset({
-        "attn_compressor_kv.weight", "attn_compressor_gate.weight",
-        "indexer.attn_k.weight", "indexer.attn_q_b.weight", "indexer.proj.weight",
-    })
+    BF16_LAYER = frozenset({"indexer.attn_k.weight", "indexer.proj.weight"})
+    # the compressor's projections and the indexer's query projection also read Q8_0 and Q5_K blocks (gemv_w)
+    PROJ_LAYER = frozenset({"attn_compressor_kv.weight", "attn_compressor_gate.weight", "indexer.attn_q_b.weight"})
+    PROJ_TYPES = (30, 8, 13)
 
     def check_tensors(self, tensors: dict) -> None:
         from model_sections import ConvertError
@@ -149,6 +149,9 @@ class DeepSeek41(Arch):
                     elif suf in self.F32_OR_BF16_LAYER:
                         ok = t.type_id in (0, 30)
                         want = "F32 (type 0) or BF16 (type 30)"
+                    elif suf in self.PROJ_LAYER:
+                        ok = t.type_id in self.PROJ_TYPES
+                        want = "BF16 (type 30), Q8_0 (type 8) or Q5_K (type 13)"
                     elif suf in self.BF16_LAYER:
                         ok = t.type_id == 30
                         want = "BF16 (type 30)"

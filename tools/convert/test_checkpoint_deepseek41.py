@@ -307,6 +307,33 @@ class ReleaseTest(unittest.TestCase):
             with self.assertRaisesRegex(S.ConvertError, key):
                 D.write_dspark(None, self.ck, {**kv, key: []}, "Tiny-DS", 2, convert.source_record)
 
+    def test_gguf_without_drafter_settings_takes_the_releases(self):
+        native = self.run_ck("full.basalt")
+        kv = json.loads(native.read("meta"))["gguf_kv"]
+        for shard in self.ck.glob("*.safetensors"):
+            if not shard.name.startswith("model-00006-"):
+                shard.unlink()
+        g = GGUFWriter()
+        for k, v in kv.items():
+            if k.startswith("tokenizer.") or k in (
+                    "general.architecture", "deepseek41.embedding_length", "deepseek41.block_count"):
+                g.add(k, v)
+        g.add("general.version", "1214")
+        g.add_raw("per_layer_token_embd.weight", [256, 2], "IQ4_NL", bytes(288))
+        g.add_f32("output_norm.weight", np.ones(H))
+        g.add_raw("token_embd.weight", [H, self.V], "Q8_0", bytes(H // 32 * 34 * self.V))
+        out = self.t / "nodraft.basalt"
+        args = dict(gguf=[str(g.write(self.t / "target-nodraft.gguf"))], out=str(out), dspark=str(self.ck), name="Tiny-DS",
+                    workers=2, force=False, mmproj=None, no_vision=False, sections_from=None, mtp_source=None,
+                    mtp_dense=None, draft_vocab=None, compat_bf16=False)
+        convert.convert(type("A", (), args)())
+        pack = ModelFile(str(out))
+        got = json.loads(pack.read("meta"))["gguf_kv"]
+        for k, v in kv.items():
+            if k.startswith("deepseek41.dspark."):
+                self.assertEqual(got[k], v, k)
+        self.assertEqual(pack.read("dspark/gguf"), native.read("dspark/gguf"))
+
     def test_projector(self):
         m = self.run_ck("ds.basalt")
         g, T, data = self.side(m, "vision/mmproj")

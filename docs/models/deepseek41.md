@@ -15,6 +15,8 @@ python3 tools/convert/convert.py --gguf UD-IQ1_M/DeepSeek-V4.1-Flash-1214-UD-IQ1
     --dspark DeepSeek-V4.1-Flash-1214 --mmproj mmproj-BF16.gguf --out DeepSeek-V4.1-Flash-1214-UD-IQ1_M.basalt
 ```
 
+A GGUF that stores the compressor and indexer projections as Q8_0 or Q5_K (OrcaRouter's Mix builds) converts as it is: the engine reads those blocks as published.
+
 Use Unsloth's projector and the [matching DeepSeek release](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214)
 for the drafter. The directory needs only `config.json`, `model.safetensors.index.json`, `tokenizer.json`,
 `tokenizer_config.json` and the shards containing `mtp.*` (44 to 46 of 48). Omit `--dspark` for plain decode or

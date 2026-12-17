@@ -47,8 +47,9 @@ class DeepSeek41Test(unittest.TestCase):
         convert.export_tokenizer = self._orig
         self.tmp.cleanup()
 
-    def write_model(self, path, table_type="IQ4_NL"):
-        """A tiny deepseek41 GGUF whose Engram table is `table_type`; every raw tensor lands in self.raw."""
+    def write_model(self, path, table_type="IQ4_NL", extra=()):
+        """A tiny deepseek41 GGUF whose Engram table is `table_type`, plus the raw tensors `extra` (name, shape, type,
+        bytes); every raw tensor lands in self.raw."""
         rng = np.random.default_rng(3)
         g = GGUFWriter()
         P = "deepseek41."
@@ -83,6 +84,9 @@ class DeepSeek41Test(unittest.TestCase):
             raw(f"blk.{l}.attn_q_a.weight", [256, 2], "Q6_K", 2)
             for role, ty in (("gate", GU[l]), ("up", GU[l]), ("down", DOWN[l])):
                 raw(f"blk.{l}.ffn_{role}_exps.weight", [256, 2, N_EXPERT], ty, 2 * N_EXPERT)
+        for name, shape, ty, nbytes in extra:
+            self.raw[name] = rng.bytes(nbytes)
+            g.add_raw(name, shape, ty, self.raw[name])
         return g.write(path)
 
     def args(self, **kw):
@@ -171,10 +175,24 @@ class DeepSeek41Test(unittest.TestCase):
             convert.convert(self.args(gguf=[str(p)]))
         self.assertIn("IQ4_NL, Q5_K, Q6_K, MXFP4 or MXFP8", str(cm.exception))
 
+    def test_quantized_projections_are_stored_as_published(self):
+        extra = (("blk.0.attn_compressor_kv.weight", [32, 2], "Q8_0", 68),
+                 ("blk.0.attn_compressor_gate.weight", [256, 2], "Q5_K", 352),
+                 ("blk.0.indexer.attn_q_b.weight", [32, 2], "Q8_0", 68))
+        gguf = self.write_model(self.t / "proj-00001-of-00001.gguf", self.engram_type, extra)
+        convert.convert(self.args(gguf=[str(gguf)]))
+        m = ModelFile(str(self.t / "out.basalt"))
+        meta = json.loads(m.read("meta"))
+        gg = m.read("gguf")
+        for name, _, ty, nbytes in extra:
+            t = meta["tensors"][name]
+            self.assertEqual(t["type"], ty)
+            self.assertEqual(gg[t["offset"]:t["offset"] + nbytes], self.raw[name], name)
+
     def test_bad_dense_tensor_type_is_refused_by_convert(self):
         for name, ty, want in (
             ("blk.0.hc_attn_fn.weight", "Q8_0", "F32"),
-            ("blk.0.attn_compressor_kv.weight", "Q8_0", "BF16"),
+            ("blk.0.indexer.attn_k.weight", "Q8_0", "BF16"),
         ):
             for dry in (False, True):
                 with self.subTest(name=name, dry_run=dry):
@@ -437,6 +455,9 @@ class DenseTypeValidationTest(unittest.TestCase):
             "blk.0.ffn_gate_inp.weight": self._t(30, "BF16"),
             "blk.1.ffn_gate_inp.weight": self._t(0, "F32"),
             "blk.0.attn_kv.weight": self._t(8, "Q8_0"),
+            "blk.1.attn_compressor_kv.weight": self._t(8, "Q8_0"),
+            "blk.1.attn_compressor_gate.weight": self._t(13, "Q5_K"),
+            "blk.1.indexer.attn_q_b.weight": self._t(8, "Q8_0"),
         }
         self.arch.check_tensors(tensors)
 
@@ -448,8 +469,11 @@ class DenseTypeValidationTest(unittest.TestCase):
             ("output_norm.weight", 8, "Q8_0", "F32 (type 0)"),
             ("blk.0.exp_probs_b_vl.bias", 8, "Q8_0", "F32 (type 0)"),
             ("blk.0.ffn_gate_inp.weight", 8, "Q8_0", "F32 (type 0) or BF16 (type 30)"),
-            ("blk.0.attn_compressor_kv.weight", 8, "Q8_0", "BF16 (type 30)"),
+            ("blk.0.attn_compressor_kv.weight", 0, "F32", "BF16 (type 30), Q8_0 (type 8) or Q5_K (type 13)"),
+            ("blk.0.attn_compressor_gate.weight", 14, "Q6_K", "BF16 (type 30), Q8_0 (type 8) or Q5_K (type 13)"),
+            ("blk.0.indexer.attn_q_b.weight", 0, "F32", "BF16 (type 30), Q8_0 (type 8) or Q5_K (type 13)"),
             ("blk.0.indexer.attn_k.weight", 0, "F32", "BF16 (type 30)"),
+            ("blk.0.indexer.attn_k.weight", 8, "Q8_0", "BF16 (type 30)"),
             ("blk.0.indexer.proj.weight", 8, "Q8_0", "BF16 (type 30)"),
         ):
             with self.assertRaises(ConvertError) as cm:
