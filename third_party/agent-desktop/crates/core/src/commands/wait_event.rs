@@ -60,7 +60,9 @@ pub(crate) fn wait_for_event(
             validate_signal_scope(&filter, &baseline)?;
             (Some(baseline), None)
         }
-        Some(Err(error)) if is_retryable(&error) => (None, Some(error_evidence(&error))),
+        Some(Err(error)) if error.is_retryable_poll_failure() => {
+            (None, Some(error_evidence(&error)))
+        }
         Some(Err(error)) => return Err(AppError::Adapter(error)),
         None => (None, None),
     };
@@ -125,7 +127,7 @@ pub(crate) fn wait_for_event(
                     }
                 }
             }
-            Err(err) if is_retryable(&err) => {
+            Err(err) if err.is_retryable_poll_failure() => {
                 last_error = Some(error_evidence(&err));
             }
             Err(err) => return Err(AppError::Adapter(err)),
@@ -235,16 +237,6 @@ fn find_match<'a>(
     })
 }
 
-/// Whether a capture error is worth polling past: the transient codes, minus
-/// the ones that say they settle. An `APP_UNRESPONSIVE` that names a stopped
-/// scoped target carries `retryable: false` and ends the wait at once.
-fn is_retryable(error: &AdapterError) -> bool {
-    matches!(
-        error.code,
-        ErrorCode::Timeout | ErrorCode::ElementNotFound | ErrorCode::AppUnresponsive
-    ) && error.permits_retry_by_default()
-}
-
 fn error_evidence(error: &AdapterError) -> Value {
     json!({
         "code": error.code.as_str(),
@@ -261,6 +253,8 @@ pub(crate) fn parse_event_kind(event: &str) -> Result<EventKind, AppError> {
         )
     })
 }
+
+const EVENT_TIMEOUT_ADVICE: &str = "An event wait sees only events after its baseline, which is taken when the wait starts, or before the earlier entries run inside a batch. An event that already happened cannot be seen, so retrying this wait repeats the same miss. Check the current state with a state wait (wait --window <title> or wait --surface <kind>) or with list-windows. When an action causes the event, put the action and the event wait in one batch.";
 
 fn timeout_err(
     event: &str,
@@ -284,12 +278,14 @@ fn timeout_err(
     if let Some(err) = last_error {
         details["last_error"] = err;
     }
-    Err(AppError::Adapter(
-        AdapterError::timeout(format!(
-            "Event '{event}' did not occur within {timeout_ms}ms"
-        ))
-        .with_details(details),
-    ))
+    let mut error = AdapterError::timeout(format!(
+        "Event '{event}' did not occur within {timeout_ms}ms"
+    ));
+    if baseline.is_some() {
+        details["retryable"] = json!(false);
+        error = error.with_suggestion(EVENT_TIMEOUT_ADVICE);
+    }
+    Err(AppError::Adapter(error.with_details(details)))
 }
 
 #[cfg(test)]
@@ -299,3 +295,7 @@ mod tests;
 #[cfg(test)]
 #[path = "wait_event_stopped_tests.rs"]
 mod stopped_tests;
+
+#[cfg(test)]
+#[path = "wait_event_timeout_tests.rs"]
+mod timeout_tests;

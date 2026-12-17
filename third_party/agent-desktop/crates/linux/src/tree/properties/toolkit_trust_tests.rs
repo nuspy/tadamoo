@@ -1,5 +1,5 @@
 use super::*;
-use crate::tree::capabilities::text_units::LengthUnit;
+use crate::tree::capabilities::text_selection::LengthUnit;
 
 #[test]
 fn toolkit_policy_matrix() {

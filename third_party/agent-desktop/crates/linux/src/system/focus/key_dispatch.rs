@@ -1,53 +1,42 @@
+use crate::system::process::process_instance::same_run;
 use agent_desktop_core::{
     ActionResult, AdapterError, Deadline, DeliverySemantics, ErrorCode, InteractionLease,
     InteractionPolicy, KeyCombo, ProcessIdentity, WindowInfo,
 };
 use serde_json::json;
 
-use crate::input::backend::Backend;
-use crate::input::physical::target_keyboard::press_for_process;
-use crate::input::physical::target_world::{LiveWorld, PhysicalWorld};
+use crate::input::deliver::{Decision, Gesture, Request, Scope, decide_route, window_not_active};
+use crate::input::physical::target_keyboard::{Chord, press_for_process};
+use crate::input::physical::target_world::LiveWorld;
+use crate::system::display::display_error::display_cause_error;
+use crate::system::display::session_capabilities::{DesktopTransport, SessionCapabilities};
+use crate::system::display::session_route::{Intent, Route};
+use crate::system::process::consent_surface::{
+    refuse_consent_surface, refuse_focused_consent_surface,
+};
 use crate::system::process::process_lookup::Lookup;
 use crate::system::window::window_ops::{require_complete_frames, windows_of_process};
-use crate::system::x11::stacking::stacking_source::StackingSource;
-use crate::system::x11::{DisplayReader, X11State};
+use crate::system::x11::stacking::types::StackingSource;
+use crate::system::x11::{ClientList, DisplayReader, X11Read};
 use crate::system::{
     SharedBus, listed_app_name,
     process::{proc_stat, process_facts},
 };
 
-/// What the key gate reads about the desktop, so the decision can be driven
-/// by a fixed desktop.
-trait KeyWorld {
-    fn lookup(&self, pid: u32) -> Lookup;
-    fn stopped(&self, pid: u32) -> bool;
-    fn focused_window(
-        &self,
-        pid: u32,
-        deadline: Deadline,
-    ) -> Result<Option<WindowInfo>, AdapterError>;
-    fn active_client_pid(&self, deadline: Deadline) -> Option<u32>;
-}
-
-struct LiveKeys<'a> {
+/// What the key gate reads about the desktop: the frame that holds the
+/// focus and the process that owns the display's active window.
+struct KeyTxn<'a> {
     bus: &'a SharedBus,
 }
 
-impl KeyWorld for LiveKeys<'_> {
-    fn lookup(&self, pid: u32) -> Lookup {
-        process_facts::lookup(pid)
-    }
-
-    fn stopped(&self, pid: u32) -> bool {
-        proc_stat::is_stopped(pid)
-    }
-
+impl KeyTxn<'_> {
     fn focused_window(
         &self,
         pid: u32,
         deadline: Deadline,
     ) -> Result<Option<WindowInfo>, AdapterError> {
-        let (windows, read) = windows_of_process(self.bus, pid, deadline)?;
+        let (windows, read) =
+            windows_of_process(self.bus, &SessionCapabilities::current(), pid, deadline)?;
         let focused = windows.into_iter().find(|window| window.state.is_focused);
         if focused.is_none() {
             require_complete_frames(read)?;
@@ -56,7 +45,10 @@ impl KeyWorld for LiveKeys<'_> {
     }
 
     fn active_client_pid(&self, deadline: Deadline) -> Option<u32> {
-        let X11State::Ready { active, clients } = DisplayReader.clients_within(deadline) else {
+        let caps = SessionCapabilities::current();
+        let X11Read::Ready(ClientList { active, clients }) =
+            DisplayReader::new(&caps).clients_within(deadline)
+        else {
             return None;
         };
         let active = active?;
@@ -80,16 +72,31 @@ fn process_gone(process: &ProcessIdentity) -> AdapterError {
     .with_disposition(DeliverySemantics::not_delivered())
 }
 
-fn require_process(world: &impl KeyWorld, process: &ProcessIdentity) -> Result<(), AdapterError> {
-    match world.lookup(process.pid.get()) {
-        Lookup::Found(facts) if facts.instance != process.instance => Err(process_gone(process)),
+pub(super) fn process_verdict(
+    lookup: Lookup,
+    stopped: bool,
+    process: &ProcessIdentity,
+) -> Result<(), AdapterError> {
+    match lookup {
+        Lookup::Found(facts) if !same_run(&facts.instance, &process.instance) => {
+            Err(process_gone(process))
+        }
         Lookup::Gone => Err(process_gone(process)),
-        Lookup::Found(facts) if world.stopped(process.pid.get()) => {
+        Lookup::Found(facts) if stopped => {
             Err(AdapterError::app_unresponsive(&listed_app_name(&facts))
                 .with_disposition(DeliverySemantics::not_delivered()))
         }
         Lookup::Found(_) | Lookup::Unreadable => Ok(()),
     }
+}
+
+fn require_process(process: &ProcessIdentity) -> Result<(), AdapterError> {
+    let pid = process.pid.get();
+    process_verdict(
+        process_facts::lookup(pid),
+        proc_stat::is_stopped(pid),
+        process,
+    )
 }
 
 fn not_active(process: &ProcessIdentity, cause: &'static str) -> AdapterError {
@@ -106,23 +113,26 @@ fn not_active(process: &ProcessIdentity, cause: &'static str) -> AdapterError {
     .with_disposition(DeliverySemantics::not_delivered())
 }
 
-fn require_active(
-    world: &impl KeyWorld,
-    backend: &Backend,
+pub(super) fn inactive(process: &ProcessIdentity, window: Option<&WindowInfo>) -> AdapterError {
+    match window {
+        Some(window) => window_not_active(window),
+        None => not_active(process, "display_active_window"),
+    }
+}
+
+/// Whether the display's active window is the process's. Only an X11 route
+/// has the display's answer; a Wayland session gates on the frame alone.
+pub(super) fn display_active(route: &Route, active_pid: Option<u32>, pid: u32) -> bool {
+    !matches!(route, Route::X11(_)) || active_pid == Some(pid)
+}
+
+/// The focus the accessibility bus reports against the target: the exact
+/// window when one is named, else any frame of the process.
+pub(super) fn focus_verdict(
+    focused: Result<Option<WindowInfo>, AdapterError>,
     process: &ProcessIdentity,
     window: Option<&WindowInfo>,
-    deadline: Deadline,
 ) -> Result<(), AdapterError> {
-    let pid = process.pid.get();
-    let display_active =
-        !matches!(backend, Backend::X11(_)) || world.active_client_pid(deadline) == Some(pid);
-    if !display_active {
-        return Err(match window {
-            Some(window) => window_not_active(window),
-            None => not_active(process, "display_active_window"),
-        });
-    }
-    let focused = world.focused_window(pid, deadline);
     if let Some(window) = window {
         return if focused.ok().flatten().is_some_and(|focused| {
             focused.id == window.id
@@ -135,32 +145,40 @@ fn require_active(
         };
     }
     match focused? {
-        Some(focused) if focused.pid.get() == pid => Ok(()),
+        Some(focused) if focused.pid == process.pid => Ok(()),
         Some(_) => Err(not_active(process, "other_application")),
         None => Err(not_active(process, "frame_not_active")),
     }
 }
 
-fn window_not_active(window: &WindowInfo) -> AdapterError {
-    AdapterError::stale_ref_because(
-        "The named window's exact focus could not be confirmed, so no key was sent",
-    )
-    .with_suggestion("Bring the named window to the front, refresh list-windows, and retry")
-    .with_details(json!({
-        "check": "exact_window_focus",
-        "cause": "exact_window_focus_unconfirmed",
-        "window_id": window.id,
-        "physical_delivery_started": false,
-    }))
-    .with_disposition(DeliverySemantics::not_delivered())
+fn require_active(
+    keys: &KeyTxn,
+    route: &Route,
+    process: &ProcessIdentity,
+    window: Option<&WindowInfo>,
+    deadline: Deadline,
+) -> Result<(), AdapterError> {
+    let pid = process.pid.get();
+    let active = matches!(route, Route::X11(_))
+        .then(|| keys.active_client_pid(deadline))
+        .flatten();
+    if !display_active(route, active, pid) {
+        return Err(inactive(process, window));
+    }
+    focus_verdict(keys.focused_window(pid, deadline), process, window)
 }
 
-fn after_delivery(
-    world: &impl KeyWorld,
+fn window_identity_missing() -> AdapterError {
+    AdapterError::stale_ref_because("The named window has no process identity, so no key was sent")
+        .with_suggestion("Run 'list-windows' again and use the window's current id")
+}
+
+pub(super) fn after_delivery(
+    gone: Result<(), AdapterError>,
     process: &ProcessIdentity,
     result: ActionResult,
 ) -> Result<ActionResult, AdapterError> {
-    require_process(world, process).map_err(|error| {
+    gone.map_err(|error| {
         error
             .with_details(json!({
                 "pid": process.pid,
@@ -172,37 +190,75 @@ fn after_delivery(
     Ok(result)
 }
 
-/// One chord for one process, with the two views of the desktop that decide
-/// whether it may be sent.
-struct Press<'a, P, K> {
-    physical: &'a P,
-    keys: &'a K,
+/// The window a press names and the X client that receives its keys.
+struct WindowTarget<'a> {
+    window: &'a WindowInfo,
+    receiver: Option<u32>,
+}
+
+struct Gates<'a> {
+    check: &'a dyn Fn(&Route) -> Result<(), AdapterError>,
+    settled: &'a dyn Fn() -> Result<(), AdapterError>,
+}
+
+/// One chord for one process, run through its gates.
+struct Press<'a> {
+    physical: &'a LiveWorld<'a>,
     process: &'a ProcessIdentity,
-    window: Option<&'a WindowInfo>,
+    window: Option<WindowTarget<'a>>,
     combo: &'a KeyCombo,
     policy: InteractionPolicy,
     deadline: Deadline,
+    gates: Gates<'a>,
 }
 
-fn press_in(
-    request: Press<'_, impl PhysicalWorld, impl KeyWorld>,
-) -> Result<ActionResult, AdapterError> {
+fn press_in(request: Press<'_>) -> Result<ActionResult, AdapterError> {
     let Press {
         physical,
-        keys,
         process,
         window,
         combo,
         policy,
         deadline,
+        gates,
     } = request;
-    let backend = physical.backend()?;
-    let mut gate = || {
-        require_process(keys, process)?;
-        require_active(keys, &backend, process, window, deadline)
+    let Gates { check, settled } = gates;
+    let scope = window
+        .as_ref()
+        .map_or(Scope::App, |target| Scope::Window(target.window.clone()));
+    let decision = decide_route(
+        physical.route(Intent::Keyboard, deadline),
+        &Request {
+            gesture: Gesture::Keys,
+            scope,
+        },
+    );
+    let route = match decision {
+        Decision::X11 { display } => Route::X11(display),
+        Decision::MutterRemoteDesktop => Route::MutterRemoteDesktop,
+        Decision::VirtualDevices => Route::VirtualDevices,
+        Decision::PortalEis => Route::PortalEis,
+        Decision::Refused(error) => return Err(error),
     };
-    let result = press_for_process(physical, combo, policy, &mut gate, deadline)?;
-    after_delivery(keys, process, result)
+    physical.held_input_recordable(&route)?;
+    let mut gate = || check(&route);
+    let chord = Chord {
+        combo,
+        receiver: window.and_then(|target| target.receiver),
+    };
+    let result = press_for_process(physical, &chord, policy, &mut gate, deadline)?;
+    after_delivery(settled(), process, result)
+}
+
+pub(super) fn require_display(
+    caps: &SessionCapabilities,
+    deadline: Deadline,
+) -> Result<(), AdapterError> {
+    match caps.desktop() {
+        DesktopTransport::X11Native(_) => caps.require_x11(deadline).map(|_| ()),
+        DesktopTransport::Wayland(_) => Ok(()),
+        DesktopTransport::BusOnly(cause) => Err(display_cause_error(cause)),
+    }
 }
 
 pub(crate) fn press_key_for_app(
@@ -212,17 +268,44 @@ pub(crate) fn press_key_for_app(
     policy: InteractionPolicy,
     lease: &InteractionLease,
 ) -> Result<ActionResult, AdapterError> {
-    crate::system::display::display_server::require(lease.deadline())
+    let caps = SessionCapabilities::current();
+    require_display(&caps, lease.deadline())
         .map_err(|error| error.with_disposition(DeliverySemantics::not_delivered()))?;
+    let keys = KeyTxn { bus };
+    let deadline = lease.deadline();
+    refuse_consent_surface(process.pid.get(), deadline)?;
+    let focus = caps.clone();
     press_in(Press {
-        physical: &LiveWorld { bus, lease },
-        keys: &LiveKeys { bus },
+        physical: &LiveWorld::with_caps(bus, lease, caps),
         process: &process,
         window: None,
         combo,
         policy,
-        deadline: lease.deadline(),
+        deadline,
+        gates: Gates {
+            check: &|route| {
+                require_process(&process)?;
+                refuse_focused_consent_surface(&focus, deadline)?;
+                require_active(&keys, route, &process, None, deadline)
+            },
+            settled: &|| require_process(&process),
+        },
     })
+}
+
+/// The one X client the window is, when the session is X11: the focus gate
+/// checks the keys go there. Another session has no client to name.
+fn window_client(
+    bus: &SharedBus,
+    caps: &std::sync::Arc<SessionCapabilities>,
+    window: &WindowInfo,
+    deadline: Deadline,
+) -> Result<Option<u32>, AdapterError> {
+    if !matches!(caps.desktop(), DesktopTransport::X11Native(_)) {
+        return Ok(None);
+    }
+    let (_, state) = crate::system::capture::window_xid::read_window(bus, caps, window, deadline)?;
+    crate::system::capture::window_xid::xid_or_error(state.correlation).map(Some)
 }
 
 pub(crate) fn press_key_for_window(
@@ -232,24 +315,42 @@ pub(crate) fn press_key_for_window(
     policy: InteractionPolicy,
     lease: &InteractionLease,
 ) -> Result<ActionResult, AdapterError> {
-    crate::system::display::display_server::require(lease.deadline())
+    let caps = SessionCapabilities::current();
+    require_display(&caps, lease.deadline())
         .map_err(|error| error.with_disposition(DeliverySemantics::not_delivered()))?;
     let instance = window
         .process_instance
         .as_deref()
         .filter(|instance| !instance.is_empty())
-        .ok_or_else(|| window_not_active(window))?;
+        .ok_or_else(window_identity_missing)?;
+    let keys = KeyTxn { bus };
+    let deadline = lease.deadline();
+    let process = ProcessIdentity::new(window.pid, instance);
+    refuse_consent_surface(window.pid.get(), deadline)?;
+    let receiver = window_client(bus, &caps, window, deadline)?;
+    let focus = caps.clone();
     press_in(Press {
-        physical: &LiveWorld { bus, lease },
-        keys: &LiveKeys { bus },
-        process: &ProcessIdentity::new(window.pid, instance),
-        window: Some(window),
+        physical: &LiveWorld::with_caps(bus, lease, caps),
+        process: &process,
+        window: Some(WindowTarget { window, receiver }),
         combo,
         policy,
-        deadline: lease.deadline(),
+        deadline,
+        gates: Gates {
+            check: &|route| {
+                require_process(&process)?;
+                refuse_focused_consent_surface(&focus, deadline)?;
+                require_active(&keys, route, &process, Some(window), deadline)
+            },
+            settled: &|| require_process(&process),
+        },
     })
 }
 
 #[cfg(test)]
 #[path = "key_dispatch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "key_dispatch_seam_tests.rs"]
+mod seam_tests;

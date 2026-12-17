@@ -179,3 +179,37 @@ mod live {
         );
     }
 }
+
+struct Unproven;
+
+impl Kernel for Unproven {
+    type Handle = ();
+
+    fn identity(&self, _pid: u32, _instance: &str) -> Identity {
+        use crate::system::process::liveness::identity_against;
+        use crate::system::process::proc_stat::ProcStat;
+        use crate::system::process::proc_state::ProcState;
+        let stat = ProcStat {
+            state: ProcState::Sleeping,
+            parent: 1,
+            start_time: 9,
+        };
+        identity_against(Ok(Some(stat)), "unknown:9", "unknown:9")
+    }
+
+    fn open(&self, _pid: u32) -> Result<(), i32> {
+        panic!("no descriptor may be opened for an unproven identity")
+    }
+
+    fn deliver(&self, _handle: &(), _signal: Signal) -> Result<(), i32> {
+        panic!("no signal may be sent to an unproven identity")
+    }
+}
+
+#[test]
+fn a_process_with_an_unproven_identity_is_refused_unsent_and_never_signalled() {
+    let error = send_through(&Unproven, 7, "unknown:9", Signal::Kill).expect_err("refused");
+
+    assert_eq!(error.code, ErrorCode::ActionFailed);
+    assert_eq!(error.disposition, DeliverySemantics::not_delivered());
+}

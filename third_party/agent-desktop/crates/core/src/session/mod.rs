@@ -3,6 +3,7 @@ pub(crate) mod interaction_lease;
 mod liveness;
 mod manifest;
 pub(crate) mod process_lease_guard;
+pub(crate) mod process_lease_queue;
 pub(crate) mod session_affinity;
 mod tree;
 
@@ -383,6 +384,10 @@ mod manifest_location_tests;
 #[cfg(test)]
 #[path = "session_gc_tests.rs"]
 mod gc_tests;
+
+#[cfg(test)]
+#[path = "gc_interleaving_tests.rs"]
+mod gc_interleaving_tests;
 
 #[cfg(test)]
 mod cursor_profile_tests;

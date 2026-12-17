@@ -84,6 +84,71 @@ static BOOL isStringArray(id value) {
     return YES;
 }
 
+static BOOL bundleIsShownAs(NSBundle *bundle, NSString *requested) {
+    NSString *tablePath = [bundle pathForResource:@"InfoPlist" ofType:@"loctable"];
+    NSDictionary *table = tablePath == nil ? nil : [NSDictionary dictionaryWithContentsOfFile:tablePath];
+    NSArray<NSString *> *localizations =
+        [NSBundle preferredLocalizationsFromArray:bundle.localizations
+                                   forPreferences:[NSLocale preferredLanguages]];
+    for (NSString *localization in localizations) {
+        NSDictionary *strings = table[localization];
+        if (![strings isKindOfClass:[NSDictionary class]]) {
+            NSString *file = [bundle pathForResource:@"InfoPlist"
+                                              ofType:@"strings"
+                                         inDirectory:nil
+                                     forLocalization:localization];
+            strings = file == nil ? nil : [NSDictionary dictionaryWithContentsOfFile:file];
+        }
+        if (![strings isKindOfClass:[NSDictionary class]]) {
+            continue;
+        }
+        for (NSString *key in @[@"CFBundleDisplayName", @"CFBundleName"]) {
+            NSString *shown = strings[key];
+            if ([shown isKindOfClass:[NSString class]] && shown.length > 0 &&
+                [shown compare:requested
+                       options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch] ==
+                    NSOrderedSame) {
+                return YES;
+            }
+        }
+    }
+    return NO;
+}
+
+/// The application the user knows by `requested` in their own language, such as
+/// `Calculadora` for `Calculator.app`: `fullPathForApplication:` knows only the
+/// bundle file name, so translated names are read from each bundle's `InfoPlist`.
+/// Two distinct bundles that share the name resolve to nothing; a symlink to the same bundle resolves to it.
+static NSString *applicationPathForDisplayName(NSString *requested) {
+    NSFileManager *files = [NSFileManager defaultManager];
+    NSString *found = nil;
+    for (NSString *directory in @[
+             [NSHomeDirectory() stringByAppendingPathComponent:@"Applications"],
+             @"/Applications", @"/Applications/Utilities", @"/System/Applications",
+             @"/System/Applications/Utilities",
+         ]) {
+        for (NSString *entry in [[files contentsOfDirectoryAtPath:directory error:nil]
+                 sortedArrayUsingSelector:@selector(compare:)]) {
+            @autoreleasepool {
+                if ([entry.pathExtension caseInsensitiveCompare:@"app"] != NSOrderedSame) {
+                    continue;
+                }
+                NSString *path = [directory stringByAppendingPathComponent:entry];
+                NSBundle *bundle = [NSBundle bundleWithPath:path];
+                if (bundle == nil || !bundleIsShownAs(bundle, requested)) {
+                    continue;
+                }
+                NSString *resolved = bundle.bundleURL.URLByResolvingSymlinksInPath.path ?: path;
+                if (found != nil && ![found isEqualToString:resolved]) {
+                    return nil;
+                }
+                found = resolved;
+            }
+        }
+    }
+    return found;
+}
+
 static BOOL isStringDictionary(id value) {
     if (![value isKindOfClass:[NSDictionary class]]) {
         return NO;
@@ -132,8 +197,10 @@ bool agent_desktop_open_application(
         NSString *identifier = request[@"identifier"];
         NSArray *arguments = request[@"arguments"];
         NSDictionary *environment = request[@"environment"];
+        NSArray *documents = request[@"documents"];
         if (![identifier isKindOfClass:[NSString class]] ||
-            !isStringArray(arguments) || !isStringDictionary(environment)) {
+            !isStringArray(arguments) || !isStringArray(documents) ||
+            !isStringDictionary(environment)) {
             completeError(holder, @"Invalid launch request fields", 2, 0);
             return true;
         }
@@ -142,7 +209,8 @@ bool agent_desktop_open_application(
         if ([request[@"bundle_id"] boolValue]) {
             url = [workspace URLForApplicationWithBundleIdentifier:identifier];
         } else {
-            NSString *path = [workspace fullPathForApplication:identifier];
+            NSString *path = [workspace fullPathForApplication:identifier]
+                ?: applicationPathForDisplayName(identifier);
             if (path != nil) {
                 url = [NSURL fileURLWithPath:path];
             }
@@ -151,18 +219,26 @@ bool agent_desktop_open_application(
             completeError(holder, @"Application bundle was not found", 1, 0);
             return true;
         }
+        NSString *resolvedId = [NSBundle bundleWithURL:url].bundleIdentifier;
+        if ([request[@"require_fresh"] boolValue] && resolvedId.length > 0) {
+            for (NSRunningApplication *app in
+                 [NSRunningApplication runningApplicationsWithBundleIdentifier:resolvedId]) {
+                if (!app.terminated) {
+                    completeError(holder, @"Application bundle is already running", 5, 0);
+                    return true;
+                }
+            }
+        }
         NSWorkspaceOpenConfiguration *configuration =
             [NSWorkspaceOpenConfiguration configuration];
         configuration.activates = [request[@"activates"] boolValue];
         configuration.promptsUserIfNeeded = [request[@"prompts"] boolValue];
         configuration.allowsRunningApplicationSubstitution =
             [request[@"substitution"] boolValue];
-        configuration.createsNewApplicationInstance = [request[@"new_instance"] boolValue];
         configuration.arguments = arguments;
         configuration.environment = environment;
-        [workspace openApplicationAtURL:url
-                         configuration:configuration
-                     completionHandler:^(NSRunningApplication *app, NSError *error) {
+        void (^completion)(NSRunningApplication *, NSError *) =
+            ^(NSRunningApplication *app, NSError *error) {
             @try {
                 if (error != nil || app == nil) {
                     completeError(
@@ -188,7 +264,21 @@ bool agent_desktop_open_application(
             } @catch (NSException *exception) {
                 completeError(holder, exception.reason ?: @"Launch callback exception", 3, 1);
             }
-        }];
+        };
+        if (documents.count > 0) {
+            NSMutableArray<NSURL *> *urls = [NSMutableArray arrayWithCapacity:documents.count];
+            for (NSString *path in documents) {
+                [urls addObject:[NSURL fileURLWithPath:path]];
+            }
+            [workspace openURLs:urls
+                withApplicationAtURL:url
+                       configuration:configuration
+                   completionHandler:completion];
+        } else {
+            [workspace openApplicationAtURL:url
+                              configuration:configuration
+                          completionHandler:completion];
+        }
     } @catch (NSException *exception) {
         if (holder != nil && holder->_releaseBox != NULL) {
             @try {

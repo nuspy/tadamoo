@@ -1,13 +1,10 @@
-use crate::system::registry::frame_read::FrameRead;
-use std::future::Future;
-use std::time::Duration;
-
-use agent_desktop_core::{AdapterError, Deadline, ErrorCode};
-use futures_util::stream::{self, StreamExt};
-
 use crate::system::bus::bus_slice::within_slice;
 use crate::system::{SharedBus, within};
 use crate::tree::{AtspiElement, RawNode, ReadPurpose, list_children, read_node_for};
+use agent_desktop_core::{AdapterError, Deadline, ErrorCode};
+use futures_util::stream::{self, StreamExt};
+use std::future::Future;
+use std::time::Duration;
 
 pub(crate) const CHILDREN_SLICE: Duration = Duration::from_millis(300);
 pub(crate) const FRAME_SLICE: Duration = Duration::from_millis(300);
@@ -134,6 +131,28 @@ pub(crate) fn read_frames(
             .collect::<Vec<_>>()
             .await)
     })
+}
+
+/// The frames read for one application root and how far the read got.
+pub(crate) struct FrameRead {
+    pub(crate) nodes: Vec<RawNode>,
+    pub(crate) read: RootRead,
+}
+
+impl FrameRead {
+    pub(in crate::system) fn empty(read: RootRead) -> Self {
+        Self {
+            nodes: Vec::new(),
+            read,
+        }
+    }
+}
+
+/// How far the read of one selected application's frames got. `app` indexes
+/// `Registry::apps`.
+pub(crate) struct AppOutcome {
+    pub(crate) app: usize,
+    pub(crate) read: RootRead,
 }
 
 #[cfg(test)]

@@ -23,8 +23,10 @@ fn successor(code: &ErrorCode) -> Option<ErrorCode> {
         ErrorCode::SnapshotNotFound => Some(ErrorCode::SandboxNotFound),
         ErrorCode::SandboxNotFound => Some(ErrorCode::PolicyDenied),
         ErrorCode::PolicyDenied => Some(ErrorCode::AppUnresponsive),
-        ErrorCode::AppUnresponsive => Some(ErrorCode::Internal),
-        ErrorCode::Internal => None,
+        ErrorCode::AppUnresponsive => Some(ErrorCode::TreeTooLarge),
+        ErrorCode::TreeTooLarge => Some(ErrorCode::Internal),
+        ErrorCode::Internal => Some(ErrorCode::TextDropped),
+        ErrorCode::TextDropped => None,
     }
 }
 
@@ -56,7 +58,7 @@ fn bus_unavailable() -> AdapterError {
 
 fn stopped() -> AdapterError {
     AdapterError::app_unresponsive("calc")
-        .with_details(json!({ "pid": 7, "process_instance": "boot:7" }))
+        .with_details(json!({ "pid": 7, "process_instance": "0123456789abcdef0123456789abcdef:7" }))
 }
 
 fn run(error: AdapterError, scope: Scope, deadline: Deadline) -> (AdapterError, u32) {
@@ -102,7 +104,10 @@ fn a_scoped_stopped_target_stays_unresponsive_with_its_identity() {
     assert_eq!(forgotten, 0);
     let details = narrowed.details.expect("details");
     assert_eq!(details["pid"], 7);
-    assert_eq!(details["process_instance"], "boot:7");
+    assert_eq!(
+        details["process_instance"],
+        "0123456789abcdef0123456789abcdef:7"
+    );
 }
 
 #[test]

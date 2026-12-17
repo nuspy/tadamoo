@@ -1,8 +1,8 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
-fn scratch(label: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("owner-files-{label}-{}", std::process::id()));
+fn scratch(_label: &str) -> std::path::PathBuf {
+    let dir = crate::system::test_support::scratch_dir::ScratchDir::new("owner-files").into_path();
     let _ = fs::remove_dir_all(&dir);
     dir
 }

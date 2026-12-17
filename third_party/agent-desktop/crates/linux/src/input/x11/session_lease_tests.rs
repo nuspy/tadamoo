@@ -5,7 +5,7 @@ use std::time::Duration;
 use agent_desktop_core::{ErrorCode, acquire_unix_interaction_lease};
 
 use super::{CallEnv, run_journaled};
-use crate::input::x11::fake_sink::{FakeSink, deadline};
+use crate::input::x11::seam_log_tests::{Logged, deadline};
 
 #[test]
 fn session_lease_contender() {
@@ -13,9 +13,10 @@ fn session_lease_contender() {
         return;
     };
     if expected == "blocked" {
-        let path = format!("/tmp/agent-desktop-{}/interaction.lock", unsafe {
-            libc::geteuid()
-        });
+        let path = crate::system::interaction::interaction_lease::lock_root()
+            .expect("the interaction lock root resolves")
+            .join(format!("agent-desktop-{}", unsafe { libc::geteuid() }))
+            .join("interaction.lock");
         let file = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -26,7 +27,12 @@ fn session_lease_contender() {
             Err(std::fs::TryLockError::WouldBlock)
         ));
     } else {
-        acquire_unix_interaction_lease(deadline(30_000)).expect("cleanup freed the lease");
+        acquire_unix_interaction_lease(
+            deadline(30_000),
+            &crate::system::interaction::interaction_lease::lock_root()
+                .expect("the interaction lock root resolves"),
+        )
+        .expect("cleanup freed the lease");
     }
 }
 
@@ -44,7 +50,14 @@ fn contender(expected: &str) -> bool {
 
 #[test]
 fn a_timed_out_input_worker_keeps_other_processes_out_until_exit() {
-    let lease = acquire_unix_interaction_lease(deadline(30_000)).unwrap();
+    let lease = acquire_unix_interaction_lease(
+        deadline(30_000),
+        &crate::system::interaction::interaction_lease::lock_root()
+            .expect("the interaction lock root resolves"),
+    )
+    .unwrap();
+    let logged = Logged::start();
+    let sink = logged.sink();
     let slot = Arc::default();
     let (started, ready) = channel();
     let (finish, wait) = channel();
@@ -52,13 +65,13 @@ fn a_timed_out_input_worker_keeps_other_processes_out_until_exit() {
         move || {
             started.send(()).unwrap();
             wait.recv().unwrap();
-            Ok(FakeSink::new())
+            Ok(sink)
         },
         Vec::new(),
         &mut || Ok(()),
         CallEnv {
             deadline: deadline(0),
-            journal: None,
+            journal_root: None,
             slot: Arc::clone(&slot),
             release_on_signal: false,
             lease: Some(&lease),

@@ -4,6 +4,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 #[path = "locality_tests.rs"]
 mod locality_tests;
+#[path = "owner_group_tests.rs"]
+mod owner_group_tests;
+
 #[path = "owner_tests.rs"]
 mod owner_tests;
 
@@ -13,6 +16,8 @@ mod owner_token_tests;
 mod path_tests;
 #[path = "replace_tests.rs"]
 mod replace_tests;
+#[path = "state_root_owner_tests.rs"]
+mod state_root_owner_tests;
 
 static SCRATCH_COUNTER: AtomicU64 = AtomicU64::new(0);
 

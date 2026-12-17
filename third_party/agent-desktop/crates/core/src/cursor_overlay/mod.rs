@@ -13,12 +13,16 @@ mod motion_profile;
 mod path_shape;
 mod phase;
 mod pose;
+mod renderer_image;
+mod renderer_lifecycle;
 mod style;
 mod submit;
 mod timing;
 
 pub(crate) use caret_follow::follow_caret_after_key;
-pub use config::{CursorOverlayConfig, MAX_CURSOR_LABEL_BYTES, MAX_CURSOR_LABEL_WORDS};
+pub use config::{
+    CursorOverlayConfig, MAX_CURSOR_LABEL_BYTES, MAX_CURSOR_LABEL_WORDS, clamp_cursor_label,
+};
 pub use control::{CURSOR_OVERLAY_GREETING, CursorOverlayControl};
 pub(crate) use cursor_hold::hold_cursor;
 pub use image::{
@@ -35,6 +39,8 @@ pub use motion::CursorMotion;
 pub use motion_profile::CursorMotionProfile;
 pub use phase::CursorPhase;
 pub use pose::CursorPose;
+pub use renderer_image::{RENDERER_IMAGE_STEM, is_renderer_image_stem};
+pub use renderer_lifecycle::{RendererEvent, RendererState};
 pub use style::CursorOverlayStyle;
 pub(crate) use submit::{
     cancel_drag, confirms_delivery, dispatch_mouse_event_with_cursor, input_was_delivered, submit,
@@ -46,6 +52,8 @@ pub use timing::{
     CURSOR_LABEL_REVEAL_MS, CURSOR_MOTION_BUDGET_MS, CURSOR_REST_FADE_MS,
 };
 
+#[cfg(test)]
+mod clamp_label_tests;
 #[cfg(test)]
 mod image_tests;
 #[cfg(test)]

@@ -1,0 +1,552 @@
+diff --git a/crates/core/src/adapter/observation.rs b/crates/core/src/adapter/observation.rs
+index a710a30..08ef8bd 100644
+--- a/crates/core/src/adapter/observation.rs
++++ b/crates/core/src/adapter/observation.rs
+@@ -175,6 +175,20 @@ pub trait ObservationOps: Send + Sync {
+         Err(AdapterError::not_supported("resolve_locator_anchor"))
+     }
+ 
++    /// Lands the element a ref's path names, from the window root, like
++    /// [`PlatformAdapter::resolve_locator_anchor`], and returns the evidence of
++    /// every element the descent passed through: the window root first, the
++    /// landed element last. A caller that must check the ancestors a scoped ref
++    /// was captured under can do it from this trail without reading the window.
++    /// An adapter that cannot refuses.
++    fn resolve_locator_trail(
++        &self,
++        _entry: &RefEntry,
++        _deadline: Deadline,
++    ) -> Result<(NativeHandle, Vec<crate::LocatorEvidence>), AdapterError> {
++        Err(AdapterError::not_supported("resolve_locator_trail"))
++    }
++
+     fn list_surfaces(
+         &self,
+         _process: crate::ProcessIdentity,
+diff --git a/crates/core/src/refs/resolve_saved_ref.rs b/crates/core/src/refs/resolve_saved_ref.rs
+index b6734c5..1f9f0b9 100644
+--- a/crates/core/src/refs/resolve_saved_ref.rs
++++ b/crates/core/src/refs/resolve_saved_ref.rs
+@@ -54,9 +54,33 @@ pub(crate) fn resolve_saved_ref_landing(
+     entry: &RefEntry,
+     deadline: Deadline,
+     lease: Option<&crate::InteractionLease>,
++) -> Result<(NativeHandle, RefLanding), AdapterError> {
++    resolve_landing_mode(
++        adapter,
++        entry,
++        deadline,
++        lease,
++        saved_ref_landing::fast_refs_enabled(),
++    )
++}
++
++/// [`resolve_saved_ref_landing`] with the fast landing chosen by the caller:
++/// when `fast` is set, a tokenless ref that lands at its recorded path and
++/// confirms there resolves without the whole-window count, and any other ref
++/// takes the full resolution.
++pub(crate) fn resolve_landing_mode(
++    adapter: &dyn PlatformAdapter,
++    entry: &RefEntry,
++    deadline: Deadline,
++    lease: Option<&crate::InteractionLease>,
++    fast: bool,
+ ) -> Result<(NativeHandle, RefLanding), AdapterError> {
+     deadline.ensure_remaining()?;
+     if element_token(entry).is_none() {
++        if fast && let Some(handle) = saved_ref_landing::try_fast_landing(adapter, entry, deadline)
++        {
++            return Ok((handle, RefLanding::Original));
++        }
+         return resolve_by_proof(adapter, entry, deadline, lease)
+             .map(|handle| (handle, RefLanding::Original));
+     }
+diff --git a/crates/core/src/refs/resolve_saved_ref_test_support.rs b/crates/core/src/refs/resolve_saved_ref_test_support.rs
+index 15e834d..0000a27 100644
+--- a/crates/core/src/refs/resolve_saved_ref_test_support.rs
++++ b/crates/core/src/refs/resolve_saved_ref_test_support.rs
+@@ -27,6 +27,7 @@ pub(super) struct RuleAdapter {
+     pub(super) anchored: Mutex<Option<RefEntry>>,
+     pub(super) dead_token: bool,
+     pub(super) surface_closed: bool,
++    pub(super) trail: Option<Vec<crate::LocatorEvidence>>,
+ }
+ 
+ impl RuleAdapter {
+@@ -43,6 +44,7 @@ impl RuleAdapter {
+             anchored: Mutex::new(None),
+             dead_token: false,
+             surface_closed: false,
++            trail: None,
+         }
+     }
+ 
+@@ -152,6 +154,19 @@ impl ObservationOps for RuleAdapter {
+         *self.anchored.lock().unwrap() = Some(entry.clone());
+         Ok(NativeHandle::new("anchor"))
+     }
++
++    fn resolve_locator_trail(
++        &self,
++        entry: &RefEntry,
++        _deadline: Deadline,
++    ) -> Result<(NativeHandle, Vec<crate::LocatorEvidence>), AdapterError> {
++        self.anchors.fetch_add(1, Ordering::SeqCst);
++        *self.anchored.lock().unwrap() = Some(entry.clone());
++        match &self.trail {
++            Some(trail) => Ok((NativeHandle::new("anchor"), trail.clone())),
++            None => Err(AdapterError::not_supported("resolve_locator_trail")),
++        }
++    }
+ }
+ 
+ impl ActionOps for RuleAdapter {}
+diff --git a/crates/core/src/refs/resolve_saved_ref_tests.rs b/crates/core/src/refs/resolve_saved_ref_tests.rs
+index 248de42..af9747a 100644
+--- a/crates/core/src/refs/resolve_saved_ref_tests.rs
++++ b/crates/core/src/refs/resolve_saved_ref_tests.rs
+@@ -1,7 +1,9 @@
+ use std::sync::atomic::Ordering;
+ 
+-use super::test_support::{RuleAdapter, capture, entry, node, resolve, tree_with, window};
+-use crate::{ErrorCode, refs::refs_test_support::HomeGuard};
++use super::test_support::{
++    RuleAdapter, capture, capture_by, entry, node, resolve, tree_with, window,
++};
++use crate::{ErrorCode, locator::live_locator::ObservationRoot, refs::refs_test_support::HomeGuard};
+ 
+ #[test]
+ fn a_unique_live_match_resolves_through_a_positional_anchor() {
+@@ -289,6 +291,176 @@ fn an_unproven_entry_is_never_landed_provisionally() {
+     assert_eq!(adapter.counts(), (0, 0, 0, 0));
+ }
+ 
++fn resolve_fast(
++    adapter: &RuleAdapter,
++    entry: &crate::RefEntry,
++    fast: bool,
++) -> Result<crate::NativeHandle, crate::AdapterError> {
++    super::resolve_landing_mode(
++        adapter,
++        entry,
++        crate::Deadline::standard().unwrap(),
++        None,
++        fast,
++    )
++    .map(|(handle, _)| handle)
++}
++
++#[test]
++fn a_fast_resolution_skips_the_whole_window_count_when_the_landing_confirms() {
++    let _guard = HomeGuard::new();
++    let fast = RuleAdapter::new(tree_with(vec![node("button", "Run")]));
++    resolve_fast(&fast, &entry(), true).expect("the recorded path lands the recorded element");
++    assert_eq!(fast.counts(), (0, 1, 0, 1));
++
++    let counted = RuleAdapter::new(tree_with(vec![node("button", "Run")]));
++    resolve_fast(&counted, &entry(), false).expect("the full resolution finds it too");
++    assert_eq!(counted.counts(), (1, 2, 0, 1));
++}
++
++#[test]
++fn a_fast_resolution_whose_landing_does_not_confirm_takes_the_full_resolution() {
++    let _guard = HomeGuard::new();
++    let mut adapter = RuleAdapter::new(tree_with(vec![node("button", "Run")]));
++    adapter.landed = Some(node("button", "Cancel"));
++
++    let Err(error) = resolve_fast(&adapter, &entry(), true) else {
++        panic!("a different element sits at the recorded path");
++    };
++
++    assert_eq!(error.code, ErrorCode::StaleRef);
++    assert_eq!(adapter.observations.load(Ordering::SeqCst), 3);
++    assert_eq!(adapter.anchors.load(Ordering::SeqCst), 2);
++}
++
++#[test]
++fn a_fast_resolution_never_lands_an_unproven_or_twinned_capture() {
++    let _guard = HomeGuard::new();
++    let adapter = RuleAdapter::new(tree_with(vec![node("button", "Run")]));
++    let mut unproven = entry();
++    unproven.identity.proof = crate::IdentityProof::Unproven;
++    let Err(error) = resolve_fast(&adapter, &unproven, true) else {
++        panic!("an unproven ref is refused");
++    };
++    assert_eq!(error.details.unwrap()["kind"], "identity_unproven");
++    assert_eq!(adapter.anchors.load(Ordering::SeqCst), 0);
++
++    let twinned = RuleAdapter::new(tree_with(vec![
++        node("button", "Run"),
++        node("button", "Run"),
++    ]));
++    let captured = capture(twinned.observed.clone(), "Run");
++    assert_eq!(captured.identity.proof, crate::IdentityProof::Twins);
++    let Err(error) = resolve_fast(&twinned, &captured, true) else {
++        panic!("a ref captured as a twin is refused");
++    };
++    assert_eq!(error.code, ErrorCode::AmbiguousTarget);
++    assert_eq!(twinned.anchors.load(Ordering::SeqCst), 0);
++}
++
++fn rows(first: &str, second: &str) -> crate::AccessibilityNode {
++    let mut one = node("group", first);
++    one.children = vec![node("button", "Reply")];
++    let mut two = node("group", second);
++    two.children = vec![node("button", "Reply")];
++    tree_with(vec![one, two])
++}
++
++/// The Reply of the second row: not unique in the window, so it is scoped by its row.
++fn scoped_entry(tree: &crate::AccessibilityNode) -> crate::RefEntry {
++    capture_by(tree.clone(), |entry| {
++        entry.identity.name.as_deref() == Some("Reply")
++            && entry
++                .scope
++                .chain
++                .as_slice()
++                .first()
++                .is_some_and(|row| row.name.as_deref() == Some("News"))
++    })
++}
++
++/// What a descent along the entry's path passes through, the window root first.
++fn trail_for(tree: &crate::AccessibilityNode, entry: &crate::RefEntry) -> Vec<crate::LocatorEvidence> {
++    let observed =
++        crate::adapter::observed_tree(&ObservationRoot::Window(&window()), tree.clone()).unwrap();
++    let mut nodes: Vec<_> = observed
++        .nodes
++        .iter()
++        .filter(|node| entry.scope.path.as_slice().starts_with(node.path.as_slice()))
++        .collect();
++    nodes.sort_by_key(|node| node.path.len());
++    nodes.iter().map(|node| node.evidence.clone()).collect()
++}
++
++#[test]
++fn a_fast_resolution_lands_a_scoped_ref_whose_ancestors_are_on_the_path() {
++    let _guard = HomeGuard::new();
++    let tree = rows("Mail", "News");
++    let entry = scoped_entry(&tree);
++    assert_eq!(entry.scope.chain.len(), 1);
++    let mut adapter = RuleAdapter::new(tree.clone());
++    adapter.trail = Some(trail_for(&tree, &entry));
++
++    resolve_fast(&adapter, &entry, true).expect("the row on the path scopes the element");
++
++    assert_eq!(adapter.counts(), (0, 1, 0, 1));
++}
++
++#[test]
++fn a_scoped_ref_whose_row_moved_takes_the_full_resolution() {
++    let _guard = HomeGuard::new();
++    let tree = rows("Mail", "News");
++    let entry = scoped_entry(&tree);
++    let moved = rows("Mail", "Other");
++    let mut adapter = RuleAdapter::new(moved.clone());
++    adapter.trail = Some(trail_for(&moved, &entry));
++
++    let Err(_) = resolve_fast(&adapter, &entry, true) else {
++        panic!("the element sits under another row now");
++    };
++
++    assert!(adapter.windows_listed.load(Ordering::SeqCst) >= 1);
++}
++
++#[test]
++fn a_scoped_ref_is_never_landed_fast_without_a_trail() {
++    let _guard = HomeGuard::new();
++    let tree = rows("Mail", "News");
++    let entry = scoped_entry(&tree);
++    let adapter = RuleAdapter::new(tree);
++
++    assert!(resolve_fast(&adapter, &entry, true).is_ok());
++    assert!(adapter.windows_listed.load(Ordering::SeqCst) >= 1);
++}
++
++#[test]
++fn a_chain_matches_only_one_ancestor_of_the_trail_in_order() {
++    use crate::refs::resolve_saved_ref::saved_ref_landing::chain_on_trail;
++    let _guard = HomeGuard::new();
++    let tree = rows("Mail", "News");
++    let entry = scoped_entry(&tree);
++    let trail = trail_for(&tree, &entry);
++    let chain = entry.scope.chain.as_slice();
++    assert!(chain_on_trail(chain, &trail));
++
++    let row = trail[trail.len() - 2].clone();
++    let twinned = [&trail[..trail.len() - 1], &[row], &trail[trail.len() - 1..]].concat();
++    assert!(!chain_on_trail(chain, &twinned), "two ancestors match the row");
++
++    assert!(!chain_on_trail(chain, &trail[..trail.len() - 2]), "no ancestor matches");
++    assert!(!chain_on_trail(chain, &[]), "no trail");
++
++    let mut bare = (*chain[0]).clone();
++    bare.name = None;
++    bare.value = None;
++    bare.description = None;
++    bare.native_id = None;
++    assert!(
++        !chain_on_trail(&[std::sync::Arc::new(bare)], &trail),
++        "a role alone does not tell one row from another"
++    );
++}
++
+ fn tokened(entry: &mut crate::RefEntry) {
+     entry.identity.retained_object = Some("token:axtok1:page-7:node-3".into());
+ }
+diff --git a/crates/core/src/refs/saved_ref_landing.rs b/crates/core/src/refs/saved_ref_landing.rs
+index 26d54e3..1781032 100644
+--- a/crates/core/src/refs/saved_ref_landing.rs
++++ b/crates/core/src/refs/saved_ref_landing.rs
+@@ -1,9 +1,14 @@
++use std::sync::Arc;
++
+ use crate::{
+-    AdapterError, Deadline, NativeHandle, RefEntry,
++    AdapterError, Deadline, IdentityMatch, LocatorEvidence, NativeHandle, RefEntry,
++    RefEntryIdentity,
+     adapter::PlatformAdapter,
+     locator::live_locator::ObservationRoot,
++    refs::ref_full_predicate::FullPredicate,
+     refs::ref_identity::element_token,
+     refs::ref_landing::RefLanding,
++    refs::ref_live_predicate::LivePredicate,
+     refs::resolve_saved_ref::{confirm_landed, confirm_landed_element, resolve_saved_ref_landing},
+ };
+ 
+@@ -24,18 +29,79 @@ pub(crate) fn land_saved_ref_counted(
+     entry: &RefEntry,
+     deadline: Deadline,
+ ) -> Result<(NativeHandle, bool, RefLanding), AdapterError> {
+-    if element_token(entry).is_none()
+-        && entry.identity.proof.is_unique()
+-        && entry.scope.chain.is_empty()
+-        && let Ok(handle) = adapter.resolve_locator_anchor(entry, None, deadline)
+-        && confirm_landed_element(adapter, entry, &handle, deadline).is_ok()
+-    {
++    if let Some(handle) = try_fast_landing(adapter, entry, deadline) {
+         return Ok((handle, false, RefLanding::Original));
+     }
+     resolve_saved_ref_landing(adapter, entry, deadline, None)
+         .map(|(handle, landing)| (handle, true, landing))
+ }
+ 
++/// The landing without the window count: a tokenless ref that was unique at
++/// capture lands at its recorded path, and the landed element is confirmed
++/// against the full recorded predicate. A ref scoped by a chain of ancestors
++/// also needs each ancestor of the chain to be one of the elements the descent
++/// passed through, in order. `None` when any step does not hold, so the caller
++/// runs the full resolution.
++pub(crate) fn try_fast_landing(
++    adapter: &dyn PlatformAdapter,
++    entry: &RefEntry,
++    deadline: Deadline,
++) -> Option<NativeHandle> {
++    if element_token(entry).is_some() || !entry.identity.proof.is_unique() {
++        return None;
++    }
++    if entry.scope.chain.is_empty() {
++        let handle = adapter.resolve_locator_anchor(entry, None, deadline).ok()?;
++        confirm_landed_element(adapter, entry, &handle, deadline).ok()?;
++        return Some(handle);
++    }
++    let (handle, trail) = adapter.resolve_locator_trail(entry, deadline).ok()?;
++    if !chain_on_trail(entry.scope.chain.as_slice(), &trail) {
++        return None;
++    }
++    confirm_landed_element(adapter, entry, &handle, deadline).ok()?;
++    Some(handle)
++}
++
++/// Whether every identity of a scope chain, nearest first, is matched by one
++/// element of the trail, each above the one before it. The trail is the
++/// descent's own, root first and the landed element last, which is not part of
++/// any chain. An identity that records only a role, one that no trail element
++/// matches, one that two match, and one whose match cannot be read all refuse.
++pub(crate) fn chain_on_trail(
++    chain: &[Arc<RefEntryIdentity>],
++    trail: &[LocatorEvidence],
++) -> bool {
++    let mut above = trail.len().saturating_sub(1);
++    for identity in chain {
++        let predicate = FullPredicate::of_identity(identity);
++        if predicate.mask() == 0 {
++            return false;
++        }
++        let mut found = None;
++        for (index, evidence) in trail.iter().enumerate().take(above) {
++            match predicate.compare(&LivePredicate::observed(evidence)) {
++                IdentityMatch::Match if found.is_some() => return false,
++                IdentityMatch::Match => found = Some(index),
++                IdentityMatch::Unknown => return false,
++                IdentityMatch::NoMatch => {}
++            }
++        }
++        let Some(index) = found else {
++            return false;
++        };
++        above = index;
++    }
++    true
++}
++
++/// Whether a ref resolves by its landing alone, without the whole-window
++/// count (`AGENT_DESKTOP_FAST_REFS=1`). Off by default: the count is what
++/// refuses a ref that became ambiguous after its capture.
++pub(crate) fn fast_refs_enabled() -> bool {
++    std::env::var_os("AGENT_DESKTOP_FAST_REFS").is_some_and(|value| value == "1")
++}
++
+ /// The check an action makes under the interaction lease on a handle it
+ /// resolved before taking it: the element is still live and still matches the
+ /// recorded predicate. It reads the one element and does not count the window
+diff --git a/crates/windows/src/adapter.rs b/crates/windows/src/adapter.rs
+index 15b80c6..0747620 100644
+--- a/crates/windows/src/adapter.rs
++++ b/crates/windows/src/adapter.rs
+@@ -1,7 +1,7 @@
+ use agent_desktop_core::{
+     AccessibilityNode, AdapterError, ClipboardContent, ClipboardFormat, Deadline, DragParams,
+-    ElementState, InputOps, InteractionLease, InteractionPolicy, KeyCombo, LiveElement, MouseEvent,
+-    NativeHandle, ObservationOps, ObservationRequest, ObservationRoot, OperationReport,
++    ElementState, InputOps, InteractionLease, InteractionPolicy, KeyCombo, LiveElement,
++    LocatorEvidence, MouseEvent, NativeHandle, ObservationOps, ObservationRequest, ObservationRoot, OperationReport,
+     ProcessIdentity, Rect, RefEntry, SnapshotSurface, SurfaceInfo, TreeOptions, WindowFilter,
+     WindowInfo,
+ };
+@@ -129,6 +129,14 @@ impl ObservationOps for WindowsAdapter {
+         crate::tree::resolve::resolve_anchor::resolve_locator_anchor(entry, base, deadline)
+     }
+ 
++    fn resolve_locator_trail(
++        &self,
++        entry: &RefEntry,
++        deadline: Deadline,
++    ) -> Result<(NativeHandle, Vec<LocatorEvidence>), AdapterError> {
++        crate::tree::resolve::resolve_anchor::resolve_locator_trail(entry, deadline)
++    }
++
+     /// The five live readers are projections over one shared single-element
+     /// read (`crate::tree::live_read`), which corroborates the verified
+     /// process token before answering and fails retryable when an essential
+diff --git a/crates/windows/src/tree/resolve/resolve_anchor.rs b/crates/windows/src/tree/resolve/resolve_anchor.rs
+index 5e655bf..cadea1f 100644
+--- a/crates/windows/src/tree/resolve/resolve_anchor.rs
++++ b/crates/windows/src/tree/resolve/resolve_anchor.rs
+@@ -59,6 +59,28 @@ pub(crate) fn resolve_locator_anchor(
+     Err(stale_ref_error(entry))
+ }
+ 
++/// [`resolve_locator_anchor`] from the window root, also returning the evidence
++/// of every element the descent passed through: the root first and the landed
++/// element last. A scoped ref's ancestors are checked against this trail.
++#[cfg(target_os = "windows")]
++pub(crate) fn resolve_locator_trail(
++    entry: &RefEntry,
++    deadline: Deadline,
++) -> Result<(NativeHandle, Vec<agent_desktop_core::LocatorEvidence>), AdapterError> {
++    agent_desktop_core::refs::resolve_retry::retry_incomplete_until(deadline, || {
++        resolve_locator_trail_once(entry, deadline)
++    })
++}
++
++/// The non-Windows twin: no UI Automation elements exist there.
++#[cfg(not(target_os = "windows"))]
++pub(crate) fn resolve_locator_trail(
++    entry: &RefEntry,
++    _deadline: Deadline,
++) -> Result<(NativeHandle, Vec<agent_desktop_core::LocatorEvidence>), AdapterError> {
++    Err(stale_ref_error(entry))
++}
++
+ /// A popover ref's path starts at the popover it was captured from, and a
+ /// popover is no listed window: the process generation is checked, then the
+ /// popover the ref recorded is found by the same predicate the inventory uses.
+@@ -152,6 +174,47 @@ fn resolve_locator_anchor_once(
+     Ok(crate::tree::resolve::into_verified_handle(candidate, entry))
+ }
+ 
++/// One attempt of [`resolve_locator_trail`]: the same gates and the same
++/// descent as [`resolve_locator_anchor_once`] from the window's own root, with
++/// every node of the descent read for its evidence. The landed element passes
++/// the same role guard.
++#[cfg(target_os = "windows")]
++fn resolve_locator_trail_once(
++    entry: &RefEntry,
++    deadline: Deadline,
++) -> Result<(NativeHandle, Vec<agent_desktop_core::LocatorEvidence>), AdapterError> {
++    if !window_rooted(entry) {
++        return Err(stale_ref_error(entry));
++    }
++    let root = match popover_root(entry, deadline)? {
++        Some(popover) => popover,
++        None => crate::tree::resolve::resolve_window_root(entry, deadline)?,
++    };
++    let source = UiaTreeSource::for_root(&root)?;
++    let prepared = source.prepare_root(&root)?;
++    let budget = resolve_walk_budget(deadline);
++
++    let landing = super::resolve_search::descent::descend_path_trail(
++        &source,
++        &prepared,
++        &entry.scope.path,
++        &budget,
++        &ANCHOR_DESCENT,
++    )?;
++    let Some(nodes) = landing else {
++        return Err(stale_ref_error(entry));
++    };
++    let evidence: Vec<_> = nodes.iter().map(|node| source.evidence(node).1).collect();
++    let (Some(landed), Some(landed_evidence)) = (nodes.last().cloned(), evidence.last()) else {
++        return Err(stale_ref_error(entry));
++    };
++    anchor_role_verdict(entry, landed_evidence)?;
++    Ok((
++        crate::tree::resolve::into_verified_handle(landed, entry),
++        evidence,
++    ))
++}
++
+ /// The anchor's role guard: an [`agent_desktop_core::LocatorField::Unknown`]
+ /// role is a failed read, not evidence the element is some other role, so it
+ /// stays retryable; anything else is a settled verdict, either a role match
+diff --git a/crates/windows/src/tree/resolve/resolve_descent.rs b/crates/windows/src/tree/resolve/resolve_descent.rs
+index 1616fd0..e69dcb2 100644
+--- a/crates/windows/src/tree/resolve/resolve_descent.rs
++++ b/crates/windows/src/tree/resolve/resolve_descent.rs
+@@ -136,6 +136,35 @@ pub(crate) fn descend_path<S: TreeSource>(
+     Ok(Some(current))
+ }
+ 
++/// [`descend_path`], keeping every node it passes through: the root first and
++/// the landed node last.
++pub(crate) fn descend_path_trail<S: TreeSource>(
++    source: &S,
++    root: &S::Node,
++    path: &[usize],
++    budget: &WalkBudget,
++    policy: &DescentPolicy,
++) -> Result<Option<Vec<S::Node>>, AdapterError> {
++    let mut trail = vec![root.clone()];
++    for &index in path {
++        let Some(current) = trail.last() else {
++            return Ok(None);
++        };
++        let read = read_children(
++            source,
++            current,
++            budget,
++            policy,
++            Some(index.saturating_add(1)),
++        )?;
++        let Some(child) = read.get(index) else {
++            return Ok(None);
++        };
++        trail.push(child.clone());
++    }
++    Ok(Some(trail))
++}
++
+ fn classified<N>(
+     failure: UiaFailure,
+     elements: Vec<N>,

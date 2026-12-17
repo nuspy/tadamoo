@@ -57,6 +57,9 @@ pub(super) mod keyboard_event;
 pub(super) mod keyboard_map;
 pub(super) mod keyboard_send;
 pub(super) mod keyboard_text;
+
+pub(crate) use keyboard_text::{planned_chunks, post_chunk, with_progress};
+
 #[cfg(test)]
 #[path = "keyboard_tests.rs"]
 mod tests;

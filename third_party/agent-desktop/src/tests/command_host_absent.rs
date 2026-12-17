@@ -9,7 +9,14 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const MARKER: &str = "AGENT_DESKTOP_INTERNAL_COMMAND_HOST";
+const HOST_SOCKET: &str = "AGENT_DESKTOP_INTERNAL_HOST_SOCKET";
 const SIGKILL: i32 = 9;
+
+enum HostEnvironment {
+    Unmarked,
+    MarkerOnly,
+    SocketHost,
+}
 
 static HOST_TEST_LOCK: Mutex<()> = Mutex::new(());
 
@@ -38,6 +45,7 @@ fn run(args: &[&str], tmpdir: &Path) -> Output {
         .env("TMPDIR", tmpdir)
         .env("AGENT_DESKTOP_HOME", tmpdir.join("home"))
         .env_remove(MARKER)
+        .env_remove(HOST_SOCKET)
         .stdin(Stdio::null())
         .output()
         .expect("binary runs");
@@ -45,7 +53,12 @@ fn run(args: &[&str], tmpdir: &Path) -> Output {
     output
 }
 
-fn spawn_renamed_copy(tmpdir: &Path, name: &str, marked: bool, args: &[&str]) -> KilledOnDrop {
+fn spawn_renamed_copy(
+    tmpdir: &Path,
+    name: &str,
+    host: HostEnvironment,
+    args: &[&str],
+) -> KilledOnDrop {
     let executable = tmpdir.join(name);
     std::fs::copy(env!("CARGO_BIN_EXE_agent-desktop"), &executable).expect("copy binary");
     let mut command = Command::new(&executable);
@@ -54,11 +67,15 @@ fn spawn_renamed_copy(tmpdir: &Path, name: &str, marked: bool, args: &[&str]) ->
         .env("TMPDIR", tmpdir)
         .env("AGENT_DESKTOP_HOME", tmpdir.join("home"))
         .env_remove(MARKER)
+        .env_remove(HOST_SOCKET)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    if marked {
+    if !matches!(host, HostEnvironment::Unmarked) {
         command.env(MARKER, "1");
+    }
+    if matches!(host, HostEnvironment::SocketHost) {
+        command.env(HOST_SOCKET, tmpdir.join("legacy.sock"));
     }
     KilledOnDrop(command.spawn().expect("copy starts"))
 }
@@ -109,8 +126,18 @@ fn commands_never_reach_or_remove_a_command_host_socket() {
 fn a_call_stops_marked_processes_under_any_name_and_leaves_others_running() {
     let _lock = HOST_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let tmpdir = private_dir("marker");
-    let mut marked = spawn_renamed_copy(&tmpdir, "renamed-host", true, &["wait", "10000"]);
-    let mut unmarked = spawn_renamed_copy(&tmpdir, "ordinary-copy", false, &["wait", "10000"]);
+    let mut marked = spawn_renamed_copy(
+        &tmpdir,
+        "renamed-host",
+        HostEnvironment::SocketHost,
+        &["wait", "10000"],
+    );
+    let mut unmarked = spawn_renamed_copy(
+        &tmpdir,
+        "ordinary-copy",
+        HostEnvironment::Unmarked,
+        &["wait", "10000"],
+    );
 
     run(&["version"], &tmpdir);
 
@@ -127,7 +154,12 @@ fn a_call_stops_marked_processes_under_any_name_and_leaves_others_running() {
 fn a_marked_copy_running_version_exits_successfully() {
     let _lock = HOST_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let tmpdir = private_dir("self");
-    let mut marked = spawn_renamed_copy(&tmpdir, "agent-desktop", true, &["version"]);
+    let mut marked = spawn_renamed_copy(
+        &tmpdir,
+        "agent-desktop",
+        HostEnvironment::MarkerOnly,
+        &["version"],
+    );
 
     let status =
         exit_within(&mut marked, Duration::from_secs(3)).expect("marked version copy did not exit");
@@ -155,6 +187,7 @@ fn a_marked_process_that_is_not_agent_desktop_survives_a_call() {
                 "--nocapture",
             ])
             .env(MARKER, "1")
+            .env(HOST_SOCKET, tmpdir.join("legacy.sock"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

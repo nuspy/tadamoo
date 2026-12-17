@@ -32,8 +32,38 @@ pub trait ObservationOps: Send + Sync {
         false
     }
 
+    /// The window a surface is presented by, when the platform shows it in a
+    /// window of its own that the window inventory leaves out. A capture that
+    /// returns one records that window on every ref it allocates, so a later
+    /// resolve or observation lands on the window that was read rather than on
+    /// another one of the same kind. `None` keeps the surface
+    /// application-owned, which is the answer for a surface with no window.
+    fn surface_window(
+        &self,
+        _app: &AppInfo,
+        _surface: SnapshotSurface,
+        _deadline: Deadline,
+    ) -> Result<Option<WindowInfo>, AdapterError> {
+        Ok(None)
+    }
+
     fn focused_app(&self, _deadline: Deadline) -> Result<Option<AppInfo>, AdapterError> {
         Err(AdapterError::not_supported("focused_app"))
+    }
+
+    /// The window a caller named for a surface the platform presents in a
+    /// window of its own: the id a stored ref recorded, or the `--window-id`
+    /// of a capture. The id must still name an open surface window of that
+    /// exact process instance, or this refuses; `None` keeps the window
+    /// inventory lookup, which is the answer for a surface with no window.
+    fn recorded_surface_window(
+        &self,
+        _process: crate::ProcessIdentity,
+        _window_id: &str,
+        _surface: SnapshotSurface,
+        _deadline: Deadline,
+    ) -> Result<Option<WindowInfo>, AdapterError> {
+        Ok(None)
     }
 
     /// Reports protocol targets that have no screen position without requiring a native read.
@@ -67,70 +97,34 @@ pub trait ObservationOps: Send + Sync {
         Err(AdapterError::not_supported("list_windows"))
     }
 
-    fn list_apps(&self, _deadline: Deadline) -> Result<Vec<AppInfo>, AdapterError> {
-        Err(AdapterError::not_supported("list_apps"))
-    }
-
-    fn list_apps_inventory(&self, deadline: Deadline) -> Result<crate::AppInventory, AdapterError> {
-        Ok(crate::AppInventory {
-            apps: self.list_apps(deadline)?,
-            skipped: Vec::new(),
-        })
-    }
-
-    fn list_apps_scoped(
+    /// The window `id` names. The default lists every window; an adapter that
+    /// can find one window without that scan overrides it.
+    fn window_by_id(
         &self,
-        name: &str,
-        bundle_id: Option<&str>,
+        id: &str,
         deadline: Deadline,
-    ) -> Result<Vec<AppInfo>, AdapterError> {
+    ) -> Result<Option<WindowInfo>, AdapterError> {
+        let every_window = WindowFilter {
+            focused_only: false,
+            app: None,
+        };
         Ok(self
-            .list_apps(deadline)?
+            .list_windows(&every_window, deadline)?
             .into_iter()
-            .filter(|app| {
-                app.matches_identifier(name)
-                    && bundle_id.is_none_or(|expected| {
-                        app.bundle_id
-                            .as_deref()
-                            .is_some_and(|actual| actual.eq_ignore_ascii_case(expected))
-                    })
-            })
-            .collect())
+            .find(|window| window.id == id))
     }
 
-    /// Allows filtering before presentation enrichment. Skipped records describe
-    /// incomplete evidence within the query; exact lookups cannot authorize
-    /// mutation until that inventory is complete.
+    /// The running applications `query` admits, the one listing of
+    /// applications. An adapter may read only what the query can admit before
+    /// it enriches a record. Skipped records describe incomplete evidence
+    /// within the query; exact lookups cannot authorize mutation until that
+    /// inventory is complete.
     fn query_app_inventory(
         &self,
-        query: crate::AppInventoryQuery<'_>,
-        deadline: Deadline,
+        _query: crate::AppInventoryQuery<'_>,
+        _deadline: Deadline,
     ) -> Result<crate::AppInventory, AdapterError> {
-        let name = match query {
-            crate::AppInventoryQuery::All => return self.list_apps_inventory(deadline),
-            crate::AppInventoryQuery::Exact { name, bundle_id } => {
-                return Ok(crate::AppInventory {
-                    apps: self.list_apps_scoped(name, bundle_id, deadline)?,
-                    skipped: Vec::new(),
-                });
-            }
-            crate::AppInventoryQuery::NameOrAlias(name) => name,
-        };
-        let mut inventory = self.list_apps_inventory(deadline)?;
-        inventory
-            .apps
-            .retain(|app| query.matches_display_name(&app.name));
-        let aliased = match self.list_apps_scoped(name, None, deadline) {
-            Ok(apps) => apps,
-            Err(err) if err.code == ErrorCode::PlatformNotSupported => Vec::new(),
-            Err(err) => return Err(err),
-        };
-        for app in aliased {
-            if !inventory.apps.iter().any(|kept| kept.pid == app.pid) {
-                inventory.apps.push(app);
-            }
-        }
-        Ok(inventory)
+        Err(AdapterError::not_supported("query_app_inventory"))
     }
 
     fn get_tree(
@@ -168,12 +162,31 @@ pub trait ObservationOps: Send + Sync {
         Ok(())
     }
 
+    /// Lands the element an anchor's path names. With a `base`, the path is
+    /// relative to that live element and the descent starts there, so the landed
+    /// element is a descendant of the one the caller verified. An adapter that
+    /// cannot start from a base must refuse, never land from the window root.
     fn resolve_locator_anchor(
         &self,
         _entry: &RefEntry,
+        _base: Option<&NativeHandle>,
         _deadline: Deadline,
     ) -> Result<NativeHandle, AdapterError> {
         Err(AdapterError::not_supported("resolve_locator_anchor"))
+    }
+
+    /// Lands the element a ref's path names, from the window root, like
+    /// [`PlatformAdapter::resolve_locator_anchor`], and returns the evidence of
+    /// every element the descent passed through: the window root first, the
+    /// landed element last. A caller that must check the ancestors a scoped ref
+    /// was captured under can do it from this trail without reading the window.
+    /// An adapter that cannot refuses.
+    fn resolve_locator_trail(
+        &self,
+        _entry: &RefEntry,
+        _deadline: Deadline,
+    ) -> Result<(NativeHandle, Vec<crate::LocatorEvidence>), AdapterError> {
+        Err(AdapterError::not_supported("resolve_locator_trail"))
     }
 
     fn list_surfaces(
@@ -182,6 +195,19 @@ pub trait ObservationOps: Send + Sync {
         _deadline: Deadline,
     ) -> Result<Vec<SurfaceInfo>, AdapterError> {
         Err(AdapterError::not_supported("list_surfaces"))
+    }
+
+    /// The surfaces open after an action on `raised_by`. The default is the
+    /// application's inventory. An adapter whose platform hangs a surface
+    /// below the control that raised it adds that surface, which the
+    /// inventory of windows and menus does not reach.
+    fn surfaces_raised_by(
+        &self,
+        process: crate::ProcessIdentity,
+        _raised_by: &NativeHandle,
+        deadline: Deadline,
+    ) -> Result<Vec<SurfaceInfo>, AdapterError> {
+        self.list_surfaces(process, deadline)
     }
 
     /// Reads an already-open OS-chrome surface - the Start menu, the taskbar,
@@ -238,6 +264,33 @@ pub trait ObservationOps: Send + Sync {
         _deadline: Deadline,
     ) -> Result<LiveElement, AdapterError> {
         Err(AdapterError::not_supported("get_live_element"))
+    }
+
+    /// The same live element evidence, read without settling the element's
+    /// value. A caller that only gates an action reads role, identity, states,
+    /// bounds and available actions, so it uses this and an unreadable or
+    /// slow value - a document body whose text pattern fails - cannot refuse
+    /// an action the element otherwise supports. `state.value` on the result
+    /// is not read and may be absent. An adapter with no cheaper read answers
+    /// from `get_live_element` unchanged.
+    fn get_live_element_without_value(
+        &self,
+        handle: &NativeHandle,
+        deadline: Deadline,
+    ) -> Result<LiveElement, AdapterError> {
+        self.get_live_element(handle, deadline)
+    }
+
+    /// Reads the effect witness of `handle`: its own state, the application's
+    /// focused element and its window, as an action can change them. Read
+    /// before and after a click or a select; a field the platform cannot read
+    /// is `None`.
+    fn read_effect_witness(
+        &self,
+        _handle: &NativeHandle,
+        _deadline: Deadline,
+    ) -> Result<crate::EffectWitness, AdapterError> {
+        Err(AdapterError::not_supported("read_effect_witness"))
     }
 
     fn get_element_bounds(
@@ -320,6 +373,31 @@ pub trait ObservationOps: Send + Sync {
     ) -> Result<(), AdapterError> {
         let _ = (handle, point, deadline);
         Ok(())
+    }
+
+    /// The `display` and `routes` fields a platform adds to `data.session` in
+    /// `status`. The default adds nothing.
+    fn session_surface(&self, _deadline: crate::Deadline) -> Option<serde_json::Value> {
+        None
+    }
+
+    /// Whether the interactive session can be observed and driven. `None`
+    /// means the platform has no session state to report.
+    fn session_availability(&self) -> Option<crate::SessionAvailability> {
+        None
+    }
+
+    /// The one place a platform names the real cause of a failure that its
+    /// session state explains, such as a locked screen. Runs only on a failed
+    /// command, so a successful command never pays for the session read.
+    fn explain_failure(&self, error: AdapterError) -> AdapterError {
+        error
+    }
+
+    /// Whether the application owning `pid` is the active application.
+    /// `None` when the platform cannot tell.
+    fn app_is_frontmost(&self, _pid: u32, _deadline: Deadline) -> Option<bool> {
+        None
     }
 }
 

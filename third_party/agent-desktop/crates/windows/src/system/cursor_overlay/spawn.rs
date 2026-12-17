@@ -215,10 +215,10 @@ mod imp {
         })?;
         if !image_identity::is_agent_desktop_image(&path) {
             let stem = image_identity::image_stem(&path).unwrap_or_default();
-            let wanted = image_identity::IMAGE_STEM;
+            let wanted = agent_desktop_core::RENDERER_IMAGE_STEM;
             return Err(
                 AdapterError::not_supported("update_cursor_overlay").with_platform_detail(format!(
-                    "the overlay renderer is only started from the {wanted} image, not '{stem}'"
+                    "the overlay renderer is only started from the {wanted} image or its npm platform name, not '{stem}'"
                 )),
             );
         }

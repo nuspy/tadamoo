@@ -203,7 +203,8 @@ impl CursorOverlayControl {
     }
 
     pub fn expects_acknowledgement(&self) -> bool {
-        self.is_hide()
+        self.is_enable()
+            || self.is_hide()
             || self.is_show()
             || self.is_disable()
             || self.is_travel()

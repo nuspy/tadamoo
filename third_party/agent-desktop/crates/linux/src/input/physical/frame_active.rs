@@ -4,15 +4,15 @@ use agent_desktop_core::{AdapterError, Deadline, DeliverySemantics, ErrorCode};
 use serde_json::json;
 
 use crate::input::deliver::ensure_budget;
-use crate::input::physical::target_world::PhysicalWorld;
+use crate::input::physical::target_world::LiveWorld;
 
 use crate::system::ACCESSIBLE_INTERFACE;
 use crate::system::{SharedBus, within};
+use crate::tree::AtspiElement;
 use crate::tree::call;
+use crate::tree::properties::absence::Liveness;
 use crate::tree::properties::absence::gone_error;
-use crate::tree::properties::liveness::Liveness;
-use crate::tree::vocabulary::state_bits::{ACTIVE, StateBits};
-use crate::tree::{AtspiElement, Field};
+use crate::tree::vocabulary::states::{ACTIVE, StateBits};
 
 /// Reads the frame's own `ACTIVE` state. `None` means the state set could not
 /// be read, which is not the same as the frame being inactive.
@@ -47,52 +47,74 @@ pub(crate) fn frame_active(
         Ok(states
             .ok()
             .and_then(|reply| reply.body().deserialize::<Vec<u32>>().ok())
-            .and_then(|words| active_of(&Field::Present(words))))
+            .map(|words| active_of(&words)))
     })
 }
 
-pub(crate) fn active_of(states: &Field<Vec<u32>>) -> Option<bool> {
-    states
-        .present()
-        .map(|words| StateBits::new(words).has(ACTIVE))
+pub(crate) fn active_of(states: &[u32]) -> bool {
+    StateBits::new(states).has(ACTIVE)
 }
 
 const ACTIVE_BUDGET: Duration = Duration::from_millis(1500);
 const ACTIVE_POLL: Duration = Duration::from_millis(50);
 
+/// What one read of the frame's state asks of the poll that made it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Poll {
+    Settled,
+    PauseThenRead,
+    Spent,
+}
+
+pub(crate) fn poll_reads(budget: Duration) -> u128 {
+    budget.as_millis() / ACTIVE_POLL.as_millis()
+}
+
+pub(crate) fn poll_after(read: Option<bool>, attempt: u128, reads: u128) -> Poll {
+    if read == Some(true) {
+        Poll::Settled
+    } else if attempt < reads {
+        Poll::PauseThenRead
+    } else {
+        Poll::Spent
+    }
+}
+
 pub(crate) fn poll_active(
-    world: &impl PhysicalWorld,
+    world: &LiveWorld<'_>,
     element: &AtspiElement,
     budget: Duration,
     deadline: Deadline,
 ) -> Result<Option<bool>, AdapterError> {
-    let reads = budget.as_millis() / ACTIVE_POLL.as_millis();
-    let mut last = None;
-    for attempt in 0..=reads {
+    let reads = poll_reads(budget);
+    let mut attempt = 0;
+    loop {
         ensure_budget(deadline)?;
-        last = world.frame_active(element, deadline)?;
-        if last == Some(true) {
-            break;
+        let read = world.frame_active(element, deadline)?;
+        match poll_after(read, attempt, reads) {
+            Poll::Settled | Poll::Spent => return Ok(read),
+            Poll::PauseThenRead => world.pause(ACTIVE_POLL),
         }
-        if attempt < reads {
-            world.pause(ACTIVE_POLL);
-        }
+        attempt += 1;
     }
-    Ok(last)
 }
 
 /// The focus gate of one keyboard delivery. The first check waits for the
 /// frame to become active and refuses the call before any key is sent; later
 /// checks, made between chunks, read once and stop the delivery where it is.
-pub(crate) struct ActiveGate<'a, W: PhysicalWorld> {
-    world: &'a W,
+pub(crate) struct ActiveGate<'a> {
+    world: &'a LiveWorld<'a>,
     element: &'a AtspiElement,
     deadline: Deadline,
     checked: bool,
 }
 
-impl<'a, W: PhysicalWorld> ActiveGate<'a, W> {
-    pub(crate) fn new(world: &'a W, element: &'a AtspiElement, deadline: Deadline) -> Self {
+impl<'a> ActiveGate<'a> {
+    pub(crate) fn new(
+        world: &'a LiveWorld<'a>,
+        element: &'a AtspiElement,
+        deadline: Deadline,
+    ) -> Self {
         Self {
             world,
             element,
@@ -105,15 +127,20 @@ impl<'a, W: PhysicalWorld> ActiveGate<'a, W> {
         let first = !self.checked;
         self.checked = true;
         let budget = if first { ACTIVE_BUDGET } else { Duration::ZERO };
-        match poll_active(self.world, self.element, budget, self.deadline)? {
-            Some(true) => Ok(()),
-            read if first => Err(window_inactive(read)),
-            _ => Err(window_lost()),
-        }
+        let read = poll_active(self.world, self.element, budget, self.deadline)?;
+        active_verdict(first, read)
     }
 }
 
-fn window_inactive(read: Option<bool>) -> AdapterError {
+pub(crate) fn active_verdict(first: bool, read: Option<bool>) -> Result<(), AdapterError> {
+    match read {
+        Some(true) => Ok(()),
+        read if first => Err(window_inactive(read)),
+        _ => Err(window_lost()),
+    }
+}
+
+pub(crate) fn window_inactive(read: Option<bool>) -> AdapterError {
     let cause = match read {
         Some(_) => "not_active",
         None => "unreadable",
@@ -145,7 +172,3 @@ fn window_lost() -> AdapterError {
 #[cfg(test)]
 #[path = "frame_active_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "frame_active_live_tests.rs"]
-mod live_tests;

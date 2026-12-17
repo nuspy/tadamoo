@@ -22,6 +22,15 @@ mod cursor_overlay_lifecycle_tests;
 #[cfg(test)]
 mod disposition_tests;
 
+#[cfg(test)]
+mod explain_failure_tests;
+
+#[cfg(test)]
+mod wait_contract_stub;
+
+#[cfg(test)]
+mod wait_contract_tests;
+
 use agent_desktop_core::{
     AppError, CursorOverlayControl, PermissionReport, PlatformAdapter, commands,
     context::CommandContext,
@@ -39,8 +48,25 @@ pub(crate) fn dispatch(
     let read_only = !cmd.is_mutating();
     let stdin = crate::cli_args::stdin::input(&mut cmd).is_some();
     let result = dispatch_command(cmd, adapter, permission_report, context)
-        .map_err(|error| disposition::settle_unknown_delivery(error, read_only));
+        .map_err(|error| settle_then_explain(adapter, error, read_only));
     crate::cli_args::stdin::redact_result(result, stdin)
+}
+
+fn settle_then_explain(
+    adapter: &dyn PlatformAdapter,
+    error: AppError,
+    read_only: bool,
+) -> AppError {
+    let settled = disposition::settle_unknown_delivery(error, read_only);
+    let explained = explain_failure(adapter, settled);
+    disposition::settle_unknown_delivery(explained, read_only)
+}
+
+fn explain_failure(adapter: &dyn PlatformAdapter, error: AppError) -> AppError {
+    match error {
+        AppError::Adapter(error) => AppError::Adapter(adapter.explain_failure(error)),
+        other => other,
+    }
 }
 
 fn dispatch_command(
@@ -100,17 +126,17 @@ fn dispatch_command(
         Commands::MouseDown(args) => keyboard_mouse::mouse_down(args, adapter, context),
         Commands::MouseUp(args) => keyboard_mouse::mouse_up(args, adapter, context),
         Commands::MouseWheel(args) => keyboard_mouse::mouse_wheel(args, adapter, context),
-        Commands::Launch(args) => app_window::launch(args, adapter),
-        Commands::CloseApp(args) => app_window::close_app(args, adapter),
+        Commands::Launch(args) => app_window::launch(args, adapter, context),
+        Commands::CloseApp(args) => app_window::close_app(args, adapter, context),
         Commands::ListWindows(args) => app_window::list_windows(args, adapter),
         Commands::ListDisplays => commands::list_displays::execute(adapter),
         Commands::ListApps(args) => app_window::list_apps(args, adapter),
-        Commands::FocusWindow(args) => app_window::focus_window(args, adapter),
-        Commands::ResizeWindow(args) => app_window::resize_window(args, adapter),
-        Commands::MoveWindow(args) => app_window::move_window(args, adapter),
-        Commands::Minimize(args) => app_window::minimize(args, adapter),
-        Commands::Maximize(args) => app_window::maximize(args, adapter),
-        Commands::Restore(args) => app_window::restore(args, adapter),
+        Commands::FocusWindow(args) => app_window::focus_window(args, adapter, context),
+        Commands::ResizeWindow(args) => app_window::resize_window(args, adapter, context),
+        Commands::MoveWindow(args) => app_window::move_window(args, adapter, context),
+        Commands::Minimize(args) => app_window::minimize(args, adapter, context),
+        Commands::Maximize(args) => app_window::maximize(args, adapter, context),
+        Commands::Restore(args) => app_window::restore(args, adapter, context),
         Commands::ListSurfaces(args) => app_window::list_surfaces(args, adapter),
         Commands::OpenSystemSurface(args) => {
             app_window::open_system_surface(args, adapter, context)
@@ -122,8 +148,10 @@ fn dispatch_command(
         }
         Commands::NotificationAction(args) => notifications::action(args, adapter, context),
         Commands::ClipboardGet(args) => clipboard::get(args, adapter, context),
-        Commands::ClipboardSet(args) => clipboard::set(args, adapter),
-        Commands::ClipboardClear => commands::clipboard_clear::execute(adapter),
+        Commands::ClipboardSet(args) => clipboard::set(args, adapter, context),
+        Commands::ClipboardClear => {
+            commands::clipboard_clear::execute(adapter, context.physical_input_policy())
+        }
         Commands::Wait(args) => system::wait(args, adapter, context),
         Commands::Status => {
             commands::status::execute_with_report_with_context(adapter, permission_report, context)

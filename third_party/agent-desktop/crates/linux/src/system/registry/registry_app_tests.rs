@@ -5,7 +5,7 @@ fn facts() -> ProcessFacts {
         executable: None,
         comm: "gnome-calculato".to_owned(),
         exe_basename: Some("gnome-calculator".to_owned()),
-        instance: "boot:42".to_owned(),
+        instance: "0123456789abcdef0123456789abcdef:42".to_owned(),
     }
 }
 
@@ -19,7 +19,7 @@ fn a_stopped_app_that_never_answers_is_kept_and_named_from_proc() {
     assert!(!app.answered);
     assert_eq!(app.name, "gnome-calculator");
     assert_eq!(app.root.pid(), 321);
-    assert_eq!(app.facts.instance, "boot:42");
+    assert_eq!(app.facts.instance, "0123456789abcdef0123456789abcdef:42");
 }
 
 fn nautilus_facts() -> ProcessFacts {
@@ -27,7 +27,7 @@ fn nautilus_facts() -> ProcessFacts {
         executable: None,
         comm: "nautilus".to_owned(),
         exe_basename: Some("nautilus".to_owned()),
-        instance: "boot:7".to_owned(),
+        instance: "0123456789abcdef0123456789abcdef:7".to_owned(),
     }
 }
 

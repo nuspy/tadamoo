@@ -19,6 +19,7 @@ pub(crate) struct HomeGuard {
 
 impl HomeGuard {
     pub(crate) fn new() -> Self {
+        crate::main_tests::platform_private_file_ops::install();
         let lock = HOME_LOCK
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());

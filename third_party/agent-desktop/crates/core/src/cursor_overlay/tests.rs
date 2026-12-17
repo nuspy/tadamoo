@@ -169,7 +169,7 @@ fn control_protocol_carries_the_session_lifecycle() {
     assert_eq!(disable.session_id(), "run-1");
     assert!(disable.is_disable());
     assert!(disable.expects_acknowledgement());
-    assert!(!enable.expects_acknowledgement());
+    assert!(enable.expects_acknowledgement());
     assert!(CursorOverlayControl::show("run-1".into()).expects_acknowledgement());
     assert!(CursorOverlayControl::hide("run-1".into()).expects_acknowledgement());
 }

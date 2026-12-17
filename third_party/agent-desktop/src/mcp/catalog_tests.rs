@@ -225,6 +225,19 @@ fn global_flags_cannot_be_set_per_call() {
 }
 
 #[test]
+fn app_flag_is_internal_and_launch_and_close_app_require_the_app_name() {
+    for tool in tools() {
+        let properties = tool.definition()["inputSchema"]["properties"].clone();
+        assert!(properties.get("app_flag").is_none(), "{}", tool.name);
+    }
+    for path in [["launch"], ["close-app"]] {
+        let definition = tool_at(&path).definition();
+        let required = definition["inputSchema"]["required"].as_array().unwrap();
+        assert!(required.contains(&Value::from("app")), "{path:?}");
+    }
+}
+
+#[test]
 fn stdin_input_is_not_exposed_to_mcp_calls() {
     for path in [["type"], ["set-value"], ["clipboard-set"]] {
         let tool = tool_at(&path);

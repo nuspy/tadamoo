@@ -85,11 +85,12 @@ fn output_for(path: &[String]) -> Output {
 impl Tool {
     /// The MCP `Tool` object advertised by `tools/list`.
     pub(crate) fn definition(&self) -> Value {
+        let exposed = self.args().collect::<Vec<_>>();
         let mut properties = Map::new();
         let mut required = Vec::new();
-        for arg in self.args() {
+        for &arg in &exposed {
             properties.insert(property_name(arg), property(arg));
-            if arg.is_required_set() {
+            if arg.is_required_set() || self.sole_required_group_arg(arg, &exposed) {
                 required.push(Value::from(property_name(arg)));
             }
         }
@@ -99,6 +100,18 @@ impl Tool {
             schema["required"] = Value::Array(required);
         }
         json!({ "name": self.name, "description": self.description(), "inputSchema": schema })
+    }
+
+    fn sole_required_group_arg(&self, arg: &Arg, exposed: &[&Arg]) -> bool {
+        self.command.get_groups().any(|group| {
+            group.is_required_set()
+                && group.get_args().any(|id| id == arg.get_id())
+                && group
+                    .get_args()
+                    .filter(|id| exposed.iter().any(|candidate| candidate.get_id() == *id))
+                    .count()
+                    == 1
+        })
     }
 
     /// Builds the CLI arguments, after the binary name, that run this command with `arguments`; a null value counts as omitted.
@@ -152,7 +165,7 @@ impl Tool {
         self.command.get_arguments().filter(|arg| {
             !arg.is_global_set()
                 && !arg.is_hide_set()
-                && arg.get_id().as_str() != "stdin"
+                && !matches!(arg.get_id().as_str(), "stdin" | "app_flag")
                 && !matches!(
                     arg.get_action(),
                     ArgAction::Help

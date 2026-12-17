@@ -1,13 +1,13 @@
+use crate::system::display::session_capabilities::SessionCapabilities;
 use agent_desktop_core::{AdapterError, Deadline, ProcessIdentity, WindowInfo};
 
-use super::inventory_reader::Inventory;
-use super::menu_surface::{PopupReader, find_popups, vanished};
+use super::inventory::Inventory;
+use super::menu_surface::{PopupReader, find_popups, frame_element, vanished};
 use crate::system::SharedBus;
 use crate::system::registry::read_registry_for;
 use crate::system::registry::registry_app::RegistryApp;
 use crate::system::registry::registry_frames::RootRead;
-use crate::system::signal::signal_inventory::read_selected;
-use crate::system::window::window_id;
+use crate::system::window::surface_read::{SurfaceRead, read_frames_of};
 use crate::tree::AtspiElement;
 
 fn owned_by(pid: u32) -> impl Fn(&RegistryApp) -> bool {
@@ -23,13 +23,7 @@ fn targets(
     if windows.is_empty() {
         Ok(roots)
     } else {
-        windows
-            .into_iter()
-            .map(|window| {
-                let (bus_name, path) = window_id::decode(&window.id)?;
-                Ok(AtspiElement::new(bus_name, path, window.pid.get()))
-            })
-            .collect()
+        windows.iter().map(frame_element).collect()
     }
 }
 
@@ -49,7 +43,15 @@ fn collect_targets(
 ) -> Result<(Vec<AtspiElement>, bool), AdapterError> {
     let registry = read_registry_for(bus, Some(pid), deadline)?;
     let owned = owned_by(pid);
-    let (windows, outcomes) = read_selected(bus, &registry, &owned, deadline)?;
+    let SurfaceRead {
+        windows, outcomes, ..
+    } = read_frames_of(
+        bus,
+        &SessionCapabilities::current(),
+        &registry,
+        &owned,
+        deadline,
+    )?;
     let unread = outcomes
         .iter()
         .any(|outcome| outcome.read != RootRead::Read);

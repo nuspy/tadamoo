@@ -1,5 +1,5 @@
 use agent_desktop_core::{
-    ActionResult, AdapterError, Deadline, DismissAllNotificationsRequest,
+    ActionResult, AdapterError, Deadline, DeliverySemantics, DismissAllNotificationsRequest,
     DismissNotificationRequest, ImageBuffer, InteractionLease, NotificationActionRequest,
     NotificationFilter, NotificationInfo, OperationReport, PermissionReport, ProcessIdentity,
     ProviderScriptOutput, ProviderScriptRequest, ScreenshotTarget, SignalBaseline, SignalFilter,
@@ -29,8 +29,9 @@ impl SystemOps for MacOSAdapter {
         &self,
         deadline: Deadline,
     ) -> Result<InteractionLease, AdapterError> {
+        let root = crate::system::interaction_lock_root::interaction_lock_root()?;
         let Some(raw) = std::env::var_os(agent_desktop_core::INTERACTION_LEASE_FD_ENV) else {
-            return agent_desktop_core::acquire_unix_interaction_lease(deadline);
+            return agent_desktop_core::acquire_unix_interaction_lease(deadline, &root);
         };
         let raw = raw.into_string().map_err(|_| {
             AdapterError::new(
@@ -50,7 +51,7 @@ impl SystemOps for MacOSAdapter {
                 "Inherited interaction lease FD must be a nonnegative integer",
             ));
         }
-        agent_desktop_core::adopt_inherited_unix_interaction_lease(fd, deadline)
+        agent_desktop_core::adopt_inherited_unix_interaction_lease(fd, deadline, &root)
     }
 
     fn permission_report(&self, deadline: Deadline) -> Result<PermissionReport, AdapterError> {
@@ -80,8 +81,13 @@ impl SystemOps for MacOSAdapter {
         crate::system::renderer_activation::activate(process, lease.deadline())
     }
 
-    fn focus_window(&self, win: &WindowInfo, lease: &InteractionLease) -> Result<(), AdapterError> {
+    fn focus_window(
+        &self,
+        win: &WindowInfo,
+        lease: &InteractionLease,
+    ) -> Result<DeliverySemantics, AdapterError> {
         crate::system::focus::focus_window_impl(win, lease.deadline())
+            .map(|()| DeliverySemantics::delivered_unverified())
     }
 
     fn resolve_ref_focus_window(
@@ -100,11 +106,34 @@ impl SystemOps for MacOSAdapter {
         crate::system::focus::focus_process(&process, lease.deadline())
     }
 
+    fn read_front(
+        &self,
+        deadline: Deadline,
+    ) -> Result<agent_desktop_core::FrontView, AdapterError> {
+        crate::system::window::window_front::read_front(deadline)
+    }
+
+    fn front_process(&self, pid: u32) -> Option<agent_desktop_core::FrontProcess> {
+        crate::system::window::window_front::front_process(pid)
+    }
+
+    fn spawned_descendants(&self, root: u32, since_ms: u64) -> Option<Vec<u32>> {
+        crate::system::window::window_front::spawned_descendants(root, since_ms)
+    }
+
+    fn give_back(
+        &self,
+        window: &agent_desktop_core::FrontWindow,
+        _lease: &InteractionLease,
+    ) -> Result<(), AdapterError> {
+        crate::system::window::window_front::give_back(window)
+    }
+
     fn launch_app(
         &self,
         id: &str,
         options: &agent_desktop_core::system::launch_options::LaunchOptions,
-        lease: &InteractionLease,
+        lease: InteractionLease,
     ) -> Result<agent_desktop_core::system::launch_result::LaunchResult, AdapterError> {
         crate::system::launch::launch_app_impl(id, options, lease.deadline())
     }
@@ -137,19 +166,43 @@ impl SystemOps for MacOSAdapter {
         crate::system::signals::supported_surfaces_impl()
     }
 
-    /// The Dock and the menu bar extras are always presented, so opening one
-    /// returns it without raising anything or moving the foreground, which is
-    /// why no policy floor applies.
+    /// Notification Center is the one openable macOS shell surface. The Dock
+    /// and the menu bar extras are always on screen, so opening either refuses
+    /// and points at the snapshot that reads it.
     fn open_system_surface(
         &self,
         surface: SnapshotSurface,
-        _policy: agent_desktop_core::InteractionPolicy,
+        policy: agent_desktop_core::InteractionPolicy,
         lease: &InteractionLease,
-    ) -> Result<WindowInfo, AdapterError> {
-        crate::tree::shell_surface::resolve_surface(
-            surface,
-            crate::tree::locator_deadline::from_operation(lease.deadline())?,
-        )
+    ) -> Result<agent_desktop_core::SurfaceOpening, AdapterError> {
+        match surface {
+            SnapshotSurface::NotificationCenter => {
+                crate::tree::notification_center::open_surface(policy, lease.deadline())
+            }
+            SnapshotSurface::Dock | SnapshotSurface::MenuBarExtras => Err(AdapterError::new(
+                agent_desktop_core::ErrorCode::InvalidArgs,
+                format!(
+                    "'{}' is always visible on macOS and cannot be opened",
+                    surface.as_str()
+                ),
+            )
+            .with_suggestion(format!(
+                "Read it directly with 'snapshot --surface {}'; use 'open-system-surface --surface notification-center' to open Notification Center",
+                surface.as_str()
+            ))
+            .with_disposition(agent_desktop_core::DeliverySemantics::not_delivered())),
+            _ => Err(AdapterError::new(
+                agent_desktop_core::ErrorCode::InvalidArgs,
+                format!(
+                    "'{}' is not an openable macOS shell surface",
+                    surface.as_str()
+                ),
+            )
+            .with_suggestion(
+                "Use 'open-system-surface --surface notification-center' on macOS; read always-visible bars with 'snapshot --surface dock' or 'snapshot --surface menu-bar-extras'",
+            )
+            .with_disposition(agent_desktop_core::DeliverySemantics::not_delivered())),
+        }
     }
 
     fn capture_signal_baseline(
@@ -157,10 +210,7 @@ impl SystemOps for MacOSAdapter {
         filter: &SignalFilter,
         deadline: Deadline,
     ) -> Result<SignalBaseline, AdapterError> {
-        crate::system::signals::capture_signal_baseline_impl(
-            filter,
-            crate::tree::locator_deadline::from_operation(deadline)?,
-        )
+        crate::system::signals::capture_signal_baseline_impl(filter, deadline)
     }
 
     fn close_app(
@@ -168,6 +218,7 @@ impl SystemOps for MacOSAdapter {
         app: &agent_desktop_core::AppInfo,
         force: bool,
         lease: &InteractionLease,
+        _policy: agent_desktop_core::InteractionPolicy,
     ) -> Result<OperationReport, AdapterError> {
         let dispatched = crate::system::app::app_ops::close_app_impl(app, force, lease.deadline())
             .map(|outcome| outcome == CloseOutcome::Exited);
@@ -217,9 +268,7 @@ impl SystemOps for MacOSAdapter {
     }
 
     fn focused_window(&self, deadline: Deadline) -> Result<Option<WindowInfo>, AdapterError> {
-        crate::system::window::window_inventory::focused_window_until(
-            crate::tree::locator_deadline::from_operation(deadline)?,
-        )
+        crate::system::window::window_inventory::focused_window_until(deadline)
     }
 
     fn press_key_for_app(
@@ -230,6 +279,16 @@ impl SystemOps for MacOSAdapter {
         lease: &InteractionLease,
     ) -> Result<ActionResult, AdapterError> {
         crate::system::key_dispatch::press_for_app_impl(process, combo, policy, lease.deadline())
+    }
+
+    fn close_transient_surface(
+        &self,
+        process: &ProcessIdentity,
+        window: Option<&WindowInfo>,
+        policy: agent_desktop_core::InteractionPolicy,
+        lease: &InteractionLease,
+    ) -> Result<Option<ActionResult>, AdapterError> {
+        crate::system::escape_popup::close_transient_surface(process, window, policy, lease)
     }
 
     fn wait_for_menu(
@@ -246,22 +305,17 @@ impl SystemOps for MacOSAdapter {
         win: &WindowInfo,
         deadline: Deadline,
     ) -> Result<WindowInfo, AdapterError> {
-        crate::system::window::window_resolve::resolve_window_strict(
-            win,
-            crate::tree::locator_deadline::from_operation(deadline)?,
-        )
+        crate::system::window::window_resolve::resolve_window_strict(win, deadline)
     }
 
     fn window_op(
         &self,
         win: &WindowInfo,
         op: WindowOp,
+        policy: agent_desktop_core::InteractionPolicy,
         lease: &InteractionLease,
     ) -> Result<OperationReport, AdapterError> {
-        let readback = crate::system::window::window_report::window_readback(&op);
-        let dispatched =
-            crate::system::window::window_ops::execute(win, op.clone(), lease.deadline());
-        OperationReport::from_window_dispatch(win, &op, readback, dispatched)
+        crate::system::window::window_frame::window_op(win, op, policy, lease.deadline())
     }
 
     fn list_notifications(
@@ -297,7 +351,7 @@ impl SystemOps for MacOSAdapter {
         &self,
         request: DismissAllNotificationsRequest<'_>,
         _lease: &InteractionLease,
-    ) -> Result<(Vec<NotificationInfo>, Vec<String>), AdapterError> {
+    ) -> Result<(Vec<NotificationInfo>, Vec<AdapterError>), AdapterError> {
         crate::notifications::actions::dismiss_all(
             request.app_filter,
             request.policy,

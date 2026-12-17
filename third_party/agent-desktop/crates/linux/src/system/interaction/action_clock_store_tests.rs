@@ -5,22 +5,22 @@ use super::{is_fresh, recent_in, record_in};
 
 const WINDOW: u64 = 2_000;
 
-fn scratch(label: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("l311-clock-{label}-{}", std::process::id()));
+fn scratch(_label: &str) -> PathBuf {
+    let dir = crate::system::test_support::scratch_dir::ScratchDir::new("l311-clock").into_path();
     let _ = std::fs::remove_dir_all(&dir);
     dir
 }
 
 fn token(pid: u32) -> Option<String> {
-    Some(format!("boot:{pid}"))
+    Some(format!("0123456789abcdef0123456789abcdef:{pid}"))
 }
 
 #[test]
 fn an_action_just_recorded_is_recent_for_its_process_only() {
     let dir = scratch("recent");
     record_in(&dir, 7, 10_000, &token);
-    assert!(recent_in(&dir, 7, 10_500, WINDOW, &token));
-    assert!(!recent_in(&dir, 8, 10_500, WINDOW, &token));
+    assert!(recent_in(&dir, 7, 10_500, &token));
+    assert!(!recent_in(&dir, 8, 10_500, &token));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -28,7 +28,7 @@ fn an_action_just_recorded_is_recent_for_its_process_only() {
 fn an_entry_older_than_the_window_is_not_recent() {
     let dir = scratch("expired");
     record_in(&dir, 7, 10_000, &token);
-    assert!(!recent_in(&dir, 7, 10_000 + WINDOW, WINDOW, &token));
+    assert!(!recent_in(&dir, 7, 10_000 + WINDOW, &token));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -37,7 +37,7 @@ fn a_reused_process_id_does_not_match_the_entry_of_the_process_before_it() {
     let dir = scratch("reuse");
     record_in(&dir, 7, 10_000, &token);
     let reused = |_: u32| Some("boot:other".to_owned());
-    assert!(!recent_in(&dir, 7, 10_500, WINDOW, &reused));
+    assert!(!recent_in(&dir, 7, 10_500, &reused));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -46,8 +46,8 @@ fn an_unreadable_or_garbled_entry_is_no_recent_action() {
     let dir = scratch("garbled");
     std::fs::create_dir_all(&dir).expect("dir");
     std::fs::write(dir.join("7"), "not a record").expect("write");
-    assert!(!recent_in(&dir, 7, 10_000, WINDOW, &token));
-    assert!(!recent_in(&dir.join("missing"), 7, 10_000, WINDOW, &token));
+    assert!(!recent_in(&dir, 7, 10_000, &token));
+    assert!(!recent_in(&dir.join("missing"), 7, 10_000, &token));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -65,7 +65,7 @@ fn the_store_is_private_and_a_write_prunes_what_is_gone_or_old() {
     let mode = |path: &PathBuf| std::fs::metadata(path).expect("meta").permissions().mode() & 0o777;
     assert_eq!(mode(&dir), 0o700);
     assert_eq!(mode(&dir.join("7")), 0o600);
-    let only_nine = |pid: u32| (pid == 9).then(|| "boot:9".to_owned());
+    let only_nine = |pid: u32| (pid == 9).then(|| "0123456789abcdef0123456789abcdef:9".to_owned());
     record_in(&dir, 11, 10_200, &only_nine);
     assert!(!dir.join("7").exists(), "an entry of a process that left");
     assert!(dir.join("9").exists());

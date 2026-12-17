@@ -164,15 +164,20 @@ fn a_crash_before_publish_leaves_no_record_and_the_next_create_publishes() {
     let scratch = Scratch::new("crash");
     let root = scratch.root();
     let destination = root.join("crash").join(RECORD_FILE);
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
         .arg("--exact")
         .arg("sandbox::sandbox_store::tests::subprocess_crash_before_record_publish")
         .arg("--nocapture")
         .env("AGENT_DESKTOP_CRASH_SANDBOX_ROOT", &root)
         .env("AGENT_DESKTOP_TEST_CRASH_BEFORE_RENAME", &destination)
-        .status()
+        .output()
         .unwrap();
-    assert!(!status.success(), "the failpoint aborts the writer");
+    assert!(
+        !output.status.success(),
+        "the failpoint aborts the writer\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert_eq!(
         load(&root, "crash")
             .expect_err("nothing was published")

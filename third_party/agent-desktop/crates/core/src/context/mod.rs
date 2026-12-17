@@ -219,12 +219,12 @@ impl CommandContext {
             timeout_ms: None,
             verified_point: None,
             expected_process: None,
+            typing_mode: crate::actions::TypingMode::default(),
         }
     }
 
     pub fn request_base(&self, action: Action) -> ActionRequest {
-        let base = action.base_interaction_policy();
-        self.request(action, base)
+        self.request(action, InteractionPolicy::headless())
     }
 
     pub fn physical_input_policy(&self) -> InteractionPolicy {

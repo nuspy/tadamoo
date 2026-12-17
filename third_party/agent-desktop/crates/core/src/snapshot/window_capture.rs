@@ -4,6 +4,17 @@ use crate::{
     locator::live_locator::{ObservationRequest, ObservationRoot, ObservedTree},
 };
 
+/// What a census leaves of the snapshot's budget for the shallow walk that
+/// stands in when the census cannot finish. A shallow walk is a small fraction of
+/// a whole-window read, so the census gets the rest of the caller's budget rather
+/// than a fixed share of it: a caller who raises `--timeout-ms` for a large window
+/// gives that whole raise to the census.
+const SHALLOW_FALLBACK_RESERVE: std::time::Duration = std::time::Duration::from_millis(750);
+
+fn census_deadline(deadline: crate::Deadline) -> crate::Deadline {
+    deadline.reserving(SHALLOW_FALLBACK_RESERVE.min(deadline.remaining() / 4))
+}
+
 /// One window capture: the observation every ref is counted against, plus the
 /// logical depth the presented tree is cut at when that observation reaches
 /// deeper than the caller asked for.
@@ -48,12 +59,13 @@ pub(crate) fn capture_window(
     opts: &TreeOptions,
     window: &WindowInfo,
     deadline: crate::Deadline,
+    visible_rows: bool,
 ) -> Result<WindowCapture, AppError> {
     let depth = ObservationRequest::snapshot_logical_depth(opts);
     let shallow = depth < crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH;
     let mut unproven = None;
     if shallow && !adapter.retains_element_tokens() {
-        let attempt = deadline.capped(deadline.remaining() * 3 / 4);
+        let attempt = census_deadline(deadline);
         match whole_window(adapter, opts, window, attempt) {
             Ok(observed) => {
                 return Ok(WindowCapture {
@@ -65,7 +77,7 @@ pub(crate) fn capture_window(
             Err(reason) => unproven = Some(reason),
         }
     }
-    let observed = observe_window(adapter, opts, window, deadline)?;
+    let observed = observe_window(adapter, opts, window, deadline, visible_rows)?;
     if !needs_whole_window(&observed) {
         return Ok(WindowCapture {
             observed,
@@ -117,15 +129,15 @@ pub(crate) fn capture_application(
     adapter: &dyn PlatformAdapter,
     opts: &TreeOptions,
     app: &AppInfo,
-    surface: crate::SnapshotSurface,
     deadline: crate::Deadline,
+    visible_rows: bool,
 ) -> Result<WindowCapture, AppError> {
     let depth = ObservationRequest::snapshot_logical_depth(opts);
     let shallow = depth < crate::refs::resolve_saved_ref::WHOLE_WINDOW_DEPTH;
     let mut unproven = None;
     if shallow && !adapter.retains_element_tokens() {
-        let attempt = deadline.capped(deadline.remaining() * 3 / 4);
-        match whole_application(adapter, opts, app, surface, attempt) {
+        let attempt = census_deadline(deadline);
+        match whole_application(adapter, opts, app, opts.surface, attempt) {
             Ok(observed) => {
                 return Ok(WindowCapture {
                     observed,
@@ -136,7 +148,7 @@ pub(crate) fn capture_application(
             Err(reason) => unproven = Some(reason),
         }
     }
-    let observed = observe_application(adapter, opts, app, surface, deadline)?;
+    let observed = observe_application(adapter, opts, app, deadline, visible_rows)?;
     if !needs_whole_window(&observed) {
         return Ok(WindowCapture {
             observed,
@@ -147,7 +159,7 @@ pub(crate) fn capture_application(
     let unproven = match unproven {
         Some(reason) => reason,
         None if !shallow => "the application read was cut short".to_owned(),
-        None => match whole_application(adapter, opts, app, surface, deadline) {
+        None => match whole_application(adapter, opts, app, opts.surface, deadline) {
             Ok(whole) => {
                 return Ok(WindowCapture {
                     observed: whole,
@@ -197,14 +209,18 @@ fn observe_application(
     adapter: &dyn PlatformAdapter,
     opts: &TreeOptions,
     app: &AppInfo,
-    surface: crate::SnapshotSurface,
     deadline: crate::Deadline,
+    visible_rows: bool,
 ) -> Result<ObservedTree, AppError> {
     let options = opts.with_ref_identity_bounds();
-    let request = ObservationRequest::snapshot(&options, deadline).validate()?;
+    let mut request = ObservationRequest::snapshot(&options, deadline).validate()?;
+    request.observation_mode.visible_rows = visible_rows;
     crate::tree::renderer_accessibility::observe_tree(
         adapter,
-        ObservationRoot::Application { app, surface },
+        ObservationRoot::Application {
+            app,
+            surface: opts.surface,
+        },
         &request,
         None,
     )
@@ -217,9 +233,7 @@ fn whole_window(
     window: &WindowInfo,
     deadline: crate::Deadline,
 ) -> Result<ObservedTree, String> {
-    match crate::refs::resolve_saved_ref::observe_whole_window(
-        adapter, opts, window, deadline, None,
-    ) {
+    match crate::refs::resolve_saved_ref::observe_whole_window(adapter, opts, window, deadline) {
         Ok(whole) if whole.is_exhaustive() => Ok(whole),
         Ok(_) => Err("the whole-window read was cut short".to_owned()),
         Err(error) => Err(error.message),
@@ -231,9 +245,11 @@ fn observe_window(
     opts: &TreeOptions,
     window: &WindowInfo,
     deadline: crate::Deadline,
+    visible_rows: bool,
 ) -> Result<ObservedTree, AppError> {
     let observation_options = opts.with_ref_identity_bounds();
-    let request = ObservationRequest::snapshot(&observation_options, deadline).validate()?;
+    let mut request = ObservationRequest::snapshot(&observation_options, deadline).validate()?;
+    request.observation_mode.visible_rows = visible_rows;
     crate::tree::renderer_accessibility::observe_tree(
         adapter,
         ObservationRoot::Window(window),

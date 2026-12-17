@@ -16,7 +16,7 @@ pub(super) fn run_in_private_session() -> bool {
         let output = std::process::Command::new("bash")
             .arg(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../scripts/private-session.sh"
+                "/../tests/e2e-linux/session/private-session.sh"
             ))
             .arg("--")
             .arg(std::env::current_exe().expect("the test executable"))

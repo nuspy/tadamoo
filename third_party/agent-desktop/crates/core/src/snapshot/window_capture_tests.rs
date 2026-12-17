@@ -20,7 +20,7 @@ fn node(role: &str, name: &str) -> AccessibilityNode {
 
 fn tokened(role: &str, name: &str, token: &str) -> AccessibilityNode {
     let mut node = node(role, name);
-    node.identity.retained_object = Some(format!("axtok1:{token}"));
+    node.identity.retained_object = Some(format!("token:axtok1:{token}"));
     node
 }
 
@@ -81,4 +81,64 @@ fn a_capture_that_reached_the_whole_window_needs_no_second_walk() {
     root.children = vec![save];
 
     assert!(!needs_whole_window(&observed(root)));
+}
+
+struct RowsAdapter(std::sync::Mutex<Vec<bool>>);
+
+impl crate::adapter::ObservationOps for RowsAdapter {
+    fn observe_tree(
+        &self,
+        root: ObservationRoot<'_>,
+        request: &super::ObservationRequest,
+    ) -> Result<ObservedTree, crate::AdapterError> {
+        self.0
+            .lock()
+            .expect("the recorder is not poisoned")
+            .push(request.observation_mode.visible_rows);
+        crate::adapter::observed_tree(&root, node("window", "Fixture"))
+    }
+
+    fn list_windows(
+        &self,
+        _filter: &crate::adapter::WindowFilter,
+        _deadline: crate::Deadline,
+    ) -> Result<Vec<WindowInfo>, crate::AdapterError> {
+        Ok(vec![window()])
+    }
+
+    fn retains_element_tokens(&self) -> bool {
+        true
+    }
+}
+
+impl crate::adapter::ActionOps for RowsAdapter {}
+
+impl crate::adapter::InputOps for RowsAdapter {}
+
+impl crate::adapter::SystemOps for RowsAdapter {
+    fn supported_surfaces(&self) -> Vec<crate::SnapshotSurface> {
+        vec![crate::SnapshotSurface::Window]
+    }
+}
+
+/// A wait counts and finds text over every row, as main did; only the snapshot
+/// command trades off-screen rows for speed.
+#[test]
+fn only_the_snapshot_command_reads_visible_rows_alone() {
+    let _home = crate::refs::refs_test_support::HomeGuard::new();
+    let adapter = RowsAdapter(Default::default());
+    let opts = super::TreeOptions::default();
+    let deadline = crate::Deadline::standard().expect("a standard deadline");
+    crate::snapshot::build(&adapter, &opts, None, Some("w-1"), deadline).expect("a wait observes");
+    let target = crate::snapshot::SnapshotTarget {
+        app_name: None,
+        window_id: Some("w-1"),
+    };
+    crate::snapshot::run_with_context(&adapter, &opts, &target, &Default::default(), 2_000)
+        .expect("a snapshot observes");
+
+    assert_eq!(
+        *adapter.0.lock().expect("the recorder is not poisoned"),
+        vec![false, true]
+    );
 }

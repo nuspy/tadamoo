@@ -37,6 +37,14 @@ impl Rect {
         ))
     }
 
+    /// Whether the half-open rectangle holds the point.
+    pub fn contains(&self, point: &crate::Point) -> bool {
+        point.x >= self.x
+            && point.x < self.x + self.width
+            && point.y >= self.y
+            && point.y < self.y + self.height
+    }
+
     pub fn bounds_hash(&self) -> Option<u64> {
         use rustc_hash::FxHasher;
         use std::hash::{Hash, Hasher};

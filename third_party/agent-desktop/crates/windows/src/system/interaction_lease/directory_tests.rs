@@ -204,7 +204,7 @@ fn a_reparse_leaf_inserted_after_parent_creation_is_refused_before_acl_repair() 
 
 fn author_container_inherit_users_ace(root: &Path) {
     let users = SidBuffer::well_known(WinBuiltinUsersSid).unwrap();
-    let sid_len = unsafe { windows_sys::Win32::Security::GetLengthSid(users.as_psid()) } as usize;
+    let sid_len = users.len();
     let acl_len = 8 + 8 + sid_len;
     let mut storage = vec![0_u64; acl_len.div_ceil(8)];
     let acl_ptr = storage
@@ -264,4 +264,68 @@ fn a_parent_junction_is_refused() {
     std::fs::remove_dir_all(&real_target).unwrap();
     let _ = std::fs::remove_dir(&junction);
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+fn icacls(arguments: &[&str]) {
+    let output = std::process::Command::new("icacls")
+        .args(arguments)
+        .output()
+        .expect("icacls must spawn");
+    assert!(
+        output.status.success(),
+        "icacls {arguments:?} failed: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
+
+/// A lock directory that another account owns and that gives this token only
+/// read access cannot be opened for `WRITE_DAC`. Validation must still reach
+/// its own verdict on it, so the refusal names the owner and the path instead
+/// of surfacing a bare "Access is denied".
+#[test]
+fn a_directory_that_denies_write_dac_is_refused_with_a_named_cause_and_the_path() {
+    let root = scratch_root("owner-denies-write-dac");
+    let target = root.join("lockdir");
+    std::fs::create_dir(&target).unwrap();
+    let token_user = format!(
+        "*{}",
+        sid::process_token_user_sid()
+            .unwrap()
+            .to_string_form()
+            .unwrap()
+    );
+    let grants = format!("{token_user}:(OI)(CI)RX");
+    let path = target.to_string_lossy().into_owned();
+    icacls(&[
+        &path,
+        "/inheritance:r",
+        "/grant:r",
+        "*S-1-5-18:(OI)(CI)F",
+        &grants,
+    ]);
+    icacls(&[&path, "/setowner", "*S-1-5-18"]);
+
+    let error =
+        directory::ensure_private(&target).expect_err("a SYSTEM-owned directory is refused");
+
+    assert!(
+        error.message.contains("owner"),
+        "the refusal must name the owner, not a bare access error: {}",
+        error.message
+    );
+    assert!(
+        !error.message.contains("Access is denied"),
+        "{}",
+        error.message
+    );
+    let details = error.details.as_ref().unwrap();
+    assert_eq!(details["kind"], "lease_directory_untrusted");
+    assert_eq!(details["path"], path);
+    assert_eq!(
+        error.disposition,
+        agent_desktop_core::DeliverySemantics::not_delivered()
+    );
+    icacls(&[&path, "/setowner", &token_user]);
+    icacls(&[&path, "/grant", &format!("{token_user}:(OI)(CI)F")]);
+    std::fs::remove_dir_all(&root).ok();
 }

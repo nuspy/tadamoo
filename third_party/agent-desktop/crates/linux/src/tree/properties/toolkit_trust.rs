@@ -1,42 +1,29 @@
+use super::toolkit_id::ToolkitId;
+use super::web_family::WebFamily;
 use agent_desktop_core::AdapterError;
 use futures_util::future::join;
 use zbus::Connection;
-use zbus::zvariant::OwnedValue;
 
-use super::node_read::call;
-use crate::system::process::toolkit_id::ToolkitId;
-use crate::system::process::web_family::WebFamily;
-use crate::system::{PROPERTIES_INTERFACE, REGISTRY_ROOT_PATH};
+use super::node_read::property;
+use crate::system::REGISTRY_ROOT_PATH;
 use crate::tree::AtspiElement;
-use crate::tree::capabilities::text_units::LengthUnit;
+use crate::tree::capabilities::text_selection::LengthUnit;
 
 const APPLICATION_INTERFACE: &str = "org.a11y.atspi.Application";
 
 async fn application_text(
     connection: &Connection,
     root: &AtspiElement,
-    property: &'static str,
+    name: &'static str,
 ) -> Result<Option<String>, AdapterError> {
-    let reply = match call(
-        connection,
-        root,
-        PROPERTIES_INTERFACE,
-        "Get",
-        &(APPLICATION_INTERFACE, property),
-    )
-    .await
-    {
-        Ok(reply) => reply,
+    let value = match property(connection, root, APPLICATION_INTERFACE, name).await {
+        Ok(value) => value,
         Err(error) if crate::system::is_connection_failure(&error) => {
             return Err(crate::system::classify(&error));
         }
         Err(_) => return Ok(None),
     };
-    Ok(reply
-        .body()
-        .deserialize::<OwnedValue>()
-        .ok()
-        .and_then(|value| value.downcast_ref::<&str>().ok().map(str::to_owned)))
+    Ok(value.downcast_ref::<&str>().ok().map(str::to_owned))
 }
 
 /// The toolkit an application root advertises, read one property at a time.
@@ -45,7 +32,7 @@ pub(crate) async fn read_toolkit(
     connection: &Connection,
     root: &AtspiElement,
 ) -> Result<ToolkitId, AdapterError> {
-    match super::interface_support::supports(connection, root, APPLICATION_INTERFACE).await {
+    match super::interface_reads::supports(connection, root, APPLICATION_INTERFACE).await {
         Ok(true) => {}
         Err(error) if crate::system::is_connection_failure(&error) => {
             return Err(crate::system::classify(&error));
@@ -66,6 +53,12 @@ pub(crate) async fn read_toolkit(
         name: name?,
         version: version?,
     })
+}
+
+/// Whether the application reports view ids under the `id` attribute outside
+/// a web document, measured on this toolkit only (L3-32).
+pub(crate) fn reports_view_ids(toolkit: &ToolkitId) -> bool {
+    kind(toolkit) == ToolkitKind::Chromium
 }
 
 /// The web engine the application reports, independent of process identity.

@@ -7,6 +7,7 @@ use super::process_arguments::{
 };
 
 const HOST_MARKER: &[u8] = b"AGENT_DESKTOP_INTERNAL_COMMAND_HOST=1";
+const HOST_SOCKET_PREFIX: &[u8] = b"AGENT_DESKTOP_INTERNAL_HOST_SOCKET=";
 const CS_OPS_IDENTITY: u32 = 11;
 const IDENTITY_BUFFER_LEN: usize = 512;
 const BLOB_HEADER_LEN: usize = 8;
@@ -20,9 +21,8 @@ unsafe extern "C" {
     ) -> libc::c_int;
 }
 
-/// Sends SIGKILL to this user's agent-desktop processes whose environment carries the old command
-/// host marker. A process whose owner, start time, environment or code-signing identifier cannot be
-/// read, or whose identifier is not agent-desktop's, is left alone.
+/// Stops this user's marked agent-desktop hosts. A host must have a legacy socket endpoint or no
+/// command arguments, and its owner, start time and code-signing identity must be verifiable.
 pub fn stop_legacy_command_hosts() {
     let uid = unsafe { libc::geteuid() };
     let own_pid = std::process::id() as libc::pid_t;
@@ -30,7 +30,7 @@ pub fn stop_legacy_command_hosts() {
         return;
     };
     for pid in list_pids(PROC_UID_ONLY, uid).unwrap_or_default() {
-        if pid <= 0 || pid == own_pid || !has_marker(pid, &mut buffer) {
+        if pid <= 0 || pid == own_pid || !has_legacy_host_shape(pid, &mut buffer) {
             continue;
         }
         let Some(started_at) = process_start_time(pid, uid) else {
@@ -39,30 +39,36 @@ pub fn stop_legacy_command_hosts() {
         if !is_agent_desktop(pid) {
             continue;
         }
-        if has_marker(pid, &mut buffer) && process_start_time(pid, uid) == Some(started_at) {
+        if has_legacy_host_shape(pid, &mut buffer)
+            && process_start_time(pid, uid) == Some(started_at)
+        {
             unsafe { libc::kill(pid, libc::SIGKILL) };
         }
     }
 }
 
-/// Whether a `KERN_PROCARGS2` buffer carries the host marker in its environment,
-/// skipping the executable path and arguments that precede it.
-pub(crate) fn environment_has_marker(procargs: &[u8]) -> bool {
-    let Some((arguments, mut rest)) = arguments(procargs) else {
+fn is_legacy_host(procargs: &[u8]) -> bool {
+    let Some((argument_count, mut rest)) = arguments(procargs) else {
         return false;
     };
-    for _ in 0..arguments {
+    for _ in 0..argument_count {
         let Some(end) = rest.iter().position(|byte| *byte == 0) else {
             return false;
         };
         rest = &rest[end + 1..];
     }
+    let mut marked = false;
+    let mut has_host_transport = argument_count == 1;
     while let Some(end) = rest.iter().position(|byte| *byte == 0) {
         let entry = &rest[..end];
         if entry.is_empty() {
             break;
         }
-        if entry == HOST_MARKER {
+        marked |= entry == HOST_MARKER;
+        has_host_transport |= entry
+            .strip_prefix(HOST_SOCKET_PREFIX)
+            .is_some_and(|path| !path.is_empty());
+        if marked && has_host_transport {
             return true;
         }
         rest = &rest[end + 1..];
@@ -110,8 +116,8 @@ fn process_info(pid: libc::pid_t) -> Option<libc::proc_bsdinfo> {
     (read == size).then(|| unsafe { info.assume_init() })
 }
 
-fn has_marker(pid: libc::pid_t, buffer: &mut [u8]) -> bool {
-    read_arguments(pid, buffer).is_some_and(environment_has_marker)
+fn has_legacy_host_shape(pid: libc::pid_t, buffer: &mut [u8]) -> bool {
+    read_arguments(pid, buffer).is_some_and(is_legacy_host)
 }
 
 #[cfg(test)]

@@ -57,20 +57,32 @@ impl ReleaseState {
         if let Some(map) = details.as_object_mut() {
             map.insert("physical_delivery_started".into(), started.into());
             map.insert("delivered_events".into(), self.delivered.into());
-            if self.armed {
-                map.insert("emergency_release_posted".into(), true.into());
-                map.insert("emergency_release_acknowledged".into(), false.into());
-            }
         }
-        error
-            .with_disposition(if self.delivered == 0 {
+        let disposition =
+            if self.delivered == 0 || error.disposition == DeliverySemantics::uncertain() {
                 DeliverySemantics::uncertain()
             } else {
                 DeliverySemantics::delivered_unverified()
-            })
+            };
+        error
+            .with_disposition(disposition)
             .with_details(details)
             .with_suggestion(suggestion)
     }
+}
+
+/// Records on an error that a release of held input was posted, and whether
+/// the server answered it. Called only after the release went out.
+pub(crate) fn with_emergency_release(error: AdapterError, acknowledged: bool) -> AdapterError {
+    let mut details = error
+        .details
+        .clone()
+        .unwrap_or_else(|| serde_json::json!({}));
+    if let Some(map) = details.as_object_mut() {
+        map.insert("emergency_release_posted".into(), true.into());
+        map.insert("emergency_release_acknowledged".into(), acknowledged.into());
+    }
+    error.with_details(details)
 }
 
 #[cfg(test)]

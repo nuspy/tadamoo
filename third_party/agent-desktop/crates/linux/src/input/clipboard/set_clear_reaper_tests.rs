@@ -1,6 +1,6 @@
 use super::*;
 
-fn isolated(test: &str) -> bool {
+pub(super) fn isolated(test: &str) -> bool {
     const CHILD: &str = "AD_CLIPBOARD_REAPER_TEST_CHILD";
     if std::env::var(CHILD).as_deref() == Ok(test) {
         return false;
@@ -88,6 +88,15 @@ impl SelectionServer for RefuseAfterOwner<'_> {
 
     fn targets(&self, display: &str, deadline: Deadline) -> Result<Vec<String>, Fault> {
         self.server.targets(display, deadline)
+    }
+
+    fn bytes(
+        &self,
+        display: &str,
+        target: &str,
+        deadline: Deadline,
+    ) -> Result<Option<Vec<u8>>, Fault> {
+        self.server.bytes(display, target, deadline)
     }
 
     fn release(&self, display: &str, deadline: Deadline) -> Result<(), Fault> {

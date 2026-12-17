@@ -25,14 +25,14 @@ use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_FILE_OBJECT};
 use windows_sys::Win32::Security::{ACL, DACL_SECURITY_INFORMATION};
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_FLAG_BACKUP_SEMANTICS, FILE_GENERIC_READ, GetFinalPathNameByHandleW,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, GetFinalPathNameByHandleW, READ_CONTROL,
+    WRITE_DAC,
 };
 use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
 
 use super::dacl;
 use super::sid;
-use crate::system::runtime::token_sid::read_owner_sid;
-use agent_desktop_core::{AdapterError, ErrorCode};
+use agent_desktop_core::{AdapterError, DeliverySemantics, ErrorCode};
 
 const EXTENDED_LENGTH_PREFIX: &str = r"\\?\";
 
@@ -55,7 +55,8 @@ thread_local! {
 pub(super) fn canonical_root() -> Result<PathBuf, AdapterError> {
     let windows_dir = system_windows_directory()?;
     let program_data = Path::new(&drive_root(&windows_dir)?).join("ProgramData");
-    let canonical_program_data = std::fs::canonicalize(&program_data).map_err(io_untrusted)?;
+    let canonical_program_data =
+        std::fs::canonicalize(&program_data).map_err(failed_at("resolve_program_data"))?;
     Ok(strip_extended_prefix(&canonical_program_data).join("agent-desktop"))
 }
 
@@ -126,8 +127,14 @@ fn grow_and_retry_wide_buffer(
 /// a directory this process may not own is not reliably available on
 /// Windows, so a loud refusal in a world-writable root is the safer failure.
 pub(super) fn ensure_private(directory: &Path) -> Result<(), AdapterError> {
+    ensure_private_directory(directory).map_err(|error| {
+        error.with_details(serde_json::json!({ "path": directory.to_string_lossy() }))
+    })
+}
+
+fn ensure_private_directory(directory: &Path) -> Result<(), AdapterError> {
     let freshly_created = create_if_absent(directory)?;
-    let handle = open_backup_semantics(directory)?;
+    let handle = open_backup_semantics(directory, freshly_created)?;
     validate_is_directory(&handle)?;
     validate_final_path(&handle, directory)?;
     validate_owner(&handle)?;
@@ -152,13 +159,13 @@ fn create_if_absent(directory: &Path) -> Result<bool, AdapterError> {
     let parent = directory
         .parent()
         .ok_or_else(|| untrusted("lock directory path has no parent"))?;
-    std::fs::create_dir_all(parent).map_err(io_untrusted)?;
+    std::fs::create_dir_all(parent).map_err(failed_at("create_parent"))?;
     #[cfg(test)]
     inject_create_race(directory);
     match std::fs::create_dir(directory) {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(false),
-        Err(error) => Err(io_untrusted(error)),
+        Err(error) => Err(failed_at("create")(error)),
     }
 }
 
@@ -188,16 +195,21 @@ fn inject_create_race(directory: &Path) {
     }
 }
 
-fn open_backup_semantics(directory: &Path) -> Result<File, AdapterError> {
+/// Opens `directory` for validation. `WRITE_DAC` is requested only for a
+/// directory this call just created, because only that one has its DACL
+/// authored here; asking for it on an existing directory made a directory
+/// another account or elevation owns fail as a bare "Access is denied" before
+/// any check could name the real refusal.
+fn open_backup_semantics(directory: &Path, author_dacl: bool) -> Result<File, AdapterError> {
+    let mut access = FILE_READ_ATTRIBUTES | READ_CONTROL;
+    if author_dacl {
+        access |= WRITE_DAC;
+    }
     OpenOptions::new()
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .access_mode(
-            FILE_GENERIC_READ
-                | windows_sys::Win32::Storage::FileSystem::READ_CONTROL
-                | windows_sys::Win32::Storage::FileSystem::WRITE_DAC,
-        )
+        .access_mode(access)
         .open(directory)
-        .map_err(io_untrusted)
+        .map_err(failed_at("open"))
 }
 
 fn validate(handle: &File, directory: &Path) -> Result<(), AdapterError> {
@@ -209,7 +221,7 @@ fn validate(handle: &File, directory: &Path) -> Result<(), AdapterError> {
 }
 
 fn validate_is_directory(handle: &File) -> Result<(), AdapterError> {
-    let metadata = handle.metadata().map_err(io_untrusted)?;
+    let metadata = handle.metadata().map_err(failed_at("metadata"))?;
     if !metadata.is_dir() {
         return Err(untrusted("lock directory path is not a directory"));
     }
@@ -245,14 +257,13 @@ fn validate_final_path(handle: &File, expected: &Path) -> Result<(), AdapterErro
 }
 
 fn validate_owner(handle: &File) -> Result<(), AdapterError> {
-    let owner = read_owner_sid(handle).map_err(io_untrusted)?;
-    let token_owner = sid::process_token_owner_sid().map_err(io_untrusted)?;
-    let token_user = sid::process_token_user_sid().map_err(io_untrusted)?;
-    if owner.matches(token_owner) || owner.matches(token_user) {
+    if crate::system::private_file::owner::directory_owner_is_eligible(handle)
+        .map_err(io_untrusted)?
+    {
         return Ok(());
     }
     Err(untrusted(
-        "lock directory owner is neither this process's token owner nor its token user",
+        "lock directory owner is not this process's token user, token owner or an owner-eligible token group",
     ))
 }
 
@@ -297,14 +308,31 @@ fn validate_dacl(handle: &File) -> Result<(), AdapterError> {
     result
 }
 
+/// A lock directory that cannot be trusted stops the command before the lease
+/// is taken, so nothing was delivered and a retry cannot double-deliver.
 fn untrusted(message: &str) -> AdapterError {
-    AdapterError::new(ErrorCode::Internal, message).with_details(serde_json::json!({
-        "kind": "lease_directory_untrusted",
-    }))
+    AdapterError::new(ErrorCode::Internal, message)
+        .with_details(serde_json::json!({
+            "kind": "lease_directory_untrusted",
+        }))
+        .with_disposition(DeliverySemantics::not_delivered())
 }
 
 fn io_untrusted(error: std::io::Error) -> AdapterError {
-    untrusted(&format!("lock directory is not trustworthy: {error}"))
+    let denied = error.kind() == ErrorKind::PermissionDenied;
+    let refusal = untrusted(&format!("lock directory is not trustworthy: {error}"));
+    if denied {
+        return refusal.with_suggestion(
+            "The lock directory belongs to another account or was created at a different elevation. Remove it as an administrator so agent-desktop creates it again, or run from the account and elevation that created it.",
+        );
+    }
+    refusal
+}
+
+/// Names the step that failed, so a refusal reported from a machine this
+/// code has never run on says which call was refused.
+fn failed_at(step: &'static str) -> impl FnOnce(std::io::Error) -> AdapterError {
+    move |error| io_untrusted(error).with_details(serde_json::json!({ "step": step }))
 }
 
 fn win32_error(message: &str) -> AdapterError {

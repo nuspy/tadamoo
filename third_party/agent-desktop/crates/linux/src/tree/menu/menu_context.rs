@@ -1,9 +1,7 @@
-use std::hash::{Hash, Hasher};
-
-use agent_desktop_core::{AdapterError, Deadline, RefEntry};
-
 use crate::system::SharedBus;
 use crate::tree::{AtspiElement, ObservedRead, WalkedNode};
+use agent_desktop_core::{AdapterError, Deadline, LocatorEvidence, RefEntry};
+use std::hash::{Hash, Hasher};
 
 const PREFIX: &str = "linux-menu:v1:";
 
@@ -109,14 +107,13 @@ impl MenuContext {
         }
         let root = rest[..root_len].to_owned();
         let rest = rest[root_len..].strip_prefix(':')?;
-        let (root, object) = (root, rest);
         Some((
             Self {
                 root,
                 shape,
                 complete,
             },
-            object,
+            rest,
         ))
     }
 }
@@ -142,6 +139,17 @@ fn hash_node(node: &WalkedNode<ObservedRead>, hasher: &mut impl Hasher) {
     }
 }
 
+pub(crate) fn stamp_retained_object(
+    context: &MenuContext,
+    read: &ObservedRead,
+    evidence: &mut LocatorEvidence,
+) {
+    evidence.identifiers = evidence
+        .identifiers
+        .clone()
+        .with_retained_object(context.encode(&read.node.element.object_identity()));
+}
+
 #[cfg(test)]
 #[path = "menu_context_tests.rs"]
-mod tests;
+mod menu_context_tests;

@@ -136,6 +136,35 @@ pub(crate) fn descend_path<S: TreeSource>(
     Ok(Some(current))
 }
 
+/// [`descend_path`], keeping every node it passes through: the root first and
+/// the landed node last.
+pub(crate) fn descend_path_trail<S: TreeSource>(
+    source: &S,
+    root: &S::Node,
+    path: &[usize],
+    budget: &WalkBudget,
+    policy: &DescentPolicy,
+) -> Result<Option<Vec<S::Node>>, AdapterError> {
+    let mut trail = vec![root.clone()];
+    for &index in path {
+        let Some(current) = trail.last() else {
+            return Ok(None);
+        };
+        let read = read_children(
+            source,
+            current,
+            budget,
+            policy,
+            Some(index.saturating_add(1)),
+        )?;
+        let Some(child) = read.get(index) else {
+            return Ok(None);
+        };
+        trail.push(child.clone());
+    }
+    Ok(Some(trail))
+}
+
 fn classified<N>(
     failure: UiaFailure,
     elements: Vec<N>,

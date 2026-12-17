@@ -1,5 +1,6 @@
 //! Stdio MCP server. Every leaf CLI command is one tool, and every call runs that command through the CLI.
 
+mod bound_session;
 mod call;
 mod calls;
 mod catalog;
@@ -47,6 +48,7 @@ pub(crate) fn serve(matches: &ArgMatches) -> ExitCode {
     let server = Arc::new(Server {
         tools: catalog::tools(),
         globals: forwarded_globals(matches),
+        session: bound_session::BoundSession::new(session_pinned(matches)),
         calls: calls::Calls::default(),
     });
     let out = Arc::new(Mutex::new(std::io::stdout()));
@@ -94,6 +96,7 @@ pub(crate) fn serve(matches: &ArgMatches) -> ExitCode {
     for call in running {
         let _ = call.join();
     }
+    server.session.end_on_shutdown();
     ExitCode::SUCCESS
 }
 
@@ -124,6 +127,7 @@ fn read_message(input: &mut impl BufRead) -> Option<Result<Vec<u8>, RpcError>> {
 struct Server {
     tools: Vec<catalog::Tool>,
     globals: Vec<String>,
+    session: bound_session::BoundSession,
     calls: calls::Calls,
 }
 
@@ -216,7 +220,12 @@ impl Server {
             Some(Value::Object(arguments)) => arguments.clone(),
             Some(_) => return Err(RpcError::new(-32602, "Tool arguments must be an object")),
         };
-        Ok(call::call(tool, &arguments, &self.globals, &self.calls, id))
+        let globals = self.session.globals(tool, &self.globals);
+        let result = call::call(tool, &arguments, &globals, &self.calls, id);
+        if let Some(id) = self.session.observe(tool, &result["structuredContent"]) {
+            bound_session::end_session(&id);
+        }
+        Ok(result)
     }
 }
 
@@ -261,6 +270,11 @@ fn forwarded_globals(matches: &ArgMatches) -> Vec<String> {
     globals
 }
 
+fn session_pinned(matches: &ArgMatches) -> bool {
+    matches.value_source("session") == Some(ValueSource::CommandLine)
+        || std::env::var_os("AGENT_DESKTOP_SESSION").is_some()
+}
+
 fn write_line(out: &Mutex<std::io::Stdout>, message: &Value) {
     let Ok(mut out) = out.lock() else { return };
     let mut line = message.to_string();
@@ -270,7 +284,7 @@ fn write_line(out: &Mutex<std::io::Stdout>, message: &Value) {
         .and_then(|()| out.flush())
         .is_err()
     {
-        eprintln!("agent-desktop mcp: failed to write to stdout");
+        crate::diagnostic::note("agent-desktop mcp: failed to write to stdout");
     }
 }
 

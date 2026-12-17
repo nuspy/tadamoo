@@ -1,5 +1,5 @@
+use super::proc_state::ProcState;
 use super::process_facts;
-use crate::system::process::proc_state::ProcState;
 use crate::system::process::process_lookup::Lookup;
 
 const START_TIME_FIELD: usize = 22;

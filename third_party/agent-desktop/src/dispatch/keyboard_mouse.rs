@@ -116,7 +116,7 @@ pub(super) fn mouse_click(
     adapter: &dyn PlatformAdapter,
     context: &CommandContext,
 ) -> Result<Value, AppError> {
-    let (x, y) = parse_xy(&args.xy)?;
+    let (x, y, window_id) = args.resolved_point()?;
     mouse_click_command::execute(
         mouse_click_command::MouseClickArgs {
             x,
@@ -124,6 +124,7 @@ pub(super) fn mouse_click(
             button: parse_mouse_button(&args.button)?,
             count: args.count,
             modifiers: parse_modifiers(&args.modifiers)?,
+            window_id,
         },
         adapter,
         context,
@@ -183,3 +184,7 @@ pub(super) fn mouse_wheel(
         context,
     )
 }
+
+#[cfg(test)]
+#[path = "keyboard_mouse_tests.rs"]
+mod tests;

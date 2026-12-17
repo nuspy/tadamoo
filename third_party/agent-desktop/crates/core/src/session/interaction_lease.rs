@@ -104,26 +104,46 @@ impl InteractionLease {
     }
 }
 
+pub const INTERACTION_LEASE_PURPOSE: &str = "desktop interaction lease";
+
+/// Marks a lease acquire timeout as `not_delivered`: the lease is taken before
+/// any delivery, so a lease that was never acquired delivered nothing. The
+/// `lease: not_acquired` detail tells recovery that the command never ran.
+pub fn lease_not_acquired(error: AdapterError) -> AdapterError {
+    if error.code == crate::ErrorCode::Timeout {
+        error
+            .with_disposition(crate::DeliverySemantics::not_delivered())
+            .with_details(serde_json::json!({ "lease": "not_acquired" }))
+    } else {
+        error
+    }
+}
+
+/// The error for an interaction lease held by another command for the whole wait.
+pub fn interaction_lease_timeout(deadline: Deadline, details: serde_json::Value) -> AdapterError {
+    lease_not_acquired(crate::storage::file_lock::lock_wait_timeout(
+        deadline,
+        INTERACTION_LEASE_PURPOSE,
+        details,
+    ))
+}
+
+/// Acquires the desktop interaction lease kept under `root`. The adapter
+/// chooses a per-user directory that no other account can create first.
 #[cfg(unix)]
 pub fn acquire_unix_interaction_lease(
     deadline: Deadline,
+    root: &std::path::Path,
 ) -> Result<InteractionLease, AdapterError> {
     let process_guard = crate::session::process_lease_guard::ProcessLeaseGuard::acquire(deadline)?;
-    let path = interaction_lock_path_at(std::path::Path::new("/tmp"))?;
-    let lock = FileLock::acquire(&path, deadline, "desktop interaction lease")?;
+    let path = interaction_lock_path_at(root)?;
+    let lock = FileLock::acquire(&path, deadline, INTERACTION_LEASE_PURPOSE)
+        .map_err(lease_not_acquired)?;
     Ok(InteractionLease::from_file_lock(
         deadline,
         lock,
         process_guard,
     ))
-}
-
-#[cfg(unix)]
-pub fn adopt_inherited_unix_interaction_lease(
-    raw_fd: std::os::fd::RawFd,
-    deadline: Deadline,
-) -> Result<InteractionLease, AdapterError> {
-    adopt_inherited_unix_interaction_lease_at(raw_fd, deadline, std::path::Path::new("/tmp"))
 }
 
 #[cfg(unix)]
@@ -134,23 +154,10 @@ fn interaction_lock_path_at(root: &std::path::Path) -> Result<PathBuf, AdapterEr
     Ok(directory.join("interaction.lock"))
 }
 
-#[cfg(all(unix, test))]
-fn acquire_unix_interaction_lease_at(
-    deadline: Deadline,
-    root: &std::path::Path,
-) -> Result<InteractionLease, AdapterError> {
-    let process_guard = crate::session::process_lease_guard::ProcessLeaseGuard::acquire(deadline)?;
-    let path = interaction_lock_path_at(root)?;
-    let lock = FileLock::acquire(&path, deadline, "test desktop interaction lease")?;
-    Ok(InteractionLease::from_file_lock(
-        deadline,
-        lock,
-        process_guard,
-    ))
-}
-
+/// Adopts an interaction lease descriptor inherited from a parent that holds
+/// the lock under the same `root`.
 #[cfg(unix)]
-fn adopt_inherited_unix_interaction_lease_at(
+pub fn adopt_inherited_unix_interaction_lease(
     raw_fd: std::os::fd::RawFd,
     deadline: Deadline,
     root: &std::path::Path,
@@ -165,7 +172,8 @@ fn adopt_inherited_unix_interaction_lease_at(
         &path,
         deadline,
         "inherited desktop interaction lease",
-    )?;
+    )
+    .map_err(lease_not_acquired)?;
     Ok(InteractionLease::from_file_lock(
         deadline,
         lock,

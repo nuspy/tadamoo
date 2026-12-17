@@ -12,7 +12,8 @@ mod imp {
             properties::node_attribute_names::copy_node_attribute_values,
             properties::node_attribute_read::NodeAttributeRead,
             properties::node_attribute_status::{
-                AX_DOM_IDENTIFIER, AX_IDENTIFIER, LABEL, NodeAttributeStatus, ROLE, SUBROLE, VALUE,
+                AX_DOM_IDENTIFIER, AX_IDENTIFIER, HORIZONTAL_SCROLLBAR, LABEL, NodeAttributeStatus,
+                ROLE, SUBROLE, VALUE, VERTICAL_SCROLLBAR,
             },
             properties::node_attrs::{parse_bool_attr, parse_enabled},
             properties::node_control_states::NodeControlStates,
@@ -29,7 +30,7 @@ mod imp {
     pub(crate) fn fetch_node_attrs_with_status_for(
         element: &AXElement,
         requirements: EvidenceRequirements,
-        deadline: std::time::Instant,
+        deadline: agent_desktop_core::Deadline,
         usage: &mut crate::tree::observation_usage::ObservationUsage,
     ) -> NodeAttributeRead {
         let mask = crate::tree::properties::node_attribute_names::safe_attribute_mask(requirements);
@@ -71,17 +72,30 @@ mod imp {
         let mut labelled_by_text = None;
         let mut position = None;
         let mut size = None;
-        let mut has_scrollbars = false;
+        let mut vertical_bar = None;
+        let mut horizontal_bar = None;
         let mut subrole = None;
         let mut status = NodeAttributeStatus::default();
         let mut deadline_exhausted = false;
         for (index, item) in crate::tree::properties::node_attribute_names::requested_indices(mask)
             .zip(attributes.into_iter())
         {
+            let bar = match index {
+                VERTICAL_SCROLLBAR => Some(&mut vertical_bar),
+                HORIZONTAL_SCROLLBAR => Some(&mut horizontal_bar),
+                _ => None,
+            };
             if node_attribute_decode::is_null(&item) {
+                if let Some(bar) = bar {
+                    *bar = Some(false);
+                }
                 continue;
             }
             if let Some(error) = node_attribute_decode::slot_error(&item) {
+                if let Some(bar) = bar {
+                    *bar = crate::tree::properties::ax_absence::is_absent_attribute_error(error)
+                        .then_some(false);
+                }
                 status.record_native_slot_error(index, error);
                 continue;
             }
@@ -118,9 +132,13 @@ mod imp {
                     Some(value) => size = Some(value),
                     None => status.record_slot_error(index, kAXErrorFailure),
                 },
-                20 | 21 => {
+                VERTICAL_SCROLLBAR | HORIZONTAL_SCROLLBAR => {
                     if ax_value::retained_ax_element(&item).is_some() {
-                        has_scrollbars = true;
+                        let present = Some(true);
+                        match index {
+                            VERTICAL_SCROLLBAR => vertical_bar = present,
+                            _ => horizontal_bar = present,
+                        }
                     } else {
                         status.record_slot_error(index, kAXErrorFailure);
                     }
@@ -275,7 +293,10 @@ mod imp {
                 bounds: position
                     .zip(size)
                     .and_then(|(position, size)| rect_from_parts(position, size)),
-                has_scrollbars,
+                bars: crate::tree::scroll_clip::ScrollBars {
+                    horizontal: horizontal_bar,
+                    vertical: vertical_bar,
+                },
             },
             identifiers,
             metrics: crate::tree::properties::node_attribute_metrics::NodeAttributeMetrics {
@@ -316,7 +337,7 @@ mod imp {
 
     fn title_ui_element_text(
         element: &AXElement,
-        deadline: std::time::Instant,
+        deadline: agent_desktop_core::Deadline,
         usage: &mut crate::tree::observation_usage::ObservationUsage,
     ) -> Result<Option<crate::tree::properties::bounded_string::BoundedString>, i32> {
         let title = crate::tree::properties::attributes::copy_string_attr_bounded_result(
@@ -356,29 +377,6 @@ mod imp {
             deadline,
             usage,
         )
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-mod imp {
-    use crate::tree::{
-        NodeAttrs, ax_element::AXElement, properties::node_attribute_read::NodeAttributeRead,
-        properties::node_identifiers::NodeIdentifiers,
-    };
-
-    pub(crate) fn fetch_node_attrs_with_status_for(
-        _element: &AXElement,
-        _requirements: agent_desktop_core::EvidenceRequirements,
-        _deadline: std::time::Instant,
-        _usage: &mut crate::tree::observation_usage::ObservationUsage,
-    ) -> NodeAttributeRead {
-        NodeAttributeRead {
-            attrs: NodeAttrs::default(),
-            identifiers: NodeIdentifiers::default(),
-            metrics: crate::tree::properties::node_attribute_metrics::NodeAttributeMetrics::default(
-            ),
-            status: crate::tree::properties::node_attribute_status::NodeAttributeStatus::default(),
-        }
     }
 }
 

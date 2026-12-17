@@ -13,6 +13,7 @@ pub mod dismiss_all_notifications;
 pub mod dismiss_notification;
 pub mod double_click;
 pub mod drag;
+pub(crate) mod escape_route;
 pub mod execute_by_ref;
 pub mod expand;
 pub mod find;
@@ -80,11 +81,13 @@ mod type_text_interval_verify;
 pub mod uncheck;
 pub mod version;
 pub mod wait;
+pub(crate) mod wait_app_surface;
 pub(crate) mod wait_element;
 pub(crate) mod wait_event;
 pub(crate) mod wait_event_filter;
 pub(crate) mod wait_event_input;
 pub(crate) mod wait_mode;
+pub(crate) mod wait_mode_options;
 pub(crate) mod wait_notification;
 pub(crate) mod wait_predicate;
 pub(crate) mod wait_scheduler;
@@ -111,3 +114,9 @@ mod operation_passthrough_tests;
 
 #[cfg(test)]
 mod application_surface_tests;
+
+#[cfg(test)]
+mod application_surface_window_tests;
+
+#[cfg(test)]
+mod tests;

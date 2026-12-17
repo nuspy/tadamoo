@@ -78,3 +78,29 @@ mod tests {
         assert_eq!(value["automation"], json!({"state": "not_required"}));
     }
 }
+
+/// Whether the interactive session lets an agent see and drive the desktop.
+/// A locked screen or a missing console session makes the display and the
+/// accessibility tree of other apps unreadable, so a failure under either
+/// state is explained by the session, not by the app being targeted.
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionAvailability {
+    Unlocked,
+    ScreenLocked,
+    NoConsoleSession,
+}
+
+impl SessionAvailability {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Unlocked => "unlocked",
+            Self::ScreenLocked => "screen_locked",
+            Self::NoConsoleSession => "no_console_session",
+        }
+    }
+
+    pub fn is_available(self) -> bool {
+        self == Self::Unlocked
+    }
+}

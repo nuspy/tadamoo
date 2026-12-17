@@ -3,11 +3,14 @@ use agent_desktop_core::{
     AdapterError, ElementState, LiveElement, LiveIdentity, LocatorEvidence, Rect, tree::state,
 };
 
+use super::live_judge::bounds_projection;
 use crate::tree::placement::Placement;
+use crate::tree::placement::extents::is_sentinel;
+use crate::tree::placement::transform::Transform;
 #[cfg(test)]
 use crate::tree::placement::visibility::{derived_offscreen, settled_by_read};
-use crate::tree::placement::visibility::{is_sentinel, placed_states, pointer_extents};
-use crate::tree::vocabulary::state_bits::StateBits;
+use crate::tree::placement::visibility::{placed_states, pointer_extents};
+use crate::tree::vocabulary::states::StateBits;
 use crate::tree::{Field, ObservedRead};
 
 /// `ENABLED` or `SENSITIVE` (GTK4 sets only the second) makes a control
@@ -90,6 +93,18 @@ pub(crate) fn live_bounds(read: &ObservedRead) -> Option<Rect> {
     }
 }
 
+/// A global-position toolkit's extents in X pixels: scaled by the frame's
+/// measured transform, as the toolkit read them where the frame has none.
+pub(crate) fn global_bounds(read: &ObservedRead, placement: &Placement) -> Option<Rect> {
+    let raw = live_bounds(read)?;
+    let (Field::Present(extents), Some(Transform::Calibrated(calibration))) =
+        (&read.node.extents, placement.transform)
+    else {
+        return Some(raw);
+    };
+    calibration.to_device(*extents).map(Rect::from)
+}
+
 /// Identity, state, bounds and actions of one node, all from the one read.
 /// A toolkit whose screen extents are global keeps them; any other takes the
 /// provable pointer rectangle and has no bounds when none can be proved,
@@ -105,16 +120,12 @@ pub(crate) fn live_element(
         crate::tree::capabilities::action_names::unsupported_entry_activation(
             read.node.traits.role.present().copied(),
             names,
-            &placement.toolkit,
+            || &placement.toolkit,
         )
     }) {
         available_actions.retain(|action| action != "Click");
     }
-    let bounds = if global {
-        live_bounds(read)
-    } else {
-        pointer_rect(read, placement)
-    };
+    let bounds = bounds_projection(read, placement, global);
     Ok(LiveElement {
         identity: LiveIdentity {
             name: evidence.name.clone(),

@@ -1,8 +1,8 @@
 use super::{owned_by, settle, targets};
 use crate::system::process::process_facts::ProcessFacts;
-use crate::system::process::toolkit_id::ToolkitId;
 use crate::system::registry::registry_app::{RegistryApp, assemble};
 use crate::tree::AtspiElement;
+use crate::tree::properties::toolkit_id::ToolkitId;
 fn app_at(bus: &str, path: &str, pid: u32) -> RegistryApp {
     assemble(
         AtspiElement::new(bus, path, pid),
@@ -10,7 +10,7 @@ fn app_at(bus: &str, path: &str, pid: u32) -> RegistryApp {
             executable: None,
             comm: "x".to_owned(),
             exe_basename: Some("x".to_owned()),
-            instance: "boot:1".to_owned(),
+            instance: "0123456789abcdef0123456789abcdef:1".to_owned(),
         },
         Some(Some("App".to_owned())),
         ToolkitId::default(),

@@ -70,3 +70,23 @@ fn no_modifiers_still_requires_a_daemon_owned_transaction() {
     assert_eq!(err.code(), "ACTION_NOT_SUPPORTED");
     assert!(adapter.captured.lock().unwrap().is_none());
 }
+
+#[test]
+fn headless_refusal_does_not_send_the_agent_to_headed_mode() {
+    let adapter = ModifierCaptureAdapter::new();
+
+    let err = execute(
+        MouseDownArgs {
+            x: 10.0,
+            y: 20.0,
+            button: MouseButton::Left,
+            modifiers: Vec::new(),
+        },
+        &adapter,
+        &CommandContext::default(),
+    )
+    .unwrap_err();
+
+    assert_eq!(err.code(), "ACTION_NOT_SUPPORTED");
+    assert!(!err.suggestion().unwrap_or_default().contains("--headed"));
+}
