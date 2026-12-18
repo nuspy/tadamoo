@@ -14,7 +14,7 @@ from pathlib import Path
 if __name__ == "__main__":  # basalt-bench runs this file from the caller's working directory
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from serve import ROOT
+from serve import ROOT, flag_table
 from serve.engine.flags import flag_index, flag_value
 from serve.engine.image_source import parse_url_host
 from serve.engine.vision import VIDEO_MAX_TOKENS, VISION_MODES, VISION_USAGE, vision_mode
@@ -25,6 +25,7 @@ from serve.util.parallel import parallel_map
 
 
 CONFIG_VERSION = 2                          # the config file's "version"; a file without one is this format's first
+ENGINE_FLAGS = flag_table.load()["engine"]
 RUNNING_MAX = 64                            # the most slots; each engine refuses a start above its own
 SIDE_SLOT_DEFAULT = 30000                   # the technical session's context when --side-slot gives none
 SIDE_SLOT_MIN = 4096                        # ... and the least it may hold
@@ -412,11 +413,26 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(), 
     return a, file_argv + cli, file_words, cli_words
 
 
+def pack_arch(path: str | None) -> str | None:
+    """The architecture a .basalt model file names in its meta section; None when it cannot be read."""
+    if not path:
+        return None
+    try:
+        from model_file import ModelFile
+        return json.loads(ModelFile(path).read("meta")).get("arch")
+    except Exception:
+        return None
+
+
 def side_slot_for(a, known: set[str] | None) -> None:
     """Take the technical session's words back out of the engine words when the engine has no --side-context: the
     conversations keep the slots asked for and `a.side_off_why` says why the session is off."""
-    if not getattr(a, "side_words", None) or known is None or "--side-context" in known:
+    if not getattr(a, "side_words", None):
         return
+    if known is None or "--side-context" in known:         # the engine lists it: does this model's architecture take it?
+        takes = flag_table.facts(flag_table.load()["engine"].get("side-context", {})).get("models")
+        if known is None or not takes or (pack_arch(getattr(a, "model", None)) or takes[0]) in takes:
+            return
     words, at = a.side_words
     del words[at:at + 4]
     if a.max_running:
