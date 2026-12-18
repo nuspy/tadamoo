@@ -541,6 +541,29 @@ int guard_pause_cases() {
     check("floor 0 again: back to ok", ram_guard_level() == RamLevel::Ok);
     return fail;
 }
+// What the guard reads where the page file grows on demand: the free commit plus the growth the file's maximum and its
+// disk allow.
+int commit_room_cases() {
+    using namespace basalt::platform;
+    struct Case { const char* what; uint64_t avail, now, top, disk, want; };
+    const uint64_t G = 1ull << 30;
+    const Case cases[] = {
+        {"a file that may grow", 10 * G, 30 * G, 100 * G, 500 * G, 80 * G},
+        {"the disk is the limit", 10 * G, 30 * G, 100 * G, 20 * G, 30 * G},
+        {"already at its maximum", 10 * G, 100 * G, 100 * G, 500 * G, 10 * G},
+        {"a size above the maximum", 10 * G, 120 * G, 100 * G, 500 * G, 10 * G},
+        {"a file Windows manages: no maximum known", 10 * G, 30 * G, 0, 500 * G, 10 * G},
+        {"no free disk", 10 * G, 30 * G, 100 * G, 0, 10 * G},
+    };
+    int fail = 0;
+    for (const Case& c : cases) {
+        const uint64_t got = commit_room(c.avail, c.now, c.top, c.disk);
+        const bool ok = got == c.want;
+        std::printf("commit room %-48s -> %llu GiB%s\n", c.what, (unsigned long long) (got >> 30), ok ? "" : "   <-- WRONG");
+        fail |= !ok;
+    }
+    return fail;
+}
 int admit_wait_cases() {
     using namespace basalt::platform;
     int fail = 0;
@@ -699,7 +722,7 @@ using namespace memory_test;
 int main() {
     int fail_keeps = file_cache_keeps_cases() | ram_reserve_cases() | read_ahead_cases() | drop_view_cases() |
                     working_set_ledger_cases() | guard_reclaim_cases() | reclaim_due_cases() | exhausted_message_cases() | ram_level_cases() |
-                    admit_wait_cases() | guard_pause_cases() | stall_parse_cases() | stop_message_cases() |
+                    commit_room_cases() | admit_wait_cases() | guard_pause_cases() | stall_parse_cases() | stop_message_cases() |
 #if !defined(_WIN32)
                     memlock_limit_cases() |
 #endif

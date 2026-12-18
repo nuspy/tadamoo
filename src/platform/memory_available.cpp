@@ -293,6 +293,63 @@ bool host_available_memory(HostMemory& m, const std::string& meminfo_arg, const 
 
 uint64_t available_memory() { return sample_available_memory(); }
 
+#if defined(_WIN32)
+namespace {
+struct PageFiles {
+    uint64_t max_bytes = 0;                 // the sizes the person set; 0 when Windows manages a file (no maximum known)
+    std::vector<std::wstring> volumes;      // the root of each disk that holds one
+};
+
+// `PagingFiles` of the registry: "<path> <initial MiB> <maximum MiB>" per file.
+PageFiles read_page_files() {
+    PageFiles out;
+    DWORD bytes = 0;
+    const wchar_t* key = L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management";
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"PagingFiles", RRF_RT_REG_MULTI_SZ, nullptr, nullptr, &bytes) != ERROR_SUCCESS ||
+        bytes < sizeof(wchar_t) * 2)
+        return out;
+    std::vector<wchar_t> buf(bytes / sizeof(wchar_t) + 1, L'\0');
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, key, L"PagingFiles", RRF_RT_REG_MULTI_SZ, nullptr, buf.data(), &bytes) != ERROR_SUCCESS)
+        return out;
+    uint64_t total = 0;
+    for (const wchar_t* line = buf.data(); *line != L'\0'; line += wcslen(line) + 1) {
+        std::wistringstream fields{std::wstring(line)};
+        std::vector<std::wstring> parts;
+        for (std::wstring w; fields >> w;) parts.push_back(w);
+        auto number = [](const std::wstring& w, uint64_t& v) {
+            if (w.empty() || w.find_first_not_of(L"0123456789") != std::wstring::npos) return false;
+            v = std::wcstoull(w.c_str(), nullptr, 10);
+            return true;
+        };
+        uint64_t initial = 0, top = 0;
+        if (parts.size() < 3 || !number(parts[parts.size() - 1], top) || !number(parts[parts.size() - 2], initial))
+            return PageFiles{};   // a file Windows manages: its growth is not known
+        total += std::max(initial, top) << 20;
+        if (parts[0].size() >= 3 && parts[0][1] == L':') out.volumes.push_back(parts[0].substr(0, 3));
+    }
+    out.max_bytes = total;
+    return out;
+}
+}  // namespace
+
+uint64_t guard_available_memory() {
+    MEMORYSTATUSEX ms{};
+    ms.dwLength = sizeof ms;
+    if (!GlobalMemoryStatusEx(&ms)) return 0;
+    static const PageFiles files = read_page_files();
+    uint64_t disk_free = 0;
+    for (const auto& v : files.volumes) {
+        ULARGE_INTEGER free_bytes{};
+        if (GetDiskFreeSpaceExW(v.c_str(), &free_bytes, nullptr, nullptr)) disk_free += free_bytes.QuadPart;
+    }
+    const uint64_t now = (uint64_t) ms.ullTotalPageFile > (uint64_t) ms.ullTotalPhys
+                             ? (uint64_t) ms.ullTotalPageFile - (uint64_t) ms.ullTotalPhys : 0;
+    return commit_room((uint64_t) ms.ullAvailPageFile, now, files.max_bytes, disk_free);
+}
+#else
+uint64_t guard_available_memory() { return available_memory(); }
+#endif
+
 uint64_t pinnable_memory() {
     HostMemory m;
     return host_available_memory(m) ? m.pinnable : os_pinnable_memory();
@@ -578,8 +635,8 @@ void start_ram_guard(uint64_t floor_bytes) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
                 continue;
             }
-            uint64_t avail = available_memory();
 #if defined(_WIN32)
+            uint64_t avail = available_memory();
             const uint64_t floor = g_guard_floor.load();
             // A later give-back waits for the view to be read in again, so a long prompt read keeps it in check.
             const auto since = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -605,7 +662,7 @@ void start_ram_guard(uint64_t floor_bytes) {
 #endif
             {
                 std::lock_guard<std::mutex> judge(g_judge_mu);
-                if (g_guard_epoch.accepts(epoch)) guard_judge(avail);
+                if (g_guard_epoch.accepts(epoch)) guard_judge(guard_available_memory());
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
@@ -632,7 +689,7 @@ void ram_guard_pause(bool paused) {
     if (!paused) {
         g_below = BelowFloorClock{};   // a sleep is not time spent below the floor
         // Publish the fresh judgement before a new polling period begins.
-        if (g_guard_on.load()) guard_judge(available_memory());
+        if (g_guard_on.load()) guard_judge(guard_available_memory());
     }
     g_guard_epoch.set_paused(paused);
 }

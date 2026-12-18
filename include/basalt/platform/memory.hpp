@@ -218,6 +218,17 @@ uint64_t pinnable_memory();
 /// the note tells a full commit charge from a lack of RAM.  Empty where allocations are not charged to a commit limit.
 std::string commit_headroom_note();
 
+/// The commit the OS can still give: `avail_commit` (the free part of the commit charge now) plus what the page files
+/// may still grow by, which is their maximum less their size now and at most the free space of the disks that hold them.
+inline uint64_t commit_room(uint64_t avail_commit, uint64_t page_file_now, uint64_t page_file_max, uint64_t disk_free) {
+    const uint64_t growth = page_file_max > page_file_now ? page_file_max - page_file_now : 0;
+    return avail_commit + (growth < disk_free ? growth : disk_free);
+}
+
+/// The reading the serving RAM guard judges: where the page file grows on demand (Windows) the commit the OS can still
+/// give (commit_room), since RAM below the reserve then only pages; elsewhere available_memory().  0 when unknown.
+uint64_t guard_available_memory();
+
 /// The RAM left free for the rest of the system (--ram-reserve-mib): the expert tiers leave it, and while serving the
 /// RAM guard holds that line.  0: nothing is kept and the guard is off.
 uint64_t ram_reserve();

@@ -270,7 +270,7 @@ void Runtime::start_guard() {
                           (long long) (after >> 20), ((long long) after - (long long) before) / (1ll << 20));
     }
     // what a stop's error compares against, to tell the engine's own growth from other programs'
-    ready_avail = basalt::platform::available_memory();
+    ready_avail = basalt::platform::guard_available_memory();
     ready_footprint = (uint64_t) basalt::platform::process_memory().footprint_mib << 20;
 }
 

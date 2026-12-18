@@ -361,6 +361,9 @@ Basalt refuses settings that would leave the machine without memory, and never s
   above the guard, not on it. When some experts stay in the file, the
   tiers also leave the OS file cache they are read through a floor: one prompt chunk's file reads and two layers' share of
   those experts, at least 4 GiB, and never more than the RAM the experts are short of. Programs left idle beside a small reserve may be swapped out.
+- On Windows the guard reads the commit the OS can still give, not the free RAM: the free commit charge plus what the page files may
+  still grow by (their maximum less their size, at most the free space of their disks). RAM below the reserve then only pages;
+  a page file Windows manages counts no growth. Linux reads `MemAvailable`.
 - While serving, the RAM guard holds the reserve: below it, it parks conversations to disk or drops them. A request waits up to 30 s
   for RAM to return; when it stays low through a whole wait, the next requests start without waiting until it is back above
   the reserve. A running request stops with an error only when RAM is critical (under 1 GiB free, or half the reserve when smaller,
