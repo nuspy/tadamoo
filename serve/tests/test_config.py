@@ -617,22 +617,49 @@ class SlotContext(unittest.TestCase):
         self.assertIn("--slot-full-context", file_words)
 
     def test_kv_pool_setting(self):
-        """On by default (no engine word); --no-kv-pool or "kv-pool": false asks the engine for --kv-pool off, and the
-        context stays per slot as given; the engine refuses it with one slot."""
+        """On by default (no engine word); full and a count of tokens (300000, 300k, 1M) go through as given and are validated
+        here."""
         _, _, file_words, cli_words = parse(["--max-running", "4", "--max-context", "65536"])
         self.assertNotIn("--kv-pool", file_words + cli_words)
-        a, _, file_words, cli_words = parse(["--max-running", "4", "--max-context", "65536", "--no-kv-pool"])
-        self.assertFalse(a.kv_pool)
-        self.assertEqual(flag_value(cli_words, "--kv-pool"), "off")
-        self.assertEqual(flag_value(cli_words, "--max-running"), "4")
-        self.assertEqual(flag_value(cli_words, "--max-context"), "65536")
-        (a, _, file_words, _), = model_settings(build_parser(), ["--config", conf({"models": [{"model": "a.basalt", "max-running": 2, "kv-pool": False}]})])
-        self.assertFalse(a.kv_pool)
-        self.assertEqual(flag_value(file_words, "--kv-pool"), "off")
+        for given in ("full", "300000", "300k", "1M"):
+            a, _, _, cli_words = parse(["--kv-pool", given])
+            self.assertEqual(a.kv_pool, given)
+            self.assertEqual(flag_value(cli_words, "--kv-pool"), given)
+        a, _, file_words, cli_words = parse(["--kv-pool", "on"])
+        self.assertNotIn("--kv-pool", file_words + cli_words)
+        for bad in ("0", "-5", "12x", "fulll", "1.5M", "", "off"):
+            err = io.StringIO()
+            with self.assertRaises(SystemExit):
+                with contextlib.redirect_stderr(err):
+                    parse(["--kv-pool", bad])
+            self.assertIn(f"argument --kv-pool: expected on, full or a count of tokens (300000, 300k, 1M; k is x1000, M is "
+                          f"x1000000), not {bad!r}", err.getvalue())
+        for given, word in ((True, "on"), ("full", "full"), (300000, "300000"), ("300k", "300k"), ("1M", "1M")):
+            (a, _, file_words, _), = model_settings(build_parser(), ["--config", conf({"models": [{"model": "a.basalt", "max-running": 2, "kv-pool": given}]})])
+            self.assertEqual(a.kv_pool, word)
+            self.assertEqual(flag_value(file_words, "--kv-pool"), None if word == "on" else word)
+        for bad in ("fulll", "off", 0, -3, 1.5, [1], None):
+            with self.assertRaises(ValueError):
+                model_settings(build_parser(), ["--config", conf({"models": [{"model": "a.basalt", "kv-pool": bad}]})])
+        with self.assertRaisesRegex(ValueError, r'^models\[0\]\.kv-pool: true, "full" or a count of tokens \(300000, "300k", '
+                                    r'"1M"\), not False$'):
+            model_settings(build_parser(), ["--config", conf({"models": [{"model": "a.basalt", "kv-pool": False}]})])
+        # --no-kv-pool is no server option: an engine word, which the engine refuses
+        _, _, _, cli_words = parse(["--no-kv-pool"])
+        self.assertIn("--no-kv-pool", cli_words)
+        with self.assertRaisesRegex(ValueError, "--no-kv-pool is not an engine flag"):
+            check_engine_flags(cli_words, {"--kv-pool"}, "command line")
+        # the command line wins over the file: on beats the entry's full
+        (a, _, file_words, cli_words), = model_settings(build_parser(), ["--config", conf({"models": [{"model": "a.basalt", "kv-pool": "full"}]}), "--kv-pool", "on"])
+        self.assertEqual(a.kv_pool, "on")
+        self.assertNotIn("--kv-pool", file_words + cli_words)
         from serve.config import slots_text
-        self.assertEqual(slots_text(4, 65536, True), "slots 4 \u00d7 up to 65536 ctx")
-        self.assertEqual(slots_text(4, 65536, False), "slots 4 \u00d7 65536 ctx")
-
+        self.assertEqual(slots_text(4, 65536, "on"), "slots 4 \u00d7 up to 65536 ctx")
+        self.assertEqual(slots_text(4, 65536, "300000"), "slots 4 \u00d7 up to 65536 ctx")
+        self.assertEqual(slots_text(4, 65536, "full"), "slots 4 \u00d7 65536 ctx")
+        from serve.config import slots_text
+        self.assertEqual(slots_text(4, 65536, "on"), "slots 4 \u00d7 up to 65536 ctx")
+        self.assertEqual(slots_text(4, 65536, "full"), "slots 4 \u00d7 65536 ctx")
     def test_answer_room_is_off_unless_asked(self):
         """0 (the default: the thinking is never cut), "auto" or a number of tokens; by --answer-room or the config's "answer-room"."""
         self.assertEqual(parse([])[0].answer_room, 0)

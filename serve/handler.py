@@ -45,7 +45,7 @@ from serve.api.logprobs import REQUEST_KEY as LOGPROBS_KEY, checked as checked_l
 from serve.live import AnswerNowRefused, LiveRequests
 from serve.api.documents import sources as document_sources
 from serve.api.logit_bias import REQUEST_KEY as BIAS_KEY, add_end_turn, checked as checked_bias
-from serve.frontend import anthropic_to_messages, forced_call, openai_to_messages
+from serve.frontend import anthropic_to_messages, forced_call, media_of, openai_to_messages
 from serve.api.longform import long_answer_chunks, long_collect, long_request
 from serve.api.openapi import docs_page, spec as openapi_spec
 from serve.api.openai import (checked_n, checked_return_progress, checked_stream_options, finish_reason, openai_chunks,
@@ -6360,11 +6360,17 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             self._json(200, {"prompt": prompt})
 
         def _count_tokens(self, req):
-            """Anthropic's token count: the rendered, tokenized prompt, without running the model."""
+            """Anthropic's token count: the rendered, tokenized prompt (a forced call's opening and the visual rows
+            included), without generating a reply."""
             messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked)
-            tools, _ = forced_call(req.get("tool_choice"), tools)   # same 400 as the request itself ("none": no tools)
+            tools, force = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)   # same 400 as the request itself ("none": no tools)
             stop_strings(req)                                 # same 400 as the request itself
-            self._json(200, {"input_tokens": len(svc.encode_prompt(messages, tools, kw))})
+            if media := media_of(messages):
+                self._take_turn()
+                count = svc.count_media_tokens(messages, tools, kw, force, None, media)
+            else:
+                count = len(svc.encode_prompt(messages, tools, kw, force=force))
+            self._json(200, {"input_tokens": count})
 
         def _anthropic(self, req):
             messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked)

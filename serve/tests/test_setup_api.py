@@ -225,9 +225,10 @@ class HfModelsTest(unittest.TestCase):
         self.assertEqual([m["uncensored"] for m in out["models"]], [False, False, True])
 
     def test_a_file_whose_header_is_not_a_current_basalt_is_left_out(self):
-        from model_file import HEADER, MAGIC, VERSION
+        from model_file import HEADER, LEGACY_VERSION, MAGIC, VERSION
         good = HEADER.pack(MAGIC, VERSION, 0, 1 << 20, 0, 0, b"", b"")
-        old = HEADER.pack(MAGIC, VERSION - 1, 0, 1 << 20, 0, 0, b"", b"")
+        legacy = HEADER.pack(MAGIC, LEGACY_VERSION, 0, 1 << 20, 0, 0, b"", b"")
+        old = HEADER.pack(MAGIC, LEGACY_VERSION - 1, 0, 1 << 20, 0, 0, b"", b"")
 
         def opener(body):
             class R(io.BytesIO):
@@ -237,7 +238,7 @@ class HfModelsTest(unittest.TestCase):
                 def __exit__(self, *a):
                     return False
             return lambda req, follow=True: R(body)
-        for body, want in ((good, True), (old, False), (b"GGUF" + bytes(60), False)):
+        for body, want in ((good, True), (legacy, True), (old, False), (b"GGUF" + bytes(60), False)):
             with mock.patch.object(downloads, "_api_open", opener(body)):
                 self.assertEqual(hf_models._ready("o/r", REV, "m.basalt"), want)
 
