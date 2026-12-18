@@ -649,15 +649,15 @@ def gguf_info(path: str, size: int) -> dict:
 # ------------------------------------------------------------------------------------------------ .basalt headers
 def basalt_info(path: str, size: int) -> dict:
     """The table, the meta section (name, sources, file type) and experts.layout (expert formats) of a .basalt."""
-    from model_file import HEADER, HEADER_BYTES, ModelFile, VERSION
+    from model_file import HEADER, HEADER_BYTES, LEGACY_VERSION, ModelFile, VERSION
     try:
         with open(path, "rb") as f:
             head = f.read(HEADER.size)
         if len(head) < HEADER.size or head[:8] != b"BASALTMF":
             return {"kind": "basalt", "error": "magic", "detail": "not a .basalt model file"}
         _magic, version, _n, file_bytes, *_rest = HEADER.unpack_from(head, 0)
-        if version != VERSION:
-            return {"kind": "basalt", "error": "version", "version": version, "want": VERSION}
+        if version not in (LEGACY_VERSION, VERSION):
+            return {"kind": "basalt", "error": "version", "version": version, "want": f"{LEGACY_VERSION}, {VERSION}"}
         if size < file_bytes or size < HEADER_BYTES:
             return {"kind": "basalt", "error": "truncated", "size": size, "want": max(file_bytes, HEADER_BYTES)}
         mf = ModelFile(path)

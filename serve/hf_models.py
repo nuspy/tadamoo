@@ -66,7 +66,7 @@ def _search() -> list[dict]:
 
 def _ready(repo: str, sha: str, path: str) -> bool:
     """The file's first 64 bytes: the .basalt magic and the format version the engine reads."""
-    from model_file import HEADER, MAGIC, VERSION
+    from model_file import HEADER, LEGACY_VERSION, MAGIC, VERSION
     token, _ = downloads.hf_token()
     req = urllib.request.Request(downloads._resolve_url(repo, sha, path), headers=downloads._headers(token, {"Range": f"bytes=0-{HEADER.size - 1}"}))
     try:
@@ -76,7 +76,7 @@ def _ready(repo: str, sha: str, path: str) -> bool:
         return False
     if len(head) < HEADER.size or head[:8] != MAGIC:
         return False
-    return HEADER.unpack_from(head, 0)[1] == VERSION
+    return HEADER.unpack_from(head, 0)[1] in (LEGACY_VERSION, VERSION)
 
 
 def _repo_files(r: dict) -> list[dict]:

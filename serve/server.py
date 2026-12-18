@@ -1,6 +1,7 @@
 """OpenAI, Anthropic and Responses endpoints over an engine that maps token ids to tokens.
 
     basalt serve --model FILE.basalt [--alias NAME] [--host H] [--port P] [--gpu 0,1] [--api-key KEY] ...
+    basalt serve FILE.basalt [--vision dynamic] ... --gpu-plan  (one JSON plan, no API listener)
     python -m serve.server --model FILE.basalt --engine-bin bin/basalt ...
     python -m serve.server --config config.json
     python -m serve.server --mock-engine --port 7232
@@ -35,7 +36,7 @@ from serve.engine import process as engine_process  # noqa: E402
 from serve.engine import lifeline  # noqa: E402
 from serve.engine import suspend  # noqa: E402
 from serve.engine.errors import EngineStartError  # noqa: E402
-from serve.engine.flags import flag_index, flag_value  # noqa: E402
+from serve.engine.flags import flag_index, flag_int, flag_value  # noqa: E402
 from serve.engine.mock import MockEngine, NoEngine  # noqa: E402
 from serve.engine.process import ProcessEngine  # noqa: E402
 from serve.engine.vision import (EngineVision, Vision, check_gpu, child_env, engine_args, flag_refused,  # noqa: E402
@@ -273,6 +274,8 @@ def check_settings(a, file_engine: list[str], cli_engine: list[str]) -> None:
         fail("the server needs --model and the engine binary: run it as basalt serve --config FILE (or --mock-engine)")
     if (file_engine or cli_engine) and not a.model:
         fail("engine flags need --model")
+    if "--gpu-plan" in file_engine:
+        fail(f"--config {a.config}: --gpu-plan is a command-line dry run for one explicit model")
     if pack_model(a):
         if not a.engine_bin:
             fail("--model needs --engine-bin BINARY")
@@ -294,6 +297,29 @@ def plan_of(a, file_engine: list[str], cli_engine: list[str]):
         return model_plan(a.engine_bin, a.model, a.gpu, file_engine + cli_engine, a.gpu_mode, a.gpu_share)
     except ValueError as e:
         return e
+
+
+def print_gpu_plan(settings) -> int:
+    """Print the native engine's plan for an explicit one-model serving command before opening the API listener."""
+    a, _, file_engine, cli_engine = settings[0]
+    if a.config or a.mock_engine or not a.model or gpu_text(a.gpu_mode) == "pool":
+        fail("--gpu-plan needs one explicit --model, without --config, --mock-engine or --gpu-mode pool")
+    if a.max_running_cards:
+        fail("--gpu-plan takes one --max-running count for this model")
+    problems = model_file_problems(settings)
+    if problems:
+        fail(problems[0])
+    words = [word for word in cli_engine if word != "--gpu-plan"]
+    check_settings(a, file_engine, words)
+    words = ["--serve", *words]
+    if a.vision != "off":
+        words.append("--vision" if a.vision == "dynamic" else "--vision-external")
+    try:
+        answer = model_plan(a.engine_bin, a.model, a.gpu, words, a.gpu_mode, a.gpu_share)
+    except ValueError as e:
+        fail(str(e))
+    print(json.dumps(answer))
+    return 0
 
 
 def check_model(a, file_engine: list[str], cli_engine: list[str], used_argv: list[str], known, plan) -> dict:
@@ -556,8 +582,8 @@ def model_cache_plan(a, services: list[Service]) -> tuple[int, int]:
     check_model_cache(a, len(services))
     if not a.model_cache_mib:
         return 0, 0
-    reserve = max(int(flag_value(getattr(s.engine, "spawn", (None, []))[1], "--ram-reserve-mib") or RAM_RESERVE_DEFAULT_MIB)
-                  for s in services)
+    reserves = [flag_int(getattr(s.engine, "spawn", (None, []))[1], "--ram-reserve-mib") for s in services]
+    reserve = max(RAM_RESERVE_DEFAULT_MIB if r is None else r for r in reserves)
     floor, total = reserve + RAM_FLOOR_BEAT_MIB, meminfo_mib("MemTotal")
     if total is not None and a.model_cache_mib > total - floor:
         fail(f"--model-cache-mib {a.model_cache_mib} is more than this machine can park: {total} MiB of RAM, "
@@ -574,6 +600,14 @@ def _use_utf8_streams() -> None:
                 stream.reconfigure(encoding="utf-8", errors="replace")
             except Exception:
                 pass
+
+
+def configured_max_context(cli: list[str], file: list[str]) -> int:
+    """The configured --max-context: the command line wins, including an explicit 0; 0 when none is given."""
+    value = flag_int(cli, "--max-context")
+    if value is None:
+        value = flag_int(file, "--max-context")
+    return 0 if value is None else value
 
 
 def config_models(ap, argv: list[str]) -> int:
@@ -625,6 +659,8 @@ def main() -> int:
         a, used_argv, file_engine, cli_engine = single_settings(ap, sys.argv[1:])
     except ValueError as e:
         fail(f"--config: {e}")
+    if "--gpu-plan" in cli_engine:
+        return print_gpu_plan([(a, used_argv, file_engine, cli_engine)])
     service.DEBUG, engine_process.REQUEST_LINES = a.debug, a.request_lines
     if any(x == "--api-key" and i + 1 < len(used_argv) and not used_argv[i + 1].strip() or x.strip() == "--api-key="
            for i, x in enumerate(used_argv)):
@@ -1072,7 +1108,7 @@ def main_multi(ap, settings) -> int:
         print(tagged("hosts", ",".join(shared.allowed_hosts)), flush=True)
     registry = Registry([(m.alias or (Path(m.model).name if m.model else "basalt"),
                           Path(m.model).name if m.model else "basalt",
-                          int(flag_value(cli_engine, "--max-context") or flag_value(file_engine, "--max-context") or 0))
+                          configured_max_context(cli_engine, file_engine))
                          for m, _, file_engine, cli_engine in settings])
     router = Router([], shared=shared, registry=registry)
     httpd = serve(router, host=a.host, port=a.port)
