@@ -182,6 +182,30 @@ def url_host(host: str) -> str:
     return here
 
 
+def check_listener(host: str, port: int, flag: str) -> None:
+    """Probe the same socket the server uses, including its address family and bind options."""
+    if not 0 <= port <= 65535:
+        raise ValueError(f"{flag} {port} must be between 0 and 65535")
+    Server((host, port), BaseHTTPRequestHandler).server_close()
+
+
+def check_web_listener(a) -> str:
+    """The page's own listener, when --web-port names one, and its bind address; the page is otherwise served by the server's port."""
+    web_port = getattr(a, "web_port", None)
+    web_host = getattr(a, "web_host", None)
+    if web_host is not None and web_port is None:
+        raise ValueError("--web-host needs --web-port N")
+    if web_port == a.port:
+        raise ValueError("--web-port must differ from --port")
+    web_host = web_host or "127.0.0.1"                  # the page stays on this PC unless --web-host says otherwise
+    if web_port is not None:
+        try:                                             # fail fast if the web port is taken
+            check_listener(web_host, web_port, "--web-port")
+        except OSError:
+            raise ValueError(f"port {web_port} is in use (--web-port N)") from None
+    return web_host
+
+
 def model_file_problems(settings) -> list[str]:
     """One plain line for each configured model whose file is missing, a directory or unreadable (the same paths the
     engine is given: relative ones are already resolved against the config file)."""

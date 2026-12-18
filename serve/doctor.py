@@ -159,7 +159,7 @@ def settings_checks(argv: list[str]) -> list[Check]:
     except ValueError as e:
         checks.append(("web_port", False, str(e)))
     else:
-        if a.web_port is not None:
+        if getattr(a, "web_port", None) is not None:
             checks.append(("web_port", True, f"port {a.web_port} on {web_host} is free"))
     return checks
 
