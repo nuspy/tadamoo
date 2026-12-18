@@ -471,7 +471,7 @@ def form(key: str, dt: str, shape: list[int], arch) -> tuple[str, str, list[int]
         if dt == "F8_E4M3":
             raise S.ConvertError(f"{key} is FP8; the engine reads it as F32")
         return widen
-    if suf in arch.BF16_LAYER:
+    if suf in arch.BF16_LAYER or suf in arch.PROJ_LAYER:
         return ("fp8_bf16" if dt == "F8_E4M3" else "bf16"), "BF16", ne
     if dt == "F8_E4M3":
         return "fp8_mxfp8", "MXFP8", ne
