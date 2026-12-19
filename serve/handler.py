@@ -6080,7 +6080,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if req.get("long_answer"):
                 return self._openai_long(req)
             messages, tools, kw = openai_to_messages(req)
-            tools, force = forced_call(req.get("tool_choice"), tools)   # a bad choice is a 400 before streaming
+            tools, force = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)   # a bad choice is a 400 before streaming
             check_format(req.get("response_format"))
             kw.update(svc.dialect.format_kwargs(req.get("response_format")))
             checked_return_progress(req)                      # a return_progress that is not a boolean is a 400 before streaming
@@ -6376,7 +6376,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             """llama.cpp's /apply-template: render the chat template for `messages` (and optional `tools`,
             `reasoning_effort`, `chat_template_kwargs`, etc.) without generating or taking a slot."""
             messages, tools, kw = openai_to_messages(req)
-            tools, _ = forced_call(req.get("tool_choice"), tools)
+            tools, _ = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)
+            check_format(req.get("response_format"))
+            kw.update(svc.dialect.format_kwargs(req.get("response_format")))
             prompt = svc.render_text(messages, tools, svc.thinking_kwargs(kw))[0]
             self._json(200, {"prompt": prompt})
 
@@ -6386,6 +6388,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked)
             tools, force = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)   # same 400 as the request itself ("none": no tools)
             stop_strings(req)                                 # same 400 as the request itself
+            kw.update(svc.dialect.format_kwargs(anthropic_format(req)))   # a schema the prompt states is counted
             if media := media_of(messages):
                 self._take_turn()
                 count = svc.count_media_tokens(messages, tools, kw, force, None, media)
@@ -6395,7 +6398,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _anthropic(self, req):
             messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked)
-            tools, force = forced_call(req.get("tool_choice"), tools)   # "any" / {"type": "tool", "name": N}
+            tools, force = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)   # "any" / {"type": "tool", "name": N}
             max_new = int(req.get("max_tokens") or 0)                  # 0/-1: the rest of the context
             response_format = anthropic_format(req)            # structured outputs
             kw.update(svc.dialect.format_kwargs(response_format))
@@ -6532,7 +6535,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             def collect():
                 text, done = [], None
                 for kind, x in svc.run_raw(prompt_text, max_new, sampling, cancel,
-                                                session=self._session_id(req), live=self.live):
+                                                session=self._session_id(req), live=self.live,
+                                                pin_session=self._pin_session()):
                     if kind == "piece":
                         text.append(x)
                     elif kind == "done":
@@ -6545,7 +6549,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             self._sse()
             try:
                 for kind, x in svc.run_raw(prompt_text, max_new, sampling, cancel,
-                                                session=self._session_id(req), live=self.live):
+                                                session=self._session_id(req), live=self.live,
+                                                pin_session=self._pin_session()):
                     if kind == "piece":
                         pieces.append(x)
                         self.wfile.write(b"data: " + json.dumps({"token": x}).encode() + b"\n\n")
