@@ -276,14 +276,14 @@ try {
     }
 
     # ------------------------------------------------------------------ desktop app and setup helper
-    Step 'Desktop app and setup helper (.NET 8, self-contained)'
+    Step 'Desktop app, setup helper and the manager: tray icon and supervisor service (.NET 8, self-contained)'
     $pub = Join-Path $Stage 'tools\windows\desktop\publish'
-    foreach ($proj in 'tools\windows\desktop\TaDaMooDesktop.csproj', 'tools\windows\setup\TaDaMooSetup.csproj') {
+    foreach ($proj in 'tools\windows\desktop\TaDaMooDesktop.csproj', 'tools\windows\setup\TaDaMooSetup.csproj', 'tools\windows\tray\TaDaMooTray.csproj', 'tools\windows\supervisor\TaDaMooSupervisor.csproj') {
         Run dotnet @('publish', (Join-Path $Root $proj), '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true', '-o', $pub, '-nologo', '-v', 'q', '-p:DebugType=None', '-p:DebugSymbols=false', '-p:NoWarn=MSB3277',
             "-p:Version=$Version.0", "-p:InformationalVersion=$ReleaseLabel", '-p:IncludeSourceRevisionInInformationalVersion=false')
     }
     Get-ChildItem $pub -Recurse -Include *.pdb, *.xml | Remove-Item -Force
-    foreach ($exe in 'TaDaMoo.exe', 'TaDaMooSetup.exe') { if (-not (Test-Path (Join-Path $pub $exe))) { throw "$exe was not published" } }
+    foreach ($exe in 'TaDaMoo.exe', 'TaDaMooSetup.exe', 'TaDaMooTray.exe', 'TaDaMooSupervisor.exe') { if (-not (Test-Path (Join-Path $pub $exe))) { throw "$exe was not published" } }
     Info ("{0} files, {1:N0} MB" -f (Get-ChildItem $pub -Recurse -File).Count, ((Get-ChildItem $pub -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
 
     # ------------------------------------------------------------------ vendored tools: agent-desktop and agent-browser (third_party/, Apache-2.0)

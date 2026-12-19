@@ -56,9 +56,16 @@ and the internet the first time (Python installer from python.org, wheels from P
      weighs and downloads the missing ones when the person presses the button (`docs/skills-manager.md`);
   6. creates `logs\` writable for users and lets users **create** files in the folder root (`tadamoo.pid`,
      `tadamoo_config.json`); programs, scripts and libraries stay read-only for users;
-  7. asks whether to install the **voice service** (`--voice yes|no`; with `--no-ui` and no answer, no): `voiceenv` from the same
-     Python (3.10-3.13), PyTorch with CUDA from PyTorch's index first, then `voiceequirements.txt` from the internet (several GB),
-     and an import check; the desktop app starts the service from `voiceenv`. A failure is only logged;
+  7. asks whether to install the **voice service** (`--voice yes|no`; with `--no-ui` and no answer, no): `voice\venv` from the same
+     Python (3.10-3.13), PyTorch from PyTorch's index first (the CUDA build where `nvidia-smi` answers, else the CPU build, so a PC
+     with no NVIDIA card runs the voice engines on the CPU), then `voice\requirements.txt` from the internet (several GB),
+     and an import check; the desktop app and the tray icon start the service from `voice\venv`. A failure is only logged;
+     the same step runs in the full setup and in the one without the engine;
+  7b. asks whether to install the **TaDaMoo manager** (`--manager yes|no`; with `--no-ui` and no answer, no): the tray icon
+     (`TaDaMooTray.exe`, started at login: it runs the voice service and the smart clipboard, Ctrl+Alt+arrows, and switches everything off
+     and on) and the supervisor service (`TaDaMooSupervisor`: starts the server at boot, starts it again after a fall, takes the icon's
+     commands). It runs `tools\windows\supervisor\Install-Supervisor.ps1 -NoBuild` with the programs published beside the desktop app;
+     the service runs as the person's account and Windows asks its password once. A failure is only logged;
   8. asks whether to give a supported **Bluetooth radio** to the phone line (`--phone-radio`; `docs/voice/bluetooth-radio.md`);
   9. precompiles `serve\` and `voice\` (the folder is not writable afterwards), then removes `setup\`.
   Its log is `setup.log` in the installed folder. It shows a small progress window.

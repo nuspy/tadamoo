@@ -13,6 +13,9 @@
 // --phone-radio none | INSTANCE-ID  the Bluetooth radio to give the phone line (WinUSB); without it a question asks (with --no-ui: none)
 // --voice yes|no  the voice service's environment (voice\venv: PyTorch with CUDA and voice\requirements.txt, several GB from the internet);
 //                 without it a question asks (with --no-ui: no)
+// --manager yes|no  the TaDaMoo manager: the tray icon (it runs the voice service and the smart clipboard) and the supervisor service (starts the
+//                 server at boot and again after a fall); the service runs as the person's account, whose password Windows asks once;
+//                 without it a question asks (with --no-ui: no)
 // --engines none|all|NAME,NAME  the heavy voice engines' environments and the avatar's (voice-engines in the user data folder; serve.voice_engines_env;
 //                 tens of GB from the internet; needs --voice yes). Default: none; they can be made later with `python -m serve.voice_engines_env install`.
 // --test-no-admin-check  for tests only: runs without administrator rights
@@ -56,6 +59,10 @@ static class Program
             o.Voice ??= MessageBox.Show(Tr.T("Vuoi installare il servizio voce? Serve per parlare con TaDaMoo, per l'avatar e per le telefonate: riconoscimento e sintesi della voce, cancellazione d'eco e radio Bluetooth. Scarica da internet diversi GB (PyTorch con CUDA per le schede NVIDIA e i suoi pacchetti) nella cartella voice\\venv; i modelli della voce si scelgono dopo, da Modelli > Servizi voce. Si può installare anche più tardi rilanciando il setup.",
                                              "Do you want to install the voice service? It is what lets you talk to TaDaMoo, the avatar and the phone calls: speech recognition and synthesis, echo cancellation and the Bluetooth radio. It downloads several GB from the internet (PyTorch with CUDA for NVIDIA cards and its packages) into the voice\\venv folder; the voice models are chosen later, in Models > Voice services. It can also be installed later by running the setup again."),
                                        "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes ? "yes" : "no";
+            if (o.Manager == null && File.Exists(Path.Combine(o.Root, "tools", "windows", "desktop", "publish", "TaDaMooTray.exe")))
+                o.Manager = MessageBox.Show(Tr.T("Vuoi il gestore di TaDaMoo? È l'icona nella barra delle applicazioni: avvia il servizio voce e gli appunti intelligenti (Ctrl+Alt+frecce), spegne e riaccende tutto, e con il servizio di supervisione avvia il server all'accensione del PC e lo riavvia se cade. Il servizio gira con il tuo account: Windows ne chiede la password una volta.",
+                                                 "Do you want the TaDaMoo manager? It is the icon in the taskbar: it runs the voice service and the smart clipboard (Ctrl+Alt+arrows), switches everything off and on, and with the supervisor service starts the server when the PC starts and again if it falls. The service runs as your account: Windows asks its password once."),
+                                           "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes ? "yes" : "no";
             o.PhoneRadio ??= AskPhoneRadio(log);
             using var form = new ProgressForm(Path.Combine(o.Root, "tools", "windows", "desktop", "publish", "TaDaMoo.exe"), log);
             int code = 1;
@@ -101,7 +108,7 @@ static class Program
 
 sealed class Options
 {
-    public string Root, Lang, Error, Skills, Cli, PhoneRadio, Voice, Engines;
+    public string Root, Lang, Error, Skills, Cli, PhoneRadio, Voice, Engines, Manager;
     public bool NoUi, DryRun, KeepFiles, TestNoAdminCheck;
 
     public static Options Parse(string[] args)
@@ -120,12 +127,13 @@ sealed class Options
                 case "--cli": o.Cli = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (o.Cli != "yes" && o.Cli != "no") o.Error = "--cli: yes | no"; break;
                 case "--phone-radio": o.PhoneRadio = i + 1 < args.Length ? args[++i].Trim() : null; if (string.IsNullOrEmpty(o.PhoneRadio)) o.Error = "--phone-radio: none | INSTANCE-ID"; break;
                 case "--voice": o.Voice = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (o.Voice != "yes" && o.Voice != "no") o.Error = "--voice: yes | no"; break;
+                case "--manager": o.Manager = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (o.Manager != "yes" && o.Manager != "no") o.Error = "--manager: yes | no"; break;
                 case "--engines": o.Engines = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (string.IsNullOrEmpty(o.Engines)) o.Error = "--engines: none | all | NAME,NAME"; break;
                 case "--no-ui": o.NoUi = true; break;
                 case "--dry-run": o.DryRun = true; break;
                 case "--keep-files": o.KeepFiles = true; break;
                 case "--test-no-admin-check": o.TestNoAdminCheck = true; break;
-                default: o.Error = $"? {args[i]}\nTaDaMooSetup.exe [--root DIR] [--lang it|en] [--skills all|none|NAME,NAME] [--cli yes|no] [--voice yes|no] [--engines none|all|NAME,NAME] [--phone-radio none|INSTANCE-ID] [--no-ui] [--dry-run] [--keep-files]"; break;
+                default: o.Error = $"? {args[i]}\nTaDaMooSetup.exe [--root DIR] [--lang it|en] [--skills all|none|NAME,NAME] [--cli yes|no] [--voice yes|no] [--manager yes|no] [--engines none|all|NAME,NAME] [--phone-radio none|INSTANCE-ID] [--no-ui] [--dry-run] [--keep-files]"; break;
             }
         }
         if (o.Root == null) o.Root = FindRoot(AppContext.BaseDirectory);
@@ -394,6 +402,9 @@ sealed class Installer
             Step(Tr.T("Servizio voce…", "Voice service…"));
             VoiceEnvironment(py);
             VoiceEngines();
+
+            Step(Tr.T("Gestore di TaDaMoo…", "TaDaMoo manager…"));
+            Manager();
 
             Step(Tr.T("Radio Bluetooth delle telefonate…", "Bluetooth radio for phone calls…"));
             PhoneRadio();
@@ -688,7 +699,9 @@ sealed class Installer
     // The voice service runs in its own environment, voice\venv, where the desktop app looks for it first (tools/windows/desktop/
     // VoiceService.cs). PyTorch comes from PyTorch's CUDA index before the rest, so that openai-whisper does not pull the CPU build from
     // PyPI. A failure is told and does not stop the setup: TaDaMoo works without the voice.
-    const string TorchIndex = "https://download.pytorch.org/whl/cu130";
+    const string TorchIndexGpu = "https://download.pytorch.org/whl/cu130", TorchIndexCpu = "https://download.pytorch.org/whl/cpu";
+    // PyTorch with CUDA where an NVIDIA card answers, else the CPU build: the voice engines then run on the CPU
+    string TorchIndex => Capture("nvidia-smi.exe", "-L", 15000).Item1 == 0 ? TorchIndexGpu : TorchIndexCpu;
     static readonly string[] VoiceImportCheck = { "torch", "whisper", "sounddevice", "livekit.rtc", "bumble", "aiortc", "onnxruntime" };
     string VoiceVenv => Path.Combine(o.Root, "voice", "venv");
     string VoicePy => Path.Combine(VoiceVenv, "Scripts", "python.exe");
@@ -717,7 +730,7 @@ sealed class Installer
                 if (Directory.Exists(VoiceVenv)) Directory.Delete(VoiceVenv, true);
                 if (Run(py.Exe, $"-m venv \"{VoiceVenv}\"", o.Root, 600000) != 0 || !File.Exists(VoicePy)) throw new Exception(Tr.T("creazione di voice\\venv non riuscita", "creating voice\\venv failed"));
             }
-            log.Line(Tr.T("PyTorch con CUDA (alcuni GB)…", "PyTorch with CUDA (a few GB)…"));
+            log.Line(Tr.T("PyTorch (alcuni GB)…", "PyTorch (a few GB)…"));
             if (Run(VoicePy, $"{common} torch torchaudio --index-url {TorchIndex}", o.Root, 3600000) != 0) throw new Exception(Tr.T("PyTorch non installato", "PyTorch was not installed"));
             log.Line(Tr.T("Pacchetti del servizio voce…", "The voice service's packages…"));
             if (Run(VoicePy, $"{common} -r \"{req}\"", o.Root, 3600000) != 0) throw new Exception(Tr.T("pacchetti non installati", "packages were not installed"));
@@ -769,6 +782,19 @@ sealed class Installer
         int code = Run(VenvPy, "-m tadamoo.desktop.helper --register", o.Root, 120000);
         if (code != 0) log.Line(Tr.T($"Avviso: il ponte verso il desktop non è stato registrato (codice {code}): si registra dopo con 'python -m tadamoo.desktop.helper --register'.",
                                      $"Warning: the bridge to the desktop was not registered (code {code}): register it later with 'python -m tadamoo.desktop.helper --register'."));
+    }
+
+    void Manager()
+    {
+        // The tray icon and the supervisor service: Install-Supervisor.ps1 with the programs the setup carries (-NoBuild). It asks the account's
+        // password once, in Windows' own dialog; a failure is told and does not stop the setup.
+        if (!string.Equals(o.Manager, "yes", StringComparison.OrdinalIgnoreCase)) { log.Line("manager: not installed"); return; }
+        string script = Path.Combine(o.Root, "tools", "windows", "supervisor", "Install-Supervisor.ps1");
+        if (!File.Exists(script)) { log.Line(Tr.T("Gestore: Install-Supervisor.ps1 manca, saltato.", "Manager: Install-Supervisor.ps1 is missing, skipped.")); return; }
+        if (o.DryRun) { log.Line($"would run: powershell -File \"{script}\" -NoBuild"); return; }
+        int code = Run("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" -NoBuild", o.Root, 900000);
+        if (code != 0) log.Line(Tr.T($"Avviso: il gestore non è stato installato (codice {code}): si installa dopo con tools\\windows\\supervisor\\Install-Supervisor.ps1 -NoBuild da PowerShell come amministratore.",
+                                     $"Warning: the manager was not installed (code {code}): install it later with tools\\windows\\supervisor\\Install-Supervisor.ps1 -NoBuild from an elevated PowerShell."));
     }
 
     void PhoneRadio()

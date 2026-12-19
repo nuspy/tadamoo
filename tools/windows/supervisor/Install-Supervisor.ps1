@@ -31,6 +31,10 @@ if (-not $NoBuild) {
     dotnet build -c Release -o (Join-Path $windows 'tray\bin\out') (Join-Path $windows 'tray')
     if ($LASTEXITCODE) { throw 'the tray icon did not build' }
 }
+# an installed copy carries the programs published beside the desktop app (the setup runs this with -NoBuild)
+$published = Join-Path $windows 'desktop\publish'
+if (-not (Test-Path $sup) -and (Test-Path (Join-Path $published 'TaDaMooSupervisor.exe'))) { $sup = Join-Path $published 'TaDaMooSupervisor.exe' }
+if (-not (Test-Path $tray) -and (Test-Path (Join-Path $published 'TaDaMooTray.exe'))) { $tray = Join-Path $published 'TaDaMooTray.exe' }
 foreach ($f in $sup, $tray) { if (-not (Test-Path $f)) { throw "$f is missing" } }
 
 $account = "$env:USERDOMAIN\$env:USERNAME"
