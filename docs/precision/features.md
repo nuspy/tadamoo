@@ -257,8 +257,7 @@ The CPU pool and the GPU round a streamed prompt expert differently (see the CPU
 `--prefill-cpu-share` can move numbers. NVFP4 pack (DQ6_K), quality gate 20 chunks against the BF16 reference, T 3,
 int8 KV, `--spec 0`, 400 W + 180 W, share 0 (all GPU) against 1 (all CPU): PPL 2.3046 / 2.3068, KLD 0.07337 / 0.07085,
 top-1 93.04% / 93.12%. The paired KLD difference is +0.0025 [-0.0005, +0.0055], inside the noise of this gate, so any
-share between them is bounded by that. `basalt-probe` may print a different share
-as a suggestion ([probe](../probe.md)); it never changes it on its own.
+share between them is bounded by that.
 
 ## Layer loop
 

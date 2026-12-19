@@ -263,13 +263,7 @@ try {
             if (-not (Test-Path $p)) { throw "$p not found (the CUDA toolkit the engine was built with)" }
             Copy-Item $p $bin
         }
-        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-        $vs = (& $vswhere -latest -prerelease -products * -property installationPath)
-        $crt = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT') -Directory -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -notmatch 'Debug' } | Sort-Object { [version]($_.FullName -replace '^.*\\MSVC\\([\d.]+)\\.*$', '$1') } -Descending | Select-Object -First 1
-        if (-not $crt) { throw 'the Microsoft C++ runtime (VC\Redist\MSVC\...\x64\Microsoft.VC*.CRT) was not found in Visual Studio' }
-        foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') { Copy-Item (Join-Path $crt.FullName $dll) $bin }
-        Info "bin: engine, cuBLAS from $Cuda (CUDA EULA, Attachment A), C++ runtime from $($crt.FullName)"
+        Info "bin: engine (its C++ runtime is linked in), cuBLAS from $Cuda (CUDA EULA, Attachment A)"
         $lic = Join-Path $Stage 'licenses'
         New-Item -ItemType Directory -Force $lic | Out-Null
         Copy-Item (Join-Path $cuda 'EULA.txt') (Join-Path $lic 'NVIDIA-CUDA-EULA.txt')
@@ -313,10 +307,17 @@ try {
     } else {
         Warn 'no cargo and no archive: the setup has no agent-desktop or agent-browser (computer control uses the system''s own backend, the browser its own driver)'
     }
+    # both programs import vcruntime140.dll: it sits beside them, so no PC needs the Visual C++ Redistributable
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $vs = (& $vswhere -latest -prerelease -products * -property installationPath)
+    $crt = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT') -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -notmatch 'Debug' } | Sort-Object { [version]($_.FullName -replace '^.*\\MSVC\\([\d.]+)\\.*$', '$1') } -Descending | Select-Object -First 1
     foreach ($n in 'agent-desktop', 'agent-browser') {
         $dir = Join-Path $vend $n
         if (Test-Path $dir) {
             if (-not (Test-Path (Join-Path $dir "$n.exe"))) { throw "$n.exe is missing from $dir" }
+            if (-not $crt) { throw 'the Microsoft C++ runtime (VC\Redist\MSVC\...\x64\Microsoft.VC*.CRT) was not found in Visual Studio' }
+            Copy-Item (Join-Path $crt.FullName 'vcruntime140.dll') $dir
             Copy-Item (Join-Path $dir 'LICENSE') (Join-Path (Join-Path $Stage 'licenses') "$n-LICENSE.txt") -ErrorAction SilentlyContinue
             & (Join-Path $dir "$n.exe") $(if ($n -eq 'agent-desktop') { 'version' } else { '--version' }) | Out-Null
             if ($LASTEXITCODE -ne 0) { throw "$n.exe does not run" }
@@ -639,7 +640,7 @@ built $(Get-Date -Format 'yyyy-MM-dd HH:mm') from $commit$(if ($changed.Count) {
 
 Bundled third-party files that are not part of the repository:
   bin\cublas64_13.dll, bin\cublasLt64_13.dll   NVIDIA cuBLAS, redistributed under the CUDA EULA, Attachment A (licenses\NVIDIA-CUDA-EULA.txt)
-  bin\msvcp140.dll, vcruntime140.dll, vcruntime140_1.dll   Microsoft Visual C++ runtime
+  tools\vendored\agent-desktop\vcruntime140.dll, tools\vendored\agent-browser\vcruntime140.dll   Microsoft Visual C++ runtime
   setup\python\python-$pyVersion-amd64.exe     Python $pyVersion (PSF license), installed only on a PC that has no suitable Python
   setup\wheels\                                the Python packages of requirements.txt (their own licenses)
   addons\node\node.exe                        Node.js $NodeVersion (MIT), runs Billion Context and REA
