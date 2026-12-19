@@ -143,11 +143,12 @@ Nano: dense 2.2 B, experts 29.4 B (NVFP4 15.4 GiB): everything on the card.
 - Tokenizer: `tokenizer.ggml.pre` is `pixtral`; the split is `program::tokenizer::pretok_tekken`
   (`include/basalt/program/cased_forms.hpp`), the o200k splitter of Inkling 2 without contractions and one digit a piece.
 - Experts: the shared grouped kernels (`kernels/cuda/iq_kernels.cu`, `grouped_impl<Act>`) select the activation at
-  compile time (Plain, Clamp, Softcap, Gelu). The ungated relu2 is a fifth: the gate/up stage computes only the first
-  `n_ff` rows (the up rows, at offset 0), the activation is `relu(u)^2` into q8_1, the down stage is unchanged. The same
-  flag rides in `NativeExpertLayout` (as `gelu` does) so the CPU pool (`kernels/cpu/native_expert.cpp`), the peer card
-  (`core/peer_experts.cpp`) and the expert tier (`core/expert_tier.cpp`) follow it; the prompt path's MoE kernels
-  (`prefill/moe_mmq.cu`, `prefill/moe_fp4.cu`) need the same variant.
+  compile time (Plain, Clamp, Softcap, Gelu, Relu2). Relu2 is the gateless expert Mistral 5 uses too, with cap 0: the up
+  rows run through the gate/up stage as two halves, the activation is `relu(u)^2` into q8_1, the down stage is unchanged.
+  `native_expert_gateless(L, 0)` / `native_fmt_gateless(f, 0)` set it; the flag rides in `NativeExpertLayout` and
+  `NativeFmt` so the CPU pool (`kernels/cpu/native_expert.cpp`), the peer card (`core/peer_experts.cpp`) and the expert
+  tier (`core/expert_tier.cpp`) follow it; the prompt path's MoE kernels (`prefill/moe_mmq.cu`, `prefill/moe_fp4.cu`)
+  need the same variant.
 - Model code template: `src/models/glm5next/` (one sequence, a per-sequence recurrent state reset at `pos == 0`, experts
   in the shared tier): adapter, meta, pack, model (load plan, tier), session, forward, prompt path.
 
