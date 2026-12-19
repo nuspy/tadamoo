@@ -719,6 +719,7 @@
    "vram_free": 33285996544,
    "vram_total": 34359738368
   },
+  "unavailable": [],
   "unknown": [],
   "values": {
    "engine.adapt-swaps": 96,
