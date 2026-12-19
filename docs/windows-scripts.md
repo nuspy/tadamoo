@@ -19,7 +19,8 @@ option names are Strata's (`Avvia-Strata.ps1`), each with one or two dashes and 
   when the app is not built it prints `dotnet publish tools\windows\desktop -c Release -o tools\windows\desktop\publish`
   and falls back to `-browser`. `-browser` is the server tied to the script's window with the UI in the browser.
   `-server` is the server alone, detached, without app or browser, for agents: the script returns once `/health`
-  says the model is loaded. `-perApp` (internal) ties the server to the caller without any UI. The old `-Sfondo` and
+  answers. No start loads a model by itself (the server starts with `--standby --no-load-at-start`): the first request
+  or the Loader loads it, and a memory shortfall for the configured model is a note, not a refusal. `-perApp` (internal) ties the server to the caller without any UI. The old `-Sfondo` and
   `-SoloServer` still work as `-server`, with a note.
 * **The model** (`--model "<file .basalt>"`): `--model`, else the load profile's model, else the default load
   profile's model, else the config file's; none set is an error that says how

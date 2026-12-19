@@ -67,9 +67,8 @@ param(
     [string]$File = 'tadamoo_config.json',
     # interno: il server legato al chiamante, senza interfaccia (per un programma che lo avvia e lo ferma)
     [switch]$PerApp,
-    # il server parte senza caricare il modello (il Loader o l'app lo caricano dopo)
+    # accettati e senza effetto: nessun avvio carica un modello da solo (lo carica il primo prompt o il Loader)
     [switch]$Standby,
-    # -NoLoad: come -Standby, e nessun modello si carica all'avvio (la finestra aperta dal tray)
     [switch]$NoLoad,
     # -Sorveglia: lo script resta e rilancia l'app se si chiude con un errore
     [switch]$Sorveglia,
@@ -86,7 +85,7 @@ $ErrorActionPreference = 'Stop'
 $Radice = $PSScriptRoot
 $GiB = [double](1GB)
 $AttesaMaxS = 600         # 10 minuti per la prima risposta HTTP
-$AttesaCaricoS = 1800     # -server: 30 minuti perché il modello sia carico
+$AttesaCaricoS = 1800     # -server: 30 minuti perché il server risponda
 $AttesaRispostaS = 60     # -server con un server già acceso: il tempo per rispondere, poi lo si riusa
 if ($env:TADAMOO_ASK_TIMEOUT_S -match '^\d+$') { $AttesaRispostaS = [int]$env:TADAMOO_ASK_TIMEOUT_S }
 $RiavvioModello = 75      # codice d'uscita del server quando il Loader ha scelto un altro modello: si riavvia con quello
@@ -590,28 +589,23 @@ if ($ck.Codice -eq 4) { Scrivi (T 'TaDaMoo Win+GUI NON viene avviato: il motore 
 if ($memOk) { Scrivi '  OK' Green }
 if ($Prova) { Remove-Item $usato -ErrorAction SilentlyContinue; Remove-Item "$usato.bak" -ErrorAction SilentlyContinue }
 
-if (-not $memOk -and -not $Prova) {
+if (-not $memOk) {
     Scrivi ''
-    Scrivi (T 'TaDaMoo Win+GUI NON viene avviato: la memoria non basta senza usare il file di paging (scegli un altro profilo nel Loader o chiudi altri programmi).' 'TaDaMoo Win+GUI is NOT started: the memory is not enough without the page file (choose another profile in the Loader or close other programs).') Red
-    Esci 1
+    Scrivi (T 'Avviso: con la memoria di ora il modello della configurazione non entrerebbe senza il file di paging. Il server parte lo stesso, senza modello: il Loader controlla la memoria quando lo carichi.' 'Note: with the memory free now the configured model would not fit without the page file. The server starts anyway, with no model: the Loader checks the memory when you load one.') Yellow
 }
 
 # ------------------------------------------------------------------ ambiente e comando
 $legato = -not $Server
 # legato a questa finestra: se dal Loader si sceglie un altro modello il server esce con 75 e qui riparte con quello
-# -Standby: il server parte senza modello, salvo che il fornitore principale sia il motore Basalt di questo server (nessun fornitore principale scelto)
-if ($NoLoad) { $Standby = $true }
-if ($Standby -and -not $NoLoad) {
-    $dati = if ($env:TADAMOO_DATA) { $env:TADAMOO_DATA } else { Join-Path $env:APPDATA 'TaDaMoo' }
-    try { $princ = (Get-Content -Raw -Encoding UTF8 (Join-Path $dati 'llm_providers.json') | ConvertFrom-Json).primary } catch { $princ = 'altro' }
-    if (-not $princ) { $Standby = $false; Scrivi (T '  il motore principale è Basalt: il modello si carica all''avvio' '  Basalt is the main engine: the model loads at start') Cyan }
-}
+# nessun avvio carica un modello da solo: lo carica il primo prompt o il Loader
+$Standby = $true
+$NoLoad = $true
 # il server Python da solo: basalt.exe (il motore) parte solo quando un modello si carica con Basalt
 $exeServer = Join-Path $Radice '.venv\Scripts\python.exe'
 $cmdLine = '"' + $exeServer + '" -m serve.server --engine-bin "' + $exe + '" --config "' + $cfgPath + '"' + $(if ($Port) { " --port $Port" } else { '' }) +
     $(if ($legato) { ' --relaunch-on-model-change' } else { '' }) + $(if ($Standby) { ' --standby' } else { '' }) + $(if ($NoLoad) { ' --no-load-at-start' } else { '' })
 $cache = if ($env:TADAMOO_CACHE) { $env:TADAMOO_CACHE } else { Join-Path $HOME '.cache\tadamoo' }
-$modoTesto = if ($Server) { T 'solo server, staccato e senza browser: lo script ritorna quando il modello è carico (fermare con Ferma-TaDaMoo.ps1)' 'server alone, detached, no browser: the script returns once the model is loaded (stop it with Ferma-TaDaMoo.ps1)' }
+$modoTesto = if ($Server) { T 'solo server, staccato e senza browser: lo script ritorna quando il server risponde, senza modello (fermare con Ferma-TaDaMoo.ps1)' 'server alone, detached, no browser: the script returns once the server answers, with no model (stop it with Ferma-TaDaMoo.ps1)' }
              elseif ($PerApp) { T 'legato al programma che l''ha avviato, senza interfaccia' 'tied to the program that started it, no interface' }
              else { T 'legato a questa finestra, interfaccia nel browser (Ctrl+C o chiudere la finestra lo ferma)' 'tied to this window, the interface in the browser (Ctrl+C or closing the window stops it)' }
 Scrivi ''
@@ -626,12 +620,8 @@ Add-Type -Path (Join-Path $Radice 'tools\windows\TaDaMooLauncher.cs')    # verif
 
 if ($Prova) {
     Scrivi ''
-    if ($memOk) {
-        Scrivi (T 'PROVA completata: tutti i controlli sono passati, nessun processo avviato.' 'DRY RUN done: every check passed, no process started.') Green
-        Esci 0
-    }
-    Scrivi (T 'PROVA completata, nessun processo avviato: in questo momento un avvio vero sarebbe RIFIUTATO (memoria).' 'DRY RUN done, no process started: right now a real start would be REFUSED (memory).') Yellow
-    Esci 1
+    Scrivi (T 'PROVA completata: nessun processo avviato.' 'DRY RUN done: no process started.') Green
+    Esci 0
 }
 
 foreach ($v in 'CL', '_CL_') { Remove-Item "Env:$v" -ErrorAction SilentlyContinue }   # opzioni nascoste del compilatore
@@ -706,14 +696,14 @@ try {
         }
         if ($Server) {
             $h = Get-Json ($url + 'health')
-            if ($h -and $h.loaded) {
+            if ($h) {
                 Mostra-Log
-                Scrivi (T "Server pronto con il modello caricato: $url (solo server, PID $idServer). Per fermarlo: Ferma-TaDaMoo.ps1 --port $porta" "Server ready with the model loaded: $url (server alone, PID $idServer). To stop it: Ferma-TaDaMoo.ps1 --port $porta") Green
+                Scrivi (T "Server pronto, nessun modello caricato: $url (solo server, PID $idServer). Per fermarlo: Ferma-TaDaMoo.ps1 --port $porta" "Server ready, no model loaded: $url (server alone, PID $idServer). To stop it: Ferma-TaDaMoo.ps1 --port $porta") Green
                 if ($ApriDopo) { Start-Process $url }
                 break
             }
             if (((Get-Date) - $t0).TotalSeconds -gt $AttesaCaricoS) {
-                Scrivi (T "Il modello non è carico dopo $AttesaCaricoS s: lo fermo." "The model is not loaded after $AttesaCaricoS s: stopping it.") Red
+                Scrivi (T "Il server non risponde dopo $AttesaCaricoS s: lo fermo." "The server does not answer after $AttesaCaricoS s: stopping it.") Red
                 & taskkill.exe /PID $idServer /T /F | Out-Null
                 $fine = $true
                 break
@@ -722,10 +712,10 @@ try {
             if (Test-Http ($url + 'health')) {
                 $aperto = $true
                 if ($Browser) {
-                    Scrivi (T "Interfaccia web pronta: apro $url (il modello si carica: vedi Monitor)" "Web interface ready: opening $url (the model loads: see Monitor)") Green
+                    Scrivi (T "Interfaccia web pronta: apro $url (nessun modello caricato: si carica alla prima richiesta o dal Loader)" "Web interface ready: opening $url (no model loaded: it loads on the first request or from the Loader)") Green
                     Start-Process $url
                 } else {
-                    Scrivi (T "Server pronto su $url (il modello si carica: vedi Monitor)" "Server ready on $url (the model loads: see Monitor)") Green
+                    Scrivi (T "Server pronto su $url (nessun modello caricato: si carica alla prima richiesta o dal Loader)" "Server ready on $url (no model loaded: it loads on the first request or from the Loader)") Green
                 }
             } elseif (((Get-Date) - $t0).TotalSeconds -gt $AttesaMaxS) {
                 Scrivi (T "Il server non risponde dopo $AttesaMaxS s: lo fermo." "The server does not answer after $AttesaMaxS s: stopping it.") Red
