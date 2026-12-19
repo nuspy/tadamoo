@@ -53,15 +53,7 @@ class Service(ServiceTadamoo, ServiceLoad, ServiceStatus, ServicePrompt, Service
         this updates, and the answer-now signal that closes the thinking at its next clean point. A request with
         logprobs also gets ("logprobs", (channel, entry, index)) for each generated token ahead of the events of its
         text: channel "reasoning", "content" or "tool" (call `index`'s tokens), entry in OpenAI's shape
-        (serve/api/logprobs.py).
-        # A request that runs its thinking at its own temperature needs the tag that ends it: the engine reads the
-        # reply's picks, so the serve sends the token id, or the ordinary tokens that spell it.
-        if sampling is not None and sampling.get("thinking_temperature") is not None:
-            sampling = dict(sampling)
-            sampling.setdefault("think_close", self.think_close_id())
-            seq = self.think_close_seq()
-            if 1 < len(seq) <= 4:
-                sampling.setdefault("think_close_seq", ",".join(str(i) for i in seq))"""
+        (serve/api/logprobs.py)."""
         if live is not None:
             live.thinking = bool(thinking)
         spec = (sampling or {}).get(GRAMMAR_KEY)
@@ -83,6 +75,17 @@ class Service(ServiceTadamoo, ServiceLoad, ServiceStatus, ServicePrompt, Service
         budget_req = sampling
         budget_ready = False
         sampling = self.with_defaults(sampling)
+        # A request that runs its thinking at its own temperature needs the tag that ends it: the engine reads the
+        # reply's picks, so the serve sends the token id, or the ordinary tokens that spell it. Apply the model and
+        # launch defaults first so they get the same IDs as an explicit request.
+        if thinking and sampling is not None and sampling.get("thinking_temperature") is not None:
+            sampling = dict(sampling)
+            if sampling.get("think_close") is None:
+                sampling["think_close"] = self.think_close_id()
+            if sampling.get("think_close_seq") is None:
+                seq = self.think_close_seq()
+                if 1 < len(seq) <= 4:
+                    sampling["think_close_seq"] = ",".join(str(i) for i in seq)
         parser = self.dialect.parser_for_prompt(ids, self.tok, thinking, tools, stream_tools=stream_tools, grammar=spec)
         declared = [t.get("name") for t in tools or [] if t.get("name")]
         # The answer's text from a call opener at the start of a line is held until the reply shows whether it was a
@@ -237,12 +240,15 @@ class Service(ServiceTadamoo, ServiceLoad, ServiceStatus, ServicePrompt, Service
                         # exactly what was kept: the next pass extends its live state instead of reading the overshoot
                         # again through the prompt path (which rounds differently from decoding). A text prompt the
                         # engine may clip learns its cap, and so its budget, from the engine's count (below).
-                        if thinking and not budget_ready and not (isinstance(ids, PromptText) and ids.clip):
+                        # If the explicit reserve already leaves only one token, clipping cannot lower that
+                        # budget further. Cap the first window before the engine can draft past the boundary.
+                        fixed = max_new > 1 and self.answer_room != "auto" and self.answer_room >= max_new - 1
+                        if thinking and not budget_ready and (fixed or not (isinstance(ids, PromptText) and ids.clip)):
                             budget = self.answer_budget(budget_req, max_new, budget)
                             budget_ready = True
                         cap = max_new - n
                         may_think = parser.state == "reasoning" or (
-                            thinking and parser.state == "between" and thought == 0 and not answered)
+                            thinking and parser.state == "between" and not thinking_n and not answered)
                         capped = bool(budget) and may_think and budget - thought < cap
                         if capped:
                             cap = max(1, budget - thought)
@@ -405,10 +411,15 @@ class Service(ServiceTadamoo, ServiceLoad, ServiceStatus, ServicePrompt, Service
                                 if one_call and any(ev.kind == "tool_call" for ev in evs):
                                     finish = "stop"         # no second call after a forced one
                                     break
-                                if phase_thinking and not phase_stopped and soft is not None \
-                                        and parser.state != "reasoning" and not parser.buf and not detok.pending():
-                                    soft.set()      # the tag closed the thinking: the next pass answers
-                                    phase_stopped = True
+                                if (phase_thinking and not phase_stopped and parser.state != "reasoning"
+                                        and not (parser.state == "between" and not thinking_n and not answered)
+                                        and not parser.buf and not detok.pending()):
+                                    if soft is not None:
+                                        soft.set()      # the tag closed the thinking: the next pass answers
+                                        phase_stopped = True
+                                    elif n < max_new and not force:
+                                        resumed = True  # no soft stop, end this pass at the phase boundary
+                                        break
                                 if budget and parser.state == "reasoning":
                                     thought += 1
                                     # only at a clean point: no held tag or split character; a pass the budget caps
@@ -622,6 +633,8 @@ class Service(ServiceTadamoo, ServiceLoad, ServiceStatus, ServicePrompt, Service
                     finish = "disconnect"
                     raise
                 finally:
+                    if live is not None:            # generation is over: answer now hears "finished" from here on
+                        live.state = "finished"
                     timings = self._settle_request(
                         st, par, path, ids=ids, n=n, finish=finish, cancel=cancel, engine_last0=engine_last0,
                         before=before, reused0=reused0, prompt_ms0=prompt_ms0, arrived=arrived,

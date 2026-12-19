@@ -8,9 +8,11 @@ from serve.engine.process_batch import SLOT_MARGIN
 
 class EngineTadamoo:
 
-    def _pick(self, meet, size, session, pin_session, turns, side):
+    def _pick(self, meet, size, session, pin_session, turns, side, prefer=None):
         """pick_slot, naming the technical session's lane only when it is asked for (pick_slot keeps upstream's arguments)."""
-        return self.pick_slot(meet, size, session, pin_session, turns, side=True) if side else self.pick_slot(meet, size, session, pin_session, turns)
+        if side:
+            return self.pick_slot(meet, size, session, pin_session, turns, side=True)
+        return self.pick_slot(meet, size, session, pin_session, turns, prefer)
 
     side_slot = None                     # INFO side_slot: the technical session's slot, among the batch slots, if the engine has one
 

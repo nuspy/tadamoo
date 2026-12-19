@@ -38,7 +38,7 @@ from serve.api.anthropic import anthropic_collect, anthropic_events
 from serve.engine.errors import ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy
 from serve.api.documents import sources as document_sources
 from serve.engine.errors import (ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy,
-                                 ModelUnavailable, ServerStarting)
+                                 ModelUnavailable, ServerPaused, ServerStarting)
 from serve.engine.process import WakeEvent
 from serve.api.grammar import REQUEST_KEY as GRAMMAR_KEY
 from serve.api.logprobs import REQUEST_KEY as LOGPROBS_KEY, checked as checked_logprobs
@@ -51,11 +51,12 @@ from serve.api.openapi import docs_page, spec as openapi_spec
 from serve.api.openai import (checked_n, checked_return_progress, checked_stream_options, finish_reason, openai_chunks,
                               openai_collect, retry_messages, structured_retries, structured_retry_chunks)
 from serve.api.responses import ResponsesError
-from serve.prompt import CTX_SLACK, PromptText, primed
+from serve.prompt import CTX_SLACK, ContextOverflow, PromptText, primed
 from serve.security import key_matches
 from serve.service import Service, _debug_req
 from serve.service_core import LOG_FIRST_LINES, LOG_MAX_LINES, QUEUE_BEAT_S
 from serve.router import POOL_PREFIX_CHARS, Router
+from serve.handler_body import _checked_max_tokens
 from serve.startup import RETRY_AFTER_S
 from serve.api.structured import StructuredOutputError, anthropic_format, check_format, json_validator
 from serve.util.redact import LEVELS as MASK_LEVELS, ExportMask, clean_words
@@ -353,6 +354,7 @@ OWN_PAGE_ROUTES = {
     "/api/monitor/clear": "the request monitor can be cleared",
     "/sleep": "the model can be put to sleep or woken",
     "/wake": "the model can be put to sleep or woken",
+    "/pause": "the server can be paused and resumed",
     "/unload": "the model can be loaded or unloaded",
     "/load": "the model can be loaded or unloaded",
     "/v1/load": "the model can be loaded or unloaded",
@@ -362,7 +364,7 @@ OWN_PAGE_ROUTES = {
     "/v1/trace": "a trace dump can be written",
     "/v1/cache/clear": "the conversation cache can be emptied",
 }
-CLIENT_CONTROL = ("/load", "/unload", "/sleep", "/wake", "/v1/load", "/v1/unload", "/models/load", "/models/unload")
+CLIENT_CONTROL = ("/load", "/unload", "/sleep", "/wake", "/pause", "/v1/load", "/v1/unload", "/models/load", "/models/unload")
 CONTROL_HEADER = "X-Tadamoo-Control"
 CAPABILITIES = ["answer_now", "logprobs", "documents"]   # listed under /props "basalt"
 # the headers a client names its conversation by, then the body's session_id; the engine keeps a conversation in one slot
@@ -548,14 +550,14 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 raise ValueError("grammar_schema: a JSON object, or a string holding one")
             return {"kind": "json_schema", "schema": schema}
 
-        def _explicit_grammar(self, req, own: dict | None) -> dict | None:
+        def _explicit_grammar(self, req, own: dict | None, tools=None) -> dict | None:
             """A chat request's grammar for the engine: its own `grammar` / `grammar_schema` when it has one, in
             place of what its response format asks for; else `own`, the grammar its tools and response format
             ask for (Service.grammar_for). A request cannot hold tools and a grammar of its own."""
             explicit = self._request_grammar(req)
             if explicit is None:
                 return own
-            if isinstance(own, dict) and own.get("kind") == "tools":
+            if tools or (isinstance(own, dict) and own.get("kind") == "tools"):
                 raise ValueError("grammar, grammar_schema: a request cannot hold both tools and a grammar")
             return explicit
 
@@ -2021,12 +2023,14 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self._json(200, {"status": "loaded"})
                 except (GpuBusy, EngineDied, EngineStarting, EngineStuck) as e:
                     self._json(503, {"error": {"type": "server_error", "message": str(e)}})
+                except ServerPaused as e:
+                    self._starting(e)
                 except ClientGone:
                     pass
                 finally:
                     self._end_turn()
                 return
-            if path in ("/sleep", "/wake", "/v1/load", "/v1/unload", "/models/load", "/models/unload"):
+            if path in ("/sleep", "/wake", "/pause", "/v1/load", "/v1/unload", "/models/load", "/models/unload"):
                 self._model_control(path)
                 return
             if getattr(svc, "engine_port", 0) and external_agent.wants(self, path):      # a program outside TaDaMoo: the agent answers it (the model is on the engine port)
@@ -2222,6 +2226,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except ValueError as e:
                 if path == "/v1/responses":
                     self._json(400, responses_error_body(str(e)))
+                elif path == "/v1/messages" and isinstance(e, ContextOverflow):
+                    self._json(400, {"error": {"type": "invalid_request_error", "message": e.anthropic_text()}})
                 else:
                     self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
             except ModelBusy as e:
@@ -2230,6 +2236,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._json(502, {"error": {"type": "structured_output_failed", "code": "structured_output_failed",
                                           "message": str(e)}})
             except ServerStarting as e:
+                self._starting(e)
+            except ServerPaused as e:                         # the pause's refusal carries Retry-After
                 self._starting(e)
             except (GpuBusy, EngineStarting, ModelUnavailable) as e:
                 self._json(503, {"error": {"type": "server_error", "message": str(e)}})
@@ -2420,6 +2428,16 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 req = json.loads(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
+                if path == "/pause":                             # refuse new requests at once; unload if asked
+                    if req and set(req) != {"unload"}:
+                        raise ValueError('send an empty JSON object, or {"unload": true|false}')
+                    unload = req.get("unload", False)
+                    if not isinstance(unload, bool):
+                        raise ValueError("unload: true or false")
+                    result = router.pause(unload)
+                    self._json(200, {"status": "paused"} if result == "paused"
+                                else {"status": "paused", "unload": result})
+                    return
                 if path in ("/sleep", "/wake"):
                     if req and set(req) != {"model"}:
                         raise ValueError('send an empty JSON object, or {"model": NAME}')
@@ -6007,7 +6025,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
             def pieces():
                 written = []
-                for kind, x in svc.run_raw(text, max_new, req, cancel, session=self._session_id(req), live=self.live):
+                for kind, x in svc.run_raw(text, max_new, req, cancel, session=self._session_id(req), live=self.live,
+                                           pin_session=self._pin_session()):
                     if kind == "piece":
                         written.append(x)
                         yield x, None
@@ -6063,6 +6082,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             messages, tools, kw = openai_to_messages(req)
             tools, force = forced_call(req.get("tool_choice"), tools)   # a bad choice is a 400 before streaming
             check_format(req.get("response_format"))
+            kw.update(svc.dialect.format_kwargs(req.get("response_format")))
             checked_return_progress(req)                      # a return_progress that is not a boolean is a 400 before streaming
             retries = structured_retries(req)                 # 0: the engine's grammar alone; tries only when a request asks
             validator = json_validator(req.get("response_format")) if retries else None
@@ -6072,7 +6092,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 req["relaxed_drafting"] = False                # JSON output is sampled exactly
             add_end_turn(req, svc.tok.encode(IM_END, parse_special=True))
             req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"),
-                                                                           req.get("response_format")))
+                                                                           req.get("response_format")), tools)
             asked = int(req.get("max_completion_tokens") or req.get("max_tokens") or 0)   # 0/-1: the rest of the context
             checked_n(req)                                    # one choice per request: n of 2 is a 400, not a shorter reply
             svc.reasoning_budget(req)                         # a bad value is a 400 before streaming
@@ -6275,6 +6295,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 check_format(responses_api.text_format(req))
             except ValueError as e:
                 raise ResponsesError(str(e).replace("response_format", "text.format"), "text.format") from None
+            kw.update(svc.dialect.format_kwargs(responses_api.text_format(req)))
             try:
                 svc.require_grammar(responses_api.text_format(req))
             except ValueError as e:
@@ -6377,11 +6398,12 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             tools, force = forced_call(req.get("tool_choice"), tools)   # "any" / {"type": "tool", "name": N}
             max_new = int(req.get("max_tokens") or 0)                  # 0/-1: the rest of the context
             response_format = anthropic_format(req)            # structured outputs
+            kw.update(svc.dialect.format_kwargs(response_format))
             try:
                 svc.require_grammar(response_format)
             except ValueError as e:
                 raise ValueError(str(e).replace("response_format json_schema and json_object", "output_config.format json_schema")) from None
-            req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"), response_format))
+            req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"), response_format), tools)
             svc.reasoning_budget(req)                         # a bad value is a 400 before streaming
             checked_sampling(req)                             # likewise a sampling value out of range
             stop_strings(req)                                 # likewise a bad stop
@@ -6417,7 +6439,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 err = {"type": "error", "error": {"type": "api_error", "message": f"{e}; the next request restarts it"}}
                 self._stream_failed(err, b"event: error\ndata: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\n")
             except ValueError as e:                          # engine ERR after the stream started
-                err = {"type": "error", "error": {"type": "api_error", "message": str(e)}}
+                message = e.anthropic_text() if isinstance(e, ContextOverflow) else str(e)
+                err = {"type": "error", "error": {"type": "api_error", "message": message}}
                 self._stream_failed(err, b"event: error\ndata: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\n")
 
         def _sampling_from_raw(self, req, kobold: bool) -> dict:
@@ -6438,14 +6461,17 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     v = g(k_src)
                     if v is not None:
                         s[k_dst] = v
-                if g("rep_pen_range") == 0 and _num(g("rep_pen")) and float(g("rep_pen")) != 1.0:
+                if (not isinstance(g("rep_pen_range"), bool) and g("rep_pen_range") == 0
+                        and _num(g("rep_pen")) and float(g("rep_pen")) != 1.0):
                     # koboldcpp reads a range of 0 as the whole context; the engine's cap is the window max
                     s["penalty_last_n"] = PENALTY_WINDOW_MAX
                 dr = g("dynatemp_range")
                 if dr is not None and _num(dr) and float(dr) > 0 and "dynatemp_min" not in s:
-                    temp = float(g("temperature") or 1.0)
-                    s["dynatemp_min"] = max(0.0, temp - float(dr))
-                    s["dynatemp_max"] = max(0.0, temp + float(dr))
+                    t = g("temperature")
+                    if t is None or _num(t):
+                        temp = 1.0 if t is None else float(t)
+                        s["dynatemp_min"] = max(0.0, temp - float(dr))
+                        s["dynatemp_max"] = max(0.0, temp + float(dr))
             lo, hi = s.get("dynatemp_min"), s.get("dynatemp_max")
             if _num(lo) and _num(hi) and float(lo) > float(hi):
                 raise ValueError("dynatemp_min must not exceed dynatemp_max")
@@ -6469,16 +6495,17 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             prompt = req.get("prompt")
             if not isinstance(prompt, str):
                 raise ValueError("prompt: a string")
-            max_new = int(req.get("max_length") or 0)
+            max_new = _checked_max_tokens(req, "max_length")
             sampling = self._sampling_from_raw(req, kobold=True)
             spec = self._request_grammar(req)
             if spec is not None:
                 sampling[GRAMMAR_KEY] = dict(spec, think=False)      # held from the first generated token
             stop = req.get("stop_sequence")
-            if stop is not None and not isinstance(stop, list):
+            if stop is not None and (not isinstance(stop, list) or not all(isinstance(x, str) for x in stop)):
                 raise ValueError("stop_sequence: a list of strings")
             if stop:
                 sampling["stop"] = stop
+                stop_strings(sampling)
             trim_stop = req.get("trim_stop")
             if trim_stop is not None and not isinstance(trim_stop, bool):
                 raise ValueError("trim_stop: true or false")

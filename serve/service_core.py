@@ -226,17 +226,21 @@ class ServiceCore:
             row["context_length"] = n_ctx       # the top-level field OpenAI-shaped clients read; an unknown context is left out
         return row
 
+    def _think_close_tag(self) -> str:
+        return (self.dialect.reasoning_close or "").strip() or "</think>"
+
     def think_close_id(self) -> int:
-        """The token id that closes a thinking block (`</think>`): one token in this vocabulary."""
-        ids = self.tok.encode("</think>", parse_special=True)
+        """The token id that closes a thinking block (`dialect.reasoning_close`, default `</think>`)."""
+        tag = self._think_close_tag()
+        ids = self.tok.encode(tag, parse_special=True)
         if not ids:
-            raise ValueError("thinking_temperature: </think> does not encode to any token")
+            raise ValueError(f"thinking_temperature: {tag} does not encode to any token")
         return int(ids[-1])
 
     def think_close_seq(self) -> list[int]:
-        """The closing tag spelled as ordinary tokens (`</think>` with parse_special off), for a
+        """The closing tag spelled as ordinary tokens (`parse_special` off), for a
         model that writes the tag with its own pieces rather than one added special token."""
-        return list(self.tok.encode("</think>", parse_special=False))
+        return list(self.tok.encode(self._think_close_tag(), parse_special=False))
 
     @property
     def tok(self):
@@ -399,6 +403,7 @@ class ServiceCore:
         self.repeat_ngram = REPEAT_NGRAM                 # see REPEAT_NGRAM
         self.lengths = None                              # serve.lengthprobe.Lengths: how long a reply this model writes well
         self.answer_room: str | int = 0                  # answer reserve when thinking: 0 (none), "auto" or a fixed token count
+        self.reasoning_wrap_up_mode = "model"
         self.reasoning_effort: str | None = None         # effort for a request that names none (None: the template's)
         self.thinking_loop_tokens = 256                  # one token repeated this often in the thinking ends it (0: off)
         self.think_ngram = None                          # (tokens, times, window): a passage written again and again in the thinking ends it at its first copy (None: off)
@@ -506,10 +511,13 @@ class ServiceCore:
             return min(self.answer_room, max_new - 1)          # thinking keeps at least one token
         return 0
 
+    def wrap_up_text(self) -> str:
+        return "" if self.reasoning_wrap_up_mode == "bare" else self.dialect.reasoning_wrap_up
+
     def wrap_up_cost(self) -> int:
         """The tokens of the wrap-up the server writes when thinking reaches its budget."""
-        return len(self.tok.encode(self.dialect.reasoning_wrap_up + self.dialect.answer_lead, parse_special=True)) \
-            if self.dialect.reasoning_wrap_up else 0
+        wrap_up = self.wrap_up_text()
+        return len(self.tok.encode(wrap_up + self.dialect.answer_lead, parse_special=True)) if wrap_up else 0
 
     def wrap_up_fits(self, max_new: int) -> bool:
         """Whether a cap `max_new` holds the wrap-up past its answer's reserve; a smaller cap closes the thinking with

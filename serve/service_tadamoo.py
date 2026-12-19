@@ -70,6 +70,7 @@ class ServiceTadamoo:
         if getattr(a, "answer_room", None) is not None:      # 0, "auto" or a number of tokens
             self.answer_room = a.answer_room
         self.reasoning_effort = getattr(a, "reasoning_effort", None)
+        self.reasoning_wrap_up_mode = getattr(a, "reasoning_wrap_up", None) or "model"
         value = getattr(a, "thinking_loop_tokens", None)
         if isinstance(value, int) and not isinstance(value, bool):
             self.thinking_loop_tokens = value

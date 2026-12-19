@@ -146,7 +146,7 @@ class EngineBatch:
                         alone = False                            # a call for the technical session never runs in the solo session
                     if alone and left > 1 and any_slot:
                         solo_meets = meets()
-                        solo_slot = self._pick(solo_meets, size(), session, pin_session, turns, side)
+                        solo_slot = self._pick(solo_meets, size(), session, pin_session, turns, side, self.slot_hint(stamps))
                         if solo_slot is None:
                             alone = False
                         else:
@@ -213,6 +213,7 @@ class EngineBatch:
                             self._solo_kept(solo_slot, run_size, out[run0:], cancelled=cancel.is_set())
                             if solo_slot is not None:
                                 note(solo_slot)
+                                self.stamp_slot(stamps, solo_slot)
                             with self.slot_cv:
                                 self.slot_busy[reserved] = False
                                 self.slot_cv.notify_all()
@@ -254,7 +255,7 @@ class EngineBatch:
                                         self.admission.leave(ticket)
                                         ticket = None
                                     cur_meets = meets()
-                                    slot = self._pick(cur_meets, size(), session, pin_session, turns, side)
+                                    slot = self._pick(cur_meets, size(), session, pin_session, turns, side, self.slot_hint(stamps))
                                     if slot is not None and (side or ticket is not None):
                                         busy_sessions = {self.slot_owner[b] for b in self.slot_order
                                                          if self.slot_busy[b] and b in self.slot_owner}
@@ -483,6 +484,7 @@ class EngineBatch:
                         self._hold(slot, size() + len(out) - gen0 - 1 if len(out) > gen0 else 0,
                                    cancelled=cancel.is_set())
                         note(slot)
+                        self.stamp_slot(stamps, slot)       # this request's next pass looks for its conversation here
                         again = (going_solo and f[3:4] == ["cancel"] and not cancel.is_set() and len(out) < cap_limit
                                  and not (out and out[-1] in self.eos_ids())
                                  and not (stop_soon is not None and stop_soon.is_set()))
