@@ -149,15 +149,15 @@ Il server parla entrambe le API anche verso l'esterno, su due porte: la **7233**
 
 ## Installazione
 
-**Release attuale: 5.2, *auspicious-rod*.**
+**Release attuale: 5.3, *auspicious-rod*.**
 
 | Cosa | Dove | Per |
 |---|---|---|
-| **Windows**, completo | [windows-v5.2](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.2) | app, motore, server e Python su un solo PC |
-| **Windows**, harness senza motore di inferenza | [windows-harness-v5.2](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.2) | app, server e Python, che rispondono tramite i provider; senza Basalt-Plus (vedi [il pacchetto](docs/windows-harness.md)) |
-| **Linux**, completo | [linux-complete-v5.2](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.2) | harness, installer e motore Basalt-Plus |
-| **Linux**, server | [server-linux-v5.2](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.2) | harness e installer |
-| **Android** | [android-v5.2](https://github.com/nuspy/tadamoo/releases/tag/android-v5.2) | l'app per il telefono |
+| **Windows**, completo | [windows-v5.3](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.3) | app, motore, server e Python su un solo PC |
+| **Windows**, harness senza motore di inferenza | [windows-harness-v5.3](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.3) | app, server e Python, che rispondono tramite i provider; senza Basalt-Plus (vedi [il pacchetto](docs/windows-harness.md)) |
+| **Linux**, completo | [linux-complete-v5.3](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.3) | harness, installer e motore Basalt-Plus |
+| **Linux**, server | [server-linux-v5.3](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.3) | harness e installer |
+| **Android** | [android-v5.3](https://github.com/nuspy/tadamoo/releases/tag/android-v5.3) | l'app per il telefono |
 | **Mac** | da compilare da questo repository | la finestra su un server (predisposto in [deploy/mac](deploy/mac/README.md)) |
 
 agent-desktop e agent-browser (Vercel Labs, Apache-2.0) sono compilati da `third_party/` e stanno dentro i pacchetti Windows e Linux.
@@ -165,7 +165,7 @@ agent-desktop e agent-browser (Vercel Labs, Apache-2.0) sono compilati da `third
 Su Linux:
 
 ```
-tar xzf TaDaMoo-linux-complete-v5.2.tar.gz && cd tadamoo-5.2
+tar xzf TaDaMoo-linux-complete-v5.3.tar.gz && cd tadamoo-5.3
 sudo deploy/linux/install.sh install --components harness,basalt --public-name tadamoo.example.org --proxy nginx --generate-key
 ```
 
