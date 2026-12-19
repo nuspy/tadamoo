@@ -61,6 +61,23 @@ _WAITING = {
 }
 
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_failed_start_left():
+    """A start that fails in one test (the server's checks do) leaves the failed-start note and the model it was asked to load: neither reaches the next test."""
+    yield
+    try:
+        os.unlink(os.path.join(_DATA, "start-failed.json"))
+    except OSError:
+        pass
+    import sys
+    server = sys.modules.get("serve.server")
+    if server is not None:
+        server.STARTING["model"] = None
+
+
 def pytest_collection_modifyitems(config, items):
     import pytest
     skip = pytest.mark.skip(reason="needs a plugin in the catalogue; the one these tests used is a private one kept out of the repository (a generic example plugin is to be made)")

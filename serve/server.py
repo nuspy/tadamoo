@@ -62,9 +62,15 @@ from serve.util.console import LEGEND, tagged  # noqa: E402
 from serve.util.text import ByteTokenizer  # noqa: E402
 
 
+STARTING = {"model": None}          # the model this start was asked to load, until the server is ready
+
+
 def fail(msg: str) -> None:
-    """Print a startup error and exit with status 2."""
+    """Print a startup error and exit with status 2; the model it was asked to load is remembered as failed."""
     print(f"[server] error: {msg}", file=sys.stderr)
+    if STARTING["model"]:
+        from serve import local_power
+        local_power.remember_failed_start(STARTING["model"], msg)
     raise SystemExit(2)
 
 
@@ -679,8 +685,10 @@ def main() -> int:
         except ValueError as e:
             fail(f"--config: {e}")
         return main_multi(ap, settings_all)
+    engine_bin = ap.parse_known_args(sys.argv[1:])[0].engine_bin
+    refused = (lambda path, group: flag_refused(engine_bin, path, group)) if engine_bin else None
     try:
-        a, used_argv, file_engine, cli_engine = single_settings(ap, sys.argv[1:])
+        a, used_argv, file_engine, cli_engine = single_settings(ap, sys.argv[1:], refused)
     except ValueError as e:
         fail(f"--config: {e}")
     if "--gpu-plan" in cli_engine:
@@ -718,6 +726,7 @@ def main() -> int:
     except ValueError:
         fail(f"--gpu {gpu_text(a.gpu)}: expected numbers like 0 or 0,1, or auto")
     standby = bool(a.standby)                           # HTTP and the Loader now, the engine on the Loader's Load
+    STARTING["model"] = a.model if a.model and not standby else None
     if not a.mock_engine and not (a.model and a.engine_bin) and not standby:
         fail("the server needs --model and the engine binary: run it as basalt serve --config FILE (or --mock-engine)")
     if (file_engine or cli_engine) and not a.model and not standby:     # a standby server keeps them for the Loader's Load
@@ -946,6 +955,9 @@ def main() -> int:
     here = "127.0.0.1" if a.host in ("0.0.0.0", "", "::") else a.host
 
     def say_ready():
+        if STARTING["model"]:                           # a start that was asked to load a model is ready: the old failure is over
+            STARTING["model"] = None
+            local_power.forget_failed_start()
         print(f"[server] ready: http://{here}:{a.port}/v1 (OpenAI /v1/chat/completions, Anthropic /v1/messages), "
               f"context {engine.max_context} tokens{', images on' if vision else ''}"
               f"{', API key required' if svc.api_key else ''}", flush=True)

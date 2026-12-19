@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 import threading
 
-from serve import engines, hardware, loader, settings
+from serve import engines, flag_table, hardware, loader, settings
 from serve.config import RUNNING_MAX, engine_flags_of, engine_words
 from serve.engine.vision import VISION_MODES
 
@@ -49,6 +49,21 @@ def unsupported(values: dict, known: set[str] | None) -> list[str]:
         section, key = name.split(".", 1)
         words = engine_words(key, value) if section == "engine" and value is not None else []
         if words and words[0] not in known:
+            out.append(name)
+    return out
+
+
+def not_for_model(arch: str | None) -> list[str]:
+    """The Loader fields whose engine flag the architecture does not take (data/flags.toml); none for an unknown one."""
+    if not arch:
+        return []
+    table = flag_table.load()["engine"]
+    out = []
+    for name in FIELD_NAMES:
+        section, key = name.split(".", 1)
+        facts = flag_table.facts(table.get(key, {})) if section == "engine" else {}
+        takes, but = facts.get("models"), facts.get("except")
+        if (takes and arch not in takes) or (but and arch in but):
             out.append(name)
     return out
 
@@ -152,6 +167,7 @@ def evaluate(svc, values: dict, lang: str = "en", model: str | None = None, voic
             if x["code"] == "commit":
                 x["voice"] = voice_commit
     p["model"] = {k: v for k, v in facts.items() if k != "path"} | {"path": facts.get("path")}
+    p["unavailable"] = not_for_model(facts.get("arch"))
     mode = str(p["values"].get("server.vision"))
     p["vision_gpu"] = {"index": int(mode), "name": hardware.gpu_name(mode)} if mode.isdigit() else None
     p["gpu"] = hardware.gpu(getattr(svc, "gpu_index", 0))
@@ -218,6 +234,9 @@ def info(svc, lang: str = "en") -> dict:
         out["plan"] = evaluate(svc, values, lang)
         facts = sup.facts
     out["unsupported"] = unsupported({f: 1 for f in FIELD_NAMES}, known_flags(svc))
+    out["unavailable"] = not_for_model(facts.get("arch"))
+    from serve import local_power
+    out["start_failed"] = local_power.failed_start()
     why = {}
     out["safe"] = loader.safe(with_projectors(facts), system, holds, holds_vram, why=why)
     out["safe_why"] = {k: {"en": en, "it": it} for k, (en, it) in why.items()}
@@ -304,6 +323,8 @@ def load(svc, req: dict, voice_done: bool = False) -> dict:
     if model is None and not running and not sup.mock:
         raise Refused(409, {"error": {"type": "invalid_request_error", "code": "no_model",
                                       "message": "no model is chosen: pick one in the Loader's model list first"}})
+    from serve import local_power
+    local_power.forget_failed_start()
     result = settings.save(path, values, settings.LOADER_FIELDS) if values else {"changed": [], "values": merged}
     if model is not None:
         from serve import models

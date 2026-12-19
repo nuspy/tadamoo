@@ -334,7 +334,9 @@
     box.innerHTML = parts.join("");
     box.hidden = !parts.length;
   }
+  let MODEL_NO = new Set();           // the fields the selected model's engine has no flag for (the plan's "unavailable")
   function syncMtp() {
+    $$("[data-model-off]").forEach(e => { e.disabled = false; delete e.dataset.modelOff; });
     const on = el("mtp").checked;
     el("engine.spec").disabled = !on;
     const par = Number(el("server.max-running").value || 1);
@@ -344,17 +346,22 @@
     el("server.vision-hold").disabled = mode !== "dynamic";
     el("server.media-cache").disabled = mode !== "dynamic";
     // a setting of another system, or of a newer engine than the binary in use, is shown but cannot be set
-    const bad = new Set((INFO && INFO.unsupported) || []), win = !INFO || !INFO.limits || INFO.limits.windows !== false;
-    for (const f of FIELDS.filter(x => x.windows || bad.has(x.name))) {
-      const off = bad.has(f.name) || (f.windows && !win);
+    const bad = new Set((INFO && INFO.unsupported) || []), win = !INFO || !INFO.limits || INFO.limits.windows !== false, no = MODEL_NO;
+    for (const f of FIELDS) {
+      const gone = no.has(f.name), off = gone || bad.has(f.name) || (f.windows && !win);
+      $(`.field[data-name="${f.name}"]`).classList.toggle("gone", gone);
+      if (!off && !f.windows && !bad.has(f.name)) { const u = $(`.field[data-name="${f.name}"] .unsup`); if (u) u.hidden = true; continue; }
       el(f.name).disabled = off;
-      $(`.field[data-name="${f.name}"] .unsup`).hidden = !off;
+      if (gone) el(f.name).dataset.modelOff = "1";
+      const note = $(`.field[data-name="${f.name}"] .unsup`);
+      note.hidden = !off;
+      note.textContent = T(gone ? "ld.notmodel" : f.windows && !bad.has(f.name) ? "ld.windows" : "ld.unsupported");
     }
     // mmap-experts keeps the experts in the file mapping: it wins over the resident copy and its budget
     const mm = el("engine.mmap-experts").checked;
     if (mm) { el("engine.resident-experts").checked = false; el("engine.resident-budget-gib").value = ""; }
-    el("engine.resident-experts").disabled = mm || bad.has("engine.resident-experts");
-    el("engine.resident-budget-gib").disabled = mm || bad.has("engine.resident-budget-gib");
+    el("engine.resident-experts").disabled = mm || bad.has("engine.resident-experts") || no.has("engine.resident-experts");
+    el("engine.resident-budget-gib").disabled = mm || bad.has("engine.resident-budget-gib") || no.has("engine.resident-budget-gib");
     // while relaxed drafting is on, the drafter stays on (what it needs)
     const rx = !!el(RX).value;
     el("mtp").disabled = rx && el("mtp").checked;
@@ -363,7 +370,7 @@
     const kvs = TadamooKvRam.state(kvf, el(KVAUTO).checked);
     el(KVAUTO).checked = kvs.auto;
     el(KVAUTO).disabled = kvs.autoLocked;
-    el(KVRES).disabled = kvs.numberLocked || bad.has(KVRES);
+    el(KVRES).disabled = kvs.numberLocked || bad.has(KVRES) || no.has(KVRES);
     if (kvs.clearNumber) el(KVRES).value = "";
     kvNote(null);
     const side = Number(el(SIDE).value || 0);
@@ -567,7 +574,7 @@
       const n = ++seq;
       try {
         const p = await plan(readForm());
-        if (n === seq) { renderSide("#ld-side", p, "loader"); markField(""); }
+        if (n === seq) { MODEL_NO = new Set(p.unavailable || []); syncMtp(); renderSide("#ld-side", p, "loader"); markField(""); }
       } catch (e) {
         if (n !== seq) return;
         const name = FIELDS.find(f => e.message.startsWith(f.name + ":"));
@@ -801,7 +808,8 @@
     if (window.TadamooModels) await TadamooModels.refresh();
     visionChoices();
     defaults();
-    const reason = INFO.editable ? "" : T("ld.ro." + (INFO.reason || "no_config"));
+    const sf = INFO.start_failed;
+    const reason = sf ? T("ld.startfailed", String(sf.model || "").split(/[\\/]/).pop(), sf.error || "") : INFO.editable ? "" : T("ld.ro." + (INFO.reason || "no_config"));
     $("#ld-reason").hidden = !reason; $("#ld-reason").textContent = reason;
     $("#ld-cli").hidden = !(INFO.from_command_line || []).length;
     $("#ld-cli").textContent = T("ld.cli", (INFO.from_command_line || []).join(", "));
@@ -814,7 +822,7 @@
     }).join("");
     const m = modelNow();
     if (m && !(INFO.plan && INFO.plan.model && INFO.plan.model.path && INFO.plan.model.path.replace(/\\/g, "/").toLowerCase() === m.toLowerCase())) replan();
-    else renderSide("#ld-side", INFO.plan, "loader");
+    else { MODEL_NO = new Set(INFO.unavailable || []); syncMtp(); renderSide("#ld-side", INFO.plan, "loader"); }
     await refreshProfiles();
     if (["waiting", "stopping", "starting", "calibrating", "voice"].includes((INFO.status || {}).phase)) watch();
     if (viewOn === "loader") applyStart();

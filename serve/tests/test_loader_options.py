@@ -527,5 +527,21 @@ class LoaderStrings(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr)
 
 
+
+class FieldsOfTheModel(unittest.TestCase):
+    def test_a_model_lacks_the_fields_whose_flag_it_does_not_take(self):
+        gone = loader_api.not_for_model("deepseek41")
+        for name in ("engine.prefill", "engine.resident-experts", "engine.mmap-experts", "engine.vram-elastic",
+                     "engine.keep-vram-commit", "engine.no-lora-partial"):
+            self.assertIn(name, gone)
+        for name in ("engine.kv", "engine.spec", "engine.ple-io", "engine.max-context", "server.vision"):
+            self.assertNotIn(name, gone)
+
+    def test_the_architecture_that_takes_every_flag_and_an_unknown_one_lack_none(self):
+        self.assertNotIn("engine.prefill", loader_api.not_for_model("qwen4exp"))
+        self.assertNotIn("engine.resident-experts", loader_api.not_for_model("qwen4exp"))
+        self.assertEqual(loader_api.not_for_model(None), [])
+
+
 if __name__ == "__main__":
     unittest.main()

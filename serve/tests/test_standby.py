@@ -188,6 +188,29 @@ class LoadAtStart(unittest.TestCase):
         wake.assert_called_once_with(svc, "registry")
         self.assertIn("Machine Default loads now", said.getvalue())
 
+    def test_a_failed_start_of_a_chosen_model_keeps_the_machine_default_from_loading_in_its_place(self):
+        from serve import local_power, server
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"TADAMOO_DATA": d, "TADAMOO_CACHE": d}):
+            self.assertIsNone(local_power.failed_start())
+            with mock.patch.dict(server.STARTING, {"model": "ds.basalt"}), contextlib.redirect_stderr(io.StringIO()),                  self.assertRaises(SystemExit):
+                server.fail("ds.basalt: unknown argument: --prefill")
+            self.assertEqual(local_power.failed_start()["model"], "ds.basalt")
+            with mock.patch.object(local_power, "chat_is_local", return_value=True),                  mock.patch.object(local_power, "wake_default") as wake, contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertFalse(local_power.load_at_start(object(), "registry"))
+            wake.assert_not_called()
+            self.assertIn("ds.basalt failed", said.getvalue())
+            with mock.patch.object(local_power, "chat_is_local", return_value=True), mock.patch.object(local_power, "failed_start", return_value=local_power.failed_start()):
+                self.assertFalse(local_power.wake_default(object(), "registry"))
+            local_power.forget_failed_start()               # a Load, or a model that came up, ends it
+            self.assertIsNone(local_power.failed_start())
+
+    def test_a_standby_server_with_no_model_asked_leaves_no_failure_behind(self):
+        from serve import local_power, server
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"TADAMOO_DATA": d, "TADAMOO_CACHE": d}):
+            with mock.patch.dict(server.STARTING, {"model": None}), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                server.fail("the port is in use")
+            self.assertIsNone(local_power.failed_start())
+
     def test_the_window_opened_from_the_tray_starts_the_server_with_no_model(self):
         from serve.config import build_parser
         self.assertTrue(build_parser().parse_args(["--standby", "--no-load-at-start"]).no_load_at_start)

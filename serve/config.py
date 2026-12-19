@@ -349,8 +349,10 @@ def single_settings(ap: argparse.ArgumentParser, cli: list[str], refused=None):
         raise ValueError(f'this server runs one model, and the config file lists {len(cfg.models)} in "models"')
     entry = cfg.models[0]
     kept, skipped = [], []
-    for group in engine_groups(entry.shared_words):
-        if refused is not None and entry.path and refused(entry.path, group):
+    groups = engine_groups(entry.shared_words)
+    answers = parallel_map(lambda g: refused(entry.path, g), groups) if refused is not None and entry.path else [False] * len(groups)
+    for group, no in zip(groups, answers):
+        if no:
             skipped.append(group[0])
         else:
             kept += group

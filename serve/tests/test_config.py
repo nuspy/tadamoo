@@ -33,6 +33,7 @@ from serve.config import (  # noqa: E402
     running_count,
     side_slot_for,
     side_slot_tokens,
+    single_settings,
     parse_settings,
     sampling_defaults_from_config,
     sampling_items,
@@ -300,6 +301,13 @@ class ConfigFile(unittest.TestCase):
         # an entry's own flag is not asked here: the engine's check refuses it at start
         self.assertEqual(bfile, ["--kv", "int8", "--pool-workers", "8", "--route-prior", "1"])
         self.assertEqual(b.skipped, ["--spec"])
+
+    def test_a_single_model_leaves_out_the_top_level_settings_it_lacks(self):
+        p = conf({"engine": {"kv": "int8", "prefill": "auto", "pool-workers": 8}, "models": [{"model": "a.basalt"}]})
+        a, _, file_words, _ = single_settings(build_parser(), ["--config", p, "--side-slot", "0"],
+                                              lambda path, group: group[0] == "--prefill")
+        self.assertEqual(file_words, ["--kv", "int8", "--pool-workers", "8"])
+        self.assertEqual(a.skipped, ["--prefill"])
 
     def test_model_and_alias_do_not_go_with_a_config(self):
         p = conf({"models": [{"model": "a.basalt"}]})

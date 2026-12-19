@@ -11,6 +11,7 @@ outside the PC chosen for it, the prompt goes there and the PC keeps its GPU.
 """
 from __future__ import annotations
 
+import json
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
@@ -99,11 +100,44 @@ def chat_is_local(registry: Any) -> bool:
         return False
 
 
+FAILED_START = "start-failed.json"
+
+
+def remember_failed_start(model: str, why: str) -> None:
+    """A start asked to load `model` ended on an error: no model loads by itself until the Loader's next Load."""
+    from serve import userdata
+    try:
+        userdata.path(FAILED_START).write_text(json.dumps({"model": model, "error": why, "at": time.time()}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def failed_start() -> Optional[Dict[str, Any]]:
+    """{"model", "error", "at"} of the start that failed and was not followed by a Load or a ready server; None otherwise."""
+    from serve import userdata
+    try:
+        data = json.loads(userdata.path(FAILED_START).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def forget_failed_start() -> None:
+    from serve import userdata
+    try:
+        userdata.path(FAILED_START).unlink()
+    except OSError:
+        pass
+
+
 def load_at_start(svc: Any, registry: Any) -> bool:
     """The server started with no model (standby): when the Primary model is this engine and the chat is on it, the Machine Default loads
     now, as the first prompt would make it load. Nothing happens when the chat is on a provider outside the PC."""
     if not chat_is_local(registry):
         print("[server] standby: the chat is on a provider, no model loads at start", flush=True)
+        return False
+    if (failed := failed_start()) is not None:
+        print(f"[server] standby: the start of {failed.get('model')} failed ({failed.get('error')}); no model loads until the Loader's Load", flush=True)
         return False
     print("[server] standby: the chat is on this engine, the Machine Default loads now", flush=True)
     return wake_default(svc, registry)
@@ -112,7 +146,7 @@ def load_at_start(svc: Any, registry: Any) -> bool:
 def wake_default(svc: Any, registry: Any, wait_s: float = 900.0, sleep: Callable[[float], None] = time.sleep) -> bool:
     """A prompt reached a server in standby: loads the Machine Default and waits for it. False (and nothing loads) when the chat function is not on the local engine."""
     from serve import engine_host, loader_api
-    if not chat_is_local(registry):
+    if not chat_is_local(registry) or failed_start() is not None:
         return False
     if not getattr(svc, "standby", False):
         return True
