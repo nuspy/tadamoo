@@ -773,7 +773,9 @@ def main() -> int:
             try:
                 plan = model_plan(a.engine_bin, a.model, a.gpu, list(spec.engine_words), a.gpu_mode, a.gpu_share)
             except ValueError as e:
-                fail(f"{a.model}: {e}")
+                from serve.config import engine_groups
+                kv = next((v for k, *v in reversed(engine_groups(list(spec.engine_words))) if k == "--kv"), [])
+                fail(f"{a.model}: {e}" + (f" (requested --kv {kv[0]})" if kv else ""))
             card = vision_card(mode)
             if card is not None:                       # a numbered sidecar card: the engine's sm_120 rule is the
                 if gpu_card_name(card) is None:        # engine's; the sidecar is its own build and says whether
@@ -1272,7 +1274,7 @@ def main_multi(ap, settings) -> int:
             router.add_service(s, i, pool)
         services = list(router.services)
         if not services:
-            return give_up("no model passed its checks")
+            return no_models()
         try:
             if a.model_cache_mib and len(services) > 1:
                 router.set_cache(*model_cache_plan(a, services))

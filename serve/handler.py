@@ -1530,7 +1530,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         # a test server (--mock-engine): the scripts and the app never take it for TaDaMoo
                         "mock": type(svc.engine).__name__ == "MockEngine"
                         or bool(getattr(getattr(svc, "supervisor", None), "mock", False)),
-                        "service": "tadamoo", "swap": router.swap_status()}
+                        "service": "tadamoo", "swap": router.swap_status(), **router.extra_fields()}
                 if svc.loading and getattr(svc, "health_loading_503", False):
                     # --health-loading 503: a proxy in front takes any 200 as ready; this is the load, in the shape it reads
                     pct = body["percent"]
@@ -1606,7 +1606,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if self._authorized():
                     status = svc.v1_status() if router.services else {"service": "tadamoo"}
                     startup = {"startup": router.registry.status()} if router.registry is not None else {}
-                    self._json(200, {**status, "models": router.models(), "swap": router.swap_status(), **startup})
+                    self._json(200, {**status, "models": router.models(), "swap": router.swap_status(), **startup,
+                                     **router.extra_fields()})
             elif path in POST_ONLY_PATHS:
                 self._json(405, {"error": {"type": "invalid_request_error",
                                            "message": f"{path} answers a POST, not a GET"}}, headers={"Allow": "POST"})
@@ -1644,6 +1645,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def do_POST(self):
             if a2a_server.owns(request_path(self.path)):
                 return a2a_server.handle(self, "POST", request_path(self.path), self._agent_sessions, self._body)
+            if router.paused and request_path(self.path) == "/models/load":    # a paused server loads nothing, whichever route would take it
+                self._discard_body()
+                return self._starting(ServerPaused("the server is paused; POST /wake before loading a model"))
             if (self.engine_listener or not self._router_model_route()) and self._compat():
                 return
             if not self._authorized():
@@ -2494,7 +2498,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
             except ModelBusy as e:
                 self._json(409, {"error": {"type": "model_busy", "message": str(e)}})
-            except ServerStarting as e:
+            except (ServerStarting, ServerPaused) as e:
                 self._starting(e)
             except (GpuBusy, EngineStarting, ModelUnavailable) as e:
                 self._json(503, {"error": {"type": "server_error", "message": str(e)}})
@@ -6302,7 +6306,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 raise ResponsesError(str(e).replace("response_format", "text.format"), "text.format") from None
             try:
                 req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(
-                    tools, choice, req.get("tools"), responses_api.text_format(req)))
+                    tools, choice, req.get("tools"), responses_api.text_format(req)), tools)
             except ValueError as e:
                 raise ResponsesError(str(e), "grammar") from None
             noted = svc.__dict__.setdefault("hosted_tools_noted", set())   # once per tool (bounded)

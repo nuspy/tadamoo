@@ -36,7 +36,7 @@ TOP_LEVEL = {"/", "/health", "/metrics", "/slots", "/props", "/tokenize", "/deto
 # the model controls of a several-model server (the router): this PC only; a one-model server without its control
 # secret answers 404 to the load and unload ones (NOT_OFFERED below)
 MODEL_CONTROL_V1 = {"/v1/load", "/v1/unload"}
-MODEL_CONTROL_TOP = {"/load", "/unload", "/sleep", "/wake", "/models/load", "/models/unload"}
+MODEL_CONTROL_TOP = {"/load", "/unload", "/sleep", "/wake", "/pause", "/models/load", "/models/unload"}
 
 # callAPIcall's routes, republished by serve/voice_compat.py with TaDaMoo's own key (tests/test_voice_compat.py): the first path segment of each
 COMPAT_TOP = {"external", "analysis", "transcribe", "tts", "stt", "voices", "models", "session", "personas", "avatar", "meetbot", "meetings", "calendar", "copilot"}
