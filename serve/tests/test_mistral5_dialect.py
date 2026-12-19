@@ -2,8 +2,8 @@
 checked against mistral_common 1.13.1), and the incremental parser of reasoning, content and calls."""
 import unittest
 
-from serve.models import Dialect, dialect_for
-from serve.models.mistral5 import Mistral5, Mistral5Parser, Mistral5Template
+from serve.dialects import Dialect, dialect_for
+from serve.dialects.mistral5 import Mistral5, Mistral5Parser, Mistral5Template
 
 tool = {"name": "f", "description": "d", "parameters": {"type": "object", "properties": {}}}
 tc = lambda i, n, a: {"id": i, "type": "function", "function": {"name": n, "arguments": a}}

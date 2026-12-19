@@ -11,7 +11,7 @@ from pathlib import Path
 
 from serve.engine.mock import MockEngine
 from serve.handler import serve
-from serve.models.mistral5 import EOS, IMAGE, Mistral5
+from serve.dialects.mistral5 import EOS, IMAGE, Mistral5
 from serve.service import Service
 from serve.tests.test_mistral5_calls import Tok
 

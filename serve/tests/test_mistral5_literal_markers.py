@@ -3,7 +3,7 @@ The parser alone, then the whole reply through the server."""
 import json
 import unittest
 
-from serve.models.mistral5 import ARGS, CALL, Mistral5Parser
+from serve.dialects.mistral5 import ARGS, CALL, Mistral5Parser
 from serve.tests.test_mistral5_calls import TOOLS, Base
 
 

@@ -118,10 +118,10 @@ def dialect_for(arch: str | None, template: str | None = None, protocol: str | N
         from serve.dialects.hy4flash import Hy4Flash
         return Hy4Flash()
     if arch == "mistral5":
-        from serve.models.mistral5 import Mistral5
+        from serve.dialects.mistral5 import Mistral5
         return Mistral5()
     if arch == "museglimmer":
-        from serve.models.museglimmer import MuseGlimmer
+        from serve.dialects.museglimmer import MuseGlimmer
         return MuseGlimmer()
     if arch == "inkling2":
         from serve.dialects.inkling2 import Inkling2

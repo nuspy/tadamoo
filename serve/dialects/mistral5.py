@@ -20,7 +20,7 @@ import json
 
 from serve import frontend
 from serve.frontend import Event, ToolCall
-from serve.models import Dialect
+from serve.dialects import Dialect
 
 BOS, EOS = "<s>", "</s>"
 INST, INST_END = "[INST]", "[/INST]"
@@ -84,7 +84,7 @@ class Mistral5Template:
     """Renders messages as the v15 instruct tokenizer encodes them. `reasoning_effort` is low, high or max; thinking
     off renders as low, the least the release knows (it has no switch)."""
 
-    source = "mistral5 encoder (serve/models/mistral5.py)"
+    source = "mistral5 encoder (serve/dialects/mistral5.py)"
 
     def render(self, messages, tools=None, **kwargs):
         return self.render_spans(messages, tools, **kwargs)[0]

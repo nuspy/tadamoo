@@ -12,7 +12,7 @@ from pathlib import Path
 
 from serve.engine.mock import MockEngine
 from serve.handler import serve
-from serve.models.museglimmer import (EOT, IMAGE_END, IMAGE_PAD, IMAGE_START, VID_END, VID_SEP, VID_START, VIDEO_PAD,
+from serve.dialects.museglimmer import (EOT, IMAGE_END, IMAGE_PAD, IMAGE_START, VID_END, VID_SEP, VID_START, VIDEO_PAD,
                                       MuseGlimmer, OWN_TOKENS, video_text)
 from serve.service import Service
 from serve.util.text import ByteTokenizer

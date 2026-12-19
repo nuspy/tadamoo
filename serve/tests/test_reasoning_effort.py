@@ -127,7 +127,7 @@ def dialect_services(effort=None):
         ("hy4flash", Hy4Flash(), fixture("hy4_flash_chat_template.jinja")),
         ("inkling2", Inkling2(), fixture("inkling2_chat_template.jinja")),
         ("gemma4", Gemma4(), fixture("gemma4_chat_template.jinja")),
-        ("nemotronh", NemotronH(), fixture("nemotronh_chat_template.jinja"))),
+        ("nemotronh", NemotronH(), fixture("nemotronh_chat_template.jinja")),
         ("museglimmer", MuseGlimmer(), fixture("museglimmer_chat_template.jinja")))]
 
 

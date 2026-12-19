@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from serve.models.museglimmer import MuseGlimmer
+from serve.dialects.museglimmer import MuseGlimmer
 
 TEMPLATE = (Path(__file__).resolve().parent / "fixtures" / "museglimmer_chat_template.jinja").read_text(encoding="utf-8")
 # transformers' apply_chat_template(messages, add_generation_prompt=True, current_date="2026-01-02")

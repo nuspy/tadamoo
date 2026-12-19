@@ -114,12 +114,12 @@ class ThinkingTemperatureKeys(unittest.TestCase):
                 self.assertEqual(request, original)
 
     def test_non_default_dialects_use_their_own_reasoning_close_tag(self):
-        from serve.models.ernie55 import Ernie55
-        from serve.models.gemma4 import Gemma4
-        from serve.models.hy4flash import Hy4Flash
-        from serve.models.inkling2 import Inkling2
-        from serve.models.mistral5 import Mistral5
-        from serve.models.qwen import Qwen
+        from serve.dialects.ernie55 import Ernie55
+        from serve.dialects.gemma4 import Gemma4
+        from serve.dialects.hy4flash import Hy4Flash
+        from serve.dialects.inkling2 import Inkling2
+        from serve.dialects.mistral5 import Mistral5
+        from serve.dialects.qwen import Qwen
 
         template = ChatTemplate.from_file(Path(__file__).resolve().parents[1] / "chat_template.jinja")
         for dialect in (Gemma4(), Ernie55(), Hy4Flash(), Inkling2(), Mistral5(), Qwen()):

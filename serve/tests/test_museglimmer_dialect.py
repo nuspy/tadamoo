@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 
 from serve.frontend import TemplateRequestError, openai_to_messages
-from serve.models import dialect_for
-from serve.models.museglimmer import EOM, EOT, END_TEXT, IMAGE_PAD, MESSAGE, START, VIDEO_PAD, GlimmerParser, MuseGlimmer
+from serve.dialects import dialect_for
+from serve.dialects.museglimmer import EOM, EOT, END_TEXT, IMAGE_PAD, MESSAGE, START, VIDEO_PAD, GlimmerParser, MuseGlimmer
 from serve.tests.support import merged
 
 TEMPLATE = (Path(__file__).resolve().parent / "fixtures" / "museglimmer_chat_template.jinja").read_text(encoding="utf-8")

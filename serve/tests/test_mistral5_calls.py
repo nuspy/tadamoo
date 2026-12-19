@@ -8,7 +8,7 @@ import urllib.request
 
 from serve.engine.mock import MockEngine
 from serve.handler import serve
-from serve.models.mistral5 import EOS, Mistral5, Mistral5Template
+from serve.dialects.mistral5 import EOS, Mistral5, Mistral5Template
 from serve.service import Service
 from serve.util.text import ByteTokenizer
 
