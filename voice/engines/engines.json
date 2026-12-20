@@ -1,5 +1,5 @@
 {
-  "index": {"cu128": "https://download.pytorch.org/whl/cu128"},
+  "index": {"cu128": "https://download.pytorch.org/whl/cu128", "cu130": "https://download.pytorch.org/whl/cu130"},
   "engines": {
     "xtts": {
       "name": "XTTS v2",
@@ -46,6 +46,12 @@
       "requirements": "requirements/zonos3.txt",
       "repos": [{"dir": "zonos3-repo", "url": "https://github.com/Zyphra/ZONOS3-Mini.git", "commit": "77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74", "submodules": true}],
       "then": "tools/windows/build_zonos3.ps1"
+    },
+    "cohere": {
+      "name": "Cohere Transcribe 2",
+      "python": "3.12",
+      "requirements": "requirements/cohere.txt",
+      "index": "cu130"
     },
     "avatar": {
       "name": "Avatar (MuseTalk)",
