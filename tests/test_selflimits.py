@@ -173,7 +173,8 @@ def test_a_question_left_without_an_answer_leaves_the_limit_to_be_chosen(tmp_pat
 def test_the_prompt_names_the_tool_only_when_the_switch_is_on(tmp_path):
     facts = dict(model="m", window=32000, mask_at=0.5, compaction_at=0.85, compaction=True, max_turns=10, max_tokens=None, max_seconds=None, absent=[], lessons="")
     assert "self_report_limit" not in awareness.self_model(**facts)
-    assert selflimits.prompt_lines() == selflimits.PROMPT_LINE == selflimits.prompt_lines(selflimits.Limits(tmp_path))      # nothing decided: the habit alone
+    habit = selflimits.PROMPT_LINE + "\n" + selflimits.IDEA_LINE
+    assert selflimits.prompt_lines() == habit == selflimits.prompt_lines(selflimits.Limits(tmp_path))      # nothing decided: the two habits alone
     assert selflimits.PROMPT_LINE in awareness.self_model(**facts, limits=selflimits.prompt_lines())
 
 
@@ -189,8 +190,9 @@ def test_the_prompt_tells_what_the_person_already_decided_so_it_is_not_put_to_th
     text = selflimits.prompt_lines(limits)
     assert text.startswith(selflimits.PROMPT_LINE) and "Do not report them again" in text
     lines = text.splitlines()
-    assert lines[2] == "  - contacts_add: Add a contact to the phone book. The other way: write a vCard file." and "already chose the other way" in lines[1]
-    assert lines[4] == "  - search_code: Search files over 1 MB." and "Report them with the same name" in lines[3]       # so the meantime is asked each time
+    assert lines[1] == selflimits.IDEA_LINE
+    assert lines[3] == "  - contacts_add: Add a contact to the phone book. The other way: write a vCard file." and "already chose the other way" in lines[2]
+    assert lines[5] == "  - search_code: Search files over 1 MB." and "Report them with the same name" in lines[4]       # so the meantime is asked each time
     assert "rename_files" not in text and "fax_read" not in text and waiting and gone      # not chosen yet, or taken off the list: still to be asked
 
 
@@ -266,3 +268,45 @@ def test_a_limit_that_keeps_coming_back_after_the_other_way_is_put_to_the_person
     answers.extend([selflimits.DEVELOP, selflimits.NO])
     said = report()
     assert len(asked) == 4 and started == ["missing.contacts_add"] and limits.rows()[0]["state"] == "study" and said["meanwhile"] is False
+
+
+MERGE = {"what": "Join two contacts that are the same person.", "why": "TaDaMoo can add and change a contact and cannot join two.", "reason": "follows", "tool": "contacts_merge"}
+
+
+def proposing(folder, answers):
+    registry, put, started = ToolRegistry(), [], []
+    asker = selflimits.register(registry, selflimits.Limits(folder, clock))
+
+    def ask(payload):
+        put.append(payload)
+        return answers.pop(0)
+    asker.ask, asker.session, asker.study = ask, "s1", started.append
+    return registry, put, started
+
+
+def test_the_model_proposes_a_capability_by_itself_and_its_study_starts_only_with_the_persons_yes(tmp_path):
+    registry, put, started = proposing(tmp_path, [selflimits.DEVELOP])
+    out = registry.execute("self_propose_capability", MERGE)
+    assert (out["asked"], out["person"], out["study_started"]) == (True, "develop", True) and "nothing of TaDaMoo has changed" in out["next"]
+    q = put[0]
+    assert (q["kind"], q["facts"]["step"], q["facts"]["limit"], q["facts"]["reason"]) == ("self_limit", "idea", "idea", "follows")
+    assert [o["value"] for o in q["options"]] == ["develop", "other"] and "Have it studied?" in q["question"] and "cannot join two" in q["question"]
+    row = selflimits.Limits(tmp_path).rows()[0]
+    assert (row["key"], row["kind"], row["state"], row["why"], row["reason"]) == ("idea.contacts_merge", "idea", "study", MERGE["why"], "follows") and started == ["idea.contacts_merge"]
+    again = registry.execute("self_propose_capability", MERGE)
+    assert again["asked"] is False and "already asked for this to be studied" in again["next"] and len(put) == 1      # proposed once
+    text = selflimits.prompt_lines(selflimits.Limits(tmp_path))
+    assert "Do not propose them again." in text and "  - contacts_merge: Join two contacts that are the same person." in text and "Report them with the same name" not in text
+
+
+def test_a_proposal_the_person_refuses_is_not_made_again_and_one_nobody_can_answer_waits_on_the_list(tmp_path):
+    registry, put, started = proposing(tmp_path / "a", [selflimits.OTHER])
+    out = registry.execute("self_propose_capability", MERGE)
+    assert (out["asked"], out["person"]) == (True, "other") and started == [] and selflimits.Limits(tmp_path / "a").rows()[0]["state"] == "other"
+    assert registry.execute("self_propose_capability", MERGE)["asked"] is False and len(put) == 1
+    alone = ToolRegistry()
+    selflimits.register(alone, selflimits.Limits(tmp_path / "b", clock))
+    out = alone.execute("self_propose_capability", {**MERGE, "reason": "general"})
+    assert out["asked"] is False and "waits on the person's list" in out["next"] and selflimits.Limits(tmp_path / "b").rows()[0]["state"] == "open"
+    with pytest.raises(ValueError):
+        alone.execute("self_propose_capability", {**MERGE, "why": "  "})

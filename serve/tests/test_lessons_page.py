@@ -63,7 +63,9 @@ class LessonsPageTest(unittest.TestCase):
         self.assertIn('api("POST", "api/self-limits/decide", { key, state })', JS)
         self.assertIn('decideLimit(l.key, "dismissed")', JS)
         self.assertIn('limits.filter(l => l.state !== "dismissed")', JS)              # a limit taken off the list is not shown again
-        self.assertIn('T("ls.limits.state." + l.state)', JS)                          # what the person chose in the Chat
+        self.assertIn('"ls.limits.state." + l.state', JS)                             # what the person chose in the Chat
+        self.assertIn('if (l.why) li.append(labelled(T("ls.limits.why"), l.why))', JS)                # a capability the model proposed by itself: why
+        self.assertIn('l.state === "open" || (l.kind === "idea" && l.state === "other")', JS)         # its study can be started from the list
 
     def test_a_limit_shows_its_study_and_its_proposal_is_read_in_the_page_with_accept_and_refuse(self):
         self.assertIn('api("POST", "api/self-limits/study", stop ? { key, stop: true } : notes ? { key, notes } : { key })', JS)      # start, stop, and rework with the person's words
@@ -102,7 +104,7 @@ class LessonsPageTest(unittest.TestCase):
     def test_the_texts_exist_in_both_languages(self):
         keys = {k for k in re.findall(r'T\(\s*"(ls\.[a-z.0-9_]+)"', JS) if not k.endswith(".")} | set(re.findall(r'data-t="(ls\.[a-z.]+)"', HTML)) | {"pal.set.lessons"}
         keys |= {f"ls.result.{r}" for r in ("done", "stalled", "abandoned", "stopped", "failed")}
-        keys |= {f"ls.limits.kind.{k}" for k in ("missing", "unfit", "better")} | {f"ls.limits.state.{k}" for k in ("open", "other", "study", "proposed", "accepted")}
+        keys |= {f"ls.limits.kind.{k}" for k in ("missing", "unfit", "better", "idea")} | {f"ls.limits.state.{k}" for k in ("open", "other", "study", "proposed", "accepted", "idea.no")}
         keys |= {f"ls.study.tool.{k}" for k in ("list_dir", "read_file", "search", "propose", "tests", "judge", "other")} | {"ls.study.stopped", "ls.study.failed"}
         keys |= {f"ls.prop.verdict.{k}" for k in ("approve", "revise", "reject", "unread")} | {"ls.prop.class.1", "ls.prop.class.2", "ls.prop.compiles", "ls.prop.compiles.no"}
         keys |= {"ls.inst.where", "ls.inst.installed", "ls.inst.reverted"}

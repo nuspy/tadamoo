@@ -257,9 +257,10 @@
     const list = el("ul", "ls-list ls-limits");
     listed.forEach(l => {
       const li = el("li", "ls-card"), head = el("div", "ls-head"), bar = el("div", "ls-bar2");
-      head.append(el("span", "ls-tag", T("ls.limits.kind." + l.kind)), ...(l.tool ? [el("span", "ls-meta", l.tool)] : []), el("span", "ls-meta", T("ls.limits.state." + l.state)), el("span", "ls-meta", T("ls.limits.times", l.times)));
+      head.append(el("span", "ls-tag", T("ls.limits.kind." + l.kind)), ...(l.tool ? [el("span", "ls-meta", l.tool)] : []), el("span", "ls-meta", T(l.kind === "idea" && l.state === "other" ? "ls.limits.state.idea.no" : "ls.limits.state." + l.state)), el("span", "ls-meta", T("ls.limits.times", l.times)));
       li.append(head, el("p", "ls-situation", l.what));
       if (l.alternative) li.append(labelled(T("ls.limits.alternative"), l.alternative));
+      if (l.why) li.append(labelled(T("ls.limits.why"), l.why));                                     // proposed by the model itself: why
       (l.waiting || []).forEach(w => li.append(labelled(T("ls.limits.waiting"), w.request)));       // the requests left for the new tool
       const st = l.study || {}, developing = ["study", "proposed", "accepted"].includes(l.state);
       if (st.state === "running") {
@@ -270,7 +271,7 @@
       } else if (developing && (st.state === "failed" || st.state === "stopped")) {
         li.append(el("p", "ls-study bad", T(st.state === "stopped" ? "ls.study.stopped" : "ls.study.failed", st.error || "")));
         bar.append(btn(T("ls.study.again"), "primary", () => studyLimit(l.key)));
-      } else if (l.state === "study") bar.append(btn(T("ls.study.start"), "primary", () => studyLimit(l.key)));
+      } else if (l.state === "study" || l.state === "open" || (l.kind === "idea" && l.state === "other")) bar.append(btn(T("ls.study.start"), "primary", () => studyLimit(l.key)));      // open: nobody could be asked in the conversation, the yes is given here; a proposal answered "not now" can still be studied
       if (l.proposal) {
         const p = l.proposal;
         li.append(labelled(T("ls.prop.short"), [p.title, T("ls.prop.size", p.files.length, p.added, p.removed), T("ls.prop.class." + (p.risk_class === 2 ? 2 : 1)),

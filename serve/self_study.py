@@ -73,8 +73,8 @@ class Studies:
             if notes and earlier:
                 result["reworked"] = notes[:selfstudy.REWORK_CHARS]         # the person's words this proposal answers
             selfstudy.save(self.dir, result)
+            selfstudy.write_status(self.dir, key, "ready")      # before the state: who sees "proposed" finds the study ended
             self._limits().decide(key, "proposed")
-            selfstudy.write_status(self.dir, key, "ready")
         except selfstudy.StudyError as exc:
             selfstudy.write_status(self.dir, key, "stopped" if stop.is_set() else "failed", error=str(exc)[:500])
         except Exception as exc:                                # a model that does not answer, a file that cannot be written: said, and the limit stays in study

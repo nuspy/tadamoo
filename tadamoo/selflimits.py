@@ -25,7 +25,9 @@ DIR = "self"                                    # the folder, inside the user da
 SWITCH = "limits-switch.json"
 LOG = "limits.jsonl"
 DEFAULT = False
-KINDS = ("missing", "unfit", "better")
+IDEA = "idea"                                   # not a limit met in a task: a capability the model proposes by itself
+KINDS = ("missing", "unfit", "better", IDEA)
+REASONS = ("follows", "general")                # why an idea is proposed: it follows from what TaDaMoo already does; it is useful in general
 STATES = ("open", "other", "study", "proposed", "accepted", "dismissed")      # not chosen yet; the other way; its development asked for; its proposal is ready; the person accepted it; taken off the list
 DEVELOPING = ("study", "proposed", "accepted")  # the development is asked for and the tool is not there yet
 DEVELOP, OTHER = "develop", "other"             # the two answers of the question
@@ -75,14 +77,15 @@ class Limits:
         with _lock, open(self.path, "a", encoding="utf-8") as f:
             f.write(json.dumps(line, ensure_ascii=False) + "\n")
 
-    def report(self, kind: str, what: str, tool: str = "", alternative: str = "", session: str = "") -> Dict[str, Any]:
+    def report(self, kind: str, what: str, tool: str = "", alternative: str = "", session: str = "", why: str = "", reason: str = "") -> Dict[str, Any]:
         if kind not in KINDS:
             raise ValueError(f"kind: one of {', '.join(KINDS)}")
         what, tool = _clip(what), _clip(tool)[:80]
         if not what:
             raise ValueError("what: one sentence that says what you needed and could not do with a tool")
         key = key_of(kind, tool, what)
-        self._add({"at": self.clock(), "type": "report", "key": key, "kind": kind, "tool": tool, "what": what, "alternative": _clip(alternative), "session": str(session or "")[:80]})
+        self._add({"at": self.clock(), "type": "report", "key": key, "kind": kind, "tool": tool, "what": what, "alternative": _clip(alternative), "session": str(session or "")[:80],
+                   **({"why": _clip(why), "reason": reason if reason in REASONS else REASONS[1]} if kind == IDEA else {})})
         return next(r for r in self.rows() if r["key"] == key)
 
     def decide(self, key: str, state: str) -> Dict[str, Any]:
@@ -126,6 +129,8 @@ class Limits:
                 if row is None:
                     row = out[d["key"]] = {"key": d["key"], "kind": d.get("kind"), "times": 0, "since_choice": 0, "first_at": d.get("at"), "state": "open", "sessions": [], "waiting": []}
                 row.update(tool=d.get("tool") or row.get("tool") or "", what=d.get("what") or "", alternative=d.get("alternative") or row.get("alternative") or "", last_at=d.get("at"))
+                if d.get("kind") == IDEA:
+                    row.update(why=d.get("why") or row.get("why") or "", reason=d.get("reason") or row.get("reason") or "")
                 row["times"] += 1
                 row["since_choice"] += 1
                 if d.get("session") and d["session"] not in row["sessions"]:
@@ -153,6 +158,10 @@ class PersonAsk:
     left_waiting: bool = False                          # the person left the request under way for the new tool: it stays undone by their choice (the agent loop clears it at each request)
 
 
+IDEA_LINE = ("- Propose by yourself, with `self_propose_capability`, a capability TaDaMoo does not have when it follows directly from what it already does (it can add a thing "
+             "and cannot change it; it reads a list and cannot search it) or when it would be useful in general, beyond the request in front of you. Do it after the person's "
+             "request is done, one proposal at most in an answer, and only when no connector gives it. The harness asks the person whether to have it studied: nothing is "
+             "studied or changed without their yes.")
 PROMPT_LINE = ("- When a tool you need is missing, does not fit the job or could clearly be better, and no connector gives it (look first: a connector is preferred to a change of "
                "TaDaMoo's code), call `self_report_limit` before you work around it: the harness asks the "
                "person whether to develop it or to use the other way, and tells you what they chose. Do not change TaDaMoo's own code or tools yourself.")
@@ -161,7 +170,12 @@ def prompt_lines(limits: Optional[Limits] = None, done: Any = ()) -> str:
     """The line of the block "what you are" and, under it, the limits the person already decided, with the name each one was reported under: a model that reads
     them does not put them to the person again. `done`: the limits a capability of this conversation has removed (tadamoo/selfmade.py): they are no longer limits."""
     rows = [r for r in (limits.rows() if limits is not None else []) if r["key"] not in set(done)]
-    out = [PROMPT_LINE]
+    out = [PROMPT_LINE, IDEA_LINE]
+    ideas = [r for r in rows if r["kind"] == IDEA and r["state"] in ("other", *DEVELOPING)]
+    if ideas:
+        out.append("- These were already proposed and the person answered (no, or its study is asked for). Do not propose them again.")
+        out += [f"  - {r['tool'] or r['kind']}: {r['what'].rstrip('.')}." for r in ideas]
+    rows = [r for r in rows if r["kind"] != IDEA]
     for states, head in ((("other",), "- For these limits the person already chose the other way. Do not report them again: use the other way."),
                          (DEVELOPING, "- The development of these is asked for and is not there yet. Report them with the same name when you meet them: the harness asks the "
                                       "person whether to use the other way in the meantime.")):
@@ -204,6 +218,11 @@ def question(row: Dict[str, Any], step: str = "choice") -> Dict[str, Any]:
     this request is done the other way until the tool is there."""
     what, other = row["what"].rstrip(".") + (f" (tool: {row['tool']})" if row["tool"] else ""), row["alternative"].rstrip(".")
     facts = {"limit": row["kind"], "what": row["what"], "tool": row["tool"], "alternative": row["alternative"], "times": row["times"], "step": step}
+    if step == IDEA:
+        why = (row.get("why") or "").rstrip(".")
+        return {"mode": "confirm", "kind": ASK_KIND, "facts": {**facts, "why": row.get("why") or "", "reason": row.get("reason") or ""},
+                "question": f"TaDaMoo could learn this: {what}." + (f" Why: {why}." if why else "") + " Have it studied? Nothing changes until you read the proposal and accept it.",
+                "options": [{"label": "Yes, study it", "value": DEVELOP}, {"label": "Not now", "value": OTHER}]}
     if step == "meanwhile":
         return {"mode": "confirm", "kind": ASK_KIND, "facts": facts,
                 "question": f"The development of this is asked for and is not there yet: {what}. Do this request the other way in the meantime? The other way: {other}.",
@@ -284,6 +303,58 @@ def register(registry: Any, limits: Limits, asker: Optional[PersonAsk] = None, r
             return {**said, "person": OTHER, "next": "The person chose the other way; the limit is on their list and is not put to them again while it is there. " + _GO_ON}
         return {**said, "person": "", "next": "The person did not choose. The limit waits on their list."}
 
+    def self_propose_capability(what: str, why: str, reason: str = "general", tool: str = "") -> Dict[str, Any]:
+        if reason not in REASONS:
+            raise ValueError(f"reason: one of {', '.join(REASONS)}")
+        if not _clip(why):
+            raise ValueError("why: one sentence the person can judge")
+        row = limits.report(IDEA, what, tool, "", asker.session, why=why, reason=reason)
+        said = {"times_proposed": row["times"], "asked": False}
+        if row["state"] == "other":
+            return {**said, "person": OTHER, "next": "The person already said no to this proposal. Do not propose it again."}
+        if row["state"] in DEVELOPING:
+            return {**said, "person": DEVELOP, "next": "The person already asked for this to be studied; they read the proposal in Settings > Memories > Lessons."}
+        if asker.ask is None:
+            return {**said, "person": "", "next": "Nobody can be asked here: the proposal waits on the person's list in Settings > Memories > Lessons."}
+        answer = asker.ask(question(row, IDEA))
+        said["asked"] = True
+        if answer == DEVELOP:
+            limits.decide(row["key"], "study")
+            started = False
+            if asker.study is not None:
+                try:
+                    asker.study(row["key"])
+                    started = True
+                except Exception:                               # the server did not take it: the study is started from the person's list
+                    started = False
+            return {**said, "person": DEVELOP, "study_started": started, "next": "The person said yes. " + (
+                "Its study has started: another model writes the proposed change and a third checks it. " if started else "The study is started from the list. ") +
+                "Tell them in one sentence that they will read the proposal in Settings > Memories > Lessons and decide there; nothing of TaDaMoo has changed."}
+        if answer == OTHER:
+            limits.decide(row["key"], "other")
+            return {**said, "person": OTHER, "next": "The person said not now. Do not propose it again."}
+        return {**said, "person": "", "next": "The person did not answer. The proposal waits on their list."}
+
+    registry.register(
+        name="self_propose_capability",
+        description=("Proposes to the person a capability TaDaMoo does not have, that you did not need for this request: one that follows directly from what TaDaMoo already "
+                     "does, or one that would be useful in general. Call it after the person's request is done, once at most in an answer, and only when no connector gives "
+                     "it. The harness asks the person whether to have it studied and answers with what they said. It changes nothing of TaDaMoo. For a limit that stops the "
+                     "request in front of you use self_report_limit."),
+        parameters={
+            "type": "object",
+            "properties": {
+                "what": {"type": "string", "description": "One sentence: what TaDaMoo would be able to do"},
+                "why": {"type": "string", "description": "One sentence the person can judge: what it follows from, or when it would be useful"},
+                "reason": {"type": "string", "enum": list(REASONS), "description": "follows: it follows directly from a capability TaDaMoo already has; general: it is useful in general"},
+                "tool": {"type": "string", "description": "The short name the new tool would have (for example contacts_merge)"},
+            },
+            "required": ["what", "why", "reason"],
+        },
+        effect=EffectClass.PURE,
+        handler=self_propose_capability,
+        timeout=None,
+    )
     registry.register(
         name="self_report_limit",
         description=("Tells the harness that TaDaMoo itself has a limit you met while working: a tool that is missing, a tool that does not fit the job, or one that could clearly "

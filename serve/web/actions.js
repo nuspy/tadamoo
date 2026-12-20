@@ -104,7 +104,7 @@
       err.hidden = false;
       if (code === "gone") { S.list = S.list.filter(x => x.id !== a.id); setTimeout(() => { paint(); if (after) after(true); }, 1800); }
     }
-    (a.options || []).forEach((o, i) => bar.append(btn(cap ? cap.label(o, facts) : lim ? lim.label(o) : hand ? hand.label(o, a.details.facts) : labelOf(o), i === 0 && a.kind !== "confirm" ? "primary ac-btn" : "ac-btn", () => submit(o.value, field ? field.value.trim() : ""))));
+    (a.options || []).forEach((o, i) => bar.append(btn(cap ? cap.label(o, facts) : lim ? lim.label(o, a.details.facts) : hand ? hand.label(o, a.details.facts) : labelOf(o), i === 0 && a.kind !== "confirm" ? "primary ac-btn" : "ac-btn", () => submit(o.value, field ? field.value.trim() : ""))));
     if (a.free && !(a.kind === "task") && !(a.options || []).length) bar.append(btn(T("ac.send"), "primary ac-btn", () => {
       const v = field.value.trim();
       if (!v) { err.textContent = T("ac.e.empty"); err.hidden = false; field.focus(); return; }

@@ -2569,7 +2569,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 ### 151. Auto-analisi e auto-evoluzione di TaDaMoo (in attesa)
 
-Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, studia la modifica (un modello scrive, un programma prova, un altro giudica), te la mostra in Lezioni con accetta, rielabora e rifiuta, e dichiara la capacità nuova in un registro del codice. Dal 21 esiste la copia di auto-sviluppo (E:\Projects\basalt-autodevelop): accettare mette la modifica lì, con i suoi test eseguiti nella copia, e si può togliere. È in uso quando il programma viene compilato e avviato dalla copia. Dal 20 sera i conflitti tra i tuoi commit e le modifiche di TaDaMoo li unisce un modello, che chiede a te dove non è sicuro. Mancano le cartelle di versione, la sostituzione dal supervisore e la ricerca delle mancanze fatta dall'harness da sé.
+Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, studia la modifica (un modello scrive, un programma prova, un altro giudica), te la mostra in Lezioni con accetta, rielabora e rifiuta, e dichiara la capacità nuova in un registro del codice. Dal 21 esiste la copia di auto-sviluppo (E:\Projects\basalt-autodevelop): accettare mette la modifica lì, con i suoi test eseguiti nella copia, e si può togliere. È in uso quando il programma viene compilato e avviato dalla copia. Dal 20 sera i conflitti tra i tuoi commit e le modifiche di TaDaMoo li unisce un modello, che chiede a te dove non è sicuro. Il modello propone da sé le capacità che mancano e chiede a te prima di farle studiare. Mancano le cartelle di versione e la sostituzione dal supervisore.
 
 **Fatto e problemi risolti**
 
@@ -2595,6 +2595,7 @@ Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, stud
 - 21/12: la richiesta lasciata ad aspettare torna quando lo strumento c'è; un limite che capita più di tre volte dopo «l'altro modo» viene richiesto una volta.
 - 20/12 sera: conflitti nella copia. Da Lezioni «Porta il mio master nella copia»: il modello autore unisce punto per punto e dice se è sicuro; i punti dubbi li scegli tu con tre bottoni (l'unione, quella di TaDaMoo, la tua); prima di unire girano i test della catena. Visto sulla pagina con un repository di prova e con il modello vero.
 - 20/12 sera: i connettori vengono prima del codice. Il modello cerca, confronta, installa, disinstalla, accende e spegne i connettori; il limite di TaDaMoo si segnala solo se nessun connettore va bene. L'autore di uno studio può proporre un connettore al posto del codice.
+- 20/12 sera: il modello propone da sé (conseguenza di una capacità che c'è già, o cosa utile in generale), a richiesta finita; tu rispondi in chat «Sì, studiala» o «Non ora». Visto sull'app di prova con Qwen 3.8 Flash.
 
 **Decisioni e punti aperti**
 

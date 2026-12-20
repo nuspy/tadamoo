@@ -831,9 +831,11 @@
   function limitQuestion(f) {
     const bare = s => String(s || "").replace(/\.+$/, ""), what = bare(f.what) + (f.tool ? " (" + f.tool + ")" : "");
     if (f.step === "meanwhile") return T("ch.limit.meanwhile", what, bare(f.alternative));          // its development is asked for: this request, until the tool is there
+    if (f.step === "idea") return [T("ch.limit.idea", what), ...(f.why ? [T("ch.limit.idea.why", bare(f.why))] : []), T("ch.limit.idea.ask")].join(" ");      // proposed by the model itself: studied only with a yes
     return [...(f.step === "again" ? [T("ch.limit.again", f.since_choice || 0)] : []), T("ch.q.self_limit", T("ls.limits.kind." + f.limit), what), ...(f.alternative ? [T("ch.limit.alt", bare(f.alternative))] : []), T("ch.limit.ask")].join(" ");      // "again": it kept coming back after "the other way"
   }
-  const limitLabel = o => (o.value === "develop" ? T("ch.limit.develop") : o.value === "other" ? T("ch.limit.other") : o.value === "confirm" ? T("ch.limit.yes") : T("ch.limit.wait"));
+  const limitLabel = (o, f) => ((f || {}).step === "idea" ? T(o.value === "develop" ? "ch.limit.idea.yes" : "ch.limit.idea.no") :
+    o.value === "develop" ? T("ch.limit.develop") : o.value === "other" ? T("ch.limit.other") : o.value === "confirm" ? T("ch.limit.yes") : T("ch.limit.wait"));
   window.TadamooLimit = { question: f => limitQuestion(f || {}), label: limitLabel };                                   // the Required actions tab draws it too
   // "install:2" or "install:2:scripts": the button names the candidate (from the question's facts) and says when its scripts may run
   const capLabel = (o, f) => {
@@ -859,7 +861,7 @@
     return ul;
   }
   window.TadamooCap = { candidates: capCandidates, label: capLabel, question: f => T("ch.q.capability_choice", (f || {}).need || "") };   // the Required actions tab draws them too
-  const optLabel = (b, o) => (b.kind === "capability_choice" ? capLabel(o, b.facts) : b.kind === "self_limit" ? limitLabel(o) : b.kind === "llm_handover" ? handoverLabel(o, b.facts) : b.kind === "parked_question" ? (o.label || String(o.value || "").replace(/^other:/, "")) : b.mode === "confirm" && (b.instructions || b.hook) && o.label ? o.label : b.mode === "confirm" ? (o.value === "always" ? T("ch.always", o.rule || "") : o.value === "chat" ? T("ch.chat", o.rule || "") : o.value === "two_off" ? T("ch.twooff") : T(o.value === "confirm" ? (b.kind === "permission" ? "ch.once" : "ch.yes") : "ch.no")) : o.label);
+  const optLabel = (b, o) => (b.kind === "capability_choice" ? capLabel(o, b.facts) : b.kind === "self_limit" ? limitLabel(o, b.facts) : b.kind === "llm_handover" ? handoverLabel(o, b.facts) : b.kind === "parked_question" ? (o.label || String(o.value || "").replace(/^other:/, "")) : b.mode === "confirm" && (b.instructions || b.hook) && o.label ? o.label : b.mode === "confirm" ? (o.value === "always" ? T("ch.always", o.rule || "") : o.value === "chat" ? T("ch.chat", o.rule || "") : o.value === "two_off" ? T("ch.twooff") : T(o.value === "confirm" ? (b.kind === "permission" ? "ch.once" : "ch.yes") : "ch.no")) : o.label);
 
   /* the sentence of their own for a question left for the person: sent after "other:" */
   function parkedOther(b) {

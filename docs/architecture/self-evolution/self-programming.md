@@ -161,10 +161,14 @@ Proporre da sé sì; studiare e installare solo con il tuo via. Il percorso ha t
    è in uso quando il programma viene compilato e avviato dalla copia. «Toglila» la riporta indietro.
 
 Quando l'harness fa la prima domanda senza che tu abbia chiesto nulla: non un numero fisso di successi, decide il
-modello quando ha senso, in tre casi. Costruito il terzo: un limite per cui avevi scelto «l'altro modo» e che torna più
-di tre volte ti viene richiesto una volta, dicendo quante volte è capitato; poi il conteggio riparte. I primi due
-restano al giudizio del modello principale, che segnala il limite quando lo incontra: una ricerca fatta apposta
-(strumenti che leggono senza il gemello che scrive) non è costruita.
+modello quando ha senso, in tre casi, tutti costruiti. Per i primi due il modello ha lo strumento
+`self_propose_capability` (`tadamoo/selflimits.py`): a richiesta finita, al più una proposta per risposta e solo se
+nessun connettore la dà, dice che cosa TaDaMoo saprebbe fare e perché; la domanda arriva in chat con due bottoni
+(«Sì, studiala», «Non ora»). Sì: parte lo studio. Non ora: non viene riproposta, e lo studio si può avviare da
+Lezioni. Dove nessuno può rispondere la proposta aspetta in Lezioni. Per il terzo: un limite per cui avevi scelto
+«l'altro modo» e che torna più di tre volte ti viene richiesto una volta, dicendo quante volte è capitato; poi il
+conteggio riparte. Una ricerca fatta da un programma su tutto il codice (strumenti che leggono senza il gemello che
+scrive) non è costruita: giudica il modello mentre lavora.
 
 1. **Conseguenza immediata di una capacità che c'è già.** Manca il pezzo ovvio: uno strumento che legge senza
    il gemello che scrive, un parametro che ci si aspetta.

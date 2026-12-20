@@ -376,8 +376,11 @@ def _usage(total: Dict[str, int], reply: Dict[str, Any]) -> None:
 
 
 def limit_text(row: Dict[str, Any]) -> str:
-    kinds = {"missing": "a tool is missing", "unfit": "a tool does not fit the job", "better": "a tool could be better"}
+    kinds = {"missing": "a tool is missing", "unfit": "a tool does not fit the job", "better": "a tool could be better",
+             "idea": "no task was stopped: a conversation proposed this capability by itself and the person asked for its study"}
     lines = [f"The limit: {kinds.get(row.get('kind'), row.get('kind'))}.", f"What was needed: {row.get('what') or ''}"]
+    if row.get("why"):
+        lines.append(f"Why it was proposed: {row['why']}")
     if row.get("tool"):
         lines.append(f"The tool concerned, or the name the missing one would have: {row['tool']}")
     if row.get("alternative"):
@@ -590,7 +593,7 @@ def study(row: Dict[str, Any], author_client: Any, judge_client: Any, root: Path
                 run_tests(root, first["proposal"]["changes"], trial_dir)
         else:
             final, verdict = second, read
-    return {"key": row["key"], "at": clock(), "seconds": round(clock() - started, 1), "limit": {k: row.get(k) for k in ("key", "kind", "what", "tool", "alternative", "times", "waiting")},
+    return {"key": row["key"], "at": clock(), "seconds": round(clock() - started, 1), "limit": {k: row.get(k) for k in ("key", "kind", "what", "tool", "alternative", "times", "waiting", "why", "reason") if k in row},
             "proposal": final["proposal"], "checks": {**final["checks"], "risk_class": verdict["risk_class"], "tests": {k: v for k, v in final["trial"].items()}},
             "judge": verdict, "rounds": rounds, "author": {"steps": steps, "tokens": tokens}}
 
