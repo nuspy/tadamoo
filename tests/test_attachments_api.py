@@ -101,6 +101,14 @@ def test_removing_a_file(world):
     assert api.json("GET", f"/api/attachments?session={sid}")[1]["items"] == [] and api.json("POST", f"/api/attachments/{sid}/{meta['id']}/remove", {})[0] == 404
 
 
+def test_a_reference_with_the_name_after_the_id_downloads_the_same_file(world):
+    api, mgr, sid, tmp = world
+    meta = at.OutputStore(tmp / "outputs").save(sid, "libro.pdf", b"%PDF-1.4 x")
+    code, headers, body = api.raw("GET", f"/api/outputs/{sid}/{meta['id']}:libro.pdf")
+    assert code == 200 and body == b"%PDF-1.4 x" and "libro.pdf" in headers["Content-Disposition"]
+    assert api.raw("GET", f"/api/outputs/{sid}/{'1' * 12}:libro.pdf")[0] == 404
+
+
 def test_a_file_the_agent_made_downloads_as_an_attachment_with_its_name(world):
     api, mgr, sid, tmp = world
     meta = at.OutputStore(tmp / "outputs").save(sid, "resoconto è.csv", b"a,b\n1,2\n")

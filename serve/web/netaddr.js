@@ -19,7 +19,9 @@
   const where = () => forced || { remote: !isLoopback(location.hostname), host: location.hostname, base: location.origin };
   const LOOP = String.raw`(?:localhost|[A-Za-z0-9-]+\.localhost|127(?:\.\d{1,3}){3}|\[::1\]|0\.0\.0\.0|\[::\])`;
   const URL_RE = new RegExp(String.raw`\b(https?|wss?):\/\/(${LOOP})(:\d{1,5})?((?:[\/?#][^\s<>()\[\]"'` + "`" + String.raw`]*)?)`, "gi");
-  const OUTPUT_ROUTE = new RegExp(String.raw`(!?\[[^\]\n]*\]\()https?:\/\/${LOOP}(?::\d{1,5})?\/api\/outputs\/[A-Za-z0-9_-]+\/([a-f0-9]{12})\/file[^)\s]*\)`, "gi");
+  const OUTPUT_PATH = String.raw`\/api\/outputs\/[A-Za-z0-9_-]+\/([a-f0-9]{12})(?:\/file)?(?:\?[^)\s]*)?\)`;
+  const OUTPUT_ROUTE = new RegExp(String.raw`(!?\[[^\]\n]*\]\()https?:\/\/${LOOP}(?::\d{1,5})?${OUTPUT_PATH}`, "gi");
+  const escapeRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const SESSION_FILE = new RegExp(String.raw`(!?\[[^\]\n]*\]\()https?:\/\/${LOOP}(?::\d{1,5})?\/api\/agent\/sessions\/[A-Za-z0-9_-]+\/file\?([^)\s]*)\)`, "gi");
   const DISK_TARGET = /(!?\[[^\]\n]*\]\()(?:file:\/\/\/?)?([A-Za-z]:[\\/][^)\s]+|\/[^)\s]+)\)/g;
   const normal = p => String(p).replace(/\\/g, "/").replace(/\/+$/, "");
@@ -38,7 +40,8 @@
     const here = where();
     if (!here.remote || typeof text !== "string" || !text) return text;
     const folder = (opts && opts.workspace) || folderNow();
-    let out = text.replace(OUTPUT_ROUTE, (m, pre, id) => `${pre}tadamoo-file:${id})`);
+    const own = new RegExp(String.raw`(!?\[[^\]\n]*\]\()https?:\/\/${escapeRe(here.host.includes(":") ? "[" + here.host + "]" : here.host)}(?::\d{1,5})?${OUTPUT_PATH}`, "gi");   // the route at the address the page was reached at asks for the key when opened elsewhere
+    let out = text.replace(own, (m, pre, id) => `${pre}tadamoo-file:${id})`).replace(OUTPUT_ROUTE, (m, pre, id) => `${pre}tadamoo-file:${id})`);
     out = out.replace(SESSION_FILE, (m, pre, query) => {
       let path = "";
       try { path = new URLSearchParams(query).get("path") || ""; } catch (e) { /* not a query */ }

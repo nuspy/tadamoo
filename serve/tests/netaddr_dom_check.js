@@ -45,6 +45,7 @@ async function main() {
       "It also says (http://0.0.0.0:5173/) and ws://[::1]:9000/live. Docs: https://example.com/guide and [LAN](http://192.168.1.9:3000/b).",
       "A picture: ![shot](http://127.0.0.1:7232/api/outputs/abcdef012345/0123456789ab/file) and one of the session: ![plot](http://localhost:7232/api/agent/sessions/s1/file?path=out%2Fplot.png&inline=1).",
       "A file: [report](http://localhost:7232/api/outputs/abcdef012345/fedcba987654/file) and a path of the disk: ![disk](C:\\proj\\out\\a.png) and [elsewhere](C:\\other\\b.png).",
+      "At the address the page was reached at: [book](http://100.84.1.2:7232/api/outputs/abcdef012345/a1b2c3d4e5f6) and with the name after the id: [named](tadamoo-file:b1b2c3d4e5f6:named.pdf).",
       "Code stays: `fetch('http://localhost:3000/x')`",
       "```js\nfetch('http://127.0.0.1:3000/y')\n```",
     ].join("\n\n");
@@ -60,7 +61,7 @@ async function main() {
         await ev(`window.NetAddr.force(null); return 1;`);
         const r = await render(ANSWER);
         if (!r.links.includes("http://localhost:8000/index.html") || !r.links.includes("http://127.0.0.1:7232/api/status?x=1")) throw new Error("a local page changed its links: " + JSON.stringify(r.links));
-        if (r.imgs.length || r.html.includes(HOST)) throw new Error("a local page rewrote something: " + JSON.stringify(r.imgs));
+        if (r.imgs.length || r.html.includes(HOST + ":8000") || r.html.includes(HOST + ":5173")) throw new Error("a local page rewrote something: " + JSON.stringify(r.imgs));
       });
 
       await check(`${vname}: a page on another device turns addresses of the server's machine into the address it reaches it at, and keeps the others`, async () => {
@@ -82,6 +83,8 @@ async function main() {
         if (!byDisk) throw new Error("a path of the disk inside the folder did not become tadamoo-path: " + JSON.stringify(r.imgs));
         if (r.imgs.some(i => /^(https?|file):/.test(i.src))) throw new Error("a picture is hotlinked: " + JSON.stringify(r.imgs));
         if (!r.files.some(f => f.kind === "file" && f.id === "fedcba987654")) throw new Error("the file link is not a button of the page: " + JSON.stringify(r.files));
+        if (!r.files.some(f => f.kind === "file" && f.id === "a1b2c3d4e5f6")) throw new Error("the file route at the page's own address is not a button of the page: " + JSON.stringify(r.files));
+        if (!r.files.some(f => f.kind === "file" && f.id === "b1b2c3d4e5f6")) throw new Error("the reference with the name after the id is not a button of the page: " + JSON.stringify(r.files));
         if (r.files.some(f => f.path && f.path.includes("b.png")) || r.imgs.some(i => i.path && i.path.includes("other"))) throw new Error("a path outside the folder was made a reference");
         // the pictures are fetched through the page's own address (a relative route with its key), never at an address of this machine
         const asked = await ev(`const urls = []; const real = window.fetch; window.fetch = (u, o) => { urls.push(String(u)); return real.call(window, u, o); };

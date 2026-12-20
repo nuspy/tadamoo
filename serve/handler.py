@@ -3504,6 +3504,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             try:
                 parts = path.strip("/").split("/")                       # api, attachments|outputs, [session, id, [file]]
                 kind = parts[1]
+                if kind == "outputs" and len(parts) >= 4 and re.match(r"[a-f0-9]{12}:", parts[3]):      # a reference as a model writes it, with the name after the id
+                    parts[3] = parts[3][:12]
                 query = parse_qs(urlsplit(self.path).query)
                 if len(parts) == 2:
                     session = (query.get("session") or [""])[0]

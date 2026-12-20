@@ -145,8 +145,9 @@ def register_attachment_tools(registry: Any, store: AttachmentStore, outputs: Ou
         base = (address() or "").rstrip("/")
         if not base:
             return ""
-        return (f" The person is not at this PC: on their device the file is at {base}/api/outputs/{session}/{meta['id']} (the TaDaMoo app and "
-                "page they use open it); give that address when they ask for a link. You need not fetch it yourself.")
+        return (f" The person is not at this PC: on their device the file is at {base}/api/outputs/{session}/{meta['id']}. Only the TaDaMoo app and page they use open it, "
+                f"with their key (a browser or a fetch gets 401): offer the file as [{meta['name']}](tadamoo-file:{meta['id']}) with nothing after the id, and "
+                "give that address when they ask for a link. You need not fetch it yourself.")
 
     def finish(meta: Dict[str, Any], data: bytes = b"") -> str:
         mark = f"[file:{meta['id']}:{meta['name']}]"
