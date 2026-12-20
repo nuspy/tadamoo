@@ -1,5 +1,23 @@
 # Git, build candidata, sostituzione a programma acceso
 
+## Che cosa è costruito
+
+Costruita la copia e la sua catena (`tadamoo/selfgit.py`); non costruite le cartelle di versione, il puntatore e la
+sostituzione da parte del supervisore. Finché non ci sono, una modifica della catena entra in uso quando il programma
+viene compilato e avviato dalla copia.
+
+- **Dove sta la copia** lo dice `copy.json` nella cartella `self` dei dati (percorso della copia, percorso del tuo
+  repository). Senza quel file niente di questo viene usato.
+- **Comandi** (solo git, nessun modello): `python -m tadamoo.selfgit status`, `create`, `sync`.
+- **`sync`**: `git fetch` dal tuo repository, unione di prova in memoria, poi un commit di unione sulla punta della
+  catena. Se c'è un conflitto non unisce nulla e dice quali file: la regola «vince master» con il revert automatico
+  non è costruita, decide una persona.
+- **«Accetta» in Lezioni**: sincronizza, crea il ramo `self/<numero>-<nome>` dalla punta, applica il diff della
+  proposta, esegue i suoi test dentro la copia, fa il commit con le righe `Self-*`. Test rossi o diff che non si
+  applica: il ramo viene tolto e la punta resta dov'era. La pagina dice ramo, commit ed esito dei test.
+- **«Toglila»**: un commit di revert su un ramo nuovo in punta. La storia non si riscrive.
+- **Il tuo repository** viene solo letto. Ha la copia come remoto `autodev`: `git fetch autodev` ti porta i rami.
+
 ## Tre cartelle invece di una
 
 Oggi sorgenti, programma in esecuzione e luogo di lavoro sono la stessa cartella. La proposta le separa.

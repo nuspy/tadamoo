@@ -1,7 +1,7 @@
 # Come gli strumenti vengono mostrati al modello: misure e proposta (20 dicembre 2026)
 
-Stato: proposta, in attesa del tuo sì. Niente di questa pagina è costruito, a parte ciò che esiste già (sezione «Che cosa
-c'è già»).
+Stato: scelto da te il modo A (uno strumento che chiama per nome). Costruito come opzione, spenta in partenza:
+sezione «Costruito». Il resto del piano è da fare.
 
 ## La richiesta, messa in ordine
 
@@ -51,7 +51,14 @@ Quanto si risparmia, tenendo interi i 25 più usati:
 | Freddi come oggi (prima frase e scheletro dei parametri) | 89.000 | −35% |
 | Una riga in un elenco, senza scheletro | 45.000 | −67% |
 
-## La scelta da fare
+## Precisazione sul costo
+
+I 155 strumenti non vengono riletti a ogni chiamata: fanno parte dell'inizio del prompt della conversazione, che viene
+letto una volta e poi resta in cache (misurato sul cloud: dalla seconda chiamata arrivano dalla cache; sul motore locale
+è il comportamento previsto, non misurato qui). Il costo che resta è lo spazio: circa 39.000 token della finestra, per
+tutta la conversazione, e la compattazione non li toglie.
+
+## La scelta fatta
 
 Il modo «freddo» di oggi risparmia poco, perché lo scheletro dei parametri resta in ogni chiamata. Per arrivare al −67%
 gli strumenti rari devono uscire dalle definizioni e stare in un elenco. Ci sono due modi per poi usarli.
@@ -65,6 +72,21 @@ gli strumenti rari devono uscire dalle definizioni e stare in un elenco. Ci sono
 
 Consiglio: A per gli strumenti singoli, B solo per i gruppi che si usano a raffiche (controllo del computer, browser):
 lì una rilettura costa meno di decine di chiamate indirette.
+
+## Costruito (20 dicembre, opzione spenta in partenza)
+
+- Opzione «Definisci solo gli strumenti usati spesso; elenca gli altri» nelle impostazioni della chat (gruppo «Strumenti
+  rari»); `--frequent-tools` per una conversazione; codice in `tadamoo/tool_list.py`.
+- Conteggio d'uso: ogni chiamata eseguita viene contata nel file `tools/usage.json` della cartella dati; la prima volta
+  il conteggio parte dai registri `audit.jsonl` degli ultimi 45 giorni.
+- Restano definiti i 25 strumenti più chiamati, più `tool_help`, `use_tool`, `find_capability`, `ask_user`. Tutti gli
+  altri sono un blocco del prompt («Your other tools»), una riga ciascuno.
+- `use_tool(nome, argomenti)`: l'harness la legge come chiamata dello strumento nominato, quindi permessi, registro,
+  tempo massimo e risultato sono i suoi. Gli argomenti sono una stringa JSON, che ogni modello sa scrivere.
+- Visto su un server di prova: ciò che una conversazione manda scende da 155.544 a 62.054 caratteri (29 strumenti
+  definiti, 127 in elenco). Con Qwen 3.8 Flash una richiesta vera ha usato due strumenti dell'elenco dopo `tool_help`,
+  chiamandoli direttamente per nome; il prompt è sceso da circa 39.000 a 15.500 token.
+- Non fatto: la misura con il modello locale, che decide se accenderla come predefinita.
 
 ## Piano proposto
 

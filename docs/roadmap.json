@@ -3349,14 +3349,15 @@
    "status": "wait",
    "branch": "",
    "title": "Come gli strumenti vengono mostrati al modello: pochi interi, gli altri in elenco e a richiesta",
-   "summary": "Tua richiesta del 20 dicembre. Oggi ogni chiamata porta 155 strumenti (circa 39.000 token). Proposta: interi solo quelli di uso frequente, tutti gli altri in un elenco con nome e una riga, e la definizione completa quando il modello la chiede. In più, la revisione che controlla che ogni funzione di TaDaMoo abbia il suo strumento. Pagina: docs/plans/tool_exposure_review.md. Aspetta il tuo sì.",
+   "summary": "Tua richiesta del 20 dicembre, modo A scelto da te. Costruito come opzione spenta in partenza: restano definiti i 25 strumenti più usati (contati sul tuo uso), tutti gli altri sono un elenco nel prompt e il modello li esegue per nome con use_tool dopo aver chiesto la definizione. Su un server di prova il prompt scende da circa 39.000 a 15.500 token. Da fare: la misura con il modello locale e la tabella «ogni funzione ha il suo strumento». Pagina: docs/plans/tool_exposure_review.md.",
    "solved": [
     "Misurato sull'uso vero di 45 giorni (16.514 chiamate): i 15 strumenti più usati fanno l'86% delle chiamate, i 25 il 93%, i 40 il 97%; 65 dei 155 offerti non sono mai stati chiamati.",
     "Misurato il risparmio tenendo interi i 25 più usati: con il modo «freddo» di oggi −35%, con un elenco di una riga per strumento −67%.",
-    "Primo giro della revisione: i 35 strumenti registrati e non dati alla conversazione catturata stanno tutti dietro un'impostazione; 46 gruppi di funzioni del server su 88 non hanno uno strumento."
+    "Primo giro della revisione: i 35 strumenti registrati e non dati alla conversazione catturata stanno tutti dietro un'impostazione; 46 gruppi di funzioni del server su 88 non hanno uno strumento.",
+    "20/12 notte: costruito il modo A (tadamoo/tool_list.py): conteggio d'uso vivo, insieme di partenza, elenco nel prompt, use_tool letto come chiamata dello strumento vero. Visto su un server di prova con Qwen 3.8 Flash: 29 strumenti definiti e 127 in elenco, due strumenti dell'elenco usati dopo tool_help."
    ],
    "decisions": [
-    "Da decidere: il sì al piano, e come si usa uno strumento raro: uno strumento che chiama per nome (la cache resta) oppure l'accensione del gruppo (il prompt viene riletto una volta).",
+    "Da fare con la GPU libera: la misura con il modello locale, prima di accenderla come predefinita.",
     "Da decidere, dopo la tabella completa: quali funzioni senza strumento il modello deve poter usare."
    ],
    "risks": [

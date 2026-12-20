@@ -155,7 +155,8 @@ Proporre da sé sì; studiare e installare solo con il tuo via. Il percorso ha t
 2. **Il risultato**, in dettaglio: analisi, piano, codice da cambiare. Costruito (Lezioni).
 3. **Alla fine**, tre risposte: renderlo codice vivo, rielaborarlo e come, lasciar perdere. Costruiti «rielaborala»
    (scrivi che cosa cambiare: lo studio riparte dalla proposta letta e dalle tue parole) e «rifiuta». «Accetta»
-   annota il sì: renderlo codice vivo non è costruito.
+   mette la modifica nella catena della copia di auto-sviluppo, con i suoi test eseguiti lì (`git-and-update.md`);
+   è in uso quando il programma viene compilato e avviato dalla copia. «Toglila» la riporta indietro.
 
 Quando l'harness fa la prima domanda senza che tu abbia chiesto nulla (non costruito): non un numero fisso di
 successi, decide il modello quando ha senso, in tre casi.

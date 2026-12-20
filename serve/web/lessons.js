@@ -70,7 +70,7 @@
   /* while a study runs the list is read again every few seconds; only the block of the limits is drawn again, so what the person is writing below stays */
   async function watchStudies() {
     clearTimeout(studyTimer);
-    if (!limits.some(l => l.study && l.study.state === "running") || !host.isConnected) return;
+    if (!limits.some(l => (l.study && l.study.state === "running") || (l.install && l.install.state === "installing")) || !host.isConnected) return;
     studyTimer = setTimeout(async () => {
       const m = await api("GET", "api/self-limits");
       if (m.ok) { limits = m.data.limits || []; limits.forEach(l => { if (l.proposal && proposals[l.key] && proposals[l.key].at !== l.proposal.at) delete proposals[l.key]; }); }
@@ -168,7 +168,17 @@
     const bar = el("div", "ls-bar2");
     if (p.reworked) box.insertBefore(labelled(T("ls.prop.reworked"), p.reworked), box.children[1] || null);      // the person's own words this proposal answers
     if (l.state === "proposed") bar.append(btn(T("ls.prop.accept"), "primary", () => answerProposal(l.key, "accept")), btn(T("ls.prop.refuse"), "", () => answerProposal(l.key, "refuse")));
-    box.append(el("p", "help", T(l.state === "accepted" ? "ls.prop.accepted" : "ls.prop.nothing")), bar);
+    const inst = l.install;                                 // where the accepted change stands in the self-development copy
+    if (inst && inst.state === "installing") { const w = el("p", "ls-study", T("ls.inst.installing")); w.setAttribute("role", "status"); box.append(w); }
+    else if (inst && inst.state === "installed") {
+      box.append(labelled(T("ls.inst.title"), T("ls.inst.installed", inst.branch || "", inst.commit || "", inst.tests || "")));
+      if (inst.revert_failed) box.append(el("p", "ls-study bad", T("ls.inst.revert.failed", inst.revert_failed)));
+      bar.append(btn(T("ls.inst.revert"), "", () => answerProposal(l.key, "revert")));
+    } else if (inst && inst.state === "failed") {
+      box.append(el("p", "ls-study bad", T("ls.inst.failed", inst.reason || "")));
+      bar.append(btn(T("ls.inst.again"), "primary", () => answerProposal(l.key, "accept")));
+    } else if (inst && inst.state === "reverted") box.append(labelled(T("ls.inst.title"), T("ls.inst.reverted", inst.branch || "", inst.commit || "")));
+    box.append(el("p", "help", T(inst ? "ls.inst.where" : l.state === "accepted" ? "ls.prop.accepted" : "ls.prop.nothing")), bar);
     if (l.state === "proposed") {                           // the third answer: rework it, and how
       const how = el("textarea", "ls-rework"), lab = el("label", "ls-line", T("ls.prop.rework.how")), go = btn(T("ls.prop.rework"), "", () => { if (how.value.trim()) studyLimit(l.key, false, how.value.trim()); else how.focus(); });
       how.id = "ls-rework-" + l.key.replace(/[^a-z0-9]+/gi, "-"); how.rows = 3; how.maxLength = 2000; lab.htmlFor = how.id;

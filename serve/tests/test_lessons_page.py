@@ -76,6 +76,7 @@ class LessonsPageTest(unittest.TestCase):
         self.assertNotIn("innerHTML", JS)                                             # the proposal and its diff enter the page as text
         self.assertIn('T("ls.prop.capability.text", cap.id, cap.what, cap.when', JS)        # what the harness will know it can do, read with the proposal
         self.assertIn('studyLimit(l.key, false, how.value.trim())', JS)               # the third answer: rework it, with the person's words
+        self.assertIn('answerProposal(l.key, "revert")', JS)                          # an installed change can be taken back from the same place
         self.assertIn(".ls-diff", CSS)
         self.assertIn(".ls-block.ls-wide { column-span: all;", CSS)                    # an open proposal is read across the page, not in one column
         self.assertNotIn('"ls-add" :', JS)                                            # the diff's lines do not borrow the class of the form that adds a lesson
@@ -93,6 +94,7 @@ class LessonsPageTest(unittest.TestCase):
         keys |= {f"ls.limits.kind.{k}" for k in ("missing", "unfit", "better")} | {f"ls.limits.state.{k}" for k in ("open", "other", "study", "proposed", "accepted")}
         keys |= {f"ls.study.tool.{k}" for k in ("list_dir", "read_file", "search", "propose", "tests", "judge", "other")} | {"ls.study.stopped", "ls.study.failed"}
         keys |= {f"ls.prop.verdict.{k}" for k in ("approve", "revise", "reject", "unread")} | {"ls.prop.class.1", "ls.prop.class.2", "ls.prop.compiles", "ls.prop.compiles.no"}
+        keys |= {"ls.inst.where", "ls.inst.installed", "ls.inst.reverted"}
         keys |= {"ls.prop.tests.ok", "ls.prop.tests.bad", "ls.prop.tests.none", "ls.prop.file.new", "ls.prop.file.edit", "ls.prop.accepted", "ls.prop.nothing", "ls.prop.show", "ls.prop.hide"}
         keys |= {"ls.promote.done", "ls.promote.created", "ls.promote.already", "ls.empty", "ls.empty.global"}      # picked by a condition or passed as a name
         self.assertGreater(len(keys), 40)

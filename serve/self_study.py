@@ -1,15 +1,20 @@
 """The studies of TaDaMoo's own limits, run by the server (tadamoo/selfstudy.py): one at a time for a limit, each in a thread of its own, so the
 conversation that asked for a development goes on while the author and the judge work. Where a study is, and the proposal it left, are files in
 the folder `self/proposals` of the user data; the person reads the proposal in Settings > Memories > Lessons and accepts or refuses it.
-Accepting records their yes and nothing more: no file of TaDaMoo is changed here."""
+Accepting records their yes. Where the self-development copy is set up (tadamoo/selfgit.py), the accepted change is then put in its chain:
+a branch of the copy with the proposal's tests run there. The sources this server runs from are never written here."""
 from __future__ import annotations
 
+import json
 import logging
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
-from tadamoo import selflimits, selfstudy
+from tadamoo import selfgit, selflimits, selfstudy
+
+INSTALL = "install.json"                    # where an accepted proposal stands in the copy: installing, installed, failed, reverted
 
 log = logging.getLogger("tadamoo.selfstudy")
 
@@ -19,6 +24,8 @@ class Studies:
         self.dir, self.client_for, self.names, self.root = Path(self_dir), client_for, names or (lambda function: ""), root or selfstudy.ROOT
         self._lock = threading.Lock()
         self._running: Dict[str, threading.Event] = {}            # the limit -> its stop flag
+        self._git = threading.Lock()                              # one change of the copy at a time
+        self.run_tests = None                                     # how the proposal's tests run in the copy (default: pytest there)
 
     def _limits(self) -> selflimits.Limits:
         return selflimits.Limits(self.dir)
@@ -85,8 +92,55 @@ class Studies:
                 short = {"title": p.get("title", ""), "files": [x["path"] for x in p.get("changes") or []], "added": c.get("added", 0), "removed": c.get("removed", 0),
                          "risk_class": c.get("risk_class", 1), "verdict": j.get("verdict", ""), "tests": (c.get("tests") or {}).get("summary", ""),
                          "tests_passed": bool((c.get("tests") or {}).get("passed")), "at": found.get("at")}
-            out.append({**row, "study": status, "proposal": short})
+            out.append({**row, "study": status, "proposal": short, "install": self.install_of(row["key"]) if found is not None else None})
         return out
+
+    # -- the accepted change in the self-development copy ----------------------------------------------------
+
+    def install_of(self, key: str) -> Optional[Dict[str, Any]]:
+        try:
+            value = json.loads((selfstudy.folder_of(self.dir, key) / INSTALL).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return value if isinstance(value, dict) else None
+
+    def _note_install(self, key: str, **what: Any) -> None:
+        selfstudy._put(selfstudy.folder_of(self.dir, key) / INSTALL, json.dumps({"key": key, "at": time.time(), **what}, ensure_ascii=False))
+
+    def install(self, key: str) -> Optional[Dict[str, Any]]:
+        """Puts the accepted proposal in the chain of the copy, in a thread of its own; None when the copy is not set up."""
+        copy = selfgit.Copy.configured(self.dir)
+        found = selfstudy.load(self.dir, key)
+        if copy is None or found is None or not found["proposal"].get("changes"):
+            return None
+        self._note_install(key, state="installing")
+
+        def work() -> None:
+            try:
+                diff = (selfstudy.folder_of(self.dir, key) / selfstudy.PATCH).read_text(encoding="utf-8")
+                models = found.get("models") or {}
+                with self._git:
+                    done = copy.apply({**found["proposal"], "limit": key}, diff, self.run_tests,
+                                      {"Self-Author": str(models.get("author") or ""), "Self-Judge": f"{models.get('judge') or ''} ({(found.get('judge') or {}).get('verdict') or 'no verdict'})"})
+                self._note_install(key, **done)
+            except Exception as exc:                            # git missing, the copy gone, a file that cannot be read: said, nothing half done is kept
+                log.info("self install of %s failed: %s", key, type(exc).__name__)
+                self._note_install(key, state="failed", reason=f"{type(exc).__name__}: {exc}"[:500])
+        threading.Thread(target=work, name="self-install", daemon=True).start()
+        return self.install_of(key)
+
+    def revert(self, key: str) -> Dict[str, Any]:
+        """Takes the change of this limit back out of the chain, with a new commit."""
+        copy, now = selfgit.Copy.configured(self.dir), self.install_of(key) or {}
+        if copy is None or now.get("state") != "installed":
+            raise KeyError(key)
+        with self._git:
+            done = copy.revert(str(now.get("id") or ""))
+        if done["state"] == "reverted":
+            self._note_install(key, state="reverted", branch=done["branch"], commit=done["commit"], id=now.get("id"))
+        else:
+            self._note_install(key, **{**now, "revert_failed": done.get("reason", "")})
+        return self.install_of(key) or {}
 
     def proposal(self, key: str) -> Dict[str, Any]:
         found = selfstudy.load(self.dir, key)
@@ -95,10 +149,15 @@ class Studies:
         return found
 
     def decide(self, key: str, decision: str) -> None:
-        """The person's answer to a proposal: `accept` records their yes (nothing is installed by it); `refuse` puts the limit on their list as
-        if they had chosen the other way."""
-        if decision not in ("accept", "refuse"):
-            raise ValueError("decision: accept or refuse")
+        """The person's answer to a proposal: `accept` records their yes and, where the copy is set up, puts the change in its chain; `refuse`
+        puts the limit on their list as if they had chosen the other way; `revert` takes an installed change back out of the chain."""
+        if decision not in ("accept", "refuse", "revert"):
+            raise ValueError("decision: accept, refuse or revert")
         if selfstudy.load(self.dir, key) is None:
             raise KeyError(key)
+        if decision == "revert":
+            self.revert(key)
+            return
         self._limits().decide(key, "accepted" if decision == "accept" else "other")
+        if decision == "accept":
+            self.install(key)

@@ -4822,8 +4822,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _self_limit_study(self, what: str):
             """POST /api/self-limits/study {"key"}: starts the study of a limit (an author model writes the proposed change, a judge model checks it; nothing of
-            TaDaMoo is changed). {"key", "stop": true} stops it; {"key", "notes"} starts it again from the proposal the person read, reworked as their words say. POST /api/self-limits/proposal {"key", "decision": "accept" or "refuse"}: the person's answer
-            to a proposal: a yes is recorded and installs nothing, a no puts the limit on their list as the other way. Both answer with the list."""
+            TaDaMoo is changed). {"key", "stop": true} stops it; {"key", "notes"} starts it again from the proposal the person read, reworked as their words say. POST /api/self-limits/proposal {"key", "decision": "accept", "refuse" or "revert"}: the person's answer
+            to a proposal: a yes is recorded and, where the self-development copy is set up, the change goes into its chain (the sources this server runs from
+            are not written); a no puts the limit on their list as the other way; "revert" takes an installed change back out of the chain. Both answer with the list."""
             if not self._local_or_device():
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "the studies are started and answered only from the PC the server runs on"}})
