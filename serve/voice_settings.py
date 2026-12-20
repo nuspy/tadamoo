@@ -1104,7 +1104,7 @@ def set_dictation(req) -> dict:
 # ---------------------------------------------------------------------------------------- the speech recognition of each client
 #: Which engine each client of this harness uses for speech to text. The desktop's own choice is the model of the `stt` service (`select`); the web page and the phone
 #: apps take the engine here: Transcribe 2 always as its Nano weight (a browser or a phone does not run the larger one), Whisper, or, on a phone, the system's own.
-STT_CLIENTS = {"web": ("cohere", "whisper"), "android": ("cohere", "whisper", "system"), "ios": ("cohere", "whisper", "system")}
+STT_CLIENTS = {"web": ("cohere", "whisper"), "android": ("cohere", "system"), "ios": ("cohere", "system")}
 STT_CLIENTS_DEFAULT = {"web": "cohere", "android": "cohere", "ios": "cohere"}
 
 

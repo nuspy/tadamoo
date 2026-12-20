@@ -84,8 +84,13 @@ class ClientsTest(Base):
 
     def test_a_damaged_value_in_the_file_gives_the_default(self):
         (self.root / "data").mkdir()
-        (self.root / "data" / "voice.json").write_text(json.dumps({"stt_clients": {"web": "gone", "ios": 5, "android": "whisper"}}), encoding="utf-8")
-        self.assertEqual(vs.stt_clients(), {"web": "cohere", "android": "whisper", "ios": "cohere"})
+        (self.root / "data" / "voice.json").write_text(json.dumps({"stt_clients": {"web": "gone", "ios": 5, "android": "system"}}), encoding="utf-8")
+        self.assertEqual(vs.stt_clients(), {"web": "cohere", "android": "system", "ios": "cohere"})
+
+    def test_the_phone_apps_choose_between_nano_on_the_phone_and_the_phones_own_recognizer(self):
+        for client in ("android", "ios"):
+            with self.assertRaises(vs.VoiceSettingsError):
+                vs.set_stt_clients({client: "whisper"})
 
     def test_the_routes_are_in_the_handler(self):
         self.assertEqual(HANDLER.count('"/api/voice/stt-clients"'), 3)

@@ -12,7 +12,7 @@
     return (e && ((LANG === "it" && e.message_it) || e.message)) || (r.status === 0 ? T("vs.e.offline") : `HTTP ${r.status}`);
   };
   const ENGINES = { cohere: { name: "Cohere Transcribe 2", first: "cohere-transcribe-2" }, whisper: { name: "Whisper", first: "whisper-small" } };
-  const CLIENTS = { web: ["cohere", "whisper"], android: ["cohere", "whisper", "system"], ios: ["cohere", "whisper", "system"] };
+  const CLIENTS = { web: ["cohere", "whisper"], android: ["cohere", "system"], ios: ["cohere", "system"] };
 
   let models = [], current = "", clients = null, note = { text: "", bad: false };
   const ui = {};
