@@ -29,7 +29,7 @@ def test_default_models_dir_is_used_when_the_file_names_none(tmp_path):
 def test_damaged_files_give_defaults(tmp_path):
     for text in ("", "{", "[1, 2]", "null", '{"services": 5}', '{"services": {"stt": "x"}}', "\xff\xfe"):
         s = sb.load(_write(tmp_path / "voice.json", text))
-        assert s.services["stt"].model == "whisper-small", text
+        assert s.services["stt"].model == "cohere-transcribe-2", text
     assert sb.load(tmp_path / "no-such-folder" / "voice.json").services["tts"].model == "kokoro"
 
 
@@ -53,7 +53,7 @@ def test_bad_values_fall_back_one_by_one(tmp_path):
     s = sb.load(_write(tmp_path / "voice.json", {"services": {
         "stt": {"selected": "kokoro", "device": "gpu0", "memory": "disk"},          # a TTS model for stt, junk placement
         "tts": {"selected": "nope", "device": "cpu", "memory": "vram"}}}))          # cpu with vram is not possible
-    assert s.services["stt"].model == "whisper-small" and s.services["stt"].device == "auto" and s.services["stt"].memory == "vram"
+    assert s.services["stt"].model == "cohere-transcribe-2" and s.services["stt"].device == "auto" and s.services["stt"].memory == "vram"
     assert s.services["tts"].model == "kokoro" and s.services["tts"].device == "cpu" and s.services["tts"].memory == "ram"
 
 

@@ -10,11 +10,11 @@ from serve import voice_catalog as vc
 ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
-SIZED = {"xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini"}                                                                          # entries whose pinned sources record each file's size
+SIZED = {"cohere-transcribe-2", "cohere-transcribe-2-nano", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini"}                                                                          # entries whose pinned sources record each file's size
 PINNED = {"piper", "musetalk-v15", "sherpa-diarization", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b",
           "zonos3-mini"}              # entries whose Hugging Face sources are grounded
 CHOSEN_REPOS = {"rhasspy/piper-voices", "vivym/face-parsing-bisenet", "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
-                "descript/dac_44khz"}                                              # repositories chosen from a search, not named by the voice code
+                "descript/dac_44khz", "CohereLabs/cohere-transcribe-2.0", "CohereLabs/cohere-transcribe-2.0-nano"}                                              # repositories chosen from a search, not named by the voice code
 
 
 class CatalogShapeTest(unittest.TestCase):
@@ -35,9 +35,10 @@ class CatalogShapeTest(unittest.TestCase):
     def test_the_services_and_engines_of_the_plan_are_all_there(self):
         engines = {(e["service"], e["engine"]) for e in vc.CATALOG}
         for want in [("tts", n) for n in ("kokoro", "piper", "xtts", "qwen3tts", "orpheus", "dia")] + [
-                ("avatar", "musetalk"), ("diarization", "sherpa-onnx"), ("vad", "silero"), ("stt", "whisper")]:
+                ("avatar", "musetalk"), ("diarization", "sherpa-onnx"), ("vad", "silero"), ("stt", "whisper"), ("stt", "cohere")]:
             self.assertIn(want, engines)
-        self.assertEqual({e["id"] for e in vc.models_of("stt")}, {f"whisper-{s}" for s in ("tiny", "base", "small", "medium", "large-v3")})
+        self.assertEqual({e["id"] for e in vc.models_of("stt")},
+                         {f"whisper-{s}" for s in ("tiny", "base", "small", "medium", "large-v3")} | {"cohere-transcribe-2", "cohere-transcribe-2-nano"})
 
     def test_the_voice_service_has_no_embedding_service(self):
         self.assertNotIn("embedding", vc.SERVICES)                                  # the knowledge archives have their own embedder (tadamoo/rag)
@@ -80,6 +81,8 @@ class GroundingTest(unittest.TestCase):
 
     def test_the_whisper_addresses_carry_the_sha256_of_the_file(self):
         for e in vc.models_of("stt"):
+            if e["engine"] != "whisper":
+                continue
             (s,) = e["sources"]
             self.assertEqual(s["url"].split("/")[-2], s["sha256"])
             self.assertTrue(s["url"].endswith("/" + s["name"]))

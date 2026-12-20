@@ -35,7 +35,7 @@ VOICES = "voices"
 OFFLINE_ENV = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1"}
 
 SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "wake")
-DEFAULTS = {"stt": "whisper-small", "tts": "kokoro", "avatar": "musetalk-v15", "diarization": "sherpa-diarization",
+DEFAULTS = {"stt": "cohere-transcribe-2", "tts": "kokoro", "avatar": "musetalk-v15", "diarization": "sherpa-diarization",
             "vad": "silero-vad-v4", "wake": "openwakeword-features"}
 CPU_SERVICES = ("diarization", "vad", "wake")
 
@@ -43,6 +43,8 @@ _SEG = "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"
 _CAMPP = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
 # id -> (service, engine, name, probe files)
 MODELS = {
+    "cohere-transcribe-2": ("stt", "cohere", "Cohere Transcribe 2 (2B)", ("model.safetensors", "config.json")),
+    "cohere-transcribe-2-nano": ("stt", "cohere", "Cohere Transcribe 2 Nano", ("model.safetensors", "config.json")),
     "whisper-tiny": ("stt", "whisper", "Whisper tiny", ("tiny.pt",)),
     "whisper-base": ("stt", "whisper", "Whisper base", ("base.pt",)),
     "whisper-small": ("stt", "whisper", "Whisper small", ("small.pt",)),

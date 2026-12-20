@@ -70,8 +70,8 @@ def test_standby_with_nothing_installed(env):
         assert s["installed"] is False, name
         assert s["reason"]
     stt = st["services"]["stt"]
-    assert (stt["model"], stt["engine"], stt["device"], stt["memory"]) == ("whisper-small", "whisper", "auto", "vram")
-    assert stt["reason"] == "Whisper small is not installed: install it from Models > Voice Service."
+    assert (stt["model"], stt["engine"], stt["device"], stt["memory"]) == ("cohere-transcribe-2", "cohere", "auto", "vram")
+    assert stt["reason"] == "Cohere Transcribe 2 (2B) is not installed: install it from Models > Voice Service."
     assert st["offline"] is True
     assert not env.models.exists()                      # status creates nothing
 
@@ -87,18 +87,18 @@ def test_building_the_app_opens_no_hardware_and_imports_no_engine(tmp_path):
 
 
 def test_the_installed_marker_flips_installed(env):
-    folder = _install(env.models, "stt", "whisper-small", {"small.pt": 10})
+    folder = _install(env.models, "stt", "cohere-transcribe-2", {"model.safetensors": 10, "config.json": 2})
     assert _status(env)["services"]["stt"]["installed"] is True       # a hand-placed model: its probe file
-    (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "small.pt", "size": 10}]}), encoding="utf-8")
+    (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "model.safetensors", "size": 10}]}), encoding="utf-8")
     assert _status(env)["services"]["stt"]["installed"] is True
-    (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "small.pt", "size": 11}]}), encoding="utf-8")
+    (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "model.safetensors", "size": 11}]}), encoding="utf-8")
     s = _status(env)["services"]["stt"]
     assert s["installed"] is False and "not installed" in s["reason"]                    # a size that no longer matches
-    (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "small.pt", "size": 10}, {"name": "gone.bin", "size": 1}]}), encoding="utf-8")
+    (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "model.safetensors", "size": 10}, {"name": "gone.bin", "size": 1}]}), encoding="utf-8")
     assert _status(env)["services"]["stt"]["installed"] is False                         # a file of the marker is missing
-    (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "small.pt", "size": 10}]}), encoding="utf-8")
+    (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "model.safetensors", "size": 10}]}), encoding="utf-8")
     assert _status(env)["services"]["stt"]["installed"] is True
-    (folder / "small.pt").unlink()
+    (folder / "model.safetensors").unlink()
     assert _status(env)["services"]["stt"]["installed"] is False
 
 
@@ -220,6 +220,7 @@ def test_helpers_get_the_offline_environment(env, monkeypatch):
 
     monkeypatch.setattr(stt_shared.subprocess, "Popen", fake_popen)
     monkeypatch.setattr(stt_shared.threading, "Thread", lambda *a, **k: types.SimpleNamespace(start=lambda: None))
+    env.state.config.stt_engine = "whisper"
     eng = stt_shared.SharedSttEngine(env.state.config)
     eng._spawn_locked()
     e = seen["env"]

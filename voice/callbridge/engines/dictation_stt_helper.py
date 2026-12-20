@@ -22,7 +22,8 @@ Protocollo (stdin -> stdout, una risposta JSON per riga per ogni richiesta):
   {"cmd": "quit"}\\n  oppure EOF (bridge morto) -> uscita
 Errori: {"ok": false, "error": "..."}. Log su stderr.
 
-Env: DICT_STT_MODEL, DICT_STT_DEVICE, DICT_STT_MEMORY, DICT_STT_COMPUTE.
+Env: DICT_STT_ENGINE (whisper, the default, or cohere), DICT_STT_MODEL (a Whisper size, or the Cohere variant 2b or nano), DICT_STT_DEVICE,
+DICT_STT_MEMORY, DICT_STT_COMPUTE.
 """
 from __future__ import annotations
 
@@ -82,7 +83,10 @@ def _vram_mb() -> int | None:
     return None
 
 
-def _nuovo_motore(model, device, memory, compute):
+def _nuovo_motore(model, device, memory, compute, engine="whisper"):
+    if engine == "cohere":
+        from callbridge.engines.cohere_stt import CohereSttEngine
+        return CohereSttEngine(model or "2b", device or "cuda", memory or "shared", compute or "auto")
     from callbridge.engines.whisper_stt import WhisperSttEngine
 
     # single_thread=False: qui c'e' un solo thread, quindi le cache cuDNN
@@ -110,7 +114,8 @@ def main() -> int:
         os.environ.get("DICT_STT_MODEL"),
         os.environ.get("DICT_STT_DEVICE"),
         os.environ.get("DICT_STT_MEMORY"),
-        os.environ.get("DICT_STT_COMPUTE"))
+        os.environ.get("DICT_STT_COMPUTE"),
+        os.environ.get("DICT_STT_ENGINE") or "whisper")
     stdin = sys.stdin.buffer
 
     while True:

@@ -17,6 +17,7 @@
      "interruptions": {"enabled": true|false, "judge_timeout_ms": 200..5000, "duck_level": 0..0.9, "resume_offer": true|false},
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
+     "stt_clients": {"web": "cohere|whisper", "android": "cohere|whisper|system", "ios": "cohere|whisper|system"},
      "custom_words": ["Shan", "TaDaMoo"],
      "wake": {"action": "off|voice|avatar", "phrase": "Hey Shan", "owner_only": true|false,
               "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600, "duplex": "full|half"}}
@@ -1098,6 +1099,45 @@ def set_dictation(req) -> dict:
         data["dictation"] = stored
         _write(data)
     return dictation()
+
+
+# ---------------------------------------------------------------------------------------- the speech recognition of each client
+#: Which engine each client of this harness uses for speech to text. The desktop's own choice is the model of the `stt` service (`select`); the web page and the phone
+#: apps take the engine here: Transcribe 2 always as its Nano weight (a browser or a phone does not run the larger one), Whisper, or, on a phone, the system's own.
+STT_CLIENTS = {"web": ("cohere", "whisper"), "android": ("cohere", "whisper", "system"), "ios": ("cohere", "whisper", "system")}
+STT_CLIENTS_DEFAULT = {"web": "cohere", "android": "cohere", "ios": "cohere"}
+
+
+def stt_clients() -> dict:
+    """The engine of each client, as the apps read it: a missing or bad value is the default."""
+    stored = _read().get("stt_clients")
+    stored = stored if isinstance(stored, dict) else {}
+    return {client: (stored[client] if stored.get(client) in choices else STT_CLIENTS_DEFAULT[client]) for client, choices in STT_CLIENTS.items()}
+
+
+def check_stt_clients(req) -> dict:
+    """The fields of a request to change, checked; only the ones named are returned."""
+    if not isinstance(req, dict):
+        raise VoiceSettingsError("body", "Send a JSON object.", "Manda un oggetto JSON.")
+    out: dict = {}
+    for key, value in req.items():
+        if key not in STT_CLIENTS:
+            raise VoiceSettingsError("field", f"Unknown field: {key}.", f"Campo sconosciuto: {key}.")
+        if value not in STT_CLIENTS[key]:
+            raise VoiceSettingsError(key, f"{key} is one of: {', '.join(STT_CLIENTS[key])}.", f"{key} è uno di: {', '.join(STT_CLIENTS[key])}.")
+        out[key] = value
+    return out
+
+
+def set_stt_clients(req) -> dict:
+    changes = check_stt_clients(req)
+    with _lock:
+        data = _read(strict=True)
+        stored = data.get("stt_clients") if isinstance(data.get("stt_clients"), dict) else {}
+        stored.update(changes)
+        data["stt_clients"] = stored
+        _write(data)
+    return stt_clients()
 
 
 # ---------------------------------------------------------------------------------------- the person's own words

@@ -38,7 +38,7 @@ from .. import models_store
 
 log = logging.getLogger("callbridge.engines.stt_shared")
 
-_CAMPI = ("stt_model", "stt_device", "stt_gpu_memory", "stt_compute_type")
+_CAMPI = ("stt_engine", "stt_model", "stt_cohere_model", "stt_device", "stt_gpu_memory", "stt_compute_type")
 
 # --- controllo periodico (vedi `SharedSttEngine.controlla`) ---------------------------
 # Ogni quanto il bridge verifica che l'STT sia vivo e ancora in VRAM.
@@ -90,9 +90,17 @@ def vram_dedicata_mb(pid: int) -> float | None:
     return tot / (1024 * 1024) if trovato else None
 
 
-def _comando_helper() -> list[str]:
-    """Comando del processo STT (i test lo sostituiscono con un finto helper)."""
-    return [sys.executable, "-u", "-m", "callbridge.engines.dictation_stt_helper"]
+def _comando_helper(python: str = "") -> list[str]:
+    """Comando del processo STT (i test lo sostituiscono con un finto helper). `python` e' l'interprete del motore, se non e' quello del bridge."""
+    return [python or sys.executable, "-u", "-m", "callbridge.engines.dictation_stt_helper"]
+
+
+def python_cohere(cfg) -> str:
+    """The Python of Cohere Transcribe 2's own environment (voice-engines/cohere), "" when it is not there."""
+    from . import catalog
+    sub = ("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")
+    path = os.path.join(catalog.venv_root(cfg), "cohere", *sub)
+    return path if os.path.isfile(path) else ""
 
 
 def _errore_cuda(e: Exception) -> bool:
@@ -121,10 +129,10 @@ class SharedSttEngine:
 
     @staticmethod
     def _leggi(cfg) -> tuple:
-        """(modello, device, memoria, precisione) cosi' come sono in config."""
-        return (cfg.stt_model or "medium", cfg.stt_device or "cuda",
-                cfg.stt_gpu_memory or "dedicated",
-                cfg.stt_compute_type or "auto")
+        """(modello, device, memoria, precisione, motore) cosi' come sono in config; per Cohere il modello e' la variante (2b, nano)."""
+        motore = getattr(cfg, "stt_engine", "whisper") or "whisper"
+        modello = (getattr(cfg, "stt_cohere_model", "") or "2b") if motore == "cohere" else (cfg.stt_model or "medium")
+        return (modello, cfg.stt_device or "cuda", cfg.stt_gpu_memory or "dedicated", cfg.stt_compute_type or "auto", motore)
 
     @staticmethod
     def _device_effettivo(device: str, memory: str) -> str:
@@ -159,7 +167,7 @@ class SharedSttEngine:
         """Stato REALE (non l'intenzione): modello, device e precisione di cio'
         che e' caricato adesso, piu' l'intenzione in config per chi li confronta."""
         from .whisper_stt import precisione_effettiva
-        modello, dev, mem, comp = self._voluto
+        modello, dev, mem, comp, _motore = self._voluto
         atteso = self._device_effettivo(dev, mem)
         vivo = self.loaded
         return {
@@ -181,8 +189,9 @@ class SharedSttEngine:
     def _spawn_locked(self) -> None:
         if self._proc is not None and self._proc.poll() is None:
             return
-        modello, dev, mem, comp = self._voluto
+        modello, dev, mem, comp, motore = self._voluto
         env = models_store.helper_env("stt")
+        env["DICT_STT_ENGINE"] = motore
         env["DICT_STT_MODEL"] = modello
         env["DICT_STT_DEVICE"] = dev
         env["DICT_STT_MEMORY"] = mem
@@ -192,8 +201,13 @@ class SharedSttEngine:
         if hasattr(subprocess, "CREATE_NO_WINDOW"):    # niente console pop-up
             kw["creationflags"] = subprocess.CREATE_NO_WINDOW
         radice = Path(__file__).resolve().parents[2]   # call-bridge/
+        python = ""
+        if motore == "cohere":
+            python = python_cohere(self.cfg)
+            if not python:
+                raise RuntimeError("Cohere Transcribe 2 needs its own Python environment (voice-engines/cohere), which is not installed")
         self._proc = subprocess.Popen(
-            _comando_helper(), cwd=str(radice), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            (_comando_helper(python) if python else _comando_helper()), cwd=str(radice), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, bufsize=0, env=env, **kw)
         self._applicato = None
         threading.Thread(target=self._drain_stderr, args=(self._proc,),

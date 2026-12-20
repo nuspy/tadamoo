@@ -97,7 +97,7 @@ class Rig:
             (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "w.bin", "size": 1}]}), encoding="utf-8")
 
     def install_all(self):
-        self.install("stt", "whisper-small")
+        self.install("stt", "cohere-transcribe-2")
         self.install("tts", "kokoro")
         self.install("avatar", "musetalk-v15")
 
@@ -119,7 +119,7 @@ def test_a_new_service_lists_the_three_functions_unloaded_with_the_free_vram(rig
     for name, f in snap["functions"].items():
         assert f["state"] == "unloaded" and f["installed"] is False and f["reason"].endswith("install it from Models > Voice Service.")
         assert f["measured_mib"] is None and f["estimated_mib"] is None and f["error"] is None
-    assert snap["functions"]["stt"]["model"] == "whisper-small" and snap["functions"]["avatar"]["engine"] == "musetalk"
+    assert snap["functions"]["stt"]["model"] == "cohere-transcribe-2" and snap["functions"]["avatar"]["engine"] == "musetalk"
     assert snap["functions"]["avatar"]["label"] == "Avatar video from the PC (emergency, uses VRAM)" and snap["functions"]["avatar"]["enabled"] is False     # off by default
 
 
@@ -130,7 +130,7 @@ def test_apply_loads_in_order_one_at_a_time_through_the_serialiser(rig):
     assert [e[1] for e in loads] == ["stt", "tts", "avatar"]
     assert rig.held["max"] == 1                                       # never two loads inside the serialiser
     seq = [e for e in rig.log if e[0] in ("enter", "load", "exit")]
-    assert seq == [("enter", "stt"), ("load", "stt", "whisper-small", "auto", "vram"), ("exit", "stt"), ("enter", "tts"),
+    assert seq == [("enter", "stt"), ("load", "stt", "cohere-transcribe-2", "auto", "vram"), ("exit", "stt"), ("enter", "tts"),
                    ("load", "tts", "kokoro", "auto", "vram"), ("exit", "tts"), ("enter", "avatar"),
                    ("load", "avatar", "musetalk-v15", "auto", "vram"), ("exit", "avatar")]
     r = out["report"]
@@ -229,7 +229,7 @@ def test_the_estimate_sent_by_the_server_is_kept_beside_the_measurement(rig):
 
 
 def test_a_missing_model_leaves_that_function_unloaded_with_the_plain_reason_and_the_others_load(rig):
-    rig.install("stt", "whisper-small")
+    rig.install("stt", "cohere-transcribe-2")
     rig.install("avatar", "musetalk-v15")
     out = rig.f.apply(ALL_ON)["report"]
     assert out["tts"]["state"] == "unloaded" and out["tts"]["error"] == "Kokoro is not installed: install it from Models > Voice Service."
@@ -265,7 +265,7 @@ def test_a_second_apply_while_one_runs_is_refused(rig):
     assert r.status_code == 409 and r.get_json()["code"] == "busy"
     release.set()
     t.join(5)
-    assert [e for e in rig.log if e[0] == "load"] == [("load", "stt", "whisper-small", "auto", "vram")]
+    assert [e for e in rig.log if e[0] == "load"] == [("load", "stt", "cohere-transcribe-2", "auto", "vram")]
 
 
 def test_nothing_is_loaded_while_the_components_are_suspended(rig):

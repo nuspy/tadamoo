@@ -83,6 +83,7 @@ class Base(unittest.TestCase):
         self.env.start()
         self.models = root / "voice-models"
         voice_settings.set_models_dir(str(self.models))
+        voice_settings.select("stt", "whisper-small")                              # the sizes and estimates below are those of this model, not the default one
         voice_settings.set_load_mode("avatar", "at_load")                           # the avatar loads on request by default; these tests are about the Loader
         voice_loader._job.clear()
         voice_loader._job["phase"] = "idle"
@@ -181,6 +182,7 @@ class Settings(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {"TADAMOO_DATA": self.dir.name, "TADAMOO_CACHE": self.dir.name})
         self.env.start()
         voice_settings.set_models_dir(str(Path(self.dir.name) / "vm"))
+        voice_settings.select("stt", "whisper-small")
 
     def tearDown(self):
         self.env.stop()

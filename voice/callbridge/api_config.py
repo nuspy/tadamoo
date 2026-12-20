@@ -188,7 +188,7 @@ def config_put():
                 except Exception as e:  # noqa: BLE001
                     log.warning("TTS: allineamento al nuovo avatar fallito: %s", e)
             _STT_ENGINE_FIELDS = {"stt_device", "stt_gpu_memory", "stt_model",
-                                  "stt_compute_type"}
+                                  "stt_compute_type", "stt_engine", "stt_cohere_model"}
             touched_tts = _campi_tts_toccati(applied)
             touched_stt = _STT_ENGINE_FIELDS.intersection(applied)
             if touched_tts or touched_stt:

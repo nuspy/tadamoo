@@ -83,7 +83,7 @@ class ModelsDirTest(Base):
 
 class SelectionTest(Base):
     def test_defaults(self):
-        self.assertEqual((vs.selected("stt"), vs.selected("tts")), ("whisper-small", "kokoro"))
+        self.assertEqual((vs.selected("stt"), vs.selected("tts")), ("cohere-transcribe-2", "kokoro"))
         self.assertEqual(vs.placement("stt"), {"device": "auto", "memory": "vram"})
         self.assertEqual(vs.placement("diarization"), {"device": "cpu", "memory": "ram"})
 
@@ -104,7 +104,7 @@ class SelectionTest(Base):
     def test_a_stored_model_that_left_the_catalog_gives_the_default(self):
         (self.root / "data").mkdir()
         (self.root / "data" / "voice.json").write_text(json.dumps({"services": {"tts": {"selected": "gone"}, "stt": {"selected": "kokoro"}}}), encoding="utf-8")
-        self.assertEqual((vs.selected("tts"), vs.selected("stt")), ("kokoro", "whisper-small"))
+        self.assertEqual((vs.selected("tts"), vs.selected("stt")), ("kokoro", "cohere-transcribe-2"))
 
     def test_placement_is_validated(self):
         self.assertEqual(vs.set_placement("tts", "cuda:1", "vram"), {"device": "cuda:1", "memory": "vram"})

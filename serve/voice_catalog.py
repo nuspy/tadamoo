@@ -17,7 +17,7 @@ import re
 from serve import voice_engine_weights as packs
 
 SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "wake")
-DEFAULTS = {"stt": "whisper-small", "tts": "kokoro", "avatar": "musetalk-v15", "diarization": "sherpa-diarization", "vad": "silero-vad-v4",
+DEFAULTS = {"stt": "cohere-transcribe-2", "tts": "kokoro", "avatar": "musetalk-v15", "diarization": "sherpa-diarization", "vad": "silero-vad-v4",
             "wake": "openwakeword-features"}
 MARKER = ".basalt-model.json"
 GIB = 2 ** 30
@@ -491,7 +491,50 @@ _DAC_FILES = [
     ("preprocessor_config.json", "c7d295758ce5777d6d88fef1996e94adc8ef3e2237ddfc5ecc24d1407aaddd7d", 206),
 ]
 
-CATALOG = [_whisper(s) for s in _WHISPER] + [
+# Cohere Transcribe 2 (Apache-2.0, not gated): the files the voice service's own environment reads, at one commit of each repository (the SHA-256 is the LFS id,
+# or the hash of the small file). The repository's test audio, images and fp8 scales are not fetched.
+_COHERE_2B = ("e7a14c47621a0b2f905fe22e42f601ac0e218201", [
+    ("alignment_tokenizer/tokenizer.json", "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587", 1_639_617),
+    ("alignment_tokenizer/tokenizer_config.json", "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68", 269),
+    ("chat_template.jinja", "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c", 1_921),
+    ("config.json", "ef82fbeab78cb16d616784ca68a0b718c1fefde75bb22de1703fb7a9fa006a68", 1_938),
+    ("generation_config.json", "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4", 250),
+    ("model.safetensors", "fa297096a0ca09110b7d21c89a8987ed5e8bfbd377809221dd45f0da11319e30", 4_294_823_566),
+    ("processor_config.json", "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773", 1_187),
+    ("special_tokens_map.json", "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf", 4_086),
+    ("tokenizer.json", "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5", 1_816_684),
+    ("tokenizer_config.json", "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3", 4_238),
+])
+_COHERE_NANO = ("d99838e261282b5198596c33d7a106ca66230ff0", [
+    ("alignment_tokenizer/tokenizer.json", "f8cc0473d6eddf38289a2084c3a12bbf211911ff95819fe5f3ee43c113bb1587", 1_639_617),
+    ("alignment_tokenizer/tokenizer_config.json", "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68", 269),
+    ("chat_template.jinja", "54a355aeca36937a3152140f93316847497717c68bdcbd534ec0db154812746c", 1_921),
+    ("config.json", "257e3681520efc671c34dc065cb04efdb93cb0688ace7654ea2662e5ee506d95", 1_936),
+    ("generation_config.json", "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4", 250),
+    ("model.safetensors", "4b59b6cec716eb988ac7e2e519293d42c5ddd6c615f58914849508f6d2bedc14", 912_147_414),
+    ("processor_config.json", "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773", 1_187),
+    ("special_tokens_map.json", "d385b32b139031cd70ae6d5010b6ad47803e4e5e672418a8e2a10353eddb09bf", 4_086),
+    ("tokenizer.json", "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5", 1_816_684),
+    ("tokenizer_config.json", "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3", 4_238),
+])
+_COHERE_LANGUAGES = ("en", "fr", "de", "it", "es", "pt", "el", "nl", "pl", "zh", "ja", "ko", "vi", "ar")
+_COHERE_VENV = _t("Its own Python environment (voice-engines/cohere): Python 3.11 or newer, torch with CUDA (a CPU build runs it on the CPU) and transformers 5.27 or newer.",
+                  "Ambiente Python proprio (voice-engines/cohere): Python 3.11 o più recente, torch con CUDA (con la build CPU gira sulla CPU) e transformers 5.27 o più recente.")
+
+
+def _cohere(variant: str) -> dict:
+    commit, files = _COHERE_2B if variant == "2b" else _COHERE_NANO
+    repo = "CohereLabs/cohere-transcribe-2.0" + ("" if variant == "2b" else "-nano")
+    big = "2B" if variant == "2b" else "Nano (450M)"
+    return _entry(f"cohere-transcribe-2{'' if variant == '2b' else '-nano'}", "stt", "cohere", f"Cohere Transcribe 2 {big}", "cohere-transcribe", "apache-2.0",
+                  [_pinned(repo, commit, files)], size=_total(files), languages=_COHERE_LANGUAGES, venv=_COHERE_VENV,
+                  notes=_t("Cohere's open speech recognition model on 14 languages (no Hungarian): language detection among them, word timestamps, clean or verbatim text. "
+                           + ("The larger model, the most accurate of the two." if variant == "2b" else "The small model, about twice as fast, a little less accurate on mixed-language speech."),
+                           "Il modello aperto di Cohere per il riconoscimento vocale in 14 lingue (senza ungherese): rilevamento della lingua tra queste, tempi per parola, testo pulito o letterale. "
+                           + ("Il modello grande, il più preciso dei due." if variant == "2b" else "Il modello piccolo, circa il doppio più veloce, un po' meno preciso con parlato in più lingue.")))
+
+
+CATALOG = [_cohere("2b"), _cohere("nano")] + [_whisper(s) for s in _WHISPER] + [
     _entry("kokoro", "tts", "kokoro", "Kokoro", "kokoro", "apache-2.0",
            [_url(_KOKORO_BASE + "kokoro-v1.0.fp16.onnx", "kokoro-v1.0.fp16.onnx", "c1610a859f3bdea01107e73e50100685af38fff88f5cd8e5c56df109ec880204", 177_464_787),
             _url(_KOKORO_BASE + "voices-v1.0.bin", "voices-v1.0.bin", "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d", 28_214_398)],

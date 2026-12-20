@@ -359,7 +359,9 @@ class Config:
     stt_backend: str = "handy"             # "handy" | "native"
     tts_backend: str = "handy"             # "handy" | "native"
     # STT nativo (openai-whisper / torch). Distribuibile: gira su CUDA o CPU.
-    stt_model: str = "small"               # tiny|base|small|medium|large-v3
+    stt_engine: str = "cohere"             # "cohere" (Cohere Transcribe 2) | "whisper": the engine of the shared STT process
+    stt_cohere_model: str = "2b"           # "2b" | "nano": the Transcribe 2 model, when stt_engine is "cohere"
+    stt_model: str = "small"               # tiny|base|small|medium|large-v3 (Whisper)
     stt_device: str = "cuda"               # "cuda" | "cpu" (fallback auto a cpu se CUDA assente)
     stt_gpu_memory: str = "shared"         # "shared" | "dedicated" (solo cuda; shared: impl. Fase 2)
     stt_compute_type: str = "auto"         # "auto" | "float16" | "float32" | "int8"

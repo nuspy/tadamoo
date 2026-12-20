@@ -487,7 +487,12 @@ def overrides(settings: Settings) -> dict:
     out: dict = {}
     stt = settings.services["stt"]
     if stt.model in ms.MODELS:
-        out["stt_model"] = stt.model.removeprefix("whisper-")
+        if ms.MODELS[stt.model][1] == "cohere":
+            out["stt_engine"] = "cohere"
+            out["stt_cohere_model"] = "nano" if stt.model.endswith("-nano") else "2b"
+        else:
+            out["stt_engine"] = "whisper"
+            out["stt_model"] = stt.model.removeprefix("whisper-")
     out["stt_device"], out["stt_gpu_memory"] = _config_device(stt), _config_memory(stt)
     tts = settings.services["tts"]
     if tts.engine in _TTS_KEYS:
