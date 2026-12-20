@@ -38,6 +38,9 @@
 .ls-diff .ls-d-del { color: #F28B82; }
 .ls-diff .ls-d-hunk { color: var(--fg-2); }
 .ls-block.ls-wide { column-span: all; max-width: none; }
+.ls-rework { width: 100%; max-width: 960px; min-height: 72px; font: inherit; padding: 8px 10px; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 6px; }
+.ls-prop-part > .btn { justify-self: start; min-height: 28px; padding: 3px 12px; font-size: 13px; }
+@media (pointer: coarse) { .ls-prop-part > .btn { min-height: 44px; padding: 4px 14px; } }
 .ls-prop .ls-bar2 .btn { min-height: 28px; min-width: 0; padding: 3px 12px; font-size: 13px; }      /* accept and refuse: small with a mouse, full height under a finger */
 @media (pointer: coarse) { .ls-prop .ls-bar2 .btn { min-height: 44px; padding: 4px 14px; } }
 .ls-wide .ls-prop > p, .ls-wide .ls-prop > .ls-prop-part > p, .ls-wide .ls-prop .ls-sum { max-width: 960px; }

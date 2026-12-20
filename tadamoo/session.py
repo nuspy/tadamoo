@@ -314,7 +314,7 @@ class Session:
         self.planner: Any = None
         self.reporter: Any = None                               # sends the file edits to the server's Changes panel, when asked to
         self._summary = ""                                      # the plans summary the conversation last got
-        self.topic = topic_of.Topic(self._topic_client)          # what the conversation is about: its notes follow it
+        self.topic = topic_of.Topic(self._topic_client, background=True)      # what the conversation is about: its notes follow it; named beside the work, no request waits for it
         self._tasks_seen = ""                                   # the register of open tasks as this conversation last knew it (what changed outside it is told)
         self._tasks_full = True                                 # the list of open tasks is due in full: at the start, and again after a compaction
         prior = built.agent.on_compaction

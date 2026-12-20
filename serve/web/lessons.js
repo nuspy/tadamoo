@@ -45,8 +45,9 @@
     paint();
   }
   /* the study of a limit (an author model writes the proposed change, a judge model checks it) and the person's answer to its proposal */
-  async function studyLimit(key, stop) {
-    const r = await api("POST", "api/self-limits/study", stop ? { key, stop: true } : { key });
+  async function studyLimit(key, stop, notes) {
+    const r = await api("POST", "api/self-limits/study", stop ? { key, stop: true } : notes ? { key, notes } : { key });
+    if (r.ok && notes) { shown = ""; delete proposals[key]; }      // the proposal that was read is being reworked: the new one is read when it is ready
     note = r.ok ? "" : errText(r);
     if (r.ok) limits = r.data.limits || [];
     paintLimits();
@@ -165,8 +166,16 @@
       box.append(part);
     });
     const bar = el("div", "ls-bar2");
+    if (p.reworked) box.insertBefore(labelled(T("ls.prop.reworked"), p.reworked), box.children[1] || null);      // the person's own words this proposal answers
     if (l.state === "proposed") bar.append(btn(T("ls.prop.accept"), "primary", () => answerProposal(l.key, "accept")), btn(T("ls.prop.refuse"), "", () => answerProposal(l.key, "refuse")));
     box.append(el("p", "help", T(l.state === "accepted" ? "ls.prop.accepted" : "ls.prop.nothing")), bar);
+    if (l.state === "proposed") {                           // the third answer: rework it, and how
+      const how = el("textarea", "ls-rework"), lab = el("label", "ls-line", T("ls.prop.rework.how")), go = btn(T("ls.prop.rework"), "", () => { if (how.value.trim()) studyLimit(l.key, false, how.value.trim()); else how.focus(); });
+      how.id = "ls-rework-" + l.key.replace(/[^a-z0-9]+/gi, "-"); how.rows = 3; how.maxLength = 2000; lab.htmlFor = how.id;
+      const again = el("div", "ls-prop-part");
+      again.append(lab, how, go);
+      box.append(again);
+    }
     return box;
   }
   function limitsBlock() {

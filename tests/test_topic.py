@@ -73,6 +73,31 @@ def test_the_technical_session_names_the_subject_when_it_can():
     assert t.label == "storia della demonolatria" and t.words[:3] == ["demoni", "culto", "inquisizione"] and "demonolatria" in t.words
 
 
+def test_in_a_conversation_the_name_is_given_beside_the_work_and_used_from_the_next_request():
+    import threading
+    import tadamoo.topic as topic
+    go = threading.Event()
+
+    class Tech:
+        stays_local = staticmethod(lambda: True)
+
+        def chat_completion(self, **kw):
+            go.wait(10)                                                       # the technical session is slow
+            return {"choices": [{"message": {"content": '{"subject": "storia della demonolatria", "keywords": ["demoni", "culto"]}'}}]}
+    t = Topic(lambda: Tech(), background=True)
+    real = topic.side_extra_for
+    topic.side_extra_for = lambda client, use, chars, answer: {"session": "tech"}
+    try:
+        assert t.update(BOOK) and t.label == "" and "demonolatria" in t.words     # the first request does not wait: the words plain code found
+        go.set()
+        t.wait()
+    finally:
+        topic.side_extra_for = real
+    assert t.label == "storia della demonolatria" and t.words[:2] == ["demoni", "culto"] and "demonolatria" in t.words
+    assert t.update("ok vai") is True                                         # the next request takes the notes of the named subject, once
+    assert t.update("stato??") is False and not Topic(background=True).update("ciao")
+
+
 class Index:
     def __init__(self, hits):
         self.hits = hits

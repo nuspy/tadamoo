@@ -66,7 +66,7 @@ class LessonsPageTest(unittest.TestCase):
         self.assertIn('T("ls.limits.state." + l.state)', JS)                          # what the person chose in the Chat
 
     def test_a_limit_shows_its_study_and_its_proposal_is_read_in_the_page_with_accept_and_refuse(self):
-        self.assertIn('api("POST", "api/self-limits/study", stop ? { key, stop: true } : { key })', JS)      # start, and stop
+        self.assertIn('api("POST", "api/self-limits/study", stop ? { key, stop: true } : notes ? { key, notes } : { key })', JS)      # start, stop, and rework with the person's words
         self.assertIn('api("POST", "api/self-limits/proposal", { key, decision })', JS)
         self.assertIn('"api/self-limits/proposal?" + new URLSearchParams({ key })', JS)
         for needle in ('answerProposal(l.key, "accept")', 'answerProposal(l.key, "refuse")', "diffView(ch.diff)", "pr.analysis", "j.problems", "t.passed",
@@ -75,6 +75,7 @@ class LessonsPageTest(unittest.TestCase):
         self.assertNotIn("showModal", JS)                                             # read in the page: no window opens
         self.assertNotIn("innerHTML", JS)                                             # the proposal and its diff enter the page as text
         self.assertIn('T("ls.prop.capability.text", cap.id, cap.what, cap.when', JS)        # what the harness will know it can do, read with the proposal
+        self.assertIn('studyLimit(l.key, false, how.value.trim())', JS)               # the third answer: rework it, with the person's words
         self.assertIn(".ls-diff", CSS)
         self.assertIn(".ls-block.ls-wide { column-span: all;", CSS)                    # an open proposal is read across the page, not in one column
         self.assertNotIn('"ls-add" :', JS)                                            # the diff's lines do not borrow the class of the form that adds a lesson

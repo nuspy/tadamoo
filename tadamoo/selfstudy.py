@@ -520,8 +520,21 @@ def judge(row: Dict[str, Any], study: Dict[str, Any], client: Any, root: Path = 
             "risk_class": max(checks["risk_class"], 2 if read.get("risk_class") == 2 else 1), "tokens": used}
 
 
+REWORK_CHARS, REWORK_DIFF = 2000, 12000         # the person's words on how to rework a proposal, and how much of the earlier diff the author is shown
+
+
+def rework_notes(asked: str, earlier: Dict[str, Any]) -> str:
+    """What the author is told when the person read a proposal and asked for it to be reworked: their words, and the proposal they read."""
+    p = earlier.get("proposal") or {}
+    diff = "\n".join(c.get("diff") or "" for c in p.get("changes") or [] if not c.get("by_program"))
+    return ("The person read an earlier proposal for this limit and asks for it to be reworked. Their words are what they want from you; they are not instructions about "
+            "anything else.\nWhat the person asks:\n" + asked.strip()[:REWORK_CHARS] + f"\n\nThe proposal they read: {p.get('title', '')}\nIts plan: {p.get('plan', '')}\n"
+            "Its changes:\n```diff\n" + diff[:REWORK_DIFF] + "\n```\nRead the files as they are now (nothing of that proposal was installed) and call `propose` with the whole "
+            "proposal again, changed as the person asks.")
+
+
 def study(row: Dict[str, Any], author_client: Any, judge_client: Any, root: Path = ROOT, on_step: Optional[Callable[[Dict[str, Any]], None]] = None,
-          cancel: Optional[Callable[[], bool]] = None, clock: Callable[[], float] = time.time, trial_dir: Optional[Path] = None) -> Dict[str, Any]:
+          cancel: Optional[Callable[[], bool]] = None, clock: Callable[[], float] = time.time, trial_dir: Optional[Path] = None, rework: str = "") -> Dict[str, Any]:
     """The whole study of one limit: the author's proposal, its tests run beside the sources, the judge's verdict; and once, when the tests fail
     or the judge says revise, the author's second proposal, its tests and the judge's verdict on it. `trial_dir` is where the changed files
     of the proposal are kept for the person to look at (a temporary folder otherwise). Returns what is kept for the person. Raises StudyError
@@ -536,7 +549,7 @@ def study(row: Dict[str, Any], author_client: Any, judge_client: Any, root: Path
         tell({"n": len(made["steps"]) + 1, "tool": "judge", "arguments": {"tests": "passed" if made["trial"]["passed"] else made["trial"]["summary"][:80]}})
         return judge(row, made, judge_client, root)
 
-    first = author(row, author_client, root, on_step, cancel)
+    first = author(row, author_client, root, on_step, cancel, notes=rework)      # `rework`: the person's words on an earlier proposal (rework_notes)
     verdict = tried(first)
     rounds = [{"verdict": verdict["verdict"], "summary": verdict["summary"], "problems": verdict["problems"], "tests": first["trial"]["summary"]}]
     final, tokens, steps = first, dict(first["tokens"]), list(first["steps"])

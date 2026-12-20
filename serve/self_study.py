@@ -23,8 +23,9 @@ class Studies:
     def _limits(self) -> selflimits.Limits:
         return selflimits.Limits(self.dir)
 
-    def start(self, key: str) -> Dict[str, Any]:
-        """Starts the study of a limit whose development the person asked for; one that is already running is left as it is. KeyError: no such limit."""
+    def start(self, key: str, notes: str = "") -> Dict[str, Any]:
+        """Starts the study of a limit whose development the person asked for; one that is already running is left as it is. `notes`: the person read
+        the proposal and says how to rework it; the author gets their words and that proposal. KeyError: no such limit."""
         row = next((r for r in self._limits().rows() if r["key"] == key), None)
         if row is None:
             raise KeyError(key)
@@ -34,8 +35,9 @@ class Studies:
             stop = self._running[key] = threading.Event()
         if row["state"] not in selflimits.DEVELOPING:
             self._limits().decide(key, "study")
+        earlier = selfstudy.load(self.dir, key) if notes.strip() else None
         status = selfstudy.write_status(self.dir, key, "running", step=0, note="")
-        threading.Thread(target=self._run, args=(row, stop), name="self-study", daemon=True).start()
+        threading.Thread(target=self._run, args=(row, stop, notes.strip() if earlier else "", earlier), name="self-study", daemon=True).start()
         return status
 
     def stop(self, key: str) -> None:
@@ -44,15 +46,17 @@ class Studies:
         if flag is not None:
             flag.set()
 
-    def _run(self, row: Dict[str, Any], stop: threading.Event) -> None:
+    def _run(self, row: Dict[str, Any], stop: threading.Event, notes: str = "", earlier: Optional[Dict[str, Any]] = None) -> None:
         key = row["key"]
 
         def step(s: Dict[str, Any]) -> None:
             selfstudy.write_status(self.dir, key, "running", step=s.get("n", 0), note=str(s.get("tool") or ""))
         try:
             result = selfstudy.study(row, self.client_for("self_author"), self.client_for("self_judge"), root=self.root, on_step=step, cancel=stop.is_set,
-                                     trial_dir=selfstudy.folder_of(self.dir, key) / "changed-files")
+                                     trial_dir=selfstudy.folder_of(self.dir, key) / "changed-files", rework=selfstudy.rework_notes(notes, earlier) if notes and earlier else "")
             result["models"] = {"author": self.names("self_author"), "judge": self.names("self_judge")}
+            if notes and earlier:
+                result["reworked"] = notes[:selfstudy.REWORK_CHARS]         # the person's words this proposal answers
             selfstudy.save(self.dir, result)
             self._limits().decide(key, "proposed")
             selfstudy.write_status(self.dir, key, "ready")

@@ -4,12 +4,14 @@ few words ("stato??", "ok", "passami il file").
 The subject is set once the conversation has said enough: at once when the first message names it, else after one or two exchanges, the
 answers included. Plain code finds the words that say something; when the technical session can answer, one short call names the subject and
 its key words, only when the subject is set and when it changes. A short message never changes the subject; a long one that shares almost
-nothing with it starts a new one."""
+nothing with it starts a new one. In a conversation that call runs beside the work (`background`): the request that sets the subject is served
+with the words plain code found, and the name the technical session gives is used from the next request on."""
 from __future__ import annotations
 
 import json
 import logging
 import re
+import threading
 import time
 from collections import Counter
 from typing import Any, Callable, List, Optional
@@ -60,11 +62,14 @@ class Topic:
     """The subject of one conversation. `update(message)` is True when the message set the subject or changed it: the notes are then chosen
     again by `query()`; `heard(answer)` adds an answer to what the subject is read from while it is not set."""
 
-    def __init__(self, client: Callable[[], Any] = lambda: None) -> None:
+    def __init__(self, client: Callable[[], Any] = lambda: None, background: bool = False) -> None:
         self.client = client
+        self.background = background                # the technical session names the subject beside the work: nobody waits for it
         self.words: List[str] = []
         self.label = ""
         self.texts: List[str] = []
+        self._naming: Optional[threading.Thread] = None
+        self._named_since = False                   # the name arrived after the last request: the next one takes the notes of the named subject
 
     def heard(self, answer: str) -> None:
         if not self.words and answer:
@@ -72,11 +77,12 @@ class Topic:
 
     def update(self, message: str) -> bool:
         terms = set(key_words(message or "", limit=10 ** 6))
+        named, self._named_since = self._named_since, False
         if self.words:
             if len(terms) >= CHANGE_TERMS and len(terms & set(self.words)) < CHANGE_SHARED:
                 self._set([message])
                 return True
-            return False
+            return named
         self.texts.append((message or "")[:TEXT_CHARS])
         joined = "\n".join(self.texts)
         if len(key_words(joined, limit=10 ** 6)) < TOPIC_TERMS:
@@ -92,11 +98,25 @@ class Topic:
         text = "\n".join(texts)[-TEXT_CHARS:]
         self.texts = []
         self.words, self.label = key_words(text), ""
-        named = self._named(text)
-        if named:
-            label, words = named
-            self.label = label
-            self.words = list(dict.fromkeys([*words, *self.words]))[:KEYWORDS]
+        found = list(self.words)
+
+        def name() -> None:
+            named = self._named(text)
+            if named and self.words == found:               # the subject is still the one that was sent to be named
+                label, words = named
+                self.label = label
+                self.words = list(dict.fromkeys([*words, *found]))[:KEYWORDS]
+                self._named_since = self.background
+        if not self.background:
+            name()
+            return
+        self._naming = threading.Thread(target=name, name="topic", daemon=True)
+        self._naming.start()
+
+    def wait(self, timeout: float = 30.0) -> None:
+        """Waits for a name that is being given beside the work (for a caller that must read it at once)."""
+        if self._naming is not None:
+            self._naming.join(timeout)
 
     def _named(self, text: str) -> Optional[tuple]:
         """(subject, key words) from the technical session, or None when it is off or cannot answer."""

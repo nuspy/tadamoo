@@ -112,9 +112,13 @@ def outcomes_in(said: str) -> List[str]:
     return found[:MAX_OUTCOMES]
 
 
+NOTHING_ASKED: List[str] = []         # what the writer of the objective returns for a message that asks for nothing (told apart from "no objective" by identity)
+
+
 def make_objective(enabled: Callable[[], bool], client: Any = None) -> Callable[[str], List[str]]:
     """What the agent loop calls with a request when it starts: the outcomes the request asks for, written by the technical session; none when
-    the switch is off, there is no session, the request does not fit it or the call fails."""
+    the switch is off, there is no session, the request does not fit it or the call fails. For a message the writer says asks for nothing (thanks,
+    a greeting) it returns NOTHING_ASKED itself: there is nothing to check at the end."""
     def write(request: str) -> List[str]:
         if not enabled() or client is None or not side_uses.enabled("completion_check") or not (request or "").strip():
             return []
@@ -128,7 +132,9 @@ def make_objective(enabled: Callable[[], bool], client: Any = None) -> Callable[
         try:
             reply = client.chat_completion(messages=[{"role": "system", "content": OBJECTIVE_SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
                                            timeout=side_uses.param("completion_check", "timeout_s"), extra={**function_levels.extra("completion_check"), **extra})
-            return outcomes_in(reply["choices"][0]["message"].get("content") or "")
+            said = reply["choices"][0]["message"].get("content") or ""
+            found = outcomes_in(said)
+            return NOTHING_ASKED if not found and re.sub(r"<think>.*?</think>", "", said, flags=re.S).strip().strip(".").lower() == "none" else found
         except Exception as exc:                      # a failed extra call leaves the request without a written objective
             log.info("objective: skipped: %s", type(exc).__name__)
             return []

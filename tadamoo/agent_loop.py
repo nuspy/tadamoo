@@ -21,7 +21,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from tadamoo.audit import AuditLedger
 from tadamoo.local_time import local_now, local_time_line  # noqa: F401 - also imported from here
 from tadamoo.checkpoints import CheckpointManager, call_paths
-from tadamoo.completion import call_lines, note as final_check_note
+from tadamoo.completion import NOTHING_ASKED, call_lines, note as final_check_note
 from tadamoo.step_log import StepLog
 from tadamoo.client import TadamooClient, TadamooError, StreamCancelled, extract_reasoning_and_content
 from tadamoo.context import ContextManager, fence_untrusted, wire_messages
@@ -423,6 +423,8 @@ class AgentLoop:
                 found = write(asked)
             except Exception:
                 found = []
+            if found is NOTHING_ASKED and not steer and self.mission is mission:
+                mission["nothing_asked"] = True                   # thanks, a greeting: the answer is not checked against a request that asks for nothing
             if found and self.mission is mission:
                 kept = list(mission.get("objective") or []) if steer else []
                 mission["objective"] = (kept + [o for o in found if o not in kept])[:OBJECTIVE_MAX]
@@ -1614,7 +1616,11 @@ class AgentLoop:
         if getattr(getattr(self.tools, "limit_ask", None), "left_waiting", False):
             self._completion_closed = True                    # the person left this request for a tool that is being developed: it is undone by their choice, not by the agent's
         if self.completion is not None and not self._completion_closed:
-            found = self.completion(self._request_words(), content, self._work_line(), self._call_lines(), self._objective())
+            objective = self._objective()
+            if (self.mission or {}).get("nothing_asked"):
+                self._completion_closed = True
+        if self.completion is not None and not self._completion_closed:
+            found = self.completion(self._request_words(), content, self._work_line(), self._call_lines(), objective)
             if found and self._completion_rounds < MAX_COMPLETION_ROUNDS:
                 self._completion_rounds += 1
                 self.mission["completion_rounds"] = self._completion_rounds

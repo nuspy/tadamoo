@@ -183,6 +183,12 @@ def test_a_study_goes_back_to_the_author_once_when_the_judge_asks_or_its_tests_f
     result = selfstudy.study(ROW, author, Scripted(verdict("revise", ["drop the edit"]), verdict("approve")), root=root, trial_dir=tmp_path / "t2")
     assert result["proposal"]["title"] == "bye" and result["judge"]["verdict"] == "revise" and result["checks"]["tests"]["passed"] is True      # a correction that breaks its tests is not what the person reads
     assert [r.get("kept", True) for r in result["rounds"]] == [True, False] and (tmp_path / "t2" / "tadamoo" / "tools" / "hello.py").is_file()
+    earlier = {"proposal": result["proposal"]}                                 # the person read it and says how to rework it
+    author = Scripted(reply(("propose", {**PROPOSAL, "title": "bye, as asked"})))
+    again = selfstudy.study(ROW, author, Scripted(verdict("approve")), root=root, rework=selfstudy.rework_notes("say farewell instead of bye", earlier))
+    told = author.sent[0][-1]["content"]
+    assert again["proposal"]["title"] == "bye, as asked" and "What the person asks:\nsay farewell instead of bye" in told and "The proposal they read: bye" in told
+    assert "+++ b/tadamoo/tools/bye.py" in told and "selfmade_register.py" not in told and "nothing of that proposal was installed" in told
     nothing = {**PROPOSAL, "changes": [], "analysis": "it can be done already"}
     result = selfstudy.study(ROW, Scripted(reply(("propose", nothing))), Scripted(verdict("approve")), root=root)
     assert result["proposal"]["changes"] == [] and result["checks"]["tests"]["ran"] is False
@@ -213,6 +219,15 @@ def test_what_is_kept_for_the_person_and_the_servers_studies(root, tmp_path):
     assert all("after" not in c for c in whole["proposal"]["changes"]) and "+    return \"hello\"" in (selfstudy.folder_of(folder, row["key"]) / selfstudy.PATCH).read_text(encoding="utf-8")
     assert (selfstudy.folder_of(folder, row["key"]) / "changed-files" / "tadamoo" / "tools" / "bye.py").is_file()      # the changed files, kept beside the proposal
     assert (root / "tadamoo" / "tools" / "hello.py").read_text(encoding="utf-8") == HELLO and not (root / "tadamoo" / "tools" / "bye.py").exists()      # the sources: untouched
+    models["self_author"].replies.append(reply(("propose", {**PROPOSAL, "title": "bye, reworked"})))
+    models["self_judge"].replies.append(verdict("approve"))
+    studies.start(row["key"], notes="use the whole word")                      # the third answer: rework it, and how
+    for _ in range(200):
+        if (selfstudy.read_status(folder, row["key"]) or {}).get("state") != "running":
+            break
+        time.sleep(0.1)
+    reworked = studies.proposal(row["key"])
+    assert (reworked["proposal"]["title"], reworked["reworked"]) == ("bye, reworked", "use the whole word") and "What the person asks:\nuse the whole word" in models["self_author"].sent[-1][-1]["content"]
     with pytest.raises(ValueError):
         studies.decide(row["key"], "install")
     studies.decide(row["key"], "accept")

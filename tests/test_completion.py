@@ -194,6 +194,28 @@ def test_a_request_the_person_left_to_wait_for_a_new_tool_is_not_checked_and_the
     assert looks == ["hello", "unused"] and asker.left_waiting is False               # the next request is checked as usual (one note, one more look)
 
 
+def test_a_message_that_asks_for_nothing_is_not_checked_and_a_failed_writer_does_not_skip_the_check(tmp_path, monkeypatch):
+    monkeypatch.setattr(completion, "side_extra_for", lambda *a, **k: {"cache_slot": 1})
+    side_uses.save("completion_check", on=True)
+    assert completion.make_objective(lambda: True, Judge("none"))("Grazie, va bene così.") is completion.NOTHING_ASKED
+    assert completion.make_objective(lambda: True, Judge("None."))("thanks") is completion.NOTHING_ASKED
+    for other in (completion.make_objective(lambda: True, Judge(""))("thanks"), completion.make_objective(lambda: False, Judge("none"))("thanks"), completion.make_objective(lambda: True, None)("thanks")):
+        assert other == [] and other is not completion.NOTHING_ASKED                # no answer, the switch off, no session: not the same as "asks for nothing"
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    looks = []
+    agent, _ = make(ws, ScriptedClient(say("Prego!"), say("unused")), permissions=PermissionManager(level=PermissionLevel.AUTO))
+    agent.objective = lambda request: completion.NOTHING_ASKED
+    agent.completion = lambda *a: looks.append(a[1]) or "something is missing"
+    agent.run("Grazie, va bene così.")
+    assert looks == [] and agent.mission.get("nothing_asked") is True               # thanks: no look, nobody sent back
+    agent, _ = make(ws, ScriptedClient(say("Prego!"), say("Prego di nuovo."), say("unused")), permissions=PermissionManager(level=PermissionLevel.AUTO))
+    agent.objective = lambda request: []                                            # the writer gave nothing (it failed): the check runs as before
+    agent.completion = lambda *a: looks.append(a[1]) or "something is missing"
+    agent.run("Grazie, va bene così.")
+    assert looks == ["Prego!", "Prego di nuovo."]
+
+
 def test_the_calls_are_listed_short_and_a_long_list_keeps_its_start_and_end():
     from types import SimpleNamespace as NS
     done = lambda name, **args: NS(tool_name=name, arguments=args, is_error=False)      # noqa: E731

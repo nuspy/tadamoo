@@ -4822,7 +4822,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _self_limit_study(self, what: str):
             """POST /api/self-limits/study {"key"}: starts the study of a limit (an author model writes the proposed change, a judge model checks it; nothing of
-            TaDaMoo is changed). {"key", "stop": true} stops it. POST /api/self-limits/proposal {"key", "decision": "accept" or "refuse"}: the person's answer
+            TaDaMoo is changed). {"key", "stop": true} stops it; {"key", "notes"} starts it again from the proposal the person read, reworked as their words say. POST /api/self-limits/proposal {"key", "decision": "accept" or "refuse"}: the person's answer
             to a proposal: a yes is recorded and installs nothing, a no puts the limit on their list as the other way. Both answer with the list."""
             if not self._local_or_device():
                 self._discard_body()
@@ -4833,7 +4833,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     raise ValueError('send {"key": the limit}')
                 studies = self._studies()
                 if what == "study":
-                    studies.stop(req["key"]) if req.get("stop") is True else studies.start(req["key"])
+                    studies.stop(req["key"]) if req.get("stop") is True else studies.start(req["key"], req["notes"] if isinstance(req.get("notes"), str) else "")
                 else:
                     studies.decide(req["key"], str(req.get("decision") or ""))
                 return self._json(200, {"limits": studies.rows()})
