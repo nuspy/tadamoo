@@ -22,6 +22,7 @@ from tadamoo.audit import AuditLedger
 from tadamoo.local_time import local_now, local_time_line  # noqa: F401 - also imported from here
 from tadamoo.checkpoints import CheckpointManager, call_paths
 from tadamoo.completion import NOTHING_ASKED, call_lines, note as final_check_note
+from tadamoo.tool_list import USE as USE_TOOL, unwrap as unwrap_use_tool
 from tadamoo.step_log import StepLog
 from tadamoo.client import TadamooClient, TadamooError, StreamCancelled, extract_reasoning_and_content
 from tadamoo.context import ContextManager, fence_untrusted, wire_messages
@@ -672,6 +673,22 @@ class AgentLoop:
         return (found, True) if found else (name, False)
 
     def parse_calls(self, message: Dict[str, Any], content: str, repair: bool = True) -> List[ParsedCall]:
+        """Tool calls of one assistant message, a `use_tool` call read as a call of the tool it names (tadamoo/tool_list.py): from here on it is
+        that tool's call, with its own permission, record and result."""
+        calls = self._parse_calls(message, content, repair)
+        for call in calls:
+            if call.name == USE_TOOL and not call.error:
+                name, args, error = unwrap_use_tool(call.arguments)
+                if not error and self.tools.get(name) is None:
+                    found, near = self.tools.resolve(name) if repair else ("", [])
+                    name, error = (found, "") if found else (name, f"There is no tool '{name}'." + (f" Did you mean {', '.join(near)}?" if near else "") + " The list of your tools names them.")
+                if error:
+                    call.error = error
+                else:
+                    call.name, call.arguments = name, args
+        return calls
+
+    def _parse_calls(self, message: Dict[str, Any], content: str, repair: bool = True) -> List[ParsedCall]:
         """Tool calls of one assistant message: the structured field if present, else tags in `content`.
 
         `content` is the visible text without reasoning, so a call quoted inside <think> never runs. A name or arguments that can be mended

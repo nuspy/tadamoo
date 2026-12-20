@@ -129,6 +129,7 @@ class ToolDefinition:
     outward: bool = False        # sends something the model wrote (an address, a query, a form) out of this PC
     tier: int = 1                # where its definition goes in the tool list: STABLE, SESSION or EXTERNAL (see ToolRegistry.schemas)
     cold: bool = False           # listed with one line and the skeleton of its schema; the full definition comes from tool_help (see ToolRegistry.set_cold)
+    listed: bool = False         # not among the definitions: named in a list of the prompt and run through use_tool (tadamoo/tool_list.py)
 
 
 def validate_arguments(name: str, schema: Dict[str, Any], arguments: Any) -> Dict[str, Any]:
@@ -219,6 +220,7 @@ def split_description(parameters: Dict[str, Any], arguments: Any) -> "tuple[Any,
 class ToolRegistry:
     def __init__(self, default_timeout: Optional[float] = _UNSET) -> None:
         self._tools: Dict[str, ToolDefinition] = {}
+        self.on_call: Optional[Callable[[str], None]] = None      # told the name of every tool that is run
         self._default_timeout = default_timeout              # seconds; None: no limit unless a tool has its own; unset: the person's limit
         self._timeouts: Dict[str, Optional[float]] = {}      # a tool's own limit (None: no limit for that tool)
 
@@ -285,6 +287,8 @@ class ToolRegistry:
         for the person (see DESCRIPTION_KEYS); the tool's own parameters are not changed."""
         out = []
         for t in sorted(self._tools.values(), key=lambda t: (t.tier, t.name)):
+            if t.listed:
+                continue
             key = description_key(t.parameters)
             parameters = skeleton(t.parameters) if t.cold else t.parameters
             if key is not None:
@@ -305,6 +309,20 @@ class ToolRegistry:
 
     def cold_names(self) -> List[str]:
         return sorted(t.name for t in self._tools.values() if t.cold)
+
+    def set_listed(self, names: List[str]) -> List[str]:
+        """Take these tools out of the definitions: the prompt names them in a list and `use_tool` runs them (tadamoo/tool_list.py). They stay
+        registered: a call of one is checked and run as before. Returns the ones that exist."""
+        done = []
+        for name in names:
+            tool = self._tools.get(name)
+            if tool is not None:
+                tool.listed = True
+                done.append(name)
+        return done
+
+    def listed_names(self) -> List[str]:
+        return sorted(t.name for t in self._tools.values() if t.listed)
 
     def describe(self, name: str) -> str:
         """The whole definition of a tool: its description and its parameters as JSON schema."""
@@ -347,6 +365,11 @@ class ToolRegistry:
         tool = self.get(name)
         if tool is None:
             raise KeyError(f"Unknown tool: '{name}'")
+        if self.on_call is not None:
+            try:
+                self.on_call(name)                      # how often each tool is used (tadamoo/tool_list.py)
+            except Exception:
+                pass
         try:
             arguments = validate_arguments(name, tool.parameters, self.coerce(name, arguments)[0])
         except ToolArgumentError as exc:

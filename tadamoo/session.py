@@ -2520,6 +2520,12 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
             bridge.call_tool = lambda name, arguments: built.agent.call_tool(name, arguments)
             bridge.model_client = ProfiledClient(client_for("executor", here))
             session.wire_mods_info(bridge)
+    if cfg.frequent_tools:                              # every tool of the conversation is registered: the ones used often stay defined, the others become a list
+        from tadamoo import tool_list
+        usage = getattr(built.agent.tools, "usage", None)
+        if usage is not None:
+            usage.seed(data_dir_for(Path(cfg.workspace)).parent)       # the first time: the calls the audit ledgers already hold
+        tool_list.apply_to(built, usage)
     restored = session.restore()
     emit({"event": "ready", "session": sid, "restored": restored, "pid": os.getpid(), "blocked": session.blocked,
           "parked": session.parked_questions()})
