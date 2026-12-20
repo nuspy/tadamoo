@@ -198,6 +198,19 @@ The code in this repository is not licensed under one licence. What is whose:
 
 The summary is for orientation; the text of [LICENSE](LICENSE) is what binds.
 
+## Contributions
+
+A change sent to this repository (a pull request, a patch, a file, a text) becomes part of the project, so that it can be distributed with the rest of the code and on the same terms. Whoever sends one agrees to the following, whether a person wrote the change or a model wrote it on their installation of TaDaMoo, the self-improvement function included.
+
+1. **Assignment.** You assign to Andrea Taini, the owner of the project, all rights in the contribution: copyright and every related right, worldwide and for their whole duration. The owner may use it, change it, distribute it and license it together with the rest of the code, under the licence of this repository and under any other licence given for that code, commercial ones included.
+2. **Where the law does not allow an assignment,** you give the owner instead a perpetual, worldwide, irrevocable, royalty-free and transferable licence to do the same, with the right to sublicense and to relicense, and you do not assert moral rights against that use as far as the law allows.
+3. **You keep the use of what you wrote.** The owner gives you back a perpetual, worldwide, non-exclusive, royalty-free licence to use your own contribution as you like.
+4. **What you declare.** The contribution is yours to give: you wrote it, or the model on your installation wrote it at your request, and nobody else (an employer, a client) has a claim on it or they have agreed. It holds no secrets and no personal data. Where it includes code of others, you say which and under what licence, and that licence allows this.
+5. **No obligation, no payment, no warranty.** The owner may accept, change or refuse a contribution, and owes nothing for it. It is given as it is.
+6. **Acceptance.** Sending the contribution is the acceptance of this text.
+
+This does not change the licence of other people's code already in the repository.
+
 ## Credits
 
 Basalt-Plus is a fork of [Basalt](https://github.com/jesdga95/basalt) by jesdga95 (MIT), itself a fork of [Strata](https://github.com/Niko1221/Strata) by Niko1221 (MIT). The copyright notices of both projects and of the code they include (ggml, llama.cpp and others) are kept in [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES). The model files derive from Qwen3.8-Flash-Next and are under the [Qwen Community License 1.0](https://huggingface.co/Qwen/Qwen3.8-Flash-Next/blob/main/LICENSE), not MIT.

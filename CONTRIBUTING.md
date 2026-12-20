@@ -72,6 +72,8 @@ Basalt is a local inference engine for NVIDIA Blackwell GPUs. Every rule below e
 - A few hours of remote access to a machine speeds up development.
 - Or sponsor the project through GitHub Sponsors (the repository's Sponsor button): it pays for tokens for agentic development and for time on different hardware to test on.
 
-## License
+## License and contributions
 
-Basalt is MIT licensed and includes code from Strata (MIT, Copyright (c) 2026 Niko1221 and the Strata contributors). By contributing you agree your contribution is licensed under the same terms. See `LICENSE` and `THIRD_PARTY_LICENSES`.
+The new and modified code of this repository is licensed under the Basalt Win+GUI Community and Commercial License ([LICENSE](LICENSE)), not under MIT. The code of others in it (Strata, upstream Basalt, ggml, llama.cpp and the rest) keeps its own licence, mostly MIT, as listed in `THIRD_PARTY_LICENSES`.
+
+By sending a contribution you assign your rights in it to the owner of the project, so that it can be distributed with the rest of the code under that same licence. The terms are the section "Contributions" of the [README](README.md#contributions): the assignment (where the law does not allow one, a perpetual licence with the right to relicense), a licence back to you for what you wrote, your declaration that the contribution is yours to give and holds no secrets, and no payment. It holds whether a person wrote the change or a model wrote it on their installation. Sending the contribution is the acceptance.

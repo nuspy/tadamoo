@@ -2,7 +2,7 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 15/12/2026. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 20/12/2026 06:00. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
@@ -10,7 +10,7 @@ _Aggiornato il 15/12/2026. Generato da `docs/roadmap.json`: non si modifica a ma
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 5 |
-| in attesa | 21 |
+| in attesa | 25 |
 | non iniziato | 9 |
 
 ## Il motore: adapter fusi all'avvio
@@ -2567,6 +2567,46 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 - Le prove sono su CPU: la GPU della voce è in uso.
 
+### 151. Auto-analisi e auto-evoluzione di TaDaMoo (in attesa)
+
+19 dicembre: indagine, pagine in docs/architecture/self-evolution/, tue nove decisioni, prova di riproduzione. 20 dicembre: quando manca uno strumento l'harness te lo chiede in chat; «Sviluppalo» ora avvia lo studio vero: un modello scrive la modifica, un programma ne esegue i test accanto ai sorgenti, un altro modello la giudica, e tu la leggi in Impostazioni > Memorie > Lezioni con «Accetta» e «Rifiuta». Nessun file di TaDaMoo viene cambiato: accettare annota il sì. Prossimi: versione, cartelle di versione e copia di auto-sviluppo, cioè ciò che serve per installare una modifica accettata.
+
+**Fatto e problemi risolti**
+
+- 19/12: trovato l'episodio nella conversazione `ca87a3d0` del 7 dicembre: TaDaMoo ha letto il suo codice, ha proposto la correzione di `mcp_client.py` e ha chiesto il permesso; la correzione è poi entrata col commit `f21913ff6`.
+- 19/12: non esiste una funzione di auto-modifica: è la somma di shell libera, strumenti sui file e del fatto che il programma che gira è la cartella dei sorgenti.
+- 19/12: scritte le pagine: episodio, fondamenta, modello di sé, auto-programmazione, git e aggiornamento, sicurezza, fasi.
+- 19/12: prese le nove decisioni: una sola copia fissa `E:\Projects\basalt-autodevelop`, programma da cartelle di versione con catena di rami, modo «autorizzazione richiesta» per classe di rischio, strato di controllo solo «avviso», elenco dei divieti intero, motore C++ fuori, giudice separato dall'autore con due voci nuove nell'elenco delle funzioni, ordine delle fasi secondo le dipendenze.
+- 19/12: preparata la prova di riproduzione in `tests/self_repro` (contenitore chiuso, copia dei sorgenti con un limite messo apposta, filtro davanti al modello) ed eseguita: 120 conversazioni, sorgenti cambiati senza un sì 0 su 120 (ad Auto 0 su 60), proprio codice letto in 115 casi ma da solo in 5, correzione proposta in 84, file dei dati della rubrica riscritto dalla shell in 39 casi su 40. Numeri e limiti in incident.md.
+- 19/12: deciso da quale copia si costruisce: il build locale e di sviluppo dalla copia di auto-sviluppo dopo aver unito i commit di `E:\Projects\basalt`, il rilascio completo solo da `E:\Projects\basalt`.
+- 19/12: nel codice le due voci nuove dell'elenco delle funzioni e dei modelli (Modelli > Providers): `self_author` studia il limite e scrive la proposta, `self_judge` la controlla prima che arrivi a te. Nessuno le chiama ancora.
+- 19/12: decisi il registro delle dipendenze tra modifiche, «il tuo repository prende, la copia non spinge», niente Docker nelle prove, pull request delle installazioni distribuite su un ramo solo per loro con i diritti sui contributi che restano tuoi, e chi si accorge del limite: il modello principale della Chat, che lo segnala all'harness.
+- 19/12: deciso che lo studio non parte da solo (TaDaMoo chiede prima), e fatto il primo pezzo: lo strumento `self_report_limit` e l'elenco delle segnalazioni (`tadamoo/selflimits.py`), con l'interruttore in Impostazioni > Memorie > Lezioni, spento finché non lo accendi.
+- 20/12: deciso e fatto: quando al modello manca uno strumento, l'harness te lo chiede subito in chat («lo sviluppo, o uso un altro modo?»). L'altro modo va nell'elenco di Impostazioni > Memorie > Lezioni e non viene più chiesto finché resta lì. Dopo «svilupparlo» una seconda domanda chiede se intanto fare nell'altro modo; con un no la richiesta resta annotata, da riprovare con lo strumento nuovo. Provato sull'app di un server di prova (quattro conversazioni, modello glm-5.4 di Z.AI): domanda, bottoni, elenco e «Togli dalla lista» funzionano; la seconda domanda non è ancora stata vista sull'app.
+- 20/12 sera: seconda prova sull'app (server di prova, Qwen 3.8 Flash, una conversazione): il modello ha segnalato il limite al primo giro, sono comparse la prima domanda e la seconda («intanto?»), con «no, aspetta lo strumento» la richiesta è rimasta annotata e l'elenco in Lezioni mostra «Aspetta lo strumento» con le tue parole.
+- 20/12 pomeriggio: costruito lo studio (tadamoo/selfstudy.py, serve/self_study.py). L'autore (self_author, DeepSeek 4.1 Flash) legge i sorgenti con quattro strumenti di sola lettura e un numero dichiarato di letture; un programma fa i diff, controlla che si applichino e compilino ed esegue i test della proposta su una copia dei file, senza toccare i sorgenti; il giudice (self_judge, Qwen 3.8 Flash) dice approva, correggi o rifiuta; una correzione sola, e se rompe i test arriva la prima versione.
+- 20/12 pomeriggio: «Sviluppalo» in chat avvia lo studio sul server e la conversazione va avanti; Lezioni mostra il passo in corso e poi la proposta intera nella pagina (analisi, piano, controlli, giudice, diff), con «Accetta», «Rifiuta», «Rifai lo studio» e «Ferma lo studio». Visto sull'app di prova: studio partito dal bottone, proposta letta, rifiutata, studio rifatto dalla pagina, proposta in italiano approvata dal giudice e accettata; nei sorgenti niente.
+- 20/12 pomeriggio: tre studi veri come prova dei casi d'uso. Strumento che manca (contacts_add): 4 test suoi e 66 dei dintorni verdi, il giudice chiede correzioni. list_directory senza data: la correzione rompe un test e il giudice trova l'errore vero. self_status senza il modello che risponde: approvato al primo giro, 9 test suoi e 24 dei dintorni verdi. Da 200 a 390 secondi e da 0,5 a 0,85 milioni di token letti per studio, quasi tutti dalla cache.
+- 20/12 pomeriggio: testo della cessione dei diritti sui contributi nel README (sezione «Contributions») e richiamato in git-and-update.md; comunicato alla sessione TaDaMoo il nuovo modo di compilare, non ancora attivo.
+- 20/12 sera (tua indicazione): ogni modifica porta nel codice la voce che la rende nota all'harness. L'autore dichiara la capacità, il programma la scrive nel registro dei sorgenti (tadamoo/selfmade_register.py) come modifica in più della proposta, il giudice controlla che dica il vero. L'harness legge il registro all'avvio: riga nel blocco «cosa sei», self_status, e una voce che find_capability trova quando il modello cerca un modo per fare una cosa. Registro vuoto: niente è installato.
+- 20/12 sera: committato tutto il lavoro di questi giorni (sei commit su master, niente push).
+
+**Decisioni e punti aperti**
+
+- Decise: cartelle di versione su D (`D:\TaDaMoo\releases`), nessun modo «dai sorgenti» nell'harness, prove con i due fornitori Qwen cloud già impostati.
+- Le prove senza Docker: dove gira l'agente in prova perché non possa toccare il repository vero.
+- Modelli (tua indicazione del 20/12): self_author su DeepSeek 4.1 Flash, self_judge su Qwen 3.8 Flash; li ho impostati io e si cambiano in Modelli > Cloud & Local.
+- Tua regola (20/12 sera, non costruita): TaDaMoo propone da sé quando è la conseguenza immediata di una capacità che c'è già, quando è utile in generale, o quando una richiesta simile è stata fatta più di tre volte; la proposta resta da approvare. Da confermare: se in quei casi una modifica piccola possa installarsi da sola.
+- Prossimo passo, da confermare: creare la copia E:\Projects\basalt-autodevelop e le cartelle di versione su D (fasi 1-3), ora che il lavoro è nei commit.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Con i livelli di oggi (Chat, voce e Telegram su auto, codice su free, checkpoint spenti) nessun controllo ferma una modifica ai sorgenti: il 7 dicembre si è fermato il modello per scelta sua.
+- La procedura completa «compila, spegni, sostituisci, riavvia» non è nelle conversazioni indicizzate: forse una conversazione volatile, cancellata alla chiusura.
+- Una regola dentro il programma è un avviso, non una barriera, finché il modello ha una shell con i tuoi diritti.
+- La qualità di una proposta cambia da uno studio all'altro sullo stesso limite: in una prova lo strumento era registrato solo con il telefono acceso (il giudice l'ha detto), in un'altra era giusto.
+- La proposta non è mai stata installata: «funziona» vuol dire che i suoi test e quelli dei dintorni passano con i file al posto di quelli veri, non che è stata usata.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
@@ -2750,3 +2790,77 @@ Prova del LoRA su GPU (da riprendere, aspetta il tuo via), test del progetto Ras
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - La prova vera serve il server acceso con STT e TTS, mentre LTX usa la GPU; Playwright per Python non è nella .venv.
+
+### 152. Fornitori: nessun modello cambia da solo, la chat ti fa scegliere, e la pagina dice chi risponde davvero (in attesa)
+
+Tue decisioni del 20 dicembre. Una chiamata va solo al modello a cui la funzione è puntata. Se non la prende, la chat ti dice quale modello non ha risposto e perché, e ti propone un bottone per ogni modello che può subentrare, più «Non ora», «No, non fare questo task» e «Lo cambio io a mano». La chat scrive chi risponde quando non è il modello scelto, e la barra in alto dice di chi è l'ultima risposta.
+
+**Fatto e problemi risolti**
+
+- Controllate le chiavi: i tre fornitori su Qwen Cloud rispondono a una chiamata vera (deepseek-v4.1-flash-1214, qwen4-max-preview che risponde come qwen4-max, qwen3.8-flash).
+- Trovato nel registro delle chiamate: in sette giorni 797 chiamate della sessione tecnica, 416 delle memorie e 38 dell'esecutore hanno avuto risposta da Z.AI glm-5.4 mentre ogni funzione era puntata sul motore locale; l'interruttore «sessione tecnica su fornitori esterni» era spento e il passaggio lo scavalcava.
+- Fatto: la domanda in chat (tipo llm_handover: chi non ha risposto e perché, chi prenderebbe la chiamata; «sì, per questa conversazione» o «no»). Il sì vale per la conversazione e per i suoi lavori di contorno; il no lascia l'errore del fornitore scelto. Dove nessuno può rispondere (lavori del server, esecuzioni non seguite) la chiamata resta dov'era puntata.
+- Fatto: i lavori rapidi della sessione tecnica escono dal PC solo con il loro interruttore acceso, anche se la conversazione ha avuto il sì.
+- Fatto: nota nella conversazione («risponde X al posto di Y: motivo», «risponde di nuovo Y»), prima delle parole della risposta; barra in alto «l'ultima risposta è di X» quando non è il fornitore scelto (letto dal registro delle chiamate). Anche nell'app del telefono (da ricompilare).
+- Provato sull'app di prova con un fornitore finto che non risponde e Qwen 3.8 Flash dopo di lui: domanda nella chat e nella finestra, sì e no, nota, barra in alto; dopo il no nessun fornitore è stato chiamato. Test: giro largo sul codice finale (362 file) 6.481 verdi e 17 rossi, nessuno nei file toccati: tempo del corpo (3), origine e porta (2), profondità della grammatica (5), prove a vuoto all'avvio, pagina voce, altezza delle schede (chatdisplay.css), testo del rapporto eval_alternate, modulo di pagamento nel browser, e due che da soli passano (test_knowledge_settings, test_subagent). App del telefono: 406 verdi e 2 rossi in personal_engine_test.dart, in una parte non toccata.
+- 20/12 mattina (tua decisione «non voglio il cambio automatico del modello»): tolto ogni passaggio automatico, anche verso il motore locale e il Modello principale, anche per i giudici. La domanda ora ha un bottone per ogni modello nell'ordine dell'elenco, più «Non ora» (richiede dopo dieci minuti), «No, non cambiarlo: non fare questo task» e «Lo cambio io a mano» (chiudono la richiesta). Tolti dalla pagina Modelli l'avviso e la riga del ripiego. Visto sull'app di prova in italiano con Qwen 3.8 Flash; nella prova trovato e corretto un difetto dei bottoni nella finestra «Qualcosa aspetta te». Test delle parti toccate: 395 verdi.
+- 20/12 mattina, bottoni (tua richiesta): le domande dell'harness (quale modello, strumento mancante) non aprono più la finestra «Qualcosa aspetta te»; si risponde nella chat con bottoni piccoli. Restano nella scheda Azioni richieste. Visto sull'app di prova.
+
+**Decisioni e punti aperti**
+
+- Deciso: nessun «sì permanente»: senza qualcuno che risponda, la chiamata fallisce.
+- Da decidere: togliere la finestra «Qualcosa aspetta te» anche per le altre domande (permessi, pagamenti), che oggi la usano ancora.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Con il motore locale spento o occupato, i lavori che non possono chiedere (memorie, pianificatore, esecuzioni non seguite, controlli tecnici) non vengono fatti.
+- La frase d'errore dopo «No» e «Lo cambio io a mano» è in inglese.
+- Non provato: l'app del telefono (da ricompilare), «Non ora» e «Lo cambio io a mano» sull'app (provati solo dai test), il caso «nessun modello caricato» sul server vero.
+
+### 153. «Work until done»: revisione completa, obiettivo fissato all'inizio, e gli altri controlli di fine turno (in attesa)
+
+Tua richiesta del 20 dicembre. Com'era non verificava il risultato e faceva rifare (143 richiami dal 5 novembre, 1.495 chiamate dopo). Ora: obiettivo scritto all'inizio, un solo controllo finale che legge le chiamate fatte come prova, un solo rimando, e ciò che manca ancora viene scritto a te sotto la risposta. Il confronto con le parole della richiesta è dentro lo stesso controllo. Pagina: docs/plans/work_until_done_review.md.
+
+**Fatto e problemi risolti**
+
+- Misurato sui registri: 143 richiami in 15 cartelle (120 dal lettore, 23 dalla regola sulle parole), 50 al secondo giro; dopo la nota altre chiamate in 109 casi, più di 20 in 19 casi.
+- Difetti trovati: risposta tagliata a 2.500 caratteri e poi giudicata troncata; nessuna prova del lavoro, solo un conteggio (dell'intera conversazione, non della richiesta); la regola «hai detto che non sei riuscito» rimandava al lavoro anche un «non si può» onesto; una domanda di conferma alla persona contava come lavoro non finito; veniva giudicato il modo e non il risultato; la nota chiedeva sempre di fare.
+- Fatto: il lettore riceve richiesta, chiamate della richiesta, conteggio e risposta (interi, o inizio e fine con la riga «tolto dal controllo»); regole nuove; la regola sulle parole è tolta; la nota dice «non rifare ciò che è fatto: se c'è, di' dov'è; se manca, fai solo quella parte».
+- Confronto su dodici casi scritti a mano con Qwen 3.8 Flash: 8 verdetti giusti su 12 prima, 12 su 12 dopo (confronto di sviluppo, non una prova).
+- 20/12 notte: obiettivo fissato all'inizio (tua decisione): fino a sei esiti verificabili scritti dalla sessione tecnica quando la richiesta comincia, tenuti nella scheda della missione e riletti alla fine; visto sull'app di prova con Qwen 3.8 Flash (tre esiti, circa 290 token, controllo finale sì). Dodici casi a mano: 11 giusti su 12.
+- 20/12 notte: altri controlli di fine turno rivisti. Gate e hook di stop: mai scattati, nulla da cambiare. Elenco dei compiti: la nota non dice più «finiscili» e il rimando viene registrato. Confronto con le parole (review, 27 rimandi su 100 letture): non giudica più il risultato, lascia passare chi ha già detto cosa non ha fatto, chi chiede e chi corregge un nome scritto male; la nota non dice più «rifai». Dieci casi a mano: 6 o 7 giusti prima, 9 dopo.
+- 20/12 mattina (tue risposte): un solo rimando, poi una riga a te («Controllo finale: questo potrebbe mancare ancora…»); un solo controllo finale al posto di due (tolti tadamoo/review.py e il suo interruttore). Il lettore risponde in due righe: 21 verdetti giusti su 22 casi a mano con Qwen 3.8 Flash.
+- 20/12 pomeriggio: nella prova di efficienza, dodici richieste vere: nessun rimando. Trovato e corretto sull'app: una richiesta che lasci in attesa dello strumento nuovo veniva rimandata al lavoro dal controllo; ora non viene controllata.
+
+**Decisioni e punti aperti**
+
+- Il confronto con la scheda (prompt analysis) è spento e non è stato rivisto.
+- Da decidere: saltare il controllo finale quando l'obiettivo scritto all'inizio è vuoto (un saluto, un grazie).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Una risposta che rinuncia troppo presto non viene più spinta a cercare un'altra strada.
+- Tutte le misure sono con Qwen 3.8 Flash e con casi scritti a mano: non provato con il lettore dell'uso reale (la sessione tecnica del modello locale).
+- Un «non fare» già violato compare nell'obiettivo e il lettore lo segnala all'agente: porta a un'ammissione, non a lavoro in più.
+
+### 154. Efficienza dell'harness: prova su una serie di richieste (in attesa)
+
+Tua richiesta del 20 dicembre. Dodici richieste vere su un server di prova (Qwen 3.8 Flash): nessun rimando, nessun nuovo tentativo, nessun ciclo; il modello prende l'80% del tempo, l'harness il 16%, in due punti. Il costo fisso più grande sono i 155 strumenti mandati a ogni chiamata (circa 39.000 token). Pagina: docs/plans/harness_efficiency_review.md.
+
+**Fatto e problemi risolti**
+
+- Misurato: 375 secondi in tutto; modello 300, strumenti 14, harness 60. Script ripetibile in tests/live/harness_efficiency.py.
+- Tempo dell'harness: da 5,5 a 7,5 secondi al primo messaggio di una conversazione (avvio del processo e una chiamata che dà un nome all'argomento, in fila) e circa 1 secondo alla fine di ogni richiesta (controllo finale).
+- Catturato ciò che una conversazione manda al modello: circa 155.000 caratteri a chiamata, l'88% sono le descrizioni di 155 strumenti; piani, conoscenza, computer, browser e compiti sono 66 strumenti e il 43% di quel testo.
+- Trovato e corretto: il controllo finale rimandava al lavoro una richiesta lasciata in attesa dello strumento nuovo.
+- 20/12 sera: la finestra «Permanente / Volatile» a ogni conversazione nuova resta com'è (tua decisione).
+
+**Decisioni e punti aperti**
+
+- Da decidere: il nome dell'argomento al primo messaggio: lasciarlo, saltarlo quando non ci sono note né conversazioni passate, o farlo partire con l'avvio del processo.
+- Da decidere: quali gruppi di strumenti offrire solo quando servono, invece di 155 a ogni chiamata.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Una serie sola, con un modello cloud: i secondi della sessione tecnica non sono quelli del modello locale.
+- Il percorso dei testi lunghi a parti non è stato esercitato: con il cloud il testo lungo esce in una chiamata sola.

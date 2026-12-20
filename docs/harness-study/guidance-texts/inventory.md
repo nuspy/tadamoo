@@ -39,10 +39,10 @@ Prefix totals measured (Qwen3 tokenizer):
 ## 3. On an event (a note put in the conversation when something happens)
 
 All start with `[harness]` and are user-role messages unless stated.
-- `agent_loop.py:55` BUDGET_WARNING 145 / 33 (at 90% of a budget). `:57` GRACE_NOTE 158 / 40 (budget gone: no tool, final report). `:59` TODO_NOTE 152 / 33 (open checklist items at the end). `:65` CONTINUE_NOTE 147 / 32 (reply cut by the limit). `:67` SHORT_ANSWER_NOTE 151 / 33 (thinking used the whole output).
+- `agent_loop.py:55` BUDGET_WARNING 145 / 33 (at 90% of a budget). `:57` GRACE_NOTE 158 / 40 (budget gone: no tool, final report). `:59` TODO_NOTE 324 / 81 (open checklist items at the end). `:65` CONTINUE_NOTE 147 / 32 (reply cut by the limit). `:67` SHORT_ANSWER_NOTE 151 / 33 (thinking used the whole output).
 - `agent_loop.py:1016` skipped-calls note 231 / 58. `:1026` same-error note 157 / 41 (second failure in a row). `:1302` stop-hook denial (hook text plus "Continue the work, then answer again"). `:423` mission card after a fold (code-made).
 - `loop_guard.py:103,105,116,128,136`: repeat, repeat-stop, cycle, churn, failure-count notes, 31-50 tokens each, once per pattern.
-- `gate.py:147` verify failure 180 / 45 plus the command output (fenced). `completion.py:30,32` NUDGE_ADMITS 190 / 47 and NUDGE_MISSING 113 / 30 ("Work until done").
+- `gate.py:147` verify failure 180 / 45 plus the command output (fenced). `completion.py` NUDGE_MISSING 279 / 69 ("Work until done").
 - `course.py:134` fold-near note 234 / 55. `course.py:150` course check 171 / 41 (plus a lesson when one matches).
 - `session.py:77` RESUME_NOTE 102 / 25, `:78` INTERRUPTED_NOTE 155 / 32, `:80` PENDING_NOTE 113 / 25, `:81` UNAVAILABLE_NOTE 102 / 21.
 - Tool-result texts the model reads as guidance: role refusal (`roles.py:133`), plan-mode replies (`plan_mode.py:40-55`), ask_user results (`planner_tools.py:734`), edit_file "closest text" answers, `registry.py:277` unknown tool.
