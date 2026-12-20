@@ -4818,7 +4818,15 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     registry = self._llm().registry
                     prov = registry._find(registry.load(), registry.chosen(function)) or {}
                     return f"{prov.get('name')}: {prov.get('model')}" if prov.get("model") else str(prov.get("name") or "")
-                _STUDIES = Studies(userdata.path(selflimits.DIR), lambda function: llm.client_for(function, TadamooClient(base_url=f"http://127.0.0.1:{port}", api_key=svc.api_key or None)), named)
+                def connectors(query: str) -> str:
+                    """What the author of a study finds among the connectors: the lines of the agent's own `connectors_list`, installed and offered."""
+                    from tadamoo.integrations.connector_tools import ConnectorsClient, register_connector_tools
+                    from tadamoo.tools.registry import ToolRegistry
+                    tools = ToolRegistry()
+                    register_connector_tools(tools, ConnectorsClient(f"http://127.0.0.1:{port}", svc.api_key or None))
+                    return str(tools.execute("connectors_list", {"query": query, "installed": "both"}))
+                _STUDIES = Studies(userdata.path(selflimits.DIR), lambda function: llm.client_for(function, TadamooClient(base_url=f"http://127.0.0.1:{port}", api_key=svc.api_key or None)), named,
+                                   connectors=connectors)
             return _STUDIES
 
         def _self_limit_study(self, what: str):

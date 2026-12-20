@@ -20,8 +20,10 @@ log = logging.getLogger("tadamoo.selfstudy")
 
 
 class Studies:
-    def __init__(self, self_dir: "str | Path", client_for: Callable[[str], Any], names: Optional[Callable[[str], str]] = None, root: Optional[Path] = None) -> None:
+    def __init__(self, self_dir: "str | Path", client_for: Callable[[str], Any], names: Optional[Callable[[str], str]] = None, root: Optional[Path] = None,
+                 connectors: Optional[Callable[[str], str]] = None) -> None:
         self.dir, self.client_for, self.names, self.root = Path(self_dir), client_for, names or (lambda function: ""), root or selfstudy.ROOT
+        self.connectors = connectors                              # the author's search among the connectors: a connector is preferred to a change of code
         self._lock = threading.Lock()
         self._running: Dict[str, threading.Event] = {}            # the limit -> its stop flag
         self._git = threading.Lock()                              # one change of the copy at a time
@@ -60,7 +62,8 @@ class Studies:
             selfstudy.write_status(self.dir, key, "running", step=s.get("n", 0), note=str(s.get("tool") or ""))
         try:
             result = selfstudy.study(row, self.client_for("self_author"), self.client_for("self_judge"), root=self.root, on_step=step, cancel=stop.is_set,
-                                     trial_dir=selfstudy.folder_of(self.dir, key) / "changed-files", rework=selfstudy.rework_notes(notes, earlier) if notes and earlier else "")
+                                     trial_dir=selfstudy.folder_of(self.dir, key) / "changed-files", rework=selfstudy.rework_notes(notes, earlier) if notes and earlier else "",
+                                     connectors=self.connectors)
             result["models"] = {"author": self.names("self_author"), "judge": self.names("self_judge")}
             if notes and earlier:
                 result["reworked"] = notes[:selfstudy.REWORK_CHARS]         # the person's words this proposal answers

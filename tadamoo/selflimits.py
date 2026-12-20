@@ -153,7 +153,8 @@ class PersonAsk:
     left_waiting: bool = False                          # the person left the request under way for the new tool: it stays undone by their choice (the agent loop clears it at each request)
 
 
-PROMPT_LINE = ("- When a tool you need is missing, does not fit the job or could clearly be better, call `self_report_limit` before you work around it: the harness asks the "
+PROMPT_LINE = ("- When a tool you need is missing, does not fit the job or could clearly be better, and no connector gives it (look first: a connector is preferred to a change of "
+               "TaDaMoo's code), call `self_report_limit` before you work around it: the harness asks the "
                "person whether to develop it or to use the other way, and tells you what they chose. Do not change TaDaMoo's own code or tools yourself.")
 
 def prompt_lines(limits: Optional[Limits] = None, done: Any = ()) -> str:
