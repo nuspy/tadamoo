@@ -8,7 +8,8 @@ The Loader stays a thing of its own (it loads and starts the weights); a functio
 * nothing loaded: load with the route's profile, else the default profile (Machine Default), and wait; a server that would load its
   last model by itself on the first request is not left to do it;
 * the Loader refuses (another big model holds the memory, a load is already running): the refusal is the answer, in the Loader's words;
-* never unloads.
+* never unloads by itself: the only thing that stops a model is `EngineSwitcher` (tadamoo/llm/engine_switch.py), for a switch the person agreed to;
+* while that switch runs (`switch_gate.GATE` closed) a call waits here and then finds the new model loaded.
 """
 from __future__ import annotations
 
@@ -16,10 +17,11 @@ import json
 import time
 import urllib.error
 import urllib.request
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from tadamoo.client import TadamooError
 from tadamoo import control_secret
+from tadamoo.llm.switch_gate import GATE
 
 
 class QwenNotReady(TadamooError):
@@ -53,9 +55,43 @@ class QwenLoader:
         except (urllib.error.URLError, OSError, ValueError):
             return 0, {}
 
+    def call(self, method: str, path: str, body: Optional[Dict[str, Any]] = None, timeout: float = 10.0) -> Tuple[int, Dict[str, Any]]:
+        """One request to the server's own API: (HTTP status, JSON body); status 0 when the server does not answer."""
+        return self._call(method, path, body, timeout)
+
     def status(self) -> Optional[Dict[str, Any]]:
         code, data = self._call("GET", "/api/loader/status")
         return data if code == 200 else None
+
+    def profiles(self) -> Dict[str, Any]:
+        """The server's load profiles: {"load": [{"name", "values", "model"}], "default": name}."""
+        code, data = self._call("GET", "/api/profiles")
+        return data if code == 200 and isinstance(data, dict) else {}
+
+    def models(self) -> List[Dict[str, Any]]:
+        """The model files the server lists as ready to load: {"name", "path", ...}."""
+        code, data = self._call("GET", "/api/models", timeout=30.0)
+        if code != 200:
+            return []
+        return [m for m in data.get("models") or [] if isinstance(m, dict) and m.get("role") == "model" and m.get("status") == "ready"]
+
+    def served(self) -> Dict[str, Any]:
+        """What the server answers to /v1/models for the loaded model ({} when none): its id and the file it came from."""
+        code, data = self._call("GET", "/v1/models")
+        rows = data.get("data") if code == 200 and isinstance(data, dict) else None
+        return dict(rows[0]) if rows else {}
+
+    def in_flight(self) -> Optional[int]:
+        """The requests the model is answering or has queued; None when the server does not say."""
+        code, data = self._call("GET", "/v1/status")
+        if code != 200 or not isinstance(data, dict):
+            return None
+        n = (data.get("activity") or {}).get("in_flight", data.get("in_flight"))
+        return int(n) if isinstance(n, (int, float)) else None
+
+    def unload(self) -> Tuple[int, Dict[str, Any]]:
+        """Asks the server to unload the model between requests; only `EngineSwitcher` calls it."""
+        return self._call("POST", "/api/control/unload", {}, timeout=60.0)
 
     def _profile_values(self, name: str) -> Tuple[Dict[str, Any], str]:
         """(values, model file) of a load profile: the route's, else the server's default."""
@@ -70,6 +106,7 @@ class QwenLoader:
 
     def ensure(self, route: Optional[Dict[str, Any]] = None) -> str:
         """Returns what was done ("loaded", "waited", "started") or raises `QwenNotReady` with the reason."""
+        GATE.wait("load the model")                       # a model is being switched: what is loaded after it is the one this call uses
         st = self.status()
         if st is None:
             return "unknown"                              # the server does not answer: the call itself will say so
