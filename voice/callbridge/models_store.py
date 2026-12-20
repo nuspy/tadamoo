@@ -45,6 +45,8 @@ _CAMPP = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
 MODELS = {
     "cohere-transcribe-2": ("stt", "cohere", "Cohere Transcribe 2 (2B)", ()),
     "cohere-transcribe-2-nano": ("stt", "cohere", "Cohere Transcribe 2 Nano", ()),
+    "cohere-transcribe-2-nano-web": ("stt", "cohere", "Cohere Transcribe 2 Nano (for the web page)", ()),
+    "cohere-transcribe-2-nano-phone": ("stt", "cohere", "Cohere Transcribe 2 Nano (for the Android app)", ()),
     "whisper-tiny": ("stt", "whisper", "Whisper tiny", ("tiny.pt",)),
     "whisper-base": ("stt", "whisper", "Whisper base", ("base.pt",)),
     "whisper-small": ("stt", "whisper", "Whisper small", ("small.pt",)),
@@ -79,6 +81,8 @@ MODELS = {
 
 # Where an engine pack goes when it is not `<service>/<id>` (serve/voice_catalog.py `folder`).
 FOLDERS = {
+    "cohere-transcribe-2-nano-web": "stt-web",
+    "cohere-transcribe-2-nano-phone": "stt-mobile",
     "ultralight-wenet-encoder": "avatar-engines/ultralight/weights",
     "engine-landmarks": "avatar-engines/landmarks",
     "feathertalk-weights": "avatar-engines/feathertalk/weights",

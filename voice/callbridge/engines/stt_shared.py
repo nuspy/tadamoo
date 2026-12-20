@@ -205,7 +205,7 @@ class SharedSttEngine:
         if motore == "cohere":
             python = python_cohere(self.cfg)
             if not python:
-                raise RuntimeError("Cohere Transcribe 2 needs its own Python environment (voice-engines/cohere), which is not installed")
+                raise RuntimeError("Cohere Transcribe 2 needs its own Python environment (voice-engines/cohere), which is not installed: python -m serve.voice_engines_env install --engine cohere")
         self._proc = subprocess.Popen(
             (_comando_helper(python) if python else _comando_helper()), cwd=str(radice), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, bufsize=0, env=env, **kw)

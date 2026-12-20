@@ -35,10 +35,10 @@ MODEL_FILES = {
 }
 ORT_PACKAGE = "onnxruntime-web"
 ORT_VERSION = "1.31.1"
-#: file in the package's dist/ -> SHA-256
+#: file in the package's dist/ -> (SHA-256, size)
 ORT_FILES = {
-    "ort-wasm-simd-threaded.asyncify.mjs": "59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302",
-    "ort-wasm-simd-threaded.asyncify.wasm": "ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec",
+    "ort-wasm-simd-threaded.asyncify.mjs": ("59cf781530e1a16df2a291d78798e3ec1152467edaec402d6f9599d85047c302", 53457),
+    "ort-wasm-simd-threaded.asyncify.wasm": ("ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec", 28747738),
 }
 RUNTIME = "runtime"
 MOBILE_REPO = "handy-computer/cohere-transcribe-2.0-nano-gguf"
@@ -79,7 +79,7 @@ def wanted() -> list[str]:
 
 def installed() -> bool:
     base = root()
-    sizes = {f"{MODEL}/{f}": s for f, (_h, s) in MODEL_FILES.items()}
+    sizes = {f"{MODEL}/{f}": s for f, (_h, s) in MODEL_FILES.items()} | {f"{RUNTIME}/{f}": s for f, (_h, s) in ORT_FILES.items()}
     for rel in wanted():
         p = base / rel
         if not p.is_file() or (rel in sizes and p.stat().st_size != sizes[rel]):
@@ -138,7 +138,7 @@ def install(log=print) -> None:
         with tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(tarball, timeout=300).read()), mode="r:gz") as t:
             for f in missing:
                 data = t.extractfile(f"package/dist/{f}").read()
-                if hashlib.sha256(data).hexdigest() != ORT_FILES[f]:
+                if hashlib.sha256(data).hexdigest() != ORT_FILES[f][0]:
                     raise RuntimeError(f"{ORT_PACKAGE}/{f}: the file is not the pinned one")
                 (base / RUNTIME).mkdir(parents=True, exist_ok=True)
                 (base / RUNTIME / f).write_bytes(data)

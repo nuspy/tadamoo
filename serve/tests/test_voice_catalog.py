@@ -10,11 +10,12 @@ from serve import voice_catalog as vc
 ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
-SIZED = {"cohere-transcribe-2", "cohere-transcribe-2-nano", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini"}                                                                          # entries whose pinned sources record each file's size
+SIZED = {"cohere-transcribe-2", "cohere-transcribe-2-nano", "cohere-transcribe-2-nano-web", "cohere-transcribe-2-nano-phone", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini"}                                                                          # entries whose pinned sources record each file's size
 PINNED = {"piper", "musetalk-v15", "sherpa-diarization", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b",
           "zonos3-mini"}              # entries whose Hugging Face sources are grounded
 CHOSEN_REPOS = {"rhasspy/piper-voices", "vivym/face-parsing-bisenet", "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
-                "descript/dac_44khz", "CohereLabs/cohere-transcribe-2.0", "CohereLabs/cohere-transcribe-2.0-nano"}                                              # repositories chosen from a search, not named by the voice code
+                "descript/dac_44khz", "CohereLabs/cohere-transcribe-2.0", "CohereLabs/cohere-transcribe-2.0-nano",
+                "onnx-community/cohere-transcribe-2.0-nano-ONNX", "handy-computer/cohere-transcribe-2.0-nano-gguf"}                                              # repositories chosen from a search, not named by the voice code
 
 
 class CatalogShapeTest(unittest.TestCase):
@@ -38,7 +39,7 @@ class CatalogShapeTest(unittest.TestCase):
                 ("avatar", "musetalk"), ("diarization", "sherpa-onnx"), ("vad", "silero"), ("stt", "whisper"), ("stt", "cohere")]:
             self.assertIn(want, engines)
         self.assertEqual({e["id"] for e in vc.models_of("stt")},
-                         {f"whisper-{s}" for s in ("tiny", "base", "small", "medium", "large-v3")} | {"cohere-transcribe-2", "cohere-transcribe-2-nano"})
+                         {f"whisper-{s}" for s in ("tiny", "base", "small", "medium", "large-v3")} | {"cohere-transcribe-2", "cohere-transcribe-2-nano", "cohere-transcribe-2-nano-web", "cohere-transcribe-2-nano-phone"})
 
     def test_the_voice_service_has_no_embedding_service(self):
         self.assertNotIn("embedding", vc.SERVICES)                                  # the knowledge archives have their own embedder (tadamoo/rag)
@@ -95,7 +96,7 @@ class GroundingTest(unittest.TestCase):
         self.assertEqual(vc.find("sherpa-diarization")["probe"][0], "sherpa-onnx-pyannote-segmentation-3-0/model.onnx")
         hosts = {s["url"].split("/")[2] for e in vc.CATALOG for s in e["sources"]
                  if s["type"] == "url" and e["kind"] == "model" and not s["url"].startswith(vc._WHISPER_HOST)}
-        self.assertEqual(hosts, {"github.com", "raw.githubusercontent.com", "download.pytorch.org", "www.adrianbulat.com"})
+        self.assertEqual(hosts, {"github.com", "raw.githubusercontent.com", "download.pytorch.org", "www.adrianbulat.com", "cdn.jsdelivr.net"})
         self.assertIn("/915dd3d639b8333a52e001af095f87c5b7f1e0ac/", vc.find("silero-vad-v4")["sources"][0]["url"])        # the v4.0 tag's commit, not a branch
 
     def test_a_size_is_given_only_where_the_voice_code_states_it(self):
@@ -193,7 +194,7 @@ class LicenseAndVerifyTest(unittest.TestCase):
                 landing += ["/".join(x for x in (s["subdir"], p[len(s["strip"]):] if s["strip"] else p) if x) for p in s["files"]]
             self.assertEqual(len(set(landing)), len(landing), e["id"])                  # two sources must not write the same file
             if e["id"] in SIZED:
-                self.assertEqual(e["size"], sum(n for s in e["sources"] for n in s["sizes"].values()), e["id"])
+                self.assertEqual(e["size"], sum(n for s in e["sources"] for n in (s["sizes"].values() if s["type"] == "hf" else [s["size"]])), e["id"])
 
     def test_xtts_has_the_files_the_helper_loads_and_the_license_text_in_its_folder(self):
         e = vc.find("xtts-v2")

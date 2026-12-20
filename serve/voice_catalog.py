@@ -15,6 +15,7 @@ import os
 import re
 
 from serve import voice_engine_weights as packs
+from serve import voice_stt_web
 
 SERVICES = ("stt", "tts", "avatar", "diarization", "vad", "wake")
 DEFAULTS = {"stt": "cohere-transcribe-2", "tts": "kokoro", "avatar": "musetalk-v15", "diarization": "sherpa-diarization", "vad": "silero-vad-v4",
@@ -534,7 +535,31 @@ def _cohere(variant: str) -> dict:
                            + ("Il modello grande, il più preciso dei due." if variant == "2b" else "Il modello piccolo, circa il doppio più veloce, un po' meno preciso con parlato in più lingue.")))
 
 
-CATALOG = [_cohere("2b"), _cohere("nano")] + [_whisper(s) for s in _WHISPER] + [
+def _cohere_clients() -> list:
+    """What the web page and the Android app recognize speech with, on their own device: the same Nano model in the forms they run (serve/voice_stt_web.py)."""
+    w = voice_stt_web
+    web_files = [(f, h, s) for f, (h, s) in w.MODEL_FILES.items()]
+    web_sources = [_pinned(w.REPO, w.REVISION, web_files, subdir=w.MODEL)]
+    for f, (h, s) in w.ORT_FILES.items():
+        web_sources.append(_url(f"https://cdn.jsdelivr.net/npm/{w.ORT_PACKAGE}@{w.ORT_VERSION}/dist/{f}", f"{w.RUNTIME}/{f}", h, s))
+    web_probe = [f"{w.MODEL}/{f}" for f in w.MODEL_FILES] + [f"{w.RUNTIME}/{f}" for f in w.ORT_FILES]
+    return [
+        _entry("cohere-transcribe-2-nano-web", "stt", "cohere", "Cohere Transcribe 2 Nano (for the web page)", "cohere-transcribe", "apache-2.0", web_sources,
+               size=sum(s for _f, _h, s in web_files) + sum(s for _h, s in w.ORT_FILES.values()), languages=_COHERE_LANGUAGES, selectable=False, folder="stt-web", probe=web_probe,
+               venv=_t("Runs in the browser, on its WebGPU: nothing to set up on this PC.", "Gira nel browser, sulla sua WebGPU: niente da preparare su questo PC."),
+               notes=_t("The ONNX build of the Nano model (q4f16) that the web page loads from this server and recognizes speech with, in the browser: the audio never reaches this PC. "
+                        "With it, the onnxruntime-web files (MIT) that run it. Needs a browser with WebGPU.",
+                        "La versione ONNX del modello Nano (q4f16) che la pagina web carica da questo server e con cui riconosce la voce, nel browser: l'audio non arriva a questo PC. "
+                        "Con essa, i file di onnxruntime-web (MIT) che la eseguono. Serve un browser con WebGPU.")),
+        _entry("cohere-transcribe-2-nano-phone", "stt", "cohere", "Cohere Transcribe 2 Nano (for the Android app)", "cohere-transcribe", "apache-2.0",
+               [_pinned(w.MOBILE_REPO, w.MOBILE_REVISION, [(w.MOBILE_FILE, w.MOBILE_SHA256, w.MOBILE_SIZE)])],
+               size=w.MOBILE_SIZE, languages=_COHERE_LANGUAGES, selectable=False, folder="stt-mobile", probe=[w.MOBILE_FILE],
+               venv=_t("Not run on this PC: the Android app fetches it once and recognizes speech with it on the phone.", "Non gira su questo PC: l'app Android lo scarica una volta e con quello riconosce la voce sul telefono."),
+               notes=_t("The GGUF (Q4_K_M) of the Nano model that the Android app downloads from this PC (GET /api/voice/stt-mobile/<file>) and runs on the phone with transcribe.cpp (MIT).",
+                        "Il GGUF (Q4_K_M) del modello Nano che l'app Android scarica da questo PC (GET /api/voice/stt-mobile/<file>) e fa girare sul telefono con transcribe.cpp (MIT)."))]
+
+
+CATALOG = [_cohere("2b"), _cohere("nano")] + _cohere_clients() + [_whisper(s) for s in _WHISPER] + [
     _entry("kokoro", "tts", "kokoro", "Kokoro", "kokoro", "apache-2.0",
            [_url(_KOKORO_BASE + "kokoro-v1.0.fp16.onnx", "kokoro-v1.0.fp16.onnx", "c1610a859f3bdea01107e73e50100685af38fff88f5cd8e5c56df109ec880204", 177_464_787),
             _url(_KOKORO_BASE + "voices-v1.0.bin", "voices-v1.0.bin", "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d", 28_214_398)],

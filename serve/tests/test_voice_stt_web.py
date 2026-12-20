@@ -53,7 +53,7 @@ class WebFilesTest(unittest.TestCase):
     def test_the_files_are_pinned(self):
         self.assertEqual(len(w.REVISION), 40)
         self.assertTrue(all(len(h) == 64 for h, _s in w.MODEL_FILES.values()))
-        self.assertTrue(all(len(h) == 64 for h in w.ORT_FILES.values()))
+        self.assertTrue(all(len(h) == 64 for h, _s in w.ORT_FILES.values()))
 
     def test_the_route_answers_whole_files_and_byte_ranges(self):
         self.put(f"{w.MODEL}/config.json", b"0123456789")
