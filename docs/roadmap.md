@@ -2867,7 +2867,7 @@ Tua richiesta del 20 dicembre. Dodici richieste vere su un server di prova (Qwen
 
 ### 155. Come gli strumenti vengono mostrati al modello: pochi interi, gli altri in elenco e a richiesta (in attesa)
 
-Tua richiesta del 20 dicembre, modo A scelto da te. Costruito come opzione spenta in partenza: restano definiti i 25 strumenti più usati (contati sul tuo uso), tutti gli altri sono un elenco nel prompt e il modello li esegue per nome con use_tool dopo aver chiesto la definizione. Su un server di prova il prompt scende da circa 39.000 a 15.500 token. Da fare: la misura con il modello locale e la tabella «ogni funzione ha il suo strumento». Pagina: docs/plans/tool_exposure_review.md.
+Tua richiesta del 20 dicembre, modo A scelto da te. Fatto: restano definiti i 25 strumenti più usati (contati sul tuo uso), gli altri sono un elenco nel prompt e il modello li usa dopo aver chiesto la definizione. Misurato con il modello locale: 11 risposte giuste su 11 come prima, nessun peggioramento. Acceso in partenza dal prossimo riavvio; si spegne dalle impostazioni della chat. Resta la tabella delle funzioni senza strumento: docs/plans/tool_coverage_table.md.
 
 **Fatto e problemi risolti**
 
@@ -2876,10 +2876,10 @@ Tua richiesta del 20 dicembre, modo A scelto da te. Costruito come opzione spent
 - Primo giro della revisione: i 35 strumenti registrati e non dati alla conversazione catturata stanno tutti dietro un'impostazione; 46 gruppi di funzioni del server su 88 non hanno uno strumento.
 - 20/12 notte: costruito il modo A (tadamoo/tool_list.py): conteggio d'uso vivo, insieme di partenza, elenco nel prompt, use_tool letto come chiamata dello strumento vero. Visto su un server di prova con Qwen 3.8 Flash: 29 strumenti definiti e 127 in elenco, due strumenti dell'elenco usati dopo tool_help.
 - 21/12: committato; visto sull'app di prova (casella nelle impostazioni della chat, conversazione nuova a 15.400 token invece di circa 39.000). Tabella «ogni funzione ha il suo strumento?» scritta: docs/plans/tool_coverage_table.md.
+- 21/12: misura con il modello locale (Qwen4-35B-A3B-heretic22, 600 W), undici richieste per parte su dati puliti: 11 giuste su 11 in entrambi i modi, 49,7 s contro 63,5, i tre strumenti rari trovati. Opzione accesa in partenza per le conversazioni del server.
 
 **Decisioni e punti aperti**
 
-- Da fare con la GPU libera: la misura con il modello locale, prima di accenderla come predefinita.
 - Da decidere, riga per riga della tabella: quali funzioni senza strumento il modello deve poter usare (contatti, consumi, lezioni, Telegram, esportazione, stato della macchina, connettori, routine).
 
 **Problemi futuri previsti e come pensiamo di risolverli**

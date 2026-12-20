@@ -233,7 +233,7 @@ def add_agent_arguments(parser: argparse.ArgumentParser, max_turns: int = -1, pe
     parser.add_argument("--no-checkpoints", action="store_true")
     parser.add_argument("--code-mode", action="store_true",
                         help="give the model run_script: a short Python script that chains the tools, whose intermediate results stay out of the context (tadamoo/scripting)")
-    parser.add_argument("--frequent-tools", action=argparse.BooleanOptionalAction, default=False,
+    parser.add_argument("--frequent-tools", action=argparse.BooleanOptionalAction, default=True,
                         help="define only the tools used often and name the others in a list of the prompt; the model asks tool_help and runs one with use_tool (tadamoo/tool_list.py)")
     parser.add_argument("--cold-tools", action=argparse.BooleanOptionalAction, default=True,
                         help="list the rare tools with one line each and let the model ask tool_help for the rest (a shorter prompt); which tools is each skill's HotLoad or ColdLoad")
@@ -279,7 +279,7 @@ def agent_settings(args: argparse.Namespace) -> Dict[str, Any]:
         error_classifier=not args.no_error_classifier,
         attachments_dir=args.attachments_dir or None, outputs_dir=args.outputs_dir or None,
         hooks_file=args.hooks, workspace_hooks=args.workspace_hooks, after_plan=args.after_plan, images=args.images, charts=args.charts, page_files=args.page_files,
-        tool_timeout=tool_timeout, tool_timeouts=tool_timeouts, use_memory=not args.no_memory, use_checkpoints=not args.no_checkpoints, cold_tools=args.cold_tools, frequent_tools=getattr(args, "frequent_tools", False), code_mode=args.code_mode,
+        tool_timeout=tool_timeout, tool_timeouts=tool_timeouts, use_memory=not args.no_memory, use_checkpoints=not args.no_checkpoints, cold_tools=args.cold_tools, frequent_tools=getattr(args, "frequent_tools", True), code_mode=args.code_mode,
         personal_memory_dir=args.personal_memory, personal_memory_keys=args.personal_memory_keys, personas_dir=args.personas_dir, rag_dir=args.rag_dir, media_file=args.media_file, rag_project=args.rag_project, project_workspace=args.project_workspace, rag_attached=tuple(args.rag_attached), persona=args.persona, past_index=args.past_index, persistence_file=args.persistence_file, next_steps_file=args.next_steps_file, self_dir=args.self_dir, rules_file=args.rules_file, orchestration=args.orchestration, file_owners_path=args.file_owners, lessons_dir=args.lessons_dir, personal_skills_dir=args.personal_skills_dir, exec_level_file=args.exec_level_file,
     )
 
@@ -339,7 +339,7 @@ class AgentConfig:
     use_memory: bool = True
     use_checkpoints: bool = True
     cold_tools: bool = True             # the rare tools are listed with one line each; tool_help gives the rest (tadamoo/cold_tools.py)
-    frequent_tools: bool = False        # only the tools used often are defined; the others are a list of the prompt, run through use_tool (tadamoo/tool_list.py)
+    frequent_tools: bool = False        # only the tools used often are defined; the others are a list of the prompt, run through use_tool (tadamoo/tool_list.py); a conversation of the server has it on unless the person turned it off
     code_mode: bool = False             # run_script: the model chains tools in one Python script (tadamoo/scripting)
     personal_memory_dir: str = ""       # the person's own memories (tadamoo/personal_memory.py); empty: the conversation has none
     personal_memory_keys: str = ""      # where the device key that opens them is (default: the same folder)

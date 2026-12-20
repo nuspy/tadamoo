@@ -1,7 +1,7 @@
 # Come gli strumenti vengono mostrati al modello: misure e proposta (20 dicembre 2026)
 
-Stato: scelto da te il modo A (uno strumento che chiama per nome). Costruito come opzione, spenta in partenza:
-sezione «Costruito». Il resto del piano è da fare.
+Stato: scelto da te il modo A (uno strumento che chiama per nome). Costruito, misurato con il modello locale e acceso in
+partenza per le conversazioni del server. Resta la tabella delle funzioni senza strumento (`tool_coverage_table.md`).
 
 ## La richiesta, messa in ordine
 
@@ -73,7 +73,7 @@ gli strumenti rari devono uscire dalle definizioni e stare in un elenco. Ci sono
 Consiglio: A per gli strumenti singoli, B solo per i gruppi che si usano a raffiche (controllo del computer, browser):
 lì una rilettura costa meno di decine di chiamate indirette.
 
-## Costruito (20 dicembre, opzione spenta in partenza)
+## Costruito (20 dicembre)
 
 - Opzione «Definisci solo gli strumenti usati spesso; elenca gli altri» nelle impostazioni della chat (gruppo «Strumenti
   rari»); `--frequent-tools` per una conversazione; codice in `tadamoo/tool_list.py`.
@@ -87,6 +87,28 @@ lì una rilettura costa meno di decine di chiamate indirette.
   definiti, 127 in elenco). Con Qwen 3.8 Flash una richiesta vera ha usato due strumenti dell'elenco dopo `tool_help`,
   chiamandoli direttamente per nome; il prompt è sceso da circa 39.000 a 15.500 token.
 - Non fatto: la misura con il modello locale, che decide se accenderla come predefinita.
+
+## Misura con il modello locale (21 dicembre)
+
+Server di prova con il motore vero, modello di tutti i giorni (Qwen4-35B-A3B-heretic22, GPU a 600 W), cartella dati
+pulita per ognuno dei due giri. Undici richieste in quattro serie (dati, codice, parole, strumenti rari), una volta con
+tutti gli strumenti definiti e una con solo i frequenti. Un giro per parte: è un confronto di sviluppo, non una prova.
+
+| | Tutti definiti | Solo i frequenti |
+|---|---|---|
+| Richieste finite con la risposta giusta | 11 su 11 | 11 su 11 |
+| Tempo totale | 63,5 s | 49,7 s |
+| Chiamate di strumenti | 17 | 24 |
+| Primo token al primo messaggio di una conversazione | da 4,5 a 5,5 s | da 4,3 a 4,7 s |
+
+- I tre strumenti rari della prova (`task_add`, `local_models`, `remember`) sono stati trovati e usati. Il modello locale
+  chiede `tool_help` e poi chiama lo strumento direttamente per nome; `use_tool` resta l'altra strada.
+- Le differenze di tempo e di numero di chiamate stanno dentro ciò che cambia da un giro all'altro con questo modello:
+  la misura dice che non peggiora, non che è più veloce.
+- Un primo giro era falsato: le note e i compiti salvati dal giro precedente nella stessa cartella dati tornavano come
+  memoria e facevano fare al modello lavoro in più. Rifatto su una cartella dati pulita.
+
+Per questo l'opzione ora è **accesa in partenza** per le conversazioni del server; si spegne dalla stessa casella.
 
 ## Piano proposto
 
