@@ -33,6 +33,12 @@ class RoutinesClient:
         data = self._call("GET", "/api/routines")
         return data.get("routines", []) if isinstance(data, dict) else []
 
+    def runs(self, routine_id: str = "", limit: int = 20) -> List[Dict[str, Any]]:
+        """The latest runs of the schedules, newest first; of one schedule when its id is given."""
+        query = urllib.parse.urlencode({**({"id": routine_id} if routine_id else {}), "limit": int(limit)})
+        data = self._call("GET", "/api/routines/runs?" + query)
+        return data.get("runs", []) if isinstance(data, dict) else []
+
     def create(self, fields: Dict[str, Any]) -> Dict[str, Any]:
         return self._call("POST", "/api/routines", fields)
 

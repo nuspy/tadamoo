@@ -21,8 +21,10 @@ TRANSCRIPT_SHOWN = 6000
 
 def register_attachment_tools(registry: Any, store: AttachmentStore, outputs: OutputStore, session: str, read_workspace_file: Callable[[str], Path],
                               call_client: Any = None, read_chars: int = 12000, wait_s: float = 900.0,
-                              sleep: Callable[[float], None] = time.sleep, address: Callable[[], str] = lambda: "") -> None:
-    """`address` is where the person reaches this server when they are not at this PC (their phone over Tailscale), "" at this PC."""
+                              sleep: Callable[[float], None] = time.sleep, address: Callable[[], str] = lambda: "",
+                              messages: Callable[[], List[Dict[str, Any]]] = lambda: []) -> None:
+    """`address` is where the person reaches this server when they are not at this PC (their phone over Tailscale), "" at this PC. `messages`
+    gives the conversation as it stands, for `export_conversation`."""
     from tadamoo.tools.registry import EffectClass
 
     def known(att_id: str) -> Dict[str, Any]:
@@ -165,6 +167,32 @@ def register_attachment_tools(registry: Any, store: AttachmentStore, outputs: Ou
             return "That file is too large to hand over this way."
         return finish(outputs.save(session, name, data), data)
 
+    def export_conversation(format: str = "docx", title: str = "", last: int = 0) -> str:
+        """The conversation as one file for the person: what they wrote and what was answered, without the tool calls and the harness's notes."""
+        fmt = str(format or "docx").strip().lower().lstrip(".")
+        said = [m for m in messages() if m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str) and m["content"].strip()
+                and not m.get("note") and not m.get("memories") and not m["content"].startswith(("[harness]", "[state]", "<untrusted_data"))]
+        if last and last > 0:
+            said = said[-int(last):]
+        if not said:
+            return "There is nothing said in this conversation to export yet."
+        name = " ".join(str(title or "").split())[:80] or "Conversation"
+        parts = [f"# {name}", ""]
+        for m in said:
+            parts += [f"## {'You' if m['role'] == 'user' else 'TaDaMoo'}", "", str(m.get("raw") or m["content"]).strip(), ""]
+        text = "\n".join(parts).encode("utf-8")
+        if fmt in ("md", "markdown"):
+            data, file = text, name + ".md"
+        else:
+            from serve import mdexport
+            try:
+                data, _, file = mdexport.convert(text, name + ".md", fmt)
+            except Exception as exc:                          # a format that is not there, a converter that is not installed
+                return f"The conversation could not be made into a {fmt} file: {exc}. Formats: md, {', '.join(mdexport.ORDER)}."
+        if len(data) > MAX_OUTPUT_BYTES:
+            return "That file is too large to hand over this way."
+        return finish(outputs.save(session, file, data))
+
     def publish_output_file(path: str) -> str:
         try:
             src = read_workspace_file(path)
@@ -211,5 +239,9 @@ def register_attachment_tools(registry: Any, store: AttachmentStore, outputs: Ou
                       obj({"id": {"type": "string"}}, ["id"]), EffectClass.REVERSIBLE, transcribe_attachment, untrusted=True)
     registry.register("write_output_file", "Makes a text file (txt, md, csv, json, html, code) for the person and offers it to them to save. It is opened again and checked.",
                       obj({"name": {"type": "string"}, "content": {"type": "string"}}, ["name", "content"]), EffectClass.REVERSIBLE, write_output_file)
+    registry.register("export_conversation", "Gives the user this conversation as a file to save: what they wrote and what you answered, in order, without the tool calls. "
+                      "Use it when they ask to save, export or download the chat (as Word, PDF, Markdown...).",
+                      obj({"format": {"type": "string", "description": "docx (default), pdf, odt, html, epub, rtf or md"}, "title": {"type": "string", "description": "The document's title"},
+                           "last": {"type": "integer", "description": "Only the last N messages; 0 or absent for all"}}, []), EffectClass.REVERSIBLE, export_conversation)
     registry.register("publish_output_file", "Offers a file you made in the workspace (docx, xlsx, pdf, image...) to the person to save. It is opened again and checked first.",
                       obj({"path": {"type": "string"}}, ["path"]), EffectClass.REVERSIBLE, publish_output_file)

@@ -307,6 +307,23 @@ class TelegramService:
             return {"ok": False, "message": str(exc)}
         return {"ok": True}
 
+    def send(self, text: Any) -> Dict[str, Any]:
+        """A message of the agent to the person's own chat (the home channel): what `telegram_send` asks for. Nobody else can be written to from here."""
+        token, home = self.token.get(), self.settings.read()["home"]
+        words = str(text or "").strip()[:4000]
+        if not token:
+            return {"ok": False, "message": "Telegram is not set up: no token is set (Message channels)"}
+        if not home:
+            return {"ok": False, "message": "no home channel is set in Message channels: there is no chat of the person to write to"}
+        if not words:
+            return {"ok": False, "message": "there is no text to send"}
+        try:
+            BotApi(token, self.api_base).call("sendMessage", {"chat_id": home, "text": words}, timeout=20)
+        except TelegramError as exc:
+            return {"ok": False, "message": str(exc)}
+        self.log(f"sent {len(words)} characters to the home channel for the agent")
+        return {"ok": True}
+
     def move(self, sid: str, chat: Any) -> Dict[str, Any]:
         """Moves the conversation to a chat of an allowed person (told there first, so a chat Telegram refuses is not recorded), or brings it back."""
         mgr = self._sessions()

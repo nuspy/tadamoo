@@ -990,6 +990,13 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         if label and inject_screen.detect(text, strict=True):
             permissions.note_instructions(label)            # an instruction file that speaks like an attack: the person authorizes it before anything changes or is sent
 
+    try:                                                          # the person's Contacts: read and written whether or not phone calls are on
+        from serve import userdata as _userdata
+        from tadamoo.contact_tools import register_contact_tools
+        from tadamoo.contacts import ContactStore as _ContactStore
+        register_contact_tools(registry, _ContactStore(_userdata.path("contacts.json")))
+    except ImportError:                                           # the harness without the server package has no Contacts tab
+        pass
     if cfg.phone:
         from serve import userdata
         from tadamoo.contacts import ContactStore
@@ -1036,7 +1043,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         register_attachment_tools(registry, AttachmentStore(Path(cfg.attachments_dir)), OutputStore(Path(cfg.outputs_dir)), cfg.run_id,
                                   lambda p: sandbox.resolve_safe(p, "publish_output_file"),
                                   call_client=CallAPICallClient.from_environment(), read_chars=max(2000, int(budget * 3.5 * 0.15)),
-                                  address=lambda: getattr(seat[0], "reader_address", "") if seat else "")
+                                  address=lambda: getattr(seat[0], "reader_address", "") if seat else "",
+                                  messages=lambda: list(seat[0].messages) if seat else [])
         if cfg.images:
             from tadamoo.visuals import register_visual_tools
             register_visual_tools(registry, OutputStore(Path(cfg.outputs_dir)), cfg.run_id, cfg.browser_private)
@@ -1198,6 +1206,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     task_board = TaskBoard(Path(cfg.project_workspace).resolve() if cfg.project_workspace else workspace, user_data_dir() / "planner" / "plans")
     register_task_tools(registry, task_board, lambda: cfg.run_id or "")      # the open work of this project, kept in its folder
     if cfg.endpoint:
+        from tadamoo.integrations.telegram_tools import register_telegram_tools
+        register_telegram_tools(registry, cfg.endpoint, cfg.api_key)        # a message to the person's own Telegram chat, through the server's Telegram service
         from tadamoo.engine_tools import open_tasks, register_engine_tools
         from tadamoo.llm.engine_switch import EngineSwitcher, Journal
         from tadamoo.llm.qwen_loader import QwenLoader
@@ -1293,6 +1303,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         agent.delivered = lambda: OutputStore(Path(cfg.outputs_dir)).list(cfg.run_id)        # the files handed to the person, for the [state] note
     if cfg.lessons_dir is not None:
         lessons_store = lessons.LessonStore(workspace, cfg.lessons_dir or None)
+        from tadamoo.lesson_tools import register_lesson_tools
+        register_lesson_tools(registry, lessons_store)              # the same lessons the Lessons view shows: read, and added to when the person asks
         outcomes = lessons.OutcomeLog(workspace)
         lesson_client = technical if technical is not None else client
 

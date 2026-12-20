@@ -4427,7 +4427,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     raise ValueError("send a JSON object")
                 api, action = self._telegram(), path[len("/api/telegram/"):]
                 routes = {"settings": lambda: api.set_settings(req), "token": lambda: api.set_token(req.get("token")), "allow": lambda: api.allow(req),
-                          "pairing": lambda: api.pairing(req), "import": api.import_hermes, "test": api.test, "send-test": lambda: api.send_test(req.get("text"))}
+                          "pairing": lambda: api.pairing(req), "import": api.import_hermes, "test": api.test, "send-test": lambda: api.send_test(req.get("text")),
+                          "send": lambda: api.send(req.get("text"))}                       # the agent's `telegram_send`: to the person's own chat only
                 if action not in routes:
                     return self._json(404, {"error": {"message": "not found"}})
                 return self._json(200, routes[action]())

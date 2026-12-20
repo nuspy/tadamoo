@@ -6,6 +6,7 @@ may give it orders (tadamoo/provenance.py).
 """
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, List, Optional
 
 from tadamoo.integrations._http import ServiceError
@@ -84,6 +85,22 @@ def register_cron_tools(registry: Any, client: Any) -> None:
             return _failure(exc)
         return f"Removed {id}."
 
+    def cron_runs(id: str = "", limit: int = 20) -> str:
+        try:
+            rows = client.runs(id, max(1, min(int(limit or 20), 50)))
+        except Exception as exc:
+            return _failure(exc)
+        if not rows:
+            return "No run is recorded" + (f" for {id}." if id else ".")
+        lines = []
+        for r in rows:
+            started, finished = r.get("started"), r.get("finished")
+            when = time.strftime("%Y-%m-%d %H:%M", time.localtime(float(started))) if isinstance(started, (int, float)) else "?"
+            took = f", {round(float(finished) - float(started))} s" if isinstance(started, (int, float)) and isinstance(finished, (int, float)) else ""
+            said = " ".join(str(r.get("summary") or "").split())[:160]
+            lines.append(f"{when} {r.get('name') or r.get('routine') or ''}: {r.get('status') or '?'}{took}" + (f" - {said}" if said else ""))
+        return "\n".join(lines)
+
     def cron_fire_now(id: str) -> str:
         try:
             return f"Queued {id}: {_line(client.act(id, 'run')['routine'])}"
@@ -93,6 +110,10 @@ def register_cron_tools(registry: Any, client: Any) -> None:
     obj = lambda props, req: {"type": "object", "properties": props, "required": req}
     registry.register("cron_list", "Lists this PC's schedules: id, name, on or off, when it fires, and what it fires into.",
                       obj({}, []), EffectClass.PURE, cron_list)
+    registry.register("cron_runs", "The latest runs of this PC's schedules, newest first: when each ran, how it ended and what it said. With 'id', the runs of that schedule only. "
+                      "Use it when the user asks what ran (tonight, yesterday) or how a schedule went.",
+                      obj({"id": {"type": "string", "description": "A schedule's id, from cron_list; empty for all"}, "limit": {"type": "integer", "description": "How many, 50 at most"}}, []),
+                      EffectClass.PURE, cron_runs)
     registry.register("cron_create", "Makes a new schedule. 'schedule' is 'every 2h', 'daily 08:30', a cron expression ('cron 50 14 * * 1-5') "
                        "or a single moment ('at 2026-12-24 18:00'). deliver_kind is 'new_session' (default: starts a conversation and runs "
                        "'prompt' in it) or 'session' (sends 'message', or 'prompt' if 'message' is empty, to the conversation named by "
