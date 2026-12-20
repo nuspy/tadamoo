@@ -197,3 +197,105 @@ def test_accepting_a_proposal_on_the_server_puts_it_in_the_chain_and_it_can_be_t
     assert studies.rows()[0]["install"]["state"] == "installed"
     studies.decide(key, "revert")
     assert studies.install_of(key)["state"] == "reverted" and (copy.path / "tadamoo" / "hello.py").read_text(encoding="utf-8").replace("\r\n", "\n") == 'def hello():\n    return "hi"\n'
+
+
+def test_a_conflict_gives_its_three_versions_and_the_sync_is_finished_with_the_text_chosen(origin, tmp_path):
+    copy = cloned(origin, tmp_path)
+    assert copy.apply(PROPOSAL, DIFF, GREEN)["state"] == "installed"
+    (origin / "tadamoo" / "hello.py").write_text('def hello():\n    return "good morning"\n', encoding="utf-8", newline="\n")
+    run(origin, "commit", "--quiet", "-am", "hello: good morning")
+    assert copy.sync()["state"] == "conflict"
+    found = copy.conflicts()
+    assert [c["path"] for c in found] == ["tadamoo/hello.py"] and copy.clean()                 # read out, and the copy is as it was
+    assert 'return "hi"' in found[0]["base"] and 'return "hello"' in found[0]["chain"] and 'return "good morning"' in found[0]["master"]
+    assert copy.resolve({}, GREEN)["state"] == "failed" and copy.clean()                       # no text chosen: nothing is kept
+    red = copy.resolve({"tadamoo/hello.py": found[0]["master"]}, RED)
+    assert red["state"] == "failed" and red["tests_failed"] is True and "the chain's tests fail on the joined files" in red["reason"] and copy.clean()
+    seen = []
+    done = copy.resolve({"tadamoo/hello.py": 'def hello():\n    return "hello, good morning"\n'}, lambda root, tests: seen.append(tests) or {"ran": True, "passed": True, "summary": "1 passed"}, "a model")
+    assert done["state"] == "merged" and done["resolved"] == ["tadamoo/hello.py"] and seen == [["tests/test_hello.py"]]      # the chain's own tests, on the joined files
+    assert (copy.path / "tadamoo" / "hello.py").read_text(encoding="utf-8").replace("\r\n", "\n") == 'def hello():\n    return "hello, good morning"\n'
+    message = run(copy.path, "log", "-1", "--format=%B")
+    assert "Self-Resolved: tadamoo/hello.py" in message and "Self-Resolved-By: a model" in message and copy.sync()["state"] == "current"
+    assert (origin / "tadamoo" / "hello.py").read_text(encoding="utf-8").replace("\r\n", "\n") == 'def hello():\n    return "good morning"\n'      # the person's repository: only read
+
+
+def _waited(studies, busy=("syncing", "joining", "finishing")):
+    import time
+    for _ in range(600):
+        if studies.sync_state().get("state") not in busy and not studies._syncing:
+            break
+        time.sleep(0.05)
+    return studies.sync_state()
+
+
+class _Joiner:
+    """A model that joins the one place of hello.py the way it is told."""
+
+    def __init__(self, text, sure):
+        self.text, self.sure, self.calls = text, sure, 0
+
+    def chat_completion(self, messages, **kw):
+        import json
+        self.calls += 1
+        place = {"n": 1, "text": self.text, "sure": self.sure, "why": "both change the word", "question": "" if self.sure else "Which word?"}
+        return {"choices": [{"message": {"role": "assistant", "content": None, "tool_calls": [{"id": "c0", "type": "function", "function": {"name": "join", "arguments": json.dumps({"places": [place]})}}]}}]}
+
+
+def _in_conflict(origin, tmp_path, model):
+    from serve.self_study import Studies
+    copy = cloned(origin, tmp_path)
+    assert copy.apply(PROPOSAL, DIFF, GREEN)["state"] == "installed"
+    (origin / "tadamoo" / "hello.py").write_text('def hello():\n    return "good morning"\n', encoding="utf-8", newline="\n")
+    run(origin, "commit", "--quiet", "-am", "hello: good morning")
+    folder = tmp_path / "self"
+    selfgit.write_settings(folder, copy.path, origin)
+    studies = Studies(folder, lambda function: model, lambda function: "the-author", root=origin)
+    studies.run_tests = GREEN
+    return copy, studies
+
+
+def test_on_the_server_a_model_joins_the_conflict_by_itself_when_it_is_sure(origin, tmp_path):
+    from serve.self_study import Studies
+    assert Studies(tmp_path / "nowhere", lambda function: None).sync() is None                      # no copy set up
+    model = _Joiner('    return "hello, good morning"\n', True)
+    copy, studies = _in_conflict(origin, tmp_path, model)
+    assert studies.sync("Italian")["state"] in ("syncing", "joining", "finishing", "merged")
+    done = _waited(studies)
+    assert done["state"] == "merged" and done["resolved"] == ["tadamoo/hello.py"] and done["joined"] == [{"path": "tadamoo/hello.py", "places": 1, "asked": 0}] and model.calls == 1, done
+    assert (copy.path / "tadamoo" / "hello.py").read_text(encoding="utf-8").replace("\r\n", "\n") == 'def hello():\n    return "hello, good morning"\n'
+    assert "Self-Resolved-By: the-author" in run(copy.path, "log", "-1", "--format=%B") and copy.clean()
+    studies.sync()
+    assert _waited(studies)["state"] == "current" and model.calls == 1                              # nothing to join: no model is asked
+    with pytest.raises(KeyError):
+        studies.sync_answer({})
+
+
+def test_on_the_server_a_place_the_model_is_not_sure_of_waits_for_the_persons_choice(origin, tmp_path):
+    model = _Joiner('    return "hello, good morning"\n', False)
+    copy, studies = _in_conflict(origin, tmp_path, model)
+    studies.sync()
+    asking = _waited(studies)
+    place = asking["files"][0]["places"][0]
+    assert asking["state"] == "asking" and place["question"] == "Which word?" and (place["chain"], place["master"]) == ('    return "hello"\n', '    return "good morning"\n')
+    assert copy.clean() and 'return "hello"' in (copy.path / "tadamoo" / "hello.py").read_text(encoding="utf-8")      # nothing is merged while it waits
+    with pytest.raises(ValueError):
+        studies.sync_answer({"tadamoo/hello.py": {}})                                            # the place has no choice
+    with pytest.raises(ValueError):
+        studies.sync_answer({"tadamoo/hello.py": {"1": "both"}})
+    assert studies.sync_answer({"tadamoo/hello.py": {"1": "master"}})["state"] in ("finishing", "merged")      # the page that asked keeps watching
+    done = _waited(studies)
+    assert done["state"] == "merged" and done["joined"][0]["asked"] == 1, done
+    assert (copy.path / "tadamoo" / "hello.py").read_text(encoding="utf-8").replace("\r\n", "\n") == 'def hello():\n    return "good morning"\n'
+    assert "Self-Resolved-By: the-author and the person's choices" in run(copy.path, "log", "-1", "--format=%B")
+
+
+def test_an_answer_given_after_master_moved_again_is_not_used(origin, tmp_path):
+    copy, studies = _in_conflict(origin, tmp_path, _Joiner("x\n", False))
+    studies.sync()
+    assert _waited(studies)["state"] == "asking"
+    (origin / "tadamoo" / "hello.py").write_text('def hello():\n    return "good evening"\n', encoding="utf-8", newline="\n")
+    run(origin, "commit", "--quiet", "-am", "hello: good evening")
+    studies.sync_answer({"tadamoo/hello.py": {"1": "joined"}})
+    done = _waited(studies)
+    assert done["state"] == "failed" and "changed since the places were read" in done["reason"] and copy.clean()

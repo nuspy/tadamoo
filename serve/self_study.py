@@ -2,7 +2,9 @@
 conversation that asked for a development goes on while the author and the judge work. Where a study is, and the proposal it left, are files in
 the folder `self/proposals` of the user data; the person reads the proposal in Settings > Memories > Lessons and accepts or refuses it.
 Accepting records their yes. Where the self-development copy is set up (tadamoo/selfgit.py), the accepted change is then put in its chain:
-a branch of the copy with the proposal's tests run there. The sources this server runs from are never written here."""
+a branch of the copy with the proposal's tests run there. The copy follows the person's master when they ask: where git cannot join a file,
+a model joins it (tadamoo/selfmerge.py) and the places it is not sure of wait for the person's choice. The sources this server runs from are
+never written here."""
 from __future__ import annotations
 
 import json
@@ -12,9 +14,11 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
-from tadamoo import selfgit, selflimits, selfstudy
+from tadamoo import selfgit, selflimits, selfmerge, selfstudy
 
 INSTALL = "install.json"                    # where an accepted proposal stands in the copy: installing, installed, failed, reverted
+SYNC = "sync.json"                          # where bringing the person's master into the copy stands: syncing, joining, asking, merged, current, failed
+SYNC_BUSY = ("syncing", "joining", "finishing")
 
 log = logging.getLogger("tadamoo.selfstudy")
 
@@ -28,6 +32,7 @@ class Studies:
         self._running: Dict[str, threading.Event] = {}            # the limit -> its stop flag
         self._git = threading.Lock()                              # one change of the copy at a time
         self.run_tests = None                                     # how the proposal's tests run in the copy (default: pytest there)
+        self._syncing = False                                     # the person's master is being brought into the copy
 
     def _limits(self) -> selflimits.Limits:
         return selflimits.Limits(self.dir)
@@ -149,6 +154,91 @@ class Studies:
         else:
             self._note_install(key, **{**now, "revert_failed": done.get("reason", "")})
         return self.install_of(key) or {}
+
+    # -- the copy follows the person's master ---------------------------------------------------------------
+
+    def sync_state(self) -> Dict[str, Any]:
+        try:
+            value = json.loads((self.dir / SYNC).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def _note_sync(self, **what: Any) -> None:
+        selfstudy._put(self.dir / SYNC, json.dumps({"at": time.time(), **what}, ensure_ascii=False))
+
+    def _in_thread(self, work: Callable[[], None]) -> None:
+        def run() -> None:
+            try:
+                with self._git:
+                    work()
+            except Exception as exc:                            # git missing, the copy gone, the model silent: said, and the copy is as it was
+                log.info("self sync failed: %s", type(exc).__name__)
+                self._note_sync(state="failed", reason=f"{type(exc).__name__}: {exc}"[:500])
+            finally:
+                self._syncing = False
+        self._syncing = True
+        threading.Thread(target=run, name="self-sync", daemon=True).start()
+
+    def _finish(self, copy: Any, conflicts: Any, files: Any, choices: Dict[str, Any], master: str) -> None:
+        by_path = {f["path"]: f for f in files}
+        contents = {c["path"]: selfmerge.content(c, by_path[c["path"]], choices.get(c["path"]) or {}) for c in conflicts}
+        who = (self.names("self_author") or "a model") + (" and the person's choices" if choices else "")
+        self._note_sync(state="finishing", master=master)
+        done = copy.resolve(contents, self.run_tests, who)
+        self._note_sync(**done, joined=[{"path": f["path"], "places": len(f["places"]), "asked": len(selfmerge.open_places(f))} for f in files])
+
+    def sync(self, language: str = "") -> Optional[Dict[str, Any]]:
+        """Brings the person's master into the chain of the copy, in a thread of its own; None when the copy is not set up. Where git cannot join
+        a file, the author model joins it; if it is sure of every place the merge is finished (the chain's tests run first), otherwise the places
+        wait for the person (`sync_answer`)."""
+        copy = selfgit.Copy.configured(self.dir)
+        if copy is None or not copy.exists():
+            return None
+        if self._syncing:
+            return self.sync_state()
+        self._note_sync(state="syncing")
+
+        def work() -> None:
+            done = copy.sync()
+            if done["state"] != "conflict":
+                self._note_sync(**done)
+                return
+            self._note_sync(state="joining", master=done["master"], paths=done["files"])
+            conflicts = copy.conflicts()
+            client = self.client_for("self_author")
+            files = [selfmerge.join_file(c, client, language) for c in conflicts]
+            if any(selfmerge.open_places(f) for f in files):
+                self._note_sync(state="asking", master=done["master"], files=files)
+            else:
+                self._finish(copy, conflicts, files, {}, done["master"])
+        self._in_thread(work)
+        return self.sync_state()
+
+    def sync_answer(self, choices: Dict[str, Any]) -> Dict[str, Any]:
+        """The person's choices for the places the model was not sure of ({path: {place: joined, chain or master}}): the merge is finished with
+        them. KeyError: nothing is waiting for an answer."""
+        now, copy = self.sync_state(), selfgit.Copy.configured(self.dir)
+        if now.get("state") != "asking" or copy is None or self._syncing:
+            raise KeyError("sync")
+        if not isinstance(choices, dict) or any(not isinstance(v, dict) for v in choices.values()):
+            raise ValueError("choices: for each file, the choice of each place")
+        files = now.get("files") or []
+        for f in files:                                        # every place that waits has its choice, before anything is started
+            missing = [n for n in selfmerge.open_places(f) if (choices.get(f["path"]) or {}).get(str(n)) not in (selfmerge.CHOICES[1:] if f.get("whole") else selfmerge.CHOICES)]
+            if missing:
+                raise ValueError(f"{f['path']}: no choice for place {missing[0]}")
+
+        def work() -> None:
+            conflicts = copy.conflicts()
+            by_path = {f["path"]: f for f in files}
+            if [c["path"] for c in conflicts] != [f["path"] for f in files] or not all(selfmerge.still(c, by_path[c["path"]]) for c in conflicts):
+                self._note_sync(state="failed", reason="master or the chain changed since the places were read: bring master in again")
+                return
+            self._finish(copy, conflicts, files, choices, str(now.get("master") or ""))
+        self._note_sync(state="finishing", master=str(now.get("master") or ""))      # said before the thread starts: the page that asked reads it and keeps watching
+        self._in_thread(work)
+        return self.sync_state()
 
     def proposal(self, key: str) -> Dict[str, Any]:
         found = selfstudy.load(self.dir, key)

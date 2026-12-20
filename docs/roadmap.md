@@ -2569,7 +2569,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 ### 151. Auto-analisi e auto-evoluzione di TaDaMoo (in attesa)
 
-Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, studia la modifica (un modello scrive, un programma prova, un altro giudica), te la mostra in Lezioni con accetta, rielabora e rifiuta, e dichiara la capacità nuova in un registro del codice. Dal 21 esiste la copia di auto-sviluppo (E:\Projects\basalt-autodevelop): accettare mette la modifica lì, con i suoi test eseguiti nella copia, e si può togliere. È in uso quando il programma viene compilato e avviato dalla copia. Mancano le cartelle di versione e la sostituzione dal supervisore.
+Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, studia la modifica (un modello scrive, un programma prova, un altro giudica), te la mostra in Lezioni con accetta, rielabora e rifiuta, e dichiara la capacità nuova in un registro del codice. Dal 21 esiste la copia di auto-sviluppo (E:\Projects\basalt-autodevelop): accettare mette la modifica lì, con i suoi test eseguiti nella copia, e si può togliere. È in uso quando il programma viene compilato e avviato dalla copia. Dal 20 sera i conflitti tra i tuoi commit e le modifiche di TaDaMoo li unisce un modello, che chiede a te dove non è sicuro. Mancano le cartelle di versione, la sostituzione dal supervisore e la ricerca delle mancanze fatta dall'harness da sé.
 
 **Fatto e problemi risolti**
 
@@ -2593,6 +2593,8 @@ Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, stud
 - 20/12 notte (tua regola): proporre da sé sì, studiare e installare solo con il tuo via; tre risposte alla proposta. Costruita «Rielaborala»: scrivi che cosa cambiare e lo studio riparte dalla proposta letta e dalle tue parole.
 - 21/12: creata la copia di auto-sviluppo e la sua catena (tadamoo/selfgit.py): sync con il tuo master, «Accetta» mette la modifica nella catena con i test eseguiti lì, «Toglila» la riporta indietro. Provato sulla pagina di un server di prova con un clone usa-e-getta: la proposta vera contacts_add installata, strumento registrato in una conversazione costruita dal clone, poi tolta.
 - 21/12: la richiesta lasciata ad aspettare torna quando lo strumento c'è; un limite che capita più di tre volte dopo «l'altro modo» viene richiesto una volta.
+- 20/12 sera: conflitti nella copia. Da Lezioni «Porta il mio master nella copia»: il modello autore unisce punto per punto e dice se è sicuro; i punti dubbi li scegli tu con tre bottoni (l'unione, quella di TaDaMoo, la tua); prima di unire girano i test della catena. Visto sulla pagina con un repository di prova e con il modello vero.
+- 20/12 sera: i connettori vengono prima del codice. Il modello cerca, confronta, installa, disinstalla, accende e spegne i connettori; il limite di TaDaMoo si segnala solo se nessun connettore va bene. L'autore di uno studio può proporre un connettore al posto del codice.
 
 **Decisioni e punti aperti**
 
@@ -2867,7 +2869,7 @@ Tua richiesta del 20 dicembre. Dodici richieste vere su un server di prova (Qwen
 
 ### 155. Come gli strumenti vengono mostrati al modello: pochi interi, gli altri in elenco e a richiesta (in attesa)
 
-Tua richiesta del 20 dicembre, modo A scelto da te. Fatto: restano definiti i 25 strumenti più usati (contati sul tuo uso), gli altri sono un elenco nel prompt e il modello li usa dopo aver chiesto la definizione. Misurato con il modello locale: 11 risposte giuste su 11 come prima, nessun peggioramento. Acceso in partenza dal prossimo riavvio; si spegne dalle impostazioni della chat. Resta la tabella delle funzioni senza strumento: docs/plans/tool_coverage_table.md.
+Tua richiesta del 20 dicembre, modo A scelto da te. Fatto: restano definiti i 25 strumenti più usati (contati sul tuo uso), gli altri sono un elenco nel prompt e il modello li usa dopo aver chiesto la definizione. Misurato con il modello locale: 11 risposte giuste su 11 come prima, nessun peggioramento. Acceso in partenza dal prossimo riavvio; si spegne dalle impostazioni della chat. Dalla tabella delle funzioni senza strumento hai scelto contatti, lezioni, Telegram, esportazione, connettori e routine: costruiti il 20 sera.
 
 **Fatto e problemi risolti**
 
@@ -2877,6 +2879,7 @@ Tua richiesta del 20 dicembre, modo A scelto da te. Fatto: restano definiti i 25
 - 20/12 notte: costruito il modo A (tadamoo/tool_list.py): conteggio d'uso vivo, insieme di partenza, elenco nel prompt, use_tool letto come chiamata dello strumento vero. Visto su un server di prova con Qwen 3.8 Flash: 29 strumenti definiti e 127 in elenco, due strumenti dell'elenco usati dopo tool_help.
 - 21/12: committato; visto sull'app di prova (casella nelle impostazioni della chat, conversazione nuova a 15.400 token invece di circa 39.000). Tabella «ogni funzione ha il suo strumento?» scritta: docs/plans/tool_coverage_table.md.
 - 21/12: misura con il modello locale (Qwen4-35B-A3B-heretic22, 600 W), undici richieste per parte su dati puliti: 11 giuste su 11 in entrambi i modi, 49,7 s contro 63,5, i tre strumenti rari trovati. Opzione accesa in partenza per le conversazioni del server.
+- 20/12 sera: costruiti gli strumenti scelti da te dalla tabella: contatti (aggiungi, cambia, elimina, cerca), lezioni (leggi, aggiungi), messaggio alla tua chat Telegram, esportazione della conversazione, esecuzioni delle routine, gestione dei connettori. Non fatti per tua scelta: consumi e stato della macchina.
 
 **Decisioni e punti aperti**
 

@@ -48,7 +48,7 @@ class SelfLimitsRoute(unittest.TestCase):
             return e.code, json.loads(e.read())
 
     def test_1_it_is_off_by_default_and_the_choice_is_kept_in_its_own_folder(self):
-        self.assertEqual(self.call("GET"), (200, {"on": False, "limits": [], "copy": False}))      # no self-development copy is set up here
+        self.assertEqual(self.call("GET"), (200, {"on": False, "limits": [], "copy": False, "sync": {}}))      # no self-development copy is set up here
         self.assertEqual(self.call("POST", {"on": True}), (200, {"on": True}))
         self.assertTrue(self.call("GET")[1]["on"])
         self.assertTrue((Path(self.tmp.name) / selflimits.DIR / selflimits.SWITCH).is_file())
@@ -78,6 +78,12 @@ class SelfLimitsRoute(unittest.TestCase):
             self.assertEqual(self.call("POST", {"key": "x", "state": "dismissed"}, "/api/self-limits/decide")[0], 403)
             self.assertEqual(self.call("POST", {"key": "x"}, "/api/self-limits/study")[0], 403)
             self.assertEqual(self.call("POST", {"key": "x", "decision": "accept"}, "/api/self-limits/proposal")[0], 403)
+            self.assertEqual(self.call("POST", {"action": "sync"}, "/api/self-limits/copy")[0], 403)
+
+    def test_3b_the_copy_route_says_when_no_copy_is_set_up_and_when_nothing_waits(self):
+        self.assertEqual(self.call("POST", {"action": "sync"}, "/api/self-limits/copy")[0], 404)        # no self-development copy here
+        self.assertEqual(self.call("POST", {"action": "answer", "choices": {}}, "/api/self-limits/copy")[0], 404)
+        self.assertEqual(self.call("POST", {"action": "push"}, "/api/self-limits/copy")[0], 400)
 
     def test_4_a_study_is_started_its_proposal_is_read_and_the_person_accepts_or_refuses_it(self):
         from serve.self_study import Studies

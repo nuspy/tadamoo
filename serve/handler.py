@@ -1297,7 +1297,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self._json(200, {"on": nextsteps.prefs(userdata.path(nextsteps.FILE)).read()})
             elif path == "/api/self-limits":
                 if self._authorized():
-                    self._json(200, {"on": selflimits.prefs(userdata.path(selflimits.DIR)).read(), "limits": self._studies().rows(), "copy": self._studies().copy_ready()})
+                    self._json(200, {"on": selflimits.prefs(userdata.path(selflimits.DIR)).read(), "limits": self._studies().rows(), "copy": self._studies().copy_ready(),
+                                     "sync": self._studies().sync_state()})
             elif path == "/api/self-limits/proposal":
                 if self._authorized():
                     try:
@@ -1867,6 +1868,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path in ("/api/self-limits/study", "/api/self-limits/proposal"):
                 self._self_limit_study(path.rsplit("/", 1)[1])
+                return
+            if path == "/api/self-limits/copy":
+                self._self_copy_post()
                 return
             if path == "/api/technical-session":
                 self._technical_session_post()
@@ -4851,6 +4855,29 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(e.status, {"error": {"message": str(e)}})
             except KeyError:
                 return self._json(404, {"error": {"type": "self-limits", "message": "no such limit, or no proposal for it"}})
+            except (ValueError, TypeError) as e:
+                return self._json(400, {"error": {"type": "self-limits", "message": str(e)}})
+
+        def _self_copy_post(self):
+            """POST /api/self-limits/copy {"action": "sync"[, "language"]}: brings the person's master into the self-development copy; a model joins the files git
+            cannot join. {"action": "answer", "choices": {path: {place: "joined", "chain" or "master"}}}: the person's choices for the places the model was not sure
+            of. Both answer {"sync": where it stands}. The person's repository is only read."""
+            if not self._local_or_device():
+                self._discard_body()
+                return self._json(403, {"error": {"type": "forbidden", "message": "the copy is changed only from the PC the server runs on"}})
+            try:
+                req = json.loads(self._body(1 << 16) or b"{}")
+                if not isinstance(req, dict) or req.get("action") not in ("sync", "answer"):
+                    raise ValueError('send {"action": "sync"} or {"action": "answer", "choices": {...}}')
+                studies = self._studies()
+                done = studies.sync(str(req.get("language") or "")[:40]) if req["action"] == "sync" else studies.sync_answer(req.get("choices"))
+                if done is None:
+                    return self._json(404, {"error": {"type": "self-limits", "message": "the self-development copy is not set up"}})
+                return self._json(200, {"sync": done})
+            except BadBody as e:
+                return self._json(e.status, {"error": {"message": str(e)}})
+            except KeyError:
+                return self._json(404, {"error": {"type": "self-limits", "message": "nothing is waiting for an answer"}})
             except (ValueError, TypeError) as e:
                 return self._json(400, {"error": {"type": "self-limits", "message": str(e)}})
 

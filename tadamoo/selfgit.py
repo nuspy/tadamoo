@@ -157,6 +157,70 @@ class Copy:
         git(self.path, "merge", "--quiet", "--no-ff", "-m", f"self: master as of {target[:10]} joins the chain\n\nSelf-Sync: {target}", f"origin/{MASTER}")
         return {"state": "merged", "tip": tip, "head": self.head(), "master": target[:10]}
 
+    def _merge_open(self) -> List[str]:
+        """Starts the merge of master into the tip without committing it; returns the files in conflict (none when it is clean)."""
+        subprocess.run(["git", "-C", str(self.path), "-c", "merge.conflictStyle=diff3", "merge", "--no-commit", "--no-ff", f"origin/{MASTER}"], capture_output=True,
+                       timeout=GIT_TIMEOUT_S)
+        return [l for l in git(self.path, "diff", "--name-only", "--diff-filter=U").splitlines() if l.strip()]
+
+    def conflicts(self) -> List[Dict[str, Any]]:
+        """The files master and the chain both changed in ways git cannot join. Each has its three versions: `base` (before both), `chain`
+        (TaDaMoo's own change) and `master` (the person's commits), None for a side where the file is not there; `marked`, the file with git's
+        marks around each place it could not join (the text before both included); and `purpose`, what the chain's changes of that file were for.
+        The copy is left as it was."""
+        self._on_tip()
+        git(self.path, "fetch", "--quiet", "origin", MASTER)
+
+        def stage(n: int, path: str) -> Optional[str]:
+            done = subprocess.run(["git", "-C", str(self.path), "show", f":{n}:{path}"], capture_output=True, timeout=GIT_TIMEOUT_S)
+            return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
+        try:
+            out = []
+            for path in self._merge_open():
+                there = self.path / path
+                marked = there.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n") if there.is_file() else ""
+                purpose = git(self.path, "log", "--format=%s", f"origin/{MASTER}..HEAD", "--", path, check=False)
+                out.append({"path": path, "base": stage(1, path), "chain": stage(2, path), "master": stage(3, path), "marked": marked, "purpose": purpose})
+            return out
+        finally:
+            git(self.path, "merge", "--abort", check=False)
+
+    def resolve(self, contents: Dict[str, Optional[str]], run_tests: Optional[Callable[[Path, List[str]], Dict[str, Any]]] = None, who: str = "") -> Dict[str, Any]:
+        """Finishes the sync that stopped on a conflict: `contents` gives, for every file in conflict, the text it must have (None: the file goes).
+        The tests the chain brought are run on the result before the merge is committed; if they fail, or a file is left unresolved, nothing is kept."""
+        tip = self._on_tip()
+        git(self.path, "fetch", "--quiet", "origin", MASTER)
+        target = git(self.path, "rev-parse", f"origin/{MASTER}")
+        try:
+            open_files = self._merge_open()
+            missing = [f for f in open_files if f not in contents]
+            if missing:
+                raise GitError("no content was chosen for " + ", ".join(missing[:8]))
+            for path in open_files:
+                there, text = self.path / path, contents[path]
+                if text is None:
+                    git(self.path, "rm", "--quiet", "--force", "--ignore-unmatch", "--", path)
+                    continue
+                ends = b"\r\n" if there.is_file() and b"\r\n" in there.read_bytes() else b"\n"      # the line ends the file has in the copy
+                there.parent.mkdir(parents=True, exist_ok=True)
+                there.write_bytes(text.replace("\r\n", "\n").encode("utf-8").replace(b"\n", ends))
+                git(self.path, "add", "--", path)
+            tests = [l for l in git(self.path, "diff", "--name-only", f"origin/{MASTER}...{tip}", "--", "tests").splitlines()
+                     if l.endswith(".py") and Path(l).name.startswith("test_") and (self.path / l).is_file()]
+            ran = (run_tests or run_pytest)(self.path, tests) if tests else {"ran": False, "passed": True, "summary": "the chain brings no test file"}
+            if ran.get("ran") and not ran.get("passed"):
+                git(self.path, "merge", "--abort", check=False)
+                git(self.path, "reset", "--quiet", "--hard", "HEAD", check=False)
+                return {"state": "failed", "tests_failed": True, "reason": "the chain's tests fail on the joined files: " + str(ran.get("summary"))}
+            message = (f"self: master as of {target[:10]} joins the chain, {len(open_files)} file(s) in conflict put right\n\nSelf-Sync: {target}\n"
+                       f"Self-Resolved: {', '.join(open_files)}\nSelf-Resolved-By: {who or 'the person'}\nSelf-Tests: {ran.get('summary', '')}")
+            git(self.path, "commit", "--quiet", "-m", message)
+            return {"state": "merged", "tip": tip, "head": self.head(), "master": target[:10], "resolved": open_files, "tests": ran.get("summary", "")}
+        except (GitError, OSError, subprocess.SubprocessError) as exc:
+            git(self.path, "merge", "--abort", check=False)
+            git(self.path, "reset", "--quiet", "--hard", "HEAD", check=False)
+            return {"state": "failed", "reason": str(exc)[:500]}
+
     # -- one change ------------------------------------------------------------------------------------------------
 
     def _next(self, name: str) -> "tuple[str, str]":

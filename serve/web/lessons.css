@@ -43,4 +43,12 @@
 @media (pointer: coarse) { .ls-prop-part > .btn { min-height: 44px; padding: 4px 14px; } }
 .ls-prop .ls-bar2 .btn { min-height: 28px; min-width: 0; padding: 3px 12px; font-size: 13px; }      /* accept and refuse: small with a mouse, full height under a finger */
 @media (pointer: coarse) { .ls-prop .ls-bar2 .btn { min-height: 44px; padding: 4px 14px; } }
+.ls-copy { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; display: grid; gap: 8px; min-width: 0; }
+.ls-copy > p { margin: 0; max-width: 960px; }
+.ls-place { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; display: grid; gap: 6px; min-width: 0; }
+.ls-place > p { margin: 0; overflow-wrap: anywhere; }
+.ls-place .ls-diff { max-height: 40vh; }
+.ls-copy .ls-bar2 { margin: 0; }
+.ls-copy .ls-bar2 .btn { min-height: 28px; min-width: 0; padding: 3px 12px; font-size: 13px; }      /* the choices of a place: small with a mouse, full height under a finger */
+@media (pointer: coarse) { .ls-copy .ls-bar2 .btn { min-height: 44px; padding: 4px 14px; } }
 .ls-wide .ls-prop > p, .ls-wide .ls-prop > .ls-prop-part > p, .ls-wide .ls-prop .ls-sum { max-width: 960px; }

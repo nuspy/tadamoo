@@ -10,8 +10,14 @@ viene compilato e avviato dalla copia.
   repository). Senza quel file niente di questo viene usato.
 - **Comandi** (solo git, nessun modello): `python -m tadamoo.selfgit status`, `create`, `sync`.
 - **`sync`**: `git fetch` dal tuo repository, unione di prova in memoria, poi un commit di unione sulla punta della
-  catena. Se c'è un conflitto non unisce nulla e dice quali file: la regola «vince master» con il revert automatico
-  non è costruita, decide una persona.
+  catena. Se c'è un conflitto il comando non unisce nulla e dice quali file.
+- **Conflitti, da Lezioni** («Porta il mio master nella copia», `POST /api/self-limits/copy`): dove git non sa unire,
+  il modello autore legge ogni punto con il testo di prima e lo scopo della modifica di TaDaMoo, scrive l'unione e
+  dice se è sicuro (`tadamoo/selfmerge.py`). Sicuro di tutti i punti: i test arrivati con la catena girano sui file
+  uniti e l'unione viene committata (`Self-Resolved`, `Self-Resolved-By`). Non sicuro (le due parti fanno fare alla
+  stessa funzione cose diverse), un file eliminato da una parte, un'unione che non compila: il punto aspetta te, con
+  le due versioni e l'unione proposta, e tre bottoni: l'unione, quella di TaDaMoo, la tua. Test rossi sul risultato:
+  niente viene unito. La regola «vince master» con il revert automatico non è costruita.
 - **«Accetta» in Lezioni**: sincronizza, crea il ramo `self/<numero>-<nome>` dalla punta, applica il diff della
   proposta, esegue i suoi test dentro la copia, fa il commit con le righe `Self-*`. Test rossi o diff che non si
   applica: il ramo viene tolto e la punta resta dov'era. La pagina dice ramo, commit ed esito dei test.

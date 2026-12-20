@@ -29,6 +29,12 @@ sotto è la mia proposta, riga per riga, e la colonna «visto nel codice» dice 
 
 ## Manca uno strumento, e secondo me serve
 
+Le tue scelte del 20 dicembre: sì a contatti, lezioni, Telegram, esportazione, connettori e routine; no a consumi e
+stato della macchina. I sì sono costruiti: `contacts_add`, `contacts_update`, `contacts_remove`, `contact_find` anche
+a telefono spento; `lessons_list`, `lesson_add`; `telegram_send` (solo alla tua chat); `export_conversation`;
+`connectors_list`, `connector_info`, `connector_install`, `connector_uninstall`, `connector_enable`,
+`connector_updates`; `cron_runs`. La tabella sotto resta com'era prima delle scelte.
+
 | Funzione | Che cosa manca | Visto nel codice |
 |---|---|---|
 | Contatti | aggiungere e cambiare un contatto; cercarne uno anche a telefono spento | sì: esiste solo `contact_find`, registrato con il telefono |

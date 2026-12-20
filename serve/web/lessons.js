@@ -10,6 +10,9 @@
   const RESULTS = ["done", "stalled", "abandoned", "stopped", "failed"];
   let S = null, folder = "", note = "", info = "", editing = "", armed = "", promo = null, armTimer = 0, stepsOn = true, limitsOn = false, limits = [];
   let copyReady = false;                                    // the self-development copy is set up: an accepted change can be put in its chain
+  let sync = {}, picks = {}, syncNote = "";                 // where bringing master into the copy stands, the person's choices for the places a model was not sure of
+  const SYNC_BUSY = ["syncing", "joining", "finishing"];
+  const setSync = s => { if ((s.at || 0) !== (sync.at || 0)) picks = {}; sync = s; };      // the choices belong to the places that were read: a new reading starts with none
   let shown = "", proposals = {}, limitsEl = null, studyTimer = 0;      // the limit whose proposal is open, the proposals read so far, the block of the limits, the watch on a running study
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; return b; };
@@ -30,7 +33,7 @@
     const n = await api("GET", "api/next-steps");
     if (n.ok) stepsOn = !!n.data.on;
     const m = await api("GET", "api/self-limits");
-    if (m.ok) { limitsOn = !!m.data.on; limits = m.data.limits || []; copyReady = !!m.data.copy; }
+    if (m.ok) { limitsOn = !!m.data.on; limits = m.data.limits || []; copyReady = !!m.data.copy; setSync(m.data.sync || {}); }
     paint();
   }
   async function setLimits(on) {
@@ -71,10 +74,10 @@
   /* while a study runs the list is read again every few seconds; only the block of the limits is drawn again, so what the person is writing below stays */
   async function watchStudies() {
     clearTimeout(studyTimer);
-    if (!limits.some(l => (l.study && l.study.state === "running") || (l.install && l.install.state === "installing")) || !host.isConnected) return;
+    if (!(limits.some(l => (l.study && l.study.state === "running") || (l.install && l.install.state === "installing")) || SYNC_BUSY.includes(sync.state)) || !host.isConnected) return;
     studyTimer = setTimeout(async () => {
       const m = await api("GET", "api/self-limits");
-      if (m.ok) { limits = m.data.limits || []; limits.forEach(l => { if (l.proposal && proposals[l.key] && proposals[l.key].at !== l.proposal.at) delete proposals[l.key]; }); }
+      if (m.ok) { setSync(m.data.sync || {}); limits = m.data.limits || []; limits.forEach(l => { if (l.proposal && proposals[l.key] && proposals[l.key].at !== l.proposal.at) delete proposals[l.key]; }); }
       paintLimits();
     }, 4000);
   }
@@ -190,8 +193,59 @@
     }
     return box;
   }
+  /* ---- the self-development copy follows the person's master: a model joins what git cannot, and asks where it is not sure ---- */
+  async function syncCopy(body) {
+    const r = await api("POST", "api/self-limits/copy", body);
+    syncNote = r.ok ? "" : errText(r);
+    if (r.ok) setSync(r.data.sync || {});
+    paintLimits();
+  }
+  function codeBox(title, text) {
+    const part = el("div", "ls-prop-part");
+    part.append(el("b", "", title), el("pre", "ls-diff", text == null ? T("ls.sync.nofile") : text));
+    return part;
+  }
+  function placeCard(f, p) {
+    const card = el("div", "ls-place"), choose = el("div", "ls-bar2"), mine = (picks[f.path] || {})[p.n] || "";
+    card.append(el("p", "ls-situation", f.whole ? T(p.gone === "chain" ? "ls.sync.gone.chain" : p.gone === "master" ? "ls.sync.gone.master" : "ls.sync.whole") : p.question || T("ls.sync.noquestion")));
+    if (p.why) card.append(el("p", "help", p.why));
+    card.append(codeBox(T("ls.sync.chain"), p.chain), codeBox(T("ls.sync.master"), p.master));
+    if (p.text != null) card.append(codeBox(T("ls.sync.joined"), p.text));
+    [...(p.text != null ? ["joined"] : []), "chain", "master"].forEach(side => {
+      const b = btn((mine === side ? "✓ " : "") + T("ls.sync.keep." + side), mine === side ? "primary" : "", () => { (picks[f.path] = picks[f.path] || {})[p.n] = side; paintLimits(); });
+      b.setAttribute("aria-pressed", mine === side ? "true" : "false");
+      choose.append(b);
+    });
+    card.append(choose);
+    return card;
+  }
+  function copyBlock() {
+    const box = el("div", "ls-copy"), bar = el("div", "ls-bar2"), st = sync.state || "", busy = SYNC_BUSY.includes(st);
+    box.append(el("b", "", T("ls.sync.title")), el("p", "help", T("ls.sync.help")));
+    if (busy) { const line = el("p", "ls-study", T("ls.sync." + st)); line.setAttribute("role", "status"); box.append(line); }
+    else if (st === "current" || st === "merged") box.append(el("p", "ls-study", T("ls.sync." + st, sync.master || "") + (sync.resolved && sync.resolved.length ? " " + T("ls.sync.resolved", sync.resolved.join(", "), sync.tests || "") : "")));
+    else if (st === "failed") box.append(el("p", "ls-study bad", T("ls.sync.failed", sync.reason || "")), ...(sync.tests_failed ? [el("p", "help", T("ls.sync.tests.hint"))] : []));
+    if (syncNote) box.append(el("p", "ls-study bad", syncNote));
+    if (st === "asking") {
+      let open = 0, answered = 0;
+      box.append(el("p", "ls-study", T("ls.sync.asking", sync.master || "")));
+      (sync.files || []).forEach(f => {
+        const part = el("div", "ls-prop-part"), sure = f.places.filter(p => p.sure).length;
+        part.append(el("b", "", f.path));
+        if (sure) part.append(el("p", "help", T("ls.sync.sure", sure)));
+        f.places.filter(p => !p.sure).forEach(p => { open++; if ((picks[f.path] || {})[p.n]) answered++; part.append(placeCard(f, p)); });
+        box.append(part);
+      });
+      const go = btn(T("ls.sync.finish"), "primary", () => syncCopy({ action: "answer", choices: picks }));
+      go.disabled = answered < open;
+      bar.append(go);
+    }
+    if (!busy) bar.append(btn(T(st === "asking" ? "ls.sync.again" : "ls.sync.start"), st === "asking" ? "" : "primary", () => syncCopy({ action: "sync", language: LANG })));
+    box.append(bar);
+    return box;
+  }
   function limitsBlock() {
-    const box = el("div", "ls-block" + (shown && proposals[shown] ? " ls-wide" : "")), row = el("label", "ls-check"), cb = el("input");      // an open proposal takes the whole width: code is read in long lines
+    const box = el("div", "ls-block" + ((shown && proposals[shown]) || sync.state === "asking" ? " ls-wide" : "")), row = el("label", "ls-check"), cb = el("input");      // an open proposal takes the whole width: code is read in long lines
     limitsEl = box;
     cb.type = "checkbox"; cb.id = "ls-limits-on"; cb.checked = limitsOn; cb.onchange = () => setLimits(cb.checked);
     const text = el("span", "");
@@ -199,7 +253,7 @@
     row.append(cb, text);
     box.append(row);
     const listed = limits.filter(l => l.state !== "dismissed");
-    if (!listed.length) { box.append(el("p", "dim", T("ls.limits.none"))); return box; }
+    if (!listed.length) { box.append(el("p", "dim", T("ls.limits.none"))); if (copyReady) { box.append(copyBlock()); watchStudies(); } return box; }
     const list = el("ul", "ls-list ls-limits");
     listed.forEach(l => {
       const li = el("li", "ls-card"), head = el("div", "ls-head"), bar = el("div", "ls-bar2");
@@ -232,6 +286,7 @@
       list.append(li);
     });
     box.append(list);
+    if (copyReady) box.append(copyBlock());
     watchStudies();
     return box;
   }

@@ -78,6 +78,17 @@ class LessonsPageTest(unittest.TestCase):
         self.assertIn('studyLimit(l.key, false, how.value.trim())', JS)               # the third answer: rework it, with the person's words
         self.assertIn('answerProposal(l.key, "revert")', JS)                          # an installed change can be taken back from the same place
         self.assertIn(".ls-diff", CSS)
+
+    def test_the_copy_is_brought_up_to_master_from_the_page_and_the_unsure_places_are_chosen_with_small_buttons(self):
+        self.assertIn('api("POST", "api/self-limits/copy", body)', JS)
+        self.assertIn('syncCopy({ action: "sync", language: LANG })', JS)
+        self.assertIn('syncCopy({ action: "answer", choices: picks })', JS)
+        self.assertIn("go.disabled = answered < open", JS)
+        self.assertIn("if ((s.at || 0) !== (sync.at || 0)) picks = {}", JS)            # choices never pass from one reading of the places to the next                            # nothing is finished while a place has no choice
+        for needle in ('codeBox(T("ls.sync.chain"), p.chain)', 'codeBox(T("ls.sync.master"), p.master)', 'codeBox(T("ls.sync.joined"), p.text)', 'b.setAttribute("aria-pressed"',
+                       "if (copyReady) box.append(copyBlock())", "SYNC_BUSY.includes(sync.state)"):
+            self.assertIn(needle, JS, needle)
+        self.assertIn("@media (pointer: coarse) { .ls-copy .ls-bar2 .btn { min-height: 44px;", CSS)      # small with a mouse, full height under a finger
         self.assertIn(".ls-block.ls-wide { column-span: all;", CSS)                    # an open proposal is read across the page, not in one column
         self.assertNotIn('"ls-add" :', JS)                                            # the diff's lines do not borrow the class of the form that adds a lesson
         self.assertIn('"ls.prop.nothing": "Niente di TaDaMoo è stato cambiato.', I18N)
@@ -95,6 +106,8 @@ class LessonsPageTest(unittest.TestCase):
         keys |= {f"ls.study.tool.{k}" for k in ("list_dir", "read_file", "search", "propose", "tests", "judge", "other")} | {"ls.study.stopped", "ls.study.failed"}
         keys |= {f"ls.prop.verdict.{k}" for k in ("approve", "revise", "reject", "unread")} | {"ls.prop.class.1", "ls.prop.class.2", "ls.prop.compiles", "ls.prop.compiles.no"}
         keys |= {"ls.inst.where", "ls.inst.installed", "ls.inst.reverted"}
+        keys |= {f"ls.sync.{k}" for k in ("start", "again", "syncing", "joining", "finishing", "current", "merged", "whole", "noquestion", "gone.chain", "gone.master",
+                                          "keep.joined", "keep.chain", "keep.master")}
         keys |= {"ls.prop.tests.ok", "ls.prop.tests.bad", "ls.prop.tests.none", "ls.prop.file.new", "ls.prop.file.edit", "ls.prop.accepted", "ls.prop.nothing", "ls.prop.show", "ls.prop.hide"}
         keys |= {"ls.promote.done", "ls.promote.created", "ls.promote.already", "ls.empty", "ls.empty.global"}      # picked by a condition or passed as a name
         self.assertGreater(len(keys), 40)
