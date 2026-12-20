@@ -831,7 +831,7 @@
   function limitQuestion(f) {
     const bare = s => String(s || "").replace(/\.+$/, ""), what = bare(f.what) + (f.tool ? " (" + f.tool + ")" : "");
     if (f.step === "meanwhile") return T("ch.limit.meanwhile", what, bare(f.alternative));          // its development is asked for: this request, until the tool is there
-    return [T("ch.q.self_limit", T("ls.limits.kind." + f.limit), what), ...(f.alternative ? [T("ch.limit.alt", bare(f.alternative))] : []), T("ch.limit.ask")].join(" ");
+    return [...(f.step === "again" ? [T("ch.limit.again", f.since_choice || 0)] : []), T("ch.q.self_limit", T("ls.limits.kind." + f.limit), what), ...(f.alternative ? [T("ch.limit.alt", bare(f.alternative))] : []), T("ch.limit.ask")].join(" ");      // "again": it kept coming back after "the other way"
   }
   const limitLabel = o => (o.value === "develop" ? T("ch.limit.develop") : o.value === "other" ? T("ch.limit.other") : o.value === "confirm" ? T("ch.limit.yes") : T("ch.limit.wait"));
   window.TadamooLimit = { question: f => limitQuestion(f || {}), label: limitLabel };                                   // the Required actions tab draws it too

@@ -9,6 +9,7 @@
   const ARM_MS = 4000;
   const RESULTS = ["done", "stalled", "abandoned", "stopped", "failed"];
   let S = null, folder = "", note = "", info = "", editing = "", armed = "", promo = null, armTimer = 0, stepsOn = true, limitsOn = false, limits = [];
+  let copyReady = false;                                    // the self-development copy is set up: an accepted change can be put in its chain
   let shown = "", proposals = {}, limitsEl = null, studyTimer = 0;      // the limit whose proposal is open, the proposals read so far, the block of the limits, the watch on a running study
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; return b; };
@@ -29,7 +30,7 @@
     const n = await api("GET", "api/next-steps");
     if (n.ok) stepsOn = !!n.data.on;
     const m = await api("GET", "api/self-limits");
-    if (m.ok) { limitsOn = !!m.data.on; limits = m.data.limits || []; }
+    if (m.ok) { limitsOn = !!m.data.on; limits = m.data.limits || []; copyReady = !!m.data.copy; }
     paint();
   }
   async function setLimits(on) {
@@ -178,7 +179,8 @@
       box.append(el("p", "ls-study bad", T("ls.inst.failed", inst.reason || "")));
       bar.append(btn(T("ls.inst.again"), "primary", () => answerProposal(l.key, "accept")));
     } else if (inst && inst.state === "reverted") box.append(labelled(T("ls.inst.title"), T("ls.inst.reverted", inst.branch || "", inst.commit || "")));
-    box.append(el("p", "help", T(inst ? "ls.inst.where" : l.state === "accepted" ? "ls.prop.accepted" : "ls.prop.nothing")), bar);
+    else if (!inst && l.state === "accepted" && copyReady) bar.append(btn(T("ls.inst.put"), "primary", () => answerProposal(l.key, "accept")));      // accepted before the copy existed
+    box.append(el("p", "help", T(inst || copyReady ? "ls.inst.where" : l.state === "accepted" ? "ls.prop.accepted" : "ls.prop.nothing")), bar);
     if (l.state === "proposed") {                           // the third answer: rework it, and how
       const how = el("textarea", "ls-rework"), lab = el("label", "ls-line", T("ls.prop.rework.how")), go = btn(T("ls.prop.rework"), "", () => { if (how.value.trim()) studyLimit(l.key, false, how.value.trim()); else how.focus(); });
       how.id = "ls-rework-" + l.key.replace(/[^a-z0-9]+/gi, "-"); how.rows = 3; how.maxLength = 2000; lab.htmlFor = how.id;

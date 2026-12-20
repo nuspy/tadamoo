@@ -1297,7 +1297,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self._json(200, {"on": nextsteps.prefs(userdata.path(nextsteps.FILE)).read()})
             elif path == "/api/self-limits":
                 if self._authorized():
-                    self._json(200, {"on": selflimits.prefs(userdata.path(selflimits.DIR)).read(), "limits": self._studies().rows()})
+                    self._json(200, {"on": selflimits.prefs(userdata.path(selflimits.DIR)).read(), "limits": self._studies().rows(), "copy": self._studies().copy_ready()})
             elif path == "/api/self-limits/proposal":
                 if self._authorized():
                     try:

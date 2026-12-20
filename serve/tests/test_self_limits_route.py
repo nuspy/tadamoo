@@ -48,7 +48,7 @@ class SelfLimitsRoute(unittest.TestCase):
             return e.code, json.loads(e.read())
 
     def test_1_it_is_off_by_default_and_the_choice_is_kept_in_its_own_folder(self):
-        self.assertEqual(self.call("GET"), (200, {"on": False, "limits": []}))
+        self.assertEqual(self.call("GET"), (200, {"on": False, "limits": [], "copy": False}))      # no self-development copy is set up here
         self.assertEqual(self.call("POST", {"on": True}), (200, {"on": True}))
         self.assertTrue(self.call("GET")[1]["on"])
         self.assertTrue((Path(self.tmp.name) / selflimits.DIR / selflimits.SWITCH).is_file())

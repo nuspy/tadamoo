@@ -117,6 +117,8 @@ Due controlli fatti in automatico, da rifinire a mano.
   personali. Il confronto è per nome, quindi è grossolano: «contatti» risulta coperto perché c'è lo strumento che legge,
   mentre quello che aggiunge manca.
 
+La tabella riga per riga, con la mia proposta di smistamento, è in `tool_coverage_table.md`.
+
 Il dubbio è fondato: molte funzioni di TaDaMoo il modello non le può usare. Non tutte devono diventare strumenti (chiavi,
 portafoglio, segreti restano tuoi). Il lavoro vero è una tabella: funzione, strumento che la copre oppure nessuno, e la
 tua decisione se il modello la debba avere.

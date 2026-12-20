@@ -2471,6 +2471,11 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
         built.agent.tools.limit_ask.session = sid
         from tadamoo import selflimits as _selflimits
         built.agent.tools.limit_ask.study = _selflimits.server_study(cfg.endpoint, cfg.api_key)        # "develop it": the server runs the study, the conversation goes on
+        from tadamoo import selfmade as _selfmade
+        _usable = _selfmade.usable(built.agent.tools.names())
+        _waited = _selflimits.waiting_note(_selflimits.Limits(cfg.self_dir), [e["limit"] for e in _usable if e["limit"]], {e["limit"]: e["tools"] for e in _usable if e["limit"]})
+        if _waited and not session._pending_note:
+            session._pending_note = _waited              # a tool a request waited for is there now: said with the person's next message
         if not args.unattended:
             built.agent.tools.limit_ask.ask = session._ask                       # self_report_limit puts "develop it, or the other way" here; unattended, the limit waits on the list
     if getattr(built.agent.tools, "mcp_asker", None) is not None:

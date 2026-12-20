@@ -65,7 +65,9 @@ avanti (`tadamoo/selfstudy.py`, `serve/self_study.py`).
   programma, verdetto del giudice, ogni file con il suo diff, e «Accetta» o «Rifiuta». Rifiutare mette il limite
   nell'elenco come «l'altro modo». Accettare annota il sì e non installa niente: l'installazione di una modifica
   accettata è il passo dopo (cartelle di versione e copia di auto-sviluppo, non costruite).
-- **Non ancora costruito:** la ripresa della richiesta lasciata ad aspettare.
+- **La richiesta lasciata ad aspettare** torna quando lo strumento c'è: la prima conversazione che ha quello strumento
+  riceve una nota con le tue parole di allora, ti dice che ora lo strumento esiste e ti chiede se farla. La fa solo
+  con il tuo sì; poi la richiesta non aspetta più.
 
 **La capacità resa nota (tua indicazione del 20 dicembre 2026).** Una capacità che è nel codice ma che l'harness
 non elenca non verrà usata: il modello non sa che esiste. Perciò ogni modifica porta con sé, nel codice, la voce
@@ -158,8 +160,11 @@ Proporre da sé sì; studiare e installare solo con il tuo via. Il percorso ha t
    mette la modifica nella catena della copia di auto-sviluppo, con i suoi test eseguiti lì (`git-and-update.md`);
    è in uso quando il programma viene compilato e avviato dalla copia. «Toglila» la riporta indietro.
 
-Quando l'harness fa la prima domanda senza che tu abbia chiesto nulla (non costruito): non un numero fisso di
-successi, decide il modello quando ha senso, in tre casi.
+Quando l'harness fa la prima domanda senza che tu abbia chiesto nulla: non un numero fisso di successi, decide il
+modello quando ha senso, in tre casi. Costruito il terzo: un limite per cui avevi scelto «l'altro modo» e che torna più
+di tre volte ti viene richiesto una volta, dicendo quante volte è capitato; poi il conteggio riparte. I primi due
+restano al giudizio del modello principale, che segnala il limite quando lo incontra: una ricerca fatta apposta
+(strumenti che leggono senza il gemello che scrive) non è costruita.
 
 1. **Conseguenza immediata di una capacità che c'è già.** Manca il pezzo ovvio: uno strumento che legge senza
    il gemello che scrive, un parametro che ci si aspetta.

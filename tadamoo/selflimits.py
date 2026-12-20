@@ -98,6 +98,14 @@ class Limits:
         """A request the person left for the new tool: kept with the limit, to be tried again when the tool is there."""
         self._add({"at": self.clock(), "type": "wait", "key": key, "session": str(session or "")[:80], "request": _clip(request)})
 
+    def served(self, key: str) -> None:
+        """The requests that waited for this limit's tool were brought back to the person: they wait no longer."""
+        self._add({"at": self.clock(), "type": "served", "key": key})
+
+    def asked_again(self, key: str) -> None:
+        """The limit was put to the person once more after they had chosen the other way: the count starts again from here."""
+        self._add({"at": self.clock(), "type": "again", "key": key})
+
     def rows(self) -> List[Dict[str, Any]]:
         """One row for each limit, the most reported first: what, the other way said the last time, how many times, since when, its state and the requests
         that wait for the new tool."""
@@ -116,13 +124,18 @@ class Limits:
             row = out.get(d["key"])
             if d.get("type") == "report":
                 if row is None:
-                    row = out[d["key"]] = {"key": d["key"], "kind": d.get("kind"), "times": 0, "first_at": d.get("at"), "state": "open", "sessions": [], "waiting": []}
+                    row = out[d["key"]] = {"key": d["key"], "kind": d.get("kind"), "times": 0, "since_choice": 0, "first_at": d.get("at"), "state": "open", "sessions": [], "waiting": []}
                 row.update(tool=d.get("tool") or row.get("tool") or "", what=d.get("what") or "", alternative=d.get("alternative") or row.get("alternative") or "", last_at=d.get("at"))
                 row["times"] += 1
+                row["since_choice"] += 1
                 if d.get("session") and d["session"] not in row["sessions"]:
                     row["sessions"].append(d["session"])
             elif d.get("type") == "state" and row is not None and d.get("state") in STATES:
-                row["state"] = d["state"]
+                row["state"], row["since_choice"] = d["state"], 0
+            elif d.get("type") == "served" and row is not None:
+                row["waiting"] = []
+            elif d.get("type") == "again" and row is not None:
+                row["since_choice"] = 0
             elif d.get("type") == "wait" and row is not None:
                 row["waiting"].append({"session": d.get("session") or "", "request": d.get("request") or "", "at": d.get("at")})
         return sorted(out.values(), key=lambda r: (-r["times"], r["key"]))
@@ -158,6 +171,26 @@ def prompt_lines(limits: Optional[Limits] = None, done: Any = ()) -> str:
             other = f" The other way: {r['alternative'].rstrip('.')}." if r["alternative"] else ""
             out.append(f"  - {r['tool'] or r['kind']}: {r['what'].rstrip('.')}.{other}")
     return "\n".join(out)
+
+
+AGAIN_AFTER = 3                 # a limit met more than this many times since the person chose the other way is put to them once more
+
+
+def waiting_note(limits: Limits, done: Any, tools: Dict[str, List[str]]) -> str:
+    """What a conversation is told, once, when the tool a request waited for is there: the request, and to ask the person before doing it. `done`:
+    the limits a capability of this conversation removed; `tools`: limit -> the tools that removed it. The requests then wait no longer."""
+    lines = []
+    for row in limits.rows():
+        if row["key"] in set(done) and row["waiting"]:
+            names = ", ".join(f"`{t}`" for t in tools.get(row["key"]) or [row["tool"]] if t)
+            for w in row["waiting"]:
+                if w.get("request"):
+                    lines.append(f"- {names}: the person had asked: «{w['request']}»")
+            limits.served(row["key"])
+    if not lines:
+        return ""
+    return ("[harness] TaDaMoo now has tools it did not have when the person left these requests to wait for them:\n" + "\n".join(lines) +
+            "\nIn your next answer tell the person the tool is there now and ask whether to do that request with it; do it only when they say yes.")
 
 
 _OPENING = {"missing": "TaDaMoo has no tool for this: {what}", "unfit": "A tool of TaDaMoo does not fit this: {what}", "better": "A tool of TaDaMoo could do this better: {what}"}
@@ -210,10 +243,31 @@ def register(registry: Any, limits: Limits, asker: Optional[PersonAsk] = None, r
                     "Tell the person so in one sentence."}
         return {**said, "next": opening + " " + _NOT_HERE + " The person did not say whether to use the other way in the meantime: do not do it, and tell them so."}
 
+    def develop(row: Dict[str, Any], said: Dict[str, Any]) -> Dict[str, Any]:
+        """The person asked for the development: its study is started on the server, and they say what to do with this request in the meantime."""
+        limits.decide(row["key"], "study")
+        started = False
+        if asker.study is not None:
+            try:
+                asker.study(row["key"])
+                started = True
+            except Exception:                                   # the server did not take it: the study is started from the person's list
+                started = False
+        return meanwhile(row, said, "The person chose to have it developed. " + (
+            "Its study has started: another model writes the proposed change and a third checks it; the person will find the proposal, with the analysis and the changed "
+            "code, in Settings > Memories > Lessons, and decides there." if started else "The request is recorded; its study is started from Settings > Memories > Lessons."))
+
     def self_report_limit(kind: str, what: str, tool: str = "", alternative: str = "") -> Dict[str, Any]:
         row = limits.report(kind, what, tool, alternative, asker.session)
         said = {"times_reported": row["times"], "asked": False}
         if row["state"] == "other":
+            if asker.ask is not None and row["since_choice"] > AGAIN_AFTER:              # it keeps coming back: the choice is put to them once more
+                limits.asked_again(row["key"])
+                again = question(row)
+                again["question"] = f"This came up {row['since_choice']} more times since you chose the other way. " + again["question"]
+                again["facts"] = {**again["facts"], "step": "again", "since_choice": row["since_choice"]}
+                if asker.ask(again) == DEVELOP:
+                    return develop(row, {**said, "asked": True})
             return {**said, "person": OTHER, "next": "The person already chose the other way for this limit. " + _GO_ON}
         if asker.ask is None:
             return {**said, "person": DEVELOP if row["state"] in DEVELOPING else "",
@@ -223,17 +277,7 @@ def register(registry: Any, limits: Limits, asker: Optional[PersonAsk] = None, r
             return meanwhile(row, said, "The person already asked for this to be developed; the proposed change is being studied or waits for them to read it.")
         answer = asker.ask(question(row))
         if answer == DEVELOP:
-            limits.decide(row["key"], "study")
-            started = False
-            if asker.study is not None:
-                try:
-                    asker.study(row["key"])
-                    started = True
-                except Exception:                                   # the server did not take it: the study is started from the person's list
-                    started = False
-            return meanwhile(row, said, "The person chose to have it developed. " + (
-                "Its study has started: another model writes the proposed change and a third checks it; the person will find the proposal, with the analysis and the changed "
-                "code, in Settings > Memories > Lessons, and decides there." if started else "The request is recorded; its study is started from Settings > Memories > Lessons."))
+            return develop(row, said)
         if answer == OTHER:
             limits.decide(row["key"], "other")
             return {**said, "person": OTHER, "next": "The person chose the other way; the limit is on their list and is not put to them again while it is there. " + _GO_ON}

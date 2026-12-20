@@ -2569,7 +2569,7 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 
 ### 151. Auto-analisi e auto-evoluzione di TaDaMoo (in attesa)
 
-19 dicembre: indagine, pagine in docs/architecture/self-evolution/, tue nove decisioni, prova di riproduzione. 20 dicembre: quando manca uno strumento l'harness te lo chiede in chat; «Sviluppalo» ora avvia lo studio vero: un modello scrive la modifica, un programma ne esegue i test accanto ai sorgenti, un altro modello la giudica, e tu la leggi in Impostazioni > Memorie > Lezioni con «Accetta» e «Rifiuta». Nessun file di TaDaMoo viene cambiato: accettare annota il sì. Prossimi: versione, cartelle di versione e copia di auto-sviluppo, cioè ciò che serve per installare una modifica accettata.
+Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, studia la modifica (un modello scrive, un programma prova, un altro giudica), te la mostra in Lezioni con accetta, rielabora e rifiuta, e dichiara la capacità nuova in un registro del codice. Dal 21 esiste la copia di auto-sviluppo (E:\Projects\basalt-autodevelop): accettare mette la modifica lì, con i suoi test eseguiti nella copia, e si può togliere. È in uso quando il programma viene compilato e avviato dalla copia. Mancano le cartelle di versione e la sostituzione dal supervisore.
 
 **Fatto e problemi risolti**
 
@@ -2591,14 +2591,16 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - 20/12 sera (tua indicazione): ogni modifica porta nel codice la voce che la rende nota all'harness. L'autore dichiara la capacità, il programma la scrive nel registro dei sorgenti (tadamoo/selfmade_register.py) come modifica in più della proposta, il giudice controlla che dica il vero. L'harness legge il registro all'avvio: riga nel blocco «cosa sei», self_status, e una voce che find_capability trova quando il modello cerca un modo per fare una cosa. Registro vuoto: niente è installato.
 - 20/12 sera: committato tutto il lavoro di questi giorni (sei commit su master, niente push).
 - 20/12 notte (tua regola): proporre da sé sì, studiare e installare solo con il tuo via; tre risposte alla proposta. Costruita «Rielaborala»: scrivi che cosa cambiare e lo studio riparte dalla proposta letta e dalle tue parole.
+- 21/12: creata la copia di auto-sviluppo e la sua catena (tadamoo/selfgit.py): sync con il tuo master, «Accetta» mette la modifica nella catena con i test eseguiti lì, «Toglila» la riporta indietro. Provato sulla pagina di un server di prova con un clone usa-e-getta: la proposta vera contacts_add installata, strumento registrato in una conversazione costruita dal clone, poi tolta.
+- 21/12: la richiesta lasciata ad aspettare torna quando lo strumento c'è; un limite che capita più di tre volte dopo «l'altro modo» viene richiesto una volta.
 
 **Decisioni e punti aperti**
 
 - Decise: cartelle di versione su D (`D:\TaDaMoo\releases`), nessun modo «dai sorgenti» nell'harness, prove con i due fornitori Qwen cloud già impostati.
 - Le prove senza Docker: dove gira l'agente in prova perché non possa toccare il repository vero.
 - Modelli (tua indicazione del 20/12): self_author su DeepSeek 4.1 Flash, self_judge su Qwen 3.8 Flash; li ho impostati io e si cambiano in Modelli > Cloud & Local.
-- Prossimo passo, da confermare: creare la copia E:\Projects\basalt-autodevelop e le cartelle di versione su D (fasi 1-3), ora che il lavoro è nei commit.
-- Non costruito: l'harness che ti propone un cambiamento senza che tu abbia chiesto (conseguenza immediata, utile in generale, richiesta simile più di tre volte), e rendere una modifica accettata codice vivo.
+- Da fare con te davanti: cartelle di versione su D, puntatore e sostituzione dal supervisore (cambia come parte il programma vero).
+- Da decidere: come compilare e avviare TaDaMoo dalla copia (alla copia mancano bin, build-win e .venv): lo prepara la sessione TaDaMoo.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -2865,18 +2867,20 @@ Tua richiesta del 20 dicembre. Dodici richieste vere su un server di prova (Qwen
 
 ### 155. Come gli strumenti vengono mostrati al modello: pochi interi, gli altri in elenco e a richiesta (in attesa)
 
-Tua richiesta del 20 dicembre. Oggi ogni chiamata porta 155 strumenti (circa 39.000 token). Proposta: interi solo quelli di uso frequente, tutti gli altri in un elenco con nome e una riga, e la definizione completa quando il modello la chiede. In più, la revisione che controlla che ogni funzione di TaDaMoo abbia il suo strumento. Pagina: docs/plans/tool_exposure_review.md. Aspetta il tuo sì.
+Tua richiesta del 20 dicembre, modo A scelto da te. Costruito come opzione spenta in partenza: restano definiti i 25 strumenti più usati (contati sul tuo uso), tutti gli altri sono un elenco nel prompt e il modello li esegue per nome con use_tool dopo aver chiesto la definizione. Su un server di prova il prompt scende da circa 39.000 a 15.500 token. Da fare: la misura con il modello locale e la tabella «ogni funzione ha il suo strumento». Pagina: docs/plans/tool_exposure_review.md.
 
 **Fatto e problemi risolti**
 
 - Misurato sull'uso vero di 45 giorni (16.514 chiamate): i 15 strumenti più usati fanno l'86% delle chiamate, i 25 il 93%, i 40 il 97%; 65 dei 155 offerti non sono mai stati chiamati.
 - Misurato il risparmio tenendo interi i 25 più usati: con il modo «freddo» di oggi −35%, con un elenco di una riga per strumento −67%.
 - Primo giro della revisione: i 35 strumenti registrati e non dati alla conversazione catturata stanno tutti dietro un'impostazione; 46 gruppi di funzioni del server su 88 non hanno uno strumento.
+- 20/12 notte: costruito il modo A (tadamoo/tool_list.py): conteggio d'uso vivo, insieme di partenza, elenco nel prompt, use_tool letto come chiamata dello strumento vero. Visto su un server di prova con Qwen 3.8 Flash: 29 strumenti definiti e 127 in elenco, due strumenti dell'elenco usati dopo tool_help.
+- 21/12: committato; visto sull'app di prova (casella nelle impostazioni della chat, conversazione nuova a 15.400 token invece di circa 39.000). Tabella «ogni funzione ha il suo strumento?» scritta: docs/plans/tool_coverage_table.md.
 
 **Decisioni e punti aperti**
 
-- Da decidere: il sì al piano, e come si usa uno strumento raro: uno strumento che chiama per nome (la cache resta) oppure l'accensione del gruppo (il prompt viene riletto una volta).
-- Da decidere, dopo la tabella completa: quali funzioni senza strumento il modello deve poter usare.
+- Da fare con la GPU libera: la misura con il modello locale, prima di accenderla come predefinita.
+- Da decidere, riga per riga della tabella: quali funzioni senza strumento il modello deve poter usare (contatti, consumi, lezioni, Telegram, esportazione, stato della macchina, connettori, routine).
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 

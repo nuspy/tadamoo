@@ -36,10 +36,13 @@ class GitError(Exception):
 
 
 def git(repo: Path, *args: str, check: bool = True, stdin: Optional[str] = None) -> str:
-    done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", input=stdin, timeout=GIT_TIMEOUT_S)
+    """One git command in `repo`. `stdin` is sent as bytes, exactly as it is: a patch whose line ends were rewritten on the way does not apply."""
+    done = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, input=stdin.encode("utf-8") if stdin is not None else None, timeout=GIT_TIMEOUT_S)
+    out, err = done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
     if check and done.returncode != 0:
-        raise GitError(f"git {' '.join(args[:3])}: {(done.stderr or done.stdout).strip()[:400]}")
-    return done.stdout.strip() if done.returncode == 0 else ""
+        lines = [l for l in (err or out).strip().splitlines() if "trailing whitespace" not in l and not l.startswith("warning:")] or (err or out).strip().splitlines()
+        raise GitError(f"git {' '.join(args[:3])}: {' '.join(lines)[:400]}")
+    return out.strip() if done.returncode == 0 else ""
 
 
 def settings(self_dir: "str | Path") -> Optional[Dict[str, str]]:
@@ -172,13 +175,13 @@ class Copy:
         base, start = self.tip(), self.head()
         capability = proposal.get("capability") or {}
         branch, mod = self._next(capability.get("id") or proposal.get("title") or "change")
-        check = subprocess.run(["git", "-C", str(self.path), "apply", "--cached", "--check", "-"], input=diff, capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if check.returncode != 0:
-            return {"state": "failed", "reason": "the change does not apply to the copy as it is now (its files differ from the ones the proposal was written on): "
-                                                 + check.stderr.strip()[:300]}
+        try:
+            git(self.path, "apply", "--cached", "--check", "--whitespace=nowarn", "-", stdin=diff)
+        except GitError as exc:
+            return {"state": "failed", "reason": "the change does not apply to the copy as it is now (its files differ from the ones the proposal was written on): " + str(exc)[:300]}
         git(self.path, "checkout", "--quiet", "-b", branch)
         try:
-            git(self.path, "apply", "--cached", "-", stdin=diff)
+            git(self.path, "apply", "--cached", "--whitespace=nowarn", "-", stdin=diff)
             paths = [c["path"] for c in proposal.get("changes") or []]
             git(self.path, "checkout", "--quiet", "--", *paths)                                   # the working files follow what was applied
             tests = [p for p in paths if p.startswith("tests/") and Path(p).name.startswith("test_") and p.endswith(".py")]

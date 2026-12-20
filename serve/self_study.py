@@ -97,6 +97,11 @@ class Studies:
 
     # -- the accepted change in the self-development copy ----------------------------------------------------
 
+    def copy_ready(self) -> bool:
+        """Whether the self-development copy is set up and there: an accepted change can be put in its chain."""
+        copy = selfgit.Copy.configured(self.dir)
+        return copy is not None and copy.exists()
+
     def install_of(self, key: str) -> Optional[Dict[str, Any]]:
         try:
             value = json.loads((selfstudy.folder_of(self.dir, key) / INSTALL).read_text(encoding="utf-8"))

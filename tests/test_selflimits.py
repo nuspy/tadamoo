@@ -233,3 +233,36 @@ def test_a_conversation_has_the_tool_and_the_line_only_with_the_switch_on(tmp_pa
         assert "contacts_add: Add a contact. The other way: write a vCard file." in said
     finally:
         later.close()
+
+
+def test_a_request_left_to_wait_is_brought_back_once_when_its_tool_is_there(tmp_path):
+    limits = selflimits.Limits(tmp_path)
+    key = limits.report("missing", "Add a contact", "contacts_add", "write a file", "s1")["key"]
+    limits.decide(key, "accepted")
+    limits.wait(key, "s1", "Aggiungi Anna Gialli ai Contatti")
+    assert selflimits.waiting_note(limits, [], {}) == "" and limits.rows()[0]["waiting"]            # the tool is not there yet: nothing is said, the request still waits
+    note = selflimits.waiting_note(limits, [key], {key: ["contacts_add"]})
+    assert note.startswith("[harness] TaDaMoo now has tools") and "- `contacts_add`: the person had asked: «Aggiungi Anna Gialli ai Contatti»" in note
+    assert "ask whether to do that request" in note and "only when they say yes" in note
+    assert limits.rows()[0]["waiting"] == [] and selflimits.waiting_note(limits, [key], {key: ["contacts_add"]}) == ""      # said once
+
+
+def test_a_limit_that_keeps_coming_back_after_the_other_way_is_put_to_the_person_once_more(tmp_path):
+    limits, registry, asked, started = selflimits.Limits(tmp_path), ToolRegistry(), [], []
+    asker = selflimits.register(registry, limits, request=lambda: "add Anna")
+    answers = [selflimits.OTHER]
+    asker.ask, asker.study = (lambda payload: asked.append(payload) or answers.pop(0)), started.append
+    report = lambda: registry.get("self_report_limit").handler(kind="missing", what="Add a contact", tool="contacts_add", alternative="write a file")      # noqa: E731
+    assert report()["person"] == selflimits.OTHER and len(asked) == 1
+    for _ in range(selflimits.AGAIN_AFTER):
+        assert report()["asked"] is False                                         # the choice stands: not asked again
+    assert len(asked) == 1
+    answers.append(selflimits.OTHER)
+    said = report()                                                               # met more than three times since the choice: asked once more
+    assert len(asked) == 2 and asked[1]["facts"]["step"] == "again" and "more times since you chose the other way" in asked[1]["question"] and said["person"] == selflimits.OTHER
+    for _ in range(selflimits.AGAIN_AFTER):
+        report()
+    assert len(asked) == 2                                                        # the count started again
+    answers.extend([selflimits.DEVELOP, selflimits.NO])
+    said = report()
+    assert len(asked) == 4 and started == ["missing.contacts_add"] and limits.rows()[0]["state"] == "study" and said["meanwhile"] is False
