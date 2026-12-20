@@ -18,6 +18,7 @@ from serve.dialects.mistral5 import Mistral5
 from serve.dialects.gemma4 import Gemma4
 from serve.dialects.glm5next import Glm5Next
 from serve.dialects.hy4flash import Hy4Flash
+from serve.dialects.hyv3 import HyMT3
 from serve.dialects.inkling2 import Inkling2
 from serve.dialects.museglimmer import MuseGlimmer
 from serve.dialects.nemotronh import NemotronH
@@ -128,6 +129,7 @@ def dialect_services(effort=None):
         ("inkling2", Inkling2(), fixture("inkling2_chat_template.jinja")),
         ("gemma4", Gemma4(), fixture("gemma4_chat_template.jinja")),
         ("nemotronh", NemotronH(), fixture("nemotronh_chat_template.jinja")),
+        ("hyv3", HyMT3(), fixture("hyv3_chat_template.jinja")),
         ("museglimmer", MuseGlimmer(), fixture("museglimmer_chat_template.jinja")))]
 
 
