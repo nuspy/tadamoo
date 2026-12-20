@@ -1,6 +1,6 @@
-"""The Primary model, the fall-back when no model is loaded, and the provider form's list of models and test request."""
+"""The Primary model, what happens when no model is loaded, and the provider form's list of models and test request."""
 import json
-import logging
+import os
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -12,11 +12,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from serve.llm_api import LlmApi, LlmError
 from tadamoo.client import TadamooError
-from tadamoo.llm import client as llm_client
-from tadamoo.llm.client import RoutedClient
+from tadamoo.llm.client import USE, RoutedClient
 from tadamoo.llm.credentials import FileCredentials
 from tadamoo.llm.store import PRIMARY, Ledger, SecureRegistry
-from test_llm_client import MSG, Cloud, Local
+from tadamoo.llm.usage import UsageLog
+from test_llm_client import MSG, Cloud, Local, asking
 
 
 class Loader:
@@ -125,8 +125,9 @@ def test_a_function_on_the_primary_model_obeys_the_rules_of_the_provider_it_foll
     reg.set_primary(pid)
     ok, why = reg.check("executor", PRIMARY)
     assert not ok and "say yes" in why                                        # personal data, outside this PC, no yes for this function
-    RoutedClient("executor", reg, local, ledger).chat_completion(MSG)
-    assert cloud.requests == [] and len(local.calls) == 1                     # as with any refused route: the local engine answers
+    with pytest.raises(TadamooError) as err:
+        RoutedClient("executor", reg, local, ledger).chat_completion(MSG)
+    assert cloud.requests == [] and local.calls == [] and "say yes" in str(err.value)      # as with any refused route: nothing leaves, and no other model answers by itself
     reg.set_consent("executor", True)
     RoutedClient("executor", reg, local, ledger).chat_completion(MSG)
     assert len(cloud.requests) == 1
@@ -154,37 +155,36 @@ def test_new_functions_can_default_to_the_primary_model_and_the_local_engine_sta
     assert reg.load()["assignments"].get("chat") is None                      # off again: no choice is the local engine
 
 
-# -- the fall-back -------------------------------------------------------------------------------------------
+# -- no model loaded ----------------------------------------------------------------------------------------
 
-def test_with_no_model_loaded_a_function_on_the_local_engine_goes_to_the_primary_provider_and_says_so(world, caplog):
+def test_with_no_model_loaded_a_function_on_the_local_engine_does_not_go_to_the_primary_provider_by_itself(world):
     cloud, local, reg, ledger = world
-    provider(reg, cloud, "First")
+    first = provider(reg, cloud, "First")
     second = provider(reg, cloud, "Second")
     reg.set_primary(second)
+    reg.assign_checked("relevance", None)                                     # the local engine, chosen by hand
     loader = Loader(loaded=False)
-    llm_client._told.clear()
-    with caplog.at_level(logging.INFO, logger="tadamoo.llm"):
-        for _ in range(2):
-            out = RoutedClient("relevance", reg, local, ledger, loader=loader).chat_completion(MSG)
-    assert out["choices"][0]["message"]["content"] == "Ciao dal cloud" and local.calls == [] and loader.ensured == 0
-    lines = [r.getMessage() for r in caplog.records if "fell back" in r.getMessage()]
-    assert lines == ["llm: relevance fell back to Second (no model loaded in the local engine)"]      # once, not at every call
-    assert reg.resolve_route("relevance", local_loaded=False) == (second, "fallback") and reg.resolve_route("relevance", True) == (None, "local")
+    with pytest.raises(TadamooError) as err:
+        RoutedClient("relevance", reg, local, ledger, loader=loader).chat_completion(MSG)
+    assert str(err.value) == "No model is loaded in the local engine" and cloud.requests == [] and local.calls == [] and loader.ensured == 0
+    client = asking(RoutedClient("relevance", reg, local, ledger, loader=loader), [USE + second])
+    assert client.chat_completion(MSG)["choices"][0]["message"]["content"] == "Ciao dal cloud" and len(cloud.requests) == 1
+    assert [o["value"] for o in client.asked[0]["options"]][:2] == [USE + first, USE + second]      # the providers, in the order of the list
+    assert reg.resolve_route("relevance") == (None, "local")                    # where it is pointed does not change
 
 
-def test_the_fall_back_goes_to_the_first_provider_when_the_primary_is_the_local_engine_and_keeps_the_rules(world):
+def test_the_providers_offered_keep_the_rules_of_the_function(world):
     cloud, local, reg, ledger = world
     outside = reg.add({"type": "openai_compat", "name": "Outside", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})["id"]
     reg.add({"type": "openai_compat", "name": "Second", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})
     loader = Loader(loaded=False)
-    assert reg.fallback_target("planner") is None                              # personal data, both outside this PC, no yes: nothing is allowed
-    with pytest.raises(TadamooError) as err:
-        RoutedClient("planner", reg, local, ledger, loader=loader).chat_completion(MSG)
-    assert "No model is loaded in the local engine" in str(err.value) and "no configured provider may be used" in str(err.value)
+    client = asking(RoutedClient("planner", reg, local, ledger, loader=loader), [USE + outside])
+    with pytest.raises(TadamooError) as err:                                   # personal data, both outside this PC, no yes: there is nothing to offer, and nothing is asked
+        client.chat_completion(MSG)
+    assert str(err.value) == "No model is loaded in the local engine" and client.asked == [] and cloud.requests == []
     reg.set_consent("planner", True)
-    assert reg.fallback_target("planner") == outside                           # the first configured one
-    RoutedClient("planner", reg, local, ledger, loader=loader).chat_completion(MSG)
-    assert len(cloud.requests) == 1
+    client.chat_completion(MSG)
+    assert len(client.asked) == 1 and len(cloud.requests) == 1
 
 
 def test_an_empty_local_engine_is_loaded_and_answers_and_nothing_falls_back(world):
@@ -211,7 +211,7 @@ def test_with_no_provider_at_all_the_error_says_so_in_plain_words(world):
             raise TadamooError(0, "cannot reach the server")
     with pytest.raises(TadamooError) as err:
         RoutedClient("chat", reg, Dead(), ledger, loader=Loader(loaded=False)).chat_completion(MSG)
-    assert str(err.value).startswith("No model is loaded in the local engine and no provider is configured")
+    assert str(err.value) == "No model is loaded in the local engine"
 
 
 def test_a_model_that_is_loaded_is_used_and_nothing_falls_back(world):
@@ -223,7 +223,7 @@ def test_a_model_that_is_loaded_is_used_and_nothing_falls_back(world):
 
 # -- what the page is told ---------------------------------------------------------------------------------------
 
-def test_the_page_is_told_what_every_function_resolves_to_and_which_ones_fell_back(world):
+def test_the_page_is_told_where_every_function_is_pointed_and_an_empty_engine_changes_nothing(world):
     cloud, local, reg, ledger = world
     pid = provider(reg, cloud, "Subscription", model="big-1")
     api = LlmApi(reg, ledger)
@@ -231,18 +231,17 @@ def test_the_page_is_told_what_every_function_resolves_to_and_which_ones_fell_ba
     api.local_status = lambda: dict(state)
     view = api.overview()
     assert view["primary"]["id"] == "" and view["primary"]["options"] == [{"id": pid, "label": "Subscription: big-1", "type": "openai_compat"}]
-    assert next(f for f in view["functions"] if f["id"] == "chat")["now"]["label"] == "Qwen-X" and view["fallbacks"] == []
+    assert next(f for f in view["functions"] if f["id"] == "chat")["now"]["label"] == "Qwen-X" and "fallbacks" not in view
     api.set_primary({"primary": pid})
     api.registry.assign_checked("relevance", PRIMARY)
     view = api.overview()
     row = next(f for f in view["functions"] if f["id"] == "relevance")
     assert row["provider"] == PRIMARY and row["now"] == {"provider": pid, "via": "primary", "label": "Subscription: big-1", "local_loaded": True}
     state["loaded"] = False
-    assert [n["function"] for n in api.overview()["fallbacks"]] == ["eval"]       # a function that handles personal data needs its yes first
     reg.set_consent("chat", True)
-    view = api.overview()
-    assert "chat" in [n["function"] for n in view["fallbacks"]] and view["fallbacks"][0]["to"] == "Subscription: big-1"
-    assert api.answering()["chat"]["label"] == "Subscription: big-1" and api.answering()["chat"]["via"] == "fallback"
+    chat = next(f for f in api.overview()["functions"] if f["id"] == "chat")["now"]
+    assert (chat["provider"], chat["via"], chat["local_loaded"]) == ("", "local", False)      # on the local engine, empty now: no other model is shown in its place
+    assert api.answering()["chat"] == chat and "fallbacks" not in api.answering()
     with pytest.raises(LlmError):
         api.set_primary({"primary": "ghost"})
 
@@ -253,7 +252,40 @@ def test_with_the_local_engine_as_main_model_an_empty_engine_is_still_what_answe
     reg.set_consent("chat", True)
     api = LlmApi(reg, ledger)
     api.local_status = lambda: {"loaded": False, "model": ""}
-    assert api.answering()["chat"]["provider"] == "" and api.answering()["chat"]["via"] != "fallback"   # the call loads the Machine Default
+    assert api.answering()["chat"]["provider"] == "" and api.answering()["chat"]["via"] == "local"      # the call loads the Machine Default
+
+
+def test_the_bar_is_told_who_really_answered_the_last_call_of_a_conversation(world, tmp_path):
+    cloud, local, reg, ledger = world
+    chosen, other = provider(reg, cloud, "Chosen", model="c-1"), provider(reg, cloud, "Other", model="o-1")
+    reg.set_consent("executor", True)
+    reg.set_consent("chat", True)
+    reg.set_primary(chosen, default_for_new=True)
+    now = [round(reg.path.stat().st_mtime) + 10.0]
+    api, log = LlmApi(reg, ledger), UsageLog(tmp_path / "usage.jsonl", clock=lambda: now[0])
+    api.local_status = lambda: {"loaded": False, "model": ""}
+    assert api.answering()["last"] is None                                     # a test, or a server with no log: nothing is said
+    api.usage = log
+    assert api.answering()["last"] is None                                     # nothing recorded yet
+    log.record(chosen, "Chosen", "c-1", "executor", 10, 2)
+    assert api.answering()["chat"]["label"] == "Chosen: c-1" and api.answering()["last"] is None      # the chosen route answered: the bar already names it
+    now[0] += 1
+    log.record(other, "Other", "o-1", "executor", 10, 2)                       # the person said yes to another provider, and it answered
+    assert api.answering()["last"] == {"provider": other, "label": "Other: o-1", "t": now[0], "function": "executor"}
+    now[0] += 1
+    log.record(other, "Other", "o-1", "memory", 10, 2)                         # a side job is not the conversation's model
+    assert api.answering()["last"]["label"] == "Other: o-1" and api.answering()["last"]["function"] == "executor"
+    now[0] += 1
+    log.record("local", "Local engine", "Qwen-X", "", 10, 2)                   # a job of the server itself on the local engine says nothing about the conversations
+    assert api.answering()["last"]["label"] == "Other: o-1"
+    now[0] += 1
+    log.record("local", "Local engine", "Qwen-X", "", 10, 2, session="s1")     # the local engine answered a conversation after it: recorded without its function
+    assert api.answering()["last"] is None
+    now[0] += 1
+    log.record(other, "Other", "o-1", "executor", 10, 2)
+    assert api.answering()["last"]["label"] == "Other: o-1"
+    os.utime(reg.path, (now[0] + 5, now[0] + 5))                               # the choices were saved after that answer: the bar shows the choice alone
+    assert api.answering()["chat"]["label"] == "Chosen: c-1" and api.answering()["last"] is None
 
 
 # -- the list of models and the test request ------------------------------------------------------------------------

@@ -9,7 +9,7 @@ def test_the_new_strings_exist_in_english_and_italian_and_say_what_was_asked():
     i18n = (WEB / "i18n.js").read_text(encoding="utf-8")
     source = (WEB / "providers.js").read_text(encoding="utf-8") + (WEB / "answering.js").read_text(encoding="utf-8")
     used = set(re.findall(r'T\("((?:pv|hd)\.[A-Za-z._]+)"', source)) | {"pv.primary", "pv.primary.help", "pv.primary.local", "pv.primary.option", "pv.local",
-                                                                  "pv.local.help", "pv.f.load", "pv.f.load.hint", "pv.f.test", "pv.loaded", "hd.answers", "hd.answers.fell"}
+                                                                  "pv.local.help", "pv.f.load", "pv.f.load.hint", "pv.f.test", "pv.loaded", "hd.answers", "hd.answers.last"}
     for key in used:
         if key.endswith("."):
             continue
@@ -27,3 +27,6 @@ def test_the_new_strings_exist_in_english_and_italian_and_say_what_was_asked():
     assert "innerHTML" not in source
     html = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'id="model-now"' in html and 'src="web/answering.js"' in html
+    bar = (WEB / "answering.js").read_text(encoding="utf-8")
+    assert 'T("hd.answers.last", last)' in bar and "d.last.label" in bar          # the bar says who really answered when it is not the route chosen
+    assert '"hd.answers.last": "the last answer came from {0}"' in i18n and '"hd.answers.last": "l\'ultima risposta è di {0}"' in i18n

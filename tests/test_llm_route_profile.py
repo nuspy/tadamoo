@@ -2,6 +2,7 @@
 record, and whether the route is stateless. A route to a local model is unchanged."""
 import pytest
 
+from tadamoo.client import TadamooError
 from tadamoo.llm.client import RoutedClient, from_anthropic, to_anthropic
 from tadamoo.llm.profile import RouteProfile, route_profile
 from tadamoo.llmswitch.providers import TYPES
@@ -109,8 +110,12 @@ class _Loader:
     def status(self):
         return {"loaded": self.loaded, "loading": False}
 
+    def ensure(self, route=None):
+        if not self.loaded:
+            raise TadamooError(409, "the model did not load")
 
-def test_the_window_is_the_one_of_the_route_a_call_takes_now_a_fallback_included(world):  # noqa: F811
+
+def test_the_window_is_the_one_of_the_route_a_call_takes_now_the_model_the_person_picked_included(world):  # noqa: F811
     cloud, local, reg, ledger = world
     local.context_window = lambda *a, **k: 131072
     pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})["id"]
@@ -118,7 +123,10 @@ def test_the_window_is_the_one_of_the_route_a_call_takes_now_a_fallback_included
     nothing = RoutedClient("executor", reg, local, ledger, loader=_Loader(False))
     loaded = RoutedClient("executor", reg, local, ledger, loader=_Loader(True))
     assert loaded.context_window() == 131072                                    # the call goes to the loaded model: its own window
-    assert nothing.context_window() is None                                     # it falls back to the provider, which has none: not the local engine's
+    assert nothing.context_window() == 131072                                   # nothing loaded: it is still where the function is pointed, no provider stands in by itself
+    nothing.ask_handover = lambda question: question["options"][0]["value"]     # the person picks the provider when the empty engine does not answer
+    nothing.chat_completion([{"role": "user", "content": "x"}])
+    assert nothing.context_window() is None                                     # the provider answers now, and it has no window declared: not the local engine's
     reg.set_limits(pid, context_window=1000000, max_output=0)
     assert nothing.context_window() == 1000000 and loaded.context_window() == 131072
     reg.assign_checked("eval", pid)

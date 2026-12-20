@@ -204,13 +204,11 @@ def test_the_engine_unloads_by_itself_when_no_provider_of_this_server_is_in_the_
 def test_a_prompt_loads_basalt_when_it_is_the_primary_and_goes_to_the_cloud_when_it_is_not(world):
     cloud, local, reg, ledger, _ = world
     loader = Wakes(loaded=False)
-    llm_client._told.clear()
     out = RoutedClient("relevance", reg, local, ledger, loader=loader).chat_completion(MSG)
     assert loader.ensured >= 1 and len(local.calls) == 1 and cloud.requests == []        # Basalt is the Primary model: it is loaded and answers
     other = Wakes(loaded=False)
     pid = reg.add({"type": "openai_compat", "name": "Cloud", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})["id"]
-    reg.set_primary(pid)
-    llm_client._told.clear()
+    reg.set_primary(pid, default_for_new=True)                                           # the functions with no choice of their own follow it
     RoutedClient("relevance", reg, local, ledger, loader=other).chat_completion(MSG)
     assert other.ensured == 0 and len(cloud.requests) == 1                               # a provider outside the PC is the Primary model: the GPU stays free
     assert out["choices"][0]["message"]["content"]

@@ -8,6 +8,9 @@ Anthropic interface (see `docs/harness.md`). A function names a kind of work:
 * `judge`: a short typed answer to a question (a choice, a score): the router of messages, the checks of the pipeline, the
   triage of a plan's events. A judge can be the loaded model, or a service that only judges (Jev).
 
+`self_author` and `self_judge` are the two models of a change TaDaMoo proposes to its own code (docs/architecture/self-evolution): the first
+studies the limit a conversation met and writes the proposal, the second checks that proposal before the person is asked.
+
 `data` says what passes through the function: `personal` data (the person's plans, files, conversations) may not leave this PC
 for a cloud provider without the person's yes for that function.
 """
@@ -33,6 +36,8 @@ FUNCTIONS: Dict[str, Dict[str, Any]] = {
     "triage": {"label": "Plan events (triage)", "kind": "judge", "data": "personal"},
     "relevance": {"label": "Relevance of excerpts", "kind": "judge", "data": "general"},
     "rag_enrich": {"label": "Knowledge archives (summaries and questions)", "kind": "chat", "data": "personal", "tools": False},
+    "self_author": {"label": "Self-improvement (studies a limit of TaDaMoo, writes the proposed change)", "kind": "chat", "data": "personal", "tools": True},
+    "self_judge": {"label": "Self-improvement (checks a proposed change before the person sees it)", "kind": "chat", "data": "personal", "tools": False},
     "external": {"label": "Other programs (OpenAI and Anthropic interfaces)", "kind": "chat", "data": "general", "tools": True, "direct": True},
 }
 

@@ -98,6 +98,16 @@ def _no_request_tag_between_tests():
     calltag._tag.update(session="", request="")
 
 
+@pytest.fixture(autouse=True)
+def _no_handover_choice_between_tests():
+    """The model a person picked when another did not answer holds for the process, which is one conversation (tadamoo/llm/client.py); the next test starts with none."""
+    import sys
+    client = sys.modules.get("tadamoo.llm.client")
+    if client is not None:
+        client.handover.reset()
+    yield
+
+
 @pytest.fixture(autouse=True, scope="module")
 def _no_agent_session_outlives_its_test_file():
     """The conversations with the agent a test file started end with the file: every session manager the file made is shut

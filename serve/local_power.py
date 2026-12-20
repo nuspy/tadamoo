@@ -95,7 +95,7 @@ class Power:
 def chat_is_local(registry: Any) -> bool:
     """Whether the Primary model is the engine of this server and the chat function is on it, not on a provider outside the PC."""
     try:
-        return registry.basalt_primary() and registry.resolve_route("chat", True)[0] is None
+        return registry.basalt_primary() and registry.resolve_route("chat")[0] is None
     except Exception:
         return False
 

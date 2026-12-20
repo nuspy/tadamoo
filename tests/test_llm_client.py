@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from tadamoo.client import TadamooError
-from tadamoo.llm.client import RoutedClient, from_anthropic, to_anthropic
+from tadamoo.llm.client import LATER, LOCAL_ROUTE, MANUAL, STOP, USE, RoutedClient, from_anthropic, handover, to_anthropic
 from tadamoo.llm.credentials import FileCredentials
 from tadamoo.llm.store import Ledger, SecureRegistry
 from tadamoo.llmswitch import reasoning
@@ -202,25 +202,30 @@ def test_personal_data_is_not_sent_without_the_yes_and_nothing_leaves(world):
     data["assignments"]["executor"] = pid                  # assigned by hand, past the checks: the client checks again
     reg.save(data)
     client = RoutedClient("executor", reg, local, ledger)
-    out = client.chat_completion(MSG)
-    assert cloud.requests == []                            # the person's data stayed here
-    assert out["choices"][0]["message"]["content"] == "dal modello locale" and client.last_provider is None   # the loaded model answered
+    with pytest.raises(TadamooError) as err:
+        client.chat_completion(MSG)
+    assert cloud.requests == [] and local.calls == []      # the person's data stayed here, and no other model took the call by itself
+    assert "say yes for this function first" in str(err.value)
     reg.set_consent("executor", True)
     client.chat_completion(MSG)
     assert len(cloud.requests) == 1 and client.last_provider == pid
 
 
-def test_when_the_cloud_fails_the_loaded_model_answers_and_what_was_written_is_not_repeated(world):
+def test_when_the_cloud_fails_the_loaded_model_answers_only_once_the_person_picks_it_and_what_was_written_is_not_repeated(world):
     cloud, local, reg, ledger = world
     pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})["id"]
     reg.set_consent("chat", True)
     reg.assign_checked("chat", pid)
     cloud.status = 503
     client = RoutedClient("chat", reg, local, ledger)
+    with pytest.raises(TadamooError) as err:
+        client.chat_completion(MSG)
+    assert err.value.status == 503 and local.calls == []   # nobody to ask: the loaded model does not take the call by itself
+    asking(client, [USE + LOCAL_ROUTE])
     assert client.chat_completion(MSG)["choices"][0]["message"]["content"] == "dal modello locale" and client.last_provider is None
     pieces = []
     client.chat_completion(MSG, on_delta=lambda k, t: pieces.append(t))
-    assert pieces == ["dal modello locale"]                # one voice, not two
+    assert pieces == ["dal modello locale"] and len(client.asked) == 1      # one voice, not two; and the model picked holds for the conversation
 
 
 def test_a_local_provider_that_fails_says_why_there_is_no_other_route(tmp_path, world):
@@ -243,7 +248,10 @@ def test_the_daily_cap_stops_a_provider(world):
     client.chat_completion(MSG)                            # 8 tokens
     client.chat_completion(MSG)                            # 16: now over
     n = len(cloud.requests)
-    out = client.chat_completion(MSG)
+    with pytest.raises(TadamooError) as err:
+        client.chat_completion(MSG)
+    assert len(cloud.requests) == n and local.calls == [] and err.value.status == 400      # over the cap: not called, and no other model by itself
+    out = asking(client, [USE + LOCAL_ROUTE]).chat_completion(MSG)
     assert len(cloud.requests) == n and out["choices"][0]["message"]["content"] == "dal modello locale"
 
 
@@ -270,7 +278,103 @@ def test_this_server_takes_every_reasoning_level_llmswitch_offers():
     assert shown["xhigh"] == shown["max"] == {"reasoning_effort": "max"}
 
 
-def test_a_call_goes_down_the_list_of_providers_in_its_order_when_the_routes_before_it_do_not_answer(world):
+def asking(client, answers):
+    """The client with a person who gives these answers, in order, when a model did not answer; what they were asked is kept in `client.asked`."""
+    client.asked, left = [], list(answers)
+
+    def ask(payload):
+        client.asked.append(payload)
+        return left.pop(0)
+    client.ask_handover = ask
+    return client
+
+
+def choices(question):
+    return [o["value"] for o in question["options"]]
+
+
+def two_providers(reg, cloud, other):
+    """Provider A is where the executor is pointed and answers 403; B is next in the list and answers."""
+    a, b = [reg.add({"type": "openai_compat", "name": n, "base_url": c.url + "/v1", "api_key": "k" * 12, "model": "m-" + n})["id"] for n, c in (("A", cloud), ("B", other))]
+    reg.set_consent("executor", True)
+    reg.set_consent("compaction", True)
+    reg.assign_checked("executor", a)
+    reg.assign_checked("compaction", a)
+    cloud.status = 403
+    return a, b
+
+
+class NothingLoaded:
+    """The local engine with no model in it, and none that can be loaded."""
+
+    def status(self):
+        return {"loaded": False, "loading": False}
+
+    def ensure(self, prov):
+        raise TadamooError(503, "the model cannot be loaded")
+
+
+def test_no_other_model_takes_a_call_by_itself_the_person_is_told_and_chooses(world):
+    cloud, local, reg, ledger = world
+    other = Cloud()
+    try:
+        a, b = two_providers(reg, cloud, other)
+        with pytest.raises(TadamooError) as err:                                # nobody to ask (the server's own jobs, a run nobody watches): it stays where it was pointed
+            RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()).chat_completion(MSG)
+        assert err.value.status == 403 and "provider says no" in str(err.value) and other.requests == [] and local.calls == []
+        client = asking(RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()), [STOP, MANUAL, LATER, LATER])
+        with pytest.raises(TadamooError) as err:
+            client.chat_completion(MSG)
+        assert err.value.status == 400 and "you chose not to use another model: this request was not done" in str(err.value) and other.requests == []
+        q = client.asked[0]
+        assert q["mode"] == "confirm" and q["kind"] == "llm_handover" and choices(q) == [USE + b, LATER, STOP, MANUAL]      # one button for each model that could take over
+        assert q["options"][0]["name"] == "B: m-B"
+        assert q["facts"] == {"from": "A: m-A", "why": "provider says no", "why_code": "", "function": "executor", "routes": [{"value": USE + b, "name": "B: m-B"}]}
+        with pytest.raises(TadamooError) as err:                                # "I change it by hand": the task stops and says where
+            client.chat_completion(MSG)
+        assert err.value.status == 400 and "Models > Cloud & Local" in str(err.value) and len(client.asked) == 2
+        now = [1000.0]
+        reg.clock = lambda: now[0]
+        with pytest.raises(TadamooError) as err:                                # "not now": the chosen model's own error, and no question for a while
+            client.chat_completion(MSG)
+        assert err.value.status == 403 and len(client.asked) == 3
+        with pytest.raises(TadamooError):
+            client.chat_completion(MSG)
+        assert len(client.asked) == 3 and other.requests == []
+        now[0] += 601
+        with pytest.raises(TadamooError):
+            client.chat_completion(MSG)
+        assert len(client.asked) == 4                                           # later, it is asked again
+    finally:
+        other.close()
+
+
+def test_the_model_picked_holds_for_the_conversation_and_its_side_jobs_and_the_chat_is_told_who_answers(world):
+    cloud, local, reg, ledger = world
+    other = Cloud()
+    try:
+        a, b = two_providers(reg, cloud, other)
+        client, told = asking(RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()), [USE + b]), []
+        client.on_route = told.append
+        assert client.chat_completion(MSG)["choices"][0]["message"]["content"] == "Ciao dal cloud" and client.last_provider == b
+        client.chat_completion(MSG)
+        assert len(client.asked) == 1 and len(other.requests) == 2 and len(cloud.requests) == 2      # the chosen provider is tried first each time
+        assert told == [{"provider": b, "label": "B: m-B", "chosen": "A: m-A", "back": False, "why": "provider says no", "why_code": ""}]      # said once, not at every call
+        RoutedClient("compaction", reg, local, ledger, loader=NothingLoaded()).chat_completion(MSG)   # a side job of the same conversation asks nobody and follows the choice
+        assert len(other.requests) == 3
+        cloud.status = 200                                                      # the chosen provider answers again
+        client.chat_completion(MSG)
+        assert told[-1] == {"provider": a, "label": "A: m-A", "chosen": "A: m-A", "back": True, "why": "", "why_code": ""} and len(told) == 2
+        handover.reset()                                                        # another conversation: nothing is kept from this one
+        with pytest.raises(TadamooError):
+            cloud.status = 403
+            RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()).chat_completion(MSG)
+        assert len(other.requests) == 3
+    finally:
+        other.close()
+
+
+def test_the_others_are_offered_in_the_order_of_the_list_and_when_the_one_picked_fails_too_the_person_is_asked_again(world):
     cloud, local, reg, ledger = world
     second, third = Cloud(), Cloud()
     try:
@@ -279,16 +383,73 @@ def test_a_call_goes_down_the_list_of_providers_in_its_order_when_the_routes_bef
 
         def down(**kw):
             raise TadamooError(0, "the engine is down")
-        local.chat_completion = down                                           # the primary is the loaded model and it fails
+        local.chat_completion = down                                           # the executor is on the loaded model and it fails
         cloud.status = second.status = 500                                      # so do the first two providers
-        out = RoutedClient("executor", reg, local, ledger).chat_completion(MSG)
-        assert out["choices"][0]["message"]["content"] and (len(cloud.requests), len(second.requests), len(third.requests)) == (1, 1, 1)
-        reg.reorder([ids[2], ids[0], ids[1]])                                   # C first: it answers at once and the others are not asked again
-        RoutedClient("executor", reg, local, ledger).chat_completion(MSG)
-        assert (len(cloud.requests), len(second.requests), len(third.requests)) == (1, 1, 2)
-        third.status = 500                                                      # all fail: the last error is the one raised
-        with pytest.raises(TadamooError):
+        client, seen = asking(RoutedClient("executor", reg, local, ledger), [USE + ids[0], USE + ids[2]]), []
+        client.on_route = lambda info: seen.append(("route", info["label"], info["why_code"]))
+        out = client.chat_completion(MSG, on_delta=lambda kind, text: seen.append((kind, text)))
+        assert out["choices"][0]["message"]["content"] and (len(cloud.requests), len(second.requests), len(third.requests)) == (1, 0, 1)
+        assert choices(client.asked[0]) == [USE + i for i in ids] + [LATER, STOP, MANUAL] and client.asked[0]["facts"]["why_code"] == "unreachable"
+        assert choices(client.asked[1]) == [USE + ids[1], USE + ids[2], LATER, STOP, MANUAL]      # the one that failed is not offered again
+        assert seen[0] == ("route", "C: m", "unreachable") and seen[1][0] == "content" and [x[0] for x in seen].count("route") == 1      # who answers is said before its first words
+        RoutedClient("executor", reg, local, ledger).chat_completion(MSG)       # the model picked holds in this process: nobody is asked
+        assert (len(cloud.requests), len(second.requests), len(third.requests)) == (1, 0, 2)
+        third.status = 500                                                      # it fails too and nobody can be asked: the chosen model's own error is raised
+        with pytest.raises(TadamooError) as err:
             RoutedClient("executor", reg, local, ledger).chat_completion(MSG)
+        assert err.value.status == 0 and "the engine is down" in str(err.value) and len(second.requests) == 0
     finally:
         second.close()
         third.close()
+
+
+def test_the_loaded_model_is_one_of_the_choices_and_a_choice_that_is_not_offered_changes_nothing(world):
+    cloud, local, reg, ledger = world
+    other = Cloud()
+    try:
+        a, b = two_providers(reg, cloud, other)
+        client = asking(RoutedClient("executor", reg, local, ledger), ["use:someone-else", USE + LOCAL_ROUTE])
+        with pytest.raises(TadamooError) as err:
+            client.chat_completion(MSG)
+        assert err.value.status == 403 and local.calls == [] and other.requests == []      # an answer that is none of the buttons: nothing changes
+        assert choices(client.asked[0]) == [USE + LOCAL_ROUTE, USE + b, LATER, STOP, MANUAL] and client.asked[0]["options"][0]["name"] == ""
+        assert client.chat_completion(MSG)["choices"][0]["message"]["content"] == "dal modello locale" and other.requests == []
+        reg.set_primary(b)                                                      # the Primary model is a choice like the others, not a route taken by itself
+        handover.reset()
+        with pytest.raises(TadamooError):
+            RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()).chat_completion(MSG)
+        assert other.requests == []
+    finally:
+        other.close()
+
+
+def test_a_quick_job_goes_outside_this_pc_only_while_the_switch_for_that_is_on_whatever_the_conversation_picked(world):
+    from tadamoo import side_uses
+    cloud, local, reg, ledger = world
+    pid = reg.add({"type": "openai_compat", "name": "A", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m-A"})["id"]
+    reg.set_consent("executor", True)
+    reg.set_consent("technical", True)
+    asking(RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()), [USE + pid]).chat_completion(MSG)      # nothing is loaded here: the person picked A for the conversation
+    quick = RoutedClient("technical", reg, local, ledger, loader=NothingLoaded())
+    assert not side_uses.external_on() and len(cloud.requests) == 1
+    with pytest.raises(TadamooError):
+        quick.chat_completion(MSG)
+    assert len(cloud.requests) == 1                                             # the quick job did not leave this PC
+    side_uses.set_external(True)
+    try:
+        assert quick.chat_completion(MSG)["choices"][0]["message"]["content"] == "Ciao dal cloud" and len(cloud.requests) == 2
+    finally:
+        side_uses.set_external(False)
+
+
+def test_with_no_model_loaded_the_person_is_told_so_and_offered_the_providers(world):
+    cloud, local, reg, ledger = world
+    pid = reg.add({"type": "openai_compat", "name": "A", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m-A"})["id"]
+    reg.set_consent("executor", True)                                           # the executor is on the local engine, where nothing is loaded and nothing loads
+    with pytest.raises(TadamooError) as err:
+        RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()).chat_completion(MSG)
+    assert str(err.value) == "No model is loaded in the local engine" and cloud.requests == [] and local.calls == []
+    client = asking(RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()), [USE + pid])
+    assert client.chat_completion(MSG)["choices"][0]["message"]["content"] == "Ciao dal cloud" and client.last_provider == pid
+    assert client.asked[0]["facts"] == {"from": "", "why": "no model is loaded in it", "why_code": "no_model", "function": "executor", "routes": [{"value": USE + pid, "name": "A: m-A"}]}
+    assert client.asked[0]["question"].startswith("The local engine did not answer: no model is loaded in it.")

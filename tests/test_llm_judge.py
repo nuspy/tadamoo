@@ -124,7 +124,7 @@ class _Rewrite:
         return self.inner.post(url.replace("https://", "http://", 1), **kw)
 
 
-def test_jev_is_not_asked_without_the_yes_for_personal_data_and_the_loaded_model_judges_instead(world):
+def test_jev_is_not_asked_without_the_yes_for_personal_data_and_no_other_model_judges_in_its_place(world):
     jev, reg, ledger, words = world
     pid = add_jev(reg, jev)
     data = reg.load()
@@ -132,11 +132,13 @@ def test_jev_is_not_asked_without_the_yes_for_personal_data_and_the_loaded_model
     reg.save(data)
     words.word = "steer"
     judge = Judge("router", reg, words, ledger)
-    assert judge.choose("q", OPTIONS, "the person's plan has an allergy") == "steer"
-    assert jev.requests == [] and judge.last_source == "model"
+    assert judge.choose("q", OPTIONS, "the person's plan has an allergy") is None
+    assert jev.requests == [] and words.asked == [] and judge.last_source == ""
+    reg.assign_checked("router", None)                     # pointed at the loaded model: it judges
+    assert judge.choose("q", OPTIONS, "the person's plan has an allergy") == "steer" and judge.last_source == "model"
 
 
-def test_jev_that_fails_or_is_over_its_cap_hands_over_to_the_loaded_model(world, monkeypatch):
+def test_jev_that_fails_or_is_over_its_cap_gives_no_answer_and_no_other_model_judges_in_its_place(world, monkeypatch):
     jev, reg, ledger, words = world
     pid = add_jev(reg, jev)
     reg.set_consent("router", True)
@@ -145,12 +147,12 @@ def test_jev_that_fails_or_is_over_its_cap_hands_over_to_the_loaded_model(world,
     monkeypatch.setattr(judge_mod.Judge, "_jev", _allow_http(judge_mod.Judge._jev))
     jev.status = 500
     judge = Judge("router", reg, words, ledger)
-    assert judge.choose("q", OPTIONS, "x") == "steer" and judge.last_source == "model"
+    assert judge.choose("q", OPTIONS, "x") is None and judge.last_source == "" and words.asked == []
     jev.status = 200
     reg.set_cap(pid, 10)
     ledger.record(pid, 10)
     n = len(jev.requests)
-    assert judge.choose("q", OPTIONS, "x") == "steer" and len(jev.requests) == n          # over its cap: not even asked
+    assert judge.choose("q", OPTIONS, "x") is None and len(jev.requests) == n             # over its cap: not even asked
 
 
 def test_jev_over_plain_http_is_never_used(world):
@@ -159,7 +161,7 @@ def test_jev_over_plain_http_is_never_used(world):
     reg.set_consent("router", True)
     reg.assign_checked("router", pid)
     judge = Judge("router", reg, words, ledger)
-    assert judge.choose("q", OPTIONS, "x") == "steer" and jev.requests == []                # http: the key stays here
+    assert judge.choose("q", OPTIONS, "x") is None and jev.requests == []                   # http: the key stays here
 
 
 def test_only_a_judging_function_can_have_a_judge(world):

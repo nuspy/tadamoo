@@ -14,12 +14,14 @@ from tadamoo import council, side_uses
 from tadamoo.llm import functions
 from tadamoo.llm import probe
 from tadamoo.llm.store import IDLE_DEFAULT_MINUTES, IDLE_KINDS, LOCAL_EXPLICIT, PRIMARY, Ledger, SecureRegistry, is_local, runs_here
+from tadamoo.llm.usage import LOCAL as USAGE_LOCAL, UsageLog
 from tadamoo.llmswitch import reasoning
 from tadamoo.llmswitch.providers import TYPES
 
 TECHNICAL_KINDS = ("lmstudio", "vllm", "llamacpp")          # the servers a second small model for the technical session can come from
 TECHNICAL_ID, TECHNICAL_NAME = "technical-%s", "Technical session: %s"
 TECHNICAL_WINDOW = 8192                                    # the context assumed for such a model until the person states it
+CONVERSATION = ("chat", "executor")                        # the functions that are the model of a conversation
 SHOWN_TYPES = ("basalt", "lmstudio", "vllm", "llamacpp", "openai", "claude", "gemini", "openai_compat", "anthropic_compat", "zai_coding", "zai",
                "deepseek", "kimi", "qwen", "nebius", "deepinfra", "chutes", "siliconflow", "orcarouter", "groq", "together", "fireworks",
                "cerebras", "openrouter", "novita", "hyperbolic", "nvidia", "grok", "bonsai", "jev", "claude_cli", "codex_cli",
@@ -39,6 +41,7 @@ class LlmApi:
         self.registry = registry
         self.ledger = ledger or Ledger()
         self.local_status: Optional[Callable[[], Dict[str, Any]]] = None       # the server says whether a model is loaded in the local engine
+        self.usage: Optional[UsageLog] = None                                  # the log of the calls, to say who really answered (the server sets it; a test has none)
 
     # -- what the page shows -----------------------------------------------------------------------------
 
@@ -68,10 +71,7 @@ class LlmApi:
     def now(self, function: str, local: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """What the function resolves to at this moment: the provider (empty for the local engine), how it got there (`via`), and the label."""
         local = local if local is not None else self._local()
-        loaded = local.get("loaded")
-        if loaded is False and self.registry.basalt_primary():
-            loaded = True                                           # the call loads the Machine Default first (tadamoo/llm/client.py)
-        pid, via = self.registry.resolve_route(function, loaded)
+        pid, via = self.registry.resolve_route(function)
         return {"provider": pid or "", "via": via, "label": self._label(pid, local), "local_loaded": local.get("loaded")}
 
     def primary_view(self, local: Dict[str, Any]) -> Dict[str, Any]:
@@ -93,19 +93,33 @@ class LlmApi:
             rows.append({"id": fid, "label": spec["label"], "kind": spec["kind"], "data": spec["data"], "tools": bool(spec.get("tools")),
                          "provider": pid, "ok": ok, "why": why, "consent": bool(consent.get(fid)), "needs_consent": spec["data"] == "personal",
                          "now": self.now(fid, local)})
-        notices = [{"function": r["id"], "label": r["label"], "to": r["now"]["label"]} for r in rows if r["now"]["via"] == "fallback"]
-        return {"functions": rows, "council": self.council_view(), "primary": self.primary_view(local), "local": local, "fallbacks": notices,
+        return {"functions": rows, "council": self.council_view(), "primary": self.primary_view(local), "local": local,
                 "providers": [self._provider_view(by_id[p["id"]], p) for p in pub["providers"]],
                 "types": [t for t in pub["types"] if t["type"] in SHOWN_TYPES],
                 "reasoning_levels": reasoning.choices("en"), "imported": self.registry.imported(),
                 "shared": [{"path": str(p), "providers": n} for p, n in self.shared_candidates()]}
 
     def answering(self) -> Dict[str, Any]:
-        """For the status line of the page: what the Chat resolves to now, and the functions that fell back because no model is loaded."""
+        """For the status line of the page: where the Chat is pointed now, and who really answered the last call of a conversation when that
+        is another route (`last`: the model the person picked when the chosen one did not answer)."""
         local = self._local()
-        chat = self.now("chat", local)
-        return {"chat": chat, "local": local, "fallbacks": [{"function": f, "label": functions.FUNCTIONS[f]["label"], "to": n["label"]}
-                                                           for f in functions.FUNCTIONS for n in [self.now(f, local)] if n["via"] == "fallback"]}
+        return {"chat": self.now("chat", local), "local": local, "last": self.last_answer(local)}
+
+    def last_answer(self, local: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """The provider that answered the newest call of a conversation's model, from the usage log, when it is not the route that function resolves
+        to now; None when it is, when nothing is recorded, or when the choices were changed after that call (the answer is then older than the choice)."""
+        row = self.usage.last(CONVERSATION, local=True) if self.usage is not None else None
+        if not row or not row.get("provider") or row["provider"] == USAGE_LOCAL or row.get("function") not in CONVERSATION:
+            return None                                             # the local engine answered last: the bar already shows its model
+        try:
+            if row["t"] <= self.registry.path.stat().st_mtime:
+                return None
+        except OSError:
+            pass
+        if row["provider"] == self.now(row["function"], local)["provider"]:
+            return None
+        name, model = str(row.get("name") or row["provider"]), str(row.get("model") or "")
+        return {"provider": row["provider"], "label": f"{name}: {model}" if model else name, "t": row["t"], "function": row["function"]}
 
     def _role_view(self, role: Dict[str, Any], assigned: Dict[str, Any], consent: Dict[str, bool]) -> Dict[str, Any]:
         fid = functions.council_function(role["id"])

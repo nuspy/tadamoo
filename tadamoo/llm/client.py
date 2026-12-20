@@ -5,12 +5,16 @@ without knowing where the words come from. With nothing assigned it IS the loade
 assigned it speaks that provider's dialect (OpenAI-compatible, Anthropic, a command-line agent for text), translates the
 reasoning level, counts the tokens against the provider's daily cap and refuses, with the reason, what the registry's rules
 do not allow. Errors are the same `TadamooError`s the loop already knows how to retry.
+
+A call that the chosen route does not take never moves to another model by itself: the conversation tells the person which model did not
+answer and they pick one of the others, or none (`Handover`); `on_route` tells the conversation who answered when it is not the chosen route.
 """
 from __future__ import annotations
 
 import json
 import logging
 import re
+import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
@@ -23,11 +27,11 @@ from tadamoo.llm import functions, power
 from tadamoo.llm.profile import RouteProfile, route_profile
 from tadamoo.llm.usage import UsageLog, counts
 from tadamoo.llm.store import Ledger, SecureRegistry, is_local, runs_here
+from tadamoo.llm.switch_gate import GATE
 from tadamoo.llmswitch import reasoning
 from tadamoo.llmswitch.providers import TYPES
 
 log = logging.getLogger("tadamoo.llm")
-_told: Dict[str, str] = {}                   # the fallback last logged for each function, so a line is written when it changes and not at every call
 
 ANTHROPIC_VERSION = "2023-06-01"
 THIS_SERVER_ONLY = ("end_turn_bias", "repetition_penalty", "cache_slot", "side_use")      # options only the loaded model's server understands (a sampling option, the slot a call runs in)
@@ -38,6 +42,39 @@ class NotAllowed(TadamooError):
 
     def __init__(self, message: str) -> None:
         super().__init__(400, message)
+
+
+class NoModel(TadamooError):
+    """The local engine is where the call goes and no model is loaded in it (and none could be loaded for the call)."""
+
+    def __init__(self) -> None:
+        super().__init__(503, "No model is loaded in the local engine")
+
+
+ASK_KIND = "llm_handover"
+USE, LATER, STOP, MANUAL = "use:", "later", "stop", "manual"      # the answers to "this model did not answer": use that one, not now, do not do the task, I change it by hand
+LOCAL_ROUTE = "local"                                             # how the local engine is named in an answer and in what is kept
+LATER_S = 600.0                                                   # after "not now" the question is not put again for this long
+MAX_CHOICES = 6
+_UNSET: Any = object()
+
+
+class Handover:
+    """What the person chose, in this process, when a model did not answer. No call ever moves to another model by itself: the person is told
+    which model did not answer and picks one of the others, or none. A conversation is one process, so the model they picked takes the later
+    calls the chosen one does not take, for every function of the conversation, without asking again. Where nobody can be asked (the server's
+    own jobs, a run nobody watches) the call stays where the person pointed it."""
+
+    def __init__(self) -> None:
+        self.use: Optional[str] = None                # the route picked for this conversation: a provider id, or LOCAL_ROUTE
+        self.not_before = 0.0                         # "not now": no question until this time
+        self.lock = threading.Lock()                  # one question at a time: a call that waited behind it reads the answer
+
+    def reset(self) -> None:
+        self.use, self.not_before = None, 0.0
+
+
+handover = Handover()
 
 
 def _lines(resp: "requests.Response"):
@@ -201,6 +238,9 @@ class RoutedClient:
         self.level = level
         self.http = session or requests.Session()
         self.last_provider: Optional[str] = None            # who answered the last call, for the page and the audit
+        self.ask_handover: Optional[Callable[[Dict[str, Any]], str]] = None       # puts "may this other provider take the call?" to the person; None: nobody to ask
+        self.on_route: Optional[Callable[[Dict[str, Any]], None]] = None          # told when another route than the chosen one answers, and when the chosen one is back
+        self._route_told: Any = _UNSET
 
     # the loaded model's own client carries these; the loop reads them
     @property
@@ -223,10 +263,10 @@ class RoutedClient:
         return int(ask()) if callable(ask) else 0
 
     def context_window(self, *a: Any, **k: Any) -> Any:
-        """The window the agent plans by, for the route a call of this function takes now (a fallback when no model is loaded included): the one
-        the person gave that provider, None when the record has none (the loaded model's window is not a provider's); the loaded model's own
-        when the call goes to it."""
-        pid, _ = self.registry.resolve_route(self.function, local_loaded=not self._nothing_loaded())
+        """The window the agent plans by, for the route a call of this function takes now (the model the person picked when the chosen one
+        did not answer included): the one the person gave that provider, None when the record has none (the loaded model's window is not a
+        provider's); the loaded model's own when the call goes to it."""
+        pid = self._route_now()
         if pid is None:
             return self.local.context_window(*a, **k)
         return self.profile(pid).context_window
@@ -234,11 +274,15 @@ class RoutedClient:
     def length_limit(self, *a: Any, **k: Any) -> int:
         """How long a reply the route a call of this function takes now writes well, in tokens (0: not known): the provider's own number from its
         record, or the loaded model's (written by hand in its record, else measured) when the call goes to it. Nothing is shared between routes."""
-        pid, _ = self.registry.resolve_route(self.function, local_loaded=not self._nothing_loaded())
+        pid = self._route_now()
         if pid is None:
             ask = getattr(self.local, "length_limit", None)
             return int(ask(*a, **k)) if callable(ask) else 0
         return int(self.profile(pid).reply_length or 0)
+
+    def _route_now(self) -> Optional[str]:
+        """The route a call of this function goes to now: the one that answered its last call, else the one the person pointed it at."""
+        return self.registry.resolve_route(self.function)[0] if self._route_told is _UNSET else self._route_told
 
     def profile(self, pid: Optional[str] = None) -> RouteProfile:
         """What the route this function is pointed at (or the provider `pid`) can do. The loaded model has the plain profile."""
@@ -268,60 +312,149 @@ class RoutedClient:
                         response_format: Optional[Dict[str, Any]] = None, extra: Optional[Dict[str, Any]] = None,
                         on_delta: Optional[Callable[[str, str], None]] = None) -> Dict[str, Any]:
         chain = self.registry.failover_chain(self.function)
+        chosen = self._as_route(chain[0])
+        if chosen is None or self._route_here() is not None:
+            GATE.wait(self.function)                             # the local model is being switched: the call waits for the new one, it does not find nothing loaded
         spoken = [False]
+        first: List[Optional[TadamooError]] = [None]             # why the chosen route did not take the call: what the person is told
+        at: List[Optional[str]] = [None]                         # the route being asked now
 
         def tell(kind: str, text: str) -> None:
-            spoken[0] = True
+            if not spoken[0]:
+                spoken[0] = True
+                self._answered(chosen, at[0], first[0])         # who answers is said before its first words, not in the middle of them
             on_delta(kind, text)
         stream = tell if on_delta is not None else None
-        failure: Optional[TadamooError] = None
-        tried: List[str] = []
-        for n, pid in enumerate(chain):
-            if pid and pid in tried:                          # already tried as the fallback of the loaded model
-                continue
-            if pid and TYPES.get((self.registry._find(self.registry.load(), pid) or {}).get("type") or "", {}).get("this_server"):
-                pid = None                                   # "TaDaMoo (this server)" is the loaded model, whatever the way it is named
-            nothing_loaded = False
-            if pid is None and self._wants_local_engine():
-                if not self._nothing_loaded() or self._bring_up_local():
-                    _told.pop(self.function, None)
-                else:
-                    target = self.registry.fallback_target(self.function, skip=tuple(tried))
-                    if target:
-                        pid = target
-                        self._tell_fallback(target)
-                    else:
-                        nothing_loaded = True
-                        self.fallback_reason = self.registry.why_no_fallback(self.function)
-            if pid:
-                tried.append(pid)
-            ok, why = self.registry.check(self.function, pid)
-            if not ok:
-                failure = failure or NotAllowed(why)            # an attempt that failed says more than a route that was not allowed
-                continue
-            try:
-                if pid is None:
-                    self.last_provider = None
-                    try:
-                        if self.loader is not None:
-                            self.loader.ensure(self._route_here())
-                        return self.local.chat_completion(messages=messages, tools=tools, tool_choice=tool_choice, temperature=temperature,
-                                                          max_tokens=max_tokens, timeout=timeout, response_format=response_format,
-                                                          extra=extra, **({"on_delta": stream} if stream else {}))
-                    except TadamooError as exc:
-                        if nothing_loaded and not spoken[0]:
-                            raise TadamooError(exc.status, f"No model is loaded in the local engine and {self.fallback_reason}: {exc}") from None
-                        raise
+
+        def on(pid: Optional[str]) -> Dict[str, Any]:
+            at[0] = pid
+            if pid is None:
+                self.last_provider = None
+                if self.loader is not None:
+                    self.loader.ensure(self._route_here())
+                result = self.local.chat_completion(messages=messages, tools=tools, tool_choice=tool_choice, temperature=temperature,
+                                                    max_tokens=max_tokens, timeout=timeout, response_format=response_format,
+                                                    extra=extra, **({"on_delta": stream} if stream else {}))
+            else:
                 self.last_provider = pid
                 with self.registry.routed(self.function, pid):
-                    return self._call_provider(pid, messages, tools, tool_choice, temperature, max_tokens, timeout, response_format, extra, stream)
-            except TadamooError as exc:
-                failure = exc
-                if spoken[0] or n == len(chain) - 1:        # what was written cannot be taken back; and the last route has no other
-                    raise
-        raise failure or NotAllowed(f"{self.function} has no route")
+                    result = self._call_provider(pid, messages, tools, tool_choice, temperature, max_tokens, timeout, response_format, extra, stream)
+            self._answered(chosen, pid, first[0])
+            return result
 
-    fallback_reason = ""
+        try:                                                     # the route the person pointed the function at
+            ok, why = self.registry.check(self.function, chosen)
+            if not ok:
+                raise NotAllowed(why)
+            if chosen is None and self._wants_local_engine() and self._nothing_loaded() and not self._bring_up_local():
+                raise NoModel()
+            return on(chosen)
+        except TadamooError as exc:
+            if spoken[0]:                                        # what was written cannot be taken back
+                raise
+            first[0] = exc
+        failed: List[Optional[str]] = [chosen]
+        while True:                                              # it did not take the call: no other model takes it by itself
+            others = [r for r in self._others(chain) if r not in failed]
+            route = self._picked(chosen, others, first[0])
+            try:
+                return on(route)
+            except TadamooError:
+                if spoken[0]:
+                    raise
+                failed.append(route)                             # the model the person picked did not answer either: they are asked again, with the rest
+
+    def _as_route(self, pid: Optional[str]) -> Optional[str]:
+        """A route of the chain as it is called: "TaDaMoo (this server)" is the loaded model, whatever the way it is named."""
+        return None if pid and TYPES.get((self.registry._find(self.registry.load(), pid) or {}).get("type") or "", {}).get("this_server") else pid
+
+    def _others(self, chain: List[Optional[str]]) -> List[Optional[str]]:
+        """The models that could take a call the chosen one did not take, in the order of the Providers page: the local engine when a model
+        is loaded in it, and the providers this function may use (its rules, its daily cap). The quick jobs of the technical session leave
+        this PC only while the person's switch for that is on. A function that must stay where it is pointed has none."""
+        data, out = self.registry.load(), []
+        for pid in chain[1:]:
+            route = self._as_route(pid)
+            if route in out:
+                continue
+            if route is None:
+                if not self._nothing_loaded():
+                    out.append(None)
+                continue
+            prov = self.registry._find(data, route)
+            if prov is None or not self.registry.check(self.function, route)[0] or self.ledger.over_cap(prov):
+                continue
+            if self.function == "technical" and not side_uses.external_on() and not runs_here(prov, self.registry.local_hosts):
+                continue
+            out.append(route)
+        return out
+
+    def _picked(self, chosen: Optional[str], others: List[Optional[str]], failure: TadamooError) -> Optional[str]:
+        """The model that takes the call instead of the chosen one: the one the person already picked for this conversation, else the one
+        they pick now. Raises when there is none: no other model could take it, nobody can be asked, or the person said not now, no, or
+        that they will change the model themselves."""
+        if not others:
+            raise failure
+        kept = lambda: None if handover.use == LOCAL_ROUTE else handover.use      # noqa: E731
+        if handover.use is not None and kept() in others:
+            return kept()
+        if self.ask_handover is None or self.registry.clock() < handover.not_before:
+            raise failure
+        with handover.lock:
+            if handover.use is not None and kept() in others:     # answered while this call waited for the question
+                return kept()
+            if self.registry.clock() < handover.not_before:
+                raise failure
+            said = self.ask_handover(self._handover_question(chosen, others[:MAX_CHOICES], failure))
+            name, why = self._name(chosen) or "The local engine", self._why(chosen, failure)
+            if said == LATER:
+                handover.not_before = self.registry.clock() + LATER_S
+            elif said == STOP:
+                raise NotAllowed(f"{name} did not answer ({why}) and you chose not to use another model: this request was not done.")
+            elif said == MANUAL:
+                raise NotAllowed(f"{name} did not answer ({why}). You chose to change the model yourself: do it in Models > Cloud & Local, then send the request again.")
+            elif isinstance(said, str) and said.startswith(USE) and (None if said[len(USE):] == LOCAL_ROUTE else said[len(USE):]) in others:
+                handover.use = said[len(USE):]
+                return kept()
+            raise failure                                        # not now, or left unanswered (the task was stopped): the chosen model's own error stands
+
+    def _name(self, pid: Optional[str]) -> str:
+        """A route as the person reads it: "Provider: model"; empty for the local engine."""
+        prov = (self.registry._find(self.registry.load(), pid) or {}) if pid else {}
+        return (f"{prov.get('name') or pid}: {prov['model']}" if prov.get("model") else str(prov.get("name") or pid)) if pid else ""
+
+    def _why(self, chosen: Optional[str], failure: Optional[TadamooError]) -> str:
+        """Why the chosen route did not take the call, without the provider's name in front (the question names it)."""
+        if failure is None or isinstance(failure, NoModel):
+            return "no model is loaded in it"
+        if failure.status == 0:
+            return "it cannot be reached"
+        said, name = str(failure), str(((self.registry._find(self.registry.load(), chosen) or {}) if chosen else {}).get("name") or "")
+        return (said[len(name) + 2:] if name and said.startswith(name + ": ") else said)[:300]
+
+    @staticmethod
+    def _why_code(failure: Optional[TadamooError]) -> str:
+        """The reasons the page has its own words for: "no_model", "unreachable"; empty for a provider's own error text."""
+        return "no_model" if failure is None or isinstance(failure, NoModel) else "unreachable" if failure.status == 0 else ""
+
+    def _handover_question(self, chosen: Optional[str], others: List[Optional[str]], failure: TadamooError) -> Dict[str, Any]:
+        """What the person is told when the chosen model did not take a call: which one, why, and the choices: one of the other models for
+        this conversation, not now, do not do this task, or "I change it by hand"."""
+        frm, why = self._name(chosen), self._why(chosen, failure)
+        routes = [{"value": USE + (r or LOCAL_ROUTE), "name": self._name(r)} for r in others]
+        return {"mode": "confirm", "kind": ASK_KIND, "explain": "",
+                "question": f"{frm or 'The local engine'} did not answer: {why}. Use another model for this conversation?",
+                "facts": {"from": frm, "why": why, "why_code": self._why_code(failure), "function": self.function, "routes": routes},
+                "options": [{"label": f"Use {r['name'] or 'the local engine'}", **r} for r in routes]
+                + [{"label": "Not now", "value": LATER}, {"label": "No: do not do this task", "value": STOP}, {"label": "I will change it by hand", "value": MANUAL}]}
+
+    def _answered(self, chosen: Optional[str], pid: Optional[str], failure: Optional[TadamooError]) -> None:
+        """Says who answered when it is not who answered the call before (at first: not the chosen route)."""
+        before = chosen if self._route_told is _UNSET else self._route_told
+        self._route_told = pid
+        if self.on_route is not None and pid != before:
+            self.on_route({"provider": pid or "", "label": self._name(pid), "chosen": self._name(chosen), "back": pid == chosen,
+                           "why": "" if pid == chosen else self._why(chosen, failure), "why_code": "" if pid == chosen else self._why_code(failure)})
 
     def _wants_local_engine(self) -> bool:
         """Whether the function is on the local engine by the person's choice (not on the provider "this server", which is loaded for it when needed)."""
@@ -334,21 +467,14 @@ class RoutedClient:
 
     def _bring_up_local(self) -> bool:
         """The local engine is where this function goes and no model is in it: the model is loaded for this call (the route's profile, else the Machine Default) and the call
-        waits for it, so a prompt starts Basalt by itself. False when it could not be loaded (another program holds the GPU, a heavy job put it aside): then the fallback is looked at."""
-        if self.loader is None or not self.registry.basalt_primary():          # with a provider outside the PC as the Primary model, the call goes there and the GPU stays free
+        waits for it, so a prompt starts Basalt by itself. False when it could not be loaded (another program holds the GPU, a heavy job put it aside): then the person is asked."""
+        if self.loader is None or not self.registry.basalt_primary():          # with a provider outside the PC as the Primary model, a prompt does not load the GPU by itself
             return False
         try:
             self.loader.ensure(self._route_here())
         except TadamooError:
             return False
         return not self._nothing_loaded()
-
-    def _tell_fallback(self, pid: str) -> None:
-        """One terse line in the log when a function starts to fall back to a provider, or to another one."""
-        name = (self.registry._find(self.registry.load(), pid) or {}).get("name") or pid
-        if _told.get(self.function) != pid:
-            _told[self.function] = pid
-            log.info("llm: %s fell back to %s (no model loaded in the local engine)", self.function, name)
 
     def _route_here(self) -> Optional[Dict[str, Any]]:
         """The provider record this function is pointed at when it is this server (it may carry a load profile)."""

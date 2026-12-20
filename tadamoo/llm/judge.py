@@ -48,15 +48,14 @@ class Judge:
         pid = (self.registry.load().get("assignments") or {}).get(self.function) or None
         ok, _ = self.registry.check(self.function, pid)
         if not ok:
-            pid = None                                # not allowed: the loaded model judges instead, and nothing leaves
+            return None                               # not allowed: nothing leaves, and no other model judges in its place
         prov = self.registry._find(self.registry.load(), pid) if pid else None
         try:
             if prov and TYPES.get(prov.get("type") or "", {}).get("api") == "judge":
                 answer = self._jev(prov, question, options, context, timeout)
                 if answer is not None:
                     self.last_source = "jev"
-                    return answer
-                return self._model(self.local, question, options, context, timeout)      # Jev said nothing: the loaded model, as local or more
+                return answer                         # Jev said nothing: no answer; no other model judges in its place
             return self._model(RoutedClient(self.function, self.registry, self.local, self.ledger), question, options, context, timeout)
         except Exception:
             return None

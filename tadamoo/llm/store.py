@@ -435,8 +435,9 @@ class SecureRegistry(Registry):
         self.save(data)
 
     def failover_chain(self, function: str) -> List[Optional[str]]:
-        """The routes a call tries, in order: the chosen one, the loaded model, then the other providers in the order of the Providers page. A
-        function that must stay where it is pointed (`direct`) has no other. `fallback_chain` is what a route may be judged by; this is what is tried."""
+        """The chosen route, then the routes the person is offered when it does not take a call: the loaded model and the other providers in
+        the order of the Providers page. A function that must stay where it is pointed (`direct`) has no other. `fallback_chain` is what a route
+        may be judged by."""
         data = self.load()
         first = (data.get("assignments") or {}).get(function) or None
         chain: List[Optional[str]] = [first]
@@ -452,32 +453,11 @@ class SecureRegistry(Registry):
         value = dict.get(self.load().get("assignments") or {}, function) or ""
         return "" if value == LOCAL_EXPLICIT else value
 
-    def fallback_target(self, function: str, skip: tuple = ()) -> Optional[str]:
-        """The provider a function that wants the local engine takes when nothing is loaded there: the Primary model if it is a provider, else the first
-        configured provider. Only one the function's routing rules allow (`check`); None when there is none."""
-        data = self.load()
-        order = [self.primary()] + [p.get("id") for p in data.get("providers", [])]
-        for pid in order:
-            prov = self._find(data, pid) if pid else None
-            if prov is None or pid in skip or TYPES.get(prov.get("type") or "", {}).get("this_server"):
-                continue
-            if self.check(function, pid)[0]:
-                return pid
-        return None
-
-    def why_no_fallback(self, function: str) -> str:
-        """In plain words why `fallback_target` found nothing: no provider at all, or what the rules say about the first one."""
-        data = self.load()
-        usable = [p for p in data.get("providers", []) if not TYPES.get(p.get("type") or "", {}).get("this_server")]
-        if not usable:
-            return "no provider is configured"
-        return "no configured provider may be used for it: " + self.check(function, usable[0]["id"])[1]
-
-    def resolve_route(self, function: str, local_loaded: Optional[bool] = True) -> Tuple[Optional[str], str]:
-        """Where a call of the function goes right now: (provider id, or None for the local engine, and how it got there: "direct", "primary", "swap",
-        "fallback", "refused" or "local"). `local_loaded` False means no model is loaded in the local engine."""
+    def resolve_route(self, function: str) -> Tuple[Optional[str], str]:
+        """Where the function is pointed right now: (provider id, or None for the local engine, and how it got there: "direct", "primary", "swap",
+        "refused" or "local"). A call goes nowhere else by itself: when that route does not take it, the person is asked (tadamoo/llm/client.py)."""
         if function == "executor" and os.environ.get(PROGRAM_ENV) == "1":
-            pid, via = self.resolve_route("external", True)      # an agent that answers a program outside TaDaMoo: Models > Other programs
+            pid, via = self.resolve_route("external")            # an agent that answers a program outside TaDaMoo: Models > Other programs
             if pid is not None:
                 return pid, via
         data = self.load()
@@ -490,11 +470,7 @@ class SecureRegistry(Registry):
         base = (self.primary() if follows else "" if raw == LOCAL_EXPLICIT else raw) or None
         via = "local" if not pid else "swap" if pid != base else "primary" if follows else "direct"
         if pid and not self.check(function, pid)[0]:
-            pid, via = None, "refused"                              # not allowed: the call goes on to the local engine, as `fallback_chain` says
-        if pid is None and local_loaded is False and not functions.direct(function):
-            target = self.fallback_target(function)
-            if target:
-                return target, "fallback"
+            pid, via = None, "refused"                              # not allowed by the function's rules: shown as the local engine
         return pid, via
 
     # -- what a route may be ----------------------------------------------------------------------------

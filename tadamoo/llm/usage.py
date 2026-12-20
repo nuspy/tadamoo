@@ -19,6 +19,7 @@ from tadamoo.llm.store import data_dir
 LOCAL = "local"
 STEPS = (60, 300, 900, 3600, 3 * 3600, 6 * 3600, 86400, 7 * 86400)       # the width of a bar of the chart: the smallest that leaves at most MAX_BARS
 MAX_BARS = 60
+LAST_BYTES = 65536                                                      # how much of the end of the file `last` reads
 _lock = threading.Lock()
 
 
@@ -71,6 +72,26 @@ class UsageLog:
                         yield row
         except OSError:
             return
+
+    def last(self, functions: tuple = (), local: bool = False) -> Optional[Dict[str, Any]]:
+        """The newest call of one of these functions (of any, with none named), or None: read from the end of the file, not the whole of it.
+        With `local`, a call the local engine answered for a conversation counts whatever its function (the server records those without it)."""
+        try:
+            with self.path.open("rb") as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - LAST_BYTES))
+                lines = f.read().decode("utf-8", errors="replace").splitlines()
+        except OSError:
+            return None
+        for line in reversed(lines):
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict) and isinstance(row.get("t"), (int, float)) and (
+                    not functions or row.get("function") in functions or (local and (row.get("provider") or LOCAL) == LOCAL and row.get("session"))):
+                return row
+        return None
 
     def report(self, start: float = 0.0, end: Optional[float] = None) -> Dict[str, Any]:
         """What the page shows for a period: totals, each provider, each model, each function, and the bars over time."""

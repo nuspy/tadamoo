@@ -58,6 +58,22 @@ def test_personal_data_does_not_go_to_a_cloud_provider_without_a_yes_for_that_fu
     assert reg.check("executor", local)[0] and reg.check("executor", None)[0]
 
 
+def test_the_two_models_of_a_self_proposed_change_are_functions_with_their_own_route(reg):
+    author = reg.add({"type": "openai", "api_key": "k" * 20, "model": "writer"})["id"]
+    judge = reg.add({"type": "openai", "api_key": "j" * 20, "model": "checker"})["id"]
+    for function in ("self_author", "self_judge"):
+        assert reg.check(function, None)[0]                                             # with no choice: the model of this PC
+        assert "say yes" in reg.check(function, author)[1]                              # what a conversation met is personal data
+        reg.set_consent(function, True)
+    reg.assign_checked("self_author", author)
+    reg.assign_checked("self_judge", judge)
+    assert reg.endpoint_for("self_author", carica=False)[1] == "k" * 20 and reg.endpoint_for("self_judge", carica=False)[1] == "j" * 20
+    assert reg.chosen("self_author") != reg.chosen("self_judge")
+    cli = reg.add({"type": "claude_cli"})["id"]
+    assert "cannot hold a conversation" in reg.check("self_author", cli)[1]            # the author reads the code with tools
+    assert reg.check("self_judge", cli)[0]                                              # the judge only writes its verdict
+
+
 def test_what_a_provider_cannot_do_is_said_before_it_is_chosen(reg):
     jev = reg.add({"type": "jev", "api_key": "k" * 20})["id"]
     cli = reg.add({"type": "claude_cli"})["id"]
