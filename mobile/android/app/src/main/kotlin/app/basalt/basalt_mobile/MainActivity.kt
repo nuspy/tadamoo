@@ -17,12 +17,14 @@ class MainActivity : FlutterActivity() {
     private var audioRoute: AudioRouteChannel? = null
     private var wav2lip: Wav2LipChannel? = null
     private var personal: PersonalChannel? = null
+    private var dictation: DictationChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         audioRoute = AudioRouteChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         wav2lip = Wav2LipChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         personal = PersonalChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        dictation = DictationChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.basalt/picker").setMethodCallHandler { call, result ->
             if (call.method != "pickDocuments") {
                 result.notImplemented()
@@ -55,6 +57,7 @@ class MainActivity : FlutterActivity() {
         audioRoute?.release()
         wav2lip?.release()
         personal?.release()
+        dictation?.release()
         super.onDestroy()
     }
 

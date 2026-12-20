@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
@@ -74,18 +75,20 @@ class Voice extends ChangeNotifier {
     notifyListeners();
   }
 
-  // The phone's recognizer ends a session on its own after a few seconds of silence. The microphone stays on until the person stops it:
-  // a session that ends while it is wanted starts again, and what was said before is kept in front of the new words.
+  // The phone's recognizer is asked for one session that goes on through the pauses (a segmented session, Android 13 and later). When it
+  // ends a session by itself anyway, a new one starts and what was said before is kept in front of the new words. Either way the
+  // microphone stays on until the person stops it.
+  static const _channel = MethodChannel('app.basalt/dictation');
   bool _wanted = false;
   bool _open = false;                                   // a session is running and its end has not been handled
-  String _carry = '';                                   // the words of the sessions that ended
-  String _said = '';                                    // the words of the running one
+  String _carry = '';                                   // the words of the segments and sessions that are over
+  String _said = '';                                    // the words of the one being said
   int _quick = 0;                                       // sessions in a row that ended at once with nothing said
   DateTime _since = DateTime.now();
   Timer? _again;
   void Function(String text, bool done)? _onText;
 
-  static const _silence = {'error_no_match', 'error_speech_timeout'};
+  static const _recoverable = {'error_no_match', 'error_speech_timeout', 'error_busy'};
   static const _quickLimit = 5;
 
   String get _heard => _carry.isEmpty ? _said : (_said.isEmpty ? _carry : '$_carry $_said');
@@ -98,27 +101,14 @@ class Voice extends ChangeNotifier {
     _quick = 0;
     problem = null;
     try {
-      if (!_sttReady) {
-        _sttReady = await _stt.initialize(onStatus: (s) {
-          if (s == 'done' || s == 'notListening') _ended();
-        }, onError: (e) {
-          if (_wanted && _silence.contains(e.errorMsg)) {
-            _ended();
-          } else {
-            _wanted = false;
-            _open = false;
-            listening = false;
-            problem = e.errorMsg;
-            notifyListeners();
-          }
-        });
-      }
+      if (!_sttReady) _sttReady = await _stt.initialize();            // asks for the microphone
       if (!_sttReady) return false;
+      _channel.setMethodCallHandler(_event);
       _wanted = true;
-      await _begin();
-      return true;
+      return await _begin();
     } catch (e) {
       _wanted = false;
+      _open = false;
       problem = '$e';
       listening = false;
       notifyListeners();
@@ -126,29 +116,68 @@ class Voice extends ChangeNotifier {
     }
   }
 
-  Future<void> _begin() async {
+  Future<bool> _begin() async {
     _said = '';
     _since = DateTime.now();
     _open = true;
-    await _stt.listen(
-        onResult: (r) {
-          _said = r.recognizedWords;
-          if (_said.isNotEmpty) _quick = 0;
-          _onText?.call(_heard, r.finalResult);
-        },
-        listenOptions: SpeechListenOptions(
-            partialResults: true,
-            cancelOnError: true,
-            listenFor: const Duration(hours: 1),
-            pauseFor: const Duration(seconds: 30),      // also what Android's recognizer is told to wait in silence
-            localeId: _locale.replaceAll('-', '_')));
+    final started = await _channel.invokeMapMethod<String, Object?>('start', {'locale': _locale.replaceAll('_', '-')});
+    if (started?['ok'] != true) {
+      _wanted = false;
+      _open = false;
+      listening = false;
+      problem = '${started?['problem'] ?? 'speech'}';
+      notifyListeners();
+      return false;
+    }
     listening = true;
     notifyListeners();
+    return true;
   }
 
-  /// A session ended (the status says so, or the recognizer gave up on silence): with the microphone still wanted, a new one follows.
+  /// What the recognizer says: words so far (`partial`), a closed stretch of words (`segment`), the words of a session that is over (`final`),
+  /// the end of a session, or an error. Words that arrive empty never take away what was already said.
+  Future<void> _event(MethodCall call) async {
+    if (call.method != 'event') return;
+    final m = Map<dynamic, dynamic>.from(call.arguments as Map);
+    final text = '${m['text'] ?? ''}'.trim();
+    switch (m['kind']) {
+      case 'partial':
+        if (text.isEmpty) return;
+        _said = text;
+        _quick = 0;
+        _onText?.call(_heard, false);
+      case 'segment':
+        if (text.isEmpty) return;
+        _carry = _carry.isEmpty ? text : '$_carry $text';
+        _said = '';
+        _quick = 0;
+        _onText?.call(_heard, true);
+      case 'final':
+        if (text.isNotEmpty) {
+          _said = text;
+          _quick = 0;
+          _onText?.call(_heard, true);
+        }
+        _ended();
+      case 'ended':
+        _ended();
+      case 'error':
+        final e = '${m['error']}';
+        if (!_wanted || _recoverable.contains(e)) {
+          _ended();
+        } else {
+          _wanted = false;
+          _open = false;
+          listening = false;
+          problem = e;
+          notifyListeners();
+        }
+    }
+  }
+
+  /// A session ended: with the microphone still wanted, a new one follows.
   void _ended() {
-    if (!_open) return;                                 // `done` and `notListening` both come for one session
+    if (!_open) return;                                 // the end can be told more than once
     _open = false;
     if (!_wanted) {
       listening = false;
@@ -164,7 +193,7 @@ class Voice extends ChangeNotifier {
       return;
     }
     _again?.cancel();
-    _again = Timer(const Duration(milliseconds: 250), () async {      // a late final result of the ended session is still taken
+    _again = Timer(Duration(milliseconds: 100 + 150 * _quick), () async {
       _carry = _heard;
       _said = '';
       if (!_wanted) return;
@@ -183,7 +212,9 @@ class Voice extends ChangeNotifier {
   Future<void> stopListening() async {
     _wanted = false;
     _again?.cancel();
-    await _stt.stop();
+    try {
+      await _channel.invokeMethod('stop');              // the last words still come, and go to the same text
+    } catch (_) {}
     listening = false;
     notifyListeners();
   }

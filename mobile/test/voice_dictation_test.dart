@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:basalt_mobile/src/i18n.dart';
 import 'package:basalt_mobile/src/settings.dart';
 import 'package:basalt_mobile/src/voice.dart';
@@ -9,117 +7,118 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'secret_fakes.dart';
 
-const _channel = MethodChannel('plugin.csdcorp.com/speech_to_text');
+const _dictation = MethodChannel('app.basalt/dictation');
+const _plugin = MethodChannel('plugin.csdcorp.com/speech_to_text');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final started = <Map<dynamic, dynamic>>[];
   var stops = 0;
+  Map<String, Object?> answer = {'ok': true, 'segmented': true};
 
   setUp(() {
     Texts.use('en');
     started.clear();
     stops = 0;
-    messenger.setMockMethodCallHandler(_channel, (call) async {
+    answer = {'ok': true, 'segmented': true};
+    messenger.setMockMethodCallHandler(_plugin, (call) async => call.method == 'initialize' || call.method == 'has_permission' ? true : null);
+    messenger.setMockMethodCallHandler(_dictation, (call) async {
       switch (call.method) {
-        case 'initialize':
-        case 'has_permission':
-          return true;
-        case 'listen':
+        case 'start':
           started.add(Map<dynamic, dynamic>.from(call.arguments as Map));
-          return true;
+          return answer;
         case 'stop':
           stops++;
           return null;
-        case 'locales':
-          return <String>[];
         default:
           return null;
       }
     });
   });
 
-  // what the phone's recognizer tells the app
-  Future<void> platform(String method, Object arguments) async {
-    await messenger.handlePlatformMessage(_channel.name, const StandardMethodCodec().encodeMethodCall(MethodCall(method, arguments)), (_) {});
+  // what the phone's recognizer tells the app, through the app's own channel
+  Future<void> event(String kind, {String text = '', String error = ''}) async {
+    await messenger.handlePlatformMessage(_dictation.name, const StandardMethodCodec().encodeMethodCall(MethodCall('event', {'kind': kind, 'text': text, 'error': error})), (_) {});
   }
 
-  Future<void> said(String words, {bool last = false}) => platform('textRecognition', jsonEncode({'alternates': [{'recognizedWords': words, 'confidence': 0.9}], 'resultType': last ? 2 : 0}));
-
-  // the plugin keeps one listener for the whole app: one Voice for all the tests, as in the app
-  late Voice shared;
+  late Voice voice;
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
-    shared = Voice(await AppSettings.load(secrets: FakeSecretStore()));
+    voice = Voice(await AppSettings.load(secrets: FakeSecretStore()));
   });
-  Future<Voice> open() async => shared;
 
-  testWidgets('a session the recognizer ends on silence starts again, and the words are kept, until the person stops it', (t) async {
-    final voice = await open();
+  testWidgets('one session goes through the pauses: the words of each stretch are added, and nothing is lost when the person stops', (t) async {
     final texts = <String>[];
     expect(await voice.listen((words, done) => texts.add(words)), isTrue);
-    expect(started.length, 1);
+    expect(started.single['locale'], 'en-GB');
     expect(voice.listening, isTrue);
 
-    await platform('notifyStatus', 'listening');
-    await said('ciao');
-    await said('ciao a tutti', last: true);
-    await platform('notifyStatus', 'done');                  // the recognizer gave up on the silence
-    await platform('notifyStatus', 'notListening');          // and says so twice
-    await t.pump(const Duration(milliseconds: 400));
-    expect(started.length, 2, reason: 'one new session, not two');
-    expect(voice.listening, isTrue);
-
-    await platform('notifyStatus', 'listening');
-    await said('come va');
+    await event('partial', text: 'ciao');
+    await event('partial', text: 'ciao a tutti');
+    await event('segment', text: 'ciao a tutti');
+    expect(texts.last, 'ciao a tutti');
+    await event('partial', text: 'come va');
     expect(texts.last, 'ciao a tutti come va');
-
-    await platform('notifyError', jsonEncode({'errorMsg': 'error_speech_timeout', 'permanent': true}));
-    await t.pump(const Duration(milliseconds: 400));
-    expect(started.length, 3, reason: 'a silence is not an error');
-
-    await platform('notifyStatus', 'listening');
-    await said('bene');
-    expect(texts.last, 'ciao a tutti come va bene');
+    await event('segment', text: 'come va');
+    await event('partial', text: '');
+    expect(texts.last, 'ciao a tutti come va', reason: 'an empty result takes nothing away');
+    expect(texts.where((x) => x.isEmpty), isEmpty);
 
     await voice.stopListening();
-    expect(stops, greaterThan(0));
-    await platform('notifyStatus', 'done');
-    await t.pump(const Duration(seconds: 3));
-    expect(started.length, 3, reason: 'no new session once the person stopped it');
+    expect(stops, 1);
     expect(voice.listening, isFalse);
-    await t.pump(const Duration(seconds: 40));            // the plugin's own pause timer runs out
-    expect(started.length, 3);
+    await event('segment', text: 'bene');                // the last words come after the stop
+    await event('ended');
+    expect(texts.last, 'ciao a tutti come va bene');
+    await t.pump(const Duration(seconds: 3));
+    expect(started.length, 1, reason: 'no new session once the person stopped it');
   });
 
-  testWidgets('the pause the recognizer is told to wait is long', (t) async {
-    final voice = await open();
-    await voice.listen((words, done) {});
-    final options = started.single;
-    expect(options['pauseFor'], greaterThanOrEqualTo(30000));
+  testWidgets('a session the recognizer ends by itself starts again and the words are kept', (t) async {
+    final texts = <String>[];
+    await voice.listen((words, done) => texts.add(words));
+    await event('partial', text: 'ciao');
+    await event('final', text: 'ciao a tutti');
+    await event('ended');                                // told twice: one new session
+    await t.pump(const Duration(milliseconds: 400));
+    expect(started.length, 2);
+    expect(voice.listening, isTrue);
+
+    await event('partial', text: 'come va');
+    expect(texts.last, 'ciao a tutti come va');
+
+    await event('error', error: 'error_speech_timeout');
+    await t.pump(const Duration(milliseconds: 400));
+    expect(started.length, 3, reason: 'a silence is not an error');
+    await event('partial', text: 'bene');
+    expect(texts.last, 'ciao a tutti come va bene');
     await voice.stopListening();
-    await t.pump(const Duration(seconds: 3));
   });
 
   testWidgets('a recognizer that refuses at once again and again is given up on with its message', (t) async {
-    final voice = await open();
     await voice.listen((words, done) {});
     for (var i = 0; i < 6; i++) {
-      await platform('notifyError', jsonEncode({'errorMsg': 'error_no_match', 'permanent': true}));
-      await t.pump(const Duration(milliseconds: 400));
+      await event('error', error: 'error_no_match');
+      await t.pump(const Duration(seconds: 1));
     }
     expect(voice.listening, isFalse);
     expect(voice.problem, isNotNull);
     expect(started.length, lessThan(7));
   });
 
-  testWidgets('a real error (no permission) stops it and is reported', (t) async {
-    final voice = await open();
+  testWidgets('a real error (the network) stops it and is reported', (t) async {
     await voice.listen((words, done) {});
-    await platform('notifyError', jsonEncode({'errorMsg': 'error_permission', 'permanent': true}));
+    await event('error', error: 'error_network');
     await t.pump(const Duration(milliseconds: 400));
     expect(started.length, 1);
+    expect(voice.listening, isFalse);
+    expect(voice.problem, 'error_network');
+  });
+
+  testWidgets('a start the phone refuses is reported and the microphone is not left on', (t) async {
+    answer = {'ok': false, 'problem': 'error_permission'};
+    expect(await voice.listen((words, done) {}), isFalse);
     expect(voice.listening, isFalse);
     expect(voice.problem, 'error_permission');
   });
