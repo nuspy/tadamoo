@@ -52,8 +52,13 @@ def _step(engine: str, what: str, argv: List[str], note: str = "") -> Dict:
     return {"engine": engine, "what": what, "argv": argv, "note": note}
 
 
-def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[bool] = None) -> List[Dict]:
-    """The steps that make the environments of `names` (all when empty) under `root`, in order."""
+def this_platform() -> str:
+    return "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
+
+
+def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[bool] = None, platform: str = "") -> List[Dict]:
+    """The steps that make the environments of `names` (all when empty) under `root`, in order. An engine's `platform` entry for this
+    platform (windows, linux, macos) replaces its keys of the same name."""
     data = manifest()
     engines = data["engines"]
     chosen = names or list(engines)
@@ -64,7 +69,8 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
     base = base_python or sys.executable
     steps: List[Dict] = []
     for name in chosen:
-        spec, env = engines[name], root / name
+        spec, env = dict(engines[name]), root / name
+        spec.update(spec.get("platform", {}).get(platform or this_platform(), {}))
         if python_of(env).is_file():
             steps.append(_step(name, "exists", [], f"{env} is already there: left as it is"))
             continue
@@ -75,8 +81,10 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
                                "on top of the voice environment's Python and its packages"))
         elif uv:
             steps.append(_step(name, "environment", [str(uv), "venv", "--python", version, str(env)]))
-        else:
+        elif (platform or this_platform()) == "windows":
             steps.append(_step(name, "environment", ["py", f"-{version}", "-m", "venv", str(env)]))
+        else:
+            steps.append(_step(name, "environment", [f"python{version}", "-m", "venv", str(env)]))
         index = data["index"].get(spec.get("index", ""), "")
         req = str(ENGINES_DIR / spec["requirements"])
         if uv:

@@ -92,5 +92,34 @@ class ClientsTest(Base):
         self.assertIn('"/api/voice/stt-clients": voice_settings.set_stt_clients', HANDLER)
 
 
+class EnvironmentTest(unittest.TestCase):
+    """The recipe of the Transcribe 2 environment for each platform: torch with CUDA on Windows and Linux, the plain one (Apple silicon) on macOS."""
+
+    def steps(self, platform):
+        from serve import voice_engines_env as env
+        return env.plan(["cohere"], Path("ROOT"), base_python="py", have_uv=False, platform=platform)
+
+    def test_windows_uses_the_py_launcher_and_the_cuda_index(self):
+        made, packages = self.steps("windows")
+        self.assertEqual(made["argv"][:3], ["py", "-3.12", "-m"])
+        self.assertTrue(packages["argv"][-1].endswith("/whl/cu130"))
+        self.assertTrue(any(a.endswith("cohere.txt") for a in packages["argv"]))
+
+    def test_linux_uses_python3_12_and_the_same_cuda_wheels(self):
+        made, packages = self.steps("linux")
+        self.assertEqual(made["argv"][0], "python3.12")
+        self.assertTrue(any(a.endswith("cohere.txt") for a in packages["argv"]))
+        self.assertTrue(packages["argv"][-1].endswith("/whl/cu130"))
+
+    def test_macos_uses_its_own_requirements_and_no_cuda_index(self):
+        made, packages = self.steps("macos")
+        self.assertEqual(made["argv"][0], "python3.12")
+        self.assertTrue(any(a.endswith("cohere-macos.txt") for a in packages["argv"]))
+        self.assertNotIn("--extra-index-url", packages["argv"])
+        lines = (Path(__file__).resolve().parents[2] / "voice" / "engines" / "requirements" / "cohere-macos.txt").read_text(encoding="utf-8").splitlines()
+        self.assertIn("torch==2.14.1", lines)
+        self.assertFalse([x for x in lines if "+cu" in x])
+
+
 if __name__ == "__main__":
     unittest.main()

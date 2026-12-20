@@ -51,7 +51,8 @@
       "name": "Cohere Transcribe 2",
       "python": "3.12",
       "requirements": "requirements/cohere.txt",
-      "index": "cu130"
+      "index": "cu130",
+      "platform": {"macos": {"requirements": "requirements/cohere-macos.txt", "index": ""}}
     },
     "avatar": {
       "name": "Avatar (MuseTalk)",
