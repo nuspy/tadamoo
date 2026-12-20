@@ -3,9 +3,15 @@
 ## Che cosa è costruito
 
 Costruita la copia e la sua catena (`tadamoo/selfgit.py`); non costruite le cartelle di versione, il puntatore e la
-sostituzione da parte del supervisore. Finché non ci sono, una modifica della catena entra in uso quando il programma
-viene compilato e avviato dalla copia.
+sostituzione da parte del supervisore. Finché non ci sono, il programma parte direttamente dalla cartella della copia:
+una modifica della catena entra in uso al riavvio successivo.
 
+- **Il programma parte dalla copia** (dal 20 dicembre 2026): `supervisor.json` nei dati dice al supervisore la
+  cartella da cui avviare (`"root"`), e la copia ha il suo `build-win`, il suo `bin\` e la sua `.venv`. Il supervisore
+  legge quel file solo quando parte il servizio. Per tornare al repository principale: cancellare il file e
+  riavviare il servizio `TaDaMooSupervisor` da amministratore.
+- **Un commit nuovo entra in uso** così: portarlo nella copia (`sync`, o «Porta il mio master nella copia» in
+  Lezioni), poi riavviare il programma. Se il commit tocca il motore C++, prima va ricompilato `build-win` nella copia.
 - **Dove sta la copia** lo dice `copy.json` nella cartella `self` dei dati (percorso della copia, percorso del tuo
   repository). Senza quel file niente di questo viene usato.
 - **Comandi** (solo git, nessun modello): `python -m tadamoo.selfgit status`, `create`, `sync`.
