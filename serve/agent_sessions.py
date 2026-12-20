@@ -163,7 +163,7 @@ class SessionManager:
                  rule_of_two: Optional[Callable[[], str]] = None, allow_rules: Any = None, rule_of_two_prefs: Any = None,
                  intake_flags: Optional[Callable[[], List[str]]] = None,
                  gate_flags: Optional[Callable[[], List[str]]] = None, coding: Any = None,
-                 plan_effort: Optional[Callable[[str, str], str]] = None, past: Any = None, exec_level_file: Optional[Path] = None, persistence_file: Optional[Path] = None, lessons_dir: Optional[Path] = None, next_steps_file: Optional[Path] = None, file_owners_path: Optional[Path] = None,
+                 plan_effort: Optional[Callable[[str, str], str]] = None, past: Any = None, exec_level_file: Optional[Path] = None, persistence_file: Optional[Path] = None, lessons_dir: Optional[Path] = None, next_steps_file: Optional[Path] = None, self_dir: Optional[Path] = None, file_owners_path: Optional[Path] = None,
                  forgetter: Any = None, cards: Any = None, personas_dir: Optional[Path] = None, rag_dir: Optional[Path] = None, persona_learning: Any = None, media_file: Optional[Path] = None,
                  boards: Optional[Callable[[Any], Any]] = None, mods: Any = None) -> None:
         # chat and agent-coding conversations can be told apart to settle in different places (Settings > General), but the records,
@@ -196,6 +196,7 @@ class SessionManager:
         self.plan_mods: Optional[Callable[[str], Dict[str, Any]]] = None      # plan id -> what the plan turns on or off (set by the server)
         self.mods = mods                                        # the mods installed on this PC (tadamoo/mods/registry.py), or None
         self.next_steps_file = next_steps_file                  # the choice for the card of next steps after a task: one file, read again by each conversation
+        self.self_dir = self_dir                                # the switch and the list of the limits of TaDaMoo a conversation reports (tadamoo/selflimits.py)
         self.lessons_dir = lessons_dir                          # the global lessons: one folder; the project's own are in its .basalt folder
         self.persistence_file = persistence_file                # the choice for "work until done": one file, read again by each conversation when it changes
         self.exec_level_file = exec_level_file                  # how freely the code the model writes runs: one file, read again by each conversation when it changes
@@ -1362,6 +1363,8 @@ class SessionManager:
             cmd += ["--lessons-dir", str(self.lessons_dir)]
         if self.next_steps_file:
             cmd += ["--next-steps-file", str(self.next_steps_file)]
+        if self.self_dir:
+            cmd += ["--self-dir", str(self.self_dir)]
         if self.personal_dir:
             cmd += ["--personal-memory", str(self.personal_dir)] + (["--personal-memory-keys", str(self.personal_keys)] if self.personal_keys else [])
         if self.personas_dir:

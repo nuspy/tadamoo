@@ -515,7 +515,7 @@ def run_harness_agent(instruction: str, exec_fn: ExecFn, *, endpoint: str, work_
     built.agent.system_prompt = built.builder.assemble_system_message()
     if "outputs" in guidance:
         watch, other = OutputWatch(instruction, exec_fn), built.agent.completion
-        built.agent.completion = lambda goal, answer, work: watch(goal, answer, work) or (other(goal, answer, work) if other is not None else "")
+        built.agent.completion = lambda goal, answer, work, *more: watch(goal, answer, work) or (other(goal, answer, work, *more) if other is not None else "")
     built.agent.reset()                                          # the conversation was started with the prompt that names this PC; it begins again with this one
     built.agent.on_event = trajectory.on_event
     outcome = AgentOutcome()

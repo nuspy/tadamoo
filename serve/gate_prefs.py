@@ -10,7 +10,7 @@ from typing import Any, Dict, List
 from tadamoo.gate import COMMAND_CHARS, DEFAULT_ROUNDS, MAX_COMMANDS, MAX_ROUNDS, MODES, clean_commands
 
 
-CHAT_NOTES = ("review", "completion_check", "course", "todo_open")       # the notes of the harness the chat can show; each is off until the person turns it on
+CHAT_NOTES = ("completion_check", "course", "todo_open")       # the notes of the harness the chat can show; each is off until the person turns it on
 
 
 class GateError(ValueError):

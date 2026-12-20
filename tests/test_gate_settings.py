@@ -21,7 +21,7 @@ from test_e2e_mock_server import answer, start_server  # noqa: F401  (fixture)
 def test_the_defaults_are_the_gate_off_the_classifier_on_and_a_bad_value_is_refused_whole(tmp_path):
     prefs = GatePrefs(tmp_path / "g.json")
     first = prefs.read()
-    off = {"review": False, "completion_check": False, "course": False, "todo_open": False}
+    off = {"completion_check": False, "course": False, "todo_open": False}
     assert first == {"verify_commands": [], "verify_gate": "always", "verify_rounds": 3, "budget_grace": True, "error_classifier": True, "chat_notes": off}
     saved = prefs.write({"verify_commands": "python -m pytest -x -q\n\nruff check .\n", "verify_gate": "unattended", "verify_rounds": 2, "budget_grace": False,
                          "error_classifier": False})
@@ -35,9 +35,9 @@ def test_the_defaults_are_the_gate_off_the_classifier_on_and_a_bad_value_is_refu
             prefs.write(bad)
         assert raised.value.field == field and str(raised.value)
     assert prefs.read() == saved                                                   # a refused value changes nothing
-    shown = prefs.write({"chat_notes": {"review": True}})["chat_notes"]
-    assert shown == {**off, "review": True} and prefs.write({"verify_rounds": 2})["chat_notes"] == shown          # one note on, the others stay as they were
-    for bad in ({"chat_notes": {"review": "yes"}}, {"chat_notes": {"nothing": True}}, {"chat_notes": ["review"]}):
+    shown = prefs.write({"chat_notes": {"course": True}})["chat_notes"]
+    assert shown == {**off, "course": True} and prefs.write({"verify_rounds": 2})["chat_notes"] == shown          # one note on, the others stay as they were
+    for bad in ({"chat_notes": {"course": "yes"}}, {"chat_notes": {"nothing": True}}, {"chat_notes": ["course"]}, {"chat_notes": {"review": True}}):
         with pytest.raises(GateError) as raised:
             prefs.write(bad)
         assert raised.value.field == "chat_notes"

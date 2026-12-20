@@ -22,7 +22,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from serve.api import responses as responses_api
 from serve.api.responses import error_body as responses_error_body
-from tadamoo import calltag, exec_level, nextsteps, persistence, side_uses
+from tadamoo import calltag, exec_level, nextsteps, persistence, selflimits, side_uses
 from tadamoo import telegram as tg
 from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
@@ -171,6 +171,7 @@ _REGISTER = None                                      # the register of open wor
 _SKILLS = None                                        # the skill manager's side (a test puts its own here), made on first use
 _SKILLS_JOBS = Jobs()                                 # the one installation that runs at a time, whichever request asks
 _LLM = None                                           # the Providers page's side of llmswitch, made on first use
+_STUDIES = None                                       # the studies of TaDaMoo's own limits (serve/self_study.py), made on first use
 
 def _project_store() -> ProjectStore:
     global _PROJECTS
@@ -1294,6 +1295,15 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif path == "/api/next-steps":
                 if self._authorized():
                     self._json(200, {"on": nextsteps.prefs(userdata.path(nextsteps.FILE)).read()})
+            elif path == "/api/self-limits":
+                if self._authorized():
+                    self._json(200, {"on": selflimits.prefs(userdata.path(selflimits.DIR)).read(), "limits": self._studies().rows()})
+            elif path == "/api/self-limits/proposal":
+                if self._authorized():
+                    try:
+                        self._json(200, self._studies().proposal((parse_qs(urlsplit(self.path).query).get("key") or [""])[0]))
+                    except KeyError:
+                        self._json(404, {"error": {"type": "self-limits", "message": "no proposal for that limit"}})
             elif path == "/api/inference/profiles" or path.startswith("/api/inference/component/"):
                 if self._authorized():
                     self._inference(path)
@@ -1848,6 +1858,15 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path == "/api/next-steps":
                 self._persistence_post(nextsteps.FILE, "next-steps")
+                return
+            if path == "/api/self-limits":
+                self._persistence_post(f"{selflimits.DIR}/{selflimits.SWITCH}", "self-limits")
+                return
+            if path == "/api/self-limits/decide":
+                self._self_limit_decide()
+                return
+            if path in ("/api/self-limits/study", "/api/self-limits/proposal"):
+                self._self_limit_study(path.rsplit("/", 1)[1])
                 return
             if path == "/api/technical-session":
                 self._technical_session_post()
@@ -4766,6 +4785,65 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except (ValueError, TypeError) as e:
                 return self._json(400, {"error": {"type": kind, "message": str(e)}})
 
+        def _self_limit_decide(self):
+            """POST /api/self-limits/decide {"key", "state"}: what the person does with a limit on their list (tadamoo/selflimits.py): `dismissed` takes it off the
+            list, so the conversation puts it to them again the next time; `open` puts it back. Answers with the list."""
+            if not self._local_or_device():
+                self._discard_body()
+                return self._json(403, {"error": {"type": "forbidden", "message": "the list is changed only from the PC the server runs on"}})
+            try:
+                req = json.loads(self._body(1 << 12) or b"{}")
+                if not isinstance(req, dict) or not isinstance(req.get("key"), str) or req.get("state") not in ("open", "dismissed"):
+                    raise ValueError('send {"key": the limit, "state": "dismissed" or "open"}')
+                selflimits.Limits(userdata.path(selflimits.DIR)).decide(req["key"], req["state"])
+                return self._json(200, {"limits": self._studies().rows()})
+            except BadBody as e:
+                return self._json(e.status, {"error": {"message": str(e)}})
+            except KeyError:
+                return self._json(404, {"error": {"type": "self-limits", "message": "no such limit"}})
+            except (ValueError, TypeError) as e:
+                return self._json(400, {"error": {"type": "self-limits", "message": str(e)}})
+
+        def _studies(self):
+            """The studies of TaDaMoo's own limits (serve/self_study.py): one object for the server, with the two models of self-improvement as its clients."""
+            global _STUDIES
+            if _STUDIES is None or _STUDIES.dir != Path(userdata.path(selflimits.DIR)):
+                from serve.self_study import Studies
+                from tadamoo import llm
+                from tadamoo.client import TadamooClient
+                port = self.server.server_address[1]
+
+                def named(function: str) -> str:
+                    registry = self._llm().registry
+                    prov = registry._find(registry.load(), registry.chosen(function)) or {}
+                    return f"{prov.get('name')}: {prov.get('model')}" if prov.get("model") else str(prov.get("name") or "")
+                _STUDIES = Studies(userdata.path(selflimits.DIR), lambda function: llm.client_for(function, TadamooClient(base_url=f"http://127.0.0.1:{port}", api_key=svc.api_key or None)), named)
+            return _STUDIES
+
+        def _self_limit_study(self, what: str):
+            """POST /api/self-limits/study {"key"}: starts the study of a limit (an author model writes the proposed change, a judge model checks it; nothing of
+            TaDaMoo is changed). {"key", "stop": true} stops it. POST /api/self-limits/proposal {"key", "decision": "accept" or "refuse"}: the person's answer
+            to a proposal: a yes is recorded and installs nothing, a no puts the limit on their list as the other way. Both answer with the list."""
+            if not self._local_or_device():
+                self._discard_body()
+                return self._json(403, {"error": {"type": "forbidden", "message": "the studies are started and answered only from the PC the server runs on"}})
+            try:
+                req = json.loads(self._body(1 << 12) or b"{}")
+                if not isinstance(req, dict) or not isinstance(req.get("key"), str):
+                    raise ValueError('send {"key": the limit}')
+                studies = self._studies()
+                if what == "study":
+                    studies.stop(req["key"]) if req.get("stop") is True else studies.start(req["key"])
+                else:
+                    studies.decide(req["key"], str(req.get("decision") or ""))
+                return self._json(200, {"limits": studies.rows()})
+            except BadBody as e:
+                return self._json(e.status, {"error": {"message": str(e)}})
+            except KeyError:
+                return self._json(404, {"error": {"type": "self-limits", "message": "no such limit, or no proposal for it"}})
+            except (ValueError, TypeError) as e:
+                return self._json(400, {"error": {"type": "self-limits", "message": str(e)}})
+
         def _past_chat_post(self):
             """POST /api/past/chat: the model-only chat page, whose conversation lives in the browser, hands over its turns to be indexed."""
             if not settings.is_loopback(self.client_address[0]):
@@ -5057,6 +5135,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if _LLM is None:
                 from tadamoo import llm
                 _LLM = LlmApi(llm.registry())
+                _LLM.usage = UsageLog()
                 plans_mod_registry = _LLM.registry
                 if _PLANS is not None:
                     _PLANS.registry = plans_mod_registry
@@ -5493,7 +5572,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                            browser_profile=userdata.path("browser-profile"), plan_effect=self._plan_effect_sink(),
                                            skills_dir=userdata.path("personal-skills"), projects=self._projects(), chat_folders=self._chat_folders(),
                                            personal_dir=userdata.path("personal-memory"), personal_keys=userdata.path("vault"), personas_dir=userdata.path("personas"), rag_dir=userdata.path("rag"), media_file=userdata.path("media.json"), learn=self._memory_worker().offer, past=self._past(),
-                                           exec_level_file=userdata.path(exec_level.FILE), persistence_file=userdata.path(persistence.FILE), next_steps_file=userdata.path(nextsteps.FILE), lessons_dir=userdata.path("lessons"), forgetter=self._forgetter(), cards=self._card_worker(), persona_learning=self._persona_learning(), boards=_board_for, mods=_mods_registry())
+                                           exec_level_file=userdata.path(exec_level.FILE), persistence_file=userdata.path(persistence.FILE), next_steps_file=userdata.path(nextsteps.FILE), self_dir=userdata.path(selflimits.DIR), lessons_dir=userdata.path("lessons"), forgetter=self._forgetter(), cards=self._card_worker(), persona_learning=self._persona_learning(), boards=_board_for, mods=_mods_registry())
                 _PERSONA_LEARNING.source = _SESSIONS.learning_source
                 _SESSIONS.plan_mods = lambda plan_id: self._plan_service().mods_of(plan_id)       # what a plan turns on or off among the mods
                 threading.Thread(target=_SESSIONS.index_all_past, name="past-backfill", daemon=True).start()      # the conversations saved before the index

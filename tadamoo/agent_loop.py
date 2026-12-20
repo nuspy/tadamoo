@@ -21,7 +21,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from tadamoo.audit import AuditLedger
 from tadamoo.local_time import local_now, local_time_line  # noqa: F401 - also imported from here
 from tadamoo.checkpoints import CheckpointManager, call_paths
-from tadamoo.review import call_lines as review_lines
+from tadamoo.completion import call_lines, note as final_check_note
 from tadamoo.step_log import StepLog
 from tadamoo.client import TadamooClient, TadamooError, StreamCancelled, extract_reasoning_and_content
 from tadamoo.context import ContextManager, fence_untrusted, wire_messages
@@ -55,7 +55,9 @@ VERIFY_FAILED = "verify_failed"   # the project's checks still failed after the 
 MAX_CALLS_PER_MESSAGE = 16     # tool calls run from one model message; the rest are answered "not run"
 # the first words of a message that tells the agent its last answer was wrong (Italian and English)
 CORRECTION = re.compile(r"^\W*(no\b|non è (?:così|quello|giusto|corretto)|non \w+ (?:quello|giusto)|sbagliat|errat|hai sbagliato|non funziona|that'?s (?:not|wrong)|wrong\b|incorrect|not what i)", re.IGNORECASE)
-MAX_COMPLETION_ROUNDS = 2      # times the completion check may send the model back to finish, per request
+MAX_COMPLETION_ROUNDS = 1      # times the final check may send the model back, per request; what it still finds after that is told to the person
+OBJECTIVE_MAX = 10             # outcomes kept for a request, with those of what the person added while the agent worked
+OBJECTIVE_WAIT_S = 15.0        # how long the end of a request waits for its objective when that is still being written
 WINDOW_ASK_S = 30.0            # how often the context budget is asked for again while a request runs (the route of a call may change)
 MAX_STOP_DENIALS = 2           # times a stop hook may send the model back to work, per request
 BUDGET_WARN_AT = 0.9           # the share of a budget used at which the model is told it is nearly spent
@@ -66,8 +68,9 @@ CODE_MASKED_NOTE = ("[harness] The code kept whole in this session passed its sh
                     "path of the saved full text ({paths}). Read them again with read_file when you need their lines.")
 GRACE_NOTE = ("[harness] The budget for this answer is used up. Do not call any tool. Write your final report now: what is done, what is "
               "not done, and what the next step is.")
-TODO_NOTE = ("[harness] Your checklist still has unfinished items:\n{items}\nFinish them; mark with todo_write the ones that are already done and drop "
-             "the ones that no longer apply; then answer again.")
+TODO_NOTE = ("[harness] Your checklist still has items not marked as done:\n{items}\nDo not do again what is done: mark it with todo_write. Drop the items that no "
+             "longer apply. If you stopped to ask the person something, or an item cannot be done, leave it open and say so in your answer. Finish only what is "
+             "really left; then answer again.")
 UNREACHABLE_WAIT_FIRST = 2.0   # seconds before the first new try when the server cannot be reached; it doubles up to the cap
 UNREACHABLE_WAIT_MAX = 60.0
 ENGINE_FAULT = re.compile(r"layer \d+ never rang|illegal memory access|engine (?:stopped|reported)", re.IGNORECASE)
@@ -223,7 +226,6 @@ class AgentLoop:
         cancel: Optional[threading.Event] = None,
         max_loop_strikes: int = 2,
         max_failed_attempts: int = 0,
-        final_review: bool = False,
         context: Optional[ContextManager] = None,
         on_event: Optional[Callable[[Dict[str, Any]], None]] = None,
         sampling: Optional[Dict[str, Any]] = None,
@@ -257,7 +259,6 @@ class AgentLoop:
         self.cancel = cancel or threading.Event()
         self.max_loop_strikes = max_loop_strikes
         self.max_failed_attempts = max_failed_attempts       # failed calls and failed checks one request may use up; 0 is no limit
-        self.final_review = final_review                     # an answer that follows tool work is sent back once to be compared with the request
         self._failed_attempts = 0
         self._run_started = time.monotonic()
         self._reached = False                               # the server has answered at least once: a lost connection after that is waited out
@@ -270,8 +271,9 @@ class AgentLoop:
         self.empty_retry = True                   # an answer left empty by the thinking is asked for again once, at a lower thinking level (the person's switch)
         self.empty_defer: Optional[Callable[[], bool]] = None     # asked first: True when the session will write the text in parts, which comes before a lower level
         self.empty_deferred = False               # the latest run ended empty and left the second try to the session
-        self.review: Optional[Callable[[str, str, str], Optional[str]]] = None      # the technical session's look at whether the request was followed as named (tadamoo/review.py)
-        self.completion: Optional[Callable[[str, str, str], str]] = None      # "work until done": the note that sends the model back to finish, or "" (tadamoo/completion.py)
+        self.completion: Optional[Callable[..., str]] = None      # "work until done": what the final check found (a part missing, a named thing replaced), or "" (tadamoo/completion.py)
+        self.objective: Optional[Callable[[str], List[str]]] = None      # "work until done": the outcomes a request asks for, written when it starts and read again at its end
+        self._objective_writer: Optional[threading.Thread] = None
         self.refresh_window: Optional[Callable[[], None]] = None      # asks the server for the context again and sets the budget by it (tadamoo/stack.py)
         self._window_asked = 0.0
         self.lessons_for: Optional[Callable[[str], str]] = None               # the lessons of earlier work that bear on a request, as a note, or "" (tadamoo/lessons.py)
@@ -336,11 +338,14 @@ class AgentLoop:
         self._invalid_strike = False
         self._stop_denials = 0                        # times a stop hook sent the model back to work
         self._todo_nudged = False
-        self._reviewed = False                    # the answer was already sent back once to be compared with the request
+        self._completion_closed = False           # the final check has had its last look at this request
         self._request_tools = 0                   # tool calls this request has made
         self._request_first_turn = len(getattr(self, "turns", []))      # the turns of this request start here
         self._completion_rounds = 0
         self._hinted: set = set()                 # failures a lesson was already shown for in this request
+        asker = getattr(getattr(self, "tools", None), "limit_ask", None)
+        if asker is not None:
+            asker.left_waiting = False            # a request left for a tool that is being developed (tadamoo/selflimits.py): said per request
         if self.gate is not None:
             self.gate.restart()
 
@@ -351,7 +356,7 @@ class AgentLoop:
             client=self.client, tool_registry=self.tools, max_turns=self.max_turns, system_prompt=self.system_prompt,
             on_turn_end=self.on_turn_end, permissions=self.permissions, hooks=self.hooks, audit=self.audit, checkpoints=self.checkpoints,
             secrets=self.secrets, output_filter=self.output_filter, max_total_tokens=self.max_total_tokens, max_seconds=self.max_seconds,
-            cancel=threading.Event(), max_loop_strikes=self.max_loop_strikes, max_failed_attempts=self.max_failed_attempts, final_review=self.final_review, context=self.context, on_event=self.on_event,
+            cancel=threading.Event(), max_loop_strikes=self.max_loop_strikes, max_failed_attempts=self.max_failed_attempts, context=self.context, on_event=self.on_event,
             sampling=self.sampling, on_delta=self.on_delta, pipeline=self.pipeline, clock=self.clock, max_tokens=self.max_tokens,
             gate=self.gate.clone() if self.gate is not None else None, changes=self.changes, budget_grace=self.budget_grace,
             role=self.role)._with_senders(self.cross_commands)
@@ -397,12 +402,40 @@ class AgentLoop:
             self._begin_learning(words)
             if self.course is not None:
                 self.course.restart()
+        self._write_objective(steer)
         if self.pipeline:
             card = self.pipeline.card(words)
             if steer and self._card is not None:
                 have = {(c.kind, str(c.value)) for c in self._card.constraints}
                 card.constraints = self._card.constraints + [c for c in card.constraints if (c.kind, str(c.value)) not in have]
             self._card, self._retried = card, False
+
+    def _write_objective(self, steer: bool) -> None:
+        """Has the outcomes the request asks for written down beside the work, so the model does not wait for them; what the person adds while
+        the agent works adds its outcomes to those already there. They are kept with the mission and read when the agent says it is done."""
+        if self.objective is None or self.subagent:
+            return
+        mission, write = self.mission, self.objective
+        asked = self._request_words() if not steer else f"{self.last_user_text}\n(added while the agent works on this earlier request, shown only so that the message above can be understood: {str(mission.get('request') or '')[:300]})"
+
+        def work() -> None:
+            try:
+                found = write(asked)
+            except Exception:
+                found = []
+            if found and self.mission is mission:
+                kept = list(mission.get("objective") or []) if steer else []
+                mission["objective"] = (kept + [o for o in found if o not in kept])[:OBJECTIVE_MAX]
+                self._emit({"type": "objective", "outcomes": list(mission["objective"])})
+        self._objective_writer = threading.Thread(target=work, name="objective", daemon=True)
+        self._objective_writer.start()
+
+    def _objective(self) -> List[str]:
+        """The outcomes written for the request in hand; waits a little for the writer when the work ended before it did."""
+        writer = self._objective_writer
+        if writer is not None and writer.is_alive():
+            writer.join(OBJECTIVE_WAIT_S)
+        return list((self.mission or {}).get("objective") or [])
 
     def _lesson_for_failure(self, name: str, text: str, is_error: bool) -> str:
         """When a call failed, the lessons of earlier work about the same failure, once per failure and request: they come with the result that needs them."""
@@ -478,6 +511,8 @@ class AgentLoop:
                 if c.tool_name in ("write_file", "edit_file", "docx_edit", "docx_create", "xlsx_edit", "xlsx_create", "pptx_edit", "pptx_create", "pdf_edit", "write_output_file", "publish_output_file") and not c.is_error and isinstance(path, str) and path not in paths:
                     paths.append(path)
         lines = ["[harness] Mission card, kept across folds. Request: " + (self.mission.get("request") or self.last_user_text)[:300]]
+        if self.mission.get("objective"):
+            lines.append("What the request asks to be reached:" + chr(10) + chr(10).join(f"- {o}" for o in self.mission["objective"]))
         if open_items:
             lines.append("Open items:" + chr(10) + open_items)
         if paths:
@@ -1574,25 +1609,24 @@ class AgentLoop:
             self._todo_nudged = True
             self.append({"role": "user", "content": TODO_NOTE.format(items=todo.render(open_only=True)), "note": True})
             self._emit({"type": "todo_open", "count": len(todo.open_items())})
+            self._audit("todo_open", {"count": len(todo.open_items())})
             return True
-        if self.final_review and self.review is not None and not self._reviewed and self._request_tools:
-            self._reviewed = True
-            note = self.review(self._request_words(), content, self._call_lines())
-            if note is not None:
-                self._emit({"type": "review", "ok": not note, "note": note[:300]})
-                self._audit("review", {"ok": not note, "note": note[:300]})
-            if note:
-                self.append({"role": "user", "content": note, "note": True})
-                return True
-        if self.completion is not None and self._completion_rounds < MAX_COMPLETION_ROUNDS:
-            note = self.completion(self._request_words(), content, self._work_line())
-            if note:
+        if getattr(getattr(self.tools, "limit_ask", None), "left_waiting", False):
+            self._completion_closed = True                    # the person left this request for a tool that is being developed: it is undone by their choice, not by the agent's
+        if self.completion is not None and not self._completion_closed:
+            found = self.completion(self._request_words(), content, self._work_line(), self._call_lines(), self._objective())
+            if found and self._completion_rounds < MAX_COMPLETION_ROUNDS:
                 self._completion_rounds += 1
                 self.mission["completion_rounds"] = self._completion_rounds
+                note = final_check_note(found)
                 self.append({"role": "user", "content": note, "note": True})
                 self._emit({"type": "completion_check", "round": self._completion_rounds, "of": MAX_COMPLETION_ROUNDS, "note": note[:300]})
                 self._audit("completion_check", {"round": self._completion_rounds, "note": note[:300]})
                 return True
+            self._completion_closed = True                    # met, or looked at once more after the note: the agent is not sent back again
+            if found:                                         # still found after the agent answered the note: the person is told, under the answer
+                self._emit({"type": "completion_open", "found": found[:300]})
+                self._audit("completion_open", {"found": found[:300]})
         if self.hooks is None:
             return False
         reason = self.hooks.trigger_stop({"final": content[:2000], "turns": len(self.turns), "stop_hook_active": self._stop_denials > 0})
@@ -1617,12 +1651,12 @@ class AgentLoop:
         return now
 
     def _call_lines(self) -> str:
-        """The calls this request made that ran, one short line each, for the reader that checks whether the request was followed as named."""
-        return review_lines([c for t in self.turns[self._request_first_turn:] for c in t.tool_calls if c.decision == "executed"])
+        """The calls this request made that ran, one short line each: the evidence the final check reads."""
+        return call_lines([c for t in self.turns[self._request_first_turn:] for c in t.tool_calls if c.decision == "executed"])
 
     def _work_line(self) -> str:
         """One line about what this request's work did, from the calls themselves, for the reader that checks whether it is met."""
-        calls = [c for t in self.turns for c in t.tool_calls if c.decision == "executed"]
+        calls = [c for t in self.turns[self._request_first_turn:] for c in t.tool_calls if c.decision == "executed"]
         written = sum(1 for c in calls if c.tool_name in ("write_file", "edit_file", "docx_edit", "docx_create", "xlsx_edit", "xlsx_create", "pptx_edit", "pptx_create", "pdf_edit", "write_output_file", "publish_output_file") and not c.is_error)
         shells = [c for c in calls if c.tool_name in ("shell_command", "run_code")]
         code = ""

@@ -208,8 +208,7 @@ def test_the_harness_agent_acts_in_the_container_and_leaves_a_trajectory(tmp_pat
     client = Scripted(call("write_file", path="hello.txt", content="hi from the agent"), call("shell_command", command="cat hello.txt && frobnicate"), say("Done."))
     traj = TrajectoryRecorder(tmp_path / "trial" / "trajectory.jsonl")
     out = ck.run_harness_agent("make hello.txt", local_exec(root, commands), endpoint="http://127.0.0.1:7232", work_dir=tmp_path / "trial", trajectory=traj,
-                               environment_note="The system is the task's Linux container.", client=client, max_turns=8,
-                               overrides={"final_review": False})
+                               environment_note="The system is the task's Linux container.", client=client, max_turns=8)
     traj.close()
     assert out.stop_reason == "final" and out.final == "Done." and out.turns == 3 and out.tool_calls == 2
     assert (root / "hello.txt").read_text() == "hi from the agent" and not (tmp_path / "trial" / "host-workspace" / "hello.txt").exists()
@@ -238,8 +237,7 @@ def test_the_agent_cannot_use_a_tool_that_acts_on_this_pc(tmp_path):
     root.mkdir()
     client = Scripted(call("browse_url", url="http://example.com"), say("ok"))
     traj = TrajectoryRecorder(tmp_path / "trial" / "trajectory.jsonl")
-    out = ck.run_harness_agent("x", local_exec(root), endpoint="http://127.0.0.1:7232", work_dir=tmp_path / "trial", trajectory=traj, environment_note="n", client=client, max_turns=4,
-                               overrides={"final_review": False})
+    out = ck.run_harness_agent("x", local_exec(root), endpoint="http://127.0.0.1:7232", work_dir=tmp_path / "trial", trajectory=traj, environment_note="n", client=client, max_turns=4)
     traj.close()
     tool_text = json.dumps(client.sent[1][-1])
     assert out.stop_reason == "final" and "browse_url" in tool_text and "tool" in tool_text.lower()
@@ -267,7 +265,7 @@ def test_the_outputs_guidance_sends_the_agent_back_once_for_a_missing_result(tmp
     client = Scripted(say("Done."), call("shell_command", command="echo ok > out.json"), say("Now it is there."))
     traj = TrajectoryRecorder(tmp_path / "trial" / "trajectory.jsonl")
     out = ck.run_harness_agent("Read /app/in.csv and write /app/out.json.", exec_fn, endpoint="http://127.0.0.1:7232", work_dir=tmp_path / "trial", trajectory=traj,
-                               environment_note="n", client=client, max_turns=6, overrides={"final_review": False}, guidance=("outputs",))
+                               environment_note="n", client=client, max_turns=6, guidance=("outputs",))
     traj.close()
     assert out.stop_reason == "final" and (root / "out.json").exists()
     sent = json.dumps(client.sent[1])
@@ -275,7 +273,7 @@ def test_the_outputs_guidance_sends_the_agent_back_once_for_a_missing_result(tmp
     off = Scripted(say("Done."))
     traj2 = TrajectoryRecorder(tmp_path / "trial2" / "trajectory.jsonl")
     out2 = ck.run_harness_agent("write /app/never.json", exec_fn, endpoint="http://127.0.0.1:7232", work_dir=tmp_path / "trial2", trajectory=traj2,
-                                environment_note="n", client=off, max_turns=6, overrides={"final_review": False})
+                                environment_note="n", client=off, max_turns=6)
     traj2.close()
     assert out2.turns == 1 and len(off.sent) == 1
 
@@ -287,7 +285,7 @@ def test_the_rules_guidance_adds_the_working_rules_to_the_note_and_is_off_by_def
         client = Scripted(say("Done."))
         traj = TrajectoryRecorder(tmp_path / f"t{len(guidance)}" / "trajectory.jsonl")
         ck.run_harness_agent("x", local_exec(root), endpoint="http://127.0.0.1:7232", work_dir=tmp_path / f"t{len(guidance)}", trajectory=traj,
-                             environment_note="The system is a container.", client=client, max_turns=2, overrides={"final_review": False}, guidance=guidance)
+                             environment_note="The system is a container.", client=client, max_turns=2, guidance=guidance)
         traj.close()
         assert ("Working rules:" in client.sent[0][0]["content"]) is present
 

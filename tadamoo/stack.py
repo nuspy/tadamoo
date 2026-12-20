@@ -32,7 +32,7 @@ from tadamoo.rule_of_two import LEVELS
 from tadamoo.syntax_check import DEFAULT_GUARD as DEFAULT_EDIT_GUARD, GUARD_LEVELS as EDIT_GUARD_LEVELS
 from tadamoo.secrets_broker import PROTECTED_FILES, SecretsBroker
 from tadamoo import digest
-from tadamoo import auto_approve, awareness, capstate, completion, course, inject_screen, lessons, nextsteps, persistence, memory_rank, repeats, review, side_uses, tool_extract
+from tadamoo import auto_approve, awareness, capstate, completion, course, inject_screen, lessons, nextsteps, persistence, memory_rank, repeats, selflimits, selfmade, side_uses, tool_extract
 from tadamoo.side import side_context, side_extra, side_extra_for, use as side_use
 from tadamoo.prompt_blocks import instruction_blocks
 from tadamoo.project_profile import clean_list
@@ -251,6 +251,7 @@ def add_agent_arguments(parser: argparse.ArgumentParser, max_turns: int = -1, pe
     parser.add_argument("--orchestration", action="store_true", help="offer the tools to message other conversations and start background ones (also loaded on request with find_capability)")
     parser.add_argument("--file-owners", default="", help="which conversation owns a shared file (tadamoo/file_owners.py): a write or edit of a file another conversation owns is refused")
     parser.add_argument("--next-steps-file", default="", help="where the person's choice for the card of next steps after a task is kept (tadamoo/nextsteps.py)")
+    parser.add_argument("--self-dir", default="", help="the folder of what TaDaMoo keeps about itself: the switch and the list of the limits the model reports (tadamoo/selflimits.py)")
     parser.add_argument("--lessons-dir", default=None, help="the folder of the global lessons; with it (or with \"\") the conversation keeps outcomes and lessons in the project's .tadamoo folder and reads them at the start of a task")
     parser.add_argument("--past-index", default="", help="the file that indexes the person's earlier conversations (tadamoo/past.py): the conversation can search and reread them")
     parser.add_argument("--voice", action="store_true", help="offer the voice tools (speech to text, speech synthesis in the language of the text, the avatar, meetings; tadamoo/voice_tools.py) and tell the model about the voice")
@@ -277,7 +278,7 @@ def agent_settings(args: argparse.Namespace) -> Dict[str, Any]:
         attachments_dir=args.attachments_dir or None, outputs_dir=args.outputs_dir or None,
         hooks_file=args.hooks, workspace_hooks=args.workspace_hooks, after_plan=args.after_plan, images=args.images, charts=args.charts, page_files=args.page_files,
         tool_timeout=tool_timeout, tool_timeouts=tool_timeouts, use_memory=not args.no_memory, use_checkpoints=not args.no_checkpoints, cold_tools=args.cold_tools, code_mode=args.code_mode,
-        personal_memory_dir=args.personal_memory, personal_memory_keys=args.personal_memory_keys, personas_dir=args.personas_dir, rag_dir=args.rag_dir, media_file=args.media_file, rag_project=args.rag_project, project_workspace=args.project_workspace, rag_attached=tuple(args.rag_attached), persona=args.persona, past_index=args.past_index, persistence_file=args.persistence_file, next_steps_file=args.next_steps_file, rules_file=args.rules_file, orchestration=args.orchestration, file_owners_path=args.file_owners, lessons_dir=args.lessons_dir, personal_skills_dir=args.personal_skills_dir, exec_level_file=args.exec_level_file,
+        personal_memory_dir=args.personal_memory, personal_memory_keys=args.personal_memory_keys, personas_dir=args.personas_dir, rag_dir=args.rag_dir, media_file=args.media_file, rag_project=args.rag_project, project_workspace=args.project_workspace, rag_attached=tuple(args.rag_attached), persona=args.persona, past_index=args.past_index, persistence_file=args.persistence_file, next_steps_file=args.next_steps_file, self_dir=args.self_dir, rules_file=args.rules_file, orchestration=args.orchestration, file_owners_path=args.file_owners, lessons_dir=args.lessons_dir, personal_skills_dir=args.personal_skills_dir, exec_level_file=args.exec_level_file,
     )
 
 
@@ -307,7 +308,6 @@ class AgentConfig:
     endpoint: str = "http://127.0.0.1:7232"
     api_key: Optional[str] = None
     max_turns: int = -1                 # below 1: no limit on the steps of an answer
-    final_review: bool = True           # before an answer that follows tool work is final, the agent compares the request with what it did, once
     max_failed_attempts: int = 0        # failed calls and failed checks of one request before it is stopped as failed; 0: no limit
     reasoning_effort: str = ""          # how long the model thinks (low, medium, high); empty: the model's own default
     permission_mode: str = "default"
@@ -353,6 +353,7 @@ class AgentConfig:
     course_watch: bool = True           # watch the course of a request: notes to the agent about repeated failures and a near fold, then a card to the person (tadamoo/course.py)
     persistence_file: str = ""          # where the choice for "work until done" is kept; empty: it is off
     next_steps_file: str = ""           # where the choice for the card of next steps is kept; empty: it is off
+    self_dir: str = ""                  # the switch and the list of the limits of TaDaMoo the model reports (tadamoo/selflimits.py); empty: it reports none
     rules_file: str = ""                # a file of operating rules, pinned in the system message so that no compaction removes them
     orchestration: bool = False         # the tools for messaging other conversations are offered from the start
     file_owners_path: str = ""          # which conversation owns a shared file (tadamoo/file_owners.py), read again on every write and edit
@@ -1182,6 +1183,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     exec_level.configure(cfg.exec_level_file or None)
     persistence.configure(cfg.persistence_file or None)
     nextsteps.configure(cfg.next_steps_file or None)
+    selflimits.configure(cfg.self_dir or None)
+    report_limits = bool(cfg.self_dir) and selflimits.enabled()           # read once: the prompt and the tools of a conversation do not change under it
     if cfg.personal_skills_dir:
         from tadamoo.personal_skills.authoring import register_authoring_tool
         from tadamoo.personal_skills.store import PersonalSkills
@@ -1189,7 +1192,17 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     from serve.userdata import user_data_dir
     from tadamoo.task_tools import register_task_tools
     from tadamoo.taskboard import TaskBoard
-    register_task_tools(registry, TaskBoard(Path(cfg.project_workspace).resolve() if cfg.project_workspace else workspace, user_data_dir() / "planner" / "plans"), lambda: cfg.run_id or "")      # the open work of this project, kept in its folder
+    task_board = TaskBoard(Path(cfg.project_workspace).resolve() if cfg.project_workspace else workspace, user_data_dir() / "planner" / "plans")
+    register_task_tools(registry, task_board, lambda: cfg.run_id or "")      # the open work of this project, kept in its folder
+    if cfg.endpoint:
+        from tadamoo.engine_tools import open_tasks, register_engine_tools
+        from tadamoo.llm.engine_switch import EngineSwitcher, Journal
+        from tadamoo.llm.qwen_loader import QwenLoader
+        from tadamoo.llm.switch_gate import GATE
+        journal = Journal(user_data_dir() / "engine_switch.json")
+        GATE.attach(journal.path)                  # a switch made by another process closes this one's calls to the local engine as well
+        register_engine_tools(registry, EngineSwitcher(QwenLoader(cfg.endpoint, cfg.api_key), journal, collect=open_tasks(task_board)), cfg.endpoint, cfg.api_key,
+                              open_tasks(task_board), lambda: cfg.run_id or "")
     past = None
     if cfg.past_index:
         from tadamoo.past import PastIndex, register_past_tools
@@ -1239,7 +1252,9 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
             model="", window=context.budget_tokens, mask_at=context.mask_at, compaction_at=cfg.compaction_threshold, compaction=cfg.compaction, max_turns=cfg.max_turns,
             max_tokens=cfg.max_total_tokens, max_seconds=cfg.max_seconds, absent=awareness.absent_features(present),
             lessons="", knowledge=bool(cfg.rag_dir), council=council_line(registry), documents=True, voice=voice_tools.KNOWLEDGE if cfg.voice else "",
-            editing=awareness.editing_line(registry.names()), web=awareness.web_line(registry.names()), long_words=_long_words(client, cfg.words_per_token)))
+            editing=awareness.editing_line(registry.names()), web=awareness.web_line(registry.names()), engine=awareness.engine_line(registry.names()), long_words=_long_words(client, cfg.words_per_token),
+            limits=selflimits.prompt_lines(selflimits.Limits(cfg.self_dir), done=selfmade.limits_done(registry.names())) if report_limits else "",
+            developed=selfmade.prompt_line(registry.names())))
     agent = AgentLoop(
         client=client or TadamooClient(base_url=cfg.endpoint, api_key=cfg.api_key),
         tool_registry=registry,
@@ -1248,7 +1263,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         changes=edits,
         budget_grace=cfg.budget_grace,
         max_turns=cfg.max_turns,
-        max_failed_attempts=cfg.max_failed_attempts, final_review=cfg.final_review,
+        max_failed_attempts=cfg.max_failed_attempts,
         system_prompt=builder.assemble_system_message(),
         permissions=permissions,
         hooks=hooks,
@@ -1319,8 +1334,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         return m["content"]
     sandbox.message_text = earlier_reply
     agent.offer_file = keep_file
-    agent.review = review.make_review(technical if technical is not None else client)
     agent.completion = completion.make_completion(persistence.enabled, technical if technical is not None else client)
+    agent.objective = completion.make_objective(persistence.enabled, technical if technical is not None else client)
     agent.refresh_window = refresh_budget
     agent.capabilities = capability_index             # read by run_script and the [state] note when the catalogue changes on disk
     if cfg.course_watch:
@@ -1338,6 +1353,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
             agent.voice_state = lambda: voice_tools.state_line(voice_link, voice_cache)
         agent.state_note = lambda: teller.note(settings(), getattr(getattr(context, "compaction", None), "count", 0))
         awareness.register_self_status(registry, lambda: awareness.status_of(agent, context.budget_tokens, {"settings": settings()}))
+        if report_limits:
+            registry.limit_ask = selflimits.register(registry, selflimits.Limits(cfg.self_dir), request=lambda: getattr(agent, "last_user_text", ""))      # the session points it at the conversation's questions
     if project_recall is not None:
         agent.outgoing = project_recall.withdrawn
         agent.on_compaction = project_recall.forget_sent

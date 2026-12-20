@@ -61,7 +61,7 @@ class Editor:
         self.ws.mkdir(exist_ok=True)
         self.pipe, self.out, self.client, self.answer = Pipe(), Out(), client, answer
         self.server = ACPAgentServer(workspace_dir=str(self.ws), client=client, in_stream=self.pipe, out_stream=self.out,
-                                     data_dir=str(tmp_path / "data"), settings={"final_review": False, **(settings or {})}, **server_args)
+                                     data_dir=str(tmp_path / "data"), settings=dict(settings or {}), **server_args)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         self._id = 0

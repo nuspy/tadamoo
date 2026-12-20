@@ -2413,8 +2413,9 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
     from tadamoo.llm import client_for, judge_for
     from tadamoo.llm.judge import router_judge
     here = TadamooClient(base_url=cfg.endpoint, api_key=cfg.api_key, session_id=sid)          # the model loaded in this TaDaMoo
+    executor = client_for("executor", here)
     try:
-        built = build_agent(cfg, client=client_for("executor", here), summarizer=client_for("compaction", here, level=function_levels.level("compaction")), technical=client_for("technical", here))
+        built = build_agent(cfg, client=executor, summarizer=client_for("compaction", here, level=function_levels.level("compaction")), technical=client_for("technical", here))
     except Exception as exc:
         emit({"event": "error", "code": "start", "message": f"{type(exc).__name__}: {exc}"})
         return 1
@@ -2457,8 +2458,21 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
     session.set_effort(args.effort)
     if built.agent.secrets is not None:
         built.agent.secrets.ask_code = session.ask_code
+    executor.on_route = lambda info: emit({"event": "route", "turn": session._cur_turn(), **info})       # who answered, when it is not the route the person chose
+    if not args.unattended:
+        executor.ask_handover = session._ask                                     # a provider the person did not choose takes a call only with their yes; unattended, it does not
+    engine_tools = getattr(built.agent.tools, "engine_tools", None)
+    if engine_tools is not None:
+        engine_tools.switcher.on_event = emit                                    # the phases of a model switch reach the conversation
+        engine_tools.recover_once()
     if getattr(built.agent.tools, "capability_ask", None) is not None and not args.unattended:
         built.agent.tools.capability_ask.ask = session._ask                      # find_online_capability puts its choice to the person here; unattended, it queues the request
+    if getattr(built.agent.tools, "limit_ask", None) is not None:
+        built.agent.tools.limit_ask.session = sid
+        from tadamoo import selflimits as _selflimits
+        built.agent.tools.limit_ask.study = _selflimits.server_study(cfg.endpoint, cfg.api_key)        # "develop it": the server runs the study, the conversation goes on
+        if not args.unattended:
+            built.agent.tools.limit_ask.ask = session._ask                       # self_report_limit puts "develop it, or the other way" here; unattended, the limit waits on the list
     if getattr(built.agent.tools, "mcp_asker", None) is not None:
         built.agent.tools.mcp_asker.ask = session._ask                           # so does an MCP server that stops to ask for a few values
     if built.payment_confirm is not None:

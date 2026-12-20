@@ -85,7 +85,8 @@ def test_the_loop_shows_the_list_and_reminds_the_model_once_of_open_items(ws):
     agent.run("do it")
     assert agent.stop_reason == FINAL and len(client.sent) == 3
     reminder = client.sent[2][-1]["content"]
-    assert reminder.startswith("[harness] Your checklist still has unfinished items") and "[~] write" in reminder and "[ ] test" in reminder
+    assert reminder.startswith("[harness] Your checklist still has items not marked as done") and "[~] write" in reminder and "[ ] test" in reminder
+    assert "Do not do again what is done" in reminder and "If you stopped to ask the person something" in reminder and "Finish only what is really left" in reminder
     assert [e["items"][0]["content"] for e in events if e["type"] == "todo"] == ["write"] and any(e["type"] == "todo_open" for e in events)
     assert agent.messages[-1]["content"] == "Writing is done; testing is not needed."            # one reminder, then the answer stands
 
