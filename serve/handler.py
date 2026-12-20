@@ -4323,6 +4323,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return self._json(200, voice_connector.info())
                 if path == "/api/voice/dictation":
                     return self._json(200, voice_settings.dictation())
+                if path == "/api/voice/stt-clients":
+                    return self._json(200, voice_settings.stt_clients())
                 if path == "/api/voice/custom-words":
                     return self._json(200, voice_settings.custom_words())
                 if path == "/api/voice/zonos3":
@@ -4342,8 +4344,6 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "the voice models are changed only from the PC the server runs on"}})
             try:
-                if path == "/api/voice/stt-clients":
-                    return self._json(200, voice_settings.stt_clients())
                 raw = self._body(1 << 14)
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})

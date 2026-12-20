@@ -29,7 +29,9 @@ sealed class TrayApp : ApplicationContext
     JsonObject sup;                 // the supervisor's status, null when it does not answer
     JsonElement? health, llm;
     List<(string name, string path)> models = new();
-    DateTime modelsAt = DateTime.MinValue;
+    List<(string id, string name, string engine)> sttModels = new();        // the speech recognition models of the catalog, and the one in use
+    string sttCurrent = "";
+    DateTime modelsAt = DateTime.MinValue, sttAt = DateTime.MinValue;
     string lastState = "", asked = "";
     bool reading, busy;
 
@@ -74,6 +76,7 @@ sealed class TrayApp : ApplicationContext
                     modelsAt = DateTime.UtcNow;
                 }
             }
+            if (h != null && DateTime.UtcNow - sttAt > TimeSpan.FromMinutes(1)) await ReadStt();
             sup = s; health = h; llm = l ?? StoredProviders();
             if (l != null) RememberCloud();
             Notice();
@@ -81,6 +84,21 @@ sealed class TrayApp : ApplicationContext
             await AskToUnload();
         }
         finally { reading = false; }
+    }
+
+    /// <summary>The speech recognition models and the one chosen, read when the model list is (about once a minute).</summary>
+    async Task ReadStt()
+    {
+        var m = await server.Call(HttpMethod.Get, "/api/voice/models", null, 20);
+        var f = await server.Call(HttpMethod.Get, "/api/voice/functions", null, 20);
+        if (m is JsonElement me && me.TryGetProperty("services", out var services))
+            foreach (var s in services.EnumerateArray().Where(x => Str(x, "id") == "stt"))
+                if (s.TryGetProperty("models", out var list))
+                    sttModels = list.EnumerateArray().Where(x => !(x.TryGetProperty("selectable", out var sel) && sel.ValueKind == JsonValueKind.False))
+                        .Select(x => (Str(x, "id"), Str(x, "name"), Str(x, "engine"))).ToList();
+        if (f is JsonElement fe && fe.TryGetProperty("functions", out var funcs))
+            foreach (var x in funcs.EnumerateArray().Where(x => Str(x, "id") == "stt")) sttCurrent = Str(x, "model");
+        sttAt = DateTime.UtcNow;
     }
 
     /// <summary>With the server off, the providers as the file keeps them (id and name only), so the menu offers them all.</summary>
@@ -201,6 +219,7 @@ sealed class TrayApp : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(ModelMenu());
         menu.Items.Add(PrimaryMenu());
+        menu.Items.Add(SttMenu());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem(voice.StatusText) { Enabled = false });
         var dict = new ToolStripMenuItem(Tr.T("Dettatura (Alt+Spazio)", "Dictation (Alt+Space)")) { Checked = VoiceService.DictationOn() };
@@ -229,6 +248,30 @@ sealed class TrayApp : ApplicationContext
                                                : Tr.T("Scarica i modelli e spegni i motori", "Unload the models and stop the engines"), true, () => UnloadAndBack()));
         return m;
     }
+
+    ToolStripMenuItem SttMenu()
+    {
+        var m = new ToolStripMenuItem(Tr.T("Riconoscimento vocale (STT)", "Speech recognition (STT)"));
+        if (sttModels.Count == 0) { m.DropDownItems.Add(new ToolStripMenuItem(Tr.T("(TaDaMoo è spento: si vede quando è acceso)", "(TaDaMoo is off: it shows when it is on)")) { Enabled = false }); return m; }
+        string last = "";
+        foreach (var (id, name, engine) in sttModels)
+        {
+            if (last != "" && engine != last) m.DropDownItems.Add(new ToolStripSeparator());
+            last = engine;
+            var it = Item(name, true, () => SetStt(id));
+            it.Checked = id == sttCurrent;
+            m.DropDownItems.Add(it);
+        }
+        return m;
+    }
+
+    void SetStt(string id) => Do(async () =>
+    {
+        if (!await server.EnsureOn()) { Say(server.LastError, true); return; }
+        if (await server.Call(HttpMethod.Post, "/api/voice/select", new { service = "stt", model = id }) == null) { Say(server.LastError, true); return; }
+        sttCurrent = id;
+        Say(Tr.T("Riconoscimento vocale scelto. Per caricarlo: Modelli > Servizi vocali > Avvia.", "Speech recognition chosen. To load it: Models > Voice services > Start."));
+    });
 
     ToolStripMenuItem PrimaryMenu()
     {

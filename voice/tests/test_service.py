@@ -88,7 +88,7 @@ def test_building_the_app_opens_no_hardware_and_imports_no_engine(tmp_path):
 
 def test_the_installed_marker_flips_installed(env):
     folder = _install(env.models, "stt", "cohere-transcribe-2", {"model.safetensors": 10, "config.json": 2})
-    assert _status(env)["services"]["stt"]["installed"] is True       # a hand-placed model: its probe file
+    assert _status(env)["services"]["stt"]["installed"] is False     # no marker of a finished download: not installed
     (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "model.safetensors", "size": 10}]}), encoding="utf-8")
     assert _status(env)["services"]["stt"]["installed"] is True
     (folder / ms.MARKER).write_text(json.dumps({"files": [{"name": "model.safetensors", "size": 11}]}), encoding="utf-8")

@@ -1,0 +1,100 @@
+"use strict";
+/* The "Speech recognition" card of Settings > Voice: one block of settings for Cohere Transcribe 2 and one for Whisper, and the engine each client of
+   this harness uses (the web page, the Android and iOS apps). Which engine the desktop runs is chosen in Models > Voice services (the one place that loads
+   and starts it); here each engine's own setting is kept: Transcribe 2 its weight (2B, or Nano), Whisper its size. The block of the engine in use
+   changes the setting; the other one offers to make that engine the one in use. The choices are voice.json (api/voice/select, api/voice/stt-clients),
+   so they stay for the next session. Mac and Linux run this same desktop app and keep their own voice.json. Everything the server says enters the page as text. */
+(function () {
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const msgOf = r => {
+    const e = r.data && r.data.error;
+    if (typeof e === "string") return e;
+    return (e && ((LANG === "it" && e.message_it) || e.message)) || (r.status === 0 ? T("vs.e.offline") : `HTTP ${r.status}`);
+  };
+  const ENGINES = { cohere: { name: "Cohere Transcribe 2", first: "cohere-transcribe-2" }, whisper: { name: "Whisper", first: "whisper-small" } };
+  const CLIENTS = { web: ["cohere", "whisper"], android: ["cohere", "whisper", "system"], ios: ["cohere", "whisper", "system"] };
+
+  let models = [], current = "", clients = null, note = { text: "", bad: false };
+  const ui = {};
+
+  const engineOf = id => (models.find(m => m.id === id) || {}).engine || (id.startsWith("cohere") ? "cohere" : "whisper");
+  const nameOf = m => m.name + (m.size ? " (" + T("vs.gb", (m.size / 1e9).toFixed(1)) + ")" : "") + (m.installed ? "" : " - " + T("vs.notinstalled"));
+
+  function select(id, label, options, value, onchange, disabled) {
+    const w = el("div", "vs-field"), l = el("label", "", label), s = el("select");
+    l.htmlFor = id; s.id = id;
+    options.forEach(([v, text]) => { const o = el("option", "", text); o.value = v; s.append(o); });
+    s.value = value; s.disabled = !!disabled; s.onchange = () => onchange(s.value);
+    w.append(l, s);
+    return w;
+  }
+
+  function engineBlock(api, engine) {
+    const box = el("div", "vs-block"), active = engineOf(current) === engine, h = el("h4", "vs-h", ENGINES[engine].name);
+    h.id = "vs-h-" + engine;
+    box.setAttribute("aria-labelledby", h.id);
+    box.append(h, el("p", "vs-chip " + (active ? "vs-on" : ""), active ? T("vs.active") : T("vs.inactive")));
+    const mine = models.filter(m => m.selectable !== false && engineOf(m.id) === engine).map(m => [m.id, nameOf(m)]);
+    const value = active ? current : ENGINES[engine].first;
+    box.append(select("vs-model-" + engine, engine === "cohere" ? T("vs.weight") : T("vs.size"), mine, value, v => choose(api, v), !active),
+      el("p", "vt-help", engine === "cohere" ? T("vs.cohere.help") : T("vs.whisper.help")));
+    if (!active) box.append(btn(T("vs.use", ENGINES[engine].name), "", () => choose(api, ENGINES[engine].first), "vs-use-" + engine));
+    return box;
+  }
+  const btn = (text, cls, onclick, id) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (id) b.id = id; return b; };
+
+  function clientsBlock(api) {
+    const box = el("div", "vs-block"), h = el("h4", "vs-h", T("vs.clients"));
+    h.id = "vs-h-clients";
+    box.setAttribute("aria-labelledby", h.id);
+    box.append(h, el("p", "vt-help", T("vs.clients.help")));
+    Object.keys(CLIENTS).forEach(c => {
+      const options = CLIENTS[c].map(e => [e, e === "system" ? T("vs.system") : ENGINES[e].name + (e === "cohere" ? " (Nano)" : "")]);
+      box.append(select("vs-client-" + c, T("vs.client." + c), options, clients ? clients[c] : "cohere", v => saveClient(api, c, v), !clients));
+    });
+    box.append(el("p", "vt-help", T("vs.desktops")));
+    return box;
+  }
+
+  function paint(api) {
+    if (!ui.root) return;
+    const kids = [ui.title, ui.intro, engineBlock(api, "cohere"), engineBlock(api, "whisper"), clientsBlock(api), ui.note];
+    ui.note.textContent = note.text; ui.note.hidden = !note.text; ui.note.dataset.bad = note.bad ? "1" : "0";
+    ui.note.setAttribute("role", note.bad ? "alert" : "status");
+    ui.root.replaceChildren(...kids);
+  }
+
+  async function choose(api, model) {
+    const r = await api("POST", "api/voice/select", { service: "stt", model });
+    if (r.ok) { current = model; note = { text: T("vs.saved"), bad: false }; } else note = { text: msgOf(r), bad: true };
+    paint(api);
+  }
+  async function saveClient(api, client, engine) {
+    const r = await api("POST", "api/voice/stt-clients", { [client]: engine });
+    if (r.ok) { clients = r.data; note = { text: T("vs.saved"), bad: false }; } else note = { text: msgOf(r), bad: true };
+    paint(api);
+  }
+  async function load(api) {
+    const [m, f, c] = await Promise.all([api("GET", "api/voice/models"), api("GET", "api/voice/functions"), api("GET", "api/voice/stt-clients")]);
+    if (m.ok) models = ((m.data.services || []).find(s => s.id === "stt") || { models: [] }).models;
+    else note = { text: msgOf(m), bad: true };
+    if (f.ok) current = ((f.data.functions || []).find(x => x.id === "stt") || {}).model || current;
+    if (c.ok) clients = c.data;
+    paint(api);
+  }
+
+  function settingsCard(api) {
+    const box = el("section", "vt-card");
+    box.id = "vs-card";
+    const title = el("h3", "vt-h", T("vs.title"));
+    title.id = "vs-h";
+    box.setAttribute("aria-labelledby", title.id);
+    const status = el("p", "vt-note"); status.id = "vs-note"; status.hidden = true;
+    Object.assign(ui, { root: box, title, intro: el("p", "vt-help", T("vs.intro")), note: status });
+    paint(api);
+    load(api);
+    return box;
+  }
+
+  window.VoiceStt = { settingsCard };
+})();

@@ -82,6 +82,9 @@
 .vl-fn legend { padding: 0 6px; }
 .vl-field { display: grid; gap: 4px; min-width: 0; }
 .vl-field label { font-weight: 600; color: var(--fg); }
+.vl-seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.vl-seg .btn { min-height: 44px; flex: 1 1 140px; }
+.vl-seg-l { font-weight: 600; color: var(--fg); }
 .vl-field select { width: 100%; min-height: 44px; padding: 8px 10px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 16px/1.4 var(--font-sans); }
 .vl-place { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
 .vl-check { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 0; cursor: pointer; color: var(--fg); line-height: 1.4; }

@@ -242,7 +242,7 @@
       left.append(pair, ...(window.VoiceArchives ? [archivesPick(), privateOutput()] : []), ...(window.VoiceInterrupt ? [window.VoiceInterrupt.settingsCard(api)] : []),
         ...(window.VoiceMeet ? [window.VoiceMeet.settingsCard(api)] : []), ...(window.VoiceAvatar ? [window.VoiceAvatar.settingsCard(api)] : []),
         ...(window.VoiceEnhance ? [window.VoiceEnhance.settingsCard(api)] : []));
-      right.append(...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []), ...(window.VoiceWords ? [window.VoiceWords.settingsCard(api)] : []),
+      right.append(...(window.VoiceLanguage ? [window.VoiceLanguage.settingsCard(api, svc)] : []), ...(window.VoiceStt ? [window.VoiceStt.settingsCard(api)] : []), ...(window.VoiceWords ? [window.VoiceWords.settingsCard(api)] : []),
         ...(window.VoiceSpeech ? [window.VoiceSpeech.settingsCard(api)] : []), ...(window.VoiceClone ? [window.VoiceClone.settingsCard(api)] : []));
       grid.append(left, right);
       svRoot.replaceChildren(grid);

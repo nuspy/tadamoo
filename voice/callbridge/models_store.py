@@ -43,8 +43,8 @@ _SEG = "sherpa-onnx-pyannote-segmentation-3-0/model.onnx"
 _CAMPP = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
 # id -> (service, engine, name, probe files)
 MODELS = {
-    "cohere-transcribe-2": ("stt", "cohere", "Cohere Transcribe 2 (2B)", ("model.safetensors", "config.json")),
-    "cohere-transcribe-2-nano": ("stt", "cohere", "Cohere Transcribe 2 Nano", ("model.safetensors", "config.json")),
+    "cohere-transcribe-2": ("stt", "cohere", "Cohere Transcribe 2 (2B)", ()),
+    "cohere-transcribe-2-nano": ("stt", "cohere", "Cohere Transcribe 2 Nano", ()),
     "whisper-tiny": ("stt", "whisper", "Whisper tiny", ("tiny.pt",)),
     "whisper-base": ("stt", "whisper", "Whisper base", ("base.pt",)),
     "whisper-small": ("stt", "whisper", "Whisper small", ("small.pt",)),

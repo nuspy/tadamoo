@@ -177,6 +177,23 @@
     box.append(el("p", "vl-help", T("zs.decoder.help")));
     return box;
   }
+  const STT_ENGINES = [["cohere", "Cohere Transcribe 2", "cohere-transcribe-2"], ["whisper", "Whisper", "whisper-small"]];   // the engine, its name (a product name, the same in every language), the model a switch to it starts on
+  const engineOf = id => { const m = entry("stt", id); return m && m.engine ? m.engine : (id || "").startsWith("cohere") ? "cohere" : "whisper"; };
+  function sttEngineSwitch(f) {                         // speech to text has two engines; one choice here, each engine's own settings are in Settings > Voice
+    const now = engineOf(f.model), wrap = el("div", "vl-field"), group = el("div", "vl-seg");
+    wrap.append(el("span", "vl-seg-l", T("vl.stt.engine")));
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", T("vl.stt.engine"));
+    STT_ENGINES.forEach(([id, name, first]) => {
+      const b = btn(name, id === now ? "primary" : "", () => { if (id !== now) write(f.id, "api/voice/select", { service: f.id, model: first }); }, "vl-engine-" + id);
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", id === now ? "true" : "false");
+      group.append(b);
+    });
+    wrap.append(group);
+    if (now === "cohere") wrap.append(el("p", "vl-help", T("vl.stt.nohu")));
+    return wrap;
+  }
   function card(f) {
     const box = el("section", "vl-card"), h = el("h3", "vl-h", NAME[f.id]());
     h.id = "vl-h-" + f.id;
@@ -193,7 +210,7 @@
     cb.type = "checkbox"; cb.id = "vl-on-" + f.id; cb.checked = f.on;
     cb.onchange = () => write(f.id, "api/voice/enabled", { service: f.id, enabled: cb.checked });
     sw.append(cb, el("span", "", T("vl.load")));
-    const opts = catalog(f.id).models.filter(x => x.selectable !== false)
+    const opts = catalog(f.id).models.filter(x => x.selectable !== false && (f.id !== "stt" || engineOf(x.id) === engineOf(f.model)))
       .map(x => [x.id, x.name + (x.size ? " (" + T("vl.gb", (x.size / 1e9).toFixed(1)) + ")" : "") + (x.installed ? "" : " - " + T("vl.notinstalled"))]);
     if (!opts.some(o => o[0] === f.model)) opts.push([f.model, f.name]);
     const place = (device, memory) => write(f.id, "api/voice/placement", { service: f.id, device, memory });
@@ -204,7 +221,9 @@
       v => v === "vram" && f.device === "cpu" ? place("auto", v) : place(f.device, v)));
     const where = el("div", "vl-place");
     where.append(device, memory);
-    box.append(sw, model, where);
+    box.append(sw);
+    if (f.id === "stt") box.append(sttEngineSwitch(f));
+    box.append(model, where);
     box.append(whenRow(f));
     if (f.engine === "zonos3" && zonos) box.append(zonosDecoder(f));
 
