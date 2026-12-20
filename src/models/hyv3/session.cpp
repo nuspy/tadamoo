@@ -45,8 +45,8 @@ int ff_width(const Geometry& g) { return std::max(g.n_ff, g.n_ff_shexp * std::ma
 
 }  // namespace
 
-uint64_t state_bytes(const Geometry& g, uint64_t context) {
-    return (uint64_t) g.n_layers * 2ull * context * (uint64_t) g.n_head_kv * g.head_dim * sizeof(uint16_t);
+uint64_t state_bytes(const Geometry& g, uint64_t context, KvFormat format) {
+    return (uint64_t) g.n_layers * context * (uint64_t) g.n_head_kv * (uint64_t) kv_cell_bytes(format);
 }
 
 /// The window's device buffers, each [T][width].
@@ -83,13 +83,16 @@ Hyv3Session::Hyv3Session(Hyv3Model& model, std::string& err) : model_(model), g_
     const Geometry& g = g_;
     n_vocab_ = g.n_vocab;
     context_ = (uint64_t) model.context();
+    kvf_ = model.kv_format();
     if (cudaStreamCreate(&stream_) != cudaSuccess) {
         err = "hyv3: cannot create a CUDA stream";
         return;
     }
-    const size_t kv = (size_t) g.n_layers * context_ * g.n_head_kv * g.head_dim;
-    if (!ck(cudaMalloc(reinterpret_cast<void**>(&kv_k_), kv * sizeof(uint16_t)), "the KV cache", err) ||
-        !ck(cudaMalloc(reinterpret_cast<void**>(&kv_v_), kv * sizeof(uint16_t)), "the KV cache", err) ||
+    const size_t cells = (size_t) g.n_layers * context_ * g.n_head_kv;       // cells of one KV head, over every layer
+    const size_t code_bytes = kvf_ == KvFormat::Fp16 ? 256 : kvf_ == KvFormat::Int8 ? 128 : 64;
+    const size_t scale_bytes = kvf_ == KvFormat::Fp16 ? 0 : kvf_ == KvFormat::Int8 ? 4 : 8;
+    if (!ck(cudaMalloc(&kv_k_, cells * code_bytes), "the KV cache", err) || !ck(cudaMalloc(&kv_v_, cells * code_bytes), "the KV cache", err) ||
+        (scale_bytes && (!ck(cudaMalloc(&kv_ks_, cells * scale_bytes), "the KV cache", err) || !ck(cudaMalloc(&kv_vs_, cells * scale_bytes), "the KV cache", err))) ||
         !ck(cudaMalloc(reinterpret_cast<void**>(&d_pos_), kMaxWindow * 3 * sizeof(int32_t)), "the positions", err))
         return;
     rope_.rot = g.head_dim;
@@ -116,8 +119,8 @@ Hyv3Session::Hyv3Session(Hyv3Model& model, std::string& err) : model_(model), g_
         return;
     pend_ = std::make_unique<PendingCpu>();
     std::memset(h_join_, 0, 64);
-    basalt::log::info("basalt hyv3 session", "context=%llu caches=%.1f MiB window scratch=%.1f MiB", (unsigned long long) context_,
-                      state_bytes(g, context_) / 1048576.0, window_scratch_bytes(g, kMaxWindow) / 1048576.0);
+    basalt::log::info("basalt hyv3 session", "context=%llu kv=%s caches=%.1f MiB window scratch=%.1f MiB", (unsigned long long) context_,
+                      kvf_ == KvFormat::Fp16 ? "fp16" : kvf_ == KvFormat::Int8 ? "int8" : "nvfp4", state_bytes(g, context_, kvf_) / 1048576.0, window_scratch_bytes(g, kMaxWindow) / 1048576.0);
 }
 
 bool Hyv3Session::alloc_scratch(Scratch& sc, int T, std::string& err) {
@@ -156,7 +159,7 @@ Hyv3Session::~Hyv3Session() {
     if (stream_) cudaStreamSynchronize(stream_);
     if (s_)
         for (void* p : s_->blocks) cudaFree(p);
-    for (void* p : {(void*) kv_k_, (void*) kv_v_, (void*) d_pos_, (void*) ex_rows_, (void*) rows_, dq8_, x_q8_, ex_scr_, plan_dev_[0],
+    for (void* p : {kv_k_, kv_v_, kv_ks_, kv_vs_, (void*) d_pos_, (void*) ex_rows_, (void*) rows_, dq8_, x_q8_, ex_scr_, plan_dev_[0],
                     plan_dev_[1], (void*) pick_, (void*) d_bias_, (void*) d_resample_bias_, (void*) d_mask_, (void*) lp_,
                     (void*) lp_pick_})
         if (p) cudaFree(p);
@@ -262,13 +265,25 @@ bool Hyv3Session::attention(int layer, const float* normed, float* out, int T, i
     if (!proj(wq, normed, s->q, T, NH * HD, E, err, true) || !proj(wk, normed, s->k, T, NKV * HD, E, err, true) ||
         !proj(wv, normed, s->v, T, NKV * HD, E, err, true))
         return false;
-    const size_t layer_cells = context_ * (size_t) NKV * HD;
-    uint16_t* kc = kv_k_ + (size_t) layer * layer_cells;
-    uint16_t* vc = kv_v_ + (size_t) layer * layer_cells;
-    // q and k normed per head and rotated at their positions, k and v into the cache at cells pos .. pos + T - 1
-    kernels::attn_qk_prepare(s->q, s->k, s->v, (const float*) qn->ptr, (const float*) kn->ptr, g.rms_eps, rope_, d_pos_, T, NH, NKV,
-                             s->q2, kc, vc, pos, stream_, HD, /*gated=*/false);
-    attn128(s->q2, kc, vc, s->ao, pos, T, NH, NKV, stream_);
+    const size_t layer_cells = context_ * (size_t) NKV;                       // cells of one KV head in a layer
+    const size_t code_bytes = kvf_ == KvFormat::Fp16 ? 256 : kvf_ == KvFormat::Int8 ? 128 : 64;
+    const size_t scale_bytes = kvf_ == KvFormat::Fp16 ? 0 : kvf_ == KvFormat::Int8 ? 4 : 8;
+    auto at = [&](void* base, size_t per) -> void* { return base ? static_cast<uint8_t*>(base) + (size_t) layer * layer_cells * per : nullptr; };
+    KvCells cells{at(kv_k_, code_bytes), at(kv_v_, code_bytes), at(kv_ks_, scale_bytes), at(kv_vs_, scale_bytes)};
+    // q and k normed per head and rotated at their positions (the NVFP4 cache also turns them by the Hadamard transform), k and v into the cache at cells
+    // pos .. pos + T - 1
+    kernels::KvInt8 q8;
+    if (kvf_ != KvFormat::Fp16) {
+        q8.k = static_cast<int8_t*>(const_cast<void*>(cells.k));
+        q8.v = static_cast<int8_t*>(const_cast<void*>(cells.v));
+        q8.ks = static_cast<uint16_t*>(const_cast<void*>(cells.ks));
+        q8.vs = static_cast<uint16_t*>(const_cast<void*>(cells.vs));
+        q8.fp4 = kvf_ == KvFormat::Nvfp4;
+    }
+    kernels::attn_qk_prepare(s->q, s->k, s->v, (const float*) qn->ptr, (const float*) kn->ptr, g.rms_eps, rope_, d_pos_, T, NH, NKV, s->q2,
+                             static_cast<uint16_t*>(const_cast<void*>(cells.k)), static_cast<uint16_t*>(const_cast<void*>(cells.v)), pos, stream_, HD,
+                             /*gated=*/false, /*cap=*/0, /*cell0_dev=*/nullptr, q8);
+    attn128(s->q2, cells, kvf_, s->ao, pos, T, NH, NKV, stream_);
     return proj(wo, s->ao, out, T, E, NH * HD, err);
 }
 

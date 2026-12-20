@@ -10,10 +10,27 @@
 
 namespace basalt::models::hyv3 {
 
+/// How the K and V cells of a layer are stored, per cell and KV head of 128 values (the writer is `attn_qk_prepare`):
+///   Fp16   128 fp16 values
+///   Int8   128 int8 codes and 2 fp16 scales, one per 64 values (amax / 127)
+///   Nvfp4  64 bytes of E2M1 codes (value 2i in byte i's low nibble) and 8 E4M3 scales, one per 16 values; the keys, and the queries read against them, turned by the
+///          normalized 128-point Hadamard transform; the values stored as they are
+enum class KvFormat { Fp16, Int8, Nvfp4 };
+
+/// A layer's cache: `k` and `v` the codes (fp16 values for Fp16), `ks` and `vs` the scales (null for Fp16), each [cell][n_kv][...] as above.
+struct KvCells {
+    const void* k = nullptr;
+    const void* v = nullptr;
+    const void* ks = nullptr;
+    const void* vs = nullptr;
+};
+
+/// Bytes of one cell of one KV head, K and V together.
+constexpr int kv_cell_bytes(KvFormat f) { return f == KvFormat::Fp16 ? 512 : f == KvFormat::Int8 ? 264 : 144; }
+
 /// Causal attention: row t (cell pos0 + t) of q [T][n_head][hd] over cells 0 .. pos0 + t of its KV head (head h reads
-/// KV head h / (n_head / n_kv)), softmax at scale 1/sqrt(hd); out [T][n_head][hd]. The fp16 cache is [cell][n_kv][hd]. hd is 128.
-void attn128(const float* q, const uint16_t* kc, const uint16_t* vc, float* out, int64_t pos0, int T, int n_head, int n_kv,
-             cudaStream_t stream);
+/// KV head h / (n_head / n_kv)), softmax at scale 1/sqrt(hd); out [T][n_head][hd]. hd is 128. For Nvfp4 `q` is already rotated.
+void attn128(const float* q, const KvCells& cells, KvFormat format, float* out, int64_t pos0, int T, int n_head, int n_kv, cudaStream_t stream);
 
 /// Most experts a token routes to, and most expert rows one block sums: kBlockTokens of them.
 constexpr int kMaxExpertsPerToken = 16;

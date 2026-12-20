@@ -1,5 +1,5 @@
 // Written by tools/flags/gen.py from data/flags.toml: edit the table and run it again.
-// table sha256 1058a4e7c35657986277def797cdb75208e18b61342e43127e7d9c9d66827daa
+// table sha256 130457ea8dadf7d9a80afd0903ad43dd6da52335d85b42658dd6b2567d78b665
 // models sha256 a127c21ec3a1d5f8bc0864d6d4e8cd32ec1e9ef093bb9c371c5c2c4dd028f3e2
 //
 // BASALT_FLAG(id, name, kind, common, eq, models, min_models, min, choices, error, area)
@@ -80,7 +80,7 @@ BASALT_FLAG(image, "--image", String, true, false, 0x0, 0x0, 0, "", "", "basalt"
 BASALT_FLAG(image_at, "--image-at", I64, true, false, 0x0, 0x0, 0, "", "", "basalt")
 BASALT_FLAG(image_pad_id, "--image-pad-id", I64, true, false, 0x0, 0x0, 0, "", "", "basalt")
 BASALT_FLAG(keep_vram_commit, "--keep-vram-commit", Switch, false, false, 0x1, 0x0, 0, "", "", "basalt")
-BASALT_FLAG(kv, "--kv", String, false, false, 0xcff, 0x0, 0, "", "", "basalt")
+BASALT_FLAG(kv, "--kv", String, false, false, 0x1cff, 0x0, 0, "", "", "basalt")
 BASALT_FLAG(kv_pool, "--kv-pool", Custom, true, false, 0x0, 0x0, 0, "", "", "basalt")
 BASALT_FLAG(kv_resident, "--kv-resident", I64, false, false, 0xd, 0x0, 0, "", "", "basalt")
 BASALT_FLAG_COMMAND(list_flags, "--list-flags")

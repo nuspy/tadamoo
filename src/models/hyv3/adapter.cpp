@@ -11,12 +11,14 @@
 #include "models/hyv3/adapter.hpp"
 
 #include "basalt/model/flags.hpp"
+#include "basalt/model/kv_formats.hpp"
 #include "basalt/program/options.hpp"
 #include "models/hyv3/meta.hpp"
 #include "models/hyv3/model.hpp"
 #include "unicode_flags.hpp"
 
 #include <memory>
+#include <optional>
 
 namespace basalt::models::hyv3 {
 namespace {
@@ -27,9 +29,7 @@ void pretok_hunyuan_dense(const char* text, size_t size, std::vector<size_t>& en
 
 class Adapter final : public model::ModelAdapter {
 public:
-    explicit Adapter(const char* name) : name_(name) {}
-
-    const char* arch() const override { return name_; }
+    const char* arch() const override { return kArch; }
     std::string validate(const GgufFile& g) const override { return validate_meta(g); }
     model::ModelDesc describe(const GgufFile& g) const override { return describe_meta(g); }
     std::unique_ptr<model::LoadedModel> make_model() const override { return std::make_unique<Hyv3Model>(); }
@@ -43,6 +43,10 @@ public:
     program::GpuModes gpu_modes() const override { return {0, 0, 0, false}; }
 
     PreTokenizer pretokenizer() const override { return {"hunyuan-dense", pretok_hunyuan_dense}; }
+
+    // --kv: the K and V cells as fp16 (the default), as int8 codes with a scale per 64 values, or as NVFP4 (kernels/ops.hpp)
+    model::KvFormats kv_formats() const override { return {{"fp16"}, {"int8"}, {"nvfp4"}}; }
+    std::optional<int> finish_flags(program::CommonOptions& o) const override { return model::check_kv(kv_formats(), o.kv, "basalt hyv3"); }
 
     model::TokenNames token_names() const override { return {{"<eos:*>"}, "", "", "", "", ""}; }
 
@@ -64,16 +68,15 @@ public:
         return f;
     }
 
-private:
-    const char* name_;
 };
 
 }  // namespace
 
 std::unique_ptr<model::ModelAdapter> make_adapter() {
-    // A pack keeps the GGUF's own `general.architecture` in its gguf_kv, which is what the registry looks an adapter up by.
-    if (model::find_adapter(kGgufArch) == nullptr) model::register_adapter(std::make_unique<Adapter>(kGgufArch));
-    return std::make_unique<Adapter>(kArch);
+    // A pack keeps the GGUF's own `general.architecture` in its gguf_kv, which is what the registry looks an adapter up by; the
+    // same adapter is found by it and still reports kArch.
+    if (model::find_adapter(kGgufArch) == nullptr) model::register_adapter(std::make_unique<Adapter>(), kGgufArch);
+    return std::make_unique<Adapter>();
 }
 
 }  // namespace basalt::models::hyv3

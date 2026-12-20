@@ -29,7 +29,7 @@ From the BF16 checkpoint, each rounding deterministic and run once in the conver
 | Routed experts | Q8_0 | `q8_1` activations on the card and on the CPU; the gate and up rows, SwiGLU, the down rows; FP32 sum of the 8 weighted rows |
 | Router | F32 | FP32 logits, sigmoid, the top-8 of score plus bias, the unbiased scores normalized and scaled |
 | q and k norms, rotary | F32 | the head RMS-normed with the weight, then rotated with FP32 sine and cosine, rounded to FP16 into the cache |
-| KV cache | FP16 | FP32 scores, softmax and accumulation |
+| KV cache | FP16 (default), INT8 or NVFP4 (`--kv`) | FP32 scores, softmax and accumulation over the decoded values; INT8 holds a scale per 64 values, NVFP4 E2M1 codes with an E4M3 scale per 16, the keys and queries turned by a 128-point Hadamard rotation first |
 | Residual stream | F32 | |
 
 Which experts sit on the card changes which arithmetic a token's expert runs in (card or CPU, both with `q8_1` activations), so the
@@ -55,3 +55,22 @@ template with its default level (`no_think`). The engine reads the same prompt i
 | Decode, short prompts | 74 to 77 tokens/s |
 | Decode at 982 positions | 66 tokens/s |
 | Prompt read, 982 tokens | 3.1 s (315 tokens/s) |
+
+## KV cache formats
+
+`--kv int8` and `--kv nvfp4` write the cells through the shared cache writer and read them in the attention kernel (`attn128`); the
+keys of NVFP4 and the queries read against them go through a normalized 128-point Hadamard transform first. `hyv3_ops_parity`
+reads each format back as a host decoder of its own decodes it (relative error 1e-7 over 43 cells); against the fp16 cache's
+answer on random inputs the attention differs by 0.8 % (int8) and 12.5 % (nvfp4).
+
+Greedy translations at 131,072 positions, 7 texts (6 short ones in Italian, Hungarian and English, one of 982 prompt tokens), against
+the fp16 cache's text (RTX 5090 at 600 W; a development A/B, not the KLD gate, which has no reference for this model):
+
+| `--kv` | Bytes a position | Identical texts | Where the others differ |
+| --- | ---: | ---: | --- |
+| fp16 | 96 KiB | 7 of 7 | |
+| int8 | 49.5 KiB | 4 of 7 | synonyms and number style ("1-jén" for "elsején"), long text from character 924 |
+| nvfp4 | 27 KiB | 3 of 7 | the same kind of wording, long text from character 90; meaning kept in all 7 |
+
+Decode time of the same 7 requests on one server each, run in both orders: fp16 11.7 s and 34.6 s (short texts, long text),
+nvfp4 6.1 s and 20.8 s; the cache sizes differ by 9 GiB at this context.

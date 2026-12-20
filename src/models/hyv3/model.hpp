@@ -4,6 +4,7 @@
 
 #include "basalt/model/adapter.hpp"
 #include "basalt/kernels/iq_kernels.hpp"   // NativeExpertLayout
+#include "models/hyv3/kernels/ops.hpp"
 #include "models/hyv3/pack.hpp"
 
 #include <cstdint>
@@ -53,6 +54,7 @@ public:
         return layer >= 0 && layer < (int) pack_.experts.size() && pack_.experts[(size_t) layer].blob_bytes != 0;
     }
     uint64_t cache_bytes() const { return cache_bytes_; }
+    KvFormat kv_format() const { return kv_; }
     int64_t context() const { return context_; }
 
 private:
@@ -70,6 +72,7 @@ private:
     model::LoadRequest req_;
     uint64_t cache_bytes_ = 0;
     int64_t context_ = 0;
+    KvFormat kv_ = KvFormat::Fp16;
     std::shared_ptr<core::ExpertTier> tier_;
     float* h_rows_ = nullptr;
     float* h_rows_dev_ = nullptr;

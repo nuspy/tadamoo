@@ -100,6 +100,8 @@ __global__ void __launch_bounds__(HDW) attn_qk_prepare_kernel(const In* q_full, 
     // takes this branch or none of it.
     if constexpr (HDW == 256) {
         if (q8.fp4 || q8.k8v5) y = kv4_hadamard256(y, xs, d);
+    } else if constexpr (HDW == 128) {
+        if (q8.fp4) y = kv4_hadamard128(y, xs, d);                  // a head of 128: the same rotation over 128 values
     }
     if (is_q) {
         stf(q_out + (t * n_head + head) * HDW + d, y);

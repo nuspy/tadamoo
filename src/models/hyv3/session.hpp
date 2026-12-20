@@ -9,6 +9,7 @@
 #include "basalt/kernels/sampler.hpp"
 #include "basalt/model/adapter.hpp"
 #include "basalt/core/expert_tier.hpp"
+#include "models/hyv3/kernels/ops.hpp"
 #include "models/hyv3/pack.hpp"
 
 #include <cuda_runtime.h>
@@ -26,8 +27,8 @@ struct DevTensor;
 /// The widest window the pass runs.
 constexpr int kMaxWindow = 8;
 
-/// One conversation's caches: the KV of every layer at `context` cells.
-uint64_t state_bytes(const Geometry& g, uint64_t context);
+/// One conversation's caches: the KV of every layer at `context` cells, in `format`.
+uint64_t state_bytes(const Geometry& g, uint64_t context, KvFormat format);
 /// The pass's scratch for a window of `T` tokens.
 uint64_t window_scratch_bytes(const Geometry& g, int T);
 
@@ -71,8 +72,11 @@ private:
     const Geometry& g_;
     cudaStream_t stream_ = nullptr;
     // caches
-    uint16_t* kv_k_ = nullptr;       // [layer][context][n_kv][hd] fp16
-    uint16_t* kv_v_ = nullptr;
+    KvFormat kvf_ = KvFormat::Fp16;
+    void* kv_k_ = nullptr;           // [layer][context][n_kv][...]: the K codes (fp16 values for Fp16), see KvFormat
+    void* kv_v_ = nullptr;
+    void* kv_ks_ = nullptr;          // their scales (none for Fp16)
+    void* kv_vs_ = nullptr;
     uint64_t context_ = 0;
     int32_t* d_pos_ = nullptr;       // [kMaxWindow][3]: a window's positions, one per rotary axis
     kernels::RopeSpec rope_;

@@ -85,4 +85,19 @@ __device__ __forceinline__ float kv4_hadamard256(float y, float* xs, int d) {
     return xs[d] * 0.0625f;
 }
 
+// The same transform over 128 values (a head of 128): one value per thread of a block of 128, `xs` 128 floats.
+__device__ __forceinline__ float kv4_hadamard128(float y, float* xs, int d) {
+    __syncthreads();
+    xs[d] = y;
+    __syncthreads();
+#pragma unroll
+    for (int h = 1; h < 128; h <<= 1) {
+        const float a = xs[d], b = xs[d ^ h];
+        __syncthreads();
+        xs[d] = (d & h) ? b - a : a + b;
+        __syncthreads();
+    }
+    return xs[d] * 0.08838834764831845f;
+}
+
 }  // namespace basalt::kernels

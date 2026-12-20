@@ -38,7 +38,7 @@ basalt serve Hy-MT3-30B-A3B-Q8_0.basalt
 
 The routed experts live in the expert tier: all of them in RAM (28.1 GiB, pinned), with copies on the card for as many as it has
 room for (114 of 128 a layer on a 32 GB card at 1,024 positions, 113 at 4,096). The dense part, the caches and the window scratch stay
-on the main card (1.4 GiB of tensors). `--max-context` sets the positions (default 8,192, up to 262,144); the KV cache is 96 KiB a position.
+on the main card (1.4 GiB of tensors). `--max-context` sets the positions (default 8,192, up to 262,144); the KV cache is 96 KiB a position as fp16, 49.5 KiB as int8 and 27 KiB as nvfp4 (`--kv`).
 
 ## Chat
 
@@ -53,5 +53,5 @@ penalty, at most 4,096 tokens) are in the model card.
 - A prompt is read in windows of 8 tokens, 315 tokens/s at 982 tokens ([precision](../precision/hy-mt3.md#speed)).
 - The main card alone: `gpu-mode peer` and `split` are refused.
 - The tool dialect is not parsed (the template's `<tool_calls>` form); the model is a translator.
-- `--kv` takes the default, fp16.
+- `--kv` takes fp16 (the default), int8 or nvfp4.
 - No image or video input.
