@@ -420,7 +420,8 @@ class CapabilityIndex:
         return out
 
     def _core_builtins(self) -> List[Dict[str, Any]]:
-        return [
+        from tadamoo import selfmade
+        return selfmade.index_entries() + [
             {"id": "builtin:vision", "name": "The model's vision", "kind": "builtin", "origin": "builtin", "path": "", "sha": "", "command": "",
              "description": "Reads an image with the vision projector of the loaded model, with a crop and zoom for fine detail.",
              "tags": ["vision"], "forced_node": VISION_ANALYSIS},
@@ -602,6 +603,11 @@ class CapabilityIndex:
             said = self.activate(entry_id)
             if said is not None:
                 return said
+        if e["kind"] == "builtin":
+            from tadamoo import selfmade
+            own = selfmade.body(entry_id)                    # a capability TaDaMoo developed for itself: what it does, when, and its tools
+            if own is not None:
+                return own
         if e["kind"] != "skill":
             raise ValueError(f"'{entry_id}' is not a skill: use call_capability for a server.")
         if e["state"] == "off":

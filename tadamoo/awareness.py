@@ -74,6 +74,17 @@ def editing_line(names) -> str:
     return "- Changing documents that already exist: " + " ".join(parts)
 
 
+def engine_line(names) -> str:
+    """What the model is told about the local engine's model: it can ask for another one. Built from the tools that are registered, so it never names one that is not there."""
+    have = set(names)
+    if "switch_local_model" not in have:
+        return ""
+    return ("- The local engine's model can be switched, to another model or to another load profile (`local_models` lists what there is and what is loaded). When the work needs "
+            "another model (a translation model for a translation job, a larger one for hard reasoning, other settings), call `switch_local_model` with only the name: the harness runs "
+            "the whole change by itself, with nobody asked and nobody needed at the computer (the calls wait, the old model stops, the new one loads and is checked, the open work "
+            "goes on), so you do not write any command and you do not stop the engine yourself. Switch only when the work needs it, and not back and forth without a reason.")
+
+
 def web_line(names) -> str:
     """What the model is told about the web: it can go there. Built from the tools that are registered, so it never names one that is not there."""
     have = set(names)
@@ -92,7 +103,8 @@ def _band_text(exact: bool) -> str:
 
 
 def self_model(*, model: str, window: int, mask_at: float, compaction_at: float, compaction: bool, max_turns: int, max_tokens: Optional[int],
-               max_seconds: Optional[float], absent: List[str], lessons: str, knowledge: bool = False, council: str = "", documents: bool = False, voice: str = "", editing: str = "", web: str = "", long_words: int = 0) -> str:
+               max_seconds: Optional[float], absent: List[str], lessons: str, knowledge: bool = False, council: str = "", documents: bool = False, voice: str = "", editing: str = "", web: str = "", long_words: int = 0,
+               limits: str = "", engine: str = "", developed: str = "") -> str:
     """The fixed block "what you are": the limits and the habits of the harness around the model, in plain sentences."""
     steps = f"{max_turns} steps per answer" if max_turns and max_turns > 0 else "no limit on the steps of an answer"
     budgets = [steps]
@@ -153,10 +165,16 @@ def self_model(*, model: str, window: int, mask_at: float, compaction_at: float,
                      "the documents themselves, add them in one `knowledge_add` call (up to 200), then report with `knowledge_status`: what was added, what was already there, what failed and why.")
     if voice:
         lines.append(voice)
+    if engine:
+        lines.append(engine)
     if council:
         lines.append(council)
     if lessons:
         lines.append(f"- Lessons from earlier work are kept in {lessons}; relevant ones are shown to you at the start of a task as advice, not as orders.")
+    if developed:
+        lines.append(developed)                             # the line of tadamoo/selfmade.py: what TaDaMoo developed for itself and this conversation can use
+    if limits:
+        lines.append(limits)                                # the lines of tadamoo/selflimits.py: the habit, and what the person already decided
     return "\n".join(lines)
 
 
@@ -184,6 +202,12 @@ def status_of(agent: Any, window: int, extra: Optional[Dict[str, Any]] = None) -
         "role": getattr(getattr(agent, "role", None), "id", "general"), "level": getattr(getattr(perms, "level", None), "value", ""),
         "memory_rank": dict(memory_rank.LAST),
     }
+    tools = getattr(agent, "tools", None)
+    if tools is not None and hasattr(tools, "names"):
+        from tadamoo import selfmade
+        own = selfmade.usable(tools.names())
+        if own:
+            out["self_developed"] = [{"name": e["id"], "what": e["what"], "when": e["when"], "tools": e["tools"]} for e in own]
     out.update(extra or {})
     return out
 
