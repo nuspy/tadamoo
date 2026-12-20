@@ -4,7 +4,9 @@ For every request: the time from the person's message to the end, the calls of t
 test data folder), the tools, the waits for a person's answer (answered here at once), and the time that none of these explains (the harness's own).
 Nothing is configured here: the server, its data folder and its models are as they were started.
 
-    efficiency.py <server> <data folder> <work folder> <out folder> [only these series, by name...]"""
+    harness_efficiency.py <server> <data folder> <work folder> <out folder> [--frequent] [only these series, by name...]
+
+--frequent starts every conversation with only the frequent tools defined (tadamoo/tool_list.py), to compare with a run without it."""
 import json
 import shutil
 import sys
@@ -13,7 +15,8 @@ import urllib.request
 from pathlib import Path
 
 BASE, DATA, WORK, OUT = sys.argv[1].rstrip("/"), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
-ONLY = set(sys.argv[5:])
+FREQUENT = "--frequent" in sys.argv[5:]
+ONLY = set(a for a in sys.argv[5:] if not a.startswith("--"))
 OUT.mkdir(parents=True, exist_ok=True)
 WAIT_S, TAIL_S, POLL_S = 900.0, 10.0, 0.25
 
@@ -40,6 +43,11 @@ SERIES = [
     ]),
     ("errore", [
         "Fai girare il file controlla.py che trovi nella cartella e dimmi che cosa stampa. Se dà errore, correggilo tu e fallo girare di nuovo.",
+    ]),
+    ("rari", [                                               # each needs a tool that is seldom used: with --frequent it is only a line of the list
+        "Apri nel registro dei compiti un compito: preparare l'inventario del magazzino entro il 20 marzo.",
+        "Quali modelli locali sono pronti da caricare su questo PC?",
+        "Ricorda che il magazzino si sposta a Bergamo entro giugno.",
     ]),
     ("lasciato_a_me", [
         "Scrivi in lettera.txt una lettera breve a un trasportatore per chiedere un preventivo per lo spostamento del magazzino a Bergamo. Il nome del trasportatore e l'indirizzo li metto io dopo: lascia lo spazio.",
@@ -165,7 +173,7 @@ for name, texts in SERIES:
     shutil.copytree(WORK, work, ignore=shutil.ignore_patterns(".tadamoo"))
     if name == "errore":
         (work / "controlla.py").write_text("import csv\n\ntotale = 0\nwith open('vendite.csv', encoding='utf-8') as f:\n    for riga in csv.DictReader(f):\n        totale += riga['pezzi'] * float(riga['prezzo'])\nprint('valore del venduto:', round(totale, 2))\n", encoding="utf-8")
-    sid = call("POST", "/sessions", {"workspace": str(work), "mode": "default", "worktree": "off"})["session"]["id"]
+    sid = call("POST", "/sessions", {"workspace": str(work), "mode": "default", "worktree": "off", **({"inference": {"frequent_tools": True}} if FREQUENT else {})})["session"]["id"]
     for i, text in enumerate(texts):
         print(f"[{name} {i + 1}/{len(texts)}] {text[:90]}", flush=True)
         try:
