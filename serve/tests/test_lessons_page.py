@@ -58,6 +58,28 @@ class LessonsPageTest(unittest.TestCase):
         self.assertIn("S.repeats", JS)
         self.assertIn("ls-check", CSS)
 
+    def test_the_view_holds_the_switch_and_the_list_of_the_limits_the_model_reports(self):
+        self.assertIn('"api/self-limits"', JS)
+        self.assertIn('api("POST", "api/self-limits/decide", { key, state })', JS)
+        self.assertIn('decideLimit(l.key, "dismissed")', JS)
+        self.assertIn('limits.filter(l => l.state !== "dismissed")', JS)              # a limit taken off the list is not shown again
+        self.assertIn('T("ls.limits.state." + l.state)', JS)                          # what the person chose in the Chat
+
+    def test_a_limit_shows_its_study_and_its_proposal_is_read_in_the_page_with_accept_and_refuse(self):
+        self.assertIn('api("POST", "api/self-limits/study", stop ? { key, stop: true } : { key })', JS)      # start, and stop
+        self.assertIn('api("POST", "api/self-limits/proposal", { key, decision })', JS)
+        self.assertIn('"api/self-limits/proposal?" + new URLSearchParams({ key })', JS)
+        for needle in ('answerProposal(l.key, "accept")', 'answerProposal(l.key, "refuse")', "diffView(ch.diff)", "pr.analysis", "j.problems", "t.passed",
+                       'if (l.state === "proposed") bar.append('):                    # accept and refuse only while the proposal waits for the person
+            self.assertIn(needle, JS, needle)
+        self.assertNotIn("showModal", JS)                                             # read in the page: no window opens
+        self.assertNotIn("innerHTML", JS)                                             # the proposal and its diff enter the page as text
+        self.assertIn('T("ls.prop.capability.text", cap.id, cap.what, cap.when', JS)        # what the harness will know it can do, read with the proposal
+        self.assertIn(".ls-diff", CSS)
+        self.assertIn(".ls-block.ls-wide { column-span: all;", CSS)                    # an open proposal is read across the page, not in one column
+        self.assertNotIn('"ls-add" :', JS)                                            # the diff's lines do not borrow the class of the form that adds a lesson
+        self.assertIn('"ls.prop.nothing": "Niente di TaDaMoo è stato cambiato.', I18N)
+
     def test_the_chat_offers_to_make_a_skill_when_the_same_work_comes_back(self):
         chat = (WEB / "agentchat.js").read_text(encoding="utf-8")
         self.assertIn('d.type === "script_hint"', chat)
@@ -67,6 +89,10 @@ class LessonsPageTest(unittest.TestCase):
     def test_the_texts_exist_in_both_languages(self):
         keys = {k for k in re.findall(r'T\(\s*"(ls\.[a-z.0-9_]+)"', JS) if not k.endswith(".")} | set(re.findall(r'data-t="(ls\.[a-z.]+)"', HTML)) | {"pal.set.lessons"}
         keys |= {f"ls.result.{r}" for r in ("done", "stalled", "abandoned", "stopped", "failed")}
+        keys |= {f"ls.limits.kind.{k}" for k in ("missing", "unfit", "better")} | {f"ls.limits.state.{k}" for k in ("open", "other", "study", "proposed", "accepted")}
+        keys |= {f"ls.study.tool.{k}" for k in ("list_dir", "read_file", "search", "propose", "tests", "judge", "other")} | {"ls.study.stopped", "ls.study.failed"}
+        keys |= {f"ls.prop.verdict.{k}" for k in ("approve", "revise", "reject", "unread")} | {"ls.prop.class.1", "ls.prop.class.2", "ls.prop.compiles", "ls.prop.compiles.no"}
+        keys |= {"ls.prop.tests.ok", "ls.prop.tests.bad", "ls.prop.tests.none", "ls.prop.file.new", "ls.prop.file.edit", "ls.prop.accepted", "ls.prop.nothing", "ls.prop.show", "ls.prop.hide"}
         keys |= {"ls.promote.done", "ls.promote.created", "ls.promote.already", "ls.empty", "ls.empty.global"}      # picked by a condition or passed as a name
         self.assertGreater(len(keys), 40)
         for key in keys:

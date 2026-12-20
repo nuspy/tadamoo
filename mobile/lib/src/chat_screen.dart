@@ -676,6 +676,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     String label(Map<String, dynamic> o) {
       final v = '${o['value']}';
+      if (b.kind == 'llm_handover') {
+        var name = '${o['name'] ?? ''}';
+        if (name.isEmpty) {
+          final routes = b.facts['routes'];
+          for (final r in routes is List ? routes : const []) {
+            if (r is Map && '${r['value']}' == v) name = '${r['name'] ?? ''}';
+          }
+        }
+        if (v.startsWith('use:')) return Texts.t('chat.handover.use', [name.isEmpty ? Texts.t('chat.route.local') : name]);
+        return Texts.t(v == 'later' ? 'chat.handover.later' : v == 'stop' ? 'chat.handover.stop' : 'chat.handover.manual');
+      }
+      if (b.kind == 'self_limit') return Texts.t(v == 'develop' ? 'chat.limit.develop' : v == 'other' ? 'chat.limit.other' : v == 'confirm' ? 'chat.limit.yes' : 'chat.limit.wait');
       if (b.mode == 'confirm' && b.kind != 'parked_question') {
         if (v == 'always') return Texts.t('chat.always', ['${o['rule'] ?? ''}']);
         if (v == 'chat') return Texts.t('chat.chat', ['${o['rule'] ?? ''}']);
@@ -686,6 +698,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     String question = b.question;
     if (b.kind == 'permission') question = '${b.question}\n${b.name} ${b.args.toString().length > 200 ? b.args.toString().substring(0, 200) : b.args}';
+    if (b.kind == 'llm_handover') {
+      final from = '${b.facts['from'] ?? ''}';
+      final said = Texts.t('chat.q.llm_handover', [from.isEmpty ? Texts.t('chat.route.local') : from, routeWhy(b.facts)]);
+      question = said.isEmpty ? said : said[0].toUpperCase() + said.substring(1);
+    }
+    if (b.kind == 'self_limit') {
+      String bare(Object? s) => '${s ?? ''}'.replaceAll(RegExp(r'[.]+$'), '');
+      final tool = '${b.facts['tool'] ?? ''}', other = bare(b.facts['alternative']);
+      final what = '${bare(b.facts['what'])}${tool.isEmpty ? '' : ' ($tool)'}';
+      question = b.facts['step'] == 'meanwhile'
+          ? Texts.t('chat.limit.meanwhile', [what, other])
+          : [
+              Texts.t('chat.limit.q.${b.facts['limit']}', [what]),
+              if (other.isNotEmpty) Texts.t('chat.limit.alt', [other]),
+              Texts.t('chat.limit.ask'),
+            ].join(' ');
+    }
     return Card(
       color: theme.colorScheme.secondaryContainer,
       child: Padding(

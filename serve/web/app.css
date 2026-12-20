@@ -1037,7 +1037,9 @@ body[data-view="logs"] main { padding-bottom: calc(12px + env(safe-area-inset-bo
 .ablocked { border-left-color: var(--bad, #FF8FA3); }
 .aask-q, .ablocked p { margin: 0; overflow-wrap: anywhere; }
 .aask-b { display: flex; flex-wrap: wrap; gap: 8px; }
-.aask-b .btn { min-height: var(--btn-h); }
+/* the answers of a question, in the conversation: small buttons; a finger still gets a full target */
+.aask-b .btn { min-height: 24px; min-width: 0; padding: 2px 8px; font-size: 12px; }
+@media (pointer: coarse) { .aask-b .btn { min-height: 44px; padding: 4px 12px; } }
 .aask-b .picked { outline: 2px solid var(--accent); }
 .aask-h { margin: 0; font-size: 14px; color: var(--fg-2); }
 .aask-f { display: grid; gap: 10px; }
@@ -1209,7 +1211,6 @@ body[data-view="logs"] main { padding-bottom: calc(12px + env(safe-area-inset-bo
 .pv-primary-row { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: flex-end; padding: 0 16px; }
 .pv-primary-row .pv-field { flex: 1 1 260px; min-width: 0; }
 .pv-primary-row select { max-width: 100%; }
-.pv-fallback { border-inline-start: 3px solid var(--accent); padding-inline-start: 10px; }
 .pv-now { font-size: 13px; overflow-wrap: anywhere; }
 /* what answers now, in the top bar: kept on a narrow screen, where the loaded model's own name is hidden */
 .answers { font: 400 10px/1.3 var(--font-mono); color: var(--fg-2); overflow-wrap: anywhere; min-width: 0; }

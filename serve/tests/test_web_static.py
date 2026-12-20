@@ -321,6 +321,46 @@ class SearchOnlineTest(unittest.TestCase):
         for banned in ("innerHTML", "insertAdjacentHTML"):
             self.assertNotIn(banned, self.chat)
 
+    def test_a_limit_of_tadamoo_is_put_in_the_chat_with_its_two_answers_named(self):
+        from tadamoo import selflimits
+        q = selflimits.question({"kind": "missing", "what": "Add a contact", "tool": "phonebook_add", "alternative": "write the file", "times": 1})
+        self.assertIn(f'b.kind === "{q["kind"]}"', self.chat)
+        for o in q["options"]:                                                 # each answer has its own words, not yes and no
+            self.assertIn(f'"ch.limit.{o["value"]}"', self.chat)
+        for fact in ("f.limit", "f.what", "f.tool", "f.alternative"):
+            self.assertIn(fact, self.chat, fact)
+        for name in ("limit", "what", "tool", "alternative"):
+            self.assertIn(name, q["facts"])
+
+    def test_a_call_that_would_go_to_another_provider_is_asked_in_the_chat_and_the_chat_says_who_answers(self):
+        from tadamoo.llm import client as llm_client
+        self.assertIn(f'b.kind === "{llm_client.ASK_KIND}"', self.chat)        # the question in the language of the page, from its facts
+        for fact in ("f.from", "f.why_code", "f.why"):
+            self.assertIn(fact, self.chat, fact)
+        self.assertIn(f'startsWith("{llm_client.USE}")', self.chat)             # one button for each model that could take over, named by the page
+        i18n = (WEB / "i18n.js").read_text(encoding="utf-8")
+        for answer in ("use", llm_client.LATER, llm_client.STOP, llm_client.MANUAL):      # and "not now", "no" and "by hand", each in both languages
+            self.assertEqual(i18n.count(f'"ch.handover.{answer}":'), 2, answer)
+        self.assertIn('"ch.handover.stop": "No, non cambiarlo: non fare questo task"', i18n)
+        self.assertIn('case "route":', self.chat)                              # the session's word on who answered: a note in the conversation
+        for needle in ("e.back", "e.label", "e.chosen", "e.why", '"ch.route.other"', '"ch.route.back"'):
+            self.assertIn(needle, self.chat, needle)
+        actions = (WEB / "actions.js").read_text(encoding="utf-8")
+        self.assertIn("window.TadamooHandover", actions)                       # the Required actions tab draws the same sentence
+
+    def test_a_question_opens_no_window_and_its_answers_are_small_buttons_in_the_conversation(self):
+        actions = (WEB / "actions.js").read_text(encoding="utf-8")
+        for gone in ("showModal", "createElement(\"dialog\")", "ac-dlg", "ac.new.title", "ac.later"):      # the window that announced a new entry is gone
+            self.assertNotIn(gone, actions, gone)
+        self.assertNotIn("ac-dlg", (WEB / "actions.css").read_text(encoding="utf-8"))
+        i18n = (WEB / "i18n.js").read_text(encoding="utf-8")
+        for key in ("ac.new.title", "ac.later", "ac.open.list"):
+            self.assertNotIn(f'"{key}":', i18n, key)
+        self.assertIn('call("POST", "api/actions/notified", { ids: fresh.map(a => a.id), channel: CHANNEL });', actions)      # a new entry is marked as seen; the number on the tab says it
+        css = (WEB / "app.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"\.aask-b \.btn \{ min-height: 24px;[^}]*font-size: 12px")                    # small buttons with a mouse
+        self.assertRegex(css, r"@media \(pointer: coarse\) \{ \.aask-b \.btn \{ min-height: 44px")           # a full target under a finger
+
     def test_the_new_controls_are_big_enough_to_touch(self):
         css = (WEB / "app.css").read_text(encoding="utf-8")
         for selector in (".cp-check", ".cp-num", ".aask-b input"):

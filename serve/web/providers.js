@@ -143,14 +143,6 @@
       h("p", "setnote pv-primary-now", T("pv.primary.now", pr.label)));
     return sec;
   }
-  function fallbackNotice() {
-    if (!state.fallbacks.length) return null;
-    const by = new Map();
-    state.fallbacks.forEach(n => by.set(n.to, [...(by.get(n.to) || []), n.label]));
-    const p = h("p", "setnote warnnote pv-fallback", [...by].map(([to, labels]) => T("pv.fallback.notice", labels.join(", "), to)).join(" "));
-    p.setAttribute("role", "status");
-    return p;
-  }
 
   /* ---- the table of functions ---- */
   function providerOptions(f) {
@@ -187,7 +179,7 @@
       const cell = (key, cls, ...kids) => { const td = h("td", cls, ...kids); td.dataset.label = T(key); return td; };          // the label shows on a narrow screen, where a row is a card
       body.append(h("tr", "", cell("pv.fn", "", f.label), cell("pv.data", "", T("pv.data." + f.data)), cell("pv.provider", "", sel),
         cell("pv.consent", "", f.needs_consent ? consent : h("span", "dim", "—"), outside && !f.consent ? h("span", "dim", " " + T("pv.consent.need")) : null),
-        cell("pv.status", f.ok ? "" : "pv-bad", f.ok ? T("pv.ok") : f.why, h("div", "dim pv-now", f.now.via === "fallback" ? T("pv.via.fallback", f.now.label) : f.now.via === "refused" ? T("pv.via.refused") : T("pv.f.now", f.now.label)))));
+        cell("pv.status", f.ok ? "" : "pv-bad", f.ok ? T("pv.ok") : f.why, h("div", "dim pv-now", f.now.via === "refused" ? T("pv.via.refused") : T("pv.f.now", f.now.label)))));
     });
     table.append(body);
     sec.append(h("div", "pv-scroll", table));
@@ -438,7 +430,7 @@
     // the main model, its providers, which one each function uses and the outside programs belong together: one folder (cardtabs.js), the council its own
     const together = h("div", "pv-together", primarySection(), providersSection(), functionsTable(), externalRequests());
     together.dataset.ctGroup = "1"; together.dataset.ctTitle = T("pv.together");
-    panel.replaceChildren(noteEl, top, ...[fallbackNotice()].filter(Boolean), together, councilSection());
+    panel.replaceChildren(noteEl, top, together, councilSection());
   }
 
   document.addEventListener("tadamoo:view", e => { if (e.detail === "loader" && !panel.hidden) refresh(); });

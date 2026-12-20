@@ -94,7 +94,7 @@
   const setFolder = id => { curFolder = id; keep(FOLDER_KEY, id); };
   const curFolderId = () => (folders.some(f => f.id === curFolder) ? curFolder : "");
   let supported = null;                               // whether this server offers conversations
-  let sid = "", after = 0, state = "dormant", rec = null, timer = 0, items = [], current = null, busyNow = false, replaying = false;
+  let sid = "", after = 0, state = "dormant", rec = null, timer = 0, items = [], current = null, busyNow = false, replaying = false, routeTold = false;
   const status = t => { $("#chat-status").textContent = t; };
   const scroller = () => (box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY !== "visible") ? box : document.scrollingElement;
   function scrollDown(force) { const s = scroller(); if (force || s.scrollHeight - s.scrollTop - s.clientHeight < 160) s.scrollTop = s.scrollHeight; }
@@ -609,6 +609,10 @@
         break;
       }
       case "dropped": started(e.turn); noteItem({ s: T("ch.dropped") }); break;
+      case "route":                                                            // another model than the chosen one answered, or the chosen one is back
+        addBlock({ t: "note", s: upFirst(e.back ? T("ch.route.back", e.label || T("ch.route.local")) : T("ch.route.other", e.label || T("ch.route.local"), e.chosen || T("ch.route.local"), routeWhy(e))) }, e.turn);
+        routeTold = true;
+        break;
       case "agent": {
         const d = e.data || {};
         if (d.type === "answer_truncated") {                                    // the output limit cut the reply: it is asked to go on, or delivered as it is
@@ -630,16 +634,18 @@
           addBlock({ t: "tool", id: d.call_id, name: d.name, args: d.arguments || {}, status: "running", output: "", description: explainOf(d.description) }, e.turn);
         } else if (d.type === "server_unreachable") {                              // the model server cannot be reached: the agent waits and asks again, and says so
           addBlock({ t: "note", s: T("ch.retrying", d.attempt, Math.round(d.wait_s || 0)) }, e.turn);
-        } else if (d.type === "review") {                                         // the technical session's look at whether the request was followed as named
-          if (noteOn("review")) addBlock({ t: "note", s: d.ok ? T("ch.review.ok") : T("ch.review.no", String(d.note || "").replace(/^\[harness\]\s*/, "").slice(0, 240)) }, e.turn);
         } else if (d.type === "todo_open") {                                       // the agent goes back to a checklist with open items
           if (noteOn("todo_open")) addBlock({ t: "note", s: T("ch.todo.open", d.count || 0) }, e.turn);
         } else if (d.type === "course_check") {                                   // the watch on the course: a note to the agent, or a card for the person
           if (noteOn("course")) addBlock({ t: "note", s: T("ch.course." + (d.stage === "card" ? "card" : d.kind === "fold" ? "fold" : "note"), String(d.problem || "")) }, e.turn);
         } else if (d.type === "script_hint") {                                      // the same long work again and again: a skill could do it
           noteItem({ build: () => scriptHint(d) });
-        } else if (d.type === "completion_check") {                                // the request did not look met: the agent was sent back to finish
-          if (noteOn("completion_check")) addBlock({ t: "note", s: T("ch.completion", d.round, d.of, String(d.note || "").replace(/^\[harness\]\s*/, "").slice(0, 200)) }, e.turn);
+        } else if (d.type === "completion_check") {                                // the final check found something: the agent was told, once
+          if (noteOn("completion_check")) addBlock({ t: "note", s: T("ch.completion", String(d.note || "").replace(/^\[harness\]\s*/, "").slice(0, 260)) }, e.turn);
+        } else if (d.type === "completion_open") {                                 // still found after the agent answered the note: said to the person, always
+          addBlock({ t: "note", s: T("ch.completion.open", String(d.found || "").slice(0, 300)) }, e.turn);
+        } else if (d.type === "objective") {                                       // what the request asks to be reached, written when it starts and read again at its end
+          if (noteOn("completion_check")) addBlock({ t: "note", s: T("ch.objective", (d.outcomes || []).map((o, i) => `${i + 1}. ${o}`).join(" ")) }, e.turn);
         } else if (d.type === "batch_interrupted") {                               // the person wrote something that changes the work: the rest of the commands was not run
           addBlock({ t: "note", s: T("ch.batch.interrupted", d.skipped || 0) }, e.turn);
         } else if (d.type === "calls_skipped") {                                 // repeats and calls over the limit are not run: said once, not once for each
@@ -673,6 +679,7 @@
       case "stalled": addBlock({ t: "note", s: T("ch.stalled") }); break;
       case "blocked": addBlock({ t: "blocked", reason: e.reason, detail: e.detail, options: e.options || [] }, e.turn); break;
       case "done": {
+        if (routeTold && !replaying) { routeTold = false; document.dispatchEvent(new CustomEvent("basalt:llm-changed")); }      // the top bar asks again who answered, now that the call is recorded
         const a = assistant(e.turn); a.done = true; a.stop = e.stop_reason; a.steps = e.max_turns; a.cut = !!e.cut;
         if (a.joinTo) joinPending(a, true);
         a.contNote = null;
@@ -808,8 +815,26 @@
     if (b.kind === "payment") return T(key, f.amount, f.recipient, f.reason, f.system);
     if (b.kind === "capability_choice") return T(key, f.need);
     if (b.kind === "mcp_elicitation") return T(key, f.server);
+    if (b.kind === "self_limit") return limitQuestion(f);
+    if (b.kind === "llm_handover") return handoverQuestion(f);
     return b.question;
   }
+  /* the chosen model did not answer: another provider takes the call only with the person's yes */
+  const upFirst = s => s.charAt(0).toUpperCase() + s.slice(1);
+  const routeWhy = f => (f.why_code === "unreachable" ? T("ch.route.why.unreachable") : f.why_code === "no_model" ? T("ch.route.why.no_model") : String(f.why || "").replace(/\.+$/, ""));
+  const handoverQuestion = f => upFirst(T("ch.q.llm_handover", f.from || T("ch.route.local"), routeWhy(f)));
+  // "use:<model>": the button names the model, from the question's facts (a list of answers may reach the page without the names)
+  const handoverName = (o, f) => o.name || ((((f || {}).routes || []).find(r => r.value === o.value) || {}).name) || T("ch.route.local");
+  const handoverLabel = (o, f) => (String(o.value).startsWith("use:") ? T("ch.handover.use", handoverName(o, f)) : T("ch.handover." + (o.value === "later" ? "later" : o.value === "stop" ? "stop" : "manual")));
+  window.TadamooHandover = { question: f => handoverQuestion(f || {}), label: handoverLabel };                         // the Required actions tab draws it too
+  /* a limit of TaDaMoo the model met: the limit, the other way when there is one, and the choice; each answer has its own words */
+  function limitQuestion(f) {
+    const bare = s => String(s || "").replace(/\.+$/, ""), what = bare(f.what) + (f.tool ? " (" + f.tool + ")" : "");
+    if (f.step === "meanwhile") return T("ch.limit.meanwhile", what, bare(f.alternative));          // its development is asked for: this request, until the tool is there
+    return [T("ch.q.self_limit", T("ls.limits.kind." + f.limit), what), ...(f.alternative ? [T("ch.limit.alt", bare(f.alternative))] : []), T("ch.limit.ask")].join(" ");
+  }
+  const limitLabel = o => (o.value === "develop" ? T("ch.limit.develop") : o.value === "other" ? T("ch.limit.other") : o.value === "confirm" ? T("ch.limit.yes") : T("ch.limit.wait"));
+  window.TadamooLimit = { question: f => limitQuestion(f || {}), label: limitLabel };                                   // the Required actions tab draws it too
   // "install:2" or "install:2:scripts": the button names the candidate (from the question's facts) and says when its scripts may run
   const capLabel = (o, f) => {
     if (!o.value.startsWith("install:")) return o.value === "cancel" ? T("ch.cap.no") : o.value.startsWith("other:") ? T("ch.cap.said", o.value.slice(6)) : T("ch.cap.other");
@@ -834,7 +859,7 @@
     return ul;
   }
   window.TadamooCap = { candidates: capCandidates, label: capLabel, question: f => T("ch.q.capability_choice", (f || {}).need || "") };   // the Required actions tab draws them too
-  const optLabel = (b, o) => (b.kind === "capability_choice" ? capLabel(o, b.facts) : b.kind === "parked_question" ? (o.label || String(o.value || "").replace(/^other:/, "")) : b.mode === "confirm" && (b.instructions || b.hook) && o.label ? o.label : b.mode === "confirm" ? (o.value === "always" ? T("ch.always", o.rule || "") : o.value === "chat" ? T("ch.chat", o.rule || "") : o.value === "two_off" ? T("ch.twooff") : T(o.value === "confirm" ? (b.kind === "permission" ? "ch.once" : "ch.yes") : "ch.no")) : o.label);
+  const optLabel = (b, o) => (b.kind === "capability_choice" ? capLabel(o, b.facts) : b.kind === "self_limit" ? limitLabel(o) : b.kind === "llm_handover" ? handoverLabel(o, b.facts) : b.kind === "parked_question" ? (o.label || String(o.value || "").replace(/^other:/, "")) : b.mode === "confirm" && (b.instructions || b.hook) && o.label ? o.label : b.mode === "confirm" ? (o.value === "always" ? T("ch.always", o.rule || "") : o.value === "chat" ? T("ch.chat", o.rule || "") : o.value === "two_off" ? T("ch.twooff") : T(o.value === "confirm" ? (b.kind === "permission" ? "ch.once" : "ch.yes") : "ch.no")) : o.label);
 
   /* the sentence of their own for a question left for the person: sent after "other:" */
   function parkedOther(b) {

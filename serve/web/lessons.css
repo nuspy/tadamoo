@@ -27,3 +27,17 @@
 .ls-check { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 6px 0; cursor: pointer; }
 .ls-check input { width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
 .ls-check > span { display: grid; gap: 2px; }
+/* the study of a limit of TaDaMoo and its proposal, read in the page */
+.ls-study { margin: 0; font-size: 14px; color: var(--fg-2); }
+.ls-study.bad { color: var(--warn, #E0A458); }
+.ls-prop { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 10px; display: grid; gap: 8px; min-width: 0; }
+.ls-prop h4 { margin: 0; font: 600 16px/1.4 var(--font-sans); overflow-wrap: anywhere; }
+.ls-prop-part { display: grid; gap: 4px; min-width: 0; }
+.ls-diff { margin: 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 400 12.5px/1.5 var(--font-mono, ui-monospace, Consolas, monospace); overflow-x: auto; white-space: pre; max-height: 60vh; }
+.ls-diff .ls-d-add { color: #7BD88F; }
+.ls-diff .ls-d-del { color: #F28B82; }
+.ls-diff .ls-d-hunk { color: var(--fg-2); }
+.ls-block.ls-wide { column-span: all; max-width: none; }
+.ls-prop .ls-bar2 .btn { min-height: 28px; min-width: 0; padding: 3px 12px; font-size: 13px; }      /* accept and refuse: small with a mouse, full height under a finger */
+@media (pointer: coarse) { .ls-prop .ls-bar2 .btn { min-height: 44px; padding: 4px 14px; } }
+.ls-wide .ls-prop > p, .ls-wide .ls-prop > .ls-prop-part > p, .ls-wide .ls-prop .ls-sum { max-width: 960px; }

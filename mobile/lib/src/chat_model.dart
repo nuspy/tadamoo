@@ -9,6 +9,13 @@ import 'settings.dart';
 
 const shownOutput = 1500;
 
+/// Why the chosen model did not take a call: in the app's language when the harness names the reason, else the provider's own words.
+String routeWhy(Map<String, dynamic> f) {
+  final code = '${f['why_code'] ?? ''}';
+  if (code == 'unreachable' || code == 'no_model') return Texts.t('chat.route.why.$code');
+  return '${f['why'] ?? ''}'.replaceAll(RegExp(r'[.]+$'), '');
+}
+
 /// One conversation as the server lists it.
 class SessionInfo {
   SessionInfo(this.raw);
@@ -466,6 +473,13 @@ class ChatController extends ChangeNotifier {
         j.segs.add(JobSeg(e['stream'] == 'err', '${e['text'] ?? ''}'));
         if (j.segs.length > maxJobSegs) j.segs.removeRange(0, j.segs.length - maxJobSegs);
         break;
+      case 'route': // another model than the chosen one answered, or the chosen one is back
+        String or(Object? s) => '${s ?? ''}'.isEmpty ? Texts.t('chat.route.local') : '$s';
+        final said = e['back'] == true
+            ? Texts.t('chat.route.back', [or(e['label'])])
+            : Texts.t('chat.route.other', [or(e['label']), or(e['chosen']), routeWhy(e)]);
+        _addBlock(Block('note', s: said.isEmpty ? said : said[0].toUpperCase() + said.substring(1)), turn);
+        break;
       case 'auto_approved': // the technical session let this call through in the person's place
         final args = '${e['arguments'] ?? ''}';
         _addBlock(Block('note', s: Texts.t('chat.autoapproved', ['${e['tool'] ?? ''}', args.length > 160 ? args.substring(0, 160) : args])), turn);
@@ -493,7 +507,10 @@ class ChatController extends ChangeNotifier {
         } else if (type == 'course_check') { // the watch on the course: a note to the agent, or a card for the person
           final key = d['stage'] == 'card' ? 'card' : d['kind'] == 'fold' ? 'fold' : 'note';
           _addBlock(Block('note', s: Texts.t('chat.course.$key', ['${d['problem'] ?? ''}'])), turn);
-        } else if (type == 'completion_check') { // the request did not look met: the agent was sent back to finish
+        } else if (type == 'completion_open') { // the final check still finds something after the agent answered its note: said to the person
+          final found = '${d['found'] ?? ''}';
+          _addBlock(Block('note', s: Texts.t('chat.completion.open', [found.length > 300 ? found.substring(0, 300) : found])), turn);
+        } else if (type == 'completion_check') { // the final check found something: the agent was told, once
           final note = '${d['note'] ?? ''}'.replaceFirst(RegExp(r'^\[harness\]\s*'), '');
           _addBlock(Block('note', s: Texts.t('chat.completion', ['${d['round'] ?? ''}', '${d['of'] ?? ''}', note.length > 200 ? note.substring(0, 200) : note])), turn);
         } else if (type == 'long_answer') { // the long answer the harness writes in parts: one line that follows it

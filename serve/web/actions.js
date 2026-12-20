@@ -1,8 +1,8 @@
 "use strict";
 /* Required actions: the one list of what is missing from the person (serve/actions.py): the questions of the conversations, what the plans ask, the changes of a plan to approve or refuse, the
-   requests of the routines and the security authorizations. The tab lists them with their buttons and a field for text where the entry takes it; the number is on the tab. When a new entry arrives
-   while the page is open (and the person is not on the list already) a dialog shows it, one at a time, with the same buttons; each entry is shown once, there are no reminders. What the plans ask
-   keeps its own window (human.js), so it is not shown twice. Everything the server says is put in the page as text. */
+   requests of the routines and the security authorizations. The tab lists them with their buttons and a field for text where the entry takes it; the number is on the tab. A new entry opens no
+   window: the number on the tab changes, and a question of a conversation is answered in that conversation. In the desktop app, with its window in the back, the tray icon says it once.
+   Everything the server says is put in the page as text. */
 (() => {
   const root = document.getElementById("ac-root");
   if (!root) return;
@@ -27,12 +27,12 @@
   /* ---- the pure parts ---- */
   const labelOf = o => (lang() === "en" ? o.label_en || o.label : o.label || o.label_en) || o.value;
   const titleOf = a => (lang() === "en" ? a.title_en || a.title : a.title) || a.id;
-  /* the entries a dialog should announce: not announced on this channel yet, not already shown here, and not a plan's own question (its window shows those) */
+  /* the entries that are new on this channel: not marked as seen on it yet, and not a plan's own question (its window shows those) */
   const toAnnounce = (list, seen) => list.filter(a => !a.notified && !seen.has(a.id) && a.source !== "plan");
   const detailRows = a => {
     const d = a.details || {}, rows = [];
     if (d.instructions) rows.push([T("ac.d.instructions"), String(d.instructions)]);
-    if (d.facts && typeof d.facts === "object" && d.kind !== "capability_choice") Object.entries(d.facts).forEach(([k, v]) => { if (k !== "instructions" && v !== "" && v != null) rows.push([k, typeof v === "string" ? v : JSON.stringify(v)]); });
+    if (d.facts && typeof d.facts === "object" && d.kind !== "capability_choice" && d.kind !== "self_limit" && d.kind !== "llm_handover") Object.entries(d.facts).forEach(([k, v]) => { if (k !== "instructions" && v !== "" && v != null) rows.push([k, typeof v === "string" ? v : JSON.stringify(v)]); });
     if (d.tool) rows.push([T("ac.d.tool"), String(d.tool)]);
     if (d.arguments != null && d.arguments !== "") rows.push([T("ac.d.arguments"), typeof d.arguments === "string" ? d.arguments : JSON.stringify(d.arguments)]);
     if (d.explain) rows.push([T("ac.d.explain"), String(d.explain)]);
@@ -43,9 +43,9 @@
   window.Actions = api;
 
   /* ---- state ---- */
-  const S = { list: [], count: 0, loaded: false, seen: new Set(), queue: [], current: null, msg: "", bad: false, loading: false };
+  const S = { list: [], count: 0, loaded: false, seen: new Set(), msg: "", bad: false, loading: false };
   const active = () => document.body.dataset.view === "actions";
-  let dlg = null, timer = 0;
+  let timer = 0;
 
   /* a question's text as it came: Markdown drawn as in the Chat (its renderer escapes the text first), plain text otherwise */
   function formatted(text) {
@@ -55,14 +55,18 @@
     return box;
   }
 
-  /* ---- one entry, with its answer controls (the list and the dialog draw the same) ---- */
+  /* ---- one entry, with its answer controls ---- */
   function entryView(a, after) {
     const sec = h("article", "ac-item"); sec.dataset.id = a.id; sec.dataset.source = a.source;
     const lab = h("p", "ac-ctx", T("ac.src." + a.source), a.context ? " · " + a.context : "");
     // the options found online: the Chat's own cards (each candidate's facts, warnings and what runs), buttons that name them
     const cap = a.details && a.details.kind === "capability_choice" && window.TadamooCap ? window.TadamooCap : null;
     const facts = cap ? (a.details.facts || {}) : null;
-    const title = h("h3", "ac-q", cap ? cap.question(facts) : titleOf(a));
+    // a limit of TaDaMoo the model met: the Chat's own sentence and the two answers by name
+    const lim = a.details && a.details.kind === "self_limit" && window.TadamooLimit ? window.TadamooLimit : null;
+    // the chosen model did not answer and another provider could take the call: the Chat's own sentence
+    const hand = a.details && a.details.kind === "llm_handover" && window.TadamooHandover ? window.TadamooHandover : null;
+    const title = h("h3", "ac-q", cap ? cap.question(facts) : lim ? lim.question(a.details.facts) : hand ? hand.question(a.details.facts) : titleOf(a));
     sec.append(lab, title);
     if (cap) sec.append(cap.candidates(facts));
     else if (a.text || a.rest) sec.append(formatted([a.rest, a.text].filter(Boolean).join("\n\n")));
@@ -100,7 +104,7 @@
       err.hidden = false;
       if (code === "gone") { S.list = S.list.filter(x => x.id !== a.id); setTimeout(() => { paint(); if (after) after(true); }, 1800); }
     }
-    (a.options || []).forEach((o, i) => bar.append(btn(cap ? cap.label(o, facts) : labelOf(o), i === 0 && a.kind !== "confirm" ? "primary ac-btn" : "ac-btn", () => submit(o.value, field ? field.value.trim() : ""))));
+    (a.options || []).forEach((o, i) => bar.append(btn(cap ? cap.label(o, facts) : lim ? lim.label(o) : hand ? hand.label(o, a.details.facts) : labelOf(o), i === 0 && a.kind !== "confirm" ? "primary ac-btn" : "ac-btn", () => submit(o.value, field ? field.value.trim() : ""))));
     if (a.free && !(a.kind === "task") && !(a.options || []).length) bar.append(btn(T("ac.send"), "primary ac-btn", () => {
       const v = field.value.trim();
       if (!v) { err.textContent = T("ac.e.empty"); err.hidden = false; field.focus(); return; }
@@ -148,33 +152,6 @@
     root.append(list);
   }
 
-  /* ---- the dialog for a new entry: one at a time ---- */
-  function ensureDialog() {
-    if (dlg) return dlg;
-    dlg = document.createElement("dialog");
-    dlg.className = "ac-dlg"; dlg.setAttribute("aria-labelledby", "ac-dlg-h");
-    dlg.addEventListener("close", () => { S.current = null; next(); });
-    dlg.addEventListener("cancel", () => { /* Escape: the same as Later */ });
-    document.body.append(dlg);
-    return dlg;
-  }
-  function next() {
-    if (S.current && !(dlg && dlg.open)) S.current = null;                 // a dialog that is closed shows nothing, whatever the event said
-    if (S.current || !S.queue.length || typeof HTMLDialogElement === "undefined") return;
-    if (active()) { S.queue = []; return; }
-    const a = S.queue.shift();
-    if (!S.list.some(x => x.id === a.id)) { next(); return; }                // answered meanwhile
-    S.current = a;
-    const d = ensureDialog();
-    const closeBtn = btn(T("ac.later"), "ac-btn", () => d.close());
-    const listBtn = btn(T("ac.open.list"), "ac-btn ac-link", () => { d.close(); location.hash = "actions"; });
-    const head = h("h2", "ac-dlg-h", T("ac.new.title")); head.id = "ac-dlg-h";
-    d.replaceChildren(h("div", "ac-dlg-body", head, entryView(a, done => { if (done) d.close(); }), h("div", "ac-dlg-foot", closeBtn, listBtn)));
-    try { d.showModal(); } catch (e) { S.current = null; return; }
-    const first = d.querySelector(".ac-buttons button, .ac-field");
-    if (first) first.focus({ preventScroll: true });
-    call("POST", "api/actions/notified", { ids: [a.id], channel: CHANNEL });
-  }
   /* in the desktop app the window may be hidden in the tray or behind others: the app shows a balloon of the tray icon (channel desktop) and, when it is clicked, opens this tab */
   const app = window.chrome && window.chrome.webview;
   const inBack = () => document.hidden || !document.hasFocus();
@@ -186,9 +163,7 @@
       try { app.postMessage({ type: "actionsNew", count: S.list.length, items: fresh.slice(0, 3).map(a => ({ title: titleOf(a), context: a.context || "" })) }); } catch (e) { /* the app does not take it */ }
       return;
     }
-    if (active() || document.hidden) { call("POST", "api/actions/notified", { ids: fresh.map(a => a.id), channel: CHANNEL }); return; }
-    S.queue.push(...fresh);
-    next();
+    call("POST", "api/actions/notified", { ids: fresh.map(a => a.id), channel: CHANNEL });          // no window: the number on the tab says it
   }
 
   async function refresh() {

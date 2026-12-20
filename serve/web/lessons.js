@@ -8,7 +8,8 @@
 
   const ARM_MS = 4000;
   const RESULTS = ["done", "stalled", "abandoned", "stopped", "failed"];
-  let S = null, folder = "", note = "", info = "", editing = "", armed = "", promo = null, armTimer = 0, stepsOn = true;
+  let S = null, folder = "", note = "", info = "", editing = "", armed = "", promo = null, armTimer = 0, stepsOn = true, limitsOn = false, limits = [];
+  let shown = "", proposals = {}, limitsEl = null, studyTimer = 0;      // the limit whose proposal is open, the proposals read so far, the block of the limits, the watch on a running study
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; return b; };
   const errText = r => (r.data && r.data.error && r.data.error.message) || `HTTP ${r.status}`;
@@ -27,7 +28,58 @@
     S = r.data; folder = S.folder;
     const n = await api("GET", "api/next-steps");
     if (n.ok) stepsOn = !!n.data.on;
+    const m = await api("GET", "api/self-limits");
+    if (m.ok) { limitsOn = !!m.data.on; limits = m.data.limits || []; }
     paint();
+  }
+  async function setLimits(on) {
+    const r = await api("POST", "api/self-limits", { on });
+    note = r.ok ? "" : errText(r);
+    if (r.ok) limitsOn = !!r.data.on;
+    paint();
+  }
+  async function decideLimit(key, state) {
+    const r = await api("POST", "api/self-limits/decide", { key, state });
+    note = r.ok ? "" : errText(r);
+    if (r.ok) limits = r.data.limits || [];
+    paint();
+  }
+  /* the study of a limit (an author model writes the proposed change, a judge model checks it) and the person's answer to its proposal */
+  async function studyLimit(key, stop) {
+    const r = await api("POST", "api/self-limits/study", stop ? { key, stop: true } : { key });
+    note = r.ok ? "" : errText(r);
+    if (r.ok) limits = r.data.limits || [];
+    paintLimits();
+  }
+  async function answerProposal(key, decision) {
+    const r = await api("POST", "api/self-limits/proposal", { key, decision });
+    note = r.ok ? "" : errText(r);
+    if (r.ok) { limits = r.data.limits || []; if (decision === "refuse") shown = ""; }
+    paint();
+  }
+  async function openProposal(key) {
+    if (shown === key) { shown = ""; paintLimits(); return; }
+    shown = key;
+    if (!proposals[key]) {
+      const r = await api("GET", "api/self-limits/proposal?" + new URLSearchParams({ key }));
+      if (r.ok) proposals[key] = r.data; else note = errText(r);
+    }
+    paintLimits();
+  }
+  /* while a study runs the list is read again every few seconds; only the block of the limits is drawn again, so what the person is writing below stays */
+  async function watchStudies() {
+    clearTimeout(studyTimer);
+    if (!limits.some(l => l.study && l.study.state === "running") || !host.isConnected) return;
+    studyTimer = setTimeout(async () => {
+      const m = await api("GET", "api/self-limits");
+      if (m.ok) { limits = m.data.limits || []; limits.forEach(l => { if (l.proposal && proposals[l.key] && proposals[l.key].at !== l.proposal.at) delete proposals[l.key]; }); }
+      paintLimits();
+    }, 4000);
+  }
+  function paintLimits() {
+    const old = limitsEl;                                   // limitsBlock() makes the new block the current one
+    if (!old || !old.isConnected) { paint(); return; }
+    old.replaceWith(limitsBlock());
   }
   async function setSteps(on) {
     const r = await api("POST", "api/next-steps", { on });
@@ -79,6 +131,87 @@
     text.append(el("b", "", T("ls.steps.title")), el("span", "help", T("ls.steps.help")));
     row.append(cb, text);
     box.append(row);
+    return box;
+  }
+  /* ---- the limits of TaDaMoo itself that the model reports: the switch, and the list of what the person chose in the Chat, with what they can take off it ---- */
+  /* a diff as text, one line each: what is added and what is removed also carry their sign, so the colour is not the only mark */
+  function diffView(diff) {
+    const pre = el("pre", "ls-diff");
+    String(diff || "").split("\n").forEach(line => pre.append(el("span", line.startsWith("+") && !line.startsWith("+++") ? "ls-d-add" : line.startsWith("-") && !line.startsWith("---") ? "ls-d-del" : line.startsWith("@@") ? "ls-d-hunk" : "", line + "\n")));
+    return pre;
+  }
+  const bullets = (title, items) => { const box = el("div", "ls-prop-part"); box.append(el("b", "", title)); const ul = el("ul", "ls-sum"); items.forEach(x => ul.append(el("li", "", x))); box.append(ul); return box; };
+  /* the whole proposal, in the page: the analysis and the plan, what a program checked, the judge's reading, every changed file with its explanation and its diff */
+  function proposalView(l, p) {
+    const box = el("div", "ls-prop"), pr = p.proposal || {}, c = p.checks || {}, j = p.judge || {}, t = c.tests || {};
+    box.append(el("h4", "", pr.title || ""));
+    if (p.models) box.append(el("p", "help", T("ls.prop.models", p.models.author || "—", p.models.judge || "—")));
+    box.append(labelled(T("ls.prop.analysis"), pr.analysis || ""), labelled(T("ls.prop.plan"), pr.plan || ""));
+    const cap = pr.capability;                              // what the harness will list among its own capabilities once the change is installed
+    if (cap) box.append(labelled(T("ls.prop.capability"), T("ls.prop.capability.text", cap.id, cap.what, cap.when, (cap.tools || []).join(", "))));
+    box.append(labelled(T("ls.prop.checked"), [T("ls.prop.applies"), T(c.compiles ? "ls.prop.compiles" : "ls.prop.compiles.no"), T("ls.prop.size", c.files || 0, c.added || 0, c.removed || 0),
+      T("ls.prop.class." + (c.risk_class === 2 ? 2 : 1)), t.ran ? T(t.passed ? "ls.prop.tests.ok" : "ls.prop.tests.bad", t.summary || "") : T("ls.prop.tests.none")].join(" ")));
+    box.append(labelled(T("ls.prop.judge"), T("ls.prop.verdict." + (["approve", "revise", "reject"].includes(j.verdict) ? j.verdict : "unread")) + (j.summary ? " " + j.summary : "")));
+    if ((p.rounds || []).some(r => r.kept === false)) box.append(el("p", "help", T("ls.prop.kept.first")));      // the author's correction broke its own tests: this is the version before it
+    if ((j.problems || []).length) box.append(bullets(T("ls.prop.problems"), j.problems));
+    if ((j.risks || []).length) box.append(bullets(T("ls.prop.judge.risks"), j.risks));
+    if ((pr.risks || []).length) box.append(bullets(T("ls.prop.risks"), pr.risks));
+    if ((pr.tests || []).length) box.append(bullets(T("ls.prop.tests"), pr.tests));
+    if (t.ran && !t.passed && t.output) { const out = el("details", "ls-prop-part"); out.append(el("summary", "", T("ls.prop.tests.output")), el("pre", "ls-diff", t.output)); box.append(out); }
+    if (!(pr.changes || []).length) box.append(el("p", "dim", T("ls.prop.nochange")));
+    (pr.changes || []).forEach(ch => {
+      const part = el("div", "ls-prop-part");
+      part.append(el("b", "", T(ch.kind === "new" ? "ls.prop.file.new" : "ls.prop.file.edit", ch.path, ch.added || 0, ch.removed || 0)), el("p", "ls-situation", ch.explanation || ""), diffView(ch.diff));
+      box.append(part);
+    });
+    const bar = el("div", "ls-bar2");
+    if (l.state === "proposed") bar.append(btn(T("ls.prop.accept"), "primary", () => answerProposal(l.key, "accept")), btn(T("ls.prop.refuse"), "", () => answerProposal(l.key, "refuse")));
+    box.append(el("p", "help", T(l.state === "accepted" ? "ls.prop.accepted" : "ls.prop.nothing")), bar);
+    return box;
+  }
+  function limitsBlock() {
+    const box = el("div", "ls-block" + (shown && proposals[shown] ? " ls-wide" : "")), row = el("label", "ls-check"), cb = el("input");      // an open proposal takes the whole width: code is read in long lines
+    limitsEl = box;
+    cb.type = "checkbox"; cb.id = "ls-limits-on"; cb.checked = limitsOn; cb.onchange = () => setLimits(cb.checked);
+    const text = el("span", "");
+    text.append(el("b", "", T("ls.limits.title")), el("span", "help", T("ls.limits.help")));
+    row.append(cb, text);
+    box.append(row);
+    const listed = limits.filter(l => l.state !== "dismissed");
+    if (!listed.length) { box.append(el("p", "dim", T("ls.limits.none"))); return box; }
+    const list = el("ul", "ls-list ls-limits");
+    listed.forEach(l => {
+      const li = el("li", "ls-card"), head = el("div", "ls-head"), bar = el("div", "ls-bar2");
+      head.append(el("span", "ls-tag", T("ls.limits.kind." + l.kind)), ...(l.tool ? [el("span", "ls-meta", l.tool)] : []), el("span", "ls-meta", T("ls.limits.state." + l.state)), el("span", "ls-meta", T("ls.limits.times", l.times)));
+      li.append(head, el("p", "ls-situation", l.what));
+      if (l.alternative) li.append(labelled(T("ls.limits.alternative"), l.alternative));
+      (l.waiting || []).forEach(w => li.append(labelled(T("ls.limits.waiting"), w.request)));       // the requests left for the new tool
+      const st = l.study || {}, developing = ["study", "proposed", "accepted"].includes(l.state);
+      if (st.state === "running") {
+        const line = el("p", "ls-study", T("ls.study.running", st.step || 0, st.note ? T("ls.study.tool." + (["list_dir", "read_file", "search", "propose", "tests", "judge"].includes(st.note) ? st.note : "other")) : ""));
+        line.setAttribute("role", "status");
+        li.append(line);
+        bar.append(btn(T("ls.study.stop"), "", () => studyLimit(l.key, true)));
+      } else if (developing && (st.state === "failed" || st.state === "stopped")) {
+        li.append(el("p", "ls-study bad", T(st.state === "stopped" ? "ls.study.stopped" : "ls.study.failed", st.error || "")));
+        bar.append(btn(T("ls.study.again"), "primary", () => studyLimit(l.key)));
+      } else if (l.state === "study") bar.append(btn(T("ls.study.start"), "primary", () => studyLimit(l.key)));
+      if (l.proposal) {
+        const p = l.proposal;
+        li.append(labelled(T("ls.prop.short"), [p.title, T("ls.prop.size", p.files.length, p.added, p.removed), T("ls.prop.class." + (p.risk_class === 2 ? 2 : 1)),
+          T("ls.prop.verdict." + (["approve", "revise", "reject"].includes(p.verdict) ? p.verdict : "unread")), p.tests ? T(p.tests_passed ? "ls.prop.tests.ok" : "ls.prop.tests.bad", p.tests) : ""].filter(Boolean).join(" ")));
+        const open = btn(T(shown === l.key ? "ls.prop.hide" : "ls.prop.show"), shown === l.key ? "" : "primary", () => openProposal(l.key));
+        open.setAttribute("aria-expanded", shown === l.key ? "true" : "false");
+        bar.append(open);
+        if (l.state !== "study" && st.state !== "running") bar.append(btn(T("ls.study.again"), "", () => studyLimit(l.key)));
+      }
+      bar.append(btn(T("ls.limits.remove"), "ghost", () => decideLimit(l.key, "dismissed")));
+      li.append(bar);
+      if (shown === l.key && proposals[l.key]) li.append(proposalView(l, proposals[l.key]));
+      list.append(li);
+    });
+    box.append(list);
+    watchStudies();
     return box;
   }
   function repeatsBlock() {
@@ -198,7 +331,7 @@
     if (!S) { host.replaceChildren(el("p", "dim", note || T("ls.loading"))); return; }
     const focus = document.activeElement && document.activeElement.id, repeated = repeatsBlock();
     host.replaceChildren(el("p", "ls-intro", T("ls.intro")), ...(note ? [el("p", "ls-bad", note)] : []), ...(info ? [el("p", "ls-ok", info)] : []),
-      stepsSwitch(), folderBar(), summary(), ...(repeated ? [repeated] : []), group(T("ls.project.title", S.project.length), S.project, "ls.empty"), group(T("ls.global.title", S.global.length), S.global, "ls.empty.global"), addForm());
+      stepsSwitch(), limitsBlock(), folderBar(), summary(), ...(repeated ? [repeated] : []), group(T("ls.project.title", S.project.length), S.project, "ls.empty"), group(T("ls.global.title", S.global.length), S.global, "ls.empty.global"), addForm());
     const again = focus && document.getElementById(focus);
     if (again && again !== document.activeElement) again.focus();
   }

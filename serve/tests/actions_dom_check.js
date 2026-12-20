@@ -45,11 +45,11 @@ async function main() {
     await waitFor(`!!q("#tab-actions") && typeof view === "function"`, "the page");
     await sleep(600);
 
-    await check(`${tag}: what was already waiting when the page opened is not announced by a dialog, and the number is on the tab`, async () => {
+    await check(`${tag}: what was already waiting when the page opened opens no window, and the number is on the tab`, async () => {
       await waitFor(`!!q("#tab-actions .ac-badge")`, "the number on the tab", 60);
       const n = await ev(`return q("#tab-actions .ac-badge").textContent`);
       if (n !== "2") throw new Error("the number on the tab is " + n);
-      if (await ev(`return !!q(".ac-dlg[open]")`)) throw new Error("a dialog announced what was already waiting");
+      if (await ev(`return qa("dialog .ac-item").length`)) throw new Error("a window announced what was already waiting");
     });
 
     await check(`${tag}: the tab lists the entries with their buttons, big enough, and what caused a security authorization`, async () => {
@@ -90,30 +90,22 @@ async function main() {
       if (st.status !== "approved") throw new Error("the first answer did not win: " + st.status);
     });
 
-    await check(`${tag}: a new entry arrives while another tab is open: a dialog shows it once, with the buttons; it is not shown again after it is closed`, async () => {
+    await check(`${tag}: a new entry arrives while another tab is open: no window opens, the number on the tab says it, and it is answered from the tab`, async () => {
       await ev(`q("#tab-cron").click(); return 1;`);
+      const before = Number(await ev(`return (q("#tab-actions .ac-badge") || {}).textContent || "0"`)), windows = await ev(`return qa("dialog[open]").length`);
       const made = await jpost("api/agent/approvals", { run: "r3", tool: "write_file", arguments: { path: "x.txt" }, effect: "writes" });
-      try { await waitFor(`!!q(".ac-dlg[open] .ac-item")`, "the dialog", 120); } catch (e) { throw new Error(e.message + " | made " + JSON.stringify(made) + " | api " + JSON.stringify((await jget("api/actions?channel=web")).actions.map(a => [a.id, a.notified])) + " | page " + await ev(`return "hidden=" + document.hidden + " vis=" + document.visibilityState + " view=" + document.body.dataset.view + " dlgs=" + qa("dialog").length + " badge=" + ((q("#tab-actions .ac-badge") || {}).textContent)`)); }
-      const d = JSON.parse(await ev(`const dlg = q(".ac-dlg[open]"); const small = qa("button, summary", dlg).filter(e => { const b = e.getBoundingClientRect(); return b.height < 43.5; }).map(e => e.textContent.trim()); const r = dlg.getBoundingClientRect();
-        return JSON.stringify({ buttons: qa(".ac-item button.ac-btn", dlg).map(b => b.textContent.trim()), small, inside: r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1, text: dlg.textContent })`));
-      if (d.buttons.length !== 2 || !/write_file/.test(d.text)) throw new Error("the dialog " + JSON.stringify(d));
-      if (mobile && d.small.length) throw new Error("controls under 44 px in the dialog: " + d.small.join(", "));
-      if (!d.inside) throw new Error("the dialog does not fit the screen");
-      await ev(`qa(".ac-dlg[open] .ac-item button.ac-btn")[1].click(); return 1;`);           // deny
-      await waitFor(`!q(".ac-dlg[open]")`, "the dialog closes");
+      try { await waitFor(`Number((q("#tab-actions .ac-badge") || {}).textContent || "0") === ${before + 1}`, "the number on the tab goes up", 120); } catch (e) { throw new Error(e.message + " | made " + JSON.stringify(made) + " | api " + JSON.stringify((await jget("api/actions?channel=web")).actions.map(a => [a.id, a.notified])) + " | page " + await ev(`return "hidden=" + document.hidden + " view=" + document.body.dataset.view + " badge=" + ((q("#tab-actions .ac-badge") || {}).textContent)`)); }
+      await sleep(9500);                                                                              // a whole poll later: still no window
+      const page = JSON.parse(await ev(`return JSON.stringify({ open: qa("dialog[open]").length, withEntry: qa("dialog .ac-item").length })`));
+      if (page.open !== windows || page.withEntry) throw new Error("a window announced the entry: " + JSON.stringify(page) + " before " + windows);
+      const row = (await jget("api/actions?channel=web")).actions.find(a => a.id === "approval:" + made.body.id);
+      if (!row || row.notified !== true) throw new Error("the entry is not marked as seen on this channel: " + JSON.stringify(row));
+      await ev(`q("#tab-actions").click(); return 1;`);
+      await waitFor(`qa("#ac-root .ac-item").some(e => e.textContent.includes("write_file"))`, "the entry in the tab");
+      await ev(`const it = qa("#ac-root .ac-item").find(e => e.textContent.includes("write_file")); qa("button.ac-btn", it)[1].click(); return 1;`);           // deny
+      await waitFor(`!qa("#ac-root .ac-item").some(e => e.textContent.includes("write_file"))`, "the answered entry goes");
       const st = await jget("api/agent/approvals/" + made.body.id);
-      if (st.status !== "denied") throw new Error("the answer of the dialog did not arrive: " + st.status);
-      const mine = (await jget("api/actions?channel=web")).actions.filter(a => a.id === "approval:" + made.body.id);
-      if (mine.length) throw new Error("an answered entry is still listed");
-      const again = await jpost("api/agent/approvals", { run: "r4", tool: "shell", arguments: { cmd: "date" } });
-      await ev(`await wait(300); qa(".ac-dlg[open] .ac-item").length; return 1;`);
-      try { await waitFor(`!!q(".ac-dlg[open]")`, "a second new entry gets its own dialog", 120); } catch (e) { throw new Error(e.message + " | api " + JSON.stringify((await jget("api/actions?channel=web")).actions.map(a => [a.id, a.notified])) + " | again " + again.body.id + " | page " + await ev(`return "hidden=" + document.hidden + " view=" + document.body.dataset.view + " ac=" + qa(".ac-dlg").length + " items=" + qa(".ac-dlg .ac-item").length`)); }
-      await ev(`q(".ac-dlg[open] .ac-dlg-foot .btn").click(); return 1;`);                       // Later
-      await waitFor(`!q(".ac-dlg[open]")`, "Later closes it");
-      await sleep(9500);                                                                              // a whole poll later: it is not shown again
-      if (await ev(`return !!q(".ac-dlg[open]")`)) throw new Error("the entry was announced twice");
-      const row = (await jget("api/actions?channel=web")).actions.find(a => a.id === "approval:" + again.body.id);
-      if (!row || row.notified !== true) throw new Error("the entry is not marked as announced: " + JSON.stringify(row));
+      if (st.status !== "denied") throw new Error("the answer of the tab did not arrive: " + st.status);
     });
     if (pageErrors.length) out.push({ name: `${tag}: no script error`, ok: false, error: pageErrors.splice(0).join(" ;; ") });
   } finally {
