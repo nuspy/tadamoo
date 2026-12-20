@@ -44,3 +44,6 @@ tools/convert/libfp4q_cuda.so
 tools/convert/fp4q_cuda.dll
 tools/convert/fp4q_cuda.exp
 tools/convert/fp4q_cuda.lib
+
+# transcribe.cpp for the Android app's speech recognition: fetched by mobile/tool/fetch_transcribe_cpp.py
+third_party/transcribe.cpp/

@@ -1,7 +1,7 @@
 "use strict";
 // Drives the voice of the Chat in a real headless browser with a fake microphone: node chatvoice_dom_check.js <url> <browser exe> <fake audio wav>.
 // Prints [{name, ok, error}] as JSON (read by test_chatvoice_page.py). The fake microphone plays a burst of noise followed by a long silence, so the page's own
-// detection of the end of speech is what stops the recording. transcribe and tts/test are answered by the page's fetch stub, which records what was sent;
+// detection of the end of speech is what stops the recording. the recognition (LocalStt) and tts/test are answered by the page's stubs, which record what was sent;
 // the conversation is the real one on the scripted mock-engine server.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os");
 const { closeEdge } = require("./edge_profile");
@@ -42,14 +42,14 @@ async function main() {
       const reply = (o, s = 200) => Promise.resolve(new Response(JSON.stringify(o), { status: s, headers: { "Content-Type": "application/json" } }));
       window.fetch = async (u, o) => {
         const url = String(u);
-        if (url.startsWith("transcribe")) {
-          const f = o.body.get("file");
-          window.__vc.stt.push({ url, size: f.size, type: f.type, head: new TextDecoder().decode(new Uint8Array(await f.slice(0, 4).arrayBuffer())) });
-          return window.__vc.sttFail ? reply({ status: "error", message: "the speech model is not installed" }, 409) : reply({ text: window.__vc.said[Math.min(window.__vc.stt.length, 2) - 1] });
-        }
         if (url.startsWith("tts/test")) { window.__vc.tts.push(JSON.parse(o.body)); return window.__vc.ttsFail ? reply({ status: "error", message: "no voice installed" }, 409) : reply({ status: "ok", audio_b64: "${TINY_WAV}", duration_ms: 500 }); }
         return window.__real(u, o);
       };
+      window.LocalStt = { transcribe: async (pcm, lang) => {          // the recognition runs in the browser: what it is given is the 16 kHz samples
+        window.__vc.stt.push({ url: "local?lang=" + lang, size: pcm.length, type: pcm.constructor.name, head: "PCM" });
+        if (window.__vc.sttFail) throw new Error("the speech model is not installed");
+        return window.__vc.said[Math.min(window.__vc.stt.length, 2) - 1];
+      } };
       const play = HTMLMediaElement.prototype.play;
       HTMLMediaElement.prototype.play = function () { window.__vc.plays++; return play.call(this); };`;
     await send("Page.addScriptToEvaluateOnNewDocument", { source: "try { localStorage.removeItem('tadamoo.chatvoice'); } catch (e) { /* none */ }" });
@@ -82,14 +82,14 @@ async function main() {
         await fits("the voice bar");
       });
 
-      await check(`${vname}: Talk records until the speaker stops, sends a 16 kHz WAV for the language, puts the words in the message and sends them`, async () => {
+      await check(`${vname}: Talk records until the speaker stops, recognizes the 16 kHz samples in the browser for the language, puts the words in the message and sends them`, async () => {
         const before = await answers();
         await ev(`q("#vc-mic").click(); return 1;`);
         await waitFor(`q("#vc-mic").classList.contains("rec") && /Listening/.test(q("#vc-state").textContent)`, "the recording state");
         if (!/^Stop$/.test(await ev(`return q("#vc-mic").textContent.trim();`))) throw new Error("the button does not say Stop while recording");
         await waitFor(`window.__vc.stt.length === 1`, "the transcription call").catch(async e => { throw new Error(e.message + " | state=" + await ev(`return q("#vc-state").textContent + " stt=" + JSON.stringify(window.__vc.stt) + " rec=" + q("#vc-mic").className;`)); });
         const stt = JSON.parse(await ev(`return JSON.stringify(window.__vc.stt[0]);`));
-        if (stt.head !== "RIFF" || stt.size < 8000 || stt.url !== "transcribe?lang=en") throw new Error(JSON.stringify(stt));
+        if (stt.head !== "PCM" || stt.type !== "Float32Array" || stt.size < 4000 || stt.url !== "local?lang=en") throw new Error(JSON.stringify(stt));
         await waitFor(`qa("#amsgs .cmsg.user").some(m => /Write one sentence about the sea/.test(m.textContent))`, "the message sent");
         await waitFor(async () => true, "x").catch(() => 0);
         await waitFor(`qa("#amsgs .aend").length === ${before + 1}`, "the answer");

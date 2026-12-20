@@ -27,7 +27,7 @@ from tadamoo import telegram as tg
 from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
 from serve import ROOT, a2a_api, a2a_server, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
-from serve import origin_guard, voice_avatar, voice_calls, voice_connector, voice_gateway_relay, voice_phone_call, voice_zonos3
+from serve import origin_guard, voice_avatar, voice_stt_web, voice_calls, voice_connector, voice_gateway_relay, voice_phone_call, voice_zonos3
 from serve import monitor, voice_clone_sample
 from serve.api.families import unimplemented_family
 from serve import setup_api
@@ -1468,6 +1468,22 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                                   client=f"key:{self._key_row['id']}" if self._key_row else "master" if self.remote_listener else "this-pc")
                     else:
                         self._json(200, voice_gateway_relay.info([{"slug": x["slug"], "name": x["name"]} for x in self._personas().store.list()]))     # names only: a phone may choose one, not read it
+            elif path == "/api/voice/stt-web" or path.startswith("/api/voice/stt-web/"):     # what a browser needs to recognize speech by itself (serve/voice_stt_web.py)
+                found = voice_stt_web.resolve(path[len("/api/voice/stt-web/"):]) if path != "/api/voice/stt-web" else None
+                if path == "/api/voice/stt-web":
+                    self._json(200, voice_stt_web.info())
+                elif found is None:
+                    self._json(404, {"error": {"type": "not_found", "message": "not one of the files of the browser's speech recognition, or not installed (python -m serve.voice_stt_web install)"}})
+                else:
+                    self._send_static_file(*found)
+            elif path == "/api/voice/stt-mobile" or path.startswith("/api/voice/stt-mobile/"):  # the model the Android app keeps on the phone (serve/voice_stt_web.py)
+                found = voice_stt_web.mobile_resolve(path[len("/api/voice/stt-mobile/"):]) if path != "/api/voice/stt-mobile" else None
+                if path == "/api/voice/stt-mobile":
+                    self._json(200, voice_stt_web.mobile_info())
+                elif found is None:
+                    self._json(404, {"error": {"type": "not_found", "message": "not the speech model of the phone, or not installed (python -m serve.voice_stt_web install)"}})
+                else:
+                    self._send_static_file(*found)
             elif path == voice_avatar.BASE or path.startswith(voice_avatar.BASE + "/"):      # the avatar: settings, the preview stream, a portrait (serve/voice_avatar.py)
                 if self._authorized():
                     voice_avatar.get(self, path)
@@ -3572,6 +3588,45 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             self._cors()
             self.end_headers()
             self.wfile.write(data)
+
+        def _send_static_file(self, file, ctype):
+            """A file of the browser's speech recognition: whole or a byte range of it (the loader asks for the first byte to learn that a file exists),
+            cached for good (the revision of each file is pinned)."""
+            size = file.stat().st_size
+            start, end, status = 0, size - 1, 200
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)", (self.headers.get("Range") or "").strip())
+            if m and (m.group(1) or m.group(2)):
+                if m.group(1):
+                    start = int(m.group(1))
+                    end = min(int(m.group(2)), size - 1) if m.group(2) else size - 1
+                else:
+                    start = max(size - int(m.group(2)), 0)
+                if start >= size or start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                status = 206
+            self.send_response(status)
+            self.send_header("Content-Type", ctype)
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable")
+            if status == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.send_header("Content-Length", str(end - start + 1))
+            self._cors()
+            self.end_headers()
+            left = end - start + 1
+            with file.open("rb") as f:
+                f.seek(start)
+                while left > 0:
+                    block = f.read(min(1 << 20, left))
+                    if not block:
+                        break
+                    self.wfile.write(block)
+                    left -= len(block)
 
         def _send_file(self, file, ctype, name, inline):
             size = file.stat().st_size

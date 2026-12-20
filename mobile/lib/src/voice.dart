@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart';
 
+import 'api.dart';
 import 'i18n.dart';
 import 'settings.dart';
 
@@ -18,6 +22,9 @@ class Voice extends ChangeNotifier {
   bool speaking = false;
   bool listening = false;
   String? problem;
+
+  /// The share of the speech model fetched from the PC while it comes down (0 to 1), else null.
+  double? modelProgress;
 
   /// What the phone's voice said when it could not read (shown once by the chat, then cleared).
   String? speechProblem;
@@ -88,6 +95,67 @@ class Voice extends ChangeNotifier {
   Timer? _again;
   void Function(String text, bool done)? _onText;
 
+  // The engine of this app, chosen on the PC (Settings > Voice, "stt-clients"): cohere is Cohere Transcribe 2 Nano on this phone, system is the
+  // phone's own recognizer. The PC is asked at each start; when it cannot be reached, the last choice stands.
+  String _engine = 'cohere';
+
+  Future<String> _engineChoice() async {
+    try {
+      final r = await Api(settings).get('/api/voice/stt-clients');
+      final v = '${r['android'] ?? ''}';
+      if (v == 'cohere' || v == 'system') _engine = v;
+    } catch (_) {}
+    return _engine;
+  }
+
+  /// The speech model on this phone: null when it is there (fetched from the PC if it was not, once), else what is wrong, said to the person.
+  Future<String?> _ensureNano() async {
+    final info = await _channel.invokeMapMethod<String, Object?>('nano');
+    if (info == null) return Texts.t('stt.err.model', ['?']);
+    if (info['have'] == true) return null;
+    final dir = '${info['dir']}', file = '${info['file']}';
+    final api = Api(settings);
+    final client = http.Client();
+    try {
+      final meta = await api.get('/api/voice/stt-mobile');
+      if (meta['installed'] != true || '${meta['file']}' != file) return Texts.t('stt.err.model', [Texts.t('stt.err.notonpc')]);
+      final size = (meta['size'] as num).toInt();
+      final res = await client.send(http.Request('GET', api.uri('/api/voice/stt-mobile/$file'))..headers.addAll(api.headers));
+      if (res.statusCode != 200) return Texts.t('stt.err.model', ['HTTP ${res.statusCode}']);
+      final part = File('$dir/$file.part');
+      final sink = part.openWrite();
+      final hash = crypto.sha256.startChunkedConversion(_Digest());
+      var got = 0;
+      try {
+        await for (final chunk in res.stream) {
+          sink.add(chunk);
+          hash.add(chunk);
+          got += chunk.length;
+          modelProgress = got / size;
+          notifyListeners();
+        }
+      } finally {
+        await sink.close();
+      }
+      hash.close();
+      final same = got == size && _Digest.last == '${meta['sha256']}';
+      if (!same) {
+        await part.delete();
+        return Texts.t('stt.err.model', [Texts.t('stt.err.damaged')]);
+      }
+      await part.rename('$dir/$file');
+      return null;
+    } on ApiError catch (e) {
+      return Texts.t('stt.err.model', [e.message]);
+    } catch (e) {
+      return Texts.t('stt.err.model', ['$e']);
+    } finally {
+      client.close();
+      modelProgress = null;
+      notifyListeners();
+    }
+  }
+
   static const _recoverable = {'error_no_match', 'error_speech_timeout', 'error_busy'};
   static const _quickLimit = 5;
 
@@ -101,7 +169,18 @@ class Voice extends ChangeNotifier {
     _quick = 0;
     problem = null;
     try {
-      if (!_sttReady) _sttReady = await _stt.initialize();            // asks for the microphone
+      _engine = await _engineChoice();
+      if (_engine == 'cohere') {
+        _sttReady = await _stt.initialize();                          // asks for the microphone; the recognition itself is not the phone's
+        if (!_sttReady) return false;
+        final missing = await _ensureNano();
+        if (missing != null) {
+          problem = missing;
+          return false;
+        }
+      } else if (!_sttReady) {
+        _sttReady = await _stt.initialize();                          // asks for the microphone
+      }
       if (!_sttReady) return false;
       _channel.setMethodCallHandler(_event);
       _wanted = true;
@@ -120,7 +199,7 @@ class Voice extends ChangeNotifier {
     _said = '';
     _since = DateTime.now();
     _open = true;
-    final started = await _channel.invokeMapMethod<String, Object?>('start', {'locale': _locale.replaceAll('_', '-')});
+    final started = await _channel.invokeMapMethod<String, Object?>('start', {'locale': _locale.replaceAll('_', '-'), 'engine': _engine == 'cohere' ? 'nano' : 'system'});
     if (started?['ok'] != true) {
       _wanted = false;
       _open = false;
@@ -218,4 +297,15 @@ class Voice extends ChangeNotifier {
     listening = false;
     notifyListeners();
   }
+}
+
+/// Keeps the hex of the last digest it was given (the sink of a chunked SHA-256).
+class _Digest implements Sink<crypto.Digest> {
+  static String last = '';
+
+  @override
+  void add(crypto.Digest data) => last = data.toString();
+
+  @override
+  void close() {}
 }

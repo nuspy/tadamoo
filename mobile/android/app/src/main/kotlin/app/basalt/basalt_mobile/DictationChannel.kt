@@ -21,6 +21,7 @@ import io.flutter.plugin.common.MethodChannel
 class DictationChannel(private val activity: Activity, messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
     private val channel = MethodChannel(messenger, "app.basalt/dictation")
     private var recognizer: SpeechRecognizer? = null
+    private var nano: NanoRecognizer? = null
     private var generation = 0
 
     init {
@@ -30,9 +31,11 @@ class DictationChannel(private val activity: Activity, messenger: BinaryMessenge
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         try {
             when (call.method) {
-                "start" -> result.success(start(call.argument<String>("locale") ?: ""))
+                "start" -> result.success(start(call.argument<String>("locale") ?: "", call.argument<String>("engine") ?: "system"))
+                "nano" -> result.success(mapOf("dir" to activity.filesDir.absolutePath, "file" to NanoStt.FILE, "have" to NanoStt.file(activity.filesDir).isFile))
                 "stop" -> {
                     recognizer?.stopListening()
+                    nano?.stop()
                     result.success(null)
                 }
                 "cancel" -> {
@@ -46,10 +49,11 @@ class DictationChannel(private val activity: Activity, messenger: BinaryMessenge
         }
     }
 
-    private fun start(locale: String): Map<String, Any> {
+    private fun start(locale: String, engine: String): Map<String, Any> {
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             return mapOf("ok" to false, "problem" to "error_permission")
         }
+        if (engine == "nano") return startNano(locale)
         if (!SpeechRecognizer.isRecognitionAvailable(activity)) return mapOf("ok" to false, "problem" to "error_no_recognizer")
         drop()
         val mine = ++generation
@@ -72,7 +76,25 @@ class DictationChannel(private val activity: Activity, messenger: BinaryMessenge
         return mapOf("ok" to true, "segmented" to segmented)
     }
 
+    /** Cohere Transcribe 2 Nano, on this phone: the model file is the one voice.dart fetched from the PC. */
+    private fun startNano(locale: String): Map<String, Any> {
+        val file = NanoStt.file(activity.filesDir)
+        if (!file.isFile) return mapOf("ok" to false, "problem" to "error_no_model")
+        drop()
+        val mine = ++generation
+        val language = locale.substringBefore('-').substringBefore('_').lowercase()
+        val made = NanoRecognizer(file.absolutePath, language) { kind, text, error -> if (mine == generation) send(kind, text, error) }
+        nano = made
+        if (!made.start()) {
+            nano = null
+            return mapOf("ok" to false, "problem" to "error_audio_error")
+        }
+        return mapOf("ok" to true, "segmented" to true)
+    }
+
     private fun drop() {
+        nano?.cancel()
+        nano = null
         generation++
         recognizer?.let {
             it.setRecognitionListener(null)

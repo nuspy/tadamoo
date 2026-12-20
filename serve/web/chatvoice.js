@@ -151,17 +151,13 @@
     paint();
     if (why === "cancel") return { heard: false, why };
     const all = merge(chunks);
-    return { heard: !!started || why === "tap", why, wav: encodeWav(downsample(all, rate, 16000), 16000) };
+    const pcm = downsample(all, rate, 16000);
+    return { heard: !!started || why === "tap", why, pcm };
   }
 
-  async function transcribe(wav) {
-    const fd = new FormData();
-    fd.append("file", wav, "speech.wav");
-    const lang = sttLang();
-    const r = await fetch("transcribe" + (lang ? "?lang=" + encodeURIComponent(lang) : ""), { method: "POST", headers: headers(), body: fd });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(messageOf(j) || `HTTP ${r.status}`);
-    return String(j.text || "").trim();
+  // the speech is recognized in this browser (localstt.js): the audio never leaves it
+  async function transcribe(pcm) {
+    return window.LocalStt.transcribe(pcm, sttLang(), () => say("ls.loading"));
   }
   const messageOf = j => (j && (typeof j.error === "string" ? j.error : j.error && j.error.message)) || (j && j.message) || "";
 
@@ -188,7 +184,7 @@
       if (!rec.heard) { say(rec.why === "cancel" ? "" : "vc.state.nospeech"); return false; }
       say("vc.state.writing");
       let text;
-      try { text = await transcribe(rec.wav); } catch (e) { bad(T_("vc.stt.fail", e.message)); return false; }
+      try { text = await transcribe(rec.pcm); } catch (e) { bad(T_("vc.stt.fail", e.message)); return false; }
       if (!text) { say("vc.state.nospeech"); return false; }
       return deliver(text) ? "sent" : "typed";
     } finally { busy = false; paint(); }
