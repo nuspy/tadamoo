@@ -145,9 +145,20 @@ accettazione, il modello di sé. Non riceve la conversazione né il ragionamento
 un oggetto con campi fissi (file toccati, chiamanti, test che li coprono, classe di rischio calcolata in
 codice, obiezioni); il modello aggiunge le obiezioni, non decide la classe.
 
-## Quando TaDaMoo propone da sé (tua regola del 20 dicembre 2026, non costruita)
+## Quando TaDaMoo propone da sé (tua regola del 20 dicembre 2026)
 
-Non un numero fisso di successi: decide il modello quando ha senso, in tre casi.
+Proporre da sé sì; studiare e installare solo con il tuo via. Il percorso ha tre domande, tutte a te.
+
+1. **Prima dello studio.** L'harness chiede se vuoi quello strumento o quella capacità, dicendo che può voler dire
+   cambiare il proprio codice, e se avviare una sessione di esplorazione e ricerca su come farlo. Costruito per i
+   limiti incontrati in conversazione («sviluppalo, o un altro modo?»).
+2. **Il risultato**, in dettaglio: analisi, piano, codice da cambiare. Costruito (Lezioni).
+3. **Alla fine**, tre risposte: renderlo codice vivo, rielaborarlo e come, lasciar perdere. Costruiti «rielaborala»
+   (scrivi che cosa cambiare: lo studio riparte dalla proposta letta e dalle tue parole) e «rifiuta». «Accetta»
+   annota il sì: renderlo codice vivo non è costruito.
+
+Quando l'harness fa la prima domanda senza che tu abbia chiesto nulla (non costruito): non un numero fisso di
+successi, decide il modello quando ha senso, in tre casi.
 
 1. **Conseguenza immediata di una capacità che c'è già.** Manca il pezzo ovvio: uno strumento che legge senza
    il gemello che scrive, un parametro che ci si aspetta.
@@ -155,9 +166,7 @@ Non un numero fisso di successi: decide il modello quando ha senso, in tre casi.
 3. **Una richiesta simile fatta più di tre volte.** Il conteggio c'è già: le segnalazioni dello stesso limite
    si sommano.
 
-In questi casi lo studio parte senza la prima domanda e ti arriva la proposta, da approvare o no. Da confermare
-con te: se in questi casi una modifica piccola possa anche installarsi da sola. Finché non lo dici, no:
-resta il modo «autorizzazione richiesta».
+Anche in questi casi lo studio non parte da solo: l'harness te lo propone e aspetta il tuo sì.
 
 ## Classi di rischio
 

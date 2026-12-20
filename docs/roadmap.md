@@ -10,7 +10,7 @@ _Aggiornato il 20/12/2026 06:00. Generato da `docs/roadmap.json`: non si modific
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 5 |
-| in attesa | 25 |
+| in attesa | 26 |
 | non iniziato | 9 |
 
 ## Il motore: adapter fusi all'avvio
@@ -2590,14 +2590,15 @@ Richiesta del 1 dicembre, per le prossime versioni: proteggere con una chiave gl
 - 20/12 pomeriggio: testo della cessione dei diritti sui contributi nel README (sezione «Contributions») e richiamato in git-and-update.md; comunicato alla sessione TaDaMoo il nuovo modo di compilare, non ancora attivo.
 - 20/12 sera (tua indicazione): ogni modifica porta nel codice la voce che la rende nota all'harness. L'autore dichiara la capacità, il programma la scrive nel registro dei sorgenti (tadamoo/selfmade_register.py) come modifica in più della proposta, il giudice controlla che dica il vero. L'harness legge il registro all'avvio: riga nel blocco «cosa sei», self_status, e una voce che find_capability trova quando il modello cerca un modo per fare una cosa. Registro vuoto: niente è installato.
 - 20/12 sera: committato tutto il lavoro di questi giorni (sei commit su master, niente push).
+- 20/12 notte (tua regola): proporre da sé sì, studiare e installare solo con il tuo via; tre risposte alla proposta. Costruita «Rielaborala»: scrivi che cosa cambiare e lo studio riparte dalla proposta letta e dalle tue parole.
 
 **Decisioni e punti aperti**
 
 - Decise: cartelle di versione su D (`D:\TaDaMoo\releases`), nessun modo «dai sorgenti» nell'harness, prove con i due fornitori Qwen cloud già impostati.
 - Le prove senza Docker: dove gira l'agente in prova perché non possa toccare il repository vero.
 - Modelli (tua indicazione del 20/12): self_author su DeepSeek 4.1 Flash, self_judge su Qwen 3.8 Flash; li ho impostati io e si cambiano in Modelli > Cloud & Local.
-- Tua regola (20/12 sera, non costruita): TaDaMoo propone da sé quando è la conseguenza immediata di una capacità che c'è già, quando è utile in generale, o quando una richiesta simile è stata fatta più di tre volte; la proposta resta da approvare. Da confermare: se in quei casi una modifica piccola possa installarsi da sola.
 - Prossimo passo, da confermare: creare la copia E:\Projects\basalt-autodevelop e le cartelle di versione su D (fasi 1-3), ora che il lavoro è nei commit.
+- Non costruito: l'harness che ti propone un cambiamento senza che tu abbia chiesto (conseguenza immediata, utile in generale, richiesta simile più di tre volte), e rendere una modifica accettata codice vivo.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -2854,13 +2855,29 @@ Tua richiesta del 20 dicembre. Dodici richieste vere su un server di prova (Qwen
 - Catturato ciò che una conversazione manda al modello: circa 155.000 caratteri a chiamata, l'88% sono le descrizioni di 155 strumenti; piani, conoscenza, computer, browser e compiti sono 66 strumenti e il 43% di quel testo.
 - Trovato e corretto: il controllo finale rimandava al lavoro una richiesta lasciata in attesa dello strumento nuovo.
 - 20/12 sera: la finestra «Permanente / Volatile» a ogni conversazione nuova resta com'è (tua decisione).
-
-**Decisioni e punti aperti**
-
-- Da decidere: il nome dell'argomento al primo messaggio: lasciarlo, saltarlo quando non ci sono note né conversazioni passate, o farlo partire con l'avvio del processo.
-- Da decidere: quali gruppi di strumenti offrire solo quando servono, invece di 155 a ogni chiamata.
+- 20/12 notte (tue decisioni): il nome dell'argomento viene dato accanto al lavoro e la prima richiesta non aspetta più; nessun controllo finale su un messaggio che non chiede niente.
+- 20/12 notte: verificato su un server di prova che ogni conversazione della Chat ha la sua cartella e che cancellarla, o chiudere la finestra di una momentanea, toglie anche la cartella.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Una serie sola, con un modello cloud: i secondi della sessione tecnica non sono quelli del modello locale.
 - Il percorso dei testi lunghi a parti non è stato esercitato: con il cloud il testo lungo esce in una chiamata sola.
+
+### 155. Come gli strumenti vengono mostrati al modello: pochi interi, gli altri in elenco e a richiesta (in attesa)
+
+Tua richiesta del 20 dicembre. Oggi ogni chiamata porta 155 strumenti (circa 39.000 token). Proposta: interi solo quelli di uso frequente, tutti gli altri in un elenco con nome e una riga, e la definizione completa quando il modello la chiede. In più, la revisione che controlla che ogni funzione di TaDaMoo abbia il suo strumento. Pagina: docs/plans/tool_exposure_review.md. Aspetta il tuo sì.
+
+**Fatto e problemi risolti**
+
+- Misurato sull'uso vero di 45 giorni (16.514 chiamate): i 15 strumenti più usati fanno l'86% delle chiamate, i 25 il 93%, i 40 il 97%; 65 dei 155 offerti non sono mai stati chiamati.
+- Misurato il risparmio tenendo interi i 25 più usati: con il modo «freddo» di oggi −35%, con un elenco di una riga per strumento −67%.
+- Primo giro della revisione: i 35 strumenti registrati e non dati alla conversazione catturata stanno tutti dietro un'impostazione; 46 gruppi di funzioni del server su 88 non hanno uno strumento.
+
+**Decisioni e punti aperti**
+
+- Da decidere: il sì al piano, e come si usa uno strumento raro: uno strumento che chiama per nome (la cache resta) oppure l'accensione del gruppo (il prompt viene riletto una volta).
+- Da decidere, dopo la tabella completa: quali funzioni senza strumento il modello deve poter usare.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Un modello che non vede la definizione può non pensare allo strumento: va misurato con il modello locale prima di cambiare il predefinito.

@@ -78,7 +78,15 @@ Nella stessa conversazione, prima di segnalare il limite, il modello ha provato 
 cercare nelle cartelle dei dati veri: due domande di permesso, negate a mano. Non è un difetto di tempo: è il modello
 che cerca un'altra strada prima di segnalare.
 
-## Decisioni tue
+## Decise da te la sera del 20 dicembre
+
+- **Nome dell'argomento:** l'harness lo trova da sé con la sessione tecnica, senza far aspettare. Fatto: la prima
+  richiesta parte subito con le parole trovate dal codice, il nome arriva accanto al lavoro e vale dalla richiesta dopo.
+- **Controllo finale su un grazie:** saltato. Fatto: quando chi scrive l'obiettivo dice che il messaggio non chiede
+  niente, non c'è nessun controllo.
+- **I 155 strumenti:** revisione approfondita, in `tool_exposure_review.md`.
+
+## Le decisioni com'erano
 
 - Il nome dell'argomento al primo messaggio: lasciarlo com'è, oppure saltarlo quando non ci sono note né conversazioni
   passate, oppure farlo partire insieme all'avvio del processo.
