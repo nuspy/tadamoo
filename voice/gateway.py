@@ -13,7 +13,7 @@ from http import HTTPStatus
 
 import requests
 
-from callbridge.interruption import LOG_KEEP, TechnicalJudge
+from callbridge.interruption import LOG_KEEP, EngineJudge, TechnicalJudge
 from callbridge.tadamoo_api import TadamooApi
 from callbridge.voice_gateway import RENDER_MODES, Connection
 
@@ -36,7 +36,8 @@ class Host:
         """The judge of the interruption manager: a call to TaDaMoo's technical session; None when TaDaMoo's address is not usable."""
         cfg = self.cfg
         try:
-            return TechnicalJudge(TadamooApi(cfg.tadamoo_base_url, cfg.tadamoo_token))
+            api = TadamooApi(cfg.tadamoo_base_url, cfg.tadamoo_token)
+            return EngineJudge(api, TechnicalJudge(api))
         except ValueError:
             return None
 

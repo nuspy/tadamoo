@@ -248,6 +248,49 @@ class TechnicalJudge:
         return self._api.chat_once([{"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=60, timeout=timeout_s, extra=extra)
 
 
+class EngineJudge:
+    """The same judge over a decision engine (Models > Decisional, the function `interruption`): three typed questions, each one pass of a small model, answered as the
+    JSON the manager reads. With no engine chosen for the function it hands the question to `otherwise` (the technical session); with an engine chosen that does not answer
+    it raises, and the manager's own failure path decides."""
+
+    QUESTIONS = (
+        ("action", {IGNORE: "noise or agreement that needs no reply", FINISH_THEN_ANSWER: "the avatar can finish and then answer",
+                    STOP_AND_INTEGRATE: "it is related and the rest of the answer should change", STOP_AND_ANSWER_NOW: "it is a new request that cannot wait"},
+         "A voice avatar is talking and the person speaks over it. What does the avatar do?"),
+        ("relation", {"related": "it adds to, corrects or asks about the answer being given", "new": "it is another subject"},
+         "A voice avatar is talking and the person speaks over it. Is what the person said related to the answer being given, or a new subject?"),
+        ("urgency", {"low": "it can wait", "normal": "ordinary", "high": "the person needs something now, such as danger or a correction that makes the rest wrong"},
+         "A voice avatar is talking and the person speaks over it. How urgent is what the person said?"),
+    )
+
+    def __init__(self, api, otherwise: Callable[[str, str, float], str] | None = None) -> None:
+        self._api, self._otherwise = api, otherwise
+
+    @staticmethod
+    def _context(user: str) -> str:
+        start, end = user.find("{"), user.rfind("}")
+        try:
+            data = json.loads(user[start:end + 1])
+        except ValueError:
+            return user
+        parts = (("The avatar already said", "avatar_already_said"), ("The avatar still has to say", "avatar_still_to_say"),
+                 ("The person's previous request", "person_previous_request"), ("The person said over the voice", "person_said_over_the_voice"))
+        return chr(10).join(f"{label}: {data.get(key, '')}" for label, key in parts)
+
+    def __call__(self, system: str, user: str, timeout_s: float) -> str:
+        context, verdict = self._context(user), {}
+        for field, options, question in self.QUESTIONS:
+            answer = self._api.post("/api/decision/choose", {"feature": "interruption", "question": question, "options": options, "context": context})
+            if not answer.get("engine"):
+                if self._otherwise is None:
+                    raise RuntimeError("no decision engine is chosen for the interruptions")
+                return self._otherwise(system, user, timeout_s)
+            if answer.get("choice") not in options:
+                raise RuntimeError(answer.get("reason") or "the decision engine did not answer")
+            verdict[field] = answer["choice"]
+        return json.dumps(verdict)
+
+
 # ---------------------------------------------------------------------------------------------------- the manager
 class InterruptionManager:
     """The interruption state of one connection. `judge(system, user, timeout_s)` returns the model's text and may raise; None means

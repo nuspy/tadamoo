@@ -222,3 +222,39 @@ def test_the_server_judges_a_command_with_the_engine_chosen_for_voice_desktop(fa
     assert got["route"] == "direct" and got["ask"] is True and got["source"] == "engine"
     assert api.desktop({"text": "calm", "level": "default"})["ask"] is False
     api.runtime.unload_all()
+
+
+# ---- the voice's interruptions over a decision engine ---------------------------------------------------------------------------
+
+import sys as _sys
+_sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "voice"))
+from callbridge.interruption import EngineJudge  # noqa: E402
+
+
+class Voice:
+    def __init__(self, answers):
+        self.answers, self.asked = answers, []
+
+    def post(self, path, body):
+        self.asked.append(body["question"][:40])
+        return self.answers(body)
+
+
+DATA = 'Data:\n```json\n' + json.dumps({"avatar_already_said": "a", "avatar_still_to_say": "b", "person_previous_request": "c", "person_said_over_the_voice": "stop"}) + '\n```'
+
+
+def test_the_interruption_judge_asks_three_questions_and_answers_in_json():
+    by = {"action": "stop_and_answer_now", "relation": "new", "urgency": "high"}
+    voice = Voice(lambda b: {"engine": "decision", "choice": by[next(f for f, _, q in EngineJudge.QUESTIONS if q == b["question"])]})
+    got = json.loads(EngineJudge(voice)("system", DATA, 0.8))
+    assert got == by and len(voice.asked) == 3
+
+
+def test_without_an_engine_the_technical_session_judges_and_with_one_that_fails_it_raises():
+    voice = Voice(lambda b: {"engine": "", "choice": None})
+    assert EngineJudge(voice, lambda system, user, t: "technical")("system", DATA, 0.8) == "technical" and len(voice.asked) == 1
+    with pytest.raises(RuntimeError):
+        EngineJudge(voice)("system", DATA, 0.8)
+    broken = Voice(lambda b: {"engine": "decision", "choice": None, "reason": "boom"})
+    with pytest.raises(RuntimeError, match="boom"):
+        EngineJudge(broken, lambda *a: "technical")("system", DATA, 0.8)

@@ -40,7 +40,7 @@ from .config import Config
 from .stt_client import STT_RATE, HandySttClient
 from .tts_client import HandyTtsClient
 from .turn_engine import ReplyProcessor, configure_tts
-from .interruption import (IGNORE, STOP_AND_INTEGRATE, Decision, Heard, InterruptionManager, Interruptions, TechnicalJudge,
+from .interruption import (IGNORE, STOP_AND_INTEGRATE, Decision, Heard, InterruptionManager, Interruptions, EngineJudge, TechnicalJudge,
                            integration_note, offer_line, voice_verdict)
 from .interruption_policy import Esito, chiude_la_sessione, classifica, nomi_da
 from .util import _sembra_sospeso, coalesce_utterances, drain_queue
@@ -229,7 +229,8 @@ class StreamingSession:
         """The technical session of TaDaMoo's server as the judge of the grey zone; None when TaDaMoo's address is not usable."""
         from .tadamoo_api import TadamooApi
         try:
-            return TechnicalJudge(TadamooApi(self.cfg.tadamoo_base_url, self.cfg.tadamoo_token))
+            api = TadamooApi(self.cfg.tadamoo_base_url, self.cfg.tadamoo_token)
+            return EngineJudge(api, TechnicalJudge(api))
         except (ValueError, AttributeError):
             return None
 

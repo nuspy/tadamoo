@@ -35,6 +35,7 @@ FUNCTIONS: Dict[str, Dict[str, Any]] = {
     "pipeline": {"label": "Checks of the answer (pipeline)", "kind": "judge", "data": "personal"},
     "triage": {"label": "Plan events (triage)", "kind": "judge", "data": "personal"},
     "relevance": {"label": "Relevance of excerpts", "kind": "judge", "data": "general"},
+    "interruption": {"label": "Voice interruptions (what to do when the person speaks over the avatar)", "kind": "judge", "data": "personal"},
     "voice_desktop": {"label": "Desktop voice control (direct or agent, risky action)", "kind": "judge", "data": "personal"},
     "rag_enrich": {"label": "Knowledge archives (summaries and questions)", "kind": "chat", "data": "personal", "tools": False},
     "self_author": {"label": "Self-improvement (studies a limit of TaDaMoo, writes the proposed change)", "kind": "chat", "data": "personal", "tools": True},

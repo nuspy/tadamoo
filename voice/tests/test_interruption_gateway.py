@@ -407,6 +407,8 @@ def test_the_service_gives_each_connection_the_judge_over_the_local_server():
     from callbridge.tadamoo_api import TadamooApi
     cfg = types.SimpleNamespace(tadamoo_base_url="http://127.0.0.1:7242", tadamoo_token="t")
     host = gateway_module.Host(types.SimpleNamespace(config=cfg), "token")
-    assert isinstance(host.interruption_judge, im.TechnicalJudge) and isinstance(host.interruption_judge._api, TadamooApi)
+    judge = host.interruption_judge
+    assert isinstance(judge, im.EngineJudge) and isinstance(judge._api, TadamooApi)                  # the engine chosen for the function, else the technical session
+    assert isinstance(judge._otherwise, im.TechnicalJudge) and isinstance(judge._otherwise._api, TadamooApi)
     cfg.tadamoo_base_url = "http://example.com:80"
     assert host.interruption_judge is None                                      # never a remote address
