@@ -34,6 +34,10 @@ TYPES.setdefault("jev", {
     "key_env": "TYPESAFE_API_KEY", "console": "https://console.typesafe.ai/home",
     "note": "Answers typed questions (a choice, a score). It does not chat. Only short excerpts go to it, never whole documents.",
 })
+TYPES.setdefault("decision", {
+    "label": "Decision engine (small model on this PC)", "auth": "none", "api": "judge", "local": True, "base_url": "",
+    "note": "A small model in a folder on this PC that answers typed questions (a choice among a few options). It does not chat; it is loaded when asked and unloaded when idle.",
+})
 # The cloud services that speak and listen, for the voice and the phone (voice/callbridge/cloud_speech.py): one provider each for what it does, with the model
 # name in the provider's own `model` field. They do not chat, so no function can be assigned to them.
 SPEECH_APIS = ("tts", "stt", "realtime")

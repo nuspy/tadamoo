@@ -40,17 +40,21 @@ class Judge:
         self.function, self.registry, self.local = function, registry, local
         self.ledger = ledger or Ledger()
         self.http = session or requests.Session()
-        self.last_source = ""                        # "model", "jev" or "" (it did not answer): for the page and the audit
+        self.last_source = ""                        # "model", "jev", "decision" or "" (it did not answer): for the page and the audit
+        self.last_scores: Dict[str, float] = {}      # the engine's probability of each option, when it gives them (the decision engines do)
 
     def choose(self, question: str, options: Dict[str, str], context: str = "", timeout: float = 20.0) -> Optional[str]:
         """One of `options` (name -> what it means), or None."""
         self.last_source = ""
+        self.last_scores = {}
         pid = (self.registry.load().get("assignments") or {}).get(self.function) or None
         ok, _ = self.registry.check(self.function, pid)
         if not ok:
             return None                               # not allowed: nothing leaves, and no other model judges in its place
         prov = self.registry._find(self.registry.load(), pid) if pid else None
         try:
+            if prov and prov.get("type") == "decision":
+                return self._decision(question, options, context, timeout)
             if prov and TYPES.get(prov.get("type") or "", {}).get("api") == "judge":
                 answer = self._jev(prov, question, options, context, timeout)
                 if answer is not None:
@@ -76,6 +80,29 @@ class Judge:
         if found and found.group(0) in names:
             self.last_source = "model"
             return names[found.group(0)]
+        return None
+
+    # -- a decision engine of this PC answers a typed question ----------------------------------------------
+
+    def _decision(self, question: str, options: Dict[str, str], context: str, timeout: float) -> Optional[str]:
+        """The engine lives in the server (one copy of it in the GPU memory), so the question goes there, whichever process asks."""
+        base = (getattr(self.local, "base_url", "") or "").rstrip("/")
+        if not base:
+            return None
+        headers = {"Content-Type": "application/json"}
+        if getattr(self.local, "api_key", None):
+            headers["Authorization"] = f"Bearer {self.local.api_key}"
+        try:
+            resp = self.http.post(base + "/api/decision/choose", data=json.dumps({"feature": self.function, "question": question, "options": options, "context": context}),
+                                  headers=headers, timeout=timeout, allow_redirects=False)
+            data = resp.json() if resp.status_code == 200 else {}
+        except (requests.RequestException, ValueError):
+            return None
+        choice = data.get("choice")
+        self.last_scores = {k: float(v) for k, v in (data.get("scores") or {}).items() if k in options}
+        if choice in options:
+            self.last_source = "decision"
+            return choice
         return None
 
     # -- Jev answers a typed question --------------------------------------------------------------------

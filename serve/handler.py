@@ -172,6 +172,7 @@ _REGISTER = None                                      # the register of open wor
 _SKILLS = None                                        # the skill manager's side (a test puts its own here), made on first use
 _SKILLS_JOBS = Jobs()                                 # the one installation that runs at a time, whichever request asks
 _LLM = None                                           # the Providers page's side of llmswitch, made on first use
+_DECISION = None                                      # the decision engines (Models > Decision), made on first use
 _STUDIES = None                                       # the studies of TaDaMoo's own limits (serve/self_study.py), made on first use
 
 def _project_store() -> ProjectStore:
@@ -1505,6 +1506,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif path == "/api/llm/answering":
                 if self._authorized():
                     self._json(200, self._llm().answering())
+            elif path == "/api/decision":
+                if self._authorized():
+                    self._json(200, self._decision().overview())
             elif path == "/api/planner/settings" or path == "/api/plans" or path.startswith("/api/plans/"):
                 if self._authorized():
                     self._plans_get(path)
@@ -1733,6 +1737,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path.startswith("/api/llm/"):
                 self._llm_post(path)
+                return
+            if path.startswith("/api/decision/"):
+                self._decision_post(path)
                 return
             if path.startswith("/api/setup/"):
                 self._setup_post(path)
@@ -5238,6 +5245,56 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if _LLM.local_status is None:
                 _LLM.local_status = lambda: {"loaded": None if svc.loading else svc.loaded(), "model": svc.model if svc.loaded() else ""}      # None: still loading
             return _LLM
+
+        def _decision(self):
+            global _DECISION
+            if _DECISION is None:
+                from serve import decision_api, voice_engines_env
+                from tadamoo import llm
+                _DECISION = decision_api.DecisionApi(llm.registry(), userdata.path(""), voice_engines_env.default_root)
+            return _DECISION
+
+        def _decision_post(self, path):
+            """POST /api/decision/choose (a typed question for the engine a function is pointed at; any caller with the key), desktop (where a voice command for the desktop goes and whether it asks) and, from this PC only,
+            engines | engines/ID | engines/ID/remove | engines/ID/load | unload | test | assign | models-dir (serve/decision_api.py)."""
+            parts = path[len("/api/decision/"):].split("/")
+            if parts not in (["choose"], ["desktop"]) and not settings.is_loopback(self.client_address[0]):
+                self._discard_body()
+                return self._json(403, {"error": {"type": "forbidden", "message": "the decision engines can be changed only from the PC the server runs on"}})
+            if parts in (["choose"], ["desktop"]) and not self._authorized():
+                self._discard_body()
+                return
+            try:
+                raw = self._body(1 << 16)
+            except BadBody as e:
+                return self._json(e.status, {"error": {"message": str(e)}})
+            from serve.decision_api import DecisionApiError
+            try:
+                req = json.loads(raw or b"{}")
+                if not isinstance(req, dict):
+                    raise ValueError("send a JSON object")
+                api = self._decision()
+                if parts == ["choose"]:
+                    return self._json(200, api.choose(req))
+                if parts == ["desktop"]:
+                    return self._json(200, api.desktop(req))
+                if parts == ["engines"]:
+                    return self._json(200, api.add_engine(req))
+                if parts == ["assign"]:
+                    return self._json(200, api.assign(req.get("function"), req.get("engine")))
+                if parts == ["models-dir"]:
+                    return self._json(200, api.set_models_dir(req.get("path")))
+                if len(parts) == 2 and parts[0] == "engines":
+                    return self._json(200, api.update_engine(parts[1], req))
+                if len(parts) == 3 and parts[0] == "engines":
+                    action = {"remove": api.remove_engine, "load": api.load, "unload": api.unload, "test": api.test}.get(parts[2])
+                    if action:
+                        return self._json(200, action(parts[1]))
+            except DecisionApiError as e:
+                return self._json(409 if e.code in ("not_allowed", "gone", "engine") else 400, {"error": {"type": "decision", "message": str(e), "code": e.code}})
+            except (ValueError, TypeError) as e:
+                return self._json(400, {"error": {"message": str(e)}})
+            self._json(404, {"error": {"message": "not found"}})
 
         def _setup_get(self, path):
             """GET /api/setup | models | queue: the setup wizard's facts, the ready models on Hugging Face, its downloads (serve/setup_api.py)."""
