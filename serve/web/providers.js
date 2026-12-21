@@ -42,8 +42,12 @@
 
   /* ---- the two sub-tabs ---- */
   function sub(which) {
-    const prov = which === "providers", cv = which === "converter", lc = which === "llamacpp", vc = which === "voicesvc", us = which === "usage", bn = which === "bench";
-    panel.hidden = !prov; qwen.hidden = prov || cv || lc || vc || us || bn;
+    const prov = which === "providers", cv = which === "converter", lc = which === "llamacpp", vc = which === "voicesvc", us = which === "usage", bn = which === "bench", dc = which === "decision";
+    panel.hidden = !prov; qwen.hidden = prov || cv || lc || vc || us || bn || dc;
+    const dcPanel = document.getElementById("ld-decision");
+    if (dcPanel) dcPanel.hidden = !dc;
+    const dcTab = document.getElementById("sub-decision");
+    if (dcTab) dcTab.setAttribute("aria-selected", String(dc));
     for (const [id, on] of [["ld-providers-extra", prov], ["ld-voicesvc-more", vc], ["ld-bench", bn]]) { const p = document.getElementById(id); if (p) p.hidden = !on; }
     const bnTab = document.getElementById("sub-bench");
     if (bnTab) bnTab.setAttribute("aria-selected", String(bn));
@@ -59,7 +63,7 @@
     const lcPanel = document.getElementById("ld-llamacpp");
     if (lcPanel) lcPanel.hidden = !lc;
     document.getElementById("sub-providers").setAttribute("aria-selected", String(prov));
-    document.getElementById("sub-qwen").setAttribute("aria-selected", String(!prov && !cv && !lc && !vc && !us && !bn));
+    document.getElementById("sub-qwen").setAttribute("aria-selected", String(!prov && !cv && !lc && !vc && !us && !bn && !dc));
     const tab = document.getElementById("sub-converter");
     if (tab) tab.setAttribute("aria-selected", String(cv));
     const lcTab = document.getElementById("sub-llamacpp");
@@ -76,6 +80,8 @@
   if (lcTabBtn) lcTabBtn.onclick = () => sub("llamacpp");
   const vcTabBtn = document.getElementById("sub-voicesvc");
   if (vcTabBtn) vcTabBtn.onclick = () => sub("voicesvc");
+  const dcTabBtn = document.getElementById("sub-decision");
+  if (dcTabBtn) dcTabBtn.onclick = () => sub("decision");
   const bnTabBtn = document.getElementById("sub-bench");
   if (bnTabBtn) bnTabBtn.onclick = () => sub("bench");
   const usTabBtn = document.getElementById("sub-usage");
@@ -161,6 +167,7 @@
     table.append(h("thead", "", h("tr", "", ["pv.fn", "pv.data", "pv.provider", "pv.consent", "pv.status"].map(k => h("th", "", T(k))))));
     const body = h("tbody");
     state.functions.forEach(f => {
+      if (f.kind === "judge") return;                                         // the judging functions are pointed at an engine in Models > Decisional
       const sel = h("select", "", providerOptions(f));
       sel.value = f.provider; sel.setAttribute("aria-label", f.label);
       sel.onchange = async () => {
@@ -330,7 +337,7 @@
   }
   function form(existing) {
     const f = h("form", "pv-form"); f.noValidate = true;
-    const type = h("select", "", state.types.map(t => Object.assign(h("option", "", t.label), { value: t.type })));
+    const type = h("select", "", state.types.filter(t => t.type !== "jev" || (existing && existing.type === "jev")).map(t => Object.assign(h("option", "", t.label), { value: t.type })));
     if (existing && !state.types.some(t => t.type === existing.type)) type.append(Object.assign(h("option", "", existing.label || existing.type), { value: existing.type }));
     const profile = h("select", "", [Object.assign(h("option", "", T("pv.f.profile.default")), { value: "" }), ...loadProfiles.map(n => Object.assign(h("option", "", n), { value: n }))]);
     const name = h("input"), url = h("input"), model = h("input"), key = h("input"), cap = h("input"), level = h("select", "", state.reasoning_levels.map(l => Object.assign(h("option", "", l.label || l.value), { value: l.value })));
@@ -405,9 +412,9 @@
   function providersSection() {
     const sec = h("section", "sec pv-providers");
     sec.append(h("div", "sh", h("b", "", T("pv.providers"))), h("p", "setnote", T("pv.providers.help")));
-    const list = h("ul", "pv-list");
-    if (!state.providers.length) list.append(h("li", "dim", T("pv.none")));
-    state.providers.forEach((p, i) => list.append(providerCard(p, i, state.providers.length)));
+    const list = h("ul", "pv-list"), shown = state.providers.filter(p => !p.judge_only);        // Jev and the decision engines are listed in Models > Decisional
+    if (!shown.length) list.append(h("li", "dim", T("pv.none")));
+    shown.forEach((p, i) => list.append(providerCard(p, i, shown.length)));
     sec.append(list);
     const add = h("details", "pv-add"); add.append(h("summary", "", T("pv.new")), form(null));
     sec.append(add);
@@ -436,6 +443,6 @@
   document.addEventListener("tadamoo:view", e => { if (e.detail === "loader" && !panel.hidden) refresh(); });
   applyT(view.querySelector(".subtabs"));
   const saved = load(SUB_KEY, "qwen");
-  sub(["providers", "converter", "llamacpp", "voicesvc", "usage", "bench"].includes(saved) ? saved : "qwen");
+  sub(["providers", "converter", "llamacpp", "voicesvc", "usage", "bench", "decision"].includes(saved) ? saved : "qwen");
   if (saved.startsWith("engine:")) keep(SUB_KEY, saved);                       // engines.js restores its own tab
 })();

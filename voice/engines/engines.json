@@ -70,6 +70,15 @@
       "index": "cu130",
       "platform": {"macos": {"requirements": "requirements/cohere-macos.txt", "index": ""}}
     },
+    "decision": {
+      "name": "Decision engines (small models that choose)",
+      "serves": [],
+      "size_gb": 6,
+      "python": "3.12",
+      "requirements": "requirements/decision.txt",
+      "index": "cu130",
+      "then": "tools/windows/build_decision_kernels.ps1"
+    },
     "avatar": {
       "name": "Avatar (MuseTalk)",
       "serves": ["musetalk"],

@@ -1527,3 +1527,11 @@ details.unfolded > summary { list-style: none; cursor: default; }
 details.unfolded > summary::-webkit-details-marker { display: none; }
 details.unfolded > summary::before, details.unfolded > summary::after { content: none !important; display: none !important; }
 details.unfolded pre { max-height: min(calc(45vh / var(--z, 1)), 520px); overflow: auto; overscroll-behavior: contain; }
+
+/* Models > Decisional */
+.dc .dc-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: 8px 12px; margin: 8px 0; }
+.dc .dc-state { margin-left: auto; font-size: 14px; }
+.dc .dc-fast { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.dc .dc-log { max-height: 9em; overflow: auto; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dc .dc-dir { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 12px; }
+.dc .dc-dir .pv-field { flex: 1 1 18em; }

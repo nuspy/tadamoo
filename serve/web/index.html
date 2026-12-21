@@ -162,6 +162,7 @@
 <script defer src="web/charts.js"></script>
 <script defer src="web/converter.js"></script>
 <script defer src="web/providers.js"></script>
+<script defer src="web/decision.js"></script>
 <script defer src="web/answering.js"></script>
 <script defer src="web/llamacpp.js"></script>
 <script defer src="web/engines.js"></script>
@@ -1207,6 +1208,7 @@
     <div class="subtabs" role="tablist" aria-label="Models">
       <button type="button" class="btn subtab" role="tab" id="sub-providers" aria-selected="false" aria-controls="ld-providers" data-t="pv.sub.providers">Cloud &amp; Local</button>
       <button type="button" class="btn subtab" role="tab" id="sub-qwen" aria-selected="true" aria-controls="ld-qwen" data-t="pv.sub.qwen">Basalt+</button>
+      <button type="button" class="btn subtab" role="tab" id="sub-decision" aria-selected="false" aria-controls="ld-decision" data-t="dc.sub">Decisional</button>
       <button type="button" class="btn subtab" role="tab" id="sub-llamacpp" aria-selected="false" aria-controls="ld-llamacpp" data-t="pv.sub.llamacpp">llama.cpp</button>
       <button type="button" class="btn subtab" role="tab" id="sub-voicesvc" aria-selected="false" aria-controls="ld-voicesvc" data-t="vl.sub">Voice Service</button>
       <button type="button" class="btn subtab" role="tab" id="sub-usage" aria-selected="false" aria-controls="ld-usage" data-t="us.sub">Usage</button>
@@ -1214,6 +1216,7 @@
       <button type="button" class="btn subtab" role="tab" id="sub-converter" aria-selected="false" aria-controls="ld-converter" data-t="pv.sub.converter">Basalt Model Converter</button>
     </div>
     <div class="pv" id="ld-providers" role="tabpanel" aria-labelledby="sub-providers" hidden></div>
+    <div class="pv dc" id="ld-decision" role="tabpanel" aria-labelledby="sub-decision" hidden></div>
     <div class="pv" id="ld-providers-extra" hidden>
       <section class="sec stcaps" aria-labelledby="cp-visual-h">
         <div class="sh"><b id="cp-visual-h" data-t="cp.visual">Visual analysis</b></div>
