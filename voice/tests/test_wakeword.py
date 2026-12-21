@@ -233,9 +233,9 @@ def test_a_recognizer_that_fails_does_not_hold_the_phrase_back():
 
 
 def test_the_phrase_is_looked_for_by_its_last_word_and_its_mishearings():
-    for text in ("Hey Shan", "HeiShan", "hey, sean!", "Shawn", "Chan", "Hasta Shan", "Scian dimmi"):
-        assert wl.heard_phrase(text, "Hey Shan"), text
-    for text in ("Thank you.", "Hey Siri", "Ciao a tutti", "dimmi cosa vuoi", "Hey Johnny", ""):
+    for text in ("Hey Shan", "HeiShan", "hey, sean!", "Shawn", "Chan", "Hasta Shan", "Scian dimmi", "Hey, Sam", "Hei, ciao!", "Ehi"):
+        assert wl.heard_phrase(text, "Hey Shan"), text             # the last word or the first, as written or misheard: a short phrase is rarely written whole
+    for text in ("Thank you.", "Ciao a tutti", "dimmi cosa vuoi", "www.mooji.org", "parlare ma solo se tu lo vuoi", ""):
         assert not wl.heard_phrase(text, "Hey Shan"), text
     assert wl.heard_phrase("Ciao Gianni", "Ciao Gianni") and wl.heard_phrase("qualunque cosa", "")
 

@@ -27,9 +27,10 @@ voice.json `wake` (`GET`/`POST /api/voice/wake`, `serve/voice_settings.py`; the 
 3. openWakeWord's features and the network, only while there is voice and for one second after. The last 3 s of audio are kept, so the
    features start with the beginning of the phrase.
 4. With `owner_only`, the voice check on the clip of the hit.
-5. The last 2.5 s of the hit are transcribed (the level raised to a fixed peak first) and the session opens only if the recognizer wrote the
-   phrase's last word, as it is or misheard ("sean", "heishan", Italian "scian"; `heard_phrase`). Otherwise the hit says `not_confirmed` with
-   what was written. A recognizer that fails does not hold the phrase back.
+5. The last 1.6 s of the hit are transcribed (language detected, level as it is: raising it made the recognizer invent text) and the session opens
+   only if the recognizer wrote the phrase's last word or its first one, as it is or misheard (`sean`, `heishan`, `hei`, Italian `scian`;
+   `heard_phrase`). Otherwise the hit says `not_confirmed` with what was written. A recognizer that fails does not hold the phrase back. Measured
+   on the 31 takes of one person, the recognizer writes the last word well in about two cases out of three; the first word brings the rest in.
 
 The listener pauses while a session, a dictation, a recording or a training runs, and waits 3 s after a hit. It runs only with an action, the
 features model installed and the phrase trained; `/wake/status` says which is missing (`why_not`).

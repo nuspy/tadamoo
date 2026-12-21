@@ -4,8 +4,8 @@ Every 80 ms of audio goes through: the level against the room's own noise floor 
 level is above the floor); the features and the network (only while there is voice, and for one second after). The audio of the last 3 s is
 kept, so the features start with the beginning of the phrase. A hit opens the session the person chose, as its hotkey would, unless a session
 is already running; with `owner_only` the voice of the last 2.5 s must first match the contact marked as the owner (tadamoo/speech/voiceid.py).
-The last 2.5 s are also transcribed, and the session opens only when the recognizer heard the phrase's last word in them, as written or
-misheard ("Sean", "Heishan"): the network is the cheap first filter, the recognizer the second.
+The last 1.6 s are also transcribed (language detected, level as it is), and the session opens only when the recognizer heard the phrase's last
+or first word in them, as written or misheard ("Sean", "Heishan", "Hei"): the network is the cheap first filter, the recognizer the second.
 After a hit the listener keeps the audio until the next pause (at most 10 s): what was said after the phrase is transcribed and becomes the
 session's first request ("Hey Shan, what time is it?"); with nothing after it, the session greets so the person knows it listens. The session
 closes by itself after `wake_idle_s` seconds with nobody speaking. Nothing is processed while a session, a dictation or a recording for the
@@ -41,9 +41,9 @@ MIN_LEVEL = 0.004
 FLOOR_FACTOR = 3.0
 FLOOR_RISE = 0.01
 VAD_WIN = 512
-CONFIRM_LIKE = 0.7                      # how alike a word the recognizer wrote and the phrase's last word must be
-CONFIRM_PEAK = 0.5                      # the clip is raised to this peak before it is transcribed
-CONFIRM_GAIN_MAX = 30.0
+CONFIRM_LIKE = 0.7                      # how alike a word the recognizer wrote and a word of the phrase must be
+CONFIRM_S = 1.6                         # the last seconds of the hit that are transcribed
+HEY_FORMS = {"hei", "ehi", "hej", "hay"}   # how the recognizer writes a "hey"
 
 
 def _words(text: str) -> list[str]:
@@ -53,13 +53,17 @@ def _words(text: str) -> list[str]:
 
 
 def heard_phrase(text: str, phrase: str) -> bool:
-    """Whether `text`, as a recognizer wrote it, holds the last word of `phrase`: spelt so, inside a joined word ("heishan"), or alike enough
-    to be a mishearing ("sean", "shawn", "chan")."""
-    target = (_words(phrase) or [""])[-1]
-    if not target:
+    """Whether `text`, as a recognizer wrote it, holds the last word of `phrase` or its first one: spelt so, inside a joined word ("heishan"), or alike
+    enough to be a mishearing ("sean", "shawn", "chan"; "hei", "ehi"). A short phrase said alone is rarely written whole: "Hey, Sam" is a hit."""
+    words = _words(phrase)
+    if not words:
         return True
+    targets = {words[-1], words[0]}
     for w in _words(text):
-        if target in w or (len(w) >= 3 and w in target) or difflib.SequenceMatcher(None, w, target).ratio() >= CONFIRM_LIKE:
+        for target in targets:
+            if target in w or (len(w) >= 3 and w in target) or difflib.SequenceMatcher(None, w, target).ratio() >= CONFIRM_LIKE:
+                return True
+        if words[0] == "hey" and w in HEY_FORMS:
             return True
     return False
 
@@ -149,6 +153,7 @@ class WakeListener:
         self.busy = busy
         self.cascade = Cascade(features, head, cfg.wake_sensitivity, vad)
         self.transcribe = transcribe or self._whisper
+        self.transcribe_phrase = transcribe or self._whisper_detecting       # the phrase is often English in an Italian house: the language is not forced
         self.ready = ready or (lambda: True)              # makes the voice ready (STT and TTS loaded) before a session opens
         self._follow: dict | None = None
         self._open_mic = open_mic or self._sounddevice
@@ -246,19 +251,20 @@ class WakeListener:
             after = np.concatenate(f["chunks"]) if f["voiced"] >= FOLLOW_MIN_VOICE_S else None
             threading.Thread(target=self._hit, args=(f["clip"], f["score"], after), name="wake-hit", daemon=True).start()
 
-    def _whisper(self, audio: np.ndarray) -> str:
+    def _whisper(self, audio: np.ndarray, detect: bool = False) -> str:
         from callbridge.engines import _get_stt_engine
         from callbridge.engines.whisper_stt import _e_allucinazione
-        lang = getattr(self.cfg, "stt_language", "") or (str(getattr(self.cfg, "default_lang", "") or "")[:2].lower() or None)
+        lang = None if detect else (getattr(self.cfg, "stt_language", "") or (str(getattr(self.cfg, "default_lang", "") or "")[:2].lower() or None))
         text, _ms = _get_stt_engine(self.cfg).transcribe_timed(audio, lang)
         return "" if not text or _e_allucinazione(text) else text
 
+    def _whisper_detecting(self, audio: np.ndarray) -> str:
+        return self._whisper(audio, detect=True)
+
     def _confirmed(self, clip: np.ndarray) -> tuple[bool, str]:
         """(whether the recognizer heard the phrase in the clip, what it wrote). A recognizer that fails does not hold the phrase back."""
-        peak = float(np.abs(clip).max()) if len(clip) else 0.0
-        heard = clip * min(CONFIRM_GAIN_MAX, CONFIRM_PEAK / peak) if peak > 0 else clip
         try:
-            text = (self.transcribe(heard) or "").strip()
+            text = (self.transcribe_phrase(clip) or "").strip()
         except Exception as e:  # noqa: BLE001
             log.warning("wake: the phrase was not transcribed, so it is taken as heard: %s", e)
             return True, ""
@@ -289,7 +295,7 @@ class WakeListener:
                 hit["result"] = why
                 log.info("wake phrase heard (%.2f) but not opened: %s", score, why)
                 return
-        ok, text = self._confirmed(clip[-int(OWNER_S * RATE):])
+        ok, text = self._confirmed(clip[-int(CONFIRM_S * RATE):])
         if not ok:
             hit["result"], hit["heard"] = "not_confirmed", text
             log.info("wake phrase heard (%.2f) but the recognizer wrote %r: not opened", score, text)
