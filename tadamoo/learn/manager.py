@@ -5,14 +5,16 @@ Where the server itself runs in that session it starts the recorder directly. Th
 is a recorder that is gone."""
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from tadamoo.learn import events
+from tadamoo.learn import events, narration
 
 ACTIVE = ("starting", "recording", "paused")
 STALE_S = 10.0
@@ -40,8 +42,18 @@ def _spawn(argv: List[str], cwd: str) -> int:
 
 
 class LearnManager:
-    def __init__(self, base: Optional[Path] = None, spawn: Callable[[List[str], str], int] = _spawn, python: str = "") -> None:
+    def __init__(self, base: Optional[Path] = None, spawn: Callable[[List[str], str], int] = _spawn, python: str = "", speech: Any = None) -> None:
         self._base, self._spawn, self.python = base, spawn, python or sys.executable
+        self._speech = speech
+        self._narrating: set = set()
+        self._lock = threading.Lock()
+
+    @property
+    def speech(self) -> Any:
+        if self._speech is None:
+            from serve import voice_stt
+            self._speech = voice_stt.VoiceSpeech()
+        return self._speech
 
     @property
     def base(self) -> Path:
@@ -72,11 +84,11 @@ class LearnManager:
         recordings = []
         for item in events.listing(self.base):
             state = self._status(self.base / item["id"]).get("state", item.get("state"))
-            recordings.append({**item, "state": state})
+            recordings.append({**item, "state": state, "narration": events.read_json(self.base / item["id"] / "narration.json")})
         return {"active": rec, "status": self._status(self.base / rec) if rec else None, "recordings": recordings[:30], "platform": sys.platform}
 
     # ---- commands
-    def start(self, name: str = "", lang: str = "it") -> Dict[str, Any]:
+    def start(self, name: str = "", lang: str = "it", mic: bool = True) -> Dict[str, Any]:
         if os.name != "nt":
             raise LearnError("platform", "Learn a Skill records on Windows for now", 400)
         if self.active():
@@ -87,7 +99,7 @@ class LearnManager:
         events.write_json(rec / "meta.json", {"name": name, "started": time.strftime("%Y-%m-%dT%H:%M:%S"), "started_epoch": time.time(), "lang": lang, "version": 1})
         events.write_json(rec / "status.json", {"state": "starting", "seconds": 0, "events": 0})
         try:
-            self._spawn([self.python, "-m", "tadamoo.learn.recorder", "--dir", str(rec), "--lang", lang], str(ROOT))
+            self._spawn([self.python, "-m", "tadamoo.learn.recorder", "--dir", str(rec), "--lang", lang] + ([] if mic else ["--no-mic"]), str(ROOT))
         except LearnError:
             events.write_json(rec / "status.json", {"state": "failed", "notes": ["no_recorder"]})
             raise
@@ -117,9 +129,72 @@ class LearnManager:
         while time.time() < end:
             status = events.read_json(self.base / rec_id / "status.json")
             if status.get("state") in ("stopped", "failed"):
+                self.narrate_later(rec_id)
                 return {"id": rec_id, **status}
             time.sleep(0.2)
         raise LearnError("timeout", "the recorder did not stop in time", 504)
+
+
+    # ---- the voice: the sentences the recorder kept become `narration` events
+    def narrate_later(self, rec_id: str) -> bool:
+        """Starts the transcription of a recording's sentences in the background (False when there are none or it is already running)."""
+        rec = self.base / rec_id
+        if not (rec / "voice" / "utterances.jsonl").is_file():
+            return False
+        with self._lock:
+            if rec_id in self._narrating:
+                return False
+            self._narrating.add(rec_id)
+        threading.Thread(target=self._narrate_thread, args=(rec_id,), name="learn-narration", daemon=True).start()
+        return True
+
+    def _narrate_thread(self, rec_id: str) -> None:
+        try:
+            self.narrate(rec_id)
+        finally:
+            with self._lock:
+                self._narrating.discard(rec_id)
+
+    def narrate(self, rec_id: str) -> Dict[str, Any]:
+        """The words of each sentence, from the voice service one file at a time, written as events at the time the sentence began. What was done before is not done again."""
+        rec = self.base / rec_id
+        status_file = rec / "narration.json"
+        items = []
+        for line in (rec / "voice" / "utterances.jsonl").read_text(encoding="utf-8").splitlines():
+            try:
+                items.append(json.loads(line))
+            except ValueError:
+                continue
+        have = {e.get("audio") for e in events.read(rec / "events.jsonl") if e.get("kind") == "narration"}
+        todo = [i for i in items if i["file"] not in have]
+        lang = events.read_json(rec / "meta.json").get("lang") or ""
+        total, done = len(items), len(items) - len(todo)
+
+        def say(state: str, reason: str = "") -> Dict[str, Any]:
+            status = {"state": state, "done": done, "total": total, "reason": reason}
+            events.write_json(status_file, status)
+            return status
+        if not todo:
+            return say("done")
+        say("running")
+        try:
+            self.speech.check()
+        except Exception as e:                                           # noqa: BLE001 (SpeechError says why the recognizer is not there)
+            return say("unavailable", str(e))
+        log = events.EventLog(rec / "events.jsonl")
+        try:
+            for item in todo:
+                try:
+                    text = str(self.speech.transcribe(rec / item["file"], lang) or "").strip()
+                except Exception as e:                                   # noqa: BLE001
+                    return say("unavailable", str(e))
+                done += 1
+                if text:
+                    log.add("narration", t=item["t"], end=item["end"], text=text, keywords=narration.keywords(text), audio=item["file"])
+                say("running")
+        finally:
+            log.close()
+        return say("done")
 
 
 MANAGER = LearnManager()
@@ -130,7 +205,18 @@ def info(_req: Any = None) -> Dict[str, Any]:
 
 
 def start(req: Dict[str, Any]) -> Dict[str, Any]:
-    return MANAGER.start(str(req.get("name") or "")[:60], "en" if req.get("lang") == "en" else "it")
+    return MANAGER.start(str(req.get("name") or "")[:60], "en" if req.get("lang") == "en" else "it", req.get("mic") is not False)
+
+
+def narrate(req: Dict[str, Any]) -> Dict[str, Any]:
+    rec_id = str(req.get("id") or "")
+    try:
+        events.folder(rec_id, MANAGER.base)
+    except ValueError:
+        raise LearnError("bad_id", "not the id of a recording", 400) from None
+    if not (MANAGER.base / rec_id).is_dir():
+        raise LearnError("no_recording", "there is no such recording", 404)
+    return {"id": rec_id, "started": MANAGER.narrate_later(rec_id)}
 
 
 def stop(_req: Any = None) -> Dict[str, Any]:

@@ -22,7 +22,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from tadamoo.learn import events, keys, web
+from tadamoo.learn import events, keys, narration, web
 
 BROWSERS = frozenset(("chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "iexplore.exe", "arc.exe"))
 HOTKEY_STOP, HOTKEY_PAUSE, HOTKEY_VARIABLE = 1, 2, 3
@@ -92,7 +92,7 @@ class Field:
 
 
 class Recorder:
-    def __init__(self, folder: Path, lang: str = "it", resume: bool = False) -> None:
+    def __init__(self, folder: Path, lang: str = "it", resume: bool = False, mic: bool = True) -> None:
         from tadamoo.learn import winapi
         self.api = winapi
         self.dir, self.lang = folder, lang if lang in TEXTS else "en"
@@ -115,6 +115,11 @@ class Recorder:
         self.seen_commands = 0
         self.blind_apps: set = set()
         self.page: Dict[str, str] = {}
+        self.want_mic = mic
+        self.mic_stream: Any = None
+        self.mic_queue: "queue.Queue[Any]" = queue.Queue()
+        self.mic_thread: Optional[threading.Thread] = None
+        self.sentences = 0
         self.fg_browser = False
         self.last_poll = 0.0
         self.thread_id = 0
@@ -164,6 +169,72 @@ class Recorder:
         self.last_poll = time.time()
         hwnd, t = self.last_fg, self.log.now()
         self.jobs.put(lambda: self._page(hwnd, t))
+
+    # ---- the voice: sentences cut by the pauses, each a WAV file with its start and end on the recording's clock (narration.py); the server turns them into words afterwards
+    def start_mic(self) -> None:
+        if not self.want_mic:
+            return
+        try:
+            import sounddevice as sd
+            stream = sd.InputStream(samplerate=narration.RATE, channels=1, dtype="float32", blocksize=480, callback=self._mic_chunk)
+            stream.start()
+        except Exception:                                                # noqa: BLE001 (no library, no microphone, a device that is busy: the recording goes on without the voice)
+            self.note("no_microphone")
+            return
+        self.mic_stream = stream
+        self.start_mic_worker()
+
+    def start_mic_worker(self) -> None:
+        voice = self.dir / "voice"
+        voice.mkdir(exist_ok=True)
+        try:
+            self.sentences = sum(1 for _ in open(voice / "utterances.jsonl", encoding="utf-8"))
+        except OSError:
+            self.sentences = 0
+        self.mic_thread = threading.Thread(target=self._mic_worker, name="learn-mic", daemon=True)
+        self.mic_thread.start()
+
+    def _mic_chunk(self, indata: Any, frames: int, _time: Any, _status: Any) -> None:
+        """The microphone's callback: only hands the samples over (with the time they began), the work is done in the worker."""
+        if self.paused or self.handing_over:
+            self.mic_queue.put(("reset", None, 0.0))
+        else:
+            self.mic_queue.put(("audio", indata[:, 0].copy(), self.log.now() - frames / narration.RATE))
+
+    def _mic_worker(self) -> None:
+        seg = narration.Segmenter()
+        while True:
+            what, chunk, t = self.mic_queue.get()
+            if what == "stop":
+                last = seg.flush()
+                if last:
+                    self._keep_sentence(*last)
+                return
+            if what == "reset":
+                seg.reset()
+                continue
+            for sentence in seg.push(chunk, t):
+                self._keep_sentence(*sentence)
+
+    def _keep_sentence(self, start: float, end: float, audio: Any) -> None:
+        self.sentences += 1
+        name = f"voice/{self.sentences:04d}.wav"
+        narration.write_wav(self.dir / name, audio)
+        with open(self.dir / "voice" / "utterances.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"n": self.sentences, "t": round(start, 3), "end": round(end, 3), "file": name}) + chr(10))
+
+    def stop_mic(self) -> None:
+        if self.mic_stream is not None:
+            try:
+                self.mic_stream.stop()
+                self.mic_stream.close()
+            except Exception:                                            # noqa: BLE001
+                pass
+            self.mic_stream = None
+        if self.mic_thread is not None:
+            self.mic_queue.put(("stop", None, 0.0))
+            self.mic_thread.join(timeout=5)
+            self.mic_thread = None
 
     def _emit(self, kind: str, **fields: Any) -> None:
         if not self.paused and not self.handing_over:
@@ -364,7 +435,7 @@ class Recorder:
         self._flush_text()
         self.jobs.put(lambda: None)
         time.sleep(0.3)                                                  # what is waiting for a lookup is written before the other one takes over
-        args = f'-m tadamoo.learn.recorder --dir "{self.dir}" --lang {self.lang} --resume'
+        args = f'-m tadamoo.learn.recorder --dir "{self.dir}" --lang {self.lang} --resume' + ("" if self.want_mic else " --no-mic")
         if self.api.run_elevated(sys.executable, args, str(Path(__file__).resolve().parents[2])):
             self.handing_over = True
         else:
@@ -377,10 +448,11 @@ class Recorder:
             self.handle(command)
 
     def status(self, state: str) -> Dict[str, Any]:
-        return {"state": state, "seconds": int(self.log.now()), "events": self.log.count, "paused": self.paused, "notes": list(self.notes), "pid": self.own, "elevated": self.elevated}
+        return {"state": state, "seconds": int(self.log.now()), "events": self.log.count, "paused": self.paused, "mic": self.mic_stream is not None, "sentences": self.sentences, "notes": list(self.notes), "pid": self.own, "elevated": self.elevated}
 
     # ---- the end
     def finish(self) -> None:
+        self.stop_mic()
         self._flush_text()
         self.jobs.put(None)
         time.sleep(0.2)
@@ -394,10 +466,10 @@ class Recorder:
         self.probe.close()
 
 
-def run(folder: Path, lang: str = "it", resume: bool = False) -> int:
+def run(folder: Path, lang: str = "it", resume: bool = False, mic: bool = True) -> int:
     from tadamoo.learn import winapi
     dpi = winapi.dpi_aware()
-    rec = Recorder(folder, lang, resume)
+    rec = Recorder(folder, lang, resume, mic)
     hooks = threading.Thread(target=rec._hook_thread, name="learn-hooks", daemon=True)
     hooks.start()
     rec.ready.wait(10)
@@ -407,6 +479,7 @@ def run(folder: Path, lang: str = "it", resume: bool = False) -> int:
         rec.probe.close()
         return 3
     status_file = folder / "status.json"
+    rec.start_mic()
     events.write_json(status_file, rec.status("recording"))
     import tkinter as tk
     texts = TEXTS[rec.lang]
@@ -454,6 +527,7 @@ def run(folder: Path, lang: str = "it", resume: bool = False) -> int:
     root.after(500, tick)
     root.mainloop()
     if getattr(rec, "handed", False):                                    # the other recorder has the log now: this one only lets go
+        rec.stop_mic()
         rec.log.close()
         rec.probe.close()
         rec.api.user32.PostThreadMessageW(rec.thread_id, rec.api.WM_QUIT, 0, 0)
@@ -467,12 +541,13 @@ def main(argv: Optional[list] = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m tadamoo.learn.recorder")
     ap.add_argument("--dir", required=True)
     ap.add_argument("--lang", default="it")
+    ap.add_argument("--no-mic", action="store_true", help="do not record the voice")
     ap.add_argument("--resume", action="store_true", help="go on with a recording another recorder began (started again as administrator)")
     args = ap.parse_args(argv)
     if os.name != "nt":
         print("the recorder is for Windows for now")
         return 2
-    return run(Path(args.dir), args.lang, args.resume)
+    return run(Path(args.dir), args.lang, args.resume, not args.no_mic)
 
 
 if __name__ == "__main__":

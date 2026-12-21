@@ -147,6 +147,47 @@ class RecorderOnTheDesktopTest(unittest.TestCase):
         self.assertEqual(marks, [("variable", None), ("gap", "resume")])
 
 
+@unittest.skipUnless(os.name == "nt", "the recorder is for Windows")
+class MicWorkerTest(unittest.TestCase):
+    """The voice path of the recorder without a microphone: chunks handed over as the callback of the stream does, a pause in the middle, the sentences that come out."""
+
+    def test_sentences_become_files_with_their_times_and_a_pause_drops_what_is_heard(self):
+        import numpy as np
+        from tadamoo.learn import narration
+        from tadamoo.learn.recorder import Recorder
+        with tempfile.TemporaryDirectory() as d:
+            rec = Recorder(Path(d), "en", mic=False)
+            try:
+                rec.start_mic_worker()
+                rate = narration.RATE
+                rng = np.random.default_rng(3)
+
+                def feed(seconds, loud):
+                    n = int(seconds * rate)
+                    tone = np.sin(2 * np.pi * 200 * np.arange(n) / rate) * loud if loud else 0
+                    audio = (tone + rng.normal(0, 0.001, n)).astype(np.float32).reshape(-1, 1)
+                    for i in range(0, n, 480):
+                        rec._mic_chunk(audio[i:i + 480], len(audio[i:i + 480]), None, None)
+                        time.sleep(0.003)
+                feed(0.5, 0)
+                feed(1.2, 0.2)
+                feed(1.0, 0)
+                rec.paused = True
+                feed(1.5, 0.2)                                         # said while paused: not kept
+                rec.paused = False
+                feed(1.0, 0)
+                feed(1.0, 0.2)
+                rec.stop_mic()
+                rows = [json.loads(l) for l in (Path(d) / "voice" / "utterances.jsonl").read_text(encoding="utf-8").splitlines()]
+                self.assertEqual([r["file"] for r in rows], ["voice/0001.wav", "voice/0002.wav"], rows)
+                self.assertTrue(all((Path(d) / r["file"]).stat().st_size > 10000 for r in rows))
+                self.assertLess(rows[0]["t"], rows[1]["t"])
+                self.assertEqual(rec.sentences, 2)
+            finally:
+                rec.probe.close()
+                rec.log.close()
+
+
 def chrome_path():
     for base in (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", ""), os.environ.get("LOCALAPPDATA", "")):
         p = Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe"

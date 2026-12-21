@@ -413,3 +413,8 @@ Serve Node (`addons/node`) e esbuild (`addons/esbuild`). Copia dei sette mod uff
 - Con una chat aperta, installare un server MCP da Connettori: al turno dopo arriva la riga [state] «catalog=new: mcp:...» e mcp.<server>.<tool>() funziona dallo script; la lista degli strumenti inviata al modello non cambia (quota in cache invariata).
 - Impostazioni Chat > Iniezione: la nuova scelta «A metà strada» è la predefinita; con molte note pertinenti ne entrano 2 e la riga «[memory] N more project notes».
 - A/B su Flash-Next (GPU, 2-3 ore): solo con il tuo via in quel momento.
+
+## Impara una skill (21 dicembre 2026) — da provare con te davanti
+
+- Voce: con il servizio vocale acceso e il riconoscimento caricato, registra una skill dicendo a voce «questo cambia», «comincia un ciclo», «fine del ciclo» mentre usi un programma. Dopo «Ferma la skill», in Connettori > Skill sotto «Ultime registrazioni» deve comparire «voce: N frasi»; negli eventi, ogni frase è una riga «narration» con l'ora in cui l'hai detta e le parole chiave riconosciute. Con il riconoscimento spento deve dire il perché e le frasi restano per riprovare.
+- Amministratore: apri un programma dell'amministratore durante la registrazione; deve comparire «Consenti la richiesta di amministratore». Premi e consenti la richiesta di Windows: la registrazione deve continuare con lo stesso orologio. Prova anche a negare: la registrazione continua senza quelle finestre.

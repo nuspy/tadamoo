@@ -6,7 +6,7 @@
   const POLL_MS = 1000;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick, id) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (id) b.id = id; return b; };
-  const S = { info: null, note: { text: "", bad: false }, busy: false, name: "", timer: 0 };
+  const S = { info: null, note: { text: "", bad: false }, busy: false, name: "", mic: true, timer: 0 };
   const root = () => document.getElementById("learn-root");
 
   async function api(method, path, body) {
@@ -20,6 +20,8 @@
   const msgOf = r => (r.data && r.data.error && r.data.error.message) || (r.status === 0 ? T("learn.offline") : `HTTP ${r.status}`);
   const clock = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
+  const narrationText = n => !n || !n.state ? "" : " · " + (n.state === "done" ? T("learn.voice.done", n.total || 0) : n.state === "running" ? T("learn.voice.running", n.done || 0, n.total || 0) : T("learn.voice.unavailable", n.reason || ""));
+
   function paint() {
     const box = root();
     if (!box) return;
@@ -30,7 +32,9 @@
       name.oninput = () => { S.name = name.value; };
       const row = el("div", "learn-row");
       row.append(name, btn(T("learn.start"), "primary", start, "learn-start"));
-      kids.push(row);
+      const mic = el("input"); mic.type = "checkbox"; mic.id = "learn-mic"; mic.checked = S.mic; mic.onchange = () => { S.mic = mic.checked; };
+      const micLabel = el("label", "learn-check"); micLabel.append(mic, el("span", "", T("learn.mic")));
+      kids.push(row, micLabel);
     } else {
       const state = st && st.state === "starting" ? T("learn.state.starting") : st && st.paused ? T("learn.state.paused", clock(st.seconds || 0)) : T("learn.state.rec", clock((st && st.seconds) || 0), (st && st.events) || 0);
       const p = el("p", "learn-state", state);
@@ -43,6 +47,8 @@
       const need = ((st && st.notes) || []).filter(n => n.startsWith("needs_elevation:")).map(n => n.slice(16));
       if (need.length) kids.push(el("p", "vt-note", T("learn.elevation", need.join(", "))), btn(T("learn.elevate"), "", () => send("elevate"), "learn-elevate"));
       if (((st && st.notes) || []).includes("elevation_declined")) kids.push(el("p", "vt-help", T("learn.declined")));
+      if (((st && st.notes) || []).includes("no_microphone")) kids.push(el("p", "vt-help", T("learn.nomic")));
+      if (st && st.mic) kids.push(el("p", "vt-help", T("learn.sentences", st.sentences || 0)));
     }
     if (S.note.text) { const n = el("p", "vt-note", S.note.text); n.dataset.bad = S.note.bad ? "1" : "0"; n.setAttribute("role", S.note.bad ? "alert" : "status"); kids.push(n); }
     const av = el("details", "learn-av"); av.append(el("summary", "", T("learn.av.title")), el("p", "vt-help", T("learn.av.text")));
@@ -51,7 +57,7 @@
     if (list.length) {
       const h = el("h4", "vt-h", T("learn.list"));
       const ul = el("ul", "learn-list");
-      list.slice(0, 5).forEach(r => ul.append(el("li", "", `${r.name || T("learn.noname")} · ${(r.started || "").replace("T", " ").slice(0, 16)} · ${T("learn.events", r.events || 0)} · ${T("learn.state." + (r.state || "unknown"))}`)));
+      list.slice(0, 5).forEach(r => ul.append(el("li", "", `${r.name || T("learn.noname")} · ${(r.started || "").replace("T", " ").slice(0, 16)} · ${T("learn.events", r.events || 0)} · ${T("learn.state." + (r.state || "unknown"))}${narrationText(r.narration)}`)));
       kids.push(h, ul);
     }
     box.replaceChildren(...kids);
@@ -67,7 +73,7 @@
   }
   async function start() {
     S.note = { text: "", bad: false };
-    const r = await api("POST", "api/voice/learn/start", { name: S.name, lang: LANG === "en" ? "en" : "it" });
+    const r = await api("POST", "api/voice/learn/start", { name: S.name, lang: LANG === "en" ? "en" : "it", mic: S.mic });
     if (!r.ok) S.note = { text: msgOf(r), bad: true }; else S.name = "";
     await load();
   }

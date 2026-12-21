@@ -4,6 +4,7 @@
 .learn-state { margin: 8px 0; font-weight: 600; }
 .btn.danger { background: #B3263F; border-color: #B3263F; color: #fff; }
 .btn.danger:hover { background: #C42C48; border-color: #C42C48; }
+.learn-check { display: flex; gap: 8px; align-items: center; min-height: 44px; }
 .learn-av { margin: 10px 0; }
 .learn-av summary { cursor: pointer; min-height: 32px; }
 .learn-list { margin: 4px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
