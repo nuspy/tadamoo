@@ -1,8 +1,7 @@
-"""The files a browser and a phone need to recognize speech by themselves, with Cohere Transcribe 2 Nano. For a browser: the ONNX build of the model (q4f16)
-and the onnxruntime-web files that run it, under `<voice models>/stt-web/`, read from `GET /api/voice/stt-web/<file>`; the recognition runs in the browser, on
-its WebGPU. For the Android app: the GGUF of the model (Q4_K_M) under `<voice models>/stt-mobile/`, read once from `GET /api/voice/stt-mobile/<file>` and
-kept on the phone; the recognition runs there, on its CPU. Nothing of what is said reaches this server. `python -m serve.voice_stt_web install` fetches the
-files: each from a pinned revision, its SHA-256 checked before it is kept."""
+"""The files a browser needs to recognize speech by itself, with Cohere Transcribe 2 Nano: the ONNX build of the model (q4f16) and the onnxruntime-web files
+that run it, under `<voice models>/stt-web/`, read from `GET /api/voice/stt-web/<file>`; the recognition runs in the browser, on its WebGPU, and nothing of what
+is said reaches this server. They are installed from the voice models list (the catalog entry `cohere-transcribe-2-nano-web`); the phone's model is not here: the
+Android app fetches it by itself, onto the phone. Every file is from a pinned revision, its SHA-256 checked before it is kept."""
 from __future__ import annotations
 
 import hashlib
@@ -41,36 +40,13 @@ ORT_FILES = {
     "ort-wasm-simd-threaded.asyncify.wasm": ("ca319e9539cd0f1e291cf56074760121eaf39650f5dbf84b6e52c07f4b2944ec", 28747738),
 }
 RUNTIME = "runtime"
-MOBILE_REPO = "handy-computer/cohere-transcribe-2.0-nano-gguf"
-MOBILE_REVISION = "e964315c3683c5c767418452ccce0819f455ac11"
-MOBILE_FILE = "cohere-transcribe-2.0-nano-Q4_K_M.gguf"
-MOBILE_SHA256 = "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81"
-MOBILE_SIZE = 334728224
-CTYPES = {".gguf": "application/octet-stream", ".json": "application/json", ".jinja": "text/plain; charset=utf-8", ".onnx": "application/octet-stream", ".onnx_data": "application/octet-stream",
+CTYPES = {".json": "application/json", ".jinja": "text/plain; charset=utf-8", ".onnx": "application/octet-stream", ".onnx_data": "application/octet-stream",
           ".mjs": "text/javascript", ".wasm": "application/wasm"}
 
 
 def root() -> Path:
     from serve import voice_settings
     return Path(voice_settings.models_dir()) / "stt-web"
-
-
-def mobile_root() -> Path:
-    from serve import voice_settings
-    return Path(voice_settings.models_dir()) / "stt-mobile"
-
-
-def mobile_installed() -> bool:
-    p = mobile_root() / MOBILE_FILE
-    return p.is_file() and p.stat().st_size == MOBILE_SIZE
-
-
-def mobile_info() -> dict:
-    return {"installed": mobile_installed(), "file": MOBILE_FILE, "size": MOBILE_SIZE, "sha256": MOBILE_SHA256}
-
-
-def mobile_resolve(name: str) -> tuple[Path, str] | None:
-    return (mobile_root() / MOBILE_FILE, CTYPES[".gguf"]) if name == MOBILE_FILE and mobile_installed() else None
 
 
 def wanted() -> list[str]:
@@ -126,9 +102,6 @@ def install(log=print) -> None:
             continue
         log(f"{MODEL}/{f}")
         _fetch(f"https://huggingface.co/{REPO}/resolve/{REVISION}/{f}", dest, sha)
-    if not mobile_installed():
-        log(f"{MOBILE_FILE}")
-        _fetch(f"https://huggingface.co/{MOBILE_REPO}/resolve/{MOBILE_REVISION}/{MOBILE_FILE}", mobile_root() / MOBILE_FILE, MOBILE_SHA256)
     missing = [f for f in ORT_FILES if not (base / RUNTIME / f).is_file()]
     if missing:
         log(f"{ORT_PACKAGE} {ORT_VERSION}")
@@ -147,7 +120,7 @@ def install(log=print) -> None:
 if __name__ == "__main__":
     if sys.argv[1:] == ["install"]:
         install()
-        print("installed" if installed() and mobile_installed() else "incomplete")
+        print("installed" if installed() else "incomplete")
     else:
         print("usage: python -m serve.voice_stt_web install")
         sys.exit(2)

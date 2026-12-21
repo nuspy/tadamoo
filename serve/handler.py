@@ -1476,14 +1476,6 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self._json(404, {"error": {"type": "not_found", "message": "not one of the files of the browser's speech recognition, or not installed (python -m serve.voice_stt_web install)"}})
                 else:
                     self._send_static_file(*found)
-            elif path == "/api/voice/stt-mobile" or path.startswith("/api/voice/stt-mobile/"):  # the model the Android app keeps on the phone (serve/voice_stt_web.py)
-                found = voice_stt_web.mobile_resolve(path[len("/api/voice/stt-mobile/"):]) if path != "/api/voice/stt-mobile" else None
-                if path == "/api/voice/stt-mobile":
-                    self._json(200, voice_stt_web.mobile_info())
-                elif found is None:
-                    self._json(404, {"error": {"type": "not_found", "message": "not the speech model of the phone, or not installed (python -m serve.voice_stt_web install)"}})
-                else:
-                    self._send_static_file(*found)
             elif path == voice_avatar.BASE or path.startswith(voice_avatar.BASE + "/"):      # the avatar: settings, the preview stream, a portrait (serve/voice_avatar.py)
                 if self._authorized():
                     voice_avatar.get(self, path)

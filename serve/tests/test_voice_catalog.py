@@ -10,12 +10,12 @@ from serve import voice_catalog as vc
 ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
-SIZED = {"cohere-transcribe-2", "cohere-transcribe-2-nano", "cohere-transcribe-2-nano-web", "cohere-transcribe-2-nano-phone", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini"}                                                                          # entries whose pinned sources record each file's size
+SIZED = {"cohere-transcribe-2", "cohere-transcribe-2-nano", "cohere-transcribe-2-nano-web", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini"}                                                                          # entries whose pinned sources record each file's size
 PINNED = {"piper", "musetalk-v15", "sherpa-diarization", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b",
           "zonos3-mini"}              # entries whose Hugging Face sources are grounded
 CHOSEN_REPOS = {"rhasspy/piper-voices", "vivym/face-parsing-bisenet", "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
                 "descript/dac_44khz", "CohereLabs/cohere-transcribe-2.0", "CohereLabs/cohere-transcribe-2.0-nano",
-                "onnx-community/cohere-transcribe-2.0-nano-ONNX", "handy-computer/cohere-transcribe-2.0-nano-gguf"}                                              # repositories chosen from a search, not named by the voice code
+                "onnx-community/cohere-transcribe-2.0-nano-ONNX"}                                              # repositories chosen from a search, not named by the voice code
 
 
 class CatalogShapeTest(unittest.TestCase):
@@ -39,7 +39,7 @@ class CatalogShapeTest(unittest.TestCase):
                 ("avatar", "musetalk"), ("diarization", "sherpa-onnx"), ("vad", "silero"), ("stt", "whisper"), ("stt", "cohere")]:
             self.assertIn(want, engines)
         self.assertEqual({e["id"] for e in vc.models_of("stt")},
-                         {f"whisper-{s}" for s in ("tiny", "base", "small", "medium", "large-v3")} | {"cohere-transcribe-2", "cohere-transcribe-2-nano", "cohere-transcribe-2-nano-web", "cohere-transcribe-2-nano-phone"})
+                         {f"whisper-{s}" for s in ("tiny", "base", "small", "medium", "large-v3")} | {"cohere-transcribe-2", "cohere-transcribe-2-nano", "cohere-transcribe-2-nano-web"})
 
     def test_the_voice_service_has_no_embedding_service(self):
         self.assertNotIn("embedding", vc.SERVICES)                                  # the knowledge archives have their own embedder (tadamoo/rag)

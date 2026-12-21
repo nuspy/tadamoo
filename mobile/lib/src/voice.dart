@@ -23,7 +23,7 @@ class Voice extends ChangeNotifier {
   bool listening = false;
   String? problem;
 
-  /// The share of the speech model fetched from the PC while it comes down (0 to 1), else null.
+  /// The share of the speech model that has come down to the phone (0 to 1), else null.
   double? modelProgress;
 
   /// What the phone's voice said when it could not read (shown once by the chat, then cleared).
@@ -108,19 +108,21 @@ class Voice extends ChangeNotifier {
     return _engine;
   }
 
-  /// The speech model on this phone: null when it is there (fetched from the PC if it was not, once), else what is wrong, said to the person.
+  // The speech model of this phone: Cohere Transcribe 2 Nano as a GGUF (Q4_K_M), fetched by the app itself, once, from its public source and checked
+  // against the size and the SHA-256 of that revision. It lives in the app's own folder; the PC is not involved.
+  static const _nanoUrl = 'https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q4_K_M.gguf';
+  static const _nanoSha256 = '96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81';
+  static const _nanoSize = 334728224;
+
+  /// The speech model on this phone: null when it is there (fetched, if it was not, once), else what is wrong, said to the person.
   Future<String?> _ensureNano() async {
     final info = await _channel.invokeMapMethod<String, Object?>('nano');
     if (info == null) return Texts.t('stt.err.model', ['?']);
     if (info['have'] == true) return null;
     final dir = '${info['dir']}', file = '${info['file']}';
-    final api = Api(settings);
     final client = http.Client();
     try {
-      final meta = await api.get('/api/voice/stt-mobile');
-      if (meta['installed'] != true || '${meta['file']}' != file) return Texts.t('stt.err.model', [Texts.t('stt.err.notonpc')]);
-      final size = (meta['size'] as num).toInt();
-      final res = await client.send(http.Request('GET', api.uri('/api/voice/stt-mobile/$file'))..headers.addAll(api.headers));
+      final res = await client.send(http.Request('GET', Uri.parse(_nanoUrl)));
       if (res.statusCode != 200) return Texts.t('stt.err.model', ['HTTP ${res.statusCode}']);
       final part = File('$dir/$file.part');
       final sink = part.openWrite();
@@ -131,22 +133,19 @@ class Voice extends ChangeNotifier {
           sink.add(chunk);
           hash.add(chunk);
           got += chunk.length;
-          modelProgress = got / size;
+          modelProgress = got / _nanoSize;
           notifyListeners();
         }
       } finally {
         await sink.close();
       }
       hash.close();
-      final same = got == size && _Digest.last == '${meta['sha256']}';
-      if (!same) {
+      if (got != _nanoSize || _Digest.last != _nanoSha256) {
         await part.delete();
         return Texts.t('stt.err.model', [Texts.t('stt.err.damaged')]);
       }
       await part.rename('$dir/$file');
       return null;
-    } on ApiError catch (e) {
-      return Texts.t('stt.err.model', [e.message]);
     } catch (e) {
       return Texts.t('stt.err.model', ['$e']);
     } finally {
