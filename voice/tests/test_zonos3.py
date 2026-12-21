@@ -233,37 +233,40 @@ def test_the_native_client_queues_each_line_with_its_style_for_the_engine():
 
 # ---- settings and catalog
 
-def test_voice_json_sets_the_decoder_the_models_rate_the_speed_up_and_the_clone_mode(tmp_path):
+def test_voice_json_sets_the_models_rate_and_the_speed_up(tmp_path):
     path = tmp_path / "voice.json"
-    path.write_text(json.dumps({"zonos3": {"decoder": "full", "rate": 1.3, "speed": 1.2, "clone": "reference"}}), encoding="utf-8")
+    path.write_text(json.dumps({"zonos3": {"rate": 1.3, "speed": 1.2}}), encoding="utf-8")
     cfg = Config()
     settings_bridge.apply(cfg, settings_bridge.load(path))
-    assert (cfg.zonos3_decoder, cfg.zonos3_rate, cfg.zonos3_speed, cfg.zonos3_clone) == ("full", 1.3, 1.2, "reference")
-    for bad in ({"decoder": "huge", "rate": 3, "speed": 9, "clone": "x"}, {"speed": True, "rate": "1.2"}, "x", None):
+    assert (cfg.zonos3_rate, cfg.zonos3_speed) == (1.3, 1.2)
+    for bad in ({"rate": 3, "speed": 9}, {"speed": True, "rate": "1.2"}, "x", None):
         path.write_text(json.dumps({"zonos3": bad}), encoding="utf-8")
         cfg = Config()
         settings_bridge.apply(cfg, settings_bridge.load(path))
-        assert (cfg.zonos3_decoder, cfg.zonos3_rate, cfg.zonos3_speed, cfg.zonos3_clone) == ("light", 1.0, 1.15, "embedding")
+        assert (cfg.zonos3_rate, cfg.zonos3_speed) == (1.0, 1.15)
 
 
-def test_a_new_decoder_or_speed_restarts_only_the_zonos3_helper(tmp_path):
+def test_a_new_rate_or_speed_restarts_only_the_zonos3_helpers(tmp_path):
     cfg = Config()
     before = settings_bridge.tts_snapshot(cfg)
     cfg.zonos3_speed = 1.3
     changed, gpu = settings_bridge.tts_changes(before, settings_bridge.tts_snapshot(cfg))
-    assert changed == {"zonos3"} and gpu is False
+    assert changed == {"zonos3", "zonos3full"} and gpu is False
     cfg = Config()
     before = settings_bridge.tts_snapshot(cfg)
     cfg.zonos3_rate = 1.2
-    assert settings_bridge.tts_changes(before, settings_bridge.tts_snapshot(cfg))[0] == {"zonos3"}
+    assert settings_bridge.tts_changes(before, settings_bridge.tts_snapshot(cfg))[0] == {"zonos3", "zonos3full"}
 
 
 def test_the_engine_is_in_the_catalog_with_its_helper_and_speaks_hungarian():
     s = catalog.spec("zonos3")
     assert (s.venv, s.helper, s.model, s.streaming, s.voices_from) == ("zonos3", "zonos3_tts_helper.py", "zonos3-mini", True, "zonos3")
     assert {"it", "hu", "en"} <= set(s.langs)
-    assert s.cfg_env == {"ZONOS3_DECODER": "zonos3_decoder", "ZONOS3_RATE": "zonos3_rate", "ZONOS3_SPEED": "zonos3_speed"}
+    assert s.cfg_env == {"ZONOS3_RATE": "zonos3_rate", "ZONOS3_SPEED": "zonos3_speed"} and s.extra_env == {"ZONOS3_DECODER": "light"}
     assert os.path.isfile(catalog.helper_path(s))
+    full = catalog.spec("zonos3full")                                      # the same helper and folder of weights, the full audio decoder and its own model to install
+    assert (full.venv, full.helper, full.model, full.voices_from, full.extra_env) == ("zonos3", "zonos3_tts_helper.py", "zonos3-mini-full", "zonos3", {"ZONOS3_DECODER": "full"})
+    assert full.cfg_env == s.cfg_env and "zonos3full" in catalog.CLONE_ENGINES
 
 
 def test_a_helper_started_for_one_request_is_on_demand_and_the_function_restarts_it_as_its_own(tmp_path, monkeypatch):

@@ -1261,7 +1261,7 @@ def set_wake(req) -> dict:
     return wake()
 
 # ---------------------------------------------------------------------------------------- the engine a voice is cloned with
-CLONE_ENGINES = ("xtts", "qwen3tts", "zonos3")        # voice/settings_bridge.py holds the same list (a test compares)
+CLONE_ENGINES = ("xtts", "qwen3tts", "zonos3", "zonos3full")        # voice/settings_bridge.py holds the same list (a test compares)
 
 
 def clone_engine() -> dict:
@@ -1335,9 +1335,7 @@ def set_speech_params(req) -> dict:
 
 # ---------------------------------------------------------------------------------------- ZONOS3-Mini
 # voice/settings_bridge.py holds the same bounds (a test compares)
-ZONOS3_DEFAULT = {"decoder": "light", "rate": 1.0, "speed": 1.15, "clone": "embedding"}
-ZONOS3_DECODERS = ("light", "full")
-ZONOS3_CLONE = ("embedding", "reference")
+ZONOS3_DEFAULT = {"rate": 1.0, "speed": 1.15}
 ZONOS3_RATE = (0.7, 1.6)
 ZONOS3_SPEED = (0.7, 1.5)
 
@@ -1348,15 +1346,11 @@ def _zonos3_number(value, bounds) -> float | None:
 
 
 def zonos3() -> dict:
-    """ZONOS3-Mini's own settings, as the voice service reads them: the audio decoder, the model's speaking rate (a factor of each voice's
-    natural one), a speed-up of the audio on top (the pitch kept) and how a voice is cloned. A missing or bad value is the default."""
+    """ZONOS3-Mini's own settings, as the voice service reads them, the same for its light and its complete version: the model's speaking rate (a factor of each voice's
+    natural one) and a speed-up of the audio on top (the pitch kept). A missing or bad value is the default."""
     stored = _read().get("zonos3")
     stored = stored if isinstance(stored, dict) else {}
     out = dict(ZONOS3_DEFAULT)
-    if stored.get("decoder") in ZONOS3_DECODERS:
-        out["decoder"] = stored["decoder"]
-    if stored.get("clone") in ZONOS3_CLONE:
-        out["clone"] = stored["clone"]
     for key, bounds in (("rate", ZONOS3_RATE), ("speed", ZONOS3_SPEED)):
         value = _zonos3_number(stored.get(key), bounds)
         if value is not None:
@@ -1370,12 +1364,7 @@ def check_zonos3(req) -> dict:
         raise VoiceSettingsError("body", "Send a JSON object.", "Manda un oggetto JSON.")
     out: dict = {}
     for key, value in req.items():
-        if key in ("decoder", "clone"):
-            allowed = ZONOS3_DECODERS if key == "decoder" else ZONOS3_CLONE
-            if value not in allowed:
-                raise VoiceSettingsError(key, f"{key} is {' or '.join(allowed)}.", f"{key} è {' o '.join(allowed)}.")
-            out[key] = value
-        elif key in ("rate", "speed"):
+        if key in ("rate", "speed"):
             bounds = ZONOS3_RATE if key == "rate" else ZONOS3_SPEED
             number = _zonos3_number(value, bounds)
             if number is None:

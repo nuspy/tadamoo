@@ -59,7 +59,7 @@ MODELS = {
     "orpheus-3b": ("tts", "orpheus", "Orpheus 3B", ()),
     "dia-1.6b": ("tts", "dia", "Dia 1.6B", ()),
     "zonos3-mini": ("tts", "zonos3", "ZONOS3-Mini (light)", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf")),
-    "zonos3-mini-full": ("tts", "zonos3", "ZONOS3-Mini (complete)", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf",
+    "zonos3-mini-full": ("tts", "zonos3full", "ZONOS3-Mini (complete)", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf",
                                                                        "gguf/zac.gguf", "gguf/zac-encoder.gguf", "gguf/ssl-teacher.gguf")),
     "musetalk-v15": ("avatar", "musetalk", "MuseTalk v1.5 weights", ()),
     "wav2lip-int8": ("avatar", "wav2lip", "Wav2Lip INT8 (for the phones)", ("wav2lip_int8.onnx",)),

@@ -21,9 +21,9 @@ The file is the one serve/voice_settings.py writes:
      "language": {"follow": true|false, "enabled": ["it", "en"], "threshold": 0.5..0.99, "short_s": 0.5..5, "voices": {"fr": "<voice of the selected engine>"}},
      "dictation": {"enabled": true|false, "hotkey": "alt+space"},
      "custom_words": ["Shan", "TaDaMoo"],
-     "clone_engine": "xtts|qwen3tts|zonos3",
+     "clone_engine": "xtts|qwen3tts|zonos3|zonos3full",
      "speech": {"<engine>": {"<setting>": <value>}},                 (engines/speech_params.json: what each speech engine lets the person set)
-     "zonos3": {"decoder": "light|full", "rate": 0.7..1.6, "speed": 0.7..1.5, "clone": "embedding|reference"},
+     "zonos3": {"rate": 0.7..1.6, "speed": 0.7..1.5, "clone": "embedding|reference"},
      "wake": {"action": "off|voice|avatar", "phrase": "Hey Shan", "owner_only": true|false,
               "generic": true|false, "sensitivity": 0.05..0.95, "idle_s": 5..600}}
 This module reads it without importing `serve` or `tadamoo` (the service has its own interpreter). A missing, unreadable or damaged file,
@@ -73,9 +73,8 @@ _BASE_URL_RE = re.compile(r"^http://(?:127\.0\.0\.1|localhost|\[::1\]):[0-9]{1,5
 MEMORY = ("vram", "ram")
 # Config field prefix of each TTS engine's (device, memory) pair.
 _TTS_KEYS = {"kokoro": "tts", "piper": "piper", "xtts": "xtts",
-             "qwen3tts": "qwen3tts", "orpheus": "orpheus", "dia": "dia", "zonos3": "zonos3"}
-CLONE_ENGINES = ("xtts", "qwen3tts", "zonos3")        # the engines a voice can be cloned with (engines/catalog.py)
-ZONOS3_DECODERS = ("light", "full")
+             "qwen3tts": "qwen3tts", "orpheus": "orpheus", "dia": "dia", "zonos3": "zonos3", "zonos3full": "zonos3full"}
+CLONE_ENGINES = ("xtts", "qwen3tts", "zonos3", "zonos3full")        # the engines a voice can be cloned with (engines/catalog.py)
 ZONOS3_CLONE = ("embedding", "reference")
 ZONOS3_RATE = (0.7, 1.6)
 ZONOS3_SPEED = (0.7, 1.5)
@@ -409,7 +408,6 @@ def custom_words(stored) -> tuple:
 
 @dataclass(frozen=True)
 class Zonos3:
-    decoder: str = "light"
     rate: float = 1.0
     speed: float = 1.15
     clone: str = "embedding"
@@ -422,7 +420,7 @@ class Zonos3:
             v = stored.get(key)
             ok = isinstance(v, (int, float)) and not isinstance(v, bool) and bounds[0] <= v <= bounds[1]
             return round(float(v), 2) if ok else default
-        return cls(stored["decoder"] if stored.get("decoder") in ZONOS3_DECODERS else cls.decoder, number("rate", ZONOS3_RATE, cls.rate),
+        return cls(number("rate", ZONOS3_RATE, cls.rate),
                    number("speed", ZONOS3_SPEED, cls.speed), stored["clone"] if stored.get("clone") in ZONOS3_CLONE else cls.clone)
 
 
@@ -554,7 +552,7 @@ def overrides(settings: Settings) -> dict:
     out.update(dictation_enabled=settings.dictation.enabled, dictation_hotkey=settings.dictation.hotkey)
     out["stt_custom_words"] = settings.custom_words
     z = settings.zonos3 or Zonos3()
-    out.update(zonos3_decoder=z.decoder, zonos3_rate=z.rate, zonos3_speed=z.speed, zonos3_clone=z.clone)
+    out.update(zonos3_rate=z.rate, zonos3_speed=z.speed, zonos3_clone=z.clone)
     out["clone_engine"] = settings.clone_engine
     out["speech_params"] = settings.speech
     w = settings.wake
@@ -579,7 +577,7 @@ def helper_env(settings: Settings) -> dict[str, dict[str, str]]:
     return env
 
 
-_TTS_FIELDS = ("tts_engine", "qwen3tts_size", "zonos3_decoder", "zonos3_rate", "zonos3_speed", "kokoro_model_dir", "piper_model_dir")
+_TTS_FIELDS = ("tts_engine", "qwen3tts_size", "zonos3_rate", "zonos3_speed", "kokoro_model_dir", "piper_model_dir")
 
 
 def tts_snapshot(config) -> dict:
@@ -600,8 +598,8 @@ def tts_changes(before: dict, after: dict) -> tuple[set | None, bool]:
     changed = {e for e in _TTS_KEYS if before[e] != after[e]}
     if before["qwen3tts_size"] != after["qwen3tts_size"]:
         changed.add("qwen3tts")
-    if any(before[k] != after[k] for k in ("zonos3_decoder", "zonos3_rate", "zonos3_speed")):
-        changed.add("zonos3")                     # the helper reads them when it starts
+    if any(before[k] != after[k] for k in ("zonos3_rate", "zonos3_speed")):
+        changed.update(("zonos3", "zonos3full"))      # the helper reads them when it starts
     return changed, False
 
 

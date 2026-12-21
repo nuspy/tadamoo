@@ -23,15 +23,15 @@ class SettingsTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def test_defaults_then_a_change_is_kept_and_a_bad_value_is_refused_without_writing(self):
-        self.assertEqual(vs.zonos3(), {"decoder": "light", "rate": 1.0, "speed": 1.15, "clone": "embedding"})
-        self.assertEqual(vs.set_zonos3({"rate": 1.3, "decoder": "full"}), {"decoder": "full", "rate": 1.3, "speed": 1.15, "clone": "embedding"})
-        self.assertEqual(vs.set_zonos3({"speed": 1.1, "clone": "reference"})["speed"], 1.1)
-        for bad in ({"rate": 3}, {"speed": True}, {"decoder": "huge"}, {"clone": "x"}, {"other": 1}, [], "x"):
+        self.assertEqual(vs.zonos3(), {"rate": 1.0, "speed": 1.15})
+        self.assertEqual(vs.set_zonos3({"rate": 1.3}), {"rate": 1.3, "speed": 1.15})
+        self.assertEqual(vs.set_zonos3({"speed": 1.1})["speed"], 1.1)
+        for bad in ({"rate": 3}, {"speed": True}, {"decoder": "full"}, {"clone": "reference"}, {"other": 1}, [], "x"):          # the decoder and the way of cloning are the engine's: zonos3 or zonos3full
             with self.assertRaises(vs.VoiceSettingsError, msg=str(bad)):
                 vs.set_zonos3(bad)
-        self.assertEqual(vs.zonos3(), {"decoder": "full", "rate": 1.3, "speed": 1.1, "clone": "reference"})
+        self.assertEqual(vs.zonos3(), {"rate": 1.3, "speed": 1.1})
         stored = json.loads((Path(self.tmp.name) / "data" / "voice.json").read_text(encoding="utf-8"))["zonos3"]
-        self.assertEqual(stored, {"rate": 1.3, "decoder": "full", "speed": 1.1, "clone": "reference"})
+        self.assertEqual(stored, {"rate": 1.3, "speed": 1.1})
 
     def test_the_voice_service_reads_them_with_the_same_bounds(self):
         sys.path.insert(0, str(ROOT / "voice"))
@@ -39,10 +39,9 @@ class SettingsTest(unittest.TestCase):
             from voice import settings_bridge as sb
         finally:
             sys.path.pop(0)
-        self.assertEqual((vs.ZONOS3_DECODERS, vs.ZONOS3_CLONE, vs.ZONOS3_RATE, vs.ZONOS3_SPEED),
-                         (sb.ZONOS3_DECODERS, sb.ZONOS3_CLONE, sb.ZONOS3_RATE, sb.ZONOS3_SPEED))
+        self.assertEqual((vs.ZONOS3_RATE, vs.ZONOS3_SPEED), (sb.ZONOS3_RATE, sb.ZONOS3_SPEED))
         d = sb.Zonos3()
-        self.assertEqual(vs.ZONOS3_DEFAULT, {"decoder": d.decoder, "rate": d.rate, "speed": d.speed, "clone": d.clone})
+        self.assertEqual(vs.ZONOS3_DEFAULT, {"rate": d.rate, "speed": d.speed})
 
     def test_the_routes_are_served_from_this_pc(self):
         self.assertEqual(HANDLER.count('"/api/voice/zonos3"'), 3)
@@ -87,19 +86,19 @@ class Handler:
 
 
 class UploadTest(unittest.TestCase):
-    def test_the_clip_is_relayed_with_its_mode_and_language_and_nothing_else(self):
+    def test_the_clip_is_relayed_with_its_engine_and_language_and_nothing_else(self):
         seen = []
         with mock.patch.object(voice_zonos3.voice_avatar, "relay_upload", lambda h, cap, up: seen.append((cap, up))):
-            voice_zonos3.post(Handler("/api/voice/zonos3/clone?mode=reference&lang=hu"))
+            voice_zonos3.post(Handler("/api/voice/zonos3/clone?engine=zonos3full&lang=hu"))
             voice_zonos3.post(Handler("/api/voice/zonos3/clone"))
-            for bad in ("?mode=x", "?lang=it%20x", "?other=1"):
+            for bad in ("?engine=x", "?mode=reference", "?lang=it%20x", "?other=1"):
                 h = Handler("/api/voice/zonos3/clone" + bad)
                 voice_zonos3.post(h)
                 self.assertTrue(h.discarded and h.sent[0] == 400, bad)
             h = Handler("/api/voice/zonos3/clone", ip="192.168.1.5")
             voice_zonos3.post(h)
             self.assertEqual(h.sent[0], 403)
-        self.assertEqual(seen, [(voice_zonos3.CLIP_MAX, "/zonos3/clone?mode=reference&lang=hu"), (voice_zonos3.CLIP_MAX, "/zonos3/clone")])
+        self.assertEqual(seen, [(voice_zonos3.CLIP_MAX, "/zonos3/clone?engine=zonos3full&lang=hu"), (voice_zonos3.CLIP_MAX, "/zonos3/clone")])
 
 
 class PageTest(unittest.TestCase):
@@ -109,7 +108,7 @@ class PageTest(unittest.TestCase):
         js = (self.WEB / "voicezonos.js").read_text(encoding="utf-8")
         html = (self.WEB / "index.html").read_text(encoding="utf-8")
         i18n = (self.WEB / "i18n.js").read_text(encoding="utf-8")
-        self.assertIn("window.VoiceZonos.settingsCard(ui.api)", (self.WEB / "voiceclone.js").read_text(encoding="utf-8"))         # shown in the cloning card when ZONOS3-Mini is the engine
+        self.assertIn("window.VoiceZonos.settingsCard(ui.api, state.engine)", (self.WEB / "voiceclone.js").read_text(encoding="utf-8"))         # shown in the cloning card when ZONOS3-Mini, light or complete, is the engine
         self.assertNotIn("VoiceZonos", (self.WEB / "voicetab.js").read_text(encoding="utf-8"))
         self.assertIn('src="web/voicerec.js"', html)
         self.assertIn('src="web/voicezonos.js"', html)

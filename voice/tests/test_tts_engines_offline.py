@@ -179,7 +179,7 @@ def test_the_engine_catalog_says_which_model_each_engine_needs(tmp_path):
     ids = {s.id: catalog.model_id(cfg, s) for s in catalog.SPECS if s.id != "cloud"}
     assert ids == {"kokoro": "kokoro", "piper": "piper", "xtts": "xtts-v2",
                    "qwen3tts": "qwen3tts-0.6b", "orpheus": "orpheus-3b", "dia": "dia-1.6b",
-                   "zonos3": "zonos3-mini"}
+                   "zonos3": "zonos3-mini", "zonos3full": "zonos3-mini-full"}
     assert all(i in ms.MODELS and ms.MODELS[i][0] == "tts" for i in ids.values())
     cfg.qwen3tts_size = "1.7B"
     assert catalog.model_id(cfg, catalog.spec("qwen3tts")) == "qwen3tts-1.7b"

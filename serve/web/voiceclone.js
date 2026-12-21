@@ -199,8 +199,8 @@
     ui.voices = ui.name = ui.file = ui.rec = ui.go = ui.cancel = ui.picked = ui.transcript = ui.formTitle = null;
     ui.panel.replaceChildren();
     if (!state) return;
-    if (state.engine === "zonos3") {
-      if (window.VoiceZonos) ui.panel.append(window.VoiceZonos.settingsCard(ui.api));
+    if (state.engine === "zonos3" || state.engine === "zonos3full") {
+      if (window.VoiceZonos) ui.panel.append(window.VoiceZonos.settingsCard(ui.api, state.engine));
       return;
     }
     if (!SAMPLE_ENGINES.includes(state.engine)) return;
@@ -223,7 +223,7 @@
     h.id = "cl-h"; box.setAttribute("aria-labelledby", h.id);
     const field = el("div", "cl-field"), label = el("label", "", T("cl.engine")), select = el("select");
     label.htmlFor = "cl-engine"; select.id = "cl-engine";
-    for (const id of ["xtts", "qwen3tts", "zonos3"]) { const o = el("option", "", T("cl.name." + id)); o.value = id; select.append(o); }
+    for (const id of ["xtts", "qwen3tts", "zonos3", "zonos3full"]) { const o = el("option", "", T("cl.name." + id)); o.value = id; select.append(o); }
     select.onchange = () => save(select.value);
     const about = el("p", "vt-help"); about.id = "cl-about"; select.setAttribute("aria-describedby", about.id);
     field.append(label, select, about);

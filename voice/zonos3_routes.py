@@ -1,10 +1,10 @@
 """ZONOS3-Mini's voice studio in the voice service: the voices to choose from, a voice designed with the controls or cloned from a clip, heard
 before it is saved, saved under a name, removed.
 
-    GET  /zonos3/studio                      {installed, voices, controls, groups, clone: {embedding, reference, mode}, decoders: {light, full}}
+    GET  /zonos3/studio                      {installed, voices, controls, groups, clone: {embedding, reference}}
     POST /zonos3/design {base, controls, lang?}            a designed voice to hear: {draft}
-    POST /zonos3/clone?mode=&lang=  (multipart "file")      a voice cloned from the clip (at most CLIP_MAX_S of it): {draft, seconds, mode}
-    POST /zonos3/preview {voice, text, lang?, style?}       a line spoken by a voice or a draft: {audio_b64 (WAV), sample_rate, duration_ms}
+    POST /zonos3/clone?engine=zonos3|zonos3full&lang=  (multipart "file")      a voice cloned from the clip (the speaker embedding for zonos3, the reference encoder for zonos3full) (at most CLIP_MAX_S of it): {draft, seconds, mode}
+    POST /zonos3/preview {voice, text, engine?, lang?, style?}       a line spoken by a voice or a draft: {audio_b64 (WAV), sample_rate, duration_ms}
     POST /zonos3/voices {draft, name}                      the draft becomes the voice `name`: {voice, voices}
     POST /zonos3/voices/delete {name}                      a saved voice removed (refused while a designed voice is built on it): {voices}
 
@@ -61,6 +61,11 @@ def _ready(cfg) -> dict:
             "reference": has("spk-encoder.gguf", "zac-encoder.gguf", "ssl-teacher.gguf") and os.path.isfile(_exe(cfg, "zac-encoder-cli"))}
 
 
+def mode_of(engine: str) -> str:
+    """How a voice is cloned by each version: the light one from the speaker embedding, the complete one from the reference encoder."""
+    return "reference" if engine == "zonos3full" else "embedding"
+
+
 def _error(message: str, status: int = 400):
     return jsonify({"status": "error", "message": message}), status
 
@@ -76,8 +81,7 @@ def studio():
     keep = ("id", "group", "type", "poles", "range", "safe", "raw")
     return jsonify({"installed": models_store.is_installed("zonos3-mini"), "voices": catalog.zonos3_voci(),
                     "controls": [{k: c[k] for k in keep if k in c} for c in zv.BUNDLE["controls"]], "groups": zv.BUNDLE["groups"],
-                    "clone": {**_ready(cfg), "mode": getattr(cfg, "zonos3_clone", "embedding")},
-                    "decoders": {k: os.path.isfile(os.path.join(_model(), "gguf", f)) for k, f in (("light", "zac-keep2.gguf"), ("full", "zac.gguf"))}})
+                    "clone": _ready(cfg)})
 
 
 @bp.post("/zonos3/design")
@@ -177,7 +181,7 @@ def make_clone(cfg, raw: bytes | None, mode: str, lang: str = "") -> dict:
 def clone():
     cfg = _cfg()
     sent = request.files.get("file")
-    mode = request.args.get("mode") or getattr(cfg, "zonos3_clone", "embedding")
+    mode = mode_of(request.args.get("engine") or "zonos3")
     try:
         return jsonify(make_clone(cfg, sent.read() if sent is not None else None, mode, request.args.get("lang")))
     except CloneError as e:
@@ -196,7 +200,8 @@ def preview():
     from callbridge import engines, handy_compat
     try:
         zv.find(voice, _model(), _own())
-        samples, rate = engines._get_tts_engine(cfg).synth(text, voice, _lang(body.get("lang")) or cfg.default_lang, cfg.tts_speed, "zonos3", style)
+        engine = "zonos3full" if body.get("engine") == "zonos3full" else "zonos3"
+        samples, rate = engines._get_tts_engine(cfg).synth(text, voice, _lang(body.get("lang")) or cfg.default_lang, cfg.tts_speed, engine, style)
     except zv.VoiceError as e:
         return _error(str(e))
     except Exception as e:                                               # noqa: BLE001

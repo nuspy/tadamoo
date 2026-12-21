@@ -557,7 +557,7 @@ class TtsRouter:
         """What the engine is sent: its settings that differ from its own defaults (the text splitting is done here, not by the engine)."""
         sent = speech_params.changed(engine_id, self._params_for(engine_id, override))
         sent = {k: v for k, v in sent.items() if k not in ("split", "split_chars")}
-        if engine_id == "zonos3" and override:
+        if engine_id in ("zonos3", "zonos3full") and override:
             for key in ("rate", "speed"):                                  # a try of its two reading settings, for this request only
                 if isinstance(override.get(key), (int, float)) and not isinstance(override.get(key), bool):
                     sent[key] = float(override[key])

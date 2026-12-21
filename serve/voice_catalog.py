@@ -638,7 +638,7 @@ CATALOG = [_cohere("2b"), _cohere("nano")] + _cohere_clients() + [_whisper(s) fo
                     "circa 1,2 GB in tutto e circa 2 GB di VRAM. 43 lingue con l'ungherese, streaming; voci disegnate con i cursori o clonate da un audio con l'impronta del parlante, "
                     "emozioni e modo di parlare per frase. Il decodificatore grande e la clonazione da registrazione richiedono la versione completa, che si installa sopra questa. "
                     "Il modello e gli adattatori per la modifica del parlato non si installano.")),
-    _entry("zonos3-mini-full", "tts", "zonos3", "ZONOS3-Mini (complete)", "zonos3", "apache-2.0",
+    _entry("zonos3-mini-full", "tts", "zonos3full", "ZONOS3-Mini (complete)", "zonos3", "apache-2.0",
            [_pinned("Zyphra/ZONOS3-Mini", "2921b8821772b0bd10a04456863d21abf9d2f283", _ZONOS3_FILES)], size=_total(_ZONOS3_FILES), folder="tts/zonos3-mini", shared=True,
            probe=["gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf", *_ZONOS3_EXTRA],
            languages=_ZONOS3_LANGUAGES, venv=_ZONOS3_VENV,

@@ -207,7 +207,7 @@
       const tab = document.getElementById("sp-tab-" + entry.id);
       if (tab) tab.dataset.dirty = d ? "1" : "";
     };
-    if (entry.id === "zonos3") box.append(zonosReading(api, entry, onSaved, refresh));
+    if (entry.id === "zonos3" || entry.id === "zonos3full") box.append(zonosReading(api, entry, onSaved, refresh));
     box.append(fields(api, entry, "read", onSaved, refresh, true));
     save.onclick = async () => {
       let bad = "";

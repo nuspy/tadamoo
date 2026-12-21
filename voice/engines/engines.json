@@ -54,7 +54,7 @@
     },
     "zonos3": {
       "name": "ZONOS3-Mini",
-      "serves": ["zonos3"],
+      "serves": ["zonos3", "zonos3full"],
       "size_gb": 4,
       "python": "3.12",
       "requirements": "requirements/zonos3.txt",

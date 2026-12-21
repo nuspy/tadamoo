@@ -42,7 +42,7 @@ class SettingsTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
 
     def test_xtts_until_one_is_chosen_then_the_choice_is_kept_and_a_bad_one_is_refused_without_writing(self):
-        self.assertEqual(vs.clone_engine(), {"engine": "xtts", "engines": ["xtts", "qwen3tts", "zonos3"]})
+        self.assertEqual(vs.clone_engine(), {"engine": "xtts", "engines": ["xtts", "qwen3tts", "zonos3", "zonos3full"]})
         self.assertEqual(vs.set_clone_engine({"engine": "zonos3"})["engine"], "zonos3")
         for bad in ({"engine": "chatterbox"}, {"engine": "cosyvoice"}, {"engine": "dia"}, {"engine": ""}, {"engine": 1}, {}, {"engine": "xtts", "x": 1}, [], "xtts"):
             with self.assertRaises(vs.VoiceSettingsError, msg=str(bad)):

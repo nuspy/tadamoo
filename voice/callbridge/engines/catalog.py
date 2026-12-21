@@ -131,14 +131,23 @@ SPECS: tuple[EngineSpec, ...] = (
         note="dialogo con marcatori non verbali — solo inglese",
         realtime=0.5),
     EngineSpec(
-        id="zonos3", name="ZONOS3-Mini", engine="zonos3", voices_from="zonos3",
+        id="zonos3", name="ZONOS3-Mini (light)", engine="zonos3", voices_from="zonos3",
         langs=("it", "en", "fr", "es", "de", "pt", "nl", "pl", "ru", "sv", "tr", "uk", "cs", "da", "fi", "el", "hu",
                "no", "ro", "sk", "bg", "zh", "ja", "ko", "ar", "he", "vi", "id", "th", "tl", "ms", "ka", "hi",
                "bn", "ta", "te", "mr", "gu", "kn", "ml", "pa", "or", "ur"),
         venv="zonos3", helper="zonos3_tts_helper.py", model="zonos3-mini",
-        note="43 lingue con l'ungherese, voci da disegnare e clonare, emozioni e modo di parlare per frase",
-        realtime=25.0, streaming=True,
-        cfg_env={"ZONOS3_DECODER": "zonos3_decoder", "ZONOS3_RATE": "zonos3_rate", "ZONOS3_SPEED": "zonos3_speed"}),
+        note="43 lingue con l'ungherese, voci da disegnare e clonare con l'impronta del parlante, emozioni e modo di parlare per frase; decodificatore leggero",
+        realtime=25.0, streaming=True, extra_env={"ZONOS3_DECODER": "light"},
+        cfg_env={"ZONOS3_RATE": "zonos3_rate", "ZONOS3_SPEED": "zonos3_speed"}),
+    EngineSpec(
+        id="zonos3full", name="ZONOS3-Mini (complete)", engine="zonos3full", voices_from="zonos3",
+        langs=("it", "en", "fr", "es", "de", "pt", "nl", "pl", "ru", "sv", "tr", "uk", "cs", "da", "fi", "el", "hu",
+               "no", "ro", "sk", "bg", "zh", "ja", "ko", "ar", "he", "vi", "id", "th", "tl", "ms", "ka", "hi",
+               "bn", "ta", "te", "mr", "gu", "kn", "ml", "pa", "or", "ur"),
+        venv="zonos3", helper="zonos3_tts_helper.py", model="zonos3-mini-full",
+        note="come la leggera, con il decodificatore grande e la clonazione da registrazione",
+        realtime=25.0, streaming=True, extra_env={"ZONOS3_DECODER": "full"},
+        cfg_env={"ZONOS3_RATE": "zonos3_rate", "ZONOS3_SPEED": "zonos3_speed"}),
     EngineSpec(
         id="cloud", name="Cloud", engine="cloud", voices_from="cloud", langs=(),
         note="la voce di un provider nel cloud (Qwen Cloud o compatibile OpenAI): il testo parlato va al provider"),
@@ -153,7 +162,7 @@ def spec(engine_id: str) -> EngineSpec | None:
 
 # The engines a voice can be cloned with, as Settings > Voice offers them; XTTS and Qwen3-TTS keep the sample in the cloning folder,
 # ZONOS3-Mini makes a voice of its own from it.
-CLONE_ENGINES = ("xtts", "qwen3tts", "zonos3")
+CLONE_ENGINES = ("xtts", "qwen3tts", "zonos3", "zonos3full")
 SAMPLE_ENGINES = ("xtts", "qwen3tts")
 
 

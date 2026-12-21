@@ -40,6 +40,7 @@
       {"id": "top_k", "kind": "int", "min": 1, "max": 100, "step": 1, "default": 45, "scope": "read", "group": "voice"},
       {"id": "max_new_tokens", "kind": "int", "min": 500, "max": 6000, "step": 100, "default": 3072, "scope": "read", "group": "length"}
     ],
-    "zonos3": []
+    "zonos3": [],
+    "zonos3full": []
   }
 }

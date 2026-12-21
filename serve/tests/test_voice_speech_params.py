@@ -25,7 +25,7 @@ class SettingsTest(unittest.TestCase):
 
     def test_every_engine_comes_with_its_settings_defaults_and_the_values_in_use(self):
         ids = [e["id"] for e in vs.speech_params()["engines"]]
-        self.assertEqual(ids, ["kokoro", "piper", "xtts", "qwen3tts", "orpheus", "dia", "zonos3"])
+        self.assertEqual(ids, ["kokoro", "piper", "xtts", "qwen3tts", "orpheus", "dia", "zonos3", "zonos3full"])
         x = self.entry("xtts")
         self.assertEqual(x["values"], x["defaults"])
         self.assertEqual({s["id"] for s in x["specs"]} & {"split", "split_chars", "temperature", "gpt_cond_len"}, {"split", "split_chars", "temperature", "gpt_cond_len"})

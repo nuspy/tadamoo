@@ -19,7 +19,7 @@
   const ACT = { load: "vl.act.load", reload: "vl.act.reload", unload: "vl.act.unload", keep: "vl.act.keep", off: "vl.act.off", missing: "vl.act.missing", on_request: "vl.act.onrequest" };
   const IDLE_MIN = [1, 2, 5, 10, 30, 60];                // minutes an avatar loaded on request may sit unused before it is unloaded
   const APPLY_LABEL = { load: "vl.apply.start", reload: "vl.apply.restart", unload: "vl.apply.stop" };  // the one Apply button, named for what it will really do
-  let S = null, models = null, loaderPhase = "idle", timer = 0, loadFailed = "", idleS = 300, zonos = null;
+  let S = null, models = null, loaderPhase = "idle", timer = 0, loadFailed = "", idleS = 300;
   const lines = {};                                    // per function: the line under its card
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -54,10 +54,6 @@
     if (r.ok) { S = r.data; loadFailed = ""; } else loadFailed = errText(r);
     const a = await api("GET", "api/voice/avatar");
     if (a.ok && a.data.idle_unload_s) idleS = a.data.idle_unload_s;
-    if (S && (S.functions || []).some(f => f.engine === "zonos3")) {
-      const z = await api("GET", "api/voice/zonos3");
-      if (z.ok) zonos = z.data;
-    }
     const l = await api("GET", "api/loader/status");
     loaderPhase = l.ok && l.data.phase ? l.data.phase : "idle";
     paint();
@@ -170,13 +166,6 @@
     }
     return row;
   }
-  // ZONOS3-Mini's audio decoder: how much VRAM the engine takes when it loads (its voices and the way it speaks are in Settings > Voice)
-  function zonosDecoder(f) {
-    const s = select([["light", T("zs.decoder.light")], ["full", T("zs.decoder.full")]], zonos.decoder, v => write(f.id, "api/voice/zonos3", { decoder: v }));
-    const box = field("vl-zonos-decoder", T("zs.decoder"), s);
-    box.append(el("p", "vl-help", T("zs.decoder.help")));
-    return box;
-  }
   const STT_ENGINES = [["cohere", "Cohere Transcribe 2", "cohere-transcribe-2"], ["whisper", "Whisper", "whisper-small"]];   // the engine, its name (a product name, the same in every language), the model a switch to it starts on
   const engineOf = id => { const m = entry("stt", id); return m && m.engine ? m.engine : (id || "").startsWith("cohere") ? "cohere" : "whisper"; };
   function sttEngineSwitch(f) {                         // speech to text has two engines; one choice here, each engine's own settings are in Settings > Voice
@@ -225,7 +214,6 @@
     if (f.id === "stt") box.append(sttEngineSwitch(f));
     box.append(model, where);
     box.append(whenRow(f));
-    if (f.engine === "zonos3" && zonos) box.append(zonosDecoder(f));
 
     const facts = el("dl", "vl-facts"), m = entry(f.id, f.model);
     row(facts, T("vo.engine"), f.engine);

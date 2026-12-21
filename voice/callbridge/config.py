@@ -448,7 +448,7 @@ class Config:
     # <cartella modelli>/tts/voices/, la sintesi passa al motore di cloning scelto
     # (`clone_engine`) invece di Kokoro.
     clone_tts_enabled: bool = True         # False = ignora le voci clonate (solo Kokoro)
-    # Il motore con cui si clona una voce (Impostazioni > Voce): xtts | qwen3tts | zonos3.
+    # Il motore con cui si clona una voce (Impostazioni > Voce): xtts | qwen3tts | zonos3 | zonos3full.
     clone_engine: str = "xtts"
     # Le impostazioni dei motori vocali che differiscono dai valori di serie: motore -> {impostazione: valore} (engines/speech_params.json).
     speech_params: dict = field(default_factory=dict)
@@ -465,7 +465,7 @@ class Config:
     piper_device: str = "cpu"              # "cpu" | "cuda"
     piper_gpu_memory: str = "dedicated"    # "dedicated" | "shared"
     # Motore TTS scelto nella GUI (id del catalogo in engines/catalog.py:
-    # kokoro | piper | xtts | qwen3tts | orpheus | dia | zonos3).
+    # kokoro | piper | xtts | qwen3tts | orpheus | dia | zonos3 | zonos3full).
     # Persistente: prima viveva solo in memoria e ogni riavvio tornava a Kokoro.
     tts_engine: str = "kokoro"
     # Radice dei venv dei motori pesanti, uno per motore ("" = the voice-engines folder of the user data).
@@ -485,16 +485,17 @@ class Config:
     qwen3tts_device: str = "cuda"
     qwen3tts_gpu_memory: str = "dedicated"
     qwen3tts_size: str = "0.6B"            # "0.6B" | "1.7B"
-    # ZONOS3-Mini (its native server in voice-engines/zonos3/bin). The audio decoder: "light" (zac-keep2) or "full" (zac, 2.2 GB more); the
-    # model's own speaking rate, as a factor of each voice's natural one (the speaking-rate condition); a speed-up of the audio on top, the
+    # ZONOS3-Mini (its native server in voice-engines/zonos3/bin), as two engines that share one environment and one folder of weights: zonos3
+    # (the light audio decoder) and zonos3full (the full one, zac, 2.2 GB more). The model's own speaking rate, as a factor of each voice's natural one (the speaking-rate condition); a speed-up of the audio on top, the
     # pitch kept; how a voice is cloned: "embedding" (the small speaker encoder) or "reference" (the reference encoder and its SSL teacher,
     # loaded only while cloning).
     zonos3_device: str = "cuda"
     zonos3_gpu_memory: str = "dedicated"
-    zonos3_decoder: str = "light"
     zonos3_rate: float = 1.0
     zonos3_speed: float = 1.15
     zonos3_clone: str = "embedding"
+    zonos3full_device: str = "cuda"
+    zonos3full_gpu_memory: str = "dedicated"
     # Streaming TTS: i motori che lo sanno fare (catalogo, `streaming=True`)
     # consegnano l'audio A PEZZI mentre generano la frase, invece di attendere
     # la frase intera. Adattivo: si va a pezzi solo quando l'audio gia' pronto

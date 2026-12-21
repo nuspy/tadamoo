@@ -297,12 +297,12 @@ class Wizard:
         engine, why = cloning_engine(self.cfg, language, router)
         if not engine:
             return {"voice": {}, "voice_sample": name, "voice_note": f"the voice sample is saved as {name} but not used yet: {why}. The personality keeps its Kokoro voice."}
-        if engine == "zonos3":
-            return self._zonos3_voice(folder / f"{name}.{ext}", name, language)
+        if engine in ("zonos3", "zonos3full"):
+            return self._zonos3_voice(folder / f"{name}.{ext}", name, language, engine)
         return {"voice": {"engine": engine, "voice": name}, "voice_sample": name, "voice_note": ""}
 
-    def _zonos3_voice(self, sample: Path, name: str, language: str) -> dict:
-        """ZONOS3-Mini makes a voice of its own from the sample, saved under a name no other of its voices has."""
+    def _zonos3_voice(self, sample: Path, name: str, language: str, engine: str) -> dict:
+        """ZONOS3-Mini makes a voice of its own from the sample, saved under a name no other of its voices has: from the speaker embedding in the light version, from the reference encoder in the complete one."""
         from callbridge.engines import zonos3_voices as zv
         from voice import zonos3_routes
         own, model = zv.own_dir(models_store.root()), models_store.folder("tts", "zonos3-mini")
@@ -312,8 +312,8 @@ class Wizard:
             n += 1
             voice = f"{name}-{n}"
         try:
-            made = zonos3_routes.make_clone(self.cfg, sample.read_bytes(), getattr(self.cfg, "zonos3_clone", "embedding"), language)
+            made = zonos3_routes.make_clone(self.cfg, sample.read_bytes(), zonos3_routes.mode_of(engine), language)
             zv.save(own, made["draft"], voice, model)
         except (zonos3_routes.CloneError, zv.VoiceError, OSError) as e:
             return {"voice": {}, "voice_sample": name, "voice_note": f"the voice sample is saved as {name} but ZONOS3-Mini did not clone it: {e}. The personality keeps its Kokoro voice."}
-        return {"voice": {"engine": "zonos3", "voice": voice}, "voice_sample": name, "voice_note": ""}
+        return {"voice": {"engine": engine, "voice": voice}, "voice_sample": name, "voice_note": ""}

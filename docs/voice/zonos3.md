@@ -11,12 +11,18 @@ speaking. It runs as the model's own native ggml/CUDA server, which the engine's
   environment, with numpy only.
 - **Weights.** The `gguf/` folder of the Hugging Face repository at a pinned commit, without the speech-editing variant, goes into
   `<models folder>/tts/zonos3-mini/` (`serve/voice_catalog.py`, downloaded from Models > Voice Service like the other models). The
-  27 default voices come with it, each with its reference codes and speaker embedding.
+  27 default voices come with it, each with its reference codes and speaker embedding. It is two models in one folder:
+  - **ZONOS3-Mini (light)**, `zonos3-mini`, 1.2 GB: the backbone, the light audio decoder and the speaker encoder; it speaks and clones from the speaker embedding;
+  - **ZONOS3-Mini (complete)**, `zonos3-mini-full`, 9 GB: the same plus the full audio decoder (`zac.gguf`), the reference encoder and the SSL teacher. It counts as installed only with
+    all its files, and installing it over the light one downloads what is missing.
+- **Two engines.** `zonos3` (light decoder, cloning from the embedding) and `zonos3full` (full decoder, cloning from the reference encoder) share the helper, the
+  environment, the voices and the pace settings; each is listed on its own in Models, Cloning voices, Reading voices and Spoken language. Which one speaks is
+  chosen there, as for any engine; a voice cloned by one can be read by the other.
 
 ## Memory
 
 `zonos3_tts_helper.py` starts the server lean: one synthesis at a time (`--batch 1`), one audio decoder lane (`--zac-threads 1`), the
-decoder chosen in Models > Voice Service (light `zac-keep2.gguf`, 0.45 GB, or full `zac.gguf`, 2.2 GB more), and no voices of its own
+decoder of the engine (`zonos3`: light `zac-keep2.gguf`, 0.45 GB; `zonos3full`: full `zac.gguf`, 2.2 GB more), and no voices of its own
 (`--tts-default-voices-dir ""`). Each request carries its voice inline: reference codes, or the speaker embedding as its `.npy` file.
 The reference encoder and the SSL teacher (5.6 GB) therefore never load while it speaks. Measured on the RTX 5090 at 600 W: about 2.0 GB
 of VRAM, real-time factor 0.04, first audio in 0.04 s.
@@ -35,9 +41,9 @@ the decoder on the CPU (`--zac-cpu`): 1.3 GB of VRAM, still five times faster th
 - **Drafts.** A voice made but not saved yet is in `.drafts/` and is named `draft:<id>` until it is heard and saved.
 - **Mode.** A voice speaks from its codes (reference mode) unless it has none, or the line uses a control that moves the speaker (who,
   texture, room), which needs embedding mode.
-- **Cloning** (`voice/zonos3_routes.py`) runs the encoders as programs that end when done:
-  - `spk-encoder-cli` on the CPU for the embedding;
-  - in reference mode also `zac-encoder-cli` with the SSL teacher, about 5.6 GB of VRAM for a few seconds.
+- **Cloning** (`voice/zonos3_routes.py`, the mode follows the engine) runs the encoders as programs that end when done:
+  - `spk-encoder-cli` on the CPU for the embedding (`zonos3`);
+  - for `zonos3full` also `zac-encoder-cli` with the SSL teacher, about 5.6 GB of VRAM for a few seconds.
   
   The clip is decoded, resampled to 44.1 kHz mono and cut to 60 s.
 

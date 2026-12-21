@@ -15,7 +15,7 @@
   const LANGS = ["it", "hu", "en", "de", "fr", "es"];
   const CLIP_MAX_S = 60, CLIP_MIN_S = 3;
 
-  const st = { settings: null, studio: null, busy: "", note: { text: "", bad: false }, design: {}, base: "", designDraft: "", designKey: "",
+  const st = { studio: null, busy: "", note: { text: "", bad: false }, design: {}, base: "", designDraft: "", designKey: "",
                cloneDraft: "", cloneSeconds: 0, rec: null, confirm: "" };
   const ui = {};
 
@@ -31,11 +31,10 @@
     try { new Audio("data:audio/wav;base64," + r.data.audio_b64).play(); } catch (e) { say(T("zs.e.play"), true); }
   }
   const sample = () => ({ text: ui.text.value.trim() || T("zs.text.default"), lang: ui.lang.value });
-  const preview = (voice, style) => svc("POST", "/zonos3/preview", { voice, ...sample(), ...(style ? { style } : {}) });
+  const preview = (voice, style) => svc("POST", "/zonos3/preview", { voice, engine: ui.engine, ...sample(), ...(style ? { style } : {}) });
 
   async function load() {
-    const [s, studio] = await Promise.all([ui.api("GET", "api/voice/zonos3"), svc("GET", "/zonos3/studio")]);
-    if (s.ok) st.settings = s.data; else say(msgOf(s), true);
+    const studio = await svc("GET", "/zonos3/studio");
     if (studio.ok) { st.studio = studio.data; if (!st.base && studio.data.voices.length) st.base = pickBase(studio.data.voices); }
     else say(msgOf(studio), true);
     build(); paint();
@@ -45,18 +44,6 @@
     return (it || voices[0]).voice;
   }
 
-  /* ---- settings */
-  async function saveSetting(key, value) {
-    const r = await ui.api("POST", "api/voice/zonos3", { [key]: value });
-    if (r.ok) { st.settings = r.data; say(T("zs.saved")); } else say(msgOf(r), true);
-    paint();
-  }
-  function settingsBlock() {
-    const box = el("div", "zs-block");
-    box.append(el("h4", "zs-sub", T("zs.set.title")));
-    ui.clone = select("zs-clone", T("zs.clone.mode"), [["embedding", T("zs.clone.embedding")], ["reference", T("zs.clone.reference")]], v => saveSetting("clone", v), box, T("zs.clone.help"));
-    return box;
-  }
   function select(id, label, options, onChange, box, help) {
     const f = el("div", "vt-field"), lab = el("label", "", label), s = el("select");
     s.id = id; lab.htmlFor = id;
@@ -204,9 +191,9 @@
   }
   function cloneFrom(blob) {
     return step("clone", async () => {
-      const mode = (st.settings && st.settings.clone) || "embedding", lang = ui.lang.value;
+      const mode = ui.engine === "zonos3full" ? "reference" : "embedding", lang = ui.lang.value;      // the light version clones from the speaker fingerprint, the complete one from the reference encoder
       say(T(mode === "reference" ? "zs.cloning.reference" : "zs.cloning"));
-      const r = await VoiceRec.upload(blob, `api/voice/zonos3/clone?mode=${encodeURIComponent(mode)}&lang=${encodeURIComponent(lang)}`);
+      const r = await VoiceRec.upload(blob, `api/voice/zonos3/clone?engine=${encodeURIComponent(ui.engine)}&lang=${encodeURIComponent(lang)}`);
       if (!r.ok) { say(msgOf(r), true); return; }
       st.cloneDraft = r.data.draft; st.cloneSeconds = r.data.seconds;
       say(T("zs.cloned", r.data.seconds));
@@ -269,16 +256,11 @@
     lf.append(ll, lang);
     sampleRow.append(tf, lf);
     ui.text = text; ui.lang = lang;
-    ui.body.append(settingsBlock(), sampleRow, voicesBlock(), designBlock(), cloneBlock());
+    ui.body.append(sampleRow, voicesBlock(), designBlock(), cloneBlock());
   }
   function paint() {
     if (!ui.body) return;
-    const s = st.settings, busy = !!st.busy;
-    if (s && ui.clone) {
-      ui.clone.value = s.clone;
-      const cl = (st.studio && st.studio.clone) || {};
-      [...ui.clone.options].forEach(o => { o.disabled = cl[o.value] === false; });
-    }
+    const busy = !!st.busy;
     if (ui.voices) paintVoices();
     if (ui.base && st.studio) {
       const keep = st.base;
@@ -298,10 +280,10 @@
     ui.note.setAttribute("role", st.note.bad ? "alert" : "status");
   }
 
-  function settingsCard(api) {
+  function settingsCard(api, engine) {
     const box = el("section", "vt-card zs-card"), h = el("h3", "vt-h", T("zs.title"));
     h.id = "zs-h"; box.setAttribute("aria-labelledby", h.id);
-    ui.api = api; ui.box = box; ui.body = el("div", "zs-body"); ui.note = el("p", "vt-note");
+    ui.api = api; ui.engine = engine === "zonos3full" ? "zonos3full" : "zonos3"; ui.box = box; ui.body = el("div", "zs-body"); ui.note = el("p", "vt-note");
     ui.note.hidden = true;
     box.append(h, el("p", "vt-help", T("zs.intro")), ui.note, ui.body);
     load();

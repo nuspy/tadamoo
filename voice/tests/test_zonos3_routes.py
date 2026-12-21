@@ -77,8 +77,7 @@ def test_the_studio_lists_the_voices_the_controls_and_what_cloning_can_use(env):
     assert r.status_code == 200 and data["installed"] is True
     assert [v["voice"] for v in data["voices"]] == ["Ginevra"]
     assert len(data["controls"]) == 25 and "mood" in data["groups"]
-    assert data["clone"] == {"embedding": True, "reference": False, "mode": "embedding"}              # no reference encoder files
-    assert data["decoders"] == {"light": True, "full": False}
+    assert data["clone"] == {"embedding": True, "reference": False}                                   # no reference encoder files
     assert env.client.get("/zonos3/studio").status_code == 401                                           # behind the service's token
 
 
@@ -125,16 +124,14 @@ def test_a_clip_is_cloned_by_the_encoders_into_a_draft_that_speaks_without_them(
 
 
 def test_reference_cloning_needs_its_encoder_files_and_a_short_or_silent_clip_is_refused(env):
-    r = env.client.post("/zonos3/clone?mode=reference", data={"file": (io.BytesIO(_wav(5.0)), "a.wav")}, headers=AUTH,
+    r = env.client.post("/zonos3/clone?engine=zonos3full", data={"file": (io.BytesIO(_wav(5.0)), "a.wav")}, headers=AUTH,
                         content_type="multipart/form-data")
     assert r.status_code == 409
     for name in ("zac-encoder.gguf", "ssl-teacher.gguf"):
         (env.gguf / name).write_bytes(b"x")
-    r = env.client.post("/zonos3/clone?mode=reference", data={"file": (io.BytesIO(_wav(5.0)), "a.wav")}, headers=AUTH,
+    r = env.client.post("/zonos3/clone?engine=zonos3full", data={"file": (io.BytesIO(_wav(5.0)), "a.wav")}, headers=AUTH,
                         content_type="multipart/form-data")
     assert r.status_code == 200 and [x[0].rsplit("\\", 1)[-1].rsplit("/", 1)[-1] for x in env.runs][-1].startswith("zac-encoder-cli")
     for clip in (_wav(1.0), _wav(5.0, level=0), b"not audio"):
         r = env.client.post("/zonos3/clone", data={"file": (io.BytesIO(clip), "a.wav")}, headers=AUTH, content_type="multipart/form-data")
         assert r.status_code == 400
-    assert env.client.post("/zonos3/clone?mode=x", data={"file": (io.BytesIO(_wav(5.0)), "a.wav")}, headers=AUTH,
-                           content_type="multipart/form-data").status_code == 400

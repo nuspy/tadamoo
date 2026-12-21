@@ -61,10 +61,11 @@ class PageTest(unittest.TestCase):
     def test_zonos3_reading_settings_are_in_the_reading_card_and_not_in_its_cloning_card(self):
         zonos = (WEB / "voicezonos.js").read_text(encoding="utf-8")
         self.assertIn("api/voice/zonos3", SPEECH)
-        self.assertIn('entry.id === "zonos3"', SPEECH)
+        self.assertIn('entry.id === "zonos3" || entry.id === "zonos3full"', SPEECH)
         self.assertNotIn("ui.rate", zonos)
         self.assertNotIn("ui.speed", zonos)
-        self.assertIn('"zs-clone"', zonos)                                                       # how a clip is cloned stays there
+        self.assertNotIn('"zs-clone"', zonos)                                                    # how a clip is cloned follows the engine: the light version from the fingerprint, the complete one from the reference encoder
+        self.assertIn('ui.engine === "zonos3full" ? "reference" : "embedding"', zonos)
 
     def test_the_other_pages_open_an_engine_panel_through_one_link(self):
         self.assertIn("VoiceSpeech.link(f.engine)", (WEB / "voiceload.js").read_text(encoding="utf-8"))
