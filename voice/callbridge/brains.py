@@ -40,7 +40,7 @@ from .tadamoo_api import ApiError, TadamooApi
 
 log = logging.getLogger("callbridge.brains")
 
-MODES = ("direct", "harness")
+MODES = ("direct", "harness", "auto")             # `auto`: the decision engine sends each request to one of the first two (see ModeBrain)
 # The spoken answer runs in the server's technical session, so it does not wait behind a conversation's long turn; a server without one serves it as usual.
 SIDE = {"cache_slot": "side", "side_use": "voice_reply"}   # the name in tadamoo/side_uses.py
 
@@ -143,7 +143,8 @@ class DirectBrain:
         return [{"role": "system", "content": "\n\n".join(p for p in parts if p)}, *history, {"role": "user", "content": f"{said}\n\n{tail}" if tail else said}]
 
     # -- the interface
-    def respond_stream(self, text: str, source: str = "mic", context_note: str = "", reply_language: str = "", knowledge=None) -> Iterator[str]:
+    def respond_stream(self, text: str, source: str = "mic", context_note: str = "", reply_language: str = "", knowledge=None, tools=None) -> Iterator[str]:
+        """`tools`: the tools this turn alone may use (the desktop's, in the automatic mode); else the brain's own."""
         api = _api_of(self.cfg, self._api)
         raw: list[str] = []
         said: list[str] = []
@@ -155,7 +156,7 @@ class DirectBrain:
             found = k.fetch(text, how="speech")                   # inside the function's time budget; late or failed: no passages, and the note says so
             tail, note = found.block, ("; ".join(p for p in ("archives: " + ", ".join(found.names) if found.names else "", found.marker) if p))
         try:
-            for piece in self._answer(api, self.messages(api, text, context_note, reply_language, tail)):
+            for piece in self._answer(api, self.messages(api, text, context_note, reply_language, tail), tools):
                 raw.append(piece)
                 clean = stripper.feed(piece)
                 if clean:
@@ -173,14 +174,15 @@ class DirectBrain:
                     self._history += [{"role": "user", "content": text}, {"role": "assistant", "content": reply}]
             self._sink(Exchange(text, reply or error, "".join(said), "direct", error=error, note=note))
 
-    def _answer(self, api, messages: list[dict]) -> Iterator[str]:
+    def _answer(self, api, messages: list[dict], tools=None) -> Iterator[str]:
         """The text pieces of the answer. With tools, a request for them is run and the model goes on with the result, a few times at most."""
+        tools = tools if tools is not None else self.tools
         extra = _with_effort(SIDE, self.cfg)
         kw = {"max_tokens": int(self.cfg.direct_max_tokens) or None, "temperature": float(self.cfg.direct_temperature)}
-        if self.tools is None or not self.tools.names:
+        if tools is None or not tools.names:
             yield from api.chat_stream(messages, extra=extra, **kw)
             return
-        extra = {**extra, "tools": self.tools.schemas()}
+        extra = {**extra, "tools": tools.schemas()}
         for turn in range(call_tools.MAX_ROUNDS + 1):
             asked, said = [], []
             for kind, value in api.chat_events(messages, extra=extra if turn < call_tools.MAX_ROUNDS else {k: v for k, v in extra.items() if k != "tools"}, **kw):
@@ -194,7 +196,7 @@ class DirectBrain:
             messages = [*messages, {"role": "assistant", "content": "".join(said) or None,
                                     "tool_calls": [{"id": c["id"] or f"call_{i}", "type": "function", "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
                                                    for i, c in enumerate(asked)]},
-                        *({"role": "tool", "tool_call_id": c["id"] or f"call_{i}", "content": self.tools.run(c["name"], c["arguments"])} for i, c in enumerate(asked))]
+                        *({"role": "tool", "tool_call_id": c["id"] or f"call_{i}", "content": tools.run(c["name"], c["arguments"])} for i, c in enumerate(asked))]
 
     def ask_stream(self, text: str, source: str = "remote") -> Iterator[str]:
         """The full answer for a screen or an analysis: the model alone, no personality, no memory, no history, nothing spoken-style."""
@@ -437,11 +439,23 @@ class HarnessBrain:
 
 
 # ------------------------------------------------------------------------------------------------ the switch
-class ModeBrain:
-    """What a session talks to: the direct brain or the harness, whichever is the current mode. A voice command, the Voice tab or a hotkey chooses."""
+ASK_AGAIN = {"en": "Do you really want me to do that? Say yes or no.", "it": "Vuoi davvero che lo faccia? Dì sì o no."}
+NOT_DONE = {"en": "All right, I will not do it.", "it": "Va bene, non lo faccio."}
+ONLY_BY_VOICE = {"en": "I only do that when you ask me out loud, with your voice.", "it": "Lo faccio solo se me lo chiedi a voce."}
+PENDING_LIFE_S = 60.0                  # a question about a risky command that nobody answers is dropped
 
-    def __init__(self, cfg: Config, direct=None, harness=None, mode: str = "", log_: collections.deque | None = None) -> None:
+
+class ModeBrain:
+    """What a session talks to: the direct brain or the harness, whichever is the current mode. A voice command, the Voice tab or a hotkey chooses.
+
+    In the mode `auto` the decision engine chosen for the voice's control of the desktop (Models > Decisional, `POST /api/decision/desktop`) sends each request to the
+    direct brain, which then also has the desktop tools, or to the harness. A command it judges risky is not done: the voice asks, and the next words from the
+    microphone answer (yes does it, no drops it, anything else is a new request)."""
+
+    def __init__(self, cfg: Config, direct=None, harness=None, mode: str = "", log_: collections.deque | None = None, decide: Callable[[str], dict] | None = None) -> None:
         self.cfg = cfg
+        self._decide = decide or (lambda text: _api_of(cfg, None).post("/api/decision/desktop", {"text": text}))
+        self._pending: dict | None = None
         self._log = log_ if log_ is not None else collections.deque(maxlen=20)
         self.direct = direct if direct is not None else DirectBrain(cfg, sink=self._log.append)
         self.harness = harness if harness is not None else HarnessBrain(cfg, sink=self._log.append)
@@ -453,7 +467,7 @@ class ModeBrain:
 
     def fork(self, mode: str = "") -> "ModeBrain":
         """A brain for one session: the same two brains and the same log, its own mode (the configured one when `mode` is empty) and its own archives."""
-        child = ModeBrain(self.cfg, self.direct, self.harness, mode, self._log)
+        child = ModeBrain(self.cfg, self.direct, self.harness, mode, self._log, self._decide)
         child.knowledge = self.new_knowledge()
         return child
 
@@ -467,7 +481,7 @@ class ModeBrain:
 
     @property
     def current(self):
-        return self.harness if self.mode == "harness" else self.direct
+        return self.harness if self.mode == "harness" else self.direct          # `auto` has no brain of its own: what is not decided for a request is the direct one
 
     def set_mode(self, mode: str) -> bool:
         if mode not in MODES:
@@ -482,9 +496,43 @@ class ModeBrain:
         self._told = self._reply_code
         return state_note(self._reply_code)
 
+    def _line(self, table: dict) -> str:
+        return table[spoken.language_of(self._reply_name or self.cfg.default_lang)]
+
+    def _auto(self, text: str, source: str, note: str) -> Iterator[str]:
+        pending, self._pending = self._pending, None
+        if pending and time.monotonic() - pending["at"] < PENDING_LIFE_S and source == "mic":
+            from .interruption import voice_verdict
+            verdict = voice_verdict(text)
+            if verdict == "accept":
+                return self._route(pending["text"], pending["route"], True, source, note)
+            if verdict == "decline":
+                return iter([self._line(NOT_DONE)])
+        try:
+            decision = self._decide(text)
+        except ApiError as e:
+            return iter([_error_line(e, spoken.language_of(self._reply_name or self.cfg.default_lang))])
+        route, may_act = ("direct" if decision.get("route") == "direct" else "agent"), bool(decision.get("may_act", True))
+        if decision.get("ask") and may_act:
+            if source != "mic":
+                return iter([self._line(ONLY_BY_VOICE)])                # only the person's own microphone can confirm a risky command
+            self._pending = {"text": text, "route": route, "at": time.monotonic()}
+            return iter([self._line(ASK_AGAIN)])
+        return self._route(text, route, may_act, source, note)
+
+    def _route(self, text: str, route: str, may_act: bool, source: str, note: str) -> Iterator[str]:
+        if route == "agent":
+            return self.harness.respond_stream(text, source, state=note) if note else self.harness.respond_stream(text, source)
+        from .desktop_tools import DesktopTools
+        tools = DesktopTools(may_act)
+        return self.direct.respond_stream(text, source, context_note="\n".join(p for p in (note, tools.note) if p), reply_language=self._reply_name,
+                                          knowledge=self.knowledge, tools=tools)
+
     def respond_stream(self, text: str, source: str = "mic", context_note: str = "") -> Iterator[str]:
         line = self._state_line()
         note = "\n".join(p for p in (context_note, line) if p)
+        if self.mode == "auto":
+            return self._auto(text, source, note)
         if self.mode == "direct":
             if note or self._reply_name or self.knowledge is not None:
                 return self.current.respond_stream(text, source, context_note=note, reply_language=self._reply_name, knowledge=self.knowledge)

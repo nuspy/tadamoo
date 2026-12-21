@@ -228,7 +228,7 @@ def parse_yes_no(text: str) -> bool | None:
 
 # ------------------------------------------------------------------------------------------------ the brain switch and approval lines
 SAYINGS = {
-    "en": {"harness": "Okay, the agent answers now.", "direct": "Okay, direct conversation now.",
+    "en": {"harness": "Okay, the agent answers now.", "direct": "Okay, direct conversation now.", "auto": "Okay, I decide how to answer each request.",
            "ask_file": "The agent wants to change a file. Say yes or no.", "ask_file_named": "The agent wants to change the file {name}. Say yes or no.", "ask_again": "Say yes or no.",
            "screen": "An approval is waiting on the screen.", "allowed": "Okay, allowed.", "denied": "Okay, not allowed.",
            "screen_go": "I left a confirmation on the screen. If you go on talking, I withdraw it and carry on.",
@@ -237,7 +237,7 @@ SAYINGS = {
            "no_answer": "The model did not answer. Try again.",
            "not_ready": "No model is loaded yet. Load one in the Loader, then try again.",
            "not_mic": "Only the person at the microphone can approve that."},
-    "it": {"harness": "Va bene, ora risponde l'agente.", "direct": "Va bene, ora conversazione diretta.",
+    "it": {"harness": "Va bene, ora risponde l'agente.", "direct": "Va bene, ora conversazione diretta.", "auto": "Va bene, decido io come rispondere a ogni richiesta.",
            "ask_file": "L'agente vuole modificare un file. Dimmi sì o no.", "ask_file_named": "L'agente vuole modificare il file {name}. Dimmi sì o no.", "ask_again": "Dimmi sì o no.",
            "screen": "Un'approvazione ti aspetta sullo schermo.", "allowed": "Va bene, consentito.", "denied": "Va bene, non consentito.",
            "screen_go": "Ti ho lasciato una conferma sullo schermo. Se continui a parlare, la ritiro e vado avanti.",

@@ -141,6 +141,7 @@ _NEW_SESSION = re.compile(
 _BRAIN_VERB = r"(?:switch|go|change|move|use|talk|speak|back|pass[ai](?:re)?|vai|usa|us[ai]|torna|parl[ai](?:re)?|cambia(?:re)?)"
 _BRAIN_HARNESS = re.compile(r"\b" + _BRAIN_VERB + r"\b.*\b(?:agent|harness|agente)\b", re.IGNORECASE)
 _BRAIN_DIRECT = re.compile(r"\b" + _BRAIN_VERB + r"\b.*\b(?:direct|direttamente|diretto|diretta)\b", re.IGNORECASE)
+_BRAIN_AUTO = re.compile(r"\b" + _BRAIN_VERB + r"\b.*\b(?:automatic|automatically|automatico|automatica|auto)\b|^\W*decidi tu\W*$|^\W*you decide\W*$", re.IGNORECASE)
 
 
 def parse_command(text: str) -> dict | None:
@@ -150,7 +151,7 @@ def parse_command(text: str) -> dict | None:
       {"kind": "lang", "lang": <codice ISO 639-1>, "gender": "f"|"m"|None}
       {"kind": "lang_auto", "bare": bool}   (torna alla lingua automatica)
       {"kind": "new_session"}
-      {"kind": "brain", "mode": "harness"|"direct"}
+      {"kind": "brain", "mode": "harness"|"direct"|"auto"}
       None  -> non e' un comando (passa al cervello)
 
     I comandi sono brevi: un enunciato lungo e' conversazione, non un comando
@@ -168,6 +169,8 @@ def parse_command(text: str) -> dict | None:
         return {"kind": "brain", "mode": "harness"}
     if _BRAIN_DIRECT.search(t):
         return {"kind": "brain", "mode": "direct"}
+    if _BRAIN_AUTO.search(t):
+        return {"kind": "brain", "mode": "auto"}
 
     # Nuova conversazione: comando corto e specifico.
     if _NEW_SESSION.search(t) and n_words <= 7:

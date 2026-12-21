@@ -18,6 +18,7 @@ from fakes import FakeApi, ev_done, ev_tool
     ("passa all'agente", "harness"), ("usa l'agente", "harness"), ("parla con l'agente", "harness"), ("passa all'harness", "harness"),
     ("switch to direct", "direct"), ("go direct", "direct"), ("use direct", "direct"),
     ("passa al diretto", "direct"), ("torna alla conversazione diretta", "direct"), ("passa alla modalità diretta", "direct"),
+    ("passa all'automatico", "auto"), ("switch to automatic", "auto"), ("use auto", "auto"), ("decidi tu", "auto"), ("you decide", "auto"),
 ])
 def test_a_command_to_switch_the_brain_is_recognised(text, mode):
     assert parse_command(text) == {"kind": "brain", "mode": mode}
