@@ -462,3 +462,14 @@ def test_the_judge_is_told_that_speaking_over_the_voice_is_usually_urgent():
     # the judge still decides; it is only told what speaking over the voice usually means
     assert "Speaking over the voice is itself a sign that it matters to the person now" in im.SYSTEM
     assert "unless it is noise, agreement or plainly a remark that can wait" in im.SYSTEM
+
+
+def test_a_stop_word_beside_the_assistants_name_stops_it_whatever_the_recognizer_made_of_it():
+    from callbridge.interruption_policy import Esito, classifica, nomi_da
+    names = nomi_da("Hey Shan", "shan")
+    assert names == ("shan",)
+    for text in ("mio cane Shan basta, sto a visita subito", "Hasta Shan", "è un ordine, Shan, stai zitta"):
+        assert classifica(text, nomi=names)[0] is Esito.FERMA, text
+    for text in ("Hasta la vista", "Shan cucina una pasta al forno", "Voglio solo dirti di continuare portando il codice"):
+        assert classifica(text, nomi=names)[0] is not Esito.FERMA, text
+    assert classifica("Hasta Shan")[0] is not Esito.FERMA                       # without the name nothing changes

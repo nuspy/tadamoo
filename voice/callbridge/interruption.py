@@ -254,8 +254,9 @@ class InterruptionManager:
     there is no technical session to ask."""
 
     def __init__(self, settings: Interruptions, judge: Callable[[str, str, float], str] | None = None,
-                 clock: Callable[[], float] = time.monotonic, records: collections.deque | None = None) -> None:
+                 clock: Callable[[], float] = time.monotonic, records: collections.deque | None = None, names: tuple = ()) -> None:
         self.settings = settings
+        self._names = names                # the words the assistant answers to: a stop word beside one of them stops it
         self._judge = judge
         self._clock = clock
         self.records: collections.deque = records if records is not None else collections.deque(maxlen=LOG_KEEP)
@@ -324,7 +325,7 @@ class InterruptionManager:
         return d
 
     def _decide(self, heard: Heard, request: str, spoken_part: str, left: str, can_integrate: bool) -> Decision:
-        esito, why = classifica(heard.text, detto=_tail(spoken_part, HEARD_TAIL_CHARS), durata_s=heard.duration_ms / 1000)
+        esito, why = classifica(heard.text, detto=_tail(spoken_part, HEARD_TAIL_CHARS), durata_s=heard.duration_ms / 1000, nomi=self._names)
         if esito is Esito.IGNORA:
             return Decision(IGNORE, why, "rules")
         if esito is Esito.FERMA:

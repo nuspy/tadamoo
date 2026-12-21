@@ -42,7 +42,7 @@ from .tts_client import HandyTtsClient
 from .turn_engine import ReplyProcessor, configure_tts
 from .interruption import (IGNORE, STOP_AND_INTEGRATE, Decision, Heard, InterruptionManager, Interruptions, TechnicalJudge,
                            integration_note, offer_line, voice_verdict)
-from .interruption_policy import Esito, classifica
+from .interruption_policy import Esito, classifica, nomi_da
 from .util import _sembra_sospeso, coalesce_utterances, drain_queue
 from . import language_names, smart_turn, voice_style
 from .language_follow import LanguageSettings, iso
@@ -177,7 +177,7 @@ class StreamingSession:
         self._im = InterruptionManager(
             Interruptions(getattr(config, "interruptions_enabled", True), getattr(config, "interruption_judge_timeout_ms", 800),
                           getattr(config, "interruption_duck_level", 0.3), getattr(config, "interruption_resume_offer", True)),
-            judge=self._interruption_judge())
+            judge=self._interruption_judge(), names=nomi_da(getattr(config, "wake_phrase", ""), getattr(config, "brain_persona", "")))
         self._next_turns: collections.deque = collections.deque()   # (text, note) answered before the next utterance
         self._answer_open = False                                  # an answer of the brain is being given (its memory is open)
         self._quiet_counting = False                               # the quiet before the offer to go on has started
@@ -1038,7 +1038,7 @@ class StreamingSession:
             heard = stt.utterances.get_nowait()
         except queue.Empty:
             return False
-        esito, why = classifica(heard, detto=self._last_response)
+        esito, why = classifica(heard, detto=self._last_response, nomi=self._im._names)
         if esito is Esito.IGNORA:
             log.info("Durante la generazione, ignorato %r (%s)", heard[:48], why)
             return False

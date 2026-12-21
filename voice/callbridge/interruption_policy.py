@@ -53,9 +53,43 @@ BACKCHANNEL = {
 #: il ritardo si sente davvero — e, non per caso, è anche quello in cui un
 #: modello non serve a niente.
 STOP_ESPLICITO = re.compile(
-    r"\b(basta|fermo|fermati|ferma|aspetta|aspetti|stop|zitto|taci|silenzio|"
+    r"\b(basta|fermo|fermati|ferma|aspetta|aspetti|stop|zitt[oa]|taci|silenzio|"
     r"un attimo|un momento|no no|ho capito basta)\b",
     re.IGNORECASE)
+
+#: Le parole di stop dette accanto al nome dell'assistente ("basta Shan", "Shan, stai zitta") valgono anche dentro una frase di qualche parola
+#: ("mio cane Shan basta, sto a visita subito"), e valgono le storpiature che il riconoscimento ne fa quando c'è il nome ("Hasta Shan"):
+#: il nome rende chiaro che le parole sono rivolte a lei.
+STOP_PAROLE = {"basta", "fermo", "fermati", "ferma", "aspetta", "aspetti", "stop", "zitto", "zitta", "taci", "silenzio"}
+STOP_STORPIATE = {"hasta", "vasta"}
+STOP_COL_NOME_PAROLE = 8        # oltre, con il nome vicino a una parola di stop, è una frase che racconta altro
+STOP_COL_NOME_DISTANZA = 2      # parole fra il nome e la parola di stop
+
+#: Le parole del nome con cui si risponde a un'attivazione ("Hey Shan" -> "shan"); i saluti non sono il nome.
+_SALUTI = {"hey", "hei", "ehi", "ehy", "ok", "okay", "ciao", "hi", "hello", "salve", "buongiorno", "buonasera"}
+
+
+def _parole_di(s: str) -> list:
+    return "".join(c if (c.isalnum() or c == "'") else " " for c in (s or "").lower()).split()
+
+
+def nomi_da(*frasi: str) -> tuple:
+    """Il nome dell'assistente, dalle frasi che lo contengono (la frase di attivazione, il nome della personalità): le loro parole senza i saluti."""
+    nomi: list = []
+    for frase in frasi:
+        for p in _parole_di(frase):
+            if len(p) >= 3 and p not in _SALUTI and p not in nomi:
+                nomi.append(p)
+    return tuple(nomi)
+
+
+def _stop_col_nome(parole: list, nomi: tuple) -> bool:
+    if not nomi or len(parole) > STOP_COL_NOME_PAROLE:
+        return False
+    posti = [i for i, p in enumerate(parole) if p in nomi]
+    fermi = [i for i, p in enumerate(parole) if p in STOP_PAROLE or p in STOP_STORPIATE]
+    return any(abs(i - j) <= STOP_COL_NOME_DISTANZA for i in posti for j in fermi)
+
 
 #: "senti", "scusa", "ascolta" chiedono la parola solo in APERTURA. In mezzo a
 #: una frase sono tutt'altro: "mi senti bene?" è una verifica del collegamento,
@@ -95,7 +129,7 @@ _FANTASMI_SOPRA_LA_VOCE = frozenset({"thank you", "thanks", "thank you very much
                                      "i don't think i need anything"})
 
 
-def classifica(testo: str, detto: str = "", durata_s: float = 0.0) -> tuple[Esito, str]:
+def classifica(testo: str, detto: str = "", durata_s: float = 0.0, nomi: tuple = ()) -> tuple[Esito, str]:
     """Decide cosa fare, e dice perché: il perché serve nei log più dell'esito.
 
     `detto` è ciò che l'avatar ha DAVVERO pronunciato negli ultimi secondi —
@@ -144,6 +178,8 @@ def classifica(testo: str, detto: str = "", durata_s: float = 0.0) -> tuple[Esit
     # aspettare la fine della frase.
     if len(parole) <= 5 and STOP_ESPLICITO.search(n):
         return Esito.FERMA, "stop esplicito"
+    if _stop_col_nome(parole, nomi):
+        return Esito.FERMA, "stop col nome"
     if len(parole) <= 3 and ATTENZIONALE.match(n):
         return Esito.FERMA, "chiede la parola"
 
