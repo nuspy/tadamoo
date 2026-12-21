@@ -311,8 +311,9 @@ class WakeListener:
                                                 keep_half=getattr(self.cfg, "wake_duplex", "full") == "half")
         hit["result"] = "opened" if ok else detail
         hit["request"] = request
-        log.info("wake phrase heard (%.2f): %s%s; transcribed in %.1f s, voice ready in %.1f s, session in %.1f s", score, hit["result"],
-                 f", asked: {request!r}" if request else ", greeted", t1 - t0, t2 - t1, time.monotonic() - t2)
+        hit["heard"] = text
+        log.info("wake phrase heard (%.2f, recognizer wrote %r): %s%s; transcribed in %.1f s, voice ready in %.1f s, session in %.1f s", score, text,
+                 hit["result"], f", asked: {request!r}" if request else ", greeted", t1 - t0, t2 - t1, time.monotonic() - t2)
 
     def status(self) -> dict:
         s = self.cascade.stats
