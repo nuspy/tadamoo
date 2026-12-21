@@ -115,3 +115,44 @@ class PublishTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ChatToolsTest(unittest.TestCase):
+    """The review from the chat: the model lists, asks the person, records their answer, publishes."""
+
+    def test_the_questions_are_asked_one_by_one_and_the_skill_is_made(self):
+        import tempfile
+        from pathlib import Path
+        from tadamoo.learn import events, manager
+        from tadamoo.learn.tools import register_learn_tools
+        from tadamoo.personal_skills.store import PersonalSkills
+        from tadamoo.tools.registry import ToolRegistry
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d) / "learn"
+            rec = base / events.new_id("Righe")
+            rec.mkdir(parents=True)
+            with open(rec / "events.jsonl", "w", encoding="utf-8") as f:
+                for e in sheet_events(["A1", "B2"]):
+                    f.write(json.dumps(e) + "\n")
+            events.write_json(rec / "meta.json", {"name": "Righe", "lang": "it", "started": "2026-12-21T10:00:00"})
+            events.write_json(rec / "status.json", {"state": "stopped"})
+            saved = manager.MANAGER
+            manager.MANAGER = manager.LearnManager(base, skills=PersonalSkills(Path(d) / "skills"))
+            self.addCleanup(lambda: setattr(manager, "MANAGER", saved))
+            registry = ToolRegistry(default_timeout=None)
+            register_learn_tools(registry)
+            listed = registry.execute("learn_review", {})
+            self.assertEqual(listed["recordings"][0]["id"], rec.name)
+            view = registry.execute("learn_review", {"id": rec.name})
+            self.assertEqual(view["undecided"], 3)
+            self.assertEqual([q["id"] for q in view["questions"]], ["description:", "source:codice", "secret:s3"])
+            q = view["questions"][1]
+            self.assertEqual(q["choices"][1], "Da una foto o scansione")
+            self.assertIn("error", registry.execute("learn_publish", {"id": rec.name}))                    # not while something is undecided
+            registry.execute("learn_answer", {"id": rec.name, "question": "description:", "text": "Quando ho un foglio da caricare"})
+            registry.execute("learn_answer", {"id": rec.name, "question": "source:codice", "choice": 1})
+            last = registry.execute("learn_answer", {"id": rec.name, "question": "secret:s3", "text": "Magazzino.password"})
+            self.assertEqual(last["undecided"], 0)
+            done = registry.execute("learn_publish", {"id": rec.name})
+            self.assertEqual(done["slug"], "righe")
+            self.assertTrue((Path(d) / "skills" / "righe" / "skill.py").is_file())

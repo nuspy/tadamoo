@@ -1200,6 +1200,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         from tadamoo.personal_skills.authoring import register_authoring_tool
         from tadamoo.personal_skills.store import PersonalSkills
         register_authoring_tool(registry, PersonalSkills(cfg.personal_skills_dir))
+        from tadamoo.learn.tools import register_learn_tools
+        register_learn_tools(registry)
     from serve.userdata import user_data_dir
     from tadamoo.task_tools import register_task_tools
     from tadamoo.taskboard import TaskBoard
