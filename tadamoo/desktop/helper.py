@@ -31,6 +31,7 @@ from tadamoo.desktop import TASK_NAME, URL_SCHEMES, data_dir, info_file, key_fil
 log = logging.getLogger("tadamoo.desktop")
 RUN_WAIT_MAX_S = 3600
 # what the computer tools' backend may be asked for: its primitives and the facts it states
+OPS = ("ping", "open_url", "open_path", "run_visible", "computer_facts", "computer", "learn_start", "restart")
 COMPUTER_METHODS = frozenset(("can_see_cursor", "monitors", "capture", "windows", "focus", "ui_tree", "cursor", "move_to", "button", "wheel", "key", "char",
                               "click", "drag", "scroll", "press", "type_into", "type_focus", "clipboard_get", "clipboard_set", "tree_note"))
 
@@ -61,7 +62,7 @@ class Helper:
 
     def do(self, op: str, args: Dict[str, Any]) -> Any:
         if op == "ping":
-            return {"session": session_id(), "pid": os.getpid(), "user": os.environ.get("USERNAME", "")}
+            return {"session": session_id(), "pid": os.getpid(), "user": os.environ.get("USERNAME", ""), "ops": list(OPS)}
         if op == "open_url":
             url = str(args.get("url") or "")
             if url.split(":", 1)[0].lower() not in URL_SCHEMES:
@@ -86,6 +87,16 @@ class Helper:
                 return {"pid": proc.pid, "exit_code": proc.wait(timeout=min(float(args.get("timeout") or RUN_WAIT_MAX_S), RUN_WAIT_MAX_S))}
             except subprocess.TimeoutExpired:
                 return {"pid": proc.pid, "exit_code": None, "running": True}
+        if op == "learn_start":                                       # the recorder of Learn a Skill, in this session (it watches this person's screen), with no console window
+            command = args.get("command")
+            if not isinstance(command, list) or command[1:3] != ["-m", "tadamoo.learn.recorder"] or not all(isinstance(c, str) for c in command):
+                raise ValueError("command: the Python, -m, tadamoo.learn.recorder and its arguments")
+            proc = subprocess.Popen(command, cwd=str(args.get("cwd") or "") or None, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0))
+            return {"pid": proc.pid}
+        if op == "restart":                                           # the helper starts again, with the code that is on disk now: the scheduled task does it after this one ends
+            subprocess.Popen(["cmd", "/c", f'timeout /t 3 /nobreak >nul & schtasks /run /tn "{TASK_NAME}"'], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            threading.Timer(1.0, lambda: os._exit(0)).start()
+            return "restarting"
         if op == "computer_facts":
             b = self.backend(str(args.get("choice") or "auto"))
             return {"name": b.name, "gestures": bool(b.gestures), "clipboard": bool(b.clipboard), "unavailable": b.unavailable()}
