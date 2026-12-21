@@ -50,7 +50,8 @@ person's session. Its menu:
 - **Local model:** load the Machine Default, or one of the ready models, and make it the primary provider; unload the models and stop the
   engines, going back to the cloud provider that was primary before (kept in `tray.json`);
 - **Primary provider:** the local engine or any provider of Models > Providers;
-- the voice service's state and **Restart the voice service**; **Close the icon** (TaDaMoo stays on).
+- **Speech recognition (STT):** the models of the catalog (Cohere Transcribe 2 in its two weights, Whisper in its sizes); the choice is written to `voice.json`, the file the window writes too;
+- the voice service's state and **Restart the voice service STT**: it unloads and loads the speech recognition alone, with the model `voice.json` holds, and leaves the rest of the service as it is (the voice of the personality only lives while the server runs, so it is not restarted from here); **Close the icon** (TaDaMoo stays on).
 
 Every command but Turn off starts TaDaMoo first when it is off. With a cloud primary and a local model loaded, a window asks once whether to
 unload it and stop the engine. A fall of the server shows a balloon.

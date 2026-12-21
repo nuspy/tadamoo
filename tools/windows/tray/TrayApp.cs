@@ -228,7 +228,8 @@ sealed class TrayApp : ApplicationContext
         var clipItem = new ToolStripMenuItem(Tr.T("Appunti intelligenti (Ctrl+Alt+frecce)", "Clipboard history (Ctrl+Alt+arrows)")) { Checked = clip.Running };
         clipItem.Click += (_, _) => Do(() => Task.Run(() => SetClipboard(!clipItem.Checked)));
         menu.Items.Add(clipItem);
-        menu.Items.Add(Item(Tr.T("Riavvia il servizio vocale", "Restart the voice service"), true, () => Do(() => Task.Run(voice.Restart))));
+        string stt = SttName();
+        menu.Items.Add(Item(Tr.T("Riavvia il servizio vocale STT", "Restart the voice service STT") + (stt == "" ? "" : $" ({stt})"), true, RestartStt));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Item(Tr.T("Chiudi l'icona (TaDaMoo resta acceso)", "Close the icon (TaDaMoo stays on)"), true, Quit));
     }
@@ -270,7 +271,21 @@ sealed class TrayApp : ApplicationContext
         if (!await server.EnsureOn()) { Say(server.LastError, true); return; }
         if (await server.Call(HttpMethod.Post, "/api/voice/select", new { service = "stt", model = id }) == null) { Say(server.LastError, true); return; }
         sttCurrent = id;
-        Say(Tr.T("Riconoscimento vocale scelto. Per caricarlo: Modelli > Servizi vocali > Avvia.", "Speech recognition chosen. To load it: Models > Voice services > Start."));
+        Say(Tr.T("Riconoscimento vocale scelto. Per caricarlo: Riavvia il servizio vocale STT.", "Speech recognition chosen. To load it: Restart the voice service STT."));
+    });
+
+    string SttName()
+    {
+        string id = VoiceService.SelectedStt();
+        if (id == "") return "";
+        var found = sttModels.FirstOrDefault(x => x.id == id);
+        return string.IsNullOrEmpty(found.name) ? id : found.name;
+    }
+
+    void RestartStt() => Do(async () =>
+    {
+        string why = await Task.Run(voice.RestartStt);
+        Say(why == "" ? Tr.T("Riconoscimento vocale riavviato.", "Speech recognition restarted.") : why, why != "");
     });
 
     ToolStripMenuItem PrimaryMenu()

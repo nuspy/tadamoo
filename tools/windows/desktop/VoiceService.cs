@@ -28,6 +28,7 @@ sealed class VoiceService
     readonly object gate = new();
     readonly List<DateTime> crashes = new();
     static readonly HttpClient http = new(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(2) };
+    static readonly HttpClient loading = new(new HttpClientHandler { UseProxy = false }) { Timeout = TimeSpan.FromMinutes(5) };   // a model loads inside the request
     static bool hooked;
 
     Process proc;
@@ -168,10 +169,37 @@ sealed class VoiceService
     /// <summary>The running service reads its settings again: it does so before every request, /health included.</summary>
     public void Poke() => Healthy(ReadInfoPort());
 
-    public bool Restart()
+    /// <summary>The speech recognition model voice.json holds: the one the window's choice and the tray's choice both write ("" when none is chosen there yet).</summary>
+    public static string SelectedStt()
     {
-        Stop();
-        return Start();
+        try { return JsonNode.Parse(File.ReadAllText(SettingsFile))?["services"]?["stt"]?["selected"] is JsonValue v && v.TryGetValue(out string s) ? s : ""; }
+        catch { return ""; }
+    }
+
+    /// <summary>Restarts the speech recognition alone: it is unloaded and loaded again with the model voice.json holds, and nothing else of the service is
+    /// touched (wake phrase, hotkeys, dictation, the voice of the personality). A service that is not running is started, and loads that model by itself.
+    /// "" when done, else why not.</summary>
+    public string RestartStt()
+    {
+        if (!Healthy(ReadInfoPort())) return Start() ? "" : Tr.T("il servizio vocale non parte (vedi logs\\voice-service.log)", "the voice service does not start (see logs\\voice-service.log)");
+        string why = ApplyStt(false);
+        return why != "" ? why : ApplyStt(true);
+    }
+
+    string ApplyStt(bool on)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{ReadInfoPort()}/functions/apply");
+            string token = File.Exists(TokenFile) ? File.ReadAllText(TokenFile).Trim() : "";
+            if (token.Length > 0) req.Headers.Add("Authorization", $"Bearer {token}");
+            req.Content = new StringContent(new JsonObject { ["functions"] = new JsonObject { ["stt"] = new JsonObject { ["on"] = on } } }.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+            using var r = loading.SendAsync(req).GetAwaiter().GetResult();
+            var body = JsonNode.Parse(r.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+            if (!r.IsSuccessStatusCode) return body?["error"]?.ToString() ?? $"HTTP {(int)r.StatusCode}";
+            return body?["report"]?["stt"]?["error"]?.ToString() ?? "";
+        }
+        catch (Exception e) { Log($"speech recognition restart failed: {e.Message}"); return e.Message; }
     }
 
     // must be called under the lock
