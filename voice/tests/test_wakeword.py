@@ -219,6 +219,20 @@ def test_the_session_opens_only_when_the_recognizer_heard_the_phrase():
             assert listener.last_hit["result"] == "not_confirmed" and listener.last_hit["heard"] == written
 
 
+def test_a_hit_the_recognizer_did_not_confirm_opens_when_the_phrase_is_heard_again():
+    session = FakeSession()
+    listener, mics = make_listener("voice", session=session, transcribe=lambda audio: "www.mooji.org")
+    listener.start()
+    try:
+        feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(2.5, seed=1)]))
+        assert session.started == [] and listener.last_hit["result"] == "not_confirmed"
+        time.sleep(wl.COOLDOWN_S)                                  # the cascade counts the cooldown in real time
+        feed_live(listener, mics[0], np.concatenate([quiet(1.5, seed=2), tone(1.5), quiet(2.5, seed=3)]))
+    finally:
+        listener.stop()
+    assert session.started == [("half", False, "")] and listener.last_hit["result"] == "opened"
+
+
 def test_a_recognizer_that_fails_does_not_hold_the_phrase_back():
     def broken(audio):
         raise RuntimeError("stt not loaded")

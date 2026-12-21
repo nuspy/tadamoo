@@ -4,8 +4,9 @@ Every 80 ms of audio goes through: the level against the room's own noise floor 
 level is above the floor); the features and the network (only while there is voice, and for one second after). The audio of the last 3 s is
 kept, so the features start with the beginning of the phrase. A hit opens the session the person chose, as its hotkey would, unless a session
 is already running; with `owner_only` the voice of the last 2.5 s must first match the contact marked as the owner (tadamoo/speech/voiceid.py).
-The last 1.6 s are also transcribed (language detected, level as it is), and the session opens only when the recognizer heard the phrase's last
-or first word in them, as written or misheard ("Sean", "Heishan", "Hei"): the network is the cheap first filter, the recognizer the second.
+The last 1.2 s are also transcribed (language detected, level as it is), and the session opens only when the recognizer heard the phrase's last
+or first word in them, as written or misheard ("Sean", "Heishan", "Hei"): the network is the cheap first filter, the recognizer the second. The
+recognizer is often wrong on a short phrase, so a hit it did not confirm is not final: the phrase heard again within 8 s opens the session.
 After a hit the listener keeps the audio until the next pause (at most 10 s): what was said after the phrase is transcribed and becomes the
 session's first request ("Hey Shan, what time is it?"); with nothing after it, the session greets so the person knows it listens. The session
 closes by itself after `wake_idle_s` seconds with nobody speaking. Nothing is processed while a session, a dictation or a recording for the
@@ -42,7 +43,8 @@ FLOOR_FACTOR = 3.0
 FLOOR_RISE = 0.01
 VAD_WIN = 512
 CONFIRM_LIKE = 0.7                      # how alike a word the recognizer wrote and a word of the phrase must be
-CONFIRM_S = 1.6                         # the last seconds of the hit that are transcribed
+CONFIRM_S = 1.2                         # the last seconds of the hit that are transcribed
+CONFIRM_RETRY_S = 8.0                   # a hit the recognizer did not confirm opens the session when the phrase is heard again within this time
 HEY_FORMS = {"hei", "ehi", "hej", "hay"}   # how the recognizer writes a "hey"
 
 
@@ -164,6 +166,7 @@ class WakeListener:
         self.hits = 0
         self.last_hit: dict | None = None
         self.last_clip: np.ndarray | None = None
+        self._rejected_at = -1e9
         self.error = ""
 
     def _sounddevice(self, callback):
@@ -296,10 +299,15 @@ class WakeListener:
                 log.info("wake phrase heard (%.2f) but not opened: %s", score, why)
                 return
         ok, text = self._confirmed(clip[-int(CONFIRM_S * RATE):])
+        if not ok and time.monotonic() - self._rejected_at < CONFIRM_RETRY_S:
+            ok = True                                       # said twice in a row: the recognizer is often wrong on a short phrase, the network was right twice
+            log.info("wake phrase heard again (%.2f, recognizer wrote %r): opened without the recognizer's word", score, text)
         if not ok:
+            self._rejected_at = time.monotonic()
             hit["result"], hit["heard"] = "not_confirmed", text
-            log.info("wake phrase heard (%.2f) but the recognizer wrote %r: not opened", score, text)
+            log.info("wake phrase heard (%.2f) but the recognizer wrote %r: not opened, again within %.0f s opens it", score, text, CONFIRM_RETRY_S)
             return
+        self._rejected_at = -1e9
         brain, avatar = ACTIONS[self.action]
         t0 = time.monotonic()
         request = self._request_of(after)
