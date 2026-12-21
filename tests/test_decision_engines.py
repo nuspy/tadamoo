@@ -181,7 +181,7 @@ def test_the_listed_words_always_ask_at_every_level_and_without_an_engine(text):
     for level in ("default", "auto"):
         for choose in (silent, engine_says("direct", 0.0)[0]):
             got = ddesktop.judge(text, level, choose)
-            assert got["ask"] is True and got["source"] == "list" and got["allowed"] is True, (text, level)
+            assert got["ask"] is True and got["source"] == "list" and got["may_act"] is True, (text, level)
 
 
 @pytest.mark.parametrize("text", ["apri il blocco note", "scrivi ciao a tutti", "chiudi questa finestra", "invitami a cena", "il formato del file"])
@@ -202,12 +202,14 @@ def test_with_default_the_engine_is_asked_about_the_rest_and_with_auto_it_is_not
 
 def test_without_an_answer_the_agent_takes_it_and_only_the_list_asks():
     got = ddesktop.judge("fai qualcosa di strano", "default", silent)
-    assert got == {"route": "agent", "ask": False, "allowed": True, "reason": "", "source": "none", "word": ""}
+    assert got == {"route": "agent", "ask": False, "may_act": True, "reason": "", "source": "none", "word": ""}
 
 
-def test_read_only_allows_no_action():
-    got = ddesktop.judge("apri il blocco note", "read_only", engine_says()[0])
-    assert got["allowed"] is False and got["ask"] is False and got["reason"]
+@pytest.mark.parametrize("level", ["plan", "read_only"])
+def test_plan_and_read_only_let_the_voice_look_but_not_act(level):
+    choose, calls = engine_says("direct", 0.9)
+    got = ddesktop.judge("formatta il disco D", level, choose)
+    assert got["may_act"] is False and got["ask"] is False and got["route"] == "direct" and len(calls) == 1      # nothing to confirm: nothing is done
 
 
 def test_the_server_judges_a_command_with_the_engine_chosen_for_voice_desktop(fake, model, tmp_path):

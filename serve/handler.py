@@ -5277,7 +5277,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if parts == ["choose"]:
                     return self._json(200, api.choose(req))
                 if parts == ["desktop"]:
-                    return self._json(200, api.desktop(req))
+                    return self._json(200, api.desktop({**req, "level": permission_levels().get("voice")}))          # the level is the channel's, never the caller's
                 if parts == ["engines"]:
                     return self._json(200, api.add_engine(req))
                 if parts == ["assign"]:

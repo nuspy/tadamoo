@@ -15,7 +15,7 @@
   if (!root) return;
 
   const POLL_MS = 2500;
-  const MODES = ["direct", "harness"];
+  const MODES = ["direct", "harness", "auto"];
   let B = null, L = null, personas = [], personasOk = false, timer = 0, loadFailed = "";
   let live = { up: false, reason: "", fns: null, state: null };
   let talk = { down: false, starting: false, active: false, msg: "", bad: false }, say = { busy: false, msg: "", bad: false };

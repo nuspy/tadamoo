@@ -3,7 +3,7 @@
 `voice.json` in the user data folder holds only what the person chose:
     {"models_dir": "<absolute path>", "services": {"<service>": {"selected": "<model id>", "device": "auto|cpu|cuda:N", "memory": "vram|ram",
                                                                   "enabled": true|false, "load": "at_load|on_request"}},
-     "brain": {"mode": "direct|harness", "persona": "<slug>", "workspace": "<folder>",
+     "brain": {"mode": "direct|harness|auto", "persona": "<slug>", "workspace": "<folder>",
                "base_url": "http://127.0.0.1:<port>", "hotkeys": true|false, "effort": ""|none..max, "turn_pause_s": 0.8..5, "tts_first_s": 1..10,
                "tts_piece_max_s": 5..60},
      "meetings": {"speak": true|false, "camera": true|false, "proactive": true|false, "consent_mode": "window|explicit", "consent_window_s": 20..300, "on_behalf_of": "<name>",
@@ -266,7 +266,7 @@ def set_placement(service, device, memory) -> dict:
 
 
 # ---------------------------------------------------------------------------------------- the brains of the voice
-BRAIN_MODES = ("direct", "harness")
+BRAIN_MODES = ("direct", "harness", "auto")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
 _BRAIN_KEYS = ("mode", "persona", "workspace", "hotkeys", "archives", "effort", "turn_pause_s", "tts_first_s", "tts_piece_max_s")
 # how long the model thinks before a spoken answer; "" is the model's own default (tadamoo/llmswitch/reasoning.py)
@@ -323,7 +323,7 @@ def check_brain(req) -> dict:
             raise VoiceSettingsError("field", f"Unknown field: {key}.", f"Campo sconosciuto: {key}.")
     if "mode" in req:
         if req["mode"] not in BRAIN_MODES:
-            raise VoiceSettingsError("mode", "The mode is direct or harness.", "La modalità è direct o harness.")
+            raise VoiceSettingsError("mode", "The mode is direct, harness or auto.", "La modalità è direct, harness o auto.")
         out["mode"] = req["mode"]
     if "persona" in req:
         persona = req["persona"]

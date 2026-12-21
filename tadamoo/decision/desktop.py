@@ -5,10 +5,11 @@ Two questions, both for the engine the function `voice_desktop` is pointed at (M
 * **route**: `direct` (one simple immediate action or a short answer: the question goes straight to the model) or `agent` (it needs a search, the
   person's files, several steps: the harness takes it). An engine that does not answer leaves it to the agent, which can do both.
 * **risky**: whether the command is truly dangerous or hard to undo. A fixed list of notoriously dangerous words is looked at first and always asks,
-  whatever the level and whatever any engine says. With the level `default` the engine is asked about the rest; with `auto` it is not asked, and
-  a command that is not on the list goes through. Without an answer from the engine, only the list asks.
+  whatever the engine says. With the level `default` the engine is asked about the rest; with `auto` it is not asked, and a command that is not on the
+  list goes through. Without an answer from the engine, only the list asks.
 
-`read_only` allows no action at all: the command is refused, not asked.
+The levels are the permission levels of the voice channel: `plan` and `read_only` let the voice look (list the windows) and answer, but not act (`may_act`
+is false, so nothing is asked either); `default` and `auto` let it act.
 """
 from __future__ import annotations
 
@@ -34,7 +35,8 @@ LISTED = (
 )
 _LISTED = re.compile(r"(?<!\w)(?:" + "|".join(re.escape(w) for w in sorted(LISTED, key=len, reverse=True)) + r")(?!\w)", re.IGNORECASE)
 
-LEVELS = ("read_only", "default", "auto")
+LEVELS = ("plan", "read_only", "default", "auto")
+ACTING = ("default", "auto")
 Choose = Callable[[str, Dict[str, str], str], Dict[str, Any]]      # (question, options, context) -> the engine's answer: {"choice", "scores", ...}
 
 
@@ -45,17 +47,16 @@ def listed_word(text: str) -> Optional[str]:
 
 
 def judge(text: str, level: str, choose: Choose) -> Dict[str, Any]:
-    """{route, ask, allowed, reason, source}: `ask` says the person must confirm by voice before anything is done; `source` is what decided the risk
-    (`list`, `engine`, `none`)."""
+    """{route, ask, may_act, reason, source, word}: `ask` says the person must confirm by voice before anything is done; `may_act` says whether the voice may act
+    on the desktop at this level; `source` is what decided the risk (`list`, `engine`, `none`)."""
     if level not in LEVELS:
         level = "default"
-    out: Dict[str, Any] = {"route": "agent", "ask": False, "allowed": level != "read_only", "reason": "", "source": "none", "word": ""}
-    if level == "read_only":
-        out["reason"] = "the voice may not act on the desktop at this level"
-        return out
+    out: Dict[str, Any] = {"route": "agent", "ask": False, "may_act": level in ACTING, "reason": "", "source": "none", "word": ""}
     answer = choose(ROUTE_QUESTION, ROUTE_OPTIONS, text)
     if answer.get("choice") in ROUTE_OPTIONS:
         out["route"] = answer["choice"]
+    if not out["may_act"]:
+        return out
     word = listed_word(text)
     if word:
         out.update(ask=True, source="list", word=word, reason=f"the command has the word {word!r}")

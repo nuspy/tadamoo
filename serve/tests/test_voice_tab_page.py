@@ -96,7 +96,7 @@ class VoiceTabPageTest(unittest.TestCase):
         keys = {k for k in keys if (k.startswith("vt.") or k == "tab.voice" or k.startswith("ag.")) and not k.endswith(".")}
         for prefix, names in DYNAMIC.items():
             keys |= {prefix + n for n in names}
-        keys |= {f"vt.mode.{m}" for m in ("direct", "harness")} | {f"vt.mode.{m}.d" for m in ("direct", "harness")}
+        keys |= {f"vt.mode.{m}" for m in ("direct", "harness", "auto")} | {f"vt.mode.{m}.d" for m in ("direct", "harness", "auto")}
         self.assertGreater(len(keys), 45)
         for key in sorted(keys):
             self.assertEqual(I18N.count(f'"{key}":'), 2, key)
