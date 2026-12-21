@@ -2,7 +2,7 @@
 
 A **local release** is the build of every day: it is made from the harness's own copy of the sources (`E:\Projects\basalt-autodevelop`) and puts the new version in use on this PC. A
 **full release** is another thing: it is made only from the development repository (`E:\Projects\basalt`) and is what is published. A local release never touches the development
-repository beyond the commit the person asks for, and the copy never pushes.
+repository beyond the commit the person asks for, and the copy never pushes. **Nothing is pushed to GitHub by a local release**: commits reach GitHub only with a full release.
 
     .\Local-Release.ps1 -Plan                                   # says what it would do, does nothing
     .\Local-Release.ps1 -Commit serve\a.py,docs\b.md -Message "area: what it does"
