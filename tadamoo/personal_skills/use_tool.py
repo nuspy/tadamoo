@@ -8,6 +8,7 @@ import secrets
 from datetime import datetime
 from typing import Any, Callable, Dict, List
 
+from .find import find
 from .store import PersonalSkills, SkillError
 from .values import resolve
 
@@ -26,20 +27,14 @@ def register_use_skill_tool(registry: Any, store: PersonalSkills, start: Callabl
     """`start(turn_id, skill)` is the session's run_skill."""
     from tadamoo.tools.registry import EffectClass
 
-    def pick(name: str) -> Dict[str, Any] | None:
-        wanted = " ".join(name.lower().split())
-        rows = store.list()
-        for r in rows:
-            if wanted in (str(r.get("slug") or "").lower(), " ".join(str(r.get("name") or "").lower().split())):
-                return r
-        close = [r for r in rows if wanted and wanted in " ".join(str(r.get("name") or "").lower().split())]
-        return close[0] if len(close) == 1 else None
-
     def use_skill(name: str, values: Dict[str, Any] | None = None) -> Any:
-        row = pick(str(name))
+        rows = store.list()
+        row, candidates = find(rows, str(name))
         if row is None:
-            names = [r.get("name") for r in store.list()]
-            return {"error": f"there is no skill of the person called “{name}”. Their skills: " + (", ".join(str(n) for n in names) or "none")}
+            shown = candidates or rows[:8]
+            what = "these could be the one: " if candidates else "no skill fits that. Their skills: "
+            return {"error": what + "; ".join(f"“{r.get('name')}”" + (f" ({str(r.get('description') or '')[:100]})" if r.get("description") else "") for r in shown) + ". "
+                    "Choose by what the person said if one is clearly it, else ask them which."}
         slug = row.get("slug") or row.get("id")
         try:
             skill = store.get(slug)
@@ -59,7 +54,7 @@ def register_use_skill_tool(registry: Any, store: PersonalSkills, start: Callabl
 
     registry.register(
         name="use_skill",
-        description=("Starts one of the person's own skills (the ones in Connectors > Skills: made by hand, by you, or learned by watching them work) when they ask to use it by name. "
+        description=("Starts one of the person's own skills (the ones in Connectors > Skills: made by hand, by you, or learned by watching them work) when they ask to use it, by its name or by a general description of what it does (several fit: you are told which, then ask the person). "
                      "`values` are the skill's parameters by name (a path for a photo or a file, a text). A value you do not have is asked of the person, never invented."),
         parameters={"type": "object", "properties": {"name": {"type": "string", "description": "the name of the skill"},
                                                      "values": {"type": "object", "description": "the parameters of the skill, by name"}}, "required": ["name"]},

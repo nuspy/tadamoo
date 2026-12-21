@@ -14,8 +14,8 @@ Mostri a TaDaMoo un lavoro che fai al computer, lo spieghi a voce, e ne esce una
 ## Come si avvia una skill
 
 - Dal pulsante **Skill** della conversazione: si sceglie la skill, si compilano i valori (per esempio la foto del foglio) e si avvia.
-- A parole: «usa la skill *Fogli di consegna* con questa foto». Il modello chiama `use_skill`; la skill parte quando la risposta in corso finisce. Un valore che manca lo chiede alla persona.
-- Dal terminale o dalla chat: `/skilluse <nome> campo=valore` (senza nome elenca le skill).
+- A parole: «usa la skill *Fogli di consegna* con questa foto». Il nome non deve essere preciso: va bene una parte («fogli»), un nome con un errore, o anche solo che cosa fa («quella per caricare il foglio nel magazzino»). Se una sola skill corrisponde chiaramente, parte; se due corrispondono ugualmente o nessuna, non si indovina: il modello (o il terminale) elenca le candidate e chiede quale. Il modello chiama `use_skill`; la skill parte quando la risposta in corso finisce. Un valore che manca lo chiede alla persona.
+- Dal terminale o dalla chat: `/skilluse <nome o descrizione> campo=valore` (senza nome elenca le skill; lo stesso riconoscimento tollerante).
 - Pianificata, come ogni skill personale.
 
 Le prime esecuzioni sono **assistite** (parametro «Prova assistita», acceso): ogni valore viene mostrato prima di scriverlo e si può correggere; i pulsanti segnati «lo premo io» li preme la persona.

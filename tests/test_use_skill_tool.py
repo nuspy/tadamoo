@@ -43,3 +43,27 @@ class UseSkillTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FindTest(unittest.TestCase):
+    ROWS = [{"slug": "fogli-di-consegna", "name": "Fogli di consegna", "description": "Quando ho un foglio di consegna da caricare nel magazzino"},
+            {"slug": "fatture", "name": "Fatture del mese", "description": "Scarica le fatture del mese e le salva nella cartella"},
+            {"slug": "saluta", "name": "Saluta", "description": "Saluta una persona"}]
+
+    def test_exact_part_typo_and_description(self):
+        from tadamoo.personal_skills.find import find
+        pick = lambda q: (find(self.ROWS, q)[0] or {}).get("slug")
+        self.assertEqual(pick("Fogli di consegna"), "fogli-di-consegna")
+        self.assertEqual(pick("fogli"), "fogli-di-consegna")                              # a part of the name
+        self.assertEqual(pick("la skill fogli di consegnia"), "fogli-di-consegna")        # a typo
+        self.assertEqual(pick("quella per caricare il foglio nel magazzino"), "fogli-di-consegna")      # what it does
+        self.assertEqual(pick("scarica le fatture"), "fatture")
+
+    def test_when_two_fit_equally_or_none_fits_nothing_is_guessed(self):
+        from tadamoo.personal_skills.find import find
+        rows = self.ROWS + [{"slug": "fogli-2", "name": "Fogli di ritiro", "description": "Quando ho un foglio di ritiro da caricare"}]
+        row, candidates = find(rows, "carica il foglio")
+        self.assertIsNone(row)
+        self.assertEqual({c["slug"] for c in candidates}, {"fogli-di-consegna", "fogli-2"})
+        self.assertEqual(find(self.ROWS, "prenota un volo"), (None, []))
+        self.assertEqual(find([], "x"), (None, []))

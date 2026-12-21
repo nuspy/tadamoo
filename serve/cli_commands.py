@@ -364,11 +364,14 @@ class CliCommands:
             words = shlex.split(rest)
         except ValueError:
             words = rest.split()
-        wanted = words[0].lower()
-        row = next((r for r in rows if wanted in (str(r.get("slug") or "").lower(), str(r.get("name") or "").lower())), None)
+        from tadamoo.personal_skills.find import find
+        values = {w.split("=", 1)[0]: w.split("=", 1)[1] for w in words if "=" in w}
+        row, candidates = find(rows, " ".join(w for w in words if "=" not in w))               # the name, a part of it, a near spelling, or what it does
         if row is None:
-            return self._out([self._say(lang, f"Nessuna skill personale chiamata «{words[0]}».", f"No personal skill called “{words[0]}”.")])
-        values = {w.split("=", 1)[0]: w.split("=", 1)[1] for w in words[1:] if "=" in w}
+            if candidates:
+                return self._out([self._say(lang, "Quale intendi? Scrivi /skilluse e il nome esatto:", "Which one do you mean? Write /skilluse and the exact name:")]
+                                 + [f"{r.get('slug') or r.get('id')}  -  {r.get('name') or ''}  {r.get('description') or ''}".rstrip() for r in candidates])
+            return self._out([self._say(lang, f"Nessuna skill personale corrisponde a «{rest.strip()}».", f"No personal skill matches “{rest.strip()}”.")])
         try:
             self.sessions().run_skill(sid, row.get("slug") or row.get("id"), values)
         except RunError as exc:
