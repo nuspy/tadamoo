@@ -1,6 +1,6 @@
 # A small form for the tests of Learn a Skill: a code field, a password field and an Add button, at a known place on the screen. It writes where each control is (screen
-# coordinates) to the file given, then waits for the window to close.
-param([Parameter(Mandatory = $true)][string]$Out)
+# coordinates) to the file given, then waits for the window to close. With -Log, each press of Add appends the code and the password to that file and empties the code field.
+param([Parameter(Mandatory = $true)][string]$Out, [string]$Log = '')
 Add-Type -Namespace Native -Name Dpi -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
 [void][Native.Dpi]::SetProcessDPIAware()          # real pixels, as the recorder and the test see the screen
 Add-Type -AssemblyName System.Windows.Forms
@@ -21,6 +21,11 @@ $code = Add-Field 'Codice' 30 $false
 $pass = Add-Field 'Password' 70 $true
 $add = New-Object System.Windows.Forms.Button; $add.Text = 'Aggiungi'; $add.Name = 'Aggiungi'; $add.AccessibleName = 'Aggiungi'
 $add.Location = New-Object System.Drawing.Point(120, 120); $add.Width = 120; $f.Controls.Add($add)
+$add.Add_Click({
+    if ($Log) { [System.IO.File]::AppendAllText($Log, ($code.Text + '|' + $pass.Text + [Environment]::NewLine)) }
+    $code.Text = ''
+    $code.Focus() | Out-Null
+})
 function Center($c) { $r = $c.RectangleToScreen($c.ClientRectangle); @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
 $f.Add_Shown({
     $f.Activate()

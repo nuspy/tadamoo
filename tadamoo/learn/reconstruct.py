@@ -41,7 +41,7 @@ def _target(el: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     el = el or {}
     web = el.get("web") or {}
     role = web.get("role") or str(el.get("r") or "").lower()
-    name = web.get("name") or (el.get("label") if role in ("edit", "textbox", "combobox") else "") or el.get("n") or el.get("label") or ""
+    name = web.get("name") or el.get("label") or el.get("n") or ""                  # a field has a label, and its own name is what is typed in it
     out: Dict[str, Any] = {"app": el.get("app") or "", "win": el.get("win") or "", "role": role, "name": name}
     if el.get("label"):
         out["label"] = el["label"]

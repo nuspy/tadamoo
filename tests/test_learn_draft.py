@@ -93,7 +93,7 @@ class PublishTest(unittest.TestCase):
 
     def test_the_skill_has_its_parameters_and_a_plan_the_player_can_read(self):
         spec, script = publish.build(self.decided("photo"))
-        self.assertEqual([(p["name"], p["type"]) for p in spec["params"]], [("rows_l1", "path")])
+        self.assertEqual([(p["name"], p["type"]) for p in spec["params"] if p["name"] != "assisted"], [("rows_l1", "path")])
         self.assertEqual(script_check.check(script), [])
         import ast
         tree = ast.parse(script)
@@ -107,10 +107,10 @@ class PublishTest(unittest.TestCase):
 
     def test_a_list_asked_in_chat_is_text_and_a_scalar_asked_each_time_is_a_parameter(self):
         spec, _ = publish.build(self.decided("ask"))
-        self.assertEqual([(p["name"], p["type"]) for p in spec["params"]], [("rows_l1", "text")])
+        self.assertEqual([(p["name"], p["type"]) for p in spec["params"] if p["name"] != "assisted"], [("rows_l1", "text")])
         d = draft.edit(self.decided("ask"), {"op": "make_variable", "id": "s2"})
         d = draft.edit(d, {"op": "set_var", "name": "utente", "source": "ask"})
-        self.assertEqual([p["name"] for p in publish.build(d)[0]["params"]], ["rows_l1", "utente"])
+        self.assertEqual([p["name"] for p in publish.build(d)[0]["params"] if p["name"] != "assisted"], ["rows_l1", "utente"])
 
 
 if __name__ == "__main__":
