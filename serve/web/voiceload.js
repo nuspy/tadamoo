@@ -241,6 +241,7 @@
     else if (ACT[f.action]) box.append(el("p", "vl-help" + (f.action === "missing" ? " vl-bad" : ""), T(ACT[f.action])));
     if (f.error) box.append(el("p", "vl-help vl-bad", f.error));
     if (models && m && !f.installed) box.append(dl.part(catalog(f.id), m));
+    if (window.VoiceEnv && f.engine) box.append(window.VoiceEnv.slot(api, f.engine, !!f.installed));      // the environment the engine runs in, only while it is missing
     const bar = el("div", "vl-bar");
     const off = !S.service.running || !!busyNow();
     if (pending || f.action === "on_request") {          // Start, Restart or Stop: named for what it will really do; Start also for the avatar that waits for a request

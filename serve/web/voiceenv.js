@@ -4,7 +4,8 @@
    what could not be done by itself. The server makes the environment of an engine by itself as soon as a model that runs in it has been downloaded; this card is for
    making one before, and for seeing it happen. The answer of GET api/voice/engines is { engines, job }; install and stop are POST api/voice/engines/install and
    /cancel. Everything the server says enters the page as text.
-   window.VoiceEnv = { settingsCard(api), badge(api, id) }: the card of Settings > Voice, and a line for one engine that stays current (used by the speech recognition card). */
+   window.VoiceEnv = { settingsCard(api), slot(api, engine, weightsHere) }: the overview card of Settings > Voice, and the part of an engine's own card that offers its environment: it
+   shows only while the environment is missing (an Install button with the size, then the progress and a Stop) and nothing once it is there or when the engine needs none. */
 (function () {
   const POLL_MS = 1500;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -16,7 +17,7 @@
   };
 
   let data = null, asked = "", note = { text: "", bad: false }, timer = 0;
-  const cards = new Set(), badges = new Set();                       // the nodes to repaint: the card and the lines of single engines
+  const cards = new Set(), slots = new Set();                        // the nodes to repaint: the overview card and the parts of single engines' cards
 
   const job = () => (data && data.job) || { phase: "idle", engines: [], waiting: [], log: [], warnings: [] };
   const running = () => job().phase === "running";
@@ -70,16 +71,35 @@
     root.replaceChildren(...kids);
   }
 
-  function paintBadge(api, root, id) {
-    const e = data && data.engines.find(x => x.id === id), j = job();
-    if (!e) return root.replaceChildren();
-    const text = e.installed ? T("ve.line.have", e.name) : running() && j.engines.includes(id) ? T("ve.line.making", e.name) : T("ve.line.missing", e.name);
-    root.replaceChildren(el("p", "vt-help", text));
+  // the part of an engine's card: nothing when its environment is there (or none is needed), else the button, or the progress of the one being made
+  function paintSlot(api, root, engine, weightsHere) {
+    const e = data && data.engines.find(x => x.serves.includes(engine));
+    root.replaceChildren();
+    if (!e || e.installed) return;
+    const j = job(), mine = running() && j.engines.includes(e.id);
+    if (mine) {
+      root.append(el("p", "vt-help", T("ve.slot.making", e.name)));
+      if (j.steps_total) root.append(el("p", "ve-log", T("ve.step", j.step_index, j.steps_total, j.step || "")));
+      const last = (j.log || []).slice(-1)[0];
+      if (last) root.append(el("p", "ve-log", last.slice(0, 160)));
+      root.append(btn(T("ve.stop"), "ghost", () => stop(api), "ve-stop-" + e.id));
+      return;
+    }
+    if (!weightsHere) { root.append(el("p", "vt-help", T("ve.slot.after", e.size_gb || "?"))); return; }
+    if (asked === e.id) {
+      root.append(el("p", "vt-help", T("ve.confirm", e.name, e.size_gb || "?")), btn(T("ve.go"), "primary", () => install(api, e.id), "ve-go-" + e.id),
+        btn(T("ve.no"), "ghost", () => { asked = ""; paintAll(api); }, "ve-no-" + e.id));
+      return;
+    }
+    root.append(el("p", "vt-help", T("ve.slot.missing", e.name)));
+    const b = btn(T("ve.slot.button", e.size_gb || "?"), "primary", () => { asked = e.id; paintAll(api); }, "ve-slot-" + e.id);
+    b.disabled = running();
+    root.append(b);
   }
 
   function paintAll(api) {
     cards.forEach(r => { if (r.isConnected) paintCard(api, r); else cards.delete(r); });
-    for (const b of [...badges]) { if (b[0].isConnected) paintBadge(api, b[0], b[1]); else badges.delete(b); }
+    for (const s of [...slots]) { if (s.root.isConnected) paintSlot(api, s.root, s.engine, s.weightsHere); else slots.delete(s); }
   }
 
   async function load(api) {
@@ -87,7 +107,7 @@
     if (r.ok) data = r.data; else note = { text: msgOf(r), bad: true };
     paintAll(api);
     clearTimeout(timer);
-    if (running() && (cards.size || badges.size)) timer = setTimeout(() => load(api), POLL_MS);
+    if (running() && (cards.size || slots.size)) timer = setTimeout(() => load(api), POLL_MS);
   }
   async function install(api, id) {
     const r = await api("POST", "api/voice/engines/install", { engines: [id], confirm: true });
@@ -110,13 +130,13 @@
     load(api);
     return box;
   }
-  function badge(api, id) {
-    const box = el("div", "ve-badge");
-    badges.add([box, id]);
-    paintBadge(api, box, id);
+  function slot(api, engine, weightsHere) {
+    const box = el("div", "ve-slot"), s = { root: box, engine, weightsHere: weightsHere !== false };
+    slots.add(s);
+    paintSlot(api, box, engine, s.weightsHere);
     if (!data) load(api);
     return box;
   }
 
-  window.VoiceEnv = { settingsCard, badge };
+  window.VoiceEnv = { settingsCard, slot };
 })();

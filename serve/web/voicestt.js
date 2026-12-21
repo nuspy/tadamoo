@@ -39,7 +39,7 @@
     const value = active ? current : ENGINES[engine].first;
     box.append(select("vs-model-" + engine, engine === "cohere" ? T("vs.weight") : T("vs.size"), mine, value, v => choose(api, v), !active),
       el("p", "vt-help", engine === "cohere" ? T("vs.cohere.help") : T("vs.whisper.help")));
-    if (engine === "cohere" && window.VoiceEnv) box.append(window.VoiceEnv.badge(api, "cohere"));
+    if (engine === "cohere" && window.VoiceEnv) box.append(window.VoiceEnv.slot(api, "cohere", true));
     if (!active) box.append(btn(T("vs.use", ENGINES[engine].name), "", () => choose(api, ENGINES[engine].first), "vs-use-" + engine));
     return box;
   }
