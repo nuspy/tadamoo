@@ -33,6 +33,10 @@ word of the sentence and the rest is judged as any phrase. `smettila` and `smett
 name when the recognizer misheard them (`Hasta Shan`).
 A segment under the recognizer's energy minimum (`CALLBRIDGE_STT_MIN_RMS`) is dropped, except while the avatar speaks: a segment of at most
 2.5 s is then transcribed with its level raised, and kept only when the rules call it a stop word (`NativeSttClient._stop_under_the_minimum`).
+Words that ask to close the session (`chiudi la sessione`, `interrompi la funzione voice`, `smettiamo la comunicazione`, `spegniti`, `fine conversazione`;
+`interruption_policy.chiude_la_sessione`: a closing verb and what it closes, at most 8 words, never with `non`) close it as the hotkey does, whoever is
+speaking: `NativeSttClient.close_command` acts on them before they are queued, a pending confirmation of the agent is withdrawn and nothing more is
+said. A quiet one is heard like a quiet stop word.
 
 **Grey zone: the technical session.** Everything else is judged by the technical session, the small separate slot of the local server, use
 `interruption` (`tadamoo/side_uses.py`: `needs_session`, on by default, shown with its prompt in Settings > Assistant > Manage uses). The service

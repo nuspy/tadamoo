@@ -64,6 +64,25 @@ BASTA_NON_ORDINE_DOPO = {"mi", "ti", "ci", "vi", "gli", "le", "ne", "non", "che"
 BASTA_ORDINE_PRIMA_DI = {"così", "cosi", "con", "di", "per", "ora", "adesso", "subito", "dai", "su", "ti", "grazie", "basta", "smettila",
                          "stop", "ferma", "fermati", "fermo", "zitto", "zitta", "taci", "silenzio", "aspetta", "aspetti"}
 
+#: Chiudere la sessione vocale, come con la scorciatoia: un verbo che chiude o spegne e ciò che si chiude ("chiudi la sessione", "interrompi la
+#: funzione voice", "smettiamo la comunicazione"), oppure "spegniti". Solo frasi brevi e mai con una negazione ("non chiudere la conversazione").
+CHIUDE_VERBO = (r"(chiud\w*|termin\w*|conclud\w*|finisc\w*|interromp\w*|interrompi\w*|spegn\w*|disattiv\w*|smett\w*|ferm\w*|stoppa\w*|esci|uscire)")
+CHIUDE_OGGETTO = (r"(sessione|conversazione|comunicazione|chiamata|collegamento|ascolto|funzion\w*\s+(vocal\w*|voce|voice|di\s+(voce|ascolto))|"
+                  r"(la|le)\s+(voce|voice)|voice|assistente|dialogo)")
+CHIUDE_SESSIONE = re.compile(r'\b' + CHIUDE_VERBO + r'\b.*\b' + CHIUDE_OGGETTO + r'\b|\b(spegniti|disattivati|chiuditi|fine\s+(sessione|conversazione|comunicazione))\b',
+                             re.IGNORECASE)
+CHIUDE_MAX_PAROLE = 8
+
+
+def chiude_la_sessione(testo: str) -> bool:
+    """Se la frase chiede di chiudere la sessione vocale, come la scorciatoia che la ferma."""
+    n = _normalizza(testo)
+    parole = n.split()
+    if not parole or len(parole) > CHIUDE_MAX_PAROLE or "non" in parole:
+        return False
+    return bool(CHIUDE_SESSIONE.search(n))
+
+
 #: Le parole di stop dette accanto al nome dell'assistente ("basta Shan", "Shan, stai zitta") valgono anche dentro una frase di qualche parola
 #: ("mio cane Shan basta, sto a visita subito"), e valgono le storpiature che il riconoscimento ne fa quando c'è il nome ("Hasta Shan"):
 #: il nome rende chiaro che le parole sono rivolte a lei.

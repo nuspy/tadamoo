@@ -42,7 +42,7 @@ from .tts_client import HandyTtsClient
 from .turn_engine import ReplyProcessor, configure_tts
 from .interruption import (IGNORE, STOP_AND_INTEGRATE, Decision, Heard, InterruptionManager, Interruptions, TechnicalJudge,
                            integration_note, offer_line, voice_verdict)
-from .interruption_policy import Esito, classifica, nomi_da
+from .interruption_policy import Esito, chiude_la_sessione, classifica, nomi_da
 from .util import _sembra_sospeso, coalesce_utterances, drain_queue
 from . import language_names, smart_turn, voice_style
 from .language_follow import LanguageSettings, iso
@@ -693,7 +693,9 @@ class StreamingSession:
         """Enunciato STT -> cervello (streaming) -> Handy TTS, con barge-in."""
         if hasattr(stt, "is_stop"):                          # a quiet "basta" is heard while the voice speaks, and kept only as an order to stop
             stt.voice_speaks = self._tts_active.is_set
-            stt.is_stop = lambda text: classifica(text, detto=self._last_response, nomi=self._im._names)[0] is Esito.FERMA
+            stt.is_stop = lambda text: (chiude_la_sessione(text)
+                                        or classifica(text, detto=self._last_response, nomi=self._im._names)[0] is Esito.FERMA)
+            stt.close_command = self._close_by_voice
         if self.greeting:                                    # "Dimmi", or "Va bene, ci penso io" before the request said with the phrase
             self._say_alone(tts, stt, self.greeting)
         if self.first_utterance:
@@ -1032,6 +1034,20 @@ class StreamingSession:
         self._answer_open = False
         if end_call and not interrupted:
             self._farewell_done()
+
+    def _close_by_voice(self, text: str) -> bool:
+        """Words that ask to close the session close it, as the hotkey does, whoever is speaking: nothing more is answered or said. True when it did."""
+        if not chiude_la_sessione(text):
+            return False
+        log.info("Sessione chiusa a voce: %r", text[:60])
+        release = getattr(getattr(self.brain, "harness", self.brain), "release_pending", None)
+        if release is not None:
+            try:
+                release()
+            except Exception as e:  # noqa: BLE001 - a brain that cannot be reached does not keep the session open
+                log.warning("Sessione chiusa a voce: la conferma in attesa non e' stata ritirata: %s", e)
+        self.stop()
+        return True
 
     def _words_while_writing(self, utterance: str, stt) -> bool:
         """Words heard while the brain writes, before anything is spoken. Noise, echo and a nod are dropped; a stop word drops the answer

@@ -74,3 +74,29 @@ def test_a_segment_over_the_minimum_is_transcribed_as_ever():
     c = client("buongiorno a tutti")
     c._finalize([quiet_word(0.8, level=0.1)])
     assert c.utterances.get_nowait() == "buongiorno a tutti"
+
+
+def test_words_that_close_the_session_close_it_and_others_do_not():
+    from callbridge.interruption_policy import chiude_la_sessione
+    for text in ("chiudi la sessione", "Chiudi la conversazione.", "interrompi la funzione voice", "interrompi la funzione vocale", "spegni la voce", "spegniti",
+                 "smettiamo la comunicazione", "termina la sessione", "disattiva la funzione voce", "fine conversazione", "Shan chiudi la conversazione",
+                 "ok chiudiamo la sessione", "concludi la conversazione", "chiudi il collegamento"):
+        assert chiude_la_sessione(text), text
+    for text in ("chiudi la finestra", "non chiudere la conversazione", "interrompi la funzione di ricerca", "basta", "ferma", "stop", "ciao",
+                 "chiudi il file", "spegni la luce", "termina il programma", "la conversazione di ieri",
+                 "apri la sessione di lavoro di ieri e leggimi tutto quello che c'è dentro"):
+        assert not chiude_la_sessione(text), text
+
+
+def test_a_segment_that_asks_to_close_is_acted_on_and_not_queued_even_when_quiet():
+    from callbridge.interruption_policy import chiude_la_sessione
+    closed = []
+    c = client("Chiudi la sessione.")
+    c.close_command = lambda text: chiude_la_sessione(text) and (closed.append(text) or True)
+    c.is_stop = lambda text: chiude_la_sessione(text) or verdict(text) is Esito.FERMA
+    c._finalize([quiet_word(0.8)])                     # under the energy minimum, while the voice speaks
+    assert closed == ["Chiudi la sessione."] and c.utterances.empty()
+    c = client("buongiorno a tutti")
+    c.close_command = lambda text: chiude_la_sessione(text)
+    c._finalize([quiet_word(0.8, level=0.1)])
+    assert c.utterances.get_nowait() == "buongiorno a tutti"

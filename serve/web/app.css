@@ -1159,6 +1159,16 @@ body[data-view="logs"] main { padding-bottom: calc(12px + env(safe-area-inset-bo
 .pv-table select { min-height: 44px; max-width: 100%; }
 .pv-table td { white-space: normal; }
 .pv-table td:last-child { min-width: 14em; overflow-wrap: anywhere; }
+.pv-table th, .pv-table td { font-family: var(--font-sans); overflow-wrap: anywhere; }
+.pv-table th { white-space: normal; }
+/* The table is a table, in a box of its own that scrolls up and down with its head fixed at the top of the box (the card tabs had made the table itself
+   a block that scrolled, which lost the head and let the first column squeeze to a few letters); the columns share the width, nothing scrolls sideways. */
+@media (min-width: 721px) {
+  .pv-scroll { max-height: min(600px, calc(70vh / var(--z, 1))); overflow: auto; overscroll-behavior: contain; }
+  .pv-scroll > table.pv-table { display: table; max-height: none; overflow: visible; table-layout: fixed; }
+  .pv-table th:nth-child(1) { width: 25%; } .pv-table th:nth-child(2) { width: 9%; } .pv-table th:nth-child(3) { width: 28%; }
+  .pv-table th:nth-child(4) { width: 15%; } .pv-table th:nth-child(5) { width: 23%; }
+}
 @media (max-width: 720px) {                                  /* a row becomes a card: no sideways scrolling on a phone */
   .pv-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .pv-table, .pv-table tbody, .pv-table tr, .pv-table td { display: block; width: 100%; }
@@ -1196,6 +1206,23 @@ body[data-view="logs"] main { padding-bottom: calc(12px + env(safe-area-inset-bo
 .pv-tick { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-left: -8px; }
 .pv-tick input, .pv-consent input { width: 22px; height: 22px; accent-color: var(--accent); }
 .pv-crole-body { display: grid; gap: 8px; padding: 4px 12px 12px; }
+/* The council is laid out by hand, not flowed into columns by the card tabs (which cut a card, a list and its heading across two columns):
+   the heading, the note and the settings across the top; the advisers in the left column, their list in its own scrolling box; the moderator,
+   the cost and the buttons in the right one. In one column on a narrow window. The order of the children is the page's (providers.js). */
+#view-loader .pv-council.ct-cols { display: grid !important; column-width: auto; column-count: 1; column-rule: none; grid-template-columns: minmax(0, 1fr); gap: 10px 32px; align-items: start; }
+#view-loader .pv-council .pv-clist { max-height: min(560px, calc(70vh / var(--z, 1))); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+@media (min-width: 1100px) {
+  #view-loader .pv-council.ct-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #view-loader .pv-council.ct-cols > :nth-child(-n+3) { grid-column: 1 / -1; }
+  #view-loader .pv-council.ct-cols > :nth-child(n+4):nth-child(-n+6) { grid-column: 1; }
+  #view-loader .pv-council.ct-cols > :nth-child(n+7) { grid-column: 2; }
+  #view-loader .pv-council.ct-cols > :nth-child(7) { grid-row: 4; }
+  #view-loader .pv-council.ct-cols > :nth-child(8) { grid-row: 5; }
+  #view-loader .pv-council.ct-cols > :nth-child(9) { grid-row: 6; }
+  #view-loader .pv-council.ct-cols > :nth-child(10) { grid-row: 7; }
+}
+#view-loader .pv-council .pv-crole-body { grid-template-columns: minmax(0, 1fr); }
+#view-loader .pv-council .pv-crole-body > *, #view-loader .pv-council .pv-field { min-width: 0; }
 .pv-consent { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .pv-field textarea { min-height: 64px; font: 400 16px/1.5 var(--font-sans); color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-width: 0; resize: vertical; }
 .pv-field input[type=number] { max-width: 8em; }

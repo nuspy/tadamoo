@@ -521,6 +521,7 @@ class NativeSttClient:
         # assistant speaks, a short segment under the energy minimum (a quiet "basta") is transcribed anyway and kept only when it is an order.
         self.voice_speaks = None
         self.is_stop = None
+        self.close_command = None            # `close_command(text)` is true when the text asks to close the session: it is acted on and not queued
         self._in: queue.Queue[np.ndarray] = queue.Queue()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -802,6 +803,8 @@ class NativeSttClient:
             log.info("STT: scartata frase-fantasma da silenzio (%r)", text[:60])
             return
         log.info("STT -> %s", text)
+        if self.close_command is not None and self.close_command(text):
+            return
         seen = [*self._chunk_seen, *([seen_tail] if seen_tail else [])]
         if seen:
             from ..language_follow import merge_detections
