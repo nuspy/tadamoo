@@ -4,6 +4,8 @@ Every 80 ms of audio goes through: the level against the room's own noise floor 
 level is above the floor); the features and the network (only while there is voice, and for one second after). The audio of the last 3 s is
 kept, so the features start with the beginning of the phrase. A hit opens the session the person chose, as its hotkey would, unless a session
 is already running; with `owner_only` the voice of the last 2.5 s must first match the contact marked as the owner (tadamoo/speech/voiceid.py).
+The last 2.5 s are also transcribed, and the session opens only when the recognizer heard the phrase's last word in them, as written or
+misheard ("Sean", "Heishan"): the network is the cheap first filter, the recognizer the second.
 After a hit the listener keeps the audio until the next pause (at most 10 s): what was said after the phrase is transcribed and becomes the
 session's first request ("Hey Shan, what time is it?"); with nothing after it, the session greets so the person knows it listens. The session
 closes by itself after `wake_idle_s` seconds with nobody speaking. Nothing is processed while a session, a dictation or a recording for the
@@ -11,8 +13,10 @@ training is running."""
 from __future__ import annotations
 
 import collections
+import difflib
 import logging
 import queue
+import re
 import threading
 import time
 
@@ -37,6 +41,27 @@ MIN_LEVEL = 0.004
 FLOOR_FACTOR = 3.0
 FLOOR_RISE = 0.01
 VAD_WIN = 512
+CONFIRM_LIKE = 0.7                      # how alike a word the recognizer wrote and the phrase's last word must be
+CONFIRM_PEAK = 0.5                      # the clip is raised to this peak before it is transcribed
+CONFIRM_GAIN_MAX = 30.0
+
+
+def _words(text: str) -> list[str]:
+    """The words of `text` in lower case, with the Italian spelling of the English "sh" ("scian") folded to it."""
+    words = ["".join(c for c in w if c.isalnum()) for w in str(text).lower().split() if any(c.isalnum() for c in w)]
+    return [re.sub(r"sc(?=[ie])", "sh", w) for w in words]
+
+
+def heard_phrase(text: str, phrase: str) -> bool:
+    """Whether `text`, as a recognizer wrote it, holds the last word of `phrase`: spelt so, inside a joined word ("heishan"), or alike enough
+    to be a mishearing ("sean", "shawn", "chan")."""
+    target = (_words(phrase) or [""])[-1]
+    if not target:
+        return True
+    for w in _words(text):
+        if target in w or (len(w) >= 3 and w in target) or difflib.SequenceMatcher(None, w, target).ratio() >= CONFIRM_LIKE:
+            return True
+    return False
 
 
 def threshold(sensitivity: float) -> float:
@@ -228,6 +253,17 @@ class WakeListener:
         text, _ms = _get_stt_engine(self.cfg).transcribe_timed(audio, lang)
         return "" if not text or _e_allucinazione(text) else text
 
+    def _confirmed(self, clip: np.ndarray) -> tuple[bool, str]:
+        """(whether the recognizer heard the phrase in the clip, what it wrote). A recognizer that fails does not hold the phrase back."""
+        peak = float(np.abs(clip).max()) if len(clip) else 0.0
+        heard = clip * min(CONFIRM_GAIN_MAX, CONFIRM_PEAK / peak) if peak > 0 else clip
+        try:
+            text = (self.transcribe(heard) or "").strip()
+        except Exception as e:  # noqa: BLE001
+            log.warning("wake: the phrase was not transcribed, so it is taken as heard: %s", e)
+            return True, ""
+        return heard_phrase(text, self.cfg.wake_phrase), text
+
     def _request_of(self, after: np.ndarray | None) -> str:
         """What was asked after the phrase, without the phrase itself when the transcription caught its end."""
         if after is None:
@@ -253,6 +289,11 @@ class WakeListener:
                 hit["result"] = why
                 log.info("wake phrase heard (%.2f) but not opened: %s", score, why)
                 return
+        ok, text = self._confirmed(clip[-int(OWNER_S * RATE):])
+        if not ok:
+            hit["result"], hit["heard"] = "not_confirmed", text
+            log.info("wake phrase heard (%.2f) but the recognizer wrote %r: not opened", score, text)
+            return
         brain, avatar = ACTIONS[self.action]
         t0 = time.monotonic()
         request = self._request_of(after)

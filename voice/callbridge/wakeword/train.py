@@ -3,8 +3,9 @@
 Positives: each take of the phrase, trimmed to its sound, varied (speed, level, room echo, background noise) and placed so that it ends in
 the last 0.4 s of a 2.08 s clip, as the live features see a phrase that has just ended. Synthetic voices of the loaded TTS join only with
 `generic`. Negatives: the person's other recordings (speech, the room, false alarms they marked), the same with echo and noise, synthetic
-noise, and, with a TTS loaded, phrases that sound close to the phrase. A tenth of the takes is kept aside to say how the network does on
-takes it never saw. Everything runs on the CPU."""
+noise, and, with a TTS loaded, phrases that sound close to the phrase. A tenth of the takes and the last fifth of each long recording of the
+room are kept aside, whole, to say how the network does on takes and on sound it never saw; the network is then trained again on everything.
+Everything runs on the CPU."""
 from __future__ import annotations
 
 import logging
@@ -25,6 +26,10 @@ MIN_POSITIVES = 20
 VARIANTS = 40                          # versions of each take of the phrase
 NEG_HOP = 4                            # embeddings between two negative windows of a long recording
 EPOCHS = 30
+HOLD_OUT = 0.2                         # the share at the end of each recording of the room kept aside to measure false alarms
+HOLD_MIN_S = 4.0                       # a recording gives a stretch to keep aside only when that stretch lasts this long
+EVENT_GAP_S = 1.0                      # scores over the threshold closer than this are one false alarm
+WINDOW_S = 0.08
 NEAR_TEMPLATES = ("ehi {w}", "hey {w}", "ciao {w}", "ok {w}", "{w}", "hey man", "ehi", "hey", "sì", "senti")
 
 
@@ -34,7 +39,9 @@ class Result:
     negatives: int = 0
     held_out: int = 0
     recall: float = 0.0                 # held-out takes of the phrase recognised at the default threshold
-    false_rate: float = 0.0             # held-out negative windows that fired
+    false_rate: float = 0.0             # held-out room windows that fired
+    false_per_min: float | None = None  # false alarms a minute on the room sound kept aside (None: no recording long enough to keep a stretch)
+    held_out_s: float = 0.0
     seconds: float = 0.0
     notes: list = field(default_factory=list)
 
@@ -122,6 +129,35 @@ def _windows(emb: np.ndarray, hop: int = NEG_HOP) -> np.ndarray:
     return np.stack([emb[i:i + FRAMES] for i in range(0, emb.shape[0] - FRAMES + 1, hop)])
 
 
+def _split_ambient(ambient: list[np.ndarray]) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """(what trains, what is kept aside): the end of each recording long enough to give a stretch."""
+    train_part, held = [], []
+    for a in ambient:
+        cut = int(len(a) * (1 - HOLD_OUT))
+        if len(a) - cut >= HOLD_MIN_S * RATE:
+            train_part.append(a[:cut])
+            held.append(a[cut:])
+        else:
+            train_part.append(a)
+    return train_part, held
+
+
+def false_alarms(head: Head, features: Features, stretches: list[np.ndarray], threshold: float = 0.5) -> tuple[float, float, float]:
+    """(share of windows over the threshold, alarms a minute, seconds) on stretches heard one after the other, every 80 ms as the listener does."""
+    windows = fired = events = 0
+    for a in stretches:
+        emb = features.live(np.clip(a, -1, 1))
+        if emb.shape[0] < FRAMES:
+            continue
+        scores = head.scores(np.stack([emb[i:i + FRAMES] for i in range(emb.shape[0] - FRAMES + 1)]))
+        over = np.flatnonzero(scores >= threshold)
+        windows += len(scores)
+        fired += len(over)
+        events += int(np.sum(np.diff(over) * WINDOW_S > EVENT_GAP_S)) + (1 if len(over) else 0)
+    seconds = windows * WINDOW_S
+    return (fired / windows if windows else 0.0), (events * 60 / seconds if seconds else 0.0), seconds
+
+
 def _last_window(f: Features, clip: np.ndarray) -> np.ndarray | None:
     emb = f.tail(clip)
     return emb if emb.shape[0] == FRAMES else None
@@ -143,7 +179,7 @@ def train(store: PhraseStore, features: Features, synth: Callable | None = None,
     takes = [trim(t) for t in store.load("pos")]
     if len(takes) < MIN_POSITIVES:
         raise TrainError(f"Record the phrase at least {MIN_POSITIVES} times first (now {len(takes)}).")
-    ambient = store.load("neg")
+    ambient, held_room = _split_ambient(store.load("neg"))
     res = Result()
     order = rng.permutation(len(takes))
     held = max(2, len(takes) // 10)
@@ -192,23 +228,32 @@ def train(store: PhraseStore, features: Features, synth: Callable | None = None,
         if (w := _last_window(features, clip)) is not None:
             neg.append(w)
     neg = np.asarray(neg, np.float32)
-    order = rng.permutation(len(neg))
-    split = max(1, len(neg) // 10)
-    test_neg, neg = neg[order[:split]], neg[order[split:]]
 
     progress("training", 0.75)
-    head = _fit(np.asarray(pos, np.float32), neg, rng)
-    res.positives, res.negatives, res.held_out = len(pos), len(neg), len(test_takes)
+    pos = np.asarray(pos, np.float32)
+    head = _fit(pos, neg, rng)
     res.recall = float(np.mean(head.scores(np.asarray(test_pos)) >= 0.5)) if test_pos else 0.0
-    res.false_rate = float(np.mean(head.scores(test_neg) >= 0.5)) if len(test_neg) else 0.0
+    if held_room:
+        res.false_rate, res.false_per_min, res.held_out_s = false_alarms(head, features, held_room)
+        res.false_rate, res.false_per_min, res.held_out_s = round(res.false_rate, 4), round(res.false_per_min, 2), round(res.held_out_s, 1)
+        extra = [w for a in held_room for w in _windows(features.live(np.clip(a, -1, 1)))]
+        progress("training", 0.9)
+        neg = np.concatenate([neg, np.asarray(extra, np.float32)]) if extra else neg
+        head = _fit(pos, neg, rng)
+    else:
+        res.false_per_min = None
+        res.notes.append("no recording of the room long enough to keep a stretch aside: false alarms not measured")
+    res.positives, res.negatives, res.held_out = len(pos), len(neg), len(test_takes)
     store.dir.mkdir(parents=True, exist_ok=True)
     head.save(str(store.head_path))
     res.seconds = round(time.monotonic() - started, 1)
     store.save_meta({"positives": res.positives, "negatives": res.negatives, "held_out_takes": res.held_out, "recall": round(res.recall, 3),
-                     "false_rate": round(res.false_rate, 4), "seconds": res.seconds, "generic": generic, "notes": res.notes})
+                     "false_rate": res.false_rate, "false_per_min": res.false_per_min, "held_out_s": res.held_out_s, "seconds": res.seconds,
+                     "generic": generic, "notes": res.notes})
     progress("done", 1.0)
-    log.info("wake phrase %r trained: %d positives, %d negatives, held-out recall %.2f, false windows %.3f, %.0fs",
-             store.phrase, res.positives, res.negatives, res.recall, res.false_rate, res.seconds)
+    log.info("wake phrase %r trained: %d positives, %d negatives, held-out recall %.2f, false alarms %s on %.0f s of the room, %.0fs",
+             store.phrase, res.positives, res.negatives, res.recall,
+             "not measured" if res.false_per_min is None else f"{res.false_per_min:.1f} a minute", res.held_out_s, res.seconds)
     return res
 
 
@@ -220,8 +265,7 @@ def _fit(pos: np.ndarray, neg: np.ndarray, rng) -> Head:
     net = torch.nn.Sequential(torch.nn.Linear(FRAMES * DIM, HIDDEN), torch.nn.ReLU(), torch.nn.Linear(HIDDEN, HIDDEN), torch.nn.ReLU(),
                               torch.nn.Linear(HIDDEN, 1))
     opt = torch.optim.Adam(net.parameters(), lr=1e-3, weight_decay=1e-4)
-    weight = torch.tensor(max(1.0, len(neg) / max(1, len(pos))))
-    loss_fn = torch.nn.BCEWithLogitsLoss(pos_weight=weight)
+    loss_fn = torch.nn.BCEWithLogitsLoss()
     n = len(y)
     for _ in range(EPOCHS):
         for idx in torch.randperm(n).split(256):

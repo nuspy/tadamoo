@@ -30,22 +30,46 @@ NEG_PIECE_S = 60
 TAKE_MIN_S, TAKE_MAX_S = 0.3, 3.0         # a repetition of the phrase is this long
 TAKE_GAP_S = 0.3                           # a pause shorter than this does not split a repetition
 TAKE_PAD_S = 0.15
+TAKE_ONE_MAX_S = 1.3                        # longer than this holds two repetitions at least
+TAKE_SPLIT_MARGIN_S = 0.4                  # a part cut from a run is at least this long
+TAKE_VALLEY = 0.35                         # a pause is as quiet as this share of the run's usual voice level
+DETECT_PEAK = 0.5                          # the loudest of the recording is raised to this for the detection of the voice
+DETECT_GAIN_MAX = 30.0
 
 
-def split_phrases(audio: np.ndarray, vad=None) -> list[np.ndarray]:
+def _valleys(level: np.ndarray, a: int, b: int, step: float) -> list[tuple[int, int]]:
+    """The repetitions inside one run of voice: a run longer than two phrases is cut at its deepest pause, and each part again."""
+    if (b - a) * step <= TAKE_ONE_MAX_S:
+        return [(a, b)]
+    margin = max(1, int(round(TAKE_SPLIT_MARGIN_S / step)))
+    inner = level[a + margin:b - margin]
+    if not len(inner):
+        return [(a, b)]
+    k = a + margin + int(np.argmin(inner))
+    voiced = level[a:b][level[a:b] > 0.1 * level[a:b].max()]
+    if level[k] > TAKE_VALLEY * float(np.median(voiced)):                 # no real pause in it: one long sound, not repetitions
+        return [(a, b)]
+    return _valleys(level, a, k, step) + _valleys(level, k, b, step)
+
+
+def split_phrases(audio: np.ndarray, vad=None, skipped: list | None = None) -> list[np.ndarray]:
     """One take per repetition of the phrase in a long recording: the stretches of voice (Silero when it is there, else the level against
-    the recording's own quiet), joined across short pauses, kept when they last as long as a phrase does."""
+    the recording's own quiet), joined across short pauses, kept when they last as long as a phrase does. The level is raised for the
+    detection only, so a quiet repetition is found as well as a loud one; the takes are cut from the recording as it was. A run of several
+    repetitions with no pause between them is cut at its pauses. `skipped` collects the length of what was left out."""
     win = 512
     n = len(audio) // win
     if n == 0:
         return []
-    frames = audio[:n * win].reshape(n, win)
+    ref = float(np.percentile(np.abs(audio), 99.5))
+    heard = audio * min(DETECT_GAIN_MAX, DETECT_PEAK / ref) if ref > 0 else audio
+    frames = heard[:n * win].reshape(n, win)
+    level = np.sqrt(np.mean(frames ** 2, axis=1))
     if vad is not None:
         vad.reset()
         voiced = np.array([vad.prob(f) > 0.5 for f in frames])
     else:
-        levels = np.sqrt(np.mean(frames ** 2, axis=1))
-        voiced = levels > max(0.01, 4 * float(np.percentile(levels, 20)))
+        voiced = level > max(0.01, 4 * float(np.percentile(level, 20)))
     step = win / 16000
     gap = int(round(TAKE_GAP_S / step))
     runs, i = [], 0
@@ -58,11 +82,15 @@ def split_phrases(audio: np.ndarray, vad=None) -> list[np.ndarray]:
             j += 1
         runs.append((i, j))
         i = j
+    smooth = np.convolve(level, np.ones(3) / 3, mode="same")
     pad = int(TAKE_PAD_S * 16000)
     out = []
     for a, b in runs:
-        if TAKE_MIN_S <= (b - a) * step <= TAKE_MAX_S:
-            out.append(audio[max(0, a * win - pad):min(len(audio), b * win + pad)])
+        for c, d in _valleys(smooth, a, b, step):
+            if TAKE_MIN_S <= (d - c) * step <= TAKE_MAX_S:
+                out.append(audio[max(0, c * win - pad):min(len(audio), d * win + pad)])
+            elif skipped is not None:
+                skipped.append(round((d - c) * step, 1))
     return out
 
 
@@ -259,7 +287,7 @@ class WakeService:
         return {"kind": rec["kind"], "seconds": round(rec["samples"] / 16000, 1), "level": round(rec["level"], 4), "max_s": RECORD_MAX_S[rec["kind"]]}
 
     def record_stop(self) -> dict:
-        """Ends the recording and keeps it: the phrase is cut into one take per repetition, the room is kept in pieces of a minute."""
+        """Ends the recording and keeps it: the phrase is cut into one take per repetition (the whole recording is kept beside them), the room is kept in pieces of a minute."""
         with self._lock:
             rec, self._rec = self._rec, None
         if rec is None:
@@ -281,11 +309,14 @@ class WakeService:
             for p in pieces:
                 store.add("neg", p)
             return {"status": "saved", "kind": "neg", "seconds": round(len(audio) / 16000, 1), "saved": len(pieces), "takes": store.count()}
-        takes = split_phrases(audio, self._vad())
+        skipped: list = []
+        takes = split_phrases(audio, self._vad(), skipped)
+        if len(audio):
+            store.keep_recording(audio)
         for t in takes:
             store.add("pos", t)
         return {"status": "saved" if takes else "no_voice", "kind": "pos", "seconds": round(len(audio) / 16000, 1), "saved": len(takes),
-                "takes": store.count()}
+                "skipped": len(skipped), "takes": store.count()}
 
     def false_alarm(self) -> dict:
         clip = self.listener.last_clip if self.listener is not None else None
@@ -301,7 +332,7 @@ class WakeService:
             self.stop()
             store.clear()
         elif kind in ("pos", "neg"):
-            for p in store.takes(kind):
+            for p in store.takes(kind) + (store.recordings() if kind == "pos" else []):
                 p.unlink()
         else:
             raise ValueError("kind is pos, neg or all")

@@ -27,6 +27,9 @@ voice.json `wake` (`GET`/`POST /api/voice/wake`, `serve/voice_settings.py`; the 
 3. openWakeWord's features and the network, only while there is voice and for one second after. The last 3 s of audio are kept, so the
    features start with the beginning of the phrase.
 4. With `owner_only`, the voice check on the clip of the hit.
+5. The last 2.5 s of the hit are transcribed (the level raised to a fixed peak first) and the session opens only if the recognizer wrote the
+   phrase's last word, as it is or misheard ("sean", "heishan", Italian "scian"; `heard_phrase`). Otherwise the hit says `not_confirmed` with
+   what was written. A recognizer that fails does not hold the phrase back.
 
 The listener pauses while a session, a dictation, a recording or a training runs, and waits 3 s after a hit. It runs only with an action, the
 features model installed and the phrase trained; `/wake/status` says which is missing (`why_not`).
@@ -44,11 +47,17 @@ the audio the same way, 80 ms at a time with 30 ms before it (`Features.live`, `
 
 - positives: each take of the phrase (at least 20), trimmed and varied 40 times (speed 0.88-1.12, level, room echo, background noise from the
   person's other recordings or synthetic noise), placed to end in the last 0.4 s of a 2.08 s clip; with `generic`, 60 synthetic readings too;
-- negatives: the other recordings (5 s of speech or of the room each, and the clips of hits marked "I did not say it"), the same with echo and
-  noise, synthetic noise, the first half of each take, and, with a TTS loaded, phrases that sound close;
-- a tenth of the takes and of the negatives are kept aside: `meta.json` gives the share of unseen takes recognised and of negatives that fired.
+- negatives: the other recordings (the room and speech, and the clips of hits marked "I did not say it"), the same with echo and noise,
+  synthetic noise, the first half of each take, and, with a TTS loaded, phrases that sound close;
+- positives and negatives weigh the same;
+- a tenth of the takes and the last fifth of each recording of the room (at least 4 s) are kept aside, whole: the network is trained on the
+  rest, measured on them, then trained again with the kept-aside stretches too. `meta.json` gives the share of unseen takes recognised
+  (`recall`), and the false alarms a minute (`false_per_min`) and the share of windows over 0.5 (`false_rate`) on `held_out_s` seconds of
+  room never used; without a recording long enough they are not measured (`false_per_min` null).
 
-No external speech dataset is used. False alarms marked in the card become negatives for the next training.
+Each long recording of the phrase is cut into one take per repetition (`split_phrases`): the level is raised for the detection only, a run
+with several repetitions is cut at its pauses, and what is left out is counted (`skipped`). The whole recording stays in `rec/` beside the
+takes. No external speech dataset is used. False alarms marked in the card become negatives for the next training.
 
 ## Routes of the voice service
 

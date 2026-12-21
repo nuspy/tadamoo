@@ -2,6 +2,7 @@
 
     pos/NNN.wav      the person saying the phrase, one take per file
     neg/NNN.wav      other speech or the sound of the room, and the clips of a false alarm the person marked
+    rec/NNN.wav      each recording of the phrase as it was made, before it was cut into takes
     head.npz         the trained network
     meta.json        when and on what it was trained, and how it did on the takes it did not see
 
@@ -51,6 +52,18 @@ class PhraseStore:
         path = folder / f"{n:03d}.wav"
         path.write_bytes(to_wav(audio))
         return path
+
+    def keep_recording(self, audio: np.ndarray) -> Path:
+        folder = self.dir / "rec"
+        folder.mkdir(parents=True, exist_ok=True)
+        n = max([int(p.stem) for p in folder.glob("*.wav") if p.stem.isdigit()] + [0]) + 1
+        path = folder / f"{n:03d}.wav"
+        path.write_bytes(to_wav(audio))
+        return path
+
+    def recordings(self) -> list[Path]:
+        folder = self.dir / "rec"
+        return sorted(folder.glob("*.wav")) if folder.is_dir() else []
 
     def takes(self, kind: str) -> list[Path]:
         folder = self._kind_dir(kind)

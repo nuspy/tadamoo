@@ -160,7 +160,7 @@ def make_listener(action="avatar", owner_only=False, session=None, owner_check=N
     cfg.wake_action, cfg.wake_owner_only, cfg.wake_sensitivity = action, owner_only, 0.5
     mics = []
     listener = wl.WakeListener(cfg, FakeFeatures(), LoudHead(), session or FakeSession(), vad=Vad(True), owner_check=owner_check,
-                               open_mic=lambda cb: mics.append(FakeMic(cb)) or mics[-1], transcribe=transcribe or (lambda audio: ""))
+                               open_mic=lambda cb: mics.append(FakeMic(cb)) or mics[-1], transcribe=transcribe or (lambda audio: "Hey Shan"))
     return listener, mics
 
 
@@ -203,6 +203,41 @@ def test_what_is_said_after_the_phrase_is_the_first_request():
     assert session.started == [("half", False, "")]
     assert session.opening["text"] == "what time is it?" and session.opening["greet"] in ("Okay, on it.", "Va bene, ci penso io.")
     assert heard and heard[0] >= 1.0
+
+
+def test_the_session_opens_only_when_the_recognizer_heard_the_phrase():
+    for written, opens in (("Hey Shan", True), ("Heishan", True), ("Sean, dimmi", True), ("Scian", True), ("Thank you.", False), ("www.mooji.org", False), ("", False)):
+        session = FakeSession()
+        listener, mics = make_listener("voice", session=session, transcribe=lambda audio, w=written: w)
+        listener.start()
+        try:
+            feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(2.5, seed=1)]))
+        finally:
+            listener.stop()
+        assert bool(session.started) is opens, written
+        if not opens:
+            assert listener.last_hit["result"] == "not_confirmed" and listener.last_hit["heard"] == written
+
+
+def test_a_recognizer_that_fails_does_not_hold_the_phrase_back():
+    def broken(audio):
+        raise RuntimeError("stt not loaded")
+    session = FakeSession()
+    listener, mics = make_listener("voice", session=session, transcribe=broken)
+    listener.start()
+    try:
+        feed_live(listener, mics[0], np.concatenate([quiet(2), tone(1.5), quiet(2.5, seed=1)]))
+    finally:
+        listener.stop()
+    assert session.started == [("half", False, "")]
+
+
+def test_the_phrase_is_looked_for_by_its_last_word_and_its_mishearings():
+    for text in ("Hey Shan", "HeiShan", "hey, sean!", "Shawn", "Chan", "Hasta Shan", "Scian dimmi"):
+        assert wl.heard_phrase(text, "Hey Shan"), text
+    for text in ("Thank you.", "Hey Siri", "Ciao a tutti", "dimmi cosa vuoi", "Hey Johnny", ""):
+        assert not wl.heard_phrase(text, "Hey Shan"), text
+    assert wl.heard_phrase("Ciao Gianni", "Ciao Gianni") and wl.heard_phrase("qualunque cosa", "")
 
 
 def test_nothing_is_heard_while_a_session_runs_and_a_stranger_opens_nothing():
@@ -248,6 +283,24 @@ def test_a_long_recording_is_cut_into_one_take_per_repetition():
     assert split_phrases(quiet(9)) == []
 
 
+def test_repetitions_said_without_pauses_are_cut_at_their_pauses_not_thrown_away():
+    parts = [quiet(1)]
+    for i in range(8):
+        parts += [tone(0.5, 0.3, 200 + 10 * i), quiet(0.1, seed=i)]                       # one run of 4.8 s: more than a take may last
+    parts += [quiet(1, seed=60), tone(4.0), quiet(1, seed=61)]                              # a long steady sound has no pause to cut at
+    skipped = []
+    takes = split_phrases(np.concatenate(parts), None, skipped)
+    assert len(takes) >= 4 and all(len(t) / RATE <= 1.3 + 0.3 + 0.1 for t in takes)
+    assert len(skipped) == 1 and skipped[0] > 3.5
+
+
+def test_a_quiet_repetition_is_found_as_well_as_a_loud_one():
+    parts = [quiet(1, 0.0005)]
+    for i in range(6):
+        parts += [tone(0.7, 0.3 if i % 2 else 0.012, 200 + 10 * i), quiet(0.8, 0.0005, seed=i + 5)]
+    assert len(split_phrases(np.concatenate(parts))) == 6
+
+
 def test_takes_round_trip_and_a_phrase_has_its_own_folder(tmp_path):
     a, b = PhraseStore("Hey Shan", tmp_path), PhraseStore("Ciao Shan", tmp_path)
     a.add("pos", tone(1))
@@ -278,6 +331,27 @@ def test_training_saves_a_network_the_listener_loads(tmp_path):
     assert head.w["w1"].shape == (FRAMES * DIM, HIDDEN)
     assert 0.0 <= head.score(np.zeros((FRAMES, DIM), np.float32)) <= 1.0
     assert store.meta()["phrase"] == "Hey Prova"
+    assert store.meta()["false_per_min"] is None and res.false_per_min is None            # 6 s of the room: no stretch long enough to keep aside
+
+
+def test_false_alarms_are_measured_on_the_end_of_each_recording_of_the_room(tmp_path):
+    store = PhraseStore("Hey Prova", tmp_path)
+    for i in range(wt.MIN_POSITIVES):
+        store.add("pos", np.concatenate([quiet(0.1, seed=i), tone(0.7, 0.3, 200 + i), quiet(0.1, seed=i + 50)]))
+    room = np.concatenate([quiet(20, level=0.003, seed=99), tone(1.0, 0.3, 300), quiet(2, level=0.003, seed=98)])        # the end holds a loud sound
+    store.add("neg", room)
+    seen = []
+    old_fit, old_vars = wt._fit, wt.VARIANTS
+    wt._fit = lambda pos, neg, rng: seen.append(len(neg)) or old_fit(pos, neg, rng)
+    wt.VARIANTS = 3
+    try:
+        res = wt.train(store, FakeFeatures())
+    finally:
+        wt._fit, wt.VARIANTS = old_fit, old_vars
+    assert 0 < res.held_out_s <= len(room) * wt.HOLD_OUT / RATE            # windows of the kept-aside stretch, a little less than the stretch itself
+    assert res.false_per_min is not None and res.false_per_min >= 0
+    assert len(seen) == 2 and seen[1] > seen[0]                    # trained once to measure, once more with the kept-aside stretch too
+    assert store.meta()["false_per_min"] == res.false_per_min
 
 
 def test_the_settings_reach_the_config(tmp_path):
@@ -346,6 +420,7 @@ def test_the_service_says_what_is_missing_and_records_takes(tmp_path, monkeypatc
             return streams[-1]
         return open_stream, streams, audio
 
+    kept = 0
     for kind, audio, want in (("pos", np.concatenate([quiet(1)] + [np.concatenate([tone(0.7), quiet(1, seed=i)]) for i in range(3)]), {"pos": 3, "neg": 0}),
                               ("pos", quiet(5), {"pos": 3, "neg": 0}),
                               ("neg", quiet(130, 0.01), {"pos": 3, "neg": 3})):
@@ -358,9 +433,13 @@ def test_the_service_says_what_is_missing_and_records_takes(tmp_path, monkeypatc
         assert svc.status()["recording"]["kind"] == kind
         out = svc.record_stop()
         assert out["takes"] == want and svc.status()["recording"] is None
+        if kind == "pos":
+            kept += 1
+            assert out["skipped"] == 0 and len(svc.store().recordings()) == kept          # every recording is kept whole, whatever was cut from it
     assert svc.record_stop()["status"] == "nothing"
     svc.sync()
     assert svc.listener is None                                          # not trained: nothing listens
+    assert svc.clear("pos")["takes"] == {"pos": 0, "neg": 3} and svc.store().recordings() == []        # the whole recordings go with the takes
     assert svc.clear("all")["takes"] == {"pos": 0, "neg": 0}
     with pytest.raises(ValueError):
         svc.record_start("other")

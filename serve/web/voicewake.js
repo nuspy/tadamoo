@@ -30,7 +30,7 @@
   function hitText(h) {
     if (!h) return "";
     const when = new Date(h.at * 1000).toLocaleTimeString();
-    const res = { opened: T("vw.hit.opened"), not_owner: T("vw.hit.notowner"), no_owner_voice: T("vw.hit.noowner"), session_active: T("vw.hit.busy") }[h.result] || h.result || "…";
+    const res = { opened: T("vw.hit.opened"), not_owner: T("vw.hit.notowner"), no_owner_voice: T("vw.hit.noowner"), session_active: T("vw.hit.busy"), not_confirmed: T("vw.hit.notconfirmed", h.heard || "") }[h.result] || h.result || "…";
     return T("vw.hit", when, h.score.toFixed(2), res);
   }
 
@@ -65,8 +65,9 @@
     else if (job && job.phase === "error") jobText = T("vw.job.error", job.error || "");
     else if (st && st.trained && st.training) {
       const m = st.training;
-      jobText = T("vw.job.done", String(m.trained_at || "").replace("T", " "), String(Math.round((m.recall || 0) * 100)), String(m.held_out_takes || 0),
-                  ((m.false_rate || 0) * 100).toFixed(1));
+      const when = String(m.trained_at || "").replace("T", " "), recall = String(Math.round((m.recall || 0) * 100)), takes = String(m.held_out_takes || 0);
+      jobText = m.false_per_min == null ? T("vw.job.done.nomeasure", when, recall, takes)
+        : T("vw.job.done", when, recall, takes, m.false_per_min.toFixed(1), String(Math.round(m.held_out_s || 0)));
     }
     ui.job.textContent = jobText; ui.job.hidden = !jobText;
     ui.live.textContent = whyText(st);
@@ -97,7 +98,7 @@
       const r = await call(api, "POST", "/wake/record/stop");
       busy = "";
       const d = r.data || {};
-      if (r.ok && d.status === "saved") note = { text: d.kind === "pos" ? T("vw.rec.saved", String(d.saved), String(d.seconds)) : T("vw.rec.neg.saved", String(d.seconds)), bad: false };
+      if (r.ok && d.status === "saved") note = { text: d.kind === "pos" ? T("vw.rec.saved", String(d.saved), String(d.seconds)) + (d.skipped ? " " + T("vw.rec.skipped", String(d.skipped)) : "") : T("vw.rec.neg.saved", String(d.seconds)), bad: false };
       else if (r.ok && d.status === "no_voice") note = { text: T("vw.rec.novoice"), bad: true };
       else note = { text: msgOf(r), bad: true };
       await refresh(api);
