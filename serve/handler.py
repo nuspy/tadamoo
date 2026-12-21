@@ -27,7 +27,7 @@ from tadamoo import telegram as tg
 from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
 from serve import ROOT, a2a_api, a2a_server, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
-from serve import origin_guard, voice_avatar, voice_stt_web, voice_calls, voice_connector, voice_gateway_relay, voice_phone_call, voice_zonos3
+from serve import origin_guard, voice_avatar, voice_engines_jobs, voice_stt_web, voice_calls, voice_connector, voice_gateway_relay, voice_phone_call, voice_zonos3
 from serve import monitor, voice_clone_sample
 from serve.api.families import unimplemented_family
 from serve import setup_api
@@ -1479,7 +1479,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif path == voice_avatar.BASE or path.startswith(voice_avatar.BASE + "/"):      # the avatar: settings, the preview stream, a portrait (serve/voice_avatar.py)
                 if self._authorized():
                     voice_avatar.get(self, path)
-            elif path in ("/api/voice/models", "/api/voice/download/plan", "/api/voice/download/status", "/api/voice/service", "/api/voice/functions", "/api/voice/brain", "/api/voice/telephony", "/api/voice/meetings", "/api/voice/interruptions", "/api/voice/language", "/api/voice/calls", "/api/voice/connector", "/api/voice/dictation", "/api/voice/stt-clients", "/api/voice/custom-words", "/api/voice/wake", "/api/voice/zonos3", "/api/voice/clone-engine", "/api/voice/speech-params"):
+            elif path in ("/api/voice/models", "/api/voice/download/plan", "/api/voice/download/status", "/api/voice/service", "/api/voice/functions", "/api/voice/brain", "/api/voice/telephony", "/api/voice/meetings", "/api/voice/interruptions", "/api/voice/language", "/api/voice/calls", "/api/voice/connector", "/api/voice/dictation", "/api/voice/stt-clients", "/api/voice/engines", "/api/voice/custom-words", "/api/voice/wake", "/api/voice/zonos3", "/api/voice/clone-engine", "/api/voice/speech-params"):
                 if self._authorized():
                     if not settings.is_loopback(self.client_address[0]):
                         return self._json(403, {"error": {"type": "forbidden", "message": "the voice models and service are shown only on the PC the server runs on"}})
@@ -4376,6 +4376,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return self._json(200, voice_settings.dictation())
                 if path == "/api/voice/stt-clients":
                     return self._json(200, voice_settings.stt_clients())
+                if path == "/api/voice/engines":
+                    return self._json(200, voice_engines_jobs.info())
                 if path == "/api/voice/custom-words":
                     return self._json(200, voice_settings.custom_words())
                 if path == "/api/voice/zonos3":
@@ -4406,6 +4408,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(400, {"error": {"type": "invalid_request_error", "message": "the body is not valid JSON"}})
             routes = {"/api/voice/select": voice_api.select, "/api/voice/placement": voice_api.placement,
                       "/api/voice/models-dir": voice_api.set_models_dir, "/api/voice/download": voice_api.download,
+                      "/api/voice/engines/install": voice_engines_jobs.install, "/api/voice/engines/cancel": voice_engines_jobs.cancel,
                       "/api/voice/download/cancel": lambda _req: voice_api.cancel(), "/api/voice/enabled": voice_api.set_enabled, "/api/voice/load-mode": voice_api.set_load_mode, "/api/voice/brain": voice_api.set_brain, "/api/voice/telephony": voice_api.set_telephony, "/api/voice/meetings": voice_settings.set_meetings, "/api/voice/interruptions": voice_settings.set_interruptions, "/api/voice/language": voice_settings.set_language, "/api/voice/calls": voice_calls.set_calls, "/api/voice/dictation": voice_settings.set_dictation, "/api/voice/stt-clients": voice_settings.set_stt_clients, "/api/voice/custom-words": voice_settings.set_custom_words, "/api/voice/zonos3": voice_settings.set_zonos3, "/api/voice/clone-engine": voice_settings.set_clone_engine, "/api/voice/speech-params": voice_settings.set_speech_params, "/api/voice/wake": voice_api.set_wake,
                       "/api/voice/functions/plan": lambda r: voice_loader.plan(svc, r.get("desired"), only=r.get("only")),
                       "/api/voice/functions/apply": lambda r: voice_loader.apply(svc, r),
@@ -4422,6 +4425,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             try:
                 out = routes[path](req)
                 self._json(202 if path in ("/api/voice/download", "/api/voice/functions/reload-llm") or out.get("status") == "started" else 200, out)
+            except voice_engines_jobs.Refused as e:
+                self._json(e.status, {"error": {"type": "invalid_request_error", "code": e.code, "message": str(e)}})
             except (voice_settings.VoiceSettingsError, models.Refused, downloads.DownloadError, OSError) as e:
                 self._voice_error(e)
 

@@ -79,6 +79,8 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
         if spec.get("overlay"):
             steps.append(_step(name, "environment", [base, "-m", "venv", "--system-site-packages", str(env)],
                                "on top of the voice environment's Python and its packages"))
+        elif not base_python and f"{sys.version_info[0]}.{sys.version_info[1]}" == version:        # no launcher needed: this Python is the one it wants
+            steps.append(_step(name, "environment", [sys.executable, "-m", "venv", str(env)]))
         elif uv:
             steps.append(_step(name, "environment", [str(uv), "venv", "--python", version, str(env)]))
         elif (platform or this_platform()) == "windows":

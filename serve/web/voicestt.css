@@ -11,3 +11,10 @@
 .vs-block .btn { min-height: 44px; width: fit-content; }
 @media (max-width: 520px) { .vs-field select, .vs-block .btn { max-width: none; width: 100%; } }
 .vs-file { display: grid; gap: 6px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.ve-row { display: grid; gap: 6px; min-width: 0; padding: 10px 0; border-top: 1px solid var(--line); }
+.ve-row .btn { justify-self: start; }
+.ve-name { margin: 0; font-weight: 600; }
+.ve-job { display: grid; gap: 6px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; }
+.ve-line, .ve-log { margin: 0; overflow-wrap: anywhere; }
+.ve-log { font-family: var(--mono, monospace); font-size: .8rem; color: var(--muted, inherit); }
+.ve-badge { min-width: 0; }

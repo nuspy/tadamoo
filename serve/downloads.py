@@ -493,6 +493,10 @@ def plan(entry_id: str, dest: str | None = None, folders: list[str] | None = Non
 
 
 # ---- the job ----------------------------------------------------------------------------------------------------
+#: functions called with the id of an entry whose download has finished
+ON_DONE: list = []
+
+
 class Downloader:
     """One download at a time: its progress, speed, and the tail of its log."""
 
@@ -587,6 +591,11 @@ class Downloader:
                     self._marker(p)
                 self._set(phase="done", finished=time.time(), speed_bps=0.0, eta_s=0, file=None)
                 self._line("done: " + p["folder"])
+                for after in ON_DONE:                              # what a finished download starts on its own (the environment of an engine)
+                    try:
+                        after(p["id"])
+                    except Exception as e:                         # noqa: BLE001 (told in the download's log, the download is done all the same)
+                        self._line(f"after the download: {type(e).__name__}: {e}")
         except DownloadError as e:
             self._set(phase="failed", finished=time.time(), error=e.body(), speed_bps=0.0, eta_s=None)
             self._line("failed: " + e.en)

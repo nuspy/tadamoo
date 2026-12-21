@@ -3,12 +3,16 @@
   "engines": {
     "xtts": {
       "name": "XTTS v2",
+      "serves": ["xtts"],
+      "size_gb": 5,
       "python": "3.10",
       "requirements": "requirements/xtts.txt",
       "index": "cu128"
     },
     "dia": {
       "name": "Dia and Qwen3-TTS",
+      "serves": ["dia", "qwen3tts"],
+      "size_gb": 6,
       "python": "3.10",
       "requirements": "requirements/dia.txt",
       "index": "cu128",
@@ -16,18 +20,24 @@
     },
     "orpheus": {
       "name": "Orpheus",
+      "serves": ["orpheus"],
+      "size_gb": 5,
       "python": "3.10",
       "requirements": "requirements/orpheus.txt",
       "index": "cu128"
     },
     "voxcpm": {
       "name": "VoxCPM2",
+      "serves": [],
+      "size_gb": 5,
       "python": "3.12",
       "requirements": "requirements/voxcpm.txt",
       "index": "cu128"
     },
     "moss-nano": {
       "name": "MOSS-TTS Nano",
+      "serves": [],
+      "size_gb": 4,
       "python": "3.12",
       "requirements": "requirements/moss-nano.txt",
       "index": "cu128",
@@ -35,6 +45,8 @@
     },
     "moss-tts": {
       "name": "MOSS-TTS Realtime",
+      "serves": [],
+      "size_gb": 4,
       "python": "3.12",
       "requirements": "requirements/moss-tts.txt",
       "index": "cu128",
@@ -42,6 +54,8 @@
     },
     "zonos3": {
       "name": "ZONOS3-Mini",
+      "serves": ["zonos3"],
+      "size_gb": 4,
       "python": "3.12",
       "requirements": "requirements/zonos3.txt",
       "repos": [{"dir": "zonos3-repo", "url": "https://github.com/Zyphra/ZONOS3-Mini.git", "commit": "77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74", "submodules": true}],
@@ -49,6 +63,8 @@
     },
     "cohere": {
       "name": "Cohere Transcribe 2",
+      "serves": ["cohere"],
+      "size_gb": 4,
       "python": "3.12",
       "requirements": "requirements/cohere.txt",
       "index": "cu130",
@@ -56,6 +72,8 @@
     },
     "avatar": {
       "name": "Avatar (MuseTalk)",
+      "serves": ["musetalk"],
+      "size_gb": 6,
       "python": "3.10",
       "overlay": true,
       "requirements": "requirements/avatar.txt",

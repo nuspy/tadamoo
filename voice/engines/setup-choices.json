@@ -1,0 +1,25 @@
+{
+  "_": "What the setup offers to download for the voice: one entry per heavy model of the voice models list (serve/voice_catalog.py). `env` is the Python environment the model runs in (voice/engines/engines.json), made by itself after the model; `weights_gb` is the size of the model's files; `manual_step` is true where the environment needs a build that a program cannot do alone. A test keeps this file equal to the catalog and the manifest.",
+  "choices": [
+    {"id": "cohere-transcribe-2-nano", "env": "cohere", "weights_gb": 0.9, "noncommercial": false, "manual_step": false,
+     "name": {"it": "Riconoscimento vocale: Cohere Transcribe 2 Nano (14 lingue, veloce)", "en": "Speech recognition: Cohere Transcribe 2 Nano (14 languages, fast)"}},
+    {"id": "cohere-transcribe-2", "env": "cohere", "weights_gb": 4.3, "noncommercial": false, "manual_step": false,
+     "name": {"it": "Riconoscimento vocale: Cohere Transcribe 2 2B (14 lingue, il più preciso)", "en": "Speech recognition: Cohere Transcribe 2 2B (14 languages, the most accurate)"}},
+    {"id": "cohere-transcribe-2-nano-web", "env": null, "weights_gb": 0.4, "noncommercial": false, "manual_step": false,
+     "name": {"it": "Riconoscimento vocale nel browser (la pagina web riconosce la voce da sola)", "en": "Speech recognition in the browser (the web page recognizes speech by itself)"}},
+    {"id": "xtts-v2", "env": "xtts", "weights_gb": 2.1, "noncommercial": true, "manual_step": false,
+     "name": {"it": "Voce: XTTS v2 (clona le voci, 17 lingue; solo uso non commerciale)", "en": "Voice: XTTS v2 (clones voices, 17 languages; non-commercial use only)"}},
+    {"id": "qwen3tts-0.6b", "env": "dia", "weights_gb": 5.0, "noncommercial": false, "manual_step": false,
+     "name": {"it": "Voce: Qwen3-TTS 0.6B", "en": "Voice: Qwen3-TTS 0.6B"}},
+    {"id": "qwen3tts-1.7b", "env": "dia", "weights_gb": 9.1, "noncommercial": false, "manual_step": false,
+     "name": {"it": "Voce: Qwen3-TTS 1.7B", "en": "Voice: Qwen3-TTS 1.7B"}},
+    {"id": "orpheus-3b", "env": "orpheus", "weights_gb": 6.7, "noncommercial": false, "manual_step": false,
+     "name": {"it": "Voce: Orpheus 3B", "en": "Voice: Orpheus 3B"}},
+    {"id": "dia-1.6b", "env": "dia", "weights_gb": 6.8, "noncommercial": false, "manual_step": false,
+     "name": {"it": "Voce: Dia 1.6B (dialoghi)", "en": "Voice: Dia 1.6B (dialogues)"}},
+    {"id": "zonos3-mini", "env": "zonos3", "weights_gb": 9.0, "noncommercial": false, "manual_step": true,
+     "name": {"it": "Voce: ZONOS3-Mini (serve Visual Studio per un passo finale)", "en": "Voice: ZONOS3-Mini (needs Visual Studio for a last step)"}},
+    {"id": "musetalk-v15", "env": "avatar", "weights_gb": 4.5, "noncommercial": true, "manual_step": true,
+     "name": {"it": "Avatar: MuseTalk 1.5 (serve Visual Studio per un passo finale; solo uso non commerciale)", "en": "Avatar: MuseTalk 1.5 (needs Visual Studio for a last step; non-commercial use only)"}}
+  ]
+}

@@ -18,6 +18,9 @@
 //                 without it a question asks (with --no-ui: no)
 // --engines none|all|NAME,NAME  the heavy voice engines' environments and the avatar's (voice-engines in the user data folder; serve.voice_engines_env;
 //                 tens of GB from the internet; needs --voice yes). Default: none; they can be made later with `python -m serve.voice_engines_env install`.
+// --voice-models none|all|ID,ID  the voice models to download now (the ids of voice\engines\setup-choices.json, the voice models list of the program) with the Python
+//                 environments they run in, which are made by themselves after each model; without it a page asks (with --no-ui: none). They can be downloaded later
+//                 from the program's own pages. --accept-licenses: the person accepts the licenses of the models named (the page has a box for it).
 // --test-no-admin-check  for tests only: runs without administrator rights
 // Exit code: 0 ready, 1 failed (the reason is in setup.log in the installed folder), 2 wrong arguments or folder.
 using System.Diagnostics;
@@ -64,6 +67,17 @@ static class Program
                                                  "Do you want the TaDaMoo manager? It is the icon in the taskbar: it runs the voice service and the smart clipboard (Ctrl+Alt+arrows), switches everything off and on, and with the supervisor service starts the server when the PC starts and again if it falls. The service runs as your account: Windows asks its password once."),
                                            "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes ? "yes" : "no";
             o.PhoneRadio ??= AskPhoneRadio(log);
+            if (o.VoiceModels == null)
+            {
+                var choices = VoiceChoice.Load(o.Root);
+                if (choices.Count > 0)
+                {
+                    using var ask = new VoiceChoicesForm(choices);
+                    ask.ShowDialog();
+                    o.VoiceModels = ask.Chosen;
+                    o.AcceptLicenses = ask.Accepted;
+                }
+            }
             using var form = new ProgressForm(Path.Combine(o.Root, "tools", "windows", "desktop", "publish", "TaDaMoo.exe"), log);
             int code = 1;
             log.Sink = form.Add;
@@ -108,8 +122,8 @@ static class Program
 
 sealed class Options
 {
-    public string Root, Lang, Error, Skills, Cli, PhoneRadio, Voice, Engines, Manager;
-    public bool NoUi, DryRun, KeepFiles, TestNoAdminCheck;
+    public string Root, Lang, Error, Skills, Cli, PhoneRadio, Voice, Engines, Manager, VoiceModels;
+    public bool NoUi, DryRun, KeepFiles, TestNoAdminCheck, AcceptLicenses;
 
     public static Options Parse(string[] args)
     {
@@ -129,6 +143,8 @@ sealed class Options
                 case "--voice": o.Voice = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (o.Voice != "yes" && o.Voice != "no") o.Error = "--voice: yes | no"; break;
                 case "--manager": o.Manager = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (o.Manager != "yes" && o.Manager != "no") o.Error = "--manager: yes | no"; break;
                 case "--engines": o.Engines = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (string.IsNullOrEmpty(o.Engines)) o.Error = "--engines: none | all | NAME,NAME"; break;
+                case "--voice-models": o.VoiceModels = i + 1 < args.Length ? args[++i].Trim().ToLowerInvariant() : null; if (string.IsNullOrEmpty(o.VoiceModels)) o.Error = "--voice-models: none | all | ID,ID"; break;
+                case "--accept-licenses": o.AcceptLicenses = true; break;
                 case "--no-ui": o.NoUi = true; break;
                 case "--dry-run": o.DryRun = true; break;
                 case "--keep-files": o.KeepFiles = true; break;
@@ -187,6 +203,101 @@ static class Catalogue
 }
 
 /// <summary>The page that asks which built-in skills to install: a ticked skill ticks what it requires, an unticked one unticks what requires it.</summary>
+/// <summary>A voice model the setup can download (voice\engines\setup-choices.json), with the environment it runs in and the sizes.</summary>
+sealed class VoiceChoice
+{
+    public string Id = "", Name = "", Env = "";
+    public double WeightsGb, EnvGb;
+    public bool NonCommercial, ManualStep;
+
+    public static List<VoiceChoice> Load(string root)
+    {
+        var list = new List<VoiceChoice>();
+        try
+        {
+            string file = Path.Combine(root, "voice", "engines", "setup-choices.json"), engines = Path.Combine(root, "voice", "engines", "engines.json");
+            if (!File.Exists(file)) return list;
+            var envGb = new Dictionary<string, double>();
+            if (File.Exists(engines))
+            {
+                using var m = JsonDocument.Parse(File.ReadAllText(engines, Encoding.UTF8));
+                foreach (var e in m.RootElement.GetProperty("engines").EnumerateObject())
+                    envGb[e.Name] = e.Value.TryGetProperty("size_gb", out var g) ? g.GetDouble() : 0;
+            }
+            using var doc = JsonDocument.Parse(File.ReadAllText(file, Encoding.UTF8));
+            foreach (var e in doc.RootElement.GetProperty("choices").EnumerateArray())
+            {
+                var name = e.GetProperty("name");
+                string env = e.GetProperty("env").ValueKind == JsonValueKind.String ? e.GetProperty("env").GetString() : "";
+                list.Add(new VoiceChoice
+                {
+                    Id = e.GetProperty("id").GetString(), Env = env, WeightsGb = e.GetProperty("weights_gb").GetDouble(),
+                    EnvGb = env.Length > 0 && envGb.TryGetValue(env, out var g) ? g : 0,
+                    NonCommercial = e.GetProperty("noncommercial").GetBoolean(), ManualStep = e.GetProperty("manual_step").GetBoolean(),
+                    Name = (name.TryGetProperty(Tr.Code, out var v) ? v : name.GetProperty("en")).GetString(),
+                });
+            }
+        }
+        catch (Exception) { list.Clear(); }
+        return list;
+    }
+}
+
+/// <summary>The window that asks which heavy voice models to download now: each with its size (the environment it runs in is counted once for all the models that share it) and one
+/// box for the licenses. Nothing is ticked at the start; "later" leaves everything to the program's own pages.</summary>
+sealed class VoiceChoicesForm : Form
+{
+    readonly List<VoiceChoice> choices;
+    readonly ListView list = new() { Dock = DockStyle.Fill, CheckBoxes = true, View = View.Details, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.None, MultiSelect = false };
+    readonly Label total = new() { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(12, 6, 12, 6) };
+    readonly CheckBox licenses = new() { Dock = DockStyle.Bottom, Height = 52, Padding = new Padding(12, 4, 12, 4) };
+    readonly Button ok = new() { Dock = DockStyle.Bottom, Height = 48 };
+    public string Chosen = "none";
+    public bool Accepted;
+
+    public VoiceChoicesForm(List<VoiceChoice> choices)
+    {
+        this.choices = choices;
+        Text = Tr.T("TaDaMoo Win+GUI - motori vocali", "TaDaMoo Win+GUI - voice engines");
+        Size = new Size(760, 620);
+        MinimumSize = new Size(480, 420);
+        StartPosition = FormStartPosition.CenterScreen;
+        var head = new Label { Dock = DockStyle.Top, Height = 126, Padding = new Padding(12, 12, 12, 0), Font = new Font("Segoe UI", 10f),
+            Text = Tr.T("Vuoi scaricare ora qualche motore vocale? Sono file grandi (diversi GB): ogni scelta scarica il modello e prepara da sola l'ambiente Python in cui gira. Se non scegli niente, potrai farlo quando vuoi dalle pagine del programma, in Impostazioni > Voce e in Modelli.",
+                        "Do you want to download some voice engines now? They are large files (several GB): each choice downloads the model and prepares, by itself, the Python environment it runs in. If you choose nothing, you can do it whenever you like from the program's pages, in Settings > Voice and in Models.") };
+        list.Columns.Add("", 660);
+        list.Resize += (_, _) => list.Columns[0].Width = Math.Max(300, list.ClientSize.Width - 6);
+        foreach (var c in choices) list.Items.Add(new ListViewItem(c.Name + $"  ({c.WeightsGb:0.#} GB)") { Tag = c });
+        list.ItemChecked += (_, _) => Update2();
+        licenses.Text = Tr.T("Accetto le licenze dei modelli scelti (le condizioni sono mostrate nella pagina Modelli del programma; alcuni sono solo per uso non commerciale).",
+                             "I accept the licenses of the models chosen (the terms are shown on the program's Models page; some are for non-commercial use only).");
+        licenses.CheckedChanged += (_, _) => Update2();
+        ok.Click += (_, _) => { Finish(); Close(); };
+        Controls.Add(list); Controls.Add(total); Controls.Add(licenses); Controls.Add(ok); Controls.Add(head);
+        Update2();
+        FormClosing += (_, _) => { if (DialogResult == DialogResult.None) Finish(); };
+    }
+
+    IEnumerable<VoiceChoice> Ticked => list.CheckedItems.Cast<ListViewItem>().Select(i => (VoiceChoice)i.Tag);
+
+    void Update2()
+    {
+        var ticked = Ticked.ToList();
+        double gb = ticked.Sum(c => c.WeightsGb) + ticked.Where(c => c.Env.Length > 0).GroupBy(c => c.Env).Sum(g => g.First().EnvGb);
+        total.Text = ticked.Count == 0 ? "" : Tr.T($"Da scaricare: circa {gb:0.#} GB (modelli e ambienti Python).", $"To download: about {gb:0.#} GB (models and Python environments).")
+            + (ticked.Any(c => c.ManualStep) ? " " + Tr.T("Per alcuni manca un passo finale con Visual Studio, che il programma ti segnalerà.", "For some, a last step with Visual Studio is missing, which the program will tell you about.") : "");
+        ok.Text = ticked.Count == 0 ? Tr.T("Non scaricare ora", "Do not download now") : Tr.T($"Scarica {ticked.Count} modelli", $"Download {ticked.Count} models");
+        ok.Enabled = ticked.Count == 0 || licenses.Checked;
+    }
+
+    void Finish()
+    {
+        var ids = Ticked.Select(c => c.Id).ToArray();
+        Accepted = licenses.Checked;
+        Chosen = ids.Length == 0 || !Accepted ? "none" : string.Join(",", ids);
+    }
+}
+
 sealed class SkillsForm : Form
 {
     readonly List<BuiltinSkill> skills;
@@ -402,6 +513,7 @@ sealed class Installer
             Step(Tr.T("Servizio voce…", "Voice service…"));
             VoiceEnvironment(py);
             VoiceEngines();
+            VoiceModels();
 
             Step(Tr.T("Gestore di TaDaMoo…", "TaDaMoo manager…"));
             Manager();
@@ -759,6 +871,24 @@ sealed class Installer
         log.Line(code == 0 ? Tr.T("Motori vocali pronti.", "Voice engines ready.")
                            : Tr.T($"Avviso: alcuni motori vocali non sono stati installati (codice {code}); si può riprovare con python -m serve.voice_engines_env install.",
                                   $"Warning: some voice engines were not installed (code {code}); retry with python -m serve.voice_engines_env install."));
+    }
+
+    // The voice models the person ticked, downloaded with the program's own downloader (every file fixed to a commit and hashed), each followed by the
+    // Python environment it runs in. A failure is told and does not stop the setup: the same download is offered again in the program's pages.
+    void VoiceModels()
+    {
+        string want = (o.VoiceModels ?? "none").Trim();
+        if (want == "none" || want.Length == 0) { log.Line("voice models: not downloaded"); return; }
+        var all = VoiceChoice.Load(o.Root);
+        string ids = want == "all" ? string.Join(",", all.Select(c => c.Id)) : want;
+        string accept = o.AcceptLicenses ? " --accept-licenses" : "";
+        if (!File.Exists(VenvPy)) { log.Line(Tr.T("Modelli vocali: manca l'ambiente del server, saltati.", "Voice models: the server's environment is missing, skipped.")); return; }
+        if (o.DryRun) { log.Line($"would run: {VenvPy} -m serve.voice_install --models {ids}{accept}"); return; }
+        log.Line(Tr.T("Scarico i modelli vocali scelti e gli ambienti Python che richiedono (possono essere molti GB)…", "Downloading the voice models chosen and the Python environments they need (it can be many GB)…"));
+        int code = Run(VenvPy, $"-m serve.voice_install --models {ids}{accept}", o.Root, 21600000);
+        log.Line(code == 0 ? Tr.T("Modelli vocali pronti.", "Voice models ready.")
+                           : Tr.T($"Avviso: alcuni modelli vocali non sono stati scaricati (codice {code}): si possono scaricare dalle pagine del programma, in Impostazioni > Voce.",
+                                  $"Warning: some voice models were not downloaded (code {code}): they can be downloaded from the program's pages, in Settings > Voice."));
     }
 
     // ------------------------------------------------------------------ permissions
