@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tadamoo.learn import events, keys, manager
+from tadamoo.learn import events, keys, manager, web
 
 
 class KeysTest(unittest.TestCase):
@@ -66,6 +66,26 @@ class LogTest(unittest.TestCase):
             first, n = events.commands(Path(d) / "control.jsonl", 0)
             self.assertEqual([c["cmd"] for c in first], ["pause", "stop"])
             self.assertEqual(events.commands(Path(d) / "control.jsonl", n), ([], 2))
+
+
+class WebTest(unittest.TestCase):
+    def test_the_address_gets_its_scheme_back(self):
+        self.assertEqual(web.normalize_url("127.0.0.1:7266/learn_page.html"), "http://127.0.0.1:7266/learn_page.html")
+        self.assertEqual(web.normalize_url("localhost/x"), "http://localhost/x")
+        self.assertEqual(web.normalize_url("192.168.1.5/panel"), "http://192.168.1.5/panel")
+        self.assertEqual(web.normalize_url("example.com/a?b=1"), "https://example.com/a?b=1")
+        self.assertEqual(web.normalize_url("https://example.com"), "https://example.com")
+        self.assertEqual(web.normalize_url("chrome://settings"), "chrome://settings")
+        self.assertEqual(web.normalize_url("some words typed to search"), "")
+        self.assertEqual(web.normalize_url(""), "")
+
+    def test_page_and_element_as_a_replay_looks_for_them(self):
+        self.assertEqual(web.page({"url": "example.com/a", "title": "Orders - Google Chrome"}), {"url": "https://example.com/a", "title": "Orders"})
+        self.assertEqual(web.page({"url": "", "title": "x"}), {})
+        self.assertEqual(web.page(None), {})
+        self.assertEqual(web.element({"r": "Edit", "n": "Codice articolo", "id": "codice", "label": "Codice articolo"}), {"role": "textbox", "name": "Codice articolo", "dom_id": "codice"})
+        self.assertEqual(web.element({"r": "Button", "n": "Aggiungi", "id": ""}), {"role": "button", "name": "Aggiungi"})
+        self.assertEqual(web.element({"r": "Thumb", "n": "", "label": "Volume"}), {"role": "thumb", "name": "Volume"})
 
 
 class FakeRecorder:

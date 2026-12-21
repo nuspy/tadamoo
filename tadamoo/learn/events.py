@@ -6,9 +6,9 @@
     control.jsonl  commands for the recorder, one per line: pause, resume, mark, stop (appended by the server, read by the recorder)
     frames/        small pictures of the elements, kept for the review and removed on the person's say
 
-Event kinds: `window` (app, title, pid, elevated, browser, blind), `click` (button, x, y, element), `text` (field, value, or secret true without a value), `key` (a special key or
+Event kinds: `window` (app, title, pid, elevated, browser, blind), `page` (url, title: the page a browser shows, when it changes), `click` (button, x, y, element), `text` (field, value, or secret true without a value), `key` (a special key or
 a shortcut), `focus`, `value`, `wait`, `narration` (the sentence said and its times), `mark` (variable, loop_start, loop_end, wait, pause, resume, gap), `end`.
-An element is {role, name, id, cls, pw, pid, app, window, rect, path}; `path` goes from the window down to the element as {role, name}."""
+An element is {role, name, id, cls, pw, pid, app, window, rect, path} and, in a browser, `web` {role, name, dom_id}; `path` goes from the window down to the element as {role, name}."""
 from __future__ import annotations
 
 import json
@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
 DIR = "learn"
-KINDS = ("window", "click", "text", "key", "focus", "value", "wait", "narration", "mark", "end")
+KINDS = ("window", "page", "click", "text", "key", "focus", "value", "wait", "narration", "mark", "end")
 
 
 def root() -> Path:

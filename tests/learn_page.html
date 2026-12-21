@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><title>Prova Learn pagina</title></head>
+<body>
+<h1>Articoli</h1>
+<form onsubmit="return false">
+  <label for="codice">Codice articolo</label> <input id="codice" name="codice" type="text" style="width:260px;height:36px">
+  <label for="pw">Password</label> <input id="pw" name="pw" type="password" style="width:260px;height:36px">
+  <button id="add" type="button" style="height:40px" onclick="var li=document.createElement('li');li.textContent=document.getElementById('codice').value;document.getElementById('list').append(li)">Aggiungi</button>
+</form>
+<ul id="list"></ul>
+<script>
+// tells the test server where the controls are on the screen (real pixels), so the test can click them as a person would
+function where(id) {
+  const r = document.getElementById(id).getBoundingClientRect(), d = window.devicePixelRatio;
+  const top = (window.outerHeight - window.innerHeight) - (window.outerWidth - window.innerWidth) / 2;
+  return [Math.round((window.screenX + (window.outerWidth - window.innerWidth) / 2 + r.left + r.width / 2) * d), Math.round((window.screenY + top + r.top + r.height / 2) * d)];
+}
+addEventListener("load", () => setTimeout(() => fetch("/rects", { method: "POST", body: JSON.stringify({ codice: where("codice"), pw: where("pw"), aggiungi: where("add") }) }), 500));
+</script>
+</body></html>

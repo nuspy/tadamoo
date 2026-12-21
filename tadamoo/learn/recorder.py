@@ -2,7 +2,7 @@
 
     python -m tadamoo.learn.recorder --dir <recording folder> [--lang it|en]
 
-It watches, and changes nothing: the window that comes to the front (with its program, whether that runs as administrator, whether it is a browser), every click with the element
+It watches, and changes nothing: the window that comes to the front (and, when it is a browser, the page it shows: the address and, for a click, the role and name of the element of the page) (with its program, whether that runs as administrator, whether it is a browser), every click with the element
 under the mouse (name, role, identifier, the chain of parents), the keys typed, gathered into one text per field, and special keys and shortcuts one by one. The keys typed in a
 password field are never kept: the event says a secret was typed in that field. A small red indicator stays above the other windows with the time, Pause, Variable and Stop; it takes
 no focus when clicked. The same commands come by the hot keys (Ctrl+Alt+L stops, Ctrl+Alt+P pauses or resumes, Ctrl+Alt+V marks the value just typed as a variable) and by
@@ -22,7 +22,7 @@ from ctypes import wintypes as w
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from tadamoo.learn import events, keys
+from tadamoo.learn import events, keys, web
 
 BROWSERS = frozenset(("chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "iexplore.exe", "arc.exe"))
 HOTKEY_STOP, HOTKEY_PAUSE, HOTKEY_VARIABLE = 1, 2, 3
@@ -88,6 +88,7 @@ class Field:
     """The element that had the focus when the first key of a text was typed, filled in by the worker (the texts are written after it, in order)."""
 
     value: Optional[Dict[str, Any]] = None
+    app: str = ""
 
 
 class Recorder:
@@ -113,6 +114,9 @@ class Recorder:
         self.last_click: tuple = (0.0, 0, 0, "")
         self.seen_commands = 0
         self.blind_apps: set = set()
+        self.page: Dict[str, str] = {}
+        self.fg_browser = False
+        self.last_poll = 0.0
         self.thread_id = 0
         self.ready = threading.Event()
         self.hook_error = ""
@@ -145,6 +149,22 @@ class Recorder:
         """The element of a secret field without its name: some controls name themselves with what is typed in them."""
         return {**element, "pw": True, "n": ""}
 
+    def _page(self, hwnd: int, t: float) -> Dict[str, str]:
+        """In the worker: the page the browser window shows; a page event when it is not the one last seen."""
+        shown = web.page(self.probe.ask(f"U {hwnd}", timeout=8.0))
+        if shown and shown != self.page:
+            self.page = shown
+            self._emit("page", t=t, **shown)
+        return self.page
+
+    def _poll_page(self) -> None:
+        """A browser in front: the address is looked at about once a second, so a page opened by typing its address or by a link is in the log even without a click."""
+        if not (self.fg_browser and self.last_fg and not self.paused and not self.handing_over) or time.time() - self.last_poll < 1.0 or self.jobs.qsize() > 1:
+            return
+        self.last_poll = time.time()
+        hwnd, t = self.last_fg, self.log.now()
+        self.jobs.put(lambda: self._page(hwnd, t))
+
     def _emit(self, kind: str, **fields: Any) -> None:
         if not self.paused and not self.handing_over:
             self.log.add(kind, **fields)
@@ -161,6 +181,8 @@ class Recorder:
             if self._secret(f):
                 self._emit("text", t=t0, secret=True, field=self._bare(f))      # the keys are dropped here: a password is not kept
             else:
+                if f is not None and field.app in BROWSERS:
+                    f = {**f, "web": web.element(f)}
                 self._emit("text", t=t0, value=text, field=f)
         self.jobs.put(write)
 
@@ -170,12 +192,16 @@ class Recorder:
             return
         exe = os.path.basename(self.api.process_exe(pid)).lower()
         elevated = self.api.is_elevated(pid)
+        self.fg_browser = exe in BROWSERS
         blind = bool(elevated) and not self.elevated
         if blind and exe not in self.blind_apps:
             self.blind_apps.add(exe)
             self.note("needs_elevation:" + exe)
         self._emit("window", app=exe, title=self.api.window_text(hwnd), cls=self.api.window_class(hwnd), pid=pid, hwnd=hwnd, elevated=bool(elevated), browser=exe in BROWSERS,
                    **({"blind": True} if blind else {}))
+        if exe in BROWSERS:
+            t = self.log.now()
+            self.jobs.put(lambda: self._page(hwnd, t))
 
     # ---- the hooks (run in the hook thread)
     def _on_foreground(self, hwnd: int) -> None:
@@ -201,12 +227,17 @@ class Recorder:
         exe = os.path.basename(self.api.process_exe(pid)).lower() if pid else ""
 
         def write() -> None:
+            if exe in BROWSERS and top:
+                self._page(top, t)
             element = self.probe.ask(f"P {x} {y}")
             if element is not None:
                 element["win"] = element.get("win") or title
                 element["app"] = exe
+                if exe in BROWSERS:
+                    element["web"] = web.element(element)
                 if self._secret(element):
                     element = self._bare(element)
+                    element.pop("web", None)
             self._emit("click", t=t, button=button, x=x, y=y, count=n, element=element, **({"browser": True} if exe in BROWSERS else {}))
         self.jobs.put(write)
 
@@ -230,6 +261,7 @@ class Recorder:
             if not self.buf:
                 self.field = Field()
                 f = self.field
+                f.app = os.path.basename(self.api.process_exe(self.api.pid_of(fg))).lower() if fg else ""
                 self.jobs.put(lambda: setattr(f, "value", self.probe.ask("F")))
             self.buf.feed(value, t)
         elif kind == "backspace":
@@ -339,6 +371,7 @@ class Recorder:
             self.note("elevation_declined")
 
     def poll_control(self) -> None:
+        self._poll_page()
         commands, self.seen_commands = events.commands(self.dir / "control.jsonl", self.seen_commands)
         for command in commands:
             self.handle(command)

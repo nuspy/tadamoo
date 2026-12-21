@@ -55,6 +55,16 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             $answer = Describe $el
         } elseif ($parts[0] -eq 'F') {
             $answer = Describe ([System.Windows.Automation.AutomationElement]::FocusedElement)
+        } elseif ($parts[0] -eq 'U') {                  # the address of the page in a browser window: the value of its address bar
+            $top = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][int64]$parts[1])
+            $cond = New-Object System.Windows.Automation.OrCondition(
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, 'OmniboxViewViews')),
+                (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::AutomationIdProperty, 'urlbar-input')))
+            $bar = $top.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+            $url = ''
+            if ($null -ne $bar) { try { $url = [string]$bar.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { $url = '' } }
+            try { [void]$top.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document))) } catch { }      # asking for the page makes the browser build its accessibility tree
+            $answer = [ordered]@{ url = (Short $url 600); title = (Short $top.Current.Name 200) }
         } elseif ($parts[0] -eq 'Q') { break }
     } catch { $answer = $null }
     $out = [ordered]@{ q = $id; e = $answer }
