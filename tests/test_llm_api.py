@@ -46,7 +46,7 @@ def test_the_page_sees_every_function_and_no_key(api):
     assert code == 200 and "sk-secret" not in json.dumps(view)
     assert {f["id"] for f in view["functions"]} >= {"chat", "executor", "router", "triage"}
     assert next(f for f in view["functions"] if f["id"] == "executor")["provider"] == "" and view["providers"][0]["is_local"] is False
-    assert {t["type"] for t in view["types"]} >= {"basalt", "jev", "openai", "claude"}
+    assert {t["type"] for t in view["types"]} >= {"basalt", "jev", "openai", "claude", "qwen_plan"}
 
 
 def test_a_function_is_pointed_at_a_provider_only_if_the_rules_allow_it(api):
@@ -202,3 +202,11 @@ def test_a_saved_provider_can_change_its_kind_and_keeps_its_key(api):
     assert reg.endpoint_of(reg._find(reg.load(), pid), carica=False) == ("https://cloud.example/v1", "sk-secret-123456", "flash")
     code, body = call("POST", f"/api/llm/providers/{pid}", {"type": "no-such-kind"})
     assert code == 400 and reg._find(reg.load(), pid)["type"] == "qwen"
+
+
+def test_the_qwen_cloud_subscription_has_its_own_default_address(api):
+    call, reg = api
+    types = {t["type"]: t for t in call("GET", "/api/llm")[1]["types"]}
+    assert types["qwen_plan"]["label"] == "QwenCloud Subscription"
+    assert types["qwen_plan"]["base_url"] == "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1"
+    assert types["qwen_plan"]["base_url"] != types["qwen"]["base_url"]

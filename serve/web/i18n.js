@@ -2255,7 +2255,7 @@ const STRINGS = {
     // loader
     "ld.title": "Load the model", "ld.model": "Model", "ld.config": "Config file", "ld.profile": "Load profile",
     "ld.profile.apply": "Use", "ld.profile.save": "Save as profile", "ld.profile.name": "Profile name",
-    "ld.profile.rename": "Rename", "ld.profile.delete": "Delete", "ld.profile.default": "Make default",
+    "ld.profile.rename": "Rename", "ld.profile.edit": "Change this profile's name", "ld.profile.editing": "Change the name of “{0}” and press Enter (or Rename).", "ld.profile.delete": "Delete", "ld.profile.default": "Make default",
     "ld.profile.export": "Export", "ld.profile.import": "Import", "ld.profile.isdefault": "default",
     "ld.profile.builtin": "built in", "ld.profile.saved": "Profile “{0}” saved.", "ld.profile.deleted": "Profile “{0}” deleted.",
     "ld.profile.defaulted": "“{0}” is now the default profile.", "ld.profile.used": "Values of “{0}” in the form: check the prediction, then Load.",
@@ -8522,7 +8522,7 @@ const STRINGS = {
     "cs.preset.renamed": "Preset rinominato in «{0}».",
     "ld.title": "Carica il modello", "ld.model": "Modello", "ld.config": "File di configurazione", "ld.profile": "Profilo di caricamento",
     "ld.profile.apply": "Usa", "ld.profile.save": "Salva come profilo", "ld.profile.name": "Nome del profilo",
-    "ld.profile.rename": "Rinomina", "ld.profile.delete": "Elimina", "ld.profile.default": "Rendi predefinito",
+    "ld.profile.rename": "Rinomina", "ld.profile.edit": "Cambia il nome di questo profilo", "ld.profile.editing": "Cambia il nome di «{0}» e premi Invio (o Rinomina).", "ld.profile.delete": "Elimina", "ld.profile.default": "Rendi predefinito",
     "ld.profile.export": "Esporta", "ld.profile.import": "Importa", "ld.profile.isdefault": "predefinito",
     "ld.profile.builtin": "incorporato", "ld.profile.saved": "Profilo «{0}» salvato.", "ld.profile.deleted": "Profilo «{0}» eliminato.",
     "ld.profile.defaulted": "«{0}» ora è il profilo predefinito.", "ld.profile.used": "Valori di «{0}» nel modulo: controlla la previsione, poi Carica.",

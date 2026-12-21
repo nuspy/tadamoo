@@ -687,12 +687,14 @@
     if (!PROF) { box.replaceChildren(); return; }
     const id = target.slice(1) + "-sel", sel = box.querySelector("select");
     const keep = sel ? sel.value : PROF.default;
+    const nameInput = box.querySelector("[data-pf-name]"), typedBefore = nameInput ? nameInput.value : "";
     const editable = INFO && INFO.editable;
     box.innerHTML = `
       <div class="pfrow"><label for="${id}">${esc(T("ld.profile"))}</label>
         <select id="${id}">${PROF.load.map(p =>
           `<option value="${esc(p.name)}">${esc(profileLabel(p))}</option>`).join("")}</select>
-        <button type="button" class="btn" data-pf="use">${esc(T("ld.profile.apply"))}</button></div>
+        <button type="button" class="btn" data-pf="use">${esc(T("ld.profile.apply"))}</button>
+        <button type="button" class="btn ghost pf-edit" data-pf="edit" title="${esc(T("ld.profile.edit"))}" aria-label="${esc(T("ld.profile.edit"))}" ${editable ? "" : "disabled"}>&#9998;</button></div>
       <div class="pfrow wrap">
         <input type="text" maxlength="60" autocomplete="off" aria-label="${esc(T("ld.profile.name"))}" placeholder="${esc(T("ld.profile.name"))}" data-pf-name>
         <button type="button" class="btn" data-pf="save" ${editable ? "" : "disabled"}>${esc(T("ld.profile.save"))}</button>
@@ -710,9 +712,11 @@
       <p class="setstatus pfmsg" role="status" aria-live="polite"></p>`;
     const s = box.querySelector("select");
     s.value = [...s.options].some(o => o.value === keep) ? keep : s.options[0].value;
+    box.querySelector("[data-pf-name]").value = typedBefore;
     const cmd = () => { box.querySelector("[data-pf-cmd]").textContent = headlessCmd(s.value || PROF.default); };
-    cmd();
-    s.onchange = cmd;
+    const pencil = () => { const p = PROF.load.find(x => x.name === s.value); box.querySelector("[data-pf=edit]").disabled = !editable || !p || !!p.builtin; };
+    cmd(); pencil();
+    s.onchange = () => { cmd(); pencil(); };
   }
   // a profile that holds voice functions writes them into the voice settings; they load with the model, or when applied in Models > Voice services
   async function useVoice(p) {
@@ -731,7 +735,12 @@
       writeForm(prof.values); syncMtp();
       if (prof.model) TadamooModels.select(prof.model);
       await useVoice(prof);
+      if (input) { input.value = prof.builtin ? "" : name; delete input.dataset.mode; }          // Save as profile then writes over this profile; a built-in one is never written over
       replan(); pfSay(box, T("ld.profile.used", name), "ok"); return;
+    }
+    if (act === "edit" && prof && !prof.builtin) {
+      input.value = name; input.dataset.mode = "rename"; input.focus(); input.select();
+      pfSay(box, T("ld.profile.editing", name), "ok"); return;
     }
     if (act === "safe") {
       writeForm({ ...INFO.safe, "server.port": Number(el("server.port").value) || INFO.safe["server.port"] || 7232 });
@@ -753,7 +762,7 @@
     const { r, j } = await post("api/profiles", body);
     if (!r.ok) { fail(j); return; }
     if (act === "save") { await done("ld.profile.saved", typed); box.querySelector("select").value = typed; }
-    if (act === "rename") { await done("ld.profile.renamed", typed); box.querySelector("select").value = typed; }
+    if (act === "rename") { await done("ld.profile.renamed", typed); box.querySelector("select").value = typed; box.querySelector("[data-pf-name]").dataset.mode = ""; }
     if (act === "delete") await done("ld.profile.deleted", name);
     if (act === "default") await done("ld.profile.defaulted", name);
   }
@@ -783,6 +792,10 @@
   {
     const box = $("#ld-prof");
     box.addEventListener("click", e => { const b = e.target.closest("[data-pf]"); if (b && b.tagName === "BUTTON") profileAction(box, b.dataset.pf); });
+    box.addEventListener("keydown", e => {                         // Enter in the name field: rename after the pencil, else save
+      if (e.key !== "Enter" || !e.target.matches("[data-pf-name]")) return;
+      e.preventDefault(); profileAction(box, e.target.dataset.mode === "rename" ? "rename" : "save");
+    });
     box.addEventListener("change", e => { if (e.target.dataset.pf === "import" && e.target.files[0]) { importProfiles(box, e.target.files[0]); e.target.value = ""; } });
   }
 

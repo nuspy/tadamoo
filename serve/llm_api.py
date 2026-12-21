@@ -23,7 +23,7 @@ TECHNICAL_ID, TECHNICAL_NAME = "technical-%s", "Technical session: %s"
 TECHNICAL_WINDOW = 8192                                    # the context assumed for such a model until the person states it
 CONVERSATION = ("chat", "executor")                        # the functions that are the model of a conversation
 SHOWN_TYPES = ("basalt", "lmstudio", "vllm", "llamacpp", "openai", "claude", "gemini", "openai_compat", "anthropic_compat", "zai_coding", "zai",
-               "deepseek", "kimi", "qwen", "nebius", "deepinfra", "chutes", "siliconflow", "orcarouter", "groq", "together", "fireworks",
+               "deepseek", "kimi", "qwen", "qwen_plan", "nebius", "deepinfra", "chutes", "siliconflow", "orcarouter", "groq", "together", "fireworks",
                "cerebras", "openrouter", "novita", "hyperbolic", "nvidia", "grok", "bonsai", "jev", "claude_cli", "codex_cli",
                "qwen_tts", "qwen_stt", "qwen_realtime", "openai_tts", "openai_stt")
 

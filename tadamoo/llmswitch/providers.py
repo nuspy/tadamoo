@@ -142,6 +142,14 @@ TYPES: dict[str, dict] = {
         "note": "Endpoint internazionale. Quello cinese è "
                 "dashscope.aliyuncs.com/compatible-mode/v1, con chiavi separate.",
     },
+    "qwen_plan": {
+        "label": "QwenCloud Subscription", "auth": "api_key", "api": "openai",
+        "local": False,
+        "base_url": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+        "key_env": "QWEN_TOKEN_PLAN_API_KEY",
+        "console": "https://modelstudio.console.alibabacloud.com/",
+        "note": "Il piano a token di Qwen Cloud (abbonamento), con la sua chiave: un'altra porta e un altro conto rispetto a Model Studio a consumo.",
+    },
     # --- abbonamenti -------------------------------------------------------------------
     # Si paga già un piano: lo si usa, invece di aprire un conto a consumo accanto. Le
     # credenziali arrivano da `llmswitch.oauth`, che le prende dallo strumento ufficiale già
