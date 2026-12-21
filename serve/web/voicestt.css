@@ -10,3 +10,4 @@
 .vs-field select:focus-visible, .vs-block .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .vs-block .btn { min-height: 44px; width: fit-content; }
 @media (max-width: 520px) { .vs-field select, .vs-block .btn { max-width: none; width: 100%; } }
+.vs-file { display: grid; gap: 6px; min-width: 0; padding-top: 8px; border-top: 1px solid var(--line); }

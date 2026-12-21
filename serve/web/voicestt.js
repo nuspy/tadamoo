@@ -15,6 +15,7 @@
   const CLIENTS = { web: ["cohere"], android: ["cohere", "system"], ios: ["cohere", "system"] };
 
   let models = [], current = "", clients = null, note = { text: "", bad: false };
+  let body = null, dl = null;              // the whole answer of api/voice/models, which the download component reads the running download from; the component
   const ui = {};
 
   const engineOf = id => (models.find(m => m.id === id) || {}).engine || (id.startsWith("cohere") ? "cohere" : "whisper");
@@ -43,6 +44,23 @@
   }
   const btn = (text, cls, onclick, id) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (id) b.id = id; return b; };
 
+  // the files the web page and the phone apps recognize speech with: they are not models of this PC's function, so no card of Models > Voice services offers them
+  function filesBlock() {
+    const box = el("div", "vs-block"), h = el("h4", "vs-h", T("vs.files"));
+    h.id = "vs-h-files";
+    box.setAttribute("aria-labelledby", h.id);
+    box.append(h, el("p", "vt-help", T("vs.files.help")));
+    models.filter(m => m.selectable === false).forEach(m => {
+      const row = el("div", "vs-file");
+      row.append(el("p", "vs-chip " + (m.installed ? "vs-on" : ""), m.installed ? T("vs.files.have") : T("vs.files.missing")),
+        el("p", "vt-help", m.name + (m.size ? " (" + T("vs.gb", (m.size / 1e9).toFixed(1)) + ")" : "")));
+      if (!m.installed && dl) row.append(dl.part({ id: "vs-" + m.id }, m));
+      box.append(row);
+    });
+    if (dl) box.append(dl.runBox());
+    return box;
+  }
+
   function clientsBlock(api) {
     const box = el("div", "vs-block"), h = el("h4", "vs-h", T("vs.clients"));
     h.id = "vs-h-clients";
@@ -58,7 +76,7 @@
 
   function paint(api) {
     if (!ui.root) return;
-    const kids = [ui.title, ui.intro, engineBlock(api, "cohere"), engineBlock(api, "whisper"), clientsBlock(api), ui.note];
+    const kids = [ui.title, ui.intro, engineBlock(api, "cohere"), engineBlock(api, "whisper"), clientsBlock(api), filesBlock(), ui.note];
     ui.note.textContent = note.text; ui.note.hidden = !note.text; ui.note.dataset.bad = note.bad ? "1" : "0";
     ui.note.setAttribute("role", note.bad ? "alert" : "status");
     ui.root.replaceChildren(...kids);
@@ -76,11 +94,15 @@
   }
   async function load(api) {
     const [m, f, c] = await Promise.all([api("GET", "api/voice/models"), api("GET", "api/voice/functions"), api("GET", "api/voice/stt-clients")]);
-    if (m.ok) models = ((m.data.services || []).find(s => s.id === "stt") || { models: [] }).models;
+    if (m.ok) { body = m.data; models = ((m.data.services || []).find(s => s.id === "stt") || { models: [] }).models; }
     else note = { text: msgOf(m), bad: true };
     if (f.ok) current = ((f.data.functions || []).find(x => x.id === "stt") || {}).model || current;
     if (c.ok) clients = c.data;
+    if (!dl && window.VoiceDownload && body) {
+      dl = window.VoiceDownload({ models: () => body, ids: ["stt"], root: ui.root, runId: "vs-run", repaint: () => paint(api), refresh: () => load(api), active: () => !!ui.root && ui.root.isConnected });
+    }
     paint(api);
+    if (dl) dl.poll();
   }
 
   function settingsCard(api) {
