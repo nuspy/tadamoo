@@ -297,6 +297,17 @@ def publish(req: Dict[str, Any]) -> Dict[str, Any]:
     return {"id": rec.name, "slug": saved["slug"], "name": spec["name"]}
 
 
+def frame(req: Dict[str, Any]) -> Dict[str, Any]:
+    """The small picture of a step, as base64 PNG, for the review page."""
+    import base64
+    import re
+    rec = _recording(req)
+    name = str(req.get("file") or "")
+    if not re.fullmatch(r"frames/\d{4}\.png", name) or not (rec / name).is_file():
+        raise LearnError("no_frame", "there is no such picture", 404)
+    return {"png": base64.b64encode((rec / name).read_bytes()).decode("ascii")}
+
+
 def elevate(_req: Any = None) -> Dict[str, Any]:
     return MANAGER.command("elevate")
 

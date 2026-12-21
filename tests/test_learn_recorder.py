@@ -115,6 +115,7 @@ class RecorderOnTheDesktopTest(unittest.TestCase):
         who = [((c["element"] or {}).get("label") or (c["element"] or {}).get("n"), "EDIT" in ((c["element"] or {}).get("cls") or ""), "BUTTON" in ((c["element"] or {}).get("cls") or "")) for c in clicks]
         self.assertEqual(who, [("Codice", True, False), ("Aggiungi", False, True), ("Codice", True, False)], who)
         self.assertEqual((clicks[0]["element"] or {}).get("win"), "Prova Learn")
+        self.assertTrue(all(c.get("frame") and (self.dir / c["frame"]).stat().st_size > 100 for c in clicks), [c.get("frame") for c in clicks])         # a small picture of each element clicked
         texts = [e for e in log if e["kind"] == "text"]
         seen = [((e.get("field") or {}).get("label"), e.get("value"), e.get("secret")) for e in texts]
         self.assertEqual(seen, [("Codice", "ABC123", None), ("Password", None, True), ("Codice", "X9", None)], seen)

@@ -20,13 +20,15 @@ TEXTS = {
     "it": {"window": "Passa al programma «{title}» ({app})", "goto": "Vai alla pagina {url}", "click": "Clicca «{name}»", "click_unnamed": "Clicca (elemento senza nome, {role})",
            "type": "Scrivi «{value}» nel campo «{field}»", "type_var": "Scrivi il valore «{var}» (esempio: {value}) nel campo «{field}»", "type_here": "Scrivi «{value}»",
            "type_var_here": "Scrivi il valore «{var}» (esempio: {value})", "secret": "Scrivi la password nel campo «{field}»", "key": "Premi {key}", "wait": "Aspetta che {what}",
-           "loop": "Ripeti per ogni {items} ({n} volte nella registrazione)", "field": "campo", "items": "riga"},
+           "loop": "Ripeti per ogni {items} ({n} volte nella registrazione)", "field": "campo", "items": "riga", "wait_any": "il programma ha finito"},
     "en": {"window": "Switch to the program “{title}” ({app})", "goto": "Go to the page {url}", "click": "Click “{name}”", "click_unnamed": "Click (an element with no name, {role})",
            "type": "Type “{value}” in the field “{field}”", "type_var": "Type the value “{var}” (example: {value}) in the field “{field}”", "type_here": "Type “{value}”",
            "type_var_here": "Type the value “{var}” (example: {value})", "secret": "Type the password in the field “{field}”", "key": "Press {key}", "wait": "Wait until {what}",
-           "loop": "Repeat for each {items} ({n} times in the recording)", "field": "field", "items": "row"},
+           "loop": "Repeat for each {items} ({n} times in the recording)", "field": "field", "items": "row", "wait_any": "the program has finished"},
 }
 LINK_S, MERGE_S, NARRATION_S = 3.0, 4.0, 8.0
+WAIT_SECONDS = 3
+WAIT_WORDS = re.compile(r"(?:aspetta(?: che| finche)?|attendi(?: che| finche)?|wait (?:until|for|till))\s+(.*)", re.I)
 DATE_FORMS = ("%d/%m/%Y", "%Y-%m-%d", "%d.%m.%Y", "%d-%m-%Y")
 
 
@@ -119,7 +121,7 @@ def build(events: List[Dict[str, Any]], meta: Optional[Dict[str, Any]] = None) -
         elif kind == "click":
             before_interaction(e["t"])
             el = e.get("element") or {}
-            step = add({"kind": "click", "t": e["t"], "target": _target(el), "button": e.get("button", "left"), "count": e.get("count", 1)})
+            step = add({"kind": "click", "t": e["t"], "target": _target(el), "button": e.get("button", "left"), "count": e.get("count", 1), **({"frame": e["frame"]} if e.get("frame") else {})})
             elements[step["id"]] = el
             if not (step["target"]["name"] or step["target"].get("id")):
                 step["warn"] = "unnamed"
@@ -135,6 +137,8 @@ def build(events: List[Dict[str, Any]], meta: Optional[Dict[str, Any]] = None) -
             else:
                 step["value"] = e.get("value", "")
             if merged:
+                if prev.get("frame"):
+                    step["frame"] = prev["frame"]
                 step["id"] = prev["id"]
                 steps[-1] = step
                 elements[step["id"]] = field
@@ -192,6 +196,14 @@ def build(events: List[Dict[str, Any]], meta: Optional[Dict[str, Any]] = None) -
             target = nearest_type(nar["t"], end)
             if target:
                 make_var(target, "said")
+        if "if_empty" in tags:
+            target = nearest_type(nar["t"], end)
+            if target:
+                make_var(target, "said")
+                next(v for v in variables if v["name"] == target["var"])["skip_if_empty"] = True
+        if "wait" in tags:
+            said = WAIT_WORDS.search(_plain_text(nar.get("text", "")))
+            steps.append({"kind": "wait", "t": nar["t"], "seconds": WAIT_SECONDS, "what": (said.group(1).strip(" .,!") if said else "") or TEXTS[lang]["wait_any"]})
         for tag, what in (("secret", "secret"), ("ask", "ask"), ("photo", "photo"), ("clipboard", "clipboard")):
             if tag in tags:
                 target = nearest_type(nar["t"], end)
@@ -201,6 +213,7 @@ def build(events: List[Dict[str, Any]], meta: Optional[Dict[str, Any]] = None) -
                         if v["name"] == target.get("var"):
                             v["source"] = what
 
+    steps.sort(key=lambda s: s["t"])
     loops = _explicit_loops(steps, marks, narrations) or _implicit_loops(steps)
     steps = _fold_loops(steps, loops, make_var, variables, lang, used)
     _number(steps)
@@ -219,6 +232,11 @@ def build(events: List[Dict[str, Any]], meta: Optional[Dict[str, Any]] = None) -
     inputs, checks = _inputs(steps, variables)
     return {"version": 1, "name": meta.get("name") or "", "description": "", "lang": lang, "steps": steps, "variables": variables, "inputs": inputs, "checks": checks, "notes": notes,
             "source": {"recording": meta.get("id", ""), "events": len(events)}}
+
+
+def _plain_text(text: str) -> str:
+    """The sentence without the dots and commas at its ends, as the wait is read from it."""
+    return " ".join(str(text).split())
 
 
 def _walk(steps: List[Dict[str, Any]]):

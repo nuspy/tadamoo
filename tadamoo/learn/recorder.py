@@ -115,6 +115,7 @@ class Recorder:
         self.seen_commands = 0
         self.blind_apps: set = set()
         self.page: Dict[str, str] = {}
+        self.frames = len(list((folder / "frames").glob("*.png"))) if (folder / "frames").is_dir() else 0
         self.want_mic = mic
         self.mic_stream: Any = None
         self.mic_queue: "queue.Queue[Any]" = queue.Queue()
@@ -236,6 +237,24 @@ class Recorder:
             self.mic_thread.join(timeout=5)
             self.mic_thread = None
 
+    def _frame(self, element: Optional[Dict[str, Any]]) -> str:
+        """A small picture of the element that was clicked, kept for the review (the person sees what was meant); "" when it cannot be taken."""
+        rect = (element or {}).get("rect") or []
+        if len(rect) != 4 or rect[2] <= 0 or rect[3] <= 0:
+            return ""
+        try:
+            from PIL import ImageGrab
+            x, y, width, height = rect
+            pad = 6
+            box = (x - pad, y - pad, x + min(width, 360) + pad, y + min(height, 140) + pad)
+            self.frames += 1
+            name = f"frames/{self.frames:04d}.png"
+            (self.dir / "frames").mkdir(exist_ok=True)
+            ImageGrab.grab(bbox=box, all_screens=True).save(self.dir / name, optimize=True)
+            return name
+        except Exception:                                                # noqa: BLE001 (no Pillow, a window that moved: the step simply has no picture)
+            return ""
+
     def _emit(self, kind: str, **fields: Any) -> None:
         if not self.paused and not self.handing_over:
             self.log.add(kind, **fields)
@@ -268,7 +287,7 @@ class Recorder:
         if blind and exe not in self.blind_apps:
             self.blind_apps.add(exe)
             self.note("needs_elevation:" + exe)
-        self._emit("window", app=exe, title=self.api.window_text(hwnd), cls=self.api.window_class(hwnd), pid=pid, hwnd=hwnd, elevated=bool(elevated), browser=exe in BROWSERS,
+        self._emit("window", app=exe, path=self.api.process_exe(pid), title=self.api.window_text(hwnd), cls=self.api.window_class(hwnd), pid=pid, hwnd=hwnd, elevated=bool(elevated), browser=exe in BROWSERS,
                    **({"blind": True} if blind else {}))
         if exe in BROWSERS:
             t = self.log.now()
@@ -309,7 +328,8 @@ class Recorder:
                 if self._secret(element):
                     element = self._bare(element)
                     element.pop("web", None)
-            self._emit("click", t=t, button=button, x=x, y=y, count=n, element=element, **({"browser": True} if exe in BROWSERS else {}))
+            frame = self._frame(element) if element is not None and not self.paused else ""
+            self._emit("click", t=t, button=button, x=x, y=y, count=n, element=element, **({"frame": frame} if frame else {}), **({"browser": True} if exe in BROWSERS else {}))
         self.jobs.put(write)
 
     def _on_key(self, vk: int, scan: int, injected: bool) -> None:

@@ -87,6 +87,8 @@ def edit(draft: Dict[str, Any], op: Dict[str, Any]) -> Dict[str, Any]:
         for key in ("label", "rule"):
             if key in op:
                 v[key] = str(op[key]).strip()[:300]
+        if "skip_if_empty" in op:
+            v["skip_if_empty"] = bool(op["skip_if_empty"])
         if op.get("new_name"):
             new = str(op["new_name"]).strip()
             if not NAME.match(new) or any(x["name"] == new for x in work["variables"]):

@@ -154,6 +154,32 @@ class PlayerTest(unittest.TestCase):
         self.assertEqual(len(fake.ai_calls), 1)
         self.assertEqual([a["text"] for a in of(fake.calls, "computer_type_text")][2:], ["P1", "P2"])
 
+    def test_a_spreadsheet_is_read_like_a_photo_and_a_csv_by_its_columns(self):
+        fake = Fake(ai=json.dumps([{"Codice": "S1"}]), docs={"C:/elenco.xlsx": "| Codice |\n| S1 |"})
+        player.play(plan_of(decided("file")), {"rows_l1": "C:/elenco.xlsx", "assisted": False}, fake, sleep=lambda s: None)
+        self.assertEqual([a["text"] for a in of(fake.calls, "computer_type_text")][2:], ["S1"])
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "elenco.csv").write_text("Codice;Altro\nC1;x\nC2;y\n", encoding="utf-8")
+            fake = Fake()
+            player.play(plan_of(decided("file")), {"rows_l1": str(Path(d) / "elenco.csv"), "assisted": False}, fake, sleep=lambda s: None)
+            self.assertEqual([a["text"] for a in of(fake.calls, "computer_type_text")][2:], ["C1", "C2"])
+            self.assertEqual(of(fake.calls, "read_document"), [])
+
+    def test_a_wait_is_said_and_an_empty_value_that_may_be_left_is_left(self):
+        plan = {"lang": "it", "variables": {"q": {"label": "Quantità", "source": "ask", "example": "5", "skip_if_empty": True}}, "inputs": [{"name": "q", "type": "text", "param": "q", "source": "ask"}],
+                "checks": [], "steps": [{"id": "s1", "kind": "wait", "seconds": 2, "what": "compaia l'elenco"},
+                                        {"id": "s2", "kind": "type", "var": "q", "value": "5", "focus": "keyboard", "target": {"label": "Quantità", "name": "Quantità", "role": "pane"}}]}
+        slept, fake = [], Fake()
+        player.play(plan, {"q": "", "assisted": False}, fake, sleep=slept.append)
+        self.assertEqual(slept, [2.0])
+        self.assertTrue(any("Aspetto 2 secondi: compaia l'elenco" in s for s in fake.said), fake.said)
+        self.assertEqual(of(fake.calls, "computer_type_text"), [])
+        fake = Fake(tree=TREE + chr(10) + "[10] Text 'Quantità' (50x20 at 10,230)" + chr(10) + "[11] Pane '' (100x20 at 70,230)")
+        plan["steps"][1]["target"]["app"] = "stock.exe"
+        player.play(plan, {"q": "7", "assisted": False}, fake, sleep=lambda s: None)
+        self.assertEqual([a["text"] for a in of(fake.calls, "computer_type_text")], ["7"])
+
     def test_a_sheet_with_no_rows_is_said(self):
         fake = Fake(ai="[]", docs={"C:/foglio.png": "nothing"})
         with self.assertRaises(RuntimeError) as e:

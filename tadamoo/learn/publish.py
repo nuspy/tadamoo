@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Set, Tuple
 
 from tadamoo.learn import draft as drafts, reconstruct
 
-KEEP = ("id", "kind", "text", "target", "value", "var", "focus", "key", "url", "expect", "secret", "confirm", "enabled", "body", "over", "app", "title", "path", "browser", "button", "count", "warn")
+KEEP = ("id", "kind", "text", "target", "value", "var", "focus", "key", "url", "expect", "secret", "confirm", "enabled", "body", "over", "app", "title", "path", "browser", "button", "count", "warn", "seconds", "what")
 PARAM_TEXT = {
     "it": {"rows_ask": "Elenco da inserire (una riga per volta; più colonne separate da «;»)", "rows_photo": "Foto o scansione del foglio", "rows_file": "File con l'elenco (CSV)",
            "value_photo": "Foto o scansione da cui leggere «{label}»", "value_file": "File da cui leggere «{label}»", "value_ask": "{label}", "example": "esempio: {example}",
@@ -105,7 +105,7 @@ def build(draft: Dict[str, Any]) -> Tuple[Dict[str, Any], str]:
             inputs.append({**item, "param": v["name"], "source": v["source"], "rule": v.get("rule", "")})
     params.append({"name": "assisted", "label": texts["assisted"], "type": "bool", "default": True, "required": False})
     plan = {"version": 1, "lang": lang, "name": draft["name"], "steps": _trim(draft["steps"]),
-            "variables": {n: {k: v.get(k) for k in ("label", "source", "rule", "example", "examples", "loop")} for n, v in variables.items()}, "inputs": inputs, "checks": draft["checks"]}
+            "variables": {n: {k: v.get(k) for k in ("label", "source", "rule", "example", "examples", "loop", "skip_if_empty")} for n, v in variables.items()}, "inputs": inputs, "checks": draft["checks"]}
     spec = {"name": draft["name"], "description": draft["description"], "params": params, "source": {"learned": draft.get("source", {}).get("recording", "")}}
     calls = chr(10).join(f'    tool("{n}")' for n in tools_for(plan)) or "    pass"
     return spec, SCRIPT.format(name=draft["name"].replace('"', "'"), plan=json.dumps(plan, ensure_ascii=True), calls=calls)

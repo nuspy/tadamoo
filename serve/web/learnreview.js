@@ -65,11 +65,16 @@
     }
     row.append(btn(T("lr.delete"), "", () => op({ op: "delete_step", id: s.id })));
     li.append(head, row);
+    if (s.frame) {
+      const img = el("img", "lr-frame"); img.alt = T("lr.frame"); img.loading = "lazy";
+      li.insertBefore(img, head);
+      post("frame", { id: S.id, file: s.frame }).then(r => { if (r.ok && r.data.png) img.src = "data:image/png;base64," + r.data.png; else img.remove(); });
+    }
     if (s.kind === "secret") {
       const vault = text((s.secret && s.secret.vault) || "", v => op({ op: "set_secret", id: s.id, vault: v }), { max: 120 });
       vault.placeholder = T("lr.vault.ph");
       const r2 = el("div", "lr-actions"); r2.append(field(T("lr.vault"), vault), btn(T("lr.vault.ask"), "", () => op({ op: "set_secret", id: s.id, vault: "ask" })));
-      li.append(r2);
+      li.append(r2, el("p", "vt-help", T("lr.vault.help")));
     }
     if (s.warn === "unnamed") li.append(el("p", "vt-note", T("lr.unnamed")));
     if (s.said && s.said.length) li.append(el("p", "vt-help lr-said", "“" + s.said.join(" ") + "”"));

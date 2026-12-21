@@ -16,14 +16,14 @@ TEXT = {
     "it": {"stopped": "Fermata dalla persona.", "no_window": "Non vedo il programma «{app}» ({title}). Aprilo, poi scegli.", "no_element": "Non trovo «{name}» ({role}). Mettilo in vista, poi scegli.",
            "unexpected": "Dopo «{step}» mi aspettavo {what}, ma non lo vedo. Che faccio?", "retry": "Riprova", "skip": "Salta il passo", "stop": "Ferma", "go": "Continua",
            "ok": "Sì, scrivilo", "fix": "No, correggi", "show": "Sto per scrivere «{value}» nel campo «{field}».", "fixed_to": "Che valore scrivo al suo posto?",
-           "press": "Premi tu «{name}»: non lo premo io.", "pressed": "Premuto?", "done_btn": "Fatto", "secret_ask": "Password per il campo «{field}»?", "loop": "Riga {i} di {n}: {row}",
+           "waiting": "Aspetto {s} secondi: {what}.", "press": "Premi tu «{name}»: non lo premo io.", "pressed": "Premuto?", "done_btn": "Fatto", "secret_ask": "Password per il campo «{field}»?", "loop": "Riga {i} di {n}: {row}",
            "count": "Controllo: righe inserite {done}, righe lette {read}.", "count_bad": "Il numero di righe inserite ({done}) non è quello delle righe lette ({read}).", "end": "Fatto. {n} passi.",
            "corrections": "Correzioni fatte da te: {items}", "no_rows": "Non ho trovato righe in «{source}».", "unreadable": "Non riesco a leggere i valori da «{source}»: {why}",
            "page": "la pagina {url}", "window": "la finestra «{title}»", "no_browser": "Non so quale pagina aprire per «{step}»: apri la pagina e riprova."},
     "en": {"stopped": "Stopped by the person.", "no_window": "I cannot see the program “{app}” ({title}). Open it, then choose.", "no_element": "I cannot find “{name}” ({role}). Bring it into view, then choose.",
            "unexpected": "After “{step}” I expected {what}, but I do not see it. What do I do?", "retry": "Try again", "skip": "Skip the step", "stop": "Stop", "go": "Go on",
            "ok": "Yes, type it", "fix": "No, correct it", "show": "I am about to type “{value}” in the field “{field}”.", "fixed_to": "What value do I type instead?",
-           "press": "Press “{name}” yourself: I do not press it.", "pressed": "Pressed?", "done_btn": "Done", "secret_ask": "Password for the field “{field}”?", "loop": "Row {i} of {n}: {row}",
+           "waiting": "Waiting {s} seconds: {what}.", "press": "Press “{name}” yourself: I do not press it.", "pressed": "Pressed?", "done_btn": "Done", "secret_ask": "Password for the field “{field}”?", "loop": "Row {i} of {n}: {row}",
            "count": "Check: rows entered {done}, rows read {read}.", "count_bad": "The number of rows entered ({done}) is not the number of rows read ({read}).", "end": "Done. {n} steps.",
            "corrections": "Corrections you made: {items}", "no_rows": "I found no rows in “{source}”.", "unreadable": "I cannot read the values from “{source}”: {why}",
            "page": "the page {url}", "window": "the window “{title}”", "no_browser": "I do not know which page to open for “{step}”: open the page and try again."},
@@ -217,8 +217,11 @@ class Player:
                 elif item["source"] == "photo":
                     rows = self.ai_rows(self.read_source(value, "photo"), [self.plan["variables"][c]["label"] for c in cols], value)
                     rows = [{c: r[self.plan["variables"][c]["label"]] for c in cols} for r in rows]
-                else:
+                elif str(value).lower().endswith((".csv", ".tsv", ".txt")):
                     rows = self.file_rows(value, cols)
+                else:                                                   # a spreadsheet or any other document: read like a photo, by the harness's reader
+                    rows = self.ai_rows(self.read_source(value, "file"), [self.plan["variables"][c]["label"] for c in cols], value)
+                    rows = [{c: r[self.plan["variables"][c]["label"]] for c in cols} for r in rows]
                 if not rows:
                     raise RuntimeError(self.t["no_rows"].format(source=str(value)[:60]))
                 self.rows[item["loop"]] = rows
@@ -364,6 +367,8 @@ class Player:
         elif kind == "type":
             self.mode = "web" if (step.get("target") or {}).get("web") else "desktop"
             value = self.value_of(step["var"]) if step.get("var") else step.get("value", "")
+            if step.get("var") and value == "" and self.plan["variables"].get(step["var"], {}).get("skip_if_empty"):
+                return                                                  # the person said: if it is empty, leave it
             field = (step.get("target") or {}).get("label") or (step.get("target") or {}).get("name") or ""
             if self.assisted and step.get("var"):
                 if self.ask(self.t["show"].format(value=value, field=field), [self.t["ok"], self.t["fix"], self.t["stop"]]) == self.t["fix"]:
@@ -386,6 +391,7 @@ class Player:
             else:
                 self.tool("computer_key", combo=key.title() if "+" not in key else "+".join(p.title() for p in key.split("+")))
         elif kind == "wait":
+            self.io.say(self.t["waiting"].format(what=step.get("what") or "", s=step.get("seconds") or 1))
             self.sleep(float(step.get("seconds") or 1))
         self.steps_done += 1
         self.expect(step)

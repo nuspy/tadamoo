@@ -2431,6 +2431,10 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
     built.agent.pipeline = Pipeline(args.pipeline, (lambda q, o, c, j=judge_for("pipeline", here): j.choose(q, o, c)) if args.pipeline == "full" else None)
     session = Session(built, store, emit, session_id=sid, health=lambda: server_health(cfg.endpoint, cfg.api_key), router=router,
                       unattended=args.unattended, classify_errors=cfg.error_classifier)
+    if cfg.personal_skills_dir:
+        from tadamoo.personal_skills.store import PersonalSkills
+        from tadamoo.personal_skills.use_tool import register_use_skill_tool
+        register_use_skill_tool(built.agent.tools, PersonalSkills(cfg.personal_skills_dir), session.run_skill)       # "use the skill X" in the person's words
     if args.report_changes and not args.ask_only:
         from tadamoo.reporting import PanelReporter
         session.reporter = PanelReporter(cfg.endpoint, cfg.api_key, built.sandbox, "", session=sid, tasks=False)

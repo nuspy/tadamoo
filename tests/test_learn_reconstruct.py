@@ -110,6 +110,16 @@ class ReconstructTest(unittest.TestCase):
         self.assertEqual(self.kinds(d["steps"]), ["window", "key", "key", "key", "key", "click"])
         self.assertEqual(d["steps"][5]["warn"], "unnamed")
 
+    def test_a_wait_and_an_empty_value_said_aloud_become_a_step_and_a_rule(self):
+        ev = [win(0.1, "stock.exe", "Magazzino"), click(1, button("Cerca", "12")), click(3, field("Quantita", ident="40")), text(3.5, "5", field("Quantita", ident="40")),
+              {"kind": "narration", "t": 1.5, "end": 2.8, "text": "Aspetta che compaia l'elenco.", "keywords": ["wait"]},
+              {"kind": "narration", "t": 4.0, "end": 5.5, "text": "se è vuoto lascia stare", "keywords": ["if_empty"]}]
+        d = reconstruct.build(ev, {"lang": "it"})
+        self.assertEqual(self.kinds(d["steps"]), ["window", "click", "wait", "type"])
+        self.assertEqual((d["steps"][2]["what"], d["steps"][2]["text"]), ("compaia l'elenco", "Aspetta che compaia l'elenco"))
+        v = d["variables"][0]
+        self.assertEqual((v["name"], v["skip_if_empty"]), ("quantita", True))
+
     def test_a_recording_made_for_real_builds_a_draft(self):
         keep = Path("D:/TMP/learn_keep/rec/events.jsonl")
         if not keep.exists():
