@@ -53,14 +53,21 @@ BACKCHANNEL = {
 #: il ritardo si sente davvero — e, non per caso, è anche quello in cui un
 #: modello non serve a niente.
 STOP_ESPLICITO = re.compile(
-    r"\b(basta|fermo|fermati|ferma|aspetta|aspetti|stop|zitt[oa]|taci|silenzio|"
+    r"\b(basta|fermo|fermati|ferma|aspetta|aspetti|stop|smettila|smetti|zitt[oa]|taci|silenzio|"
     r"un attimo|un momento|no no|ho capito basta)\b",
     re.IGNORECASE)
+
+#: "basta" è un ordine quando chiude la frase o è seguito da ciò che si dice a chi parla troppo ("basta così", "basta con questo", "basta per
+#: ora"); non lo è quando regge il resto della frase ("basta che ci sia qualcosa", "basta un attimo") o quando è preceduto da un pronome o da
+#: una negazione ("mi basta", "non basta").
+BASTA_NON_ORDINE_DOPO = {"mi", "ti", "ci", "vi", "gli", "le", "ne", "non", "che", "se"}
+BASTA_ORDINE_PRIMA_DI = {"così", "cosi", "con", "di", "per", "ora", "adesso", "subito", "dai", "su", "ti", "grazie", "basta", "smettila",
+                         "stop", "ferma", "fermati", "fermo", "zitto", "zitta", "taci", "silenzio", "aspetta", "aspetti"}
 
 #: Le parole di stop dette accanto al nome dell'assistente ("basta Shan", "Shan, stai zitta") valgono anche dentro una frase di qualche parola
 #: ("mio cane Shan basta, sto a visita subito"), e valgono le storpiature che il riconoscimento ne fa quando c'è il nome ("Hasta Shan"):
 #: il nome rende chiaro che le parole sono rivolte a lei.
-STOP_PAROLE = {"basta", "fermo", "fermati", "ferma", "aspetta", "aspetti", "stop", "zitto", "zitta", "taci", "silenzio"}
+STOP_PAROLE = {"basta", "fermo", "fermati", "ferma", "aspetta", "aspetti", "stop", "smettila", "smetti", "zitto", "zitta", "taci", "silenzio"}
 STOP_STORPIATE = {"hasta", "vasta"}
 STOP_COL_NOME_PAROLE = 8        # oltre, con il nome vicino a una parola di stop, è una frase che racconta altro
 STOP_COL_NOME_DISTANZA = 2      # parole fra il nome e la parola di stop
@@ -83,11 +90,30 @@ def nomi_da(*frasi: str) -> tuple:
     return tuple(nomi)
 
 
+def _basta_ordina(parole: list, i: int, nomi: tuple = ()) -> bool:
+    """Se il "basta" in posizione `i` è l'ordine di fermarsi e non la parola di una frase ("ma basta che ci sia qualcosa")."""
+    if i + 1 < len(parole) and parole[i + 1] == "che":                   # "basta che": la congiunzione, sempre
+        return False
+    if i > 0 and parole[i - 1] in nomi:                                  # "Shan basta, ...": chiamata per nome
+        return True
+    if i > 0 and parole[i - 1] in BASTA_NON_ORDINE_DOPO:
+        return False
+    return i == len(parole) - 1 or parole[i + 1] in BASTA_ORDINE_PRIMA_DI or parole[i + 1] in nomi
+
+
+def _senza_basta_di_frase(parole: list, nomi: tuple = ()) -> list:
+    """Le parole fino a un "basta" che regge la frase: da lì in poi non si cerca più un ordine ("basta un attimo")."""
+    for i, p in enumerate(parole):
+        if p == "basta" and not _basta_ordina(parole, i, nomi):
+            return parole[:i]
+    return parole
+
+
 def _stop_col_nome(parole: list, nomi: tuple) -> bool:
     if not nomi or len(parole) > STOP_COL_NOME_PAROLE:
         return False
     posti = [i for i, p in enumerate(parole) if p in nomi]
-    fermi = [i for i, p in enumerate(parole) if p in STOP_PAROLE or p in STOP_STORPIATE]
+    fermi = [i for i, p in enumerate(parole) if (p in STOP_PAROLE or p in STOP_STORPIATE) and (p != "basta" or _basta_ordina(parole, i, nomi))]
     return any(abs(i - j) <= STOP_COL_NOME_DISTANZA for i in posti for j in fermi)
 
 
@@ -176,7 +202,7 @@ def classifica(testo: str, detto: str = "", durata_s: float = 0.0, nomi: tuple =
     # chiedono la parola ("senti un attimo"), ma con un complemento dietro
     # sono già il turno ("scusa il ritardo di stamattina"), e quello può
     # aspettare la fine della frase.
-    if len(parole) <= 5 and STOP_ESPLICITO.search(n):
+    if len(parole) <= 5 and STOP_ESPLICITO.search(" ".join(_senza_basta_di_frase(parole, nomi))):
         return Esito.FERMA, "stop esplicito"
     if _stop_col_nome(parole, nomi):
         return Esito.FERMA, "stop col nome"

@@ -27,6 +27,12 @@ turn's own loop. A phone `start` or `text` that arrives meanwhile wins over the 
 **Rules first, no model** (`interruption_policy.classifica`): noise, a hallucinated STT phrase, the avatar's own echo and a nod of agreement
 (`ok`, `sì`, `mmh`) are `ignore`; a stop word (`basta`, `aspetta`, `stop`, `senti` alone) is `stop_and_answer_now` and nothing is offered afterwards.
 A nod or an echo never reaches the model.
+`basta` is an order only when it ends the phrase or is followed by `così`, `con`, `per`, `di`, `ora` and the like, or comes after the
+assistant's name; with `che` after it, or after a pronoun or a negation (`ma basta che ci sia qualcosa`, `mi basta`, `non basta`), it is a
+word of the sentence and the rest is judged as any phrase. `smettila` and `smetti` stop like `basta`; the stop words also count beside the
+name when the recognizer misheard them (`Hasta Shan`).
+A segment under the recognizer's energy minimum (`CALLBRIDGE_STT_MIN_RMS`) is dropped, except while the avatar speaks: a segment of at most
+2.5 s is then transcribed with its level raised, and kept only when the rules call it a stop word (`NativeSttClient._stop_under_the_minimum`).
 
 **Grey zone: the technical session.** Everything else is judged by the technical session, the small separate slot of the local server, use
 `interruption` (`tadamoo/side_uses.py`: `needs_session`, on by default, shown with its prompt in Settings > Assistant > Manage uses). The service

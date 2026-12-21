@@ -341,6 +341,9 @@ _VAD_PREROLL = 10
 # Regolabile senza toccare il codice: il livello dipende dal microfono, e
 # quello di un auricolare bluetooth arriva piu' basso di uno da tavolo.
 _MIN_RMS = float(os.environ.get("CALLBRIDGE_STT_MIN_RMS") or 0.012)
+STOP_RESCUE_MAX_S = 2.5        # a segment under the energy minimum is heard once more, to look for an order to stop, when it is no longer than this
+STOP_RESCUE_PEAK = 0.5         # the level it is raised to for that
+STOP_RESCUE_GAIN_MAX = 30.0
 VOICE_PERCENTILE = 90          # i blocchi piu' forti di un segmento: la voce, non le pause in mezzo
 
 
@@ -514,6 +517,10 @@ class NativeSttClient:
         self.utterances: queue.Queue[str] = queue.Queue()
         self.speech_events: queue.Queue[str] = queue.Queue()
         self.voice_at = 0.0                                 # the last frame the VAD took for voice (monotonic): someone is still speaking
+        # The session sets both: `voice_speaks()` says the assistant is speaking, `is_stop(text)` says the text is an order to stop. While the
+        # assistant speaks, a short segment under the energy minimum (a quiet "basta") is transcribed anyway and kept only when it is an order.
+        self.voice_speaks = None
+        self.is_stop = None
         self._in: queue.Queue[np.ndarray] = queue.Queue()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -744,11 +751,34 @@ class NativeSttClient:
             return again, seen2
         return text, seen
 
+    def _stop_under_the_minimum(self, audio: np.ndarray) -> str:
+        """The text of a segment too quiet to be transcribed, when the assistant is speaking and the text is an order to stop; else "". The level
+        is raised first, as the energy gate exists against what the recognizer invents on a faint noise: here nothing it writes is kept but an
+        order to stop."""
+        speaks, is_stop = self.voice_speaks, self.is_stop
+        if speaks is None or is_stop is None or audio.size / STT_RATE > STOP_RESCUE_MAX_S:
+            return ""
+        try:
+            if not speaks():
+                return ""
+            peak = float(np.abs(audio).max())
+            if peak <= 0:
+                return ""
+            text = (self._transcribe(audio * min(STOP_RESCUE_GAIN_MAX, STOP_RESCUE_PEAK / peak))[0] or "").strip()
+            if text and not _e_allucinazione(text) and is_stop(text):
+                log.info("STT: ordine di stop sentito sotto il minimo di energia (%r)", text[:60])
+                return text
+        except Exception as e:  # noqa: BLE001 (the rescue never costs the segment's normal path)
+            log.warning("STT: segmento debole non riascoltato: %s", e)
+        return ""
+
     def _finalize(self, chunks: list[np.ndarray]) -> None:
         prima = self._raccogli_parziali()
         audio = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
         coda, seen_tail = "", None
-        if len(audio) / STT_RATE >= self._min_utt and not _troppo_debole(audio):
+        if len(audio) / STT_RATE >= self._min_utt and _troppo_debole(audio):
+            coda = self._stop_under_the_minimum(audio)
+        elif len(audio) / STT_RATE >= self._min_utt:
             _dump_se_richiesto(audio)
             _t0 = time.perf_counter()
             try:

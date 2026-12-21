@@ -691,6 +691,9 @@ class StreamingSession:
 
     def _brain(self, stt: HandySttClient, tts: HandyTtsClient) -> None:
         """Enunciato STT -> cervello (streaming) -> Handy TTS, con barge-in."""
+        if hasattr(stt, "is_stop"):                          # a quiet "basta" is heard while the voice speaks, and kept only as an order to stop
+            stt.voice_speaks = self._tts_active.is_set
+            stt.is_stop = lambda text: classifica(text, detto=self._last_response, nomi=self._im._names)[0] is Esito.FERMA
         if self.greeting:                                    # "Dimmi", or "Va bene, ci penso io" before the request said with the phrase
             self._say_alone(tts, stt, self.greeting)
         if self.first_utterance:
