@@ -48,6 +48,13 @@ class FakeBackend(Backend):
         for w in self.wins:
             w.foreground = w.id == window_id
 
+    def close(self, window_id):
+        self.events.append(("close", window_id))
+
+    def launch(self, target):
+        self.events.append(("launch", target))
+        return f"Started {target}."
+
     def ui_tree(self, window_id, limit):
         self.events.append(("tree", window_id, limit))
         return list(self.nodes)
@@ -499,3 +506,18 @@ def test_the_options_reach_the_agent_and_the_tools_are_there_only_when_asked(tmp
     on = build_agent(config_from_args(parse_args([*base, "--computer", "--computer-prefs", str(prefs)])), client=object())
     names = [n for n in on.agent.tools.names() if n.startswith("computer_")]
     assert "computer_click" in names and "computer_ui_tree" in names and "computer_screenshot" not in names     # no folder for pictures here: the model looks through the tree
+
+
+def test_the_session_closes_a_window_and_starts_a_program_and_says_what_it_did():
+    from tadamoo.computer.session import Computer
+    backend, kinds = FakeBackend(), []
+    computer = Computer(backend, audit=lambda kind, details: kinds.append(kind))
+    assert computer.close_window(10).title == "Notepad" and ("close", 10) in backend.events
+    assert computer.launch("calc") == "Started calc." and ("launch", "calc") in backend.events
+    assert kinds == ["close_window", "launch"]
+    with pytest.raises(ComputerError, match="no window 99"):
+        computer.close_window(99)
+    with pytest.raises(ComputerError, match="cannot close a window"):
+        Backend().close(1)
+    with pytest.raises(ComputerError, match="cannot start a program"):
+        Backend().launch("calc")

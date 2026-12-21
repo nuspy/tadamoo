@@ -229,6 +229,17 @@ class WindowsBackend(Backend):
         if int(self.user32.GetForegroundWindow() or 0) != int(window_id):
             raise ComputerError("Windows did not bring the window to the front (a program running as administrator cannot be taken over from here)")
 
+    def close(self, window_id: int) -> None:
+        if not self.user32.PostMessageW(window_id, 0x0010, 0, 0):         # WM_CLOSE: the window's own close, so a program can still ask to save
+            raise ComputerError("the window did not take the request to close")
+
+    def launch(self, target: str) -> str:
+        try:
+            os.startfile(target)                                           # a program's name (notepad, chrome), a file, a folder or an address
+        except OSError as exc:
+            raise ComputerError(f"Windows could not start {target!r}: {exc.strerror or exc}") from None
+        return f"Started {target}."
+
     def ui_tree(self, window_id: int, limit: int) -> List[UiNode]:
         if not SCRIPT.exists():
             raise ComputerError("the accessibility reader (uia_tree.ps1) is missing from the installation")

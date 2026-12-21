@@ -122,6 +122,17 @@ class X11Backend(Backend):
     def focus(self, window_id: int) -> None:
         self._tool(["xdotool", "windowactivate", "--sync", str(window_id)])
 
+    def close(self, window_id: int) -> None:
+        self._tool(["xdotool", "windowquit", str(window_id)])                  # WM_DELETE_WINDOW: the window's own close
+
+    def launch(self, target: str) -> str:
+        argv = [target] if shutil.which(target) else ["xdg-open", target]
+        try:
+            subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError as exc:
+            raise ComputerError(f"could not start {target!r}: {exc.strerror or exc}") from None
+        return f"Started {target}."
+
     def ui_tree(self, window_id: int, limit: int) -> List[UiNode]:
         raise ComputerError("on Linux there is no accessibility tree here: use computer_screenshot and give positions")
 

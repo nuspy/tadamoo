@@ -152,6 +152,14 @@ class Backend:
     def focus(self, window_id: int) -> None:
         raise ComputerError("this system cannot bring a window to the front")
 
+    def close(self, window_id: int) -> None:
+        """Asks a window to close, as its own close button does: a program may still ask to save first."""
+        raise ComputerError("this system cannot close a window")
+
+    def launch(self, target: str) -> str:
+        """Starts a program, or opens a file or an address with its own program, in the person's session; says what it started."""
+        raise ComputerError("this system cannot start a program")
+
     def ui_tree(self, window_id: int, limit: int) -> List[UiNode]:
         raise ComputerError("this system gives no accessibility tree of a window: use a screenshot")
 

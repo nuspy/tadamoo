@@ -220,6 +220,21 @@ class Computer:
         self.record("focus_window", {"app": w.app, "title": w.title[:80]})
         return w
 
+    def close_window(self, window_id: int) -> Window:
+        self.checkpoint()
+        w = self.window(window_id)
+        self.backend.close(w.id)
+        self.elements.clear()
+        self.record("close_window", {"app": w.app, "title": w.title[:80]})
+        return w
+
+    def launch(self, target: str) -> str:
+        self.checkpoint()
+        note = self.backend.launch(target)
+        self.elements.clear()
+        self.record("launch", {"target": target[:80]})
+        return note
+
     def ui_tree(self, window: Optional[int] = None, limit: int = TREE_LIMIT) -> Tuple[Window, List[UiNode]]:
         """The accessibility tree of a window (the one in front by default): numbered elements the model can click by number."""
         self.checkpoint()
