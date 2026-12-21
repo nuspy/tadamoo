@@ -10,9 +10,9 @@ from serve import voice_catalog as vc
 ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
-SIZED = {"cohere-transcribe-2", "cohere-transcribe-2-nano", "cohere-transcribe-2-nano-web", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini"}                                                                          # entries whose pinned sources record each file's size
+SIZED = {"cohere-transcribe-2", "cohere-transcribe-2-nano", "cohere-transcribe-2-nano-web", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b", "zonos3-mini", "zonos3-mini-full"}                                                                          # entries whose pinned sources record each file's size
 PINNED = {"piper", "musetalk-v15", "sherpa-diarization", "xtts-v2", "qwen3tts-0.6b", "qwen3tts-1.7b", "orpheus-3b", "dia-1.6b",
-          "zonos3-mini"}              # entries whose Hugging Face sources are grounded
+          "zonos3-mini", "zonos3-mini-full"}              # entries whose Hugging Face sources are grounded
 CHOSEN_REPOS = {"rhasspy/piper-voices", "vivym/face-parsing-bisenet", "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
                 "descript/dac_44khz", "CohereLabs/cohere-transcribe-2.0", "CohereLabs/cohere-transcribe-2.0-nano",
                 "onnx-community/cohere-transcribe-2.0-nano-ONNX"}                                              # repositories chosen from a search, not named by the voice code

@@ -77,8 +77,8 @@ class EnginesPage(unittest.TestCase):
 
     def test_the_styles_are_mobile_first_with_touch_sized_targets(self):
         self.assertGreaterEqual(CSS.count("min-height: 44px"), 2)
-        self.assertIn("@media (min-width: 1000px)", CSS)
-        self.assertNotIn("@media (max-width", CSS)                              # one column is the base; wider screens add to it
+        self.assertIn("repeat(auto-fill, minmax(min(100%, 300px), 1fr))", CSS)   # as many columns as the width holds, one on a phone
+        self.assertNotIn("@media (max-width", CSS)
         self.assertNotIn(":hover", CSS)
         self.assertNotRegex(CSS, r"[^\w-]width:\s*\d{4,}px")
         self.assertIn("width: 24px", CSS)

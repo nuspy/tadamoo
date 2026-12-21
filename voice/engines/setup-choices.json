@@ -17,8 +17,10 @@
      "name": {"it": "Voce: Orpheus 3B", "en": "Voice: Orpheus 3B"}},
     {"id": "dia-1.6b", "env": "dia", "weights_gb": 6.8, "noncommercial": false, "manual_step": false,
      "name": {"it": "Voce: Dia 1.6B (dialoghi)", "en": "Voice: Dia 1.6B (dialogues)"}},
-    {"id": "zonos3-mini", "env": "zonos3", "weights_gb": 9.0, "noncommercial": false, "manual_step": true,
-     "name": {"it": "Voce: ZONOS3-Mini (serve Visual Studio per un passo finale)", "en": "Voice: ZONOS3-Mini (needs Visual Studio for a last step)"}},
+    {"id": "zonos3-mini", "env": "zonos3", "weights_gb": 1.2, "noncommercial": false, "manual_step": true,
+     "name": {"it": "Voce: ZONOS3-Mini leggero (serve Visual Studio per un passo finale)", "en": "Voice: ZONOS3-Mini light (needs Visual Studio for a last step)"}},
+    {"id": "zonos3-mini-full", "env": "zonos3", "weights_gb": 9.0, "noncommercial": false, "manual_step": true,
+     "name": {"it": "Voce: ZONOS3-Mini completo, con decodificatore grande e clonazione da registrazione (serve Visual Studio per un passo finale)", "en": "Voice: ZONOS3-Mini complete, with the full decoder and cloning from a recording (needs Visual Studio for a last step)"}},
     {"id": "musetalk-v15", "env": "avatar", "weights_gb": 4.5, "noncommercial": true, "manual_step": true,
      "name": {"it": "Avatar: MuseTalk 1.5 (serve Visual Studio per un passo finale; solo uso non commerciale)", "en": "Avatar: MuseTalk 1.5 (needs Visual Studio for a last step; non-commercial use only)"}}
   ]

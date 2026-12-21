@@ -163,13 +163,14 @@ def _url(url: str, name: str, sha256: str | None = None, size: int | None = None
 
 
 def _entry(id_: str, service: str, engine: str, name: str, family: str, license_: str, sources: list, *, size=None, languages=(), notes=None,
-           venv=None, verify=(), noncommercial=False, probe=(), selectable=True, sha256=None, kind="model", folder="") -> dict:
+           venv=None, verify=(), noncommercial=False, probe=(), selectable=True, sha256=None, kind="model", folder="", shared=False) -> dict:
     """`selectable` is False for a file the phones use, which the function of its service does not load; `sha256` is that of a file whose
     place is known but whose source is not (it is put there by hand). `kind` is "engine-pack" for the code or weights of a personalised
-    avatar engine (not a model the function loads); `folder` is where it goes when that is not `<service>/<id>`."""
+    avatar engine (not a model the function loads); `folder` is where it goes when that is not `<service>/<id>`; `shared` is True for a
+    version that goes into the folder of a smaller one, so a finished download of the smaller one does not make it installed: every probe file must be there."""
     return {"id": id_, "service": service, "engine": engine, "name": name, "family": family, "size": size, "license": license_,
             "noncommercial": noncommercial, "sources": sources, "languages": list(languages), "notes": notes or _t("", ""),
-            "venv": venv or _t("", ""), "verify": tuple(verify), "probe": list(probe), "selectable": selectable, "sha256": sha256, "kind": kind, "folder": folder}
+            "venv": venv or _t("", ""), "verify": tuple(verify), "probe": list(probe), "selectable": selectable, "sha256": sha256, "kind": kind, "folder": folder, "shared": shared}
 
 
 def _whisper(size: str) -> dict:
@@ -485,6 +486,15 @@ _ZONOS3_FILES = [
     ("gguf/zac-keep2.gguf", "834e5b70b88294afc3c702a478487e0664dcc6b574c16fc6167d72444aabeafd", 452_325_440),
     ("gguf/zac.gguf", "9dc8e29cb681dae320bd77329c0f7a39806ad5de6c231ad111adab1a1f6774d8", 2_199_903_264),
 ]
+# what only the complete version has: the full audio decoder, and the reference encoder with its SSL teacher (cloning from a recording)
+_ZONOS3_EXTRA = ("gguf/zac.gguf", "gguf/zac-encoder.gguf", "gguf/ssl-teacher.gguf")
+_ZONOS3_LIGHT = [f for f in _ZONOS3_FILES if f[0] not in _ZONOS3_EXTRA]
+_ZONOS3_LANGUAGES = ("it", "en", "fr", "es", "de", "pt", "nl", "pl", "ru", "sv", "tr", "uk", "cs", "da", "fi", "el", "hu", "no", "ro", "sk", "bg",
+                     "zh", "ja", "ko", "ar", "he", "vi", "id", "th", "tl", "ms", "ka", "hi", "bn", "ta", "te", "mr", "gu", "kn", "ml", "pa", "or", "ur")
+_ZONOS3_VENV = _t("Own environment (voice-engines/zonos3): Python with numpy for the helper, and in its bin folder the model's native ggml/CUDA server "
+                  "and its two reference encoders, built from the Zyphra/ZONOS3-Mini code by tools/windows/build_zonos3.ps1.",
+                  "Ambiente proprio (voice-engines/zonos3): Python con numpy per l'helper e, nella sua cartella bin, il server nativo ggml/CUDA del modello "
+                  "e i suoi due codificatori di riferimento, compilati dal codice di Zyphra/ZONOS3-Mini con tools/windows/build_zonos3.ps1.")
 # descript/dac_44khz at c1bc521685adf9cfe247bc39a5ca58917eda1ac4
 _DAC_FILES = [
     ("config.json", "4eb55fb9af1990b8d608184ad29b70e358589719af7ea8d3c06998f7c2264a64", 541),
@@ -616,23 +626,28 @@ CATALOG = [_cohere("2b"), _cohere("nano")] + _cohere_clients() + [_whisper(s) fo
                     "del repository (6,4 GB ciascuno, doppioni) non ci sono. I pesi sono in 32 bit e l'helper li carica in 16. Il processore ha bisogno anche del codec DAC 44 kHz "
                     "di Descript: audio_tokenizer_config.json lo nomina come descript/dac_44khz sull'Hub, quindi si installa in dac_44khz/, ma l'helper carica il processore con "
                     "local_files_only e non lo punta ancora a quella cartella (da fare nel motore, non provato).")),
-    _entry("zonos3-mini", "tts", "zonos3", "ZONOS3-Mini", "zonos3", "apache-2.0",
-           [_pinned("Zyphra/ZONOS3-Mini", "2921b8821772b0bd10a04456863d21abf9d2f283", _ZONOS3_FILES)], size=_total(_ZONOS3_FILES),
+    _entry("zonos3-mini", "tts", "zonos3", "ZONOS3-Mini (light)", "zonos3", "apache-2.0",
+           [_pinned("Zyphra/ZONOS3-Mini", "2921b8821772b0bd10a04456863d21abf9d2f283", _ZONOS3_LIGHT)], size=_total(_ZONOS3_LIGHT),
            probe=["gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf"],
-           languages=("it", "en", "fr", "es", "de", "pt", "nl", "pl", "ru", "sv", "tr", "uk", "cs", "da", "fi", "el", "hu", "no", "ro", "sk", "bg",
-                      "zh", "ja", "ko", "ar", "he", "vi", "id", "th", "tl", "ms", "ka", "hi", "bn", "ta", "te", "mr", "gu", "kn", "ml", "pa", "or", "ur"),
-           venv=_t("Own environment (voice-engines/zonos3): Python with numpy for the helper, and in its bin folder the model's native ggml/CUDA server "
-                   "and its two reference encoders, built from the Zyphra/ZONOS3-Mini code by tools/windows/build_zonos3.ps1.",
-                   "Ambiente proprio (voice-engines/zonos3): Python con numpy per l'helper e, nella sua cartella bin, il server nativo ggml/CUDA del modello "
-                   "e i suoi due codificatori di riferimento, compilati dal codice di Zyphra/ZONOS3-Mini con tools/windows/build_zonos3.ps1."),
-           notes=_t("43 languages with Hungarian, streaming, 27 built-in voices; voices designed with sliders or cloned from a clip, emotions and way of "
-                    "speaking per line. It speaks in about 2 GB of VRAM: the backbone (0.66 GB) and the light audio decoder (0.45 GB); the full "
-                    "decoder (2.2 GB) is a choice, and the reference encoder and its SSL teacher (5.6 GB) load only while a voice is cloned in "
-                    "reference mode. The speech-editing backbone and adapters are not installed.",
-                    "43 lingue con l'ungherese, streaming, 27 voci integrate; voci disegnate con i cursori o clonate da un audio, emozioni e modo di "
-                    "parlare per frase. Parla in circa 2 GB di VRAM: il modello principale (0,66 GB) e il decodificatore audio leggero (0,45 GB); il "
-                    "decodificatore grande (2,2 GB) è una scelta, e il codificatore di riferimento con il suo analizzatore (5,6 GB) si carica solo "
-                    "mentre si clona una voce in modo riferimento. Il modello e gli adattatori per la modifica del parlato non si installano.")),
+           languages=_ZONOS3_LANGUAGES, venv=_ZONOS3_VENV,
+           notes=_t("The part of ZONOS3-Mini that speaks: the backbone (0.66 GB), the light audio decoder (0.45 GB), the speaker encoder and the 27 built-in voices, about 1.2 GB "
+                    "in all and about 2 GB of VRAM. 43 languages with Hungarian, streaming; voices designed with sliders or cloned from a clip through the speaker "
+                    "embedding, emotions and way of speaking per line. The full decoder and the cloning from a recording need the complete version, which installs over this one. "
+                    "The speech-editing backbone and adapters are not installed.",
+                    "La parte di ZONOS3-Mini che parla: il modello principale (0,66 GB), il decodificatore audio leggero (0,45 GB), il codificatore del parlante e le 27 voci integrate, "
+                    "circa 1,2 GB in tutto e circa 2 GB di VRAM. 43 lingue con l'ungherese, streaming; voci disegnate con i cursori o clonate da un audio con l'impronta del parlante, "
+                    "emozioni e modo di parlare per frase. Il decodificatore grande e la clonazione da registrazione richiedono la versione completa, che si installa sopra questa. "
+                    "Il modello e gli adattatori per la modifica del parlato non si installano.")),
+    _entry("zonos3-mini-full", "tts", "zonos3", "ZONOS3-Mini (complete)", "zonos3", "apache-2.0",
+           [_pinned("Zyphra/ZONOS3-Mini", "2921b8821772b0bd10a04456863d21abf9d2f283", _ZONOS3_FILES)], size=_total(_ZONOS3_FILES), folder="tts/zonos3-mini", shared=True,
+           probe=["gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf", *_ZONOS3_EXTRA],
+           languages=_ZONOS3_LANGUAGES, venv=_ZONOS3_VENV,
+           notes=_t("ZONOS3-Mini with everything it can use, about 9 GB: the light version plus the full audio decoder (2.2 GB) and, for cloning a voice from a recording in "
+                    "reference mode, the reference encoder (4 GB) and its SSL teacher (1.5 GB), which load only while a voice is cloned (5.6 GB of VRAM for a few seconds). "
+                    "It goes in the folder of the light version: installing one over the other downloads only what is missing.",
+                    "ZONOS3-Mini con tutto quello che può usare, circa 9 GB: la versione leggera più il decodificatore audio grande (2,2 GB) e, per clonare una voce da una "
+                    "registrazione in modo riferimento, il codificatore di riferimento (4 GB) e il suo analizzatore (1,5 GB), che si caricano solo mentre si clona una voce "
+                    "(5,6 GB di VRAM per qualche secondo). Va nella cartella della versione leggera: installare una sopra l'altra scarica solo quello che manca.")),
     _entry("musetalk-v15", "avatar", "musetalk", "MuseTalk v1.5 weights", "musetalk", "musetalk",
            [_pinned("TMElyralab/MuseTalk", "2bcb936e2fddb4d86db4c62fd45b387d0c061571",
                     [("musetalkV15/musetalk.json", "5b6923aee04d71692e0e9846c471e0a4ea07a4f686d39545e472bd4ba17e1b47"),
@@ -809,9 +824,10 @@ def installed(entry: dict, root: str) -> bool:
         files = None
     if isinstance(files, list) and files:
         try:
-            return all(isinstance(f, dict) and os.path.getsize(os.path.join(folder, *str(f["name"]).split("/"))) == f["size"] for f in files)
+            whole = all(isinstance(f, dict) and os.path.getsize(os.path.join(folder, *str(f["name"]).split("/"))) == f["size"] for f in files)
         except (OSError, KeyError, TypeError):
             return False
+        return whole and (not entry.get("shared") or all(os.path.isfile(os.path.join(folder, *p.split("/"))) for p in entry["probe"]))
     return bool(entry["probe"]) and all(os.path.isfile(os.path.join(folder, *p.split("/"))) for p in entry["probe"])
 
 

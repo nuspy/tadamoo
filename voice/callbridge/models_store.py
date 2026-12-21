@@ -58,7 +58,9 @@ MODELS = {
     "qwen3tts-1.7b": ("tts", "qwen3tts", "Qwen3-TTS 1.7B", ()),
     "orpheus-3b": ("tts", "orpheus", "Orpheus 3B", ()),
     "dia-1.6b": ("tts", "dia", "Dia 1.6B", ()),
-    "zonos3-mini": ("tts", "zonos3", "ZONOS3-Mini", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf")),
+    "zonos3-mini": ("tts", "zonos3", "ZONOS3-Mini (light)", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf")),
+    "zonos3-mini-full": ("tts", "zonos3", "ZONOS3-Mini (complete)", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf",
+                                                                       "gguf/zac.gguf", "gguf/zac-encoder.gguf", "gguf/ssl-teacher.gguf")),
     "musetalk-v15": ("avatar", "musetalk", "MuseTalk v1.5 weights", ()),
     "wav2lip-int8": ("avatar", "wav2lip", "Wav2Lip INT8 (for the phones)", ("wav2lip_int8.onnx",)),
     "ultralight-wenet-encoder": ("avatar", "ultralight", "Ultralight wenet audio encoder", ("encoder.onnx",)),
@@ -81,6 +83,7 @@ MODELS = {
 # Where an engine pack goes when it is not `<service>/<id>` (serve/voice_catalog.py `folder`).
 FOLDERS = {
     "cohere-transcribe-2-nano-web": "stt-web",
+    "zonos3-mini-full": "tts/zonos3-mini",
 
     "ultralight-wenet-encoder": "avatar-engines/ultralight/weights",
     "engine-landmarks": "avatar-engines/landmarks",
@@ -95,6 +98,10 @@ FOLDERS = {
     "ernerf-face-parsing": "avatar-engines/ernerf/code/NeRF/data_utils/face_parsing",
     "ernerf-resnet18": "avatar-engines/ernerf/torch-home/hub/checkpoints",
 }
+
+
+# Versions that go into the folder of a smaller one: a finished download of the smaller one does not make them installed, every probe file must be there.
+SHARED_FOLDER = ("zonos3-mini-full",)
 
 
 class ModelNotInstalled(RuntimeError):
@@ -148,9 +155,10 @@ def is_installed(model_id: str, base: str | None = None) -> bool:
         files = None
     if isinstance(files, list) and files:
         try:
-            return all(isinstance(f, dict) and os.path.getsize(os.path.join(where, *str(f["name"]).split("/"))) == f["size"] for f in files)
+            whole = all(isinstance(f, dict) and os.path.getsize(os.path.join(where, *str(f["name"]).split("/"))) == f["size"] for f in files)
         except (OSError, KeyError, TypeError):
             return False
+        return whole and (model_id not in SHARED_FOLDER or all(os.path.isfile(os.path.join(where, *p.split("/"))) for p in _probes(model_id)))
     probes = _probes(model_id)
     if probes:
         return all(os.path.isfile(os.path.join(where, *p.split("/"))) for p in probes)
