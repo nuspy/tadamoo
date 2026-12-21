@@ -57,7 +57,11 @@
     if (list.length) {
       const h = el("h4", "vt-h", T("learn.list"));
       const ul = el("ul", "learn-list");
-      list.slice(0, 5).forEach(r => ul.append(el("li", "", `${r.name || T("learn.noname")} · ${(r.started || "").replace("T", " ").slice(0, 16)} · ${T("learn.events", r.events || 0)} · ${T("learn.state." + (r.state || "unknown"))}${narrationText(r.narration)}`)));
+      list.slice(0, 5).forEach(r => {
+        const li = el("li", "learn-item", `${r.name || T("learn.noname")} · ${(r.started || "").replace("T", " ").slice(0, 16)} · ${T("learn.events", r.events || 0)} · ${T("learn.state." + (r.state || "unknown"))}${narrationText(r.narration)}`);
+        if (r.state === "stopped" && window.LearnReview) li.append(" ", btn(T("learn.review"), "", () => window.LearnReview.open(r.id)));
+        ul.append(li);
+      });
       kids.push(h, ul);
     }
     box.replaceChildren(...kids);

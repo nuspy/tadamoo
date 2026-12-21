@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from tadamoo.learn import events, narration
+from tadamoo.learn import draft as drafts, events, narration, publish as publishing
 
 ACTIVE = ("starting", "recording", "paused")
 STALE_S = 10.0
@@ -42,9 +42,10 @@ def _spawn(argv: List[str], cwd: str) -> int:
 
 
 class LearnManager:
-    def __init__(self, base: Optional[Path] = None, spawn: Callable[[List[str], str], int] = _spawn, python: str = "", speech: Any = None) -> None:
+    def __init__(self, base: Optional[Path] = None, spawn: Callable[[List[str], str], int] = _spawn, python: str = "", speech: Any = None, skills: Any = None) -> None:
         self._base, self._spawn, self.python = base, spawn, python or sys.executable
         self._speech = speech
+        self.skills: Any = skills
         self._narrating: set = set()
         self._lock = threading.Lock()
 
@@ -229,6 +230,71 @@ def pause(_req: Any = None) -> Dict[str, Any]:
 
 def resume(_req: Any = None) -> Dict[str, Any]:
     return MANAGER.command("resume")
+
+
+def _recording(req: Dict[str, Any]) -> Path:
+    rec_id = str(req.get("id") or "")
+    try:
+        rec = events.folder(rec_id, MANAGER.base)
+    except ValueError:
+        raise LearnError("bad_id", "not the id of a recording", 400) from None
+    if not (rec / "events.jsonl").is_file():
+        raise LearnError("no_recording", "there is no such recording", 404)
+    if MANAGER.active() == rec_id:
+        raise LearnError("busy", "this recording is still going on")
+    return rec
+
+
+def _view(rec: Path, draft: Dict[str, Any]) -> Dict[str, Any]:
+    return {"id": rec.name, "draft": draft, "blockers": drafts.blockers(draft), "questions": drafts.questions(draft), "published": events.read_json(rec / "published.json") or None}
+
+
+def draft(req: Dict[str, Any]) -> Dict[str, Any]:
+    rec = _recording(req)
+    return _view(rec, drafts.load(rec, rebuild=bool(req.get("rebuild"))))
+
+
+def draft_edit(req: Dict[str, Any]) -> Dict[str, Any]:
+    rec = _recording(req)
+    try:
+        work = drafts.edit(drafts.load(rec), req.get("op") if isinstance(req.get("op"), dict) else {})
+    except drafts.DraftError as e:
+        raise LearnError("draft", str(e), 400) from None
+    drafts.save(rec, work)
+    return _view(rec, work)
+
+
+def draft_answer(req: Dict[str, Any]) -> Dict[str, Any]:
+    rec = _recording(req)
+    choice = req.get("choice")
+    try:
+        work = drafts.answer(drafts.load(rec), str(req.get("question") or ""), choice if isinstance(choice, int) and not isinstance(choice, bool) else None, str(req.get("text") or ""))
+    except drafts.DraftError as e:
+        raise LearnError("draft", str(e), 400) from None
+    drafts.save(rec, work)
+    return _view(rec, work)
+
+
+def publish(req: Dict[str, Any]) -> Dict[str, Any]:
+    """The reviewed draft becomes (or updates) a personal skill."""
+    rec = _recording(req)
+    work = drafts.load(rec)
+    try:
+        spec, script = publishing.build(work)
+    except drafts.DraftError as e:
+        raise LearnError("undecided", str(e), 400) from None
+    if MANAGER.skills is None:
+        from serve import userdata
+        from tadamoo.personal_skills.store import PersonalSkills
+        MANAGER.skills = PersonalSkills(userdata.path("personal-skills"))
+    from tadamoo.personal_skills.store import SkillError
+    before = events.read_json(rec / "published.json")
+    try:
+        saved = MANAGER.skills.save(spec, script, before.get("slug") if before else None)
+    except SkillError as e:
+        raise LearnError("skill", str(e), 400) from None
+    events.write_json(rec / "published.json", {"slug": saved["slug"], "when": time.strftime("%Y-%m-%dT%H:%M:%S")})
+    return {"id": rec.name, "slug": saved["slug"], "name": spec["name"]}
 
 
 def elevate(_req: Any = None) -> Dict[str, Any]:
