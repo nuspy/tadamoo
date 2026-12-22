@@ -44,13 +44,13 @@ SCHEMAS = {
 }
 
 NOTE = ("You can act on the person's desktop with tools: list_windows, open_program, close_window, focus_window, type_text, press_keys. You cannot read the content of a window: "
-        "for that, or for a search or several steps, call hand_to_agent. Do only what was asked. "
+        "for that, or for a search or several steps, call hand_to_agent. Do only what was asked. Type text only when asked to write, type or dictate it; a question is answered aloud, never typed. "
         + "Say nothing after an action that worked: the person sees it. Speak only to ask which window when several could be the one meant, to ask what you did not understand, or to say plainly that a tool failed.")
 NOTE_READ_ONLY = ("You can only look at the windows open on the person's desktop (list_windows); you cannot open, close or type anything at this level: say so in a few words if asked. "
                   "For anything that needs reading the screen, a search or several steps, call hand_to_agent. Otherwise say nothing more than what was asked.")
 # last in the person's turn, where it weighs most: the desktop mode is a tool, not a conversation
-QUIET = ("[Desktop control. Do what was asked, then say nothing, or at most two or three words. No comments, jokes, advice or remarks about the time or the hour or sleep; "
-         "no repeating what the person sees. Speak more only to ask what you did not understand.]")
+QUIET = ("[Desktop control. Do what was asked, then say nothing, or at most two or three words. A plain question gets one short spoken answer and is never typed. "
+         "No comments, jokes, advice or remarks about the time or the hour or sleep; no repeating what the person sees. Speak more only to ask what you did not understand.]")
 QUIET_AGENT = "Voice desktop control: answer in the fewest words that are useful; no chat, no comments about the time or sleep; ask only what you need to go on."
 
 _computer: Computer | None = None
