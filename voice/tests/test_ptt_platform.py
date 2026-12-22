@@ -26,6 +26,7 @@ DEFAULTS = {
     "ctrl+shift+f3": ("auto", True, "half", False),        # automatic, voice only
     "ctrl+shift+f4": ("direct", True, "half", True),       # direct, with the avatar
     "ctrl+shift+f5": ("harness", True, "half", True),      # the agent, with the avatar
+    "ctrl+shift+f6": ("auto", True, "half", True),         # automatic, with the avatar
 }
 
 
@@ -81,11 +82,13 @@ def test_the_avatar_keys_ask_for_the_avatar_and_the_copilot_key_needs_its_part()
     m = _manager(d, avatar=object(), copilot=SimpleNamespace(toggle=lambda: d.calls.append("copilot")))
     m.start()
     hotkeys = d.calls[0][1]
-    assert {"ctrl+shift+f1", "ctrl+shift+f2", "ctrl+shift+f4", "ctrl+shift+f5", "shift+f4"} == set(hotkeys)
+    assert {"ctrl+shift+f1", "ctrl+shift+f2", "ctrl+shift+f3", "ctrl+shift+f4", "ctrl+shift+f5", "ctrl+shift+f6", "shift+f4"} == set(hotkeys)
     hotkeys["ctrl+shift+f5"]()
     assert m.toggled[-1] == ("harness", True, "half", True)
     hotkeys["ctrl+shift+f4"]()
     assert m.toggled[-1] == ("direct", True, "half", True)
+    hotkeys["ctrl+shift+f6"]()
+    assert m.toggled[-1] == ("auto", True, "half", True)
     hotkeys["shift+f4"]()
     assert d.calls[-1] == "copilot"
 

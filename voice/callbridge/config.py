@@ -75,6 +75,7 @@ class Config:
     push_to_talk_hotkey_direct: str = "ctrl+shift+f4"           # direct, with the avatar
     push_to_talk_hotkey_avatar: str = "ctrl+shift+f5"           # harness, with the avatar
     push_to_talk_hotkey_auto: str = "ctrl+shift+f3"             # automatic (the decision engine picks the brain and may act on the desktop), voice only
+    push_to_talk_hotkey_avatar_auto: str = "ctrl+shift+f6"      # automatic, with the avatar
     push_to_talk_hotkey_direct_voice_full: str = ""
     push_to_talk_hotkey_fullduplex: str = ""
     push_to_talk_hotkey_direct_full: str = ""

@@ -534,6 +534,7 @@ class PushToTalkManager:
         - Ctrl+Shift+F1: cervello DIRETTO (il modello caricato, senza strumenti), solo voce.
         - Ctrl+Shift+F2: cervello HARNESS (l'agente di TaDaMoo), solo voce.
         - Ctrl+Shift+F3: AUTOMATICO (il motore decisionale manda la richiesta al diretto, con gli strumenti del desktop, o all'agente), solo voce.
+        - Ctrl+Shift+F6: AUTOMATICO con l'avatar video.
         - Ctrl+Shift+F4: DIRETTO con l'avatar video.
         - Ctrl+Shift+F5: HARNESS con l'avatar video.
         Tutte half-duplex (casse: mic muto durante risposta e TTS). Le varianti full-duplex
@@ -562,6 +563,7 @@ class PushToTalkManager:
             (self.cfg.push_to_talk_hotkey_direct, "direct", True, "half", True),
             (self.cfg.push_to_talk_hotkey_avatar, "harness", True, "half", True),
             (self.cfg.push_to_talk_hotkey_auto, "auto", True, "half", False),
+            (self.cfg.push_to_talk_hotkey_avatar_auto, "auto", True, "half", True),
             (self.cfg.push_to_talk_hotkey_direct_voice_full, "direct", False, "full", False),
             (self.cfg.push_to_talk_hotkey_fullduplex, "harness", False, "full", False),
             (self.cfg.push_to_talk_hotkey_direct_full, "direct", False, "full", True),

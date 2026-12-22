@@ -158,13 +158,13 @@ def test_the_two_brains_have_separate_hotkeys_taken_from_the_config():
     keys = desktop.taken[0]
     four = (cfg.push_to_talk_hotkey_direct_voice, cfg.push_to_talk_hotkey, cfg.push_to_talk_hotkey_direct, cfg.push_to_talk_hotkey_avatar)
     assert four == ("ctrl+shift+f1", "ctrl+shift+f2", "ctrl+shift+f4", "ctrl+shift+f5")
-    assert cfg.push_to_talk_hotkey_auto == "ctrl+shift+f3"
-    assert set(keys) == set(four) | {"ctrl+shift+f3"}              # the headphones twins have no key until one is written
-    for combo in (*four, cfg.push_to_talk_hotkey_auto):
+    assert (cfg.push_to_talk_hotkey_auto, cfg.push_to_talk_hotkey_avatar_auto) == ("ctrl+shift+f3", "ctrl+shift+f6")
+    assert set(keys) == set(four) | {"ctrl+shift+f3", "ctrl+shift+f6"}          # the headphones twins have no key until one is written
+    for combo in (*four, cfg.push_to_talk_hotkey_auto, cfg.push_to_talk_hotkey_avatar_auto):
         keys[combo]()
-    # F1 direct, F2 the agent (both voice only); F4 direct and F5 the agent, both with the avatar; F3 the automatic mode, voice only
+    # F1 direct, F2 the agent (both voice only); F4 direct and F5 the agent, both with the avatar; F3 the automatic mode, voice only, and F6 with the avatar
     assert started == [("direct", True, "half", False), ("harness", True, "half", False),
-                       ("direct", True, "half", True), ("harness", True, "half", True), ("auto", True, "half", False)]
+                       ("direct", True, "half", True), ("harness", True, "half", True), ("auto", True, "half", False), ("auto", True, "half", True)]
 
 
 def test_a_session_without_an_avatar_still_speaks_with_the_personas_own_voice(monkeypatch):
