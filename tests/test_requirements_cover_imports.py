@@ -20,6 +20,7 @@ OPTIONAL = {
     "harbor": "imported only inside the Terminal-Bench process, which runs in the environment Harbor installs for itself",
     "bfcl_eval": "imported only inside the BFCL process, which runs in the environment of the imported benchmark",
     "tau2": "imported only inside the tau2-bench process, which runs in the environment of the imported benchmark",
+    "sounddevice": "the microphone of Learn a Skill's recorder (the voice narration): imported inside a try, the recording goes on without it; the voice system installs it",
 }
 # imported only by a worker process (media, speech, RAG, the dark-web helper) that runs in an environment of its own, which installs what it imports;
 # the names of the folders those workers add to their own path are in the list too
