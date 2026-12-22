@@ -35,10 +35,9 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from ._http import ServiceError, request_json, request_multipart
 
 DEFAULT_URL = "http://127.0.0.1:8770"
-AGENT_ORIGIN = {"X-Call-Origin": "agent"}      # tells the service this placement comes from TaDaMoo's agent, which asked the person itself
 TRANSPORTS = {"gsm_modem": "gsm", "bluetooth_android": "android"}
 AI_DISCLOSURE_MARKERS = ("intelligenza artificiale", "assistente virtuale", "artificial intelligence", "virtual assistant", "mesterséges intelligencia", "virtuális asszisztens", "künstliche intelligenz", "virtueller assistent", "intelligence artificielle", "assistant virtuel", "inteligencia artificial", "asistente virtual")
-_NUMBER = re.compile(r"^\+?[0-9][0-9 ()\-]{5,19}$")
+_NUMBER = re.compile(r"^\+?[0-9][0-9 ()\-]{1,19}$")        # two digits are enough: an emergency number is short
 _CALL_ID = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 VIDEO_EXT = frozenset({".mp4", ".mkv", ".webm", ".avi", ".mov", ".m4v", ".ts"})
 AUDIO_EXT = frozenset({".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".opus", ".wma"})
@@ -179,6 +178,7 @@ class CallAPICallClient:
         transport: Optional[str] = None,
         persona: Optional[str] = None,
         disclose: bool = True,
+        origin: str = "agent",
     ) -> Dict[str, Any]:
         """Places one call. Raises ValueError for a bad number or, unless the person chose an opening that does not say it (`disclose` False), a greeting
         without AI disclosure; the voice service decides again with the person's settings."""
@@ -191,7 +191,7 @@ class CallAPICallClient:
             if value:
                 payload[key] = value
         try:
-            res = self._call("POST", "/external/call", payload, timeout=self.place_timeout, extra_headers=AGENT_ORIGIN)
+            res = self._call("POST", "/external/call", payload, timeout=self.place_timeout, extra_headers={"X-Call-Origin": origin})
         except ServiceError as e:
             return self._placement_failure(e, number)
         if isinstance(res, dict) and res.get("code") == "approval_required":
