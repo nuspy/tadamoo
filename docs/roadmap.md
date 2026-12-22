@@ -2,14 +2,14 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 20/12/2026 06:00. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 22/12/2026 02:45. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 108 |
+| fatto | 111 |
 | in corso | 5 |
 | da committare | 2 |
-| decisione aperta | 5 |
+| decisione aperta | 6 |
 | in attesa | 26 |
 | non iniziato | 9 |
 
@@ -2026,6 +2026,18 @@ Richiesta del 1 dicembre. Gli strumenti web c'erano già (`browse_url` legge una
 
 - Non portati, perché contraddicono scelte tue: limiti sul pensiero (budget), limiti dei campionatori, politica delle immagini; né la riscrittura di config, doctor e porta separata del web.
 
+### 156. Smart Home: la telecamera Jooan è letta dal PC (fatto)
+
+Il flusso video della telecamera (192.168.50.236) arriva al PC e se ne ricava un fotogramma, la registrazione con i secondi prima e il riconoscimento delle persone. Provato dal vivo il 22 dicembre con te che passavi sotto la telecamera.
+
+### 157. Numeri di emergenza: tolto il divieto del servizio vocale (fatto)
+
+Il servizio vocale rifiutava i numeri di emergenza per ogni origine (regola scritta il 9 novembre da una sessione di Claude). Ora vanno sempre chiamati, senza permesso; esiste l'origine «allarme» per la sorveglianza. Test riscritti, 143 passano.
+
+### 158. Scheda Settings > Smart Home (fatto)
+
+Telecamere (aggiungi, prova con un'immagine, cerca in rete), interruttori di sorveglianza e allarme, registrazione e invio, azioni dell'allarme (chiamata ai soccorsi con attesa del tuo sì, chiamata a te, sirena, frasi parlate). Notifiche e domande compaiono in Required actions.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2614,6 +2626,18 @@ Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, stud
 - La qualità di una proposta cambia da uno studio all'altro sullo stesso limite: in una prova lo strumento era registrato solo con il telefono acceso (il giudice l'ha detto), in un'altra era giusto.
 - La proposta non è mai stata installata: «funziona» vuol dire che i suoi test e quelli dei dintorni passano con i file al posto di quelli veri, non che è stata usata.
 
+### 159. Intercettare gli avvisi di movimento senza far guardare il video al PC (todo)
+
+Non vuoi il PC a decodificare tutto il giorno. La telecamera dà gli eventi ONVIF di movimento, ma su questo firmware il valore resta sempre acceso. Strade: notifica dell'app Jooan sul telefono (adb), un dispositivo a basso consumo, verifica con un confronto fatto passando sotto la telecamera.
+
+### 160. Smart Home: urlare «emergenza, c'è una rapina» avvia la chiamata (todo)
+
+Le parole si scrivono nella scheda, ma il servizio vocale non le ascolta ancora.
+
+### 161. Chiamata d'emergenza chiesta all'agente, con indirizzo o posizione (todo)
+
+A casa l'indirizzo di casa, fuori la posizione del telefono (strumento where_is_user), nella lingua del posto.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
@@ -2890,3 +2914,7 @@ Tua richiesta del 20 dicembre, modo A scelto da te. Fatto: restano definiti i 25
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Un modello che non vede la definizione può non pensare allo strumento: va misurato con il modello locale prima di cambiare il predefinito.
+
+### 162. Smart Home: scelte tue per attivare tutto (decisione aperta)
+
+Cartella e giorni di conservazione sul server Tadamoo; il tuo numero per la chiamata a te; l'indirizzo in ungherese da approvare; se rimettere una password sul flusso. Le chiamate vere si provano con un numero di prova, mai con il 112.
