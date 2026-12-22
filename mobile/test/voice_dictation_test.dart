@@ -44,7 +44,7 @@ void main() {
 
   late Voice voice;
   setUpAll(() async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'sttEngine': 'system'});          // these tests are about Android's own recognizer: the phone's own choice
     voice = Voice(await AppSettings.load(secrets: FakeSecretStore()));
   });
 

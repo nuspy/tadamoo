@@ -56,6 +56,13 @@ class AppSettings extends ChangeNotifier {
   bool get autoSpeak => _prefs.getBool('autoSpeak') ?? false;
   bool get sendPlace => _prefs.getBool('sendPlace') ?? false;
 
+  /// This phone's own choice of the speech recognizer: 'cohere' (Cohere Transcribe 2 Nano on the phone), 'system' (Android's own), or '' to follow what the PC
+  /// says for phones. The choice is the phone's: each phone keeps its own.
+  String get sttEngine => _prefs.getString('sttEngine') ?? '';
+
+  /// This phone's own voice for reading answers aloud, as 'name|locale' ('' = the phone's default voice for the language).
+  String get ttsVoice => _prefs.getString('ttsVoice') ?? '';
+
   /// The Galaxy Watch link (watch_link.dart): the phone carries the watch's voice to the PC while this is on.
   bool get watchLink => _prefs.getBool('watchLink') ?? false;
 
@@ -148,6 +155,16 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setWatchLink(bool value) async {
     await _prefs.setBool('watchLink', value);
+    notifyListeners();
+  }
+
+  Future<void> setSttEngine(String value) async {
+    await _prefs.setString('sttEngine', const {'cohere', 'system'}.contains(value) ? value : '');
+    notifyListeners();
+  }
+
+  Future<void> setTtsVoice(String value) async {
+    await _prefs.setString('ttsVoice', value);
     notifyListeners();
   }
 

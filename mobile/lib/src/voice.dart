@@ -66,6 +66,7 @@ class Voice extends ChangeNotifier {
       if (speaking) await _tts.stop();               // a new reading replaces the one in progress
       speechProblem = null;
       await _tts.setLanguage(_locale);
+      await _applyVoice();
       speaking = true;
       notifyListeners();
       await _tts.speak(text);
@@ -73,6 +74,33 @@ class Voice extends ChangeNotifier {
       speaking = false;
       speechProblem = '$e';
       notifyListeners();
+    }
+  }
+
+  /// The voices of this phone for the language in use, as {name, locale}; empty when the phone does not list them.
+  Future<List<Map<String, String>>> voices() async {
+    try {
+      final all = await _tts.getVoices as List<dynamic>? ?? const [];
+      final lang = _locale.split(RegExp('[-_]')).first.toLowerCase();
+      final out = [
+        for (final v in all.whereType<Map>())
+          if ('${v['locale']}'.toLowerCase().startsWith(lang)) {'name': '${v['name']}', 'locale': '${v['locale']}'},
+      ];
+      out.sort((a, b) => a['name']!.compareTo(b['name']!));
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _applyVoice() async {
+    final own = settings.ttsVoice;
+    final at = own.indexOf('|');
+    if (at <= 0) return;
+    try {
+      await _tts.setVoice({'name': own.substring(0, at), 'locale': own.substring(at + 1)});
+    } catch (_) {
+      // the voice is gone (uninstalled): the phone's default one reads
     }
   }
 
@@ -95,11 +123,13 @@ class Voice extends ChangeNotifier {
   Timer? _again;
   void Function(String text, bool done)? _onText;
 
-  // The engine of this app, chosen on the PC (Settings > Voice, "stt-clients"): cohere is Cohere Transcribe 2 Nano on this phone, system is the
-  // phone's own recognizer. The PC is asked at each start; when it cannot be reached, the last choice stands.
+  // The engine of this phone: its own choice in Settings > Voice (cohere is Cohere Transcribe 2 Nano on this phone, system is Android's own recognizer).
+  // A phone with no choice of its own follows the PC's setting for phones ("stt-clients"), asked at each start; when the PC cannot be reached, the last one stands.
   String _engine = 'cohere';
 
   Future<String> _engineChoice() async {
+    final own = settings.sttEngine;
+    if (own == 'cohere' || own == 'system') return _engine = own;                // this phone's choice: the PC is not asked
     try {
       final r = await Api(settings).get('/api/voice/stt-clients');
       final v = '${r['android'] ?? ''}';

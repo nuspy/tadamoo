@@ -19,6 +19,7 @@ import 'server_key.dart';
 import 'server_prefs.dart';
 import 'settings.dart';
 import 'voice.dart';
+import 'voice_choices.dart';
 import 'watch_link.dart';
 
 /// The server's address and this phone's key come first and are always in view; the rest is the voice and the language.
@@ -262,6 +263,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Text(Texts.t('set.voice'), style: theme.textTheme.titleMedium),
         SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(Texts.t('set.autospeak')), value: widget.settings.autoSpeak, onChanged: (v) => widget.settings.setAutoSpeak(v).then((_) => setState(() {}))),
         TextField(controller: locale, autocorrect: false, onSubmitted: (_) => _save(), decoration: InputDecoration(labelText: Texts.t('set.speechlocale'), hintText: 'it-IT', border: const OutlineInputBorder())),
+        VoiceChoices(settings: widget.settings, voice: widget.voice),
         const Divider(height: 32),
         Text(Texts.t('av.title'), style: theme.textTheme.titleMedium),
         const SizedBox(height: 8),
