@@ -60,8 +60,18 @@ class AppSettings extends ChangeNotifier {
   /// says for phones. The choice is the phone's: each phone keeps its own.
   String get sttEngine => _prefs.getString('sttEngine') ?? '';
 
-  /// This phone's own voice for reading answers aloud, as 'name|locale' ('' = the phone's default voice for the language).
-  String get ttsVoice => _prefs.getString('ttsVoice') ?? '';
+  /// The languages whose reading voices this phone shows and keeps in Settings > Voice (language codes, such as 'it').
+  List<String> get ttsLanguages => (_prefs.getStringList('ttsLanguages') ?? const <String>[]);
+
+  /// The reading voice this phone chose for a language, as 'name|locale' ('' = the phone's default voice for that language).
+  String ttsVoiceFor(String language) {
+    try {
+      final m = jsonDecode(_prefs.getString('ttsVoices') ?? '{}');
+      return m is Map ? '${m[language] ?? ''}' : '';
+    } catch (_) {
+      return '';
+    }
+  }
 
   /// The Galaxy Watch link (watch_link.dart): the phone carries the watch's voice to the PC while this is on.
   bool get watchLink => _prefs.getBool('watchLink') ?? false;
@@ -163,8 +173,25 @@ class AppSettings extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setTtsVoice(String value) async {
-    await _prefs.setString('ttsVoice', value);
+  Future<void> setTtsLanguages(List<String> value) async {
+    await _prefs.setStringList('ttsLanguages', value);
+    notifyListeners();
+  }
+
+  Future<void> setTtsVoiceFor(String language, String id) async {
+    Map<String, dynamic> m;
+    try {
+      final d = jsonDecode(_prefs.getString('ttsVoices') ?? '{}');
+      m = d is Map ? Map<String, dynamic>.from(d) : {};
+    } catch (_) {
+      m = {};
+    }
+    if (id.isEmpty) {
+      m.remove(language);
+    } else {
+      m[language] = id;
+    }
+    await _prefs.setString('ttsVoices', jsonEncode(m));
     notifyListeners();
   }
 

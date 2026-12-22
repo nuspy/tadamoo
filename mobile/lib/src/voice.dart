@@ -11,6 +11,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'api.dart';
 import 'i18n.dart';
 import 'settings.dart';
+import 'tts_voices.dart';
 
 /// Reading answers aloud and writing what is said, with what the phone already has: its own voices and its own speech recognition.
 class Voice extends ChangeNotifier {
@@ -77,30 +78,30 @@ class Voice extends ChangeNotifier {
     }
   }
 
-  /// The voices of this phone for the language in use, as {name, locale}; empty when the phone does not list them.
-  Future<List<Map<String, String>>> voices() async {
-    try {
-      final all = await _tts.getVoices as List<dynamic>? ?? const [];
-      final lang = _locale.split(RegExp('[-_]')).first.toLowerCase();
-      final out = [
-        for (final v in all.whereType<Map>())
-          if ('${v['locale']}'.toLowerCase().startsWith(lang)) {'name': '${v['name']}', 'locale': '${v['locale']}'},
-      ];
-      out.sort((a, b) => a['name']!.compareTo(b['name']!));
-      return out;
-    } catch (_) {
-      return const [];
-    }
-  }
-
   Future<void> _applyVoice() async {
-    final own = settings.ttsVoice;
+    final own = settings.ttsVoiceFor(_locale.split(RegExp('[-_]')).first.toLowerCase());
     final at = own.indexOf('|');
     if (at <= 0) return;
     try {
       await _tts.setVoice({'name': own.substring(0, at), 'locale': own.substring(at + 1)});
     } catch (_) {
       // the voice is gone (uninstalled): the phone's default one reads
+    }
+  }
+
+  /// The voice says a sentence in its language, so that the person can hear it before choosing it. It stops what was being read.
+  Future<void> preview(PhoneVoice voice) async {
+    try {
+      if (speaking) await _tts.stop();
+      await _tts.setLanguage(voice.locale);
+      await _tts.setVoice({'name': voice.name, 'locale': voice.locale});
+      speaking = true;
+      notifyListeners();
+      await _tts.speak(previewText(voice.language));
+    } catch (e) {
+      speaking = false;
+      speechProblem = '$e';
+      notifyListeners();
     }
   }
 

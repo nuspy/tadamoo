@@ -19,6 +19,7 @@ class MainActivity : FlutterActivity() {
     private var personal: PersonalChannel? = null
     private var dictation: DictationChannel? = null
     private var watch: WatchChannel? = null
+    private var ttsVoices: TtsVoicesChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -27,6 +28,7 @@ class MainActivity : FlutterActivity() {
         personal = PersonalChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         dictation = DictationChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         watch = WatchChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+        ttsVoices = TtsVoicesChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.basalt/picker").setMethodCallHandler { call, result ->
             if (call.method != "pickDocuments") {
                 result.notImplemented()

@@ -2,21 +2,23 @@ import 'package:flutter/material.dart';
 
 import 'i18n.dart';
 import 'settings.dart';
+import 'tts_voices.dart';
 import 'voice.dart';
+import 'voices_panel.dart';
 
 /// The two choices of this phone's voice that belong to the phone and not to the PC: which recognizer writes what is said, and which of the phone's voices reads
 /// the answers. Each phone keeps its own; with no choice made, the recognizer follows what the PC says for phones and the reading uses the phone's default voice.
 class VoiceChoices extends StatefulWidget {
-  const VoiceChoices({super.key, required this.settings, required this.voice});
+  const VoiceChoices({super.key, required this.settings, required this.voice, this.source});
   final AppSettings settings;
   final Voice voice;
+  final TtsVoiceSource? source;
 
   @override
   State<VoiceChoices> createState() => _VoiceChoicesState();
 }
 
 class _VoiceChoicesState extends State<VoiceChoices> {
-  late Future<List<Map<String, String>>> voices = widget.voice.voices();
   bool? nano;                                   // whether the speech model is on this phone (null while it is asked)
   String? nanoProblem;
 
@@ -98,25 +100,7 @@ class _VoiceChoicesState extends State<VoiceChoices> {
       Padding(padding: const EdgeInsets.only(top: 4, bottom: 8), child: Text(Texts.t('set.stt.help'), style: theme.textTheme.bodySmall)),
       _nanoRow(theme),
       const SizedBox(height: 16),
-      FutureBuilder<List<Map<String, String>>>(
-        future: voices,
-        builder: (context, snap) {
-          final list = snap.data ?? const <Map<String, String>>[];
-          final values = {for (final v in list) '${v['name']}|${v['locale']}': '${v['name']}'};
-          final current = values.containsKey(s.ttsVoice) ? s.ttsVoice : '';
-          return DropdownButtonFormField<String>(
-            key: const ValueKey('tts-choice'),
-            initialValue: current,
-            isExpanded: true,
-            decoration: InputDecoration(labelText: Texts.t('set.tts'), border: const OutlineInputBorder(), helperText: Texts.t('set.tts.help'), helperMaxLines: 3),
-            items: [
-              DropdownMenuItem(value: '', child: Text(Texts.t('set.tts.default'))),
-              for (final e in values.entries) DropdownMenuItem(value: e.key, child: Text(e.value, overflow: TextOverflow.ellipsis)),
-            ],
-            onChanged: (v) => s.setTtsVoice(v ?? '').then((_) => setState(() {})),
-          );
-        },
-      ),
+      PhoneVoicesPanel(settings: s, voice: widget.voice, source: widget.source),
     ]);
   }
 }
