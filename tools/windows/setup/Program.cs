@@ -549,6 +549,8 @@ sealed class Installer
         }
         catch (ArgumentException) { }
         if (!o.DryRun && !o.TestNoAdminCheck && !IsAdmin()) throw new Exception(Tr.T("Servono i privilegi di amministratore (lo fa già l'installer).", "Administrator rights are needed (the installer already has them)."));
+        // Only the local engine needs the Blackwell GPU: a setup without bin\basalt.exe runs the harness alone, with the engine on another PC.
+        if (!File.Exists(Path.Combine(o.Root, "bin", "basalt.exe"))) return;
         // A warning only: the server tells the same on start, and a GPU can be added later.
         var (code, outp) = Capture("nvidia-smi.exe", "--query-gpu=name,compute_cap,driver_version --format=csv,noheader", 15000);
         if (code != 0) log.Line(Tr.T("Avviso: nvidia-smi non risponde: serve una GPU NVIDIA Blackwell (RTX 50) con il suo driver.", "Warning: nvidia-smi does not answer: an NVIDIA Blackwell (RTX 50) GPU with its driver is needed."));
