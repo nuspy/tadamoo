@@ -212,7 +212,11 @@ class Installer:
     # ---- after a model
     def after_download(self, entry_id: str) -> None:
         """A model has been downloaded: the environment it runs in is made if it is not there."""
-        from serve import voice_catalog
+        from serve import decision_catalog, voice_catalog
+        if decision_catalog.find(entry_id) is not None:                                         # a decision model runs in the `decision` environment, kernels included
+            if not self.installed(decision_catalog.ENVIRONMENT):
+                self.start([decision_catalog.ENVIRONMENT])
+            return
         entry = voice_catalog.find(entry_id)
         name = self.env_for(entry["engine"]) if entry and entry["selectable"] else None        # a file for a client (the web page) runs in no environment here
         if name and not self.installed(name):

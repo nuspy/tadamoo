@@ -28,7 +28,7 @@ import urllib.request
 from collections import deque
 from pathlib import Path
 
-from serve import catalog, voice_catalog
+from serve import catalog, decision_catalog, voice_catalog
 
 ENDPOINT = "https://huggingface.co"          # tests point it at a local server
 CHUNK = 1 << 20
@@ -53,9 +53,9 @@ def _say(code: str, it: str, en: str) -> dict:
 
 
 def find_entry(entry_id: str) -> dict | None:
-    """A model of the Download panel's catalog, else a voice model, else a ready .basalt the setup wizard listed from Hugging Face."""
+    """A model of the Download panel's catalog, else a voice model, else a decision model, else a ready .basalt the setup wizard listed from Hugging Face."""
     from serve import hf_models
-    return catalog.find(entry_id) or voice_catalog.download_entry(entry_id) or hf_models.find(entry_id)
+    return catalog.find(entry_id) or voice_catalog.download_entry(entry_id) or decision_catalog.download_entry(entry_id) or hf_models.find(entry_id)
 
 
 class _Io(Exception):

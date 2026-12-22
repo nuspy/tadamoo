@@ -17,6 +17,11 @@
   const select = (options, value) => { const s = h("select", "", options.map(([v, t]) => Object.assign(h("option", "", t), { value: v }))); s.value = value; return s; };
 
   const tests = {};   // the last test result of each engine, kept across redraws
+  const plans = {};   // per downloadable model: the plan shown, the license acknowledgement, the line under the card
+  const plan = id => plans[id] || (plans[id] = { plan: null, err: "", checking: false, ack: false, msg: "", bad: false });
+  const pick = o => (o && (LANG === "it" ? o.it : o.en)) || (o && o.en) || "";
+  const size = n => (n >= 1e8 ? T("vo.size.gb", (n / 1e9).toFixed(1)) : T("vo.size.mb", Math.max(1, Math.round(n / 1e6))));
+  let dlTimer = 0;
   let state = null, note = "", noteBad = false, adding = false, timer = 0, installing = false, job = null;
 
   async function call(method, path, body) {
@@ -47,6 +52,103 @@
     }
     clearTimeout(timer);
     if (!panel.hidden && (installing || (state && state.engines.some(e => e.state === "loading")))) timer = setTimeout(refresh, 2500);
+    if (state && state.download && ["running", "verifying"].includes(state.download.phase)) pollDownload();
+  }
+
+  /* ---- the models that can be installed from here ---- */
+  async function pollDownload() {
+    clearTimeout(dlTimer);
+    if (panel.hidden || !state) return;
+    const r = await call("GET", "api/decision/download/status");
+    if (!r.ok) return;
+    const was = state.download && state.download.phase;
+    state.download = r.data;
+    if (["running", "verifying"].includes(r.data.phase)) {
+      const old = panel.querySelector(".dc-run");
+      if (old) old.replaceWith(runBox()); else draw();
+      dlTimer = setTimeout(pollDownload, 1000);
+    } else if (["running", "verifying"].includes(was)) await refresh();
+  }
+  async function openPlan(m) {
+    const s = plan(m.id);
+    s.checking = true; s.err = ""; s.ack = false; draw();
+    const r = await call("GET", "api/decision/download/plan?id=" + encodeURIComponent(m.id));
+    s.checking = false;
+    if (r.ok) s.plan = r.data; else s.err = why(r);
+    draw();
+  }
+  async function confirmDownload(m) {
+    const s = plan(m.id), p = s.plan;
+    const r = await call("POST", "api/decision/download", { id: m.id, token: p.token, confirm: true, ack: s.ack });
+    if (r.ok) { s.plan = null; s.ack = false; s.msg = ""; state.download = r.data; draw(); pollDownload(); return; }
+    s.msg = why(r); s.bad = true;
+    if (r.data && r.data.plan) s.plan = r.data.plan;
+    draw();
+  }
+  function planView(m, s) {
+    const p = s.plan, box = h("div", "dc-plan");
+    box.append(h("h4", "", T("dc.cat.plan", m.name)), h("p", "", T("dc.cat.files", p.files.length, size(p.remaining_bytes), size(p.total_bytes))),
+      h("p", "", T("dc.cat.dest", p.folder)));
+    if (p.free_bytes != null) box.append(h("p", "", T("dc.cat.free", size(p.free_bytes))));
+    box.append(h("div", "dc-license", h("b", "", T("dc.cat.license", p.license.name)), h("p", "", pick(p.license))));
+    if (p.problems.length) {
+      const bad = h("div", "dc-problems", h("b", "", T("dc.cat.problems")), h("ul", "", p.problems.map(x => h("li", "", (LANG === "it" ? x.text_it : x.text) || x.text))));
+      bad.setAttribute("role", "alert"); box.append(bad);
+    }
+    const ack = input("checkbox", ""); ack.checked = s.ack; ack.disabled = !p.ok;
+    ack.onchange = () => { s.ack = ack.checked; draw(); };
+    const go = btn(T("dc.cat.confirm"), "primary", () => confirmDownload(m));
+    go.disabled = !p.ok || !s.ack;
+    box.append(h("label", "dc-check", ack, h("span", "", T("dc.cat.ack"))), h("p", "dim", T("dc.cat.env")),
+      h("div", "pv-actions", go, btn(T("dc.cat.cancel"), "ghost", () => { s.plan = null; s.ack = false; draw(); })));
+    return box;
+  }
+  function modelCard(m, busy) {
+    const s = plan(m.id), card = h("li", "pv-card dc-model");
+    const same = p => String(p || "").split("\\").join("/").replace(/\/+$/, "").toLowerCase();
+    const used = state.engines.find(e => e.local && same(e.model) === same(m.path));
+    card.append(h("div", "pv-head", h("b", "", m.name), h("span", "pv-badge", m.license.name), h("span", "pv-badge", size(m.size)),
+      h("span", "dc-state", m.installed ? T("dc.cat.in") : T("dc.cat.not"))), h("p", "dim pv-meta", pick(m.notes)), h("p", "dim pv-meta", T("dc.cat.libs", m.libs.join(", "))));
+    const row = h("div", "pv-actions");
+    if (m.installed) {
+      if (used) row.append(h("span", "dim", T("dc.cat.used", used.name)));
+      else row.append(btn(T("dc.cat.use"), "", () => act("api/decision/engines", { type: "decision", name: m.name, model: m.path, device: "cuda", idle_minutes: state.idle_default }, T("dc.cat.added", m.name))));
+      card.append(row);
+    } else if (s.checking) card.append(h("p", "dim", T("dc.cat.checking")));
+    else if (s.plan) card.append(planView(m, s));
+    else {
+      const b = btn(T("dc.cat.install"), "primary", () => openPlan(m)); b.disabled = busy;
+      row.append(b);
+      card.append(row);
+      if (busy) card.append(h("p", "dim", T("dc.cat.busy")));
+      if (s.err) card.append(h("p", "setnote warnnote", s.err));
+    }
+    if (s.msg) card.append(h("p", "setnote pv-testnote", s.msg));
+    return card;
+  }
+  function runBox() {
+    const d = (state && state.download) || {}, box = h("div", "dc-run");
+    if (!d.id || d.phase === "idle" || !state.catalog.some(m => m.id === d.id)) { box.hidden = true; return box; }
+    const pct = d.bytes_total ? Math.floor(100 * d.bytes_done / d.bytes_total) : 0, running = ["running", "verifying"].includes(d.phase);
+    box.append(h("b", "", running ? T("dc.cat.running", d.name) : d.name));
+    if (running) {
+      const bar = h("div", "dc-progress"); bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100");
+      bar.setAttribute("aria-valuenow", String(pct)); bar.setAttribute("aria-label", d.name);
+      const fill = h("div", "dc-fill"); fill.style.width = pct + "%"; bar.append(fill);
+      box.append(bar, h("p", "dim", [d.phase === "verifying" ? T("dc.cat.verifying") : pct + "%", d.speed_bps > 1 ? (d.speed_bps / 1e6).toFixed(1) + " MB/s" : ""].filter(Boolean).join("  ")),
+        btn(T("dc.cat.stop"), "ghost", async () => { await call("POST", "api/decision/download/cancel", {}); pollDownload(); }));
+    } else if (d.phase === "done") box.append(h("p", "setnote", installing ? T("dc.env.busy") : T("dc.cat.done")));
+    else if (d.phase === "cancelled") box.append(h("p", "setnote", T("dc.cat.stopped")));
+    else if (d.phase === "failed") box.append(h("p", "setnote warnnote", T("dc.cat.failed", d.error ? pick({ it: d.error.it, en: d.error.en }) : "")));
+    return box;
+  }
+  function modelsSection() {
+    const sec = h("section", "sec dc-models"), busy = !!(state.download && ["running", "verifying"].includes(state.download.phase));
+    sec.append(h("div", "sh", h("b", "", T("dc.cat"))), h("p", "setnote", T("dc.cat.help")));
+    const list = h("ul", "pv-list");
+    state.catalog.forEach(m => list.append(modelCard(m, busy)));
+    sec.append(list, runBox());
+    return sec;
   }
 
   /* ---- the environment the models run in ---- */
@@ -168,7 +270,7 @@
   function draw() {
     if (!state) return;
     const n = h("p", "setnote pv-note dc-note", note); n.setAttribute("role", "status"); n.hidden = !note; n.dataset.bad = noteBad ? "1" : "";
-    panel.replaceChildren(n, environmentSection(), enginesSection(), featuresSection());
+    panel.replaceChildren(n, environmentSection(), modelsSection(), enginesSection(), featuresSection());
   }
 
   document.addEventListener("basalt:models-sub", e => { if (e.detail === "decision") refresh(); else clearTimeout(timer); });

@@ -1531,6 +1531,14 @@ details.unfolded pre { max-height: min(calc(45vh / var(--z, 1)), 520px); overflo
 /* Models > Decisional */
 .dc .dc-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14em, 1fr)); gap: 8px 12px; margin: 8px 0; }
 .dc .dc-state { margin-left: auto; font-size: 14px; }
+.dc .dc-progress { height: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); overflow: hidden; margin: 8px 0; }
+.dc .dc-fill { height: 100%; background: var(--accent); }
+.dc .dc-plan { display: grid; gap: 6px; margin-top: 8px; }
+.dc .dc-plan h4, .dc .dc-plan p { margin: 0; }
+.dc .dc-license { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; overflow-wrap: anywhere; }
+.dc .dc-problems { border: 1px solid var(--bad, #FF8FA3); border-radius: 6px; padding: 8px 12px; }
+.dc .dc-check { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.dc .dc-run { margin-top: 12px; }
 .dc .dc-fast { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 .dc .dc-log { max-height: 9em; overflow: auto; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dc .dc-dir { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 12px; }

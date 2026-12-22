@@ -36,6 +36,15 @@ and the daily caps work as for any provider. With no engine chosen the loaded mo
 `POST /api/decision/choose {feature, question, options: {name: meaning}, context, min_confidence}` returns `{choice, scores, engine, source}`;
 `choice` is null when nobody answers (no engine chosen, not allowed, failed, or below `min_confidence`).
 
+## Installing the models from the page
+
+Models > Decisional lists the models that can be installed (`serve/decision_catalog.py`): Qwen3.5-0.8B, Granite 4.0 H 1B and LFM2-700M, each one Hugging Face repository at one commit with
+the SHA-256 and the size of every file. One button each: the plan (files, size, free disk, license) comes first, the person accepts the license and confirms, and the download is the voice
+models' own (`.part` files, resume, SHA-256 check). The models go into the decision models folder; a model already there is shown as installed. After the first model the `decision`
+environment with the fast libraries (flash-linear-attention, causal-conv1d, mamba-ssm) is made if it is missing (`serve/voice_engines_jobs.py`, `after_download`). An installed model that is
+not an engine yet has a button to add it as one. Routes (this PC only): `GET /api/decision/download/plan?id=`, `GET /api/decision/download/status`, `POST /api/decision/download`,
+`POST /api/decision/download/cancel`.
+
 ## The environment
 
 `voice/engines/engines.json` names the `decision` environment (Python 3.12, PyTorch for CUDA 13, transformers, Triton, flash-linear-attention). It is

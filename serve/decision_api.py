@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from serve import decision_catalog, downloads
 from tadamoo.decision import desktop as ddesktop
 from tadamoo.decision import prompt as dprompt
 from tadamoo.decision.runtime import IDLE_DEFAULT_MINUTES, DecisionError, Runtime
@@ -110,7 +111,33 @@ class DecisionApi:
                              "consent": bool(consent.get(fid)), "needs_consent": spec["data"] == "personal"})
         features.sort(key=lambda f: f["id"] != "voice_desktop")
         return {"engines": engines, "features": features, "environment": self.environment(), "models_dir": str(self.models_dir()), "found": self.found(),
-                "devices": list(DEVICES), "idle_default": IDLE_DEFAULT_MINUTES}
+                "devices": list(DEVICES), "idle_default": IDLE_DEFAULT_MINUTES, "catalog": self.catalog(), "download": downloads.DOWNLOADS.status()}
+
+    # -- the models that can be downloaded -----------------------------------------------------------------
+
+    def catalog(self) -> List[Dict[str, Any]]:
+        root = str(self.models_dir())
+        return [decision_catalog.public(e, root) for e in decision_catalog.CATALOG]
+
+    def _model(self, model_id: Any) -> Dict[str, Any]:
+        entry = decision_catalog.find(model_id)
+        if entry is None:
+            raise DecisionApiError("That model is not in the list of decision models.", "bad_model")
+        return entry
+
+    def download_plan(self, model_id: Any) -> Dict[str, Any]:
+        """What downloading the model would do and need (the files, the disk, the license) and the token a confirmation carries back."""
+        self._model(model_id)
+        self.models_dir().mkdir(parents=True, exist_ok=True)
+        return downloads.plan(model_id, str(self.models_dir()), folders=[])
+
+    def download(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        entry = self._model(body.get("id"))
+        self.models_dir().mkdir(parents=True, exist_ok=True)
+        return downloads.DOWNLOADS.start(entry["id"], str(self.models_dir()), body.get("token"), body.get("confirm"), body.get("ack"), folders=[])
+
+    def download_cancel(self) -> Dict[str, Any]:
+        return {"cancelled": downloads.DOWNLOADS.cancel(), **downloads.DOWNLOADS.status()}
 
     # -- the engines -------------------------------------------------------------------------------------
 

@@ -1509,6 +1509,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif path == "/api/decision":
                 if self._authorized():
                     self._json(200, self._decision().overview())
+            elif path in ("/api/decision/download/plan", "/api/decision/download/status"):
+                if self._authorized():
+                    self._decision_get(path, parse_qs(urlsplit(self.path).query))
             elif path == "/api/planner/settings" or path == "/api/plans" or path.startswith("/api/plans/"):
                 if self._authorized():
                     self._plans_get(path)
@@ -5254,6 +5257,20 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 _DECISION = decision_api.DecisionApi(llm.registry(), userdata.path(""), voice_engines_env.default_root)
             return _DECISION
 
+        def _decision_get(self, path, query):
+            """GET /api/decision/download/plan?id=MODEL | status: the plan of a decision model's download and the download that runs, from this PC only."""
+            if not settings.is_loopback(self.client_address[0]):
+                return self._json(403, {"error": {"type": "forbidden", "message": "the decision models are downloaded only from the PC the server runs on"}})
+            from serve.decision_api import DecisionApiError
+            try:
+                if path == "/api/decision/download/status":
+                    return self._json(200, downloads.DOWNLOADS.status())
+                return self._json(200, self._decision().download_plan((query.get("id") or [""])[0]))
+            except DecisionApiError as e:
+                return self._json(400, {"error": {"type": "decision", "message": str(e), "code": e.code}})
+            except (models.Refused, downloads.DownloadError) as e:
+                return self._voice_error(e)
+
         def _decision_post(self, path):
             """POST /api/decision/choose (a typed question for the engine a function is pointed at; any caller with the key), desktop (where a voice command for the desktop goes and whether it asks) and, from this PC only,
             engines | engines/ID | engines/ID/remove | engines/ID/load | unload | test | assign | models-dir (serve/decision_api.py)."""
@@ -5284,6 +5301,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return self._json(200, api.assign(req.get("function"), req.get("engine")))
                 if parts == ["models-dir"]:
                     return self._json(200, api.set_models_dir(req.get("path")))
+                if parts == ["download"]:
+                    return self._json(202, api.download(req))
+                if parts == ["download", "cancel"]:
+                    return self._json(200, api.download_cancel())
                 if len(parts) == 2 and parts[0] == "engines":
                     return self._json(200, api.update_engine(parts[1], req))
                 if len(parts) == 3 and parts[0] == "engines":
@@ -5292,6 +5313,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         return self._json(200, action(parts[1]))
             except DecisionApiError as e:
                 return self._json(409 if e.code in ("not_allowed", "gone", "engine") else 400, {"error": {"type": "decision", "message": str(e), "code": e.code}})
+            except (models.Refused, downloads.DownloadError) as e:
+                return self._voice_error(e)
             except (ValueError, TypeError) as e:
                 return self._json(400, {"error": {"message": str(e)}})
             self._json(404, {"error": {"message": "not found"}})
