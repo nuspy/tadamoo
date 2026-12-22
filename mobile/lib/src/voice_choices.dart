@@ -17,6 +17,65 @@ class VoiceChoices extends StatefulWidget {
 
 class _VoiceChoicesState extends State<VoiceChoices> {
   late Future<List<Map<String, String>>> voices = widget.voice.voices();
+  bool? nano;                                   // whether the speech model is on this phone (null while it is asked)
+  String? nanoProblem;
+
+  @override
+  void initState() {
+    super.initState();
+    _nanoLook();
+  }
+
+  Future<void> _nanoLook() async {
+    final have = await widget.voice.nanoInstalled();
+    if (mounted) setState(() => nano = have);
+  }
+
+  Future<void> _nanoInstall() async {
+    setState(() => nanoProblem = null);
+    final why = await widget.voice.installNano();
+    if (mounted) setState(() => nanoProblem = why);
+    await _nanoLook();
+  }
+
+  Future<void> _nanoRemove() async {
+    await widget.voice.removeNano();
+    await _nanoLook();
+  }
+
+  Widget _nanoRow(ThemeData theme) {
+    final mb = (Voice.nanoSize / 1e6).round();
+    return ListenableBuilder(
+      listenable: widget.voice,
+      builder: (context, _) {
+        final progress = widget.voice.modelProgress;
+        final Widget state;
+        if (progress != null) {
+          state = Row(children: [
+            Expanded(child: LinearProgressIndicator(key: const ValueKey('nano-progress'), value: progress)),
+            const SizedBox(width: 12),
+            Text(Texts.t('set.nano.progress', [(progress * 100).floor()]), style: theme.textTheme.bodySmall),
+            TextButton(style: TextButton.styleFrom(minimumSize: const Size(48, 48)), onPressed: widget.voice.cancelNano, child: Text(Texts.t('set.nano.cancel'))),
+          ]);
+        } else if (nano == true) {
+          state = Row(children: [
+            Expanded(child: Text(Texts.t('set.nano.ready', [mb]), key: const ValueKey('nano-state'))),
+            TextButton(key: const ValueKey('nano-remove'), style: TextButton.styleFrom(minimumSize: const Size(48, 48)), onPressed: _nanoRemove, child: Text(Texts.t('set.nano.remove'))),
+          ]);
+        } else {
+          state = Row(children: [
+            Expanded(child: Text(Texts.t('set.nano.missing', [mb]), key: const ValueKey('nano-state'))),
+            FilledButton(key: const ValueKey('nano-install'), style: FilledButton.styleFrom(minimumSize: const Size(48, 48)), onPressed: nano == null ? null : _nanoInstall, child: Text(Texts.t('set.nano.install'))),
+          ]);
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(Texts.t('set.nano.title'), style: theme.textTheme.titleSmall),
+          state,
+          if (nanoProblem != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(nanoProblem!, key: const ValueKey('nano-problem'), style: TextStyle(color: theme.colorScheme.error))),
+        ]);
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +95,9 @@ class _VoiceChoicesState extends State<VoiceChoices> {
         ],
         onChanged: (v) => s.setSttEngine(v ?? '').then((_) => setState(() {})),
       ),
-      Padding(padding: const EdgeInsets.only(top: 4, bottom: 12), child: Text(Texts.t('set.stt.help'), style: theme.textTheme.bodySmall)),
+      Padding(padding: const EdgeInsets.only(top: 4, bottom: 8), child: Text(Texts.t('set.stt.help'), style: theme.textTheme.bodySmall)),
+      _nanoRow(theme),
+      const SizedBox(height: 16),
       FutureBuilder<List<Map<String, String>>>(
         future: voices,
         builder: (context, snap) {

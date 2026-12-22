@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:basalt_mobile/src/i18n.dart';
 import 'package:basalt_mobile/src/settings.dart';
 import 'package:basalt_mobile/src/voice.dart';
@@ -20,16 +22,20 @@ void main() {
   late Voice voice;
   final started = <Map<dynamic, dynamic>>[];
   final ttsCalls = <MethodCall>[];
+  late Directory models;
 
   setUp(() async {
     Texts.use('en');
     started.clear();
     ttsCalls.clear();
+    models = Directory.systemTemp.createTempSync('nano_test');
+    addTearDown(() => models.deleteSync(recursive: true));
     SharedPreferences.setMockInitialValues({'speechLocale': 'it-IT'});
     settings = await AppSettings.load(secrets: FakeSecretStore());
     voice = Voice(settings);
     messenger.setMockMethodCallHandler(_plugin, (call) async => call.method == 'initialize' || call.method == 'has_permission' ? true : null);
     messenger.setMockMethodCallHandler(_dictation, (call) async {
+      if (call.method == 'nano') return {'dir': models.path, 'file': 'nano.gguf', 'have': File('${models.path}/nano.gguf').existsSync()};
       if (call.method == 'start') {
         started.add(Map<dynamic, dynamic>.from(call.arguments as Map));
         return {'ok': true, 'segmented': true};
@@ -96,5 +102,39 @@ void main() {
     await tester.tap(find.text('it-it-x-kda-local').last);
     await tester.pumpAndSettle();
     expect(settings.ttsVoice, 'it-it-x-kda-local|it-IT');
+  });
+
+  test('Cohere chosen and not installed: dictation does not start and does not download by itself, and says where to install', () async {
+    await settings.setSttEngine('cohere');
+    expect(await voice.nanoInstalled(), isFalse);
+    expect(await voice.listen((_, __) {}), isFalse);
+    expect(voice.problem, Texts.t('stt.err.notinstalled'));
+    expect(started, isEmpty);
+    expect(models.listSync(), isEmpty, reason: 'nothing was fetched');
+  });
+
+  test('Cohere chosen and installed: dictation starts with it', () async {
+    File('${models.path}/nano.gguf').writeAsBytesSync([1, 2, 3]);
+    await settings.setSttEngine('cohere');
+    expect(await voice.listen((_, __) {}), isTrue);
+    expect(started.single['engine'], 'nano');
+  });
+
+  testWidgets('the model shows as missing with an Install button, then as installed with Remove, and Remove takes the file off', (tester) async {
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: VoiceChoices(settings: settings, voice: voice)))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('nano-install')), findsOneWidget);
+    expect(find.text(Texts.t('set.nano.missing', [335])), findsOneWidget);
+    File('${models.path}/nano.gguf').writeAsBytesSync([1, 2, 3]);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: VoiceChoices(key: UniqueKey(), settings: settings, voice: voice)))));
+    await tester.pumpAndSettle();
+    expect(find.text(Texts.t('set.nano.ready', [335])), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('nano-remove')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));          // the file is deleted by the real file system
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+    expect(File('${models.path}/nano.gguf').existsSync(), isFalse);
+    expect(find.byKey(const ValueKey('nano-install')), findsOneWidget);
   });
 }

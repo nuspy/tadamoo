@@ -138,51 +138,80 @@ class Voice extends ChangeNotifier {
     return _engine;
   }
 
-  // The speech model of this phone: Cohere Transcribe 2 Nano as a GGUF (Q4_K_M), fetched by the app itself, once, from its public source and checked
-  // against the size and the SHA-256 of that revision. It lives in the app's own folder; the PC is not involved.
+  // The speech model of this phone: Cohere Transcribe 2 Nano as a GGUF (Q4_K_M), fetched only when the person asks for it (Settings > Voice, Install) from its
+  // public source and checked against the size and the SHA-256 of that revision. It lives in the app's own folder; the PC is not involved.
   static const _nanoUrl = 'https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/cohere-transcribe-2.0-nano-Q4_K_M.gguf';
   static const _nanoSha256 = '96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81';
-  static const _nanoSize = 334728224;
+  static const nanoSize = 334728224;
 
-  /// The speech model on this phone: null when it is there (fetched, if it was not, once), else what is wrong, said to the person.
-  Future<String?> _ensureNano() async {
+  bool _nanoCancelled = false;
+
+  /// Whether the speech model is on this phone.
+  Future<bool> nanoInstalled() async {
+    final info = await _channel.invokeMapMethod<String, Object?>('nano');
+    return info != null && info['have'] == true;
+  }
+
+  /// Fetches the speech model: null when it is there, else what went wrong, said to the person. `modelProgress` follows the download (0 to 1);
+  /// `cancelNano` stops it and leaves nothing behind.
+  Future<String?> installNano() async {
     final info = await _channel.invokeMapMethod<String, Object?>('nano');
     if (info == null) return Texts.t('stt.err.model', ['?']);
     if (info['have'] == true) return null;
     final dir = '${info['dir']}', file = '${info['file']}';
     final client = http.Client();
+    final part = File('$dir/$file.part');
+    _nanoCancelled = false;
+    modelProgress = 0;
+    notifyListeners();
     try {
       final res = await client.send(http.Request('GET', Uri.parse(_nanoUrl)));
       if (res.statusCode != 200) return Texts.t('stt.err.model', ['HTTP ${res.statusCode}']);
-      final part = File('$dir/$file.part');
       final sink = part.openWrite();
       final hash = crypto.sha256.startChunkedConversion(_Digest());
       var got = 0;
       try {
         await for (final chunk in res.stream) {
+          if (_nanoCancelled) break;
           sink.add(chunk);
           hash.add(chunk);
           got += chunk.length;
-          modelProgress = got / _nanoSize;
+          modelProgress = got / nanoSize;
           notifyListeners();
         }
       } finally {
         await sink.close();
       }
       hash.close();
-      if (got != _nanoSize || _Digest.last != _nanoSha256) {
+      if (_nanoCancelled) {
+        if (await part.exists()) await part.delete();
+        return Texts.t('stt.err.cancelled');
+      }
+      if (got != nanoSize || _Digest.last != _nanoSha256) {
         await part.delete();
         return Texts.t('stt.err.model', [Texts.t('stt.err.damaged')]);
       }
       await part.rename('$dir/$file');
       return null;
     } catch (e) {
+      if (await part.exists()) await part.delete();
       return Texts.t('stt.err.model', ['$e']);
     } finally {
       client.close();
       modelProgress = null;
       notifyListeners();
     }
+  }
+
+  void cancelNano() => _nanoCancelled = true;
+
+  /// Takes the speech model off the phone (its 335 MB come back).
+  Future<void> removeNano() async {
+    final info = await _channel.invokeMapMethod<String, Object?>('nano');
+    if (info == null) return;
+    final f = File('${info['dir']}/${info['file']}');
+    if (await f.exists()) await f.delete();
+    notifyListeners();
   }
 
   static const _recoverable = {'error_no_match', 'error_speech_timeout', 'error_busy'};
@@ -202,9 +231,8 @@ class Voice extends ChangeNotifier {
       if (_engine == 'cohere') {
         _sttReady = await _stt.initialize();                          // asks for the microphone; the recognition itself is not the phone's
         if (!_sttReady) return false;
-        final missing = await _ensureNano();
-        if (missing != null) {
-          problem = missing;
+        if (!await nanoInstalled()) {                                  // it is installed on request, never by itself
+          problem = Texts.t('stt.err.notinstalled');
           return false;
         }
       } else if (!_sttReady) {
