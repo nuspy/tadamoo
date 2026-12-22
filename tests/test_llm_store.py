@@ -206,3 +206,36 @@ def test_the_providers_are_put_in_the_order_given_and_only_exactly_as_they_are(r
     assert reg.failover_chain("executor") == [None, c, a, b]                     # the loaded model, then the providers in the list's order
     reg.assign_checked("eval", a)
     assert reg.failover_chain("eval")[:2] == [a, None] and reg.failover_chain("eval")[2:] == [c, b]
+
+
+def test_a_usage_write_the_system_refuses_for_a_moment_is_tried_again_and_each_writer_has_its_own_temporary_file(tmp_path, monkeypatch):
+    import json as _json
+    import os as _os
+    import threading as _threading
+    from tadamoo.llm.store import Ledger
+    real, refused = _os.replace, []
+
+    def flaky(src, dst):
+        if len(refused) < 2:
+            refused.append(src)
+            raise PermissionError(5, "Access is denied")
+        return real(src, dst)
+    monkeypatch.setattr(_os, "replace", flaky)
+    Ledger(tmp_path / "llm_usage.json").record("p", 5)
+    assert len(refused) == 2 and _json.loads((tmp_path / "llm_usage.json").read_text(encoding="utf-8"))
+    monkeypatch.setattr(_os, "replace", real)
+    errors = []
+
+    def writer(n):
+        try:
+            for _ in range(40):
+                Ledger(tmp_path / "llm_usage.json").touch(f"p{n}")                # a Ledger of its own each, as programs have
+        except Exception as e:                                                       # noqa: BLE001
+            errors.append(e)
+    threads = [_threading.Thread(target=writer, args=(n,)) for n in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert errors == [] and isinstance(_json.loads((tmp_path / "llm_usage.json").read_text(encoding="utf-8")), dict)
+    assert [p.name for p in tmp_path.iterdir()] == ["llm_usage.json"]               # no temporary file left behind

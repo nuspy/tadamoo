@@ -179,10 +179,18 @@ class FakeTelemetry:
                                   "power": 300.0}], "cpu": 12.0, "ram_used": 40 << 30, "ram_total": 64 << 30},
                 "history": {}, "static": {"gpus": [{"index": 0, "name": "Test GPU"}]}}
 
+    def current(self):
+        snap = self.snapshot()
+        return snap["now"], snap["static"]
+
 
 class NoTelemetry:
     def snapshot(self):
         return {"now": {"gpus": []}, "history": {}, "static": {"gpus": []}}
+
+    def current(self):
+        snap = self.snapshot()
+        return snap["now"], snap["static"]
 
 
 class Http(unittest.TestCase):

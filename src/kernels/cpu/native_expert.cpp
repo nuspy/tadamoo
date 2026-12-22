@@ -391,8 +391,9 @@ void native_gu_rows(const NativeFmt& f, const uint8_t* blob, const void* const* 
         const float c = f.relu2_cap;
         for (int t = 0; t < nt; ++t)
             for (int r = r0; r < r1; ++r) {
+                // A nonpositive row squares to +0 after ReLU (the cap keeps the sign); a cap of 0 is the plain squared ReLU.
                 const float x = ff[t][r];
-                const float v = std::max(c > 0.f ? c * std::tanh(x / c) : x, 0.f);
+                const float v = x <= 0.f ? 0.f : (c > 0.f ? c * std::tanh(x / c) : x);
                 ff[t][r] = v * v;
             }
         return;

@@ -570,6 +570,23 @@ class Ledger:
             return {}
         return data if isinstance(data, dict) else {}
 
+    def _write(self, data: Dict[str, Any]) -> None:
+        """The file is replaced whole. Several programs of this PC write it (the server, the voice, the agent's scripts): each writes its own temporary
+        file, and a replace that Windows refuses because another program has the file open for a moment is tried again."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+        text = json.dumps(data)
+        for attempt in range(10):
+            try:
+                tmp.write_text(text, encoding="utf-8")
+                os.replace(tmp, self.path)
+                return
+            except PermissionError:
+                if attempt == 9:
+                    tmp.unlink(missing_ok=True)
+                    raise
+                time.sleep(0.02 * (attempt + 1))
+
     def used(self, pid: str) -> int:
         return int((self._load().get(self._today()) or {}).get(pid, 0))
 
@@ -581,10 +598,7 @@ class Ledger:
             day = data.setdefault(self._today(), {})
             day[pid] = int(day.get(pid, 0)) + int(tokens)
             data = {k: v for k, v in data.items() if k == "@last" or k >= time.strftime("%Y-%m-%d", time.localtime(self.clock() - 14 * 86400))}
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data), encoding="utf-8")
-            os.replace(tmp, self.path)
+            self._write(data)
 
     def touch(self, pid: str) -> None:
         """The provider was asked now: the idle time of the ones that unload by themselves counts from here. It is kept next to the tokens, in the same file."""
@@ -593,10 +607,7 @@ class Ledger:
         with self._lock:
             data = self._load()
             data.setdefault("@last", {})[pid] = self.clock()
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(data), encoding="utf-8")
-            os.replace(tmp, self.path)
+            self._write(data)
 
     def last_used(self, pid: str) -> float:
         """When the provider was last asked (seconds since the epoch), 0 when never."""

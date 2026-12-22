@@ -129,8 +129,11 @@ def edit(draft: Dict[str, Any], op: Dict[str, Any]) -> Dict[str, Any]:
         if s["kind"] != "secret":
             raise DraftError("this step does not type a password")
         vault = op.get("vault")
-        if vault != "ask" and not re.fullmatch(r"[\w .-]{1,80}(\.[\w .-]{1,40})?", str(vault or "")):
-            raise DraftError("the vault entry is its name, or its name and field separated by a dot; or ask every time")
+        # the vault fills {{vault:ENTRY.FIELD}}: an entry is letters, digits, - and _ (40 at most), a field lowercase; a name alone is the entry's password
+        if vault != "ask" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}(\.[a-z][a-z0-9_]{0,31})?", str(vault or "")):
+            raise DraftError("the vault entry is its name (letters, digits, - and _), or its name and field separated by a dot; or ask every time")
+        if vault != "ask" and "." not in vault:
+            vault += ".password"
         s["secret"] = {"vault": vault}
     else:
         raise DraftError("unknown operation")

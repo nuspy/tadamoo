@@ -26,7 +26,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # also runnable as a script
 from serve import ROOT, lengthprobe, loader, loader_api, model_list, service, settings, supervisor, voice_loader  # noqa: E402
-from serve.config import (RELAUNCH_EXIT_CODE, build_parser, check_engine_flags, engine_flags_of,  # noqa: E402
+from serve.config import (RELAUNCH_EXIT_CODE, build_parser, check_engine_flags, engine_build_of, engine_flags_of,  # noqa: E402
                           engine_line, grammar_words, load_config_file, model_line, model_settings, more_samplers_on,
                           sampling_defaults_from_config, sampling_items, sampling_line, shared_line, side_slot_for,
                           single_settings,
@@ -473,12 +473,14 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
         files = {n: (tdir / n).read_bytes() for n in modelfile.TOKENIZER_SECTIONS if (tdir / n).exists()}
     if not a.mock_engine:
         missing = [n for n in TOKENIZER_NEEDED if n not in files]
-        if missing:                                     # the tokenizer is built at the first request: a pack without
+        if missing:                                     # check the pack before deferring tokenizer construction
             raise ModelError(f"tokenizer missing: {', '.join(missing)}" if cfg.get("tokenizer") is not None
-                             else f"tokenizer missing: {a.tokenizer}/vocab.json")   # one fails here instead
+                             else f"tokenizer missing: {a.tokenizer}/vocab.json")
         try:
             import tokenizer  # noqa: F401  # the same goes for a package the tokenizer imports
         except ModuleNotFoundError as e:
+            if e.name == "tokenizer":                   # Basalt's own file, not a package uv installs
+                raise ModelError(f"{ROOT / 'tools' / 'tokenizer.py'} is missing: the Basalt tree is incomplete") from None
             raise ModelError(f"the tokenizer needs the Python package {e.name} "
                              f"({sys.executable} -m pip install -r requirements.txt)") from None
         tok = Lazy(lambda: tokenizer_of(files))
@@ -1114,6 +1116,7 @@ def main_multi(ap, settings) -> int:
             fail(f"--config: {alias!r} names two models: give each its own alias")
     check_model_cache(a, len(settings))
     shared = Shared(logs)
+    shared.build = engine_build_of(engine_bin) if engine_bin else None   # the console shows it before any model loads
     used_argv = settings[0][1]
     if any(x == "--api-key" and i + 1 < len(used_argv) and not used_argv[i + 1].strip() or x.strip() == "--api-key="
            for i, x in enumerate(used_argv)):
@@ -1290,13 +1293,14 @@ def main_multi(ap, settings) -> int:
         if a.mock_engine:
             for s in services:
                 s.on_loaded()
+        # A fast engine can finish while the registration thread prepares the tokenizer.
+        if a.open:
+            open_when_ready(router.front, f"http://{here}:{a.port}/", now=bool(a.mock_engine or a.lazy))
         if not a.mock_engine and not a.lazy and first is not None:
             if multi or first in router.pools:
                 router.preload(first)                   # the first entry; a failed load leaves the others servable
             else:
                 first.start_load()                      # the page and the API are up; requests wait for the load
-        if a.open:
-            open_when_ready(router.front, f"http://{here}:{a.port}/", now=bool(a.mock_engine or a.lazy))
 
     def refuse(index: int, why: str) -> None:
         name = registry.slots[index].name

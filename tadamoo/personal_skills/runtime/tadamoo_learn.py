@@ -380,6 +380,8 @@ class Player:
             self.mode = "web" if (step.get("target") or {}).get("web") else "desktop"
             vault = (step.get("secret") or {}).get("vault")
             field = (step.get("target") or {}).get("label") or (step.get("target") or {}).get("name") or ""
+            if vault and vault != "ask" and "." not in vault:
+                vault += ".password"                                    # the vault fills {{vault:ENTRY.FIELD}}: a name alone is the entry's password
             text = "{{vault:" + vault + "}}" if vault and vault != "ask" else str(self.io.ask(self.t["secret_ask"].format(field=field), []))
             self.type_value(step, text, secret=True)
         elif kind == "key":

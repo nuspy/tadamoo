@@ -439,6 +439,10 @@ class Telemetry:
                     used[i][b] = v
         return {"range_s": range_s, "step_s": step, "end": t_end,
                 "gpus": [{"index": i, "name": names.get(i), "total": total.get(i), "used": used[i]} for i in cards]}
+    def current(self):
+        """The latest readings and machine details, without the chart history."""
+        with self.lock:
+            return self.now.copy(), self.static.copy()
 
     def snapshot(self):
         with self.lock:

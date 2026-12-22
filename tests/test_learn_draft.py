@@ -29,6 +29,17 @@ class DraftTest(unittest.TestCase):
             with self.assertRaises(draft.DraftError, msg=bad):
                 draft.edit(d, bad)
 
+    def test_a_vault_entry_is_stored_as_entry_dot_field_so_the_vault_can_fill_it(self):
+        d = fresh()
+        stored = lambda vault: draft.step(draft.edit(d, {"op": "set_secret", "id": "s3", "vault": vault}), "s3")["secret"]["vault"]   # noqa: E731
+        self.assertEqual(stored("Magazzino"), "Magazzino.password")                  # a name alone is the entry's password
+        self.assertEqual(stored("Magazzino.password"), "Magazzino.password")
+        self.assertEqual(stored("api-key.value"), "api-key.value")
+        self.assertEqual(stored("ask"), "ask")
+        for bad in ("Mio Magazzino", "my.app.password", "a/b", "", "Magazzino.Password"):   # what the vault could not find: it would be typed as text
+            with self.assertRaises(draft.DraftError, msg=bad):
+                draft.edit(d, {"op": "set_secret", "id": "s3", "vault": bad})
+
     def test_the_questions_lead_to_a_skill_with_nothing_undecided(self):
         d = fresh()
         asked = []

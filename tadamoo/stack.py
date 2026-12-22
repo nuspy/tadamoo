@@ -67,7 +67,7 @@ PERMISSION_MODES = {
     "default": (PermissionLevel.DEFAULT, False),
     "auto": (PermissionLevel.AUTO, False),
 }
-FALLBACK_CONTEXT_TOKENS = 32768       # the window assumed when the server cannot say its own
+FALLBACK_CONTEXT_TOKENS = 131072      # the window assumed when the server cannot say its own
 ANSWER_RESERVE_TOKENS = 8192          # room kept for the model's answer when the window comes from the server (a small window keeps a quarter)
 MIN_BUDGET_TOKENS = 1024              # the least the context manager is ever given
 RULES_MAX = 20_000                    # the most of a rules file that is kept in the system message

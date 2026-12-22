@@ -196,6 +196,10 @@ class _NoTelemetry:
     def snapshot(self):
         return {"now": {"gpus": []}, "history": {}, "static": {"gpus": []}}
 
+    def current(self):
+        snap = self.snapshot()
+        return snap["now"], snap["static"]
+
 
 @unittest.skipUnless(HAVE_JSONSCHEMA, "jsonschema is not installed")
 class RetryOverHttp(Server):

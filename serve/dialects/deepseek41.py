@@ -1,6 +1,6 @@
 """The DeepSeek-V4.1 dialect: prompts from DeepSeek's own encoder, `<think>` reasoning and DSML tool calls.
 
-The call format follows the encoder (serve/models/deepseek41_encoding.py) and llama.cpp's parser
+The call format follows the encoder (serve/dialects/deepseek41_encoding.py) and llama.cpp's parser
 (common/parsers/deepseek.cpp, MIT): a reply is optional reasoning ending in `</think>` (or in the start of a call
 block), the answer, then `<｜DSML｜ calls>` holding `<｜DSML｜ invoke name="N">` elements whose
 `<｜DSML｜ parameter name="P" string="true|false">` values are text or JSON.
@@ -42,7 +42,7 @@ EFFORTS = {"low": "low", "medium": None, "high": "high", "max": "max"}
 class DeepseekTemplate:
     """Renders messages with DeepSeek's encoder, taking the same keyword arguments as the Jinja template."""
 
-    source = "deepseek41 encoder (serve/models/deepseek41_encoding.py)"
+    source = "deepseek41 encoder (serve/dialects/deepseek41_encoding.py)"
 
     def render(self, messages, tools=None, add_generation_prompt=True, enable_thinking=True, reasoning_effort=None,
                drop_thinking=True, **_):

@@ -304,7 +304,8 @@ function drawHardware(eng, st, hw, gpus, names, sh) {
   text("#h-model", eng.model || "-");
   text("#h-ctx", num(eng.max_context) ? `${fmt(eng.max_context)} tokens${eng.kv ? ` · kv ${eng.kv}` : ""}` : "-");
   text("#h-draft", num(eng.spec) ? (eng.spec > 0 ? `Up to ${eng.spec} tokens` : "Off") : "-");
-  text("#h-build", eng.version || "-");
+  const build = (M && M.build) || {};   // the engine binary's own version and commit: known before any model is loaded
+  text("#h-build", build.version ? `${build.version}${build.commit ? ` · ${build.commit}` : ""}` : eng.version || "-");
 }
 
 const PANE = { req: "0", log: "0 lines" };

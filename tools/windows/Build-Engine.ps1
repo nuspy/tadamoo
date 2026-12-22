@@ -15,13 +15,13 @@ $ErrorActionPreference = 'Stop'
 Set-Location $Root
 . (Join-Path $Root 'tools\windows\vsenv.ps1')
 foreach ($v in 'CL', '_CL_') { Remove-Item "env:$v" -ErrorAction SilentlyContinue }
-$cuda = $env:CUDA_PATH -replace '\', '/'
+$cuda = $env:CUDA_PATH.Replace('\', '/')
 $Build = Join-Path $Root 'build-win'
 $stage = Join-Path $Build 'stage'
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
 cmake -S . -B $Build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=120 -DCMAKE_C_COMPILER=cl `
     -DCMAKE_CXX_COMPILER=cl "-DCMAKE_CUDA_COMPILER=$cuda/bin/nvcc.exe" "-DCUDAToolkit_ROOT=$cuda" -DBUILD_TESTING=ON `
-    "-DBASALT_BIN_DIR=$($stage -replace '\', '/')" "-DBASALT_MODELS=all"
+    "-DBASALT_BIN_DIR=$($stage.Replace('\', '/'))" "-DBASALT_MODELS=all"
 if ($LASTEXITCODE) { Write-Host "CONFIGURE FAILED $LASTEXITCODE"; exit 1 }
 # the tests are built with the programs: the release runs them before it installs
 cmake --build $Build --parallel $Jobs

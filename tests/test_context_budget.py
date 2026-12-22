@@ -95,7 +95,7 @@ def test_a_small_window_keeps_a_quarter_for_the_answer_and_the_floor_holds(tmp_p
 
 def test_an_unreachable_server_falls_back_to_the_old_window_and_says_so_once(tmp_path, capsys):
     built = build(tmp_path, Model(error=unreachable()))
-    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, 4096) == 25395
+    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, 4096) == 113868
     err = capsys.readouterr().err
     assert err.count("did not report its context") == 1 and str(FALLBACK_CONTEXT_TOKENS) in err
 
@@ -132,7 +132,7 @@ def test_the_budget_is_taken_again_when_the_server_gives_another_window_and_kept
 
 
 def test_the_context_manager_masks_late_when_the_window_is_large(tmp_path):
-    big, small = build(tmp_path / "a", Model(131072)), build(tmp_path / "b", Model(error=unreachable()))
+    big, small = build(tmp_path / "a", Model(131072)), build(tmp_path / "b", Model(32768))
     msgs = [{"role": "user", "content": "go"}] + [m for i in range(6) for m in (
         {"role": "assistant", "content": "", "tool_calls": [{"id": f"c{i}", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}]},
         {"role": "tool", "tool_call_id": f"c{i}", "name": "read_file", "content": "x" * 20000})]

@@ -39,14 +39,14 @@ from serve.api.anthropic import anthropic_collect, anthropic_events
 from serve.engine.errors import ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy
 from serve.api.documents import sources as document_sources
 from serve.engine.errors import (ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy,
-                                 ModelUnavailable, ServerPaused, ServerStarting)
+                                 ModelUnavailable, QueueFull, QueueTimeout, ServerPaused, ServerStarting)
 from serve.engine.process import WakeEvent
 from serve.api.grammar import REQUEST_KEY as GRAMMAR_KEY
 from serve.api.logprobs import REQUEST_KEY as LOGPROBS_KEY, checked as checked_logprobs
 from serve.live import AnswerNowRefused, LiveRequests
 from serve.api.documents import sources as document_sources
 from serve.api.logit_bias import REQUEST_KEY as BIAS_KEY, add_end_turn, checked as checked_bias
-from serve.frontend import anthropic_to_messages, forced_call, media_of, openai_to_messages
+from serve.frontend import anthropic_to_messages, forced_call, media_of
 from serve.api.longform import long_answer_chunks, long_collect, long_request
 from serve.api.openapi import docs_page, spec as openapi_spec
 from serve.api.openai import (checked_n, checked_return_progress, checked_stream_options, finish_reason, openai_chunks,
@@ -627,9 +627,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             self.turn = router.join(model, generation=True, session=live.session if live else None, prefix=prefix)
             if not router.wait(self.turn, 0):
                 beat = time.monotonic()
-                while not router.wait(self.turn, TURN_POLL_S):
+                while not router.wait(self.turn, router.poll_s(self.turn, TURN_POLL_S)):
                     if self._client_gone():
                         raise ClientGone
+                    router.check_timeout(self.turn)
                     if stream and time.monotonic() - beat >= QUEUE_BEAT_S:
                         beat = time.monotonic()
                         try:
@@ -688,6 +689,16 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _died(self, e) -> str:
             return str(e) if router.stopping else f"{e}; the next request restarts it"
+
+        def _queue_refused(self, e) -> None:
+            """A queue limit's answer, in the shape of the API called: 429 for a full queue, 503 for a wait that ran out; a stream that already
+            sent its keep-alives gets it as its error event."""
+            full = isinstance(e, QueueFull)
+            if request_path(self.path) == "/v1/messages":
+                body = {"type": "error", "error": {"type": "rate_limit_error" if full else "overloaded_error", "message": str(e)}}
+            else:
+                body = responses_error_body(str(e), "rate_limit_error" if full else "server_error", code="rate_limit_exceeded" if full else "queue_timeout")
+            self._json(429 if full else 503, body, {"Retry-After": str(RETRY_AFTER_S)})
 
         def _starting(self, e) -> None:
             self._json(503, {"error": {"type": "server_error", "message": str(e)}}, {"Retry-After": str(RETRY_AFTER_S)})
@@ -1104,9 +1115,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._export_held(path[len("/api/export/held/"):])
                 return
             if path == "/openapi.json":                          # the API's own document; inert without a client, like the page
-                shown = router.shown() if router.services else None
-                version = (getattr(shown.engine, "info", {}) or {}).get("version") if shown else None
-                return self._json(200, openapi_spec(str(version) if version else None))
+                build = router.build()
+                return self._json(200, openapi_spec(build["version"] if build else None))
             if path in ("/docs", "/redoc"):
                 body = docs_page(path).encode()
                 self.send_response(200)
@@ -1643,7 +1653,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if self._authorized():
                     status = svc.v1_status() if router.services else {"service": "tadamoo"}
                     startup = {"startup": router.registry.status()} if router.registry is not None else {}
-                    self._json(200, {**status, "models": router.models(), "swap": router.swap_status(), **startup,
+                    build = router.build()
+                    self._json(200, {**status, "engine": build["version"] if build else None, "models": router.models(), "swap": router.swap_status(), **startup,
                                      **router.extra_fields()})
             elif path in POST_ONLY_PATHS:
                 self._json(405, {"error": {"type": "invalid_request_error",
@@ -2299,6 +2310,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._starting(e)
             except ServerPaused as e:                         # the pause's refusal carries Retry-After
                 self._starting(e)
+            except (QueueFull, QueueTimeout) as e:
+                self._queue_refused(e)
             except (GpuBusy, EngineStarting, ModelUnavailable) as e:
                 self._json(503, {"error": {"type": "server_error", "message": str(e)}})
             except EngineDied as e:                          # before the answer started
@@ -2356,7 +2369,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 props["slot_contexts"] = [svc._slot_context(i) for i in range(svc.slot_stats()["total"])]
             if getattr(svc.engine, "model_path", None):
                 props["model_path"] = svc.engine.model_path
-            version = getattr(svc.engine, "info", {}).get("version")
+            build = router.build()
+            version = (build or {}).get("version") or getattr(svc.engine, "info", {}).get("version")
             if version:
                 props["build_info"] = "basalt " + str(version)
             # "video" only where a video can be read: image input on, a model that reads video, FFmpeg found
@@ -6361,11 +6375,12 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                         "choices": [{"index": 0, "text": body, "finish_reason": finish_reason(d["finish"]),
                                                      "stop_reason": d.get("stop_sequence")}],
                                         "usage": usage(d)})
+            stream_gen = primed(pieces(), text)               # a prompt over the context is refused before the stream's headers go out
             self._sse()
             head = prompt if echo else ""                     # with echo the prompt leads the stream and the suffix closes it
             close = suffix if echo and suffix else ""
             try:
-                for piece, done in pieces():
+                for piece, done in stream_gen:
                     if piece:
                         self.wfile.write(b"data: " + json.dumps(chunk(head + piece)).encode() + b"\n\n")
                         head = ""
@@ -6379,13 +6394,14 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     else:
                         self.wfile.write(b": keep-alive\n\n")
                     self.wfile.flush()
-            except (ClientGone, ConnectionError):
+            except (ClientGone, OSError):
                 cancel.set()
+                stream_gen.close()
 
         def _openai(self, req):
             if req.get("long_answer"):
                 return self._openai_long(req)
-            messages, tools, kw = openai_to_messages(req)
+            messages, tools, kw = svc.dialect.openai_to_messages(req)
             tools, force = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)   # a bad choice is a 400 before streaming
             check_format(req.get("response_format"))
             kw.update(svc.dialect.format_kwargs(req.get("response_format")))
@@ -6398,7 +6414,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 req["relaxed_drafting"] = False                # JSON output is sampled exactly
             add_end_turn(req, svc.tok.encode(IM_END, parse_special=True))
             req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"),
-                                                                           req.get("response_format")), tools)
+                                                                           req.get("response_format"), req.get("parallel_tool_calls") is not False), tools)
             asked = int(req.get("max_completion_tokens") or req.get("max_tokens") or 0)   # 0/-1: the rest of the context
             checked_n(req)                                    # one choice per request: n of 2 is a 400, not a shorter reply
             svc.reasoning_budget(req)                         # a bad value is a 400 before streaming
@@ -6584,7 +6600,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _responses_prepare(self, req):
             responses_api.check_request(req)
-            messages = responses_api.input_messages(req)
+            messages = responses_api.input_messages(req, svc.dialect.late_system)
             items = req.get("input")
             if (not getattr(svc, "foreign_compaction_noted", False) and isinstance(items, list)
                     and any(item.get("type") in responses_api.COMPACTION_ITEMS for item in items)):
@@ -6608,7 +6624,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 raise ResponsesError(str(e).replace("response_format", "text.format"), "text.format") from None
             try:
                 req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(
-                    tools, choice, req.get("tools"), responses_api.text_format(req)), tools)
+                    tools, choice, req.get("tools"), responses_api.text_format(req), req.get("parallel_tool_calls") is not False), tools)
             except ValueError as e:
                 raise ResponsesError(str(e), "grammar") from None
             noted = svc.__dict__.setdefault("hosted_tools_noted", set())   # once per tool (bounded)
@@ -6681,7 +6697,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _apply_template(self, req):
             """llama.cpp's /apply-template: render the chat template for `messages` (and optional `tools`,
             `reasoning_effort`, `chat_template_kwargs`, etc.) without generating or taking a slot."""
-            messages, tools, kw = openai_to_messages(req)
+            messages, tools, kw = svc.dialect.openai_to_messages(req)
             tools, _ = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)
             check_format(req.get("response_format"))
             kw.update(svc.dialect.format_kwargs(req.get("response_format")))
@@ -6691,7 +6707,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _count_tokens(self, req):
             """Anthropic's token count: the rendered, tokenized prompt (a forced call's opening and the visual rows
             included), without generating a reply."""
-            messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked)
+            messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked, svc.dialect.late_system)
             tools, force = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)   # same 400 as the request itself ("none": no tools)
             stop_strings(req)                                 # same 400 as the request itself
             kw.update(svc.dialect.format_kwargs(anthropic_format(req)))   # a schema the prompt states is counted
@@ -6703,7 +6719,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             self._json(200, {"input_tokens": count})
 
         def _anthropic(self, req):
-            messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked)
+            messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked, svc.dialect.late_system)
             tools, force = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)   # "any" / {"type": "tool", "name": N}
             max_new = int(req.get("max_tokens") or 0)                  # 0/-1: the rest of the context
             response_format = anthropic_format(req)            # structured outputs
@@ -6712,7 +6728,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 svc.require_grammar(response_format)
             except ValueError as e:
                 raise ValueError(str(e).replace("response_format json_schema and json_object", "output_config.format json_schema")) from None
-            req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"), response_format), tools)
+            req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"), response_format, req.get("parallel_tool_calls") is not False), tools)
             svc.reasoning_budget(req)                         # a bad value is a 400 before streaming
             checked_sampling(req)                             # likewise a sampling value out of range
             stop_strings(req)                                 # likewise a bad stop
@@ -6852,11 +6868,11 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not kobold_stream:
                 text, done = collect()
                 return self._json(200, {"results": [{"text": text + kept_stop(done)}]})
+            stream_gen = primed(svc.run_raw(prompt_text, max_new, sampling, cancel, session=self._session_id(req), live=self.live,
+                                            pin_session=self._pin_session()), prompt_text)
             self._sse()
             try:
-                for kind, x in svc.run_raw(prompt_text, max_new, sampling, cancel,
-                                                session=self._session_id(req), live=self.live,
-                                                pin_session=self._pin_session()):
+                for kind, x in stream_gen:
                     if kind == "piece":
                         pieces.append(x)
                         self.wfile.write(b"data: " + json.dumps({"token": x}).encode() + b"\n\n")
@@ -6867,8 +6883,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         self.wfile.write(b"data: " + json.dumps({"text": text, "events": None,
                                                                  "finish_reason": x["finish"]}).encode() + b"\n\n")
                     self.wfile.flush()
-            except ClientGone:
-                pass
+            except (ClientGone, OSError):
+                cancel.set()
+                stream_gen.close()
 
     return Handler
 

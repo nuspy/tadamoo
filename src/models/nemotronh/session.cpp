@@ -580,7 +580,7 @@ bool NemotronSession::moe(int layer, const float* normed, float* out, int T, std
         if (n_fetched) {
             fetched.start[ngf] = nef;
             fetched.ng[0] = ngf;
-            tier->await_fetch(stream_);
+            if (!tier->await_fetch(stream_, err)) return false;
             if (ngf) gpu_share(fetched, ngf, nef, plan_dev_[1]);
         }
         core::JoinWord jw;

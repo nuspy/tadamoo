@@ -152,7 +152,7 @@ class ConfigFile(unittest.TestCase):
                                                  "engine.adapt-swaps": None, "engine.vram-elastic": False,
                                                  "server.grammar": True}, known), ["engine.mmap-experts"])
         self.assertEqual(loader_api.unsupported({"engine.mmap-experts": True}, None), [])
-        with self.assertRaisesRegex(ValueError, "--mmap-experts is not an engine flag"):
+        with self.assertRaisesRegex(ValueError, "--mmap-experts is (not an engine flag|for .+, which this engine build left out)"):   # a flag of the table whose model this build left out is said so
             config.check_engine_flags(["--mmap-experts"], known, "--config x")
 
 
