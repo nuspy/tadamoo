@@ -2,15 +2,15 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 22/12/2026 06:20. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 22/12/2026 10:34. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
 | fatto | 112 |
 | in corso | 5 |
 | da committare | 2 |
-| decisione aperta | 6 |
-| in attesa | 28 |
+| decisione aperta | 7 |
+| in attesa | 29 |
 | non iniziato | 11 |
 
 ## Il motore: adapter fusi all'avvio
@@ -2926,3 +2926,11 @@ Giorni di conservazione dei filmati sul server; il tuo numero per la chiamata a 
 ### 163. Sorveglianza come componente a sé, registrato nella GUI, con riserva, sul server di Tadamoo (in attesa)
 
 Al ritorno: il programma di sorveglianza diventa un componente registrato nella GUI, con uno o più di riserva se non funziona, e alla fine gira sullo stesso server dove gira Tadamoo. Per ora resta sul PC (deciso da te il 22 dicembre), con avvio automatico all'accesso.
+
+### 165. Orologio Galaxy Watch: la voce passa dal telefono (in attesa)
+
+Fatta l'app dell'orologio (mobile/wear) e il collegamento sul telefono (Impostazioni > Collegamento orologio): l'orologio è microfono e altoparlante, il telefono porta solo la voce al PC e la risposta all'orologio, senza riconoscerla né leggerla. Provato: i test dei messaggi e del relay (16), il lato Flutter (6) e il gateway del PC con un finto orologio (3); le due app si compilano e sono firmate con la stessa chiave. Non provato su un orologio vero: la banda del collegamento Bluetooth, il microfono e l'altoparlante dell'orologio, il servizio acceso a schermo spento.
+
+### 166. Orologio: quali altre funzioni aggiungere (decisione aperta)
+
+Proposte, dalla più semplice: tocco dal quadrante (Tile) e tasto Home; le domande dell'agente con Sì e No sull'orologio; controlli rapidi (personalità, diretto o agente, ferma); dettare al PC; accendere il PC con il Raspberry; vivavoce continuo con le cuffie; battito e passi all'agente (a tua scelta). Scegli quali.

@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "22/12/2026 06:20",
+ "stamp": "22/12/2026 10:34",
  "groups": [
   {
    "id": "engine",
@@ -3476,6 +3476,30 @@
    "branch": "",
    "title": "Sorveglianza accesa per il viaggio, con invio dei filmati al server",
    "summary": "Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a root@100.84.121.75:/opt/camera/recordings; allarme non inserito, nessuna chiamata. Parte da sola all'accesso (attività di Windows). Provato l'invio di un filmato al server; un movimento vero registrato e inviato in un solo passaggio non è ancora stato visto.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
+  },
+  {
+   "id": "rm165",
+   "num": 165,
+   "group": "wait",
+   "status": "wait",
+   "branch": "",
+   "title": "Orologio Galaxy Watch: la voce passa dal telefono",
+   "summary": "Fatta l'app dell'orologio (mobile/wear) e il collegamento sul telefono (Impostazioni > Collegamento orologio): l'orologio è microfono e altoparlante, il telefono porta solo la voce al PC e la risposta all'orologio, senza riconoscerla né leggerla. Provato: i test dei messaggi e del relay (16), il lato Flutter (6) e il gateway del PC con un finto orologio (3); le due app si compilano e sono firmate con la stessa chiave. Non provato su un orologio vero: la banda del collegamento Bluetooth, il microfono e l'altoparlante dell'orologio, il servizio acceso a schermo spento.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
+  },
+  {
+   "id": "rm166",
+   "num": 166,
+   "group": "wait",
+   "status": "decision",
+   "branch": "",
+   "title": "Orologio: quali altre funzioni aggiungere",
+   "summary": "Proposte, dalla più semplice: tocco dal quadrante (Tile) e tasto Home; le domande dell'agente con Sì e No sull'orologio; controlli rapidi (personalità, diretto o agente, ferma); dettare al PC; accendere il PC con il Raspberry; vivavoce continuo con le cuffie; battito e passi all'agente (a tua scelta). Scegli quali.",
    "solved": [],
    "decisions": [],
    "risks": []
