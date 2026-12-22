@@ -2,7 +2,7 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 22/12/2026 02:45. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 22/12/2026 02:50. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
@@ -2628,7 +2628,7 @@ Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, stud
 
 ### 159. Intercettare gli avvisi di movimento senza far guardare il video al PC (todo)
 
-Non vuoi il PC a decodificare tutto il giorno. La telecamera dà gli eventi ONVIF di movimento, ma su questo firmware il valore resta sempre acceso. Strade: notifica dell'app Jooan sul telefono (adb), un dispositivo a basso consumo, verifica con un confronto fatto passando sotto la telecamera.
+Non vuoi il PC a decodificare tutto il giorno. Gli eventi ONVIF di movimento della telecamera sono stati provati il 22 dicembre con te che passavi sotto: restano sempre «acceso», strada scartata. Restano la notifica «movimento rilevato» dell'app Jooan sul telefono (letta con adb; serve il nome dell'app) o un dispositivo a basso consumo sempre acceso.
 
 ### 160. Smart Home: urlare «emergenza, c'è una rapina» avvia la chiamata (todo)
 
