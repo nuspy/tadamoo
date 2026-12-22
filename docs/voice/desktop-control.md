@@ -4,6 +4,8 @@ In the brain mode **Automatic** (Voice tab, or "passa all'automatico", "switch t
 program, close a window, bring one to the front, type text, press keys. The code is `voice/callbridge/brains.py` (`ModeBrain`), `voice/callbridge/desktop_tools.py`
 and, on the server, `tadamoo/decision/desktop.py`.
 
+Start it with Ctrl+Shift+F3 (voice only), or choose Automatic in the Voice tab and start a session without a fixed brain (the wake phrase, the Voice tab); Ctrl+Shift+F1 and F2 always start the direct brain and the agent.
+
 ## What happens to a request
 
 1. `ModeBrain` asks the server (`POST /api/decision/desktop`) where the words go. The server answers with the engine chosen for the function `voice_desktop`

@@ -533,6 +533,7 @@ class PushToTalkManager:
 
         - Ctrl+Shift+F1: cervello DIRETTO (il modello caricato, senza strumenti), solo voce.
         - Ctrl+Shift+F2: cervello HARNESS (l'agente di TaDaMoo), solo voce.
+        - Ctrl+Shift+F3: AUTOMATICO (il motore decisionale manda la richiesta al diretto, con gli strumenti del desktop, o all'agente), solo voce.
         - Ctrl+Shift+F4: DIRETTO con l'avatar video.
         - Ctrl+Shift+F5: HARNESS con l'avatar video.
         Tutte half-duplex (casse: mic muto durante risposta e TTS). Le varianti full-duplex
@@ -560,6 +561,7 @@ class PushToTalkManager:
             (self.cfg.push_to_talk_hotkey, "harness", True, "half", False),
             (self.cfg.push_to_talk_hotkey_direct, "direct", True, "half", True),
             (self.cfg.push_to_talk_hotkey_avatar, "harness", True, "half", True),
+            (self.cfg.push_to_talk_hotkey_auto, "auto", True, "half", False),
             (self.cfg.push_to_talk_hotkey_direct_voice_full, "direct", False, "full", False),
             (self.cfg.push_to_talk_hotkey_fullduplex, "harness", False, "full", False),
             (self.cfg.push_to_talk_hotkey_direct_full, "direct", False, "full", True),
@@ -634,7 +636,7 @@ class PushToTalkManager:
         API spenga la sessione appena aperta dall'utente con la hotkey).
 
         mode: "half" (casse) o "full" (cuffie).
-        brain: "harness" o "direct"; vuoto = il modo scelto nelle impostazioni.
+        brain: "harness", "direct" o "auto"; vuoto = il modo scelto nelle impostazioni.
         avatar: True -> mostra l'avatar video.
         opening: dalla frase di attivazione, {"text": la richiesta detta dopo la frase, "greet": il saluto se non c'e',
                  "idle_close_s": secondi senza enunciati dopo cui la sessione si chiude da sola}.
@@ -646,7 +648,7 @@ class PushToTalkManager:
             return False, "suspended"
         if mode not in ("half", "full"):
             return False, f"modalita' sconosciuta: {mode}"
-        if brain and brain not in ("harness", "direct"):
+        if brain and brain not in ("harness", "direct", "auto"):
             return False, f"cervello sconosciuto: {brain}"
         if avatar and self._avatar is None:
             return False, "avatar_unavailable"

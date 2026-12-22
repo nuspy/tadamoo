@@ -16,6 +16,7 @@
   const input = (type, value, attrs) => { const i = h("input"); i.type = type; i.value = value == null ? "" : value; i.autocomplete = "off"; i.spellcheck = false; Object.assign(i, attrs || {}); return i; };
   const select = (options, value) => { const s = h("select", "", options.map(([v, t]) => Object.assign(h("option", "", t), { value: v }))); s.value = value; return s; };
 
+  const tests = {};   // the last test result of each engine, kept across redraws
   let state = null, note = "", noteBad = false, adding = false, timer = 0, installing = false, job = null;
 
   async function call(method, path, body) {
@@ -79,14 +80,17 @@
     card.append(h("div", "pv-head", h("b", "", e.name), h("span", "pv-badge", e.type_label), h("span", "pv-badge", where), h("span", "dc-state", status)),
       h("p", "dim pv-meta", e.model || e.base_url || "—"));
     const row = h("div", "pv-actions");
+    const out = h("p", "setnote pv-testnote dc-test"); out.setAttribute("role", "status");
+    const show = (text, bad) => { tests[e.id] = text ? { text, bad: !!bad } : null; out.textContent = text || ""; out.dataset.bad = bad ? "1" : ""; out.hidden = !text; };
+    show((tests[e.id] || {}).text, (tests[e.id] || {}).bad);
     if (e.local) {
       const dev = select([["cuda", "GPU (cuda)"], ["cpu", "CPU"]], e.device), idle = input("number", e.idle_minutes, { min: 0, max: 1440, step: 1, inputMode: "numeric" });
       const model = input("text", e.model);
       const test = btn(T("dc.test"), "", async () => {
-        test.disabled = true; say(T("dc.test.busy"));
+        test.disabled = true; show(T("dc.test.busy"));
         const r = await call("POST", `api/decision/engines/${e.id}/test`, {});
         test.disabled = false;
-        if (r.ok && r.data.ok) say(T("dc.test.ok", r.data.ms, r.data.load_s)); else say(T("dc.test.bad", r.data.error || why(r)), true);
+        if (r.ok && r.data.ok) show(T("dc.test.ok", r.data.ms, r.data.load_s)); else show(T("dc.test.bad", r.data.error || (r.ok ? T("dc.test.wrong", r.data.choice) : why(r))), true);
         refresh();
       });
       row.append(btn(T("dc.load"), "", () => act(`api/decision/engines/${e.id}/load`, {}, T("dc.loaded.say"))), btn(T("dc.unload"), "ghost", () => act(`api/decision/engines/${e.id}/unload`, {}, T("dc.unloaded.say"))), test);
@@ -99,6 +103,7 @@
       clearTimeout(t); act(`api/decision/engines/${e.id}/remove`, {}, T("pv.removed", e.name));
     });
     row.append(del);
+    card.append(out);
     return card;
   }
 

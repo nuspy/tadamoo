@@ -38,7 +38,7 @@ RESTART_REQUIRED = {
     "gateway_enabled", "gateway_port",
     "push_to_talk_enabled", "push_to_talk_hotkey", "push_to_talk_hotkey_direct_voice", "push_to_talk_hotkey_direct_voice_full",
     "push_to_talk_hotkey_fullduplex", "push_to_talk_hotkey_avatar", "push_to_talk_hotkey_avatar_full",
-    "push_to_talk_hotkey_direct", "push_to_talk_hotkey_direct_full",
+    "push_to_talk_hotkey_direct", "push_to_talk_hotkey_direct_full", "push_to_talk_hotkey_auto",
     "push_to_talk_hotkey_copilot",
     "copilot_enabled",
     "call_transport",

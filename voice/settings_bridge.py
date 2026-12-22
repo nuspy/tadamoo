@@ -60,7 +60,7 @@ def _speech_params():
 speech_params = _speech_params()
 
 _DEVICE_RE = re.compile(r"^(auto|cpu|cuda:[0-9]{1,2})$")
-BRAIN_MODES = ("direct", "harness")
+BRAIN_MODES = ("direct", "harness", "auto")
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,60}$")
 _CALL_PERSONA_RE = re.compile(r"^(@chat|@default|[a-z0-9][a-z0-9-]{0,60})$")
 

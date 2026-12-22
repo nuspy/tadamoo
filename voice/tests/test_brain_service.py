@@ -49,6 +49,12 @@ def test_the_brain_settings_reach_the_config(tmp_path):
     assert (cfg.tts_first_piece_s, cfg.tts_piece_max_s) == (2.5, 20.0)
 
 
+def test_the_automatic_mode_saved_in_the_settings_reaches_the_config(tmp_path):
+    cfg = Config()
+    settings_bridge.apply(cfg, load(tmp_path, {"mode": "auto"}))
+    assert cfg.brain_mode == "auto"
+
+
 @pytest.mark.parametrize("brain", [
     {"mode": "hermes", "persona": "Maria Rossi", "permission": "root", "workspace": "relative/dir", "base_url": "http://example.com:80", "hotkeys": "yes"},
     {"mode": 5, "persona": "../x", "permission": None, "workspace": 3, "base_url": "https://127.0.0.1:1", "hotkeys": 1},

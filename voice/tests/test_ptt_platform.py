@@ -23,6 +23,7 @@ from callbridge.desktop.x11_keys import X11KeyHook
 DEFAULTS = {
     "ctrl+shift+f1": ("direct", True, "half", False),      # direct, voice only
     "ctrl+shift+f2": ("harness", True, "half", False),     # the agent, voice only
+    "ctrl+shift+f3": ("auto", True, "half", False),        # automatic, voice only
     "ctrl+shift+f4": ("direct", True, "half", True),       # direct, with the avatar
     "ctrl+shift+f5": ("harness", True, "half", True),      # the agent, with the avatar
 }
