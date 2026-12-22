@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "22/12/2026 03:25",
+ "stamp": "22/12/2026 06:20",
  "groups": [
   {
    "id": "engine",
@@ -3379,7 +3379,10 @@
    "status": "done",
    "branch": "",
    "title": "Smart Home: la telecamera Jooan è letta dal PC",
-   "summary": "Il flusso video della telecamera (192.168.50.236) arriva al PC e se ne ricava un fotogramma, la registrazione con i secondi prima e il riconoscimento delle persone. Provato dal vivo il 22 dicembre con te che passavi sotto la telecamera."
+   "summary": "Il flusso video della telecamera (192.168.50.236) arriva al PC e se ne ricava un fotogramma, la registrazione con i secondi prima e il riconoscimento delle persone. Provato dal vivo il 22 dicembre con te che passavi sotto la telecamera.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
   },
   {
    "id": "rm157",
@@ -3388,7 +3391,10 @@
    "status": "done",
    "branch": "",
    "title": "Numeri di emergenza: tolto il divieto del servizio vocale",
-   "summary": "Il servizio vocale rifiutava i numeri di emergenza per ogni origine (regola scritta il 9 novembre da una sessione di Claude). Ora vanno sempre chiamati, senza permesso; esiste l'origine «allarme» per la sorveglianza. Test riscritti, 143 passano."
+   "summary": "Il servizio vocale rifiutava i numeri di emergenza per ogni origine (regola scritta il 9 novembre da una sessione di Claude). Ora vanno sempre chiamati, senza permesso; esiste l'origine «allarme» per la sorveglianza. Test riscritti, 143 passano.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
   },
   {
    "id": "rm158",
@@ -3397,7 +3403,10 @@
    "status": "done",
    "branch": "",
    "title": "Scheda Settings > Smart Home",
-   "summary": "Telecamere (aggiungi, prova con un'immagine, cerca in rete), interruttori di sorveglianza e allarme, registrazione e invio, azioni dell'allarme (chiamata ai soccorsi con attesa del tuo sì, chiamata a te, sirena, frasi parlate). Notifiche e domande compaiono in Required actions."
+   "summary": "Telecamere (aggiungi, prova con un'immagine, cerca in rete), interruttori di sorveglianza e allarme, registrazione e invio, azioni dell'allarme (chiamata ai soccorsi con attesa del tuo sì, chiamata a te, sirena, frasi parlate). Notifiche e domande compaiono in Required actions.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
   },
   {
    "id": "rm159",
@@ -3406,25 +3415,34 @@
    "status": "wait",
    "branch": "",
    "title": "Nuovo sistema di attenzione ai movimenti (traffico della telecamera dall'hotspot del PC)",
-   "summary": "Per il viaggio resta il rilevamento fatto dal PC sul flusso (circa 0,2% del PC), con invio dei filmati al server. Al ritorno: osservare il traffico della telecamera passandolo dall'hotspot del PC per capire da che porta parte l'avviso verso il cloud. Scartati: eventi ONVIF (sempre «acceso»), registro SDK dell'app (offuscato). Il router è un Sagemcom/TIM: poco accesso."
+   "summary": "Per il viaggio resta il rilevamento fatto dal PC sul flusso (circa 0,2% del PC), con invio dei filmati al server. Al ritorno: osservare il traffico della telecamera passandolo dall'hotspot del PC per capire da che porta parte l'avviso verso il cloud. Scartati: eventi ONVIF (sempre «acceso»), registro SDK dell'app (offuscato). Il router è un Sagemcom/TIM: poco accesso.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
   },
   {
    "id": "rm160",
    "num": 160,
    "group": "todo",
-   "status": "todo",
+   "status": "none",
    "branch": "",
    "title": "Smart Home: urlare «emergenza, c'è una rapina» avvia la chiamata",
-   "summary": "Le parole si scrivono nella scheda, ma il servizio vocale non le ascolta ancora."
+   "summary": "Le parole si scrivono nella scheda, ma il servizio vocale non le ascolta ancora.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
   },
   {
    "id": "rm161",
    "num": 161,
    "group": "todo",
-   "status": "todo",
+   "status": "none",
    "branch": "",
    "title": "Chiamata d'emergenza chiesta all'agente, con indirizzo o posizione",
-   "summary": "A casa l'indirizzo di casa, fuori la posizione del telefono (strumento where_is_user), nella lingua del posto."
+   "summary": "A casa l'indirizzo di casa, fuori la posizione del telefono (strumento where_is_user), nella lingua del posto.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
   },
   {
    "id": "rm162",
@@ -3433,7 +3451,10 @@
    "status": "decision",
    "branch": "",
    "title": "Smart Home: scelte tue per attivare tutto",
-   "summary": "Giorni di conservazione dei filmati sul server; il tuo numero per la chiamata a te; l'indirizzo in ungherese da approvare; se rimettere una password sul flusso; se far partire la sorveglianza da sola con l'applicazione. Le chiamate vere si provano con un numero di prova, mai con il 112."
+   "summary": "Giorni di conservazione dei filmati sul server; il tuo numero per la chiamata a te; l'indirizzo in ungherese da approvare; se rimettere una password sul flusso; se far partire la sorveglianza da sola con l'applicazione. Le chiamate vere si provano con un numero di prova, mai con il 112.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
   },
   {
    "id": "rm163",
@@ -3442,7 +3463,10 @@
    "status": "wait",
    "branch": "",
    "title": "Sorveglianza come componente a sé, registrato nella GUI, con riserva, sul server di Tadamoo",
-   "summary": "Al ritorno: il programma di sorveglianza diventa un componente registrato nella GUI, con uno o più di riserva se non funziona, e alla fine gira sullo stesso server dove gira Tadamoo. Per ora resta sul PC (deciso da te il 22 dicembre), con avvio automatico all'accesso."
+   "summary": "Al ritorno: il programma di sorveglianza diventa un componente registrato nella GUI, con uno o più di riserva se non funziona, e alla fine gira sullo stesso server dove gira Tadamoo. Per ora resta sul PC (deciso da te il 22 dicembre), con avvio automatico all'accesso.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
   },
   {
    "id": "rm164",
@@ -3451,7 +3475,10 @@
    "status": "done",
    "branch": "",
    "title": "Sorveglianza accesa per il viaggio, con invio dei filmati al server",
-   "summary": "Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a root@100.84.121.75:/opt/camera/recordings; allarme non inserito, nessuna chiamata. Parte da sola all'accesso (attività di Windows). Provato l'invio di un filmato al server; un movimento vero registrato e inviato in un solo passaggio non è ancora stato visto."
+   "summary": "Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a root@100.84.121.75:/opt/camera/recordings; allarme non inserito, nessuna chiamata. Parte da sola all'accesso (attività di Windows). Provato l'invio di un filmato al server; un movimento vero registrato e inviato in un solo passaggio non è ancora stato visto.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
   }
  ]
 }

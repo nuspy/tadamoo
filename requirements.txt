@@ -25,3 +25,4 @@ reportlab==5.1.0             # the PDF tools: text, pictures and watermarks draw
 psycopg[binary]==3.3.9      # the knowledge archives' PostgreSQL driver (docs/rag-database.md)
 sqlite-vec==0.1.9           # the vectors of an archive kept in a SQLite file
 markitdown[docx,pptx,xlsx,pdf]==0.1.9   # a document read as Markdown by program, not by the model (MIT, Microsoft); optional: without it the plain readers stay
+onnxruntime==1.32.0            # the camera watch's person detector runs a YOLO model with it (tadamoo/camera_watch/person.py) (MIT)

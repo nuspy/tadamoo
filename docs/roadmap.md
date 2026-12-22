@@ -2,7 +2,7 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 22/12/2026 03:25. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 22/12/2026 06:20. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
@@ -11,7 +11,7 @@ _Aggiornato il 22/12/2026 03:25. Generato da `docs/roadmap.json`: non si modific
 | da committare | 2 |
 | decisione aperta | 6 |
 | in attesa | 28 |
-| non iniziato | 9 |
+| non iniziato | 11 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2630,11 +2630,11 @@ Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, stud
 - La qualità di una proposta cambia da uno studio all'altro sullo stesso limite: in una prova lo strumento era registrato solo con il telefono acceso (il giudice l'ha detto), in un'altra era giusto.
 - La proposta non è mai stata installata: «funziona» vuol dire che i suoi test e quelli dei dintorni passano con i file al posto di quelli veri, non che è stata usata.
 
-### 160. Smart Home: urlare «emergenza, c'è una rapina» avvia la chiamata (todo)
+### 160. Smart Home: urlare «emergenza, c'è una rapina» avvia la chiamata (non iniziato)
 
 Le parole si scrivono nella scheda, ma il servizio vocale non le ascolta ancora.
 
-### 161. Chiamata d'emergenza chiesta all'agente, con indirizzo o posizione (todo)
+### 161. Chiamata d'emergenza chiesta all'agente, con indirizzo o posizione (non iniziato)
 
 A casa l'indirizzo di casa, fuori la posizione del telefono (strumento where_is_user), nella lingua del posto.
 
