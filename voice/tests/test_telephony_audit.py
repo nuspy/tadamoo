@@ -65,12 +65,12 @@ def test_no_digit_but_the_last_three_and_no_word_of_the_conversation_is_written(
 
 def test_a_refused_call_is_recorded_with_its_reason(tmp_path):
     policy, svc, _, _ = setup(tmp_path)
-    svc.place("agent", "112", greeting=GREETING)
+    svc.place("agent", "12345", greeting=GREETING)
     svc.place("program", NUMBER, greeting="Buongiorno.")
     svc.place("user", "abc")
     got = [(r["event"], r["reason"], r["origin"]) for r in rows(tmp_path)]
-    assert got == [("refused", "emergency_number", "agent"), ("refused", "no_disclosure", "program"), ("refused", "invalid_number", "user")]
-    assert rows(tmp_path)[0]["number"] == "***112"
+    assert got == [("refused", "invalid_number", "agent"), ("refused", "no_disclosure", "program"), ("refused", "invalid_number", "user")]
+    assert rows(tmp_path)[0]["number"] == "***345"
 
 
 def test_a_call_waiting_for_approval_is_not_a_call_yet(tmp_path):

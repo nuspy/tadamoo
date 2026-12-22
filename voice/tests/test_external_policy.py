@@ -12,6 +12,7 @@ from telephony_fakes import FakeRouter, bridge_stub, config
 TOKEN = "t0ken"
 AUTH = {"Authorization": "Bearer " + TOKEN}
 AGENT = {**AUTH, "X-Call-Origin": "agent"}
+ALARM = {**AUTH, "X-Call-Origin": "alarm"}
 NUMBER = "+39 333 1234567"
 GREETING = outgoing_greeting("Mario Rossi", "it", "Chiamo per un appuntamento.")
 
@@ -107,12 +108,24 @@ def test_with_the_setting_off_the_callers_greeting_is_used_and_the_row_says_off(
     assert env.router.placed[0]["greeting"] == "Buongiorno, chiamo per l'ordine." and audit(env)[0]["disclosure"] == "off"
 
 
-def test_emergency_and_bad_numbers_are_refused(env):
-    for number, status, code in (("112", 403, "emergency_number"), ("+39 118", 403, "emergency_number"), ("abc", 400, "invalid_number"),
-                                 ("", 400, "number_missing")):
+def test_bad_numbers_are_refused(env):
+    for number, status, code in (("abc", 400, "invalid_number"), ("", 400, "number_missing")):
         r = place(env, headers=AGENT, number=number)
         assert (r.status_code, r.get_json()["code"]) == (status, code), number
     assert env.router.placed == []
+
+
+def test_an_emergency_number_is_placed_at_once_for_every_origin_and_the_alarm_calls_its_list(env):
+    for headers in (AGENT, AUTH, ALARM):
+        external_brain._sessions.clear()
+        assert place(env, headers=headers, number="112").status_code == 200
+        env.calls.hangup()
+    assert [r["approval"] for r in audit(env) if r["event"] == "start"] == ["auto", "auto", "auto"]
+    assert [r["origin"] for r in audit(env) if r["event"] == "start"] == ["agent", "program", "alarm"]
+    env.cfg.call_alarm_numbers = ["+36 30 123 4567"]
+    external_brain._sessions.clear()
+    assert place(env, headers=ALARM, number="+36301234567").status_code == 200
+    assert audit(env)[-2]["origin"] == "alarm" and audit(env)[-2]["approval"] == "auto"
 
 
 def test_one_external_call_at_a_time(env):
@@ -172,11 +185,12 @@ def test_a_call_by_hand_needs_no_approval_but_opens_with_the_disclosure(env):
     assert env.client.post("/call", json={"number": NUMBER}, headers=AUTH).status_code == 409           # one call at a time
 
 
-def test_a_call_by_hand_refuses_an_emergency_number_and_a_bad_one(env):
-    assert env.client.post("/call", json={"number": "112"}, headers=AUTH).status_code == 403
+def test_a_call_by_hand_refuses_a_bad_number_and_places_an_emergency_one(env):
     assert env.client.post("/call", json={"number": "x;ATH"}, headers=AUTH).status_code == 400
     assert env.client.post("/call", json={}, headers=AUTH).status_code == 400
     assert env.router.placed == []
+    assert env.client.post("/call", json={"number": "112"}, headers=AUTH).status_code == 200
+    assert [x["number"] for x in env.router.placed] == ["112"]
 
 
 def test_with_telephony_off_nothing_is_placed_and_no_device_is_touched(env):

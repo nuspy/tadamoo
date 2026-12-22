@@ -208,4 +208,5 @@ Nothing was run. Line numbers refer to that HEAD (34fcd135); each finding's Stat
   the page says where each refusal comes from.
 - "a meeting's words never reach an agent": holds. `meetbot/speak.py:89-100`, `copilot.py` and `analysis.py:41` force the direct brain and
   fence the text.
-- "a call to an emergency number is refused for every origin": holds for the listed set (V-11).
+- "a call to an emergency number is refused for every origin": no longer a rule; an emergency number is approved by itself for every origin, and the camera watch
+  (`alarm`) also places the numbers of `call_alarm_numbers` by itself.

@@ -7,8 +7,9 @@ Who started a call (`origin`):
   agent    TaDaMoo's agent through its phone tools (/external/call with `X-Call-Origin: agent`): the agent asks the person itself when
            `outgoing_approval` is `manual`; the service records that and trusts the header, which only a holder of the service token can send.
   program  any other caller of /external/*: with `manual` the call waits for the person's approval (`Approvals`), with `auto` it is approved.
-A call is never retried, one call runs at a time, a number that reaches an emergency service is refused for every origin, a premium-rate
-number (the person's list of prefixes) is refused to the agent and to programs, and the first sentence of a call says the caller is an AI
+  alarm    the camera watch (`X-Call-Origin: alarm`): a call to a number of `call_alarm_numbers` is approved by itself, any other number
+           is treated as a program's.
+A call to an emergency number is approved by itself for every origin: it is never held back. A call is never retried, one call runs at a time, a premium-rate number (the person's list of prefixes) is refused to the agent and to programs, and the first sentence of a call says the caller is an AI
 unless the person turned that off. `auto` approval can be limited to the numbers the person listed as contacts; any other number then asks. The audit has no transcript and only the last three digits."""
 from __future__ import annotations
 
@@ -31,13 +32,14 @@ log = logging.getLogger("callbridge.policy")
 APPROVAL_MODES = ("manual", "auto")
 INTRO_MODES = ("ai", "ai_behalf", "name", "none")      # what a call says first: its name and that it is an AI, also for whom it calls, only its name, nothing
 TRANSPORT_MODES = ("off", "auto", "gsm", "android")
-ORIGINS = ("user", "agent", "program")
+ORIGINS = ("user", "agent", "program", "alarm")
 DISCLOSURE_MARKERS = ("intelligenza artificiale", "assistente virtuale", "artificial intelligence", "virtual assistant", "mesterséges intelligencia", "virtuális asszisztens", "künstliche intelligenz", "virtueller assistent", "intelligence artificielle", "assistant virtuel", "inteligencia artificial", "asistente virtual")
 APPROVAL_TTL_S = 300.0
 MAX_PENDING = 10
 AUDIT_MAX_BYTES = 2 * 1024 * 1024
 
-# The emergency and public-safety numbers of the countries this code can name (EU, UK, US/CA, AU/NZ, IN, CN/JP/KR, BR, ZA, PK and others).
+# The emergency and public-safety numbers of the countries this code can name (EU, UK, US/CA, AU/NZ, IN, CN/JP/KR, BR, ZA, PK and others): they need no
+# approval, are not premium-rate and pass the number check of a program or the agent although they are short.
 EMERGENCY = frozenset({
     "112", "113", "114", "115", "117", "118", "1515", "911", "999", "000", "110", "119", "120", "122", "133", "144", "100", "101", "102", "108",
     "15", "17", "18", "190", "191", "192", "193", "194", "195", "196", "198", "091", "092", "060", "061", "997", "998", "995", "1122", "10111",
@@ -421,6 +423,12 @@ class Policy:
         """The numbers of the Contacts tab, read again at every call."""
         return [c for c in self.book() if isinstance(c, str)]
 
+    @property
+    def alarm_numbers(self) -> list[str]:
+        """The digits of the numbers the camera watch may call by itself (`call_alarm_numbers`)."""
+        raw = getattr(self.cfg, "call_alarm_numbers", None)
+        return [digits_of(v) for v in raw if isinstance(v, str)] if isinstance(raw, (list, tuple)) else []
+
     def telephony_on(self) -> bool:
         return (self.cfg.call_transport or "off").lower() != "off"
 
@@ -435,12 +443,10 @@ class Policy:
         clean = normalize_phone_number((number or "").strip())
         if not clean:
             return Decision(False, 400, "number_missing", "the number is missing")
-        if is_emergency(clean):
-            return Decision(False, 403, "emergency_number", "an emergency number is never called by the assistant", number=clean)
-        valid = is_valid_phone_number(clean) if origin == "user" else bool(_STRICT.match(clean))
+        valid = is_valid_phone_number(clean) if origin == "user" else bool(_STRICT.match(clean)) or is_emergency(clean)
         if not valid:
             return Decision(False, 400, "invalid_number", "the number is not valid", number=clean)
-        if origin != "user" and premium_match(clean, self.premium_prefixes):
+        if origin != "user" and not is_emergency(clean) and premium_match(clean, self.premium_prefixes):
             return Decision(False, 403, "premium_number", "a premium-rate number is not called by the agent or a program: the person dials it, or edits the list in Settings > Voice", number=clean)
 
         greeting = (greeting or "").strip()
@@ -458,6 +464,8 @@ class Policy:
 
         if origin == "user":
             approval = "not_needed"
+        elif is_emergency(clean) or (origin == "alarm" and digits_of(clean) in self.alarm_numbers):
+            approval = "auto"
         elif self.approval_mode == "auto" and (not self.auto_contacts_only or in_contacts(clean, self.contacts)):
             approval = "auto"
         elif origin == "agent":

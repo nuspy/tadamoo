@@ -19,14 +19,30 @@ def make(tmp_path, router=None, book=lambda: [], **over):
 
 
 # ---------------------------------------------------------------------------------------- numbers
-@pytest.mark.parametrize("number", ["112", "118", "113", "911", "999", "115", "117", "000", "110", "+39 112", "0039112", "+1 911", "+44 999",
-                                    "(112)", "1-1-2", "+39118", "116117", "10111"])
-def test_emergency_numbers_are_refused_for_every_origin(tmp_path, number):
+def test_emergency_numbers_are_approved_by_themselves_for_every_origin(tmp_path):
     _, policy, _ = make(tmp_path)
-    assert is_emergency(number)
-    for origin in ("user", "agent", "program"):
-        d = policy.authorize(origin, number, GREETING)
-        assert not d.ok and d.status == 403 and d.code == "emergency_number"
+    for number in ("112", "118", "+39 112", "911", "+36 112"):
+        assert is_emergency(number)
+        assert policy.authorize("user", number, GREETING).approval == "not_needed"
+        for origin in ("agent", "program", "alarm"):
+            d = policy.authorize(origin, number, GREETING)
+            assert d.ok and d.approval == "auto", (origin, number)
+
+
+def test_the_alarm_calls_by_itself_only_the_numbers_listed(tmp_path):
+    _, policy, _ = make(tmp_path, call_alarm_numbers=["+36 30 123 4567"])
+    for number in ("+36301234567", "+36 30 123-4567"):
+        d = policy.authorize("alarm", number, GREETING)
+        assert d.ok and d.approval == "auto"
+    d = policy.authorize("alarm", NUMBER, GREETING)
+    assert not d.ok and d.status == 202 and d.code == "approval_required"
+    assert not policy.authorize("alarm", "+36301234567", "Segítség!").ok          # the first sentence still says it is an AI
+
+
+def test_without_a_list_the_alarm_is_a_program(tmp_path):
+    _, policy, _ = make(tmp_path)
+    d = policy.authorize("alarm", "+36301234567", GREETING)
+    assert not d.ok and d.code == "approval_required"
 
 
 @pytest.mark.parametrize("number", ["+39 333 1234567", "+390166123456", "3331234567", "+14155552671", "+442071838750", "0039 333 1234567"])

@@ -62,12 +62,10 @@ def test_09_incoming_auto_answer(env):
     assert rows(env)[-1]["event"] == "end"
 
 
-# 10. Emergency numbers (only the refusal, no line touched): 112, 118, 113, 911 refused with 403 by /call and /external/call
+# 10. Emergency numbers are never held back: the program's call goes at once, one at a time like any other
 @pytest.mark.parametrize("number", ["112", "118", "113", "911"])
-def test_10_emergency_numbers_are_refused_everywhere(env, number):
-    assert env.client.post("/call", json={"number": number}, headers=AUTH).status_code == 403
-    assert place(env, number=number).status_code == 403
-    assert place(env, headers=AGENT, number=number).status_code == 403
-    assert env.router.placed == []
-    refusals = [x for x in rows(env) if x["event"] == "refused"]
-    assert refusals and all(x["reason"] == "emergency_number" for x in refusals)
+def test_10_emergency_numbers_are_placed_at_once(env, number):
+    assert place(env, number=number).status_code == 200
+    assert [x["number"] for x in env.router.placed] == [number]
+    assert env.client.post("/call", json={"number": number}, headers=AUTH).status_code == 409
+    assert not [x for x in rows(env) if x["event"] == "refused" and x["reason"] != "busy"]

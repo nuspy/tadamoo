@@ -61,7 +61,8 @@ def external_call():
         made["brain"] = external_brain.ExternalBrain(session)
         return made["brain"]
 
-    origin = "agent" if request.headers.get("X-Call-Origin") == "agent" else "program"
+    origin = request.headers.get("X-Call-Origin")
+    origin = origin if origin in ("agent", "alarm") else "program"
     code, result = _calls().place(origin, str(body.get("number") or ""), greeting=str(body.get("greeting") or ""), voice=body.get("voice"),
                                   lang=body.get("lang"), transport=body.get("transport"), approval_id=str(body.get("approval_id") or ""),
                                   brain_for=brain_for, persona=str(body.get("persona") or ""))

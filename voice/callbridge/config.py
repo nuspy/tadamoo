@@ -297,6 +297,7 @@ class Config:
     call_ai_name: str = ""                 # il nome che la chiamata da' all'assistente ("" = nessuno: quello della personalita' lo mette chi scrive il saluto)
     call_premium_prefixes: list = field(default_factory=lambda: list(DEFAULT_PREMIUM_PREFIXES))   # numeri a pagamento: l'agente e i programmi non li chiamano
     call_auto_contacts_only: bool = False  # "auto" vale solo per i numeri della scheda Contatti; gli altri chiedono
+    call_alarm_numbers: list = field(default_factory=list)   # i numeri che la sorveglianza della telecamera chiama da sola (soccorsi, la persona)
     call_audit_file: str = ""              # registro delle chiamate (JSON per riga, senza trascrizioni)
     call_log_file: str = ""                # il registro per la persona: numero, orario, trascrizione, oggetto e riassunto (callbridge/call_log.py)
     call_instructions_file: str = ""       # le istruzioni permanenti per le chiamate, scritte dall'agente (callbridge/call_instructions.py)

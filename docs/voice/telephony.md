@@ -40,6 +40,7 @@ A damaged value reads as its default. The service reads the file again when it c
 | `user` | `POST /call` (by hand); the phone app's call arrives here too, through `POST /api/voice/phone/call`, which the server accepts only on the listener for phones with a key and with `phone_calls` on | none |
 | `agent` | `POST /external/call` with `X-Call-Origin: agent` (the phone tools of the agent, which ask the person in the chat) | `manual`: recorded as asked by the agent; `auto`: approved |
 | `program` | `POST /external/call` without the header | `manual`: waits for the person; `auto`: approved |
+| `alarm` | `POST /external/call` with `X-Call-Origin: alarm` (the camera watch) | a number of `call_alarm_numbers`: approved by itself; any other number: as a `program` |
 
 In `manual` a program gets `202 {"code": "approval_required", "approval_id"}` and nothing is placed. The person answers in Settings > Voice
 (or `POST /call/approvals/<id>/approve|deny`); the program then sends the same request again with `approval_id`. An approval is for one number
@@ -52,7 +53,8 @@ route on TaDaMoo's port (`serve/voice_compat.py`) must not copy it from an outsi
 - **Numbers.** Cleaned of spaces, dashes and brackets. A call by hand takes digits, `+`, `*`, `#` (2 to 20); the agent and programs take `+`
   and 6 to 15 digits. Emergency numbers (112, 113, 114, 115, 117, 118, 911, 999, 000, 110, 119, 120, 15, 17, 18, 100 to 102, 108, 190 to 196,
   and the other country numbers listed in `EMERGENCY`, alone, after a country code with or without `+` (`+33 17`, `39112`) or after a switchboard
-  prefix (`0112`, `9911`)) are refused with 403 for every origin.
+  prefix (`0112`, `9911`)) pass the number check although they are short, are never taken for premium-rate numbers and are approved by themselves for every origin:
+  they are never held back.
 - **Premium-rate numbers.** The agent and programs (not a call by hand) are refused with 403 `premium_number` when the number starts with a prefix
   of `premium_prefixes`, in `manual` as well as `auto`. A prefix with a leading `+` is read against a number written with a country code
   (`+` or `00`; the national zero of UK, FR and DE after the code is ignored), a prefix without it against a number written nationally. The
@@ -81,7 +83,7 @@ route on TaDaMoo's port (`serve/voice_compat.py`) must not copy it from an outsi
 ```json
 {"ts":"2026-11-09T10:00:00+00:00","event":"start","id":"a1b2c3d4e5f6","direction":"outgoing","transport":"","number":"***567","origin":"agent","approval":"manual","disclosure":"on"}
 {"ts":"2026-11-09T10:01:12+00:00","event":"end","id":"a1b2c3d4e5f6","direction":"outgoing","transport":"gsm","number":"***567","origin":"agent","approval":"manual","disclosure":"on","duration_s":72.0,"outcome":"completed"}
-{"ts":"...","event":"refused","direction":"outgoing","transport":"","number":"***112","origin":"program","reason":"emergency_number"}
+{"ts":"...","event":"refused","direction":"outgoing","transport":"","number":"***567","origin":"program","reason":"no_disclosure"}
 ```
 
 `outcome` is `completed`, `no_conversation`, `hung_up`, `failed`, `error` or `abandoned`. `approval` is `not_needed`, `manual`, `auto`,
