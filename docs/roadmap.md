@@ -2,15 +2,15 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 22/12/2026 03:10. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 22/12/2026 03:25. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 111 |
+| fatto | 112 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 6 |
-| in attesa | 27 |
+| in attesa | 28 |
 | non iniziato | 9 |
 
 ## Il motore: adapter fusi all'avvio
@@ -2038,6 +2038,10 @@ Il servizio vocale rifiutava i numeri di emergenza per ogni origine (regola scri
 
 Telecamere (aggiungi, prova con un'immagine, cerca in rete), interruttori di sorveglianza e allarme, registrazione e invio, azioni dell'allarme (chiamata ai soccorsi con attesa del tuo sì, chiamata a te, sirena, frasi parlate). Notifiche e domande compaiono in Required actions.
 
+### 164. Sorveglianza accesa per il viaggio, con invio dei filmati al server (fatto)
+
+Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a root@100.84.121.75:/opt/camera/recordings; allarme non inserito, nessuna chiamata. Parte da sola all'accesso (attività di Windows). Provato l'invio di un filmato al server; un movimento vero registrato e inviato in un solo passaggio non è ancora stato visto.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2911,10 +2915,14 @@ Tua richiesta del 20 dicembre, modo A scelto da te. Fatto: restano definiti i 25
 
 - Un modello che non vede la definizione può non pensare allo strumento: va misurato con il modello locale prima di cambiare il predefinito.
 
-### 159. Intercettare gli avvisi di movimento senza far guardare il video al PC (in attesa)
+### 159. Nuovo sistema di attenzione ai movimenti (traffico della telecamera dall'hotspot del PC) (in attesa)
 
 Per il viaggio resta il rilevamento fatto dal PC sul flusso (circa 0,2% del PC), con invio dei filmati al server. Al ritorno: osservare il traffico della telecamera passandolo dall'hotspot del PC per capire da che porta parte l'avviso verso il cloud. Scartati: eventi ONVIF (sempre «acceso»), registro SDK dell'app (offuscato). Il router è un Sagemcom/TIM: poco accesso.
 
 ### 162. Smart Home: scelte tue per attivare tutto (decisione aperta)
 
 Giorni di conservazione dei filmati sul server; il tuo numero per la chiamata a te; l'indirizzo in ungherese da approvare; se rimettere una password sul flusso; se far partire la sorveglianza da sola con l'applicazione. Le chiamate vere si provano con un numero di prova, mai con il 112.
+
+### 163. Sorveglianza come componente a sé, registrato nella GUI, con riserva, sul server di Tadamoo (in attesa)
+
+Al ritorno: il programma di sorveglianza diventa un componente registrato nella GUI, con uno o più di riserva se non funziona, e alla fine gira sullo stesso server dove gira Tadamoo. Per ora resta sul PC (deciso da te il 22 dicembre), con avvio automatico all'accesso.

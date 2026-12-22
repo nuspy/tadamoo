@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "22/12/2026 03:10",
+ "stamp": "22/12/2026 03:25",
  "groups": [
   {
    "id": "engine",
@@ -3405,7 +3405,7 @@
    "group": "wait",
    "status": "wait",
    "branch": "",
-   "title": "Intercettare gli avvisi di movimento senza far guardare il video al PC",
+   "title": "Nuovo sistema di attenzione ai movimenti (traffico della telecamera dall'hotspot del PC)",
    "summary": "Per il viaggio resta il rilevamento fatto dal PC sul flusso (circa 0,2% del PC), con invio dei filmati al server. Al ritorno: osservare il traffico della telecamera passandolo dall'hotspot del PC per capire da che porta parte l'avviso verso il cloud. Scartati: eventi ONVIF (sempre «acceso»), registro SDK dell'app (offuscato). Il router è un Sagemcom/TIM: poco accesso."
   },
   {
@@ -3434,6 +3434,24 @@
    "branch": "",
    "title": "Smart Home: scelte tue per attivare tutto",
    "summary": "Giorni di conservazione dei filmati sul server; il tuo numero per la chiamata a te; l'indirizzo in ungherese da approvare; se rimettere una password sul flusso; se far partire la sorveglianza da sola con l'applicazione. Le chiamate vere si provano con un numero di prova, mai con il 112."
+  },
+  {
+   "id": "rm163",
+   "num": 163,
+   "group": "wait",
+   "status": "wait",
+   "branch": "",
+   "title": "Sorveglianza come componente a sé, registrato nella GUI, con riserva, sul server di Tadamoo",
+   "summary": "Al ritorno: il programma di sorveglianza diventa un componente registrato nella GUI, con uno o più di riserva se non funziona, e alla fine gira sullo stesso server dove gira Tadamoo. Per ora resta sul PC (deciso da te il 22 dicembre), con avvio automatico all'accesso."
+  },
+  {
+   "id": "rm164",
+   "num": 164,
+   "group": "done",
+   "status": "done",
+   "branch": "",
+   "title": "Sorveglianza accesa per il viaggio, con invio dei filmati al server",
+   "summary": "Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a root@100.84.121.75:/opt/camera/recordings; allarme non inserito, nessuna chiamata. Parte da sola all'accesso (attività di Windows). Provato l'invio di un filmato al server; un movimento vero registrato e inviato in un solo passaggio non è ancora stato visto."
   }
  ]
 }
