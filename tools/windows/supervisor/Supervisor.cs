@@ -46,10 +46,31 @@ public sealed class Settings
         if (string.IsNullOrEmpty(s.Root)) s.Root = FindRoot(AppContext.BaseDirectory);
         if (string.IsNullOrEmpty(s.Exe))
         {
-            s.Exe = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-            s.Args = $"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(s.Root, "Avvia-TaDaMoo.ps1")}\" -PerApp -Standby";
+            if (File.Exists(Path.Combine(s.Root, "bin", "basalt.exe")))
+            {
+                s.Exe = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+                s.Args = $"-NoProfile -ExecutionPolicy Bypass -File \"{Path.Combine(s.Root, "Avvia-TaDaMoo.ps1")}\" -PerApp -Standby";
+            }
+            else          // the harness without the inference engine: the Python server alone, started as the desktop app starts it
+            {
+                s.Direct = true;
+                s.Exe = Path.Combine(s.Root, ".venv", "Scripts", "python.exe");
+                s.Args = $"-m serve.server --config \"{s.ConfigPath}\" --port {s.Port} --standby --no-load-at-start";
+            }
         }
         return s;
+    }
+
+    /// <summary>True when the server is started directly, with no launcher script (the harness has no engine for the script to start).</summary>
+    public bool Direct { get; private set; }
+
+    public string ConfigPath => Path.Combine(Root, "tadamoo_config.json");
+
+    /// <summary>A new installation has no config file: one without a model is written (the Loader writes the model and the values into it), as the desktop app does.</summary>
+    public void EnsureConfig()
+    {
+        if (File.Exists(ConfigPath)) return;
+        File.WriteAllText(ConfigPath, "{\n  \"version\": 2,\n  \"server\": {\n    \"port\": 7232,\n    \"listen-first\": true\n  },\n  \"engine\": {},\n  \"models\": []\n}\n");
     }
 
     public void Save()
@@ -125,6 +146,13 @@ public sealed class Supervisor
         try
         {
             Environment.SetEnvironmentVariable("TADAMOO_SUPERVISED", "1");
+            if (settings.Direct)
+            {
+                settings.EnsureConfig();
+                Environment.SetEnvironmentVariable("PYTHONUTF8", "1");
+                Environment.SetEnvironmentVariable("PYTHONIOENCODING", "utf-8");
+                Environment.SetEnvironmentVariable("VIRTUAL_ENV", Path.Combine(settings.Root, ".venv"));
+            }
             var logPath = Path.Combine(Settings.DataDir, "service", "service-out.log");
             Directory.CreateDirectory(Path.GetDirectoryName(logPath));
             var args = settings.Args + (noLoadNext && settings.Args.Contains("Avvia-TaDaMoo.ps1") ? " -NoLoad" : "");
