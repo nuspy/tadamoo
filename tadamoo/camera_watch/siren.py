@@ -59,6 +59,7 @@ class Volume:
 
 def make_siren(path: Path, seconds: float = 6.0) -> Path:
     """A two-tone siren written as a WAV file: a pitch that swings between 600 and 1400 Hz twice a second."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     frames = bytearray()
     phase = 0.0
     for n in range(int(RATE * seconds)):
@@ -78,12 +79,14 @@ class Siren:
     """Plays the siren in bursts or without end; `stop` silences it at once."""
 
     def __init__(self, folder: Path | str | None = None) -> None:
-        self._file = make_siren(Path(folder or tempfile.gettempdir()) / "tadamoo-siren.wav")
+        self._file = Path(folder or tempfile.gettempdir()) / "tadamoo-siren.wav"          # written the first time it plays
         self._lock = threading.Lock()
 
     def start(self, loop: bool = True) -> None:
         _need_windows()
         import winsound
+        if not self._file.exists():
+            make_siren(self._file)
         flags = winsound.SND_FILENAME | winsound.SND_ASYNC | (winsound.SND_LOOP if loop else 0)
         with self._lock:
             winsound.PlaySound(str(self._file), flags)
