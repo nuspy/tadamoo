@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     One command that does everything: builds TaDaMoo Win+GUI, stages the program folder, builds the setup, updates the
     app on this PC and raises the version. Run it as it is: .\compile_and_package.ps1
@@ -48,6 +48,8 @@
 .PARAMETER NoEngine
     The setup of the harness without the inference engine: the app, the server, Python and the tools, with no bin\ (no basalt.exe, no CUDA libraries). The server then starts
     by itself in standby and answers through the providers. It is the same version as the last full run (VERSION is not touched), in its own .ifp and its own stage folder.
+.PARAMETER Patch
+    With -NoEngine: a correction release of the version already made, numbered <version>.<subversion>.<patch> (5.4.1) with the same name; VERSION is not touched.
 .PARAMETER SkipDownloads
     Rare. Do not touch the network: the Python installer, the wheels and the name generator must already be in dist\cache.
 .PARAMETER SkipVendored
@@ -83,6 +85,7 @@ param(
     [string]$OutDir = 'dist',
     [switch]$SkipEngine,
     [switch]$NoEngine,
+    [int]$Patch = 0,
     [switch]$SkipDownloads,
     [switch]$NoSetup,
     [switch]$SkipVendored,
@@ -186,8 +189,10 @@ try {
         $usedNames += $relName
     }
     $newSub = if ($NoEngine) { [Math]::Max(0, $curSub) } else { $curSub + 1 }          # the harness setup is of the version just built, not a new one
+    if ($Patch -and -not $NoEngine) { throw '-Patch goes with -NoEngine: a correction release is only made of a setup without the engine' }
     $ReleaseLabel = '{0}_(v_{1}_{2})' -f $relName, $curVersion, $newSub       # the name shown everywhere
     $Version = '{0}.{1}' -f $curVersion, $newSub                              # the number InstallForge takes
+    if ($Patch) { $ReleaseLabel = '{0}_(v_{1}_{2}_{3})' -f $relName, $curVersion, $newSub, $Patch; $Version = '{0}.{1}.{2}' -f $curVersion, $newSub, $Patch }
     $SetupExe = Join-Path $Dist ("{0}-{1}-setup.exe" -f $SetupPrefix, $ReleaseLabel)
 
     # ------------------------------------------------------------------ what is being packaged
@@ -670,8 +675,9 @@ Bundled third-party files that are not part of the repository:
 The setup\ folder is removed by the installer once everything is in place. The Qwen model has its own license.
 "@ | Set-Content -Encoding UTF8 (Join-Path $lic 'BUNDLED-FILES.txt')
 
-    [ordered]@{ version = $curVersion; subversion = $newSub; name = $relName; release = $ReleaseLabel; commit = $commit } |
-        ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $Stage 'VERSION')
+    $stageVersion = [ordered]@{ version = $curVersion; subversion = $newSub; name = $relName; release = $ReleaseLabel; commit = $commit }
+    if ($Patch) { $stageVersion['patch'] = $Patch }
+    $stageVersion | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $Stage 'VERSION')
 
     # check the staged folder with the setup helper itself (no change made: --dry-run)
     Step 'Checking the staged folder (TaDaMooSetup --dry-run)'
