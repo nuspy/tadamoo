@@ -180,18 +180,18 @@ def register(start: bool = True) -> str:
         f.write(task_xml(str(pythonw), root, user))
         xml = f.name
     try:
-        done = subprocess.run(["schtasks", "/Create", "/TN", TASK_NAME, "/XML", xml, "/F"], capture_output=True, text=True)
+        done = subprocess.run(["schtasks", "/Create", "/TN", TASK_NAME, "/XML", xml, "/F"], capture_output=True, text=True, errors="replace")
     finally:
         os.unlink(xml)
     if done.returncode:
         raise RuntimeError(f"the scheduled task was not created: {(done.stderr or done.stdout).strip()}")
     if start:
-        subprocess.run(["schtasks", "/Run", "/TN", TASK_NAME], capture_output=True, text=True)
+        subprocess.run(["schtasks", "/Run", "/TN", TASK_NAME], capture_output=True, text=True, errors="replace")
     return f"scheduled task «{TASK_NAME}» ready for {user}"
 
 
 def unregister() -> str:
-    done = subprocess.run(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, text=True)
+    done = subprocess.run(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, text=True, errors="replace")
     return "removed" if done.returncode == 0 else (done.stderr or done.stdout).strip()
 
 

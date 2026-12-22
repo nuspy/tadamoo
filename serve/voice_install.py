@@ -7,6 +7,7 @@ engine, made after its model). Progress goes to the output, one line at a time, 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 
@@ -79,6 +80,7 @@ def main(argv=None) -> int:
     ap.add_argument("--accept-licenses", action="store_true", help="the person accepted the licenses of the models named")
     args = ap.parse_args(argv)
     dest = voice_settings.ensure_models_dir()
+    os.makedirs(dest, exist_ok=True)
     ok = True
     for model in [m for m in args.models.split(",") if m.strip()]:
         ok = _download(model.strip(), dest, args.accept_licenses) and ok

@@ -56,5 +56,17 @@ class HeadlessTest(unittest.TestCase):
             self.assertFalse(voice_install._download("xtts-v2", "D:/x", True))
 
 
+    def test_the_models_folder_is_made_when_a_fresh_install_has_none(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            dest = str(Path(d) / "voice-models")
+            with mock.patch.object(voice_install.voice_settings, "ensure_models_dir", return_value=dest):
+                with mock.patch.object(voice_install, "_download", return_value=True) as dl:
+                    with mock.patch.object(voice_install, "_wait_for_environments", return_value=True):
+                        self.assertEqual(voice_install.main(["--models", "xtts-v2"]), 0)
+            self.assertTrue(Path(dest).is_dir())
+            dl.assert_called_once_with("xtts-v2", dest, False)
+
+
 if __name__ == "__main__":
     unittest.main()

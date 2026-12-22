@@ -114,3 +114,20 @@ def test_the_scheduled_task_starts_it_at_this_users_logon_in_their_session_and_a
     assert "<LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel>" in xml
     assert "<RestartOnFailure><Interval>PT1M</Interval>" in xml and "<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>" in xml
     assert "<Arguments>-m tadamoo.desktop.helper</Arguments>" in xml and "<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>" in xml
+
+
+def test_registering_the_task_reads_the_answer_of_schtasks_in_any_code_page(monkeypatch):
+    # The setup runs Python in UTF-8 mode while schtasks answers in the console's code page: a byte that is not UTF-8 must not break the reading.
+    import subprocess
+    import types
+    seen = []
+    real_run = subprocess.run
+
+    def fake_run(command, **kwargs):
+        seen.append(kwargs)
+        raw = real_run([sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'ok \x85')"], capture_output=True).stdout
+        return types.SimpleNamespace(returncode=0, stdout=raw.decode("utf-8", kwargs.get("errors", "strict")), stderr="")
+
+    monkeypatch.setattr(helper.subprocess, "run", fake_run)
+    assert "ready for" in helper.register(start=True)
+    assert len(seen) == 2 and all(k.get("errors") == "replace" for k in seen)
