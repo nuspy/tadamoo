@@ -1,7 +1,7 @@
 "use strict";
 /* The strip of pages under a tab: Monitor (Server LLM, Hardware, LOGS, Security, VRAM Explorer), Settings (General, Assistant, Permissions,
-   Personalities, Voice, Memories, Web search, Network and access, System, Shortcuts, Wallet), Voice and avatar (Try it, Links, Avatar, Meetings,
-   Phone calls, Voice chats), Plans (the plans, the cloud filter), Knowledge (the archives, the general settings) and Message channels (Telegram). Hardware, LOGS and Wallet are still views of their own, so the scripts that
+   Personalities, Voice, Memories, Web search, Network and access, System, Shortcuts, Wallet, Smart Home), Voice and avatar (Try it, Links, Avatar, Meetings,
+   Phone calls, Voice chats), Plans (the plans, the cloud filter), Knowledge (the archives, the general settings) and Message channels (Telegram). Hardware, LOGS, Wallet and Smart Home are still views of their own, so the scripts that
    serve them keep working; the strip only chooses which one shows. The other pages of a group are sections of one view, picked by data-sub. */
 (function () {
   const GROUPS = {
@@ -28,7 +28,8 @@
       { id: "network", view: "settings", label: () => T("sub.network") },
       { id: "system", view: "settings", label: () => T("sub.system") },
       { id: "shortcuts", view: "settings", label: () => T("sub.shortcuts") },
-      { id: "wallet", view: "wallet", label: () => T("tab.wallet") }],
+      { id: "wallet", view: "wallet", label: () => T("tab.wallet") },
+      { id: "smarthome", view: "smarthome", label: () => T("tab.smarthome") }],
     voice: [
       { id: "try", view: "voice", label: () => T("sub.v.try") },
       { id: "conversation", view: "voice", label: () => T("sub.v.conversation") },

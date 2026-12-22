@@ -6,7 +6,8 @@ Sources (all existing, read when the list is asked for, nothing here keeps a cop
 * `plan`      what a plan asks during a run: an approval, a value, a task (`PlanService.human_requests`);
 * `proposal`  a change of a plan that waits for the person to approve or refuse it;
 * `routine`   a request a scheduled routine left for the person (only to be removed from the list);
-* `approval`  a call of an unattended run that waits on the board for the person's yes (security authorizations).
+* `approval`  a call of an unattended run that waits on the board for the person's yes (security authorizations);
+* `alert`     a notice or a question that a program on this PC left (the camera watch), from `serve/alerts.py`.
 
 An entry is `{id: "<source>:<reference>", source, title, context, text, kind, options: [{value, label, label_en}], free, free_hint, created_at, notified, details, open}`.
 `kind` is `confirm` (two answers), `choice`, `text`, `task`, or `card` (a card of several questions: answered in its conversation, see `open`). Only entries that
@@ -75,8 +76,8 @@ class Actions:
     """`sessions`, `plans`, `routines` and `approvals` are the live objects or functions that return them (or None); a source that is not there adds nothing."""
 
     def __init__(self, sessions: Any = None, plans: Any = None, routines: Any = None, approvals: Any = None, path: Optional[Path] = None,
-                 clock: Callable[[], float] = time.time) -> None:
-        self._sessions, self._plans, self._routines, self._approvals = sessions, plans, routines, approvals
+                 clock: Callable[[], float] = time.time, alerts: Any = None) -> None:
+        self._sessions, self._plans, self._routines, self._approvals, self._alerts = sessions, plans, routines, approvals, alerts
         self._path, self._clock = Path(path) if path else None, clock
         self._lock = threading.Lock()
         self._notified: Dict[str, Dict[str, float]] = self._load()
@@ -194,6 +195,10 @@ class Actions:
                          "created_at": float(p.get("created") or 0), "details": {"routine": p.get("routine"), "kind": p.get("kind"), "session": p.get("session")}})
         return rows
 
+    def _alert_rows(self) -> List[Dict[str, Any]]:
+        board = _call(self._alerts)
+        return board.rows() if board is not None else []
+
     def _approval_rows(self) -> List[Dict[str, Any]]:
         board = _call(self._approvals)
         if board is None:
@@ -205,7 +210,7 @@ class Actions:
     def open(self) -> List[Dict[str, Any]]:
         """Every entry that is waiting now, oldest first."""
         rows: List[Dict[str, Any]] = []
-        for part in (self._session_rows, self._plan_rows, self._proposal_rows, self._approval_rows):
+        for part in (self._session_rows, self._plan_rows, self._proposal_rows, self._approval_rows, self._alert_rows):
             try:
                 rows.extend(part())
             except Exception:                                   # a source that cannot be read does not hide the others
@@ -332,6 +337,9 @@ class Actions:
             return None
         if source == "approval":
             _call(self._approvals).decide(ref[0], value == "approve")
+            return None
+        if source == "alert":
+            _call(self._alerts).answer(ref[0], value)
             return None
         raise ActionError("unknown source", "bad_answer")
 

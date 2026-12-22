@@ -63,7 +63,7 @@ from serve.api.structured import StructuredOutputError, anthropic_format, check_
 from serve.util.redact import LEVELS as MASK_LEVELS, ExportMask, clean_words
 from serve import mdexport
 from serve.util.reqlog import RequestLog, export_jsonl, export_text
-from serve import inference_api, inference_profiles, plans as plans_mod, userdata
+from serve import alerts as alerts_mod, inference_api, inference_profiles, plans as plans_mod, smarthome_api, userdata
 from serve import review as review_mod
 from serve.agent_runs import AgentRunner, RunBusy, RunError
 from tadamoo.browser import BrowserPrefs
@@ -1284,6 +1284,16 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                      "plans": _PLANS.attention() if _PLANS is not None else {"t": 0.0},
                                      "rag": rag_attention(self._rag_store()),
                                      "actions": {"count": self._actions().count()}})
+            elif path == "/api/smarthome":
+                if self._authorized():
+                    self._json(200, smarthome_api.overview(userdata.user_data_dir()))
+            elif path == "/api/smarthome/discover":
+                if self._authorized():
+                    self._json(200, smarthome_api.discover(userdata.user_data_dir()))
+            elif path.startswith("/api/alerts/"):
+                if self._authorized():
+                    row = self._alert_board().get(unquote(path[len("/api/alerts/"):]))
+                    self._json(200, row) if row else self._json(404, {"error": {"message": "no such alert"}})
             elif path == "/api/actions":
                 if self._authorized():
                     channel = (parse_qs(urlsplit(self.path).query).get("channel") or [""])[0]
@@ -1941,6 +1951,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path == "/api/planner/settings" or path == "/api/plans" or path.startswith("/api/plans/"):
                 self._plans_post(path)
+                return
+            if path in ("/api/smarthome", "/api/smarthome/camera-test", "/api/smarthome/watch", "/api/smarthome/switch", "/api/alerts"):
+                if self._authorized():
+                    self._smarthome_post(path)
                 return
             if path.startswith("/api/actions/"):
                 if self._authorized():
@@ -3257,8 +3271,11 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 port = self.server.server_address[1]
                 _ACTIONS = actions_mod.Actions(sessions=lambda: _SESSIONS, plans=lambda: _plans_service(svc, port) if _PLANS is not None else None,
                                                routines=lambda: _ROUTINES.scheduler if _ROUTINES is not None else None, approvals=_APPROVALS,
-                                               path=userdata.path("actions_notified.json"))
+                                               path=userdata.path("actions_notified.json"), alerts=self._alert_board)
             return _ACTIONS
+
+        def _alert_board(self):
+            return alerts_mod.AlertBoard(userdata.path(alerts_mod.FILE))
 
         def _key_store(self):
             return server_key.KeyStore(userdata.path("server_key.json"))
@@ -3446,6 +3463,32 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._json(404, {"error": {"message": "not found"}})
             except actions_mod.ActionError as exc:
                 self._json(409 if exc.code == "gone" else 400, {"error": {"message": str(exc), "code": exc.code}})
+            except (json.JSONDecodeError, BadBody, ValueError) as exc:
+                self._json(400, {"error": {"message": str(exc)}})
+
+        def _smarthome_post(self, path):
+            try:
+                req = json.loads(self._body(1 << 20) or b"{}")
+                if not isinstance(req, dict):
+                    raise ValueError("send a JSON object")
+                directory = userdata.user_data_dir()
+                if path == "/api/smarthome":
+                    return self._json(200, smarthome_api.save(directory, req))
+                if path == "/api/smarthome/camera-test":
+                    return self._json(200, smarthome_api.camera_test(directory, req))
+                if path == "/api/smarthome/switch":
+                    return self._json(200, smarthome_api.switch(directory, req))
+                if path == "/api/smarthome/watch":
+                    action = req.get("action")
+                    if action == "start":
+                        smarthome_api.start(directory)
+                    elif action == "stop":
+                        smarthome_api.stop(directory)
+                    else:
+                        raise ValueError("action is start or stop")
+                    return self._json(200, smarthome_api.overview(directory))
+                row = self._alert_board().add(req.get("title"), req.get("text"), req.get("kind"), req.get("options"))
+                return self._json(200, row)
             except (json.JSONDecodeError, BadBody, ValueError) as exc:
                 self._json(400, {"error": {"message": str(exc)}})
 

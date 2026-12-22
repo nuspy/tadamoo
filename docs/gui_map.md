@@ -19,6 +19,7 @@ Chat, Agentic coding, Required actions, Plans, Cron Jobs, Monitor, Models, Conne
 - **Voice**: Bot token, Permission level, People who may talk to the agent, Senders that were ignored, Home channel, Import from Hermes
 - **Benchmarks**: Model and machine, The benchmarks, Runs
 - **Wallet**: (sezioni senza titolo)
+- **Smart Home**: Sorveglianza e Allarme (due interruttori), Telecamere (aggiungi, prova, cerca in rete), Registrazione e invio, Cosa fa l'allarme (chiamata ai soccorsi con attesa del sì, chiamata a te, sirena, frasi parlate)
 
 ## Dove stanno le funzioni che sembrano mancare
 - **2FA con Google Authenticator e importazione dei valori**: Settings > Wallet, pulsanti «Import logins» e «Import from Google Authenticator».

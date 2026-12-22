@@ -56,6 +56,7 @@
 <link rel="stylesheet" href="web/engines.css">
 <link rel="stylesheet" href="web/shell.css">
 <link rel="stylesheet" href="web/wallet.css">
+<link rel="stylesheet" href="web/smarthome.css">
 <link rel="stylesheet" href="web/risk.css">
 <link rel="stylesheet" href="web/imported.css">
 <link rel="stylesheet" href="web/updatemerge.css">
@@ -231,6 +232,7 @@
 <script defer src="web/telegram.js"></script>
 <script defer src="web/permissions.js"></script>
 <script defer src="web/wallet.js"></script>
+<script defer src="web/smarthome.js"></script>
 <script defer src="web/netwatch.js"></script>
 <script defer src="web/vramexplorer.js"></script>
 <script defer src="web/rea.js"></script>
@@ -1271,6 +1273,10 @@
   <div class="view wallet" id="view-wallet" role="tabpanel" aria-labelledby="sub-wallet" hidden>
     <p class="sr" id="wl-live" role="status" aria-live="polite"></p>
     <div class="wl-grid" id="wl-root"></div>
+  </div>
+  <div class="view smarthome" id="view-smarthome" role="tabpanel" aria-labelledby="sub-smarthome" hidden>
+    <p class="sr" id="sm-live" role="status" aria-live="polite"></p>
+    <div class="sm-grid" id="sm-root"></div>
   </div>
   <div class="view vt" id="view-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
     <section class="sec vt-sec" data-sub="try" id="vt-section" aria-labelledby="vt-h">

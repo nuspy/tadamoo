@@ -11,6 +11,8 @@ from typing import List, Tuple
 import cv2
 import numpy as np
 
+cv2.setNumThreads(1)
+
 MODEL_URL = "https://huggingface.co/unity/inference-engine-yolo/resolve/main/models/yolov8n.onnx"
 MODEL_NAME = "yolov8n.onnx"
 SIZE = 640
@@ -34,7 +36,10 @@ class PersonDetector:
     def __init__(self, model: Path | str, confidence: float = 0.5) -> None:
         import onnxruntime as ort
         self.confidence = confidence
-        self._session = ort.InferenceSession(str(model), providers=["CPUExecutionProvider"])
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads, opts.inter_op_num_threads = 2, 1                     # a few threads, and none waiting in a busy loop: the watch runs all day
+        opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        self._session = ort.InferenceSession(str(model), sess_options=opts, providers=["CPUExecutionProvider"])
         self._input = self._session.get_inputs()[0].name
         self._dtype = np.float16 if "float16" in self._session.get_inputs()[0].type else np.float32
 
