@@ -39,11 +39,18 @@ back when the alarm ends.
 - **Notice and question** go to `POST /api/alerts` and appear in Required actions (`serve/alerts.py`). On Android the list is looked at every 8 s with the app open
   and about every 15 minutes in the background, so the call to the owner is the quick alert.
 
+## Staying up
+
+The Windows task "TaDaMoo camera watch" (user logon, and every minute after) starts `python -m tadamoo.camera_watch`; every copy decides first (`decide` in
+`__main__.py`): a healthy one running means the copy leaves at once; none running means it starts; one that exists but has not written its status for 120 s
+is ended, with its `ffmpeg` children, and replaced. The program also ends itself when its own main loop is stuck for 120 s (`Watchdog` in `runner.py`), and what it
+prints goes to `camera_watch.log` of the user data folder. The camera streams are started again by their workers when they end. The task does not start the
+program before a user has logged on to Windows.
+
 ## Not built yet
 
 - Starting the same call by shouting ("emergency", "there is a robbery"): the words are saved in the settings and nothing listens for them.
 - The agent's own emergency call with the address of the house or the position of the phone.
-- Starting the watch together with the application.
 
 ## Tests
 

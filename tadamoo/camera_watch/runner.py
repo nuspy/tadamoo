@@ -22,6 +22,37 @@ UPLOAD_EVERY_S = 30.0
 FRAME_FPS = 2.0
 FRAME_WIDTH = 960
 PERSON_GAP_S = 2.0              # a person out of sight for less than this is still the same visit
+STALL_S = 120.0                 # the main loop stuck for this long: the program ends and is started again
+
+
+class Watchdog(threading.Thread):
+    """Ends the program when its main loop has not come round for `limit` seconds, so that Windows starts it again."""
+
+    def __init__(self, limit: float = STALL_S, on_stall: Optional[Callable[[], None]] = None, clock: Callable[[], float] = time.time) -> None:
+        super().__init__(daemon=True, name="watchdog")
+        self.limit, self.clock = limit, clock
+        self.on_stall = on_stall or (lambda: os._exit(3))
+        self.last = clock()
+        self._off = False
+
+    def beat(self) -> None:
+        self.last = self.clock()
+
+    def stop(self) -> None:
+        self._off = True
+
+    def check(self) -> bool:
+        """True (after calling `on_stall`) when the loop is stuck; also True once it was stopped, which ends the thread."""
+        if self._off:
+            return True
+        if self.clock() - self.last > self.limit:
+            self.on_stall()
+            return True
+        return False
+
+    def run(self) -> None:
+        while not self.check():
+            time.sleep(5)
 
 
 class Persistence:
@@ -101,6 +132,7 @@ class Watch:
         self._upload_result: Dict[str, Any] = {}
         self.effects = effects
         self._stop = threading.Event()
+        self.watchdog = Watchdog()
 
     def _detector(self, confidence: float) -> Optional[PersonDetector]:
         if self._people is None and not self._people_error:
@@ -166,12 +198,15 @@ class Watch:
         os.replace(tmp, target)
 
     def run(self) -> None:
+        self.watchdog.start()
         while not self._stop.is_set():
             try:
                 self.turn()
             except Exception as e:
                 self.effects.log(f"turn failed: {type(e).__name__}: {e}")
+            self.watchdog.beat()
             self._stop.wait(TURN_S)
+        self.watchdog.stop()
         for w in self.workers.values():
             w.stop()
 

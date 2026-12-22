@@ -1,5 +1,5 @@
 """The pages under a tab: Monitor holds Server LLM, Hardware, LOGS, Security and the VRAM Explorer; Settings holds General, Assistant, Permissions,
-Personalities, Memories, Web search, Network and access, System and the Wallet; Voice and avatar and Message channels have pages of their own."""
+Personalities, Memories, Web search, Network and access, System, the Wallet and Smart Home; Voice and avatar and Message channels have pages of their own."""
 import re
 import unittest
 from pathlib import Path
@@ -12,13 +12,13 @@ I18N = (WEB / "i18n.js").read_text(encoding="utf-8")
 
 
 class ViewSubtabsTest(unittest.TestCase):
-    def test_hardware_logs_and_wallet_are_not_tabs_of_their_own_but_stay_views(self):
-        for name in ("hardware", "logs", "wallet"):
+    def test_hardware_logs_wallet_and_smarthome_are_not_tabs_of_their_own_but_stay_views(self):
+        for name in ("hardware", "logs", "wallet", "smarthome"):
             self.assertNotIn(f'id="tab-{name}"', HTML)
             self.assertIn(f'id="view-{name}"', HTML)
             self.assertIn(f'"{name}"', re.search(r"const VIEWS = \[([^\]]*)\]", APP).group(1))
             self.assertIn(f"aria-labelledby=\"sub-{name}\"", HTML)                   # the strip's button names the page
-        self.assertIn('const TAB_OF = { hardware: "stats", logs: "stats", security: "stats", vram: "stats", wallet: "settings", voicechat: "voice" };', APP)
+        self.assertIn('const TAB_OF = { hardware: "stats", logs: "stats", security: "stats", vram: "stats", wallet: "settings", smarthome: "settings", voicechat: "voice" };', APP)
 
     def test_the_strip_is_one_element_filled_by_the_script_and_loaded_after_the_app(self):
         self.assertEqual(HTML.count('id="viewsub"'), 1)
@@ -26,7 +26,7 @@ class ViewSubtabsTest(unittest.TestCase):
         for banned in ("innerHTML", "insertAdjacentHTML", "eval("):
             self.assertNotIn(banned, SUB)
         self.assertRegex(SUB, r"stats: \[[^\]]*sub\.server[^\]]*tab\.hardware[^\]]*tab\.logs")
-        self.assertRegex(SUB, r"settings: \[[^\]]*sub\.general[^\]]*sub\.assistant[^\]]*sub\.permissions[^\]]*sub\.personas[^\]]*sub\.memories[^\]]*sub\.websearch[^\]]*sub\.network[^\]]*sub\.system[^\]]*sub\.shortcuts[^\]]*tab\.wallet")
+        self.assertRegex(SUB, r"settings: \[[^\]]*sub\.general[^\]]*sub\.assistant[^\]]*sub\.permissions[^\]]*sub\.personas[^\]]*sub\.memories[^\]]*sub\.websearch[^\]]*sub\.network[^\]]*sub\.system[^\]]*sub\.shortcuts[^\]]*tab\.wallet[^\]]*tab\.smarthome")
         self.assertRegex(SUB, r"voice: \[[^\]]*sub\.v\.try[^\]]*sub\.v\.conversation[^\]]*sub\.v\.avatar[^\]]*sub\.v\.meetings[^\]]*sub\.v\.calls")
         self.assertRegex(SUB, r"channels: \[[^\]]*sub\.ch\.telegram[^\]]*\]")                 # the command line moved to Settings > Shortcuts
 
