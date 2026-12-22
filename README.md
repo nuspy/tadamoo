@@ -150,14 +150,14 @@ The server also speaks both APIs outward, on two ports: **7233** is the loaded m
 
 ## Install
 
-**Current release: 5.4, *auspicious-turnip*.**
+**Current release: 5.4, *auspicious-turnip*** (5.4.1 for the two packages without the engine, which correct a GPU warning they should not show)**.**
 
 | What | Where | For |
 |---|---|---|
 | **Windows**, complete | [windows-v5.4](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.4) | the app, the engine, the server and Python on one PC |
-| **Windows**, harness without the inference engine | [windows-harness-v5.4](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.4) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
+| **Windows**, harness without the inference engine | [windows-harness-v5.4.1](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.4.1) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
 | **Linux**, complete | [linux-complete-v5.4](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.4) | the harness, the installer and the Basalt-Plus engine |
-| **Linux**, server | [server-linux-v5.4](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.4) | the harness and the installer |
+| **Linux**, server | [server-linux-v5.4.1](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.4.1) | the harness and the installer |
 | **Android** | [android-v5.4](https://github.com/nuspy/tadamoo/releases/tag/android-v5.4) | the phone app |
 | **Mac** | compile from this repository | the window on a server (prepared in [deploy/mac](deploy/mac/README.md)) |
 
