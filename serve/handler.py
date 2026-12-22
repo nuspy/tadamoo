@@ -30,6 +30,7 @@ from serve import ROOT, a2a_api, a2a_server, voice_rag_api, benchrun, billion_co
 from tadamoo.learn import manager as learn_manager
 from serve import origin_guard, voice_avatar, voice_engines_jobs, voice_stt_web, voice_calls, voice_connector, voice_gateway_relay, voice_phone_call, voice_zonos3
 from serve import monitor, voice_clone_sample
+from serve import health_store
 from serve.api.families import unimplemented_family
 from serve import setup_api
 from serve import lang as lang_mod
@@ -1304,6 +1305,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if self._authorized():
                     row = self._alert_board().get(unquote(path[len("/api/alerts/"):]))
                     self._json(200, row) if row else self._json(404, {"error": {"message": "no such alert"}})
+            elif path == "/api/health":                 # what the watch-health plugin has been sent (serve/health_store.py)
+                if self._authorized():
+                    self._json(200, health_store.overview(userdata.user_data_dir()))
             elif path == "/api/actions":
                 if self._authorized():
                     channel = (parse_qs(urlsplit(self.path).query).get("channel") or [""])[0]
@@ -1976,6 +1980,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path in ("/api/a2a", "/api/a2a/keys", "/api/a2a/keys/auth", "/api/a2a/keys/delete", "/api/a2a/sets", "/api/a2a/sets/delete"):
                 self._a2a_post(path)
+                return
+            if path == "/api/health/ingest":
+                self._health_post()
                 return
             if path == "/api/server-key":
                 self._server_key_post()
@@ -3293,6 +3300,23 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _key_store(self):
             return server_key.KeyStore(userdata.path("server_key.json"))
+
+        def _health_post(self):
+            """POST /api/health/ingest {"source", "records": [{"kind", "at", "id"?, "data"}]}: the watch and Watch_ECG send what they measured and concluded; kept for the
+            watch-health plugin (serve/health_store.py)."""
+            try:
+                raw = self._body(1 << 23)
+            except BadBody as e:
+                return self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            if not self._authorized():
+                return
+            try:
+                out = health_store.ingest(userdata.user_data_dir(), json.loads(raw or b"{}"))
+            except (ValueError, json.JSONDecodeError) as e:
+                return self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            except OSError as e:
+                return self._json(500, {"error": {"type": "server_error", "message": f"cannot keep the records: {e.strerror or e}"}})
+            self._json(200, out)
 
         def _server_key_post(self):
             """POST /api/server-key {"current", "new"}: the key in force is replaced and applied at once (serve/server_key.py)."""

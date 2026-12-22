@@ -1,0 +1,104 @@
+{
+ "name": "watch-health",
+ "version": "1.0.0",
+ "description": "What the person's Galaxy Watch and Watch_ECG measured and concluded (heart rate, steps, ECG and HRV reports, events), read from what they sent to this PC, with its age.",
+ "license": "see the repository",
+ "skills": [
+  "skills/watch-health"
+ ],
+ "tools": [
+  "health_overview",
+  "health_now",
+  "health_recent",
+  "health_stats"
+ ],
+ "mcp_servers": [],
+ "mcp_note": "none: the data reaches the PC through POST /api/health/ingest on the server that already listens; the plugin only reads files and opens no port",
+ "python": {
+  "path": "python",
+  "tools": [
+   {
+    "name": "health_overview",
+    "module": "watch_health.tools",
+    "register": "register_tools",
+    "effect": "pure",
+    "timeout": 20,
+    "description": "Which kinds of health data the watch has sent (vitals, ecg_report, hrv, event...), how many records of each and how long ago the last one came.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   },
+   {
+    "name": "health_now",
+    "module": "watch_health.tools",
+    "register": "register_tools",
+    "effect": "pure",
+    "timeout": 20,
+    "description": "The newest record of every kind of health data, each with its age: heart rate, steps and the latest ECG or HRV report, as they are right now.",
+    "parameters": {
+     "type": "object",
+     "properties": {},
+     "required": []
+    }
+   },
+   {
+    "name": "health_recent",
+    "module": "watch_health.tools",
+    "register": "register_tools",
+    "effect": "pure",
+    "timeout": 20,
+    "description": "The latest records of one kind of health data in the last hours, newest last. Use it for a report, a list of events or the readings of a period.",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "kind": {
+       "type": "string",
+       "description": "vitals, ecg_report, hrv, event... (see health_overview)"
+      },
+      "hours": {
+       "type": "number",
+       "description": "how far back, default 24"
+      },
+      "limit": {
+       "type": "integer",
+       "description": "most records, default 50, at most 500"
+      }
+     },
+     "required": [
+      "kind"
+     ]
+    }
+   },
+   {
+    "name": "health_stats",
+    "module": "watch_health.tools",
+    "register": "register_tools",
+    "effect": "pure",
+    "timeout": 20,
+    "description": "Minimum, mean, median and maximum of one numeric field of one kind over the last hours (for example kind vitals, field hr).",
+    "parameters": {
+     "type": "object",
+     "properties": {
+      "kind": {
+       "type": "string"
+      },
+      "field": {
+       "type": "string",
+       "description": "a numeric field of the record's data, such as hr, steps, spo2, rmssd"
+      },
+      "hours": {
+       "type": "number",
+       "description": "how far back, default 24"
+      }
+     },
+     "required": [
+      "kind",
+      "field"
+     ]
+    }
+   }
+  ]
+ }
+}
