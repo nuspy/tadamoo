@@ -150,6 +150,14 @@ class Registry(unittest.TestCase):
             (Path(d) / "bin" / ("basalt.exe" if os.name == "nt" else "basalt")).write_bytes(b"x")
             self.assertTrue(engines.installed("basalt"))
 
+    def test_the_gpu_sentence_is_only_for_a_pc_that_has_the_basalt_engine(self):
+        no_gpu = {"name": None, "cc": None}
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(engines, "ROOT", Path(d)):
+            self.assertIsNone(engines.gpu_warning(no_gpu, "it"))
+            (Path(d) / "bin").mkdir()
+            (Path(d) / "bin" / ("basalt.exe" if os.name == "nt" else "basalt")).write_bytes(b"x")
+            self.assertIn("Nessuna GPU NVIDIA", engines.gpu_warning(no_gpu, "it"))
+
     def test_compatibility_with_a_reason(self):
         ok, code, _ = engines.compatible("basalt", machine(RTX5090))
         self.assertEqual((ok, code), (True, None))

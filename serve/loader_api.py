@@ -241,7 +241,7 @@ def info(svc, lang: str = "en") -> dict:
     out["safe"] = loader.safe(with_projectors(facts), system, holds, holds_vram, why=why)
     out["safe_why"] = {k: {"en": en, "it": it} for k, (en, it) in why.items()}
     out["gpu"] = out["plan"]["gpu"]
-    out["gpu_warning"] = {"it": hardware.gpu_warning(out["gpu"], "it"), "en": hardware.gpu_warning(out["gpu"], "en")}
+    out["gpu_warning"] = {"it": engines.gpu_warning(out["gpu"], "it"), "en": engines.gpu_warning(out["gpu"], "en")}
     out["reserve"] = {"default_mib": out["safe"]["engine.vram-reserve-mib"],
                       "warn_mib": loader.RESERVE_WARN_MIB, "vram_total": system.get("vram_total")}
     out["machine"] = loader.machine_settings()

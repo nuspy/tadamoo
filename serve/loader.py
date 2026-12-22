@@ -1078,7 +1078,7 @@ def shrink(values: dict) -> dict | None:
 def wizard_hardware(gpu_index: int = 0) -> dict:
     """Step 1: what this PC has - RAM, commit and page file, the processor, the NVIDIA GPU, the video adapters and
     which one shows the main monitor (detected; the user confirms it)."""
-    from serve import hardware
+    from serve import engines, hardware
     system = system_now(gpu_index)
     g = hardware.gpu(gpu_index)
     adapters = hardware.displays()
@@ -1086,7 +1086,7 @@ def wizard_hardware(gpu_index: int = 0) -> dict:
     share_used = used / limit if limit and used is not None else None
     return {"system": system, "cpu": hardware.cpu(), "gpu": g, "displays": adapters,
             "monitor": hardware.monitor_on(g, adapters), "page_file": hardware.page_file(),
-            "gpu_warning": {"it": hardware.gpu_warning(g, "it"), "en": hardware.gpu_warning(g, "en")},
+            "gpu_warning": {"it": engines.gpu_warning(g, "it"), "en": engines.gpu_warning(g, "en")},
             "commit_share_used": share_used,
             "can_measure": share_used is not None and share_used < MEASURE_COMMIT_MAX,
             "measure_commit_max": MEASURE_COMMIT_MAX, "saved": machine_settings(),

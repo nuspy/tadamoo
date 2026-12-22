@@ -84,6 +84,11 @@ def installed(engine_id: str) -> bool:
     return (ROOT / "bin" / e["dir"] / exe).is_file()
 
 
+def gpu_warning(g: dict, lang: str = "it") -> str | None:
+    """The sentence of hardware.gpu_warning, only where the Basalt-Plus engine is installed: a harness-only PC has no engine to run on this GPU."""
+    return hardware.gpu_warning(g, lang) if installed("basalt") else None
+
+
 def _sm_runs(sm, built) -> bool:
     """A build for compute capability X.y runs on X.z with z at or above y (binary compatibility inside a major)."""
     try:
