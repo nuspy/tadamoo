@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_link_title">TaDaMoo watch link</string>
+    <string name="watch_link_text">Carrying the voice between the watch and the PC</string>
+    <string name="watch_link_stop">Turn off</string>
+</resources>

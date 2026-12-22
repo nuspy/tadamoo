@@ -14,6 +14,7 @@ import 'jobs_screen.dart';
 import 'pc_power_screen.dart';
 import 'settings.dart';
 import 'settings_screen.dart';
+import 'watch_link.dart';
 import 'tasks_screen.dart';
 import 'voice.dart';
 
@@ -65,6 +66,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   static const settingsTab = 4;
   int tab = 0;
   late final AvatarController avatarController;
+  late final WatchLink watchLink;
   late final HumanPoller humans;
   late final ActionsFeed actions;
 
@@ -72,6 +74,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     avatarController = AvatarController(api: Api(widget.settings), settings: widget.settings, devices: widget.avatar, hub: widget.hub);
+    watchLink = WatchLink(widget.settings)..apply();
     if (!widget.settings.configured) tab = settingsTab;
     humans = HumanPoller(fetch: _humanRequests, show: _showHuman);
     actions = ActionsFeed(Api(widget.settings));
@@ -88,6 +91,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     humans.stop();
     actions.dispose();
     avatarController.dispose();
+    watchLink.dispose();
     super.dispose();
   }
 
@@ -162,7 +166,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       ConversationsPane(api: api, settings: widget.settings, voice: widget.voice, agent: true),
       AvatarScreen(controller: avatarController, active: tab == avatarTab),
       ActionsScreen(feed: actions, jobs: JobsScreen(api: api), tasks: TasksScreen(api: api)),
-      SettingsScreen(settings: widget.settings, voice: widget.voice, route: avatarController.route, hub: avatarController.hub),
+      SettingsScreen(settings: widget.settings, voice: widget.voice, route: avatarController.route, hub: avatarController.hub, watch: watchLink),
     ];
     return Scaffold(
       body: SafeArea(bottom: false, child: IndexedStack(index: tab, children: pages)),

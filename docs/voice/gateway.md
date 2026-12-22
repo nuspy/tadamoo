@@ -28,7 +28,7 @@ Text frames are JSON, binary frames are 16-bit little-endian mono PCM. Phone to 
 
 | Phone to PC | Meaning |
 |---|---|
-| `auth {token?, render_modes, device}` | first message; answered by `auth_ok` then `ready` (Render modes below) |
+| `auth {token?, render_modes, device}` | first message; answered by `auth_ok` then `ready` (Render modes below); `device` is `android`, or `watch` for the Galaxy Watch link, which declares no mode and gets the voice only ([watch](watch.md)) |
 | `start {mode: hold\|continuous, lang, sample_rate, duplex?, transcribe_only?}` then PCM, then `end` (hold) | one turn |
 | `start {duplex: true}` then PCM until `stop` | full duplex: the PC answers each utterance and the person can talk over it |
 | `text {text, lang}` | a typed or corrected sentence: the same turn without the STT |

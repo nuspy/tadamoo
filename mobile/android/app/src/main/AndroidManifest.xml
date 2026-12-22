@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- the watch link keeps a service in front so that the watch can talk with the phone in a pocket; Android asks a connected-device service for one of these -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
     <!-- Android 13 and later: the notifications that tell what waits for the person (standard ones, no service stays running) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
@@ -49,6 +53,11 @@
                 <action android:name="android.content.action.DOCUMENTS_PROVIDER"/>
             </intent-filter>
         </provider>
+        <!-- the watch link (Settings > Watch link): carries the voice between a Wear OS watch and the PC; mobile/wear is the watch's half -->
+        <service
+            android:name=".WatchRelayService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice"/>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

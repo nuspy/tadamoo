@@ -19,11 +19,15 @@ import 'server_key.dart';
 import 'server_prefs.dart';
 import 'settings.dart';
 import 'voice.dart';
+import 'watch_link.dart';
 
 /// The server's address and this phone's key come first and are always in view; the rest is the voice and the language.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key, required this.settings, required this.voice, required this.route, required this.hub});
+  const SettingsScreen({super.key, required this.settings, required this.voice, required this.route, required this.hub, this.watch});
   final AppSettings settings;
+
+  /// The Galaxy Watch link (null where there is none, as in the tests of other screens).
+  final WatchLink? watch;
   final Voice voice;
 
   /// The audio routing the Avatar tab uses, so that the choice made here is the one in use there.
@@ -263,6 +267,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const SizedBox(height: 8),
         AvatarVoiceSettings(settings: widget.settings, route: widget.route, hub: widget.hub, loadPersonas: _loadPersonas),
         const Divider(height: 32),
+        if (widget.watch != null) ...[
+          WatchLinkTile(settings: widget.settings, link: widget.watch!),
+          const Divider(height: 32),
+        ],
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           isThreeLine: true,

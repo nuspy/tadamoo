@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_link_title">Collegamento orologio TaDaMoo</string>
+    <string name="watch_link_text">Porta la voce tra l\'orologio e il PC</string>
+    <string name="watch_link_stop">Spegni</string>
+</resources>

@@ -56,6 +56,9 @@ class AppSettings extends ChangeNotifier {
   bool get autoSpeak => _prefs.getBool('autoSpeak') ?? false;
   bool get sendPlace => _prefs.getBool('sendPlace') ?? false;
 
+  /// The Galaxy Watch link (watch_link.dart): the phone carries the watch's voice to the PC while this is on.
+  bool get watchLink => _prefs.getBool('watchLink') ?? false;
+
   /// The Raspberry that switches the PC on and off ('' = its two default addresses on the Tailscale network).
   String get pcPowerAddress => _prefs.getString('pcPowerAddress') ?? '';
   String get speechLocale => _prefs.getString('speechLocale') ?? '';
@@ -140,6 +143,11 @@ class AppSettings extends ChangeNotifier {
 
   Future<void> setPcPowerAddress(String value) async {
     await _prefs.setString('pcPowerAddress', value.trim());
+    notifyListeners();
+  }
+
+  Future<void> setWatchLink(bool value) async {
+    await _prefs.setBool('watchLink', value);
     notifyListeners();
   }
 

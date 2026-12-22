@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TaDaMoo</string>
+    <string name="tap_to_talk">Tap to talk</string>
+    <string name="listening">Listening…</string>
+    <string name="thinking">Thinking…</string>
+    <string name="speaking">Speaking</string>
+    <string name="connecting">Connecting…</string>
+    <string name="no_phone">No phone connected to the watch</string>
+    <string name="phone_silent">Open TaDaMoo on the phone and turn on Watch link in Settings</string>
+    <string name="gateway_offline">The phone cannot reach the PC</string>
+    <string name="voice_not_loaded">The voice is not started on the PC</string>
+    <string name="unauthorized">The phone\'s key is not accepted by the PC</string>
+    <string name="mic_denied">The microphone is not allowed</string>
+    <string name="mic_failed">The microphone cannot start</string>
+    <string name="gateway_error">The PC reported an error</string>
+    <string name="notification_title">TaDaMoo is listening through the watch</string>
+</resources>

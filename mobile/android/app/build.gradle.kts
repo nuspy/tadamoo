@@ -34,6 +34,9 @@ android {
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static"); abiFilters += listOf("arm64-v8a") } }
     }
 
+    // the frames and the relay of the watch link, shared with the watch app (mobile/wear)
+    sourceSets["main"].java.srcDir("../../wear_shared")
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -65,4 +68,7 @@ dependencies {
     // ONNX Runtime runs the Wav2Lip model on the phone (Wav2LipEngine.kt).
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // the watch link: the Wearable channel to the watch, and the WebSocket to the PC's voice gateway
+    implementation("com.google.android.gms:play-services-wearable:19.0.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
