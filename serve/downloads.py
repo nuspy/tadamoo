@@ -38,7 +38,7 @@ API_TRIES = 3
 MAX_STALLS = 30                              # consecutive failures without a byte of progress
 DISK_MARGIN = 2 << 30
 LOG_LINES = 80
-_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._+()-]{0,200}$")
+_NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9._+() -]{0,200}$")
 _RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$", re.I)
 _REPO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
 _REV_RE = re.compile(r"^[0-9a-f]{40}$")
@@ -307,7 +307,7 @@ def access_check(repo: str, revision: str, path: str) -> str:
 # ---- the plan --------------------------------------------------------------------------------------------------
 def safe_name(path: str) -> str:
     name = path.rsplit("/", 1)[-1]
-    if not _NAME_RE.match(name) or _RESERVED.match(name) or name.endswith("."):
+    if not _NAME_RE.match(name) or _RESERVED.match(name) or name.endswith((".", " ")):
         raise DownloadError("name", "Nome di file non valido nel catalogo.", "Invalid file name in the catalog.")
     return name
 

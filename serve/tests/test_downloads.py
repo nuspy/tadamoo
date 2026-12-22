@@ -259,10 +259,11 @@ class Plan(Base):
         self.assertEqual(e.exception.status, 404)
 
     def test_names_cannot_leave_the_folder(self):
-        for bad in ("../x.gguf/..", "a b.gguf", "CON.gguf", "nul", "x.", ".hidden", "a:b.gguf"):
+        for bad in ("../x.gguf/..", " a.gguf", "a.gguf ", "x ", "CON.gguf", "nul", "x.", ".hidden", "a:b.gguf"):
             with self.assertRaises(downloads.DownloadError, msg=bad):
                 downloads.safe_name("dir/" + bad)
         self.assertEqual(downloads.safe_name("IQ3_S/Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt"), "Qwen3.8-FN-GSQ-RCO-IQ3_S.basalt")
+        self.assertEqual(downloads.safe_relpath("gguf/voices/Mandarin Chinese/Haoran_zh_M_1.wav"), "gguf/voices/Mandarin Chinese/Haoran_zh_M_1.wav")
 
 
 class Download(Base):

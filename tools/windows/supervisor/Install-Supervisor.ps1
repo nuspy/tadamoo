@@ -38,6 +38,28 @@ if (-not (Test-Path $tray) -and (Test-Path (Join-Path $published 'TaDaMooTray.ex
 foreach ($f in $sup, $tray) { if (-not (Test-Path $f)) { throw "$f is missing" } }
 
 $account = "$env:USERDOMAIN\$env:USERNAME"
+
+# The password is checked against the account before the service is made (New-Service does not check it, and a wrong one would fail at the first start): the
+# window opens again until the password is right, and stops only when the person cancels it. $Ask returns a credential or $null (cancelled); $Check says if it is right.
+function Get-CheckedCredential([scriptblock]$Ask, [scriptblock]$Check) {
+    while ($true) {
+        $cred = & $Ask
+        if (-not $cred) { return $null }
+        $why = ''
+        try { if (& $Check $cred) { return $cred }; $why = 'the password is not right for this account' } catch { $why = $_.Exception.Message }
+        Write-Warning "$why. Try again, or cancel to leave the service uninstalled."
+    }
+}
+
+function Test-AccountPassword([pscredential]$Cred) {
+    Add-Type -AssemblyName System.DirectoryServices.AccountManagement
+    $domain, $name = $Cred.UserName -split '\\', 2
+    if (-not $name) { $name = $domain; $domain = $env:COMPUTERNAME }
+    $local = $domain -in '.', $env:COMPUTERNAME
+    $ctx = if ($local) { New-Object System.DirectoryServices.AccountManagement.PrincipalContext('Machine', $env:COMPUTERNAME) }
+           else { New-Object System.DirectoryServices.AccountManagement.PrincipalContext('Domain', $domain) }
+    try { return $ctx.ValidateCredentials($name, $Cred.GetNetworkCredential().Password) } finally { $ctx.Dispose() }
+}
 $was = Get-CimInstance Win32_Service -Filter "Name='$old'" -ErrorAction SilentlyContinue
 if ($was) {
     if ($was.StartName -and $was.StartName -notmatch '^(LocalSystem|NT AUTHORITY\\)') { $account = $was.StartName -replace '^\.\\', "$env:COMPUTERNAME\" }
@@ -52,7 +74,8 @@ if (Get-Service $name -ErrorAction SilentlyContinue) {
     sc.exe config $name binPath= "`"$sup`" --service" DisplayName= "$display" | Out-Null
     if ($LASTEXITCODE) { throw 'sc.exe config failed' }
 } else {
-    $cred = Get-Credential -UserName $account -Message "The account the $display service runs as (the server starts in its folders)"
+    $cred = Get-CheckedCredential -Ask { Get-Credential -UserName $account -Message "The account the $display service runs as (the server starts in its folders)" } -Check { param($c) Test-AccountPassword $c }
+    if (-not $cred) { throw "cancelled: the $display service was not installed" }
     New-Service -Name $name -DisplayName $display -BinaryPathName "`"$sup`" --service" -StartupType Automatic -Credential $cred `
         -Description 'Starts TaDaMoo at boot, starts it again when it falls, and takes the tray icon''s commands.' | Out-Null
 }
