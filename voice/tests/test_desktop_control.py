@@ -71,7 +71,7 @@ def test_a_word_that_names_several_windows_or_none_is_said_and_nothing_is_closed
 
 def test_below_the_acting_levels_the_brain_can_only_look():
     t, c = tools([window(1, "A")], may_act=False)
-    assert t.names == ("list_windows",) and [s["function"]["name"] for s in t.schemas()] == ["list_windows"]
+    assert t.names == ("list_windows", "hand_to_agent") and [s["function"]["name"] for s in t.schemas()] == ["list_windows", "hand_to_agent"]
     assert "no tool named" in json.loads(t.run("close_window", {"window": "A"}))["error"] and c.done == []
     assert "cannot open, close or type" in t.note
 
@@ -130,8 +130,8 @@ def test_a_request_for_the_agent_goes_to_the_harness_and_at_a_low_level_the_dire
     brain, _ = auto(lambda t: {"route": "agent", "ask": False, "may_act": True})
     assert said(brain.respond_stream("cerca il prezzo della scheda")) == "harness:cerca il prezzo della scheda" and brain.direct.calls == []
     brain, _ = auto(lambda t: {"route": "direct", "ask": False, "may_act": False})
-    brain.respond_stream("chiudi la finestra")
-    assert brain.direct.calls[0][2]["tools"].names == ("list_windows",)
+    said(brain.respond_stream("chiudi la finestra"))
+    assert brain.direct.calls[0][2]["tools"].names == ("list_windows", "hand_to_agent")
 
 
 def test_a_risky_request_is_asked_first_and_done_only_after_a_yes_from_the_microphone():
@@ -165,3 +165,41 @@ def test_a_server_that_does_not_answer_is_said_and_nothing_is_done():
         raise ApiError("TaDaMoo does not answer", 0)
     brain = ModeBrain(Config(), Recorder("direct"), Recorder("harness"), "auto", decide=down)
     assert said(brain.respond_stream("apri il blocco note")) and brain.direct.calls == [] and brain.harness.calls == []
+
+
+# ---- quiet, and the hand-over to the agent ------------------------------------------------------------------------------------------
+
+class ScriptedApi:
+    """TaDaMoo's API for a direct brain: each request answers with the next scripted turn, a list of ("text", piece) and ("tool_calls", [...])."""
+
+    def __init__(self, turns):
+        self.turns, self.requests = list(turns), []
+
+    def chat_events(self, messages, max_tokens=400, timeout=120.0, temperature=None, extra=None):
+        self.requests.append((messages, extra))
+        yield from self.turns.pop(0)
+
+
+def test_a_desktop_turn_ends_with_the_instruction_to_stay_quiet_and_a_hand_over_stops_the_direct_brain():
+    from callbridge.brains import DirectBrain
+    api = ScriptedApi([[("tool_calls", [{"id": "c1", "name": "hand_to_agent", "arguments": "{}"}])]])
+    t, c = tools([window(1, "Untitled - Notepad")])
+    out = "".join(DirectBrain(Config(default_lang="en"), api).respond_stream("leggi cosa ho scritto", tools=t))
+    assert out == "" and t.handed_over and c.done == []
+    assert len(api.requests) == 1                                            # no second round: what follows is the agent's
+    last = api.requests[0][0][-1]["content"]
+    assert last.rstrip().endswith("]") and "say nothing" in last and "leggi cosa ho scritto" in last
+    assert "hand_to_agent" in [s["function"]["name"] for s in api.requests[0][1]["tools"]]
+
+
+def test_a_request_the_direct_brain_hands_over_is_answered_by_the_agent_told_to_be_brief():
+    from callbridge.desktop_tools import QUIET_AGENT
+
+    class Hands(Recorder):
+        def respond_stream(self, text, source="mic", **kw):
+            kw["tools"].handed_over = True
+            return super().respond_stream(text, source, **kw)
+    brain = ModeBrain(Config(), Hands("direct"), Recorder("harness"), "auto", decide=lambda t: {"route": "direct", "ask": False, "may_act": True})
+    brain.set_reply_language("English", "en")
+    assert said(brain.respond_stream("leggi cosa ho scritto")) == "direct:leggi cosa ho scritto" + "harness:leggi cosa ho scritto"
+    assert QUIET_AGENT in brain.harness.calls[0][2]["state"]

@@ -122,7 +122,7 @@ class DirectBrain:
         got = api.post(f"/api/personas/{slug}/compose", {"goal": text[:2000]})
         return str(got.get("system") or ""), str(got.get("memory") or "")
 
-    def messages(self, api, text: str, note: str = "", reply_language: str = "", tail: str = "") -> list[dict]:
+    def messages(self, api, text: str, note: str = "", reply_language: str = "", tail: str = "", quiet: str = "") -> list[dict]:
         """`tail`: the passages of the archives, put after the person's words in the last message (never in the system message, so the cached prefix stays) and not kept in the history."""
         persona, memory = self.compose(api, text)
         parts = [self.cfg.direct_system_prompt.strip()]
@@ -140,6 +140,8 @@ class DirectBrain:
             history = self._history[-keep:] if keep else []
         # the local time goes in the last message only, like the archives' passages: the cached prefix stays, and the history keeps the words alone
         said = f"{local_time_line(self.clock())}\n\n{text}"
+        if quiet:
+            said += f"\n\n{quiet}"
         return [{"role": "system", "content": "\n\n".join(p for p in parts if p)}, *history, {"role": "user", "content": f"{said}\n\n{tail}" if tail else said}]
 
     # -- the interface
@@ -156,7 +158,7 @@ class DirectBrain:
             found = k.fetch(text, how="speech")                   # inside the function's time budget; late or failed: no passages, and the note says so
             tail, note = found.block, ("; ".join(p for p in ("archives: " + ", ".join(found.names) if found.names else "", found.marker) if p))
         try:
-            for piece in self._answer(api, self.messages(api, text, context_note, reply_language, tail), tools):
+            for piece in self._answer(api, self.messages(api, text, context_note, reply_language, tail, tools.quiet if tools is not None else ""), tools):
                 raw.append(piece)
                 clean = stripper.feed(piece)
                 if clean:
@@ -197,6 +199,8 @@ class DirectBrain:
                                     "tool_calls": [{"id": c["id"] or f"call_{i}", "type": "function", "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}}
                                                    for i, c in enumerate(asked)]},
                         *({"role": "tool", "tool_call_id": c["id"] or f"call_{i}", "content": tools.run(c["name"], c["arguments"])} for i, c in enumerate(asked))]
+            if getattr(tools, "handed_over", False):
+                return                                                  # the agent takes the request: nothing more is said here
 
     def ask_stream(self, text: str, source: str = "remote") -> Iterator[str]:
         """The full answer for a screen or an analysis: the model alone, no personality, no memory, no history, nothing spoken-style."""
@@ -520,13 +524,23 @@ class ModeBrain:
             return iter([self._line(ASK_AGAIN)])
         return self._route(text, route, may_act, source, note)
 
+    def _agent(self, text: str, source: str, note: str) -> Iterator[str]:
+        from .desktop_tools import QUIET_AGENT
+        return self.harness.respond_stream(text, source, state="\n".join(p for p in (note, QUIET_AGENT) if p))
+
     def _route(self, text: str, route: str, may_act: bool, source: str, note: str) -> Iterator[str]:
         if route == "agent":
-            return self.harness.respond_stream(text, source, state=note) if note else self.harness.respond_stream(text, source)
+            return self._agent(text, source, note)
         from .desktop_tools import DesktopTools
         tools = DesktopTools(may_act)
-        return self.direct.respond_stream(text, source, context_note="\n".join(p for p in (note, tools.note) if p), reply_language=self._reply_name,
-                                          knowledge=self.knowledge, tools=tools)
+        return self._direct(text, source, note, tools)
+
+    def _direct(self, text: str, source: str, note: str, tools) -> Iterator[str]:
+        """The direct brain with the desktop tools; when it hands the request over (it cannot read a window), the agent answers it."""
+        yield from self.direct.respond_stream(text, source, context_note="\n".join(p for p in (note, tools.note) if p), reply_language=self._reply_name,
+                                              knowledge=self.knowledge, tools=tools)
+        if tools.handed_over:
+            yield from self._agent(text, source, note)
 
     def respond_stream(self, text: str, source: str = "mic", context_note: str = "") -> Iterator[str]:
         line = self._state_line()

@@ -16,7 +16,7 @@ log = logging.getLogger("callbridge.desktop_tools")
 
 WINDOWS_SHOWN = 25
 WINDOW_WAIT_S = 1.0
-READ_ONLY = ("list_windows",)
+READ_ONLY = ("list_windows", "hand_to_agent")
 
 SCHEMAS = {
     "list_windows": {"type": "function", "function": {
@@ -37,11 +37,21 @@ SCHEMAS = {
     "press_keys": {"type": "function", "function": {
         "name": "press_keys", "description": "Press a key or a combination: Enter, Ctrl+S, Alt+Tab, Win+D, F5.",
         "parameters": {"type": "object", "properties": {"keys": {"type": "string"}}, "required": ["keys"]}}},
+    "hand_to_agent": {"type": "function", "function": {
+        "name": "hand_to_agent", "description": "Hand the whole request to the agent, which can read what is written or shown in a window or on the screen, search the web, files and mail, and do several steps. "
+                                               "Call it, without saying anything first, whenever the request needs any of that: you cannot read the content of a window yourself.",
+        "parameters": {"type": "object", "properties": {}}}},
 }
 
-NOTE = ("You can act on the person's desktop with tools: list_windows, open_program, close_window, focus_window, type_text, press_keys. Use them only for what was asked, "
-        "then say in one short sentence what you did. If several windows could be the one meant, say which and ask. If a tool fails, say so plainly.")
-NOTE_READ_ONLY = "You can only look at the windows open on the person's desktop (list_windows); you cannot open, close or type anything at this level: say so if asked."
+NOTE = ("You can act on the person's desktop with tools: list_windows, open_program, close_window, focus_window, type_text, press_keys. You cannot read the content of a window: "
+        "for that, or for a search or several steps, call hand_to_agent. Do only what was asked. "
+        + "Say nothing after an action that worked: the person sees it. Speak only to ask which window when several could be the one meant, to ask what you did not understand, or to say plainly that a tool failed.")
+NOTE_READ_ONLY = ("You can only look at the windows open on the person's desktop (list_windows); you cannot open, close or type anything at this level: say so in a few words if asked. "
+                  "For anything that needs reading the screen, a search or several steps, call hand_to_agent. Otherwise say nothing more than what was asked.")
+# last in the person's turn, where it weighs most: the desktop mode is a tool, not a conversation
+QUIET = ("[Desktop control. Do what was asked, then say nothing, or at most two or three words. No comments, jokes, advice or remarks about the time or the hour or sleep; "
+         "no repeating what the person sees. Speak more only to ask what you did not understand.]")
+QUIET_AGENT = "Voice desktop control: answer in the fewest words that are useful; no chat, no comments about the time or sleep; ask only what you need to go on."
 
 _computer: Computer | None = None
 
@@ -62,6 +72,8 @@ class DesktopTools:
         self.may_act = may_act
         self.names = tuple(SCHEMAS) if may_act else READ_ONLY
         self.note = NOTE if may_act else NOTE_READ_ONLY
+        self.quiet = QUIET
+        self.handed_over = False                                       # the brain asked for the agent: the rest of the turn is the agent's
 
     @property
     def computer(self) -> Computer:
@@ -111,6 +123,10 @@ class DesktopTools:
         if not found:
             raise ComputerError(f"no window matches {text!r}: call list_windows and use its number")
         raise ComputerError("several windows match: " + "; ".join(f"{w.id} {w.title[:40]} ({w.app})" for w in found[:6]) + ". Ask which one, or use its number.")
+
+    def _hand_to_agent(self, args: dict) -> dict:
+        self.handed_over = True
+        return {"done": "handed to the agent"}
 
     def _open_program(self, args: dict) -> dict:
         name = str(args.get("name") or "").strip()
