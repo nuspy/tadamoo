@@ -2,7 +2,7 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 22/12/2026 02:50. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 22/12/2026 03:10. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
@@ -10,7 +10,7 @@ _Aggiornato il 22/12/2026 02:50. Generato da `docs/roadmap.json`: non si modific
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 6 |
-| in attesa | 26 |
+| in attesa | 27 |
 | non iniziato | 9 |
 
 ## Il motore: adapter fusi all'avvio
@@ -2626,10 +2626,6 @@ Dal 19 al 21 dicembre. TaDaMoo segnala un suo limite, te lo chiede in chat, stud
 - La qualità di una proposta cambia da uno studio all'altro sullo stesso limite: in una prova lo strumento era registrato solo con il telefono acceso (il giudice l'ha detto), in un'altra era giusto.
 - La proposta non è mai stata installata: «funziona» vuol dire che i suoi test e quelli dei dintorni passano con i file al posto di quelli veri, non che è stata usata.
 
-### 159. Intercettare gli avvisi di movimento senza far guardare il video al PC (todo)
-
-Non vuoi il PC a decodificare tutto il giorno. Gli eventi ONVIF di movimento della telecamera sono stati provati il 22 dicembre con te che passavi sotto: restano sempre «acceso», strada scartata. Restano la notifica «movimento rilevato» dell'app Jooan sul telefono (letta con adb; serve il nome dell'app) o un dispositivo a basso consumo sempre acceso.
-
 ### 160. Smart Home: urlare «emergenza, c'è una rapina» avvia la chiamata (todo)
 
 Le parole si scrivono nella scheda, ma il servizio vocale non le ascolta ancora.
@@ -2915,6 +2911,10 @@ Tua richiesta del 20 dicembre, modo A scelto da te. Fatto: restano definiti i 25
 
 - Un modello che non vede la definizione può non pensare allo strumento: va misurato con il modello locale prima di cambiare il predefinito.
 
+### 159. Intercettare gli avvisi di movimento senza far guardare il video al PC (in attesa)
+
+Per il viaggio resta il rilevamento fatto dal PC sul flusso (circa 0,2% del PC), con invio dei filmati al server. Al ritorno: osservare il traffico della telecamera passandolo dall'hotspot del PC per capire da che porta parte l'avviso verso il cloud. Scartati: eventi ONVIF (sempre «acceso»), registro SDK dell'app (offuscato). Il router è un Sagemcom/TIM: poco accesso.
+
 ### 162. Smart Home: scelte tue per attivare tutto (decisione aperta)
 
-Cartella e giorni di conservazione sul server Tadamoo; il tuo numero per la chiamata a te; l'indirizzo in ungherese da approvare; se rimettere una password sul flusso. Le chiamate vere si provano con un numero di prova, mai con il 112.
+Giorni di conservazione dei filmati sul server; il tuo numero per la chiamata a te; l'indirizzo in ungherese da approvare; se rimettere una password sul flusso; se far partire la sorveglianza da sola con l'applicazione. Le chiamate vere si provano con un numero di prova, mai con il 112.

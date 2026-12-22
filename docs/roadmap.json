@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "22/12/2026 02:50",
+ "stamp": "22/12/2026 03:10",
  "groups": [
   {
    "id": "engine",
@@ -3402,11 +3402,11 @@
   {
    "id": "rm159",
    "num": 159,
-   "group": "todo",
-   "status": "todo",
+   "group": "wait",
+   "status": "wait",
    "branch": "",
    "title": "Intercettare gli avvisi di movimento senza far guardare il video al PC",
-   "summary": "Non vuoi il PC a decodificare tutto il giorno. Gli eventi ONVIF di movimento della telecamera sono stati provati il 22 dicembre con te che passavi sotto: restano sempre «acceso», strada scartata. Restano la notifica «movimento rilevato» dell'app Jooan sul telefono (letta con adb; serve il nome dell'app) o un dispositivo a basso consumo sempre acceso."
+   "summary": "Per il viaggio resta il rilevamento fatto dal PC sul flusso (circa 0,2% del PC), con invio dei filmati al server. Al ritorno: osservare il traffico della telecamera passandolo dall'hotspot del PC per capire da che porta parte l'avviso verso il cloud. Scartati: eventi ONVIF (sempre «acceso»), registro SDK dell'app (offuscato). Il router è un Sagemcom/TIM: poco accesso."
   },
   {
    "id": "rm160",
@@ -3433,7 +3433,7 @@
    "status": "decision",
    "branch": "",
    "title": "Smart Home: scelte tue per attivare tutto",
-   "summary": "Cartella e giorni di conservazione sul server Tadamoo; il tuo numero per la chiamata a te; l'indirizzo in ungherese da approvare; se rimettere una password sul flusso. Le chiamate vere si provano con un numero di prova, mai con il 112."
+   "summary": "Giorni di conservazione dei filmati sul server; il tuo numero per la chiamata a te; l'indirizzo in ungherese da approvare; se rimettere una password sul flusso; se far partire la sorveglianza da sola con l'applicazione. Le chiamate vere si provano con un numero di prova, mai con il 112."
   }
  ]
 }
