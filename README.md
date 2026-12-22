@@ -90,6 +90,7 @@ Everything below is in the repository. The [manual](docs/harness-manual.md) says
 - **Voice.** Speech recognition (Whisper) and synthesis with Kokoro, Piper, XTTS v2, Qwen3-TTS, ZONOS3-Mini, Orpheus and Dia, a voice for each personality, cloned voices kept on your PC.
 - **Avatars.** A face with a voice: on the phone with Wav2Lip or mouth shapes, with no GPU; on the PC with MuseTalk, Wav2Lip v2, SadTalker and ER-NeRF, or one trained once from a video of the person (Ultralight-Digital-Human, FeatherTalk). Each has the personality and the memory of its own.
 - **Talks like a person.** You can interrupt it: the voice lowers and it remembers what it had not yet said. It follows the language you speak. Hold to talk or continuous, dictation with a hotkey, push-to-talk and clipboard history on the desktop, and an ESP32 terminal.
+- **Controls the desktop by voice.** In the Automatic mode a small decision model (Models > Decisional) sends each request to the quick chat or to the agent. The quick chat opens and closes programs and windows, types and presses keys, and asks you out loud before anything risky. Ctrl+Shift+F3 starts it by voice, Ctrl+Shift+F6 with the avatar.
 - **Phone and meetings.** The assistant can join Meet, Teams or Zoom as an announced guest and suggest answers, and place or answer calls through a GSM modem, the phone, or a dedicated USB Bluetooth radio with no cable and no adb, behind one policy that asks every time. A call is answered at the ring you choose; the Phone tab keeps the log with the full transcript and a summary, and each call has its own settings (brain, voice, language, how it ends). See [voice](docs/voice/service.md) and [calls](docs/voice/calls.md).
 - **Telegram.** A bot that talks to the agent with the same functions. See [Telegram](docs/telegram.md).
 - **Import** from callAPIcall: personas, videos, memory and the prepared avatar.
@@ -149,15 +150,15 @@ The server also speaks both APIs outward, on two ports: **7233** is the loaded m
 
 ## Install
 
-**Current release: 5.3, *auspicious-rod*.**
+**Current release: 5.4, *auspicious-turnip*.**
 
 | What | Where | For |
 |---|---|---|
-| **Windows**, complete | [windows-v5.3](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.3) | the app, the engine, the server and Python on one PC |
-| **Windows**, harness without the inference engine | [windows-harness-v5.3](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.3) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
-| **Linux**, complete | [linux-complete-v5.3](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.3) | the harness, the installer and the Basalt-Plus engine |
-| **Linux**, server | [server-linux-v5.3](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.3) | the harness and the installer |
-| **Android** | [android-v5.3](https://github.com/nuspy/tadamoo/releases/tag/android-v5.3) | the phone app |
+| **Windows**, complete | [windows-v5.4](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.4) | the app, the engine, the server and Python on one PC |
+| **Windows**, harness without the inference engine | [windows-harness-v5.4](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.4) | the app, the server and Python, answering through the providers; no Basalt-Plus (see [the package](docs/windows-harness.md)) |
+| **Linux**, complete | [linux-complete-v5.4](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.4) | the harness, the installer and the Basalt-Plus engine |
+| **Linux**, server | [server-linux-v5.4](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.4) | the harness and the installer |
+| **Android** | [android-v5.4](https://github.com/nuspy/tadamoo/releases/tag/android-v5.4) | the phone app |
 | **Mac** | compile from this repository | the window on a server (prepared in [deploy/mac](deploy/mac/README.md)) |
 
 agent-desktop and agent-browser (Vercel Labs, Apache-2.0) are built from `third_party/` and ship inside the Windows and Linux packages.
@@ -165,7 +166,7 @@ agent-desktop and agent-browser (Vercel Labs, Apache-2.0) are built from `third_
 On Linux:
 
 ```
-tar xzf TaDaMoo-linux-complete-v5.3.tar.gz && cd tadamoo-5.3
+tar xzf TaDaMoo-linux-complete-v5.4.tar.gz && cd tadamoo-5.4
 sudo deploy/linux/install.sh install --components harness,basalt --public-name tadamoo.example.org --proxy nginx --generate-key
 ```
 
