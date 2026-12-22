@@ -17,8 +17,9 @@ from `dist\cache`), `-NoSetup` (stop after the `.ifp` and build the setup by han
 
 It grows by itself and has a name: `<name>_(v_<version>_<subversion>)`, for example `bizarre-smarttv_(v_1_1)`.
 The subversion goes up by one at every run that succeeds (a failed run uses no number); `-NewVersion` raises the version
-by one, starts the subversion again and makes a new name. The name belongs to the version, is made with
-[unique-namer](https://github.com/aziele/unique-namer) (MIT, used only while building, not shipped) and is never one
+by one, starts the subversion again and makes a whole new name. The first word of the name belongs to the version and stays while the subversion goes up;
+the second word is new at every subversion. The words come from
+[unique-namer](https://github.com/aziele/unique-namer) (MIT, used only while building, not shipped) and a name is never one
 used before. The numbers and the names used are in `VERSION` at the repository root; commit it when you like. The setup's
 file name, the InstallForge version (`<version>.<subversion>`), the app's window title, tray tip and file properties, and
 the `VERSION` file inside the installed folder all show it.

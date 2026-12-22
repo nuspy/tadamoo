@@ -28,8 +28,9 @@
 
     The version. The subversion goes up by one at every successful run. The name belongs to the version: it is made
     once, with unique-namer (MIT, https://github.com/aziele/unique-namer, its word lists are also in tadamoo/namer_words.py, for the names of conversations), never
-    repeats one used before and stays the same while the subversion goes up. To start a new version (the version goes
-    up by one, the subversion starts again and a new name is made) run it once with -NewVersion. VERSION holds the
+    repeats one used before. Its first word stays for the whole version; the second word is new at every subversion (the name of 5.3, auspicious-rod, becomes
+    auspicious-<another word> in 5.4). To start a new version (the version goes
+    up by one, the subversion starts again and a whole new name is made) run it once with -NewVersion. VERSION holds the
     numbers and the names used; the setup, the app (window title, tray, file properties) and the file names show them.
 
     The installer puts the folder in C:\Program Files\Tadamoo\TaDaMoo and runs
@@ -157,6 +158,17 @@ try {
         throw 'could not make a name that was not used before'
     }
 
+    # the name of a new subversion: the first word belongs to the version and stays, the second is new every time and never one used before
+    function New-SubName([string]$Current, [string[]]$Used) {
+        $first = $Current.Split('-')[0]
+        for ($i = 0; $i -lt 200; $i++) {
+            $second = (New-ReleaseName $Used).Split('-', 2)[1]
+            $n = '{0}-{1}' -f $first, $second
+            if ($Used -notcontains $n -and $second -notmatch '-' -and "$first-$second" -ne $Current) { return $n }
+        }
+        throw 'could not make a second word that was not used before'
+    }
+
     $curVersion = 1; $curSub = 0; $relName = ''; $usedNames = @()
     if (Test-Path $VersionFile) {
         try { $st = Get-Content -Raw -Encoding UTF8 $VersionFile | ConvertFrom-Json } catch { throw "VERSION is not valid JSON: $VersionFile" }
@@ -169,6 +181,10 @@ try {
     if ($NewVersion -and $relName) { $curVersion++; $curSub = 0; $relName = '' }
     if ($Name -and $usedNames -contains $Name) { throw "the release name '$Name' was used before" }
     if (-not $relName) { $relName = if ($Name) { $Name } else { New-ReleaseName $usedNames }; $usedNames += $relName; $curSub = 0 }
+    elseif (-not $NoEngine -and -not $NewVersion) {          # a new subversion: the same first word, a new second word (the harness setup of the same run keeps the name)
+        $relName = if ($Name) { $Name } else { New-SubName $relName $usedNames }
+        $usedNames += $relName
+    }
     $newSub = if ($NoEngine) { [Math]::Max(0, $curSub) } else { $curSub + 1 }          # the harness setup is of the version just built, not a new one
     $ReleaseLabel = '{0}_(v_{1}_{2})' -f $relName, $curVersion, $newSub       # the name shown everywhere
     $Version = '{0}.{1}' -f $curVersion, $newSub                              # the number InstallForge takes
