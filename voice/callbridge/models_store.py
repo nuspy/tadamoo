@@ -137,6 +137,13 @@ def piper_installed_voices(where: str, probes) -> list[str]:
             if p.endswith(".onnx") and os.path.isfile(os.path.join(where, p)) and os.path.isfile(os.path.join(where, p + ".json"))]
 
 
+def stt_model_id(cfg) -> str:
+    """The catalog id of the speech-to-text weights the config asks for: Cohere Transcribe 2 (the 2B or the Nano) or the Whisper size."""
+    if (getattr(cfg, "stt_engine", "whisper") or "whisper") == "cohere":
+        return "cohere-transcribe-2" + ("" if (getattr(cfg, "stt_cohere_model", "") or "2b") == "2b" else "-nano")
+    return "whisper-" + str(getattr(cfg, "stt_model", "") or "")
+
+
 def is_installed(model_id: str, base: str | None = None) -> bool:
     """True when the folder holds what a finished download recorded (each file there, of the recorded size), else every probe file.
 

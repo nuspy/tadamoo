@@ -528,3 +528,15 @@ def test_cohere_waits_for_its_environment_to_be_installed(tmp_path, monkeypatch)
     catalog.wait_env_installed(cfg, "cohere", told.append)
     assert told == ["ambiente in installazione"] and waits, "it says it waits, and waits until the marker is gone"
     assert stt_shared.python_cohere(cfg).endswith("python.exe" if os.name == "nt" else "python")
+
+
+def test_the_stt_model_that_must_be_installed_follows_the_engine():
+    """/transcribe said 'Whisper small is not installed' with Cohere Nano chosen: the id asked for follows the engine."""
+    from callbridge import models_store
+    nano = SimpleNamespace(stt_engine="cohere", stt_cohere_model="nano", stt_model="small")
+    big = SimpleNamespace(stt_engine="cohere", stt_cohere_model="2b", stt_model="small")
+    whisper = SimpleNamespace(stt_engine="whisper", stt_cohere_model="nano", stt_model="small")
+    assert models_store.stt_model_id(nano) == "cohere-transcribe-2-nano"
+    assert models_store.stt_model_id(big) == "cohere-transcribe-2"
+    assert models_store.stt_model_id(whisper) == "whisper-small"
+    assert all(models_store.stt_model_id(c) in models_store.MODELS for c in (nano, big, whisper))

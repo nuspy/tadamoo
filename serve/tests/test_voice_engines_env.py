@@ -52,7 +52,8 @@ def test_the_avatar_is_an_overlay_on_the_voice_python_and_the_others_are_not():
 
 def test_with_uv_the_environment_and_the_packages_come_from_uv_with_the_gpu_index():
     steps = env.plan(["voxcpm"], Path("R"), base_python="BASE", have_uv=True)           # a base Python given: this server's own Python is not the one used
-    assert [s["what"] for s in steps] == ["environment", "packages"]
+    assert [s["what"] for s in steps] == ["environment", "packages", "check"]          # the check is the first import, made here and not at the engine's first start
+    assert "--compile-bytecode" in steps[1]["argv"]
     assert steps[0]["argv"][1:4] == ["venv", "--python", "3.12"]
     packages = steps[1]["argv"]
     assert "--extra-index-url" in packages and packages[packages.index("--extra-index-url") + 1].endswith("/cu128")
@@ -62,10 +63,10 @@ def test_with_uv_the_environment_and_the_packages_come_from_uv_with_the_gpu_inde
 def test_a_code_repository_is_cloned_at_its_commit_and_installed_editable_when_the_manifest_says_so():
     steps = env.plan(["moss-nano"], Path("R"), have_uv=False)
     kinds = [s["what"] for s in steps]
-    assert kinds == ["environment", "packages", "clone", "checkout", "editable"]
+    assert kinds == ["environment", "packages", "check", "clone", "checkout", "editable"]
     spec = env.manifest()["engines"]["moss-nano"]["repos"][0]
-    assert steps[3]["argv"][-1] == spec["commit"] and len(spec["commit"]) == 40
-    assert "-e" in steps[4]["argv"]
+    assert steps[4]["argv"][-1] == spec["commit"] and len(spec["commit"]) == 40
+    assert "-e" in steps[5]["argv"]
 
 
 def test_an_existing_environment_is_left_alone(tmp_path):

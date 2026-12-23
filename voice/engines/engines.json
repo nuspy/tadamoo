@@ -1,7 +1,7 @@
 {
   "index": {"cu128": "https://download.pytorch.org/whl/cu128", "cu130": "https://download.pytorch.org/whl/cu130", "cpu": "https://download.pytorch.org/whl/cpu"},
   "engines": {
-    "xtts": {
+    "xtts": { "check": "import numpy, torch",
       "name": "XTTS v2",
       "serves": ["xtts"],
       "size_gb": 5,
@@ -10,7 +10,7 @@
       "requirements": "requirements/xtts.txt",
       "index": "cu128"
     },
-    "dia": {
+    "dia": { "check": "import numpy, torch",
       "name": "Dia and Qwen3-TTS",
       "serves": ["dia", "qwen3tts"],
       "size_gb": 6,
@@ -20,7 +20,7 @@
       "index": "cu128",
       "wheels": ["qwentts_cpp_python-0.5.0+cu13win-py3-none-win_amd64.whl"]
     },
-    "orpheus": {
+    "orpheus": { "check": "import numpy, torch",
       "name": "Orpheus",
       "serves": ["orpheus"],
       "size_gb": 5,
@@ -29,7 +29,7 @@
       "requirements": "requirements/orpheus.txt",
       "index": "cu128"
     },
-    "voxcpm": {
+    "voxcpm": { "check": "import numpy, torch",
       "name": "VoxCPM2",
       "serves": [],
       "size_gb": 5,
@@ -38,7 +38,7 @@
       "requirements": "requirements/voxcpm.txt",
       "index": "cu128"
     },
-    "moss-nano": {
+    "moss-nano": { "check": "import numpy, torch",
       "name": "MOSS-TTS Nano",
       "serves": [],
       "size_gb": 4,
@@ -48,7 +48,7 @@
       "index": "cu128",
       "repos": [{"dir": "moss-nano-repo", "url": "https://github.com/OpenMOSS/MOSS-TTS-Nano.git", "commit": "dc75ef90620157bc73cd2950614c79b4eba3ee01", "editable": true}]
     },
-    "moss-tts": {
+    "moss-tts": { "check": "import numpy, torch",
       "name": "MOSS-TTS Realtime",
       "serves": [],
       "size_gb": 4,
@@ -58,17 +58,17 @@
       "index": "cu128",
       "repos": [{"dir": "moss-tts-repo", "url": "https://github.com/OpenMOSS/MOSS-TTS.git", "commit": "6d24d68d3cb785c9ce8b627e18e1ae83c162c7f0", "editable": true}]
     },
-    "zonos3": {
+    "zonos3": { "check": "import numpy",
       "name": "ZONOS3-Mini",
       "serves": ["zonos3", "zonos3full"],
       "then_backend": true,
-      "size_gb": 4,
+      "size_gb": 4, "size_gb_cpu": 0.4,
       "python": "3.12",
       "requirements": "requirements/zonos3.txt",
       "repos": [{"dir": "zonos3-repo", "url": "https://github.com/Zyphra/ZONOS3-Mini.git", "commit": "77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74", "submodules": true}],
       "then": "tools/windows/build_zonos3.ps1"
     },
-    "cohere": {
+    "cohere": { "check": "import numpy, torch, transformers",
       "name": "Cohere Transcribe 2",
       "serves": ["cohere"],
       "size_gb": 4,
@@ -78,7 +78,7 @@
       "index": "cu130",
       "platform": {"macos": {"requirements": "requirements/cohere-macos.txt", "index": ""}}
     },
-    "decision": {
+    "decision": { "check": "import numpy, torch",
       "name": "Decision engines (small models that choose)",
       "serves": [],
       "size_gb": 6,
@@ -89,10 +89,10 @@
       "index": "cu130",
       "then": "tools/windows/build_decision_kernels.ps1"
     },
-    "avatar": {
+    "avatar": { "check": "import numpy",
       "name": "Avatar (MuseTalk)",
       "serves": ["musetalk"],
-      "size_gb": 6,
+      "size_gb": 6, "size_gb_cpu": 1.5,
       "then_backend": true,
       "slow_on_cpu": true,
       "python": "3.10",

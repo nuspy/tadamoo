@@ -116,10 +116,10 @@ def requirements_file(name: str, profile: str) -> str:
 
 
 def size_gb(name: str, profile: str) -> Optional[float]:
-    """The download of an engine's environment for this profile, in GB: the manifest's `size_gb_cpu` where there is no CUDA to download."""
+    """The download of an engine's environment for this profile, in GB: the manifest's `size_gb_cpu` where there is no CUDA to download (never the CUDA size)."""
     from serve import hw_profile
     spec = manifest()["engines"][name]
-    return spec.get("size_gb") if hw_profile.cuda(profile) else spec.get("size_gb_cpu", spec.get("size_gb"))
+    return spec.get("size_gb") if hw_profile.cuda(profile) else spec.get("size_gb_cpu")
 
 
 def this_platform() -> str:
@@ -170,10 +170,12 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
             steps.append(_step(name, "requirements", [sys.executable, "-m", "serve.voice_engines_env", "requirements", name, profile, req],
                                f"the requirements of {name} for a PC with {profile}: PyTorch on the CPU, no CUDA packages"))
         if uv:
-            argv = [str(uv), "pip", "install", "--python", py, "-r", req, "--index-strategy", "unsafe-best-match"]
+            argv = [str(uv), "pip", "install", "--python", py, "-r", req, "--index-strategy", "unsafe-best-match", "--compile-bytecode"]
         else:
             argv = [py, "-m", "pip", "install", "-r", req]
         steps.append(_step(name, "packages", argv + (["--extra-index-url", index] if index else [])))
+        if spec.get("check"):                                        # the first import, here: it is the slow one (bytecode, the antivirus), so the engine's first start is not
+            steps.append(_step(name, "check", [py, "-c", spec["check"]], f"the first import of {name}: {spec['check']}"))
         backend = hw_profile.native_backend(profile)
         for wheel in spec.get("wheels", []):
             wheel = wheel_for(wheel, profile)

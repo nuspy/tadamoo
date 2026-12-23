@@ -25,16 +25,11 @@
   function jobBox(api) {
     const j = job(), box = el("div", "ve-job");
     box.setAttribute("role", "status");
-    if (j.phase === "running") {
-      box.append(el("p", "ve-line", T("ve.running", j.engines.join(", "))));
-      if (j.steps_total) box.append(el("p", "ve-line", T("ve.step", j.step_index, j.steps_total, j.step || "")));
-      const last = (j.log || []).slice(-1)[0];
+    if (j.phase !== "idle") {
+      box.append(window.ProgressBar.render(window.ProgressBar.fromJob(j, { id: "ve-bar", onStop: () => stop(api), onRetry: () => install(api, (j.engines || [])[0]) })));
+      const last = j.phase === "running" ? (j.log || []).slice(-1)[0] : "";
       if (last) box.append(el("p", "ve-log", last.slice(0, 200)));
-      if ((j.waiting || []).length) box.append(el("p", "vt-help", T("ve.waiting", j.waiting.join(", "))));
-      box.append(btn(T("ve.stop"), "ghost", () => stop(api), "ve-stop"));
-    } else if (j.phase === "done") box.append(el("p", "ve-line", T("ve.done")));
-    else if (j.phase === "cancelled") box.append(el("p", "ve-line", T("ve.cancelled")));
-    else if (j.phase === "failed") { const p = el("p", "ve-line", T("ve.failed", j.error || "")); p.setAttribute("role", "alert"); box.append(p); }
+    }
     (j.warnings || []).forEach(w => box.append(el("p", "vt-help", T("ve.warn", w))));
     box.hidden = j.phase === "idle";
     return box;
@@ -80,18 +75,15 @@
     const j = job(), mine = running() && j.engines.includes(e.id);
     if (e.slow_on_cpu) root.append(el("p", "vt-help", T("ve.slow_cpu", e.name)));
     if (!mine && j.phase === "failed" && (j.engines || []).includes(e.id)) {                           // what went wrong stays in front of the button that tries again
-      const bad = el("p", "ve-line", T("ve.failed", j.error || ""));
-      bad.setAttribute("role", "alert");
-      root.append(bad);
+      root.append(window.ProgressBar.render(window.ProgressBar.fromJob(j, { id: "ve-bar-" + e.id, onRetry: () => install(api, e.id) })));
       (j.log || []).slice(-3).forEach(line => root.append(el("p", "ve-log", line.slice(0, 200))));
       (j.warnings || []).forEach(w => root.append(el("p", "vt-help", T("ve.warn", w))));
     }
     if (mine) {
       root.append(el("p", "vt-help", T("ve.slot.making", e.name)));
-      if (j.steps_total) root.append(el("p", "ve-log", T("ve.step", j.step_index, j.steps_total, j.step || "")));
+      root.append(window.ProgressBar.render(window.ProgressBar.fromJob(j, { id: "ve-bar-" + e.id, onStop: () => stop(api) })));
       const last = (j.log || []).slice(-1)[0];
       if (last) root.append(el("p", "ve-log", last.slice(0, 160)));
-      root.append(btn(T("ve.stop"), "ghost", () => stop(api), "ve-stop-" + e.id));
       return;
     }
     if (!weightsHere) { root.append(el("p", "vt-help", T("ve.slot.after", e.size_gb || "?"))); return; }

@@ -66,6 +66,7 @@ class Installer:
             s = dict(self._state)
             s["log"] = list(s["log"][-LOG_LINES:])
             s["waiting"] = list(self._waiting)
+            s["parts"] = [dict(p) for p in s.get("parts") or []]
             return s
 
     def running(self) -> bool:
@@ -94,6 +95,7 @@ class Installer:
         s = dict(self._state)
         s["log"] = list(s["log"][-LOG_LINES:])
         s["waiting"] = list(self._waiting)
+        s["parts"] = [dict(p) for p in s.get("parts") or []]
         return s
 
     def cancel(self) -> bool:
@@ -146,13 +148,17 @@ class Installer:
                 if (base / (name + PARTIAL)).exists() and folder.exists():          # a half-made one from a run that did not end: made again from nothing
                     shutil.rmtree(folder, ignore_errors=True)
                 steps = [s for s in env.plan([name], base, self._base_python(name)) if s["what"] != "exists"]
-                self._set(engine=name, steps_total=len(steps), step_index=0)
+                estimate = int((env.size_gb(name, env.current_profile()) or 0) * 1e9)
+                self._set(engine=name, steps_total=len(steps), step_index=0, bytes_total=estimate, bytes_done=0, estimated=True,
+                          parts=[{"name": s["what"], "state": "pending"} for s in steps])
+                stop_measure = self._measure(folder, estimate)
                 (base / (name + PARTIAL)).write_text("1")
                 made.append(name)
                 for i, step in enumerate(steps, 1):
                     if self._cancel.is_set():
                         raise _Stopped()
                     self._set(step=step["what"], step_index=i)
+                    self._part(i - 1, "running")
                     if step["note"]:
                         self._line(f"[{name}] {step['note']}")
                         if not step["argv"]:
@@ -165,7 +171,10 @@ class Installer:
                     if self._cancel.is_set():
                         raise _Stopped()
                     if code != 0:
+                        self._part(i - 1, "failed")
                         raise _Failed(f"{name}: {step['what']} failed (code {code})")
+                    self._part(i - 1, "done")
+                stop_measure.set()
                 (base / (name + PARTIAL)).unlink(missing_ok=True)
                 made.remove(name)
             self._finish("done")
@@ -181,6 +190,33 @@ class Installer:
         finally:
             self._proc = None
             self._next()
+
+    def _part(self, index: int, state: str) -> None:
+        with self._lock:
+            parts = self._state.get("parts") or []
+            if 0 <= index < len(parts):
+                parts[index]["state"] = state
+
+    def _measure(self, folder: Path, total: int) -> threading.Event:
+        """Fills the bar with what the environment's folder weighs now against its expected size: the log of uv and pip says no bytes."""
+        stop = threading.Event()
+
+        def size() -> int:
+            n = 0
+            for dirpath, _dirs, files in os.walk(folder):
+                for f in files:
+                    try:
+                        n += os.path.getsize(os.path.join(dirpath, f))
+                    except OSError:
+                        pass
+            return n
+
+        def loop() -> None:
+            while not stop.wait(2.0) and not self._cancel.is_set() and self._state["phase"] == "running":
+                done = size()
+                self._set(bytes_done=min(done, total) if total else done)
+        threading.Thread(target=loop, name="engine-install-size", daemon=True).start()
+        return stop
 
     def _base_python(self, name: str) -> str:
         """The Python an overlay environment (the avatar's) is made on top of: the voice service's, not the one that runs this server."""

@@ -31,7 +31,7 @@ def _missing(e: Exception):
 
 
 def _stt_not_installed(cfg) -> models_store.ModelNotInstalled | None:
-    model = "whisper-" + str(getattr(cfg, "stt_model", "") or "")
+    model = models_store.stt_model_id(cfg)
     if model in models_store.MODELS and not models_store.is_installed(model):
         return models_store.ModelNotInstalled(model, "stt")
     return None

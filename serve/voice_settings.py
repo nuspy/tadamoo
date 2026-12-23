@@ -165,7 +165,7 @@ def selected(service: str) -> str:
     chosen = ((_read().get("services") or {}).get(service) or {}).get("selected")
     if isinstance(chosen, str) and (e := voice_catalog.find(chosen)) is not None and e["service"] == service:
         return chosen
-    return voice_catalog.DEFAULTS.get(service, "")
+    return voice_catalog.default_of(service)
 
 
 def placement(service: str) -> dict:

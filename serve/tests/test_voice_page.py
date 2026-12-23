@@ -44,14 +44,14 @@ class VoicePageTest(unittest.TestCase):
             self.assertNotIn(banned, DL)
 
     def test_a_download_starts_only_from_the_plan_after_the_acknowledgements(self):
-        self.assertEqual(DL.count('"api/voice/download"'), 1)
+        self.assertEqual(DL.count('"api/voice/download"'), 2)                              # the confirmation, and the retry after a failure (which asks for a fresh plan first)
         self.assertIn("{ id: m.id, token: p.token, confirm: true, ack: s.ack, noncommercial: s.nc }", DL)
         self.assertIn("go.disabled = !ready || !s.ack || (p.noncommercial && !s.nc)", DL)
         self.assertIn("input.disabled = !ready", DL)                                      # a plan with problems cannot be confirmed
         self.assertIn("if (p.noncommercial) checks.append(", DL)
         self.assertEqual(DL.count("openPlan("), 2)                                         # its definition and the one button
         self.assertIn("if (!m.downloadable)", DL)                                          # no button where the files are not fixed
-        self.assertIn('role", "progressbar"', DL)
+        self.assertIn("window.ProgressBar.render(", DL)                                    # the one bar of every download, with its parts, its error and its Retry
 
     def test_the_button_exists_only_for_a_model_that_is_not_installed(self):
         self.assertIn("if (!m.installed || partial) box.append(dl.part(svc, m))", JS)        # partial: a set of voices (Piper) with some still missing

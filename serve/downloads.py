@@ -512,6 +512,8 @@ class Downloader:
         with self.lock:
             s = dict(self.state)
             s["log"] = self.log[-LOG_LINES:]
+            if "parts" in s:
+                s["parts"] = [dict(x) for x in s["parts"]]
         return s
 
     def running(self) -> bool:
@@ -559,7 +561,8 @@ class Downloader:
                           "file": None, "bytes_total": p["total_bytes"],
                           "bytes_done": p["total_bytes"] - p["remaining_bytes"], "speed_bps": 0.0, "eta_s": None,
                           "started": time.time(), "finished": None, "error": None, "convert": p["convert"],
-                          "kind": p["kind"]}
+                          "kind": p["kind"],
+                          "parts": [{"name": f["name"], "bytes": f["size"], "state": "done" if f["have"] else "pending"} for f in p["files"]]}
         self.thread = threading.Thread(target=self._run, args=(p,), name="model-download", daemon=True)
         self.thread.start()
         return self.status()
@@ -580,7 +583,9 @@ class Downloader:
                 if self.cancel_flag.is_set():
                     break
                 self._set(file=f["name"], phase="running")
+                self._part(f["name"], "running")
                 self._file(p, f)
+                self._part(f["name"], "done")
                 with self.lock:
                     self.state["files_done"] = self.state.get("files_done", 0) + 1
             if self.cancel_flag.is_set():
@@ -597,6 +602,7 @@ class Downloader:
                     except Exception as e:                         # noqa: BLE001 (told in the download's log, the download is done all the same)
                         self._line(f"after the download: {type(e).__name__}: {e}")
         except DownloadError as e:
+            self._fail_part()
             self._set(phase="failed", finished=time.time(), error=e.body(), speed_bps=0.0, eta_s=None)
             self._line("failed: " + e.en)
         except (_Io, OSError) as e:
@@ -604,8 +610,21 @@ class Downloader:
             full = e.errno == errno.ENOSPC
             err = DownloadError("disk" if full else "io", "Disco pieno." if full else f"Errore di scrittura: {e}",
                                 "The disk is full." if full else f"Write error: {e}")
+            self._fail_part()
             self._set(phase="failed", finished=time.time(), error=err.body(), speed_bps=0.0, eta_s=None)
             self._line("failed: " + err.en)
+
+    def _fail_part(self) -> None:
+        with self.lock:
+            for part in self.state.get("parts", []):
+                if part["state"] == "running":
+                    part["state"] = "failed"
+
+    def _part(self, name: str, state: str) -> None:
+        with self.lock:
+            for part in self.state.get("parts", []):
+                if part["name"] == name:
+                    part["state"] = state
 
     def _marker(self, p: dict) -> None:
         """Records what a finished download wrote, so a later look can tell the model is whole."""

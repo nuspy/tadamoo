@@ -14,6 +14,7 @@ import json
 import os
 import re
 
+from serve import engine_needs
 from serve import voice_engine_weights as packs
 from serve import voice_stt_web
 
@@ -23,6 +24,15 @@ DEFAULTS = {"stt": "cohere-transcribe-2", "tts": "kokoro", "avatar": "musetalk-v
 MARKER = ".basalt-model.json"
 GIB = 2 ** 30
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9.-]{0,40}$")
+
+
+def default_of(service: str) -> str:
+    """The model a service starts on when none is chosen. On a PC without CUDA the speech-to-text starts on the Nano, the weight that is made for it."""
+    if service == "stt":
+        from serve import hw_profile
+        if not hw_profile.cuda(hw_profile.detect()):
+            return "cohere-transcribe-2-nano"
+    return DEFAULTS.get(service, "")
 
 
 def _t(en: str, it: str) -> dict:
@@ -783,7 +793,19 @@ def downloadable(entry: dict) -> tuple[bool, str]:
                 return False, "no_sha256"
             if s["archive"]:
                 return False, "archive"
+    lacking = engine_needs.missing(entry.get("engine", ""))
+    if lacking:
+        return False, "needs:" + "|".join(lacking)
     return True, ""
+
+
+def why_text(code: str) -> dict:
+    """The reason downloadable() gave, in both languages; a missing tool is named."""
+    if code.startswith("needs:"):
+        names = code[len("needs:"):].replace("|", ", ")
+        return _t(f"this PC cannot make it run: it is built here and the tools are missing: {names}",
+                  f"questo PC non può farlo girare: si costruisce qui e mancano gli strumenti: {names}")
+    return _WHY[code]
 
 
 _WHY = {"no_source": _t("the files of this model are not listed yet (to verify)", "i file di questo modello non sono ancora elencati (da verificare)"),
@@ -800,7 +822,7 @@ def download_entry(model_id: str) -> dict | None:
     ok, why = downloadable(e)
     return {"id": e["id"], "name": e["name"], "kind": "voice", "convert": "ok", "gated": False, "uncensored": False, "repo": "",
             "revision": "main", "files": ["*"], "folder": folder_of(e), "sources": e["sources"], "license_info": license_of(e),
-            "noncommercial": e["noncommercial"], "marker": True, "why_not": {"code": why, **_WHY[why]} if not ok else None}
+            "noncommercial": e["noncommercial"], "marker": True, "why_not": {"code": why, **why_text(why)} if not ok else None}
 
 
 def piper_voices(entry: dict, root: str) -> list[str]:
@@ -837,5 +859,5 @@ def public(entry: dict, root: str) -> dict:
     return {"id": entry["id"], "name": entry["name"], "engine": entry["engine"], "family": entry["family"], "size": entry["size"],
             "license": {"id": entry["license"], "name": lic["name"]}, "noncommercial": entry["noncommercial"],
             "selectable": entry["selectable"], "sha256": entry["sha256"], "kind": entry["kind"], "folder": folder_of(entry), "installed": installed(entry, root), "verify": bool(entry["verify"]), "verify_fields": list(entry["verify"]),
-            "downloadable": ok, "not_downloadable": why, "languages": entry["languages"], "notes": entry["notes"], "venv": entry["venv"],
+            "downloadable": ok, "not_downloadable": why, "not_downloadable_text": why_text(why) if not ok else None, "languages": entry["languages"], "notes": entry["notes"], "venv": entry["venv"],
             "parts": ({"installed": piper_voices(entry, root), "total": len(entry["probe"])} if entry["id"] == "piper" else None)}

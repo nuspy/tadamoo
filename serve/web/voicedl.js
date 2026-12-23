@@ -37,12 +37,12 @@ window.VoiceDownload = function (cx) {
   function part(svc, m) {
     const s = st(svc.id), box = el("div", "vo-dl"), S = cx.models();
     const busy = S.download && ["running", "verifying"].includes(S.download.phase);
-    if (!m.downloadable) { box.append(el("p", "vo-help", T("vo.dl.unavailable"))); return box; }
+    if (!m.downloadable) { box.append(el("p", "vo-help", m.not_downloadable_text ? pick(m.not_downloadable_text) : T("vo.dl.unavailable"))); return box; }
     if (!s.plan && !s.checking) {
       const b = btn(T("vo.dl.button"), "primary", () => openPlan(svc, m), "vo-dl-open-" + svc.id);
       b.disabled = busy;
       box.append(b);
-      if (busy) box.append(el("p", "vo-help", T("vo.dl.busy")));
+      if (busy) box.append(el("p", "vo-help", T("vo.dl.busy.named", S.download.name || "")), window.ProgressBar.render(window.ProgressBar.fromDownload(S.download, { id: cx.runId + "-other", onStop: stopDownload })));
       if (s.planErr) box.append(note(s.planErr, true));
       return box;
     }
@@ -95,8 +95,18 @@ window.VoiceDownload = function (cx) {
     box.append(bar);
     return box;
   }
+  async function stopDownload() { await api("POST", "api/voice/download/cancel", {}); poll(); }
+  const confirmed = {};                                   // per model: what the person ticked, so that Retry after a failure does not ask the same again
+  async function retryDownload(id) {
+    const c = confirmed[id] || { ack: true, nc: false };
+    const plan = await api("GET", "api/voice/download/plan?id=" + encodeURIComponent(id));
+    if (!plan.ok) { cx.models().download = { ...cx.models().download, error: { en: errText(plan), it: errText(plan) } }; paintRun(); return; }
+    const r = await api("POST", "api/voice/download", { id, token: plan.data.token, confirm: true, ack: c.ack, noncommercial: c.nc });
+    if (r.ok) { cx.models().download = r.data; paintRun(); poll(); } else { cx.models().download = { ...cx.models().download, phase: "failed", error: { en: errText(r), it: errText(r) } }; paintRun(); }
+  }
   async function confirmDownload(svc, m) {
     const s = st(svc.id), p = s.plan;
+    confirmed[m.id] = { ack: s.ack, nc: s.nc };
     const r = await api("POST", "api/voice/download", { id: m.id, token: p.token, confirm: true, ack: s.ack, noncommercial: s.nc });
     if (r.ok) { s.plan = null; s.ack = s.nc = false; s.msg = ""; cx.models().download = r.data; cx.repaint(); poll(); return; }
     s.msg = errText(r); s.bad = true;
@@ -110,20 +120,7 @@ window.VoiceDownload = function (cx) {
     box.id = cx.runId;
     const mine = d.id && S.services.some(s => cx.ids.includes(s.id) && s.models.some(m => m.id === d.id));
     if (!mine || d.phase === "idle") { box.hidden = true; return box; }
-    const pct = d.bytes_total ? Math.floor(100 * d.bytes_done / d.bytes_total) : 0;
-    const running = d.phase === "running" || d.phase === "verifying";
-    box.append(el("h3", "vo-h", running ? T("vo.dl.running", d.name) : d.name));
-    if (running) {
-      const bar = el("div", "vo-progress");
-      bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100"); bar.setAttribute("aria-valuenow", String(pct));
-      bar.setAttribute("aria-label", d.name);
-      const fill = el("div", "vo-fill"); fill.style.width = pct + "%";
-      bar.append(fill);
-      const line = [d.phase === "verifying" ? T("vo.dl.verifying") : T("vo.dl.pct", pct), d.speed_bps > 1 ? T("vo.dl.speed", (d.speed_bps / 1e6).toFixed(1)) : ""].filter(Boolean).join("  ");
-      box.append(bar, el("p", "vo-line", line), btn(T("vo.dl.stop"), "ghost", async () => { await api("POST", "api/voice/download/cancel", {}); poll(); }, cx.runId + "-stop"));
-    } else if (d.phase === "done") box.append(note(T("vo.dl.done"), false));
-    else if (d.phase === "cancelled") box.append(note(T("vo.dl.stopped"), false));
-    else if (d.phase === "failed") box.append(note(T("vo.dl.failed", d.error ? (LANG === "it" ? d.error.it : d.error.en) : ""), true));
+    box.append(window.ProgressBar.render(window.ProgressBar.fromDownload(d, { id: cx.runId + "-bar", onStop: stopDownload, onRetry: () => retryDownload(d.id) })));
     return box;
   }
   function paintRun() {

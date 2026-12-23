@@ -196,7 +196,7 @@ def _transcribe_block(cfg, wav: Path, words: bool) -> dict:
 
 def _stt_mancante(cfg) -> dict | None:
     """Il corpo della risposta 409 se il modello STT scelto non e' installato, altrimenti None."""
-    model = "whisper-" + str(getattr(cfg, "stt_model", "") or "")
+    model = models_store.stt_model_id(cfg)
     if model in models_store.MODELS and not models_store.is_installed(model):
         return {"error": models_store.reason(model), "code": "model_not_installed", "model": model}
     return None
