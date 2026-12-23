@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from serve import downloads
+from serve import downloads, engine_needs
 from serve import voice_engines_env as env
 
 LOG_LINES = 200
@@ -44,7 +44,7 @@ class Installer:
     # ---- what there is
     def installed(self, name: str) -> bool:
         base = self._root()
-        return env.python_of(base / name).is_file() and not (base / (name + PARTIAL)).exists()
+        return env.python_of(base / name).is_file() and not (base / (name + PARTIAL)).exists() and engine_needs.built(name, base)       # an engine built here is not installed without its program
 
     def listing(self) -> list[dict]:
         """The engines with the size of their environment for the card of this PC, and whether the engine is slow there (the avatar is not real time on a CPU)."""
@@ -175,6 +175,11 @@ class Installer:
                         raise _Failed(f"{name}: {step['what']} failed (code {code})")
                     self._part(i - 1, "done")
                 stop_measure.set()
+                if not engine_needs.built(name, base):                       # the environment is there and stays; what is missing is told by name
+                    made.remove(name)
+                    (base / (name + PARTIAL)).unlink(missing_ok=True)
+                    lacking = engine_needs.missing(name)
+                    raise _Failed(f"{name}: its native program is not built" + (f" and this PC lacks: {', '.join(lacking)}" if lacking else ": run its build step again"))
                 (base / (name + PARTIAL)).unlink(missing_ok=True)
                 made.remove(name)
             self._finish("done")

@@ -48,12 +48,13 @@ TOOLS: Dict[str, Callable[[], bool]] = {
 }
 
 
-def built(engine: str) -> bool:
+def built(engine: str, root: Path | None = None) -> bool:
+    """True when the engine has its native program (or needs none): `root` is the folder of the engines' environments, voice-engines of the user data by default."""
     folder = BUILT.get(_kind(engine))
     if not folder:
         return True
-    root = userdata.path("voice-engines") / folder
-    return root.is_dir() and any(p.is_file() for p in root.iterdir())
+    where = (root or userdata.path("voice-engines")) / folder
+    return where.is_dir() and any(p.is_file() for p in where.iterdir())
 
 
 def missing(engine: str) -> List[str]:

@@ -24,6 +24,8 @@ import sys
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+from serve import engine_needs
+
 HERE = Path(__file__).resolve().parent
 ENGINES_DIR = HERE.parent / "voice" / "engines"
 MANIFEST = ENGINES_DIR / "engines.json"
@@ -122,6 +124,21 @@ def size_gb(name: str, profile: str) -> Optional[float]:
     return spec.get("size_gb") if hw_profile.cuda(profile) else spec.get("size_gb_cpu")
 
 
+def _then_note(name: str, spec: Dict, profile: str) -> str:
+    from serve import hw_profile
+    backend = hw_profile.native_backend(profile)
+    return f"run {spec['then']}" + (f" -Backend {backend if backend != 'vulkan' or name != 'avatar' else 'cpu'}" if spec.get("then_backend") else "")
+
+
+def _then_argv(name: str, spec: Dict, root: Path, profile: str, platform: str) -> List[str]:
+    """The command of an engine's last step: ZONOS3's native build runs by itself on Windows when this PC has the tools; the others are told, as before."""
+    from serve import hw_profile
+    if name != "zonos3" or (platform or this_platform()) != "windows" or engine_needs.missing(name):
+        return []
+    return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(Path(__file__).resolve().parent.parent / spec["then"]), "-Venvs", str(root),
+            "-Backend", hw_profile.native_backend(profile)]
+
+
 def this_platform() -> str:
     return "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
 
@@ -144,10 +161,13 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
     for name in chosen:
         spec, env = dict(engines[name]), root / name
         spec.update(spec.get("platform", {}).get(platform or this_platform(), {}))
-        if python_of(env).is_file():
-            steps.append(_step(name, "exists", [], f"{env} is already there: left as it is"))
-            continue
         py = str(python_of(env))
+        if python_of(env).is_file():
+            if not spec.get("then") or engine_needs.built(name, root):
+                steps.append(_step(name, "exists", [], f"{env} is already there: left as it is"))
+                continue
+            steps.append(_step(name, "then", _then_argv(name, spec, root, profile, platform), _then_note(name, spec, profile)))   # only its native program is missing
+            continue
         version = spec["python"]
         if spec.get("overlay"):
             steps.append(_step(name, "environment", [base, "-m", "venv", "--system-site-packages", str(env)],
@@ -192,7 +212,7 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
             if repo.get("editable"):
                 steps.append(_step(name, "editable", [py, "-m", "pip", "install", "-e", str(target), "--no-deps"]))
         if spec.get("then") and (gpu or not spec.get("then_needs_cuda")):
-            steps.append(_step(name, "then", [], f"run {spec['then']}" + (f" -Backend {backend if backend != 'vulkan' or name != 'avatar' else 'cpu'}" if spec.get("then_backend") else "")))
+            steps.append(_step(name, "then", _then_argv(name, spec, root, profile, platform), _then_note(name, spec, profile)))
     return steps
 
 

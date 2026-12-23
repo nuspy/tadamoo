@@ -129,9 +129,20 @@ class RunTest(Base):
         def steps(n, folder):
             return [step(n, "environment", makes_python(folder)), {"engine": n, "what": "then", "argv": [], "note": "run tools/windows/build_zonos3.ps1"}]
         with self.fake_plan(steps):
+            self.inst.start(["xtts"])
+            done = self.wait()
+        self.assertEqual((done["phase"], done["warnings"]), ("done", ["xtts: run tools/windows/build_zonos3.ps1"]))
+
+    def test_an_engine_built_on_the_pc_fails_by_name_when_its_program_is_not_there_and_keeps_its_environment(self):
+        def steps(n, folder):
+            return [step(n, "environment", makes_python(folder)), {"engine": n, "what": "then", "argv": [], "note": "run tools/windows/build_zonos3.ps1"}]
+        with self.fake_plan(steps):
             self.inst.start(["zonos3"])
             done = self.wait()
-        self.assertEqual((done["phase"], done["warnings"]), ("done", ["zonos3: run tools/windows/build_zonos3.ps1"]))
+        self.assertEqual(done["phase"], "failed")
+        self.assertIn("zonos3: its native program is not built", done["error"])
+        self.assertFalse(self.inst.installed("zonos3"))
+        self.assertTrue((self.root / "zonos3").exists(), "the environment stays: only the build is left to do")
 
     def test_a_second_request_waits_its_turn(self):
         def steps(n, folder):

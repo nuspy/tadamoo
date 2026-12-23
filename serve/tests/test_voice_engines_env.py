@@ -113,3 +113,22 @@ def test_the_default_folder_is_the_one_in_voice_json_else_the_data_folder(tmp_pa
     named = str(tmp_path / "elsewhere")
     monkeypatch.setattr(voice_settings, "_read", lambda strict=False: {"venvs_dir": named})
     assert env.default_root() == Path(named)
+
+
+def test_an_engine_that_is_built_here_is_not_installed_without_its_program_and_the_job_says_what_is_missing(tmp_path, monkeypatch):
+    """ZONOS3 was 'installed' with only its python: the voice then failed with 'the server is not installed'. Now the environment stays and the job fails by name."""
+    from serve import engine_needs, voice_engines_jobs as jobs
+    _make_env(tmp_path, "zonos3")
+    monkeypatch.setattr(engine_needs, "TOOLS", {"CMake": lambda: False, "Ninja": lambda: True})
+    installer = jobs.Installer(root=lambda: tmp_path)
+    assert installer.installed("zonos3") is False
+    steps = env.plan(["zonos3"], tmp_path, have_uv=False, platform="windows", profile="cpu")
+    assert [s["what"] for s in steps] == ["then"] and steps[0]["argv"] == [], "only the build is missing, and it cannot run without CMake"
+    (tmp_path / "zonos3" / "bin").mkdir()
+    (tmp_path / "zonos3" / "bin" / "zonos3-server.exe").write_text("x")
+    assert installer.installed("zonos3") is True
+    assert [s["what"] for s in env.plan(["zonos3"], tmp_path, have_uv=False, platform="windows", profile="cpu")] == ["exists"]
+    (tmp_path / "zonos3" / "bin" / "zonos3-server.exe").unlink()
+    monkeypatch.setattr(engine_needs, "TOOLS", {"CMake": lambda: True})
+    step = env.plan(["zonos3"], tmp_path, have_uv=False, platform="windows", profile="cpu")[0]
+    assert step["argv"][:5] == ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"] and step["argv"][-2:] == ["-Backend", "cpu"] and str(tmp_path) in step["argv"]
