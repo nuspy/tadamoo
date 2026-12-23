@@ -263,19 +263,31 @@ def test_our_own_client_sends_and_reads_the_result_end_to_end(server):
     assert out["state"] == "TASK_STATE_COMPLETED" and out["text"].startswith("done: ") and out["agent"] == "TaDaMoo"
 
 
-def test_the_phone_listener_and_the_engine_port_do_not_serve_it(server, monkeypatch):
+def test_the_engine_port_does_not_serve_it_and_the_phones_listener_does_under_the_network_rule(server, monkeypatch):
     class Fake:
-        remote_listener = True
+        remote_listener = False
         engine_listener = False
-        headers = {}
+        headers = {"Host": "100.110.144.5:7232"}
+        client_address = ("100.103.162.55", 5000)
         sent = None
 
         def _json(self, status, body):
             self.sent = status
 
-    f = Fake()
-    a2a.handle(f, "GET", a2a.CARD_PATH, lambda: None, lambda n: b"")
-    assert f.sent == 404
+    engine = Fake()
+    engine.engine_listener = True
+    a2a.handle(engine, "GET", a2a.CARD_PATH, lambda: None, lambda n: b"")
+    assert engine.sent == 404
+    phones = Fake()
+    phones.remote_listener = True
+    _setting("server", enabled=True, tailscale=False)
+    a2a.handle(phones, "GET", a2a.CARD_PATH, lambda: None, lambda n: b"")
+    assert phones.sent == 403, "another PC of the tailnet is refused until the person allows Tailscale"
+    phones = Fake()
+    phones.remote_listener = True
+    _setting("server", enabled=True, tailscale=True)
+    a2a.handle(phones, "GET", a2a.CARD_PATH, lambda: None, lambda n: b"")
+    assert phones.sent == 200
 
 
 # ---- who may call and what a key may do

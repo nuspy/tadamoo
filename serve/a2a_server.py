@@ -507,7 +507,7 @@ def _send_file(handler, path: Path, name: str, media: str) -> None:
 
 def handle(handler, method: str, path: str, sessions: Callable[[], Any], read_body: Callable[[int], bytes]) -> None:
     """One request on an A2A route; `sessions()` is the agent's session manager, `read_body(limit)` reads the body."""
-    if getattr(handler, "remote_listener", False) or getattr(handler, "engine_listener", False):
+    if getattr(handler, "engine_listener", False):                 # the engine port serves the model only; the phones' listener, which is the one the tailnet reaches, serves A2A under the same network rule and key
         return _error(handler, 404, "not found", "NOT_FOUND")
     where = netscope.policy("server")
     if not where.enabled:

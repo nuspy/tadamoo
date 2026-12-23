@@ -2,7 +2,7 @@
 
 TaDaMoo is also an Agent2Agent (A2A) **server**, protocol 1.0, HTTP+JSON binding (`serve/a2a_server.py`). The client side, which asks other
 agents, is `tadamoo/a2a.py` (see `harness.md`). Both are set in Settings > Network > Agents (A2A) and live on the main port (7232); the phone
-listener and the engine port do not serve it.
+listener serves it too (it is the one the Tailscale address reaches), under the same network rule and key; the engine port does not.
 
 ## Routes
 
