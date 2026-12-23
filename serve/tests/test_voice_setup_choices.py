@@ -56,6 +56,13 @@ class HeadlessTest(unittest.TestCase):
             self.assertFalse(voice_install._download("xtts-v2", "D:/x", True))
 
 
+    def test_what_the_setup_downloads_is_what_the_voice_uses_and_it_is_switched_on(self):
+        """Dictation and speech must work at the first start: the setup selects and enables the first speech-to-text and the first voice it brought down."""
+        calls = []
+        with mock.patch.object(voice_install, "_download", return_value=True), mock.patch.object(voice_install, "_wait_for_environments", return_value=True),                 mock.patch.object(voice_install.voice_settings, "ensure_models_dir", return_value="D:/x"), mock.patch.object(voice_install.os, "makedirs"),                 mock.patch.object(voice_install.voice_settings, "select", side_effect=lambda s, m: calls.append(("select", s, m))),                 mock.patch.object(voice_install.voice_settings, "set_enabled", side_effect=lambda s, on: calls.append(("on", s, on))):
+            self.assertEqual(voice_install.main(["--models", "cohere-transcribe-2-nano,kokoro,cohere-transcribe-2-nano-web", "--accept-licenses"]), 0)
+        self.assertEqual(calls, [("select", "stt", "cohere-transcribe-2-nano"), ("on", "stt", True), ("select", "tts", "kokoro"), ("on", "tts", True)])
+
     def test_the_models_folder_is_made_when_a_fresh_install_has_none(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:

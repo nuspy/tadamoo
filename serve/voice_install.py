@@ -11,7 +11,7 @@ import os
 import sys
 import time
 
-from serve import downloads, voice_engines_jobs as jobs, voice_settings
+from serve import downloads, voice_catalog, voice_engines_jobs as jobs, voice_settings
 
 
 def _say(text: str) -> None:
@@ -82,9 +82,18 @@ def main(argv=None) -> int:
     dest = voice_settings.ensure_models_dir()
     os.makedirs(dest, exist_ok=True)
     ok = True
-    for model in [m for m in args.models.split(",") if m.strip()]:
-        ok = _download(model.strip(), dest, args.accept_licenses) and ok
+    used: dict[str, str] = {}                                   # service -> the first model of it that came down whole
+    for model in [m.strip() for m in args.models.split(",") if m.strip()]:
+        got = _download(model, dest, args.accept_licenses)
+        ok = got and ok
         ok = _wait_for_environments() and ok
+        entry = voice_catalog.find(model)
+        if got and entry and entry["selectable"] and entry["service"] in ("stt", "tts"):
+            used.setdefault(entry["service"], model)
+    for service, model in used.items():                         # what was downloaded is what the voice uses, and it is on: dictation and speech work at the first start
+        voice_settings.select(service, model)
+        voice_settings.set_enabled(service, True)
+        _say(f"{service}: {model} chosen and switched on")
     names = [e for e in args.engines.split(",") if e.strip()]
     if names:
         jobs.INSTALLER.start(names)
