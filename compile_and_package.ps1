@@ -49,7 +49,7 @@
     The setup of the harness without the inference engine: the app, the server, Python and the tools, with no bin\ (no basalt.exe, no CUDA libraries). The server then starts
     by itself in standby and answers through the providers. It is the same version as the last full run (VERSION is not touched), in its own .ifp and its own stage folder.
 .PARAMETER Patch
-    With -NoEngine: a correction release of the version already made, numbered <version>.<subversion>.<patch> (5.4.1) with the same name; VERSION is not touched.
+    A correction release of the version already made (with or without -NoEngine), numbered <version>.<subversion>.<patch> (5.4.2) with the same name; VERSION and the app on this PC are not touched.
 .PARAMETER SkipDownloads
     Rare. Do not touch the network: the Python installer, the wheels and the name generator must already be in dist\cache.
 .PARAMETER SkipVendored
@@ -184,12 +184,12 @@ try {
     if ($NewVersion -and $relName) { $curVersion++; $curSub = 0; $relName = '' }
     if ($Name -and $usedNames -contains $Name) { throw "the release name '$Name' was used before" }
     if (-not $relName) { $relName = if ($Name) { $Name } else { New-ReleaseName $usedNames }; $usedNames += $relName; $curSub = 0 }
-    elseif (-not $NoEngine -and -not $NewVersion) {          # a new subversion: the same first word, a new second word (the harness setup of the same run keeps the name)
+    elseif (-not $NoEngine -and -not $NewVersion -and -not $Patch) {          # a new subversion: the same first word, a new second word (the harness setup of the same run keeps the name)
         $relName = if ($Name) { $Name } else { New-SubName $relName $usedNames }
         $usedNames += $relName
     }
-    $newSub = if ($NoEngine) { [Math]::Max(0, $curSub) } else { $curSub + 1 }          # the harness setup is of the version just built, not a new one
-    if ($Patch -and -not $NoEngine) { throw '-Patch goes with -NoEngine: a correction release is only made of a setup without the engine' }
+    $newSub = if ($NoEngine -or $Patch) { [Math]::Max(0, $curSub) } else { $curSub + 1 }          # the harness setup, and a correction release, are of the version already made, not a new one
+    if ($Patch -and $NewVersion) { throw '-Patch is a correction of the version already made: it does not go with -NewVersion' }
     $ReleaseLabel = '{0}_(v_{1}_{2})' -f $relName, $curVersion, $newSub       # the name shown everywhere
     $Version = '{0}.{1}' -f $curVersion, $newSub                              # the number InstallForge takes
     if ($Patch) { $ReleaseLabel = '{0}_(v_{1}_{2}_{3})' -f $relName, $curVersion, $newSub, $Patch; $Version = '{0}.{1}.{2}' -f $curVersion, $newSub, $Patch }
@@ -885,8 +885,8 @@ The setup\ folder is removed by the installer once everything is in place. The Q
     Step 'The app on this PC (tools\windows\desktop\publish)'
     $local = Join-Path $Root 'tools\windows\desktop\publish'
     $appUpdated = $false
-    if ($NoEngine) {
-        Info 'not touched (-NoEngine)'
+    if ($NoEngine -or $Patch) {
+        Info 'not touched (-NoEngine or -Patch)'
     } elseif (Get-Process TaDaMoo -ErrorAction SilentlyContinue) {
         Warn 'TaDaMoo is open, so the app on this PC was not updated: close it and the next run will update it (the setup is built anyway)'
     } else {
@@ -897,7 +897,7 @@ The setup\ folder is removed by the installer once everything is in place. The Q
     }
 
     # ------------------------------------------------------------------ the new numbers are kept only now that everything worked
-    if (-not $NoEngine) {
+    if (-not $NoEngine -and -not $Patch) {
         [ordered]@{ version = $curVersion; subversion = $newSub; name = $relName; names_used = @($usedNames); release = $ReleaseLabel;
                     built = (Get-Date -Format 's'); commit = $commit } | ConvertTo-Json | Set-Content -Encoding UTF8 $VersionFile
     }
