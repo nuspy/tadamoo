@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The program that stands before the setup of TaDaMoo: it stops what runs from an earlier installation (the service, the tray icon, the app, the helper, the servers),
+       runs the setup that is inside it, and starts again what it stopped. The installed copy does the same before the uninstaller. One file, no .NET needed on the PC. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>TaDaMooInstaller</AssemblyName>
+    <RootNamespace>TaDaMooInstaller</RootNamespace>
+    <ApplicationIcon>..\desktop\tadamoo.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <DebugType>None</DebugType>
+    <Product>TaDaMoo</Product>
+    <Description>TaDaMoo setup launcher: stops the running TaDaMoo before the setup copies its files</Description>
+  </PropertyGroup>
+</Project>

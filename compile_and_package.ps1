@@ -194,6 +194,7 @@ try {
     $Version = '{0}.{1}' -f $curVersion, $newSub                              # the number InstallForge takes
     if ($Patch) { $ReleaseLabel = '{0}_(v_{1}_{2}_{3})' -f $relName, $curVersion, $newSub, $Patch; $Version = '{0}.{1}.{2}' -f $curVersion, $newSub, $Patch }
     $SetupExe = Join-Path $Dist ("{0}-{1}-setup.exe" -f $SetupPrefix, $ReleaseLabel)
+    $InstallerDir = Join-Path $Dist 'installer'               # the launcher that stands before the setup (tools\windows\installer)
 
     # ------------------------------------------------------------------ what is being packaged
     Step "Source tree (release $ReleaseLabel)"
@@ -299,6 +300,12 @@ try {
     }
     Get-ChildItem $pub -Recurse -Include *.pdb, *.xml | Remove-Item -Force
     foreach ($exe in 'TaDaMoo.exe', 'TaDaMooSetup.exe', 'TaDaMooTray.exe', 'TaDaMooSupervisor.exe') { if (-not (Test-Path (Join-Path $pub $exe))) { throw "$exe was not published" } }
+    # The launcher: one file with its own runtime. It goes in front of the setup (it closes what runs from an earlier installation before the setup copies its files) and, as
+    # the installed copy, in front of the uninstaller (the Start menu's Uninstall).
+    Run dotnet @('publish', (Join-Path $Root 'tools\windows\installer\TaDaMooInstaller.csproj'), '-c', 'Release', '-o', $InstallerDir, '-nologo', '-v', 'q',
+        "-p:Version=$Version.0", "-p:InformationalVersion=$ReleaseLabel", '-p:IncludeSourceRevisionInInformationalVersion=false')
+    if (-not (Test-Path (Join-Path $InstallerDir 'TaDaMooInstaller.exe'))) { throw 'TaDaMooInstaller.exe was not published' }
+    Copy-Item (Join-Path $InstallerDir 'TaDaMooInstaller.exe') $pub -Force
     Info ("{0} files, {1:N0} MB" -f (Get-ChildItem $pub -Recurse -File).Count, ((Get-ChildItem $pub -Recurse -File | Measure-Object Length -Sum).Sum / 1MB))
 
     # ------------------------------------------------------------------ vendored tools: agent-desktop and agent-browser (third_party/, Apache-2.0)
@@ -809,8 +816,9 @@ The setup\ folder is removed by the installer once everything is in place. The Q
     foreach ($def in @(
             @{ destination = 'Desktop'; name = 'TaDaMoo'; targetFile = $appExe },
             @{ destination = 'Startmenu'; name = 'TaDaMoo'; targetFile = $appExe },
-            @{ destination = 'Startmenu'; name = 'Uninstall TaDaMoo'; targetFile = '<InstallPath>\Uninstall.exe' })) {
-        $def.commandLineArguments = ''; $def.iconFilePath = $icon; $def.iconIndex = '0'
+            @{ destination = 'Startmenu'; name = 'Uninstall TaDaMoo'; targetFile = "$AppRel\tools\windows\desktop\publish\TaDaMooInstaller.exe"; commandLineArguments = '--uninstall' })) {
+        if (-not $def.ContainsKey('commandLineArguments')) { $def.commandLineArguments = '' }
+        $def.iconFilePath = $icon; $def.iconIndex = '0'
         [void]$sc.AppendChild((New-El 'Shortcut' $def ''))
     }
 
@@ -876,6 +884,16 @@ The setup\ folder is removed by the installer once everything is in place. The Q
         if (Test-Path $SetupExe) { Remove-Item -Force $SetupExe }
         & $ifb -i $IfpPath -o $SetupExe --no-color
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $SetupExe)) { throw "InstallForge did not build the setup (exit $LASTEXITCODE)" }
+        # The file the person gets: the launcher, then InstallForge's setup, then the setup's length (8 bytes) and the word TDMSETUP.
+        $raw = "$SetupExe.raw"
+        Move-Item $SetupExe $raw -Force
+        $wrapped = [IO.File]::Create($SetupExe)
+        try {
+            foreach ($part in (Join-Path $InstallerDir 'TaDaMooInstaller.exe'), $raw) { $in = [IO.File]::OpenRead($part); try { $in.CopyTo($wrapped, 1MB) } finally { $in.Dispose() } }
+            $wrapped.Write([BitConverter]::GetBytes([int64](Get-Item $raw).Length), 0, 8)
+            $wrapped.Write([Text.Encoding]::ASCII.GetBytes('TDMSETUP'), 0, 8)
+        } finally { $wrapped.Dispose() }
+        Remove-Item $raw -Force
         $h = (Get-FileHash $SetupExe -Algorithm SHA256).Hash.ToLowerInvariant()
         "$h  $(Split-Path $SetupExe -Leaf)" | Set-Content -Encoding ASCII (Join-Path $Dist 'SHA256SUMS.txt')
         Info ("{0}  {1:N0} MB  sha256 {2}" -f (Split-Path $SetupExe -Leaf), ((Get-Item $SetupExe).Length / 1MB), $h)
