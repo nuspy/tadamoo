@@ -74,8 +74,8 @@ class ErNerfEngine(PackEngine):
         out = []
         for name in ("pytorch3d", "freqencoder", "gridencoder", "raymarching", "shencoder"):
             ok = name in found
-            out.append(item(f"module:{name}", ok, f"{name} imports ({found[name]})" if ok else f"{name} has not been checked on this PC: press Check (you build the CUDA modules)",
-                            f"{name} si importa ({found[name]})" if ok else f"{name} non è stato controllato su questo PC: premi Controlla (i moduli CUDA li compili tu)"))
+            out.append(item(f"module:{name}", ok, f"{name} imports ({found[name]})" if ok else f"{name} has not been checked on this PC: press Check (you build the CUDA modules; they exist only as CUDA kernels, there is no CPU version)",
+                            f"{name} si importa ({found[name]})" if ok else f"{name} non è stato controllato su questo PC: premi Controlla (i moduli CUDA li compili tu; esistono solo come kernel CUDA, non c'è una versione per CPU)"))
         return out
 
     def _artifacts(self, avatar_dir, mark: dict) -> tuple[Path, Path]:

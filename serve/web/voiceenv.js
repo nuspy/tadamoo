@@ -48,7 +48,7 @@
     if (e.python) bits.push(T("ve.python", e.python));
     if (bits.length) box.append(el("p", "vt-help", bits.join(" · ")));
     if (e.installed || mine) return box;
-    if (e.supported === false) { box.append(el("p", "vt-help", T("ve.needs_cuda", e.name))); return box; }
+    if (e.slow_on_cpu) box.append(el("p", "vt-help", T("ve.slow_cpu", e.name)));
     if (asked === e.id) {
       const p = el("p", "vt-help", T("ve.confirm", e.name, e.size_gb || "?"));
       box.append(p, btn(T("ve.go"), "primary", () => install(api, e.id), "ve-go-" + e.id), btn(T("ve.no"), "ghost", () => { asked = ""; paintAll(api); }, "ve-no-" + e.id));
@@ -78,7 +78,7 @@
     root.replaceChildren();
     if (!e || e.installed) return;
     const j = job(), mine = running() && j.engines.includes(e.id);
-    if (e.supported === false) { root.append(el("p", "vt-help", T("ve.needs_cuda", e.name))); return; }
+    if (e.slow_on_cpu) root.append(el("p", "vt-help", T("ve.slow_cpu", e.name)));
     if (!mine && j.phase === "failed" && (j.engines || []).includes(e.id)) {                           // what went wrong stays in front of the button that tries again
       const bad = el("p", "ve-line", T("ve.failed", j.error || ""));
       bad.setAttribute("role", "alert");

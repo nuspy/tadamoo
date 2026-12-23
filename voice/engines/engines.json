@@ -61,6 +61,7 @@
     "zonos3": {
       "name": "ZONOS3-Mini",
       "serves": ["zonos3", "zonos3full"],
+      "then_backend": true,
       "size_gb": 4,
       "python": "3.12",
       "requirements": "requirements/zonos3.txt",
@@ -92,8 +93,8 @@
       "name": "Avatar (MuseTalk)",
       "serves": ["musetalk"],
       "size_gb": 6,
-      "then_needs_cuda": true,
-      "needs_cuda": true,
+      "then_backend": true,
+      "slow_on_cpu": true,
       "python": "3.10",
       "overlay": true,
       "requirements": "requirements/avatar.txt",

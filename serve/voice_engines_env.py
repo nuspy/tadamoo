@@ -6,8 +6,8 @@
 
 Each engine has its own environment because their PyTorch/CUDA stacks do not fit one another (voice/callbridge/engines/catalog.py).
 What an environment downloads depends on the card of this PC (serve/hw_profile.py): with an NVIDIA card PyTorch comes with CUDA, on any other PC the CPU
-build and none of the CUDA-only packages, and an engine whose native part is a CUDA build (`needs_cuda` in the manifest, today the avatar) is not made at all. The native libraries of the others (qwentts.cpp for Dia and Qwen3-TTS, ZONOS3's
-ggml server) are built for the backend of the card: CUDA, Vulkan on an AMD one, or the CPU.
+build and none of the CUDA-only packages. The native parts that are built on the PC (qwentts.cpp for Dia and Qwen3-TTS, ZONOS3's ggml server, mmcv for the avatar) are built
+for the backend of the card: CUDA, Vulkan on an AMD one (not mmcv), or the CPU.
 `voice/engines/engines.json` names, for each one, the Python version, the pinned packages (`voice/engines/requirements/`), the code
 repositories it needs at the commit that was tested, and a program that finishes it. `plan` only prints; `install` runs it. An environment
 that already exists is never touched, rebuilt or deleted. The default folder is `voice-engines` in the user data folder; voice.json
@@ -122,12 +122,6 @@ def size_gb(name: str, profile: str) -> Optional[float]:
     return spec.get("size_gb") if hw_profile.cuda(profile) else spec.get("size_gb_cpu", spec.get("size_gb"))
 
 
-def supported(name: str, profile: str) -> bool:
-    """Whether the engine can be made on a PC of this profile: the ones whose native part is a CUDA build need an NVIDIA card."""
-    from serve import hw_profile
-    return hw_profile.cuda(profile) or not manifest()["engines"][name].get("needs_cuda")
-
-
 def this_platform() -> str:
     return "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
 
@@ -152,9 +146,6 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
         spec.update(spec.get("platform", {}).get(platform or this_platform(), {}))
         if python_of(env).is_file():
             steps.append(_step(name, "exists", [], f"{env} is already there: left as it is"))
-            continue
-        if not supported(name, profile):
-            steps.append(_step(name, "unsupported", [], f"{name} needs an NVIDIA card (its native part is a CUDA build): this PC is {profile}"))
             continue
         py = str(python_of(env))
         version = spec["python"]
@@ -199,23 +190,19 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
             if repo.get("editable"):
                 steps.append(_step(name, "editable", [py, "-m", "pip", "install", "-e", str(target), "--no-deps"]))
         if spec.get("then") and (gpu or not spec.get("then_needs_cuda")):
-            steps.append(_step(name, "then", [], f"run {spec['then']}" + (f" -Backend {backend}" if name == "zonos3" else "")))
+            steps.append(_step(name, "then", [], f"run {spec['then']}" + (f" -Backend {backend if backend != 'vulkan' or name != 'avatar' else 'cpu'}" if spec.get("then_backend") else "")))
     return steps
 
 
 def install(names: List[str], root: Path, run: Callable[[List[str]], int] = lambda argv: subprocess.call(argv),
             base_python: str = "", have_uv: Optional[bool] = None, profile: str = "") -> Dict[str, str]:
-    """Runs the steps; an engine whose step fails stops there. Returns engine -> "ok", "exists", "unsupported" or the failed step."""
+    """Runs the steps; an engine whose step fails stops there. Returns engine -> "ok", "exists" or the failed step."""
     root.mkdir(parents=True, exist_ok=True)
     out: Dict[str, str] = {}
     for step in plan(names, root, base_python, have_uv, profile=profile):
         engine = step["engine"]
         if step["what"] == "exists":
             out[engine] = "exists"
-            continue
-        if step["what"] == "unsupported":
-            print(f"[{engine}] {step['note']}")
-            out[engine] = "unsupported"
             continue
         out.setdefault(engine, "ok")
         if out[engine] != "ok":

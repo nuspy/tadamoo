@@ -413,9 +413,11 @@ class Engine:
             dtype=torch.float16 if self.device.type == "cuda" else None,
         )
         t = _lap("load_all_model (unet+vae+pe da disco)", t)
-        self.pe = self.pe.half().to(self.device)
-        self.vae.vae = self.vae.vae.half().to(self.device)
-        self.unet.model = self.unet.model.half().to(self.device)
+        if self.device.type == "cuda":                                         # half precision is for the GPU: on a CPU the models stay float32
+            self.pe, self.vae.vae, self.unet.model = self.pe.half(), self.vae.vae.half(), self.unet.model.half()
+        self.pe = self.pe.to(self.device)
+        self.vae.vae = self.vae.vae.to(self.device)
+        self.unet.model = self.unet.model.to(self.device)
         if self.device.type == "cuda":
             torch.cuda.synchronize()
         t = _lap("half() + to(device) (unet+vae+pe)", t)

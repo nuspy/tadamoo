@@ -15,8 +15,15 @@ ORIGINS = {"ultralight": "https://github.com/anliyuan/Ultralight-Digital-Human",
 NOTES = {"VENDORED.md", "LICENSE-NOTE.md"}
 BINARY = (".onnx", ".pth", ".pt", ".tar", ".npy", ".bin", ".safetensors", ".mnn", ".mp4", ".jpg", ".jpeg", ".png", ".gif", ".zip")
 SIZE_LIMIT = 400_000
-# the patched files: {engine: {path: (SHA-256 and size of the upstream blob, the line removed and the line it followed)}}
-PATCHES = {"ultralight": {"data_utils/get_landmark.py": ("cbac181a5f49a3b7c4efc62374ab463f3e724bfcfcd8e0135435e6617c9b350e", 3848, b"import argparse\n", b"from os import wait3\n")}}
+# the patched files: {engine: {path: (SHA-256 and size of the upstream blob, [(what is here, what upstream has)] to undo the patch, a line each patch names in the notes)}}
+PATCHES = {"ultralight": {"data_utils/get_landmark.py": (
+    "cbac181a5f49a3b7c4efc62374ab463f3e724bfcfcd8e0135435e6617c9b350e", 3848,
+    [(b"input = input.to(DEVICE)\n", b"input = input.cuda()\n"),
+     (b"PFLDInference().to(DEVICE)", b"PFLDInference().cuda()"),
+     (b"torch.load('./checkpoint_epoch_335.pth.tar', map_location=DEVICE)", b"torch.load('./checkpoint_epoch_335.pth.tar')"),
+     (b"import torchvision\nDEVICE = \"cuda\" if torch.cuda.is_available() else \"cpu\"\n", b"import torchvision\n"),
+     (b"import argparse\n", b"import argparse\nfrom os import wait3\n")],
+    "from os import wait3")}}
 
 
 def table(name):
@@ -42,12 +49,14 @@ def test_every_file_is_the_one_the_table_names_and_nothing_else_is_there(name):
 @pytest.mark.parametrize("name", ["ultralight"])
 def test_a_patched_file_says_what_changed_and_undoes_to_the_upstream_blob(name):
     text, rows = table(name)
-    for rel, (upstream, upstream_size, after, removed) in PATCHES[name].items():
+    for rel, (upstream, upstream_size, undo, named) in PATCHES[name].items():
         assert f"`{rel}`" in text and upstream in text and f"{upstream_size} bytes" in text and upstream != rows[rel][0]
         here = (VENDOR / name / rel).read_bytes()
-        assert removed.strip().decode() in text and removed not in here
-        assert here.count(after) == 1
-        undone = here.replace(after, after + removed, 1)
+        assert named in text and named.encode() not in here
+        undone = here
+        for now, upstream_text in undo:
+            assert undone.count(now) == 1, now
+            undone = undone.replace(now, upstream_text, 1)
         assert hashlib.sha256(undone).hexdigest() == upstream and len(undone) == upstream_size
 
 

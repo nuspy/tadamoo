@@ -40,8 +40,6 @@ def test_without_an_nvidia_card_pytorch_is_the_cpu_build_and_no_cuda_package_is_
 
 def test_every_engine_that_can_be_made_without_cuda_asks_for_no_cuda_package_there():
     for name, spec in env.manifest()["engines"].items():
-        if spec.get("needs_cuda"):
-            continue
         for profile in OTHER_PROFILES:
             if profile == "apple" and "platform" in spec:
                 continue                                                           # the Mac has its own requirements file
@@ -58,23 +56,18 @@ def test_the_conversion_changes_only_the_cuda_lines():
     assert out[4].startswith("# not on this PC") and out[5].startswith("# not on this PC")
 
 
-def test_an_engine_that_needs_cuda_itself_is_not_made_without_an_nvidia_card():
-    needs = [n for n, s in env.manifest()["engines"].items() if s.get("needs_cuda")]
-    assert needs == ["avatar"]                                                      # its models run on torch with CUDA operators: not real time on a CPU
-    for name in needs:
-        for profile in OTHER_PROFILES:
-            steps = env.plan([name], Path("R"), have_uv=True, profile=profile)
-            assert [s["what"] for s in steps] == ["unsupported"] and steps[0]["argv"] == [] and profile in steps[0]["note"]
-            assert not env.supported(name, profile)
-        for profile in CUDA_PROFILES:
-            assert env.supported(name, profile)
-            assert "unsupported" not in [s["what"] for s in env.plan([name], Path("R"), have_uv=True, profile=profile)]
+def test_no_engine_is_refused_for_the_card_it_is_made_on():
+    for name in env.manifest()["engines"]:
+        for profile in CUDA_PROFILES + OTHER_PROFILES:
+            steps = env.plan([name], Path("R"), base_python="BASE", have_uv=True, profile=profile)
+            assert steps and steps[0]["what"] in ("environment", "exists") and all(s["argv"] or s["note"] for s in steps), (name, profile)
 
 
-def test_install_says_unsupported_for_such_an_engine_and_runs_nothing_for_it(tmp_path):
-    ran = []
-    out = env.install(["avatar"], tmp_path, run=lambda argv: ran.append(argv) or 0, have_uv=True, profile="cpu")
-    assert out == {"avatar": "unsupported"} and ran == []
+def test_the_avatar_is_made_on_a_cpu_with_mmcv_built_without_cuda_and_the_page_says_it_is_not_real_time():
+    for profile, backend in (("blackwell", "cuda"), ("nvidia", "cuda"), ("amd", "cpu"), ("cpu", "cpu"), ("apple", "cpu")):
+        then = next(s for s in env.plan(["avatar"], Path("R"), base_python="BASE", have_uv=True, profile=profile) if s["what"] == "then")
+        assert then["note"].endswith(f"build_mmcv.ps1 -Backend {backend}"), profile
+    assert env.manifest()["engines"]["avatar"]["slow_on_cpu"] is True
 
 
 def test_the_native_libraries_are_built_for_the_backend_of_the_card():
@@ -97,24 +90,19 @@ def test_the_kernels_are_built_only_where_there_is_cuda():
 
 def test_the_size_is_the_download_of_this_pc_not_the_one_with_cuda():
     for name, spec in env.manifest()["engines"].items():
-        if spec.get("needs_cuda"):
-            continue
         assert env.size_gb(name, "blackwell") == spec["size_gb"]
         pins_cuda = "+cu" in (env.ENGINES_DIR / spec["requirements"]).read_text(encoding="utf-8")
         assert 0 < env.size_gb(name, "cpu") <= spec["size_gb"] and (env.size_gb(name, "cpu") < spec["size_gb"] or not pins_cuda), name
 
 
-def test_the_listing_and_the_refusal_follow_the_card(monkeypatch):
+def test_the_listing_follows_the_card(monkeypatch):
     monkeypatch.setattr(env, "current_profile", lambda: "cpu")
     rows = {r["id"]: r for r in jobs.Installer(lambda: Path("R")).listing()}
-    assert rows["avatar"]["supported"] is False and rows["dia"]["supported"] is True and rows["cohere"]["supported"] is True and rows["cohere"]["size_gb"] == env.size_gb("cohere", "cpu")
-    assert rows["decision"]["builds"] is None and rows["cohere"]["profile"] == "cpu"
-    with pytest.raises(jobs.Refused) as err:
-        jobs.Installer(lambda: Path("R")).start(["avatar"])
-    assert err.value.status == 409 and err.value.code == "needs_cuda" and "NVIDIA" in str(err.value)
+    assert rows["avatar"]["slow_on_cpu"] is True and rows["cohere"]["slow_on_cpu"] is False and rows["cohere"]["size_gb"] == env.size_gb("cohere", "cpu")
+    assert rows["decision"]["builds"] is None and rows["avatar"]["builds"] and rows["cohere"]["profile"] == "cpu"
     monkeypatch.setattr(env, "current_profile", lambda: "nvidia")
     rows = {r["id"]: r for r in jobs.Installer(lambda: Path("R")).listing()}
-    assert rows["avatar"]["supported"] is True and rows["decision"]["builds"]
+    assert rows["avatar"]["slow_on_cpu"] is False and rows["decision"]["builds"]
 
 
 def test_uv_is_found_beside_the_python_of_the_server(tmp_path, monkeypatch):
