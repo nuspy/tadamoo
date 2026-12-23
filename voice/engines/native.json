@@ -1,0 +1,22 @@
+{
+  "_": "The compiled part of an engine, published as release files so that a PC without compilers downloads it instead of building it (serve/native_fetch.py checks the size and the SHA-256). engine -> platform -> backend -> archive. The ZONOS3-Mini archives are release zonos3-bin-v1.",
+  "zonos3": {
+    "windows": {
+      "cpu": {
+        "url": "https://github.com/nuspy/tadamoo/releases/download/zonos3-bin-v1/zonos3-bin-cpu-win-x64.zip",
+        "size": 11461147,
+        "sha256": "45e4639ef6804d5091e62f49e16c960ef9ad97d3b8cabbcc951779d4a6392430"
+      },
+      "vulkan": {
+        "url": "https://github.com/nuspy/tadamoo/releases/download/zonos3-bin-v1/zonos3-bin-vulkan-win-x64.zip",
+        "size": 23638184,
+        "sha256": "7d541787f7a3fde24c9cbd22e7ca9b1106127e8a20eea7a1d3e3f2109d566045"
+      },
+      "cuda": {
+        "url": "https://github.com/nuspy/tadamoo/releases/download/zonos3-bin-v1/zonos3-bin-cuda-win-x64.zip",
+        "size": 604543616,
+        "sha256": "053b874082fa42614d0175a04bc1275532a976eda568ec7fd754dad1ef08f362"
+      }
+    }
+  }
+}

@@ -125,8 +125,10 @@ def test_the_requirements_command_writes_the_file_the_install_reads(tmp_path):
     assert "torch==2.14.1+cpu" in out.read_text(encoding="utf-8")
 
 
-def test_a_pc_without_cuda_starts_the_speech_to_text_on_the_nano_and_never_offers_a_model_it_cannot_run(monkeypatch):
-    from serve import engine_needs, hw_profile, voice_catalog
+def test_a_pc_without_cuda_starts_the_speech_to_text_on_the_nano_and_never_offers_a_model_it_cannot_run(monkeypatch, tmp_path):
+    from serve import engine_needs, hw_profile, native_fetch, voice_catalog
+    (tmp_path / "none.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(native_fetch, "MANIFEST", tmp_path / "none.json")             # nothing published: the tools decide
     monkeypatch.setattr(hw_profile, "detect", lambda: "cpu")
     assert voice_catalog.default_of("stt") == "cohere-transcribe-2-nano" and voice_catalog.default_of("tts") == "kokoro"
     monkeypatch.setattr(hw_profile, "detect", lambda: "blackwell")

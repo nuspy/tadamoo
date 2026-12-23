@@ -33,3 +33,7 @@ def test_a_path_in_a_sentence_of_the_setup_has_its_backslash_doubled():
     for line in SRC.splitlines():
         if "Vuoi installare il servizio voce" in line or "Do you want to install the voice service" in line:
             assert not re.search(r"(?<!\\)\\(?!\\)[vV]env", line), line[:120]
+
+
+def test_the_voice_choices_keep_a_model_whose_compiled_part_is_published():
+    assert "Published(root, env)" in SRC and "native.json" in SRC

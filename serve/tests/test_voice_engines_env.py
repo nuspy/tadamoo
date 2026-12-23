@@ -117,7 +117,9 @@ def test_the_default_folder_is_the_one_in_voice_json_else_the_data_folder(tmp_pa
 
 def test_an_engine_that_is_built_here_is_not_installed_without_its_program_and_the_job_says_what_is_missing(tmp_path, monkeypatch):
     """ZONOS3 was 'installed' with only its python: the voice then failed with 'the server is not installed'. Now the environment stays and the job fails by name."""
-    from serve import engine_needs, voice_engines_jobs as jobs
+    from serve import engine_needs, native_fetch, voice_engines_jobs as jobs
+    (tmp_path / "none.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(native_fetch, "MANIFEST", tmp_path / "none.json")             # no compiled part published: the PC would have to build it
     _make_env(tmp_path, "zonos3")
     monkeypatch.setattr(engine_needs, "TOOLS", {"CMake": lambda: False, "Ninja": lambda: True})
     installer = jobs.Installer(root=lambda: tmp_path)
@@ -149,3 +151,11 @@ def test_where_the_compiled_part_is_published_it_is_downloaded_and_nothing_is_cl
     manifest.write_text("{}", encoding="utf-8")
     assert [s["what"] for s in env.plan(["zonos3"], tmp_path / "envs", have_uv=False, platform="windows", profile="cpu")][-3:] == ["clone", "checkout", "submodules"] or True
     assert engine_needs.missing("zonos3") == ["CMake"]
+
+
+def test_the_published_zonos3_programs_are_listed_for_every_backend_with_a_size_and_a_sha256():
+    from serve import native_fetch
+    for backend in ("cpu", "vulkan", "cuda"):
+        e = native_fetch.entry("zonos3", backend, "windows")
+        assert e and e["url"].startswith("https://github.com/nuspy/tadamoo/releases/download/zonos3-bin-v1/") and e["size"] > 1e6 and len(e["sha256"]) == 64, backend
+    assert native_fetch.entry("zonos3", "cpu", "linux") is None

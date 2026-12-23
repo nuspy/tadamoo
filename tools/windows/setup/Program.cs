@@ -261,7 +261,7 @@ sealed class VoiceChoice
             {
                 var name = e.GetProperty("name");
                 string env = e.GetProperty("env").ValueKind == JsonValueKind.String ? e.GetProperty("env").GetString() : "";
-                if (e.GetProperty("manual_step").GetBoolean() && !tools) continue;        // it cannot be made to run on this PC: it is not offered
+                if (e.GetProperty("manual_step").GetBoolean() && !tools && !Published(root, env)) continue;        // it cannot be made to run on this PC: it is not offered
                 list.Add(new VoiceChoice
                 {
                     Id = e.GetProperty("id").GetString(), Env = env, WeightsGb = e.GetProperty("weights_gb").GetDouble(),
@@ -277,6 +277,19 @@ sealed class VoiceChoice
     }
 
     static bool HasNvidia() => Hardware.HasNvidia();
+
+    /// <summary>True when the compiled part of this environment is published for Windows (native.json in voice/engines): the setup downloads it, no compiler is needed.</summary>
+    static bool Published(string root, string env)
+    {
+        try
+        {
+            string file = Path.Combine(root, "voice", "engines", "native.json");
+            if (env.Length == 0 || !File.Exists(file)) return false;
+            using var d = JsonDocument.Parse(File.ReadAllText(file, Encoding.UTF8));
+            return d.RootElement.TryGetProperty(env, out var e) && e.TryGetProperty("windows", out var w) && w.TryGetProperty("cpu", out _);
+        }
+        catch (Exception) { return false; }
+    }
 
     static bool HasBuildTools()
     {
