@@ -24,9 +24,14 @@ On `amd` the setup installs `onnxruntime-directml` the same way. PyTorch comes f
 
 `serve/voice_engines_env.py` makes each engine's environment from `voice/engines/requirements/`. On a PC without an NVIDIA card the requirements are written first
 with PyTorch and torchaudio as `+cpu` and without the packages that only work with CUDA (`nvidia-*`, `triton*`, `flash-linear-attention`), and PyTorch comes from the
-CPU index. An engine whose native part is a CUDA build (`needs_cuda` in `voice/engines/engines.json`: Dia and Qwen3-TTS, ZONOS3, the avatar) is not made there: the
+CPU index. The avatar (`needs_cuda` in `voice/engines/engines.json`: its models run on PyTorch with CUDA operators, which a CPU cannot run in real time) is not made there: the
 page says it needs an NVIDIA card, and the install is refused. The size shown (`size_gb`, `size_gb_cpu`) is the one of the PC's own download. Python versions the PC
 does not have are made by `uv`, which the server's environment carries.
+
+Dia and Qwen3-TTS (qwentts.cpp) and ZONOS3 (its ggml server) have a native part built for one backend, the one the card of the PC gets (`python -m serve.hw_profile
+--backend`): `cuda` on an NVIDIA card, `vulkan` on an AMD one (the Vulkan SDK is needed to build it), `cpu` otherwise. `tools/windows/qwentts-cpp/build-wheel.ps1` and
+`tools/windows/build_zonos3.ps1` take `-Backend` and default to that. The wheel of qwentts.cpp carries the backend in its name (`+cu13win`, `+vulkanwin`, `+cpuwin`);
+only the CUDA one asks for the NVIDIA packages.
 
 PyTorch has no ROCm wheels for Windows (its ROCm index holds Linux wheels only), so on an AMD PC the engines that run on PyTorch run on the CPU; the engines that
 run on onnxruntime (Kokoro, Piper) use the card through DirectML (`DmlExecutionProvider`, `voice/callbridge/engines/device.py`).
@@ -38,5 +43,7 @@ need the CUDA toolkit and Visual Studio, which the setup does not install.
 
 ## Not tested
 
-Nothing here was run on an AMD card or on an NVIDIA card older than the RTX 50: DirectML, the CPU speed of each engine and the kernels for other architectures were
-checked by tests of the code that chooses them, not on that hardware.
+Nothing here was run on an AMD card or on an NVIDIA card older than the RTX 50: DirectML, the CPU speed of each engine, the kernels for other architectures and the
+Vulkan and CPU builds of qwentts.cpp and ZONOS3's server (not compiled here) were checked by tests of the code that chooses them, not on that hardware. The step that
+corrects an existing install (an update on a PC without an NVIDIA card takes out `onnxruntime-gpu` and the CUDA libraries, and puts back `onnxruntime`) is
+written in the setup and compiles, but was not run.

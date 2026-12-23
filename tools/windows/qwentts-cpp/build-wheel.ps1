@@ -24,6 +24,12 @@
     porta da solo nvidia-cuda-runtime e nvidia-cublas. Serve un driver NVIDIA
     con supporto CUDA 13 (>= 580).
 
+    -Backend sceglie la libreria nativa: cuda (una scheda NVIDIA), vulkan (una
+    scheda AMD: serve il Vulkan SDK) o cpu. Senza -Backend lo dice la scheda del
+    PC (python -m serve.hw_profile --backend). La wheel porta la sigla del
+    backend (+cu13win, +vulkanwin, +cpuwin) e solo quella CUDA dichiara i
+    pacchetti NVIDIA come dipendenza.
+
 .EXAMPLE
     .\build-wheel.ps1
 .EXAMPLE
@@ -36,7 +42,9 @@ param(
     # Turing (RTX 20xx), A100, Ampere (RTX 30xx), Ada (RTX 40xx), Blackwell (RTX 50xx).
     [string]$CudaArchs = '75;80;86;89;120',
     [string]$MsvcToolset = '14.44',
-    [string]$LocalTag = 'cu13win',
+    [ValidateSet('', 'cuda', 'vulkan', 'cpu')]
+    [string]$Backend = '',
+    [string]$LocalTag = '',
     # Python con cui compilare e impacchettare ('' = il venv dia di TaDaMoo, in voice-engines).
     [string]$Python = '',
     # Venv in cui installare e provare la wheel appena costruita ('' = nessuno).
@@ -45,6 +53,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+if (-not $Backend) {                                       # la scheda di questo PC (serve/hw_profile.py)
+    Push-Location (Join-Path $root '..\..\..')
+    try { $Backend = ("$(& (Join-Path (Get-Location) '.venv\Scripts\python.exe') -m serve.hw_profile --backend)").Trim() } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0 -or -not $Backend) { throw 'Non riesco a leggere la scheda di questo PC: dare -Backend cuda, vulkan o cpu.' }
+}
+if (-not $LocalTag) { $LocalTag = @{ cuda = 'cu13win'; vulkan = 'vulkanwin'; cpu = 'cpuwin' }[$Backend] }
 # $PSScriptRoot non e' disponibile nei default dei parametri su PowerShell 5.1.
 if (-not $Python) {
     $Python = (Join-Path $env:APPDATA 'TaDaMoo\voice-engines\dia\Scripts\python.exe')
@@ -84,23 +98,33 @@ Invoke-Checked 'checkout qwentts.cpp' { git -C $cppDir checkout --quiet --detach
 Invoke-Checked 'submodule qwentts.cpp' { git -C $cppDir submodule update --quiet --init --recursive }
 
 # --- 2. patch Windows -----------------------------------------------------------
-Invoke-Checked 'patch' { & $Python (Join-Path $root 'patch_windows.py') $pyDir $LocalTag }
+Invoke-Checked 'patch' { & $Python (Join-Path $root 'patch_windows.py') $pyDir $LocalTag $Backend }
 
 # --- 3. build nativa ------------------------------------------------------------
 $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
 $cuda = $env:CUDA_PATH
-if (-not $cuda) { $cuda = (Get-ChildItem 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA' | Sort-Object Name | Select-Object -Last 1).FullName }
-$nvcc = Join-Path $cuda 'bin\nvcc.exe'
-Write-Host "MSVC $MsvcToolset da $vs; nvcc: $nvcc; architetture CUDA: $CudaArchs"
+$cudaCompiler = ''
+if ($Backend -eq 'cuda') {
+    if (-not $cuda) { $cuda = (Get-ChildItem 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA' | Sort-Object Name | Select-Object -Last 1).FullName }
+    $nvcc = Join-Path $cuda 'bin\nvcc.exe'
+    $cudaCompiler = "--cuda-compiler `"$nvcc`""
+    Write-Host "MSVC $MsvcToolset da $vs; nvcc: $nvcc; architetture CUDA: $CudaArchs"
+} elseif ($Backend -eq 'vulkan') {
+    if (-not $env:VULKAN_SDK) { throw 'Il backend Vulkan vuole il Vulkan SDK (variabile VULKAN_SDK).' }
+    Write-Host "MSVC $MsvcToolset da $vs; Vulkan SDK: $env:VULKAN_SDK"
+} else {
+    Write-Host "MSVC $MsvcToolset da $vs; backend CPU"
+}
 
 # Forma "--cmake-arg=-D...": separati, argparse prenderebbe "-D..." per
 # un'opzione e si fermerebbe ("expected one argument").
 $cmakeArgs = @(
-    "`"--cmake-arg=-DCMAKE_CUDA_ARCHITECTURES=$CudaArchs`"",
     # Portabile: niente istruzioni specifiche della CPU che compila.
     '--cmake-arg=-DGGML_NATIVE=OFF'
-) -join ' '
+)
+if ($Backend -eq 'cuda') { $cmakeArgs += "`"--cmake-arg=-DCMAKE_CUDA_ARCHITECTURES=$CudaArchs`"" }
+$cmakeArgs = $cmakeArgs -join ' '
 $buildLog = Join-Path $root 'build.log'
 # _CL_/CL dell'utente forzano /std:c++20 anche sui .c di ggml (vedi note di
 # build di Handy): si azzerano solo per questa build.
@@ -112,11 +136,11 @@ set "CL="
 set "CMAKE_GENERATOR=Ninja"
 set "CUDA_PATH=$cuda"
 cd /d "$pyDir"
-"$Python" scripts\build_native.py --source "$cppDir" --backend cuda --clean --jobs $Jobs --cuda-compiler "$nvcc" $cmakeArgs
+"$Python" scripts\build_native.py --source "$cppDir" --backend $Backend --clean --jobs $Jobs $cudaCompiler $cmakeArgs
 "@
 $batFile = Join-Path $work 'build.cmd'
 Set-Content $batFile $bat -Encoding ASCII
-Write-Host "Compilo qwentts.cpp (CUDA): richiede parecchi minuti, log in $buildLog"
+Write-Host "Compilo qwentts.cpp ($Backend): richiede parecchi minuti, log in $buildLog"
 cmd /c "`"$batFile`" > `"$buildLog`" 2>&1"
 if ($LASTEXITCODE -ne 0) { Get-Content $buildLog -Tail 40; throw "build nativa fallita (vedi $buildLog)" }
 Get-ChildItem (Join-Path $pyDir 'src\qwentts_cpp\lib') -Filter *.dll | ForEach-Object { "  {0,-20} {1,8:N0} KB" -f $_.Name, ($_.Length / 1KB) }
@@ -130,6 +154,6 @@ Write-Host ("Wheel: {0} ({1:N1} MB)" -f $wheel.FullName, ($wheel.Length / 1MB)) 
 if ($Install) {
     $venvPy = Join-Path $Install 'Scripts\python.exe'
     Invoke-Checked 'installazione' { & $venvPy -m pip install --force-reinstall --no-deps $wheel.FullName }
-    Invoke-Checked 'runtime CUDA' { & $venvPy -m pip install "nvidia-cuda-runtime>=13,<14" "nvidia-cublas>=13,<14" }
+    if ($Backend -eq 'cuda') { Invoke-Checked 'runtime CUDA' { & $venvPy -m pip install "nvidia-cuda-runtime>=13,<14" "nvidia-cublas>=13,<14" } }
     Invoke-Checked 'prova' { & $venvPy -c "from qwentts_cpp import QwenLibrary; print('qwentts.cpp', QwenLibrary().version())" }
 }

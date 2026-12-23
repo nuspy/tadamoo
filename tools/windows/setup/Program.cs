@@ -862,16 +862,27 @@ sealed class Installer
             if (Run(VoicePy, $"{common} torch torchaudio --index-url {torchIndex}", o.Root, 3600000) != 0) throw new Exception(Tr.T("PyTorch non installato", "PyTorch was not installed"));
             log.Line(Tr.T("Pacchetti del servizio voce…", "The voice service's packages…"));
             if (Run(VoicePy, $"{common} -r \"{req}\"", o.Root, 3600000) != 0) throw new Exception(Tr.T("pacchetti non installati", "packages were not installed"));
-            // The onnxruntime of the card replaces the CPU one the other packages bring along (they are the same module): with an NVIDIA card onnxruntime-gpu and
-            // its CUDA 12 libraries (voice\requirements-nvidia.txt), with an AMD one onnxruntime-directml, else the CPU one stays.
-            if (onnxPackage != "onnxruntime")
+            // The onnxruntime of the card: with an NVIDIA card onnxruntime-gpu and its CUDA 12 libraries (voice\requirements-nvidia.txt), with an AMD one
+            // onnxruntime-directml, else the CPU one the other packages bring along. They are the same module in the same folder, so a different one is never
+            // installed over another: the others come out first. This also corrects an environment made before (an update on a PC without an NVIDIA card
+            // loses onnxruntime-gpu and the CUDA libraries, a download of gigabytes that nothing used).
+            bool Has(string package) => Capture(VoicePy, $"-m pip show {package}", 120000).Item1 == 0;
+            string[] cudaLibraries = { "nvidia-cuda-runtime-cu12", "nvidia-cublas-cu12", "nvidia-cudnn-cu12", "nvidia-cufft-cu12", "nvidia-curand-cu12", "nvidia-cuda-nvrtc-cu12", "nvidia-nvjitlink-cu12" };
+            string[] runtimes = { "onnxruntime", "onnxruntime-gpu", "onnxruntime-directml" };
+            bool plain = Has("onnxruntime"), gpu = Has("onnxruntime-gpu"), dml = Has("onnxruntime-directml");
+            bool right = onnxPackage == "onnxruntime-gpu" ? gpu && !plain && !dml
+                       : onnxPackage == "onnxruntime-directml" ? dml && !plain && !gpu
+                       : plain && !gpu && !dml;
+            if (!right)
             {
+                Run(VoicePy, "-m pip uninstall -y " + string.Join(" ", runtimes), o.Root, 600000);
                 string nvidiaReq = Path.Combine(o.Root, "voice", "requirements-nvidia.txt");
-                Run(VoicePy, "-m pip uninstall -y onnxruntime", o.Root, 600000);
                 bool done = onnxPackage == "onnxruntime-gpu" ? Run(VoicePy, $"{common} -r \"{nvidiaReq}\"", o.Root, 3600000) == 0
                                                              : Run(VoicePy, $"{common} {onnxPackage}", o.Root, 3600000) == 0;
                 if (!done) throw new Exception(Tr.T($"{onnxPackage} non installato", $"{onnxPackage} was not installed"));
             }
+            if (hwProfile != "blackwell" && hwProfile != "nvidia" && cudaLibraries.Any(Has))
+                Run(VoicePy, "-m pip uninstall -y " + string.Join(" ", cudaLibraries), o.Root, 600000);
             var (c, text) = Capture(VoicePy, $"-c \"import {string.Join(", ", VoiceImportCheck)}; import torch; print('cuda', torch.cuda.is_available())\"", 300000);
             if (c != 0) throw new Exception(Tr.T("controllo dei pacchetti fallito: ", "package check failed: ") + text.Trim());
             log.Line(Tr.T("Servizio voce pronto (", "Voice service ready (") + text.Trim() + ").");

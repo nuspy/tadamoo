@@ -6,7 +6,8 @@
 
 Each engine has its own environment because their PyTorch/CUDA stacks do not fit one another (voice/callbridge/engines/catalog.py).
 What an environment downloads depends on the card of this PC (serve/hw_profile.py): with an NVIDIA card PyTorch comes with CUDA, on any other PC the CPU
-build and none of the CUDA-only packages, and an engine whose native part is a CUDA build (`needs_cuda` in the manifest) is not made at all.
+build and none of the CUDA-only packages, and an engine whose native part is a CUDA build (`needs_cuda` in the manifest, today the avatar) is not made at all. The native libraries of the others (qwentts.cpp for Dia and Qwen3-TTS, ZONOS3's
+ggml server) are built for the backend of the card: CUDA, Vulkan on an AMD one, or the CPU.
 `voice/engines/engines.json` names, for each one, the Python version, the pinned packages (`voice/engines/requirements/`), the code
 repositories it needs at the commit that was tested, and a program that finishes it. `plan` only prints; `install` runs it. An environment
 that already exists is never touched, rebuilt or deleted. The default folder is `voice-engines` in the user data folder; voice.json
@@ -96,6 +97,15 @@ def cpu_requirements(text: str) -> str:
     return "\n".join(out) + "\n"
 
 
+LOCAL_TAGS = {"cuda": "cu13win", "vulkan": "vulkanwin", "cpu": "cpuwin"}
+
+
+def wheel_for(wheel: str, profile: str) -> str:
+    """The name of an engine's native wheel for the backend of this profile: the manifest names the CUDA one (`+cu13win`), the others differ in the local tag."""
+    from serve import hw_profile
+    return wheel.replace(LOCAL_TAGS["cuda"], LOCAL_TAGS[hw_profile.native_backend(profile)])
+
+
 def requirements_file(name: str, profile: str) -> str:
     """The text of the requirements an engine is installed from on a PC of this profile."""
     spec = manifest()["engines"][name]
@@ -173,9 +183,11 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
         else:
             argv = [py, "-m", "pip", "install", "-r", req]
         steps.append(_step(name, "packages", argv + (["--extra-index-url", index] if index else [])))
+        backend = hw_profile.native_backend(profile)
         for wheel in spec.get("wheels", []):
+            wheel = wheel_for(wheel, profile)
             have = (root / "wheels" / wheel).is_file()
-            note = "" if have else f"{root / 'wheels' / wheel} is not there: build it with tools/windows/qwentts-cpp/build-wheel.ps1"
+            note = "" if have else f"{root / 'wheels' / wheel} is not there: build it with tools/windows/qwentts-cpp/build-wheel.ps1 -Backend {backend}"
             steps.append(_step(name, "wheel", [py, "-m", "pip", "install", str(root / "wheels" / wheel)] if have else [], note))
         for repo in spec.get("repos", []):
             target = root / repo["dir"]
@@ -186,8 +198,8 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
                     steps.append(_step(name, "submodules", ["git", "-C", str(target), "submodule", "update", "--init", "--recursive"]))
             if repo.get("editable"):
                 steps.append(_step(name, "editable", [py, "-m", "pip", "install", "-e", str(target), "--no-deps"]))
-        if spec.get("then") and gpu:
-            steps.append(_step(name, "then", [], f"run {spec['then']}"))
+        if spec.get("then") and (gpu or not spec.get("then_needs_cuda")):
+            steps.append(_step(name, "then", [], f"run {spec['then']}" + (f" -Backend {backend}" if name == "zonos3" else "")))
     return steps
 
 

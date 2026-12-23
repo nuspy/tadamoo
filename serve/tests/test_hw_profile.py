@@ -46,7 +46,7 @@ class ProfileTest(unittest.TestCase):
             with mock.patch("builtins.print") as shown:
                 hw_profile.main(["--json"])
                 said = json.loads(shown.call_args[0][0])
-        self.assertEqual(said, {"profile": "nvidia", "cuda": True, "torch_index": hw_profile.TORCH_CUDA_INDEX, "onnxruntime": "onnxruntime-gpu", "cuda_arch": None})
+        self.assertEqual(said, {"profile": "nvidia", "cuda": True, "torch_index": hw_profile.TORCH_CUDA_INDEX, "onnxruntime": "onnxruntime-gpu", "native_backend": "cuda", "cuda_arch": None})
 
     def test_the_architecture_to_build_for_is_the_newest_nvidia_card_and_nothing_without_one(self):
         two = pc("nvidia_ada", "nvidia_blackwell") | {"gpus": [{"sm": "8.9"}, {"sm": "12.0"}, {"sm": None}]}

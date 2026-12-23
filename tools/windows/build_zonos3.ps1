@@ -15,20 +15,27 @@
 .PARAMETER Venvs
     The engines' venvs folder. Default: %APPDATA%\TaDaMoo\voice-engines (the voice service's default, voice.json `venvs_dir` overrides it).
 .PARAMETER Arch
-    CUDA architecture, 89 for an RTX 40, 120 for an RTX 50. Default: the one of the NVIDIA card of this PC (python -m serve.hw_profile --arch).
+    CUDA architecture (only for -Backend cuda), 89 for an RTX 40, 120 for an RTX 50. Default: the one of the NVIDIA card of this PC (python -m serve.hw_profile --arch).
 .EXAMPLE
     .\tools\windows\build_zonos3.ps1
 #>
 param(
     [string]$Venvs = (Join-Path $env:APPDATA 'TaDaMoo\voice-engines'),
     [string]$Source = '',
-    [string]$Arch = ''
+    [string]$Arch = '',
+    [ValidateSet('', 'cuda', 'vulkan', 'cpu')]
+    [string]$Backend = ''
 )
 
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
-if (-not $Arch) {                                          # the card of this PC (serve/hw_profile.py): kernels are built for it, not for one fixed architecture
+if (-not $Backend) {                                       # the backend of the card of this PC (serve/hw_profile.py): CUDA, Vulkan on an AMD card, else the CPU
+    Push-Location (Join-Path $PSScriptRoot '..\..')
+    try { $Backend = ("$(& (Join-Path (Get-Location) '.venv\Scripts\python.exe') -m serve.hw_profile --backend)").Trim() } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0 -or -not $Backend) { throw 'Cannot read the card of this PC: give -Backend cuda, vulkan or cpu.' }
+}
+if ($Backend -eq 'cuda' -and -not $Arch) {                 # the card of this PC (serve/hw_profile.py): kernels are built for it, not for one fixed architecture
     Push-Location (Join-Path $PSScriptRoot '..\..')
     try { $Arch = (& (Join-Path (Get-Location) '.venv\Scripts\python.exe') -m serve.hw_profile --arch 2>$null) } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0 -or -not $Arch) { throw 'No NVIDIA card found to build for: give -Arch (for example 8.9).' }
@@ -54,8 +61,13 @@ if (-not (Test-Path (Join-Path $ggml 'ggml\.git'))) {
 }
 
 . (Join-Path $PSScriptRoot 'vsenv.ps1')
-$build = Join-Path $ggml 'build-cuda'
-cmake -S $ggml -B $build -G Ninja -DGGML_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=$Arch" -DCMAKE_BUILD_TYPE=Release
+$build = Join-Path $ggml "build-$Backend"
+$flags = switch ($Backend) {
+    'cuda'   { @('-DGGML_CUDA=ON', "-DCMAKE_CUDA_ARCHITECTURES=$Arch") }
+    'vulkan' { if (-not $env:VULKAN_SDK) { throw 'The Vulkan backend needs the Vulkan SDK (the VULKAN_SDK variable).' }; @('-DGGML_VULKAN=ON') }
+    default  { @() }
+}
+cmake -S $ggml -B $build -G Ninja @flags -DCMAKE_BUILD_TYPE=Release
 if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
 cmake --build $build --target @Targets
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }

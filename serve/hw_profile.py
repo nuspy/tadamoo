@@ -10,6 +10,7 @@ The setup, the engines' environments and the Loader read the same answer, taken 
 
     python -m serve.hw_profile            the profile, one word
     python -m serve.hw_profile --json     the profile with what the setup installs for it
+    python -m serve.hw_profile --backend  the backend of the native (ggml) libraries: cuda, vulkan or cpu
     python -m serve.hw_profile --arch     the CUDA architecture to build kernels for (8.9, 12.0, ...), for the build scripts; exits 1 without an NVIDIA card
 """
 from __future__ import annotations
@@ -46,6 +47,14 @@ def cuda(profile: str) -> bool:
     return profile in ("blackwell", "nvidia")
 
 
+# The native libraries (qwentts.cpp, ZONOS3's ggml server) are built for one backend: CUDA on an NVIDIA card, Vulkan on an AMD one, else the CPU.
+BACKEND = {"blackwell": "cuda", "nvidia": "cuda", "amd": "vulkan", "apple": "cpu", "cpu": "cpu"}
+
+
+def native_backend(profile: str) -> str:
+    return BACKEND[profile]
+
+
 def torch_index(profile: str) -> str:
     """The PyTorch index to install from: CUDA 13 where there is an NVIDIA card, the CPU build everywhere else."""
     return TORCH_CUDA_INDEX if cuda(profile) else TORCH_CPU_INDEX
@@ -74,7 +83,7 @@ def machine() -> dict:
 
 
 def describe(profile: str, arch: str | None = None) -> dict[str, Any]:
-    return {"profile": profile, "cuda": cuda(profile), "torch_index": torch_index(profile), "onnxruntime": ONNX[profile], "cuda_arch": arch}
+    return {"profile": profile, "cuda": cuda(profile), "torch_index": torch_index(profile), "onnxruntime": ONNX[profile], "native_backend": native_backend(profile), "cuda_arch": arch}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -88,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
         print(arch)
         return 0
     profile = profile_of(seen)
+    if "--backend" in args:
+        print(native_backend(profile))
+        return 0
     print(json.dumps(describe(profile, cuda_arch(seen))) if "--json" in args else profile)
     return 0
 

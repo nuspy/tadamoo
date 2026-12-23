@@ -11,7 +11,8 @@ gestisce gia' i nomi .dll, ma su Windows mancano due cose:
    ricerca delle DLL prima di caricare ggml-cuda.dll;
 2. ggml-cuda.dll non e' fra le dipendenze precaricate su win32.
 
-Uso: python patch_windows.py <checkout di qwentts-cpp-python> <versione locale>
+Uso: python patch_windows.py <checkout di qwentts-cpp-python> <versione locale> [cuda|vulkan|cpu]
+Con vulkan o cpu la wheel non dichiara i pacchetti NVIDIA fra le dipendenze (il default e' cuda).
 """
 from __future__ import annotations
 
@@ -30,6 +31,9 @@ def sostituisci(testo: str, vecchio: str, nuovo: str, dove: str) -> str:
 def main() -> int:
     radice = Path(sys.argv[1])
     locale = sys.argv[2]
+    backend = sys.argv[3] if len(sys.argv) > 3 else "cuda"
+    if backend not in ("cuda", "vulkan", "cpu"):
+        raise SystemExit(f"backend sconosciuto: {backend} (cuda, vulkan o cpu)")
 
     binding = radice / "src" / "qwentts_cpp" / "_binding.py"
     s = binding.read_text(encoding="utf-8")
@@ -83,15 +87,16 @@ def _dependency_names() -> Sequence[str]:''', "_windows_cuda_dirs")
     p = pyproject.read_text(encoding="utf-8")
     p = re.sub(r'^version = "([^"+]+)"', lambda m: f'version = "{m.group(1)}+{locale}"',
                p, count=1, flags=re.M)
+    cuda_deps = '''    "nvidia-cuda-runtime>=13,<14; sys_platform == 'win32'",
+    "nvidia-cublas>=13,<14; sys_platform == 'win32'",
+''' if backend == "cuda" else ""
     p = sostituisci(p, '''dependencies = [
     "numpy",
     "huggingface-hub",
 ]''', '''dependencies = [
     "numpy",
     "huggingface-hub",
-    "nvidia-cuda-runtime>=13,<14; sys_platform == 'win32'",
-    "nvidia-cublas>=13,<14; sys_platform == 'win32'",
-]''', "pyproject dependencies")
+''' + cuda_deps + "]", "pyproject dependencies")
     pyproject.write_text(p, encoding="utf-8")
     print("patch Windows applicata")
     return 0
