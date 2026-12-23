@@ -24,7 +24,7 @@ def test_an_engine_without_its_program_offers_no_voice_and_says_what_is_missing(
 def test_a_failed_synthesis_names_the_cause_the_helper_wrote():
     engine = venv_tts.VenvTtsEngine.__new__(venv_tts.VenvTtsEngine)
     import collections
-    engine._cola = collections.deque(["loading", "RuntimeError: the ZONOS3-Mini server is not installed (x\zonos3-server.exe): run tools/windows/build_zonos3.ps1", "bye"], maxlen=12)
+    engine._cola = collections.deque(["loading", "RuntimeError: the ZONOS3-Mini server is not installed (x/zonos3-server.exe): run tools/windows/build_zonos3.ps1", "bye"], maxlen=12)
     assert "server is not installed" in engine._causa()
     engine._cola = collections.deque(maxlen=12)
     assert "log" in engine._causa()

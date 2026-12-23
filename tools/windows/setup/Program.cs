@@ -417,10 +417,13 @@ sealed class Log : IDisposable
         try { file = new StreamWriter(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite), new UTF8Encoding(false)) { AutoFlush = true }; } catch { }
     }
 
+    /// <summary>The warnings of the run ("Avviso: …" / "Warning: …"), kept to be told at the end: a setup that is "ready" must not hide what it could not do.</summary>
+    public readonly List<string> Warnings = new();
+
     public void Line(string text)
     {
         string s = $"{DateTime.Now:HH:mm:ss} {text}";
-        lock (this) { file?.WriteLine(s); }
+        lock (this) { file?.WriteLine(s); if (text.StartsWith("Avviso:") || text.StartsWith("Warning:")) Warnings.Add(text); }
         if (console) try { Console.WriteLine(s); } catch { }
         Sink(s);
     }
@@ -519,9 +522,12 @@ sealed class ProgressForm : Form
     public void Finish(bool ok, string logPath)
     {
         Paint(ok, !ok);
-        step.ForeColor = ok ? Color.FromArgb(0, 110, 40) : Color.FromArgb(180, 20, 20);
-        step.Text = ok ? Tr.T("TaDaMoo è pronto.", "TaDaMoo is ready.")
-                       : Tr.T("Preparazione non riuscita. Il dettaglio è in ", "Setup did not finish. The details are in ") + logPath;
+        List<string> warnings; lock (log) warnings = log.Warnings.ToList();
+        step.ForeColor = !ok ? Color.FromArgb(180, 20, 20) : warnings.Count > 0 ? Color.FromArgb(170, 100, 0) : Color.FromArgb(0, 110, 40);
+        step.Text = !ok ? Tr.T("Preparazione non riuscita. Il dettaglio è in ", "Setup did not finish. The details are in ") + logPath
+                  : warnings.Count > 0 ? Tr.T($"TaDaMoo è pronto, ma {warnings.Count} cose non sono riuscite: leggi gli avvisi sotto.", $"TaDaMoo is ready, but {warnings.Count} things did not work: read the warnings below.")
+                  : Tr.T("TaDaMoo è pronto.", "TaDaMoo is ready.");
+        if (warnings.Count > 0) box.AppendText(Environment.NewLine + "== " + Tr.T("Avvisi", "Warnings") + " ==" + Environment.NewLine + string.Join(Environment.NewLine, warnings) + Environment.NewLine);
         ready = ok;
         if (ok) { wizard.Visible = File.Exists(appExe); close.Text = Tr.T("Fine", "Finish"); close.Visible = true; ControlBox = true; close.Focus(); }
         else { close.Visible = true; ControlBox = true; }

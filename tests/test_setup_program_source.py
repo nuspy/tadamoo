@@ -15,3 +15,8 @@ def test_the_voice_question_names_cuda_only_where_there_is_an_nvidia_card():
     text = SRC[at:at + 1800]
     assert "Hardware.HasNvidia()" in text and "niente CUDA" in text
     assert "PyTorch con CUDA per le schede NVIDIA" not in SRC and "PyTorch with CUDA for NVIDIA cards" not in SRC
+
+
+def test_a_setup_that_could_not_do_something_says_so_at_the_end():
+    assert "public readonly List<string> Warnings" in SRC and 'text.StartsWith("Avviso:") || text.StartsWith("Warning:")' in SRC
+    assert "cose non sono riuscite" in SRC and "things did not work" in SRC
