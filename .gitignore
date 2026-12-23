@@ -28,6 +28,10 @@ __pycache__/
 /tools/windows/tray/obj/
 /tools/windows/setup/bin/
 /tools/windows/setup/obj/
+/tools/windows/installer/bin/
+/tools/windows/installer/obj/
+/tools/windows/installer_tests/bin/
+/tools/windows/installer_tests/obj/
 /dist/
 /addons/
 
