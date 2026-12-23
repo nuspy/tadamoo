@@ -208,7 +208,7 @@ sealed class VoiceChoice
 {
     public string Id = "", Name = "", Env = "";
     public double WeightsGb, EnvGb;
-    public bool NonCommercial, ManualStep;
+    public bool NonCommercial, ManualStep, Default;
 
     public static List<VoiceChoice> Load(string root)
     {
@@ -218,22 +218,25 @@ sealed class VoiceChoice
             string file = Path.Combine(root, "voice", "engines", "setup-choices.json"), engines = Path.Combine(root, "voice", "engines", "engines.json");
             if (!File.Exists(file)) return list;
             var envGb = new Dictionary<string, double>();
+            bool cuda = HasNvidia(), tools = HasBuildTools();      // the size of an environment is the one of this PC; what is built here needs the tools to build it
             if (File.Exists(engines))
             {
                 using var m = JsonDocument.Parse(File.ReadAllText(engines, Encoding.UTF8));
                 foreach (var e in m.RootElement.GetProperty("engines").EnumerateObject())
-                    envGb[e.Name] = e.Value.TryGetProperty("size_gb", out var g) ? g.GetDouble() : 0;
+                    envGb[e.Name] = e.Value.TryGetProperty(cuda ? "size_gb" : "size_gb_cpu", out var g) ? g.GetDouble() : 0;
             }
             using var doc = JsonDocument.Parse(File.ReadAllText(file, Encoding.UTF8));
             foreach (var e in doc.RootElement.GetProperty("choices").EnumerateArray())
             {
                 var name = e.GetProperty("name");
                 string env = e.GetProperty("env").ValueKind == JsonValueKind.String ? e.GetProperty("env").GetString() : "";
+                if (e.GetProperty("manual_step").GetBoolean() && !tools) continue;        // it cannot be made to run on this PC: it is not offered
                 list.Add(new VoiceChoice
                 {
                     Id = e.GetProperty("id").GetString(), Env = env, WeightsGb = e.GetProperty("weights_gb").GetDouble(),
                     EnvGb = env.Length > 0 && envGb.TryGetValue(env, out var g) ? g : 0,
                     NonCommercial = e.GetProperty("noncommercial").GetBoolean(), ManualStep = e.GetProperty("manual_step").GetBoolean(),
+                    Default = e.TryGetProperty("default", out var def) && def.GetBoolean(),
                     Name = (name.TryGetProperty(Tr.Code, out var v) ? v : name.GetProperty("en")).GetString(),
                 });
             }
@@ -241,6 +244,26 @@ sealed class VoiceChoice
         catch (Exception) { list.Clear(); }
         return list;
     }
+
+    static bool HasNvidia()
+    {
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("nvidia-smi", "-L") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
+            string o = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(15000);
+            return p.ExitCode == 0 && o.Contains("GPU");
+        }
+        catch (Exception) { return false; }
+    }
+
+    static bool HasBuildTools()
+    {
+        string vswhere = Path.Combine(Environment.GetEnvironmentVariable("ProgramFiles(x86)") ?? @"C:\Program Files (x86)", "Microsoft Visual Studio", "Installer", "vswhere.exe");
+        return File.Exists(vswhere) && Which("cmake") && Which("ninja") && Which("cargo");
+    }
+
+    static bool Which(string name) => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';').Any(d => d.Length > 0 && (File.Exists(Path.Combine(d, name + ".exe")) || File.Exists(Path.Combine(d, name))));
 }
 
 /// <summary>The window that asks which heavy voice models to download now: each with its size (the environment it runs in is counted once for all the models that share it) and one
@@ -267,7 +290,7 @@ sealed class VoiceChoicesForm : Form
                         "Do you want to download some voice engines now? They are large files (several GB): each choice downloads the model and prepares, by itself, the Python environment it runs in. If you choose nothing, you can do it whenever you like from the program's pages, in Settings > Voice and in Models.") };
         list.Columns.Add("", 660);
         list.Resize += (_, _) => list.Columns[0].Width = Math.Max(300, list.ClientSize.Width - 6);
-        foreach (var c in choices) list.Items.Add(new ListViewItem(c.Name + $"  ({c.WeightsGb:0.#} GB)") { Tag = c });
+        foreach (var c in choices) list.Items.Add(new ListViewItem(c.Name + $"  ({c.WeightsGb:0.#} GB)") { Tag = c, Checked = c.Default });
         list.ItemChecked += (_, _) => Update2();
         licenses.Text = Tr.T("Accetto le licenze dei modelli scelti (le condizioni sono mostrate nella pagina Modelli del programma; alcuni sono solo per uso non commerciale).",
                              "I accept the licenses of the models chosen (the terms are shown on the program's Models page; some are for non-commercial use only).");
