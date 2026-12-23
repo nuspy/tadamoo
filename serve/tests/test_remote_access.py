@@ -306,3 +306,19 @@ class ListenerTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TailscaleThatAnswersNoTest(unittest.TestCase):
+    """`tailscale status` refused the user of TaDaMoo (the service runs for another user): the address comes from the network interface, and the listener opens on it."""
+
+    def test_the_address_is_read_from_the_interface_when_the_program_refuses(self):
+        refusal = (1, '401 Unauthorized: Tailscale running in server mode ("PC\\a"); connection from PC\\b not allowed')
+        with mock.patch.object(remote, "tailscale_exe", lambda: "tailscale.exe"), mock.patch.object(remote, "_run", lambda argv: refusal), \
+                mock.patch("serve.security.lan_addresses", lambda: ["192.168.1.5", "100.103.162.55"]):
+            status = remote.tailscale_status()
+        self.assertEqual((status["state"], status["ip"]), ("Running", "100.103.162.55"))
+        self.assertIn("401 Unauthorized", status["detail"])
+        with mock.patch.object(remote, "tailscale_exe", lambda: "tailscale.exe"), mock.patch.object(remote, "_run", lambda argv: refusal), \
+                mock.patch("serve.security.lan_addresses", lambda: ["192.168.1.5"]):
+            status = remote.tailscale_status()
+        self.assertEqual((status["state"], status["ip"]), ("Unknown", ""))

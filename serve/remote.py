@@ -222,6 +222,20 @@ def _run(args: List[str], timeout: float = 8.0) -> Tuple[int, str]:
         return 1, str(exc)
 
 
+def interface_address() -> str:
+    """This PC's address in Tailscale's range (100.64.0.0/10), from its network interfaces; "" when there is none."""
+    import ipaddress
+    from serve.security import lan_addresses
+    cgnat = ipaddress.ip_network("100.64.0.0/10")
+    try:
+        for a in lan_addresses():
+            if ipaddress.ip_address(a) in cgnat:
+                return str(a)
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
 def tailscale_status() -> Dict[str, Any]:
     """Whether Tailscale is installed here, whether it is connected, and the address and name this PC has on it."""
     exe = tailscale_exe()
@@ -231,6 +245,11 @@ def tailscale_status() -> Dict[str, Any]:
     try:
         data = json.loads(text[text.index("{"):])
     except ValueError:
+        # Tailscale's own program refused to answer (it runs for another user of this PC, or as a service that this user may not ask): the address is read from the network
+        # interface it made, whose range is Tailscale's, and the reason it gave stays in `detail`
+        ip = interface_address()
+        if ip:
+            return {"installed": True, "state": "Running", "ip": ip, "dns_name": "", "version": "", "detail": "address read from the network interface; tailscale said: " + text.strip()[:200]}
         return {"installed": True, "state": "Unknown", "ip": "", "dns_name": "", "version": "", "detail": text.strip()[:200]}
     me = data.get("Self") or {}
     ips = [i for i in (data.get("TailscaleIPs") or me.get("TailscaleIPs") or []) if ":" not in i]
@@ -396,10 +415,11 @@ class RemoteAccess:
             if not self.enabled:
                 self._stop()
                 return
-            ip = (tailscale_status().get("ip") or "") if self.listen == LISTEN_TAILSCALE else self.listen
+            status = tailscale_status() if self.listen == LISTEN_TAILSCALE else {}
+            ip = (status.get("ip") or "") if self.listen == LISTEN_TAILSCALE else self.listen
             if not ip:
                 self._stop()
-                self.error = "Tailscale is not connected on this PC, so there is no address to listen on."
+                self.error = "Tailscale is not connected on this PC, so there is no address to listen on." + (f" Tailscale says: {status['detail']}" if status.get("detail") else "")
                 return
             if self._httpd is not None and self._httpd.server_address[0] == ip:
                 return
