@@ -253,7 +253,7 @@ class KokoroTtsEngine:
                          name="kokoro-helper-stderr").start()
         self._loaded_on = "cuda"
         self._loaded_file = os.path.basename(_pick_onnx(self.model_dir, self.precision) or "")
-        log.info("TTS nativo pronto: Kokoro %s su CUDA (subprocess, %.1fs; il "
+        log.info("TTS nativo pronto: Kokoro %s su GPU (subprocess, %.1fs; il "
                  "modello si carica alla prima sintesi)",
                  self._loaded_file, time.perf_counter() - t0)
 
@@ -298,15 +298,17 @@ class KokoroTtsEngine:
                 self._chiudi_helper_locked()
             if self._k is not None:
                 return
-            from .device import ensure_ort_cuda, resolve_device  # noqa: F811
+            from .device import ensure_ort_cuda, gpu_provider, resolve_device  # noqa: F811
             from kokoro_onnx import Kokoro
             onnx = _richiedi_file(self.model_dir, self.precision)
             voices = os.path.join(self.model_dir, "voices-v1.0.bin")
             # kokoro-onnx sceglie il provider dall'env ONNX_PROVIDER.
             eff = resolve_device(self.device, self.memory)
-            if eff == "cuda":
-                ensure_ort_cuda()
-                os.environ["ONNX_PROVIDER"] = "CUDAExecutionProvider"
+            gpu = gpu_provider() if eff == "cuda" else None
+            if gpu:
+                if gpu == "CUDAExecutionProvider":
+                    ensure_ort_cuda()
+                os.environ["ONNX_PROVIDER"] = gpu                  # CUDA su NVIDIA, DirectML su AMD
             else:
                 os.environ["ONNX_PROVIDER"] = "CPUExecutionProvider"
             t0 = time.perf_counter()
@@ -364,7 +366,7 @@ class KokoroTtsEngine:
         # Il primo provider è quello che esegue davvero.
         reale = None
         if prov:
-            reale = "cuda" if prov[0].startswith("CUDA") else "cpu"
+            reale = "cuda" if prov[0].startswith("CUDA") else "dml" if prov[0].startswith("Dml") else "cpu"
         elif self._k is not None:
             reale = self._loaded_on
         return {

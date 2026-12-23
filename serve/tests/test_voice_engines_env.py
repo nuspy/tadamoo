@@ -9,6 +9,11 @@ from serve import voice_engines_env as env
 REPO = Path(__file__).resolve().parents[2]
 
 
+@pytest.fixture(autouse=True)
+def an_nvidia_pc(monkeypatch):
+    monkeypatch.setattr(env, "current_profile", lambda: "blackwell")
+
+
 def _make_env(root: Path, name: str) -> None:
     py = root / name / "Scripts" / "python.exe"
     py.parent.mkdir(parents=True)
@@ -46,7 +51,7 @@ def test_the_avatar_is_an_overlay_on_the_voice_python_and_the_others_are_not():
 
 
 def test_with_uv_the_environment_and_the_packages_come_from_uv_with_the_gpu_index():
-    steps = env.plan(["voxcpm"], Path("R"), have_uv=True)
+    steps = env.plan(["voxcpm"], Path("R"), base_python="BASE", have_uv=True)           # a base Python given: this server's own Python is not the one used
     assert [s["what"] for s in steps] == ["environment", "packages"]
     assert steps[0]["argv"][1:4] == ["venv", "--python", "3.12"]
     packages = steps[1]["argv"]

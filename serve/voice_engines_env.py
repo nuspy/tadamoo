@@ -5,6 +5,8 @@
     python -m serve.voice_engines_env install [--engine NAME ...] [--root PATH]
 
 Each engine has its own environment because their PyTorch/CUDA stacks do not fit one another (voice/callbridge/engines/catalog.py).
+What an environment downloads depends on the card of this PC (serve/hw_profile.py): with an NVIDIA card PyTorch comes with CUDA, on any other PC the CPU
+build and none of the CUDA-only packages, and an engine whose native part is a CUDA build (`needs_cuda` in the manifest) is not made at all.
 `voice/engines/engines.json` names, for each one, the Python version, the pinned packages (`voice/engines/requirements/`), the code
 repositories it needs at the commit that was tested, and a program that finishes it. `plan` only prints; `install` runs it. An environment
 that already exists is never touched, rebuilt or deleted. The default folder is `voice-engines` in the user data folder; voice.json
@@ -14,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -52,20 +55,86 @@ def _step(engine: str, what: str, argv: List[str], note: str = "") -> Dict:
     return {"engine": engine, "what": what, "argv": argv, "note": note}
 
 
+_PROFILE: List[str] = []
+
+
+def current_profile() -> str:
+    """The card of this PC (serve/hw_profile.py), read once per run of the server: the adapters do not change while it runs."""
+    if not _PROFILE:
+        from serve import hw_profile
+        _PROFILE.append(hw_profile.detect())
+    return _PROFILE[0]
+
+
+def find_uv() -> Optional[str]:
+    """uv, on the PATH or beside the Python that runs this server (the server's environment carries it): it makes an environment for a Python version
+    this PC does not have, downloading that Python by itself."""
+    found = shutil.which("uv")
+    if found:
+        return found
+    for rel in ("uv.exe", "uv"):
+        beside = Path(sys.executable).parent / rel
+        if beside.is_file():
+            return str(beside)
+    return None
+
+
+# Packages that only make sense with CUDA: left out of an environment made for a PC without an NVIDIA card.
+_CUDA_ONLY = re.compile(r"^(nvidia-|triton|flash-linear-attention)", re.I)
+_TORCH_CUDA = re.compile(r"^(torch|torchaudio)==([0-9.]+)\+cu[0-9]+", re.I)
+
+
+def cpu_requirements(text: str) -> str:
+    """The requirements of an engine for a PC without CUDA: PyTorch and torchaudio as their CPU build (`+cpu`), and no package that only works with CUDA."""
+    out: List[str] = []
+    for line in text.splitlines():
+        body = line.strip()
+        if _CUDA_ONLY.match(body):
+            out.append(f"# not on this PC (CUDA only): {body}")
+            continue
+        out.append(_TORCH_CUDA.sub(lambda m: f"{m.group(1)}=={m.group(2)}+cpu", body) if _TORCH_CUDA.match(body) else line)
+    return "\n".join(out) + "\n"
+
+
+def requirements_file(name: str, profile: str) -> str:
+    """The text of the requirements an engine is installed from on a PC of this profile."""
+    spec = manifest()["engines"][name]
+    spec = {**spec, **spec.get("platform", {}).get(this_platform(), {})}
+    text = (ENGINES_DIR / spec["requirements"]).read_text(encoding="utf-8")
+    from serve import hw_profile
+    return text if hw_profile.cuda(profile) else cpu_requirements(text)
+
+
+def size_gb(name: str, profile: str) -> Optional[float]:
+    """The download of an engine's environment for this profile, in GB: the manifest's `size_gb_cpu` where there is no CUDA to download."""
+    from serve import hw_profile
+    spec = manifest()["engines"][name]
+    return spec.get("size_gb") if hw_profile.cuda(profile) else spec.get("size_gb_cpu", spec.get("size_gb"))
+
+
+def supported(name: str, profile: str) -> bool:
+    """Whether the engine can be made on a PC of this profile: the ones whose native part is a CUDA build need an NVIDIA card."""
+    from serve import hw_profile
+    return hw_profile.cuda(profile) or not manifest()["engines"][name].get("needs_cuda")
+
+
 def this_platform() -> str:
     return "windows" if os.name == "nt" else "macos" if sys.platform == "darwin" else "linux"
 
 
-def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[bool] = None, platform: str = "") -> List[Dict]:
+def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[bool] = None, platform: str = "", profile: str = "") -> List[Dict]:
     """The steps that make the environments of `names` (all when empty) under `root`, in order. An engine's `platform` entry for this
-    platform (windows, linux, macos) replaces its keys of the same name."""
+    platform (windows, linux, macos) replaces its keys of the same name. `profile` is the card of this PC (serve/hw_profile.py; detected when empty)."""
+    from serve import hw_profile
+    profile = profile or current_profile()
+    gpu = hw_profile.cuda(profile)
     data = manifest()
     engines = data["engines"]
     chosen = names or list(engines)
     unknown = [n for n in chosen if n not in engines]
     if unknown:
         raise ValueError(f"unknown engine {', '.join(unknown)}; known: {', '.join(engines)}")
-    uv = shutil.which("uv") if have_uv is None else (have_uv and "uv")
+    uv = find_uv() if have_uv is None else (have_uv and "uv")
     base = base_python or sys.executable
     steps: List[Dict] = []
     for name in chosen:
@@ -73,6 +142,9 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
         spec.update(spec.get("platform", {}).get(platform or this_platform(), {}))
         if python_of(env).is_file():
             steps.append(_step(name, "exists", [], f"{env} is already there: left as it is"))
+            continue
+        if not supported(name, profile):
+            steps.append(_step(name, "unsupported", [], f"{name} needs an NVIDIA card (its native part is a CUDA build): this PC is {profile}"))
             continue
         py = str(python_of(env))
         version = spec["python"]
@@ -87,8 +159,15 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
             steps.append(_step(name, "environment", ["py", f"-{version}", "-m", "venv", str(env)]))
         else:
             steps.append(_step(name, "environment", [f"python{version}", "-m", "venv", str(env)]))
-        index = data["index"].get(spec.get("index", ""), "")
+        if gpu:
+            index = data["index"].get(spec.get("index", ""), "")
+        else:                                                        # the CPU build of PyTorch comes from its own index, only for an engine that pins a CUDA one
+            index = data["index"]["cpu"] if "+cu" in (ENGINES_DIR / spec["requirements"]).read_text(encoding="utf-8") else ""
         req = str(ENGINES_DIR / spec["requirements"])
+        if not gpu:                                                  # the same requirements without CUDA: written first, installed from
+            req = str(root / f"{name}.requirements-{profile}.txt")
+            steps.append(_step(name, "requirements", [sys.executable, "-m", "serve.voice_engines_env", "requirements", name, profile, req],
+                               f"the requirements of {name} for a PC with {profile}: PyTorch on the CPU, no CUDA packages"))
         if uv:
             argv = [str(uv), "pip", "install", "--python", py, "-r", req, "--index-strategy", "unsafe-best-match"]
         else:
@@ -107,20 +186,24 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
                     steps.append(_step(name, "submodules", ["git", "-C", str(target), "submodule", "update", "--init", "--recursive"]))
             if repo.get("editable"):
                 steps.append(_step(name, "editable", [py, "-m", "pip", "install", "-e", str(target), "--no-deps"]))
-        if spec.get("then"):
+        if spec.get("then") and gpu:
             steps.append(_step(name, "then", [], f"run {spec['then']}"))
     return steps
 
 
 def install(names: List[str], root: Path, run: Callable[[List[str]], int] = lambda argv: subprocess.call(argv),
-            base_python: str = "", have_uv: Optional[bool] = None) -> Dict[str, str]:
-    """Runs the steps; an engine whose step fails stops there. Returns engine -> "ok", "exists" or the failed step."""
+            base_python: str = "", have_uv: Optional[bool] = None, profile: str = "") -> Dict[str, str]:
+    """Runs the steps; an engine whose step fails stops there. Returns engine -> "ok", "exists", "unsupported" or the failed step."""
     root.mkdir(parents=True, exist_ok=True)
     out: Dict[str, str] = {}
-    for step in plan(names, root, base_python, have_uv):
+    for step in plan(names, root, base_python, have_uv, profile=profile):
         engine = step["engine"]
         if step["what"] == "exists":
             out[engine] = "exists"
+            continue
+        if step["what"] == "unsupported":
+            print(f"[{engine}] {step['note']}")
+            out[engine] = "unsupported"
             continue
         out.setdefault(engine, "ok")
         if out[engine] != "ok":
@@ -138,10 +221,17 @@ def install(names: List[str], root: Path, run: Callable[[List[str]], int] = lamb
 
 def main(argv: Optional[List[str]] = None) -> int:
     p = argparse.ArgumentParser(prog="python -m serve.voice_engines_env", description=__doc__.split("\n")[0])
-    p.add_argument("action", choices=("status", "plan", "install"))
+    p.add_argument("action", choices=("status", "plan", "install", "requirements"))
     p.add_argument("--engine", action="append", default=[], help="an engine id (repeatable); default: all")
     p.add_argument("--root", help="the environments folder")
+    p.add_argument("rest", nargs="*", help="requirements: ENGINE PROFILE OUTFILE")
     args = p.parse_args(argv)
+    if args.action == "requirements":
+        if len(args.rest) != 3:
+            p.error("requirements takes ENGINE PROFILE OUTFILE")
+        engine, profile, out = args.rest
+        Path(out).write_text(requirements_file(engine, profile), encoding="utf-8")
+        return 0
     root = Path(args.root) if args.root else default_root()
     if args.action == "status":
         for name, there in status(root).items():

@@ -1,0 +1,10 @@
+# Solo per i PC con una scheda NVIDIA (profili blackwell e nvidia di serve/hw_profile.py): la GPU per gli engine onnxruntime (Kokoro/Piper).
+# onnxruntime-gpu (build CUDA 12) + i runtime CUDA 12 da pip. Coesistono con il torch CUDA 13 di whisper (DLL con
+# nomi diversi: cudart64_12 vs 13). Il codice chiama ort.preload_dlls() per caricarli.
+# Il setup toglie prima l'onnxruntime (CPU) che gli altri pacchetti si portano dietro: i due si contendono lo stesso modulo.
+onnxruntime-gpu>=1.22      # include CPU EP + CUDA EP
+nvidia-cuda-runtime-cu12   # cudart64_12.dll  (EP CUDA di onnxruntime)
+nvidia-cublas-cu12         # cublas/cublasLt64_12.dll
+nvidia-cudnn-cu12          # cudnn64_9.dll
+nvidia-cufft-cu12
+nvidia-curand-cu12

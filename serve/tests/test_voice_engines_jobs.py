@@ -21,6 +21,14 @@ from serve.util.text import ByteTokenizer
 PY = sys.executable
 
 
+def setUpModule():
+    env._PROFILE[:] = ["blackwell"]                      # these tests describe an NVIDIA PC, whatever card the one they run on has
+
+
+def tearDownModule():
+    env._PROFILE.clear()
+
+
 def step(engine, what, code="pass", note=""):
     return {"engine": engine, "what": what, "argv": [PY, "-c", code], "note": note}
 

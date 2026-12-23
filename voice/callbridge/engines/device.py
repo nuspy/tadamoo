@@ -94,12 +94,28 @@ def _add_nvidia_dll_dirs() -> list[str]:
     return aggiunte
 
 
+def gpu_provider() -> str | None:
+    """Il provider onnxruntime della GPU di questo PC: CUDA su una scheda NVIDIA (onnxruntime-gpu), DirectML su una AMD (onnxruntime-directml);
+    None quando l'onnxruntime installato e' quello della CPU. Lo sceglie il setup per scheda (serve/hw_profile.py)."""
+    try:
+        import onnxruntime as ort
+        available = ort.get_available_providers()
+    except Exception:  # noqa: BLE001 - nessun onnxruntime: nessuna GPU per questo percorso
+        return None
+    for name in ("CUDAExecutionProvider", "DmlExecutionProvider"):
+        if name in available:
+            return name
+    return None
+
+
 def ensure_ort_cuda() -> bool:
-    """Carica una volta le DLL CUDA per l'EP CUDA di onnxruntime. Idempotente."""
+    """Carica una volta le DLL CUDA per l'EP CUDA di onnxruntime. Idempotente. Senza l'EP CUDA (onnxruntime della CPU o di DirectML) non c'e' nulla da caricare."""
     global _preloaded
     with _preload_lock:
         if _preloaded:
             return True
+        if gpu_provider() != "CUDAExecutionProvider":
+            return False
         try:
             aggiunte = _add_nvidia_dll_dirs()
             if aggiunte:
@@ -117,7 +133,6 @@ def ensure_ort_cuda() -> bool:
 
 
 def ort_providers(device: str) -> list[str]:
-    """Lista provider onnxruntime per il device effettivo."""
-    if device == "cuda":
-        return ["CUDAExecutionProvider", "CPUExecutionProvider"]
-    return ["CPUExecutionProvider"]
+    """Lista provider onnxruntime per il device effettivo ("cuda" e' la GPU, qualunque sia: CUDA o DirectML)."""
+    gpu = gpu_provider() if device == "cuda" else None
+    return [gpu, "CPUExecutionProvider"] if gpu else ["CPUExecutionProvider"]

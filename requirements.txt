@@ -26,3 +26,4 @@ psycopg[binary]==3.3.9      # the knowledge archives' PostgreSQL driver (docs/ra
 sqlite-vec==0.1.9           # the vectors of an archive kept in a SQLite file
 markitdown[docx,pptx,xlsx,pdf]==0.1.9   # a document read as Markdown by program, not by the model (MIT, Microsoft); optional: without it the plain readers stay
 onnxruntime==1.32.0            # the camera watch's person detector runs a YOLO model with it (tadamoo/camera_watch/person.py) (MIT)
+uv==0.14.0                    # makes the heavy voice engines' environments, downloading the Python version one wants when this PC has not got it (serve/voice_engines_env.py) (MIT, Apache-2.0)

@@ -44,6 +44,12 @@ def take_end(codes, stop):
     return len(codes)
 
 
+def device():
+    """The GPU when this PC's PyTorch has CUDA, else the CPU (an environment made on a PC without an NVIDIA card has the CPU build)."""
+    import torch
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
 def load(job):
     import torch
     if LOADED.get("model_dir") != job["model_dir"]:
@@ -55,7 +61,7 @@ def load(job):
         cfg.load_json(os.path.join(model_dir, "config.json"))
         m = Xtts.init_from_config(cfg)
         m.load_checkpoint(cfg, checkpoint_dir=model_dir, eval=True)
-        m.to("cuda")
+        m.to(device())
         speakers = torch.load(os.path.join(model_dir, "speakers_xtts.pth"), map_location="cpu", weights_only=False)
         LOADED.update(model_dir=model_dir, model=m, speakers=speakers, latents={}, compiled=None)
         inner = m.gpt.gpt_inference.transformer
@@ -64,7 +70,7 @@ def load(job):
     name = job["speaker"]
     if name not in LOADED["latents"]:
         sp = LOADED["speakers"][name]
-        LOADED["latents"][name] = (sp["gpt_cond_latent"].to("cuda"), sp["speaker_embedding"].to("cuda"))
+        LOADED["latents"][name] = (sp["gpt_cond_latent"].to(device()), sp["speaker_embedding"].to(device()))
     gpt, emb = LOADED["latents"][name]
     return LOADED["model"], gpt, emb
 
@@ -90,7 +96,7 @@ def set_compile(m, mode):
 def autocast(precision):
     import torch
     torch.set_float32_matmul_precision("high" if precision == "tf32" else "highest")
-    if precision in ("fp16", "bf16"):
+    if precision in ("fp16", "bf16") and device() == "cuda":
         return torch.autocast("cuda", dtype=torch.float16 if precision == "fp16" else torch.bfloat16)
     return contextlib.nullcontext()
 
@@ -127,7 +133,8 @@ def takes(m, gpt, emb, items, precision, runaway=1.5):
     except torch.cuda.OutOfMemoryError:
         if len(items) == 1:
             raise
-        torch.cuda.empty_cache()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         half = len(items) // 2
         return takes(m, gpt, emb, items[:half], precision, runaway) + takes(m, gpt, emb, items[half:], precision, runaway)
 
@@ -139,7 +146,7 @@ def batch_takes(m, gpt, emb, items, precision, runaway=1.5):
     torch.manual_seed(int(first["seed"]))
     np.random.seed(int(first["seed"]) % (2 ** 32))
     secs = len(first["text"]) / 15.0                  # characters a second of this engine's speech before the speed setting: the cap on the tokens is twice this
-    tokens = torch.IntTensor(m.tokenizer.encode(first["text"].strip().lower(), lang=str(opt["lang"]).split("-")[0])).unsqueeze(0).to("cuda")
+    tokens = torch.IntTensor(m.tokenizer.encode(first["text"].strip().lower(), lang=str(opt["lang"]).split("-")[0])).unsqueeze(0).to(device())
     stop = m.gpt.stop_audio_token
     out = []
     with torch.inference_mode():
@@ -152,7 +159,7 @@ def batch_takes(m, gpt, emb, items, precision, runaway=1.5):
         scale = 1.0 / max(float(opt["speed"]), 0.05)
         for j in range(len(items)):
             row = codes[j:j + 1, :take_end(rows[j], stop)]
-            latents = m.gpt(tokens, torch.tensor([tokens.shape[-1]], device="cuda"), row, torch.tensor([row.shape[-1] * m.gpt.code_stride_len], device="cuda"),
+            latents = m.gpt(tokens, torch.tensor([tokens.shape[-1]], device=device()), row, torch.tensor([row.shape[-1] * m.gpt.code_stride_len], device=device()),
                             cond_latents=gpt, return_attentions=False, return_latent=True)
             if scale != 1.0:
                 latents = torch.nn.functional.interpolate(latents.transpose(1, 2), scale_factor=scale, mode="linear").transpose(1, 2)

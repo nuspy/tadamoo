@@ -11,7 +11,7 @@
 .PARAMETER Python
     The avatar environment's Python. Default: %APPDATA%\TaDaMoo\voice-engines\avatar\Scripts\python.exe.
 .PARAMETER Arch
-    CUDA architecture, as TORCH_CUDA_ARCH_LIST. Default: 12.0 (Blackwell).
+    CUDA architecture, as TORCH_CUDA_ARCH_LIST. Default: the one of the NVIDIA card of this PC (python -m serve.hw_profile --arch).
 .PARAMETER VcVars
     vcvarsall.bat of Visual Studio. Default: found with vswhere.
 .PARAMETER CudaHome
@@ -23,7 +23,7 @@
 #>
 param(
     [string]$Python = (Join-Path $env:APPDATA 'TaDaMoo\voice-engines\avatar\Scripts\python.exe'),
-    [string]$Arch = '12.0',
+    [string]$Arch = '',
     [string]$VcVars = '',
     [string]$CudaHome = $env:CUDA_PATH,
     [string]$Work = ''
@@ -32,7 +32,14 @@ param(
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 
-if (-not (Test-Path $Python)) { throw "No avatar environment at $Python: run 'python -m serve.voice_engines_env install --engine avatar' first." }
+if (-not $Arch) {                                          # the card of this PC (serve/hw_profile.py): kernels are built for it, not for one fixed architecture
+    Push-Location (Join-Path $PSScriptRoot '..\..')
+    try { $Arch = (& (Join-Path (Get-Location) '.venv\Scripts\python.exe') -m serve.hw_profile --arch 2>$null) } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0 -or -not $Arch) { throw 'No NVIDIA card found to build for: give -Arch (for example 8.9).' }
+    $Arch = "$Arch".Trim()
+}
+
+if (-not (Test-Path $Python)) { throw "No avatar environment at ${Python}: run 'python -m serve.voice_engines_env install --engine avatar' first." }
 if (-not $CudaHome -or -not (Test-Path (Join-Path $CudaHome 'bin\nvcc.exe'))) { throw 'No CUDA toolkit: set -CudaHome or CUDA_PATH.' }
 if (-not $VcVars) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'

@@ -116,14 +116,21 @@ def main() -> int:
         return 2
 
     if device == "cuda":
-        _add_nvidia_dll_dirs()
-        os.environ["ONNX_PROVIDER"] = "CUDAExecutionProvider"
-        try:
-            import onnxruntime as ort
-            if hasattr(ort, "preload_dlls"):
-                ort.preload_dlls()
-        except Exception as e:  # noqa: BLE001
-            log(f"preload DLL CUDA fallito: {e}")
+        import onnxruntime as ort
+        available = ort.get_available_providers()
+        if "CUDAExecutionProvider" in available:
+            _add_nvidia_dll_dirs()
+            os.environ["ONNX_PROVIDER"] = "CUDAExecutionProvider"
+            try:
+                if hasattr(ort, "preload_dlls"):
+                    ort.preload_dlls()
+            except Exception as e:  # noqa: BLE001
+                log(f"preload DLL CUDA fallito: {e}")
+        elif "DmlExecutionProvider" in available:
+            os.environ["ONNX_PROVIDER"] = "DmlExecutionProvider"       # una scheda AMD: onnxruntime-directml
+        else:
+            os.environ["ONNX_PROVIDER"] = "CPUExecutionProvider"
+            log("ATTENZIONE: GPU richiesta ma questo onnxruntime ha solo la CPU")
     else:
         os.environ["ONNX_PROVIDER"] = "CPUExecutionProvider"
 
@@ -144,8 +151,8 @@ def main() -> int:
             break
     log(f"pronto: {os.path.basename(onnx)} in {time.perf_counter() - t0:.1f}s "
         f"provider={prov or '?'}")
-    if device == "cuda" and prov and not prov[0].startswith("CUDA"):
-        log("ATTENZIONE: CUDA richiesta ma onnxruntime usa " + prov[0])
+    if device == "cuda" and prov and not prov[0].startswith(("CUDA", "Dml")):
+        log("ATTENZIONE: GPU richiesta ma onnxruntime usa " + prov[0])
 
     for riga in vram_backing.release_between(sys.stdin):
         riga = riga.strip()

@@ -53,6 +53,39 @@ def test_install_without_a_suitable_python_refuses_clearly(tmp_path, monkeypatch
     assert not rt.installed()
 
 
+REAL_PIN = ee.torch_pin
+
+
+@pytest.fixture(autouse=True)
+def an_nvidia_pc(monkeypatch):
+    monkeypatch.setattr(ee, "torch_pin", lambda: (ee.TORCH, ee.TORCH_INDEX))
+
+
+def test_torch_follows_the_card_of_the_pc(monkeypatch):
+    from serve import hw_profile
+    for profile, want in (("blackwell", (ee.TORCH, ee.TORCH_INDEX)), ("nvidia", (ee.TORCH, ee.TORCH_INDEX)),
+                          ("amd", (ee.TORCH_CPU, ee.TORCH_CPU_INDEX)), ("cpu", (ee.TORCH_CPU, ee.TORCH_CPU_INDEX))):
+        monkeypatch.setattr(hw_profile, "detect", lambda p=profile: p)
+        assert REAL_PIN() == want, profile
+    assert ee.TORCH_CPU_INDEX == hw_profile.TORCH_CPU_INDEX and ee.TORCH_CPU.endswith("+cpu")
+
+
+def test_on_a_pc_without_an_nvidia_card_the_environment_gets_the_cpu_torch(tmp_path, monkeypatch):
+    monkeypatch.setattr(ee, "torch_pin", lambda: (ee.TORCH_CPU, ee.TORCH_CPU_INDEX))
+    monkeypatch.setattr(ee, "find_python", lambda: "py312")
+    calls = []
+
+    def fake_run(argv, timeout, env=None):
+        calls.append(argv)
+        if argv[1:3] == ["-m", "venv"]:
+            (tmp_path / "rt" / "venv" / "Scripts").mkdir(parents=True, exist_ok=True)
+            (tmp_path / "rt" / "venv" / "Scripts" / "python.exe").write_bytes(b"")
+        return FakeRun(0)
+    ee.Runtime(tmp_path / "rt", runner=fake_run).install()
+    torch_call = next(c for c in calls if ee.TORCH_CPU in c)
+    assert torch_call[torch_call.index("--index-url") + 1] == ee.TORCH_CPU_INDEX and not any(ee.TORCH in c for c in calls)
+
+
 def test_install_removes_the_half_made_venv_when_torch_fails_to_install(tmp_path, monkeypatch):
     monkeypatch.setattr(ee, "find_python", lambda: "py312")
 

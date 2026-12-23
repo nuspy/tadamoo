@@ -58,9 +58,10 @@ and the internet the first time (Python installer from python.org, wheels from P
   6. creates `logs\` writable for users and lets users **create** files in the folder root (`tadamoo.pid`,
      `tadamoo_config.json`); programs, scripts and libraries stay read-only for users;
   7. asks whether to install the **voice service** (`--voice yes|no`; with `--no-ui` and no answer, no): `voice\venv` from the same
-     Python (3.10-3.13), PyTorch from PyTorch's index first (the CUDA build where `nvidia-smi` answers, else the CPU build, so a PC
-     with no NVIDIA card runs the voice engines on the CPU), then `voice\requirements.txt` from the internet (several GB),
-     and an import check; the desktop app and the tray icon start the service from `voice\venv`. A failure is only logged;
+     Python (3.10-3.13), PyTorch from PyTorch's index first, then `voice\requirements.txt` from the internet, and an import check.
+     What is downloaded depends on the card of the PC, read by `python -m serve.hw_profile` the way the Loader reads it
+     (`docs/hardware-profiles.md`): CUDA only with an NVIDIA card, DirectML with an AMD one, the CPU builds and no CUDA library otherwise;
+     the desktop app and the tray icon start the service from `voice\venv`. A failure is only logged;
      the same step runs in the full setup and in the one without the engine;
   7b. asks whether to install the **TaDaMoo manager** (`--manager yes|no`; with `--no-ui` and no answer, no): the tray icon
      (`TaDaMooTray.exe`, started at login: it runs the voice service and the smart clipboard, Ctrl+Alt+arrows, and switches everything off

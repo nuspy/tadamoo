@@ -15,18 +15,26 @@
 .PARAMETER Venvs
     The engines' venvs folder. Default: %APPDATA%\TaDaMoo\voice-engines (the voice service's default, voice.json `venvs_dir` overrides it).
 .PARAMETER Arch
-    CUDA architecture. Default: 120 (Blackwell).
+    CUDA architecture, 89 for an RTX 40, 120 for an RTX 50. Default: the one of the NVIDIA card of this PC (python -m serve.hw_profile --arch).
 .EXAMPLE
     .\tools\windows\build_zonos3.ps1
 #>
 param(
     [string]$Venvs = (Join-Path $env:APPDATA 'TaDaMoo\voice-engines'),
     [string]$Source = '',
-    [string]$Arch = '120'
+    [string]$Arch = ''
 )
 
 Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
+
+if (-not $Arch) {                                          # the card of this PC (serve/hw_profile.py): kernels are built for it, not for one fixed architecture
+    Push-Location (Join-Path $PSScriptRoot '..\..')
+    try { $Arch = (& (Join-Path (Get-Location) '.venv\Scripts\python.exe') -m serve.hw_profile --arch 2>$null) } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0 -or -not $Arch) { throw 'No NVIDIA card found to build for: give -Arch (for example 8.9).' }
+    $Arch = "$Arch".Trim()
+    $Arch = $Arch.Replace('.', '')                          # this build takes it without the dot (89, 120)
+}
 
 # Zyphra/ZONOS3-Mini main at 2026-12-07; the weights are Zyphra/ZONOS3-Mini on Hugging Face at 2921b882 (serve/voice_catalog.py).
 $Commit = '77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74'

@@ -811,11 +811,24 @@ sealed class Installer
 
     // ------------------------------------------------------------------ voice service
     // The voice service runs in its own environment, voice\venv, where the desktop app looks for it first (tools/windows/desktop/
-    // VoiceService.cs). PyTorch comes from PyTorch's CUDA index before the rest, so that openai-whisper does not pull the CPU build from
-    // PyPI. A failure is told and does not stop the setup: TaDaMoo works without the voice.
-    const string TorchIndexGpu = "https://download.pytorch.org/whl/cu130", TorchIndexCpu = "https://download.pytorch.org/whl/cpu";
-    // PyTorch with CUDA where an NVIDIA card answers, else the CPU build: the voice engines then run on the CPU
-    string TorchIndex => Capture("nvidia-smi.exe", "-L", 15000).Item1 == 0 ? TorchIndexGpu : TorchIndexCpu;
+    // VoiceService.cs). PyTorch comes from its own index before the rest, so that openai-whisper does not pull the wrong build from PyPI. What is
+    // downloaded depends on the card of this PC, which serve/hw_profile.py reads the way the Loader does: CUDA only with an NVIDIA card (PyTorch and
+    // onnxruntime-gpu with the CUDA 12 libraries), DirectML with an AMD one, the CPU builds and no CUDA library otherwise.
+    // A failure is told and does not stop the setup: TaDaMoo works without the voice.
+    string hwProfile, torchIndex, onnxPackage;
+
+    void ReadHardwareProfile()
+    {
+        if (hwProfile != null) return;
+        var (code, outp) = Capture(VenvPy, "-m serve.hw_profile --json", 120000, o.Root);
+        string line = outp.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith("{"));
+        if (code != 0 || line == null) throw new Exception(Tr.T("riconoscimento dell'hardware non riuscito: ", "reading the hardware failed: ") + outp.Trim());
+        using var d = JsonDocument.Parse(line);
+        hwProfile = d.RootElement.GetProperty("profile").GetString();
+        torchIndex = d.RootElement.GetProperty("torch_index").GetString();
+        onnxPackage = d.RootElement.GetProperty("onnxruntime").GetString();
+        log.Line(Tr.T($"Hardware: profilo {hwProfile} (PyTorch da {torchIndex}, {onnxPackage})", $"Hardware: profile {hwProfile} (PyTorch from {torchIndex}, {onnxPackage})"));
+    }
     static readonly string[] VoiceImportCheck = { "torch", "whisper", "sounddevice", "livekit.rtc", "bumble", "aiortc", "onnxruntime" };
     string VoiceVenv => Path.Combine(o.Root, "voice", "venv");
     string VoicePy => Path.Combine(VoiceVenv, "Scripts", "python.exe");
@@ -834,7 +847,7 @@ sealed class Installer
         string common = "-m pip install --disable-pip-version-check --no-warn-script-location --prefer-binary";
         if (o.DryRun)
         {
-            log.Line($"would run: {py.Exe} -m venv \"{VoiceVenv}\"; pip install torch torchaudio --index-url {TorchIndex}; pip install -r voice\\requirements.txt");
+            log.Line($"would run: {py.Exe} -m venv \"{VoiceVenv}\"; pip install torch torchaudio --index-url <by the card: serve.hw_profile>; pip install -r voice\\requirements.txt; the onnxruntime of the card");
             return;
         }
         try
@@ -844,10 +857,21 @@ sealed class Installer
                 if (Directory.Exists(VoiceVenv)) Directory.Delete(VoiceVenv, true);
                 if (Run(py.Exe, $"-m venv \"{VoiceVenv}\"", o.Root, 600000) != 0 || !File.Exists(VoicePy)) throw new Exception(Tr.T("creazione di voice\\venv non riuscita", "creating voice\\venv failed"));
             }
-            log.Line(Tr.T("PyTorch (alcuni GB)…", "PyTorch (a few GB)…"));
-            if (Run(VoicePy, $"{common} torch torchaudio --index-url {TorchIndex}", o.Root, 3600000) != 0) throw new Exception(Tr.T("PyTorch non installato", "PyTorch was not installed"));
+            ReadHardwareProfile();
+            log.Line(Tr.T("PyTorch…", "PyTorch…"));
+            if (Run(VoicePy, $"{common} torch torchaudio --index-url {torchIndex}", o.Root, 3600000) != 0) throw new Exception(Tr.T("PyTorch non installato", "PyTorch was not installed"));
             log.Line(Tr.T("Pacchetti del servizio voce…", "The voice service's packages…"));
             if (Run(VoicePy, $"{common} -r \"{req}\"", o.Root, 3600000) != 0) throw new Exception(Tr.T("pacchetti non installati", "packages were not installed"));
+            // The onnxruntime of the card replaces the CPU one the other packages bring along (they are the same module): with an NVIDIA card onnxruntime-gpu and
+            // its CUDA 12 libraries (voice\requirements-nvidia.txt), with an AMD one onnxruntime-directml, else the CPU one stays.
+            if (onnxPackage != "onnxruntime")
+            {
+                string nvidiaReq = Path.Combine(o.Root, "voice", "requirements-nvidia.txt");
+                Run(VoicePy, "-m pip uninstall -y onnxruntime", o.Root, 600000);
+                bool done = onnxPackage == "onnxruntime-gpu" ? Run(VoicePy, $"{common} -r \"{nvidiaReq}\"", o.Root, 3600000) == 0
+                                                             : Run(VoicePy, $"{common} {onnxPackage}", o.Root, 3600000) == 0;
+                if (!done) throw new Exception(Tr.T($"{onnxPackage} non installato", $"{onnxPackage} was not installed"));
+            }
             var (c, text) = Capture(VoicePy, $"-c \"import {string.Join(", ", VoiceImportCheck)}; import torch; print('cuda', torch.cuda.is_available())\"", 300000);
             if (c != 0) throw new Exception(Tr.T("controllo dei pacchetti fallito: ", "package check failed: ") + text.Trim());
             log.Line(Tr.T("Servizio voce pronto (", "Voice service ready (") + text.Trim() + ").");

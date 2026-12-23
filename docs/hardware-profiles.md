@@ -1,0 +1,42 @@
+# Hardware profiles: what a PC downloads
+
+The setup, the heavy voice engines' environments and the build scripts read the same answer, `python -m serve.hw_profile`, which takes the adapters of the PC
+from `serve/hardware.py` (the reading the Loader uses). Where there is no NVIDIA card nothing CUDA is downloaded.
+
+| Profile | Card | PyTorch | onnxruntime | Basalt-Plus |
+|---|---|---|---|---|
+| `blackwell` | NVIDIA RTX 50 and other Blackwell | CUDA 13 build | `onnxruntime-gpu` + CUDA 12 libraries | yes |
+| `nvidia` | any other NVIDIA card | CUDA 13 build | `onnxruntime-gpu` + CUDA 12 libraries | no |
+| `amd` | an AMD card | CPU build | `onnxruntime-directml` | no |
+| `cpu` | Intel, or no card that computes | CPU build | `onnxruntime` | no |
+| `apple` | a Mac | CPU build | `onnxruntime` | no |
+
+`python -m serve.hw_profile --json` prints the profile with what the setup installs for it; `--arch` prints the CUDA architecture of the newest NVIDIA card
+(`8.9`, `12.0`) and exits 1 where there is none.
+
+## The voice service (`voice\venv`)
+
+`voice\requirements.txt` holds what every PC needs. The GPU part is not there: `voice\requirements-nvidia.txt` (onnxruntime-gpu and the CUDA 12 libraries, about
+2.4 GB) is installed by the setup only on `blackwell` and `nvidia`, after it removes the CPU onnxruntime the other packages bring (the two are the same module).
+On `amd` the setup installs `onnxruntime-directml` the same way. PyTorch comes from the CUDA index on an NVIDIA PC and from the CPU index everywhere else.
+
+## The heavy engines (`voice-engines`)
+
+`serve/voice_engines_env.py` makes each engine's environment from `voice/engines/requirements/`. On a PC without an NVIDIA card the requirements are written first
+with PyTorch and torchaudio as `+cpu` and without the packages that only work with CUDA (`nvidia-*`, `triton*`, `flash-linear-attention`), and PyTorch comes from the
+CPU index. An engine whose native part is a CUDA build (`needs_cuda` in `voice/engines/engines.json`: Dia and Qwen3-TTS, ZONOS3, the avatar) is not made there: the
+page says it needs an NVIDIA card, and the install is refused. The size shown (`size_gb`, `size_gb_cpu`) is the one of the PC's own download. Python versions the PC
+does not have are made by `uv`, which the server's environment carries.
+
+PyTorch has no ROCm wheels for Windows (its ROCm index holds Linux wheels only), so on an AMD PC the engines that run on PyTorch run on the CPU; the engines that
+run on onnxruntime (Kokoro, Piper) use the card through DirectML (`DmlExecutionProvider`, `voice/callbridge/engines/device.py`).
+
+## The kernels
+
+`tools/windows/build_mmcv.ps1`, `build_decision_kernels.ps1` and `build_zonos3.ps1` build for the architecture of the NVIDIA card of the PC (`-Arch` overrides it). They
+need the CUDA toolkit and Visual Studio, which the setup does not install.
+
+## Not tested
+
+Nothing here was run on an AMD card or on an NVIDIA card older than the RTX 50: DirectML, the CPU speed of each engine and the kernels for other architectures were
+checked by tests of the code that chooses them, not on that hardware.

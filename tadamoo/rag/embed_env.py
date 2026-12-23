@@ -3,7 +3,8 @@ torch, transformers and docling, built once from a Python already on this PC. Se
 never forced on every install: torch alone is a few GB, and someone who does not use the knowledge archives' semantic search does not need it.
 
 Pinned: torch 2.9.1+cu130, from PyTorch's own index for CUDA 13 (download.pytorch.org/whl/cu130) — the build already measured and used on this GPU for other
-work (docs/media/speed.md), checked live against the real index before it was pinned here. transformers and docling are not pinned: pure-Python packages
+work (docs/media/speed.md), checked live against the real index before it was pinned here. A PC with no NVIDIA card gets the same version as the CPU build
+(2.9.1+cpu, from download.pytorch.org/whl/cpu): no CUDA library is downloaded where it cannot be used. transformers and docling are not pinned: pure-Python packages
 with no CUDA build of their own, and embed_worker.py already tolerates more than one transformers version."""
 from __future__ import annotations
 
@@ -17,6 +18,14 @@ from typing import Any, Callable, Dict, List, Optional
 MIN_MINOR, MAX_MINOR = 10, 14             # torch 2.9.1+cu130 has Windows wheels for cp310 through cp314
 TORCH = "torch==2.9.1+cu130"
 TORCH_INDEX = "https://download.pytorch.org/whl/cu130"
+TORCH_CPU = "torch==2.9.1+cpu"
+TORCH_CPU_INDEX = "https://download.pytorch.org/whl/cpu"
+
+
+def torch_pin() -> tuple[str, str]:
+    """The PyTorch to install and the index it comes from, by the card of this PC (serve/hw_profile.py)."""
+    from serve import hw_profile
+    return (TORCH, TORCH_INDEX) if hw_profile.cuda(hw_profile.detect()) else (TORCH_CPU, TORCH_CPU_INDEX)
 PACKAGES = ("transformers", "docling")
 PROBE_S = 20.0
 INSTALL_S = 3600.0                        # torch alone is a few GB: a slow connection needs real time
@@ -101,11 +110,12 @@ class Runtime:
             raise EmbedEnvError("The virtual environment was created without a usable python")
         done = self._run([str(pip_py), "-m", "pip", "install", "--upgrade", "pip"], 180.0)
         say("pip ready" if done.returncode == 0 else "pip: using the venv's own version")
-        say(f"installing {TORCH} from {TORCH_INDEX} (a few GB: this can take a while)")
-        done = self._run([str(pip_py), "-m", "pip", "install", TORCH, "--index-url", TORCH_INDEX], INSTALL_S)
+        torch, index = torch_pin()
+        say(f"installing {torch} from {index} (this can take a while)")
+        done = self._run([str(pip_py), "-m", "pip", "install", torch, "--index-url", index], INSTALL_S)
         if done.returncode != 0:
             shutil.rmtree(self.venv, ignore_errors=True)
-            raise EmbedEnvError(f"pip install {TORCH} failed: {(done.stderr or done.stdout).strip()[-800:]}")
+            raise EmbedEnvError(f"pip install {torch} failed: {(done.stderr or done.stdout).strip()[-800:]}")
         say("torch installed")
         done = self._run([str(pip_py), "-m", "pip", "install", *PACKAGES], 900.0)
         if done.returncode != 0:

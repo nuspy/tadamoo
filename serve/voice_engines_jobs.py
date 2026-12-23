@@ -47,9 +47,11 @@ class Installer:
         return env.python_of(base / name).is_file() and not (base / (name + PARTIAL)).exists()
 
     def listing(self) -> list[dict]:
-        data = env.manifest()["engines"]
-        return [{"id": n, "name": s.get("name", n), "python": s.get("python"), "size_gb": s.get("size_gb"), "serves": list(s.get("serves", [])),
-                 "installed": self.installed(n), "builds": s.get("then")} for n, s in data.items()]
+        """The engines with the size of their environment for the card of this PC, and whether this PC can make it (an engine whose native part is a CUDA build needs an NVIDIA card)."""
+        data, profile = env.manifest()["engines"], env.current_profile()
+        return [{"id": n, "name": s.get("name", n), "python": s.get("python"), "size_gb": env.size_gb(n, profile), "serves": list(s.get("serves", [])),
+                 "installed": self.installed(n), "builds": s.get("then") if env.supported(n, profile) and profile in ("blackwell", "nvidia") else None,
+                 "supported": env.supported(n, profile), "profile": profile} for n, s in data.items()]
 
     def env_for(self, engine: str) -> str | None:
         """The environment a catalog engine runs in (xtts -> xtts, qwen3tts -> dia, ...), or None for an engine that needs none."""
@@ -75,6 +77,10 @@ class Installer:
         bad = [n for n in names if n not in known]
         if not names or bad:
             raise Refused(400, "unknown_engine", f"unknown engine {', '.join(bad) or '(none given)'}; known: {', '.join(known)}")
+        profile = env.current_profile()
+        no = [n for n in names if not env.supported(n, profile)]
+        if no:
+            raise Refused(409, "needs_cuda", f"{', '.join(no)} needs an NVIDIA card (its native part is a CUDA build): this PC is {profile}")
         todo = [n for n in names if not self.installed(n)]
         with self._lock:
             if self._state["phase"] == "running":
@@ -150,6 +156,8 @@ class Installer:
                 for i, step in enumerate(steps, 1):
                     if self._cancel.is_set():
                         raise _Stopped()
+                    if step["what"] == "unsupported":
+                        raise _Failed(step["note"])
                     self._set(step=step["what"], step_index=i)
                     if step["note"]:
                         self._line(f"[{name}] {step['note']}")
