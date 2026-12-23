@@ -165,9 +165,11 @@
       const card = h("section", "sk-card sk-job", h("h3", "", what));
       card.dataset.state = j.state;
       if (j.state === "running") {
-        const bar = h("progress"); bar.max = Math.max(j.steps, 1); bar.value = Math.min(j.step, bar.max); bar.setAttribute("aria-label", what);
+        const bar = window.ProgressBar.render({ id: "sk-bar", title: what, phase: j.phase === "models" ? "download" : "install", fraction: j.steps ? Math.min(j.step, j.steps) / j.steps : 0,
+          parts: (j.names || []).length > 1 ? j.names.map((n, i) => ({ name: titleOf(n), state: i < j.step ? "done" : i === j.step ? "running" : "pending" })) : [],
+          onStop: async () => { await call("POST", "api/skills/job/cancel", {}); } });
         card.append(h("p", "setnote", T(j.phase === "models" ? "sk.job.phase.models" : "sk.job.phase.copy", j.current ? titleOf(j.current) : ""), " ", j.steps ? T("sk.job.step", Math.min(j.step + 1, j.steps), j.steps) : ""), bar,
-          h("p", "setnote sk-line", j.line || ""), h("div", "sk-acts", btn(T("sk.stop"), "ghost", async () => { await call("POST", "api/skills/job/cancel", {}); })));
+          h("p", "setnote sk-line", j.line || ""));
       } else {
         const r = j.result || {};
         if (j.state === "done") {

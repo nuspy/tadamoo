@@ -66,7 +66,7 @@
     ui.stop = button(T("lc.stop"), stop);
     ui.tech = button(T("lc.technical"), useAsTechnical);
     ui.check = button(T("lc.update.check"), check);
-    ui.bar = h("progress", "eng-bar"); ui.bar.max = 100; ui.bar.hidden = true;
+    ui.bar = h("div", "eng-bar"); ui.bar.hidden = true;                    // holds the program's progress bar (progressbar.js)
     ui.plan = h("div", "eng-section"); ui.plan.hidden = true;
     const modelLab = h("label", "", T("lc.model")); model.id = "lc-model"; modelLab.htmlFor = "lc-model";
     ui.empty = h("p", "help", T("lc.model.none"));
@@ -128,8 +128,14 @@
       ui.filled = true;
     }
     const job = data.job;
-    ui.bar.hidden = !(job && (job.status === "running" || job.status === "done"));
-    ui.bar.value = job && job.total ? Math.round(100 * job.done / job.total) : 0;
+    ui.bar.hidden = !(job && ["running", "done", "error"].includes(job.status));
+    if (!ui.bar.hidden) {
+      const phase = { running: "download", done: "done", error: "failed" }[job.status];
+      const err = job.status === "error" ? (tr("lc.e." + job.error.code) || job.error.message) : "";
+      ui.bar.replaceChildren(window.ProgressBar.render({ id: "lc-bar", title: job.release || "llama.cpp", phase, done: job.done, total: job.total,
+        parts: job.file ? [{ name: job.file, state: job.status === "running" ? "running" : job.status === "done" ? "done" : "failed" }] : [], error: err,
+        onRetry: job.status === "error" ? () => ui.check.click() : null }));
+    }
     ui.check.disabled = !!(job && job.status === "running");
     if (job && job.status === "running") note(T("lc.update.running", job.file || job.release, mb(job.done), mb(job.total)), false);
     else if (job && job.status === "error") note(tr("lc.e." + job.error.code) || job.error.message, true);

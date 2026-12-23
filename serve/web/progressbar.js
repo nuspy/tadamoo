@@ -17,22 +17,25 @@
   function render(s) {
     const box = el("div", "pb"), total = Number(s.total) || 0, done = Math.min(Number(s.done) || 0, total || Infinity);
     const phase = s.phase || "download", running = ["waiting", "download", "install", "verify", "start"].includes(phase);
-    const pct = total ? Math.floor(100 * done / total) : phase === "done" ? 100 : 0;
+    const frac = typeof s.fraction === "number" && !total ? Math.max(0, Math.min(1, s.fraction)) : null;        // work with no byte count (a conversion, a check): only a share
+    const pct = total ? Math.floor(100 * done / total) : frac != null ? Math.floor(100 * frac) : phase === "done" ? 100 : 0;
     if (s.id) box.id = s.id;
     box.dataset.phase = phase;
     const head = el("div", "pb-head");
     head.append(el("strong", "pb-title", s.title || ""), el("span", "pb-phase", T("pb.phase." + phase)));
     box.append(head);
-    const bar = el("div", "pb-bar" + (running && !total ? " pb-run" : ""));
+    const bar = el("div", "pb-bar" + (running && !total && frac == null ? " pb-run" : ""));
     bar.setAttribute("role", "progressbar");
     bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100");
     bar.setAttribute("aria-label", (s.title || "") + " " + T("pb.phase." + phase));
-    if (total || phase === "done") bar.setAttribute("aria-valuenow", String(pct));
+    if (total || frac != null || phase === "done") bar.setAttribute("aria-valuenow", String(pct));
     const fill = el("div", "pb-fill"); fill.style.width = pct + "%"; bar.append(fill);
     box.append(bar);
     const bits = [];
     if (total) bits.push(T("pb.of", size(done), (s.estimated ? "≈ " : "") + size(total), pct));
+    else if (frac != null) bits.push(pct + "%");
     else if (running) bits.push(T("pb.unknown"));
+    if (s.step) bits.push(s.step);
     const parts = s.parts || [];
     if (parts.length) bits.push(T("pb.parts", parts.filter(p => p.state === "done").length, parts.length));
     if (s.speed > 1 && running) bits.push(T("pb.speed", (s.speed / MIB).toFixed(1)));

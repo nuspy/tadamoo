@@ -102,7 +102,9 @@ class EnvironmentTest(unittest.TestCase):
 
     def steps(self, platform):
         from serve import voice_engines_env as env
-        return env.plan(["cohere"], Path("ROOT"), base_python="py", have_uv=False, platform=platform)
+        made, packages, check = env.plan(["cohere"], Path("ROOT"), base_python="py", have_uv=False, platform=platform)
+        self.assertEqual(check["what"], "check")                                   # the first import is made at install, not at the engine's first start
+        return made, packages
 
     def test_windows_uses_the_py_launcher_and_the_cuda_index(self):
         made, packages = self.steps("windows")

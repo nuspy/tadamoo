@@ -193,15 +193,13 @@
   function jobHtml() {
     const j = M && M.job;
     if (!j || !j.kind || j.phase === "idle") return "";
-    const pct = Math.round((j.progress || 0) * 100), running = j.phase === "running";
-    const bytes = j.bytes_total ? ` · ${GB(j.bytes_done)} / ${GB(j.bytes_total)} GB` : "";
+    const running = j.phase === "running";
     const res = j.kind === "verify" && j.phase !== "running" ? (j.result === "ok" ? t("verifyOk") : j.result === "bad" ? t("verifyBad") : "")
       : j.kind === "convert" && j.phase === "done" ? t("convDone", j.out_path || "") : "";
     return `<section class="mdl-job" data-phase="${esc(j.phase)}" aria-label="${esc(t("job." + j.kind, j.name || ""))}">
       <div class="mdl-job-h"><b>${esc(t("job." + j.kind, j.name || ""))}</b><span>${esc(t("phase." + j.phase))}</span></div>
-      <div class="mdl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(t("job." + j.kind, j.name || ""))}"><i style="width:${pct}%"></i></div>
-      <p class="mdl-job-s">${running && j.step ? esc(t("step." + j.step)) + " · " : ""}${pct}%${bytes}</p>
-      ${j.error ? `<p class="ferr">${esc(j.error)}</p>` : ""}${res ? `<p class="mdl-job-r">${esc(res)}</p>` : ""}
+      <div class="mdl-pb"></div>
+      ${res ? `<p class="mdl-job-r">${esc(res)}</p>` : ""}
       <details><summary>${esc(t("log"))}</summary><pre class="mdl-log">${esc((j.log || []).join("\n"))}</pre></details>
       ${running ? `<div class="mdl-act"><button type="button" class="btn ghost" data-m="cancel">${esc(t("stop"))}</button></div>` : ""}
     </section>`;
@@ -238,6 +236,7 @@
       const s = ld.querySelector("#ld-mdl-sel"); if (s && selected) s.value = selected;
       const blocked = M && !M.configured;
       $("#view-loader").toggleAttribute("data-blocked", !!blocked);
+      bars();
     }
     const st = $("#st-models");
     if (st && M) {
@@ -274,6 +273,17 @@
     $$(".mdl-job").forEach(e => e.remove());
     const at = $("#ld-models .mdl-msg");
     if (at) at.insertAdjacentHTML("afterend", jobHtml());
+    bars();
+  }
+  // the one progress bar of the program, in the place the job's markup leaves for it
+  function bars() {
+    const j = M && M.job;
+    $$(".mdl-job .mdl-pb").forEach(slot => {
+      if (!j) return;
+      const phase = { running: "install", done: "done", failed: "failed", cancelled: "cancelled" }[j.phase] || "waiting";
+      slot.replaceChildren(window.ProgressBar.render({ id: "mdl-bar", title: t("job." + j.kind, j.name || ""), phase, done: j.bytes_done, total: j.bytes_total, fraction: j.progress,
+        step: j.phase === "running" && j.step ? t("step." + j.step) : "", error: j.error || "" }));
+    });
   }
 
   /* ---- the conversion dialog ---- */

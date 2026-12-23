@@ -203,8 +203,7 @@
     const remember = h("input");
     remember.type = "checkbox";
     remember.checked = true;
-    o.bar = h("progress", "eng-bar");
-    o.bar.max = 100;
+    o.bar = h("div", "eng-bar");                                              // holds the program's progress bar (progressbar.js)
     o.bar.hidden = true;
     o.go = h("button", "btn eng-install", T("eng.install"));
     o.go.type = "button";
@@ -286,8 +285,9 @@
     const job = eng.install;
     if (o.bar) {
       const busy = job && job.status === "running";
-      o.bar.hidden = !(busy || (job && job.status === "done"));
-      o.bar.value = job && job.total ? Math.round(100 * job.copied / job.total) : 0;
+      o.bar.hidden = !(busy || (job && ["done", "error"].includes(job.status)));
+      if (!o.bar.hidden) o.bar.replaceChildren(window.ProgressBar.render({ id: "eng-bar-" + tab, title: job.file || "", phase: { running: "install", done: "done", error: "failed" }[job.status],
+        done: job.copied, total: job.total, parts: job.file ? [{ name: job.file, state: busy ? "running" : job.status === "done" ? "done" : "failed" }] : [], onRetry: job.status === "error" ? () => o.go.click() : null }));
       o.go.disabled = !!busy;
       if (busy) showError(tab, T("eng.installing", Math.round(job.copied / 1048576), Math.round(job.total / 1048576), job.file || ""), false);
       else if (job && job.status === "error") showError(tab, say({ data: { error: job.error }, status: 400 }), true);

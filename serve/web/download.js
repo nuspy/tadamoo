@@ -157,20 +157,14 @@
   function jobHtml() {
     const j = job;
     if (!j || !j.id || j.phase === "idle") return "";
-    const pct = j.bytes_total ? Math.min(100, Math.floor(j.bytes_done / j.bytes_total * 100)) : 0;
     const live = j.phase === "running" || j.phase === "verifying";
     const e = entry(j.id), name = j.name || (e && e.name) || j.id;
-    const line = [`${GB(j.bytes_done)} / ${GB(j.bytes_total)} GB`, `${pct}%`];
-    if (live && j.speed_bps > 1) line.push(t("speed", nfmt(j.speed_bps / 1e6, 1)));
-    if (live && j.eta_s != null) line.push(t("left", fmtEta(j.eta_s)));
-    if (j.file) line.push(t("file", Math.min(j.files_total, (j.files_done || 0) + (live ? 1 : 0)), j.files_total, j.file));
     const err = j.error ? (t("err." + j.error.code) !== "err." + j.error.code ? t("err." + j.error.code) : (LANG === "it" ? j.error.it : j.error.en)) : "";
     const res = j.phase === "done" ? t(j.convert === "ready" ? "doneReady" : "doneConv", j.folder) : j.phase === "cancelled" ? t("stopped") : "";
     return `<section class="mdl-job dl-job" data-phase="${esc(j.phase)}" aria-label="${esc(t("job", name))}">
       <div class="mdl-job-h"><b>${esc(t("job", name))}</b><span>${esc(t("phase." + j.phase))}</span></div>
-      <div class="mdl-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(t("job", name))}"><i style="width:${pct}%"></i></div>
-      <p class="mdl-job-s">${esc(line.join(" · "))}</p>
-      ${err ? `<p class="ferr" role="alert">${esc(err)}</p>` : ""}${res ? `<p class="mdl-job-r">${esc(res)}</p>` : ""}
+      <div class="dl-pb"></div>
+      ${res ? `<p class="mdl-job-r">${esc(res)}</p>` : ""}
       <details><summary>${esc(t("log"))}</summary><pre class="mdl-log">${esc((j.log || []).join("\n"))}</pre></details>
       <div class="mdl-act">${live ? `<button type="button" class="btn ghost" data-d="stop">${esc(t("stop"))}</button>`
         : (j.phase === "failed" || j.phase === "cancelled") && e && e.downloadable ? `<button type="button" class="btn primary" data-d="get" data-id="${esc(j.id)}">${esc(t("resume"))}</button>` : ""}</div>
@@ -181,6 +175,12 @@
     if (!b) return;
     const keep = [...b.querySelectorAll("details")].map(d => d.open);
     b.innerHTML = jobHtml();
+    const slot = b.querySelector(".dl-pb");
+    if (slot) {                                                          // the one progress bar of the program; its Stop and Retry are the buttons below
+      const e = entry(job.id), state = window.ProgressBar.fromDownload({ ...job, name: job.name || (e && e.name) || job.id });
+      if (job.error) state.error = t("err." + job.error.code) !== "err." + job.error.code ? t("err." + job.error.code) : (LANG === "it" ? job.error.it : job.error.en);
+      slot.append(window.ProgressBar.render(state));
+    }
     [...b.querySelectorAll("details")].forEach((d, i) => { if (keep[i]) d.open = true; });
   }
   function watch() {

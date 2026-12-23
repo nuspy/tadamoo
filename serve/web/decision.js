@@ -129,17 +129,8 @@
   function runBox() {
     const d = (state && state.download) || {}, box = h("div", "dc-run");
     if (!d.id || d.phase === "idle" || !state.catalog.some(m => m.id === d.id)) { box.hidden = true; return box; }
-    const pct = d.bytes_total ? Math.floor(100 * d.bytes_done / d.bytes_total) : 0, running = ["running", "verifying"].includes(d.phase);
-    box.append(h("b", "", running ? T("dc.cat.running", d.name) : d.name));
-    if (running) {
-      const bar = h("div", "dc-progress"); bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuemin", "0"); bar.setAttribute("aria-valuemax", "100");
-      bar.setAttribute("aria-valuenow", String(pct)); bar.setAttribute("aria-label", d.name);
-      const fill = h("div", "dc-fill"); fill.style.width = pct + "%"; bar.append(fill);
-      box.append(bar, h("p", "dim", [d.phase === "verifying" ? T("dc.cat.verifying") : pct + "%", d.speed_bps > 1 ? (d.speed_bps / 1e6).toFixed(1) + " MB/s" : ""].filter(Boolean).join("  ")),
-        btn(T("dc.cat.stop"), "ghost", async () => { await call("POST", "api/decision/download/cancel", {}); pollDownload(); }));
-    } else if (d.phase === "done") box.append(h("p", "setnote", installing ? T("dc.env.busy") : T("dc.cat.done")));
-    else if (d.phase === "cancelled") box.append(h("p", "setnote", T("dc.cat.stopped")));
-    else if (d.phase === "failed") box.append(h("p", "setnote warnnote", T("dc.cat.failed", d.error ? pick({ it: d.error.it, en: d.error.en }) : "")));
+    box.append(window.ProgressBar.render(window.ProgressBar.fromDownload(d, { id: "dc-bar", onStop: async () => { await call("POST", "api/decision/download/cancel", {}); pollDownload(); } })));
+    if (d.phase === "done" && installing) box.append(h("p", "setnote", T("dc.env.busy")));
     return box;
   }
   function modelsSection() {
