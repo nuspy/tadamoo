@@ -128,7 +128,9 @@ class State:
                     entry["degraded"] = True
                     entry["degraded_reason"] = entry["reason"] + " Speech detection uses the energy detector instead."
             services[name] = entry
+        from callbridge.desktop import tk_overlay
         return {"service": "voice", "state": "standby", "pid": os.getpid(), "started": self.started, "models_dir": root,
+                "overlay": {"available": bool(tk_overlay._TK_OK)},                    # the dictation and smart clipboard icons are drawn with tkinter
                 "offline": os.environ.get("HF_HUB_OFFLINE") == "1", "services": services,
                 "telephony": self.calls.summary() if self.calls is not None else None,
                 "gateway": self.gateway.info() if self.gateway is not None else None,

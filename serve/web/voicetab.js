@@ -88,6 +88,7 @@
     row.append(chip(live.up ? T("vt.service.up") : T("vt.service.down"), live.up ? "vt-ok" : "vt-off"));
     s.append(row);
     if (!live.up && live.reason) s.append(note(live.reason, true));
+    if (live.up && live.state && live.state.overlay && live.state.overlay.available === false) s.append(note(T("vt.overlay.off"), true));
     s.append(btn(T("vt.fn.open"), "ghost", openModels, "vt-open-models"));
   }
 

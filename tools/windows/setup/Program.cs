@@ -512,7 +512,7 @@ sealed class Installer
 {
     // The Python versions the pinned packages (requirements.txt) have wheels for.
     const int MinMinor = 10, MaxMinor = 14;
-    static readonly string[] ImportCheck = { "numpy", "jinja2", "markupsafe", "regex", "yaml", "tqdm", "PIL", "psutil", "cryptography" };
+    static readonly string[] ImportCheck = { "numpy", "jinja2", "markupsafe", "regex", "yaml", "tqdm", "PIL", "psutil", "cryptography", "tkinter" };       // tkinter: the dictation and smart clipboard icons are drawn with it
 
     // The steps of a run, in order, as Step() announces them: the setup window shows them as done, running and still to do.
     public static readonly string[] Plan =
@@ -553,6 +553,14 @@ sealed class Installer
                 py = o.DryRun ? new PyInfo { Exe = "(Python " + bundled.Version + ")", Major = 3, Minor = bundled.Minor } : FindPython(bundled.Minor);
                 if (py == null) throw new Exception(Tr.T("Python è stato installato ma non lo trovo.", "Python was installed but cannot be found."));
             }
+            if (!HasTk(py) && bundled != null)               // the Python found has no tkinter (an older setup left it out): the packaged one is installed, with it
+            {
+                log.Line(Tr.T($"Il Python trovato ({py.Exe}) non ha tkinter: installo quello del pacchetto, con il componente grafico.", $"The Python found ({py.Exe}) has no tkinter: installing the packaged one, with it."));
+                Step(Tr.T($"Installo Python {bundled.Version} (con tkinter)…", $"Installing Python {bundled.Version} (with tkinter)…"));
+                InstallBundledPython(bundled);
+                py = FindPython(bundled.Minor) ?? py;
+            }
+            if (!HasTk(py)) log.Line(Tr.T("Avviso: questo Python non ha tkinter, quindi le icone della dettatura e degli appunti intelligenti non compaiono.", "Warning: this Python has no tkinter, so the dictation and smart clipboard icons do not appear."));
             log.Line($"Python {py.Major}.{py.Minor}: {py.Exe}");
 
             Step(Tr.T("Creo l'ambiente virtuale…", "Creating the virtual environment…"));
@@ -694,10 +702,13 @@ sealed class Installer
     {
         var found = new List<PyInfo>();
         foreach (var exe in Candidates()) { var p = Probe(exe); if (p != null) found.Add(p); }
-        return found.OrderByDescending(p => p.Minor == preferredMinor)
+        return found.OrderByDescending(p => HasTk(p))                                    // a Python without tkinter would leave the dictation and smart clipboard icons out
+                    .ThenByDescending(p => p.Minor == preferredMinor)
                     .ThenByDescending(p => !p.Exe.Contains(@"\Users\", StringComparison.OrdinalIgnoreCase))
                     .ThenByDescending(p => p.Minor).FirstOrDefault();
     }
+
+    bool HasTk(PyInfo p) => o.DryRun || Capture(p.Exe, "-c \"import tkinter\"", 60000).Item1 == 0;
 
     void InstallBundledPython(BundledPython b)
     {
@@ -706,7 +717,7 @@ sealed class Installer
         string have = Sha256(exe);
         if (!string.Equals(have, b.Sha256, StringComparison.OrdinalIgnoreCase)) throw new Exception(Tr.T("Il programma di installazione di Python non corrisponde all'impronta attesa.", "The Python installer does not match its expected hash."));
         // For all users, no PATH change, no py launcher, nothing that TaDaMoo does not use.
-        int code = Run(exe, "/quiet InstallAllUsers=1 PrependPath=0 Include_launcher=0 Include_test=0 Include_doc=0 Include_dev=0 Include_tcltk=0 Include_pip=1 Shortcuts=0 AssociateFiles=0 CompileAll=0", o.Root, 1800000);
+        int code = Run(exe, "/quiet InstallAllUsers=1 PrependPath=0 Include_launcher=0 Include_test=0 Include_doc=0 Include_dev=0 Include_tcltk=1 Include_pip=1 Shortcuts=0 AssociateFiles=0 CompileAll=0", o.Root, 1800000);
         if (code != 0 && code != 3010) throw new Exception(Tr.T($"L'installazione di Python è terminata con il codice {code}.", $"The Python installation ended with code {code}."));
     }
 

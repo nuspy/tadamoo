@@ -540,3 +540,12 @@ def test_the_stt_model_that_must_be_installed_follows_the_engine():
     assert models_store.stt_model_id(big) == "cohere-transcribe-2"
     assert models_store.stt_model_id(whisper) == "whisper-small"
     assert all(models_store.stt_model_id(c) in models_store.MODELS for c in (nano, big, whisper))
+
+
+def test_the_voice_status_says_whether_the_overlay_icons_can_be_drawn():
+    """tkinter missing used to disable the dictation and smart clipboard icons in silence: the status now carries it and the page says it."""
+    import pathlib
+    text = (pathlib.Path(__file__).resolve().parents[1] / "service.py").read_text(encoding="utf-8")
+    assert '"overlay": {"available": bool(tk_overlay._TK_OK)}' in text
+    page = (pathlib.Path(__file__).resolve().parents[2] / "serve" / "web" / "voicetab.js").read_text(encoding="utf-8")
+    assert 'live.state.overlay.available === false' in page and 'T("vt.overlay.off")' in page
