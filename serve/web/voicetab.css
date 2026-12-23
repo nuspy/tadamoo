@@ -46,7 +46,7 @@
 @media (min-width: 760px) {
   /* As many of the four groups side by side as fit at 320px or more each, stretched to fill the page - two, three or four, never a narrow
      sliver of columns with the rest of the window empty. */
-  .vt-grid { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .vt-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 }
 @media (max-width: 520px) { .vt-card { padding: 12px; } .vt-root .btn { width: 100%; } .vt-chips .btn { width: auto; flex: 1 1 100%; } }
 @media (prefers-reduced-motion: reduce) { .vt-root *, .vb-root *, .vt-root *::before, .vb-root *::before { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }

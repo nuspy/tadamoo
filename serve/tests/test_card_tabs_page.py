@@ -23,7 +23,8 @@ class CardTabsPageTest(base.PlansApiBase):
     def test_a_folder_with_columns_takes_its_contents_height_so_no_column_is_cut(self):
         """Squeezed to the window, the columns that did not fit went off to the side and were cut, more of them when zoomed in."""
         css = (WEB / "cardtabs.css").read_text(encoding="utf-8")
-        self.assertIn(".ct-on:has(.ct-cols), .ct-on.ct-cols { flex: 0 0 auto !important; height: auto !important; max-height: none !important; overflow: visible !important; }", css)
+        self.assertIn(".ct-on:has(.ct-cols), .ct-on.ct-cols { flex: 0 0 auto !important; max-height: none !important; overflow: visible !important; }", css)
+        self.assertIn(".ct-on:has(.ct-cols):not(.ct-cols) { height: auto !important; }", css)
         app = (WEB / "app.css").read_text(encoding="utf-8")
         self.assertIn("#view-loader .ldmodelsec.ct-on { display: block !important; flex: 0 0 auto !important;", app)     # Basalt+ > Model in columns
         self.assertIn("#view-loader .ldmodelsec.ct-on > .sh, #view-loader .ldmodelsec.ct-on > #ld-models { column-span: all; }", app)
@@ -155,9 +156,23 @@ class CardTabsStickyAndStackedTest(base.PlansApiBase):
     def test_the_row_of_ears_stays_at_the_top_of_the_page_while_a_long_container_scrolls_under_it(self):
         self.assertRegex(TABS_CSS, r"\.ct-tabs \{[^}]*position: sticky; top: 0; z-index: 5; background: var\(--bg\);")
 
-    def test_containers_that_stood_side_by_side_go_one_under_the_other_when_the_folder_is_long_so_each_can_flow_into_columns(self):
+    def test_the_columns_depend_on_the_width_alone_and_keep_the_height_they_had(self):
+        """A choice that adds or removes content (Cohere or Whisper, a warning, more options) must not change the number of columns or move a block."""
+        self.assertIn("function reserve(box, target)", TABS)
+        self.assertIn("const fresh = list.some(", TABS)                               # a page that drew its blocks again is laid out again at once, not 200 ms later
+        self.assertIn('target.style.setProperty("--ct-h", height + "px");', TABS)
+        self.assertNotIn("ct-narrow", TABS + TABS_CSS)
+        self.assertIn("column-fill: auto; height: var(--ct-h, auto) !important; }", TABS_CSS)
+        self.assertIn(".ct-cols.ct-measure { column-fill: balance; height: auto !important; }", TABS_CSS)
+        blocks = (".vt-grid {", ".vl-list {", "#view-settings {", ".me-cols {", ".tr-cards {", ".pm-grid {", ".pl-side {", ".sm-switches {")
+        for name in ("voicetab.css", "voice.css", "shell.css", "memories.css", "traces.css", "permissions.css", "plans.css", "smarthome.css"):
+            for line in (WEB / name).read_text(encoding="utf-8").splitlines():
+                if any(b in line for b in blocks):
+                    self.assertNotIn("repeat(auto-fit", line, name)        # an empty track must keep its width: auto-fill, so the count follows the window
+
+    def test_containers_that_stood_side_by_side_go_one_under_the_other_so_each_can_flow_into_columns(self):
         self.assertIn('cls(box, "ct-stack", stacked);', TABS)
         self.assertIn("if (stacked) for (const p of parts) shape(p);", TABS)
         self.assertIn('"ct-stack"', TABS)                                                       # it is one of the classes this module owns and cleans up
         self.assertIn(".ct-stack { display: block !important; }", TABS_CSS)
-        self.assertRegex(TABS, r"const LONG = 0\.[3-7]\d?;")                                      # a container taller than about half the window flows into columns
+        self.assertNotIn("LONG", TABS)                                                           # the columns never depend on how tall the content is: the width alone decides

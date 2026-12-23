@@ -2,7 +2,8 @@
 /* Folder tabs over the containers of every page: one row of tabs shaped like folder ears per sub-tab, one ear per container, and only the
    chosen container is shown, across the whole width; the containers that are not chosen are hidden together with the columns that hold only
    them. The choice is kept per page in this browser. The second-level sub-tabs stay as they are: these ears are a third level, drawn
-   differently. A long container is laid out in as many columns as the width holds, and a long list inside it scrolls in its own box. The Chat
+   differently. A container is laid out in as many columns as the width holds (the number depends on the width alone, never on how tall the content is
+   or on a choice made in it), its columns keep the height they have had so what a choice adds does not move the rest, and a long list inside it scrolls in its own box. The Chat
    and anything marked data-ct-skip are left alone. It only adds classes and its tab rows: the pages keep drawing their containers as before. */
 (function () {
   // a container, or a group of them a page marks with data-ct-group (one folder, titled by data-ct-title)
@@ -10,9 +11,9 @@
   // the pages kept as they were drawn before the tabs: the Chat, Plans, Cron Jobs and every page of Monitor
   const SKIP = "#view-chat, #view-plans, #view-cron, #view-stats, #view-hardware, #view-logs, #view-security, #view-vram, [data-ct-skip], dialog";
   const NO_LIST_VIEW = "#view-chat";      // the conversation: its replies keep their lists as written
-  const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-narrow", "ct-stack"];
+  const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-stack"];
   const KEY = "tadamoo.cardtabs";
-  const LONG = 0.6;                     // a container taller than this share of the window flows into columns
+  const reserved = new Map();           // per container and width: the tallest its columns have been, kept so that a shorter choice leaves the layout as it is
   const COL = 440;                      // the narrowest column, in CSS pixels
   const LIST_MAX = 5;                   // a list of more rows than this scrolls,
   const LIST_ROWS = 4.5;                // in a box this many rows tall: the half row says there is more
@@ -24,7 +25,7 @@
   let chosen = {};
   try { chosen = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { chosen = {}; }
   const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(chosen)); } catch (e) { /* this browser only */ } };
-  let timer = 0, building = false, uid = 0;
+  let timer = 0, building = false, uid = 0, lastBuild = -1e9;
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const ourOwn = e => MINE.some(c => e.classList.contains(c));
@@ -175,24 +176,39 @@
       if (was) cols = wide;
       else {
         const cs = getComputedStyle(target);
-        cols = wide && !multi(target) && box.getBoundingClientRect().height > window.innerHeight * LONG;
+        cols = wide && !multi(target);
         if (cols) { target.style.setProperty("--ct-gap", (parseFloat(cs.rowGap) || 0) + "px"); target.classList.add("ct-cols"); }
       }
       if (was && !cols) target.classList.remove("ct-cols");
+      if (cols) reserve(box, target);
+      else { target.style.removeProperty("--ct-h"); cls(target, "ct-measure", false); }
     }
     // a folder of two or more containers side by side that is long as a whole (a long one next to a short one): they go one under the other, each as
     // wide as the page, and each long one flows into columns: the width that was empty beside the long one is used and the page is not scrolled down
     let stacked = false, parts = [];
     if (!target && !cols && !box.querySelector("table, canvas, svg, video, iframe")) {
       parts = [...box.children].filter(c => c.matches(BOX) && !c.hidden && getComputedStyle(c).display !== "none");
-      stacked = parts.length >= 2 && (box.classList.contains("ct-stack") || box.getBoundingClientRect().height > window.innerHeight * LONG);
+      stacked = parts.length >= 2;
     }
     cls(box, "ct-stack", stacked);
     for (const old of box.querySelectorAll(".ct-cols")) if (old !== target || !cols) cls(old, "ct-cols", false);
-    // a container that needs no columns is as wide as two of them, not the whole page; tables, charts and grids of its own keep the width
-    cls(box, "ct-narrow", !cols && !stacked && !box.querySelector("table, canvas, svg, video, iframe") && !(target && multi(target)));
     if (stacked) for (const p of parts) shape(p);                   // after the cleanup above: the columns of a part are its own
     scrollLists(box);
+  }
+
+  // The columns of a container keep the height they have had at this width: filled top to bottom up to that height, so a choice that makes a block
+  // longer or shorter changes the length of its own column and moves nothing into another. The height grows only when the content no longer fits
+  // in the columns the width holds (then the columns are balanced again, once); a new width starts again from the content.
+  function reserve(box, target) {
+    const key = (box.closest(".view") || {}).id + "|" + (box.id || titleOf(box)), width = Math.round(target.getBoundingClientRect().width);
+    const seen = reserved.get(key);
+    target.classList.add("ct-measure");
+    target.style.setProperty("--ct-h", "auto");
+    const balanced = Math.ceil(target.getBoundingClientRect().height);
+    target.classList.remove("ct-measure");
+    const height = seen && seen.width === width ? Math.max(seen.height, balanced) : balanced;
+    reserved.set(key, { width, height });
+    target.style.setProperty("--ct-h", height + "px");
   }
 
   // every long list of a part of the page scrolls in its own box
@@ -237,6 +253,7 @@
 
   function build() {
     building = true;
+    lastBuild = performance.now();
     try {
       const marks = new Set();
       for (const view of document.querySelectorAll(".view")) {
@@ -247,9 +264,9 @@
         if (!view.hidden && !view.matches(NO_LIST_VIEW)) scrollLists(view);   // the pages with no folders too
       }
       // what is no longer part of a row of tabs (its sub-tab changed, it is alone now) is shown as the page draws it
-      for (const e of document.querySelectorAll(".ct-off, .ct-on, .ct-wrap, .ct-flat, .ct-page, .ct-narrow")) {
+      for (const e of document.querySelectorAll(".ct-off, .ct-on, .ct-wrap, .ct-flat, .ct-page")) {
         if (marks.has(e)) {
-          if (e.classList.contains("ct-off")) for (const c of ["ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-cols", "ct-narrow", "ct-stack"]) cls(e, c, false);
+          if (e.classList.contains("ct-off")) for (const c of ["ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-cols", "ct-stack"]) cls(e, c, false);
         } else for (const c of MINE) cls(e, c, false);
       }
     } finally {
@@ -295,7 +312,10 @@
     new MutationObserver(list => {
       if (building) return;
       if (list.every(ours)) return;
-      schedule();
+      // a page that drew its containers again is laid out again at once, before the browser paints them without their folders and columns (a flash of
+      // the page as it was drawn); one that keeps changing is redrawn at most every EVERY ms, the redraw it asked for never pushed back
+      const fresh = list.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && !n.closest(SKIP) && (n.matches(BOX) || n.querySelector(BOX))));
+      if (fresh || performance.now() - lastBuild >= EVERY) { clearTimeout(timer); timer = 0; build(); } else schedule();
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "open"] });
     window.addEventListener("resize", () => schedule(250));
     schedule(0);

@@ -355,7 +355,7 @@ body[data-view="plans"] .plrow { height: 100%; gap: 8px; }
 .pl-grip { width: 56px; height: 4px; border-radius: 2px; background: var(--fg-3); }
 .pl-lower { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 6px; }
 .pl-lower > .pl-dock { margin: auto -10px -8px; position: sticky; bottom: 0; }
-.pl-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 6px; align-items: start; }
+.pl-side { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px; align-items: start; }
 .pl-side > .sec { margin: 0; min-width: 0; }
 .pl-side > .sec .sh { min-height: 28px; padding: 0 10px; }
 .pl-side > .pl-nothing { grid-column: auto; }
