@@ -106,6 +106,12 @@ async function main() {
         if (await ev(`return !!q('#su input[data-k="consent"]')`)) throw new Error("the wizard still asks for a consent for a cloud service");
         await ev(`q('#su [data-su="next"]').click(); return 1;`);
         await waitFor(`/Paste the API key/.test(q("#su-msg").textContent)`, "the message about the key");
+        await click('#su input[name="primary"][value="keep"]');                                       // leaving it as it is asks for no key and passes
+        await waitFor(`!q("#su-cloud-key")`, "the key field goes away");
+        await next();
+        if (!/Talk with TaDaMoo/.test(await heading())) throw new Error("leaving the main model as it is did not pass: " + await heading());
+        await ev(`q('#su [data-su="back"]').click(); return 1;`);
+        await waitFor(`/Who answers/.test(q("#su-body").textContent)`, "back to the main model");
         await click('#su input[name="primary"][value="local"]');
         await next();
       });

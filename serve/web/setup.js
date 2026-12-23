@@ -139,7 +139,7 @@
       if (!m) { msg("That model is no longer in the list: choose it again.", "err"); return; }
       if (!await queue([{ id: m.id, name: m.name, dest: a.models_dir }])) return;
     }
-    if (name === "primary" && a.primary !== "local" && !S.keys.cloud && !hasKey(a.cloud)) {
+    if (name === "primary" && a.primary === "cloud" && !S.keys.cloud && !hasKey(a.cloud)) {
       msg("Paste the API key of " + kindLabel(a.cloud) + ", or choose another way to answer.", "err"); return;
     }
     if (name === "voice" && a.voice && a.voice_dl) {
@@ -260,10 +260,11 @@
 
   /* ---- who answers ---- */
   function primary() {
-    const a = S.a, engine = a.path === "engine", cloud = a.primary !== "local";
+    const a = S.a, engine = a.path === "engine", cloud = a.primary === "cloud";
     return [h("h3", { text: "Who answers you" }),
-      help("This is the main model: Chat, voice and the agent use it."),
-      h("fieldset", { class: "su-group" }, engine ? radio("primary", "local", a.primary, "The local engine", "The model on this PC. Private and free; it must be loaded first.") : null,
+      help("This is the main model: Chat, voice and the agent use it. You can leave it as it is and choose later in Models > Providers."),
+      h("fieldset", { class: "su-group" }, radio("primary", "keep", a.primary, "Leave it as it is", "Nothing is changed: the provider already set in TaDaMoo, or none yet."),
+        engine ? radio("primary", "local", a.primary, "The local engine", "The model on this PC. Private and free; it must be loaded first.") : null,
         radio("primary", "cloud", cloud ? "cloud" : "", "A cloud service", "OrcaRouter is preset: free models (DeepSeek, GLM and others) with a speed limit.")),
       cloud ? keyBlock("cloud") : null,
       check("backup_on", "Add a backup service", "If the main model does not answer, TaDaMoo asks this one."),
@@ -344,7 +345,7 @@
     const rows = [
       ["Where it thinks", a.path === "engine" ? "On this PC" : "Online"],
       ...(a.path === "engine" ? [["Models folder", a.models_dir], ["Model", m ? `${m.name} (${GB(m.size)})` : "none for now"]] : []),
-      ["Main model", a.primary === "local" ? "The local engine" : `${kindLabel(a.cloud)}, ${a.cloud_model}`],
+      ["Main model", a.primary === "keep" ? "As it is now" : a.primary === "local" ? "The local engine" : `${kindLabel(a.cloud)}, ${a.cloud_model}`],
       ["Backup", a.backup_on ? `${kindLabel(a.backup)}, ${a.backup_model}` : "none"],
       ["Voice", a.voice ? `${LANGS[a.language] || a.language}; ${a.stt}, ${a.tts}` : "off"],
       ["Avatar", a.avatar_download ? "MuseTalk" : "off"],
@@ -420,7 +421,7 @@
 
   function onInput(e) {
     const el = e.target, a = S.a;
-    if (el.name === "path") { a.path = el.value; if (a.path === "cloud" && a.primary === "local") { a.primary = "cloud"; } if (a.path === "engine") a.primary = "local";
+    if (el.name === "path") { a.path = el.value; if (a.path === "cloud" && a.primary === "local") { a.primary = "cloud"; } if (a.path === "engine" && a.primary !== "keep") a.primary = "local";
       a.voice_dir = a.path === "engine" ? S.info.defaults.voice_dir : S.info.defaults.voice_dir_cloud; paint(); }
     else if (el.name === "model") { a.model = el.value; paint(); }
     else if (el.name === "primary") { a.primary = el.value; paint(); }

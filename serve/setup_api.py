@@ -162,7 +162,7 @@ def info(svc: Any, llm: Any, levels: Any) -> Dict[str, Any]:
         "models_dir": models_dir,
         "voice_dir": voice_settings.models_dir() if voice_chosen else os.path.join(models_dir if store["dirs"] else base, "voice" if store["dirs"] else os.path.join("models", "voice")),
         "voice_dir_cloud": voice_settings.models_dir() if voice_chosen else os.path.join(base, "voice"),
-        "primary": "local" if engine and g.get("blackwell") else "cloud",
+        "primary": "keep" if prov["providers"] or prov["primary"] else "local" if engine and g.get("blackwell") else "cloud",       # a provider already set stays: nothing is asked
         "cloud": CLOUD[0][0], "cloud_model": CLOUD[0][1], "backup": CLOUD[1][0], "backup_model": CLOUD[1][1],
         "voice": True, "language": lang[0] if lang else "en", "stt": voice_settings.selected("stt"),
         "tts": "xtts-v2" if nvidia else "kokoro", "avatar_download": False,
@@ -309,6 +309,8 @@ def apply(req: Dict[str, Any], llm: Any, levels: Any) -> Dict[str, Any]:
         part("models", folders)
 
     def primary() -> str:
+        if a.get("primary") == "keep":
+            return "Main model: left as it is"
         if a.get("primary") == "local":
             llm.set_primary({"primary": ""})
             text = "Main model: the local engine"

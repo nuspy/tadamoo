@@ -122,6 +122,13 @@ class ApplyTest(DataDir):
         self.assertTrue(saved["applied"])
         self.assertNotIn("sk-1", json.dumps(saved))
 
+    def test_leaving_the_main_model_as_it_is_changes_nothing_and_is_the_default_when_a_provider_is_there(self):
+        llm = FakeLlm([{"id": "orca", "type": "orcarouter", "api_key": "old"}])
+        out = setup_api.apply({"answers": self.answers(primary="keep"), "keys": {}}, llm, FakeLevels())
+        self.assertTrue(all(r["ok"] for r in out["results"]), out["results"])
+        self.assertFalse([c for c in llm.calls if c[0] in ("add", "update", "primary")])
+        self.assertIn("left as it is", json.dumps(out))
+
     def test_a_saved_provider_of_the_same_kind_is_updated_and_an_empty_key_keeps_its_key(self):
         llm = FakeLlm([{"id": "orca", "type": "orcarouter", "api_key": "old"}])
         setup_api.apply({"answers": self.answers(), "keys": {}}, llm, FakeLevels())
@@ -265,6 +272,14 @@ class InfoTest(DataDir):
             self.assertEqual(out["defaults"]["cloud"], "orcarouter")
             self.assertEqual(len(out["connectors"]), 20)
             self.assertTrue(out["defaults"]["models_dir"].endswith(os.path.join("TaDaMoo", "models")))
+
+    def test_a_provider_that_is_already_there_is_left_as_the_default_answer_for_the_main_model(self):
+        svc = mock.Mock(gpu_index=0, engine_installed=True)
+        env = {"TADAMOO_FAKE_GPU": "null", "TADAMOO_FAKE_SYSTEM_OK": "1", "TADAMOO_FAKE_SYSTEM": json.dumps({"ram_total": 64 << 30})}
+        with mock.patch.dict(os.environ, env):
+            out = setup_api.info(svc, FakeLlm([{"id": "orca", "type": "orcarouter", "api_key": "old"}]), FakeLevels())
+            empty = setup_api.info(svc, FakeLlm(), FakeLevels())
+        self.assertEqual((out["defaults"]["primary"], empty["defaults"]["primary"]), ("keep", "cloud"))
 
 
 if __name__ == "__main__":
