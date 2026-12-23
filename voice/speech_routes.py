@@ -92,6 +92,10 @@ def tts_test():
             value = body["params"].get(key)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 params[key] = min(max(float(value), lo), hi)
+    from callbridge.engines import catalog
+    spec = catalog.spec(engine) if engine else None
+    if spec is not None and catalog.native_missing(spec):                       # said before the helper is started, with what is missing
+        return jsonify({"status": "error", "code": "engine_not_installed", "message": catalog.native_missing(spec)}), 409
     try:
         samples, rate = engines._get_tts_engine(cfg).synth(text, voice, lang, cfg.tts_speed, engine, None, params)
     except Exception as e:                                               # noqa: BLE001

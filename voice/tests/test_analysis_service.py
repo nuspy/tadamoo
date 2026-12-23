@@ -58,6 +58,7 @@ def env(tmp_path, monkeypatch):
     models = tmp_path / "models"
     settings.write_text(json.dumps({"models_dir": str(models)}), encoding="utf-8")
     app, state = service.build_app(settings, TOKEN)
+    app.config["CB_CONFIG"].stt_engine = "whisper"            # these tests are about the Whisper weights; Cohere's are in test_stt_unico.py
     brains = Brains()
     gate = threading.Event()
     gate.set()

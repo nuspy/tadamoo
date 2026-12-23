@@ -27,6 +27,7 @@ c'e', `ModelNotInstalled` parte PRIMA di avviare l'helper. Nulla si scarica.
 
 from __future__ import annotations
 
+import collections
 import json
 import logging
 import os
@@ -80,6 +81,7 @@ class VenvTtsEngine:
         self._env_cfg = self._valori_env(cfg)
         self._err_cond = threading.Condition()   # l'ultima "sintesi fallita" letta da stderr
         self._ultimo_errore = ""
+        self._cola: collections.deque = collections.deque(maxlen=12)       # the last lines the helper wrote: the cause of a failure is among them
         #: True while the TTS function holds this engine (loaded from Voice services or for a session); a helper started for a single
         #: request without it is "on demand", and a helper that can run leaner then (TTS_PLACEMENT, ZONOS3-Mini's decoder on the CPU) does.
         self.pinned = False
@@ -165,6 +167,15 @@ class VenvTtsEngine:
         log.info("%s: helper avviato in %.2fs (il modello si carica alla prima "
                  "sintesi)", self.spec.name, time.perf_counter() - t0)
 
+    def _causa(self) -> str:
+        """The cause of a failed synthesis, from what the helper wrote last: the last line that names an error, else the last line."""
+        lines = [x for x in self._cola if x.strip()]
+        for line in reversed(lines):
+            low = line.lower()
+            if "error" in low or "not installed" in low or "exception" in low:
+                return line.strip()[:300]
+        return lines[-1].strip()[:300] if lines else "the helper said nothing (see the log)"
+
     def _drain_stderr(self, proc: subprocess.Popen) -> None:
         if proc.stderr is None:
             return
@@ -174,6 +185,7 @@ class VenvTtsEngine:
             except Exception:  # noqa: BLE001
                 continue
             if line:
+                self._cola.append(line)
                 if "sintesi fallita" in line:
                     log.warning("%s: %s", self.spec.id, line)
                     with self._err_cond:
@@ -238,8 +250,7 @@ class VenvTtsEngine:
                 if count == 0:
                     self._errore_cuda_locked()
             if count == 0:
-                raise RuntimeError(
-                    f"sintesi {self.spec.name} fallita (vedi log)")
+                raise RuntimeError(f"sintesi {self.spec.name} fallita: {self._causa()}")
             data = _read_exact(proc.stdout, count * 4)
             if len(data) < count * 4:
                 self._kill_locked()
@@ -281,8 +292,7 @@ class VenvTtsEngine:
                         riprovata = True
                         proc = self._invia_locked(req)
                         continue
-                    raise RuntimeError(
-                        f"sintesi {self.spec.name} fallita (vedi log)")
+                    raise RuntimeError(f"sintesi {self.spec.name} fallita: {self._causa()}")
                 data = _read_exact(proc.stdout, count * 4)
                 if len(data) < count * 4:
                     self._kill_locked()

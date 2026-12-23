@@ -216,6 +216,27 @@ def wait_env_installed(cfg, name: str, say=lambda text: None, limit_s: float = 7
         time.sleep(poll_s)
 
 
+def native_ready(s: EngineSpec) -> bool:
+    """True when the engine's compiled part is there (or it needs none): serve/engine_needs.py."""
+    try:
+        from serve import engine_needs
+    except ImportError:                              # the voice service alone, without the server's package: nothing to check
+        return True
+    return engine_needs.built(s.venv)
+
+
+def native_missing(s: EngineSpec) -> str:
+    """What stops the engine from speaking, in words ("" when nothing does): the compiled program, and the tools this PC lacks to make it."""
+    try:
+        from serve import engine_needs
+    except ImportError:
+        return ""
+    if not s.venv or engine_needs.built(s.venv):
+        return ""
+    lacking = engine_needs.missing(s.venv)
+    return f"{s.name} is not installed: its native program is not built" + (f" and this PC lacks: {', '.join(lacking)}" if lacking else "; install it from Models > Voice Service")
+
+
 def venv_python(cfg, s: EngineSpec) -> str:
     """Python del venv del motore ("" se il motore non ne usa uno)."""
     if not s.venv:
@@ -248,7 +269,9 @@ def disponibile(cfg, s: EngineSpec, router=None) -> bool:
 
 
 def voci(cfg, s: EngineSpec, router=None) -> list[dict]:
-    """Voci offerte dal motore, nella forma {voice, lang, language}."""
+    """Voci offerte dal motore, nella forma {voice, lang, language}. Nessuna se il motore non ha il suo programma nativo: una voce che non puo' parlare non si offre."""
+    if s.venv and not native_ready(s):
+        return []
     if s.voices_from == "builtin":
         return [{"voice": v, "lang": lg, "language": lg} for v, lg in s.voices]
     if s.voices_from == "cloud":
