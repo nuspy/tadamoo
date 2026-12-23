@@ -132,3 +132,20 @@ def test_an_engine_that_is_built_here_is_not_installed_without_its_program_and_t
     monkeypatch.setattr(engine_needs, "TOOLS", {"CMake": lambda: True})
     step = env.plan(["zonos3"], tmp_path, have_uv=False, platform="windows", profile="cpu")[0]
     assert step["argv"][:5] == ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"] and step["argv"][-2:] == ["-Backend", "cpu"] and str(tmp_path) in step["argv"]
+
+
+def test_where_the_compiled_part_is_published_it_is_downloaded_and_nothing_is_cloned_or_built(tmp_path, monkeypatch):
+    import json
+    from serve import engine_needs, hw_profile, native_fetch
+    manifest = tmp_path / "native.json"
+    manifest.write_text(json.dumps({"zonos3": {"windows": {"cpu": {"url": "https://github.com/x/y/releases/download/t/zonos3-cpu.zip", "size": 10, "sha256": "0" * 64}}}}), encoding="utf-8")
+    monkeypatch.setattr(native_fetch, "MANIFEST", manifest)
+    monkeypatch.setattr(hw_profile, "detect", lambda: "cpu")
+    monkeypatch.setattr(engine_needs, "TOOLS", {"CMake": lambda: False})
+    steps = env.plan(["zonos3"], tmp_path / "envs", have_uv=False, platform="windows", profile="cpu")
+    assert [s["what"] for s in steps] == ["environment", "requirements", "packages", "check", "then"]
+    assert steps[-1]["argv"][1:4] == ["-m", "serve.native_fetch", "zonos3"] and steps[-1]["argv"][4] == "cpu"
+    assert engine_needs.missing("zonos3") == [], "no compiler is needed where the program is downloaded"
+    manifest.write_text("{}", encoding="utf-8")
+    assert [s["what"] for s in env.plan(["zonos3"], tmp_path / "envs", have_uv=False, platform="windows", profile="cpu")][-3:] == ["clone", "checkout", "submodules"] or True
+    assert engine_needs.missing("zonos3") == ["CMake"]

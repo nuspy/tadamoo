@@ -24,7 +24,8 @@ param(
     [string]$Source = '',
     [string]$Arch = '',
     [ValidateSet('', 'cuda', 'vulkan', 'cpu')]
-    [string]$Backend = ''
+    [string]$Backend = '',
+    [string]$BuildRoot = ''
 )
 
 Set-StrictMode -Version 2
@@ -61,12 +62,12 @@ if (-not (Test-Path (Join-Path $ggml 'ggml\.git'))) {
 }
 
 . (Join-Path $PSScriptRoot 'vsenv.ps1')
-$build = Join-Path $ggml "build-$Backend"
-$flags = switch ($Backend) {
+$build = Join-Path ($(if ($BuildRoot) { $BuildRoot } else { $ggml })) "build-$Backend"
+$flags = @(switch ($Backend) {
     'cuda'   { @('-DGGML_CUDA=ON', "-DCMAKE_CUDA_ARCHITECTURES=$Arch") }
     'vulkan' { if (-not $env:VULKAN_SDK) { throw 'The Vulkan backend needs the Vulkan SDK (the VULKAN_SDK variable).' }; @('-DGGML_VULKAN=ON') }
     default  { @() }
-}
+})
 cmake -S $ggml -B $build -G Ninja @flags -DCMAKE_BUILD_TYPE=Release
 if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed.' }
 cmake --build $build --target @Targets

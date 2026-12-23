@@ -133,6 +133,10 @@ def _then_note(name: str, spec: Dict, profile: str) -> str:
 def _then_argv(name: str, spec: Dict, root: Path, profile: str, platform: str) -> List[str]:
     """The command of an engine's last step: ZONOS3's native build runs by itself on Windows when this PC has the tools; the others are told, as before."""
     from serve import hw_profile
+    from serve import native_fetch
+    backend = hw_profile.native_backend(profile)
+    if native_fetch.entry(name, backend, platform or this_platform()):             # a compiled part is published for this PC: it is downloaded, nothing is built
+        return [sys.executable, "-m", "serve.native_fetch", name, backend, str(root / name / "bin")]
     if name != "zonos3" or (platform or this_platform()) != "windows" or engine_needs.missing(name, root):
         return []
     return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(Path(__file__).resolve().parent.parent / spec["then"]), "-Venvs", str(root),
@@ -202,8 +206,12 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
             have = (root / "wheels" / wheel).is_file()
             note = "" if have else f"{root / 'wheels' / wheel} is not there: build it with tools/windows/qwentts-cpp/build-wheel.ps1 -Backend {backend}"
             steps.append(_step(name, "wheel", [py, "-m", "pip", "install", str(root / "wheels" / wheel)] if have else [], note))
+        from serve import native_fetch
+        prebuilt = bool(spec.get("then")) and native_fetch.entry(name, backend, platform or this_platform()) is not None
         for repo in spec.get("repos", []):
             target = root / repo["dir"]
+            if prebuilt and not repo.get("editable"):                       # the source was only for building: the compiled part is downloaded
+                continue
             if not target.is_dir():
                 steps.append(_step(name, "clone", ["git", "clone", repo["url"], str(target)]))
                 steps.append(_step(name, "checkout", ["git", "-C", str(target), "checkout", repo["commit"]]))

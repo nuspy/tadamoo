@@ -76,6 +76,12 @@ def built(engine: str, root: Optional[Path] = None) -> bool:
 def missing(engine: str, root: Optional[Path] = None) -> List[str]:
     """The tools this PC lacks to make `engine` run: empty for an engine that needs no build here, or whose native part is already built."""
     env = environment_of(engine)
-    if env not in BUILD_TOOLS or built(engine, root):
+    if env not in BUILD_TOOLS or built(engine, root) or published(env):
         return []
     return [name for name in BUILD_TOOLS[env] if name in TOOLS and not TOOLS[name]()]
+
+
+def published(env: str) -> bool:
+    """True when the compiled part of `env` is published for this PC's platform and backend: it is downloaded, so no compiler is needed."""
+    from serve import hw_profile, native_fetch
+    return native_fetch.entry(env, hw_profile.native_backend(hw_profile.detect())) is not None
