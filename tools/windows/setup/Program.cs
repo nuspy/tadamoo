@@ -56,14 +56,14 @@ static class Program
                 }
             }
             if (o.Cli == null && Directory.Exists(Path.Combine(o.Root, "tools", "terminal", "PSLLMKit")))
-                o.Cli = MessageBox.Show(Tr.T("Vuoi la riga di comando di TaDaMoo in PowerShell? Una riga che comincia con § va all'harness, e il comando tadamoo avvia un agente nella cartella corrente. Il setup aggiunge poche righe ai tuoi profili di PowerShell (WindowsPowerShell e PowerShell 7); si tolgono cancellando il blocco « TaDaMoo command line ». Aggiunge anche due profili con l'icona di TaDaMoo al menu di Windows Terminal e rende predefinito quello di PowerShell 7 (se non c'è, quello di Windows PowerShell; una copia di settings.json resta accanto, con ending .before-tadamoo.bak).",
+                o.Cli = Front.Box(Tr.T("Vuoi la riga di comando di TaDaMoo in PowerShell? Una riga che comincia con § va all'harness, e il comando tadamoo avvia un agente nella cartella corrente. Il setup aggiunge poche righe ai tuoi profili di PowerShell (WindowsPowerShell e PowerShell 7); si tolgono cancellando il blocco « TaDaMoo command line ». Aggiunge anche due profili con l'icona di TaDaMoo al menu di Windows Terminal e rende predefinito quello di PowerShell 7 (se non c'è, quello di Windows PowerShell; una copia di settings.json resta accanto, con ending .before-tadamoo.bak).",
                                              "Do you want the TaDaMoo command line in PowerShell? A line that starts with § goes to the harness, and the tadamoo command starts an agent in the current folder. The setup adds a few lines to your PowerShell profiles (WindowsPowerShell and PowerShell 7); remove the block « TaDaMoo command line » to take them away. It also adds two profiles with the TaDaMoo icon to the Windows Terminal menu and makes the PowerShell 7 one the default (the Windows PowerShell one when 7 is not installed; a copy of settings.json is kept next to it, ending .before-tadamoo.bak)."),
                                        "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes ? "yes" : "no";
-            o.Voice ??= MessageBox.Show(Tr.T("Vuoi installare il servizio voce? Serve per parlare con TaDaMoo, per l'avatar e per le telefonate: riconoscimento e sintesi della voce, cancellazione d'eco e radio Bluetooth. Scarica da internet diversi GB (PyTorch con CUDA per le schede NVIDIA e i suoi pacchetti) nella cartella voice\\venv; i modelli della voce si scelgono dopo, da Modelli > Servizi voce. Si può installare anche più tardi rilanciando il setup.",
-                                             "Do you want to install the voice service? It is what lets you talk to TaDaMoo, the avatar and the phone calls: speech recognition and synthesis, echo cancellation and the Bluetooth radio. It downloads several GB from the internet (PyTorch with CUDA for NVIDIA cards and its packages) into the voice\\venv folder; the voice models are chosen later, in Models > Voice services. It can also be installed later by running the setup again."),
+            o.Voice ??= Front.Box(Tr.T("Vuoi installare il servizio voce? Serve per parlare con TaDaMoo, per l'avatar e per le telefonate: riconoscimento e sintesi della voce, cancellazione d'eco e radio Bluetooth. Scarica da internet " + (Hardware.HasNvidia() ? "diversi GB (PyTorch con CUDA per la scheda NVIDIA di questo PC e i suoi pacchetti)" : "alcuni GB (PyTorch per la CPU e i suoi pacchetti: questo PC non ha una scheda NVIDIA, quindi niente CUDA)") + " nella cartella voice\venv; i modelli della voce si scelgono dopo, da Modelli > Servizi voce. Si può installare anche più tardi rilanciando il setup.",
+                                             "Do you want to install the voice service? It is what lets you talk to TaDaMoo, the avatar and the phone calls: speech recognition and synthesis, echo cancellation and the Bluetooth radio. It downloads " + (Hardware.HasNvidia() ? "several GB (PyTorch with CUDA for this PC's NVIDIA card and its packages)" : "a few GB (PyTorch for the CPU and its packages: this PC has no NVIDIA card, so no CUDA)") + " into the voice\venv folder; the voice models are chosen later, in Models > Voice services. It can also be installed later by running the setup again."),
                                        "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes ? "yes" : "no";
             if (o.Manager == null && File.Exists(Path.Combine(o.Root, "tools", "windows", "desktop", "publish", "TaDaMooTray.exe")))
-                o.Manager = MessageBox.Show(Tr.T("Vuoi il gestore di TaDaMoo? È l'icona nella barra delle applicazioni: avvia il servizio voce e gli appunti intelligenti (Ctrl+Alt+frecce), spegne e riaccende tutto, e con il servizio di supervisione avvia il server all'accensione del PC e lo riavvia se cade. Il servizio gira con il tuo account: Windows ne chiede la password una volta.",
+                o.Manager = Front.Box(Tr.T("Vuoi il gestore di TaDaMoo? È l'icona nella barra delle applicazioni: avvia il servizio voce e gli appunti intelligenti (Ctrl+Alt+frecce), spegne e riaccende tutto, e con il servizio di supervisione avvia il server all'accensione del PC e lo riavvia se cade. Il servizio gira con il tuo account: Windows ne chiede la password una volta.",
                                                  "Do you want the TaDaMoo manager? It is the icon in the taskbar: it runs the voice service and the smart clipboard (Ctrl+Alt+arrows), switches everything off and on, and with the supervisor service starts the server when the PC starts and again if it falls. The service runs as your account: Windows asks its password once."),
                                            "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes ? "yes" : "no";
             o.PhoneRadio ??= AskPhoneRadio(log);
@@ -109,14 +109,14 @@ static class Program
                    $"This PC has a Bluetooth radio Windows does not use: {radio.Model}. Do you want to give it to the agent's phone calls? The setup gives it Windows' own WinUSB driver (no external driver), and on first use TaDaMoo downloads its firmware from linux-firmware. Windows keeps using the other radio. To undo it, in Device Manager uninstall the device and scan for hardware changes.")
             : Tr.T($"L'unica radio Bluetooth di questo PC ({radio.Model}) può servire alle telefonate dell'agente, ma allora Windows perde il Bluetooth: cuffie, mouse e telefono abbinati non funzionano più finché non la restituisci (Gestione dispositivi: disinstalla il dispositivo e cerca le modifiche hardware). Vuoi dedicarla alle telefonate?",
                    $"This PC's only Bluetooth radio ({radio.Model}) can serve the agent's phone calls, but then Windows loses its Bluetooth: paired headphones, mice and phones stop working until you give it back (Device Manager: uninstall the device and scan for hardware changes). Do you want to give it to the phone calls?");
-        return MessageBox.Show(text, "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, free != null ? MessageBoxIcon.Question : MessageBoxIcon.Warning,
+        return Front.Box(text, "TaDaMoo Win+GUI", MessageBoxButtons.YesNo, free != null ? MessageBoxIcon.Question : MessageBoxIcon.Warning,
                                MessageBoxDefaultButton.Button2) == DialogResult.Yes ? radio.InstanceId : "none";
     }
 
     static void Fail(Options o, string message)
     {
         if (o.NoUi || o.DryRun) Console.Error.WriteLine(message);
-        else MessageBox.Show(message, Tr.T("TaDaMoo Win+GUI - configurazione", "TaDaMoo Win+GUI - setup"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+        else Front.Box(message, Tr.T("TaDaMoo Win+GUI - configurazione", "TaDaMoo Win+GUI - setup"), MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 }
 
@@ -203,6 +203,37 @@ static class Catalogue
 }
 
 /// <summary>The page that asks which built-in skills to install: a ticked skill ticks what it requires, an unticked one unticks what requires it.</summary>
+/// <summary>What this PC has, asked once.</summary>
+static class Hardware
+{
+    static bool? nvidia;
+    public static bool HasNvidia()
+    {
+        if (nvidia != null) return nvidia.Value;
+        try
+        {
+            using var p = Process.Start(new ProcessStartInfo("nvidia-smi", "-L") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
+            string o = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(15000);
+            nvidia = p.ExitCode == 0 && o.Contains("GPU");
+        }
+        catch (Exception) { nvidia = false; }
+        return nvidia.Value;
+    }
+}
+
+/// <summary>A question or a message of the setup stands in front of InstallForge's window: the setup waits for it, and a window behind the other would look like a hang.</summary>
+static class Front
+{
+    public static DialogResult Box(string text, string caption, MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None, MessageBoxDefaultButton defaultButton = MessageBoxDefaultButton.Button1)
+    {
+        using var owner = new Form { TopMost = true, ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000), Size = new Size(1, 1), FormBorderStyle = FormBorderStyle.None };
+        owner.Show();
+        owner.Activate();
+        return MessageBox.Show(owner, text, caption, buttons, icon, defaultButton);
+    }
+}
+
 /// <summary>A voice model the setup can download (voice\engines\setup-choices.json), with the environment it runs in and the sizes.</summary>
 sealed class VoiceChoice
 {
@@ -245,17 +276,7 @@ sealed class VoiceChoice
         return list;
     }
 
-    static bool HasNvidia()
-    {
-        try
-        {
-            using var p = Process.Start(new ProcessStartInfo("nvidia-smi", "-L") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
-            string o = p.StandardOutput.ReadToEnd();
-            p.WaitForExit(15000);
-            return p.ExitCode == 0 && o.Contains("GPU");
-        }
-        catch (Exception) { return false; }
-    }
+    static bool HasNvidia() => Hardware.HasNvidia();
 
     static bool HasBuildTools()
     {
@@ -284,7 +305,7 @@ sealed class VoiceChoicesForm : Form
         Text = Tr.T("TaDaMoo Win+GUI - motori vocali", "TaDaMoo Win+GUI - voice engines");
         Size = new Size(760, 620);
         MinimumSize = new Size(480, 420);
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = FormStartPosition.CenterScreen; TopMost = true; Shown += (_, _) => Activate();
         var head = new Label { Dock = DockStyle.Top, Height = 126, Padding = new Padding(12, 12, 12, 0), Font = new Font("Segoe UI", 10f),
             Text = Tr.T("Vuoi scaricare ora qualche motore vocale? Sono file grandi (diversi GB): ogni scelta scarica il modello e prepara da sola l'ambiente Python in cui gira. Se non scegli niente, potrai farlo quando vuoi dalle pagine del programma, in Impostazioni > Voce e in Modelli.",
                         "Do you want to download some voice engines now? They are large files (several GB): each choice downloads the model and prepares, by itself, the Python environment it runs in. If you choose nothing, you can do it whenever you like from the program's pages, in Settings > Voice and in Models.") };
@@ -336,7 +357,7 @@ sealed class SkillsForm : Form
         Text = Tr.T("TaDaMoo Win+GUI - skill incluse", "TaDaMoo Win+GUI - built-in skills");
         Size = new Size(640, 480);
         MinimumSize = new Size(420, 360);
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = FormStartPosition.CenterScreen; TopMost = true; Shown += (_, _) => Activate();
         var head = new Label { Dock = DockStyle.Top, Height = 56, Padding = new Padding(12, 12, 12, 0), Font = new Font("Segoe UI", 10f),
             Text = Tr.T("Scegli le skill incluse da installare. I modelli che alcune richiedono non si scaricano qui: ogni skill spiega come installarli, e solo se mancano.",
                         "Choose the built-in skills to install. The models some of them need are not downloaded here: each skill explains how to install them, and only when they are missing.") };
@@ -431,7 +452,7 @@ sealed class ProgressForm : Form
         Text = Tr.T("TaDaMoo Win+GUI - preparazione", "TaDaMoo Win+GUI - setup");
         Size = new Size(640, 420);
         MinimumSize = new Size(420, 320);
-        StartPosition = FormStartPosition.CenterScreen;
+        StartPosition = FormStartPosition.CenterScreen; TopMost = true; Shown += (_, _) => Activate();
         ControlBox = false;
         step.Text = Tr.T("Preparazione di TaDaMoo…", "Preparing TaDaMoo…");
         steps.Columns.Add("", 580);

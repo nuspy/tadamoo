@@ -1,0 +1,17 @@
+"""The setup's own windows (tools/windows/setup/Program.cs): every question stands in front of InstallForge's window, and what the voice question says about the download
+follows the card of this PC."""
+from pathlib import Path
+
+SRC = (Path(__file__).resolve().parents[1] / "tools" / "windows" / "setup" / "Program.cs").read_text(encoding="utf-8")
+
+
+def test_every_question_and_form_is_in_front():
+    assert "MessageBox.Show(" not in SRC.replace("return MessageBox.Show(owner,", "")
+    assert SRC.count("TopMost = true; Shown += (_, _) => Activate();") >= 3          # the three forms: voice choices, skills, progress
+
+
+def test_the_voice_question_names_cuda_only_where_there_is_an_nvidia_card():
+    at = SRC.index("Vuoi installare il servizio voce?")
+    text = SRC[at:at + 1800]
+    assert "Hardware.HasNvidia()" in text and "niente CUDA" in text
+    assert "PyTorch con CUDA per le schede NVIDIA" not in SRC and "PyTorch with CUDA for NVIDIA cards" not in SRC
