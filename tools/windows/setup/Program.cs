@@ -410,7 +410,12 @@ sealed class Log : IDisposable
 sealed class ProgressForm : Form
 {
     readonly Label step = new() { Dock = DockStyle.Top, Height = 44, Padding = new Padding(12, 12, 12, 0), Font = new Font("Segoe UI", 11f, FontStyle.Bold) };
-    readonly ProgressBar bar = new() { Dock = DockStyle.Top, Style = ProgressBarStyle.Marquee, Height = 10, MarqueeAnimationSpeed = 30 };
+    readonly ProgressBar bar = new() { Dock = DockStyle.Top, Style = ProgressBarStyle.Continuous, Height = 14, Minimum = 0, Maximum = 100 };
+    readonly Label counts = new() { Dock = DockStyle.Top, Height = 28, Padding = new Padding(12, 4, 12, 0) };
+    readonly ListView steps = new() { Dock = DockStyle.Top, Height = 150, View = View.Details, HeaderStyle = ColumnHeaderStyle.None, FullRowSelect = false, Font = new Font("Segoe UI", 9.5f) };
+    readonly List<string> plan = Installer.Plan.ToList();
+    readonly HashSet<int> failed = new();
+    int current = -1;
     readonly TextBox box = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Font = new Font("Consolas", 9f) };
     readonly Button close = new() { Dock = DockStyle.Bottom, Height = 48, Text = Tr.T("Chiudi", "Close"), Visible = false };
     readonly CheckBox wizard = new() { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(12, 0, 12, 0), Checked = true, Visible = false, Font = new Font("Segoe UI", 10f),
@@ -429,7 +434,11 @@ sealed class ProgressForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         ControlBox = false;
         step.Text = Tr.T("Preparazione di TaDaMoo…", "Preparing TaDaMoo…");
-        Controls.Add(box); Controls.Add(wizard); Controls.Add(close); Controls.Add(bar); Controls.Add(step);
+        steps.Columns.Add("", 580);
+        steps.Resize += (_, _) => steps.Columns[0].Width = Math.Max(200, steps.ClientSize.Width - 4);
+        for (int i = 0; i < plan.Count; i++) steps.Items.Add(new ListViewItem("·  " + plan[i]));
+        counts.Text = Tr.T($"0 di {plan.Count} passi", $"0 of {plan.Count} steps");
+        Controls.Add(box); Controls.Add(wizard); Controls.Add(close); Controls.Add(steps); Controls.Add(counts); Controls.Add(bar); Controls.Add(step);
         close.Click += (_, _) => { if (ready && wizard.Checked) Launch(); Close(); };
     }
 
@@ -459,12 +468,36 @@ sealed class ProgressForm : Form
     }
 
     public void Add(string line) { if (IsHandleCreated) BeginInvoke(() => box.AppendText(line + "\r\n")); }
-    public void SetStep(string text) { if (IsHandleCreated) BeginInvoke(() => step.Text = text); }
+    public void SetStep(string text)
+    {
+        if (!IsHandleCreated) return;
+        BeginInvoke(() =>
+        {
+            step.Text = text;
+            int at = plan.IndexOf(text);
+            if (at < 0) return;
+            current = at;
+            Paint();
+        });
+    }
+
+    // done ✓, running …, still to do ·, failed ✗; the bar is the share of the steps that are done
+    void Paint(bool ok = false, bool stopped = false)
+    {
+        int done = ok ? plan.Count : Math.Max(0, current);
+        for (int i = 0; i < plan.Count; i++)
+        {
+            string glyph = i < done ? "✓" : i == current && stopped ? "✗" : i == current ? "…" : "·";
+            steps.Items[i].Text = glyph + "  " + plan[i];
+            if (i == current && !ok) steps.EnsureVisible(i);
+        }
+        bar.Value = Math.Min(100, 100 * done / plan.Count);
+        counts.Text = Tr.T($"{done} di {plan.Count} passi", $"{done} of {plan.Count} steps");
+    }
 
     public void Finish(bool ok, string logPath)
     {
-        bar.Style = ProgressBarStyle.Continuous;
-        bar.Value = ok ? 100 : 0;
+        Paint(ok, !ok);
         step.ForeColor = ok ? Color.FromArgb(0, 110, 40) : Color.FromArgb(180, 20, 20);
         step.Text = ok ? Tr.T("TaDaMoo è pronto.", "TaDaMoo is ready.")
                        : Tr.T("Preparazione non riuscita. Il dettaglio è in ", "Setup did not finish. The details are in ") + logPath;
@@ -480,6 +513,16 @@ sealed class Installer
     // The Python versions the pinned packages (requirements.txt) have wheels for.
     const int MinMinor = 10, MaxMinor = 14;
     static readonly string[] ImportCheck = { "numpy", "jinja2", "markupsafe", "regex", "yaml", "tqdm", "PIL", "psutil", "cryptography" };
+
+    // The steps of a run, in order, as Step() announces them: the setup window shows them as done, running and still to do.
+    public static readonly string[] Plan =
+    {
+        Tr.T("Cerco Python…", "Looking for Python…"), Tr.T("Creo l'ambiente virtuale…", "Creating the virtual environment…"),
+        Tr.T("Installo i pacchetti Python…", "Installing the Python packages…"), Tr.T("Controllo che il server parta…", "Checking that the server starts…"),
+        Tr.T("Installo le skill incluse…", "Installing the built-in skills…"), Tr.T("Riga di comando di PowerShell…", "PowerShell command line…"),
+        Tr.T("Imposto i permessi…", "Setting permissions…"), Tr.T("Ponte verso il desktop…", "Bridge to the desktop…"), Tr.T("Servizio voce…", "Voice service…"),
+        Tr.T("Gestore di TaDaMoo…", "TaDaMoo manager…"), Tr.T("Radio Bluetooth delle telefonate…", "Bluetooth radio for phone calls…"), Tr.T("Ultimi passi…", "Final steps…"),
+    };
 
     readonly Options o;
     readonly Log log;
