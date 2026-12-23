@@ -155,9 +155,19 @@
     return { heard: !!started || why === "tap", why, pcm };
   }
 
-  // the speech is recognized in this browser (localstt.js): the audio never leaves it
+  // The speech is recognized by the speech-to-text of the voice service when it has one ready (the program's own window, a PC that has Cohere or Whisper): POST transcribe,
+  // the audio goes to this PC's service and no further. Only when the service has none, or is not running, it is recognized in this browser (localstt.js: the audio
+  // never leaves it), which needs the files of the browser's speech recognition.
   async function transcribe(pcm) {
-    return window.LocalStt.transcribe(pcm, sttLang(), () => say("ls.loading"));
+    const form = new FormData();
+    form.append("file", new Blob([encodeWav(pcm, 16000)], { type: "audio/wav" }), "speech.wav");
+    const lang = sttLang();
+    const r = await fetch("transcribe" + (lang ? "?lang=" + encodeURIComponent(lang) : ""), { method: "POST", headers: headers(), body: form }).catch(() => null);
+    if (r && r.ok) {
+      const j = await r.json().catch(() => ({}));
+      if (typeof j.text === "string") return j.text;
+    }
+    return window.LocalStt.transcribe(pcm, lang, () => say("ls.loading"));
   }
   const messageOf = j => (j && (typeof j.error === "string" ? j.error : j.error && j.error.message)) || (j && j.message) || "";
 

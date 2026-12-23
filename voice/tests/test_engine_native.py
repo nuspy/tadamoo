@@ -34,3 +34,9 @@ def test_the_try_of_a_voice_is_refused_before_the_helper_starts_when_the_program
     import pathlib
     text = (pathlib.Path(__file__).resolve().parents[1] / "speech_routes.py").read_text(encoding="utf-8")
     assert "catalog.native_missing(spec)" in text and '"engine_not_installed"' in text and ", 409" in text
+
+
+def test_a_try_without_a_voice_uses_a_voice_of_the_engine_asked_for_in_the_language_asked_for():
+    import pathlib
+    text = (pathlib.Path(__file__).resolve().parents[1] / "speech_routes.py").read_text(encoding="utf-8")
+    assert "_default_voice_of(cfg, engine, lang)" in text and "engine != hc._engine_id_valido(cfg.tts_engine)" in text

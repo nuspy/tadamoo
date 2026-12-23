@@ -70,6 +70,12 @@ def transcribe():
         return _missing(e) or (jsonify({"status": "error", "message": str(e)}), 500)
 
 
+def _default_voice_of(cfg, engine_id: str, lang: str) -> str:
+    voices = _voices_of(cfg, engine_id)
+    own = [v for v in voices if not v.get("lang") or v.get("lang") == lang]
+    return (own or voices or [{"voice": cfg.default_voice}])[0]["voice"]
+
+
 @bp.post("/tts/test")
 def tts_test():
     cfg = _cfg()
@@ -77,11 +83,14 @@ def tts_test():
     text = str(body.get("text") or "").strip()
     if not text:
         return jsonify({"status": "error", "message": "empty text"}), 400
-    voice = body.get("voice") or cfg.default_voice
     lang = body.get("lang") or cfg.default_lang
     hc = _hc()
     asked = body.get("engine") or body.get("model") or ""
     engine = hc._engine_id_valido(asked) if asked else ""
+    voice = body.get("voice") or ""
+    if not voice:
+        # the voice the engine asked for would read with, in the language asked for; the configured default belongs to the engine that is selected
+        voice = _default_voice_of(cfg, engine, lang) if engine and engine != hc._engine_id_valido(cfg.tts_engine) else cfg.default_voice
     from callbridge import engines
     from callbridge.engines import speech_params
     # a try of the settings in a card: the values the person has not saved yet, for this sentence only
