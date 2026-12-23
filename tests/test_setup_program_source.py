@@ -25,3 +25,11 @@ def test_a_setup_that_could_not_do_something_says_so_at_the_end():
 def test_an_unwritable_user_profile_falls_to_the_one_every_user_loads_and_the_tests_are_not_compiled():
     assert 'Path.Combine(winDir, "System32", "WindowsPowerShell", "v1.0", "profile.ps1")' in SRC and "Command line written for every user of this PC in" in SRC
     assert SRC.count('compileall -q -j 0 -x ') == 2 and SRC.count(']tests[') == 2
+
+
+def test_a_path_in_a_sentence_of_the_setup_has_its_backslash_doubled():
+    """voice\\venv written with one backslash reads as \\v, a vertical tab, and shows as a box in the question."""
+    import re
+    for line in SRC.splitlines():
+        if "Vuoi installare il servizio voce" in line or "Do you want to install the voice service" in line:
+            assert not re.search(r"(?<!\\)\\(?!\\)[vV]env", line), line[:120]
