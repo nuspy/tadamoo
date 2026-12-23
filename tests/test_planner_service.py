@@ -201,10 +201,9 @@ def test_the_jev_key_is_saved_in_the_providers_registry_never_shown_and_can_be_r
     svc = make_service(tmp_path)
     svc.registry = reg = _registry(tmp_path)
     s = svc.update_settings({"jev_key": "sk-secret-123"})
-    assert s["key_saved"] is True and s["key_present"] is False                             # saved, but the registry wants the person's yes for this function
+    assert s["key_saved"] is True and s["key_present"] is True                              # saved, and the provider is allowed: choosing it was the yes
     assert "sk-secret-123" not in json.dumps(s) and "sk-secret-123" not in (tmp_path / "planner" / "planner.json").read_text()
     assert "sk-secret-123" not in (tmp_path / "p.json").read_text() and reg.api_key_for("jev") == "sk-secret-123"
-    reg.set_consent("triage", True)
     reg.assign_checked("triage", reg.load()["providers"][0]["id"])
     assert svc.settings()["key_present"] is True and svc.gatekeeper().api_key == "sk-secret-123"
     after = svc.update_settings({"clear_jev_key": True})
@@ -215,11 +214,10 @@ def test_the_jev_key_is_saved_in_the_providers_registry_never_shown_and_can_be_r
             svc.update_settings({"jev_key": bad})
 
 
-def test_with_the_yes_already_given_a_saved_key_is_used_at_once(tmp_path, monkeypatch):
+def test_a_saved_key_is_used_at_once(tmp_path, monkeypatch):
     monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
     svc = make_service(tmp_path)
     svc.registry = reg = _registry(tmp_path)
-    reg.set_consent("triage", True)
     s = svc.update_settings({"jev_key": "sk-secret-456", "cloud_triage": True})
     assert s["key_present"] is True and svc.gatekeeper().cloud_allowed
 

@@ -103,7 +103,7 @@ async function main() {
         await waitFor(`!!q("#su-cloud-key")`, "the key field");
         const kind = await ev(`return q("#su-cloud-kind").value`), model = await ev(`return q("#su-cloud-model").value`);
         if (kind !== "orcarouter" || model !== "orcarouter/free") throw new Error(`the default service is ${kind} ${model}`);
-        if (!(await ev(`return q('#su input[data-k="consent"]').checked`))) throw new Error("the consent is not ticked for a cloud service");
+        if (await ev(`return !!q('#su input[data-k="consent"]')`)) throw new Error("the wizard still asks for a consent for a cloud service");
         await ev(`q('#su [data-su="next"]').click(); return 1;`);
         await waitFor(`/Paste the API key/.test(q("#su-msg").textContent)`, "the message about the key");
         await click('#su input[name="primary"][value="local"]');

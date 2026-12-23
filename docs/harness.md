@@ -1086,7 +1086,7 @@ the user agent and keep the model's answers on 7232.
   their parameters, imports), `technical` (quick jobs, merge summary of branches, diagram repair). A function with no choice of its own follows the Primary model.
 
 Routes: `GET /api/llm`; `POST /api/llm/providers`, `/providers/<id>`, `/providers/<id>/remove`, `/providers/<id>/test`,
-`/providers/order`, `/assign`, `/consent`, `/import`, `/primary`, `/models`, `/try`. Changes are accepted only from this PC.
+`/providers/order`, `/assign`, `/import`, `/primary`, `/models`, `/try`. Changes are accepted only from this PC.
 
 **Primary model.** The per-function choice *From Local Engine* means whatever the local engine (Basalt, Strata,
 llama.cpp, LM Studio, vLLM) has loaded. *Primary model* makes a function follow the one setting *Main model* (a provider, or the
@@ -1187,7 +1187,7 @@ and *Stop* (`side_stop.json`) ends it at its next call; the summary of a stopped
 
 #### Where the quick jobs run
 
-The quick jobs have a function of their own, `technical` (Models > Providers, with consent like any function that sees personal data).
+The quick jobs have a function of their own, `technical` (Models > Providers).
 Unassigned, they run on this PC: in the engine's technical session, and the conversation's own route (a cloud model, say) never
 carries them. The session's agent builds that client once (`client_for("technical", here)`, `BuiltAgent.technical`) and gives it to the
 look at a request, Optimize prompt, the suggestions, the progress line, the notes' choice and the two readers of tool results.

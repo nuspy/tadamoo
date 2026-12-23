@@ -262,34 +262,28 @@ def test_the_description_says_when_to_call_it_by_the_setting_and_names_the_cap(l
     assert "6 of them outside this PC" in tool_description(clean_settings(None), far)
 
 
-def test_a_council_function_on_a_cloud_provider_is_counted_as_outside_and_has_its_own_consent(llm):
+def test_a_council_function_on_a_cloud_provider_is_counted_as_outside(llm):
     pid = llm.add({"type": "basalt"})["id"]
     cloud = llm.add({"type": "openai", "base_url": "https://api.example.com/v1", "model": "m"})["id"]
     llm.assign_checked(P1, pid)
-    ok, why = llm.check("council:engineer", cloud)
-    assert not ok and "say yes" in why
-    llm.set_consent("council:engineer", True)
+    assert llm.check("council:engineer", cloud) == (True, "")
     llm.assign_checked("council:engineer", cloud)
-    assert outside(llm) == ["council:engineer"] and llm.consent() == {"council:engineer": True}
-    assert llm.check(P2, cloud)[0] is False                                              # the yes of one role is not the yes of another
-    assert llm.check(P2, cloud, consent={P2: True})[0] is True
+    assert outside(llm) == ["council:engineer"]
 
 
-def test_the_saved_council_of_the_old_shape_moves_once_to_the_new_one_with_its_routes_and_consents(llm):
+def test_the_saved_council_of_the_old_shape_moves_once_to_the_new_one_with_its_routes(llm):
     pid = llm.add({"type": "basalt"})["id"]
     cloud = llm.add({"type": "openai", "base_url": "https://api.example.com/v1", "model": "m"})["id"]
     data = llm.load()
     data["council"] = {"rounds": 2, "roles": [{"name": "lawyer", "job": "Law."}, {"name": "Account ant", "job": "Cost."}, {"name": "skeptic", "job": "Doubt."}],
                        "moderator": {"name": "judge", "job": "Decide."}}
     data["assignments"] = {"council_1": pid, "council_3": cloud, "council_chair": pid, "executor": pid}
-    data["consent"] = {"council_3": True, "executor": True}
     llm.save(data)
     assert migrate(llm) is True
     now = llm.load()
     assert now["council"]["rounds"] == 2 and [r["id"] for r in now["council"]["roles"]] == ["lawyer", "account-ant", "skeptic"] and all(r["enabled"] for r in now["council"]["roles"])
     assert now["council"]["moderator"] == {"id": "moderator", "name": "judge", "job": "Decide.", "persona": ""}
     assert now["assignments"] == {"council:lawyer": pid, "council:skeptic": cloud, "council:moderator": pid, "executor": pid}
-    assert now["consent"] == {"council:skeptic": True, "executor": True}
     assert migrate(llm) is False and load_settings(llm)["roles"][2]["name"] == "skeptic"
 
 

@@ -1,10 +1,9 @@
-"""TaDaMoo's own registry of providers (llmswitch), with the keys kept apart, the consent for the cloud and the caps.
+"""TaDaMoo's own registry of providers (llmswitch), with the keys kept apart and the caps.
 
 * The file is **dedicated to TaDaMoo** (in the user data folder) and can **once** take what another program's registry holds
   (`import_shared`: a copy, never a reference).
 * The keys and tokens are in the credential manager, never in the JSON: the file holds only a reference.
-* A function that handles personal data cannot be pointed at a provider outside this PC without the person's yes for that
-  function (`consent`); a fallback may only go to a route that is as local or more.
+* A fallback may only go to a route that is as local or more.
 * A provider can have a cap on tokens a day (`daily_token_cap`); a request over it is refused with the reason.
 """
 from __future__ import annotations
@@ -120,13 +119,13 @@ def runs_here(prov: Optional[Dict[str, Any]], local_hosts: tuple = LOOPBACK) -> 
 
 
 class _Assignments(dict):
-    """The assignments of the functions to their providers as a call reads them: a function that follows the Primary model reads as it (and, with new
-    functions defaulting to the Primary model, so does one with no choice made), and while a swap is on (`SecureRegistry.begin_swap`) a function that has no
+    """The assignments of the functions to their providers as a call reads them: a function that follows the Primary model reads as it (and so does one with
+    no choice made: the Primary model is where every function starts), and while a swap is on (`SecureRegistry.begin_swap`) a function that has no
     provider, or the model loaded in this server, reads as the swap's provider. What is saved is the dict's own content, so none of this is ever written."""
 
-    def __init__(self, data: Dict[str, Any], swap: Optional[Dict[str, Any]] = None, primary: str = "", default_primary: bool = False) -> None:
+    def __init__(self, data: Dict[str, Any], swap: Optional[Dict[str, Any]] = None, primary: str = "") -> None:
         super().__init__(data)
-        self.swap, self.primary, self.default_primary = swap, primary, default_primary
+        self.swap, self.primary = swap, primary
 
     def __bool__(self) -> bool:
         return True                                  # callers write `data.get("assignments") or {}`: an empty one must not drop the swap
@@ -134,7 +133,7 @@ class _Assignments(dict):
     def get(self, key: Any, default: Any = None) -> Any:
         value = super().get(key)
         if functions.known(key):
-            if value == PRIMARY or (not value and self.default_primary and not functions.direct(key)):
+            if value == PRIMARY or (not value and functions.starts_on_primary(key)):
                 value = self.primary or None
             elif value == LOCAL_EXPLICIT:
                 value = None
@@ -186,7 +185,7 @@ class SecureRegistry(Registry):
                             oauth[field] = self.credentials.read(self._ref(pid, "oauth." + field))
             swap = self._read_swap()
             data["assignments"] = _Assignments(data.get("assignments") or {}, None if swap is None else {"pid": swap["pid"], "replace": set(swap.get("replace") or [])},
-                                               str(data.get("primary") or ""), bool(data.get("default_primary")))
+                                               str(data.get("primary") or ""))
             return data
 
     @contextlib.contextmanager
@@ -230,7 +229,7 @@ class SecureRegistry(Registry):
 
     def begin_swap(self, pid: str) -> Dict[str, Any]:
         """Until `end_swap` (or `SWAP_HOLD_S` without a `touch_swap`), every function with no provider, or on a local one (the model loaded in this
-        server, LM Studio, vLLM, llama.cpp), reads as `pid`. The consent for the cloud is not asked here: whoever begins the swap has the person's yes for it. Raises ValueError when the
+        server, LM Studio, vLLM, llama.cpp), reads as `pid`. Raises ValueError when the
         provider does not exist or cannot chat."""
         with self._io:
             data = Registry.load(self)
@@ -364,17 +363,6 @@ class SecureRegistry(Registry):
             data[key] = value
             self.save(data)
 
-    def consent(self) -> Dict[str, bool]:
-        """The functions the person said yes to for providers outside this PC."""
-        return {k: bool(v) for k, v in (self._extra("consent", {}) or {}).items()}
-
-    def set_consent(self, function: str, allowed: bool) -> Dict[str, bool]:
-        functions.spec(function)
-        value = self.consent()
-        value[function] = bool(allowed)
-        self._set_extra("consent", value)
-        return value
-
     def imported(self) -> List[str]:
         return list(self._extra("imported", []) or [])
 
@@ -390,24 +378,18 @@ class SecureRegistry(Registry):
         pid = self.primary()
         return not pid or bool(TYPES.get((self._find(self.load(), pid) or {}).get("type") or "", {}).get("this_server"))
 
-    def default_primary(self) -> bool:
-        """Whether a function with no choice of its own follows the Primary model."""
-        return bool(self._extra("default_primary", False))
-
-    def set_primary(self, pid: Optional[str], default_for_new: Optional[bool] = None) -> None:
+    def set_primary(self, pid: Optional[str]) -> None:
         """Changes the Primary model at once (the next call of every function that points at it reads it). Raises KeyError for a provider that is not there."""
         with self._io:
             data = self.load()
             if pid and self._find(data, pid) is None:
                 raise KeyError(pid)
             data["primary"] = pid or ""
-            if default_for_new is not None:
-                data["default_primary"] = bool(default_for_new)
             self.save(data)
 
     def assign(self, consumer: str, pid: Optional[str]) -> Dict[str, Any]:
-        """A provider, `PRIMARY` (follow the Primary model), or none: the local engine (kept as a choice of its own while new functions follow the Primary model)."""
-        if pid != PRIMARY and not (not pid and self.default_primary() and not functions.direct(consumer)):
+        """A provider, `PRIMARY` (follow the Primary model), or none: the local engine (kept as a choice of its own, since a function with no choice follows the Primary model)."""
+        if pid != PRIMARY and (pid or not functions.starts_on_primary(consumer)):
             return super().assign(consumer, pid)
         if consumer not in self.consumers:
             raise ValueError(f"consumatore sconosciuto: {consumer}")
@@ -453,8 +435,11 @@ class SecureRegistry(Registry):
         return chain
 
     def chosen(self, function: str) -> str:
-        """What the person chose for the function, as saved: a provider id, `PRIMARY`, or "" for the local engine."""
+        """What the person chose for the function, as saved: a provider id, `PRIMARY` (also when nothing was chosen: the Primary model is where a function starts),
+        or "" for the local engine."""
         value = dict.get(self.load().get("assignments") or {}, function) or ""
+        if not value and functions.starts_on_primary(function):
+            return PRIMARY
         return "" if value == LOCAL_EXPLICIT else value
 
     def resolve_route(self, function: str) -> Tuple[Optional[str], str]:
@@ -470,7 +455,7 @@ class SecureRegistry(Registry):
         pid = assignments.get(function) or None
         if pid and TYPES.get((self._find(data, pid) or {}).get("type") or "", {}).get("this_server"):
             return None, "here"                                     # the provider "this server" is the loaded model, loaded for the function when needed
-        follows = raw == PRIMARY or (not raw and self.default_primary() and not functions.direct(function))
+        follows = raw == PRIMARY or (not raw and functions.starts_on_primary(function))
         base = (self.primary() if follows else "" if raw == LOCAL_EXPLICIT else raw) or None
         via = "local" if not pid else "swap" if pid != base else "primary" if follows else "direct"
         if pid and not self.check(function, pid)[0]:
@@ -479,9 +464,9 @@ class SecureRegistry(Registry):
 
     # -- what a route may be ----------------------------------------------------------------------------
 
-    def check(self, function: str, pid: Optional[str], consent: Optional[Dict[str, bool]] = None) -> Tuple[bool, str]:
-        """Whether the function may use this provider, and if not, why. No provider is always fine: it is the loaded model. `consent` is the
-        consent to judge by when it is not the saved one (a change being checked before it is saved)."""
+    def check(self, function: str, pid: Optional[str]) -> Tuple[bool, str]:
+        """Whether the function may use this provider, and if not, why. No provider is always fine: it is the loaded model. Where the data goes is the
+        person's choice of the provider: nothing else is asked."""
         spec = functions.spec(function)
         if pid == PRIMARY:
             pid = self.primary()                                    # a function that follows the Primary model is judged by what it is now
@@ -489,7 +474,7 @@ class SecureRegistry(Registry):
             return True, ""
         swap = self._read_swap()
         if swap is not None and pid == swap["pid"]:
-            return True, ""                                         # the person's yes for the swap stands in for the consent, while it lasts
+            return True, ""                                         # the provider of a swap is allowed for as long as it lasts
         prov = self._find(self.load(), pid)
         if prov is None:
             return False, f"there is no provider {pid!r}"
@@ -499,9 +484,6 @@ class SecureRegistry(Registry):
                 return False, f"{prov.get('name') or pid} cannot hold a conversation" + (" with tools" if api == "cli" else "")
         elif api not in CHAT_APIS and api != "judge" and api != "cli":
             return False, f"{prov.get('name') or pid} cannot judge"
-        if spec.get("data") == "personal" and not is_local(prov, self.local_hosts) and not (self.consent() if consent is None else consent).get(function):
-            return False, (f"{spec['label']} handles your personal data and {prov.get('name') or pid} is outside this PC: "
-                           "say yes for this function first")
         return True, ""
 
     def assign_checked(self, function: str, pid: Optional[str]) -> Dict[str, Any]:

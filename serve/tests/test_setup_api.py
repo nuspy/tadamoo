@@ -52,8 +52,6 @@ class FakeLlm:
         self.calls.append(("primary", body))
         self._primary = body["primary"]
 
-    def consent(self, fid, allowed):
-        self.calls.append(("consent", fid, allowed))
 
     def order_providers(self, body):
         self.calls.append(("order", body["ids"]))
@@ -102,20 +100,18 @@ class DraftTest(DataDir):
 
 class ApplyTest(DataDir):
     def answers(self, **kw):
-        a = {"path": "cloud", "primary": "cloud", "cloud": "orcarouter", "cloud_model": "orcarouter/free", "consent": True, "backup_on": False,
+        a = {"path": "cloud", "primary": "cloud", "cloud": "orcarouter", "cloud_model": "orcarouter/free", "backup_on": False,
              "voice": True, "language": "hu", "stt": "whisper-small", "tts": "kokoro", "voice_dir": str(self.root / "voice"),
              "avatar_download": False, "persona": "", "level": "default", "connectors": ["google", "office"]}
         a.update(kw)
         return a
 
-    def test_the_cloud_path_writes_the_provider_the_primary_the_consent_voice_and_levels(self):
+    def test_the_cloud_path_writes_the_provider_the_primary_voice_and_levels(self):
         llm, levels = FakeLlm(), FakeLevels()
         out = setup_api.apply({"answers": self.answers(level="read_only"), "keys": {"cloud": "sk-1"}}, llm, levels)
         self.assertTrue(all(r["ok"] for r in out["results"]), out["results"])
         self.assertIn(("add", {"type": "orcarouter", "name": "OrcaRouter", "model": "orcarouter/free", "api_key": "sk-1"}), llm.calls)
-        self.assertIn(("primary", {"primary": "orcarouter-1", "default_for_new": True}), llm.calls)
-        personal = {f for f, s in functions.FUNCTIONS.items() if s["data"] == "personal"}
-        self.assertEqual({c[1] for c in llm.calls if c[0] == "consent"}, personal)
+        self.assertIn(("primary", {"primary": "orcarouter-1"}), llm.calls)
         self.assertEqual(voice_settings.selected("tts"), "kokoro")
         self.assertEqual(voice_settings.models_dir(), str(self.root / "voice"))
         self.assertEqual(voice_settings.language()["enabled"], ["hu", "en"])
@@ -128,9 +124,9 @@ class ApplyTest(DataDir):
 
     def test_a_saved_provider_of_the_same_kind_is_updated_and_an_empty_key_keeps_its_key(self):
         llm = FakeLlm([{"id": "orca", "type": "orcarouter", "api_key": "old"}])
-        setup_api.apply({"answers": self.answers(consent=False), "keys": {}}, llm, FakeLevels())
+        setup_api.apply({"answers": self.answers(), "keys": {}}, llm, FakeLevels())
         self.assertIn(("update", "orca", {"model": "orcarouter/free"}), llm.calls)
-        self.assertFalse([c for c in llm.calls if c[0] in ("add", "consent")])
+        self.assertFalse([c for c in llm.calls if c[0] == "add"])
 
     def test_a_new_cloud_provider_without_a_key_is_reported_and_the_rest_is_still_written(self):
         out = setup_api.apply({"answers": self.answers(), "keys": {}}, FakeLlm(), FakeLevels())
@@ -142,12 +138,12 @@ class ApplyTest(DataDir):
     def test_the_engine_path_adds_the_models_folder_and_the_local_primary(self):
         mdir = self.root / "models"
         llm = FakeLlm()
-        out = setup_api.apply({"answers": self.answers(path="engine", primary="local", models_dir=str(mdir), consent=False, voice=False)}, llm, FakeLevels())
+        out = setup_api.apply({"answers": self.answers(path="engine", primary="local", models_dir=str(mdir), voice=False)}, llm, FakeLevels())
         self.assertTrue(all(r["ok"] for r in out["results"]), out["results"])
         self.assertTrue(mdir.is_dir())
         self.assertEqual(models.read_store()["output_dir"], str(mdir))
         self.assertIn(str(mdir), models.dirs())
-        self.assertIn(("primary", {"primary": "", "default_for_new": True}), llm.calls)
+        self.assertIn(("primary", {"primary": ""}), llm.calls)
         self.assertFalse(voice_settings.enabled("tts"))
 
     def test_the_backup_comes_right_after_the_primary_in_the_order(self):

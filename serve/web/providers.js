@@ -138,14 +138,8 @@
       if (r.ok) { state = r.data; say(T("pv.saved")); document.dispatchEvent(new CustomEvent("basalt:llm-changed")); } else { say(explain(r), true); sel.value = pr.id; }
       draw();
     };
-    const fresh = h("input"); fresh.type = "checkbox"; fresh.checked = !!pr.default_for_new;
-    fresh.onchange = async () => {
-      const r = await call("POST", "api/llm/primary", { default_for_new: fresh.checked });
-      if (r.ok) state = r.data; else say(explain(r), true);
-      draw();
-    };
     sec.append(h("div", "sh", h("b", "", T("pv.primary"))), h("p", "setnote", T("pv.primary.help")),
-      h("div", "pv-primary-row", field("pv-primary", T("pv.primary"), sel), h("label", "pv-consent", fresh, h("span", "", T("pv.primary.new")))),
+      h("div", "pv-primary-row", field("pv-primary", T("pv.primary"), sel)),
       h("p", "setnote pv-primary-now", T("pv.primary.now", pr.label)));
     return sec;
   }
@@ -164,7 +158,7 @@
     const sec = h("section", "sec pv-functions");
     sec.append(h("div", "sh", h("b", "", T("pv.functions"))), h("p", "setnote", T("pv.functions.help")), h("p", "setnote", T("pv.local.help")));
     const table = h("table", "pv-table");
-    table.append(h("thead", "", h("tr", "", ["pv.fn", "pv.data", "pv.provider", "pv.consent", "pv.status"].map(k => h("th", "", T(k))))));
+    table.append(h("thead", "", h("tr", "", ["pv.fn", "pv.data", "pv.provider", "pv.status"].map(k => h("th", "", T(k))))));
     const body = h("tbody");
     state.functions.forEach(f => {
       if (f.kind === "judge") return;                                         // the judging functions are pointed at an engine in Models > Decisional
@@ -177,16 +171,9 @@
       };
       const target = f.provider === PRIMARY ? state.primary.id : f.provider;
       const outside = target && !(state.providers.find(p => p.id === target) || {}).is_local;
-      const consent = h("input"); consent.type = "checkbox"; consent.checked = f.consent; consent.disabled = !f.needs_consent;
-      consent.setAttribute("aria-label", T("pv.consent.for", f.label));
-      consent.onchange = async () => {
-        if (consent.checked && !(await riskConfirm([T("pv.risk.consent", f.label)]))) { draw(); return; }
-        const r = await call("POST", "api/llm/consent", { function: f.id, allowed: consent.checked }); if (r.ok) state = r.data; else say(explain(r), true); draw();
-      };
       const cell = (key, cls, ...kids) => { const td = h("td", cls, ...kids); td.dataset.label = T(key); return td; };          // the label shows on a narrow screen, where a row is a card
       body.append(h("tr", "", cell("pv.fn", "", f.label), cell("pv.data", "", T("pv.data." + f.data)), cell("pv.provider", "", sel),
-        cell("pv.consent", "", f.needs_consent ? consent : h("span", "dim", "—"), outside && !f.consent ? h("span", "dim", " " + T("pv.consent.need")) : null),
-        cell("pv.status", f.ok ? "" : "pv-bad", f.ok ? T("pv.ok") : f.why, h("div", "dim pv-now", f.now.via === "refused" ? T("pv.via.refused") : T("pv.f.now", f.now.label)))));
+        cell("pv.status", f.ok ? "" : "pv-bad", f.ok ? T("pv.ok") : f.why, outside && f.data === "personal" ? h("div", "dim", T("pv.outside.note")) : null, h("div", "dim pv-now", f.now.via === "refused" ? T("pv.via.refused") : T("pv.f.now", f.now.label)))));
     });
     table.append(body);
     sec.append(h("div", "pv-scroll", table));
@@ -227,17 +214,9 @@
     name.oninput = () => { role.name = name.value; title.textContent = name.value || "…"; touch(); };
     job.oninput = () => { role.job = job.value; touch(); };
     persona.onchange = () => { role.persona = persona.value; touch(); };
-    const consent = h("input"); consent.type = "checkbox"; consent.checked = !!role.consent;
-    const consentRow = h("label", "pv-consent", consent, h("span", "", T("pv.council.consent")));
-    const showConsent = () => { consentRow.hidden = !outsideRoute(role.route); where.textContent = nameOfRoute(role.route); };
-    route.onchange = () => { role.route = route.value; touch(); showConsent(); };
-    consent.onchange = async () => {
-      if (consent.checked && !(await riskConfirm([T("pv.risk.consent", role.name)]))) { consent.checked = false; return; }
-      role.consent = consent.checked; touch();
-    };
-    showConsent();
+    route.onchange = () => { role.route = route.value; touch(); where.textContent = nameOfRoute(role.route); };
     const body = h("div", "pv-crole-body", field("", T("pv.council.name"), name), field("", T("pv.council.persona"), persona, T("pv.council.persona.help")),
-      field("", T("pv.council.job"), job), field("", T("pv.council.route"), route), consentRow,
+      field("", T("pv.council.job"), job), field("", T("pv.council.route"), route),
       role.ok === false && role.route && role.why ? h("p", "setnote pv-bad", role.why) : null);
     box.append(sum, body);
     return { box, body };
@@ -271,8 +250,8 @@
     if (e.outside_calls_max) sec.append(h("p", "setnote warnnote", T("pv.council.outside", e.outside_calls_max)));
     if (dirty) sec.append(h("p", "setnote", T("pv.council.unsaved")));
     const send = () => ({ rounds: cur.rounds, max_calls: cur.max_calls || 0, council_auto: cur.council_auto,
-      roles: cur.roles.map(r => ({ id: r.id, name: r.name, job: r.job, enabled: r.enabled !== false, persona: r.persona || "", route: r.route || "", consent: !!r.consent })),
-      moderator: { name: cur.moderator.name, job: cur.moderator.job, persona: cur.moderator.persona || "", route: cur.moderator.route || "", consent: !!cur.moderator.consent } });
+      roles: cur.roles.map(r => ({ id: r.id, name: r.name, job: r.job, enabled: r.enabled !== false, persona: r.persona || "", route: r.route || "" })),
+      moderator: { name: cur.moderator.name, job: cur.moderator.job, persona: cur.moderator.persona || "", route: cur.moderator.route || "" } });
     const save = async body => { const r = await call("POST", "api/llm/council", body); if (r.ok) { state = r.data; dirty = false; draft = null; say(T("pv.saved")); draw(); } else say(explain(r), true); };
     sec.append(h("div", "pv-actions", btn(T("pv.save"), "primary", () => save(send())), btn(T("pv.council.reset"), "ghost", () => save(c.defaults))));
     return sec;

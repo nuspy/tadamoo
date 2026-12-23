@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List
 
 from serve import downloads, hf_models, models, userdata, voice_catalog, voice_settings
-from tadamoo.llm import functions
 from tadamoo.llmswitch.providers import TYPES
 
 FILE = "setup.json"
@@ -311,18 +310,13 @@ def apply(req: Dict[str, Any], llm: Any, levels: Any) -> Dict[str, Any]:
 
     def primary() -> str:
         if a.get("primary") == "local":
-            llm.set_primary({"primary": "", "default_for_new": True})
+            llm.set_primary({"primary": ""})
             text = "Main model: the local engine"
         else:
             kind = str(a.get("cloud") or CLOUD[0][0])
             pid = _cloud_provider(llm, kind, str(a.get("cloud_model") or dict(CLOUD).get(kind, "")).strip(), str(keys.get("cloud") or "").strip())
-            llm.set_primary({"primary": pid, "default_for_new": True})
+            llm.set_primary({"primary": pid})
             text = f"Main model: {TYPES[kind]['label']}, {a.get('cloud_model') or ''}".rstrip(", ")
-        if a.get("consent") is True:
-            for fid, spec in functions.FUNCTIONS.items():
-                if spec["data"] == "personal":
-                    llm.consent(fid, True)
-            text += "; it may read your conversations"
         return text
     part("primary", primary)
 

@@ -57,7 +57,6 @@ class SideUsesApiTest(base.PlansApiBase):
         code, out = self.call("POST", "/api/llm/providers", {"type": "openai_compat", "base_url": "https://api.example.invalid/v1", "api_key": "k" * 12, "model": "small"})
         self.assertEqual(code, 200)
         pid = out["provider"]["id"]
-        self.assertEqual(self.call("POST", "/api/llm/consent", {"function": "technical", "allowed": True})[0], 200)
         self.assertEqual(self.call("POST", "/api/llm/assign", {"function": "technical", "provider": pid})[0], 200)
         code, v = self.call("GET", "/api/side-uses")
         self.assertEqual(v["route"]["provider"], pid)

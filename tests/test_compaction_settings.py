@@ -157,17 +157,13 @@ def test_with_the_real_registry_the_compaction_function_stays_on_this_pc_until_i
     reg = SecureRegistry(tmp_path / "p.json", credentials=FileCredentials(tmp_path / "c.json"))
     reg.local_hosts = ()
     cloud = reg.add({"type": "openai_compat", "base_url": "https://api.example.com/v1", "api_key": "sk-test-abcdef", "model": "m"})["id"]
-    reg.set_consent("executor", True)
     reg.assign_checked("executor", cloud)                                                        # the conversation itself is on a cloud route
     ledger = Ledger(tmp_path / "u.json")
     executor = RoutedClient("executor", reg, Asked(), ledger)
     compaction = RoutedClient("compaction", reg, Asked(), ledger)
     assert executor.stays_local() is False and compaction.stays_local() is True
     assert reg.fallback_chain("compaction") == [None]
-    ok, why = reg.check("compaction", cloud)                                                     # and it cannot be pointed there without a yes for personal data
-    assert ok is False and "personal data" in why
-    reg.set_consent("compaction", True)
-    reg.assign_checked("compaction", cloud)
+    reg.assign_checked("compaction", cloud)                                                      # it goes there only when it is pointed there
     assert RoutedClient("compaction", reg, Asked(), ledger).stays_local() is False
 
 

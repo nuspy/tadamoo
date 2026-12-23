@@ -89,7 +89,6 @@ def world(tmp_path):
 def test_a_provider_answer_is_written_with_who_the_model_the_function_and_the_counts(world):
     cloud, local, reg, ledger, log = world
     pid = reg.add({"type": "openai_compat", "name": "Cloud", "base_url": cloud.url + "/v1", "api_key": "sk-test-abcdef", "model": "gpt-test"})["id"]
-    reg.set_consent("relevance", True)
     reg.assign_checked("relevance", pid)
     RoutedClient("relevance", reg, local, ledger, usage=log).chat_completion(MSG)
     rows = list(log.rows())
@@ -101,8 +100,6 @@ def test_a_streamed_answer_and_an_anthropic_provider_are_written_too(world):
     cloud, local, reg, ledger, log = world
     pid = reg.add({"type": "openai_compat", "name": "Cloud", "base_url": cloud.url + "/v1", "api_key": "sk-test-abcdef", "model": "gpt-test"})["id"]
     claude = reg.add({"type": "anthropic_compat", "name": "Claude", "base_url": cloud.url + "/v1", "api_key": "sk-ant-abcdef", "model": "claude-test"})["id"]
-    reg.set_consent("relevance", True)
-    reg.set_consent("memory", True)
     reg.assign_checked("relevance", pid)
     reg.assign_checked("memory", claude)
     RoutedClient("relevance", reg, local, ledger, usage=log).chat_completion(MSG, on_delta=lambda kind, text: None)
@@ -116,7 +113,6 @@ def test_the_loaded_model_called_through_a_client_is_not_written_there_and_a_cli
     RoutedClient("relevance", reg, local, ledger, usage=log).chat_completion(MSG)                    # the engine's own count is written by the server, once
     assert list(log.rows()) == []
     pid = reg.add({"type": "openai_compat", "name": "Cloud", "base_url": cloud.url + "/v1", "api_key": "sk-test-abcdef", "model": "gpt-test"})["id"]
-    reg.set_consent("relevance", True)
     reg.assign_checked("relevance", pid)
     RoutedClient("relevance", reg, local, ledger).chat_completion(MSG)
     assert list(log.rows()) == []

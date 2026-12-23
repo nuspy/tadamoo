@@ -59,6 +59,12 @@ def known(function: Any) -> bool:
     return function in FUNCTIONS or is_council(function)
 
 
+def starts_on_primary(function: Any) -> bool:
+    """Whether a function with no choice of its own follows the Primary model. The ones that judge do not: they have their own engines (Models > Decisional), and
+    with none chosen the model loaded in TaDaMoo judges. A direct function never does."""
+    return not direct(function) and FUNCTIONS.get(function, {}).get("kind") != "judge" if isinstance(function, str) else False
+
+
 def direct(function: Any) -> bool:
     """Whether the function is only what the person chose for it: it never follows the Primary model, never reads as a swap's provider and never falls back
     to another route. Without a choice it is the model loaded in this server."""

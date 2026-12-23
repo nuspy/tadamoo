@@ -119,7 +119,6 @@ def test_the_window_is_the_one_of_the_route_a_call_takes_now_the_model_the_perso
     cloud, local, reg, ledger = world
     local.context_window = lambda *a, **k: 131072
     pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})["id"]
-    reg.set_consent("executor", True)
     nothing = RoutedClient("executor", reg, local, ledger, loader=_Loader(False))
     loaded = RoutedClient("executor", reg, local, ledger, loader=_Loader(True))
     assert loaded.context_window() == 131072                                    # the call goes to the loaded model: its own window

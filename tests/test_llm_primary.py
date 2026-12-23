@@ -96,7 +96,6 @@ def listing():
 
 def provider(reg, cloud, name, model="m"):
     pid = reg.add({"type": "openai_compat", "name": name, "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": model})["id"]
-    reg.set_consent("relevance", True)
     return pid
 
 
@@ -118,19 +117,14 @@ def test_a_function_on_the_primary_model_follows_it_at_the_moment_of_the_call(wo
     assert reg.chosen("relevance") == PRIMARY                                 # the choice itself was never rewritten
 
 
-def test_a_function_on_the_primary_model_obeys_the_rules_of_the_provider_it_follows(world):
+def test_a_function_on_the_primary_model_goes_to_the_provider_it_follows_with_nothing_else_asked(world):
     cloud, local, reg, ledger = world
     pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})["id"]
     reg.assign_checked("executor", PRIMARY)
     reg.set_primary(pid)
-    ok, why = reg.check("executor", PRIMARY)
-    assert not ok and "say yes" in why                                        # personal data, outside this PC, no yes for this function
-    with pytest.raises(TadamooError) as err:
-        RoutedClient("executor", reg, local, ledger).chat_completion(MSG)
-    assert cloud.requests == [] and local.calls == [] and "say yes" in str(err.value)      # as with any refused route: nothing leaves, and no other model answers by itself
-    reg.set_consent("executor", True)
+    assert reg.check("executor", PRIMARY) == (True, "")
     RoutedClient("executor", reg, local, ledger).chat_completion(MSG)
-    assert len(cloud.requests) == 1
+    assert len(cloud.requests) == 1 and local.calls == []
 
 
 def test_removing_the_primary_provider_puts_the_primary_model_back_on_the_local_engine(world):
@@ -144,15 +138,17 @@ def test_removing_the_primary_provider_puts_the_primary_model_back_on_the_local_
         reg.set_primary("ghost")
 
 
-def test_new_functions_can_default_to_the_primary_model_and_the_local_engine_stays_a_choice(world):
+def test_a_function_with_no_choice_follows_the_primary_model_and_the_local_engine_stays_a_choice(world):
     cloud, local, reg, ledger = world
     pid = provider(reg, cloud, "Subscription")
-    reg.set_primary(pid, default_for_new=True)
-    assert reg.load()["assignments"].get("relevance") == pid                  # no choice made: follows
-    reg.assign_checked("relevance", None)                                     # "From Local Engine" chosen by hand
-    assert reg.load()["assignments"].get("relevance") is None and reg.chosen("relevance") == ""
-    reg.set_primary(pid, default_for_new=False)
-    assert reg.load()["assignments"].get("chat") is None                      # off again: no choice is the local engine
+    reg.set_primary(pid)
+    assert reg.load()["assignments"].get("memory") == pid and reg.chosen("memory") == PRIMARY             # no choice made: follows
+    reg.assign_checked("memory", None)                                        # "From Local Engine" chosen by hand
+    assert reg.load()["assignments"].get("memory") is None and reg.chosen("memory") == ""
+    assert reg.load()["assignments"].get("chat") == pid                       # the others still follow
+    assert reg.load()["assignments"].get("relevance") is None and reg.chosen("relevance") == ""          # a function that judges has its engines: with none, the loaded model
+    reg.set_primary("")
+    assert reg.load()["assignments"].get("chat") is None                      # the Primary model is the local engine: so are they
 
 
 # -- no model loaded ----------------------------------------------------------------------------------------
@@ -173,24 +169,19 @@ def test_with_no_model_loaded_a_function_on_the_local_engine_does_not_go_to_the_
     assert reg.resolve_route("relevance") == (None, "local")                    # where it is pointed does not change
 
 
-def test_the_providers_offered_keep_the_rules_of_the_function(world):
+def test_the_providers_offered_are_the_ones_of_the_list(world):
     cloud, local, reg, ledger = world
     outside = reg.add({"type": "openai_compat", "name": "Outside", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})["id"]
     reg.add({"type": "openai_compat", "name": "Second", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})
     loader = Loader(loaded=False)
     client = asking(RoutedClient("planner", reg, local, ledger, loader=loader), [USE + outside])
-    with pytest.raises(TadamooError) as err:                                   # personal data, both outside this PC, no yes: there is nothing to offer, and nothing is asked
-        client.chat_completion(MSG)
-    assert str(err.value) == "No model is loaded in the local engine" and client.asked == [] and cloud.requests == []
-    reg.set_consent("planner", True)
-    client.chat_completion(MSG)
+    client.chat_completion(MSG)                                                # no model is loaded: the person is asked, and the provider chosen answers
     assert len(client.asked) == 1 and len(cloud.requests) == 1
 
 
 def test_an_empty_local_engine_is_loaded_and_answers_and_nothing_falls_back(world):
     cloud, local, reg, ledger = world
     provider(reg, cloud, "Subscription")
-    reg.set_consent("executor", True)
 
     class Loads(Loader):
         def ensure(self, route=None):
@@ -238,10 +229,12 @@ def test_the_page_is_told_where_every_function_is_pointed_and_an_empty_engine_ch
     row = next(f for f in view["functions"] if f["id"] == "relevance")
     assert row["provider"] == PRIMARY and row["now"] == {"provider": pid, "via": "primary", "label": "Subscription: big-1", "local_loaded": True}
     state["loaded"] = False
-    reg.set_consent("chat", True)
     chat = next(f for f in api.overview()["functions"] if f["id"] == "chat")["now"]
-    assert (chat["provider"], chat["via"], chat["local_loaded"]) == ("", "local", False)      # on the local engine, empty now: no other model is shown in its place
+    assert (chat["provider"], chat["via"], chat["local_loaded"]) == (pid, "primary", False)    # no choice made: it follows the Primary model, loaded or not
     assert api.answering()["chat"] == chat and "fallbacks" not in api.answering()
+    api.registry.assign_checked("relevance", None)
+    chat = next(f for f in api.overview()["functions"] if f["id"] == "relevance")["now"]
+    assert (chat["provider"], chat["via"], chat["local_loaded"]) == ("", "local", False)      # on the local engine by choice, empty now: no other model is shown in its place
     with pytest.raises(LlmError):
         api.set_primary({"primary": "ghost"})
 
@@ -249,7 +242,6 @@ def test_the_page_is_told_where_every_function_is_pointed_and_an_empty_engine_ch
 def test_with_the_local_engine_as_main_model_an_empty_engine_is_still_what_answers(world):
     cloud, local, reg, ledger = world
     provider(reg, cloud, "Subscription", model="big-1")
-    reg.set_consent("chat", True)
     api = LlmApi(reg, ledger)
     api.local_status = lambda: {"loaded": False, "model": ""}
     assert api.answering()["chat"]["provider"] == "" and api.answering()["chat"]["via"] == "local"      # the call loads the Machine Default
@@ -258,9 +250,7 @@ def test_with_the_local_engine_as_main_model_an_empty_engine_is_still_what_answe
 def test_the_bar_is_told_who_really_answered_the_last_call_of_a_conversation(world, tmp_path):
     cloud, local, reg, ledger = world
     chosen, other = provider(reg, cloud, "Chosen", model="c-1"), provider(reg, cloud, "Other", model="o-1")
-    reg.set_consent("executor", True)
-    reg.set_consent("chat", True)
-    reg.set_primary(chosen, default_for_new=True)
+    reg.set_primary(chosen)
     now = [round(reg.path.stat().st_mtime) + 10.0]
     api, log = LlmApi(reg, ledger), UsageLog(tmp_path / "usage.jsonl", clock=lambda: now[0])
     api.local_status = lambda: {"loaded": False, "model": ""}
@@ -338,10 +328,19 @@ def test_the_primary_model_and_the_order_survive_a_new_registry_on_the_same_file
     cred = FileCredentials(tmp_path / "c.json")
     reg = SecureRegistry(tmp_path / "p.json", credentials=cred)
     ids = [reg.add({"type": "openai_compat", "name": n, "base_url": "http://127.0.0.1:9/v1", "api_key": "k" * 12, "model": "m"})["id"] for n in ("A", "B", "C")]
-    reg.set_primary(ids[1], default_for_new=True)
+    reg.set_primary(ids[1])
     reg.reorder([ids[2], ids[0], ids[1]])
     again = SecureRegistry(tmp_path / "p.json", credentials=cred)
-    assert again.primary() == ids[1] and again.default_primary() is True
+    assert again.primary() == ids[1]
     assert [p["id"] for p in again.load()["providers"]] == [ids[2], ids[0], ids[1]]
     again.reorder([ids[0], ids[1], ids[2]])
     assert again.primary() == ids[1]                                        # a new order does not move the Primary
+
+
+def test_a_function_with_no_choice_goes_to_the_primary_provider_and_nobody_is_asked(world):
+    cloud, local, reg, ledger = world
+    pid = provider(reg, cloud, "DeepSeek")
+    reg.set_primary(pid)                                                       # nothing else is set: no local engine, nothing loaded
+    client = RoutedClient("chat", reg, local, ledger)
+    client.chat_completion(MSG)
+    assert len(cloud.requests) == 1 and local.calls == [] and client.last_provider == pid

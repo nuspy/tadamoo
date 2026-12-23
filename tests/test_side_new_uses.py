@@ -236,7 +236,6 @@ def test_the_quick_jobs_have_a_function_of_their_own_and_no_session_outside_this
     here = Session("x")
     assert RoutedClient("technical", reg, here, ledger).side_context() == 30000            # nothing assigned: this PC's session
     pid = reg.add({"type": "openai_compat", "base_url": "https://api.example.invalid/v1", "api_key": "k" * 12, "model": "small"})["id"]
-    reg.set_consent("technical", True)
     reg.assign_checked("technical", pid)
     outside = RoutedClient("technical", reg, here, ledger)
     assert outside.side_context() == 0 and side.side_extra(outside, "judge") == {}         # the master switch is off

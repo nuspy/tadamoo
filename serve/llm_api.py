@@ -78,21 +78,19 @@ class LlmApi:
         data = self.registry.load()
         options = [{"id": p["id"], "label": self._label(p["id"], local), "type": p.get("type")} for p in data["providers"]
                    if TYPES.get(p.get("type") or "", {}).get("api") not in ("judge", "tts", "stt", "realtime") and not TYPES.get(p.get("type") or "", {}).get("this_server")]
-        return {"id": self.registry.primary(), "options": options, "default_for_new": self.registry.default_primary(), "label": self._label(self.registry.primary() or None, local)}
+        return {"id": self.registry.primary(), "options": options, "label": self._label(self.registry.primary() or None, local)}
 
     def overview(self) -> Dict[str, Any]:
         data = self.registry.load()
         pub = self.registry.public()
         by_id = {p["id"]: p for p in data["providers"]}
-        consent = self.registry.consent()
         local = self._local()
         rows: List[Dict[str, Any]] = []
         for fid, spec in functions.FUNCTIONS.items():
             pid = self.registry.chosen(fid)
             ok, why = self.registry.check(fid, pid or None)
             rows.append({"id": fid, "label": spec["label"], "kind": spec["kind"], "data": spec["data"], "tools": bool(spec.get("tools")),
-                         "provider": pid, "ok": ok, "why": why, "consent": bool(consent.get(fid)), "needs_consent": spec["data"] == "personal",
-                         "now": self.now(fid, local)})
+                         "provider": pid, "ok": ok, "why": why, "now": self.now(fid, local)})
         return {"functions": rows, "council": self.council_view(), "primary": self.primary_view(local), "local": local,
                 "providers": [self._provider_view(by_id[p["id"]], p) for p in pub["providers"]],
                 "types": [t for t in pub["types"] if t["type"] in SHOWN_TYPES],
@@ -121,29 +119,29 @@ class LlmApi:
         name, model = str(row.get("name") or row["provider"]), str(row.get("model") or "")
         return {"provider": row["provider"], "label": f"{name}: {model}" if model else name, "t": row["t"], "function": row["function"]}
 
-    def _role_view(self, role: Dict[str, Any], assigned: Dict[str, Any], consent: Dict[str, bool]) -> Dict[str, Any]:
+    def _role_view(self, role: Dict[str, Any], assigned: Dict[str, Any]) -> Dict[str, Any]:
         fid = functions.council_function(role["id"])
         pid = assigned.get(fid) or ""
         pid = "" if pid == LOCAL_EXPLICIT else pid
         ok, why = self.registry.check(fid, pid or None)
-        return {**role, "route": pid, "consent": bool(consent.get(fid)), "ok": ok, "why": why}
+        return {**role, "route": pid, "ok": ok, "why": why}
 
     def council_view(self) -> Dict[str, Any]:
-        """The council as saved (each role with its route and its consent for personal data), the defaults, the limits, and what a debate costs
+        """The council as saved (each role with its route), the defaults, the limits, and what a debate costs
         at most and at least after the cap on calls."""
         settings = council.load_settings(self.registry)
         away = council.outside(self.registry, settings)
-        assigned, consent = dict(self.registry.load().get("assignments") or {}), self.registry.consent()        # as chosen, not as resolved
-        shown = {**settings, "roles": [self._role_view(r, assigned, consent) for r in settings["roles"]], "moderator": self._role_view(settings["moderator"], assigned, consent)}
+        assigned = dict(self.registry.load().get("assignments") or {})        # as chosen, not as resolved
+        shown = {**settings, "roles": [self._role_view(r, assigned) for r in settings["roles"]], "moderator": self._role_view(settings["moderator"], assigned)}
         defaults = council.clean_settings(None)
-        return {"settings": shown, "defaults": {**defaults, "roles": [{**r, "route": "", "consent": False} for r in defaults["roles"]],
-                                                "moderator": {**defaults["moderator"], "route": "", "consent": False}},
+        return {"settings": shown, "defaults": {**defaults, "roles": [{**r, "route": ""} for r in defaults["roles"]],
+                                                "moderator": {**defaults["moderator"], "route": ""}},
                 "estimate": council.estimate(settings=settings, away=away), "outside": away, "ready": council.ready(settings),
                 "limits": {"rounds": council.ROUNDS_MAX, "name": council.NAME_MAX, "job": council.JOB_MAX, "roles": council.ROLES_MAX, "calls_min": council.CALLS_MIN}}
 
     def set_council(self, body: Dict[str, Any]) -> Dict[str, Any]:
         """Saves the council: rounds, cap, `council_auto`, the advisers and the moderator, and for each role its route (a provider id, empty for the
-        model loaded here) and its consent for personal data. What the body leaves out stays as it is. Nothing is saved if one route is not allowed."""
+        model loaded here). What the body leaves out stays as it is. Nothing is saved if one route is not allowed."""
         keys = ("rounds", "max_calls", "council_auto", "roles", "moderator")
         try:
             settings = council.clean_settings({**council.load_settings(self.registry), **{k: body[k] for k in keys if k in body}})
@@ -155,27 +153,17 @@ class LlmApi:
         with self.registry._io:
             data = self.registry.load()
             assigned = dict(data.get("assignments") or {})
-            before = {k: bool(v) for k, v in (data.get("consent") or {}).items()}
-            consent = dict(before)
             keep = {functions.council_function(r["id"]) for _, r in entries}
-            for fid in [f for f in {*assigned, *consent} if functions.is_council(f) and f not in keep]:
-                assigned.pop(fid, None)                                   # a role that was removed takes its route and its yes with it
-                consent.pop(fid, None)
+            for fid in [f for f in assigned if functions.is_council(f) and f not in keep]:
+                assigned.pop(fid, None)                                   # a role that was removed takes its route with it
             moved = set()
 
             def off_it(fid: str) -> None:
-                if data.get("default_primary"):
-                    assigned[fid] = LOCAL_EXPLICIT
-                else:
-                    assigned.pop(fid, None)
+                assigned[fid] = LOCAL_EXPLICIT                           # the model loaded here
             for raw, role in entries:
                 fid = functions.council_function(role["id"])
                 if not isinstance(raw, dict):
                     continue
-                if "consent" in raw:
-                    if not isinstance(raw["consent"], bool):
-                        raise LlmError("Say yes or no for personal data going to a provider outside this PC.", "bad_request")
-                    consent[fid] = raw["consent"]
                 if "route" in raw:
                     pid = raw["route"] or ""
                     if pid and pid != PRIMARY and self.registry._find(data, pid) is None:
@@ -187,13 +175,13 @@ class LlmApi:
                         off_it(fid)
             for _, role in entries:
                 fid = functions.council_function(role["id"])
-                ok, why = self.registry.check(fid, assigned.get(fid) or None, consent=consent)
-                if not ok and (fid not in moved or (before.get(fid) and not consent.get(fid))):
-                    off_it(fid)                                           # taking the yes back takes the role off the outside provider
+                ok, why = self.registry.check(fid, assigned.get(fid) or None)
+                if not ok and fid not in moved:
+                    off_it(fid)                                           # a role whose provider is gone goes back to the model loaded here
                     ok = True
                 if not ok:
                     raise LlmError(f"{role['name']}: {why}", "not_allowed")
-            data.update(council=settings, assignments=assigned, consent=consent)
+            data.update(council=settings, assignments=assigned)
             self.registry.save(data)
         return self.overview()
 
@@ -321,8 +309,7 @@ class LlmApi:
     def setup_technical(self, body: Dict[str, Any]) -> Dict[str, Any]:
         """Point the technical session at a second small model served by LM Studio, vLLM or llama-server, in one step: the provider is made (or
         updated, it keeps its id) and the function `technical` is assigned to it. All of it is kept in the registry, so it survives a restart.
-        On this PC nothing leaves it, so no consent is asked; an address outside this PC needs the person's yes and the master switch as any
-        provider does. `type` is one of TECHNICAL_KINDS; a llama-server started from the Loader supplies the address, the model and the window."""
+        `type` is one of TECHNICAL_KINDS; a llama-server started from the Loader supplies the address, the model and the window."""
         kind = body.get("type")
         if kind not in TECHNICAL_KINDS:
             raise LlmError("Choose LM Studio, vLLM or llama-server.", "bad_type")
@@ -362,15 +349,13 @@ class LlmApi:
         return self.overview()
 
     def set_primary(self, body: Dict[str, Any]) -> Dict[str, Any]:
-        """The Primary model: a provider id, or empty for the local engine; it applies to the next call of every function that follows it.
-        `default_for_new` (a yes or no) says whether a function with no choice of its own follows it."""
-        pid, new = body.get("primary", self.registry.primary()) or "", body.get("default_for_new")
-        if new is not None and not isinstance(new, bool):
-            raise LlmError("Say yes or no.", "bad_request")
+        """The Primary model: a provider id, or empty for the local engine; it applies to the next call of every function that follows it, and a function
+        with no choice of its own follows it."""
+        pid = body.get("primary", self.registry.primary()) or ""
         if not isinstance(pid, str):
             raise LlmError("Choose a provider from the list.", "bad_request")
         try:
-            self.registry.set_primary(pid, new)
+            self.registry.set_primary(pid)
         except KeyError:
             raise LlmError("That provider is not there any more.", "gone") from None
         return self.overview()
@@ -403,19 +388,6 @@ class LlmApi:
     def try_form(self, body: Dict[str, Any]) -> Dict[str, Any]:
         """One minimal request to the provider with the values of the form, without saving: {ok, ms} or {ok: false, error}."""
         return probe.try_request(self._form_provider(body))
-
-    def consent(self, function: Any, allowed: Any) -> Dict[str, Any]:
-        if function not in functions.FUNCTIONS or not isinstance(allowed, bool):
-            raise LlmError("Say which function, and yes or no.", "bad_request")
-        if not allowed:                                               # taking the yes back also takes the function off an outside provider
-            pid = self.registry.chosen(function)
-            self.registry.set_consent(function, False)
-            ok, _ = self.registry.check(function, pid or None)
-            if pid and not ok:
-                self.registry.assign(function, None)
-        else:
-            self.registry.set_consent(function, True)
-        return self.overview()
 
     def test(self, pid: str) -> Dict[str, Any]:
         prov = self.registry._find(self.registry.load(), pid)

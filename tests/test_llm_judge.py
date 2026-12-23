@@ -94,7 +94,6 @@ def test_a_word_that_is_not_an_option_is_no_answer(world):
 def test_jev_gets_a_short_excerpt_a_typed_choice_and_the_key_and_is_counted(world, monkeypatch):
     jev, reg, ledger, words = world
     pid = add_jev(reg, jev)
-    reg.set_consent("router", True)
     reg.assign_checked("router", pid)
     from tadamoo.llm import judge as judge_mod
     monkeypatch.setattr(judge_mod.Judge, "_jev", _allow_http(judge_mod.Judge._jev))        # the fake listens on http, loopback
@@ -141,7 +140,6 @@ def test_jev_is_not_asked_without_the_yes_for_personal_data_and_no_other_model_j
 def test_jev_that_fails_or_is_over_its_cap_gives_no_answer_and_no_other_model_judges_in_its_place(world, monkeypatch):
     jev, reg, ledger, words = world
     pid = add_jev(reg, jev)
-    reg.set_consent("router", True)
     reg.assign_checked("router", pid)
     from tadamoo.llm import judge as judge_mod
     monkeypatch.setattr(judge_mod.Judge, "_jev", _allow_http(judge_mod.Judge._jev))
@@ -158,7 +156,6 @@ def test_jev_that_fails_or_is_over_its_cap_gives_no_answer_and_no_other_model_ju
 def test_jev_over_plain_http_is_never_used(world):
     jev, reg, ledger, words = world
     pid = add_jev(reg, jev)
-    reg.set_consent("router", True)
     reg.assign_checked("router", pid)
     judge = Judge("router", reg, words, ledger)
     assert judge.choose("q", OPTIONS, "x") is None and jev.requests == []                   # http: the key stays here

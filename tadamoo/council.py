@@ -4,7 +4,7 @@ The roles are the person's to edit on the Providers page: any number of advisers
 personality (a colleague defined once in Settings > Personalities, whose text then replaces the stored job) and a route, and a single moderator
 with the same fields. The enabled advisers form the council. A route is a provider of the registry or, empty, the model loaded in TaDaMoo: it is
 kept in the registry as the assignment of the function `council:<role id>` (the moderator is `council:moderator`), so each role has its own
-consent for personal data, daily caps and fallback exactly like any other function (tadamoo/llm). A council needs at least two enabled advisers.
+daily caps and fallback exactly like any other function (tadamoo/llm). A council needs at least two enabled advisers.
 
 A round is every enabled adviser speaking in turn, each having read what was said before, then the moderator summing up and ending with
 `CONSENSUS: YES` or `CONSENSUS: NO`. The debate stops when the moderator says yes or when the rounds are used. The speakers run one after the other:
@@ -137,25 +137,22 @@ def upgrade(raw: Any) -> Any:
 
 
 def migrate(llm_registry: Any) -> bool:
-    """Once: the saved settings, the routes and the consents of the old council (three functions `council_1..3` and `council_chair`) become the new
-    shape, with the routes and consents under the ids of the roles. True when something was moved."""
+    """Once: the saved settings and the routes of the old council (three functions `council_1..3` and `council_chair`) become the new
+    shape, with the routes under the ids of the roles. True when something was moved."""
     data = llm_registry.load() or {}
-    assigned, consent = dict(data.get("assignments") or {}), dict(data.get("consent") or {})
+    assigned = dict(data.get("assignments") or {})
     raw = data.get("council")
     old_roles = upgrade(raw) is not raw
-    if not old_roles and not any(k in assigned or k in consent for k in OLD_FUNCTIONS):
+    if not old_roles and not any(k in assigned for k in OLD_FUNCTIONS):
         return False
     settings = clean_settings(upgrade(raw) if old_roles else raw)
     new = [council_function(r["id"]) for r in settings["roles"][:3]] + [CHAIR]
     for old, now in zip(OLD_FUNCTIONS, new):
         if old in assigned:
             assigned[now] = assigned.pop(old)
-        if old in consent:
-            consent[now] = consent.pop(old)
     for old in OLD_FUNCTIONS:
         assigned.pop(old, None)
-        consent.pop(old, None)
-    data.update(council=settings, assignments=assigned, consent=consent)
+    data.update(council=settings, assignments=assigned)
     lock = getattr(llm_registry, "_io", None)
     if lock is not None:
         with lock:

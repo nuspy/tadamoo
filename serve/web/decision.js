@@ -248,19 +248,16 @@
     const sec = h("section", "sec dc-features");
     sec.append(h("div", "sh", h("b", "", T("dc.features"))), h("p", "setnote", T("dc.features.help")));
     const table = h("table", "pv-table");
-    table.append(h("thead", "", h("tr", "", ["pv.fn", "pv.data", "dc.engine", "pv.consent", "pv.status"].map(k => h("th", "", T(k))))));
+    table.append(h("thead", "", h("tr", "", ["pv.fn", "pv.data", "dc.engine", "pv.status"].map(k => h("th", "", T(k))))));
     const body = h("tbody");
     state.features.forEach(f => {
       const sel = select([["", T("dc.loadedmodel")], ...state.engines.map(e => [e.id, `${e.name} (${e.local ? T("pv.onpc") : T("pv.outside")})`])], f.engine);
       sel.setAttribute("aria-label", f.label);
       sel.onchange = async () => { const r = await act("api/decision/assign", { function: f.id, engine: sel.value }); if (!r.ok) sel.value = f.engine; };
-      const consent = h("input"); consent.type = "checkbox"; consent.checked = f.consent; consent.disabled = !f.needs_consent;
-      consent.setAttribute("aria-label", T("pv.consent.for", f.label));
-      consent.onchange = async () => { const r = await call("POST", "api/llm/consent", { function: f.id, allowed: consent.checked }); say(r.ok ? T("pv.saved") : why(r), !r.ok); refresh(); };
       const outside = f.engine && !(state.engines.find(e => e.id === f.engine) || {}).local;
       const cell = (key, cls, ...kids) => { const td = h("td", cls, ...kids); td.dataset.label = T(key); return td; };
       body.append(h("tr", "", cell("pv.fn", "", f.label), cell("pv.data", "", T("pv.data." + f.data)), cell("dc.engine", "", sel),
-        cell("pv.consent", "", f.needs_consent && outside ? consent : h("span", "dim", "—")), cell("pv.status", f.ok ? "" : "pv-bad", f.ok ? T("pv.ok") : f.why)));
+        cell("pv.status", f.ok ? "" : "pv-bad", f.ok ? T("pv.ok") : f.why, outside && f.data === "personal" ? h("div", "dim", T("dc.outside")) : null)));
     });
     table.append(body);
     sec.append(h("div", "pv-scroll", table));

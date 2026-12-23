@@ -1,6 +1,6 @@
 """The technical session's extended dialog, end to end on the server side: every use, its switch, numbers and prompt over HTTP, what is kept
 across a restart, which uses are made without a session, and the choice of where the quick jobs run (this PC's session, a second small model
-on this PC, a provider outside it) with the master switch and the consent it needs. The page itself is shown in QUEUE_daytime.md."""
+on this PC, a provider outside it) with the master switch it needs. The page itself is shown in QUEUE_daytime.md."""
 import json
 import os
 import tempfile
@@ -240,7 +240,7 @@ class Dialog(base.PlansApiBase):
         status, out = self.call("POST", "/api/llm/technical", {"type": "lmstudio", "model": "m", "context_window": 999999})
         self.assertEqual((status, out["provider"]["context_window"]), (200, WINDOW))                                    # never more than the session's own size
 
-    def test_a_model_on_another_machine_needs_the_master_switch_and_a_cloud_provider_needs_the_consent_too(self):
+    def test_a_model_on_another_machine_needs_the_master_switch_and_a_cloud_provider_is_chosen_with_nothing_else_asked(self):
         code, out = self.call("POST", "/api/llm/technical", {"type": "vllm", "model": "m", "base_url": "http://192.168.1.50:8000/v1"})
         self.assertEqual(code, 200)
         v = self.view()
@@ -250,16 +250,11 @@ class Dialog(base.PlansApiBase):
         self.call("POST", "/api/side-uses", {"external": False})
         code, out = self.call("POST", "/api/llm/providers", {"type": "openai_compat", "base_url": "https://api.example.invalid/v1", "api_key": "k" * 12, "model": "cheap"})
         pid = out["provider"]["id"]
-        code, out = self.call("POST", "/api/llm/assign", {"function": "technical", "provider": pid})
-        self.assertEqual((code, out["error"]["code"]), (409, "not_allowed"))                                            # no consent yet
-        self.call("POST", "/api/llm/consent", {"function": "technical", "allowed": True})
-        self.assertEqual(self.call("POST", "/api/llm/assign", {"function": "technical", "provider": pid})[0], 200)
+        self.assertEqual(self.call("POST", "/api/llm/assign", {"function": "technical", "provider": pid})[0], 200)       # the choice is the permission
         v = self.view()
-        self.assertEqual((v["route"]["provider"], v["session"]["available"]), (pid, False))                           # consent given, the master switch still off
+        self.assertEqual((v["route"]["provider"], v["session"]["available"]), (pid, False))                           # chosen, the master switch still off
         self.call("POST", "/api/side-uses", {"external": True})
         self.assertTrue(self.view()["session"]["available"])
-        self.call("POST", "/api/llm/consent", {"function": "technical", "allowed": False})                             # taking the yes back takes the route away
-        self.assertEqual(self.view()["route"]["provider"], "")
         self.call("POST", "/api/side-uses", {"external": False})
 
     def test_nothing_is_sent_to_an_address_outside_this_pc_while_the_master_switch_is_off(self):

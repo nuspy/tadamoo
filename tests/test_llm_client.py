@@ -103,7 +103,6 @@ def test_an_openai_compatible_provider_gets_the_key_the_model_and_the_reasoning_
     cloud, local, reg, ledger = world
     pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "sk-test-abcdef", "model": "gpt-test"})["id"]
     reg.update(pid, {"reasoning_level": "high"})
-    reg.set_consent("relevance", True)
     reg.assign_checked("relevance", pid)
     out = RoutedClient("relevance", reg, local, ledger).chat_completion(MSG, temperature=0.2, max_tokens=50)
     req = cloud.requests[0]
@@ -118,7 +117,6 @@ def test_the_technical_function_always_asks_for_no_reasoning_even_from_a_provide
     from tadamoo.llm import client_for
     cloud, local, reg, ledger = world
     pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "sk-test-abcdef", "model": "gpt-test"})["id"]
-    reg.set_consent("technical", True)
     reg.assign_checked("technical", pid)
     assert reg.load()["providers"][0]["reasoning_level"] == "inherit"
     made = client_for("technical", local, reg=reg, level="high")
@@ -131,7 +129,6 @@ def test_the_level_a_caller_asks_for_reaches_a_provider_that_inherits_and_a_fixe
     cloud, local, reg, ledger = world
     pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "sk-test-abcdef", "model": "gpt-test"})["id"]
     for name in ("executor", "technical"):
-        reg.set_consent(name, True)
         reg.assign_checked(name, pid)
     RoutedClient("executor", reg, local, ledger).chat_completion(MSG, extra={"reasoning_effort": "medium"})
     RoutedClient("executor", reg, local, ledger).chat_completion(MSG, extra={"reasoning_effort": "auto"})                      # not a level: the provider's own
@@ -144,7 +141,6 @@ def test_a_level_the_model_does_not_offer_goes_to_the_nearest_one_it_offers_and_
     cloud, local, reg, ledger = world
     pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "sk-test-abcdef", "model": "gpt-test"})["id"]
     reg.update(pid, {"reasoning_levels": ["none", "low", "high"]})
-    reg.set_consent("executor", True)
     reg.assign_checked("executor", pid)
     for asked in ("xhigh", "medium", "low", "none"):
         RoutedClient("executor", reg, local, ledger).chat_completion(MSG, extra={"reasoning_effort": asked})
@@ -195,26 +191,18 @@ def test_anthropic_gets_its_own_shape_and_answers_come_back_in_the_openai_one(wo
     assert out["choices"][0]["finish_reason"] == "tool_calls" and out["usage"]["total_tokens"] == 18
 
 
-def test_personal_data_is_not_sent_without_the_yes_and_nothing_leaves(world):
+def test_a_function_pointed_at_a_provider_outside_this_pc_calls_it_with_nothing_else_asked(world):
     cloud, local, reg, ledger = world
     pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})["id"]
-    data = reg.load()
-    data["assignments"]["executor"] = pid                  # assigned by hand, past the checks: the client checks again
-    reg.save(data)
+    reg.assign_checked("executor", pid)                    # the choice is the permission
     client = RoutedClient("executor", reg, local, ledger)
-    with pytest.raises(TadamooError) as err:
-        client.chat_completion(MSG)
-    assert cloud.requests == [] and local.calls == []      # the person's data stayed here, and no other model took the call by itself
-    assert "say yes for this function first" in str(err.value)
-    reg.set_consent("executor", True)
     client.chat_completion(MSG)
-    assert len(cloud.requests) == 1 and client.last_provider == pid
+    assert len(cloud.requests) == 1 and client.last_provider == pid and local.calls == []
 
 
 def test_when_the_cloud_fails_the_loaded_model_answers_only_once_the_person_picks_it_and_what_was_written_is_not_repeated(world):
     cloud, local, reg, ledger = world
     pid = reg.add({"type": "openai_compat", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m"})["id"]
-    reg.set_consent("chat", True)
     reg.assign_checked("chat", pid)
     cloud.status = 503
     client = RoutedClient("chat", reg, local, ledger)
@@ -296,8 +284,6 @@ def choices(question):
 def two_providers(reg, cloud, other):
     """Provider A is where the executor is pointed and answers 403; B is next in the list and answers."""
     a, b = [reg.add({"type": "openai_compat", "name": n, "base_url": c.url + "/v1", "api_key": "k" * 12, "model": "m-" + n})["id"] for n, c in (("A", cloud), ("B", other))]
-    reg.set_consent("executor", True)
-    reg.set_consent("compaction", True)
     reg.assign_checked("executor", a)
     reg.assign_checked("compaction", a)
     cloud.status = 403
@@ -379,7 +365,6 @@ def test_the_others_are_offered_in_the_order_of_the_list_and_when_the_one_picked
     second, third = Cloud(), Cloud()
     try:
         ids = [reg.add({"type": "openai_compat", "name": n, "base_url": c.url + "/v1", "api_key": "k" * 12, "model": "m"})["id"] for n, c in (("A", cloud), ("B", second), ("C", third))]
-        reg.set_consent("executor", True)
 
         def down(**kw):
             raise TadamooError(0, "the engine is down")
@@ -427,8 +412,6 @@ def test_a_quick_job_goes_outside_this_pc_only_while_the_switch_for_that_is_on_w
     from tadamoo import side_uses
     cloud, local, reg, ledger = world
     pid = reg.add({"type": "openai_compat", "name": "A", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m-A"})["id"]
-    reg.set_consent("executor", True)
-    reg.set_consent("technical", True)
     asking(RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()), [USE + pid]).chat_completion(MSG)      # nothing is loaded here: the person picked A for the conversation
     quick = RoutedClient("technical", reg, local, ledger, loader=NothingLoaded())
     assert not side_uses.external_on() and len(cloud.requests) == 1
@@ -445,7 +428,6 @@ def test_a_quick_job_goes_outside_this_pc_only_while_the_switch_for_that_is_on_w
 def test_with_no_model_loaded_the_person_is_told_so_and_offered_the_providers(world):
     cloud, local, reg, ledger = world
     pid = reg.add({"type": "openai_compat", "name": "A", "base_url": cloud.url + "/v1", "api_key": "k" * 12, "model": "m-A"})["id"]
-    reg.set_consent("executor", True)                                           # the executor is on the local engine, where nothing is loaded and nothing loads
     with pytest.raises(TadamooError) as err:
         RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()).chat_completion(MSG)
     assert str(err.value) == "No model is loaded in the local engine" and cloud.requests == [] and local.calls == []

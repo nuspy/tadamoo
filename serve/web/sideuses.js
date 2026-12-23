@@ -31,9 +31,6 @@
     sel.replaceChildren(h("option", "", T("su.route.local")), ...route.providers.map(p => h("option", "", p.name + (p.model ? " · " + p.model : "") + (p.is_local ? "" : " · " + T("su.route.cloud")))));
     [...sel.options].forEach((o, i) => { o.value = i ? route.providers[i - 1].id : ""; });
     sel.value = route.provider;
-    const consent = document.getElementById("su-route-consent");
-    consent.checked = route.consent;
-    document.getElementById("su-route-consent-row").hidden = !route.provider || !route.needs_consent;
     document.getElementById("su-external").checked = state.external.on;
     document.getElementById("su-route-state").textContent = route.provider ? (route.ok ? T(state.session.on_pc ? "su.route.on_pc" : "su.route.ok") : T("su.route.not_ok", route.why)) : T("su.route.here");
     const chosen = route.providers.find(p => p.id === route.provider);
@@ -157,9 +154,6 @@
   document.getElementById("su-close").addEventListener("click", () => dlg.close());
   document.getElementById("su-route").addEventListener("change", async e => {
     try { await llm("api/llm/assign", { function: "technical", provider: e.target.value || null }); state = await call(); say(T("su.saved")); draw(); } catch (err) { say(err.message, true); state = await call().catch(() => state); draw(); }
-  });
-  document.getElementById("su-route-consent").addEventListener("change", async e => {
-    try { await llm("api/llm/consent", { function: "technical", allowed: e.target.checked }); state = await call(); say(T("su.saved")); draw(); } catch (err) { say(err.message, true); }
   });
   document.getElementById("su-external").addEventListener("change", e => post({ external: e.target.checked }, true));
   document.getElementById("su-setup-go").addEventListener("click", async () => {

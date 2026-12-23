@@ -45,30 +45,26 @@ def test_the_page_sees_every_function_and_no_key(api):
     code, view = call("GET", "/api/llm")
     assert code == 200 and "sk-secret" not in json.dumps(view)
     assert {f["id"] for f in view["functions"]} >= {"chat", "executor", "router", "triage"}
-    assert next(f for f in view["functions"] if f["id"] == "executor")["provider"] == "" and view["providers"][0]["is_local"] is False
+    assert next(f for f in view["functions"] if f["id"] == "executor")["provider"] == "@primary" and view["providers"][0]["is_local"] is False
     assert {t["type"] for t in view["types"]} >= {"basalt", "jev", "openai", "claude", "qwen_plan"}
 
 
-def test_a_function_is_pointed_at_a_provider_only_if_the_rules_allow_it(api):
+def test_a_function_is_pointed_at_a_provider_that_exists_and_nothing_else_is_asked(api):
     call, reg = api
     pid = call("POST", "/api/llm/providers", {"type": "openai", "api_key": "k" * 12, "model": "m"})[1]["provider"]["id"]
-    code, body = call("POST", "/api/llm/assign", {"function": "executor", "provider": pid})
-    assert code == 409 and body["error"]["code"] == "not_allowed" and "say yes" in body["error"]["message"]
-    assert call("POST", "/api/llm/consent", {"function": "executor", "allowed": True})[0] == 200
     code, view = call("POST", "/api/llm/assign", {"function": "executor", "provider": pid})
     assert code == 200 and next(f for f in view["functions"] if f["id"] == "executor")["provider"] == pid
-    code, view = call("POST", "/api/llm/consent", {"function": "executor", "allowed": False})        # taking the yes back takes the function off it
-    assert next(f for f in view["functions"] if f["id"] == "executor")["provider"] == ""
+    assert call("POST", "/api/llm/consent", {"function": "executor", "allowed": True})[0] == 404          # the question is gone
     assert call("POST", "/api/llm/assign", {"function": "nope", "provider": pid})[0] == 400
     assert call("POST", "/api/llm/assign", {"function": "relevance", "provider": "ghost"})[0] == 409
 
 
-def test_other_programs_are_a_function_of_the_list_that_needs_no_consent_and_stays_on_the_loaded_model_until_chosen(api):
+def test_other_programs_are_a_function_of_the_list_and_stay_on_the_loaded_model_until_chosen(api):
     call, reg = api
     pid = call("POST", "/api/llm/providers", {"type": "openai", "api_key": "k" * 12, "model": "m"})[1]["provider"]["id"]
-    call("POST", "/api/llm/primary", {"provider": pid, "default_for_new": True})
+    call("POST", "/api/llm/primary", {"provider": pid})
     row = next(f for f in call("GET", "/api/llm")[1]["functions"] if f["id"] == "external")
-    assert (row["label"], row["needs_consent"], row["provider"], row["now"]["via"]) == ("Other programs (OpenAI and Anthropic interfaces)", False, "", "local")
+    assert (row["label"], row["provider"], row["now"]["via"]) == ("Other programs (OpenAI and Anthropic interfaces)", "", "local")
     code, view = call("POST", "/api/llm/assign", {"function": "external", "provider": pid})
     assert code == 200 and next(f for f in view["functions"] if f["id"] == "external")["provider"] == pid
     code, view = call("POST", "/api/llm/assign", {"function": "external", "provider": ""})
@@ -134,29 +130,20 @@ def test_the_council_roles_and_rounds_are_saved_with_their_cost_and_bad_ones_are
     assert call("GET", "/api/llm")[1]["council"]["settings"]["roles"][1]["name"] == "accountant"
 
 
-def test_each_role_has_its_own_route_and_its_own_yes_for_personal_data_and_both_leave_with_the_role(api):
+def test_each_role_has_its_own_route_and_it_leaves_with_the_role(api):
     call, reg = api
     here = call("POST", "/api/llm/providers", {"type": "basalt"})[1]["provider"]["id"]
     cloud = call("POST", "/api/llm/providers", {"type": "openai", "api_key": "k" * 12, "model": "m"})[1]["provider"]["id"]
     roles = [{"name": "a", "job": "j", "route": here}, {"name": "b", "job": "j", "route": cloud}, {"name": "c", "job": "j"}]
-    code, err = call("POST", "/api/llm/council", {"roles": roles})
-    assert code == 409 and err["error"]["code"] == "not_allowed" and "say yes" in err["error"]["message"] and "b:" in err["error"]["message"]
-    assert reg.load().get("assignments") == {} and call("GET", "/api/llm")[1]["council"]["settings"]["roles"][0]["name"] == "proposer"       # nothing was saved
-    roles[1]["consent"] = True
     code, body = call("POST", "/api/llm/council", {"roles": roles, "moderator": {"name": "m", "job": "j", "route": here}})
     got = body["council"]
-    assert code == 200 and [r["route"] for r in got["settings"]["roles"]] == [here, cloud, ""] and [r["consent"] for r in got["settings"]["roles"]] == [False, True, False]
+    assert code == 200 and [r["route"] for r in got["settings"]["roles"]] == [here, cloud, ""]
     assert got["settings"]["moderator"]["route"] == here and got["outside"] == ["council:b"] and got["estimate"]["outside_calls_max"] == 3
-    assert reg.load()["assignments"] == {"council:a": here, "council:b": cloud, "council:moderator": here} and reg.consent() == {"council:b": True}
-    roles = [{**r} for r in got["settings"]["roles"]]
-    roles[1]["consent"] = False                                                                      # taking the yes back takes the role off the outside provider
-    got = call("POST", "/api/llm/council", {"roles": roles})[1]["council"]
-    assert got["settings"]["roles"][1]["route"] == "" and got["outside"] == [] and got["settings"]["roles"][0]["route"] == here
+    assert reg.load()["assignments"] == {"council:a": here, "council:b": cloud, "council:moderator": here}
     roles = [{**r} for r in got["settings"]["roles"]]
     got = call("POST", "/api/llm/council", {"roles": roles[:2]})[1]["council"]                       # a role that is removed takes its route away
     assert [r["id"] for r in got["settings"]["roles"]] == ["a", "b"] and "council:c" not in reg.load()["assignments"]
     assert call("POST", "/api/llm/council", {"roles": [{"name": "x", "job": "j", "route": "ghost"}, roles[0]]})[0] == 409
-    assert call("POST", "/api/llm/council", {"roles": [{"name": "x", "job": "j", "consent": "yes"}, roles[0]]})[0] == 400
     assert call("POST", "/api/llm/assign", {"function": "council:a", "provider": here})[0] == 400        # the Council section is the one place for it
 
 

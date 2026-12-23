@@ -3971,14 +3971,13 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             try:
                 view = self._llm().overview()
             except Exception:
-                return {"provider": "", "ok": True, "why": "", "consent": False, "needs_consent": False, "providers": []}
+                return {"provider": "", "ok": True, "why": "", "providers": []}
             row = next((f for f in view["functions"] if f["id"] == "technical"), {})
             providers = [{"id": p["id"], "name": p.get("name") or p.get("label") or p.get("type") or p["id"], "model": p.get("model") or "",
                           "is_local": bool(p.get("is_local")), "this_server": bool(p.get("this_server")), "runs_here": bool(p.get("runs_here")),
                           "type": p.get("type") or "", "context_window": int(p.get("context_window") or 0)}
                          for p in view["providers"] if not p.get("agent_only") and not p.get("judge_only") and not p.get("speech_only")]
-            return {"provider": row.get("provider") or "", "ok": bool(row.get("ok", True)), "why": row.get("why") or "", "consent": bool(row.get("consent")),
-                    "needs_consent": bool(row.get("needs_consent")), "providers": providers}
+            return {"provider": row.get("provider") or "", "ok": bool(row.get("ok", True)), "why": row.get("why") or "", "providers": providers}
 
         def _language_check_view(self) -> dict:
             """The list language -> model of the grammar check, the providers that may be chosen (the ones that run on this PC or its network) and the languages."""
@@ -5469,8 +5468,6 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return self._json(200, api.setup_technical(req))
                 if parts == ["assign"]:
                     return self._json(200, api.assign(req.get("function"), req.get("provider")))
-                if parts == ["consent"]:
-                    return self._json(200, api.consent(req.get("function"), req.get("allowed")))
                 if parts == ["import"]:
                     return self._json(200, api.import_shared(req.get("path")))
                 # --- council settings: begin ---

@@ -100,7 +100,7 @@
     S = { info: j, step: draft ? Math.max(0, Math.min(STEPS.length - 1, draft.step || 0)) : 0, keys: { cloud: "", backup: "" }, hf: null,
           filter: "all", uncensored: false, test: {}, applied: null, resumed: !!draft, poll: 0,
           a: { path: def.path, models_dir: def.models_dir, voice_dir: def.path === "engine" ? def.voice_dir : def.voice_dir_cloud, model: null, model_ack: true,
-               primary: def.primary, cloud: def.cloud, cloud_model: def.cloud_model, consent: def.path === "cloud", backup_on: false,
+               primary: def.primary, cloud: def.cloud, cloud_model: def.cloud_model, backup_on: false,
                backup: def.backup, backup_model: def.backup_model, voice: def.voice, language: def.language, stt: def.stt, tts: def.tts,
                voice_dl: true, avatar_download: def.avatar_download, avatar_make: false,
                connectors: [], persona: def.persona, level: def.level, ...(draft ? draft.answers : {}) } };
@@ -265,7 +265,7 @@
       help("This is the main model: Chat, voice and the agent use it."),
       h("fieldset", { class: "su-group" }, engine ? radio("primary", "local", a.primary, "The local engine", "The model on this PC. Private and free; it must be loaded first.") : null,
         radio("primary", "cloud", cloud ? "cloud" : "", "A cloud service", "OrcaRouter is preset: free models (DeepSeek, GLM and others) with a speed limit.")),
-      cloud ? [keyBlock("cloud"), check("consent", "Let the cloud service read my conversations", "Needed to use it for Chat, voice and memories. Without it TaDaMoo cannot send it your messages.")] : null,
+      cloud ? keyBlock("cloud") : null,
       check("backup_on", "Add a backup service", "If the main model does not answer, TaDaMoo asks this one."),
       a.backup_on ? keyBlock("backup") : null,
       help("Keys are saved only when you press Save, and never leave this PC except to their own service.")];
@@ -420,10 +420,10 @@
 
   function onInput(e) {
     const el = e.target, a = S.a;
-    if (el.name === "path") { a.path = el.value; if (a.path === "cloud" && a.primary === "local") { a.primary = "cloud"; a.consent = true; } if (a.path === "engine") a.primary = "local";
+    if (el.name === "path") { a.path = el.value; if (a.path === "cloud" && a.primary === "local") { a.primary = "cloud"; } if (a.path === "engine") a.primary = "local";
       a.voice_dir = a.path === "engine" ? S.info.defaults.voice_dir : S.info.defaults.voice_dir_cloud; paint(); }
     else if (el.name === "model") { a.model = el.value; paint(); }
-    else if (el.name === "primary") { a.primary = el.value; if (el.value === "cloud") a.consent = true; paint(); }
+    else if (el.name === "primary") { a.primary = el.value; paint(); }
     else if (el.name === "level") a.level = el.value;
     else if (el.dataset.k === "_unc") { S.uncensored = el.checked; paint(); }
     else if (el.dataset.key) S.keys[el.dataset.key] = el.value.trim();

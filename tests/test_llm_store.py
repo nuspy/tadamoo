@@ -1,4 +1,4 @@
-"""TaDaMoo's registry of providers: keys apart from the file, consent for the cloud, a copy of another registry, daily caps."""
+"""TaDaMoo's registry of providers: keys apart from the file, a copy of another registry, daily caps."""
 import json
 import sys
 from pathlib import Path
@@ -43,17 +43,11 @@ def test_the_oauth_tokens_are_kept_apart_too(reg, tmp_path):
     assert reg.load()["providers"][0]["oauth"]["refresh_token"] == "tok-bbb"
 
 
-def test_personal_data_does_not_go_to_a_cloud_provider_without_a_yes_for_that_function(reg):
+def test_a_function_that_handles_personal_data_can_be_pointed_at_a_cloud_provider_and_nothing_else_is_asked(reg):
     cloud = reg.add({"type": "openai", "api_key": "k" * 20})["id"]
-    ok, why = reg.check("executor", cloud)
-    assert not ok and "outside this PC" in why and "Executor" in why
-    with pytest.raises(ValueError, match="say yes"):
-        reg.assign_checked("executor", cloud)
-    assert reg.assign_checked("relevance", cloud)["relevance"] == cloud                 # not personal data: fine
-    reg.set_consent("executor", True)
+    assert reg.check("executor", cloud) == (True, "")
     assert reg.assign_checked("executor", cloud)["executor"] == cloud
-    reg.set_consent("executor", False)
-    assert not reg.check("executor", cloud)[0]                                         # the yes can be taken back
+    assert reg.assign_checked("relevance", cloud)["relevance"] == cloud
     local = reg.add({"type": "lmstudio"})["id"]
     assert reg.check("executor", local)[0] and reg.check("executor", None)[0]
 
@@ -63,8 +57,7 @@ def test_the_two_models_of_a_self_proposed_change_are_functions_with_their_own_r
     judge = reg.add({"type": "openai", "api_key": "j" * 20, "model": "checker"})["id"]
     for function in ("self_author", "self_judge"):
         assert reg.check(function, None)[0]                                             # with no choice: the model of this PC
-        assert "say yes" in reg.check(function, author)[1]                              # what a conversation met is personal data
-        reg.set_consent(function, True)
+        assert reg.check(function, author)[0]
     reg.assign_checked("self_author", author)
     reg.assign_checked("self_judge", judge)
     assert reg.endpoint_for("self_author", carica=False)[1] == "k" * 20 and reg.endpoint_for("self_judge", carica=False)[1] == "j" * 20
@@ -77,12 +70,9 @@ def test_the_two_models_of_a_self_proposed_change_are_functions_with_their_own_r
 def test_what_a_provider_cannot_do_is_said_before_it_is_chosen(reg):
     jev = reg.add({"type": "jev", "api_key": "k" * 20})["id"]
     cli = reg.add({"type": "claude_cli"})["id"]
-    reg.set_consent("router", True)
     assert "cannot hold a conversation" in reg.check("chat", jev)[1]
     assert "cannot hold a conversation" in reg.check("executor", cli)[1]               # a command-line agent has no tool loop
-    assert "say yes" in reg.check("compaction", cli)[1]                                  # text work is fine for it, once the person agrees
-    reg.set_consent("compaction", True)
-    assert reg.check("compaction", cli)[0]
+    assert reg.check("compaction", cli)[0]                                              # text work is fine for it
     assert reg.check("router", jev)[0] and reg.check("relevance", jev)[0]               # Jev judges
     assert not reg.check("router", "missing")[0]
 
@@ -90,7 +80,6 @@ def test_what_a_provider_cannot_do_is_said_before_it_is_chosen(reg):
 def test_a_failing_cloud_route_falls_back_only_to_a_route_that_is_as_local_or_more(reg):
     cloud = reg.add({"type": "openai", "api_key": "k" * 20})["id"]
     local = reg.add({"type": "basalt"})["id"]
-    reg.set_consent("chat", True)
     reg.assign_checked("chat", cloud)
     assert reg.fallback_chain("chat") == [cloud, None]                                  # then the loaded model
     reg.assign_checked("chat", local)
@@ -174,14 +163,12 @@ def test_a_swap_is_seen_by_another_process_and_lapses_when_it_is_not_renewed(reg
     assert session.load()["assignments"].get("chat") is None and session.swap() is None and reg.touch_swap() is False
 
 
-def test_while_a_swap_lasts_its_provider_is_allowed_for_every_function_without_the_consent_and_not_after(reg):
+def test_while_a_swap_lasts_its_provider_is_allowed_for_every_function(reg):
     cloud = reg.add({"type": "zai_coding", "api_key": "zk-123456789012"})
-    ok, why = reg.check("executor", cloud["id"])
-    assert not ok and "say yes" in why
     reg.begin_swap(cloud["id"])
     assert reg.check("executor", cloud["id"]) == (True, "") and reg.check("chat", cloud["id"]) == (True, "")
     reg.end_swap()
-    assert not reg.check("executor", cloud["id"])[0]
+    assert reg.check("executor", cloud["id"]) == (True, "")
 
 
 def test_a_swap_reaches_the_callers_even_when_nothing_was_assigned(reg):

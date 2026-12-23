@@ -33,8 +33,7 @@ Settings > General > Heavy jobs, `heavy-swap.json` in the user data folder:
 The dialog answers are "Allow this time", "Always allow images and video" (sets `allow`) and "Do not allow". The cost line says what the person
 knows: the plan with that provider sets the price, the tokens used today and the provider's daily cap are shown; no price is guessed.
 
-The provider is any chat provider outside this PC from the Providers page (`mode` and `provider` in the same file). The yes for a swap stands in for
-the per-function consent for the cloud, for the time of the swap only; the Providers page and its consents are not touched.
+The provider is any chat provider outside this PC from the Providers page (`mode` and `provider` in the same file). The swap points the functions at the provider for its time only; the Providers page is not touched.
 
 ## What happens
 

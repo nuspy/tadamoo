@@ -38,7 +38,7 @@ THIS_SERVER_ONLY = ("end_turn_bias", "repetition_penalty", "cache_slot", "side_u
 
 
 class NotAllowed(TadamooError):
-    """The route is not allowed (consent, a daily cap, a provider that cannot do the work): not worth trying again."""
+    """The route is not allowed (a daily cap, a provider that cannot do the work): not worth trying again."""
 
     def __init__(self, message: str) -> None:
         super().__init__(400, message)

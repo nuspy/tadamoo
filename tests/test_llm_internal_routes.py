@@ -18,7 +18,7 @@ def test_new_functions_are_known_and_personal(tmp_path):
 
 def test_a_function_with_no_choice_follows_the_primary_model(tmp_path):
     reg = SecureRegistry(tmp_path / "llm_providers.json")
-    reg.set_primary("", True)
+    reg.set_primary("")
     for name in ("memory", "skills", "planner", "technical"):
         assert reg.resolve_route(name)[1] in ("local", "primary")
 

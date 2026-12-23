@@ -100,15 +100,13 @@ class DecisionApi:
         data = self.registry.load()
         status = self.runtime.status()
         engines = [self._engine_view(p, status) for p in data.get("providers", []) if TYPES.get(p.get("type") or "", {}).get("api") == "judge"]
-        consent = self.registry.consent()
         features = []
         for fid, spec in functions.FUNCTIONS.items():
             if spec["kind"] != "judge":
                 continue
             pid = self.registry.chosen(fid)
             ok, why = self.registry.check(fid, pid or None)
-            features.append({"id": fid, "label": spec["label"], "data": spec["data"], "engine": pid, "ok": ok, "why": why,
-                             "consent": bool(consent.get(fid)), "needs_consent": spec["data"] == "personal"})
+            features.append({"id": fid, "label": spec["label"], "data": spec["data"], "engine": pid, "ok": ok, "why": why})
         features.sort(key=lambda f: f["id"] != "voice_desktop")
         return {"engines": engines, "features": features, "environment": self.environment(), "models_dir": str(self.models_dir()), "found": self.found(),
                 "devices": list(DEVICES), "idle_default": IDLE_DEFAULT_MINUTES, "catalog": self.catalog(), "download": downloads.DOWNLOADS.status()}

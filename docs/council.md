@@ -30,10 +30,9 @@ A fresh install has a proposer, a critic and an engineer, all enabled, and a mod
 
 ## Routes and what leaves the PC
 
-A role is the function `council:<role id>` of the provider registry (the moderator is `council:moderator`). Its route is the assignment of that function and
-its consent is the consent for that function, so each role has its own yes for personal data going to a provider outside this PC, its provider's daily cap
-and the same fallback rule as any function (only to a route that is as local or more). Nothing is saved if one route is not allowed; taking a role's yes
-back puts it back on the loaded model; removing a role removes its route and its yes. The Providers table of functions does not list the roles.
+A role is the function `council:<role id>` of the provider registry (the moderator is `council:moderator`). Its route is the assignment of that function, so each role has its provider's daily cap
+and the same fallback rule as any function (only to a route that is as local or more). Nothing is saved if one route is not allowed; removing a role removes its route.
+The Providers table of functions does not list the roles.
 
 ## Cost and the cap
 
