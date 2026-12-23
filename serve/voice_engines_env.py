@@ -133,7 +133,7 @@ def _then_note(name: str, spec: Dict, profile: str) -> str:
 def _then_argv(name: str, spec: Dict, root: Path, profile: str, platform: str) -> List[str]:
     """The command of an engine's last step: ZONOS3's native build runs by itself on Windows when this PC has the tools; the others are told, as before."""
     from serve import hw_profile
-    if name != "zonos3" or (platform or this_platform()) != "windows" or engine_needs.missing(name):
+    if name != "zonos3" or (platform or this_platform()) != "windows" or engine_needs.missing(name, root):
         return []
     return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(Path(__file__).resolve().parent.parent / spec["then"]), "-Venvs", str(root),
             "-Backend", hw_profile.native_backend(profile)]

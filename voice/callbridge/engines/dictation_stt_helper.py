@@ -51,6 +51,19 @@ import logging  # noqa: E402
 
 import numpy as np  # noqa: E402
 
+
+def _since_start() -> float | None:
+    """Seconds since this process was created: the interpreter, the package imports and this module's own imports are in it."""
+    try:
+        import psutil
+        return round(time.time() - psutil.Process().create_time(), 1)
+    except Exception:  # noqa: BLE001 - a measure, never a reason to fail
+        return None
+
+
+_BOOT_S = _since_start()                    # before the engine is made: what the start of the process cost
+_CREATED_S: float | None = None
+
 logging.basicConfig(level=logging.INFO, stream=sys.stderr,
                     format="%(name)s %(levelname)s %(message)s")
 log = logging.getLogger("dictation_stt_helper")
@@ -99,23 +112,30 @@ def _nuovo_motore(model, device, memory, compute, engine="whisper"):
 def _carica_e_riscalda(engine) -> dict:
     t0 = time.perf_counter()
     engine.load()
+    t1 = time.perf_counter()
     # Riscaldamento: la PRIMA trascrizione costruisce i piani cuDNN
     # e costava 17 s per 22 s di audio; le successive 11-13x
     # realtime. Lo si paga qui, non alla prima dettatura vera.
     engine.transcribe(np.zeros(16000, dtype=np.float32), "it")
+    t2 = time.perf_counter()
+    # where the time of a first start goes: the process (boot), the engine object (create: its imports), the weights (load), the first transcription (warm)
     return {"ok": True, "event": "ready", "model": engine.model_name,
             "device": engine.device, "precision": engine.precision,
             "vram_mb": _vram_mb(),
-            "load_s": round(time.perf_counter() - t0, 1)}
+            "boot_s": _BOOT_S, "create_s": _CREATED_S, "weights_s": round(t1 - t0, 1), "warm_s": round(t2 - t1, 1),
+            "load_s": round(t2 - t0, 1)}
 
 
 def main() -> int:
+    global _CREATED_S
+    t_create = time.perf_counter()
     engine = _nuovo_motore(
         os.environ.get("DICT_STT_MODEL"),
         os.environ.get("DICT_STT_DEVICE"),
         os.environ.get("DICT_STT_MEMORY"),
         os.environ.get("DICT_STT_COMPUTE"),
         os.environ.get("DICT_STT_ENGINE") or "whisper")
+    _CREATED_S = round(time.perf_counter() - t_create, 1)
     stdin = sys.stdin.buffer
 
     while True:

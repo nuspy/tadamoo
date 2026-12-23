@@ -132,11 +132,26 @@ def test_a_pc_without_cuda_starts_the_speech_to_text_on_the_nano_and_never_offer
     monkeypatch.setattr(hw_profile, "detect", lambda: "blackwell")
     assert voice_catalog.default_of("stt") == "cohere-transcribe-2"
     # ZONOS3 is built on the PC: without compilers it is not downloadable, and the reason names what is missing
-    monkeypatch.setattr(engine_needs, "built", lambda engine: False)
+    monkeypatch.setattr(engine_needs, "built", lambda engine, root=None: False)
     monkeypatch.setattr(engine_needs, "TOOLS", {"CMake": lambda: False, "Ninja": lambda: True})
     entry = voice_catalog.find("zonos3-mini-full")
     ok, why = voice_catalog.downloadable(entry)
     assert not ok and why == "needs:CMake" and "CMake" in voice_catalog.why_text(why)["en"] and "CMake" in voice_catalog.why_text(why)["it"]
-    monkeypatch.setattr(engine_needs, "built", lambda engine: True)
+    monkeypatch.setattr(engine_needs, "built", lambda engine, root=None: True)
     assert voice_catalog.downloadable(entry)[0]
     assert voice_catalog.downloadable(voice_catalog.find("kokoro"))[0]
+
+
+def test_the_avatar_and_the_decision_kernels_count_as_installed_only_with_their_compiled_part(tmp_path, monkeypatch):
+    """Same rule as ZONOS3: 'installed' is every file and binary present. The compiled part of MuseTalk's mmcv, and of the decision kernels where there is CUDA."""
+    from serve import engine_needs, hw_profile
+    assert engine_needs.environment_of("musetalk") == "avatar" and engine_needs.environment_of("zonos3full") == "zonos3"
+    monkeypatch.setattr(hw_profile, "detect", lambda: "blackwell")
+    for env_name, found in (("avatar", "avatar/Lib/site-packages/mmcv/_ext.cp310-win_amd64.pyd"), ("decision", "decision/Lib/site-packages/causal_conv1d_cuda.cp312-win_amd64.pyd")):
+        assert engine_needs.built(env_name, tmp_path) is False, env_name
+        target = tmp_path / found
+        target.parent.mkdir(parents=True)
+        target.write_text("x")
+        assert engine_needs.built(env_name, tmp_path) is True, env_name
+    monkeypatch.setattr(hw_profile, "detect", lambda: "cpu")
+    assert engine_needs.built("decision", tmp_path / "nowhere") is True, "the decision kernels are built only where there is CUDA"

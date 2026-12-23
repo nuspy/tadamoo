@@ -1,23 +1,28 @@
-"""What an engine needs on this PC beyond its download. An engine that is built from source on the PC (ZONOS3's native server) needs compilers; one whose
-program is already built needs nothing."""
+"""What an engine needs on this PC beyond its download. An engine whose native part is built from source on the PC (ZONOS3's server, MuseTalk's mmcv, the decision
+kernels) is installed only with that part, and needs compilers to get it; one that needs no build needs nothing."""
 from __future__ import annotations
 
 import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Callable, Dict, List
+from typing import Callable, Dict, List, Optional
 
 from serve import userdata
 
-# engine -> the folder of voice-engines that holds its built program
-BUILT = {"zonos3": "zonos3/bin"}
-NEEDS_BUILD = ("zonos3",)
+# environment -> where its built part is, as a pattern under voice-engines (checked on a finished install)
+BUILT = {"zonos3": "zonos3/bin/*", "avatar": "avatar/**/mmcv/_ext*", "decision": "decision/**/causal_conv1d_cuda*"}
+NEEDS_BUILD = tuple(BUILT)
+CUDA_ONLY = ("decision",)                                       # its kernels are built only where there is CUDA
 
 
-def _kind(engine: str) -> str:
-    """The family of engines that share one build: the light and the complete ZONOS3 are the same program."""
-    return "zonos3" if engine.startswith("zonos3") else engine
+def environment_of(engine: str) -> str:
+    """The environment an engine of the voice catalog runs in (musetalk -> avatar, zonos3full -> zonos3), or the name itself."""
+    from serve import voice_engines_env
+    for name, spec in voice_engines_env.manifest()["engines"].items():
+        if engine == name or engine in spec.get("serves", []):
+            return name
+    return engine
 
 
 def _visual_studio() -> bool:
@@ -40,25 +45,37 @@ def _compiler() -> bool:
     return _visual_studio() if os.name == "nt" else bool(shutil.which("cc") or shutil.which("gcc") or shutil.which("clang"))
 
 
+COMPILER = "a C++ compiler (Visual Studio Build Tools with the C++ workload)" if os.name == "nt" else "a C++ compiler (gcc or clang)"
 TOOLS: Dict[str, Callable[[], bool]] = {
-    "a C++ compiler (Visual Studio Build Tools with the C++ workload)" if os.name == "nt" else "a C++ compiler (gcc or clang)": _compiler,
+    COMPILER: _compiler,
     "CMake": lambda: bool(shutil.which("cmake")),
     "Ninja": lambda: bool(shutil.which("ninja")),
     "Rust (cargo)": _cargo,
 }
+# what building each one takes (names of TOOLS, and the CUDA toolkit where the build is for CUDA)
+BUILD_TOOLS = {"zonos3": list(TOOLS), "avatar": [COMPILER], "decision": [COMPILER, "the CUDA toolkit (nvcc)"]}
+TOOLS["the CUDA toolkit (nvcc)"] = lambda: bool(shutil.which("nvcc"))
 
 
-def built(engine: str, root: Path | None = None) -> bool:
-    """True when the engine has its native program (or needs none): `root` is the folder of the engines' environments, voice-engines of the user data by default."""
-    folder = BUILT.get(_kind(engine))
-    if not folder:
+def _needs_cuda_here(env: str) -> bool:
+    if env not in CUDA_ONLY:
         return True
-    where = (root or userdata.path("voice-engines")) / folder
-    return where.is_dir() and any(p.is_file() for p in where.iterdir())
+    from serve import hw_profile
+    return hw_profile.cuda(hw_profile.detect())
 
 
-def missing(engine: str) -> List[str]:
-    """The tools this PC lacks to make `engine` run: empty for an engine that needs no build here, or whose program is already built."""
-    if _kind(engine) not in NEEDS_BUILD or built(engine):
+def built(engine: str, root: Optional[Path] = None) -> bool:
+    """True when the engine has its native part (or needs none here): `root` is the folder of the engines' environments, voice-engines of the user data by default."""
+    env = environment_of(engine)
+    pattern = BUILT.get(env)
+    if not pattern or not _needs_cuda_here(env):
+        return True
+    return any(p.is_file() for p in (root or userdata.path("voice-engines")).glob(pattern))
+
+
+def missing(engine: str, root: Optional[Path] = None) -> List[str]:
+    """The tools this PC lacks to make `engine` run: empty for an engine that needs no build here, or whose native part is already built."""
+    env = environment_of(engine)
+    if env not in BUILD_TOOLS or built(engine, root):
         return []
-    return [name for name, have in TOOLS.items() if not have()]
+    return [name for name in BUILD_TOOLS[env] if name in TOOLS and not TOOLS[name]()]

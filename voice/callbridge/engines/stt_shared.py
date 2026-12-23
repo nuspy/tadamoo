@@ -291,10 +291,10 @@ class SharedSttEngine:
             self.info = self._request_locked({"cmd": "load"})
             self._applicato = voluto
             self.state = "running"
-            log.info("STT: whisper '%s' pronto su %s (%s) in %.1fs (VRAM %s MB)",
+            log.info("STT: '%s' pronto su %s (%s) in %.1fs (VRAM %s MB); avvio del processo %s s, oggetto del motore %s s, pesi %s s, primo riscaldamento %s s",
                      self.info.get("model"), self.info.get("device"),
                      self.info.get("precision"), self.info.get("load_s") or 0,
-                     self.info.get("vram_mb"))
+                     self.info.get("vram_mb"), self.info.get("boot_s"), self.info.get("create_s"), self.info.get("weights_s"), self.info.get("warm_s"))
             if (self.info.get("device") != "cuda"
                     and self._device_effettivo(voluto[1], voluto[2]) == "cuda"):
                 # Ripiego silenzioso su CPU = ~20x piu' lento: va detto forte.

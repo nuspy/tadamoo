@@ -178,7 +178,7 @@ class Installer:
                 if not engine_needs.built(name, base):                       # the environment is there and stays; what is missing is told by name
                     made.remove(name)
                     (base / (name + PARTIAL)).unlink(missing_ok=True)
-                    lacking = engine_needs.missing(name)
+                    lacking = engine_needs.missing(name, base)
                     raise _Failed(f"{name}: its native program is not built" + (f" and this PC lacks: {', '.join(lacking)}" if lacking else ": run its build step again"))
                 (base / (name + PARTIAL)).unlink(missing_ok=True)
                 made.remove(name)
