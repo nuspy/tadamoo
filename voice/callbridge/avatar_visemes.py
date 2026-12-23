@@ -22,7 +22,6 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
-import cv2
 import numpy as np
 
 from .avatar_assets import FRAME_FILE, VISEMES_DIR as FOLDER
@@ -72,6 +71,7 @@ _TONGUE = np.array([90, 100, 200], np.float32)
 
 def frame_of(img: np.ndarray, p1, p2) -> tuple[np.ndarray, dict]:
     """The upright mouth frame cut from `img` and its description (size, `inv`, mouth centre and width in sprite pixels, roll)."""
+    import cv2                                                    # the sprites need OpenCV; the voice service starts without it
     p1, p2 = np.array(p1, dtype=float), np.array(p2, dtype=float)
     d = p2 - p1
     mw = float(np.hypot(*d))
@@ -105,6 +105,7 @@ def _smooth(t: np.ndarray) -> np.ndarray:
 
 def render(crop: np.ndarray, cx: float, cy: float, mw: float, shape: Shape) -> np.ndarray:
     """The BGRA sprite of `shape` on the upright frame `crop`, the mouth centred at (cx, cy) and `mw` pixels wide."""
+    import cv2                                                    # the sprites need OpenCV; the voice service starts without it
     h, w = crop.shape[:2]
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
     dx, dy = xs - cx, ys - cy
@@ -139,6 +140,7 @@ def render(crop: np.ndarray, cx: float, cy: float, mw: float, shape: Shape) -> n
 
 def write_sprites(img: np.ndarray, p1, p2, dest: Path) -> dict:
     """Writes `dest/visemes/<V>.png` for every viseme and `frame.json`; returns the frame. `p1`, `p2` are the mouth corners in poster pixels."""
+    import cv2                                                    # the sprites need OpenCV; the voice service starts without it
     crop, frame = frame_of(img, p1, p2)
     out = dest / FOLDER
     out.mkdir(parents=True, exist_ok=True)
@@ -154,6 +156,7 @@ def write_sprites(img: np.ndarray, p1, p2, dest: Path) -> dict:
 
 def sheet_png(folder: Path, columns: int = 5) -> bytes | None:
     """One PNG with every sprite drawn over the photo's own frame, labelled, for a person to look at; None when the folder has no sprites."""
+    import cv2                                                    # the sprites need OpenCV; the voice service starts without it
     out = folder / FOLDER
     tiles = []
     base = cv2.imread(str(out / "sil.png"), cv2.IMREAD_UNCHANGED)
