@@ -815,20 +815,27 @@ sealed class Installer
         string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         string quoted = module.Replace("'", "''");
         string block = CliBegin + "\r\n" + "if (Test-Path -LiteralPath '" + quoted + "') { Import-Module '" + quoted + "' -ErrorAction SilentlyContinue; if (Get-Command Enable-TaDaMooPrefix -ErrorAction SilentlyContinue) { Enable-TaDaMooPrefix } }" + "\r\n" + CliEnd + "\r\n";
-        foreach (var profile in new[] { Path.Combine(docs, "WindowsPowerShell", "profile.ps1"), Path.Combine(docs, "PowerShell", "profile.ps1") })
+        void Write(string profile)
         {
-            if (o.DryRun) { log.Line("would write the TaDaMoo block in " + profile); continue; }
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(profile));
-                string text = File.Exists(profile) ? File.ReadAllText(profile) : "";
-                int a = text.IndexOf(CliBegin, StringComparison.Ordinal), b = a < 0 ? -1 : text.IndexOf(CliEnd, a, StringComparison.Ordinal);
-                if (a >= 0 && b > a) text = text.Remove(a, b + CliEnd.Length - a).TrimStart('\r', '\n');
-                if (text.Length > 0 && !text.EndsWith("\n")) text += "\r\n";
-                File.WriteAllText(profile, text + block, new UTF8Encoding(true));
-                log.Line(Tr.T("Riga di comando scritta in ", "Command line written in ") + profile);
-            }
-            catch (Exception e) { log.Line(Tr.T("Avviso: non riesco a scrivere ", "Warning: cannot write ") + profile + ": " + e.Message); }
+            Directory.CreateDirectory(Path.GetDirectoryName(profile));
+            string text = File.Exists(profile) ? File.ReadAllText(profile) : "";
+            int a = text.IndexOf(CliBegin, StringComparison.Ordinal), b = a < 0 ? -1 : text.IndexOf(CliEnd, a, StringComparison.Ordinal);
+            if (a >= 0 && b > a) text = text.Remove(a, b + CliEnd.Length - a).TrimStart('\r', '\n');
+            if (text.Length > 0 && !text.EndsWith("\n")) text += "\r\n";
+            File.WriteAllText(profile, text + block, new UTF8Encoding(true));
+        }
+        // The person's own profile first. Where it cannot be written (a Documents folder that OneDrive or a security program guards) the setup, which runs as an administrator,
+        // writes the same block in the profile of the same PowerShell that every user of this PC loads, and says so.
+        string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows), programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        foreach (var (profile, everyone) in new[] { (Path.Combine(docs, "WindowsPowerShell", "profile.ps1"), Path.Combine(winDir, "System32", "WindowsPowerShell", "v1.0", "profile.ps1")),
+                                                     (Path.Combine(docs, "PowerShell", "profile.ps1"), Path.Combine(programFiles, "PowerShell", "7", "profile.ps1")) })
+        {
+            if (o.DryRun) { log.Line("would write the TaDaMoo block in " + profile + " (else in " + everyone + ")"); continue; }
+            try { Write(profile); log.Line(Tr.T("Riga di comando scritta in ", "Command line written in ") + profile); continue; }
+            catch (Exception e) { log.Line(Tr.T("Non riesco a scrivere ", "Cannot write ") + profile + ": " + e.Message); }
+            if (!Directory.Exists(Path.GetDirectoryName(everyone))) { log.Line(Tr.T("Avviso: non riesco a scrivere ", "Warning: cannot write ") + profile + Tr.T(" e questo PowerShell non c'è per tutti gli utenti.", " and this PowerShell is not installed for every user.")); continue; }
+            try { Write(everyone); log.Line(Tr.T("Riga di comando scritta per tutti gli utenti di questo PC in ", "Command line written for every user of this PC in ") + everyone); }
+            catch (Exception e) { log.Line(Tr.T("Avviso: non riesco a scrivere ", "Warning: cannot write ") + profile + Tr.T(" né ", " nor ") + everyone + ": " + e.Message); }
         }
         WindowsTerminalProfiles(module);
         log.Line(Tr.T("Se PowerShell 5.1 non carica il profilo, serve: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned (non lo cambio io).",
@@ -904,11 +911,11 @@ sealed class Installer
     {
         // Precompiled here because the program folder is not writable afterwards: without it Python recompiles at every start.
         if (o.DryRun) return;
-        int code = Run(VenvPy, "-m compileall -q -j 0 serve", o.Root, 600000);
+        int code = Run(VenvPy, "-m compileall -q -j 0 -x \"[\\\\/]tests[\\\\/]\" serve", o.Root, 600000);
         if (code != 0) log.Line($"compileall: code {code} (not fatal)");
         if (File.Exists(VoicePy))
         {
-            code = Run(VoicePy, "-m compileall -q -j 0 voice", o.Root, 600000);
+            code = Run(VoicePy, "-m compileall -q -j 0 -x \"[\\\\/]tests[\\\\/]\" voice", o.Root, 600000);
             if (code != 0) log.Line($"compileall voice: code {code} (not fatal)");
         }
     }

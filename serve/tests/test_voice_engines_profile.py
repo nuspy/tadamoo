@@ -155,3 +155,18 @@ def test_the_avatar_and_the_decision_kernels_count_as_installed_only_with_their_
         assert engine_needs.built(env_name, tmp_path) is True, env_name
     monkeypatch.setattr(hw_profile, "detect", lambda: "cpu")
     assert engine_needs.built("decision", tmp_path / "nowhere") is True, "the decision kernels are built only where there is CUDA"
+
+
+def test_the_descriptions_of_the_catalog_say_no_cuda_or_vram_on_a_pc_without_an_nvidia_card(monkeypatch):
+    from serve import hw_profile, voice_catalog as vc
+    entry = vc.find("zonos3-mini-full")
+    monkeypatch.setattr(hw_profile, "detect", lambda: "blackwell")
+    cuda = vc.public(entry, "D:/none")
+    assert "VRAM" in cuda["notes"]["en"] and "ggml/CUDA" in cuda["venv"]["en"]
+    monkeypatch.setattr(hw_profile, "detect", lambda: "cpu")
+    for other in ("zonos3-mini", "zonos3-mini-full", "xtts-v2", "dia-1.6b", "whisper-small"):
+        row = vc.public(vc.find(other), "D:/none")
+        for field in ("notes", "venv"):
+            for lang in ("en", "it"):
+                text = (row[field] or {}).get(lang, "") if isinstance(row[field], dict) else str(row[field] or "")
+                assert "VRAM" not in text and "CUDA" not in text.replace("CUDA, ", ""), (other, field, lang, text[:120])

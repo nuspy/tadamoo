@@ -90,9 +90,10 @@
     body.append(bar);
     if (running()) {
       const done = S.install.results.length, total = S.install.plan.length;
-      const p = el("p", "rea-hint", T("rea.progress", Math.min(done + 1, total), total, S.install.current ? name(S.install.current) : ""));
-      p.setAttribute("role", "status");
-      body.append(p);
+      const cur = S.install.current;
+      const parts = S.install.plan.map((id, i) => ({ name: name(id), state: i < done ? "done" : id === cur ? "running" : "pending" }));
+      body.append(window.ProgressBar.render({ id: "rea-bar", title: T("rea.tools.h"), phase: "install", fraction: total ? done / total : 0, parts,
+        step: T("rea.progress", Math.min(done + 1, total), total, cur ? name(cur) : "") }));
     }
     body.append(el("p", "rea-hint", T("rea.uac")));
     const res = results();

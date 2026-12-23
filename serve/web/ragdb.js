@@ -122,7 +122,7 @@
     st.importing = true; st.importResult = null; repaint();
     const r = await api("POST", "api/rag/db/import", { archives: ids });
     if (!r.ok) { st.importing = false; say(why(r), true); return; }
-    const done = await follow(r.data.job, j => { st.stage = j.stage; st.progress = j.pages ? T("rd.import.progress", j.page, j.pages) : ""; });
+    const done = await follow(r.data.job, j => { st.stage = j.stage; st.page = j.page || 0; st.pages = j.pages || 0; st.progress = j.pages ? T("rd.import.progress", j.page, j.pages) : ""; });
     st.importing = false;
     if (done.state === "done") { st.importResult = done.result; st.note = T("rd.import.finished", done.result.imported.length); st.bad = done.result.failed.length > 0; await load(); changed(); } else say(done.error || T("rd.import.failed"), true);
     repaint();
@@ -239,7 +239,7 @@
     box.append(el("h4", "rg-h2", T("rd.import.title")));
     box.append(el("p", "rg-help", n ? T("rd.import.waiting", n) : T("rd.import.none")), el("p", "rg-help", T("rd.import.help")));
     if (n) box.append(btn(st.importing ? T("rd.running") : T("rd.import.go"), "primary", importAll));
-    if (st.importing && st.progress) box.append(el("p", "rg-help", st.progress));
+    if (st.importing) box.append(window.ProgressBar.render({ id: "rd-bar", title: T("rd.import.title"), phase: "install", fraction: st.pages ? st.page / st.pages : 0, step: st.progress || st.stage || "" }));
     if (st.importResult) {
       const ul = el("ul", "rd-howto");
       st.importResult.imported.forEach(r => ul.append(el("li", "", T("rd.import.done", r.name || r.archive, r.chunks, r.vectors, r.blocks + r.images))));

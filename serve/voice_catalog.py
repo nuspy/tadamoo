@@ -35,6 +35,27 @@ def default_of(service: str) -> str:
     return DEFAULTS.get(service, "")
 
 
+# What the descriptions say about CUDA and VRAM is true for a PC with an NVIDIA card; on one without, the same sentence says what happens there.
+_NO_CUDA = (("torch with CUDA", "torch (the CPU build, on this PC)"), ("PyTorch with CUDA", "PyTorch (the CPU build, on this PC)"), ("ggml/CUDA", "ggml"),
+            ("; a CUDA build of torch is needed to use the GPU.", "; on this PC it runs on the CPU."), ("of VRAM", "of memory"),
+            ("torch con CUDA", "torch (la versione CPU, su questo PC)"), ("PyTorch con CUDA", "PyTorch (la versione CPU, su questo PC)"),
+            ("; per usare la GPU serve la build CUDA di torch.", "; su questo PC gira sulla CPU."), ("di VRAM", "di memoria"))
+
+
+def for_this_pc(text):
+    """A description (a string, or {"en", "it"}) as it reads on this PC: the CUDA and VRAM words only where there is an NVIDIA card."""
+    from serve import hw_profile
+    if text is None or hw_profile.cuda(hw_profile.detect()):
+        return text
+    if isinstance(text, dict):
+        return {k: for_this_pc(v) for k, v in text.items()}
+    if not isinstance(text, str):
+        return text
+    for old, new in _NO_CUDA:
+        text = text.replace(old, new)
+    return text
+
+
 def _t(en: str, it: str) -> dict:
     return {"en": en, "it": it}
 
@@ -859,5 +880,5 @@ def public(entry: dict, root: str) -> dict:
     return {"id": entry["id"], "name": entry["name"], "engine": entry["engine"], "family": entry["family"], "size": entry["size"],
             "license": {"id": entry["license"], "name": lic["name"]}, "noncommercial": entry["noncommercial"],
             "selectable": entry["selectable"], "sha256": entry["sha256"], "kind": entry["kind"], "folder": folder_of(entry), "installed": installed(entry, root), "verify": bool(entry["verify"]), "verify_fields": list(entry["verify"]),
-            "downloadable": ok, "not_downloadable": why, "not_downloadable_text": why_text(why) if not ok else None, "languages": entry["languages"], "notes": entry["notes"], "venv": entry["venv"],
+            "downloadable": ok, "not_downloadable": why, "not_downloadable_text": why_text(why) if not ok else None, "languages": entry["languages"], "notes": for_this_pc(entry["notes"]), "venv": for_this_pc(entry["venv"]),
             "parts": ({"installed": piper_voices(entry, root), "total": len(entry["probe"])} if entry["id"] == "piper" else None)}

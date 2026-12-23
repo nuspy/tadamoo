@@ -27,7 +27,7 @@ class ProgressBarPageTest(unittest.TestCase):
     def test_the_pages_that_download_use_it_and_load_it_first(self):
         self.assertLess(HTML.index("web/progressbar.js"), HTML.index("web/voicedl.js"))
         self.assertIn("progressbar.css", HTML)
-        for page in ("voicedl.js", "voiceenv.js", "download.js", "models.js", "decision.js", "llamacpp.js", "skills.js", "engines.js"):
+        for page in ("voicedl.js", "voiceenv.js", "download.js", "models.js", "decision.js", "llamacpp.js", "skills.js", "engines.js", "rea.js", "ragdb.js"):
             self.assertIn("window.ProgressBar.render(", (WEB / page).read_text(encoding="utf-8"), page)
 
 
