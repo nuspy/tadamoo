@@ -193,12 +193,15 @@ class Keys:
     def _hash(key: str) -> str:
         return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
-    def create(self, name: str, auth: Any = None) -> str:
-        """A new key for the client (one it had before stops working) with its authorization (the "Full" set unless given). The key is returned here and kept nowhere."""
+    def create(self, name: str, auth: Any = None, key: Optional[str] = None) -> str:
+        """A new key for the client (one it had before stops working) with its authorization (the "Full" set unless given). The key is returned here and kept nowhere.
+        `key`: the one the person chose for it (12 to 200 letters, digits and . _ ~ + / = -) instead of a made one: the client program keeps the same text in its vault."""
         if not NAME_RX.fullmatch(name or "") or name.lower() == ANONYMOUS:
             raise ValueError("the name is 1 to 40 letters, digits, spaces, dots, dashes or underscores, and not \"anonymous\"")
         auth = clean_auth(auth)
-        key = "a2a_" + secrets.token_urlsafe(32)
+        if key is not None and not re.fullmatch(r"[A-Za-z0-9._~+/=\-]{12,200}", str(key)):
+            raise ValueError("a key chosen by the person is 12 to 200 letters, digits or . _ ~ + / = -")
+        key = str(key) if key is not None else "a2a_" + secrets.token_urlsafe(32)
         with self._lock:
             data = self._read()
             data[name] = {"hash": self._hash(key), "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"), **auth}

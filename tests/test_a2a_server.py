@@ -458,3 +458,33 @@ def test_the_anonymous_caller_has_its_own_tasks_and_the_set_the_person_chose_for
     assert server.call("POST", "/a2a/message:send", {"message": {"parts": [{"text": "x"}]}}, key=None)[0] == 403
     with pytest.raises(ValueError):
         a2a.KEYS.create("anonymous")
+
+
+def test_a_key_the_person_chose_is_kept_as_a_hash_and_works_and_a_weak_form_is_refused(server):
+    key = "tdm--ak-123546798"
+    assert a2a.KEYS.create("pluto-mini", {"set": "Read only"}, key) == key
+    assert a2a.KEYS.verify(key) == "pluto-mini"
+    for bad in ("short", "has space in it 123456", "x" * 201):
+        try:
+            a2a.KEYS.create("other", None, bad)
+        except ValueError:
+            continue
+        raise AssertionError(bad)
+
+
+def test_the_token_of_an_a2a_agent_comes_from_the_vault_only_for_the_address_the_entry_names(tmp_path, monkeypatch):
+    from tadamoo.tools.extra import a2a_token
+    from tadamoo.vault import Vault
+    vault = Vault(tmp_path / "vault")
+    vault.put("pluto_mini", kind="login", label="TaDaMoo on Pluto-Mini", fields={"username": "Pluto-Mini", "password": "a2a_secret_value_123"}, hosts=["100.103.162.55"])
+    entry = {"url": "http://100.103.162.55:7232", "token_vault": "pluto_mini.password"}
+    assert a2a_token(entry, tmp_path / "vault") == "a2a_secret_value_123"
+    other = {"url": "http://100.9.9.9:7232", "token_vault": "pluto_mini.password"}
+    try:
+        a2a_token(other, tmp_path / "vault")
+    except ValueError as e:
+        assert "100.9.9.9" in str(e)
+    else:
+        raise AssertionError("the entry names one address: another is refused")
+    monkeypatch.setenv("TOKEN_VAR", "from-env")
+    assert a2a_token({"url": "http://x", "token_env": "TOKEN_VAR"}) == "from-env"

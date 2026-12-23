@@ -95,7 +95,7 @@ def register_extra_tools(registry: Any, config: Any = None, *, workspace: Any = 
             added.append("delegate_to_acp_agent")
     if "ask_a2a_agent" in chosen:
         remote = read_agents(directory, "a2a_agents.json", "url")
-        if remote and _register_a2a(registry, remote, cancel):
+        if remote and _register_a2a(registry, remote, cancel, _get(config, "vault_dir") or None):
             added.append("ask_a2a_agent")
     if "find_online_capability" in chosen and capabilities is not None:       # with the capability index: the search online for a missing MCP server or skill
         from tadamoo.discovery.tool import register_discovery_tools
@@ -148,7 +148,25 @@ def _register_acp(registry: Any, agents: Dict[str, Dict[str, Any]], workspace: A
     return True
 
 
-def _register_a2a(registry: Any, agents: Dict[str, Dict[str, Any]], cancel: Optional[threading.Event]) -> bool:
+def a2a_token(entry: Dict[str, Any], vault_dir: Any = None) -> str:
+    """The bearer token of an A2A agent: from the person's vault (`token_vault`: "ENTRY.FIELD", sent only to the sites the entry names, its address without the port) or, failing that,
+    from the environment variable `token_env` names."""
+    ref = str(entry.get("token_vault") or "")
+    if ref:
+        if not vault_dir:
+            raise ValueError("the agent names a vault entry and this program has no vault")
+        from urllib.parse import urlsplit
+        from tadamoo.secrets_broker import SecretDestinationError
+        from tadamoo.vault import Vault, VaultError
+        host = (urlsplit(str(entry.get("url") or "")).hostname or "").lower()
+        try:
+            return Vault(vault_dir).resolve("{{vault:" + ref + "}}", hosts=[host])
+        except (VaultError, SecretDestinationError, ValueError) as exc:
+            raise ValueError(f"the vault entry {ref} could not be used for {host}: {exc}") from None
+    return os.environ.get(str(entry.get("token_env") or ""), "")
+
+
+def _register_a2a(registry: Any, agents: Dict[str, Dict[str, Any]], cancel: Optional[threading.Event], vault_dir: Any = None) -> bool:
     from tadamoo.a2a import A2AError, ask_agent
 
     def ask(agent: str, message: str, timeout: float = 600.0) -> Any:
@@ -158,7 +176,10 @@ def _register_a2a(registry: Any, agents: Dict[str, Dict[str, Any]], cancel: Opti
         if problem:
             return problem
         entry = agents[agent]
-        token = os.environ.get(str(entry.get("token_env") or ""), "")
+        try:
+            token = a2a_token(entry, vault_dir)
+        except ValueError as exc:
+            return f"The A2A agent '{agent}' was not asked: {exc}"
         try:
             return ask_agent(str(entry["url"]), message, token=token, cancel=cancel, wait_s=min(max(float(timeout), 5.0), 3600.0))
         except A2AError as exc:

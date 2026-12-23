@@ -83,10 +83,10 @@ def _auth_of(req: Dict[str, Any]) -> Any:
 
 
 def create_key(req: Any) -> Dict[str, str]:
-    if not isinstance(req, dict) or not set(req) <= {"name", "set", "inline"} or not isinstance(req.get("name"), str):
-        raise A2ASettingsError('send {"name": "...", "set": "<a set of the list>"} or {"name", "inline": {...}}')
+    if not isinstance(req, dict) or not set(req) <= {"name", "set", "inline", "key"} or not isinstance(req.get("name"), str) or ("key" in req and not isinstance(req["key"], str)):
+        raise A2ASettingsError('send {"name": "...", "set": "<a set of the list>"} or {"name", "inline": {...}}, and "key" to give the one the person chose')
     try:
-        return {"name": req["name"], "key": a2a_server.KEYS.create(req["name"], _auth_of(req))}
+        return {"name": req["name"], "key": a2a_server.KEYS.create(req["name"], _auth_of({k: v for k, v in req.items() if k != "key"}), req.get("key"))}
     except ValueError as e:
         raise A2ASettingsError(str(e)) from None
 
