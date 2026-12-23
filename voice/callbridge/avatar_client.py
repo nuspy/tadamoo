@@ -39,6 +39,8 @@ PYTHON_ENV = "TADAMOO_AVATAR_PYTHON"
 def _default_python() -> str:
     """The Python of the avatar environment in TaDaMoo's own `voice-engines` folder, when it is there."""
     from serve import userdata
+    if (Path(userdata.path("voice-engines")) / "avatar.installing").exists():        # its install job is running: the environment is half made
+        return ""
     for rel in ("Scripts/python.exe", "bin/python"):
         found = Path(userdata.path("voice-engines")) / "avatar" / rel
         if found.is_file():

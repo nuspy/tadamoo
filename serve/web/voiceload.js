@@ -168,13 +168,17 @@
   }
   const STT_ENGINES = [["cohere", "Cohere Transcribe 2", "cohere-transcribe-2"], ["whisper", "Whisper", "whisper-small"]];   // the engine, its name (a product name, the same in every language), the model a switch to it starts on
   const engineOf = id => { const m = entry("stt", id); return m && m.engine ? m.engine : (id || "").startsWith("cohere") ? "cohere" : "whisper"; };
+  function firstOf(engine, fallback) {                  // the weight a switch to the engine starts on: one that is installed, else the smallest (never a big one that this PC may not run)
+    const mine = catalog("stt").models.filter(m => m.selectable !== false && engineOf(m.id) === engine);
+    return (mine.find(m => m.installed) || mine.slice().sort((a, b) => (a.size || 1e18) - (b.size || 1e18))[0] || { id: fallback }).id;
+  }
   function sttEngineSwitch(f) {                         // speech to text has two engines; one choice here, each engine's own settings are in Settings > Voice
     const now = engineOf(f.model), wrap = el("div", "vl-field"), group = el("div", "vl-seg");
     wrap.append(el("span", "vl-seg-l", T("vl.stt.engine")));
     group.setAttribute("role", "radiogroup");
     group.setAttribute("aria-label", T("vl.stt.engine"));
     STT_ENGINES.forEach(([id, name, first]) => {
-      const b = btn(name, id === now ? "primary" : "", () => { if (id !== now) write(f.id, "api/voice/select", { service: f.id, model: first }); }, "vl-engine-" + id);
+      const b = btn(name, id === now ? "primary" : "", () => { if (id !== now) write(f.id, "api/voice/select", { service: f.id, model: firstOf(id, first) }); }, "vl-engine-" + id);
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", id === now ? "true" : "false");
       group.append(b);

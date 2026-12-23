@@ -97,7 +97,7 @@ class VenvTtsEngine:
     @property
     def available(self) -> bool:
         return bool(self._python and os.path.isfile(self._python)
-                    and os.path.isfile(self._helper))
+                    and os.path.isfile(self._helper) and not (self.spec.venv and catalog.env_installing(self._cfg, self.spec.venv)))
 
     def load(self) -> None:
         """Avvia il subprocess (NON carica il modello: quello e' alla 1a sintesi)."""
@@ -108,6 +108,8 @@ class VenvTtsEngine:
         if self._proc is not None and self._proc.poll() is None:
             return
         models_store.require(catalog.model_id(self._cfg, self.spec))
+        if self.spec.venv:
+            catalog.wait_env_installed(self._cfg, self.spec.venv)       # not on a half-made environment
         if not os.path.isfile(self._python):
             raise FileNotFoundError(
                 f"venv {self.spec.name} non trovato: {self._python}")

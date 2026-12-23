@@ -35,6 +35,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import models_store
+from . import catalog
 
 log = logging.getLogger("callbridge.engines.stt_shared")
 
@@ -97,10 +98,9 @@ def _comando_helper(python: str = "") -> list[str]:
 
 def python_cohere(cfg) -> str:
     """The Python of Cohere Transcribe 2's own environment (voice-engines/cohere), "" when it is not there."""
-    from . import catalog
     sub = ("Scripts", "python.exe") if os.name == "nt" else ("bin", "python")
     path = os.path.join(catalog.venv_root(cfg), "cohere", *sub)
-    return path if os.path.isfile(path) else ""
+    return path if os.path.isfile(path) and not catalog.env_installing(cfg, "cohere") else ""
 
 
 def _errore_cuda(e: Exception) -> bool:
@@ -119,6 +119,7 @@ class SharedSttEngine:
         self._lock = threading.Lock()
         self.state = "stopped"          # stopped | loading | running | error
         self.error: str | None = None
+        self.note = ""                  # what the loading is waiting for, while it waits
         self.info: dict = {}            # risposta "ready" dell'helper
         self._voluto = self._leggi(cfg)
         self._applicato: tuple | None = None   # cosa ha caricato il processo vivo
@@ -182,6 +183,7 @@ class SharedSttEngine:
             "pid": self.pid,
             "vram_mb": self.info.get("vram_mb") if vivo else None,
             "error": self.error,
+            "note": self.note if self.state == "loading" else "",
         }
 
     # --- processo -----------------------------------------------------------
@@ -203,6 +205,7 @@ class SharedSttEngine:
         radice = Path(__file__).resolve().parents[2]   # call-bridge/
         python = ""
         if motore == "cohere":
+            catalog.wait_env_installed(self.cfg, "cohere", self._nota)        # the helper starts when the install job is over, not on its half-made environment
             python = python_cohere(self.cfg)
             if not python:
                 raise RuntimeError("Cohere Transcribe 2 needs its own Python environment (voice-engines/cohere), which is not installed: python -m serve.voice_engines_env install --engine cohere")
@@ -213,6 +216,10 @@ class SharedSttEngine:
         threading.Thread(target=self._drain_stderr, args=(self._proc,),
                          name="stt-shared-stderr", daemon=True).start()
         log.info("STT: processo avviato (pid %d)", self._proc.pid)
+
+    def _nota(self, testo: str) -> None:
+        self.note = testo
+        log.info("STT: %s", testo)
 
     def _drain_stderr(self, proc: subprocess.Popen) -> None:
         if proc.stderr is None:
@@ -276,7 +283,7 @@ class SharedSttEngine:
         if vivo and self._applicato == voluto:
             self.state = "running"      # nulla da ricaricare (es. A -> B -> A)
             return
-        self.state, self.error = "loading", None
+        self.state, self.error, self.note = "loading", None, ""
         try:
             if vivo:
                 self._kill_locked()      # configurazione cambiata: processo nuovo

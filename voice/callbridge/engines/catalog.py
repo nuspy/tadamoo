@@ -195,6 +195,27 @@ def venv_root(cfg) -> str:
     return (getattr(cfg, "tts_venvs_dir", "") or "").strip() or engines_dir()
 
 
+PARTIAL = ".installing"      # beside an environment's folder while its install job runs (serve/voice_engines_jobs.py)
+
+
+def env_installing(cfg, name: str) -> bool:
+    """True while the install job of the environment `name` is running: its python.exe may exist before its packages do."""
+    return os.path.exists(os.path.join(venv_root(cfg), name + PARTIAL))
+
+
+def wait_env_installed(cfg, name: str, say=lambda text: None, limit_s: float = 7200.0, poll_s: float = 2.0) -> None:
+    """Waits for the install job of the environment `name` to end; `say` is told once that it is waiting."""
+    import time
+    if not env_installing(cfg, name):
+        return
+    say("ambiente in installazione")
+    end = time.monotonic() + limit_s
+    while env_installing(cfg, name):
+        if time.monotonic() > end:
+            raise RuntimeError(f"the environment {name} is still being installed after {int(limit_s)} s")
+        time.sleep(poll_s)
+
+
 def venv_python(cfg, s: EngineSpec) -> str:
     """Python del venv del motore ("" se il motore non ne usa uno)."""
     if not s.venv:
@@ -223,7 +244,7 @@ def disponibile(cfg, s: EngineSpec, router=None) -> bool:
     if s.id == "kokoro":
         return True
     py = venv_python(cfg, s)
-    return bool(py and os.path.isfile(py) and os.path.isfile(helper_path(s)))
+    return bool(py and os.path.isfile(py) and os.path.isfile(helper_path(s)) and not env_installing(cfg, s.venv))
 
 
 def voci(cfg, s: EngineSpec, router=None) -> list[dict]:

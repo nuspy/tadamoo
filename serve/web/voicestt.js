@@ -30,17 +30,21 @@
     return w;
   }
 
+  function firstOf(engine) {                            // the weight a switch to the engine starts on: one that is installed, else the smallest (never a big one that this PC may not run)
+    const mine = models.filter(m => m.selectable !== false && engineOf(m.id) === engine);
+    return (mine.find(m => m.installed) || mine.slice().sort((a, b) => (a.size || 1e18) - (b.size || 1e18))[0] || { id: ENGINES[engine].first }).id;
+  }
   function engineBlock(api, engine) {
     const box = el("div", "vs-block"), active = engineOf(current) === engine, h = el("h4", "vs-h", ENGINES[engine].name);
     h.id = "vs-h-" + engine;
     box.setAttribute("aria-labelledby", h.id);
     box.append(h, el("p", "vs-chip " + (active ? "vs-on" : ""), active ? T("vs.active") : T("vs.inactive")));
     const mine = models.filter(m => m.selectable !== false && engineOf(m.id) === engine).map(m => [m.id, nameOf(m)]);
-    const value = active ? current : ENGINES[engine].first;
+    const value = active ? current : firstOf(engine);
     box.append(select("vs-model-" + engine, engine === "cohere" ? T("vs.weight") : T("vs.size"), mine, value, v => choose(api, v), !active),
       el("p", "vt-help", engine === "cohere" ? T("vs.cohere.help") : T("vs.whisper.help")));
     if (engine === "cohere" && window.VoiceEnv) box.append(window.VoiceEnv.slot(api, "cohere", true));
-    if (!active) box.append(btn(T("vs.use", ENGINES[engine].name), "", () => choose(api, ENGINES[engine].first), "vs-use-" + engine));
+    if (!active) box.append(btn(T("vs.use", ENGINES[engine].name), "", () => choose(api, firstOf(engine)), "vs-use-" + engine));
     return box;
   }
   const btn = (text, cls, onclick, id) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (id) b.id = id; return b; };

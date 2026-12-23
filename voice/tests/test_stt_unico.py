@@ -508,3 +508,23 @@ def test_endpoint_stt_reload_funziona_anche_da_sospeso(finto, monkeypatch):
     assert j["suspended"] is True and j["stt"]["loaded"] and e.pid != pid0
     # «Load models» dell'API vecchia resta bloccato da sospeso
     assert app.test_client().post("/models/load").status_code in (404, 409)
+
+
+def test_cohere_waits_for_its_environment_to_be_installed(tmp_path, monkeypatch):
+    """The helper must not start on the half-made environment of a running install job: the python.exe exists first, numpy and torch later."""
+    base = tmp_path / "voice-engines"
+    scripts = base / "cohere" / ("Scripts" if os.name == "nt" else "bin")
+    scripts.mkdir(parents=True)
+    (scripts / ("python.exe" if os.name == "nt" else "python")).write_text("x")
+    marker = base / "cohere.installing"
+    marker.write_text("")
+    cfg = SimpleNamespace(stt_engine="cohere", stt_cohere_model="nano", stt_model="", stt_device="cpu", stt_gpu_memory="dedicated",
+                          stt_compute_type="auto", stt_language="", tts_venvs_dir=str(base))
+    assert stt_shared.python_cohere(cfg) == "", "an environment under installation is not ready"
+    told = []
+    waits = []
+    monkeypatch.setattr("time.sleep", lambda s: (waits.append(s), marker.unlink(missing_ok=True)))
+    from callbridge.engines import catalog
+    catalog.wait_env_installed(cfg, "cohere", told.append)
+    assert told == ["ambiente in installazione"] and waits, "it says it waits, and waits until the marker is gone"
+    assert stt_shared.python_cohere(cfg).endswith("python.exe" if os.name == "nt" else "python")

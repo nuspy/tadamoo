@@ -69,10 +69,16 @@ if ($was) {
     Write-Host "The old service $old is deleted."
 }
 
-if (Get-Service $name -ErrorAction SilentlyContinue) {
-    Stop-Service $name -Force
-    sc.exe config $name binPath= "`"$sup`" --service" DisplayName= "$display" | Out-Null
-    if ($LASTEXITCODE) { throw 'sc.exe config failed' }
+$existing = Get-CimInstance Win32_Service -Filter "Name='$name'" -ErrorAction SilentlyContinue
+if ($existing) {
+    # An existing service is pointed at this build through WMI: the path with its quotes goes as a value, not through a command line that a shell may cut.
+    if ($existing.State -ne 'Stopped') { Stop-Service $name -Force }
+    $done = Invoke-CimMethod -InputObject $existing -MethodName Change -Arguments @{ DisplayName = $display; PathName = "`"$sup`" --service" }
+    if ($done.ReturnValue) {
+        $why = @{ 2 = 'access denied'; 3 = 'dependent services are running'; 5 = 'the service cannot accept the command'; 8 = 'unknown failure'; 14 = 'the service is marked for deletion'; 15 = 'the account of the service is not valid' }[[int]$done.ReturnValue]
+        throw "changing the $display service to $sup failed: Win32_Service.Change returned $($done.ReturnValue)$(if ($why) { " ($why)" })"
+    }
+    Write-Host "The $display service now points at $sup."
 } else {
     $cred = Get-CheckedCredential -Ask { Get-Credential -UserName $account -Message "The account the $display service runs as (the server starts in its folders)" } -Check { param($c) Test-AccountPassword $c }
     if (-not $cred) { throw "cancelled: the $display service was not installed" }
