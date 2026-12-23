@@ -23,6 +23,184 @@
     "Press “Add account”: a Google page opens, you sign in and allow access. Done.",
     "While the app stays in Testing mode, Google asks you to sign in again every 7 days. Publishing the app (even unverified) removes this.",
   ];
+  // Italian, when the page is in Italian: the wizard's own sentences, by their English text; a sentence with numbers or names in it has {0}, {1} where they go
+  const IT = {
+    "Italian": "Italiano",
+    "English": "Inglese",
+    "French": "Francese",
+    "German": "Tedesco",
+    "Spanish": "Spagnolo",
+    "Portuguese": "Portoghese",
+    "Japanese": "Giapponese",
+    "Chinese": "Cinese",
+    "Hindi": "Hindi",
+    "Hungarian": "Ungherese",
+    "Russian": "Russo",
+    "Dutch": "Olandese",
+    "Polish": "Polacco",
+    "Turkish": "Turco",
+    "Korean": "Coreano",
+    "Arabic": "Arabo",
+    "Czech": "Ceco",
+    "Plan only": "Solo pianifica",
+    "It plans and explains, but does nothing.": "Pianifica e spiega, ma non fa nulla.",
+    "Read only": "Sola lettura",
+    "It may read files and pages, never change them.": "Può leggere file e pagine, ma non cambiarli mai.",
+    "Ask first": "Chiede prima",
+    "It asks you before it changes anything.": "Ti chiede prima di cambiare qualsiasi cosa.",
+    "Do it alone": "Fa da solo",
+    "It does what is needed without asking. Fastest, but trust it first.": "Fa quello che serve senza chiedere. È il più veloce, ma prima fidati.",
+    "All": "Tutti",
+    "Open console.cloud.google.com and create a project (any name).": "Apri console.cloud.google.com e crea un progetto (il nome non conta).",
+    "In “APIs & Services → Library”, turn on the APIs you want: Gmail, Calendar, Drive, Docs, Sheets, Slides, People (contacts), Tasks.": "In «API e servizi → Libreria» attiva le API che vuoi: Gmail, Calendar, Drive, Documenti, Fogli, Presentazioni, People (contatti), Tasks.",
+    "In “OAuth consent screen”, choose External, fill in the app name and your email, and add your own Google address under Test users.": "In «Schermata di consenso OAuth» scegli Esterno, scrivi il nome dell'app e la tua email, e aggiungi il tuo indirizzo Google tra gli utenti di prova.",
+    "In “Credentials → Create credentials → OAuth client ID”, choose Desktop app. Copy the client ID and the client secret.": "In «Credenziali → Crea credenziali → ID client OAuth» scegli App desktop. Copia l'ID client e il segreto client.",
+    "In TaDaMoo, open Connectors, install “google-services”, and paste the two values when it asks.": "In TaDaMoo apri Connettori, installa «google-services» e incolla i due valori quando li chiede.",
+    "Press “Add account”: a Google page opens, you sign in and allow access. Done.": "Premi «Aggiungi account»: si apre una pagina di Google, accedi e consenti l'accesso. Fatto.",
+    "While the app stays in Testing mode, Google asks you to sign in again every 7 days. Publishing the app (even unverified) removes this.": "Finché l'app resta in modalità di prova, Google chiede di accedere di nuovo ogni 7 giorni. Pubblicare l'app (anche non verificata) lo evita.",
+    "Set up TaDaMoo": "Configura TaDaMoo",
+    "Close the setup wizard": "Chiudi la configurazione guidata",
+    "Close": "Chiudi",
+    "Back": "Indietro",
+    "Next": "Avanti",
+    "Start": "Inizia",
+    "Loading…": "Caricamento…",
+    "Saving…": "Salvataggio…",
+    "Saved": "Salvato",
+    "Save": "Salva",
+    "Finish": "Fine",
+    "Trying…": "Prova in corso…",
+    "Tick the box to download it, or choose “Do not download a model now”.": "Spunta la casella per scaricarlo, oppure scegli «Non scaricare un modello ora».",
+    "That model is no longer in the list: choose it again.": "Quel modello non è più nell'elenco: sceglilo di nuovo.",
+    "Voice activity detector": "Rilevatore di voce",
+    "no NVIDIA graphics card found": "nessuna scheda grafica NVIDIA trovata",
+    "This wizard sets up TaDaMoo in a few short steps. Every choice already has a value that suits this PC: you can just press Next.": "Questa procedura configura TaDaMoo in pochi passi brevi. Ogni scelta ha già un valore adatto a questo PC: puoi semplicemente premere Avanti.",
+    "Nothing is changed until you press ": "Non cambia nulla finché non premi ",
+    " on the last step. Large downloads start along the way and keep going in the background.": " all'ultimo passo. I download grandi partono lungo il percorso e proseguono in background.",
+    "This PC": "Questo PC",
+    "Graphics card": "Scheda grafica",
+    "Local engine": "Motore locale",
+    "Memory": "Memoria",
+    "installed": "installato",
+    "not installed (cloud only)": "non installato (solo cloud)",
+    "Your answers from last time are back. ": "Le tue risposte dell'altra volta sono tornate. ",
+    "Start over with the defaults": "Ricomincia dai valori predefiniti",
+    "Not installed in this copy of TaDaMoo.": "Non installato in questa copia di TaDaMoo.",
+    "This PC has no NVIDIA RTX 50-series card: the engine will not start here.": "Questo PC non ha una scheda NVIDIA della serie RTX 50: il motore qui non parte.",
+    "Private: your conversations never leave this PC. Needs a big download (20 to 400 GB).": "Privato: le tue conversazioni non escono mai da questo PC. Richiede un grande download (da 20 a 400 GB).",
+    "Where should TaDaMoo think?": "Dove deve pensare TaDaMoo?",
+    "The “brain” is a language model. It can run on this PC or on an online service.": "Il «cervello» è un modello di linguaggio. Può girare su questo PC o su un servizio online.",
+    "On this PC, with the local engine": "Su questo PC, con il motore locale",
+    "Online, with a cloud service": "Online, con un servizio cloud",
+    "Quick to start, no big download. A free service answers; your messages travel to it.": "Veloce da avviare, nessun grande download. Risponde un servizio gratuito: i tuoi messaggi viaggiano verso di esso.",
+    "You can change this later in Models.": "Potrai cambiarlo dopo, in Modelli.",
+    "Where to keep the models": "Dove tenere i modelli",
+    "Model files are big. Pick a disk with plenty of free space; the folder is created if it is missing.": "I file dei modelli sono grandi. Scegli un disco con molto spazio libero; la cartella viene creata se manca.",
+    "Models folder": "Cartella dei modelli",
+    "Voice models folder": "Cartella dei modelli vocali",
+    "{0} free": "{0} liberi",
+    "Do not download a model now": "Non scaricare un modello ora",
+    "You can download one later in Models, or use models you already have.": "Potrai scaricarne uno dopo, in Modelli, o usare modelli che hai già.",
+    "Looking for ready models on Hugging Face… this takes about a minute the first time.": "Cerco modelli pronti su Hugging Face… la prima volta serve circa un minuto.",
+    "These models are ready to use, nothing to convert. The most downloaded come first. “Fits” means it should fit in this PC's memory ({0}).": "Questi modelli sono pronti all'uso, niente da convertire. I più scaricati vengono prima. «Ci sta» significa che dovrebbe entrare nella memoria di questo PC ({0}).",
+    "Model family": "Famiglia di modelli",
+    "Show uncensored models": "Mostra i modelli senza censura",
+    "Choose a model": "Scegli un modello",
+    "Refresh": "Aggiorna",
+    "fits": "ci sta",
+    "too big for this PC": "troppo grande per questo PC",
+    "{0} downloads": "{0} download",
+    "uncensored: answers harmful requests too": "senza censura: risponde anche a richieste dannose",
+    "Licence: ": "Licenza: ",
+    "see the model page": "vedi la pagina del modello",
+    ". The download ({0}) starts when you press Next and goes on in the background.": ". Il download ({0}) parte quando premi Avanti e prosegue in background.",
+    "Download it now and accept its licence": "Scaricalo ora e accetta la sua licenza",
+    "Who answers you": "Chi ti risponde",
+    "This is the main model: Chat, voice and the agent use it. You can leave it as it is and choose later in Models > Providers.": "È il modello principale: lo usano la chat, la voce e l'agente. Puoi lasciarlo com'è e sceglierlo dopo, in Modelli > Fornitori.",
+    "Leave it as it is": "Lascia com'è",
+    "Nothing is changed: the provider already set in TaDaMoo, or none yet.": "Non cambia nulla: resta il fornitore già impostato in TaDaMoo, o nessuno per ora.",
+    "The local engine": "Il motore locale",
+    "The model on this PC. Private and free; it must be loaded first.": "Il modello su questo PC. Privato e gratuito; va caricato prima.",
+    "A cloud service": "Un servizio cloud",
+    "OrcaRouter is preset: free models (DeepSeek, GLM and others) with a speed limit.": "OrcaRouter è già impostato: modelli gratuiti (DeepSeek, GLM e altri) con un limite di velocità.",
+    "Add a backup service": "Aggiungi un servizio di riserva",
+    "If the main model does not answer, TaDaMoo asks this one.": "Se il modello principale non risponde, TaDaMoo chiede a questo.",
+    "Keys are saved only when you press Save, and never leave this PC except to their own service.": "Le chiavi si salvano solo quando premi Salva, e non escono mai da questo PC se non verso il loro servizio.",
+    "Service": "Servizio",
+    "Model": "Modello",
+    "API key": "Chiave API",
+    "already saved: leave empty to keep it": "già salvata: lascia vuoto per tenerla",
+    "paste the key here": "incolla qui la chiave",
+    "No key yet? ": "Non hai ancora una chiave? ",
+    "Create a free account and a key": "Crea un account gratuito e una chiave",
+    ", then paste it here.": ", poi incollala qui.",
+    "Try it": "Provala",
+    "It does not answer: ": "Non risponde: ",
+    "It answers ({0} ms).": "Risponde ({0} ms).",
+    "Paste the API key of {0}, or choose another way to answer.": "Incolla la chiave API di {0}, oppure scegli un altro modo di rispondere.",
+    "Talk with TaDaMoo": "Parla con TaDaMoo",
+    "Use the voice": "Usa la voce",
+    "Speak to TaDaMoo and hear its answers.": "Parla a TaDaMoo e ascolta le sue risposte.",
+    "You can turn the voice on later in Models › Voice services.": "Potrai attivare la voce dopo, in Modelli › Servizi voce.",
+    "Your language": "La tua lingua",
+    "Listening (speech to text)": "Ascolto (voce in testo)",
+    "Small is a good balance. Bigger understands better but is slower.": "Piccolo è un buon equilibrio. Più grande capisce meglio ma è più lento.",
+    "Speaking (text to speech)": "Parlato (testo in voce)",
+    "XTTS v2 sounds natural and can copy a voice. It uses the graphics card.": "XTTS v2 suona naturale e può copiare una voce. Usa la scheda grafica.",
+    "Kokoro is light and runs well without an NVIDIA card.": "Kokoro è leggero e va bene anche senza scheda NVIDIA.",
+    "Download the voice models now and accept their licences": "Scarica ora i modelli vocali e accetta le loro licenze",
+    "Listening: MIT. Speaking: {0}. They download in the background while you go on.": "Ascolto: MIT. Parlato: {0}. Si scaricano in background mentre vai avanti.",
+    "see Models": "vedi Modelli",
+    ", for non-commercial use only": ", solo per uso non commerciale",
+    " · installed": " · installato",
+    " · non-commercial": " · non commerciale",
+    "A face for TaDaMoo (optional)": "Un volto per TaDaMoo (facoltativo)",
+    "The avatar is an animated face that speaks with TaDaMoo's voice, on the PC, the web page and the phone.": "L'avatar è un volto animato che parla con la voce di TaDaMoo, sul PC, nella pagina web e sul telefono.",
+    "Download the avatar model (MuseTalk, {0}) and accept its licence": "Scarica il modello dell'avatar (MuseTalk, {0}) e accetta la sua licenza",
+    "Already installed.": "Già installato.",
+    "Needs an NVIDIA graphics card. Its licence allows non-commercial use only.": "Richiede una scheda grafica NVIDIA. La sua licenza consente solo l'uso non commerciale.",
+    "Open the avatar maker when setup ends": "Apri il creatore di avatar quando finisce la configurazione",
+    "You give a photo; a voice sample and a short video are optional.": "Dai una foto; un campione di voce e un breve video sono facoltativi.",
+    "Connect your apps (optional)": "Collega le tue app (facoltativo)",
+    "Tick what you use. After Save, each one gets a button that opens it in Connectors, where you install it and sign in.": "Spunta quello che usi. Dopo Salva, ognuna ha un pulsante che la apre in Connettori, dove la installi e accedi.",
+    "How to connect Google": "Come collegare Google",
+    "How TaDaMoo behaves": "Come si comporta TaDaMoo",
+    "Personality for the voice": "Personalità per la voce",
+    "None (plain assistant)": "Nessuna (assistente semplice)",
+    "A personality has its own name, character and voice. You can make more in Settings.": "Una personalità ha un nome, un carattere e una voce suoi. Ne puoi creare altre nelle Impostazioni.",
+    "How much may it do alone?": "Quanto può fare da solo?",
+    "Where it thinks": "Dove pensa",
+    "On this PC": "Su questo PC",
+    "Online": "Online",
+    "none for now": "nessuno per ora",
+    "Main model": "Modello principale",
+    "As it is now": "Com'è adesso",
+    "Backup": "Riserva",
+    "Voice": "Voce",
+    "Avatar": "Avatar",
+    "Apps to connect": "App da collegare",
+    "Personality": "Personalità",
+    "Permission": "Permesso",
+    "none": "nessuna",
+    "Check and save": "Controlla e salva",
+    "Save settings": "Salva le impostazioni",
+    "Downloads keep going after you close this window. You can run this wizard again from the Setup button at the top.": "I download proseguono anche dopo che chiudi questa finestra. Puoi rilanciare la procedura dal pulsante Configura in alto.",
+    "Connect your apps": "Collega le tue app",
+    "Each button opens Connectors with the app already searched.": "Ogni pulsante apre Connettori con l'app già cercata.",
+    "When the model has downloaded, open Models and press “Configuration wizard”: it finds the best memory settings for this PC.": "Quando il modello è stato scaricato, apri Modelli e premi «Configurazione guidata»: trova le impostazioni di memoria migliori per questo PC.",
+    "Make an avatar": "Crea un avatar",
+    "{0} part(s) could not be saved: see the list.": "{0} parti non si sono potute salvare: guarda l'elenco.",
+    "All saved.": "Tutto salvato.",
+    "Stop downloads": "Ferma i download",
+    "Step {0} of {1}": "Passo {0} di {1}",
+    "{0}, {1} of video memory": "{0}, {1} di memoria video",
+    "Downloading {0}": "Scarico {0}",
+    "{0} waiting": "{0} in attesa",
+    "{0} done": "{0} fatti",
+    "{0} failed: {1}": "{0} non riuscito: {1}"
+  };
+  const tr = text => (typeof text === "string" && typeof LANG === "string" && LANG === "it" && IT[text]) || text;
+  const tx = (text, ...args) => tr(text).replace(/\{(\d+)\}/g, (_, i) => args[+i]);
   const GB = n => n == null ? "?" : nfmt(n / 2 ** 30, n >= 10 * 2 ** 30 ? 0 : 1) + " GB";
   const count = n => n >= 1e6 ? nfmt(n / 1e6, 1) + "M" : n >= 1e3 ? nfmt(n / 1e3, 0) + "k" : String(n);
   let S = null;            // {info, step, a (answers), keys, hf, filter, uncensored, test, applied, poll}
@@ -32,11 +210,11 @@
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
       if (v == null || v === false) continue;
-      if (k === "text") e.textContent = v;
+      if (k === "text") e.textContent = tr(v);
       else if (k === "class") e.className = v;
-      else e.setAttribute(k, v === true ? "" : String(v));
+      else e.setAttribute(k, v === true ? "" : ["placeholder", "title", "aria-label"].includes(k) ? tr(String(v)) : String(v));
     }
-    for (const c of kids.flat(Infinity)) if (c != null && c !== false && c !== "") e.append(c instanceof Node ? c : String(c));
+    for (const c of kids.flat(Infinity)) if (c != null && c !== false && c !== "") e.append(c instanceof Node ? c : tr(String(c)));
     return e;
   }
   const btn = (text, act, cls = "", extra = {}) => h("button", { type: "button", class: "btn " + cls, "data-su": act, text, ...extra });
@@ -87,7 +265,7 @@
     return d;
   }
   const sep = () => (S.a.models_dir || "").includes("/") && !(S.a.models_dir || "").includes("\\") ? "/" : "\\";
-  const msg = (text, kind) => { const m = document.getElementById("su-msg"); m.textContent = text || ""; m.dataset.kind = kind || ""; };
+  const msg = (text, kind) => { const m = document.getElementById("su-msg"); m.textContent = tr(text || ""); m.dataset.kind = kind || ""; };
 
   /* ---- opening: the facts, the defaults, the draft of an earlier run ---- */
   async function open() {
@@ -140,7 +318,7 @@
       if (!await queue([{ id: m.id, name: m.name, dest: a.models_dir }])) return;
     }
     if (name === "primary" && a.primary === "cloud" && !S.keys.cloud && !hasKey(a.cloud)) {
-      msg("Paste the API key of " + kindLabel(a.cloud) + ", or choose another way to answer.", "err"); return;
+      msg(tx("Paste the API key of {0}, or choose another way to answer.", kindLabel(a.cloud)), "err"); return;
     }
     if (name === "voice" && a.voice && a.voice_dl) {
       const items = voiceItems();
@@ -173,13 +351,13 @@
   /* ---- painting ---- */
   function paint() {
     const name = STEPS[S.step], vis = visible(), pos = vis.indexOf(S.step) + 1;
-    document.getElementById("su-stepno").textContent = `Step ${pos} of ${vis.length}`;
+    document.getElementById("su-stepno").textContent = tx("Step {0} of {1}", pos, vis.length);
     document.getElementById("su-dots").replaceChildren(...vis.map(i => h("span", { "data-on": String(i === S.step), "data-done": String(i < S.step) })));
     document.getElementById("su-body").replaceChildren(...[({ welcome, path, folders, model, primary, voice, avatar, connectors, assistant, summary })[name]()].flat(Infinity).filter(Boolean));
     const back = document.querySelector("#su [data-su=back]"), nx = document.querySelector("#su [data-su=next]");
     back.hidden = S.step === 0 || !!S.applied;
     nx.hidden = name === "summary";
-    nx.textContent = S.step === 0 ? "Start" : "Next";
+    nx.textContent = tr(S.step === 0 ? "Start" : "Next");
   }
   const radio = (name, value, cur, label, sub, disabled = false) =>
     h("label", { class: "su-opt" }, h("input", { type: "radio", name, value, checked: String(cur) === String(value), disabled }),
@@ -193,7 +371,7 @@
 
   function welcome() {
     const hw = S.info.hardware;
-    const gpu = hw.gpu ? `${hw.gpu}, ${GB(hw.vram)} of video memory` : "no NVIDIA graphics card found";
+    const gpu = hw.gpu ? tx("{0}, {1} of video memory", hw.gpu, GB(hw.vram)) : "no NVIDIA graphics card found";
     return [h("p", { class: "su-lead", text: "This wizard sets up TaDaMoo in a few short steps. Every choice already has a value that suits this PC: you can just press Next." }),
       h("p", {}, "Nothing is changed until you press ", h("b", { text: "Save" }), " on the last step. Large downloads start along the way and keep going in the background."),
       h("h3", { text: "This PC" }),
@@ -218,7 +396,7 @@
       help("Model files are big. Pick a disk with plenty of free space; the folder is created if it is missing."),
       field("su-mdir", "Models folder", h("input", { id: "su-mdir", "data-k": "models_dir", value: S.a.models_dir, spellcheck: "false" })),
       h("div", { class: "su-drives" }, best.map(d => h("button", { type: "button", class: "btn su-drive", "data-su": "drive", "data-dir": d.root.replace(/[\\/]$/, "") + sep() + "TaDaMoo" + sep() + "models" },
-        h("b", { text: d.root }), h("small", { text: GB(d.free) + " free" })))),
+        h("b", { text: d.root }), h("small", { text: tx("{0} free", GB(d.free)) })))),
       field("su-vdir", "Voice models folder", h("input", { id: "su-vdir", "data-k": "voice_dir", value: S.a.voice_dir, spellcheck: "false" }))];
   }
 
@@ -247,14 +425,14 @@
     const rows = (hf.models || []).filter(m => (S.filter === "all" || m.family === S.filter) && (S.uncensored || !m.uncensored || m.id === S.a.model));
     const pick = (hf.models || []).find(m => m.id === S.a.model);
     return [h("h3", { text: "Choose a model" }),
-      help(`These models are ready to use, nothing to convert. The most downloaded come first. “Fits” means it should fit in this PC's memory (${GB(budget())}).`),
+      help(tx("These models are ready to use, nothing to convert. The most downloaded come first. “Fits” means it should fit in this PC's memory ({0}).", GB(budget()))),
       hf.error ? h("p", { class: "setnote warnnote", text: hf.error }) : null,
       h("div", { class: "su-chips", role: "group", "aria-label": "Model family" },
         FAMILIES.map(([f, l]) => btn(l, "family", "su-chip", { "data-f": f, "aria-pressed": String(S.filter === f) })), btn("Refresh", "refresh", "ghost su-chip")),
       check("_unc", "Show uncensored models", "", S.uncensored),
       h("fieldset", { class: "su-group su-models" }, skip,
-        rows.map(m => radio("model", m.id, S.a.model, m.name, `${m.family_label} · ${GB(m.size)} · ${fits(m) ? "fits" : "too big for this PC"} · ${count(m.downloads)} downloads · ${m.repo}${m.uncensored ? " · uncensored: answers harmful requests too" : ""}`))),
-      pick ? [h("p", { class: "help" }, "Licence: ", link(pick.license || "see the model page", pick.url), `. The download (${GB(pick.size)}) starts when you press Next and goes on in the background.`),
+        rows.map(m => radio("model", m.id, S.a.model, m.name, `${m.family_label} · ${GB(m.size)} · ${tr(fits(m) ? "fits" : "too big for this PC")} · ${tx("{0} downloads", count(m.downloads))} · ${m.repo}${m.uncensored ? " · " + tr("uncensored: answers harmful requests too") : ""}`))),
+      pick ? [h("p", { class: "help" }, "Licence: ", link(pick.license || "see the model page", pick.url), tx(". The download ({0}) starts when you press Next and goes on in the background.", GB(pick.size))),
         check("model_ack", "Download it now and accept its licence")] : null];
   }
 
@@ -287,14 +465,14 @@
     if (!body.api_key && saved) body.id = saved.id;
     S.test[which] = { ok: false, text: "Trying…" }; paint();
     const { r, j } = await api("api/llm/try", body);
-    S.test[which] = r.ok && j.ok ? { ok: true, text: `It answers (${nfmt(j.ms || 0, 0)} ms).` } : { ok: false, text: "It does not answer: " + (j.error ? (j.error.message || j.error) : errOf(r, j)) };
+    S.test[which] = r.ok && j.ok ? { ok: true, text: tx("It answers ({0} ms).", nfmt(j.ms || 0, 0)) } : { ok: false, text: tr("It does not answer: ") + (j.error ? (j.error.message || j.error) : errOf(r, j)) };
     paint();
   }
 
   /* ---- voice, avatar ---- */
   function voice() {
     const a = S.a, V = S.info.voice;
-    const opts = list => list.map(m => [m.id, `${m.name} · ${GB(m.size)}${m.installed ? " · installed" : ""}${m.noncommercial ? " · non-commercial" : ""}`]);
+    const opts = list => list.map(m => [m.id, `${m.name} · ${GB(m.size)}${m.installed ? tr(" · installed") : ""}${m.noncommercial ? tr(" · non-commercial") : ""}`]);
     const tts = (V.tts || []).find(m => m.id === a.tts) || {};
     if (!a.voice) return [h("h3", { text: "Talk with TaDaMoo" }), check("voice", "Use the voice", "Speak to TaDaMoo and hear its answers."),
       help("You can turn the voice on later in Models › Voice services.")];
@@ -304,13 +482,13 @@
       field("su-tts", "Speaking (text to speech)", select("su-tts", "tts", opts(V.tts || []), a.tts),
         S.info.hardware.nvidia ? "XTTS v2 sounds natural and can copy a voice. It uses the graphics card." : "Kokoro is light and runs well without an NVIDIA card."),
       check("voice_dl", "Download the voice models now and accept their licences",
-        `Listening: MIT. Speaking: ${tts.license || "see Models"}${tts.noncommercial ? ", for non-commercial use only" : ""}. They download in the background while you go on.`)];
+        tx("Listening: MIT. Speaking: {0}. They download in the background while you go on.", (tts.license || tr("see Models")) + (tts.noncommercial ? tr(", for non-commercial use only") : "")))];
   }
   function avatar() {
     const m = (S.info.voice.avatar || []).find(x => x.id === AVATAR) || {};
     return [h("h3", { text: "A face for TaDaMoo (optional)" }),
       help("The avatar is an animated face that speaks with TaDaMoo's voice, on the PC, the web page and the phone."),
-      check("avatar_download", `Download the avatar model (MuseTalk, ${GB(m.size)}) and accept its licence`,
+      check("avatar_download", tx("Download the avatar model (MuseTalk, {0}) and accept its licence", GB(m.size)),
         m.installed ? "Already installed." : "Needs an NVIDIA graphics card. Its licence allows non-commercial use only."),
       check("avatar_make", "Open the avatar maker when setup ends", "You give a photo; a voice sample and a short video are optional.")];
   }
@@ -376,7 +554,7 @@
     S.applied = j;
     S.keys = { cloud: "", backup: "" };
     const bad = j.results.filter(x => !x.ok).length;
-    msg(bad ? `${bad} part(s) could not be saved: see the list.` : "All saved.", bad ? "err" : "ok");
+    msg(bad ? tx("{0} part(s) could not be saved: see the list.", bad) : "All saved.", bad ? "err" : "ok");
     paint();
     document.dispatchEvent(new CustomEvent("tadamoo:setup-saved"));
   }
@@ -409,10 +587,10 @@
     if (!items.length) { line.hidden = true; return; }
     const pct = cur && cur.bytes_total ? Math.floor(100 * cur.bytes_done / cur.bytes_total) : null;
     const parts = [];
-    if (cur) parts.push(`Downloading ${cur.name}${pct != null ? `: ${pct}%` : ""}${cur.speed_bps ? ` · ${nfmt(cur.speed_bps / 2 ** 20, 0)} MB/s` : ""}`);
-    if (wait) parts.push(`${wait} waiting`);
-    if (done) parts.push(`${done} done`);
-    for (const f of failed) parts.push(`${f.name} failed: ${f.error}`);
+    if (cur) parts.push(tx("Downloading {0}", cur.name) + (pct != null ? `: ${pct}%` : "") + (cur.speed_bps ? ` · ${nfmt(cur.speed_bps / 2 ** 20, 0)} MB/s` : ""));
+    if (wait) parts.push(tx("{0} waiting", wait));
+    if (done) parts.push(tx("{0} done", done));
+    for (const f of failed) parts.push(tx("{0} failed: {1}", f.name, f.error));
     line.hidden = false;
     const bar = pct != null ? h("span", { class: "su-bar" }, h("span", {})) : null;
     if (bar) bar.firstChild.style.width = pct + "%";
