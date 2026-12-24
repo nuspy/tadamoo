@@ -331,7 +331,8 @@ class ToolRegistry:
             raise KeyError(f"Unknown tool: '{name}'")
         from tadamoo.scripting import python_signature
         return (f"{tool.name}: {tool.description}\nParameters (JSON schema): {json.dumps(tool.parameters, ensure_ascii=False)}"
-                f"\nPython (in run_script): {python_signature(tool)}")
+                f"\nPython (in run_script): {python_signature(tool)}"
+                + (f"\nRun it with: use_tool(name=\"{tool.name}\", arguments=\"<its arguments as one JSON object>\")" if tool.listed else ""))
 
     def _cold_error(self, name: str, exc: "ToolArgumentError") -> "ToolArgumentError":
         tool = self.get(name)

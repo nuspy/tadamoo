@@ -26,6 +26,14 @@ def test_the_starting_set_is_the_most_called_tools_and_the_ones_that_find_the_ot
     assert tool_list.starting_set(["read_file"], {}, keep=5) == ["read_file"]
 
 
+def test_the_tools_of_no_use_alone_are_defined_together():
+    browser = ["browser_open", "browser_read", "browser_click", "browser_type", "browser_press", "browser_select", "browser_upload"]
+    names = ["read_file", "browser_tabs", "computer_click", "computer_key", *browser]
+    assert tool_list.starting_set(names, {"read_file": 9, "browser_open": 5}, keep=2) == sorted(["read_file", *browser])      # what opens a page comes with what acts on it
+    assert tool_list.starting_set(names, {"read_file": 9, "browser_open": 5}, keep=1) == ["read_file"]
+    assert tool_list.starting_set(["browser_open", "read_file"], {"browser_open": 5}, keep=1) == ["browser_open"]      # only the registered ones
+
+
 def test_the_counts_are_kept_in_a_file_and_the_first_time_they_come_from_the_audit_ledgers(tmp_path):
     usage = tool_list.Usage(tmp_path / "tools" / "usage.json")
     assert usage.counts() == {}
@@ -63,6 +71,7 @@ def test_a_listed_tool_leaves_the_definitions_stays_registered_and_is_named_in_t
     assert text.startswith("You also have these 3 tools.") and "- docx_edit: Does docx_edit." in text and "- plan_pause: Does plan_pause.\n- plan_start: Does plan_start." in text
     assert "More words" not in text and "tool_help" in text and "use_tool" in text       # one line each; how to use them
     assert "plan_pause" in reg.describe("plan_pause") and '"x"' in reg.describe("plan_pause")      # tool_help still gives the whole definition
+    assert 'use_tool(name="plan_pause"' in reg.describe("plan_pause") and "use_tool(name=" not in reg.describe("read_file")      # and how to run it from there
     assert tool_list.block(registry_with("read_file")) == "" and len(json.dumps(reg.schemas())) < before + 1200
     use = next(s["function"] for s in reg.schemas() if s["function"]["name"] == "use_tool")
     assert use["parameters"]["properties"]["arguments"]["type"] == "string"              # a string: every model can write it

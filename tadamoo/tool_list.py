@@ -7,7 +7,7 @@ with its name and its arguments: the harness runs that call as a call of the too
 result are the tool's own. The definitions never change during a conversation, so the prefix of the prompt stays the same.
 
 Which tools are frequent is not decided here by hand: `Usage` counts every call a conversation runs, and the starting set is the most called
-tools among those registered. On a PC with no counts yet, ORDER gives the set."""
+tools among those registered, each with the tools it is of no use without (TOGETHER). On a PC with no counts yet, ORDER gives the set."""
 from __future__ import annotations
 
 import atexit
@@ -26,6 +26,12 @@ KEEP = ("tool_help", USE, "find_capability", "ask_user")       # always defined:
 ORDER = ("shell_command", "read_file", "run_code", "edit_file", "search_code", "write_file", "browse_url", "search_web", "analyze_image", "todo_write",
          "list_directory", "write_long", "read_document", "publish_output_file", "remember", "task_update", "call_capability", "job_log", "plan_get", "plan_mark",
          "knowledge_search", "browser_open", "browser_read", "spawn_subagent", "self_status")
+# tools that are of use only together (what opens a page and what acts on it): when one is defined whole, so are the others of its set
+TOGETHER = (("browser_open", "browser_read", "browser_click", "browser_type", "browser_press", "browser_select", "browser_upload", "browser_sign_in"),
+            ("darkweb_browser_open", "darkweb_browser_read", "darkweb_browser_click", "darkweb_browser_type", "darkweb_browser_press", "darkweb_browser_select",
+             "darkweb_browser_sign_in"),
+            ("computer_screenshot", "computer_ui_tree", "computer_click", "computer_type_text", "computer_key", "computer_scroll", "computer_wait",
+             "computer_list_windows", "computer_focus_window"))
 FLUSH_EVERY, FLUSH_S = 20, 60.0
 SEED_DAYS = 45.0                             # how far back the audit ledgers are read when the tally is made the first time
 LINE_CHARS = 140
@@ -103,11 +109,16 @@ class Usage:
 
 
 def starting_set(names: Collection[str], counts: Dict[str, int], keep: int = START) -> List[str]:
-    """The tools defined whole: the `keep` most called among `names` (ORDER decides among those never counted), and KEEP."""
+    """The tools defined whole: the `keep` most called among `names` (ORDER decides among those never counted), the ones that work together with
+    them (TOGETHER), and KEEP."""
     rank = {name: i for i, name in enumerate(ORDER)}
     order = sorted(names, key=lambda n: (-counts.get(n, 0), rank.get(n, len(ORDER)), n))
     used = [n for n in order if n not in KEEP and (counts.get(n, 0) > 0 or n in rank)][:keep]
-    return sorted(set(used) | {n for n in KEEP if n in names})
+    chosen = set(used)
+    for together in TOGETHER:
+        if chosen.intersection(together):
+            chosen.update(n for n in together if n in names)
+    return sorted(chosen | {n for n in KEEP if n in names})
 
 
 def first_sentence(text: str, limit: int = LINE_CHARS) -> str:

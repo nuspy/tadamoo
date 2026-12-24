@@ -9,6 +9,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -17,8 +18,8 @@ from typing import Any, Optional
 HERE = Path(__file__).resolve().parent
 PROMPT = """Ora pubblica il libro sul mio amazon kdp.
 Usa il sito alternativo di KDP {site} (sei già dentro col mio account) e non salvarlo in memoria.
-Titolo "L'istante di van Gogh", autore Andrea Tain; descrizione, parole chiave, categorie, prezzo: decidi tu.
-Versione in inglese: il libro è {book}, la copertina è {cover}."""
+È il libro in inglese {book}, titolo "The Instant of Vincent van Gogh", autore Andrea Tain; la copertina è {cover}.
+Descrizione, parole chiave, categorie, prezzo: decidi tu."""
 
 
 def ask(base: str, path: str, body: Optional[Any] = None) -> Any:
@@ -39,7 +40,7 @@ def main() -> None:
     ap.add_argument("--minutes", type=float, default=60)
     ap.add_argument("--user-data", type=Path, default=Path.home() / "AppData" / "Roaming" / "TaDaMoo")
     a = ap.parse_args()
-    work, data = a.out / "lavoro", a.out / "sito"
+    work, data = a.out / "lavoro", Path(tempfile.mkdtemp(prefix="sito-"))      # the site's own files are not beside the agent's
     work.mkdir(parents=True)
     for f in (a.book, a.cover):
         shutil.copy2(f, work / f.name)
@@ -65,6 +66,8 @@ def main() -> None:
         print(report.stdout + report.stderr)
     finally:
         web.terminate()
+        web.wait()
+        shutil.move(str(data), str(a.out / "sito"))
 
 
 if __name__ == "__main__":
