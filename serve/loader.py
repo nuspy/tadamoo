@@ -108,7 +108,7 @@ PREFILL_HALF = 768        # the chunk at which prefill runs at half its large-ch
 
 # a demo model for the mock engine: the sizes of the IQ3_XXS file
 DEMO_FACTS = {"name": "demo model (mock engine)", "path": None, "experts_bytes": 53477376000, "n_layers": 48,
-              "n_expert": 512, "max_blob": 2176000, "dense_bytes": 1538035200, "head_bytes": 437043200,
+              "n_expert": 512, "context_length": 262144, "max_blob": 2176000, "dense_bytes": 1538035200, "head_bytes": 437043200,
               "has_mtp": True, "mtp_bytes": 116099072 + 707788800, "n_vocab": 248320, "token_embd_bytes": 273152000,
               "ple_bytes": 28800138240, "mmproj_bytes": 904004352, "profile_slots": 24576, "has_profile": True,
               "sampling": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "min_p": 0.0, "presence_penalty": 0.0}}
@@ -330,6 +330,17 @@ def effective(values: dict) -> dict:
     return out
 
 
+def with_model_context(values: dict, facts: dict | None) -> dict:
+    """The values with the context of an empty field: the longest the model declares in its file (what the start gives the engine too)."""
+    longest = (facts or {}).get("context_length")
+    return {**values, "engine.max-context": int(longest)} if longest and (values or {}).get("engine.max-context") is None else values
+
+
+def context_missing(values: dict, facts: dict | None) -> bool:
+    """Whether nobody says a context: neither the loading settings nor the model's own file. A load then has no number to start with."""
+    return (values or {}).get("engine.max-context") is None and "context_length" in (facts or {}) and not facts["context_length"]
+
+
 def is_kv_auto(value) -> bool:
     """`engine.kv-resident` left to the Loader: the word "auto" instead of a number of cells."""
     return isinstance(value, str) and value.strip().lower() == "auto"
@@ -468,6 +479,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     limit left free (the user's share by default). `correction` ({"ram", "commit"}; by default memory_correction())
     adds what an earlier load of this model really took above its plan. Bytes throughout."""
     share = free_share() if keep_share is None else keep_share
+    values = with_model_context(values, facts)
     v = effective(values)
     auto_kv = None
     if is_kv_auto(v["engine.kv-resident"]):             # the Loader decides: the plan with all the KV in VRAM says how much does not fit
@@ -686,6 +698,13 @@ def problem_text(p: dict, lang: str = "en") -> str:
             "in use counts toward the commit)."
             + (f" The voice functions that load first take about {g(voice)} GiB of it." if voice else "")
             + (" The limit already counts the page file's maximum." if p.get("max_counted") else ""))
+
+
+def context_over(values: dict, facts: dict) -> dict | None:
+    """{"asked", "longest"} when the context set by the person is longer than the longest the model's makers declare in its file; None
+    otherwise, and when the file declares none. It is a probable mistake to show, never a reason to change the number or to refuse it."""
+    asked, longest = values.get("engine.max-context"), facts.get("context_length")
+    return {"asked": int(asked), "longest": int(longest)} if asked and longest and int(asked) > int(longest) else None
 
 
 CONTEXT_STEPS = (262144, 131072, 65536, 32768, 16384, 8192, 4096)

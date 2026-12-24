@@ -175,6 +175,24 @@ class ModelSpec:
     vision_exe: str | None = None
 
 
+def declared_context(meta: dict) -> int:
+    """The longest context the model's makers declare in its metadata (`<arch>.context_length`); 0 when the file does not say."""
+    kv = meta.get("gguf_kv") if isinstance(meta.get("gguf_kv"), dict) else {}
+    n = kv.get(f"{kv.get('general.architecture')}.context_length")
+    return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
+
+
+NO_CONTEXT = ("no context size: the model's file declares no maximum of tokens and the loading settings give none. "
+              "Write the context in the loading settings (Loader, Max context), then load the model.")
+NO_CONTEXT_IT = ("Manca il contesto: né il modello dichiara un massimo di token, né lo dice la configurazione di caricamento. "
+                 "Scrivilo nella configurazione di caricamento (Loader, Contesto massimo), poi carica il modello.")
+
+
+def no_context(args) -> bool:
+    """Whether an engine would start on a model with a context nobody gave: model_config puts the declared one in when there is one."""
+    return "--model" in args and "--max-context" not in args
+
+
 def model_config(spec: ModelSpec, engine_bin: str) -> dict:
     """The engine settings a model implies; its `engine_words` follow its arguments as given (the engine's parser lets
     a later flag win), its `vision` adds the sidecar or, "dynamic", the in-engine encoder (ValueError if it cannot be
@@ -186,6 +204,9 @@ def model_config(spec: ModelSpec, engine_bin: str) -> dict:
     cdir = cache_dir(mf)
     words = with_conversation_dir(list(spec.engine_words), cdir)
     args = ["--model", path]   # settings come from the engine defaults and the server
+    longest = declared_context(meta)
+    if longest and "--max-context" not in words:        # nobody set a context: the longest the model declares, not the engine's own default
+        args += ["--max-context", str(longest)]
     args += words
     try:
         cdir.mkdir(parents=True, exist_ok=True)

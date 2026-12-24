@@ -288,6 +288,7 @@ def listing(system: dict | None = None, facts: dict | None = None, holds: dict |
 
 
 def summary(values: dict, facts: dict, system: dict | None, holds: dict | None = None, holds_vram: int = 0) -> dict:
+    values = loader.with_model_context(values, facts)
     v = loader.effective(values)
     ctx = int(v["engine.max-context"])
     parts = [f"{ctx // 1024}K" if ctx >= 1024 and ctx % 1024 == 0 else str(ctx), str(v["engine.kv"]),
@@ -298,7 +299,7 @@ def summary(values: dict, facts: dict, system: dict | None, holds: dict | None =
         parts.append(f"technical session {v['server.side-slot']}")
     if loader.is_kv_auto(v["engine.kv-resident"]):
         parts.append("KV in RAM auto")
-    out = {"text": " · ".join(parts), "port": values.get("server.port", DEFAULT_PORT)}
+    out = {"text": " · ".join(parts), "port": values.get("server.port", DEFAULT_PORT), "context_over": loader.context_over(v, facts)}
     if system:
         p = loader.plan(values, facts, system, holds, holds_vram)
         s = loader.predict_speed(p, loader.best_calibration(facts, {**values, "engine.kv-resident": p["values"]["engine.kv-resident"]}))   # as the Loader's own prediction

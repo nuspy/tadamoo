@@ -53,22 +53,27 @@ class LlmApi:
         when none of these says it. None for a provider stands for the local engine."""
         spec = TYPES.get((prov or {}).get("type") or "", {})
         stated = int((prov or {}).get("context_window") or 0)
+        listed = int((prov or {}).get("context_declared") or 0)            # what the provider's own list says of this model
         if stated and not spec.get("this_server"):
-            return {"tokens": stated, "from": "stated"}
+            return {"tokens": stated, "from": "stated", **({"declared": listed} if listed else {})}
+        if listed and not spec.get("this_server"):
+            return {"tokens": listed, "from": "listed"}
         if prov is None or spec.get("this_server"):
             from serve import profiles
             local = local if local is not None else self._local()
             declared = {"declared": int(local["declared"])} if local.get("declared") and local.get("loaded") else {}
+            tokens = int(local.get("context") or 0)
+            if local.get("loaded") and tokens:             # what it was loaded with counts for as long as it is loaded, whatever a profile or the Loader says by now
+                return {"tokens": tokens, "from": "loaded", **declared}
             named = str((prov or {}).get("profile") or "")
             values = profiles.get_load(named) if named else None
             if values and values.get("engine.max-context"):
                 return {"tokens": int(values["engine.max-context"]), "from": "profile"}
-            tokens = int(local.get("context") or 0)
             if tokens:
-                return {"tokens": tokens, "from": "loaded" if local.get("loaded") else "profile", **declared}
+                return {"tokens": tokens, "from": "profile"}
         elif (prov.get("type") or "") == "llamacpp":
             from serve import llamacpp
-            tokens = int(llamacpp.get().settings().get("ctx") or 0)
+            tokens = int(llamacpp.get().status().get("context_per_slot") or 0)
             if tokens:
                 return {"tokens": tokens, "from": "settings"}
         return {"tokens": ASSUMED_WINDOW, "from": "assumed"}
@@ -76,7 +81,7 @@ class LlmApi:
     def _provider_view(self, prov: Dict[str, Any], public: Dict[str, Any]) -> Dict[str, Any]:
         cap = int(prov.get("daily_token_cap") or 0)
         return {**public, "daily_token_cap": cap, "profile": prov.get("profile") or "",
-                "context_window": int(prov.get("context_window") or 0), "context": self.context_of(prov), "max_output": int(prov.get("max_output") or 0),
+                "context_window": int(prov.get("context_window") or 0), "context": self.context_of(prov), "context_declared": int(prov.get("context_declared") or 0), "max_output": int(prov.get("max_output") or 0),
                 "reply_length": int(prov.get("reply_length") or 0),
                 "can_unload": (prov.get("type") or "") in IDLE_KINDS, "auto_unload": bool(prov.get("auto_unload")),
                 "idle_minutes": prov.get("idle_minutes") or IDLE_DEFAULT_MINUTES, "start_command": prov.get("start_command") or "",
@@ -252,6 +257,8 @@ class LlmApi:
         if body.get("profile") and TYPES[body["type"]].get("this_server"):
             self.registry.set_profile(prov["id"], str(body["profile"]))
         self._idle(prov["id"], body)
+        if body.get("context_declared"):
+            self.registry.set_declared(prov["id"], self._tokens(body["context_declared"], "context_declared"))
         if body.get("context_window") or body.get("max_output") or body.get("reply_length"):
             self.registry.set_limits(prov["id"], self._tokens(body.get("context_window"), "context_window"), self._tokens(body.get("max_output"), "max_output"),
                                      self._tokens(body.get("reply_length"), "reply_length"))
@@ -314,6 +321,8 @@ class LlmApi:
         if "profile" in body:
             self.registry.set_profile(pid, str(body["profile"] or ""))
         self._idle(pid, body)
+        if "context_declared" in body:
+            self.registry.set_declared(pid, self._tokens(body["context_declared"], "context_declared"))
         if "context_window" in body or "max_output" in body or "reply_length" in body:
             prov = self.registry._find(self.registry.load(), pid) or {}
             self.registry.set_limits(pid, self._tokens(body["context_window"], "context_window") if "context_window" in body else int(prov.get("context_window") or 0),

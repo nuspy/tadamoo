@@ -315,7 +315,9 @@ class SupervisorConfig(Tmp):
     def test_the_config_is_the_one_the_server_start_builds(self):
         from serve import supervisor
         path = self.build()
-        words = ["--spec", "3"]
+        with self.assertRaisesRegex(ValueError, "no context size"):        # neither this file nor the settings say one
+            supervisor.engine_config(self.args(path), ["--spec", "3"])
+        words = ["--spec", "3", "--max-context", "8192"]
         want = modelfile.model_config(modelfile.ModelSpec(path, engine_words=tuple(words)), str(self.engine_bin))
         self.assertEqual(supervisor.engine_config(self.args(path), words), want)
 

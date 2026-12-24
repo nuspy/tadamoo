@@ -8,6 +8,7 @@ import time
 
 from serve.service_tadamoo import STANDBY_MESSAGE, voice_first
 from serve.engine.errors import EngineDied, EngineStarting, EngineStartError, EngineStuck, GpuBusy, WakeBlocked
+from serve.engine.modelfile import NO_CONTEXT, no_context
 from serve.util import vram
 from serve.api.grammar import grammar_spec, unenforced
 from serve.config import more_samplers_on
@@ -97,6 +98,8 @@ class ServiceLoad:
             raise EngineDied("the server is stopping")
         if getattr(self, "standby", False):
             raise EngineStarting(STANDBY_MESSAGE)
+        if not self.loaded() and isinstance(getattr(self.engine, "spawn", None), tuple) and no_context(self.engine.spawn[1]):
+            raise EngineStartError(NO_CONTEXT)
         if self.heavy_hold:                             # put aside on purpose for a heavy job: it comes back when that job ends
             raise EngineStarting(self.heavy_hold)
         woke = getattr(self.engine, "asleep", False) is not True or self._wake()

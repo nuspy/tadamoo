@@ -7,8 +7,8 @@
 (() => {
   const FIELDS = [
     { group: "reserve", name: "engine.vram-reserve-mib", kind: "reserve" },
-    { group: "context", name: "engine.max-context", kind: "int", min: 256, max: 262144, step: 1024,
-      list: [4096, 8192, 16384, 32768, 65536, 131072, 262144] },
+    { group: "context", name: "engine.max-context", kind: "int", min: 256, step: 1,
+      list: [32768, 65536, 131072, 232000, 262144, 524288, 1048576] },
     { group: "context", name: "engine.kv", kind: "choice", options: ["fp16", "int8", "nvfp4", "k8v5", "k8v4"] },
     { group: "context", name: "kv-ram-auto", kind: "bool", virtual: true },       // "auto" in engine.kv-resident: the Loader decides the split
     { group: "context", name: "engine.kv-resident", kind: "int", min: 0, max: 262144, step: 1024 },
@@ -573,9 +573,23 @@
     } catch (e) { engNote = T("adm.e.offline"); }
     await readEngine();
   }
+  /* a context over the longest the model's makers declare: in red, a probable mistake; it is loaded as written */
+  function contextOver(over, missing) {
+    const input = el("engine.max-context"), field = input && input.closest(".field");
+    if (!field) return;
+    const old = field.querySelector(".ctxover"); if (old) old.remove();
+    field.classList.toggle("over", !!(over || missing));
+    if (!over && !missing) return;
+    const p = document.createElement("p"); p.className = "ctxover"; p.setAttribute("role", "status");
+    p.textContent = missing ? T("ld.ctx.missing") : T("ld.ctx.over", nfmt(over.asked), nfmt(over.longest));
+    field.append(p);
+  }
   function renderSide(target, p) {
     const box = $(target);
     LAST = p;
+    const longest = (p.model || {}).context_length, ctx = el("engine.max-context");
+    if (ctx) ctx.placeholder = longest ? String(longest) : "—";                 // an empty field loads the longest the model declares
+    contextOver(p.context_over, p.context_missing);
     projectorChoices(p);
     cvecChoices(p);
     box.innerHTML = sideHtml(p);
@@ -632,28 +646,13 @@
     return { r, j };
   }
   /* what a refusal says; a server with no engine says it in the page's language */
-  const failText = (j, r) => ((j.error || {}).code === "no_engine" ? T("ld.no_engine") : (j.error && j.error.message) || `HTTP ${r.status}`);
-  /* the context asked for is longer than the longest the model declares: the person picks one, in place */
-  function askContext(c, again) {
-    say(T("ld.ctx.over", nfmt(c.asked), nfmt(c.longest)), "ask");
-    $$(".ldstate").forEach(e => {
-      const row = document.createElement("span"); row.className = "ldask";
-      [["settings", T("ld.ctx.settings", nfmt(c.asked))], ["model", T("ld.ctx.model", nfmt(c.longest))]].forEach(([choice, label]) => {
-        const b = document.createElement("button"); b.type = "button"; b.className = "ghost"; b.dataset.context = choice; b.textContent = label;
-        b.onclick = () => { say(""); again(choice); };
-        row.append(b);
-      });
-      e.append(row);
-    });
-  }
-  async function load(values, target, mode, model, force, context) {
+  const failText = (j, r) => ((j.error || {}).code === "no_engine" ? T("ld.no_engine") : (j.error || {}).code === "no_context" ? T("ld.ctx.missing") : (j.error && j.error.message) || `HTTP ${r.status}`);
+  async function load(values, target, mode, model, force) {
     const m = model || modelNow();
     const body = m ? { values, model: m } : { values };
     if (force) body.force = true;
-    if (context) body.context = context; else body.ask = true;
     const { r, j } = await post("api/loader/load", body);
     if (r.status === 422 && j.plan) { renderSide(target, j.plan, mode); return; }
-    if ((j.error || {}).code === "context_over_model") { askContext(j.context, choice => load(values, target, mode, model, force, choice)); return; }
     if (!r.ok) { say(T("ld.phase.failed", failText(j, r)), "err"); return; }
     if ((j.notes || []).includes("model_restart")) { say(T("ld.model.relaunch", TadamooModels.name(j.model)), "ok"); waitRestart(); return; }
     if ((j.notes || []).includes("model_on_restart")) { say(T("ld.model.restart", TadamooModels.name(j.model)), "ok"); return; }
@@ -720,6 +719,7 @@
     const s = p.summary || {};
     const parts = [s.text];
     if (s.model) parts.unshift(s.model + (s.model_missing ? " (?)" : ""));
+    if (s.context_over) parts.push("⚠ " + T("ld.ctx.over.short", nfmt(s.context_over.longest)));
     if (s.vram_gb != null) parts.push(`VRAM ~${nfmt(s.vram_gb, 1)} GB`);
     if (s.tok_s != null) parts.push(`~${nfmt(s.tok_s)} tok/s`);
     if (s.port && s.port !== 7232) parts.push(`:${s.port}`);

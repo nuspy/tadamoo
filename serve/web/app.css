@@ -639,8 +639,10 @@ fieldset:disabled input, fieldset:disabled select { opacity: .7; }
 .ldgo .ldstate, .ldgo .ldeng { padding: 0 16px 10px; margin: 0; text-align: center; }
 .ldgo [data-act=unload] { min-height: 44px; padding-inline: 24px; }
 .ldgo .ldstate:empty { display: none; }
-.ldask { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
-.ldask button { min-height: 44px; }
+.field.over input { color: #FF8FA3; border-color: #FF8FA3; }
+.pv-field input.over { color: #FF8FA3; border-color: #FF8FA3; }
+.pv-over, .pv-ctxline.over { color: #FF8FA3; }
+.field .ctxover { margin: 0; font-size: 14px; line-height: 1.5; color: #FF8FA3; }
 .ldgo .setactions { border-top: 0; justify-content: center; padding: 12px 16px; }
 .ldgo [data-act=load] { width: 100%; min-height: 64px; justify-content: center; font: 700 24px/1.2 var(--font-sans); letter-spacing: .02em; }
 /* wide screens: the two columns fill the view's height and each scrolls on its own */

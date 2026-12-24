@@ -911,13 +911,26 @@ def _migra_ragionamento(prov: dict) -> None:
 
 # --- elenchi modelli per famiglia di API --------------------------------------
 
+# how each kind of server names the longest context of a model in its list: OpenRouter and Together, vLLM, Groq, LM Studio and Mistral, Anthropic, Gemini
+CONTEXT_FIELDS = ("context_length", "max_model_len", "context_window", "max_context_length", "max_input_tokens", "inputTokenLimit")
+
+
+def _context(m: dict) -> dict:
+    """{"context": tokens} when the provider's list says the longest context of the model, else {}."""
+    meta = m.get("meta") if isinstance(m.get("meta"), dict) else {}
+    caps = m.get("capabilities") if isinstance(m.get("capabilities"), dict) else {}
+    found = [m.get(k) for k in CONTEXT_FIELDS] + [meta.get("n_ctx_train"), caps.get("max_context_length")]
+    n = next((v for v in found if isinstance(v, int) and not isinstance(v, bool) and v > 0), 0)
+    return {"context": n} if n else {}
+
+
 def _openai_models(base_url: str, api_key: str, extra: dict | None = None) -> list[dict]:
     import requests
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     headers.update(extra or {})
     r = requests.get(base_url.rstrip("/") + "/models", headers=headers, timeout=20)
     r.raise_for_status()
-    return [{"id": str(m["id"]), "label": str(m["id"])}
+    return [{"id": str(m["id"]), "label": str(m["id"]), **_context(m)}
             for m in (r.json() or {}).get("data") or [] if m.get("id")]
 
 
@@ -926,7 +939,7 @@ def _anthropic_models(base_url: str, api_key: str) -> list[dict]:
     r = requests.get(base_url.rstrip("/") + "/models", timeout=20, headers={
         "x-api-key": api_key, "anthropic-version": "2023-06-01"})
     r.raise_for_status()
-    return [{"id": str(m["id"]), "label": str(m.get("display_name") or m["id"])}
+    return [{"id": str(m["id"]), "label": str(m.get("display_name") or m["id"]), **_context(m)}
             for m in (r.json() or {}).get("data") or [] if m.get("id")]
 
 
@@ -944,7 +957,7 @@ def _gemini_models(base_url: str, api_key: str, token: str = "") -> list[dict]:
         # Solo chi sa generare testo: l'elenco include embedding e altro, che
         # in un menu "modello di chat" sono rumore.
         if name and (not metodi or "generateContent" in metodi):
-            out.append({"id": name, "label": str(m.get("displayName") or name)})
+            out.append({"id": name, "label": str(m.get("displayName") or name), **_context(m)})
     return out
 
 

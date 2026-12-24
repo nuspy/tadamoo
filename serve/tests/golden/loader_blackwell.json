@@ -33,7 +33,7 @@
   "engine.kv-disk": null,
   "engine.kv-resident": 0,
   "engine.late-edit-checkpoint": false,
-  "engine.max-context": 4096,
+  "engine.max-context": 262144,
   "engine.mmap-experts": false,
   "engine.ple-io": "ram",
   "engine.pool-workers": null,
@@ -672,6 +672,8 @@
    "used": 10737418240,
    "vram_part": 32027648512
   },
+  "context_missing": false,
+  "context_over": null,
   "control_vectors": [],
   "engine_holds": {
    "commit": 0,
@@ -695,6 +697,7 @@
   "kv_auto": null,
   "kv_bytes_per_token": 14480,
   "model": {
+   "context_length": 262144,
    "cvecs": [],
    "dense_bytes": 1538035200,
    "experts_bytes": 53477376000,

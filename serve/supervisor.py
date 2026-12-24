@@ -101,6 +101,8 @@ def engine_config(a, words: list[str], mock: bool = False) -> dict:
             cfg["vision"] = {**cfg["vision"], "media_cache": bool(getattr(a, "media_cache", False))}
     except (OSError, KeyError) as e:
         raise ValueError(f"{a.model}: {e}") from None
+    if not mock and modelfile.no_context(cfg["args"]):
+        raise ValueError(modelfile.NO_CONTEXT)
     return cfg
 
 
@@ -244,7 +246,7 @@ class Supervisor:
     def _reload_mock(self, a, words):
         self._set(phase="starting")
         time.sleep(self.mock_delay)
-        ctx = int(flag_value(words, "--max-context") or 4096)
+        ctx = int(flag_value(words, "--max-context") or self.facts.get("context_length") or 4096)
         self.svc.engine.max_context = ctx
         par = a.max_running or 1
         self.svc.engine.batch = par if par >= 2 else 0

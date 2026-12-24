@@ -51,7 +51,7 @@ def route_profile(prov: Optional[Dict[str, Any]], spec: Optional[Dict[str, Any]]
     return RouteProfile(
         local=bool(spec.get("local")),
         cache_control=spec.get("api") == "anthropic" and prov.get("cache_control") is not False,
-        context_window=_tokens(prov.get("context_window")),
+        context_window=_tokens(prov.get("context_window")) or _tokens(prov.get("context_declared")),
         max_output=_tokens(prov.get("max_output")),
         reply_length=_tokens(prov.get("reply_length")),
         accepts_ids=prov.get("accepts_ids") is True,

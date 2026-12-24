@@ -336,6 +336,20 @@ class SecureRegistry(Registry):
             self.save(data)
             return prov
 
+    def set_declared(self, pid: str, context_declared: int) -> None:
+        """The longest context the provider gives for the model in its own list, kept when that model is picked (0: it says none). It stands for
+        what `context_length` is in a model's file: used when the person wrote no context, and what theirs is compared with."""
+        with self._lock:
+            data = self.load()
+            prov = self._find(data, pid)
+            if prov is None:
+                raise KeyError(pid)
+            if int(context_declared) > 0:
+                prov["context_declared"] = int(context_declared)
+            else:
+                prov.pop("context_declared", None)
+            self.save(data)
+
     def set_limits(self, pid: str, context_window: int = 0, max_output: int = 0, reply_length: int = 0) -> Dict[str, Any]:
         """The context window, the most output and the length of a reply of a provider's model, in tokens (0: not stated). The agent plans its
         context by the first, the client keeps a reply inside the second and a text goes in parts of what the third gives (see tadamoo/llm/profile.py)."""

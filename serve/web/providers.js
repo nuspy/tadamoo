@@ -285,6 +285,7 @@
   function contextLine(c) {                                                  // the context a route works with, and where the number comes from
     const line = h("p", "dim pv-meta pv-ctxline", T("pv.ctx." + c.from, nfmt(c.tokens)) + (c.declared ? " · " + T("pv.ctx.declared", nfmt(c.declared)) : ""));
     line.dataset.from = c.from;
+    if (c.declared && c.tokens > c.declared) line.classList.add("over");
     return line;
   }
   function providerCard(p, i, n) {
@@ -353,7 +354,24 @@
     type.onchange = () => { hint(); profileField.hidden = !here(); limitFields.forEach(x => { x.hidden = here(); }); idleShow(); }; hint(); profileField.hidden = !here(); limitFields.forEach(x => { x.hidden = here(); }); idleShow();
     /* the models of the provider: loaded with the address and key as they are in the form (or the saved key), picked from a list, or typed */
     const pick = h("select", "pv-pick"); pick.hidden = true; pick.setAttribute("aria-label", T("pv.f.model"));
-    pick.onchange = () => { if (pick.value) model.value = pick.value; };
+    let listed = [], declared = (existing && existing.context_declared) || 0;
+    const over = h("small", "pv-over"); over.setAttribute("role", "status"); over.hidden = true;
+    const overLook = () => {                                                             // as for a model's file: over what is declared it is red, and used as written
+      const high = declared > 0 && Number(ctx.value) > declared;
+      ctx.classList.toggle("over", high); over.hidden = !high;
+      over.textContent = high ? T("pv.ctx.over", nfmt(Number(ctx.value)), nfmt(declared)) : "";
+    };
+    ctx.addEventListener("input", overLook);
+    model.addEventListener("input", () => { declared = (listed.find(m => m.id === model.value) || {}).context || 0; overLook(); });      // another model: the number was not its own
+    pick.onchange = () => {                                                              // the context the provider gives with its list is taken when the model is picked, and saved with the rest
+      if (!pick.value) return;
+      model.value = pick.value;
+      const given = (listed.find(m => m.id === pick.value) || {}).context;
+      declared = given || 0;
+      if (given) ctx.value = given;
+      overLook();
+      loadNote.textContent = given ? T("pv.f.load.ctx", nfmt(given)) : T("pv.f.load.noctx");
+    };
     const loadNote = h("small", "dim pv-loadnote"); loadNote.setAttribute("role", "status"); loadNote.setAttribute("aria-live", "polite");
     const loadBtn = btn(T("pv.f.load"), "ghost pv-load", async () => {
       if (!canLoad()) { loadNote.textContent = T("pv.f.load.hint"); return; }              // greyed, but still reachable: tap or focus says why
@@ -361,7 +379,7 @@
       const r = await call("POST", "api/llm/models", { type: type.value, base_url: url.value, api_key: key.value, id: existing ? existing.id : "" });
       loadBtn.removeAttribute("aria-busy");
       if (!r.ok) { loadNote.textContent = T("pv.f.load.bad", (r.data.error && r.data.error.message) || explain(r)); return; }
-      const list = r.data.models || [];
+      const list = listed = r.data.models || [];
       pick.replaceChildren(Object.assign(h("option", "", "—"), { value: "" }), ...list.map(m => Object.assign(h("option", "", m.label && m.label !== m.id ? `${m.label} (${m.id})` : m.id), { value: m.id })));
       pick.value = list.some(m => m.id === model.value) ? model.value : ""; pick.hidden = !list.length;
       loadNote.textContent = T("pv.f.load.ok", list.length);
@@ -379,6 +397,7 @@
     f.append(field("pv-type", T("pv.f.type"), type), field("pv-name", T("pv.f.name"), name), field("pv-url", T("pv.f.url"), url, T("pv.f.url.help")),
       field("pv-model", T("pv.f.model"), modelRow, loadNote), h("div", "pv-pickrow", pick), field("pv-key", T("pv.f.key"), key, T("pv.f.key.help")),
       profileField, levelField, field("pv-cap", T("pv.f.cap"), cap, T("pv.f.cap.help")), ...limitFields, ...idleFields);
+    limitFields[0].append(over); overLook();
     syncLoad();
     const testNote = h("p", "setnote pv-testnote"); testNote.setAttribute("role", "status"); testNote.setAttribute("aria-live", "polite");
     const testBtn = btn(T("pv.f.test"), "", async () => {                                // one small request with the form's values; nothing is saved
@@ -390,7 +409,7 @@
       testNote.textContent = ok ? T("pv.f.test.ok", r.data.ms) : T("pv.f.test.bad", (r.data && r.data.error && r.data.error.message) || (r.data && r.data.error) || explain(r));
     });
     f.append(h("div", "pv-actions", btn(existing ? T("pv.save") : T("pv.add"), "primary", async () => {
-      const body = { ...idleBody(), type: type.value, name: name.value, base_url: url.value, model: model.value, api_key: key.value, reasoning_level: canIdle() ? "inherit" : level.value, daily_token_cap: cap.value === "" ? 0 : cap.value, profile: here() ? profile.value : "", context_window: here() ? 0 : ctx.value, max_output: here() ? 0 : out.value, reply_length: here() ? 0 : reply.value };
+      const body = { ...idleBody(), type: type.value, name: name.value, base_url: url.value, model: model.value, api_key: key.value, reasoning_level: canIdle() ? "inherit" : level.value, daily_token_cap: cap.value === "" ? 0 : cap.value, profile: here() ? profile.value : "", context_window: here() ? 0 : ctx.value, context_declared: here() ? 0 : declared, max_output: here() ? 0 : out.value, reply_length: here() ? 0 : reply.value };
       const r = existing ? await call("POST", `api/llm/providers/${existing.id}`, body) : await call("POST", "api/llm/providers", body);
       if (r.ok) { editing = ""; key.value = ""; say(T("pv.saved")); await refresh(); } else say(explain(r), true);
     }), testBtn, existing ? btn(T("pv.cancel"), "ghost", () => { editing = ""; draw(); }) : null), testNote);

@@ -172,6 +172,8 @@ def evaluate(svc, values: dict, lang: str = "en", model: str | None = None, voic
     p["vision_gpu"] = {"index": int(mode), "name": hardware.gpu_name(mode)} if mode.isdigit() else None
     p["gpu"] = hardware.gpu(getattr(svc, "gpu_index", 0))
     p["warnings"] = loader.reserve_warnings(values, p["gpu"])
+    p["context_over"] = loader.context_over(p["values"], facts)
+    p["context_missing"] = loader.context_missing(values, facts)
     cal = loader.best_calibration(facts, {**values, "engine.kv-resident": p["values"]["engine.kv-resident"]})   # "auto" as the number it came to
     p["speed"] = loader.predict_speed(p, cal)
     p["problems"] = [{**x, "text": loader.problem_text(x, "en"), "text_it": loader.problem_text(x, "it")}
@@ -217,7 +219,7 @@ def info(svc, lang: str = "en") -> dict:
            "model_path": si.get("model"), "config_model": config_model,
            "values": values, "running": si.get("running") or {},
            "from_command_line": [n for n in si.get("cli") or [] if n in FIELD_NAMES], "fields": FIELD_NAMES,
-           "defaults": loader.ENGINE_DEFAULTS, "editable": False, "reason": "",
+           "defaults": loader.effective(loader.with_model_context({}, facts_of(svc, None))), "editable": False, "reason": "",
            "limits": {"running_max": RUNNING_MAX, "spec_max": settings.SPEC_MAX, "kv": list(settings.KV_MODES),
                       "vision": list(VISION_MODES), "gpus": hardware.gpu_list(),
                       "windows": os.name == "nt", "ple_io": list(settings.PLE_IO_MODES),
@@ -265,13 +267,6 @@ NO_ENGINE = {"type": "invalid_request_error", "code": "no_engine",
              "message_it": "Su questo server non è installato nessun motore, quindi non c'è dove caricare un modello. Installa un motore (docs/deploy.md) oppure usa un provider."}
 
 
-def context_over(svc, values: dict, model: str | None) -> dict | None:
-    """{"asked", "longest"} when the context of the loading settings is longer than the longest the model declares; None otherwise, and when
-    the file declares none. The settings stand: this is what the person is asked about."""
-    asked, longest = values.get("engine.max-context"), facts_of(svc, model).get("context_length")
-    return {"asked": int(asked), "longest": int(longest)} if asked and longest and int(asked) > int(longest) else None
-
-
 def load(svc, req: dict, voice_done: bool = False) -> dict:
     """Check, write and apply; Refused with the status and body otherwise. The voice functions that are on and not loaded load first
     (serve/voice_loader.py), so that the plan below reads the VRAM they left; `voice_done` is that job calling this again."""
@@ -301,15 +296,9 @@ def load(svc, req: dict, voice_done: bool = False) -> dict:
         raise Refused(400, {"error": {"type": "invalid_request_error", "code": "unknown_flag",
                                       "message": ", ".join(f"--{n.split('.', 1)[1]}" for n in refused)
                                       + ": this engine binary does not know the flag; build the engine again or leave the field empty"}})
-    over = context_over(svc, merged, model)
-    if over and req.get("context") == "model":
-        values = {**values, "engine.max-context": over["longest"]}
-        merged = {**merged, "engine.max-context": over["longest"]}
-    elif over and req.get("context") != "settings":
-        text = f"The loading settings ask for a context of {over['asked']} tokens; this model declares at most {over['longest']}."
-        if req.get("ask"):                                  # a page with the person in front of it: they choose
-            raise Refused(409, {"error": {"type": "invalid_request_error", "code": "context_over_model", "message": text}, "context": over})
-        print(f"[server] warning: {text} The loading settings are used.", flush=True)
+    if loader.context_missing(merged, facts_of(svc, model)):         # also when the load is forced: there is no number to load with
+        from serve.engine.modelfile import NO_CONTEXT, NO_CONTEXT_IT
+        raise Refused(400, {"error": {"type": "invalid_request_error", "code": "no_context", "message": NO_CONTEXT, "message_it": NO_CONTEXT_IT}})
     running = (getattr(svc, "settings_info", None) or {}).get("model")
     force = isinstance(req, dict) and bool(req.get("force"))
     mine = model is None or _same(model, running)
@@ -339,6 +328,8 @@ def load(svc, req: dict, voice_done: bool = False) -> dict:
     if model is None and not running and not sup.mock:
         raise Refused(409, {"error": {"type": "invalid_request_error", "code": "no_model",
                                       "message": "no model is chosen: pick one in the Loader's model list first"}})
+    if p.get("context_over"):
+        print(f"[server] warning: context {p['context_over']['asked']} is over the {p['context_over']['longest']} this model declares; loading with it", flush=True)
     from serve import local_power
     local_power.forget_failed_start()
     result = settings.save(path, values, settings.LOADER_FIELDS) if values else {"changed": [], "values": merged}

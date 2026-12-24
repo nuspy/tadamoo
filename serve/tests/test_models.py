@@ -593,7 +593,7 @@ class WithModel(Base):
             with self.assertRaises(loader_api.Refused) as e:
                 loader_api.load(svc, {"values": {}, "model": str(self.models / "nope.basalt")})
             self.assertEqual(e.exception.status, 400)
-            out = loader_api.load(svc, {"values": {"engine.kv": "nvfp4", "engine.expert-cache": 8},
+            out = loader_api.load(svc, {"values": {"engine.kv": "nvfp4", "engine.expert-cache": 8, "engine.max-context": 8192},
                                          "model": str(self.b)})
         self.assertEqual((out["status"], out["notes"]), ("saved", ["model_on_restart"]))
         self.assertIn("server.model", out["changed"])
