@@ -167,3 +167,8 @@ class PlanTest(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_the_build_leaves_the_python_environment_of_the_running_program_alone():
+    script = (Path(__file__).resolve().parents[1] / "tools" / "windows" / "Build-Engine.ps1").read_text(encoding="utf-8")
+    assert "-DBASALT_PYTHON_ENV=OFF" in script

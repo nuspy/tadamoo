@@ -1396,8 +1396,8 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
                 return {"error": f"give the full path of a file on this PC (several separated by ;): not found {', '.join(missing) or path}"}
             return shown(b.upload(ref, files))
 
-        registry.register(tool_name("upload"), "Puts a file of this PC (a CV, a letter) in a file field of the page, without the file dialog: the field's number, "
-                          "or none for the page's first file field (it is often hidden behind its button).",
+        registry.register(tool_name("upload"), "Puts a file of this PC (a CV, a manuscript, a picture) in a file field of the page, without the file dialog: the number of the field "
+                          "or of the button that would open the dialog; none for the page's first file field.",
                           {"type": "object", "properties": {"path": {"type": "string", "description": "the full path of the file; several separated by ;"},
                                                             **{k: {**v, "description": v["description"] + " (optional)"} for k, v in ref_prop.items()}},
                            "required": ["path"]}, EffectClass.IRREVERSIBLE, guard(upload), untrusted=True, outward=True)

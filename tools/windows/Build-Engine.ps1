@@ -21,7 +21,7 @@ $stage = Join-Path $Build 'stage'
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
 cmake -S . -B $Build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=120 -DCMAKE_C_COMPILER=cl `
     -DCMAKE_CXX_COMPILER=cl "-DCMAKE_CUDA_COMPILER=$cuda/bin/nvcc.exe" "-DCUDAToolkit_ROOT=$cuda" -DBUILD_TESTING=ON `
-    "-DBASALT_BIN_DIR=$($stage.Replace('\', '/'))" "-DBASALT_MODELS=all"
+    "-DBASALT_BIN_DIR=$($stage.Replace('\', '/'))" "-DBASALT_MODELS=all" -DBASALT_PYTHON_ENV=OFF     # the copy's .venv runs the program in use: a build never changes it
 if ($LASTEXITCODE) { Write-Host "CONFIGURE FAILED $LASTEXITCODE"; exit 1 }
 # the tests are built with the programs: the release runs them before it installs
 cmake --build $Build --parallel $Jobs

@@ -34,6 +34,19 @@ IDEMPOTENT = {"open", "snapshot", "get", "tab", "read", "dialog", "wait"}
 INTERACTIVE = {"link": "a", "button": "button", "textbox": "input", "searchbox": "input", "combobox": "select", "listbox": "select", "checkbox": "input", "radio": "input", "switch": "input",
                "tab": "button", "menuitem": "button", "menuitemcheckbox": "button", "menuitemradio": "button", "slider": "input", "spinbutton": "input", "option": ""}
 LINE = re.compile(r'^(?P<indent>\s*)- (?P<role>[A-Za-z]+)(?: "(?P<name>(?:[^"\\]|\\.)*)")?(?: \[(?P<attrs>[^\]]*)\])?(?: hint="[^"]*")?(?::\s?(?P<value>.*))?$')
+# the file field a button with this name opens: the nearest one around it, marked so that it can be named
+FILE_FIELD_JS = r"""(() => {
+  document.querySelectorAll("[data-tadamoo-file]").forEach(e => e.removeAttribute("data-tadamoo-file"));
+  const name = %NAME%, words = e => (e.getAttribute("aria-label") || e.innerText || e.value || "").replace(/\s+/g, " ").trim();
+  for (const e of document.querySelectorAll("button, a, label, [role=button], input[type=button]")) {
+    if (words(e).slice(0, 90) !== name) continue;
+    for (let box = e; box && box !== document.body; box = box.parentElement) {
+      const field = box.querySelector("input[type=file]");
+      if (field) { field.setAttribute("data-tadamoo-file", "1"); return 1; }
+    }
+  }
+  return 0;
+})()"""
 KEYS = ("Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space")
 
 
@@ -194,6 +207,7 @@ class AgentBrowser(Browser):
         self._asked: set = set()
         self._private_hosts: set = set()
         self._policy_applied = ""
+        self._names: Dict[int, str] = {}                               # what the buttons and links of the last reading say
         self._tabs: List[str] = []
         self._downloads_seen: set = set()
         cli.launch_args = self._launch_args
@@ -238,6 +252,7 @@ class AgentBrowser(Browser):
         page_host = urlparse(self.page_url).hostname or ""
         items, refs = self._items(nodes, page_host)
         self.refs, self.host = refs, page_host
+        self._names = {it["ref"]: str(it.get("name") or "") for it in items if it.get("tag") in ("button", "a")}
         self._after_actions(dialog)
         return {"url": self.page_url, "host": page_host, "title": str(title.get("title") or ""), "items": items, "text": str(text.get("text") or "")}
 
@@ -365,6 +380,9 @@ class AgentBrowser(Browser):
     def upload(self, ref: Optional[int], paths: List[str]) -> Dict[str, Any]:
         """Puts files in a file field: the element given, or the page's first `input[type=file]` (often hidden behind its button)."""
         element = self._where(ref)[0] if ref is not None else "input[type=file]"
+        if ref is not None and self._names.get(ref):                  # a button that opens the file dialog: the field is the hidden one beside it
+            found = self._eval(FILE_FIELD_JS.replace("%NAME%", json.dumps(self._names[ref])))
+            element = "[data-tadamoo-file]" if found else element
         self.cli.run(["upload", element, *paths])
         self._settle()
         return self.snapshot()
@@ -470,10 +488,13 @@ class AgentBrowser(Browser):
             for f in sorted(folder.iterdir()):
                 if f.name in self._downloads_seen or f.suffix in (".crdownload", ".tmp"):
                     continue
-                self._downloads_seen.add(f.name)
                 kept = bool(self._download_ok(self.page_url, f.name))
                 if not kept:
-                    f.unlink(missing_ok=True)
+                    try:
+                        f.unlink(missing_ok=True)
+                    except OSError:
+                        continue                                             # the browser still holds it: it is removed at the next look, the action it came with stands
+                self._downloads_seen.add(f.name)
                 self._say(f'The page started a download of "{f.name}": ' + (f"it was kept (in {folder})." if kept else "it was not allowed, so the file was removed."))
                 self._record("browser_download", {"site": self._origin(), "file": f.name[:100], "outcome": "kept" if kept else "refused"})
 

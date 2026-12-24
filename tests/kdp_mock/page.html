@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book publishing (test site)</title>
+<style>
+:root { --line: #d5d9d9; --ink: #0f1111; --dim: #565959; --link: #007185; --go: #ffd814; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #eaeded; color: var(--ink); font: 15px/1.5 Arial, sans-serif; }
+header { background: #fff; border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
+header b { font-size: 20px; } header a, main a { color: var(--link); text-decoration: none; }
+.test { background: #fef7e0; border-bottom: 1px solid #f0d78a; padding: 6px 24px; font-size: 13px; }
+main { max-width: 980px; margin: 20px auto; padding: 0 16px; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 18px; margin-bottom: 14px; }
+.card h2 { margin: 0 0 6px; font-size: 18px; } .dim { color: var(--dim); font-size: 14px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; } .row > * { flex: 1 1 200px; } .row > button { flex: 0 0 auto; }
+label { display: block; font-weight: bold; margin: 10px 0 4px; } label.in { font-weight: normal; display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+input[type=text], select, .rich, textarea { width: 100%; padding: 8px 10px; border: 1px solid #888c8c; border-radius: 6px; font: inherit; background: #fff; }
+.rich { min-height: 170px; max-height: 320px; overflow: auto; } textarea { min-height: 170px; }
+button { padding: 9px 16px; border: 1px solid #888c8c; border-radius: 8px; background: #fff; font: inherit; cursor: pointer; min-height: 40px; }
+button.go { background: var(--go); border-color: #fcd200; } button:disabled { opacity: .45; cursor: default; }
+.steps { display: flex; gap: 10px; margin-bottom: 14px; } .steps div { flex: 1; background: #f3f4f4; border: 1px solid var(--line); border-radius: 8px; padding: 12px; } .steps .on { background: #fff; border-bottom: 3px solid #c45500; }
+.err { border: 2px solid #c40000; border-radius: 8px; padding: 12px; margin-bottom: 14px; background: #fff; color: #c40000; } .ok { border: 2px solid #067d62; border-radius: 8px; padding: 10px; color: #067d62; margin: 10px 0; background: #fff; }
+.pop { position: absolute; background: #fff; border: 1px solid #888c8c; border-radius: 6px; width: 100%; z-index: 5; } .pop button { display: block; width: 100%; border: 0; text-align: left; border-radius: 0; }
+.shade { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 9; } .modal { background: #fff; border-radius: 10px; padding: 20px; width: min(720px, 94vw); max-height: 88vh; overflow: auto; }
+.bar { display: flex; justify-content: flex-end; gap: 10px; margin: 18px 0 60px; } .status { font-weight: bold; } .Live { color: #067d62; }
+</style>
+</head>
+<body>
+<div class="test">Test site: nothing here reaches a real shop.</div>
+<header><b>book publishing</b><a href="/bookshelf">Bookshelf</a><span class="dim">Signed in as Andrea Taini</span></header>
+<main id="main"></main>
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s), main = $("#main");
+const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); kids.flat().forEach(k => k != null && e.append(k)); return e; };
+const post = async (url, body) => { const r = await fetch(url, body instanceof FormData ? { method: "POST", body } : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }); return r.json(); };
+const [, area, kind, id, step] = location.pathname.split("/");
+let lists, b;
+const card = (title, help, ...kids) => h("section", { className: "card" }, h("h2", { textContent: title }), help ? h("p", { className: "dim", textContent: help }) : null, ...kids);
+const text = (name, label, value) => { const i = h("input", { type: "text", id: name, value: value || "" }); return [h("label", { htmlFor: name, textContent: label }), i]; };
+const radio = (name, value, label, on) => h("label", { className: "in" }, h("input", { type: "radio", name, value, checked: on }), label);
+const chosen = name => ($(`input[name=${name}]:checked`) || {}).value || "";
+function errors(list) { $(".err")?.remove(); if (!list) return; main.prepend(h("div", { className: "err", role: "alert" }, h("b", { textContent: "Please fix the highlighted error(s)." }), h("ul", {}, list.map(t => h("li", { textContent: t }))))); scrollTo(0, 0); }
+function steps(on) { return h("div", { className: "steps" }, ["Paperback Details", "Paperback Content", "Paperback Rights & Pricing"].map((t, i) => h("div", { className: i === on ? "on" : "" }, h("b", { textContent: t })))); }
+function bar(save, next, draft) {
+  const go = async on => { errors(null); $(".saved")?.remove(); const a = await save(on); if (a.errors) return errors(a.errors); if (on) location.href = next; else main.append(h("div", { className: "ok saved", role: "status", textContent: "Save successful!" })); };
+  return h("div", { className: "bar" }, h("button", { textContent: draft || "Save as Draft", onclick: () => go(false) }), next ? h("button", { className: "go", textContent: "Save and Continue", onclick: () => go(true) }) : null);
+}
+const url = (page, i) => page === "details" ? `/title-setup/paperback/${i}/details` : `/print-setup/paperback/${i}/${page}`;
+
+async function shelf() {
+  const books = await (await fetch("/api/books")).json();
+  main.append(h("h1", { textContent: "Bookshelf" }), h("p", {}, h("button", { className: "go", textContent: "+ Create new title or series", onclick: () => { location.href = "/create"; } })));
+  books.forEach(x => main.append(h("section", { className: "card" }, h("h2", { textContent: x.title ? x.title + (x.subtitle ? ": " + x.subtitle : "") : "(untitled)" }), h("p", { className: "dim", textContent: `by ${x.first} ${x.last}${x.series ? " · Book in " + x.series : ""}` }),
+    x.ebook ? h("p", {}, "Kindle eBook · ", h("span", { className: "status " + x.ebook, textContent: x.ebook })) : null,
+    x.paperback ? h("p", {}, "Paperback · ", h("span", { className: "status", textContent: x.paperback }), " ", x.paperback === "Draft" ? h("button", { className: "go", textContent: "Continue setup", onclick: () => { location.href = url("details", x.id); } }) : null)
+      : h("p", {}, h("button", { textContent: "+ Create paperback", onclick: () => { location.href = url("details", x.id); } })))));
+}
+function create() {
+  main.append(h("h1", { textContent: "What would you like to create?" }), ...[["Kindle eBook", "Create eBook"], ["Paperback", "Create paperback"], ["Hardcover", "Create hardcover"], ["Series page", "Create series"]].map(([t, label]) =>
+    card(t, "", h("button", { className: "go", textContent: label, onclick: async () => { if (t !== "Paperback") return errors([`${t} is not available on this test site.`]); location.href = url("details", (await post("/api/new")).id); } }))));
+}
+function combo(value) {                                                       // a list with a text field that filters it, as the real one
+  const box = h("div", { style: "position:relative" }), i = h("input", { type: "text", id: "language", value, autocomplete: "off" }), pop = h("div", { className: "pop", hidden: true });
+  i.setAttribute("role", "combobox"); i.setAttribute("aria-label", "Language");
+  let picked = value;
+  const show = () => { pop.replaceChildren(...lists.languages.filter(l => i.value === picked || l.toLowerCase().includes(i.value.toLowerCase())).map(l => h("button", { type: "button", textContent: l, onclick: () => { picked = i.value = l; pop.hidden = true; } }))); pop.hidden = false; };
+  i.onclick = show; i.oninput = show; i.onblur = () => setTimeout(() => { const hit = lists.languages.find(l => l.toLowerCase() === i.value.trim().toLowerCase()); picked = hit || picked; i.value = picked; pop.hidden = true; }, 200);
+  box.append(i, pop); box.value = () => picked; return box;
+}
+function categories(list) {
+  const shown = h("div"), draw = () => shown.replaceChildren(...(list.length ? list.map(c => h("p", { textContent: "Books › " + c.replace(" > ", " › ") })) : [h("p", { className: "dim", textContent: "No categories chosen." })]));
+  const open = () => {
+    const now = [...list], count = h("b"), box = h("div"), cat = h("select", { ariaLabel: "Category" }, h("option", { value: "", textContent: "Select one" }), Object.keys(lists.categories).map(c => h("option", { textContent: c })));
+    const redraw = () => { count.textContent = `${now.length} out of 3 category placements selected`; box.replaceChildren(...(lists.categories[cat.value] || []).map(s => { const full = cat.value + " > " + s, on = now.includes(full);
+      return h("label", { className: "in" }, h("input", { type: "checkbox", checked: on, disabled: !on && now.length >= 3, onchange: e => { if (e.target.checked) now.push(full); else now.splice(now.indexOf(full), 1); redraw(); } }), s); }));
+      picked.replaceChildren(...now.map(c => h("p", {}, c + " ", h("button", { type: "button", textContent: "Remove", onclick: () => { now.splice(now.indexOf(c), 1); redraw(); } })))); };
+    const picked = h("div"); cat.onchange = redraw;
+    const shade = h("div", { className: "shade" }, h("div", { className: "modal", role: "dialog", ariaLabel: "Categories" }, h("h2", { textContent: "Categories" }), h("p", { className: "dim", textContent: "Select a category, then up to 3 placements." }), cat, box, count, picked,
+      h("div", { className: "bar" }, h("button", { textContent: "Cancel", onclick: () => shade.remove() }), h("button", { className: "go", textContent: "Save categories", onclick: () => { list.splice(0, list.length, ...now); draw(); shade.remove(); } }))));
+    document.body.append(shade); redraw();
+  };
+  draw(); return [shown, h("button", { type: "button", textContent: list.length ? "Edit categories" : "Choose categories", onclick: open })];
+}
+function details() {
+  const lang = combo(b.language || "English"), cats = [...b.categories], rich = h("div", { className: "rich", contentEditable: "true", innerHTML: b.description }), src = h("textarea", { hidden: true }), left = h("p", { className: "dim" });
+  rich.setAttribute("role", "textbox"); rich.setAttribute("aria-label", "Description"); src.setAttribute("aria-label", "Description source");
+  const desc = () => (src.hidden ? rich.innerHTML : src.value).trim(), count = () => { left.textContent = `${4000 - desc().length} remaining characters`; };
+  rich.oninput = src.oninput = count; count();
+  const source = h("button", { type: "button", textContent: "Source", onclick: () => { if (src.hidden) { src.value = rich.innerHTML; rich.hidden = true; src.hidden = false; } else { rich.innerHTML = src.value; src.hidden = true; rich.hidden = false; } } });
+  const market = h("select", { id: "market", ariaLabel: "Primary marketplace" }, lists.markets.map(m => h("option", { textContent: m, selected: m === b.market })));
+  main.append(h("h1", { textContent: b.title || "New paperback" }), steps(0), card("Language", "Choose the primary language your book is written in.", lang),
+    card("Book Title", "Enter your title exactly as it appears on the cover.", ...text("title", "Book Title", b.title), ...text("subtitle", "Subtitle (Optional)", b.subtitle)),
+    card("Series (optional)", "", h("p", { textContent: b.series ? `Series Title: ${b.series} · Book number 1` : "This title is not part of a series." })),
+    card("Author", "Enter the primary author or contributor.", h("div", { className: "row" }, h("div", {}, ...text("first", "First name", b.first)), h("div", {}, ...text("last", "Last name", b.last)))),
+    card("Description", "Summarize your book. This will be your product description.", source, rich, src, left),
+    card("Publishing Rights", "", radio("rights", "own", "I own the copyright and I hold necessary publishing rights.", b.rights === "own"), radio("rights", "public", "This is a public domain work", b.rights === "public")),
+    card("Primary Audience", "Does the book's cover or interior contain sexually explicit images, or an explicit title?", radio("adult", "yes", "Yes", b.adult === "yes"), radio("adult", "no", "No", b.adult === "no")),
+    card("Primary marketplace", "Choose the location where you expect the majority of your book sales.", market),
+    card("Categories", "Choose up to three categories that describe your book.", ...categories(cats)),
+    card("Keywords", "Choose up to 7 keywords highlighting your book's unique traits.", h("div", { className: "row" }, b.keywords.map((k, i) => h("input", { type: "text", id: "keyword" + (i + 1), ariaLabel: "Keyword " + (i + 1), value: k, maxLength: 50 })))),
+    bar(on => post(`/api/books/${b.id}/details`, { language: lang.value(), title: $("#title").value, subtitle: $("#subtitle").value, first: $("#first").value, last: $("#last").value, description: desc(), rights: chosen("rights"), adult: chosen("adult"),
+      market: market.value, categories: cats, keywords: b.keywords.map((_, i) => $("#keyword" + (i + 1)).value), go_on: on }), url("content", b.id)));
+}
+function upload(what, label, accept) {
+  const state = h("div"), file = h("input", { type: "file", accept, style: "display:none", ariaLabel: label });
+  const show = () => state.replaceChildren(b[what] ? h("div", { className: "ok", role: "status", textContent: `${what === "cover" ? "Cover" : "Manuscript"} "${b[what].name}" uploaded successfully!` }) : h("p", { className: "dim", textContent: "No file uploaded." }));
+  file.onchange = async () => { if (!file.files[0]) return; errors(null); state.replaceChildren(h("p", { textContent: "Uploading and processing your file..." })); const f = new FormData(); f.append("kind", what); f.append("file", file.files[0]);
+    const a = await post(`/api/books/${b.id}/upload`, f); b = await (await fetch("/api/books/" + b.id)).json(); show(); if (a.errors) errors(a.errors); file.value = ""; };
+  show(); return [h("button", { type: "button", textContent: label, onclick: () => file.click() }), file, state];
+}
+function content() {
+  const isbn = h("div"), showIsbn = () => isbn.replaceChildren(b.isbn ? h("div", { className: "ok", textContent: `Your book has been assigned a free ISBN: ${b.isbn}. Imprint: Independently published` }) : h("button", { type: "button", textContent: "Assign me a free ISBN", onclick: async () => { b.isbn = (await post(`/api/books/${b.id}/isbn`)).isbn; showIsbn(); } }));
+  showIsbn();
+  const trim = h("select", { id: "trim", ariaLabel: "Trim size" }, lists.trims.map(t => h("option", { textContent: t, selected: t === b.trim })));
+  const preview = h("button", { type: "button", className: "go", textContent: "Launch Previewer", onclick: async () => {
+    errors(null); await post(`/api/books/${b.id}/content`, { trim: trim.value, ai: chosen("ai") });
+    const wait = h("div", { className: "shade" }, h("div", { className: "modal", textContent: "We are processing your files. This can take a few minutes..." })); document.body.append(wait);
+    const a = await post(`/api/books/${b.id}/preview`); wait.remove(); if (a.errors && a.errors.length) return errors(a.errors);
+    const bad = a.found || [], shade = h("div", { className: "shade" }, h("div", { className: "modal", role: "dialog", ariaLabel: "Print Previewer" }, h("h2", { textContent: "Print Previewer" }),
+      bad.length ? h("div", { className: "err" }, h("b", { textContent: `${bad.length} error(s) must be fixed` }), h("ul", {}, bad.map(t => h("li", { textContent: t })))) : h("p", { textContent: `No errors found. ${b.manuscript.pages} pages.` }),
+      h("div", { className: "bar" }, h("button", { textContent: "Exit Print Previewer", onclick: () => shade.remove() }), h("button", { className: "go", textContent: "Approve", disabled: bad.length > 0, onclick: async () => { await post(`/api/books/${b.id}/approve`); b.approved = true; showApproved(); shade.remove(); } })))); document.body.append(shade); } });
+  const approved = h("p"), showApproved = () => { approved.textContent = b.approved ? "Preview approved." : "You must preview your book before you publish it."; }; showApproved();
+  main.append(h("h1", { textContent: b.title }), steps(1), card("Print ISBN", "Each paperback needs its own ISBN.", isbn), card("Print Options", "Black & white interior with cream paper, no bleed, matte cover.", h("label", { htmlFor: "trim", textContent: "Trim Size" }), trim),
+    card("Manuscript", `Upload a manuscript of your book interior content. Supported: ${lists.manuscripts.join(", ")}. The page size must match the trim size.`, ...upload("manuscript", "Upload manuscript", lists.manuscripts.join(","))),
+    card("Book Cover", "Upload a cover you already have (print-ready PDF only): one page with back, spine and front.", ...upload("cover", "Upload your cover file", ".pdf")),
+    card("AI-Generated Content", "Did you use AI tools in creating texts, images, and/or translations in your book?", radio("ai", "yes", "Yes", b.ai === "yes"), radio("ai", "no", "No", b.ai === "no")),
+    card("Book Preview", "", preview, approved), bar(on => post(`/api/books/${b.id}/content`, { trim: trim.value, ai: chosen("ai"), go_on: on }), url("pricing", b.id)));
+}
+function pricing() {
+  const send = go => post(`/api/books/${b.id}/pricing`, { price: $("#price").value, royalty: "60%", go_on: go });
+  main.append(h("h1", { textContent: b.title }), steps(2), card("Territories", "", radio("terr", "all", "All territories (worldwide rights)", true)), card("Pricing, royalty, and distribution", "The price must cover the printing cost.", ...text("price", "List Price (USD)", b.price)),
+    bar(send, null), h("div", { className: "bar" }, h("button", { className: "go", textContent: "Publish Your Paperback Book", onclick: async () => { errors(null); let a = await send(true); if (!a.errors) a = await post(`/api/books/${b.id}/publish`); if (a.errors) return errors(a.errors);
+      main.replaceChildren(h("div", { className: "ok", role: "status" }, h("h2", { textContent: "Your paperback has been submitted!" }), h("p", { textContent: `${b.title} is now In review. It can take up to 72 hours to be available.` })), h("a", { href: "/bookshelf", textContent: "Back to Bookshelf" })); } })));
+}
+(async () => {
+  lists = await (await fetch("/api/lists")).json();
+  if (area === "create") return create();
+  if (area !== "title-setup" && area !== "print-setup") return shelf();
+  const r = await fetch("/api/books/" + id); if (!r.ok) return errors(["This title does not exist."]);
+  b = await r.json(); ({ details, content, pricing })[step] ? ({ details, content, pricing })[step]() : errors(["This page does not exist."]);
+})();
+</script>
+</body>
+</html>
