@@ -117,7 +117,7 @@ class IstaGgufTest(unittest.TestCase):
                 self.assertEqual(bytes(model.bytes(name)), S.q8_0(rounded))
             self.assertEqual(model.where["blk.3.indexer.k_proj.weight"][1].type_name, "BF16")
             self.assertEqual(len(model.paths), 2)
-            model._maps.clear()
+            model.close()                       # a read handle holds the file open on Windows
 
 
 class FakeFile:

@@ -12,6 +12,7 @@ from serve.dialects.museglimmer import (CALLS, CALLS_END, EOM, EOT, END_TEXT, FR
 from serve.tests.support import merged
 
 TEMPLATE = (Path(__file__).resolve().parent / "fixtures" / "museglimmer_chat_template.jinja").read_text(encoding="utf-8")
+REPLIES = Path(__file__).resolve().parents[2] / "tests" / "data" / "museglimmer" / "replies.json"
 WEATHER = [{"name": "get_weather", "description": "w", "parameters": {"type": "object", "properties": {
     "city": {"type": "string"}, "n": {"type": "integer"}, "opts": {"type": "object"}}, "required": ["city"]}}]
 
@@ -69,6 +70,24 @@ class Template(unittest.TestCase):
         self.assertIn('<|start|>tool get_weather<|message|><tool_output name="get_weather">\nsunny\n</tool_output><|eot|>'
                       "<|start|>assistant", text)
 
+    def test_invoke_in_a_string_argument_round_trips_as_text(self):
+        tools = [{"name": "write_file", "parameters": {"type": "object", "properties": {"content": {"type": "string"}}}},
+                 {"name": "list_files", "parameters": {"type": "object", "properties": {}}}]
+        args = {"content": 'Example: <atem:invoke name="list_files"></atem:invoke>\nEnd.'}
+        call = {"id": "c1", "function": {"name": "write_file", "arguments": args}}
+        msgs = [{"role": "user", "content": "Write the example."},
+                {"role": "assistant", "content": "", "tool_calls": [call]}]
+        text = MuseGlimmer().template(TEMPLATE).render(msgs, tools=tools, add_generation_prompt=False)
+        reply = text.rsplit(START + "assistant", 1)[1]
+        for stream in (True, False):
+            for chunk in (None, 1):
+                for body in (reply, reply.removesuffix(EOT)):
+                    events = parse(body, chunk, tools, stream_tools=stream)
+                    self.assertEqual([(e.call.name, e.call.arguments) for e in events if e.kind == "tool_call"],
+                                     [("write_file", args)])
+                cut = reply.split("</atem:parameter>")[0]
+                self.assertFalse(any(e.kind == "tool_call" for e in parse(cut, chunk, tools, stream_tools=stream)))
+
     def test_openai_messages_render_the_tool_round(self):
         body = {"messages": [{"role": "user", "content": "hi"},
                              {"role": "assistant", "content": "",
@@ -125,6 +144,16 @@ class Parse(unittest.TestCase):
         for chunk in (None, 1, 3, 7, 13):
             events = parse(reply, chunk, WEATHER)
             self.assertEqual(merged(events)[-1], ("call", "get_weather", {"city": "Paris", "n": 3, "opts": {"a": 1}}), chunk)
+
+    def test_an_unfinished_invoke_cannot_take_the_next_calls_arguments(self):
+        reply = (" to=get_weather" + MESSAGE + '<atem:function_calls><atem:invoke name="other">'
+                 '<atem:invoke name="get_weather"><atem:parameter name="city">Paris</atem:parameter>'
+                 '</atem:invoke></atem:function_calls>' + EOT)
+        for stream in (True, False):
+            for chunk in (None, 1):
+                events = parse(reply, chunk, WEATHER, stream_tools=stream)
+                calls = [e for e in merged(events) if e[0] == "call"]
+                self.assertEqual(calls, [("call", "get_weather", {"city": "Paris"})])
 
     def test_tool_call_flushed_without_the_turn_end(self):
         reply = (" to=get_weather" + MESSAGE + "<atem:function_calls>\n<atem:invoke name=\"get_weather\">\n"
@@ -191,11 +220,13 @@ class Parse(unittest.TestCase):
                  "<atem:invoke name=\"get_weather\">\n"
                  "<atem:parameter name=\"n\">3</atem:parameter>\n"
                  "</atem:invoke>\n</atem:function_calls>" + EOT)
+        expected = [{"city": "A \"quoted\" \\ path\nnext", "maybe": None}, {"n": 3}]
+        buffered = parse(reply, tools=tools, stream_tools=False)
+        self.assertEqual([e.call.arguments for e in buffered if e.kind == "tool_call"], expected)
         for chunk in (None, *range(1, len(reply) + 1)):
             events = parse(reply, chunk, tools)
             calls = [e.call for e in events if e.kind == "tool_call"]
-            self.assertEqual([c.arguments for c in calls],
-                             [{"city": "A \"quoted\" \\ path\nnext", "maybe": None}, {"n": 3}], chunk)
+            self.assertEqual([c.arguments for c in calls], expected, chunk)
             streamed = {}
             for e in events:
                 if e.kind == "tool_start":
@@ -316,6 +347,41 @@ class Parse(unittest.TestCase):
             self.assertEqual(merged(emitted), [("content", "Hi.")], partial)
             self.assertEqual(merged(p.finish()), [("content", partial)], partial)
 
+    def test_a_header_names_what_stands_after_to(self):
+        """The recipient without the blanks around it and up to a note: the grammar holds a reply to the same one
+        (tests/program/grammar_guard_calls_test.cpp)."""
+        call = CALLS + '\n<atem:invoke name="get_weather">\n<atem:parameter name="city">Paris</atem:parameter>\n</atem:invoke>\n' + CALLS_END
+        for head in (" to=get_weather ", " to= get_weather", "  to=get_weather\n ", "to=get_weather", " to=get_weather\u00a0",
+                     " to=get_weather constrain=json", " to=get_weather  constrain=json"):
+            for chunk in (None, 1, 3, 7):
+                reply = " to=user" + MESSAGE + "Hi." + EOM + START + "assistant" + head + MESSAGE + call + EOT
+                events = [e for e in merged(parse(reply, chunk, WEATHER)) if e[0] != "args"]
+                self.assertEqual(events, [("content", "Hi."), ("call", "get_weather", {"city": "Paris"})], (head, chunk))
+        for head in (" to=", " to= ", " to=\u00a0\n", " to= constrain=json", " to=  constrain=json"):
+            self.assertEqual(merged(parse(head + MESSAGE + "plan" + EOT, None, WEATHER)), [("content", "plan")], head)
+        # in the middle of a text a blank after the name makes it text there too
+        text = "plan to=get_weather " + MESSAGE + "plan"
+        self.assertEqual(merged(parse(" to=user" + MESSAGE + text + EOT, None, WEATHER)), [("content", text)])
+
+    def test_replies_the_grammar_guard_reads_as_well(self):
+        """Split headers, quoted tags and calls that are cut: the file says how each ends here and at the guard."""
+        file = json.loads(REPLIES.read_text(encoding="utf-8"))
+        tools = [{"name": "fact", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}},
+                 {"name": "ping", "parameters": {"type": "object", "properties": {}}}]
+        for case in file["replies"]:
+            reply = case["reply"]
+            for part in ("call", "nosuch", "opened"):
+                reply = reply.replace("{" + part + "}", file[part])
+            tokens = [written(t) for t in reply.split("\u00b7")]
+            text = "".join(tokens)
+            for chunk in (0, 1, 3, 7, len(text)):   # 0: token by token
+                parser = GlimmerParser(True, tools)
+                events = []
+                for piece in tokens if chunk == 0 else (text[i:i + chunk] for i in range(0, len(text), chunk)):
+                    events += parser.feed(piece)
+                ends = [list(e) for e in merged(events + parser.finish()) if e[0] != "args"]
+                self.assertEqual(ends, case["parser"], (case["name"], chunk))
+
     def test_quoted_bare_header_stays_in_reasoning(self):
         quoted = "Literal to=user" + MESSAGE + " secret"
         for chunk in (None, 1, 3, 7):
@@ -389,6 +455,19 @@ class Parse(unittest.TestCase):
             self.assertLessEqual(len(p.buf), _BARE_HEADER_MAX)
 
 
+class JsonAnswer(unittest.TestCase):
+    """Under a JSON format the content is the value alone: an update before it is shown with the thinking."""
+
+    def test_an_update_is_not_part_of_a_json_answer(self):
+        reply = (" to=self" + MESSAGE + "Add them." + EOM + START + "assistant to=commentary" + MESSAGE + "Adding." + EOM
+                 + START + "assistant to=user" + MESSAGE + '{"n": 5}' + EOT)
+        for grammar, want in (({"kind": "json_schema", "schema": {}}, [("reasoning", "Add them.Adding."), ("content", '{"n": 5}')]),
+                              ({"kind": "tools"}, [("reasoning", "Add them."), ("content", 'Adding.{"n": 5}')]),
+                              (None, [("reasoning", "Add them."), ("content", 'Adding.{"n": 5}')])):
+            parser = MuseGlimmer().parser_for_prompt([], None, True, None, grammar=grammar)
+            self.assertEqual(merged(parser.feed(written(reply)) + parser.finish()), want, grammar)
+
+
 class ForcedCall(unittest.TestCase):
     """A forced call (tool_choice required) after the model opened a commentary message: the message ends first, so
     the call is a message of its own and the parser reads it."""
@@ -414,6 +493,159 @@ class ForcedCall(unittest.TestCase):
         events = parser.feed(written(EOM + START + "assistant" + force + "<atem:parameter name=\"city\">Paris</atem:parameter>\n"
                                      "</atem:invoke>\n</atem:function_calls>" + EOT)) + parser.finish()
         self.assertEqual(merged(events)[-1], ("call", "get_weather", {"city": "Paris"}))
+
+
+class RequiredMultiTool(unittest.TestCase):
+    """Issue #3445: tool_choice='required' with 2+ tools enforces call_head eagerly from gprompt0 on the forced pass."""
+
+    TWO_TOOLS = WEATHER + [{"name": "get_time", "description": "t", "parameters": {
+        "type": "object", "properties": {"tz": {"type": "string"}}, "required": ["tz"]}}]
+
+    class GlimmerByteTok:
+        def __init__(self):
+            from serve.util.text import ByteTokenizer
+            from serve.dialects.museglimmer import BOS
+            self._specials = list(ByteTokenizer.SPECIALS) + [BOS, START, MESSAGE, EOM, EOT, END_TEXT]
+            self._s2i = {s: 256 + i for i, s in enumerate(self._specials)}
+            self._i2s = {256 + i: s for i, s in enumerate(self._specials)}
+
+        def encode(self, text, parse_special=False, plain=None, cuts=None):
+            if not parse_special:
+                return list(text.encode("utf-8"))
+            out, i = [], 0
+            markers = sorted(self._s2i, key=len, reverse=True)
+            while i < len(text):
+                hit = next((m for m in markers if text.startswith(m, i)), None)
+                if hit is not None:
+                    out.append(self._s2i[hit])
+                    i += len(hit)
+                else:
+                    out.extend(text[i].encode("utf-8"))
+                    i += 1
+            return out
+
+        def decode(self, ids, skip_special=False):
+            buf, out = bytearray(), []
+            for t in ids:
+                if t in self._i2s:
+                    if buf:
+                        out.append(buf.decode("utf-8", errors="replace"))
+                        buf.clear()
+                    if not skip_special:
+                        out.append(self._i2s[t])
+                elif 0 <= t < 256:
+                    buf.append(t)
+            if buf:
+                out.append(buf.decode("utf-8", errors="replace"))
+            return "".join(out)
+
+    class RecordingEngine:
+        def __init__(self, tok, replies):
+            self.tok = tok
+            self.replies = list(replies)
+            self.calls = []
+            self.max_context = 8192
+            self.last = None
+
+        def generate(self, ids, max_new, sampling, cancel, embeddings=None, session=None):
+            self.calls.append((list(ids), dict(sampling or {})))
+            text = self.replies.pop(0) if self.replies else EOT
+            for t in self.tok.encode(text, parse_special=True)[:max_new]:
+                if cancel.is_set():
+                    return
+                yield t
+
+    def _run(self, replies, thinking, budget=0, max_new=240):
+        import threading
+        from serve.api.grammar import GPROMPT_KEY, REQUEST_KEY
+        from serve.service import Service
+        tok = self.GlimmerByteTok()
+        eng = self.RecordingEngine(tok, replies)
+        d = MuseGlimmer()
+        svc = Service(eng, tok, d.template(TEMPLATE), dialect=d)
+        svc.grammar_engine = True
+        svc.answer_room = 0
+        force = d.forced_opening(None)
+        self.assertEqual(force, " to=")
+        prompt = d.template(TEMPLATE).render(
+            [{"role": "user", "content": "hi"}], tools=self.TWO_TOOLS, add_generation_prompt=True,
+            current_date="2026-01-02", reasoning_effort="high")
+        if not thinking:
+            prompt += force
+        ids = tok.encode(prompt, parse_special=True)
+        sampling = {REQUEST_KEY: {"kind": "tools", "tools": self.TWO_TOOLS, "tool_choice": "required"}}
+        if budget:
+            sampling["reasoning_budget_tokens"] = budget
+        events, done = [], None
+        for kind, x in svc.run(ids, thinking, self.TWO_TOOLS, max_new, sampling, threading.Event(), force=force):
+            if kind == "event":
+                events.append(x)
+            elif kind == "done":
+                done = x
+        return tok, eng.calls, events, done, GPROMPT_KEY, REQUEST_KEY
+
+    def test_nothink_required_multi_tool_sets_think_false_and_gprompt(self):
+        call = ("get_weather" + MESSAGE + "<atem:function_calls>\n"
+                "<atem:invoke name=\"get_weather\">\n"
+                "<atem:parameter name=\"city\">Paris</atem:parameter>\n"
+                "</atem:invoke>\n</atem:function_calls>" + EOT)
+        tok, calls, events, done, gpk, rk = self._run([call], thinking=False)
+        self.assertEqual(len(calls), 1)
+        ids0, s0 = calls[0]
+        self.assertIs(s0[rk].get("think"), False)
+        self.assertEqual(tok.decode(ids0[s0[gpk]:]), " to=")
+        self.assertEqual(done["finish"], "stop")
+        self.assertIn(("call", "get_weather", {"city": "Paris"}), merged(events))
+
+    def test_thinking_required_multi_tool_recovers_from_header_eot_and_commentary(self):
+        call = ("get_weather" + MESSAGE + "<atem:function_calls>\n"
+                "<atem:invoke name=\"get_weather\">\n"
+                "<atem:parameter name=\"city\">Paris</atem:parameter>\n"
+                "</atem:invoke>\n</atem:function_calls>" + EOT)
+        cases = (
+            ("empty header", EOT, " to="),
+            ("partial recipient", " to=" + EOT, MESSAGE + EOM + START + "assistant to="),
+            ("recipient", " to=user" + EOT, MESSAGE + EOM + START + "assistant to="),
+            ("commentary header", " to=commentary" + EOT, MESSAGE + EOM + START + "assistant to="),
+            ("after reasoning", " to=self" + MESSAGE + "plan" + EOM + START + "assistant to=" + EOT,
+             MESSAGE + EOM + START + "assistant to="),
+            ("after eom", " to=self" + MESSAGE + "plan" + EOM + EOT, START + "assistant to="),
+            ("after eom start", " to=self" + MESSAGE + "plan" + EOM + START + EOT, "assistant to="),
+            ("partial assistant", " to=self" + MESSAGE + "plan" + EOM + START + "assi" + EOT, "assistant to="),
+            ("after eom start assistant", " to=self" + MESSAGE + "plan" + EOM + START + "assistant" + EOT, " to="),
+            ("commentary", " to=commentary" + MESSAGE + "Checking." + EOT, " to="),
+        )
+        for label, first, expect_tail in cases:
+            with self.subTest(case=label):
+                tok, calls, events, done, gpk, rk = self._run([first, call], thinking=True)
+                self.assertEqual(len(calls), 2)
+                self.assertNotIn("think", calls[0][1][rk])
+                ids1, s1 = calls[1]
+                self.assertIs(s1[rk].get("think"), False)
+                self.assertEqual(tok.decode(ids1[s1[gpk]:]), " to=")
+                self.assertTrue(tok.decode(ids1).endswith(expect_tail))
+                self.assertEqual(done["finish"], "stop")
+                self.assertIn(("call", "get_weather", {"city": "Paris"}), merged(events))
+
+    def test_thinking_required_multi_tool_budget_and_ended_thinking(self):
+        call = ("get_weather" + MESSAGE + "<atem:function_calls>\n"
+                "<atem:invoke name=\"get_weather\">\n"
+                "<atem:parameter name=\"city\">Paris</atem:parameter>\n"
+                "</atem:invoke>\n</atem:function_calls>" + EOT)
+        # ended_thinking inside to=self
+        tok, calls, events, done, gpk, rk = self._run([" to=self" + MESSAGE + "hmm" + EOT, call], thinking=True)
+        self.assertEqual(len(calls), 2)
+        self.assertIs(calls[1][1][rk].get("think"), False)
+        self.assertEqual(tok.decode(calls[1][0][calls[1][1][gpk]:]), " to=")
+        self.assertIn(("call", "get_weather", {"city": "Paris"}), merged(events))
+        # budget wrap (header is 9 bytes, so 2 passes before wrap; the wrap-up cue needs room before the call)
+        tok_b, calls_b, events_b, done_b, gpk_b, rk_b = self._run(
+            [" to=self" + MESSAGE + "long thought " * 3, "more thought", call], thinking=True, budget=30, max_new=300)
+        self.assertEqual(len(calls_b), 3)
+        self.assertNotIn("think", calls_b[0][1][rk_b])
+        self.assertIs(calls_b[2][1][rk_b].get("think"), False)
+        self.assertEqual(tok_b.decode(calls_b[2][0][calls_b[2][1][gpk_b]:]), " to=")
+        self.assertIn(("call", "get_weather", {"city": "Paris"}), merged(events_b))
 
 
 class ThinkingWrapUp(unittest.TestCase):

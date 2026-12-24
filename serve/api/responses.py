@@ -538,9 +538,6 @@ def request_tools(req: dict):
                 if isinstance(found, list):
                     for entry in found:
                         redeclare(entry)
-    choice = req.get("tool_choice")
-    if choice == "none":
-        return None, names, skipped
     return (stable_tool_order(tools, lambda t: t["name"]) if tools else None), names, skipped
 
 
@@ -919,6 +916,8 @@ class Assembler:
             "total_tokens": prompt + n}
         if done.get("cache_slot"):
             self.response["cache_slot"] = done["cache_slot"]     # "side" or "main": the kind of slot that served a request that chose one
+        if done.get("reasoning_wrap_up"):
+            self.response["usage"]["output_tokens_details"]["reasoning_wrap_up"] = done["reasoning_wrap_up"]
         if length or unfinished:
             self.response["status"] = "incomplete"
             if length:

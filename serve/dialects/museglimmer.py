@@ -45,10 +45,9 @@ FRAMING = (START, MESSAGE, EOM, EOT)    # the reply's framing tokens, which its 
 MARK = {tag: chr(MARK0 + OWN_TOKENS.index(tag)) for tag in FRAMING}   # each as the Detokenizer writes it
 M_START, M_MESSAGE, M_EOM, M_EOT = (MARK[tag] for tag in FRAMING)
 EFFORTS = {"low": 8, "medium": 32, "high": 256, "xhigh": 512}
-_INVOKE = re.compile(r'<atem:invoke\b[^>]*?\bname="([^"]+)">')
-_PARAM = re.compile(r'<atem:parameter\b[^>]*?\bname="([^"]+)"[^>]*?>(.*?)</atem:parameter>', re.S)
-_INVOKE_HEAD = re.compile(r'^<atem:invoke\b[^>]*?\bname="([^"]+)">')
-_PARAM_HEAD = re.compile(r'^<atem:parameter\b[^>]*?\bname="([^"]+)"[^>]*?>')
+_INVOKE_HEAD = re.compile(r'<atem:invoke\b[^>]*?\bname="([^"]+)">')
+_PARAM_HEAD = re.compile(r'<atem:parameter\b[^>]*?\bname="([^"]+)"[^>]*?>')
+_CALL_TAG = re.compile(_INVOKE_HEAD.pattern + "|" + _PARAM_HEAD.pattern + "|" + INVOKE_END)
 _INVOKE_START = "<atem:invoke"
 _PARAM_START = "<atem:parameter"
 _HEADER_STOPS = (MESSAGE, EOM, EOT, START)
@@ -129,17 +128,29 @@ def _unattr(s: str) -> str:
 def parse_calls(body: str, tools: dict) -> list[tuple[str, dict]] | None:
     """The calls of a tool message's body: [(name, arguments)], or None when it holds no whole invoke."""
     calls = []
-    for m in _INVOKE.finditer(body):
-        end = body.find(INVOKE_END, m.end())
-        if end < 0:
-            break
-        name = _unattr(m.group(1))
-        props = frontend._tool_properties(tools.get(name))
-        args = {}
-        for p in _PARAM.finditer(body[m.end():end]):
-            key = _unattr(p.group(1))
-            args[key] = frontend._decode_param(p.group(2), props.get(key))
-        calls.append((name, args))
+    name, args = None, {}
+    at = 0
+    while tag := _CALL_TAG.search(body, at):
+        at = tag.end()
+        invoke, param = tag.groups()
+        if invoke is not None:
+            # A fresh invoke can replace an unfinished header until the first argument starts.
+            if not args:
+                name = _unattr(invoke)
+                props = frontend._tool_properties(tools.get(name))
+        elif name is None:
+            continue
+        elif param is None:
+            calls.append((name, args))
+            name, args = None, {}
+        else:
+            # Only the parameter close ends a value. Invoke tags in it are text.
+            end = body.find(PARAM_END, at)
+            if end < 0:
+                break
+            key = _unattr(param)
+            args[key] = frontend._decode_param(body[at:end], props.get(key))
+            at = end + len(PARAM_END)
     return calls or None
 
 
@@ -155,8 +166,19 @@ class GlimmerParser:
         self.stream_tools = stream_tools
         self.tools = {t.get("name"): t for t in tools or [] if isinstance(t, dict) and t.get("name")}
         self.recipient = ""
+        self.json_answer = False            # a JSON format: the answer is the value alone, so an update is not part of it
         self._prev_word = False
+        self.header_prefix = ""   # the initial prompt already ends in <|start|>assistant
         self._reset_call()
+
+    def message_prefix(self) -> str:
+        """Finish a truncated header before inserting the required tool recipient."""
+        if not self.buf:
+            return self.header_prefix
+        if ROLE.startswith(self.buf):
+            return ROLE[len(self.buf):]
+        # A recipient was already started. Close its empty message and open a fresh one for the call.
+        return MESSAGE + EOM + START + ROLE
 
     def _reset_call(self) -> None:
         self.sub = "between"
@@ -218,11 +240,13 @@ class GlimmerParser:
             out.append(Event("content", self.buf[:i]))
         self.buf, self.state = self.buf[i + n:], "header"
         self._reset_call()
+        self.header_prefix = START + ROLE
         return True
 
     def _header(self, out: list) -> bool:
         b = self.buf
         if b.startswith(M_START):
+            self.header_prefix = ROLE
             self.buf = b[1:]
             return True
         at = b.find(M_MESSAGE)
@@ -240,7 +264,7 @@ class GlimmerParser:
         self.buf = b[at + 1:]
         self.recipient = recipient
         self._prev_word = False
-        if recipient == "self":
+        if recipient == "self" or recipient == "commentary" and self.json_answer:
             self.state = "reasoning"
         elif recipient in ("user", "commentary", "") or not self.tools:
             self.state = "content"
@@ -272,6 +296,7 @@ class GlimmerParser:
             if i:
                 out.append(Event(kind, self.buf[:i].replace(M_MESSAGE, MESSAGE)))
             self.buf, self.state, self._prev_word = self.buf[i + n:], "header", False
+            self.header_prefix = START + ROLE
             return True
         keep = _bare_tail(self.buf, self._prev_word)
         if len(self.buf) > keep:
@@ -302,6 +327,7 @@ class GlimmerParser:
             self._emit_calls(out, self.buf[:i].replace(M_MESSAGE, MESSAGE))
             self.buf, self.state = self.buf[i + n:], "header"
             self._reset_call()
+            self.header_prefix = START + ROLE
             return True
 
         if self.sub == "value":
@@ -512,10 +538,14 @@ class MuseGlimmer(Dialect):
     video_marker = VIDEO_PAD
     in_engine_vision = True
     vision_layers_key = "museglimmer.vision.block_count"   # the tower is stored with the text tensors (v.*)
+    none_effort = True                  # thinking off renders as low, and the model still opens its reasoning message
     # chat_template.jinja: tools and several calls per turn, four effort levels, system messages, and every assistant
     # message's reasoning_content kept in the prompt
     caps = {"supports_tool_calls": True, "supports_parallel_tool_calls": True, "supports_reasoning_effort": True,
             "supports_system_role": True, "supports_preserve_reasoning": True}
+
+    def session_date(self):
+        return ("current_date", datetime.now().strftime("%Y-%m-%d"))
 
     def effort_level(self, level):
         """The frontend's level as the template takes it: low, medium and high are its own, max is its xhigh; a number
@@ -568,6 +598,11 @@ class MuseGlimmer(Dialect):
 
     def parser(self, thinking, tools, stream_tools=True):
         return GlimmerParser(thinking=thinking, tools=tools, stream_tools=stream_tools)
+
+    def parser_for_prompt(self, prompt, tokenizer, thinking, tools, stream_tools=True, grammar=None):
+        parser = self.parser(thinking, tools, stream_tools=stream_tools)
+        parser.json_answer = isinstance(grammar, dict) and grammar.get("kind") in ("json_schema", "json_object")
+        return parser
 
     def literal_tags(self, controls):
         # the template breaks "<|", "<image>" and "<video>" in every text ("< |", "< video>") to keep it from reading as

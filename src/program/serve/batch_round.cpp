@@ -50,7 +50,7 @@ void rebind_win_ptrs(SlotWin& w) {
     w.d.tokens = w.win.data();
     if (w.reading) {
         w.d.row_tokens = nullptr;
-        w.d.next_token = &w.out[(size_t) w.T - 1];
+        w.d.next_token = w.headless ? nullptr : &w.out[(size_t) w.T - 1];
     } else if (w.T > 1) {
         w.d.row_tokens = w.out.data();
         w.d.next_token = nullptr;
@@ -633,8 +633,15 @@ bool Runtime::batch_round() {
         // Forced rows ignore draft shares. Above the model's preferred width the expert plan can change.
         const int prefix_cap = slot_session(act[0]).round_rows(1);
         if (prefix_cap < batch_cap)
-            limit_turn_groups(groups, rows, prefix_cap, [&](size_t i) -> const BSlot& { return bs[(size_t) act[i]]; });
+            limit_folded_groups(groups, rows, prefix_cap, [&](size_t i) {
+                const BSlot& sl = bs[(size_t) act[i]];
+                return (!sl.pend.empty() && sl.pend_limit) ||
+                       (sl.pend_check > sl.p && sl.pend_check - sl.p < (int64_t) sl.pend.size());
+            });
     }
+    std::vector<bool> adapted;
+    for (const int b : act) adapted.push_back(bs[(size_t) b].active_adapter() != 0);
+    part_adapted_groups(groups, adapted);
     // each group's rows down to a count whose graphs the model captured ahead: the longest decoding windows give up their
     // last draft rows first (a slot keeps its row; a slot reading its prompt is not trimmed)
     for (const std::vector<size_t>& group : groups) {

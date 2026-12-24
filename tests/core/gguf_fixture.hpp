@@ -6,6 +6,7 @@
 
 #include "basalt/artifact/gguf_reader.hpp"
 
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -18,7 +19,7 @@ namespace fixture {
 
 struct Kv {
     std::string key;
-    uint32_t type = 8;         ///< GGUF value type: 6 f32, 8 string, 2 u16, 4 u32, 5 i32, 9 array (of strings, else of u32)
+    uint32_t type = 8;         ///< GGUF value type: 6 f32, 8 string, 2 u16, 4 u32, 5 i32, 7 bool, 9 array (of strings, else of u32), 12 f64
     std::string s;
     uint64_t u = 0;
     std::vector<std::string> items;   ///< type 9: an array of strings
@@ -31,6 +32,7 @@ inline Kv u16(const std::string& k, uint64_t v) { return Kv{k, 2, {}, v}; }
 inline Kv i32(const std::string& k, uint64_t v) { return Kv{k, 5, {}, v}; }
 inline Kv u32(const std::string& k, uint64_t v) { return Kv{k, 4, {}, v}; }
 inline Kv f32(const std::string& k, float v) { Kv r; r.key = k; r.type = 6; r.f = v; return r; }
+inline Kv f64(const std::string& k, double v) { Kv r; r.key = k; r.type = 12; r.u = std::bit_cast<uint64_t>(v); return r; }
 inline Kv u32arr(const std::string& k, std::vector<uint64_t> v) { Kv r; r.key = k; r.type = 9; r.arr = std::move(v); return r; }
 
 struct Tensor {
@@ -83,6 +85,8 @@ inline Written write(const std::filesystem::path& path, const std::vector<Kv>& k
         else if (k.type == 2) { const uint16_t v = (uint16_t) k.u; put(&v, 2); }
         else if (k.type == 4 || k.type == 5) { const uint32_t v = (uint32_t) k.u; put(&v, 4); }
         else if (k.type == 6) { put(&k.f, 4); }
+        else if (k.type == 12) put64(k.u);
+        else if (k.type == 7) { const uint8_t v = k.u != 0; put(&v, 1); }
         else throw std::runtime_error("fixture: unsupported metadata type");
     }
     Written w;

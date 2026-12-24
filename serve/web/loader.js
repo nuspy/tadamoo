@@ -19,7 +19,7 @@
     { group: "context", name: "server.side-slot", kind: "int", min: 0, max: 262144, step: 1024 },
     { group: "speed", name: "engine.prefill", kind: "text", list: ["auto", "auto:8192", "auto:16384", "auto:32768", "2048", "512"] },
     { group: "speed", name: "mtp", kind: "bool", virtual: true },
-    { group: "speed", name: "engine.spec", kind: "int", min: 2, max: 8, step: 1 },
+    { group: "speed", name: "engine.spec", kind: "int", min: 2, max: 32, step: 1 },
     { group: "speed", name: "engine.relaxed-drafting", kind: "choice", options: ["0.5", "0.3", "0.2"] },
     { group: "speed", name: "engine.prefill-cpu-share", kind: "num", min: 0, max: 1, step: 0.05 },
     { group: "speed", name: "engine.adapt-swaps", kind: "int", min: 0, max: 1048576, step: 1 },
@@ -37,6 +37,33 @@
     { group: "cache", name: "engine.conversation-cache-mib", kind: "int", min: 0, max: 16777216, step: 256 },
     { group: "cache", name: "engine.conversation-cache-slots", kind: "int", min: 0, max: 4096, step: 1 },
     { group: "cache", name: "engine.conversation-cache-min-free-mib", kind: "int", min: 0, max: 16777216, step: 256 },
+    { group: "cache", name: "engine.conversation-cache-page-lock", kind: "choice", options: ["on", "off"] },
+    { group: "cache", name: "engine.late-edit-checkpoint", kind: "bool" },
+    { group: "server", name: "server.vision-cache-mib", kind: "int", min: 0, max: 16777216, step: 64 },
+    { group: "server", name: "server.terse", kind: "bool" },
+    { group: "context", name: "engine.kv-disk", kind: "path" },
+    { group: "server", name: "server.listen-fd", kind: "int", min: 0, max: 1048576, step: 1 },
+    { group: "server", name: "server.log-colors", kind: "choice", options: ["auto", "on", "off"] },
+    { group: "diag", name: "engine.diag-batch-check", kind: "bool" },
+    { group: "diag", name: "engine.diag-gpu-check", kind: "bool" },
+    { group: "diag", name: "engine.diag-gpu-same", kind: "bool" },
+    { group: "diag", name: "engine.diag-serial-prompt", kind: "bool" },
+    { group: "diag", name: "engine.diag-tier-frozen", kind: "bool" },
+    { group: "diag", name: "engine.diag-fixed-experts", kind: "bool" },
+    { group: "diag", name: "engine.diag-main-card-bits", kind: "bool" },
+    { group: "diag", name: "engine.diag-teacher", kind: "bool" },
+    { group: "diag", name: "engine.diag-tree-verify", kind: "bool" },
+    { group: "diag", name: "engine.diag-sleep-refuse", kind: "bool" },
+    { group: "diag", name: "engine.diag-drafter-gpu", kind: "int", min: -1, max: 2147483647, step: 1 },
+    { group: "diag", name: "engine.diag-gpu-cut", kind: "int", min: 0, max: 2147483647, step: 1 },
+    { group: "diag", name: "engine.diag-rows", kind: "int", min: 0, max: 2147483647, step: 1 },
+    { group: "diag", name: "engine.diag-tier-ram", kind: "int", min: -1, max: 2147483647, step: 1 },
+    { group: "diag", name: "engine.diag-tier-vram", kind: "int", min: -1, max: 2147483647, step: 1 },
+    { group: "diag", name: "engine.diag-dump", kind: "path" },
+    { group: "diag", name: "engine.diag-gpu-ref", kind: "path" },
+    { group: "diag", name: "engine.diag-gpu-trace", kind: "path" },
+    { group: "diag", name: "engine.diag-logits", kind: "path" },
+    { group: "diag", name: "engine.diag-tensor-link", kind: "choice", options: ["host", "p2p"] },
     { group: "server", name: "server.port", kind: "int", min: 1, max: 65535, step: 1, readonly: true },   // set in Settings > Network and access
     { group: "server", name: "server.vision", kind: "choice", options: ["off", "dynamic", "cpu", "0"] },
     { group: "server", name: "server.vision-projector", kind: "choice", options: ["embedded"] },   // the options come with each plan
@@ -55,9 +82,9 @@
     { group: "server", name: "server.passage-loop-tokens", kind: "int", min: 0, max: 2147483639, step: 1 },
     { group: "server", name: "server.passage-loop-times", kind: "int", min: 0, max: 2147483639, step: 1 },
     { group: "server", name: "server.passage-loop-window", kind: "int", min: 0, max: 2147483639, step: 100 },
-    { group: "steer", name: "engine.control-vector-scaled", kind: "choice", options: [], virtual: true },   // the files come with each plan
+    { group: "steer", name: "engine.adapter", kind: "choice", options: [], virtual: true },   // the files come with each plan
     { group: "steer", name: "cvec-scale", kind: "num", min: -8, max: 8, step: 0.05, virtual: true },
-    { group: "steer", name: "engine.cvec-mode", kind: "choice", options: ["add", "project"] },
+    { group: "steer", name: "engine.cvec-mode", kind: "choice", options: ["add", "project"], virtual: true },
     { group: "lora", name: "engine.lora-scaled", kind: "text" },
     { group: "lora", name: "engine.no-lora-partial", kind: "bool" },
     { group: "advanced", name: "engine.expert-profile-save", kind: "path" },
@@ -243,23 +270,29 @@
     out[CV] = cvecValue();
     return out;
   }
-  /* the control vector: one file from the list and its scale make the engine's FILE:SCALE; a list of several, written by hand,
-     is kept as it is */
-  const CV = "engine.control-vector-scaled";
+  /* the control vector: one file from the list, its scale and its mode make the entry's adapter {file, scale, mode}; an adapter
+     written by hand as a list or with more keys is kept as it is */
+  const CV = "engine.adapter";
+  let cvecHand = null;
   function cvecValue() {
+    if (cvecHand !== null) return cvecHand;
     const file = el(CV).value;
     if (!file) return null;
-    if (file.includes(",")) return file;
-    const n = Number(el("cvec-scale").value.trim().replace(",", "."));
-    return `${file}:${el("cvec-scale").value.trim() !== "" && Number.isFinite(n) ? n : 1}`;
+    const text = el("cvec-scale").value.trim().replace(",", "."), n = Number(text);
+    const out = { file, scale: text !== "" && Number.isFinite(n) ? n : 1 };
+    const mode = el("engine.cvec-mode").value;
+    if (mode && mode !== "add") out.mode = mode;
+    return out;
   }
   function cvecWrite(value) {
-    const e = el(CV), raw = typeof value === "string" ? value.trim() : "";
-    const cut = raw && !raw.includes(",") ? raw.lastIndexOf(":") : -1;
-    const file = cut > 0 && Number.isFinite(Number(raw.slice(cut + 1))) ? raw.slice(0, cut) : raw;
+    const e = el(CV), one = value && typeof value === "object" && !Array.isArray(value) && typeof value.file === "string"
+      && Object.keys(value).every(k => k === "file" || k === "scale" || k === "mode");
+    cvecHand = value != null && !one ? value : null;
+    const file = one ? value.file : "";
     if (file && !e.querySelector(`option[value="${CSS.escape(file)}"]`)) e.insertAdjacentHTML("beforeend", `<option value="${esc(file)}">${esc(file)}</option>`);
     e.value = file;
-    el("cvec-scale").value = file && file !== raw ? raw.slice(cut + 1) : "";
+    el("cvec-scale").value = one && value.scale != null ? String(value.scale) : "";
+    el("engine.cvec-mode").value = one && value.mode ? value.mode : "add";
   }
   function writeForm(values) {
     const v = values || {};

@@ -25,7 +25,7 @@ from tadamoo.personas import PersonaStore
 ROOT = Path(__file__).resolve().parents[2]
 
 # the interfaces of the loaded model
-LLM_ROUTES = {"/v1/chat/completions", "/v1/completions", "/v1/responses", "/v1/messages", "/v1/messages/count_tokens", "/v1/models",
+LLM_ROUTES = {"/v1/chat/completions", "/v1/completions", "/v1/completions/stream", "/v1/responses", "/v1/messages", "/v1/messages/count_tokens", "/v1/models",
               "/v1/v1/messages", "/v1/v1/messages/count_tokens"}      # the last two: an Anthropic client whose base URL already ends in /v1
 # control of the loaded model, for the server's own page
 CONTROL_ROUTES = {"/v1/status", "/v1/vram", "/v1/answer_now", "/v1/trace", "/v1/cache/clear"}      # answer now closes a running request's thinking; a trace dump; the conversation cache emptied (this PC only)

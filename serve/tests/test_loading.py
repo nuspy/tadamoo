@@ -361,9 +361,9 @@ class HealthWhileLoading(unittest.TestCase):
         self.httpd.shutdown()
         self.httpd.server_close()
 
-    def health(self):
+    def health(self, path="/health"):
         try:
-            with urllib.request.urlopen(self.base + "/health", timeout=5) as r:
+            with urllib.request.urlopen(self.base + path, timeout=5) as r:
                 return r.status, dict(r.headers), json.loads(r.read().decode())
         except urllib.error.HTTPError as e:
             return e.code, dict(e.headers), json.loads(e.read().decode())

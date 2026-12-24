@@ -50,6 +50,10 @@ def settings_info(a, words: list[str], argv: list[str]) -> dict:
                "server.vision-projector": getattr(a, "vision_projector", "auto"),
                "server.vision-hold": getattr(a, "vision_hold", "keep"),
                "server.media-cache": bool(getattr(a, "media_cache", False)),
+               "server.vision-cache-mib": getattr(a, "vision_cache_mib", 1024),
+               "server.terse": bool(getattr(a, "terse", False)),
+               "server.listen-fd": getattr(a, "listen_fd", None),
+               "server.log-colors": getattr(a, "log_colors", None) or "auto",
                "server.side-slot": a.side_slot if isinstance(getattr(a, "side_slot", 0), int) else 0,
                "server.grammar": bool(getattr(a, "grammar", True)),
                "server.answer-room": bool(getattr(a, "answer_room", False)),
@@ -65,6 +69,7 @@ def settings_info(a, words: list[str], argv: list[str]) -> dict:
                  "adapt-swaps", "prefill-cpu-share", "vram-elastic", "keep-vram-commit", "expert-profile-save",
                  "expert-profile-save-every", "prompt-cache", "prompt-cache-every", "prompt-cache-root",
                  "conversation-cache-mib", "conversation-cache-slots", "conversation-cache-min-free-mib",
+                 "conversation-cache-page-lock", "late-edit-checkpoint", "kv-disk", "diag-batch-check", "diag-gpu-check", "diag-gpu-same", "diag-serial-prompt", "diag-tier-frozen", "diag-fixed-experts", "diag-main-card-bits", "diag-teacher", "diag-tree-verify", "diag-sleep-refuse", "diag-drafter-gpu", "diag-gpu-cut", "diag-rows", "diag-tier-ram", "diag-tier-vram", "diag-dump", "diag-gpu-ref", "diag-gpu-trace", "diag-logits", "diag-tensor-link",
                  "rope-scaling", "rope-scale", "rope-freq-base", "script-filter"):
         running[f"engine.{name}"] = flag_setting(words, f"--{name}")
     if getattr(a, "shared_context", None):              # the total, before it was divided among the slots

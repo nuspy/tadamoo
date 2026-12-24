@@ -71,7 +71,7 @@ MTP_EXPERT_BLOB = 1382400
 # what the engine does without the key (generate.cpp option defaults)
 ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.prefill": None, "engine.spec": 0,
                    "engine.expert-cache": 0, "engine.resident-experts": False,
-                   "engine.vram-reserve-mib": 700, "engine.ple-io": "ram", "engine.pool-workers": None, "engine.cvec-mode": "add",
+                   "engine.vram-reserve-mib": 700, "engine.ple-io": "ram", "engine.pool-workers": None,
                    "server.max-running": 1, "server.side-slot": SIDE_SLOT_DEFAULT, "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "server.media-cache": False, "engine.relaxed-drafting": None,
                    "server.port": 7232,
                    "engine.kv-resident": 0, "engine.resident-budget-gib": None, "engine.mmap-experts": False,
@@ -80,7 +80,9 @@ ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.pref
                    "engine.expert-profile-save-every": 10,
                    "engine.prompt-cache": 6, "engine.prompt-cache-every": 16384, "engine.prompt-cache-root": 2048,
                    "engine.conversation-cache-mib": 0, "engine.conversation-cache-slots": 4,
-                   "engine.conversation-cache-min-free-mib": 2560,
+                   "engine.conversation-cache-min-free-mib": 2560, "engine.conversation-cache-page-lock": "on",
+                   "engine.late-edit-checkpoint": False, "server.vision-cache-mib": 1024, "server.terse": False,
+                   "engine.diag-batch-check": False, "engine.diag-gpu-check": False, "engine.diag-gpu-same": False, "engine.diag-serial-prompt": False, "engine.diag-tier-frozen": False, "engine.diag-fixed-experts": False, "engine.diag-main-card-bits": False, "engine.diag-teacher": False, "engine.diag-tree-verify": False, "engine.diag-sleep-refuse": False, "engine.diag-drafter-gpu": -1, "engine.diag-gpu-cut": 0, "engine.diag-rows": 0, "engine.diag-tier-ram": -1, "engine.diag-tier-vram": -1, "engine.diag-dump": None, "engine.diag-gpu-ref": None, "engine.diag-gpu-trace": None, "engine.diag-logits": None, "engine.diag-tensor-link": None, "engine.kv-disk": None, "server.listen-fd": None, "server.log-colors": "auto",
                    "engine.rope-scaling": None, "engine.rope-scale": None, "engine.rope-freq-base": 0,
                    "server.grammar": True, "engine.script-filter": "off",
                    "server.answer-room": 0, "server.video-max-tokens": 8192, "server.max-payload-mib": 256, "server.thinking-loop-tokens": 0,
@@ -438,12 +440,12 @@ def projector_path(choice, model_path: str) -> str | None:
 
 
 # ------------------------------------------------------------------------------------------------ control vectors
-CVEC_ARCHS = frozenset({"qwen4exp"})   # the architectures whose engine applies --control-vector-scaled
+CVEC_ARCHS = frozenset({"qwen4exp", "deepseek41", "glm5next", "mistral5", "museglimmer"})   # the architectures whose engine takes an adapter
 
 
 def cvec_options(facts: dict) -> list[dict]:
     """The control vectors of the models folders made for this model: same architecture, same width, no more layers than it
-    has ({"value": the file, "name", "layers", "bytes"}); none for an architecture whose engine takes no control vector."""
+    has ({"value": the file, "name", "layers", "bytes"}); none for an architecture whose engine takes no adapter."""
     if facts.get("arch") not in CVEC_ARCHS:
         return []
     width, blocks = facts.get("n_embd"), facts.get("n_block")

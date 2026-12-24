@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+import itertools
 import json
 import math
 import os
@@ -38,11 +39,12 @@ from serve.config import PENALTY_WINDOW_MAX, RUNNING_MAX, _num, checked_sampling
 from serve.engine.vision import VISION_MODES
 from serve.api.anthropic import anthropic_collect, anthropic_events
 from serve.engine.errors import ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy
+from serve.adapted import base_of, on_replica
 from serve.api.documents import sources as document_sources
 from serve.engine.errors import (ClientGone, EngineDied, EngineError, EngineStarting, EngineStuck, GpuBusy, ModelBusy,
                                  ModelUnavailable, QueueFull, QueueTimeout, ServerPaused, ServerStarting)
 from serve.engine.process import WakeEvent
-from serve.api.grammar import REQUEST_KEY as GRAMMAR_KEY
+from serve.api.grammar import GBNF_MAX_GROUP_DEPTH, REQUEST_KEY as GRAMMAR_KEY, gbnf_group_depth
 from serve.api.logprobs import REQUEST_KEY as LOGPROBS_KEY, checked as checked_logprobs
 from serve.live import AnswerNowRefused, LiveRequests
 from serve.api.documents import sources as document_sources
@@ -56,9 +58,11 @@ from serve.api.responses import ResponsesError
 from serve.prompt import CTX_SLACK, ContextOverflow, PromptText, primed
 from serve.security import key_matches
 from serve.service import Service, _debug_req
+from serve.session_dates import session_date_kw
 from serve.service_core import LOG_FIRST_LINES, LOG_MAX_LINES, QUEUE_BEAT_S
 from serve.router import POOL_PREFIX_CHARS, Router
 from serve.handler_body import _checked_max_tokens
+from serve.protocol import InputStream, StreamingInput
 from serve.startup import RETRY_AFTER_S
 from serve.api.structured import StructuredOutputError, anthropic_format, check_format, json_validator
 from serve.util.redact import LEVELS as MASK_LEVELS, ExportMask, clean_words
@@ -350,7 +354,7 @@ CONTROL_BODY_MAX = 64 << 10                 # the unused body of the control rou
 CONTROL_PATHS = ("/api/control/load", "/api/control/unload")   # not part of the interfaces other applications use
 HOSTED_TOOLS_NOTED_MAX = 64                 # cap tracked unknown hosted-tool names per service
 POST_ONLY_PATHS = frozenset({
-    "/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
+    "/v1/chat/completions", "/v1/completions", "/v1/completions/stream", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
     "/tokenize", "/detokenize", "/api/v1/generate", "/api/extra/generate/stream", "/api/extra/tokencount",
 })
 # Routes that change what the server does: a JSON body and no foreign Origin, before any body is read, so another site's page cannot control the model
@@ -378,9 +382,59 @@ API_PATHS = ("/v1/chat/completions", "/v1/responses", "/v1/messages")      # the
 # the routes of the engine port: the loaded model alone, no agent, no page, no routing to providers
 ENGINE_GET = ("/health", "/v1/models", "/models", "/v1/status", "/props", "/slots", "/metrics")
 HEALTH_RETRY_AFTER_S = 5                             # the Retry-After of /health's 503 while a model loads (--health-loading 503)
-ENGINE_POST = ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
+ENGINE_POST = ("/v1/chat/completions", "/v1/completions", "/v1/completions/stream", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
                "/v1/answer_now", "/tokenize", "/detokenize", "/apply-template", "/api/v1/generate", "/api/extra/generate/stream", "/api/extra/tokencount")
 REQLOG_CHARS_MAX = 64 << 20                 # the most one GET /api/reqlog answer may hold
+
+
+def stream_request(handler):
+    """POST /v1/completions/stream's first NDJSON line as the request object, and the generator of the lines
+    after it: the session (Service's run_stream) reads them as it runs, so the body is not read whole. BadBody
+    for a body that cannot be read; ValueError for a first line that is not a JSON object."""
+    lines = handler._body_lines()
+    first = next(lines, None)
+    if first is None:
+        raise ValueError("the request object is the body's first line")
+    try:
+        req = json.loads(first)
+    except ValueError:
+        raise ValueError("the request line is not valid JSON") from None
+    if not isinstance(req, dict):
+        raise ValueError("send a JSON object")
+    return req, lines
+
+
+def _chunks_of(lines):
+    """The body's lines after the request's as StreamingInputs: blank lines skipped, each one a {"prompt":
+    text} or {"prompt_tokens": [ids]} object, with its optional "sampling" overrides and "max_tokens" cap
+    (0 or -1: the rest of the context). ValueError for a line that is not one; the pump carries it to the
+    session, which ends with it."""
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            raise ValueError("an input line is not valid JSON") from None
+        if not isinstance(obj, dict):
+            raise ValueError("an input line is a JSON object")
+        has_text, has_ids = "prompt" in obj, "prompt_tokens" in obj
+        if has_text == has_ids:
+            raise ValueError('an input line carries "prompt" (text) or "prompt_tokens" (ids), exactly one')
+        prompt = obj["prompt"] if has_text else obj["prompt_tokens"]
+        if has_text:
+            if not isinstance(prompt, str):
+                raise ValueError("prompt: a string")
+        elif not isinstance(prompt, list) or not all(isinstance(t, int) and not isinstance(t, bool) for t in prompt):
+            raise ValueError("prompt_tokens: a list of token ids")
+        sampling = obj.get("sampling")
+        if sampling is not None and not isinstance(sampling, dict):
+            raise ValueError("sampling: a JSON object")
+        own = dict(sampling) if sampling else None
+        if obj.get("max_tokens") is not None:
+            own = {**(own or {}), "max_new": _checked_max_tokens(obj, "max_tokens")}
+        yield StreamingInput(prompt, own)
 
 
 class BadBody(Exception):
@@ -425,7 +479,7 @@ def _inside(path: Path, folder: Path) -> bool:
 
 
 TURN_POLL_S = 0.5                           # how soon a request waiting for its turn notices its client left
-MODEL_POST = ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
+MODEL_POST = ("/v1/chat/completions", "/v1/completions", "/v1/completions/stream", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
               "/tokenize", "/detokenize", "/apply-template", "/api/v1/generate", "/api/extra/generate/stream", "/api/extra/tokencount")     # the requests that name the model they are for
 
 
@@ -544,6 +598,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if text is not None:
                 if not isinstance(text, str) or not text.strip():
                     raise ValueError("grammar: a GBNF string")
+                if gbnf_group_depth(text) > GBNF_MAX_GROUP_DEPTH:
+                    raise ValueError(f"grammar: groups nested more than {GBNF_MAX_GROUP_DEPTH} deep")
                 return {"kind": "gbnf", "bnf": text}
             if isinstance(schema, str):
                 try:
@@ -575,10 +631,14 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             v = req.get("session_id") if isinstance(req, dict) else None
             return v if isinstance(v, str) and v else None
 
-        def _open_live(self, rid: str, req: dict) -> None:
+        def _open_live(self, rid: str, req: dict, session=None) -> None:
             """Register this request under its response id (and the client's x-client-request-id) for answer now."""
             client = (self.headers.get("x-client-request-id") or "").strip()[:256] or None
-            self.live = live_requests.open(rid, self._session_id(req), client)
+            self.live = live_requests.open(rid, self._session_id(req) if session is None else session, client)
+
+        def _session_date_kw(self, kw, req, session, *, pin: bool = True):
+            """Template kwargs with the session's pinned date, and the call that pins it once the prompt has rendered."""
+            return session_date_kw(router.session_dates, svc.dialect, kw, req, session, pin=pin)
 
         def _client_gone(self) -> bool:
             """The client hung up: its socket reads as ended (the request is fully read, so data is not a hang-up)."""
@@ -591,10 +651,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _route_model(self, path: str, req: dict) -> bool:
             """Bind `svc` to the model the request names; False after the 404 for a name that serves nothing."""
             requested = req.get("model")
-            raw_model_optional = requested is None and path in ("/tokenize", "/detokenize", "/apply-template", "/v1/completions", "/api/v1/generate", "/api/extra/generate/stream", "/api/extra/tokencount")
+            raw_model_optional = requested is None and path in ("/tokenize", "/detokenize", "/apply-template", "/v1/completions", "/v1/completions/stream", "/api/v1/generate", "/api/extra/generate/stream", "/api/extra/tokencount")
             router.await_model(requested)                # a model still being registered is waited for, bounded
             target = router.shown() if raw_model_optional else router.service_for(requested)
-            if target is None and not router.multi and isinstance(requested, str) and (
+            if target is None and router.one_name and isinstance(requested, str) and (
                     requested.strip() or getattr(router.shown(), "model_catalog", None) is not None):
                 target = router.shown()                  # one model: a name that routes nowhere else is still served by it;
                                                          # with the folders' catalog (TaDaMoo) an empty name too
@@ -604,7 +664,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             svc.bind(target)
             return True
 
-        def _take_turn(self, stream: bool = False, *, messages=None, prompt: str = "") -> None:
+        def _take_turn(self, stream: bool = False, *, messages=None, prompt: str = "", forced: bool = False) -> None:
             """Wait for this request's model to be loaded and its turn to come, which may take a swap. A stream gets
             its headers and keep-alives while it waits; a client that leaves gives its place up (ClientGone)."""
             if self.turn is not None:
@@ -612,7 +672,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             live = self.live
             model = getattr(svc._local, "svc", None) or router.shown()
             prefix = ""
-            if live is not None and not live.session and model in router.pools:
+            if live is not None and not live.session and base_of(model) in router.pools:
                 if messages is None:
                     prefix = "text\n" + prompt[:POOL_PREFIX_CHARS]
                 else:
@@ -625,7 +685,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         if remaining <= 0:
                             break
                     prefix = "".join(chunks)
-            self.turn = router.join(model, generation=True, session=live.session if live else None, prefix=prefix)
+            self.turn = router.join(model, generation=True, session=live.session if live else None, prefix=prefix,
+                                    forced=forced)
             if not router.wait(self.turn, 0):
                 beat = time.monotonic()
                 while not router.wait(self.turn, router.poll_s(self.turn, TURN_POLL_S)):
@@ -640,7 +701,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                             self.wfile.flush()
                         except OSError:
                             raise ClientGone from None
-            svc.bind(self.turn.replica)
+            svc.bind(on_replica(model, self.turn.replica))
 
         def _metrics(self) -> None:
             """GET /metrics: the shown model's (or ?model=NAME's) numbers as JSON, or every model's in Prometheus text
@@ -649,7 +710,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             qs = parse_qs(urlsplit(self.path).query)
             name = qs.get("model", [None])[0]
             if wants_prometheus(self.headers.get("Accept"), qs.get("format", [None])[0]):
-                svcs = [router.service_for(name)] if name is not None else list(router.services)
+                svcs = [router.service_for(name)] if name is not None else (list(router.services) or [router.shown()])
                 if None in svcs:
                     return self._json(404, {"error": {"message": "model not found"}})
                 body = render_prometheus(prom_entries(router, svcs)).encode("utf-8")
@@ -829,6 +890,79 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 raise BadBody(400, "the request body ended before Content-Length bytes arrived")
             return body
 
+        def _body_lines(self, limit: int | None = None):
+            """The request body as a stream of lines, as they arrive: chunked or by Content-Length, decoded and
+            split on newlines (the NDJSON framing of /v1/completions/stream, whose session reads the body while
+            the producer still sends). At most `limit` bytes whole (413 beyond it, an announced chunk checked
+            before it is read); BadBody 400 for a malformed framing, 408 for a client that stops arriving (the
+            reads carry the handler's timeout). The body ends at EOF - the zero-size chunk, or Content-Length
+            bytes in - and a last line without its newline is yielded too; a trailing carriage return is
+            dropped. The first line read marks the body: a drain after this point has nothing left to read."""
+            limit = BODY_MAX if limit is None else limit
+            seen = 0                                   # bytes read so far, the framing's size checks count on it
+
+            def pieces():
+                nonlocal seen
+                if self._chunked():
+                    while True:
+                        line = self._readline(1025)
+                        if not line.endswith(b"\n"):
+                            raise BadBody(400, "malformed chunked request body")
+                        try:
+                            size = int(line.split(b";", 1)[0].strip(), 16)
+                        except ValueError:
+                            raise BadBody(400, "malformed chunk size in the request body") from None
+                        if size < 0:
+                            raise BadBody(400, "malformed chunk size in the request body")
+                        if size == 0:
+                            for i in range(65):          # at most 64 trailer fields and the terminator
+                                trailer = self._readline(8193)
+                                if trailer == b"\r\n":
+                                    return
+                                if i == 64 or len(trailer) > 8192 or not trailer.endswith(b"\r\n"):
+                                    break
+                            raise BadBody(400, "incomplete or oversized chunk trailers")
+                        if seen + size > limit:
+                            self.close_connection = True
+                            raise BadBody(413, f"the request body is larger than {_size_text(limit)}")
+                        left = size
+                        while left > 0:
+                            piece = self._read(min(left, 1 << 20))
+                            if not piece:
+                                raise BadBody(400, "the chunked request body ended early")
+                            left -= len(piece)
+                            seen += len(piece)
+                            yield piece
+                        if self._read(2) != b"\r\n":
+                            raise BadBody(400, "malformed chunked request body")
+                else:
+                    try:
+                        length = int(self.headers.get("Content-Length", 0))
+                    except ValueError:
+                        raise BadBody(400, "invalid Content-Length") from None
+                    if length < 0:
+                        raise BadBody(400, "invalid Content-Length")
+                    if length > limit:
+                        self.close_connection = True
+                        raise BadBody(413, f"the request body is larger than {_size_text(limit)}")
+                    left = length
+                    while left > 0:
+                        piece = self._read(min(left, 1 << 20))
+                        if not piece:
+                            raise BadBody(400, "the request body ended before Content-Length bytes arrived")
+                        left -= len(piece)
+                        seen += len(piece)
+                        yield piece
+
+            buf = b""
+            for piece in pieces():
+                buf += piece
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    yield line[:-1] if line.endswith(b"\r") else line
+            if buf:
+                yield buf
+
         def _watch_client(self, cancel: threading.Event) -> None:
             """Cancel the request when its client hangs up: a readable socket with nothing to read is EOF (the
             request is fully read, so data is not a hang-up). Uses a socketpair to wake on done/cancel without polling."""
@@ -931,6 +1065,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             self.wfile.flush()
 
         def _json(self, code, obj, headers=None):
+            if getattr(svc._local, "svc", None) is not None:
+                svc.monitor.json(code, obj)
             if self.sse_open:
                 return self._stream_error(obj)
             body = json.dumps(obj, ensure_ascii=False).encode()
@@ -1622,11 +1758,11 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif engine_host.HOST.active() and (path in engine_host.PROXIED_GET or path.startswith(("/v1/models/", "/models/"))):
                 if self._authorized():                       # another engine is loaded: its answer, relayed
                     engine_host.HOST.forward(self, "GET", self.path)
-            elif path in ("/v1/models", "/models") and (router.multi or router.registry is not None):
+            elif path in ("/v1/models", "/models") and (not router.one_name or router.registry is not None):
                 if self._authorized():                       # every configured model, loaded or not
                     models_ = router.models()
                     self._json(200, {"object": "list", "data": models_, "models": models_})
-            elif path.startswith(("/v1/models/", "/models/")) and (router.multi or router.registry is not None):
+            elif path.startswith(("/v1/models/", "/models/")) and (not router.one_name or router.registry is not None):
                 if self._authorized():
                     self._one_model(path.split("/models/", 1)[1])
             elif path in ("/v1/models", "/models"):
@@ -1649,8 +1785,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self._props()
             elif path == "/slots":
                 if self._authorized():
-                    loaded = not hasattr(svc.engine, "alive") or svc.engine.alive()
-                    self._json(200, svc.slot_table()[0] if loaded else [])
+                    self._json(200, router.slot_rows(router.shown()))
             elif path == "/api/extra/version":
                 self._json(200, {"result": "KoboldCpp", "version": "1.122.1-basalt-raw"})
             elif path == "/v1/status":
@@ -2149,15 +2284,19 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 trace = self.trace = svc.request_ctx.trace = RequestTrace(
                     svc, path, "POST", ":".join(str(x) for x in self.client_address[:2]))
             try:
-                raw = (self._held_body if self._held_body is not None else self._body()) or b"{}"
-                try:
-                    req = json.loads(raw)
-                    if not isinstance(req, dict):
-                        raise ValueError("send a JSON object")
-                except ValueError:
-                    if trace is not None:
-                        trace.request(raw=raw)
-                    raise
+                stream_lines = None
+                if path == "/v1/completions/stream":
+                    req, stream_lines = stream_request(self)     # the first NDJSON line; the rest streams in
+                else:
+                    raw = (self._held_body if self._held_body is not None else self._body()) or b"{}"
+                    try:
+                        req = json.loads(raw)
+                        if not isinstance(req, dict):
+                            raise ValueError("send a JSON object")
+                    except ValueError:
+                        if trace is not None:
+                            trace.request(raw=raw)
+                        raise
                 if trace is not None:
                     trace.request(req)
                 if path.startswith("/v1/responses/"):        # nothing is stored
@@ -2245,12 +2384,14 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return
                 if path in MODEL_POST and not self._route_model(path, req):
                     return
+                if path in ("/v1/chat/completions", "/v1/messages", "/v1/responses"):
+                    svc.monitor.begin(path, req)
                 svc.request_ctx.path = path
                 svc.request_ctx.model = req.get("model") if isinstance(req.get("model"), str) else None
                 svc.request_ctx.function = heavy_forward.function_of(self)
                 svc.request_ctx.session = self._session_id(req) or ""       # who the call is for, in the usage log (tadamoo/calltag.py)
                 svc.request_ctx.request = (self.headers.get(calltag.HEADER_REQUEST) or "").strip()[:40]
-                if path in ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/responses") and not router.multi:
+                if path in ("/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/responses") and router.one_name:
                     # a listed model that is not loaded: say so instead of answering with the loaded one
                     refused = model_list.refusal(svc, req.get("model"),
                                                  model_list.is_loopback(self.server.server_address[0]))
@@ -2265,6 +2406,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         self._openai(req)
                     elif path == "/v1/completions":
                         self._completions(req)
+                    elif path == "/v1/completions/stream":
+                        self._completions_stream(req, stream_lines)
                     elif path == "/api/v1/generate" or path == "/api/extra/generate/stream":
                         self._kobold_generate(req)
                     elif path == "/api/extra/tokencount":
@@ -2328,6 +2471,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except ClientGone:                               # it left while queued
                 pass
             finally:
+                if getattr(svc._local, "svc", None) is not None:
+                    svc.monitor.finish()
                 self._end_turn()
                 if self.watch_done is not None:
                     self.watch_done.set()
@@ -2366,7 +2511,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                "presence_penalty", "frequency_penalty", "penalty_last_n")}
             params["n_predict"] = -1
             props = {"default_generation_settings": {"n_ctx": svc.engine.max_context, "params": params},
-                     "total_slots": svc.slot_stats()["conversations"], "model_alias": svc.model, "chat_template": svc.template.source,
+                     "total_slots": sum(r.slot_stats()["conversations"] for r in router.replicas_for(svc._local.svc)), "model_alias": svc.model, "chat_template": svc.template.source,
                      "modalities": {"vision": svc.vision is not None, "video": svc.video_on()},
                      "models_autoload": hasattr(svc.engine, "restart"),
                      "is_sleeping": not svc.loaded(), "chat_template_caps": dict(svc.dialect.caps)}
@@ -6423,7 +6568,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if req.get("long_answer"):
                 return self._openai_long(req)
             messages, tools, kw = svc.dialect.openai_to_messages(req)
-            tools, force = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)   # a bad choice is a 400 before streaming
+            session = self._session_id(req)
+            prompt_tools, tools, force = svc.chat_tools(req.get("tool_choice"), tools, req.get("tools"))   # a bad choice is a 400 before streaming
             check_format(req.get("response_format"))
             kw.update(svc.dialect.format_kwargs(req.get("response_format")))
             checked_return_progress(req)                      # a return_progress that is not a boolean is a 400 before streaming
@@ -6445,31 +6591,33 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             check_cache_slot(req)                             # likewise a bad cache_slot
             req[LOGPROBS_KEY] = checked_logprobs(req)         # and a bad logprobs / top_logprobs
             include_usage = checked_stream_options(req)       # and a stream_options that is not an object
-            self._open_live("chatcmpl-" + uuid.uuid4().hex[:24], req)
-            self._take_turn(bool(req.get("stream")), messages=messages)
+            self._open_live("chatcmpl-" + uuid.uuid4().hex[:24], req, session)
+            self._take_turn(bool(req.get("stream")), messages=messages, forced=bool(force))
             svc.load()
             req[BIAS_KEY] = checked_bias(req, svc.engine)     # a bad logit_bias is a 400 before streaming
-            ids, thinking, max_new = svc.prepare(messages, tools, kw, asked, force=force)
+            kw, commit_date = self._session_date_kw(kw, req, session)
+            ids, thinking, max_new = svc.prepare(messages, prompt_tools, kw, asked, force=force)
             _debug_req("openai", req, messages, tools, max_new, thinking, len(ids))
             cancel = WakeEvent()
             self._watch_client(cancel)
             if validator is None:
-                chunks = primed(openai_chunks(svc, req, ids, thinking, tools, max_new, cancel, force=force,
-                                          session=self._session_id(req), live=self.live, include_usage=include_usage,
-                                          pin_session=self._pin_session()), ids)
+                chunks = primed(svc.monitor.capture(
+                    openai_chunks(svc, req, ids, thinking, tools, max_new, cancel, force=force,
+                                  session=session, live=self.live, include_usage=include_usage,
+                                  pin_session=self._pin_session(), on_taken=commit_date), "openai"), ids)
             else:                                             # validated, and tried again with the error fed back
                 def start(feedback):
                     if trace is not None:
                         trace.attempt = (trace.attempt or 0) + 1
                     if feedback is None:
                         return primed(openai_chunks(svc, req, ids, thinking, tools, max_new, cancel, force=force,
-                                          session=self._session_id(req), live=self.live, include_usage=include_usage,
-                                          pin_session=self._pin_session()), ids)
+                                          session=session, live=self.live, include_usage=include_usage,
+                                          pin_session=self._pin_session(), on_taken=commit_date), ids)
                     again = retry_messages(messages, *feedback)
-                    ids2, thinking2, max_new2 = svc.prepare(again, tools, kw, asked, force=force)
+                    ids2, thinking2, max_new2 = svc.prepare(again, prompt_tools, kw, asked, force=force)
                     return primed(openai_chunks(svc, req, ids2, thinking2, tools, max_new2, cancel, force=force,
-                                          session=self._session_id(req), live=self.live, include_usage=include_usage,
-                                          pin_session=self._pin_session()), ids2)
+                                          session=session, live=self.live, include_usage=include_usage,
+                                          pin_session=self._pin_session(), on_taken=commit_date), ids2)
                 chunks = structured_retry_chunks(start, validator, retries, trace.note if trace is not None else None,
                                                  constrained=bool(req.get(GRAMMAR_KEY)))
             if not req.get("stream"):
@@ -6506,7 +6654,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._left()
             except EngineDied as e:                          # mid-stream
                 err = {"error": {"type": "server_error", "message": f"{e}; the next request restarts it"}}
-                self._stream_failed(err, b"data: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n")
+                self._stream_failed(err, b"data: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n", 503)
             except StructuredOutputError as e:
                 err = {"error": {"type": "structured_output_failed", "code": "structured_output_failed", "message": str(e)}}
                 self._stream_failed(err, b"data: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n")
@@ -6519,8 +6667,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if self.trace is not None:
                 self.trace.cancel("the client closed the connection")
 
-        def _stream_failed(self, body: dict, wire: bytes) -> None:
+        def _stream_failed(self, body: dict, wire: bytes, status: int = 500) -> None:
             """An error after the stream started: told to the client in the stream, and to the request log."""
+            svc.monitor.json(status, body)
             if self.trace is not None:
                 self.trace.error_body(None, body)
             self.wfile.write(wire)
@@ -6529,7 +6678,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _responses(self, req):
             """POST /v1/responses (serve/api/responses.py); after the stream starts, errors are response.failed."""
             try:
-                ids, thinking, tools, max_new, asm, req, force = self._responses_prepare(req)
+                ids, thinking, tools, max_new, asm, req, force, session, commit = self._responses_prepare(req)
             except ResponsesError as e:
                 return self._json(e.status, e.body())
             except ModelBusy as e:
@@ -6543,8 +6692,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 yield from asm.start()
                 done = None
                 with closing(svc.run(ids, thinking, tools, max_new, req, cancel, force=force,
-                                     session=self._session_id(req), live=self.live,
-                                     pin_session=self._pin_session())) as inference:
+                                     session=session, live=self.live,
+                                     pin_session=self._pin_session(), on_taken=commit)) as inference:
                     for kind, x in inference:
                         if kind == "ping":
                             yield None
@@ -6558,7 +6707,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     yield from asm.finish(done)
             generation = events()
             try:
-                items = primed(generation, ids)
+                items = primed(svc.monitor.capture(generation, "responses"), ids)
             except EngineError:
                 raise
             except ValueError as e:                          # too long for the context: found when the engine counted
@@ -6600,17 +6749,18 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 cancel.set()                                 # client left: stop the engine
                 self._left()
             except EngineDied as e:                          # mid-stream: response.failed
-                self._responses_failed(asm, f"{e}; the next request restarts it", "server_error", send)
+                self._responses_failed(asm, 503, f"{e}; the next request restarts it", "server_error", send)
             except ValueError as e:                          # engine ERR after the stream started
-                self._responses_failed(asm, str(e), "server_error", send)
+                self._responses_failed(asm, 500, str(e), "server_error", send)
             finally:
                 try:
                     items.close()
                 finally:
                     generation.close()                       # a primed replay may never have started if writing the headers failed
 
-        def _responses_failed(self, asm, message, code, send):
+        def _responses_failed(self, asm, status, message, code, send):
             e = asm.failed(message, code)
+            svc.monitor.json(status, e["response"])          # the request log's own failure event goes out, not _json
             if self.trace is not None:
                 self.trace.error(code, message)
             try:
@@ -6621,6 +6771,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _responses_prepare(self, req):
             responses_api.check_request(req)
+            session = self._session_id(req)
             messages = responses_api.input_messages(req, svc.dialect.late_system)
             items = req.get("input")
             if (not getattr(svc, "foreign_compaction_noted", False) and isinstance(items, list)
@@ -6630,7 +6781,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             tools, names, skipped = responses_api.request_tools(req)
             tools, choice = responses_api.allowed_tool_choice(req.get("tool_choice"), tools, names)
             try:
-                tools, force = forced_call(choice, tools, svc.dialect.forced_opening)
+                prompt_tools, tools, force = svc.chat_tools(choice, tools, req.get("tools"))
             except ValueError as e:
                 raise ResponsesError(str(e), "tool_choice") from None
             kw = responses_api.template_kwargs(req)
@@ -6678,11 +6829,12 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except ValueError as e:
                 raise ResponsesError(str(e), "cache_slot") from None
             req[LOGPROBS_KEY] = responses_api.requested_logprobs(req)
-            self._open_live(responses_api.new_id("resp"), req)
-            self._take_turn(bool(req.get("stream")), messages=messages)
+            self._open_live(responses_api.new_id("resp"), req, session)
+            self._take_turn(bool(req.get("stream")), messages=messages, forced=bool(force))
             svc.load()
+            kw, commit = self._session_date_kw(kw, req, session)
             try:
-                ids, thinking, max_new = svc.prepare(messages, tools, kw, req.get("max_output_tokens") or 0, force=force)
+                ids, thinking, max_new = svc.prepare(messages, prompt_tools, kw, req.get("max_output_tokens") or 0, force=force)
             except ResponsesError:
                 raise
             except ValueError as e:                          # too long for the context, or an image without vision
@@ -6692,7 +6844,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             include = req.get("include") if isinstance(req.get("include"), list) else []
             asm = responses_api.Assembler(req, svc.model, len(ids), names,
                                           "reasoning.encrypted_content" in include, rid=self.live.id)
-            return ids, thinking, tools, max_new, asm, req, force
+            return ids, thinking, tools, max_new, asm, req, force, session, commit
 
         def _tokenize(self, req):
             """llama.cpp's /tokenize: the model's token ids for `content`, special-token text read as its token unless
@@ -6719,9 +6871,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             """llama.cpp's /apply-template: render the chat template for `messages` (and optional `tools`,
             `reasoning_effort`, `chat_template_kwargs`, etc.) without generating or taking a slot."""
             messages, tools, kw = svc.dialect.openai_to_messages(req)
-            tools, _ = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)
+            tools, _, _ = svc.chat_tools(req.get("tool_choice"), tools, req.get("tools"))
             check_format(req.get("response_format"))
             kw.update(svc.dialect.format_kwargs(req.get("response_format")))
+            kw, _ = self._session_date_kw(kw, req, self._session_id(req), pin=False)
             prompt = svc.render_text(messages, tools, svc.thinking_kwargs(kw))[0]
             self._json(200, {"prompt": prompt})
 
@@ -6729,9 +6882,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             """Anthropic's token count: the rendered, tokenized prompt (a forced call's opening and the visual rows
             included), without generating a reply."""
             messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked, svc.dialect.late_system)
-            tools, force = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)   # same 400 as the request itself ("none": no tools)
+            tools, _, force = svc.chat_tools(req.get("tool_choice"), tools, req.get("tools"))   # same 400 as the request itself ("none": no tools)
             stop_strings(req)                                 # same 400 as the request itself
             kw.update(svc.dialect.format_kwargs(anthropic_format(req)))   # a schema the prompt states is counted
+            kw, _ = self._session_date_kw(kw, req, self._session_id(req), pin=False)
             if media := media_of(messages):
                 self._take_turn()
                 count = svc.count_media_tokens(messages, tools, kw, force, None, media)
@@ -6741,7 +6895,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _anthropic(self, req):
             messages, tools, kw = anthropic_to_messages(req, svc.anthropic_think_unasked, svc.dialect.late_system)
-            tools, force = forced_call(req.get("tool_choice"), tools, svc.dialect.forced_opening)   # "any" / {"type": "tool", "name": N}
+            session = self._session_id(req)
+            prompt_tools, tools, force = svc.chat_tools(req.get("tool_choice"), tools, req.get("tools"))   # "any" / {"type": "tool", "name": N}
             max_new = int(req.get("max_tokens") or 0)                  # 0/-1: the rest of the context
             response_format = anthropic_format(req)            # structured outputs
             kw.update(svc.dialect.format_kwargs(response_format))
@@ -6749,22 +6904,26 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 svc.require_grammar(response_format)
             except ValueError as e:
                 raise ValueError(str(e).replace("response_format json_schema and json_object", "output_config.format json_schema")) from None
-            req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, req.get("tool_choice"), req.get("tools"), response_format, req.get("parallel_tool_calls") is not False), tools)
+            choice = req.get("tool_choice")
+            parallel = not (isinstance(choice, dict) and choice.get("disable_parallel_tool_use") is True)
+            req[GRAMMAR_KEY] = self._explicit_grammar(req, svc.grammar_for(tools, choice, req.get("tools"), response_format, parallel), tools)
             svc.reasoning_budget(req)                         # a bad value is a 400 before streaming
             checked_sampling(req)                             # likewise a sampling value out of range
             stop_strings(req)                                 # likewise a bad stop
             check_cache_slot(req)                             # likewise a bad cache_slot
             req[LOGPROBS_KEY] = checked_logprobs(req)         # Basalt's logprobs, as Chat Completions takes them
-            self._open_live("msg_" + uuid.uuid4().hex[:24], req)
-            self._take_turn(bool(req.get("stream")), messages=messages)
+            self._open_live("msg_" + uuid.uuid4().hex[:24], req, session)
+            self._take_turn(bool(req.get("stream")), messages=messages, forced=bool(force))
             svc.load()
-            ids, thinking, max_new = svc.prepare(messages, tools, kw, max_new, force=force)
+            kw, commit_date = self._session_date_kw(kw, req, session)
+            ids, thinking, max_new = svc.prepare(messages, prompt_tools, kw, max_new, force=force)
             _debug_req("anthropic", req, messages, tools, max_new, thinking, len(ids))
             cancel = WakeEvent()
             self._watch_client(cancel)
-            events = primed(anthropic_events(svc, req, ids, thinking, tools, max_new, cancel, force=force,
-                                          session=self._session_id(req), live=self.live,
-                                          pin_session=self._pin_session()), ids)
+            events = primed(svc.monitor.capture(
+                anthropic_events(svc, req, ids, thinking, tools, max_new, cancel, force=force,
+                                 session=session, live=self.live,
+                                 pin_session=self._pin_session(), on_taken=commit_date), "anthropic"), ids)
             if not req.get("stream"):
                 return self._json(200, anthropic_collect(events))
             self._sse()
@@ -6783,7 +6942,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._left()
             except EngineDied as e:                          # mid-stream: an Anthropic error event
                 err = {"type": "error", "error": {"type": "api_error", "message": f"{e}; the next request restarts it"}}
-                self._stream_failed(err, b"event: error\ndata: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\n")
+                self._stream_failed(err, b"event: error\ndata: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\n", 503)
             except ValueError as e:                          # engine ERR after the stream started
                 message = e.anthropic_text() if isinstance(e, ContextOverflow) else str(e)
                 err = {"type": "error", "error": {"type": "api_error", "message": message}}
@@ -6830,6 +6989,89 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             checked_sampling({"mirostat": g("mirostat"), "samplers_order": order,
                               "rep_pen_slope": g("rep_pen_slope")})
             return s
+
+        def _completions_stream(self, req, lines):
+            """POST /v1/completions/stream: a session whose input arrives as the body's lines - `req` is the first
+            one (do_POST read it), `lines` the generator of the lines after, pumped into an InputStream while the
+            session runs. Each chunk continues the session's context; the body's end ends the input."""
+            max_new = _checked_max_tokens(req, "max_tokens", "max_completion_tokens")
+            checked_n(req)                                    # a session completes one prompt, as /v1/completions
+            stop = req.get("stop")
+            stop_strings(req)                                 # a bad stop is a 400 before the stream begins
+            sampling = self._sampling_from_raw(req, kobold=False)
+            spec = self._request_grammar(req)
+            if spec is not None:
+                sampling[GRAMMAR_KEY] = dict(spec, think=False)      # held from the first generated token
+            if stop is not None:
+                sampling["stop"] = stop
+            sampling[BIAS_KEY] = checked_bias(req, svc.engine)
+            stream = bool(req.get("stream", True))
+            self._open_live("strm-" + uuid.uuid4().hex[:24], req)
+            self._take_turn(stream, prompt="")
+            svc.load()
+            cancel = WakeEvent()
+            self._watch_client(cancel)
+            inp = InputStream()
+            inp.feed(_chunks_of(lines))
+            gen = svc.run_stream(inp, max_new, sampling, cancel, session=self._session_id(req),
+                                      live=self.live, pin_session=self._pin_session())
+            try:
+                if stream:
+                    self._stream_session(gen, cancel)
+                else:
+                    self._json(200, self._session_answer(gen))
+            finally:
+                inp.cancel()                                  # the pump stops at its next push: the session is over
+
+        def _stream_session(self, gen, cancel):
+            """The session as SSE: {"chunk": i, "text": ...} per piece, {"chunk": i, "done": ...} at each chunk's
+            end, {"done": ...} for the session, keep-alives while it waits. The first event is read before the
+            headers go out, so what the session finds wrong with the request is still answered as the request's
+            own error; once the headers have gone, do_POST's answers reach the client as error events."""
+            it = iter(gen)
+            try:
+                first = next(it)
+            except StopIteration:
+                first = None                                  # run_stream always ends with its done: unreachable
+            index = 0                                         # the chunk the pieces being written belong to
+            try:
+                for kind, x in (itertools.chain((first,), it) if first is not None else it):
+                    if not self.sse_open:
+                        self._sse()
+                    if kind == "ping":
+                        self.wfile.write(b": keep-alive\n\n")
+                    elif kind == "piece":
+                        self.wfile.write(b"data: " + json.dumps({"chunk": index, "text": x}).encode() + b"\n\n")
+                    elif kind == "chunk":
+                        i, done = x
+                        self.wfile.write(b"data: " + json.dumps({"chunk": i, "done": done}).encode() + b"\n\n")
+                        index = i + 1
+                    elif kind == "done":
+                        self.wfile.write(b"data: " + json.dumps({"done": x}).encode() + b"\n\ndata: [DONE]\n\n")
+                    self.wfile.flush()
+            except OSError:
+                cancel.set()                                  # the client left mid-session: the engine hears STOP
+
+        def _session_answer(self, gen):
+            """The whole session as one JSON object ("stream": false): each chunk's text and done, the session's
+            text, its totals."""
+            chunks, parts, done = [], [], None
+            for kind, x in gen:
+                if kind == "piece":
+                    parts.append(x)
+                elif kind == "chunk":
+                    i, d = x
+                    chunks.append({"chunk": i, "text": "".join(parts), **{k: d[k] for k in
+                                                              ("finish", "completion_tokens", "prompt_tokens",
+                                                               "reused") if k in d}})
+                    parts = []
+                elif kind == "done":
+                    done = x
+            prompt = (done or {}).get("prompt_tokens", 0)
+            total = (done or {}).get("completion_tokens", 0)
+            return {"id": self.live.id, "object": "completion.session", "created": int(time.time()),
+                    "model": svc.model, "text": "".join(c["text"] for c in chunks), "chunks": chunks,
+                    "usage": {"prompt_tokens": prompt, "completion_tokens": total, "total_tokens": prompt + total}}
 
         def _kobold_generate(self, req):
             """KoboldCpp's POST /api/v1/generate (sync) and /api/extra/generate/stream (SSE): the horde worker's
@@ -6940,16 +7182,44 @@ class Server(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def _listen(target, host: str, port: int, remote: bool = False, engine: bool = False) -> ThreadingHTTPServer:
-    httpd = Server((host, port), make_handler(target, remote, engine))
+def listen_socket(fd: int) -> socket.socket:
+    """The listening TCP socket already open on descriptor `fd` (--listen-fd), as systemd socket activation passes
+    one. ValueError when the descriptor holds something else."""
+    if fd < 0:
+        raise ValueError(f"--listen-fd {fd}: not a socket")
+    try:
+        sock = socket.socket(fileno=fd)
+    except OSError as e:
+        raise ValueError(f"--listen-fd {fd}: not a socket ({e.strerror or e})") from None
+    why = ""
+    try:
+        listening = (sock.family in (socket.AF_INET, socket.AF_INET6) and sock.type == socket.SOCK_STREAM
+                     and sock.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN))
+    except OSError as e:                # a state that can't be read is refused, never assumed
+        listening, why = False, f" ({e.strerror or e})"
+    if not listening:
+        sock.detach()
+        raise ValueError(f"--listen-fd {fd}: not a listening TCP socket{why}")
+    sock.set_inheritable(False)     # systemd passes it inheritable; no process the server starts may hold the API's socket
+    return sock
+
+
+def _listen(target, host: str, port: int, remote: bool = False, engine: bool = False, sock=None) -> ThreadingHTTPServer:
+    if sock is None:
+        httpd = Server((host, port), make_handler(target, remote, engine))
+    else:                                               # --listen-fd: bound and listening already
+        httpd = Server((host, port), make_handler(target, remote, engine), bind_and_activate=False)
+        httpd.socket.close()
+        httpd.socket, httpd.server_address = sock, sock.getsockname()
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     return httpd
 
 
-def serve(target, host="127.0.0.1", port=7232) -> ThreadingHTTPServer:
-    """Listen for one model (a Service) or for a router's models; TaDaMoo's own services start once a model is there."""
+def serve(target, host="127.0.0.1", port=7232, sock=None) -> ThreadingHTTPServer:
+    """Listen for one model (a Service) or for a router's models; TaDaMoo's own services start once a model is there.
+    `sock` (--listen-fd): the API's listening socket in place of binding `host`:`port`."""
     router = as_router(target)
-    httpd = _listen(router, host, port)
+    httpd = _listen(router, host, port, sock=sock)
     httpd.svc = ServiceView(router)
     httpd.router = router
     if router.services:                                 # with models still to register, start_harness waits for them

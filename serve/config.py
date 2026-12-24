@@ -14,12 +14,12 @@ from pathlib import Path
 if __name__ == "__main__":  # basalt-bench runs this file from the caller's working directory
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from serve import ROOT, flag_table
+from serve import ROOT, adapters, flag_table
 from serve.engine.flags import flag_index, flag_value
 from serve.engine.image_source import parse_url_host
 from serve.engine.vision import VIDEO_MAX_TOKENS, VISION_MODES, VISION_USAGE, vision_mode
 from serve.origin_guard import check_hostname, check_origin
-from serve.util.config_json import load_config_json
+from serve.util.config_json import load_config_json, without_comments
 from serve.util.console import tagged
 from serve.util.parallel import parallel_map
 from serve.util.text import THINK_CLOSE_MAX, valid_think_close, valid_think_close_seq
@@ -38,7 +38,7 @@ ENTRY_OPTIONS = frozenset({"model", "alias"})
 MODEL_OPTIONS = frozenset({
     "gpu", "gpu-mode", "gpu-share", "vision", "vision-exe", "media-cache", "max-running", "kv-pool", "idle-sleep", "idle-unload", "min-free-vram-mib", "fit-max-tokens",
     "grammar", "reasoning-effort", "reasoning-wrap-up", "thinking-loop-tokens", "thinking-max-codeblocks", "answer-room", "temperature", "top-p", "top-k", "min-p",
-    "presence-penalty", "frequency-penalty", "repetition-penalty", "penalty-last-n", "seed", "video-max-tokens", "vision-hold", "vision-projector"})
+    "presence-penalty", "frequency-penalty", "repetition-penalty", "penalty-last-n", "seed", "video-max-tokens", "vision-hold", "vision-projector", "vision-cache-mib", "terse"})
 GRAMMAR_DEFAULT = True                      # the `grammar` option when neither the file nor the command line sets it
 REMOVED_SERVER_KEYS = ("reasoning-budget-tokens", "max-answer-tokens")   # server options a saved file may still hold: dropped
 REMOVED_ENGINE_KEYS = ("spec-min-p",)       # engine flags a saved file may still hold: dropped, the engine no longer has them
@@ -100,17 +100,15 @@ def split_engine_extras(extras: list[str]) -> list[str]:
     return out
 
 
-# engine flags that take several values, with their form; every other engine flag takes one
-ENGINE_VALUE_FORMS = {"control-vector-layer-range": ["start", "end"]}
-# the engine flags that take one value or a comma-separated list (form "list" in data/flags.toml): a config list is joined with commas
-ENGINE_COMMA_LISTS = frozenset({"peer-reserve-mib"})
+# the engine flags that take one value or a comma-separated list (form "list"): a config list is joined with commas
+ENGINE_COMMA_LISTS = frozenset(k for k, e in ENGINE_FLAGS.items() if flag_table.facts(e).get("form") == "list")
 
 
 def engine_words(key: str, value) -> list[str]:
     """Convert a config entry to engine CLI words.
 
-    Booleans toggle switches. Strings and numbers take one word. Lists must
-    match the flag's argument count or supply nonnegative integers joined by commas.
+    Booleans toggle switches. Strings and numbers take one word. A list supplies
+    nonnegative integers joined by commas, where the flag takes them.
     """
     name = str(key).strip().lower().replace("_", "-").removeprefix("--")
     flag = "--" + name
@@ -125,17 +123,11 @@ def engine_words(key: str, value) -> list[str]:
         if not value or not all(isinstance(x, int) and not isinstance(x, bool) and x >= 0 for x in value):
             raise ValueError(f"engine.{key}: expected a nonnegative integer or list of nonnegative integers, not {value!r}")
         return [flag, ",".join(str(x) for x in value)]
-    form = ENGINE_VALUE_FORMS.get(name)
-    if form:
-        if not isinstance(value, list) or len(value) != len(form):
-            raise ValueError(f"{name} must be a list [{', '.join(form)}], got {json.dumps(value)}")
-    elif isinstance(value, list):
+    if isinstance(value, list):
         raise ValueError(f"{name} takes one value, got {json.dumps(value)}")
-    items = value if isinstance(value, list) else [value]
-    for item in items:
-        if isinstance(item, bool) or not isinstance(item, (str, int, float)) or str(item).strip() == "":
-            raise ValueError(f"engine.{key}: expected a string or number, or true/false for a switch, not {value!r}")
-    return [flag, *(str(item) for item in items)]
+    if not isinstance(value, (str, int, float)) or str(value).strip() == "":
+        raise ValueError(f"engine.{key}: expected a string or number, or true/false for a switch, not {value!r}")
+    return [flag, str(value)]
 
 
 @dataclass
@@ -147,6 +139,9 @@ class ModelEntry:
     shared_words: list[str] = field(default_factory=list)
     own_words: list[str] = field(default_factory=list)
     vision_exe: str | None = None
+    index: int = 0                              # its place in the file's "models"
+    adapters: list[adapters.AdapterEntry] = field(default_factory=list)    # the entries that name it as their base
+    adapter_files: list[str] = field(default_factory=list)                 # its own "adapter"
 
 
 @dataclass
@@ -220,10 +215,11 @@ def config_dir(path: str) -> Path:
     return Path(os.path.abspath(path)).parent
 
 
-def read_config(path: str) -> dict:
-    """The file's object, of this format and version; ValueError for anything else."""
+def read_config(path: str, text: str | None = None) -> dict:
+    """The file's object, of this format and version; ValueError for anything else. `text` stands for what the file holds:
+    a change is checked before it is written."""
     try:
-        raw = load_config_json(path)
+        raw = load_config_json(path) if text is None else json.loads(without_comments(text))
     except OSError as e:
         raise ValueError(f"cannot read: {e.strerror or e}") from None
     except json.JSONDecodeError as e:
@@ -247,12 +243,68 @@ def read_config(path: str) -> dict:
     return raw
 
 
-def load_config_file(path: str, ap: argparse.ArgumentParser) -> ConfigFile:
+SECRET_WORDS = frozenset({"key", "apikey", "token", "secret", "password", "passwd"})
+
+
+HIDDEN = "(hidden)"                         # stands for a secret's value wherever a person or a model reads the settings
+
+
+def secret_name(name) -> bool:
+    """A setting whose name may hold a secret (api-key, key, token, password, in any spelling): its value is never shown.
+    The engine's own flags hold none (`turn-token` is a token's number)."""
+    words = re.split(r"[^a-z0-9]+", re.sub(r"([a-z0-9])([A-Z])", r"\1-\2", str(name)).lower())
+    return not SECRET_WORDS.isdisjoint(words) and config_name(name) not in ENGINE_FLAGS
+
+
+def without_secrets(value):
+    """`value` with the value of every field whose name may hold a secret hidden, at any depth."""
+    if isinstance(value, dict):
+        return {k: HIDDEN if secret_name(k) else without_secrets(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [without_secrets(v) for v in value]
+    return value
+
+
+def words_without_secrets(words: list[str]) -> list[str]:
+    """Command-line words with the value of every flag whose name may hold a secret hidden."""
+    out, i = [], 0
+    while i < len(words):
+        flag, eq, _ = words[i].partition("=")
+        out.append(words[i])
+        if flag.startswith("-") and secret_name(flag.lstrip("-")):
+            if eq:
+                out[-1] = f"{flag}={HIDDEN}"
+            elif i + 1 < len(words) and not words[i + 1].startswith("--"):
+                out.append(HIDDEN)
+                i += 1
+        i += 1
+    return out
+
+
+def settings_view(config: str | None, cli: list[str]) -> dict:
+    """What the server was started with, for the console chat (/api/salty/config): the --config file as written and
+    the command line as typed, with every secret's value hidden."""
+    view = {"command_line": words_without_secrets(cli)}
+    if config:
+        view["config_path"] = os.path.abspath(config)
+        view["config"] = without_secrets(read_config(config))
+    return view
+
+
+def load_config_file(path: str, ap: argparse.ArgumentParser, errors: list[str] | None = None,
+                     text: str | None = None) -> ConfigFile:
     """A --config JSON file {"version": 2, "server": {...}, "engine": {...}, "models": [{...}]}. `server` holds what the
     whole server shares; `engine` what applies to every model that takes it; each entry of `models` names one model, and
     its settings win over `engine`'s. Engine flags map to values (true: switch, false: off, a list: several values). Paths
-    are relative to the file; ValueError for anything else."""
-    raw = read_config(path)
+    are relative to the file; ValueError for anything else. Given `errors`, a setting that is wrong adds its message there
+    and the rest is still read (the file's structure must be right to get that far); without it the first one is raised.
+    `text`: as in read_config."""
+    def refuse(e: ValueError) -> None:
+        if errors is None:
+            raise e
+        errors.append(str(e))
+
+    raw = read_config(path, text)
     server, shared, entries = raw.get("server", {}), raw.get("engine", {}), raw["models"]
     for k, v in (("server", server), ("engine", shared)):
         if not isinstance(v, dict):
@@ -262,7 +314,7 @@ def load_config_file(path: str, ap: argparse.ArgumentParser) -> ConfigFile:
     for section in (server, shared, *entries):
         for key in section:
             if re.sub(r"[^a-z]", "", str(key).lower()).startswith("apikey"):
-                raise ValueError("api-key can't be set in a config file; pass --api-key on the command line")
+                refuse(ValueError("api-key can't be set in a config file; pass --api-key or --api-key-file on the command line"))
     here = config_dir(path)
     known = server_options(ap)
     server_argv: list[str] = []
@@ -280,52 +332,108 @@ def load_config_file(path: str, ap: argparse.ArgumentParser) -> ConfigFile:
     shared_model: dict[str, list[str]] = {}
     shared_engine: dict[str, list[str]] = {}
     for key, value in shared.items():
-        name = config_name(key)
-        if name in REMOVED_SERVER_KEYS:
-            continue
-        if name in ENTRY_OPTIONS:
-            raise ValueError(f"engine.{key}: set it in a model entry")
-        if name in MODEL_OPTIONS:
-            shared_model[name] = option_words("engine", key, value, known[name], here)
-        elif name in known:
-            raise ValueError(f'engine.{key}: a server option, set it under "server"')
-        else:
-            shared_engine[name] = engine_words(key, value)
-    models: list[ModelEntry] = []
-    for i, entry in enumerate(entries):
-        where = f"models[{i}]"
-        if not isinstance(entry.get("model"), str) or not entry["model"].strip():
-            raise ValueError(f'{where}: "model" names the model file')
-        entry_model: dict[str, list[str]] = {}
-        entry_engine: dict[str, list[str]] = {}
-        for key, value in entry.items():
+        try:
             name = config_name(key)
             if name in REMOVED_SERVER_KEYS:
                 continue
-            if name in ENTRY_OPTIONS or name in MODEL_OPTIONS:
-                entry_model[name] = option_words(where, key, value, known[name], here)
+            if name in ENTRY_OPTIONS or name in ("adapter", "base"):
+                raise ValueError(f"engine.{key}: set it in a model entry")
+            if name in MODEL_OPTIONS:
+                shared_model[name] = option_words("engine", key, value, known[name], here)
             elif name in known:
-                raise ValueError(f'{where}.{key}: a server option, set it under "server"')
+                raise ValueError(f'engine.{key}: a server option, set it under "server"')
             else:
-                entry_engine[name] = engine_words(key, value)
+                shared_engine[name] = engine_words(key, value)
+        except ValueError as e:
+            refuse(e)
+    models: list[ModelEntry] = []
+    adapted: list[adapters.AdapterEntry] = []
+    for i, entry in enumerate(entries):
+        where = f"models[{i}]"
+        if "base" in entry:
+            adapted += adapter_entry(i, entries, shared_model, known, here, refuse)
+            continue
+        if not isinstance(entry.get("model"), str) or not entry["model"].strip():
+            refuse(ValueError(f'{where}.adapter: needs "model" beside it, or "base": the alias of the model entry it adapts'
+                              if "adapter" in entry and "model" not in entry else f'{where}: "model" names the model file'))
+            entry = {**entry, "model": "?"}
+        entry_model: dict[str, list[str]] = {}
+        entry_engine: dict[str, list[str]] = {}
+        adapter_files: list[str] = []
+        for key, value in entry.items():
+            try:
+                name = config_name(key)
+                if name in REMOVED_SERVER_KEYS:
+                    continue
+                if name == "adapter":
+                    entry_engine[name], adapter_files = adapters.read(f"{where}.{key}", value, here)
+                elif name in ENTRY_OPTIONS or name in MODEL_OPTIONS:
+                    entry_model[name] = option_words(where, key, value, known[name], here)
+                elif name in known:
+                    raise ValueError(f'{where}.{key}: a server option, set it under "server"')
+                else:
+                    entry_engine[name] = engine_words(key, value)
+            except ValueError as e:
+                refuse(e)
         argv = [w for k, words in shared_model.items() if k not in entry_model for w in words]
         argv += [w for words in entry_model.values() for w in words]
         s_words = [w for k, words in shared_engine.items() if k not in entry_engine for w in words]
         own_words = [w for words in entry_engine.values() for w in words]
         vision_exe = entry.get("vision-exe") or entry.get("vision_exe")
         if vision_exe is not None and not isinstance(vision_exe, str):
-            raise ValueError(f'{where}.vision-exe: expected a string path')
-        models.append(ModelEntry(str(here / os.path.expanduser(entry["model"])), argv, s_words, own_words, vision_exe))
-    if not models:                                     # no model yet: the shared settings still apply
-        models.append(ModelEntry("", [w for words in shared_model.values() for w in words],
-                                 [w for words in shared_engine.values() for w in words]))
+            refuse(ValueError(f'{where}.vision-exe: expected a string path'))
+        models.append(ModelEntry(str(here / os.path.expanduser(entry["model"])), argv, s_words, own_words, vision_exe, i,
+                                 adapter_files=adapter_files))
+    for a in adapted:
+        base = next(m for m in models if m.index == a.base)
+        base.adapters.append(a)
+        base.own_words += a.words
     return ConfigFile(server_argv, models)
 
 
-def model_settings(ap: argparse.ArgumentParser, cli: list[str], refused=None) -> list[tuple]:
+def adapter_entry(i: int, entries: list[dict], shared: dict[str, list[str]], known: dict, here: Path, refuse) -> list[adapters.AdapterEntry]:
+    """Entry `i`, which names a `base`, as a list of one; empty when something in it is wrong, each error given to `refuse`.
+    `shared`: the option words of the top-level "engine", of which it takes those an adapter entry may set."""
+    where, entry = f"models[{i}]", entries[i]
+    good, base, words, files, alias = True, 0, [], [], entry.get("alias")
+    argv = {k: w for k, w in shared.items() if k in adapters.OPTIONS}
+
+    def wrong(message: str) -> None:
+        nonlocal good
+        good = False
+        refuse(ValueError(message))
+    try:
+        base = adapters.base_of_entry(i, entries)
+    except ValueError as e:
+        wrong(str(e))
+    if not isinstance(alias, str) or not alias.strip():
+        wrong(f'{where}: an entry with a "base" needs an "alias", the name its requests ask for')
+    elif any(e.get("alias") == alias for k, e in enumerate(entries) if k != i):
+        wrong(f"{where}.alias: {json.dumps(alias, ensure_ascii=False)} names two entries: give each its own alias")
+    if "adapter" not in entry:
+        wrong(f'{where}: an entry with a "base" needs an "adapter", the file it runs with')
+    for key, value in entry.items():
+        try:
+            name = config_name(key)
+            if name == "adapter":
+                words, files = adapters.read(f"{where}.{key}", value, here, alias if isinstance(alias, str) else "?")
+            elif name == "model":
+                raise ValueError(f'{where}.{key}: an entry with a "base" runs on that entry\'s model: leave "model" out')
+            elif name in adapters.OPTIONS:
+                argv[name] = option_words(where, key, value, known[name], here)
+            elif name not in ("alias", "base"):
+                raise ValueError(f"{where}.{key}: not a setting of an adapter entry: the engine is the base entry\'s, so set it there "
+                                 "(an adapter entry has its own sampling and thinking settings)")
+        except ValueError as e:
+            wrong(str(e))
+    return [adapters.AdapterEntry(i, alias, base, [w for ws in argv.values() for w in ws], words, files)] if good else []
+
+
+def model_settings(ap: argparse.ArgumentParser, cli: list[str], refused=None, text: str | None = None) -> list[tuple]:
     """parse_settings() for each model the server runs: the --config file's entries, else the command line's one.
     `refused(path, group)` says a model has no such engine flag; a top-level setting it refuses is left out of that model's
-    words and named in `a.skipped`. With --config the command line's settings apply to every entry."""
+    words and named in `a.skipped`. With --config the command line's settings apply to every entry.
+    `text`: as in read_config."""
     a_cli = ap.parse_known_args(cli)[0]
     if not a_cli.config:
         return [parse_settings(ap, cli, side=False)]
@@ -333,7 +441,7 @@ def model_settings(ap: argparse.ArgumentParser, cli: list[str], refused=None) ->
     if given:
         verb = "is" if len(given) == 1 else "are"
         raise ValueError(f"{' and '.join(given)} {verb} not supported when using a config file")
-    cfg = load_config_file(a_cli.config, ap)
+    cfg = load_config_file(a_cli.config, ap, text=text)
     # the engine probes of every entry run at once; one probe per distinct (model file, flag group)
     probes = list(dict.fromkeys((entry.path, tuple(group)) for entry in cfg.models for group in engine_groups(entry.shared_words)))
     answers = dict(zip(probes, parallel_map(lambda p: refused(p[0], list(p[1])), probes))) if refused is not None else {}
@@ -347,6 +455,8 @@ def model_settings(ap: argparse.ArgumentParser, cli: list[str], refused=None) ->
                 kept += group
         settings = parse_settings(ap, cli, cfg.server_argv, entry.argv, kept + entry.own_words, side=False)
         settings[0].skipped = skipped
+        settings[0].adapter_files = entry.adapter_files
+        settings[0].adapters = [(e, parse_settings(ap, cli, cfg.server_argv, e.argv)[0]) for e in entry.adapters]
         out.append(settings)
     return out
 
@@ -383,6 +493,7 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(), 
     file_argv, file_words = [*server_argv, *model_argv], list(words)
     a = ap.parse_known_args(file_argv + cli)[0]
     a.skipped = []
+    a.adapters, a.adapter_files = [], []        # a config file's (model_settings)
     a.sampling_launch = {k: getattr(a, k) for k in SAMPLING_KEYS if getattr(a, k) is not None}
     a.sampling_cli = {k for k in a.sampling_launch if getattr(a_cli, k) is not None}
     a.pricing_cli = set()
@@ -390,6 +501,8 @@ def parse_settings(ap: argparse.ArgumentParser, cli: list[str], server_argv=(), 
                        ("--cost-cache-write", "cost_cache_write"), ("--cost-cache-hit", "cost_cache_hit")):
         if any(w == flag or w.startswith(flag + "=") for w in cli):
             a.pricing_cli.add(attr)
+    if a.vision_cache_mib < 0:
+        ap.error("--vision-cache-mib must be nonnegative")
     if a.vision == "":                                     # a bare --vision
         ap.error(VISION_USAGE)
     for act in ap._actions:                                # a repeatable command-line option replaces the file's
@@ -527,7 +640,8 @@ def start_items(file_words: list[str], cli_words: list[str], grammar: tuple[bool
     """The engine words from --config and the command line as key=value items for a model's startup line, a flag given
     twice shown once with the value that wins. `grammar` is (on, origin), None when left at its default. The
     conversation folder shows only with --debug."""
-    groups = engine_groups(file_words) + engine_groups(cli_words)
+    groups = [g for g in engine_groups(file_words) + engine_groups(cli_words)
+              if g[0] != "--adapter" or ",name=" not in g[-1]]      # an adapter entry has a line of its own
     last = {g[0]: i for i, g in enumerate(groups)}
     items = []
     for i, g in enumerate(groups):
@@ -719,11 +833,6 @@ def sampling_defaults_from_config(cfg: dict) -> dict:
             if not ok(value):
                 raise SystemExit(f"[server] error: sampling.{key}={value!r}: expected {expected}")
             out[key] = convert(value)
-        elif key == "experimental_speed_projection":
-            if not isinstance(value, bool):
-                raise SystemExit(f"[server] error: sampling.{key}={value!r}: expected true or "
-                                 "false (the default for requests that leave it out, when the engine has the vector)")
-            out[key] = value
         else:
             print(f"[server] warning: sampling.{key} is not a known key, ignored", flush=True)
     return out
@@ -929,6 +1038,8 @@ def build_parser() -> argparse.ArgumentParser:
                          "default: basalt-vision beside the engine binary")
     ap.add_argument("--media-cache", action="store_true", default=False,
                     help="reuse in-memory image embeddings with --vision dynamic when the engine supports it")
+    ap.add_argument("--vision-cache-mib", type=int, default=1024, metavar="MIB",
+                    help="server cache for encoded images and videos in MiB per vision encoder (default 1024, 0 disables retention)")
     ap.add_argument("--host", default="127.0.0.1",
                     help="the address to listen on: 127.0.0.1 = this PC only (the default), 0.0.0.0 = also other "
                          "devices on your network (give --api-key)")
@@ -1089,6 +1200,21 @@ def build_parser() -> argparse.ArgumentParser:
                     help="file for persistent token counts (default: <config>.totals.json next to the config, and with several "
                          "models <config>.totals.<model>.json, the name lowercased with spaces dropped; "
                          "'none' disables)")
+    ap.add_argument("--log-colors", choices=("auto", "on", "off"), metavar="MODE",
+                    help="console log colors: auto (terminal only), on (always), or off (never); overrides BASALT_LOG_COLORS (default auto)")
+    ap.add_argument("--listen-fd", type=int, metavar="FD",
+                    help="serve on the listening socket already open on this file descriptor (systemd socket activation), "
+                         "instead of binding --host and --port")
+    ap.add_argument("--terse", action="store_true", default=False,
+                    help="append the Qwen Sharp terse block to the prompt of a request that sets no chat_template_kwargs.terse (Qwen4)")
+    ap.add_argument("--max-loaded-models", type=int, default=1, metavar="N",
+                    help='the most models loaded at once (default 1): a request for a loaded model runs at once, one for another loads it, first ending the models on its cards and, with the count full, the least recently used idle one; two models never share a card')
+    ap.add_argument("--max-queue", type=int, default=0, metavar="N",
+                    help="the most requests waiting for their model's turn; one more gets a 429 with Retry-After (0 = no limit, the default)")
+    ap.add_argument("--queue-timeout", type=float, default=0.0, metavar="SECONDS",
+                    help="the longest a request waits for its model's turn; then it gets a 503 with Retry-After (0 = no limit, the default)")
+    ap.add_argument("--pool-spread", action="store_true", default=False,
+                    help='in GPU pool mode, route requests without a session ID by load first (a replica with room and no prompt read first) and shared prompt prefix second (off by default); sessions keep their affinity')
     ap.add_argument("--health-loading", choices=("200", "503"), default="200",
                     help="GET /health while a model loads (the start-up load, a swap, a wake): 200 (the default) answers 200 with "
                          "\"loaded\": false and the load's percent, as the web page reads; 503 answers 503 with the same fields "
@@ -1120,7 +1246,8 @@ def bench_args(path: str, engine_bin: str) -> list[str]:
     for flag, value in (("--gpu", args.gpu), ("--gpu-mode", args.gpu_mode), ("--gpu-share", args.gpu_share)):
         if value is not None:
             out += [flag, value]
-    out += words
+    # (an adapter entry is another model name of the server's: the benchmark runs the model entry)
+    out += [w for group in engine_groups(words) if group[0] != "--adapter" or ",name=" not in group[-1] for w in group]
     if any(not word or "\0" in word for word in out):
         raise ValueError("empty argument or NUL in an engine argument")
     return out

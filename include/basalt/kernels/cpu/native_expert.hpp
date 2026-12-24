@@ -47,6 +47,7 @@ struct NativeFmt {
     float swiglu_limit = 0.f;           ///< > 0: gate capped at it and up clamped to +-it before the product
     float gate_softcap = 0.f, up_softcap = 0.f;   ///< > 0: the softcapped SwiGLU (swiglu.hpp); the caller sets them
     bool gelu = false;                  ///< the GELU gate (swiglu.hpp); the caller sets it
+    bool down_sectors = false;          ///< resident MXFP4 down plane, after checked placement
     bool relu2 = false;                 ///< no gate rows (native_fmt_gateless): [up | down], h = relu(u)^2
     float relu2_cap = 0.f;              ///< > 0 (with relu2): h = relu(c tanh(u / c))^2
     /// true: the down rows are MXFP4 in the column-major layout (mxfp4_permute_down_colmajor), for

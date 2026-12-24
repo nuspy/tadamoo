@@ -34,7 +34,7 @@ from serve.config import (RELAUNCH_EXIT_CODE, build_parser, check_engine_flags, 
 from serve.control import write_control_token  # noqa: E402
 from serve.engine import process as engine_process  # noqa: E402
 from serve.engine import lifeline  # noqa: E402
-from serve.engine import suspend  # noqa: E402
+from serve.start_checks import check_model_cache, check_settings, check_start, model_file_problems, pack_model  # noqa: E402
 from serve.engine.errors import EngineStartError  # noqa: E402
 from serve.engine.flags import flag_index, flag_int, flag_value  # noqa: E402
 from serve.engine.mock import MockEngine, NoEngine  # noqa: E402
@@ -42,9 +42,10 @@ from serve.engine.process import ProcessEngine  # noqa: E402
 from serve.engine.vision import (EngineVision, Vision, check_gpu, child_env, engine_args, flag_refused,  # noqa: E402
                                  gpu_card_name, model_plan, VIDEO_MAX_TOKENS, gpu_text, gpus_in_play, vision_card,
                                  vision_env, vision_item, vision_line)
-from serve.handler import Server, serve, start_harness, stop_sessions  # noqa: E402
+from serve.handler import Server, listen_socket, serve, start_harness, stop_sessions  # noqa: E402
 from serve.origin_guard import ANY_ORIGIN  # noqa: E402
 from serve import server_key, userdata  # noqa: E402
+from serve.adapted import adapted_services  # noqa: E402
 from serve.dialects import dialect_for  # noqa: E402
 from serve.engine import modelfile  # noqa: E402
 from serve.security import LOOPBACK_NAMES, api_key_from_file, api_key_of, exposed_without_key, lan_addresses  # noqa: E402
@@ -188,6 +189,26 @@ def url_host(host: str) -> str:
     return here
 
 
+def claim_listener(a, ap):
+    """--listen-fd: the listening socket already open on it, whose address replaces --host and --port; without it the
+    port is probed. OSError for a port in use."""
+    if a.listen_fd is None:
+        check_listener(a.host, a.port, "--port")
+        return None
+    try:
+        sock = listen_socket(a.listen_fd)
+    except ValueError as e:
+        fail(str(e))
+    host, port = sock.getsockname()[:2]
+    ignored = [f"--{k} {v}" for k, v, got in (("host", a.host, host), ("port", a.port, port))
+               if v != ap.get_default(k) and v != got]
+    if ignored:
+        print(tagged("warning", f"{' and '.join(ignored)} not used: --listen-fd {a.listen_fd} is on {url_host(host)}:{port}"),
+              flush=True)
+    a.host, a.port = host, port
+    return sock
+
+
 def check_listener(host: str, port: int, flag: str) -> None:
     """Probe the same socket the server uses, including its address family and bind options."""
     if not 0 <= port <= 65535:
@@ -210,32 +231,6 @@ def check_web_listener(a) -> str:
         except OSError:
             raise ValueError(f"port {web_port} is in use (--web-port N)") from None
     return web_host
-
-
-def model_file_problems(settings) -> list[str]:
-    """One plain line for each configured model whose file is missing, a directory or unreadable (the same paths the
-    engine is given: relative ones are already resolved against the config file)."""
-    out = []
-    for i, (m, *_rest) in enumerate(settings):
-        if not m.model or not m.engine_bin or (m.mock_engine and m.config):
-            continue
-        if m.config:
-            who = f"model '{m.alias}'" if m.alias else f"models[{i}]"
-            where = f' (the "model" key in {Path(m.config).name})'
-        else:
-            who, where = "model", " (--model)"
-        if os.path.isdir(m.model):
-            why = f"{m.model} is a directory, not a model file"
-        elif not os.path.exists(m.model):
-            why = f"file not found: {m.model}"
-        else:
-            try:
-                with open(m.model, "rb"):
-                    continue
-            except OSError as e:
-                why = f"can't read {m.model}: {e.strerror or e}"
-        out.append(f"{who}: {why}{where}")
-    return out
 
 
 def pool_plans(engine_bin, model, gpu, words) -> list[dict]:
@@ -286,36 +281,6 @@ def replica_configs(cfg: dict) -> list[dict]:
     return replicas
 
 
-def pack_model(a) -> bool:
-    """Whether the model is a pack the engine loads (the scripted engine of a config file reads no model files)."""
-    return bool(a.model) and not (a.mock_engine and a.config)
-
-
-def check_settings(a, file_engine: list[str], cli_engine: list[str]) -> None:
-    """What one configured model's settings alone say, with no engine and no file read; fail() for what stops the start."""
-    try:
-        check_gpu(a.gpu, a.gpu_mode, a.gpu_share)
-    except ValueError as e:
-        fail(str(e))
-    pool = gpu_text(a.gpu_mode) == "pool"
-    if pool and a.mock_engine:
-        fail("gpu-mode pool needs the engine, not --mock-engine")
-    if not a.mock_engine and not (a.model and a.engine_bin):
-        fail("the server needs --model and the engine binary: run it as basalt serve --config FILE (or --mock-engine)")
-    if (file_engine or cli_engine) and not a.model:
-        fail("engine flags need --model")
-    if "--gpu-plan" in file_engine:
-        fail(f"--config {a.config}: --gpu-plan is a command-line dry run for one explicit model")
-    if pack_model(a):
-        if not a.engine_bin:
-            fail("--model needs --engine-bin BINARY")
-        try:                                            # no engine to ask yet: the words that are never engine flags
-            check_engine_flags(file_engine, None, f"--config {a.config}")
-            check_engine_flags(cli_engine, None, "command line")
-        except ValueError as e:
-            fail(str(e))
-
-
 def plan_of(a, file_engine: list[str], cli_engine: list[str]):
     """The engine's gpu plan for a model (see model_plan), or the ValueError it gave; None for a model with no engine to
     ask. It runs the engine, so the models' plans are asked for at once."""
@@ -340,7 +305,10 @@ def print_gpu_plan(settings) -> int:
     if problems:
         fail(problems[0])
     words = [word for word in cli_engine if word != "--gpu-plan"]
-    check_settings(a, file_engine, words)
+    try:
+        check_settings(a, file_engine, words)
+    except ValueError as e:
+        fail(str(e))
     words = ["--serve", *words]
     if a.vision != "off":
         words.append("--vision" if a.vision == "dynamic" else "--vision-external")
@@ -510,6 +478,7 @@ def build_model(a, cfg: dict, logs, multi: bool, known) -> Service:
             else:
                 vision = Vision(cfg["vision"], log=open(cfg["log"], "a", encoding="utf-8") if cfg.get("log") else None,
                                 env=vision_env(env, mode), start=not multi, owns_log=bool(cfg.get("log")))
+            vision.cache_limit = a.vision_cache_mib << 20
         if a.lazy and not multi:
             print(tagged("model", "unloaded, the first request loads it"), flush=True)
         has_grammar = known is not None and "--grammar" in known
@@ -600,26 +569,29 @@ RAM_FLOOR_BEAT_MIB = 1024    # kept free above the engines' own RAM reserve whil
 RAM_RESERVE_DEFAULT_MIB = 2048
 
 
-def check_model_cache(a, models: int) -> None:
-    """The model cache's setting against the options and the number of models; fail() for one that cannot work."""
-    if a.model_cache_mib < 0:
-        fail(f"--model-cache-mib {a.model_cache_mib} must be 0 (off) or more")
-    if not a.model_cache_mib:
-        return
-    if models < 2:
-        fail("--model-cache-mib parks a model when the router switches to another: it needs two or more models in --config")
-    if a.mock_engine:
-        fail("--model-cache-mib needs the engine, not --mock-engine")
-    if not suspend.available():
-        fail("--model-cache-mib needs the driver's process suspend, which is Linux only: it parks a model as an engine "
-             "asleep in RAM (idle-sleep uses the same)")
+def co_resident_refusal(max_loaded: int, cards: dict[str, frozenset]) -> str | None:
+    """Why `max-loaded-models` above 1 cannot work with these models (name -> the cards it uses), or None. Two loaded
+    models never share a card: no engine setting caps what an engine takes of a card's VRAM, so a second engine on it
+    would take what the first needs. With no two models on separate cards, a second one could never load beside the first."""
+    if max_loaded < 2:
+        return None
+    names = list(cards)
+    if any(not cards[x] & cards[y] for i, x in enumerate(names) for y in names[i + 1:]):
+        return None
+    used = ",".join(str(c) for c in sorted(set().union(*cards.values())))
+    return (f"--max-loaded-models {max_loaded}: no two models run on separate cards (GPU {used}), and two loaded models "
+            f"never share a card, as no engine setting caps a model's VRAM; give the models separate cards (\"gpu\") "
+            f"or leave the setting at 1")
 
 
 def model_cache_plan(a, services: list[Service]) -> tuple[int, int]:
     """The model cache's budget and RAM floor in MiB, from the options and the models' own `ram-reserve-mib`; (0, 0) when
     off. The floor is the highest reserve of any model and a margin, so the cache ends a parked model before the
     engines' own RAM guard acts. A setting that cannot work stops the start."""
-    check_model_cache(a, len(services))
+    try:
+        check_model_cache(a, len(services))
+    except ValueError as e:
+        fail(str(e))
     if not a.model_cache_mib:
         return 0, 0
     reserves = [flag_int(getattr(s.engine, "spawn", (None, []))[1], "--ram-reserve-mib") for s in services]
@@ -661,7 +633,7 @@ def config_models(ap, argv: list[str]) -> int:
         return 0
 
 
-def listen_early(a, api_key, logs, words: list[str]):
+def listen_early(a, ap, api_key, logs, words: list[str]):
     """--lazy: nothing loads at the start, so the server listens before its model is checked, and a request waits
     for the model to be registered (a 503 with Retry-After until then). (router, registry, server)."""
     shared = Shared(logs)
@@ -677,10 +649,11 @@ def listen_early(a, api_key, logs, words: list[str]):
     shared.web = not a.no_web
     shared.engine_port = 0
     registry = Registry([(a.alias or Path(a.model).name, Path(a.model).name, int(flag_value(words, "--max-context") or 0))])
-    router = Router([], shared=shared, registry=registry)
+    router = Router([], shared=shared, registry=registry, max_queue=a.max_queue, queue_timeout=a.queue_timeout)
     router.client_control = False                       # one model: loading and unloading belong to the page
     try:
-        httpd = serve(router, host=a.host, port=a.port)
+        listen = claim_listener(a, ap)
+        httpd = serve(router, host=a.host, port=a.port, sock=listen)
     except OSError:
         fail(f"port {a.port} is in use (--port N)")
     return router, registry, httpd
@@ -749,7 +722,7 @@ def main() -> int:
         if (problem := model_file_problem(a)):
             fail(problem)
         if a.lazy and not standby and not a.mock_engine:
-            early = listen_early(a, api_key, logs, file_engine + cli_engine)
+            early = listen_early(a, ap, api_key, logs, file_engine + cli_engine)
         try:
             known = engine_flags_of(a.engine_bin, a.model)
             side_slot_for(a, known)
@@ -798,9 +771,10 @@ def main() -> int:
             print(engine_line(file_engine, cli_engine, None, grammar_entry(a.grammar, sys.argv[1:], used_argv)), flush=True)
     if a.alias:
         cfg["model_name"] = a.alias
+    listen = None
     try:                                                # fail fast if the port is taken
         if early is None:
-            Server((a.host, a.port), BaseHTTPRequestHandler).server_close()
+            listen = claim_listener(a, ap)
     except OSError:
         fail(f"port {a.port} is in use (--port N)")
     # the tokenizer files, by name: the model file's own sections, else the folder --tokenizer names
@@ -836,6 +810,7 @@ def main() -> int:
             else:
                 vision = Vision(cfg["vision"], log=open(cfg["log"], "a", encoding="utf-8") if cfg.get("log") else None,
                                 env=vision_env(env, mode))
+            vision.cache_limit = a.vision_cache_mib << 20
         print(vision_line(cfg.get("vision"), cfg, vision.ready_s if vision else 0.0), flush=True)
         if lazy and not standby:
             print(tagged("model", "unloaded, the first request loads it"), flush=True)
@@ -940,7 +915,7 @@ def main() -> int:
         print("[server] allowed-origins is *: pages of any website may use this server", file=sys.stderr, flush=True)
     svc.engine_port = a.engine_port if a.engine_port is not None else 0 if a.mock_engine else 7233     # a mock server never takes the real engine port unasked
     if early is None:
-        httpd = serve(svc, host=a.host, port=a.port)
+        httpd = serve(svc, host=a.host, port=a.port, sock=listen)
     else:                                               # the model is checked: the router serves it from now on
         router, registry, httpd = early
         svc.router = router
@@ -1097,9 +1072,12 @@ def main_multi(ap, settings) -> int:
     a = settings[0][0]                                  # the options every model shares read the same in each
     multi = len(settings) > 1
     service.DEBUG, engine_process.REQUEST_LINES = a.debug, a.request_lines
+    color_mode = a.log_colors or os.environ.get("BASALT_LOG_COLORS") or "auto"
+    if color_mode not in ("auto", "on", "off"):
+        fail(f"BASALT_LOG_COLORS: expected auto, on, or off, got {color_mode!r}")
     logs = LogBuffer()                                  # this process's and the engine's output
-    sys.stdout, sys.stderr = (TeeStream(ColorStream.wrap(sys.stdout), logs, "srv"),
-                              TeeStream(ColorStream.wrap(sys.stderr), logs, "srv"))
+    sys.stdout, sys.stderr = (TeeStream(ColorStream.wrap(sys.stdout, mode=color_mode), logs, "srv"),
+                              TeeStream(ColorStream.wrap(sys.stderr, mode=color_mode), logs, "srv"))
     print(tagged("legend", LEGEND), flush=True)          # first line, so the key precedes every value
     problems = model_file_problems(settings)
     for line in problems:
@@ -1108,13 +1086,10 @@ def main_multi(ap, settings) -> int:
         return 2
     # everything the settings alone can say is checked before the server listens, so a bad start exits at once; what
     # needs the engine is checked after, while the page is already up
-    for m, _, file_engine, cli_engine in settings:
-        check_settings(m, file_engine, cli_engine)
-    aliases = [m[0].alias for m in settings if m[0].alias]
-    for alias in aliases:
-        if aliases.count(alias) > 1:
-            fail(f"--config: {alias!r} names two models: give each its own alias")
-    check_model_cache(a, len(settings))
+    try:
+        check_start(settings)
+    except ValueError as e:
+        fail(str(e))
     shared = Shared(logs)
     shared.build = engine_build_of(engine_bin) if engine_bin else None   # the console shows it before any model loads
     used_argv = settings[0][1]
@@ -1150,17 +1125,18 @@ def main_multi(ap, settings) -> int:
     shared.web = not a.no_web
     shared.engine_port = 0
     try:                                                # fail fast if the port is taken
-        Server((a.host, a.port), BaseHTTPRequestHandler).server_close()
+        listen = claim_listener(a, ap)
     except OSError:
         fail(f"port {a.port} is in use (--port N)")
     if shared.allowed_hosts:
         print(tagged("hosts", ",".join(shared.allowed_hosts)), flush=True)
     registry = Registry([(m.alias or (Path(m.model).name if m.model else "basalt"),
                           Path(m.model).name if m.model else "basalt",
-                          configured_max_context(cli_engine, file_engine))
+                          configured_max_context(cli_engine, file_engine), [e.alias for e, _ in m.adapters])
                          for m, _, file_engine, cli_engine in settings])
-    router = Router([], shared=shared, registry=registry)
-    httpd = serve(router, host=a.host, port=a.port)
+    router = Router([], shared=shared, registry=registry, max_loaded=a.max_loaded_models, max_queue=a.max_queue,
+                    queue_timeout=a.queue_timeout, pool_spread=a.pool_spread)
+    httpd = serve(router, host=a.host, port=a.port, sock=listen)
     here = url_host(a.host)
     # the one place the addresses and the APIs are printed: the server listens before the models are checked
     print(tagged("ready", f"http://{here}:{a.port}/v1  openai+anthropic  stats http://{here}:{a.port}/"
@@ -1247,11 +1223,18 @@ def main_multi(ap, settings) -> int:
                 s = replicas[0]
                 pool = replicas if len(replicas) > 1 else []
                 check_models([*router.services, s], {**router.pools, s: replicas})
+                try:
+                    adapted = adapted_services(s, m, cfgs[i])
+                except ValueError as e:
+                    raise ModelError(str(e)) from None
                 for replica in replicas[1:]:
                     replica.share_model_state(s)
                 tp = totals_path_of(a.totals_file, a.config)
                 if tp and multi:
-                    tp = totals_path_for_model(tp, s.model)
+                    try:
+                        tp = totals_path_for_model(tp, s.model)
+                    except ValueError as e:
+                        raise ModelError(str(e)) from None
                     if tp in totals_owner:
                         raise ModelError(f"models {totals_owner[tp]!r} and {s.model!r} would share the totals file {tp}; "
                                          "rename one of them")
@@ -1274,10 +1257,16 @@ def main_multi(ap, settings) -> int:
                 replica.start_idle_unload(unloader=lambda idle_for=None, r=replica: router.unload(r, idle_for=idle_for))
                 replica.start_idle_sleep(announce=not shared_sleep, name=s.model if multi else None)
                 replica.on_loaded = announcer(replica, m)
-            router.add_service(s, i, pool)
+            router.add_service(s, i, pool, adapted)
         services = list(router.services)
         if not services:
             return no_models()
+        refusal = co_resident_refusal(a.max_loaded_models, {s.model: router.cards(s) for s in services})
+        if refusal:
+            return give_up(refusal)
+        if a.max_loaded_models > 1:
+            print(tagged("models", f"up to {a.max_loaded_models} loaded at once, one per card; the least recently used "
+                                   f"idle one makes room"), flush=True)
         try:
             if a.model_cache_mib and len(services) > 1:
                 router.set_cache(*model_cache_plan(a, services))

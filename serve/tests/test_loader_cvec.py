@@ -26,8 +26,8 @@ class Options(unittest.TestCase):
         self.assertEqual([o["name"] for o in got], ["a.gguf", "b.gguf"])
         self.assertEqual(got[0], {"value": "E:/m/a.gguf", "name": "a.gguf", "layers": 39, "bytes": 321376})
 
-    def test_none_for_an_engine_without_control_vectors(self):
-        self.assertEqual(loader.cvec_options({"arch": "deepseek41", "n_embd": 2048, "cvecs": [cvec("a.gguf", hint="deepseek41")]}), [])
+    def test_none_for_an_engine_without_adapters(self):
+        self.assertEqual(loader.cvec_options({"arch": "gemma4", "n_embd": 2048, "cvecs": [cvec("a.gguf", hint="gemma4")]}), [])
 
     def test_the_plan_carries_them(self):
         p = loader.plan({}, {**loader.DEMO_FACTS, **FACTS, "cvecs": [cvec("a.gguf")]},
@@ -73,17 +73,21 @@ class Scan(unittest.TestCase):
 
 class Values(unittest.TestCase):
     def test_file_and_scale_and_mode(self):
-        self.assertEqual(settings.check_value("engine", "control-vector-scaled", " E:/m/a.gguf:1.0 "), "E:/m/a.gguf:1.0")
-        self.assertEqual(settings.check_value("engine", "cvec-mode", "Project"), "project")
-        for bad in ("E:/m/a.gguf", "E:/m/a.gguf:x", ""):
+        self.assertEqual(settings.check_value("engine", "adapter", {"file": " E:/m/a.gguf ", "scale": 1.0, "mode": "Project"}),
+                         {"file": "E:/m/a.gguf", "scale": 1.0, "mode": "project"})
+        self.assertEqual(settings.check_value("engine", "adapter", {"file": "a.gguf"}), {"file": "a.gguf"})
+        for bad in ("E:/m/a.gguf", {"file": ""}, {"scale": 1}, {"file": "a.gguf", "scale": "x"},
+                    {"file": "a.gguf", "mode": "mix"}, {"file": "a.gguf", "layers": [1, 2]}):
             with self.assertRaises(ValueError):
-                settings.check_value("engine", "control-vector-scaled", bad)
-        with self.assertRaises(ValueError):
-            settings.check_value("engine", "cvec-mode", "mix")
+                settings.check_value("engine", "adapter", bad)
 
-    def test_the_loader_saves_them(self):
-        self.assertIn(("engine", "control-vector-scaled"), settings.LOADER_FIELDS)
-        self.assertIn(("engine", "cvec-mode"), settings.LOADER_FIELDS)
+    def test_the_loader_saves_it_in_the_entry(self):
+        self.assertIn(("engine", "adapter"), settings.LOADER_FIELDS)
+        raw = {"version": 2, "models": [{"model": "m.basalt"}]}
+        out, changed = settings.merge(raw, {"engine.adapter": {"file": "a.gguf", "scale": 2}}, settings.LOADER_FIELDS)
+        self.assertEqual(out["models"][0]["adapter"], {"file": "a.gguf", "scale": 2})
+        self.assertEqual(changed, ["engine.adapter"])
+        self.assertEqual(settings.values_of(out, settings.LOADER_FIELDS)["engine.adapter"], {"file": "a.gguf", "scale": 2})
 
 
 if __name__ == "__main__":

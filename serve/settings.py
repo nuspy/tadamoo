@@ -42,7 +42,8 @@ LOADER_FIELDS = (("server", "port"), ("server", "max-running"), ("server", "side
                  # the conversation cache in RAM
                  ("engine", "prompt-cache"), ("engine", "prompt-cache-every"), ("engine", "prompt-cache-root"),
                  ("engine", "conversation-cache-mib"), ("engine", "conversation-cache-slots"),
-                 ("engine", "conversation-cache-min-free-mib"),
+                 ("engine", "conversation-cache-min-free-mib"), ("engine", "conversation-cache-page-lock"),
+                 ("engine", "late-edit-checkpoint"), ("server", "vision-cache-mib"), ("server", "terse"),
                  # context extension, fixed for the run
                  ("engine", "rope-scaling"), ("engine", "rope-scale"), ("engine", "rope-freq-base"),
                  ("server", "grammar"), ("engine", "script-filter"),
@@ -52,8 +53,11 @@ LOADER_FIELDS = (("server", "port"), ("server", "max-running"), ("server", "side
                  ("server", "thinking-passage-loop-tokens"), ("server", "thinking-passage-loop-times"), ("server", "thinking-passage-loop-window"),
                  ("server", "reasoning-effort"), ("server", "video-max-tokens"),
                  ("server", "max-payload-mib"), ("engine", "lora-scaled"), ("engine", "no-lora-partial"),
-                 # a control vector added to the hidden state (FILE:SCALE) and how
-                 ("engine", "control-vector-scaled"), ("engine", "cvec-mode"))
+                 # a control vector added to the hidden state: the entry's `adapter` {file, scale, mode}
+                 ("engine", "adapter"),
+                 # the KV on disk, the socket the server is given and the colours of the log, and the engine's diagnostics
+                 # (what they print is in the log)
+                 ("server", "listen-fd"), ("server", "log-colors"), ("engine", "kv-disk"), ("engine", "diag-batch-check"), ("engine", "diag-gpu-check"), ("engine", "diag-gpu-same"), ("engine", "diag-serial-prompt"), ("engine", "diag-tier-frozen"), ("engine", "diag-fixed-experts"), ("engine", "diag-main-card-bits"), ("engine", "diag-teacher"), ("engine", "diag-tree-verify"), ("engine", "diag-sleep-refuse"), ("engine", "diag-drafter-gpu"), ("engine", "diag-gpu-cut"), ("engine", "diag-rows"), ("engine", "diag-tier-ram"), ("engine", "diag-tier-vram"), ("engine", "diag-dump"), ("engine", "diag-gpu-ref"), ("engine", "diag-gpu-trace"), ("engine", "diag-logits"), ("engine", "diag-tensor-link"))
 # Settings > Network: where the server listens and the names it is reached by (a change applies when the server is started again)
 NETWORK_FIELDS = (("server", "host"), ("server", "port"), ("server", "allowed-hosts"), ("server", "public-name"))
 # the secret of the changes through /api/*: its own route, never part of the values the pages read back
@@ -215,12 +219,50 @@ def check_value(section: str, key: str, value):
         return _whole(value, what, 64, 65536)
     if key == "max-payload-mib":
         return _whole(value, what, 1, 1 << 16)
-    if key == "cvec-mode":
+    if key in ("diag-drafter-gpu", "diag-gpu-cut", "diag-rows", "diag-tier-ram", "diag-tier-vram"):
+        return _whole(value, what, -1 if key in ("diag-drafter-gpu", "diag-tier-ram", "diag-tier-vram") else 0, 1 << 31)
+    if key in ("diag-dump", "diag-gpu-ref", "diag-gpu-trace", "diag-logits"):
+        return _path(value, what)
+    if key == "diag-tensor-link":
         text = value.strip().lower() if isinstance(value, str) else ""
-        if text not in ("add", "project"):
-            raise ValueError(f"{what}: add or project, not {value!r}")
+        if text not in ("host", "p2p"):
+            raise ValueError(f"{what}: host or p2p, not {value!r}")
         return text
-    if key in ("lora-scaled", "control-vector-scaled"):
+    if key == "kv-disk":
+        return _path(value, what)
+    if key == "listen-fd":
+        return _whole(value, what, 0, 1 << 20)
+    if key == "log-colors":
+        text = value.strip().lower() if isinstance(value, str) else ""
+        if text not in ("auto", "on", "off"):
+            raise ValueError(f"{what}: auto, on or off, not {value!r}")
+        return text
+    if key == "vision-cache-mib":
+        return _whole(value, what, 0, 1 << 24)
+    if key == "conversation-cache-page-lock":
+        text = value.strip().lower() if isinstance(value, str) else ""
+        if text not in ("on", "off"):
+            raise ValueError(f"{what}: on or off, not {value!r}")
+        return text
+    if key == "adapter":
+        # {"file": FILE, "scale": N, "mode": "add"|"project"}: one adapter file of the entry (a list of several is written by hand)
+        if not isinstance(value, dict) or not isinstance(value.get("file"), str) or not value["file"].strip():
+            raise ValueError(f"{what}: an object with the adapter's file, not {value!r}")
+        out = {"file": value["file"].strip()}
+        if "scale" in value:
+            scale = value["scale"]
+            if isinstance(scale, bool) or not isinstance(scale, (int, float)) or scale != scale or abs(scale) == float("inf"):
+                raise ValueError(f"{what}: scale is a number, not {scale!r}")
+            out["scale"] = scale
+        if "mode" in value:
+            mode = value["mode"].strip().lower() if isinstance(value["mode"], str) else ""
+            if mode not in ("add", "project"):
+                raise ValueError(f"{what}: mode is add or project, not {value['mode']!r}")
+            out["mode"] = mode
+        if set(value) - {"file", "scale", "mode"}:
+            raise ValueError(f"{what}: file, scale and mode only")
+        return out
+    if key == "lora-scaled":
         # FILE:SCALE, comma-separated (the last colon of an item splits it, as the engine does)
         items = [x.strip() for x in value.split(",")] if isinstance(value, str) else []
         if not items or any(not x for x in items):
@@ -256,7 +298,8 @@ def check_value(section: str, key: str, value):
         if not text.strip() or len(text) > CONTROL_SECRET_MAX or any(not 32 <= ord(c) <= 126 for c in text):
             raise ValueError(f"{what}: one line of letters, digits and signs without accents, up to {CONTROL_SECRET_MAX} characters")
         return text
-    if key in ("resident-experts", "mmap-experts", "vram-elastic", "keep-vram-commit", "grammar", "media-cache", "control-secret", "no-lora-partial"):
+    if key in ("resident-experts", "mmap-experts", "vram-elastic", "keep-vram-commit", "grammar", "media-cache", "control-secret", "no-lora-partial",
+               "late-edit-checkpoint", "terse", "diag-batch-check", "diag-gpu-check", "diag-gpu-same", "diag-serial-prompt", "diag-tier-frozen", "diag-fixed-experts", "diag-main-card-bits", "diag-teacher", "diag-tree-verify", "diag-sleep-refuse"):
         if not isinstance(value, bool):
             raise ValueError(f"{what}: true or false, not {value!r}")
         return value
@@ -365,7 +408,7 @@ def read_file(path: str) -> dict:
 def _home(section: str, key: str) -> tuple[str, int | None]:
     """Where a field lives in the file: a model's own and per-model settings in its entry of "models", an engine flag in
     "engine", the rest in "server". (The page groups them as it likes; the file is what the server reads.)"""
-    if key in ENTRY_OPTIONS or key in MODEL_OPTIONS:
+    if key in ENTRY_OPTIONS or key in MODEL_OPTIONS or key == "adapter":
         return "models", 0
     return ("engine" if section == "engine" else "server"), None
 
