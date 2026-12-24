@@ -79,7 +79,7 @@ def trial(task: str, a: argparse.Namespace) -> None:
         time.sleep(4)
         text = PROMPTS[task].format(site=site, **names)
         sid = ask(a.server, "/api/agent/sessions", {"workspace": str(work), "mode": "auto", "title": f"Prova {task} ({a.out.name})", "worktree": "off"})["session"]["id"]
-        (out / "conversazione.txt").write_text(sid + "\n\n" + text, encoding="utf-8")
+        (a.out / f"{task}.txt").write_text(sid + "\n\n" + text, encoding="utf-8")
         print(f"{task}: conversazione {sid}", flush=True)
         ask(a.server, f"/api/agent/sessions/{sid}/send", {"text": text})
         start, idle = time.time(), 0

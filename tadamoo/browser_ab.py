@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse
 
 from tadamoo import browser_consent as bc
 from tadamoo import acting
-from tadamoo.browser import ARM_JS, FILE_FIELD_JS, MARKED_FILE, QUIET_JS, Browser, BrowserError, PrivateAddress, check_url
+from tadamoo.browser import ARM_JS, FILE_FIELD_JS, ICON_NAME, LOOSE, MARKED_FILE, QUIET_JS, Browser, BrowserError, PrivateAddress, check_url
 from tadamoo.sandbox import cancelled
 
 CALL_SECONDS = 60.0
@@ -33,8 +33,15 @@ LOAD_SECONDS = 6.0                 # how long an opened page is waited for befor
 LOAD_NOT_ENDED = "waiting for load state"      # how the program says that the wait ended first
 IDEMPOTENT = {"open", "snapshot", "get", "tab", "read", "dialog", "wait"}
 INTERACTIVE = {"link": "a", "button": "button", "textbox": "input", "searchbox": "input", "combobox": "select", "listbox": "select", "checkbox": "input", "radio": "input", "switch": "input",
-               "tab": "button", "menuitem": "button", "menuitemcheckbox": "button", "menuitemradio": "button", "slider": "input", "spinbutton": "input", "option": ""}
-LINE = re.compile(r'^(?P<indent>\s*)- (?P<role>[A-Za-z]+)(?: "(?P<name>(?:[^"\\]|\\.)*)")?(?: \[(?P<attrs>[^\]]*)\])?(?: hint="[^"]*")?(?::\s?(?P<value>.*))?$')
+               "tab": "button", "menuitem": "button", "menuitemcheckbox": "button", "menuitemradio": "button", "slider": "input", "spinbutton": "input", "treeitem": "button",
+               "disclosuretriangle": "button", "option": ""}
+# what a page makes pressable without saying so, marked to be named: the program's own list leaves these out
+LOOSE_JS = """(() => {
+  document.querySelectorAll('[data-tadamoo-loose]').forEach(e => e.removeAttribute('data-tadamoo-loose'));
+  const loose = %LOOSE%, named = %NAME%;
+  return JSON.stringify(loose(document).map((e, i) => { e.setAttribute('data-tadamoo-loose', i); return { name: named(e), option: e.getAttribute('role') === 'option' }; }));
+})()""".replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
+LINE = re.compile(r'^(?P<indent>\s*)- (?P<role>[A-Za-z]+)(?: "(?P<name>(?:[^"\\]|\\.)*)")?(?: \[(?P<attrs>[^\]]*)\])?(?: (?P<kind>clickable|focusable|editable)(?: \[[^\]]*\])?)?(?: hint="[^"]*")?(?::\s?(?P<value>.*))?$')
 KEYS = ("Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space")
 
 
@@ -160,7 +167,7 @@ def parse_snapshot(text: str) -> List[Dict[str, Any]]:
         attrs = [a.strip() for a in (m.group("attrs") or "").split(",") if a.strip()]
         ref = next((a[4:] for a in attrs if a.startswith("ref=")), "")
         url = next((a[4:] for a in attrs if a.startswith("url=")), "")
-        node = {"role": m.group("role"), "name": _decode(m.group("name") or ""), "ref": ref, "attrs": attrs, "value": _decode(m.group("value") or ""), "url": url, "depth": depth,
+        node = {"role": m.group("role"), "name": _decode(m.group("name") or ""), "ref": ref, "attrs": attrs, "value": _decode(m.group("value") or ""), "url": url, "depth": depth, "kind": m.group("kind") or "",
                 "frames": [r for _, r in frames]}
         nodes.append(node)
         if m.group("role").lower() == "iframe" and ref:
@@ -233,13 +240,22 @@ class AgentBrowser(Browser):
 
     def snapshot(self) -> Dict[str, Any]:
         """The page as Browser describes it: numbered elements (those of iframes after the page's own, each in the site of its frame) and the text."""
-        results = self.cli.run(["batch", "--omit-command"], stdin=json.dumps([["snapshot", "-i", "-u"], ["get", "url"], ["get", "title"], ["get", "text", "body"], ["dialog", "status"]]))
-        snap, url, title, text, dialog = [self._result(r) for r in results]
+        results = self.cli.run(["batch", "--omit-command"], stdin=json.dumps([["snapshot", "-i", "-u"], ["get", "url"], ["get", "title"], ["get", "text", "body"], ["dialog", "status"], ["eval", LOOSE_JS]]))
+        snap, url, title, text, dialog = [self._result(r) for r in results[:5]]
+        try:
+            loose = json.loads(str((results[5].get("result") or {}).get("result") or "[]"))
+        except (IndexError, AttributeError, ValueError):
+            loose = []
         self.page_url = str(url.get("url") or "")
         self._guard_private()
         nodes = [n for n in parse_snapshot(str(snap.get("snapshot") or "")) if n["ref"]]
         page_host = urlparse(self.page_url).hostname or ""
         items, refs = self._items(nodes, page_host)
+        there = {" ".join(it["name"].split()) for it in items}
+        for i, e in enumerate(loose if isinstance(loose, list) else []):
+            if e.get("name") and e["name"] not in there:
+                items.append({"ref": len(items) + 1, "tag": "option" if e.get("option") else "button", "type": "", "name": e["name"]})
+                refs.append((f'[data-tadamoo-loose="{i}"]', page_host))
         self.refs, self.host = refs, page_host
         self._names = {it["ref"]: str(it.get("name") or "") for it in items if it.get("tag") in ("button", "a")}
         self._after_actions(dialog)
@@ -266,7 +282,12 @@ class AgentBrowser(Browser):
 
     def _items(self, nodes: List[Dict[str, Any]], page_host: str) -> Tuple[List[Dict[str, Any]], List[Tuple[str, str]]]:
         """The elements a person could use: links, buttons, fields, checkboxes, lists. A field's type (password or not) and an iframe's address are read in one more batch."""
-        wanted = [n for n in nodes if n["role"].lower() in INTERACTIVE and INTERACTIVE[n["role"].lower()]]
+        owners: Dict[int, Optional[Dict[str, Any]]] = {}                       # the list each option is in
+        for k, n in enumerate(nodes):
+            if n["role"].lower() == "option":
+                owners[k] = next((p for p in reversed(nodes[:k]) if p["depth"] < n["depth"] and p["role"].lower() in ("combobox", "listbox")), None)
+        chosen_from = {id(nodes[k]) for k, p in owners.items() if p is not None and p["role"].lower() == "combobox"}      # told with their list; the others are pressed one by one
+        wanted = [n for n in nodes if INTERACTIVE.get(n["role"].lower()) or n["kind"] == "editable" or (n["kind"] == "clickable" and n["name"]) or (n["role"].lower() == "option" and id(n) not in chosen_from)]
         fields = [n for n in wanted if n["role"].lower() in ("textbox", "searchbox")][:PROBES]
         frames = {r for n in wanted for r in n["frames"]}
         probes: List[List[str]] = [["get", "attr", "@" + n["ref"], "type"] for n in fields] + [["get", "attr", "@" + r, "src"] for r in sorted(frames)]
@@ -282,14 +303,12 @@ class AgentBrowser(Browser):
         items: List[Dict[str, Any]] = []
         refs: List[Tuple[str, str]] = []
         options: Dict[str, List[str]] = {}
-        for k, n in enumerate(nodes):                                         # the options listed under a list belong to it
-            if n["role"].lower() == "option":
-                owner = next((p for p in reversed(nodes[:k]) if p["depth"] < n["depth"] and p["role"].lower() in ("combobox", "listbox")), None)
-                if owner is not None:
-                    options.setdefault(owner["ref"], []).append(n["name"])
+        for k, owner in owners.items():                                       # the options listed under a list belong to it
+            if owner is not None:
+                options.setdefault(owner["ref"], []).append(nodes[k]["name"])
         for n in wanted:
             role = n["role"].lower()
-            tag = INTERACTIVE[role]
+            tag = INTERACTIVE.get(role) or ("option" if role == "option" else "input" if n["kind"] == "editable" else "button")
             it: Dict[str, Any] = {"ref": len(items) + 1, "tag": tag, "type": "", "name": n["name"][:90]}
             if tag == "input":
                 it["type"] = {"checkbox": "checkbox", "switch": "checkbox", "radio": "radio", "slider": "range", "spinbutton": "number"}.get(role) or types.get(n["ref"], "text")
@@ -383,8 +402,8 @@ class AgentBrowser(Browser):
                 commands.append(["check" if wanted else "uncheck", element])
             elif it["tag"] == "select":
                 commands.append(["select", element, "--", str(value)])
-            elif it["tag"] in ("a", "button"):
-                why = "it is not a field: press it with browser_click or as then_click"
+            elif it["tag"] not in ("input", "textarea"):
+                why = "it is not a field: browser_select chooses from the list it opens, browser_click or then_click presses it"
                 break
             else:
                 commands.append(["fill", element, "--", "" if value is None else str(value)])

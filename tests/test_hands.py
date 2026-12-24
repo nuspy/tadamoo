@@ -58,6 +58,63 @@ def test_an_order_is_changed_through_a_table_a_panel_lists_and_a_question(place)
     assert [name for name, good, _ in orders.judged(data) if not good] == []
 
 
+MADE = """<body><div role=button tabindex=0 id=open>Carrier</div><div id=list hidden><div role=option style="cursor:pointer">BRT</div><div role=option style="cursor:pointer">GLS</div></div>
+<div style="cursor:pointer" id=card>Plain card</div><i class="fa fa-trash" style="cursor:pointer;display:inline-block;width:20px;height:20px" id=x></i><ul role=listbox><li role=option>one</li><li role=option>two</li></ul>
+<div contenteditable aria-label=Notes>old</div><p id=said></p><script>
+const say = t => { said.textContent = t; };
+open.onclick = 0; document.getElementById('open').addEventListener('click', () => { list.hidden = !list.hidden; });
+for (const o of list.children) o.addEventListener('click', () => { list.hidden = true; say('chosen ' + o.textContent); });
+card.addEventListener('click', () => say('card pressed')); x.addEventListener('click', () => say('icon pressed'));
+</script></body>"""
+
+
+@pytest.fixture(params=["tadamoo", "agent-browser"])
+def made(request, tmp_path):
+    """A page whose controls are plain elements that a script makes pressable, in either driver."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from tadamoo import vendored
+    from tadamoo.browser_ab import AbCli, AgentBrowser
+
+    class Page(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(MADE.encode("utf-8"))
+
+    web = HTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    if request.param == "agent-browser":
+        exe, _ = vendored.find("agent-browser")
+        if not exe:
+            pytest.skip("agent-browser is not here")
+        browser = AgentBrowser(AbCli([exe], "tadamoo-hands", tmp_path / "c.json", tmp_path / "h", executable=find_browser()), headless=True, allow_private=True)
+    else:
+        browser = Browser(tmp_path / "profile", headless=True, allow_private=True)
+    registry = ToolRegistry(default_timeout=None)
+    register_browser_tools(registry, None, browser=browser)
+    try:
+        yield lambda name, **args: registry.execute(name, args), f"http://127.0.0.1:{web.server_address[1]}/"
+    finally:
+        browser.close()
+        web.shutdown()
+
+
+def test_controls_made_of_plain_elements_are_seen_and_worked(made):
+    do, url = made
+    page = do("browser_open", url=url)
+    assert "chosen GLS" in do("browser_select", ref=ref(page, "Carrier"), value="gls")                  # the list opens when it is pressed: opened, and its choice pressed
+    assert "card pressed" in do("browser_click", ref=ref(page, "Plain card"))
+    assert "icon pressed" in do("browser_click", ref=ref(page, "icon x"))                               # no words on it: named by what it is called in the page
+    assert '"one"' in page and '"two"' in page
+    refused = do("browser_select", ref=ref(page, "Carrier"), value="DHL")["error"]
+    assert "'DHL'" in refused and "BRT; GLS" in refused                                                 # what there is to choose from
+    assert "new words" in do("browser_fill", fields=[{"ref": ref(page, "Notes"), "value": "new words"}])
+
+
 def test_the_site_answers_only_a_browser(place):
     import urllib.error
     import urllib.request

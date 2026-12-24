@@ -332,12 +332,22 @@ class LocalRelease:
         if self.exec([str(python.with_name("python.exe")), "-m", "tadamoo.desktop.helper", "--register"], cwd=self.copy.path, say=self.say) != 0:
             self.say("note: the desktop helper could not be registered from the copy; the one that runs keeps its code")
             return
+        from tadamoo.desktop import TASK_NAME, bridge
         try:
-            from tadamoo.desktop import bridge
             bridge.call("restart", {})
-            self.say("  the desktop helper starts again with the new code")
-        except Exception as e:
-            self.say(f"note: the desktop helper did not start again ({e})")
+        except Exception:
+            pass                                                     # none was running
+        for _ in range(15):                                          # the one that runs ends within a second or two; its task then starts the new one
+            time.sleep(2 * self.scale)
+            subprocess.run(["schtasks", "/Run", "/TN", TASK_NAME], capture_output=True)
+            try:
+                time.sleep(1 * self.scale)
+                bridge.call("ping", {})
+                self.say("  the desktop helper runs from the copy, with the new code")
+                return
+            except Exception:
+                continue
+        self.say(f"note: the desktop helper did not start again: start the task {TASK_NAME!r}")
 
     # ---- the tray and the desktop app: only where they already run from the copy, or when the person asked to move them
     def _running_path(self, process: str) -> str:

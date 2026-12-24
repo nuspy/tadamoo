@@ -276,6 +276,25 @@ class Cdp:
         return any(e.get("method") == method for e in self.events[since:])
 
 
+# what a page makes pressable without saying so: a plain element with a hand pointer (a menu entry, a card, an icon), a choice outside any list
+LOOSE = r"""doc => {
+  if (!doc.body) return [];
+  const own = 'a[href],button,input,select,textarea,summary,label,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=option],[onclick],[contenteditable=true]';
+  const css = e => doc.defaultView.getComputedStyle(e), out = [];
+  const all = doc.body.getElementsByTagName('*');
+  for (let i = 0; i < all.length && i < 20000 && out.length < 200; i++) {
+    const e = all[i];
+    if (e.matches('[role=option]')) { if (e.closest('[role=listbox],[role=combobox],select,datalist')) continue; }
+    else if (css(e).cursor !== 'pointer' || (e.parentElement && css(e.parentElement).cursor === 'pointer') || e.closest(own) || e.querySelector(own)) continue;
+    const r = e.getBoundingClientRect(), s = css(e);
+    if (r.width < 1 || r.height < 1 || s.visibility === 'hidden' || s.pointerEvents === 'none') continue;
+    out.push(e);
+  }
+  return out;
+}"""
+ICON_NAME = r"""e => (e.getAttribute('aria-label') || e.innerText || e.title || (e.querySelector('title') || {}).textContent || (e.querySelector('[alt]') || {}).alt
+  || ('icon ' + (e.id || String((e.querySelector('[class]') || e).getAttribute('class') || '').split(/\s+/).pop()))).replace(/\s+/g, ' ').trim().slice(0, 90)"""
+
 # -- the page's elements ----------------------------------------------------------------------------------
 
 SNAPSHOT_JS = r"""
@@ -287,14 +306,20 @@ SNAPSHOT_JS = r"""
     const by = e.getAttribute('aria-labelledby'); if (by) { const t = by.split(/\s+/).map(i => (e.ownerDocument.getElementById(i) || {}).innerText || '').join(' ').trim(); if (t) return t; }
     return (e.placeholder || e.title || e.alt || ((e.tagName === 'INPUT' && /^(submit|button|reset)$/.test(e.type)) ? e.value : '') || e.innerText || e.getAttribute('name') || '').trim();
   };
-  const sel = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[onclick],[contenteditable=true]';
+  const sel = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=treeitem],[role=switch],[role=combobox],[role=option],[onclick],[contenteditable=true],[contenteditable=""]';
   const roots = [document];
   document.querySelectorAll('iframe').forEach(f => { try { if (f.contentDocument) roots.push(f.contentDocument); } catch (x) { /* another site: its own session */ } });
-  const found = roots.flatMap(d => [...d.querySelectorAll(sel)]).filter(e => e.type !== 'hidden' && visible(e));
+  const loose = %LOOSE%, named = %NAME%;
+  const plain = roots.flatMap(d => { try { return loose(d); } catch (x) { return []; } });
+  const found = [...new Set(roots.flatMap(d => [...d.querySelectorAll(sel)]).concat(plain))].filter(e => e.type !== 'hidden' && visible(e))
+    .sort((a, b) => a.ownerDocument !== b.ownerDocument ? 0 : a.compareDocumentPosition(b) & 4 ? -1 : 1);
   window.__bref = found;
   const items = window.__bref.map((e, i) => {
     const tag = e.tagName.toLowerCase(), type = (e.type || '').toLowerCase();
-    const o = { ref: i + 1, tag, type, name: label(e).replace(/\s+/g, ' ').slice(0, 90) };
+    const o = { ref: i + 1, tag, type, name: (plain.includes(e) ? named(e) : label(e)).replace(/\s+/g, ' ').slice(0, 90) };
+    if (e.isContentEditable) { o.editable = true; o.value = e.innerText.trim().slice(0, 60); }
+    else if (e.getAttribute('role') === 'option') o.tag = 'option';
+    else if (!/^(a|button|input|select|textarea|summary)$/.test(tag)) o.tag = e.getAttribute('role') === 'link' ? 'a' : 'button';
     if (tag === 'a') { try { o.href = new URL(e.href).host + new URL(e.href).pathname.slice(0, 40); } catch (x) {} }
     if (tag === 'input' || tag === 'textarea') { o.value = (type === 'password' || e.__bsecret) ? (e.value ? '(set)' : '') : String(e.value || '').slice(0, 60); }
     if (type === 'checkbox' || type === 'radio') o.checked = !!e.checked;
@@ -306,7 +331,7 @@ SNAPSHOT_JS = r"""
   const text = roots.map(d => (d.body ? d.body.innerText : '')).join('\n').replace(/\n{3,}/g, '\n\n');
   return JSON.stringify({ url: location.href, host: location.hostname, title: document.title, items, text });
 })()
-"""
+""".replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
 
 # where to click an element: the middle of it in the page's own viewport, counting the frames of the same site it sits in
 CENTER_JS = r"""
@@ -1503,9 +1528,32 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
             return b.select(it["raw"], str(value))
         if kind == "file":
             return b.upload(it["raw"], files_of(value))
-        if it["tag"] in ("a", "button"):
-            raise BrowserError(f"it is a {_kind(it)}, not a field: press it with {tool_name('click')} or as then_click")
+        if it["tag"] not in ("input", "textarea") and not it.get("editable"):
+            raise BrowserError(f"it is a {_kind(it)}, not a field: {tool_name('select')} chooses from the list it opens, {tool_name('click')} or then_click presses it")
         return put(ref, "" if value is None else str(value))
+
+    def choose(ref: int, value: str) -> Dict[str, Any]:
+        """The choice of a list, whatever the list is made of: a real one takes it, one that opens when it is pressed is opened and its choice pressed."""
+        it = at(ref)
+        if it["tag"] == "select":
+            return b.select(it["raw"], value)
+        want = " ".join(str(value).split()).lower()
+
+        def pick(among: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+            names = [(x, " ".join(x["name"].split()).lower()) for x in among if not x.get("disabled")]
+            exact = [x for x, name in names if name == want]
+            near = exact or [x for x, name in names if name.startswith(want)] or [x for x, name in names if want in name]
+            return near[0] if exact or len(near) == 1 else None
+
+        open_now = pick([x for x in now["items"].values() if x["tag"] == "option"])
+        if open_now is None:
+            before = set(now["items"])
+            numbered(b.click(it["raw"]))
+            fresh = [x for n, x in now["items"].items() if n not in before]
+            open_now = pick(fresh)
+            if open_now is None:
+                raise BrowserError(f"no single choice is called {value!r}" + (": there are " + "; ".join(x["name"] for x in fresh[:30]) if fresh else " and pressing it opened no list: read the page"))
+        return b.click(open_now["raw"])
 
     def fill(fields: Any, then_click: Optional[int] = None) -> str:
         """Several fields in one go, and the button after them. It stops at the first that fails, and says which are done."""
@@ -1514,7 +1562,7 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         except ValueError as e:
             raise BrowserError(str(e)) from None
         before, done, page, failed = now["url"], 0, None, ""
-        plain = getattr(b, "fill", None) is not None and not any(secrets is not None and secrets.has_references(str(f["value"])) for f in wanted)
+        plain = getattr(b, "fill", None) is not None and all((now["items"].get(f["ref"]) or {}).get("type") != "file" for f in wanted) and not any(secrets is not None and secrets.has_references(str(f["value"])) for f in wanted)
         try:
             if plain:
                 page, done, failed = b.fill([(at(f["ref"]), f["value"]) for f in wanted])
@@ -1636,9 +1684,9 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
                           {"type": "object", "properties": {"path": {"type": "string", "description": "the full path of the file; several separated by ;"},
                                                             **{k: {**v, "description": v["description"] + " (optional)"} for k, v in ref_prop.items()}},
                            "required": ["path"]}, EffectClass.IRREVERSIBLE, guard(upload), untrusted=True, outward=True)
-    registry.register(tool_name("select"), "Chooses an option in a list of the page, by its value or its visible text.",
+    registry.register(tool_name("select"), "Chooses an option in a list of the page by its visible text or value, whatever the list is made of: one that opens when pressed is opened and the choice pressed.",
                       {"type": "object", "properties": shot_prop({**ref_prop, "value": {"type": "string"}}), "required": ["ref", "value"]}, EffectClass.IRREVERSIBLE,
-                      with_shot(guard(lambda ref, value: acted(b.select(at(ref)["raw"], value)))), untrusted=True, outward=True)
+                      with_shot(guard(lambda ref, value: acted(choose(ref, value)))), untrusted=True, outward=True)
     registry.register(tool_name("press"), "Presses a key: Enter, Tab, Escape, Backspace, the arrows or Space.",
                       {"type": "object", "properties": shot_prop({"key": {"type": "string", "enum": list(KEYS)}}), "required": ["key"]}, EffectClass.IRREVERSIBLE,
                       with_shot(guard(lambda key: acted(b.press(key)))), untrusted=True, outward=True)

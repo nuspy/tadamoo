@@ -20,7 +20,7 @@ MARKS = (("titoli con #", re.compile(r"(?m)^\s{0,3}#{1,6}\s")), ("grassetto **",
 
 
 def lines(path: Path) -> List[Dict[str, Any]]:
-    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()] if path.is_file() else []
+    return [json.loads(x) for x in path.read_text(encoding="utf-8-sig").splitlines() if x.strip()] if path.is_file() else []
 
 
 def same(text: str) -> str:
