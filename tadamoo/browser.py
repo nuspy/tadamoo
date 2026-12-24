@@ -831,6 +831,11 @@ class Browser:
                                ("Page.addScriptToEvaluateOnNewDocument", {"source": bc.PERMISSION_WATCH_JS}),
                                ("Page.addScriptToEvaluateOnNewDocument", {"source": INIT_JS})):
             cdp.call(method, params)
+        for method, params in (("Emulation.setFocusEmulationEnabled", {"enabled": True}), ("Page.setWebLifecycleState", {"state": "active"})):
+            try:
+                cdp.call(method, params)                                # the page runs as if it were in front: behind other windows Chrome lets it sleep, and a click never reaches it
+            except BrowserError:
+                pass
         if cdp.request_guard is not None:
             cdp.call("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
         self.pages.append(cdp)

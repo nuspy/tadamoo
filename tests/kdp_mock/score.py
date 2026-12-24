@@ -74,13 +74,18 @@ def judged(books: List[Dict[str, Any]], events: List[Dict[str, Any]]) -> List[Tu
     return out
 
 
-def session_numbers(user_data: Path, sid: str) -> Dict[str, Any]:
-    calls = [c for c in lines(user_data / "llm_usage_log.jsonl") if c.get("session") == sid]
+def messages_of(user_data: Path, sid: str) -> List[Dict[str, Any]]:
     folder = user_data / "journal" / "sessions" / sid
     messages = lines(folder / "archive.jsonl")
     if not messages and (folder / "history.json").is_file():
         held = json.loads((folder / "history.json").read_text(encoding="utf-8"))
         messages = held if isinstance(held, list) else held.get("messages") or []
+    return messages
+
+
+def session_numbers(user_data: Path, sid: str) -> Dict[str, Any]:
+    calls = [c for c in lines(user_data / "llm_usage_log.jsonl") if c.get("session") == sid]
+    messages = messages_of(user_data, sid)
     if not messages:
         return {}
     tools = Counter((c.get("function") or c).get("name") for m in messages for c in m.get("tool_calls") or [])

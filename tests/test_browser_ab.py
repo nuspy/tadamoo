@@ -230,6 +230,15 @@ def test_a_window_the_page_opened_becomes_the_page_the_agent_works_on(rig):
     assert rig.sent("tab", "t2")
 
 
+def test_a_tab_is_kept_awake_once_behind_other_windows(rig):
+    rig.call("browser_open", url=f"https://{SHOP}/checkout")
+    rig.call("browser_click", ref=6)
+    assert len(rig.sent("tab", "keep", "live")) == 1
+    rig.set("tab", {"tabs": [{"tabId": "t1", "active": True}, {"tabId": "t2", "active": False}]})
+    rig.call("browser_click", ref=6)
+    assert len(rig.sent("tab", "keep", "live")) == 2                                                # the window the page opened too
+
+
 def test_an_element_number_that_is_not_there_is_refused_with_advice(rig):
     rig.call("browser_open", url=f"https://{SHOP}/checkout")
     assert "read the page again" in rig.call("browser_click", ref=99)["error"] and "99" in rig.call("browser_click", ref=99)["error"]

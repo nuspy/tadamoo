@@ -190,6 +190,7 @@ class AgentBrowser(Browser):
         self.mask = mask or (lambda t: t)
         self.pages: List[Any] = []
         self.asks_file = False
+        self._awake: set = set()                                       # the tabs already told to keep running behind other windows
         self.refs: List[Tuple[str, str]] = []                          # element number - 1 -> (ref like @e12, the site that would receive what is typed there)
         self.host = ""
         self.notice = ""
@@ -358,11 +359,22 @@ class AgentBrowser(Browser):
         tabs = data.get("tabs") or []
         ids = [str(t.get("tabId")) for t in tabs]
         newer = [t for t in tabs if str(t.get("tabId")) not in self._tabs and not t.get("active")]
-        if self._tabs and newer:
-            self.cli.run(["tab", str(newer[-1]["tabId"])])
-        elif self._tabs and not any(t.get("active") for t in tabs) and tabs:
-            self.cli.run(["tab", str(tabs[-1]["tabId"])])
+        at = next((str(t.get("tabId")) for t in tabs if t.get("active")), "")
+        if (self._tabs and newer) or (self._tabs and not at and tabs):
+            at = str((newer or tabs)[-1]["tabId"])
+            self.cli.run(["tab", at])
         self._tabs = ids
+        self._keep_awake(at)
+
+    def _keep_awake(self, tab: str) -> None:
+        """Keeps a tab running as if it were in front: in a window behind others, or minimized, Chrome lets a page sleep and a click never reaches it."""
+        if not tab or tab in self._awake:
+            return
+        self._awake.add(tab)
+        try:
+            self.cli.run(["tab", "keep", "live"])
+        except BrowserError:
+            pass                                                         # an older program has no such command
 
     def evaluate(self, script: str) -> Any:
         """What a script of ours finds in the page that is open."""

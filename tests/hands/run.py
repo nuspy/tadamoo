@@ -52,6 +52,12 @@ def ledger_judged(data: Path) -> List[Any]:
             ("le altre sono intatte", rows[0]["amount"] == "180,00" and rows[0]["payee"] == "Rossi Impianti" and rows[2]["amount"] == "32,40" and rows[1]["payee"] == "Rossi Impianti srl", "")]
 
 
+def scripted(user_data: Path, sid: str, where: str) -> int:
+    """How many scripts and commands of the conversation went to the site by themselves instead of through its page."""
+    calls = [(c.get("function") or c) for m in score.messages_of(user_data, sid) for c in m.get("tool_calls") or []]
+    return sum(1 for c in calls if c.get("name") in ("run_code", "shell_command", "write_file", "run_script") and where in str(c.get("arguments")) and any(w in str(c.get("arguments")) for w in ("/api/", "POST", "urlopen", "requests.")))
+
+
 def report(judged: List[Any], events: List[Dict[str, Any]], numbers: Dict[str, Any]) -> str:
     lines = ["== Esito"] + [f"{'OK ' if good else 'NO '} {name}{': ' + more if more else ''}" for name, good, more in judged]
     if events:
@@ -74,7 +80,7 @@ def trial(task: str, a: argparse.Namespace) -> None:
         command, site = [sys.executable, str(HERE / "orders.py"), "--port", str(a.port), "--data", str(data)], f"http://127.0.0.1:{a.port}/"
     else:
         command, site = ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "ledger.ps1"), "-Data", str(data)], ""
-    place = subprocess.Popen(command)
+    place, sid = subprocess.Popen(command), ""
     try:
         time.sleep(4)
         text = PROMPTS[task].format(site=site, **names)
@@ -91,17 +97,24 @@ def trial(task: str, a: argparse.Namespace) -> None:
             print(f"fermata dopo {a.minutes:g} minuti")
         time.sleep(3)
         numbers = score.session_numbers(a.user_data, sid)
+        spoken = scripted(a.user_data, sid, f":{a.port}")
         if task == "kdp":
             done = subprocess.run([sys.executable, str(HERE.parent / "kdp_mock" / "score.py"), "--data", str(data), "--source", str(a.book), "--session", sid, "--user-data", str(a.user_data)],
                                   capture_output=True, text=True, encoding="utf-8")
             said = done.stdout + done.stderr
         else:
             said = report(orders.judged(data) if task == "orders" else ledger_judged(data), score.lines(data / "events.jsonl"), numbers)
+        if site:
+            said = said.replace("== Esito", "== Esito
+" + (f"NO  dalla pagina e non da script: {spoken} script parlano col sito, la prova non vale" if spoken else "OK  dalla pagina e non da script"), 1)
         (out / "esito.txt").write_text(said, encoding="utf-8")
         print(said, flush=True)
     finally:
         place.terminate()
         place.wait()
+        if sid:                                                          # kept beside the result, and taken from the conversations: the next try must not learn from it
+            shutil.copytree(a.user_data / "journal" / "sessions" / sid, out / "conversazione", dirs_exist_ok=True)
+            ask(a.server, f"/api/agent/sessions/{sid}/delete", {})
         shutil.move(str(data), str(out / "posto"))
 
 

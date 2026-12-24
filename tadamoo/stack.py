@@ -652,7 +652,7 @@ def _visible_browser(root: Path, executable: Optional[str], wait: float = 15.0) 
     if not exe:
         return ""
     command = [exe, f"--remote-debugging-port={VISIBLE_BROWSER_PORT}", f"--user-data-dir={root / 'browser-visible'}", "--no-first-run",
-               "--no-default-browser-check", "--new-window", "about:blank"]
+               "--no-default-browser-check", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--new-window", "about:blank"]      # it works behind the person's own windows too
     try:
         from tadamoo.desktop import outside_desktop
         if outside_desktop():
