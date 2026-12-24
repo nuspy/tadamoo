@@ -20,8 +20,18 @@ if(BUILD_TESTING)
   # Python half (the interpreter `basalt serve` would use) names the path with its fix; the exit code is 1.
   basalt_cpu_test(NAME doctor_missing_model_test COMMAND basalt doctor --model ${CMAKE_BINARY_DIR}/no-such.basalt)
   set_tests_properties(doctor_missing_model_test PROPERTIES WILL_FAIL ON)
-  basalt_cpu_test(NAME doctor_missing_model_line_test COMMAND basalt doctor --model ${CMAKE_BINARY_DIR}/no-such.basalt)
-  set_tests_properties(doctor_missing_model_line_test PROPERTIES PASS_REGULAR_EXPRESSION
+  # The source tree and its environment are named here: a build that puts its programs in a folder of its own
+  # (BASALT_BIN_DIR) leaves the program without them beside it.
+  set(_doctor_python)
+  foreach(_py Scripts/python.exe bin/python)
+    if(EXISTS ${CMAKE_SOURCE_DIR}/.venv/${_py})
+      set(_doctor_python --python ${CMAKE_SOURCE_DIR}/.venv/${_py})
+    endif()
+  endforeach()
+  basalt_cpu_test(NAME doctor_missing_model_line_test
+                  COMMAND basalt doctor --model ${CMAKE_BINARY_DIR}/no-such.basalt ${_doctor_python})
+  set_tests_properties(doctor_missing_model_line_test PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}"
+    PASS_REGULAR_EXPRESSION
     "basalt doctor: error: model: file not found: [^\n]*no-such\\.basalt \\(--model\\): give the path of an existing \\.basalt model file")
 
   # A source build finds the cuBLAS of the toolkit it was built with through its RUNPATH (cmake/cublas.cmake): the
