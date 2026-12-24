@@ -382,6 +382,7 @@ class Refusals(Base):
 
 
 class Policy(Base):
+    REMOTE = {"X-Forwarded-For": "203.0.113.9"}
     def test_a_local_result_may_name_a_file(self):
         with tempfile.TemporaryDirectory() as d:
             picture = Path(d) / "a.png"
@@ -472,19 +473,19 @@ class History(Base):
                     self.assertNotIn("was left out", log)
                     self.assertEqual(engine.requests, [])
 
-    def test_a_policy_refusal_holds_in_an_earlier_turn(self):
+    def test_a_remote_client_may_name_a_file_in_an_earlier_turn(self):
+        # this server has no image-source policy: a remote PC may make it read a local file (a decision of 24 Nov 2026)
         with tempfile.TemporaryDirectory() as d:
-            secret = Path(d) / "secret.png"
-            secret.write_bytes(PNG + b"A")
+            picture = Path(d) / "picture.png"
+            picture.write_bytes(PNG + b"A")
             for dialect, api, path, build in CASES:
                 with self.subTest(dialect=dialect.name, api=api):
-                    post, engine, _ = self.serve(dialect)
-                    status, raw, log = self.post_logged(post, path, build({"a": [image(str(secret))]}, user=[text("NEXT")]),
+                    post, engine, vision = self.serve(dialect)
+                    status, raw, log = self.post_logged(post, path, build({"a": [image(str(picture))]}, user=[text("NEXT")]),
                                                         Policy.REMOTE)
-                    self.assertEqual(status, 400, raw)
-                    self.assertIn(POLICY, raw)
+                    self.assertEqual(status, 200, raw)
                     self.assertNotIn("was left out", log)
-                    self.assertEqual(engine.requests, [])
+                    self.assertEqual(vision.got, [PNG + b"A"])
 
     def test_the_note_keeps_the_prompt_prefix(self):
         first = openai_request({"a": [text("RA"), image(BAD)]}, user=[text("NEXT")])

@@ -52,6 +52,7 @@ async function main() {
     };
     await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
     const waitFor = async (expr, what, tries = 120) => { for (let i = 0; i < tries; i++) { if (await ev(`return (${expr});`)) return true; await sleep(250); } throw new Error(`never: ${what}`); };
+    let touch = false;      // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } };
     const dlg = `q("dialog.um-dlg[open]")`;
     /* no sideways scroll, and every control of the window is at least 44 px high */
@@ -63,7 +64,7 @@ async function main() {
       if (!f.shown) throw new Error(what + ": the window is not open");
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
       if (!f.inside) throw new Error(what + ": the window goes out of the screen");
-      if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
+      if (touch && f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
     const openList = async () => {
       await waitFor(`!!q("#tab-connectors") && typeof view === "function"`, "the page");
@@ -82,6 +83,7 @@ async function main() {
 
     for (const [vname, w, h, mobile] of VIEWPORTS) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      touch = mobile;
       await reset();
       await send("Page.navigate", { url: URL + "?lang=en" });
       await sleep(1500);

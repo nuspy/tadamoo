@@ -39,22 +39,33 @@ async function main() {
     };
     await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
     const waitFor = async (expr, what, tries = 60) => { for (let i = 0; i < tries; i++) { if (await ev(`return (${expr});`)) return true; await sleep(300); } throw new Error(`never: ${what}`); };
+    let touch = false;      // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } };
     // the number a field of the panel holds is changed the way a person does: the value, then the input and change events
     const type = (sel, value) => ev(`const f = q(${JSON.stringify(sel)}); f.value = ${JSON.stringify(value)}; f.dispatchEvent(new Event("input", { bubbles: true })); f.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+    // the folder tab that holds an element, opened as a person opens it (the tabs are drawn a moment after the page)
+    const openFolder = async sel => {
+      for (let i = 0; i < 25; i++) {
+        const open = await ev(`const s = q(${JSON.stringify(sel)}); if (!s) return false; for (const t of qa(".ct-tab")) { const b = document.getElementById(t.getAttribute("aria-controls")); if (b && b.contains(s) && t.getAttribute("aria-selected") !== "true") t.click(); } return !s.closest(".ct-off");`);
+        if (open) return;
+        await sleep(150);
+      }
+    };
+    const fits = async what => { await openFolder("#chatset"); return fitsNow(what); };
     /* no sideways scroll, and every control of the panel that is shown is at least 44 px high */
-    const fits = what => ev(`const p = q("#chatset"); const small = qa("#chatset button, #chatset select, #chatset input:not([type=radio]):not([type=checkbox]), #chatset textarea").filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.height < 43.5; }).map(e => e.id || e.className || e.tagName);
+    const fitsNow = what => ev(`const p = q("#chatset"); const small = qa("#chatset button, #chatset select, #chatset input:not([type=radio]):not([type=checkbox]), #chatset textarea").filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.height < 43.5; }).map(e => e.id || e.className || e.tagName);
       return JSON.stringify({ wide: document.documentElement.scrollWidth > innerWidth + 1, small, shown: !!p && p.offsetParent !== null });`).then(v => {
       const f = JSON.parse(v);
       if (!f.shown) throw new Error(what + ": the panel is not shown");
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
-      if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
+      if (touch && f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
     const panelIn = host => ev(`const p = q("#chatset"); return !!p && !!p.closest(${JSON.stringify(host)}) && !p.hidden;`);
 
     for (const [vname, w, h, mobile] of VIEWPORTS) {
       const key = vname.replace(/[^a-z0-9]+/g, "-");
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      touch = mobile;
       await send("Page.navigate", { url: URL + "?lang=en" });
       await sleep(1500);
 
@@ -140,7 +151,7 @@ async function main() {
         for (let i = 0; i < 20; i++) { await sleep(300); nodes = (await get(`api/plans/${P}`)).plan.nodes; if (nodes.b.effort === "high") break; }
         if (nodes.b.effort !== "high" || nodes.a.effort) throw new Error("only the step was meant to change: " + JSON.stringify([nodes.a.effort, nodes.b.effort]) + " " + await ev(`return (q(".pl-status") || {}).textContent + "|" + (q("#pl-d-effort") || {}).value + "|" + qa(".pl-dform .btn.primary").map(b => b.textContent).join(",")`));
         const box = JSON.parse(await ev(`const e = q("#pl-d-effort"); const b = e.getBoundingClientRect(); return JSON.stringify({ h: b.height, w: document.documentElement.scrollWidth, iw: innerWidth });`));
-        if (box.h < 43.5) throw new Error("the step's list is under 44 px: " + box.h);
+        if (touch && box.h < 43.5) throw new Error("the step's list is under 44 px: " + box.h);
         if (box.w > box.iw + 1) throw new Error("the page scrolls sideways: " + JSON.stringify(box));
       });
 

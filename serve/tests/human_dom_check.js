@@ -61,6 +61,7 @@ async function main() {
     const pressIn = async (idd, label) => { await ev(`const b = [...${item(idd)}.querySelectorAll("button")].find(b => b.textContent.trim() === ${JSON.stringify(label)}); if (!b) throw new Error("no button ${label} in ${idd}"); b.click(); return 1;`); await sleep(150); };
     const setIn = async (idd, selector, value, evt = "input") => { await ev(`const f = ${item(idd)}.querySelector(${JSON.stringify(selector)}); if (!f) throw new Error("no ${selector} in ${idd}"); f.value = ${JSON.stringify(value)}; f.dispatchEvent(new Event(${JSON.stringify(evt)}, { bubbles: true })); return 1;`); await sleep(120); };
     const need = async (what, parts) => { const t = await text(); for (const p of parts) if (!t.includes(p)) throw new Error(`missing '${p}' in ${what}: ${t.slice(0, 300)}`); return t; };
+    let touch = false;                                                   // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message }); } if (process.env.HRC_LOG) console.error(out[out.length - 1].ok ? "ok  " : "FAIL", name, out[out.length - 1].error); };
     const shot = async name => { if (process.env.HRC_SHOTS) fs.writeFileSync(path.join(process.env.HRC_SHOTS, name + ".png"), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
     const nodeOf = async (plan, n) => (await get(`api/plans/${plan}`)).plan.nodes[n];
@@ -69,6 +70,7 @@ async function main() {
     for (const [vname, w, h, mobile] of VIEWPORTS) {
       const tag = vname.replace(/[^a-z0-9]+/g, "-");
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      touch = mobile;
       const W = `hr-${tag}-list`;
       await post("api/plans", { plan: listPlan(W, "Briefing " + vname) });
       await send("Page.navigate", { url: URL + "?lang=en" });
@@ -108,7 +110,7 @@ async function main() {
         if (!g.scroll) throw new Error("the list does not scroll " + JSON.stringify(g));
         if (g.sideways) throw new Error("the list scrolls sideways " + JSON.stringify(g));
         if (g.foot[1] > g.h + 1 || g.send[0] < 0 || g.send[1] > g.h + 1) throw new Error("the bottom line is not in sight " + JSON.stringify(g));
-        if (g.small.length) throw new Error("targets under 44 px: " + g.small.join(", "));
+        if (touch && g.small.length) throw new Error("targets under 44 px: " + g.small.join(", "));
         await shot(tag + "-list-bottom");
         await ev(`q("#hr-card .hr-list").scrollTop = 0; return 1;`); await shot(tag + "-list-top");
       });

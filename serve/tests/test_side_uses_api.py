@@ -53,7 +53,7 @@ class SideUsesApiTest(base.PlansApiBase):
 
     def test_the_route_of_the_quick_jobs_and_the_master_switch_for_outside_providers(self):
         code, v = self.call("GET", "/api/side-uses")
-        self.assertEqual((v["route"]["provider"], v["external"]["on"], v["session"]["available"]), ("", False, False))
+        self.assertEqual((v["route"]["provider"], v["external"]["on"], v["session"]["available"]), ("@primary", False, False))
         code, out = self.call("POST", "/api/llm/providers", {"type": "openai_compat", "base_url": "https://api.example.invalid/v1", "api_key": "k" * 12, "model": "small"})
         self.assertEqual(code, 200)
         pid = out["provider"]["id"]

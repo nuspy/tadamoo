@@ -10,7 +10,7 @@
 @media (prefers-reduced-motion: reduce) { .agroup > summary::before { transition: none; } }
 
 /* the question asked when a conversation is made: permanent or volatile */
-.keep-dialog { max-width: min(92vw, 28rem); padding: 16px 18px; color: var(--fg); background: var(--surface, #1e2128); border: 1px solid var(--line); border-radius: 12px; }
+.keep-dialog { max-width: min(calc(92vw / var(--z, 1)), 28rem); padding: 16px 18px; color: var(--fg); background: var(--surface, #1e2128); border: 1px solid var(--line); border-radius: 12px; }
 .keep-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 .keep-help { margin: 8px 0 14px; line-height: 1.5; color: var(--fg-2); }
 .keep-bar { display: flex; flex-wrap: wrap; gap: 8px; }

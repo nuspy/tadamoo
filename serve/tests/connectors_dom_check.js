@@ -35,6 +35,7 @@ async function main() {
     };
     await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
     const waitFor = async (expr, what, tries = 200) => { for (let i = 0; i < tries; i++) { if (await ev(`return (${expr});`)) return true; await sleep(250); } throw new Error(`never: ${what}`); };
+    let touch = false;      // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } };
     const item = name => `qa("#cx-root .cx-item").find(li => li.querySelector(".cx-name").textContent === ${JSON.stringify(name)})`;
     const press = (name, label) => ev(`const li = ${item(name)}; if (!li) throw new Error("no item ${name}"); const b = [...li.querySelectorAll("button")].find(x => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) throw new Error("no button ${label}"); b.click(); return 1;`);
@@ -43,7 +44,7 @@ async function main() {
       const f = JSON.parse(v);
       if (!f.shown) throw new Error(what + ": the tab is not shown");
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
-      if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
+      if (touch && f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
     const press2 = label => ev(`const b = [...qa("#cx-root .cx-item .cx-acts button")].find(x => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) throw new Error("no button ${label}"); b.click(); return 1;`);
     const capState = async id => ((await get("api/capabilities")).entries.find(e => e.id === id) || {}).state;
@@ -51,6 +52,7 @@ async function main() {
 
     for (const [vname, w, h, mobile] of VIEWPORTS) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      touch = mobile;
       await send("Page.navigate", { url: URL + "?lang=en" });
       await sleep(1500);
       await post("api/capabilities/settings", { off: [] });                          // each size starts with everything on

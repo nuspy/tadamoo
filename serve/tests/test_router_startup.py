@@ -92,10 +92,19 @@ class Startup(unittest.TestCase):
             svc.on_loaded()
             events.append("return")
 
-        with mock.patch.object(Service, "start_load", fast_load), \
-                mock.patch("webbrowser.open", side_effect=lambda url: events.append("open")):
-            code, err, _, _ = self.run_main({"models": [{"model": "a.basalt"}]}, argv=("--open",), lazy=False)
-        self.assertEqual(code, 0, err)
+        # This server starts a one-model config's engine itself (no registration), so the arming is checked where it is
+        # made: the page opens once, from the first load's own callback, even when that returns inside start_load.
+        from serve import server
+
+        class Stub:
+            on_loaded = None
+
+            def start_load(self):
+                fast_load(self)
+
+        svc = Stub()
+        server.open_when_ready(svc, "http://127.0.0.1:1/", opener=lambda url: events.append("open"))
+        svc.start_load()
         self.assertEqual(events, ["load", "open", "return"])
 
     def test_every_entry_is_checked_with_its_own_words(self):
@@ -153,7 +162,7 @@ class Startup(unittest.TestCase):
             raise ValueError("bad format")
         code, err, _, _ = self.run_main({"models": [{"model": "a.basalt", "kv": "q4_0"}]}, plan)
         self.assertEqual(code, 2)
-        self.assertIn("requested --kv q4_0", err.split("no model passed its checks")[-1])
+        self.assertIn("requested --kv nvfp4", err.split("no model passed its checks")[-1])      # this server starts a stored q4_0 with nvfp4
         from serve.config import slots_text
         self.assertIn("requested --max-running 2", slots_text(1, 786432, "full", 2))
 

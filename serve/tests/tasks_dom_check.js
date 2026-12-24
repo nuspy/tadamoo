@@ -34,6 +34,7 @@ async function main() {
     };
     await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
     const waitFor = async (expr, what, tries = 200) => { for (let i = 0; i < tries; i++) { if (await ev(`return (${expr});`)) return true; await sleep(250); } throw new Error(`never: ${what}`); };
+    let touch = false;      // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } };
     const card = title => `qa("#tk-root .tk-item").find(li => li.querySelector(".tk-name") && li.querySelector(".tk-name").textContent === ${JSON.stringify(title)})`;
     const press = (title, label) => ev(`const li = ${card(title)}; if (!li) throw new Error("no card ${title}"); const b = [...li.querySelectorAll("button")].find(x => x.textContent.trim() === ${JSON.stringify(label)}); if (!b) throw new Error("no button ${label} in ${title}"); const d = b.closest("details"); if (d) d.open = true; b.scrollIntoView(); b.click(); return 1;`);
@@ -42,7 +43,7 @@ async function main() {
       const f = JSON.parse(v);
       if (!f.shown) throw new Error(what + ": the tab is not shown");
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
-      if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
+      if (touch && f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
     const openTab = async () => { await waitFor(`!!q("#tab-tasks") && typeof view === "function"`, "the page"); await ev(`q("#tab-tasks").click(); return 1;`); await waitFor(`qa("#tk-root .tk-item").length >= 4`, "the tasks"); };
     const titles = async () => flat(await get("api/register")).map(t => t.title);
@@ -57,6 +58,7 @@ async function main() {
 
     for (const [vname, w, h, mobile] of VIEWPORTS) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      touch = mobile;
       await send("Page.navigate", { url: URL + "?lang=en" });
       await sleep(1500);
       await openTab();

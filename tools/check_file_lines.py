@@ -17,12 +17,16 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LIMIT = 1000
 
-SOURCE = frozenset({".c", ".h", ".cpp", ".hpp", ".cu", ".cuh", ".inc", ".in", ".py", ".js", ".cjs", ".css", ".html",
-                    ".sh", ".cmake", ".yml", ".toml", ".jinja", ".manifest"})
+SOURCE = frozenset({".c", ".h", ".cpp", ".hpp", ".cu", ".cuh", ".inc", ".in", ".py", ".js", ".cjs", ".mjs", ".css", ".html",
+                    ".sh", ".cmake", ".yml", ".toml", ".jinja", ".manifest",
+                    ".rs", ".dart", ".kt", ".kts", ".cs", ".swift", ".m", ".ps1", ".bat", ".cmd"})    # the fork's harness, apps and scripts
 SOURCE_NAMES = frozenset({"CMakeLists.txt", "Dockerfile", "pytest.ini"})
 DATA = frozenset({".json", ".md", ".txt", ".ids", ".prof", ".tsv", ".allow", ".lock",  # documents, fixtures, lists
-                  ".svg", ".png", ".ico", ".webp", ".gif", ".woff2", ".mp4", ".webm"})  # images, fonts, video
-DATA_NAMES = frozenset({"LICENSE", "THIRD_PARTY_LICENSES", ".gitignore", ".gitattributes", ".dockerignore"})
+                  ".svg", ".png", ".ico", ".webp", ".gif", ".woff2", ".mp4", ".webm",   # images, fonts, video
+                  ".yaml", ".xml", ".properties", ".patch", ".csproj", ".csv", ".tpl", ".gguf", ".jar", ".exe", ".obj",
+                  ".docx", ".pptx", ".xlsx", ".pdf", ".xkb", ".metadata", ".projbuild", ".defaults", ".pro", ".ifp",
+                  ".harness", ".tadamoo", ".p4x_c5", ".engine-basalt", ".engine-strata", ".entitlements", ".safetensors", ".bin", ".npz", ".mat", ".example"})                      # the fork's data and tools
+DATA_NAMES = frozenset({"LICENSE", "THIRD_PARTY_LICENSES", ".gitignore", ".gitattributes", ".dockerignore", "VERSION", "Kconfig", "gradlew", ".metadata", "global_cmvn"})
 
 # Third-party code kept as its upstream wrote it. A path ending in "/" is a directory.
 VENDORED = (
@@ -30,9 +34,8 @@ VENDORED = (
     "src/kernels/cpu/ggml/",
     "src/prefill/mmq/",
     "src/vision/stb_image.h",
-    "serve/models/deepseek41_encoding.py",
-    "serve/models/qwen4_encoding.py",
-    "serve/web/marked.js",
+    "serve/dialects/deepseek41_encoding.py",
+    "serve/dialects/qwen4_encoding.py",
     "tools/ggufq.py",
 )
 # Basalt's own files inside the vendored directories: the limit applies to them.

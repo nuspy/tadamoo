@@ -31,6 +31,7 @@ async function main() {
     };
     await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
     const waitFor = async (expr, what, tries = 120) => { for (let i = 0; i < tries; i++) { if (await ev(`return (${expr});`)) return true; await sleep(250); } throw new Error(`never: ${what}`); };
+    let touch = false;      // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } };
 
     const openPanel = async lang => {
@@ -53,12 +54,13 @@ async function main() {
       const f = JSON.parse(v);
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
       if (!f.inside) throw new Error(what + ": the section goes out of the screen");
-      if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
+      if (touch && f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
     const type = text => ev(`const t = q("#sl-text"); t.value = ${JSON.stringify(text)}; t.dispatchEvent(new Event("input")); return 1;`);
 
     for (const [vname, w, h, mobile] of VIEWPORTS) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      touch = mobile;
       await openPanel("en");
 
       await check(`${vname}: four levels, the button is off with no text, and the panel fits the screen`, async () => {

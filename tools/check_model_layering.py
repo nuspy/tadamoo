@@ -118,7 +118,7 @@ fail("shared code holds a model's width", hits)
 py = tree_files("serve")
 hits = []
 for f in py:
-    if not f.endswith(".py") or f.startswith(("serve/models/", "serve/tests/")):
+    if not f.endswith(".py") or f.startswith(("serve/dialects/", "serve/tests/")):
         continue
     for n, line in enumerate((ROOT / f).read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         if re.search(r"qwen4exp|deepseek41|glm5next|\b24804[456]\b", line):

@@ -388,6 +388,9 @@ def load_config_file(path: str, ap: argparse.ArgumentParser, errors: list[str] |
         base = next(m for m in models if m.index == a.base)
         base.adapters.append(a)
         base.own_words += a.words
+    if not models:                                     # no model yet: the shared settings still apply
+        models.append(ModelEntry("", [w for words in shared_model.values() for w in words],
+                                 [w for words in shared_engine.values() for w in words]))
     return ConfigFile(server_argv, models)
 
 

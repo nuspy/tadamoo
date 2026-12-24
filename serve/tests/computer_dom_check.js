@@ -32,12 +32,14 @@ async function main() {
     };
     await send("Page.enable"); await send("Runtime.enable");
     const waitFor = async (expr, what, tries = 100) => { for (let i = 0; i < tries; i++) { try { if (await ev(`return (${expr});`)) return true; } catch (e) { /* not yet */ } await sleep(250); } throw new Error(`never: ${what}`); };
+    let touch = false;                                                   // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } process.stderr.write(`${out[out.length - 1].ok ? "ok  " : "FAIL"} ${name} ${out[out.length - 1].error.slice(0, 600)}\n`); };
     const tag = `${SCREEN}, ${LANG}`;
     const set = (sel, value) => ev(`const e = q(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("input", { bubbles: true })); return 1;`);
     const jget = p => ev(`const r = await fetch(${JSON.stringify(p)}, { headers: authHeaders() }); return JSON.stringify(await r.json());`).then(JSON.parse);
 
     await send("Emulation.setDeviceMetricsOverride", { width: vw, height: vh, deviceScaleFactor: 1, mobile });
+      touch = mobile;
     await send("Emulation.setTouchEmulationEnabled", { enabled: mobile, maxTouchPoints: 5 });
     await send("Page.navigate", { url: URL + `?lang=${LANG}#settings` });
     await waitFor(`!!q("#sub-wallet") || typeof view === "function"`, "the page");
@@ -53,7 +55,7 @@ async function main() {
       if (!r.on) throw new Error("the switch is off by default");
       if (!r.options.length) throw new Error("no screen to choose");
       if (!r.disabled && r.options[0] !== (LANG === "it" ? "Tutti gli schermi" : "All screens")) throw new Error("the first screen choice is " + r.options[0]);
-      if (r.small.length) throw new Error("targets under 44 px: " + r.small.join(", "));
+      if (touch && r.small.length) throw new Error("targets under 44 px: " + r.small.join(", "));
       if (r.sw > r.iw + 1) throw new Error(`the page scrolls sideways (${r.sw} > ${r.iw})`);
     });
     await check(`${tag}: it can be turned off, and turning it on again asks first and, said no, stays off`, async () => {

@@ -34,6 +34,7 @@ async function main() {
     };
     await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
     const waitFor = async (expr, what, tries = 200) => { for (let i = 0; i < tries; i++) { if (await ev(`return (${expr});`)) return true; await sleep(250); } throw new Error(`never: ${what}`); };
+    let touch = false;      // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } };
     // the card of a skill, found by the name it shows; the button of a card, by its words
     const card = name => `qa("#sk-root .sk-sec .sk-item").find(li => li.querySelector(".sk-name") && li.querySelector(".sk-name").textContent === ${JSON.stringify(name)})`;
@@ -45,7 +46,7 @@ async function main() {
       const f = JSON.parse(v);
       if (!f.shown) throw new Error(what + ": the tab is not shown");
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
-      if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
+      if (touch && f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
     const openTab = async () => { await waitFor(`!!q("#tab-connectors") && typeof view === "function"`, "the page"); await ev(`window.connectorsUi.open("skill"); return 1;`); await waitFor(`!q('.cx-more[data-cx="skill"]').hidden`, "the Skills sub-tab of Connectors"); await waitFor(`qa("#sk-root .sk-item").length > 3`, "the list of skills");
       // the Skills section is a folder of its own (cardtabs.js): its ear is clicked, as a person does
@@ -56,6 +57,7 @@ async function main() {
 
     for (const [vname, w, h, mobile] of VIEWPORTS) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      touch = mobile;
       await send("Page.navigate", { url: URL + "?lang=en" });
       await sleep(1500);
       const names = ["alpha-skill", "beta-skill"];

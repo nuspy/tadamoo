@@ -59,8 +59,8 @@ class SetupPageTest(unittest.TestCase):
     def test_the_page_is_built_from_elements_and_server_text_enters_as_text(self):
         for banned in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
             self.assertNotIn(banned, JS, banned)
-        self.assertIn('if (k === "text") e.textContent = v;', JS)
-        self.assertIn("e.append(c instanceof Node ? c : String(c))", JS)
+        self.assertIn('if (k === "text") e.textContent = tr(v);', JS)
+        self.assertIn("e.append(c instanceof Node ? c : tr(String(c)))", JS)
 
     def test_touch_targets_and_narrow_screens(self):
         self.assertIn("min-height: 48px", CSS)

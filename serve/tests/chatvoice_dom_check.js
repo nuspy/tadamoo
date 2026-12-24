@@ -35,6 +35,7 @@ async function main() {
     };
     await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
     const waitFor = async (expr, what, tries = 200) => { for (let i = 0; i < tries; i++) { if (await ev(`return (${expr});`)) return true; await sleep(250); } throw new Error(`never: ${what}`); };
+    let touch = false;      // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } };
 
     const stub = `window.__vc = { stt: [], tts: [], plays: 0, sttFail: false, ttsFail: false, said: ["Write one sentence about the sea.", "Now one about the sky."] };
@@ -68,12 +69,13 @@ async function main() {
       const f = JSON.parse(v);
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
       if (!f.inside) throw new Error(what + ": the bar goes out of the screen");
-      if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
+      if (touch && f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
     const answers = () => ev(`return qa("#amsgs .aend").length;`);
 
     for (const [vname, w, h, mobile] of VIEWPORTS.filter(v => !process.env.VOICE_ONLY || v[0].startsWith(process.env.VOICE_ONLY))) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      touch = mobile;
       await open("en");
 
       await check(`${vname}: the voice bar is there with its controls, the language is the page's, and it fits the screen`, async () => {
@@ -90,6 +92,7 @@ async function main() {
         await waitFor(`window.__vc.stt.length === 1`, "the transcription call").catch(async e => { throw new Error(e.message + " | state=" + await ev(`return q("#vc-state").textContent + " stt=" + JSON.stringify(window.__vc.stt) + " rec=" + q("#vc-mic").className;`)); });
         const stt = JSON.parse(await ev(`return JSON.stringify(window.__vc.stt[0]);`));
         if (stt.head !== "PCM" || stt.type !== "Float32Array" || stt.size < 4000 || stt.url !== "local?lang=en") throw new Error(JSON.stringify(stt));
+        await ev(`for (let i = 0; i < 80; i++) { const d = document.querySelector(".keep-dialog"); if (d) { d.querySelector("button").click(); break; } await new Promise(r => setTimeout(r, 50)); } return 1;`);   // a new conversation is asked permanent or volatile
         await waitFor(`qa("#amsgs .cmsg.user").some(m => /Write one sentence about the sea/.test(m.textContent))`, "the message sent");
         await waitFor(async () => true, "x").catch(() => 0);
         await waitFor(`qa("#amsgs .aend").length === ${before + 1}`, "the answer");

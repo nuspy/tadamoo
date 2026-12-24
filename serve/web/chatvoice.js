@@ -167,7 +167,7 @@
       const j = await r.json().catch(() => ({}));
       if (typeof j.text === "string") return j.text;
     }
-    return window.LocalStt.transcribe(pcm, lang, () => say("ls.loading"));
+    return window.LocalStt.transcribe(pcm, lang, () => say("lstt.loading"));
   }
   const messageOf = j => (j && (typeof j.error === "string" ? j.error : j.error && j.error.message)) || (j && j.message) || "";
 

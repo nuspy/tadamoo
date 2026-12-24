@@ -489,7 +489,9 @@ int guard_reclaim_cases() {
     // half a GiB under the reading: inside the guard's lead without reading as low; set again on every poll, so the
     // machine's own drift does not carry the reading out of the lead
     auto near_floor = [] {
-        const uint64_t a = available_memory();
+        // the guard reads the physical RAM (not the commit room, which a small page file can hold well below it)
+        HostMemory m;
+        const uint64_t a = host_available_memory(m) ? m.physical().available : available_memory();
         return a > (512ull << 20) ? a - (512ull << 20) : 0;
     };
     auto report = [&](const char* what, double share, bool ok) {

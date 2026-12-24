@@ -36,6 +36,7 @@ async function main() {
     };
     await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
     const waitFor = async (expr, what, tries = 200) => { for (let i = 0; i < tries; i++) { if (await ev(`return (${expr});`)) return true; await sleep(250); } throw new Error(`never: ${what}`); };
+    let touch = false;      // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } };
     const fits = what => ev(`const small = qa("#tk-root button, #tk-root select, #tk-root textarea, #tk-root summary, #tk-root input[type=text]").filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.height < 43.5; }).map(e => e.textContent.trim().slice(0, 20) || e.id);
       const cut = qa("#tk-root .tk-node").filter(e => e.getBoundingClientRect().right > innerWidth + 1).length;
@@ -43,7 +44,7 @@ async function main() {
       const f = JSON.parse(v);
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
       if (f.cut) throw new Error(what + ": a node goes out of the screen");
-      if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
+      if (touch && f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(", "));
     });
     const openTab = async () => { await waitFor(`!!q("#tab-tasks") && typeof view === "function"`, "the page"); await ev(`q("#tab-tasks").click(); return 1;`); await waitFor(`!!q("#tk-view-tree")`, "the tab"); };
     const view = async v => { await ev(`q("#tk-view-${v}").click(); return 1;`); await waitFor(`q("#tk-view-${v}").getAttribute("aria-pressed") === "true"`, "the " + v + " view"); await sleep(400); };
@@ -61,6 +62,7 @@ async function main() {
 
     for (const [vname, w, h, mobile] of VIEWPORTS) {
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      touch = mobile;
       await send("Page.navigate", { url: URL + "?lang=en" });
       await sleep(1500);
       await openTab();
@@ -194,7 +196,10 @@ async function main() {
       await waitFor(`!!q("#tasks-open") && !q("#tasks-open").hidden`, "the Tasks button in the chat");
       if (!/Tasks/.test(await ev(`return q("#tasks-open").textContent;`))) throw new Error("the button has no name");
       await ev(`const p = q("#prompt"); p.value = "Hello"; p.dispatchEvent(new Event("input")); q("#send").click(); return 1;`);
-      await waitFor(`!!window.agentChat && !!window.agentChat.current()`, "a conversation");
+      await ev(`for (let i = 0; i < 80; i++) { const d = document.querySelector(".keep-dialog"); if (d) { d.querySelector("button").click(); break; } await new Promise(r => setTimeout(r, 50)); } return 1;`);   // a new conversation is asked permanent or volatile
+      try { await waitFor(`!!window.agentChat && !!window.agentChat.current()`, "a conversation"); } catch (e) {
+        throw new Error(e.message + " " + await ev(`const s = q("#send"); return JSON.stringify({ send: s && { d: s.disabled, h: s.hidden, v: s.offsetParent !== null, t: s.textContent.trim() }, prompt: q("#prompt").value, out: (q("#chatlog") || document.body).innerText.slice(-300), ac: typeof window.agentChat });`));
+      }
       const sid = await ev(`return window.agentChat.current();`);
       await ev(`q("#tasks-open").click(); return 1;`);
       await waitFor(`document.body.dataset.view === "tasks" && !!q("#tk-session")`, "the Tasks tab with the chip");

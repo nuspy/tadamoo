@@ -12,10 +12,10 @@
     if (recognizer) return recognizer;
     if (!loading) {
       loading = (async () => {
-        if (!navigator.gpu) throw new Error(T("ls.nowebgpu"));
-        const r = await fetch(root());
+        if (!navigator.gpu) throw new Error(T("lstt.nowebgpu"));
+        const r = await fetch(root(), { cache: "no-store", headers: authHeaders() });
         const info = r.ok ? await r.json() : null;
-        if (!info || !info.installed) throw new Error(T("ls.notinstalled"));
+        if (!info || !info.installed) throw new Error(T("lstt.notinstalled"));
         if (onLoading) onLoading();
         const tf = await import(new URL("web/vendor/transformers.min.js", document.baseURI).href);
         tf.env.allowLocalModels = false;                                     // the files are read from this server as if it were the model hub
@@ -33,7 +33,7 @@
 
   async function transcribe(pcm, lang, onLoading) {
     const code = String(lang || "").trim().toLowerCase().split("-")[0];
-    if (code && !LANGUAGES.includes(code)) throw new Error(T("ls.nolang", code));
+    if (code && !LANGUAGES.includes(code)) throw new Error(T("lstt.nolang", code));
     const asr = await load(onLoading);
     const out = await asr(pcm, code ? { language: code } : {});
     return String((Array.isArray(out) ? out[0] : out).text || "").trim();

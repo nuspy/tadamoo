@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+import io
 import itertools
 import json
 import math
@@ -61,6 +62,7 @@ from serve.service import Service, _debug_req
 from serve.session_dates import session_date_kw
 from serve.service_core import LOG_FIRST_LINES, LOG_MAX_LINES, QUEUE_BEAT_S
 from serve.router import POOL_PREFIX_CHARS, Router
+from serve import handler_body
 from serve.handler_body import _checked_max_tokens
 from serve.protocol import InputStream, StreamingInput
 from serve.startup import RETRY_AFTER_S
@@ -350,6 +352,8 @@ BODY_MAX = 256 << 20                        # the most a JSON request body may h
 # server. A per-read deadline, not a total one: a slow client that keeps sending is never cut off. A header read that
 # expires is ended by handle_one_request itself; a body that stops arriving is the 408 in _read.
 HTTP_BODY_S = 60.0
+# A refusal's drain holds the connection this long for a body that stops arriving.
+DRAIN_BODY_S = 2.0
 CONTROL_BODY_MAX = 64 << 10                 # the unused body of the control routes
 CONTROL_PATHS = ("/api/control/load", "/api/control/unload")   # not part of the interfaces other applications use
 HOSTED_TOOLS_NOTED_MAX = 64                 # cap tracked unknown hosted-tool names per service
@@ -771,9 +775,19 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self.turn = None
             svc.unbind()
 
+        def setup(self):
+            """The request's reads carry the head's total deadline until its headers are in (parse_request)."""
+            super().setup()
+            self.rfile = io.BufferedReader(handler_body._Deadline(self.rfile.detach(), self.connection,
+                                                                  time.monotonic() + handler_body.HTTP_HEAD_S))
+
         def parse_request(self) -> bool:
             """Every request, whatever its method and also a WebSocket upgrade, passes the origin guard (serve/origin_guard.py) first."""
-            if not super().parse_request():
+            try:
+                parsed = super().parse_request()
+            finally:
+                self.rfile.raw.deadline = None
+            if not parsed:
                 return False
             refused = origin_guard.refusal(self.command, self.path, self.headers, host_rule=not (self.remote_listener or svc.api_key),
                                            proven=self._proven(), allowed=getattr(svc, "allowed_hosts", ()), own_name=socket.gethostname(),
@@ -873,6 +887,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _body(self, limit: int | None = None) -> bytes:
             """The request body, chunked or by Content-Length, at most `limit` bytes (default BODY_MAX)."""
+            self._body_read = True                          # from here a drain has nothing left to read
             limit = BODY_MAX if limit is None else limit     # read at call time: tests lower BODY_MAX
             if self._chunked():
                 return self._read_chunked(limit)
@@ -1141,6 +1156,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not svc.api_key and not self.remote_listener:      # no key set: the server's own page works as before
                 return True
             gone = keys.expired_label(given) if self.remote_listener and keys is not None and given else None
+            self._discard_body()                                  # the answer reaches a client that is still sending
             if gone is not None:
                 self._json(401, {"error": {"type": "authentication_error", "code": "key_expired",
                                            "message": f"the key of '{gone}' has expired: renew it in Settings > Phones on the PC"}})
@@ -1813,20 +1829,18 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _discard_body(self, limit: int = 4 << 20) -> None:
             """Read and drop a request body that will not be used, so the client can finish sending it and read
             the answer instead of seeing the connection reset (what Windows does to an unread body)."""
-            if self._held_body is not None:                  # already read
+            if self._held_body is not None or getattr(self, "_body_read", False):     # already read
                 return
+            timeout = self.connection.gettimeout()
+            self.connection.settimeout(DRAIN_BODY_S)
+            self.rfile.raw.deadline = time.monotonic() + DRAIN_BODY_S      # a body that drips holds the refusal this long in all
             try:
-                length = int(self.headers.get("Content-Length", 0))
-            except ValueError:
-                length = 0
-            if self.headers.get("Transfer-Encoding", "").lower() == "chunked" or length > limit:
+                self._body(limit=limit)
+            except (BadBody, OSError, ValueError):
                 self.close_connection = True
-                return
-            while length > 0:
-                chunk = self.rfile.read(min(length, 1 << 16))
-                if not chunk:
-                    break
-                length -= len(chunk)
+            finally:
+                self.rfile.raw.deadline = None
+                self.connection.settimeout(timeout)
 
         @starting_guard
         def do_POST(self):

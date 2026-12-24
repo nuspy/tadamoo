@@ -314,10 +314,11 @@ class AgreementTests(Base):
             if e["id"] == "piper":
                 self.assertEqual((self.ms.is_installed("piper", str(root)), vc.installed(e, str(root))), (True, True))
                 continue                                                                    # Piper is per voice: no marker decides it
-            marker = {"files": [{"name": "a.bin", "size": 3}]}
+            own = e["id"] + ".bin"                                                     # entries that share a folder do not share this file
+            marker = {"files": [{"name": own, "size": 3}]}
             (folder / vc.MARKER).write_text(json.dumps(marker), encoding="utf-8")
             self.assertEqual((self.ms.is_installed(e["id"], str(root)), vc.installed(e, str(root))), (False, False), e["id"])
-            (folder / "a.bin").write_bytes(b"abc")
+            (folder / own).write_bytes(b"abc")
             self.assertEqual((self.ms.is_installed(e["id"], str(root)), vc.installed(e, str(root))), (True, True), e["id"])
 
     def test_the_service_reads_what_settings_voice_wrote(self):

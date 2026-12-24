@@ -13,7 +13,7 @@
 
   /* the message box and everything under it: one block, one row of controls */
   .composer { padding: 6px 10px; gap: 4px 6px; flex-direction: row; flex-wrap: wrap; align-items: center; }
-  .composer textarea { flex: 1 1 100%; min-height: 34px; padding: 5px 9px; font-size: 14px; line-height: 1.4; field-sizing: content; max-height: 30vh; }
+  .composer textarea { flex: 1 1 100%; min-height: 34px; padding: 5px 9px; font-size: 14px; line-height: 1.4; field-sizing: content; max-height: calc(30vh / var(--z, 1)); }
   .composer .vcbar, .composer .crow { display: contents; }
   .composer .vcbar[hidden] { display: none; }
   .vcbtn { min-height: 24px; min-width: 24px; padding: 1px 7px; gap: 0; font-size: 0; }      /* an icon; its name is its tooltip */

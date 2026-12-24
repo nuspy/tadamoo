@@ -17,6 +17,7 @@ import os
 import secrets
 import signal
 import struct
+import struct
 import sys
 import threading
 import time
@@ -671,6 +672,9 @@ def main() -> int:
     engine_bin = ap.parse_known_args(sys.argv[1:])[0].engine_bin
     refused = (lambda path, group: flag_refused(engine_bin, path, group)) if engine_bin else None
     try:
+        first, _, first_file, _ = single_settings(ap, sys.argv[1:], None)      # what the words alone say, before the engine is asked
+        if "--gpu-plan" in first_file:
+            fail(f"--config {first.config}: --gpu-plan is a command-line dry run for one explicit model")
         a, used_argv, file_engine, cli_engine = single_settings(ap, sys.argv[1:], refused)
     except ValueError as e:
         fail(f"--config: {e}")
@@ -829,7 +833,7 @@ def main() -> int:
         if not (lazy or listen_first):                  # the engine starts now: the voice functions that load at the Load go in first
             try:
                 voice_loader.ensure_first(voice_loader.Booting(settings_info(a, words), loader.model_facts(a.model)))
-            except (OSError, ValueError, KeyError) as e:
+            except (OSError, ValueError, KeyError, struct.error) as e:
                 print(f"[server] warning: the voice functions were not loaded before the model ({e})", flush=True)
         try:
             started_from = loader.system_now()            # RAM and commit before the engine starts

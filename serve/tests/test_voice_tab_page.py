@@ -156,9 +156,9 @@ class VoiceTabPageTest(unittest.TestCase):
         self.assertIn('id="vph-set-root"', settings)
         tel = (web / "telephony.js").read_text(encoding="utf-8")
         self.assertIn("rulesHost.replaceChildren(telephonyBox())", tel)
-        self.assertIn("host.replaceChildren(liveCard())", tel)
+        self.assertIn("host.replaceChildren(liveCard(), ...(callsLogCard() ? [callsLogCard()] : []))", tel)
         self.assertNotIn("telLiveBox()", tel[tel.index("function telephonyBox()"):tel.index("function androidForm()")])
-        self.assertIn('"api/voice/zonos3", { decoder: v }', (web / "voiceload.js").read_text(encoding="utf-8"))
+        self.assertNotIn('{ decoder: v }', (web / "voiceload.js").read_text(encoding="utf-8"))
         self.assertNotIn('"decoder"', (web / "voicezonos.js").read_text(encoding="utf-8"))
         self.assertIn('{ id: "voice", view: "settings", label: () => T("sub.voice") }', (web / "subtabs.js").read_text(encoding="utf-8"))
 

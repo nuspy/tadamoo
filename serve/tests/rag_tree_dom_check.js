@@ -34,12 +34,13 @@ async function main() {
     };
     await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
     const waitFor = async (expr, what, tries = 200) => { for (let i = 0; i < tries; i++) { if (await ev(`return (${expr});`)) return true; await sleep(250); } throw new Error(`never: ${what}`); };
+    let touch = false;      // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } };
     const fits = what => ev(`const small = qa("#rg-root .rs-tree button, #rg-root .rs-tree select, #rg-root .rs-tree input:not([type=checkbox])").filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.height < 43.5; }).map(e => (e.getAttribute("aria-label") || e.textContent.trim() || e.id).slice(0, 40));
       return JSON.stringify({ wide: document.documentElement.scrollWidth > innerWidth + 1, small });`).then(v => {
       const f = JSON.parse(v);
       if (f.wide) throw new Error(what + ": the page scrolls sideways");
-      if (f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(" | "));
+      if (touch && f.small.length) throw new Error(what + ": controls under 44 px: " + f.small.join(" | "));
     });
     const cb = nid => `q('[id="rs-cb-${nid}"]')`;
     const nodeIds = () => ev(`return qa("#rg-root .rs-node").map(n => n.dataset.node)`);
@@ -65,6 +66,7 @@ async function main() {
       if (j.state !== "done") throw new Error("the first update failed: " + JSON.stringify(j));
 
       await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile });
+      touch = mobile;
       await send("Page.navigate", { url: URL + "?lang=en" });
       await sleep(1500);
       await waitFor(`!!q("#tab-rag") && typeof view === "function"`, "the page");

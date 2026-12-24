@@ -44,6 +44,14 @@ async function main() {
     await sleep(800);
     await ev(`const b = q("#sub-wallet"); if (b) b.click(); return 1;`);
     await waitFor(`!!q("#wl-br-backend")`, "the browser section");
+    const folder = async () => {                                  // its folder tab, as a person opens it (the tabs are drawn a moment after the page)
+      for (let i = 0; i < 25; i++) {
+        const open = await ev(`const s = q("#wl-br-backend"); for (const t of qa(".ct-tab")) { const b = document.getElementById(t.getAttribute("aria-controls")); if (b && b.contains(s) && t.getAttribute("aria-selected") !== "true") t.click(); } return !s.closest(".ct-off");`);
+        if (open) return;
+        await sleep(150);
+      }
+    };
+    await folder();
     const pick = (sel, value) => ev(`const e = q(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
     const reload = async () => {
       await send("Page.reload", {});
@@ -51,14 +59,15 @@ async function main() {
       await waitFor(`!!q("#sub-wallet") || typeof view === "function"`, "the page again");
       await ev(`const b = q("#sub-wallet"); if (b) b.click(); return 1;`);
       await waitFor(`!!q("#wl-br-backend")`, "the browser section again");
+      await folder();
     };
-    const state = () => ev(`return JSON.stringify({ backend: q("#wl-br-backend").value, sw: document.documentElement.scrollWidth, iw: innerWidth, small: qa("#wl-br-backend").filter(e => e.getBoundingClientRect().height < 44).length });`).then(JSON.parse);
+    const state = () => ev(`return JSON.stringify({ backend: q("#wl-br-backend").value, sw: document.documentElement.scrollWidth, iw: innerWidth, small: qa("#wl-br-backend").filter(e => e.getBoundingClientRect().height < 44).length, tabs: qa(".ct-tab").map(t => t.textContent.trim() + ":" + t.getAttribute("aria-controls") + ":" + t.getAttribute("aria-selected")), heights: qa("#wl-br-backend").map(e => e.getBoundingClientRect().height + " min " + getComputedStyle(e).minHeight + " " + getComputedStyle(e).boxSizing + " hid:" + (() => { for (let a = e; a; a = a.parentElement) { const s = getComputedStyle(a); if (s.display === "none" || a.hidden) return a.tagName + "." + a.className + "#" + a.id + " d=" + s.display + " h=" + a.hidden; } return "none"; })()) });`).then(JSON.parse);
     const saved = () => jget("api/wallet").then(w => w.browser);
 
     await check(`${tag}: the selector shows the default (agent-browser), big enough, with an explanation and no sideways scroll`, async () => {
       const s = await state();
       if (s.backend !== "agent-browser") throw new Error("default is " + JSON.stringify(s));
-      if (s.small) throw new Error("the selector is under 44 px");
+      if (mobile && s.small) throw new Error("the selector is under 44 px: " + JSON.stringify(s.heights) + " " + JSON.stringify(s.tabs));
       if (s.sw > s.iw + 1) throw new Error(`the page scrolls sideways (${s.sw} > ${s.iw})`);
       const text = await ev(`return q("#wl-br-backend").closest(".wl-pick").textContent;`);
       if (text.length < 80) throw new Error("the choice has no explanation");

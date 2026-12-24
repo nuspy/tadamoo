@@ -564,6 +564,7 @@ class RawStreamPriming(RawApi):
                 h._open_live = lambda rid, req: setattr(h, "live", mock.Mock(id=rid, state=""))
                 h._take_turn = lambda *a, **k: None
                 h._client_cancel = threading.Event
+                h._watch_client = lambda cancel: None      # this handler watches its client through _watch_client
                 h._session_id = lambda req: None
                 h._pin_session = lambda: False
 
