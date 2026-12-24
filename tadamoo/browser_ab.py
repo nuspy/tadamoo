@@ -22,7 +22,8 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 
 from tadamoo import browser_consent as bc
-from tadamoo.browser import Browser, BrowserError, PrivateAddress, check_url
+from tadamoo import acting
+from tadamoo.browser import ARM_JS, FILE_FIELD_JS, MARKED_FILE, QUIET_JS, Browser, BrowserError, PrivateAddress, check_url
 from tadamoo.sandbox import cancelled
 
 CALL_SECONDS = 60.0
@@ -34,19 +35,6 @@ IDEMPOTENT = {"open", "snapshot", "get", "tab", "read", "dialog", "wait"}
 INTERACTIVE = {"link": "a", "button": "button", "textbox": "input", "searchbox": "input", "combobox": "select", "listbox": "select", "checkbox": "input", "radio": "input", "switch": "input",
                "tab": "button", "menuitem": "button", "menuitemcheckbox": "button", "menuitemradio": "button", "slider": "input", "spinbutton": "input", "option": ""}
 LINE = re.compile(r'^(?P<indent>\s*)- (?P<role>[A-Za-z]+)(?: "(?P<name>(?:[^"\\]|\\.)*)")?(?: \[(?P<attrs>[^\]]*)\])?(?: hint="[^"]*")?(?::\s?(?P<value>.*))?$')
-# the file field a button with this name opens: the nearest one around it, marked so that it can be named
-FILE_FIELD_JS = r"""(() => {
-  document.querySelectorAll("[data-tadamoo-file]").forEach(e => e.removeAttribute("data-tadamoo-file"));
-  const name = %NAME%, words = e => (e.getAttribute("aria-label") || e.innerText || e.value || "").replace(/\s+/g, " ").trim();
-  for (const e of document.querySelectorAll("button, a, label, [role=button], input[type=button]")) {
-    if (words(e).slice(0, 90) !== name) continue;
-    for (let box = e; box && box !== document.body; box = box.parentElement) {
-      const field = box.querySelector("input[type=file]");
-      if (field) { field.setAttribute("data-tadamoo-file", "1"); return 1; }
-    }
-  }
-  return 0;
-})()"""
 KEYS = ("Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space")
 
 
@@ -194,6 +182,7 @@ class AgentBrowser(Browser):
         self.profile_dir = Path(cli.profile or tempfile.gettempdir())
         self.mask = mask or (lambda t: t)
         self.pages: List[Any] = []
+        self.asks_file = False
         self.refs: List[Tuple[str, str]] = []                          # element number - 1 -> (ref like @e12, the site that would receive what is typed there)
         self.host = ""
         self.notice = ""
@@ -337,7 +326,11 @@ class AgentBrowser(Browser):
     # -- acting ---------------------------------------------------------------------------------------------------------------
 
     def _settle(self) -> None:
-        self.sleep(0.4)
+        try:
+            self.asks_file = bool(self._eval(QUIET_JS))
+        except BrowserError:                                             # the page went elsewhere while it was watched
+            self.asks_file = False
+            self.sleep(0.4)
         self._follow_tabs()
 
     def _follow_tabs(self) -> None:
@@ -352,9 +345,13 @@ class AgentBrowser(Browser):
             self.cli.run(["tab", str(tabs[-1]["tabId"])])
         self._tabs = ids
 
+    def evaluate(self, script: str) -> Any:
+        """What a script of ours finds in the page that is open."""
+        return self._eval(script)
+
     def click(self, ref: int) -> Dict[str, Any]:
         element, _ = self._where(ref)
-        self.cli.run(["click", element])
+        self._batch([["eval", ARM_JS], ["click", element]])
         self._settle()
         return self.snapshot()
 
@@ -372,18 +369,50 @@ class AgentBrowser(Browser):
         self._settle()
         return self.snapshot()
 
+    def fill(self, fields: List[Tuple[Dict[str, Any], Any]]) -> Tuple[Dict[str, Any], int, str]:
+        """Gives several fields their values in one run of the program: (the page, how many were filled, why it stopped or '')."""
+        commands: List[List[str]] = [["eval", ARM_JS]]
+        why = ""
+        for it, value in fields:
+            element, kind = self._where(it["raw"])[0], it.get("type") or ""
+            if kind in ("checkbox", "radio"):
+                wanted = acting.yes(value)
+                if wanted is None or (kind == "radio" and not wanted):
+                    why = f"it is a {kind}: its value is true or false" if wanted is None else "a radio button is not taken away: choose another one of its group"
+                    break
+                commands.append(["check" if wanted else "uncheck", element])
+            elif it["tag"] == "select":
+                commands.append(["select", element, "--", str(value)])
+            elif it["tag"] in ("a", "button"):
+                why = "it is not a field: press it with browser_click or as then_click"
+                break
+            else:
+                commands.append(["fill", element, "--", "" if value is None else str(value)])
+        done = 0
+        for entry in self.cli.run(["batch", "--bail", "--omit-command"], stdin=json.dumps(commands)):
+            if isinstance(entry, dict) and not entry.get("success", True):
+                why = str(explain(str(entry.get("error") or ""), str(entry.get("code") or "")))
+                break
+            done += 1
+        self._settle()
+        return self.snapshot(), max(0, done - 1), why
+
     def _batch(self, commands: List[List[str]]) -> None:
         for entry in self.cli.run(["batch", "--bail", "--omit-command"], stdin=json.dumps(commands)):
             if isinstance(entry, dict) and not entry.get("success", True):
                 raise explain(self.mask(str(entry.get("error") or "")), str(entry.get("code") or ""))
 
     def upload(self, ref: Optional[int], paths: List[str]) -> Dict[str, Any]:
-        """Puts files in a file field: the element given, or the page's first `input[type=file]` (often hidden behind its button)."""
-        element = self._where(ref)[0] if ref is not None else "input[type=file]"
-        if ref is not None and self._names.get(ref):                  # a button that opens the file dialog: the field is the hidden one beside it
-            found = self._eval(FILE_FIELD_JS.replace("%NAME%", json.dumps(self._names[ref])))
-            element = "[data-tadamoo-file]" if found else element
-        self.cli.run(["upload", element, *paths])
+        """Puts files in a file field: the one of the element given (itself, or the one its button opens), else the one the page just asked for, else its first."""
+        element = ""
+        if ref is not None:
+            element = self._where(ref)[0]
+            if self._names.get(ref):                                      # a button that opens the file dialog: the field is the hidden one beside it
+                if not self._eval(FILE_FIELD_JS.replace("%NAME%", json.dumps(self._names[ref]))):
+                    self.click(ref)                                       # the page makes the field when the button is pressed
+                element = ""
+        element = element or (MARKED_FILE if self._eval(f"!!document.querySelector({json.dumps(MARKED_FILE)})") else "input[type=file]")
+        self._batch([["eval", ARM_JS], ["upload", element, *paths]])
         self._settle()
         return self.snapshot()
 

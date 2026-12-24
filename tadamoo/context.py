@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from tadamoo import codeblocks, untrusted
 
-PIN_ORDER = ("system_core", "self", "persona", "discipline", "environment", "project_rules", "operating_rules", "knowledge", "user_profile", "vault", "active_skills", "capabilities", "visuals", "files", "tools")
+PIN_ORDER = ("system_core", "self", "persona", "discipline", "environment", "acting", "project_rules", "operating_rules", "knowledge", "user_profile", "vault", "active_skills", "capabilities", "visuals", "files", "tools")
 INTERNAL_KEYS = ("pinned", "pin_category", "masked", "stripped", "note", "summary", "ts", "raw", "opt", "explain", "skipped", "untrusted", "compaction", "compacted", "code", "file", "memories")
 ERROR_LINE = re.compile(
     r"(error|exception|traceback|fatal|panic|failed|failure|assertion|segmentation fault|stack trace)"
@@ -27,7 +27,8 @@ MAX_PROTECTED_LINES = 200
 MAX_LINE_CHARS = 2000        # a longer line (minified code, a one-line dump) is cut, whatever it says
 MAX_OUTPUT_CHARS = 40_000    # what one tool result may take of the context
 # tools whose result is what the model asked to read: they bound it themselves (ranges, limits), so it is passed on whole
-VERBATIM_TOOLS = ("computer_ui_tree", "read_file", "read_attachment", "load_skill", "load_capability")
+VERBATIM_TOOLS = (*(f"{kind}_{act}" for kind in ("browser", "darkweb_browser") for act in ("open", "read", "click", "fill", "type", "select", "press", "back", "wait", "upload", "sign_in")),
+                  *(f"computer_{act}" for act in ("ui_tree", "click", "fill", "type_text", "key", "scroll", "drag", "wait")), "read_file", "read_attachment", "load_skill", "load_capability")
 CODE_SHARE = 0.6             # most of the prompt budget the code kept whole may take; past it the oldest code results are masked
 FILE_TOOLS = frozenset(("read_file", "write_file", "edit_file", "shell_command"))        # a session with one of them is an agent session
 
@@ -476,7 +477,7 @@ class ContextBuilder:
         self.memories = list(memories)
 
     def assemble_system_message(self) -> str:
-        titles = {"self": "# About yourself", "persona": "# Personality", "discipline": "# Working rules", "environment": "# Environment", "project_rules": "# Project Rules & Guidelines", "operating_rules": "# Operating rules (they hold for the whole task and are never folded away)", "knowledge": "# Reference Material", "user_profile": "# User Profile",
+        titles = {"self": "# About yourself", "persona": "# Personality", "discipline": "# Working rules", "environment": "# Environment", "acting": "# Pages and windows", "project_rules": "# Project Rules & Guidelines", "operating_rules": "# Operating rules (they hold for the whole task and are never folded away)", "knowledge": "# Reference Material", "user_profile": "# User Profile",
                   "vault": "# Vault", "active_skills": "# Available Skills", "capabilities": "# Capabilities", "visuals": "# Pictures and diagrams", "files": "# Files for the person", "tools": "# Your other tools"}
         sections = [self.blocks["system_core"]]
         for category in PIN_ORDER[1:]:

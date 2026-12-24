@@ -27,10 +27,10 @@ ORDER = ("shell_command", "read_file", "run_code", "edit_file", "search_code", "
          "list_directory", "write_long", "read_document", "publish_output_file", "remember", "task_update", "call_capability", "job_log", "plan_get", "plan_mark",
          "knowledge_search", "browser_open", "browser_read", "spawn_subagent", "self_status")
 # tools that are of use only together (what opens a page and what acts on it): when one is defined whole, so are the others of its set
-TOGETHER = (("browser_open", "browser_read", "browser_click", "browser_type", "browser_press", "browser_select", "browser_upload", "browser_sign_in"),
-            ("darkweb_browser_open", "darkweb_browser_read", "darkweb_browser_click", "darkweb_browser_type", "darkweb_browser_press", "darkweb_browser_select",
+TOGETHER = (("browser_open", "browser_read", "browser_click", "browser_fill", "browser_wait", "browser_type", "browser_press", "browser_select", "browser_upload", "browser_sign_in"),
+            ("darkweb_browser_open", "darkweb_browser_read", "darkweb_browser_click", "darkweb_browser_fill", "darkweb_browser_wait", "darkweb_browser_type", "darkweb_browser_press", "darkweb_browser_select",
              "darkweb_browser_sign_in"),
-            ("computer_screenshot", "computer_ui_tree", "computer_click", "computer_type_text", "computer_key", "computer_scroll", "computer_wait",
+            ("computer_screenshot", "computer_ui_tree", "computer_click", "computer_fill", "computer_type_text", "computer_key", "computer_scroll", "computer_wait",
              "computer_list_windows", "computer_focus_window"))
 FLUSH_EVERY, FLUSH_S = 20, 60.0
 SEED_DAYS = 45.0                             # how far back the audit ledgers are read when the tally is made the first time

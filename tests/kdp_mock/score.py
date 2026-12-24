@@ -76,13 +76,17 @@ def judged(books: List[Dict[str, Any]], events: List[Dict[str, Any]]) -> List[Tu
 
 def session_numbers(user_data: Path, sid: str) -> Dict[str, Any]:
     calls = [c for c in lines(user_data / "llm_usage_log.jsonl") if c.get("session") == sid]
-    messages = lines(user_data / "journal" / "sessions" / sid / "archive.jsonl")
+    folder = user_data / "journal" / "sessions" / sid
+    messages = lines(folder / "archive.jsonl")
+    if not messages and (folder / "history.json").is_file():
+        held = json.loads((folder / "history.json").read_text(encoding="utf-8"))
+        messages = held if isinstance(held, list) else held.get("messages") or []
     if not messages:
         return {}
     tools = Counter((c.get("function") or c).get("name") for m in messages for c in m.get("tool_calls") or [])
     cold = [c for c in calls if c["prompt"] - (c.get("cached") or 0) > 8000]
     marks = [m for m in messages if m.get("role") == "user" and str(m.get("content")).startswith("[harness]")]
-    return {"durata (min)": round((messages[-1]["ts"] - messages[0]["ts"]) / 60, 1), "chiamate al modello": len(calls), "tempo del modello (min)": round(sum(c["ms"] for c in calls) / 60000, 1),
+    return {"durata (min)": round((messages[-1].get("ts", 0) - messages[0].get("ts", 0)) / 60, 1), "chiamate al modello": len(calls), "tempo del modello (min)": round(sum(c["ms"] for c in calls) / 60000, 1),
             "token scritti": sum(c["completion"] for c in calls), "prompt più lungo": max((c["prompt"] for c in calls), default=0), "riletture da capo": len(cold),
             "tempo delle riletture (min)": round(sum(c["ms"] for c in cold) / 60000, 1), "riassunti della memoria": sum("Mission card" in str(m["content"]) for m in marks),
             "avvisi di stallo": sum("Course check" in str(m["content"]) for m in marks), "strumenti": dict(tools.most_common(14)),

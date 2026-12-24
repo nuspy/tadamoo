@@ -123,7 +123,7 @@ def test_plain_text_is_filled_clicked_selected_and_pressed(rig):
     rig.call("browser_type", ref=1, text=" more", clear=False, submit=True)
     assert rig.sent("type", "@e2", "--", " more") and rig.sent("press", "Enter")
     rig.call("browser_click", ref=6)
-    assert rig.sent("click", "@e7")
+    assert ["click", "@e7"] in rig.batched()
     rig.call("browser_select", ref=3, value="France")
     assert rig.sent("select", "@e4", "France")
     rig.call("browser_press", key="Tab")
@@ -137,9 +137,9 @@ def test_a_file_goes_into_the_file_field_without_the_dialog(rig, tmp_path):
     cv.write_bytes(b"%PDF-1.4")
     rig.call("browser_open", url=f"https://{SHOP}/checkout")
     rig.call("browser_upload", path=str(cv))                                                  # no number: the page's first file field
-    assert rig.sent("upload", "input[type=file]", str(cv))
+    assert ["upload", "input[type=file]", str(cv)] in rig.batched()
     rig.call("browser_upload", path=str(cv), ref=1)
-    assert rig.sent("upload", "@e2", str(cv))
+    assert ["upload", "@e2", str(cv)] in rig.batched()
     assert "not found" in rig.call("browser_upload", path="cv.pdf")["error"]                  # a relative or missing path is refused
 
 
@@ -184,6 +184,43 @@ def test_a_login_from_the_vault_is_filled_in_on_its_site_only_and_never_shown(tm
     assert "may only be sent to" in rig.call("browser_sign_in", entry="other")["error"] or "example.org" in rig.call("browser_sign_in", entry="other")["error"]
 
 
+def test_a_form_is_filled_in_one_run_of_the_program(rig):
+    rig.call("browser_open", url=f"https://{SHOP}/checkout")
+    before = len(rig.processes())
+    out = rig.call("browser_fill", fields=[{"ref": 1, "value": "mario@example.com"}, {"ref": 3, "value": "France"}, {"ref": 4, "value": "true"}], then_click=6)
+    assert out.startswith("Filled 3 of 3 fields. Then pressed [6].")
+    done = [c for c in rig.batched() if c[0] in ("fill", "select", "check", "click")]
+    assert done == [["fill", "@e2", "--", "mario@example.com"], ["select", "@e4", "--", "France"], ["check", "@e5"], ["click", "@e7"]]
+    assert len([p for p in rig.processes()[before:] if p["stdin"] and '"fill"' in p["stdin"]]) == 1
+    rig.set("select", {"__error__": {"error": "option_not_found", "code": "option_not_found"}})
+    out = rig.call("browser_fill", fields=[{"ref": 1, "value": "a"}, {"ref": 3, "value": "Nowhere"}, {"ref": 4, "value": "true"}], then_click=6)
+    assert "Filled 1 of 3 fields. Stopped at [3]" in out and "Then pressed" not in out          # the button is not pressed on a form filled halfway
+    assert "needs `ref`" in rig.call("browser_fill", fields=[{"value": "x"}])["error"]
+
+
+def test_on_a_second_page_the_numbers_go_on_and_press_the_right_element(rig):
+    rig.call("browser_open", url=f"https://{SHOP}/checkout")
+    rig.set("get url", {"url": f"https://{SHOP}/second"})
+    out = rig.call("browser_open", url=f"https://{SHOP}/second")
+    assert '[14] button "Buy"' in out                                                             # 8 elements on the first page: an old number presses nothing here
+    assert "99" in rig.call("browser_click", ref=99)["error"] and "error" in rig.call("browser_click", ref=6)
+    rig.call("browser_fill", fields=[{"ref": 9, "value": "a@b.it"}])
+    rig.call("browser_click", ref=14)
+    assert ["fill", "@e2", "--", "a@b.it"] in rig.batched() and rig.batched().count(["click", "@e7"]) == 1
+
+
+def test_an_action_tells_what_changed_and_the_numbers_stay(rig):
+    whole = rig.call("browser_open", url=f"https://{SHOP}/checkout")
+    assert rig.call("browser_click", ref=6).endswith("Nothing changed on the page.")
+    grown = snapshot()
+    grown["snapshot"] = '- button "Close" [ref=e20]\n' + grown["snapshot"].replace('"I agree" [checked=false', '"I agree" [checked=true')
+    rig.set("snapshot", grown)
+    out = rig.call("browser_click", ref=6)
+    assert 'New:\n[9] button "Close"' in out and 'Changed:\n[4] input[checkbox] "I agree" checked' in out and "Card number" not in out and len(out) < len(whole)
+    rig.call("browser_click", ref=6)
+    assert rig.batched().count(["click", "@e7"]) == 3                                              # the element read at the start, though it is one place further down
+
+
 # -- pages, tabs, errors -------------------------------------------------------------------------------------------------------
 
 def test_a_window_the_page_opened_becomes_the_page_the_agent_works_on(rig):
@@ -195,7 +232,7 @@ def test_a_window_the_page_opened_becomes_the_page_the_agent_works_on(rig):
 
 def test_an_element_number_that_is_not_there_is_refused_with_advice(rig):
     rig.call("browser_open", url=f"https://{SHOP}/checkout")
-    assert "read the page again" in rig.call("browser_click", ref=99)["error"]
+    assert "read the page again" in rig.call("browser_click", ref=99)["error"] and "99" in rig.call("browser_click", ref=99)["error"]
     rig.set("click", {"__error__": {"error": "Unknown ref: e7", "code": ""}})
     assert "read the page again" in rig.call("browser_click", ref=6)["error"]
     rig.set("click", {"__error__": {"error": "Click blocked: covered by <div#banner>", "code": ""}})
@@ -208,7 +245,7 @@ def test_a_command_whose_result_was_lost_is_read_again_only_when_it_only_reads(r
     assert len(rig.sent("open", f"https://{SHOP}/checkout")) == 2
     rig.set("click", {"__error__": {"error": "Failed to read", "code": "outcome_unknown"}})
     out = rig.call("browser_click", ref=6)["error"]
-    assert "may or may not have happened" in out and len(rig.sent("click", "@e7")) == 1
+    assert "may or may not have happened" in out and rig.batched().count(["click", "@e7"]) == 1
 
 
 def test_a_program_that_is_missing_or_does_not_answer_is_said(tmp_path):

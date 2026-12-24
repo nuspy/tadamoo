@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from tadamoo.acting import Numbers, changes, yes
 from tadamoo.computer.backend import Backend, ComputerError, Monitor, UiNode, Window, parse_combo
 from tadamoo.sandbox import cancelled
 
@@ -28,7 +29,7 @@ HALT_SECONDS = 20.0       # how long the calls refuse after the pointer was last
 GLIMPSE_SIDE = 480        # the long side of the small pictures an action is judged by
 SAME_SHARE = 0.0005       # a share of the picture that differs by less than this is a clock or a caret
 MAX_TEXT = 2000
-MAX_WAIT = 30.0
+MAX_WAIT = 180.0
 MAX_NOTCHES = 30
 WINDOWS_SHOWN = 40
 TREE_LIMIT = 150
@@ -105,6 +106,9 @@ class Computer:
         self.halts = halts                         # whether the pointer in a corner stops the agent: not at the Auto level
         self.view: Optional[View] = None
         self.elements: Dict[int, UiNode] = {}
+        self.numbers = Numbers()
+        self.followed: Optional[int] = None        # the window whose elements the model works on: after an action it is told what changed in it
+        self.told: Dict[int, Dict[int, str]] = {}  # window -> its elements as the model was last told them, by number
         self.typed_secret = False                  # a value from the vault was typed here: a picture could show it
         self.halted_until = 0.0
 
@@ -164,7 +168,7 @@ class Computer:
         if element is not None:
             node = self.elements.get(int(element))
             if node is None:
-                raise ComputerError(f"there is no element {element}: the numbers belong to the last computer_ui_tree and end when something is clicked, typed or scrolled; read the tree again")
+                raise ComputerError(f"no element has the number {element} in the window now: find it with computer_ui_tree(contains=...)")
             rx, ry = node.left + node.width // 2, node.top + node.height // 2
             label = f"element {element} ({node.role} '{node.name[:40]}')"
             ref = node.ref
@@ -289,11 +293,74 @@ class Computer:
         else:
             target = self.window(window)
         mons, _ = self.area()
-        nodes = self.backend.ui_tree(target.id, max(1, min(int(limit), 400)))
-        nodes = [n for n in nodes if n.width > 0 and n.height > 0 and any(m.contains(n.left + n.width // 2, n.top + n.height // 2) for m in mons)]
-        self.elements = {n.id: n for n in nodes}
+        nodes = self._read(target.id, limit, mons)
+        self.followed = target.id
         self.record("ui_tree", {"app": target.app, "title": target.title[:80], "elements": len(nodes)})
         return target, nodes
+
+    def _read(self, window: int, limit: int, mons: List[Monitor]) -> List[UiNode]:
+        """The elements of a window that are on the agent's screens, with numbers that stay each one's own from one reading to the next."""
+        nodes = self.backend.ui_tree(window, max(1, min(int(limit), 400)))
+        nodes = [n for n in nodes if n.width > 0 and n.height > 0 and any(m.contains(n.left + n.width // 2, n.top + n.height // 2) for m in mons)]
+        label = lambda i, j: 0 <= j < len(nodes) and nodes[i].role.lower() in ("statictext", "text", "label") and not nodes[i].value and nodes[i].name.strip(" :*") == nodes[j].name.strip(" :*")
+        nodes = [n for i, n in enumerate(nodes) if not (label(i, i + 1) or label(i, i - 1))]      # the words beside a field, or inside a row, that only say its name again
+        keys, above = [], {}                                     # an element is told apart by what it is in, too: the same words are in every row of a table
+        for n in nodes:
+            above = {d: name for d, name in above.items() if d < n.depth}
+            keys.append((window, above.get(n.depth - 1, ""), n.role, n.name))
+            above[n.depth] = n.name
+        for n, number in zip(nodes, self.numbers.assign(keys)):
+            n.id = number
+        self.elements = {n.id: n for n in nodes}
+        return nodes
+
+    def front_id(self) -> Optional[int]:
+        try:
+            return next((w.id for w in self.backend.windows() if w.foreground), None)
+        except Exception:
+            return None
+
+    def standing(self) -> Dict[int, Window]:
+        """The windows that are open now, by number."""
+        try:
+            return {w.id: w for w in self.backend.windows()}
+        except Exception:
+            return {}
+
+    def _worked_on(self, before: Dict[int, Window], windows: Dict[int, Window]) -> Optional[Window]:
+        """The window the work goes on in after an action: one the program has just opened, one that came to the front, else the one it was; when that has closed, the
+        last one before it that is still there."""
+        was = before.get(self.followed or 0) or windows.get(self.followed or 0)
+        opened = [w for w in windows.values() if w.id not in before and not w.minimized and w.width > 1 and w.height > 1 and (was is None or w.app == was.app)]
+        if opened:
+            return next((w for w in opened if w.foreground), opened[0])
+        front = next((w for w in windows.values() if w.foreground), None)
+        if front is not None and not (before.get(front.id) and before[front.id].foreground) and (self.followed in windows or front.id in self.told):
+            return front
+        if self.followed in windows:
+            return windows[self.followed or 0]
+        return next((windows[i] for i in reversed(self.told) if i in windows), front)
+
+    def after(self, before_it: Dict[int, Window], line: Callable[[UiNode], str]) -> Optional[Tuple[Window, List[str], List[UiNode]]]:
+        """What an action did to the window the model works on, by its elements: (the window, what is different, its elements when it is another window or nearly all is new).
+        None when no window is worked on by its elements, or it cannot be read."""
+        if self.followed is None:
+            return None
+        try:
+            windows = self.standing()
+            target = self._worked_on(before_it, windows)
+            if target is None or target.minimized:
+                return None
+            nodes = self._read(target.id, TREE_LIMIT, self.area()[0])
+        except Exception:                                   # a window that cannot be read now: the action is told by the picture
+            return None
+        self.followed = target.id
+        before, now = self.told.get(target.id), {n.id: line(n) for n in nodes}
+        self.told[target.id] = now
+        if before is None:
+            return target, [], nodes
+        lines, whole = changes(before, now)
+        return target, lines, nodes if whole else []
 
     # -- acting ----------------------------------------------------------------------------------------------------
 
@@ -428,6 +495,67 @@ class Computer:
         self.elements.clear()
         self.record("type_text", {"characters": count, "from_vault": bool(secret), "app": self.foreground_app()})
         return f"Typed {count} character(s)."
+
+    def fill(self, fields: List[Tuple[int, str]], secrets_in: bool = False) -> Tuple[int, str]:
+        """Gives several fields their values, in order: (how many were done, why it stopped or '')."""
+        nodes = []
+        for element, _ in fields:
+            self.point(None, None, element)                      # there, and on the agent's screen
+            nodes.append(self.elements[int(element)])
+        if secrets_in:
+            self.typed_secret = True
+        done = 0
+        for node, (_, value) in zip(nodes, fields):
+            try:
+                self.checkpoint()
+                if self.backend.gestures and node.ref:
+                    self.backend.set_value(node.ref, node.role, value)
+                else:
+                    self._put(node, value)
+            except ComputerError as e:
+                return done, str(e)
+            done += 1
+        self.record("fill", {"fields": done, "from_vault": bool(secrets_in), "app": self.foreground_app()})
+        return done, ""
+
+    def _put(self, node: UiNode, value: str) -> None:
+        """A field given its value with the pointer and the keyboard: pressed, emptied, written."""
+        kind = node.role.lower().replace(" ", "")
+        if kind in ("checkbox", "switch", "togglebutton", "radiobutton", "radio"):
+            raise ComputerError(f"whether this {node.role} is ticked cannot be told here: look at the picture and press it with computer_click")
+        self.elements[node.id] = node
+        self.click(None, None, node.id)
+        self.sleep(PAUSE)
+        for keys in (["ctrl", "a"], ["delete"]):
+            self.backend.press(keys) if self.backend.gestures else self._press(keys)
+        if value:
+            self.type_text(value, secret=self.typed_secret)
+
+    def says(self, words: str) -> bool:
+        """Whether a window worked on, or the title of one in front, has these words now."""
+        want = " ".join(words.split()).lower()
+        front = self.front_id()
+        for w in self.backend.windows():
+            if w.id in (front, self.followed) and not w.minimized:
+                if want in w.title.lower():
+                    return True
+                try:
+                    if any(want in " ".join(f"{n.name} {n.value}".split()).lower() for n in self.backend.ui_tree(w.id, 400)):
+                        return True
+                except ComputerError:
+                    continue
+        return False
+
+    def wait_for(self, words: str, gone: bool, seconds: float) -> Tuple[bool, float]:
+        """Waits until a window says these words, or no longer does: (whether it came to that, how long it took)."""
+        start, seconds = self.clock(), max(0.0, min(float(seconds), MAX_WAIT))
+        while True:
+            self.checkpoint()
+            there = self.says(words) != gone
+            spent = self.clock() - start
+            if there or spent >= seconds:
+                return there, spent
+            self.sleep(min(0.5, max(0.05, seconds - spent)))
 
     def _press(self, keys: List[str]) -> None:
         down: List[str] = []

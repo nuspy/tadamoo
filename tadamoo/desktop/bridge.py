@@ -152,6 +152,9 @@ class BridgeBackend(Backend):
     def type_into(self, ref: str, text: str) -> str:
         return str(self._do("type_into", ref, text))
 
+    def set_value(self, ref: str, role: str, value: str) -> str:
+        return str(self._do("set_value", ref, role, value))
+
     def type_focus(self, text: str) -> str:
         return str(self._do("type_focus", text))
 

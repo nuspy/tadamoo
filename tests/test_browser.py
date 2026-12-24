@@ -187,10 +187,7 @@ def test_a_stale_element_number_is_refused_with_advice(agent, shop):
     out = registry.execute("browser_click", {"ref": 99})
     assert "read the page again" in out["error"]
     back = registry.execute("browser_back", {})
-    if type(browser).__name__ == "AgentBrowser":
-        assert f"URL: {shop}/" in back                                          # agent-browser stays on the first page: there is no page before it to go back to
-    else:
-        assert "URL: about:blank" in back                                       # the page before was the empty one
+    assert "URL: about:blank" in back                                           # the page before was the empty one
 
 
 @needs_browser

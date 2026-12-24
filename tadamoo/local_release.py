@@ -46,12 +46,40 @@ RULES = (("engine", ("src/", "include/", "CMakeLists.txt", "cmake/", "CMakePrese
          ("android", ("mobile/",)),
          ("setup", ("tools/windows/setup/",)),
          ("voice", ("voice/",)))
+# what the program uses and git does not carry: programs built apart, add-ons, parts kept out of the repository. The copy gets them as they are in the development
+# repository (and its own git is told to leave them out too)
+CARRIED = ("tools/vendored", "tools/terminal", "addons", "skills/news-research", "skills/plugins/ai-newscast", "tadamoo/newscast", "tadamoo/research")
 BUILT = ("engine", "tray", "desktop")
 REPORTED = ("supervisor", "android", "setup")
 
 
 class Failed(Exception):
     pass
+
+
+def mirror(source: Path, target: Path) -> int:
+    """Makes `target` hold exactly the files of `source`; returns how many were written or taken away. A program that is running is moved aside, then replaced."""
+    ours = {p.relative_to(source): p for p in source.rglob("*") if p.is_file() and "__pycache__" not in p.parts}
+    done = 0
+    for p in [p for p in target.rglob("*") if p.is_file() and "__pycache__" not in p.parts] if target.is_dir() else []:
+        if p.relative_to(target) not in ours:
+            try:
+                p.unlink()
+                done += 1
+            except PermissionError:
+                pass                                         # still running: it goes at the next release
+    for rel, p in ours.items():
+        to, now = target / rel, p.stat()
+        if to.is_file() and to.stat().st_size == now.st_size and abs(to.stat().st_mtime - now.st_mtime) < 2:
+            continue
+        to.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.copy2(p, to)
+        except PermissionError:
+            to.replace(to.with_name(f"{to.name}.{int(time.time())}.old"))
+            shutil.copy2(p, to)
+        done += 1
+    return done
 
 
 def _exec(argv: List[str], cwd: Optional[Path] = None, env: Optional[Dict[str, str]] = None, say: Callable[[str], None] = print, timeout: float = 7200) -> int:
@@ -187,7 +215,23 @@ class LocalRelease:
         if result.get("state") == "conflict":
             raise Failed("the copy and master conflict in: " + ", ".join(result.get("files") or []) + " (Lessons > «Porta il mio master nella copia» resolves it)")
         self.say(f"  the copy is at {result.get('head')} (master {result.get('master')})")
+        self.carry()
         return result
+
+    def carry(self) -> None:
+        """The parts git does not carry, made the same in the copy."""
+        exclude = self.copy.path / ".git" / "info" / "exclude"
+        for rel in CARRIED:
+            source = self.main / rel
+            if not source.is_dir():
+                continue
+            held = exclude.read_text(encoding="utf-8") if exclude.is_file() else ""
+            if f"/{rel}/" not in held.splitlines():
+                exclude.parent.mkdir(parents=True, exist_ok=True)
+                exclude.write_text("\n".join([*held.splitlines(), f"/{rel}/", ""]), encoding="utf-8")
+            n = mirror(source, self.copy.path / rel)
+            if n:
+                self.say(f"  {rel}: {n} file(s) made the same")
 
     def build(self, comps: List[str], skip_tests: bool) -> None:
         root = self.copy.path
@@ -269,6 +313,7 @@ class LocalRelease:
         self._supervisor("start")
         if self._wait_health(True):
             self.say("  it answers: the new version is in use")
+            self._helper()
             return
         self.say("  it does not answer: putting the old version back")
         self._supervisor("stop")
@@ -278,6 +323,21 @@ class LocalRelease:
                 shutil.copy2(f, bin_ / f.name)
         self._supervisor("start")
         raise Failed("the new version did not start: the old one is back" if self._wait_health(True) else "the new version did not start and the old one does not either: look at the log")
+
+    def _helper(self) -> None:
+        """The desktop helper runs in the person's session on its own: it is made to run from the copy, and starts again with the new code."""
+        python = self.copy.path / ".venv" / "Scripts" / "pythonw.exe"
+        if os.name != "nt" or not python.exists():
+            return
+        if self.exec([str(python.with_name("python.exe")), "-m", "tadamoo.desktop.helper", "--register"], cwd=self.copy.path, say=self.say) != 0:
+            self.say("note: the desktop helper could not be registered from the copy; the one that runs keeps its code")
+            return
+        try:
+            from tadamoo.desktop import bridge
+            bridge.call("restart", {})
+            self.say("  the desktop helper starts again with the new code")
+        except Exception as e:
+            self.say(f"note: the desktop helper did not start again ({e})")
 
     # ---- the tray and the desktop app: only where they already run from the copy, or when the person asked to move them
     def _running_path(self, process: str) -> str:

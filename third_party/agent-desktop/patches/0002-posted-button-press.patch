@@ -1,0 +1,173 @@
+diff --git a/crates/windows/src/actions/click.rs b/crates/windows/src/actions/click.rs
+index 7f600b75e..933c685fe 100644
+--- a/crates/windows/src/actions/click.rs
++++ b/crates/windows/src/actions/click.rs
+@@ -49,6 +49,7 @@ mod imp {
+     use crate::actions::click_disclosure::disclosure_goal;
+     use crate::actions::disclosure::disclosure_steps;
+     use crate::actions::invoke_dispatch::{default_action_bounded, invoke_bounded};
++    use crate::actions::press_button::{POSTED_PRESS_LABEL, classic_button, press_posted};
+     use crate::actions::select_combo::{
+         COMBO_SELECT_LABEL, owning_native_combo, select_native_combo,
+     };
+@@ -105,6 +106,11 @@ mod imp {
+         };
+         let mut tab =
+             || Ok(select_native_tab(element, deadline)?.unwrap_or(DeliveryOutcome::NotDelivered));
++        let classic = classic_button(element);
++        let mut posted = || match classic {
++            Some((window, how)) => press_posted(window, how),
++            None => Ok(DeliveryOutcome::NotDelivered),
++        };
+         let mut press = || default_action_bounded(element, deadline);
+         let mut invoke = || invoke_bounded(element, deadline);
+         let mut select_container = || {
+@@ -124,6 +130,7 @@ mod imp {
+                 rung(TAB_SELECT_LABEL, tab_item, false, &mut tab),
+                 rung(COMBO_SELECT_LABEL, owned_by_native_combo, false, &mut combo),
+                 rung(SELECT_ITEM_LABEL, item, false, &mut select),
++                rung(POSTED_PRESS_LABEL, classic.is_some(), false, &mut posted),
+                 rung(LEGACY_LABEL, !item && default_action, false, &mut press),
+                 rung(INVOKE_LABEL, invokable, false, &mut invoke),
+                 rung(
+diff --git a/crates/windows/src/actions/mod.rs b/crates/windows/src/actions/mod.rs
+index 661106550..f4f62846f 100644
+--- a/crates/windows/src/actions/mod.rs
++++ b/crates/windows/src/actions/mod.rs
+@@ -19,6 +19,7 @@ pub(crate) mod native_window;
+ pub(crate) mod physical_click;
+ pub(crate) mod physical_keyboard;
+ pub(crate) mod physical_target;
++pub(crate) mod press_button;
+ pub(crate) mod scroll;
+ pub(crate) mod scroll_into_view;
+ pub(crate) mod scroll_ladder;
+diff --git a/crates/windows/src/actions/press_button.rs b/crates/windows/src/actions/press_button.rs
+new file mode 100644
+index 000000000..4c9f6b892
+--- /dev/null
++++ b/crates/windows/src/actions/press_button.rs
+@@ -0,0 +1,99 @@
++//! A press of a classic button by a posted message.
++//!
++//! The accessibility press runs the button's handler inside the call. A handler that opens a
++//! modal dialog then keeps its thread inside that call until the dialog closes, and every read
++//! of the program's windows, the dialog included, times out. A button that is a window of its
++//! own (user32, WinForms, VCL) can be told by a message that is posted: the handler runs from
++//! the program's own message loop, as after a real click, and the program stays readable. A
++//! user32 button is reported to its parent with `WM_COMMAND`, because `BM_CLICK` can fail in a
++//! dialog that is not active; the classes built on it take `BM_CLICK`. A button that is off, or
++//! whose parent is off behind a dialog, is left to the caller's own route.
++
++pub(crate) const POSTED_PRESS_LABEL: &str = "Win32.PostedClick";
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum PostedPress {
++    ToParent,
++    ToButton,
++}
++
++/// How a button of this window class is told it was pressed; `None` when the class is not a button.
++pub(crate) fn posted_press(class: &str) -> Option<PostedPress> {
++    if class.eq_ignore_ascii_case("button") {
++        Some(PostedPress::ToParent)
++    } else if class.to_ascii_lowercase().contains("button") {
++        Some(PostedPress::ToButton)
++    } else {
++        None
++    }
++}
++
++#[cfg(target_os = "windows")]
++mod imp {
++    use super::{PostedPress, posted_press};
++    use crate::tree::element::UIAElement;
++    use crate::tree::properties::property_ids::TreeProperty;
++    use crate::tree::properties::read_one;
++    use agent_desktop_core::{AdapterError, DeliveryOutcome};
++    use std::ffi::c_void;
++    use uiautomation::types::ControlType;
++    use windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
++    use windows_sys::Win32::UI::WindowsAndMessaging::{
++        BM_CLICK, BN_CLICKED, GA_ROOT, GetAncestor, GetClassNameW, GetDlgCtrlID, GetParent,
++        PostMessageW, WM_COMMAND,
++    };
++
++    fn window_class(window: *mut c_void) -> String {
++        let mut buffer = [0u16; 256];
++        let length = unsafe { GetClassNameW(window, buffer.as_mut_ptr(), 256) };
++        String::from_utf16_lossy(&buffer[..usize::try_from(length).unwrap_or(0)])
++    }
++
++    /// The button's own window and how it is pressed, when the element is a classic button that is on.
++    pub(crate) fn classic_button(element: &UIAElement) -> Option<(isize, PostedPress)> {
++        if read_one(element, TreeProperty::ControlType).number()
++            != Some(ControlType::Button as i32)
++        {
++            return None;
++        }
++        let handle: isize = element.0.get_native_window_handle().ok()?.into();
++        let window = handle as *mut c_void;
++        if window.is_null() {
++            return None;
++        }
++        let how = posted_press(&window_class(window))?;
++        let on = unsafe {
++            IsWindowEnabled(window) != 0 && IsWindowEnabled(GetAncestor(window, GA_ROOT)) != 0
++        };
++        on.then_some((handle, how))
++    }
++
++    pub(crate) fn press_posted(
++        handle: isize,
++        how: PostedPress,
++    ) -> Result<DeliveryOutcome, AdapterError> {
++        let window = handle as *mut c_void;
++        let posted = unsafe {
++            match how {
++                PostedPress::ToButton => PostMessageW(window, BM_CLICK, 0, 0),
++                PostedPress::ToParent => {
++                    let id = (GetDlgCtrlID(window) as usize) & 0xffff;
++                    let clicked = ((BN_CLICKED as usize) << 16) | id;
++                    PostMessageW(GetParent(window), WM_COMMAND, clicked, handle)
++                }
++            }
++        };
++        Ok(if posted == 0 {
++            DeliveryOutcome::NotDelivered
++        } else {
++            DeliveryOutcome::from_delivery(true, false)
++        })
++    }
++}
++
++#[cfg(target_os = "windows")]
++pub(crate) use imp::{classic_button, press_posted};
++
++#[cfg(test)]
++#[path = "press_button_tests.rs"]
++mod tests;
+diff --git a/crates/windows/src/actions/press_button_tests.rs b/crates/windows/src/actions/press_button_tests.rs
+new file mode 100644
+index 000000000..240339159
+--- /dev/null
++++ b/crates/windows/src/actions/press_button_tests.rs
+@@ -0,0 +1,18 @@
++use super::*;
++
++#[test]
++fn a_user32_button_is_reported_to_its_parent_and_the_classes_built_on_it_take_the_click() {
++    assert_eq!(posted_press("Button"), Some(PostedPress::ToParent));
++    assert_eq!(
++        posted_press("WindowsForms10.BUTTON.app.0.141b42a_r8_ad1"),
++        Some(PostedPress::ToButton)
++    );
++    assert_eq!(posted_press("TButton"), Some(PostedPress::ToButton));
++}
++
++#[test]
++fn what_is_not_a_button_window_is_left_to_the_accessibility_routes() {
++    assert_eq!(posted_press("Edit"), None);
++    assert_eq!(posted_press("Chrome_RenderWidgetHostHWND"), None);
++    assert_eq!(posted_press(""), None);
++}

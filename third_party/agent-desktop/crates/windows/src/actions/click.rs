@@ -49,6 +49,7 @@ mod imp {
     use crate::actions::click_disclosure::disclosure_goal;
     use crate::actions::disclosure::disclosure_steps;
     use crate::actions::invoke_dispatch::{default_action_bounded, invoke_bounded};
+    use crate::actions::press_button::{POSTED_PRESS_LABEL, classic_button, press_posted};
     use crate::actions::select_combo::{
         COMBO_SELECT_LABEL, owning_native_combo, select_native_combo,
     };
@@ -105,6 +106,11 @@ mod imp {
         };
         let mut tab =
             || Ok(select_native_tab(element, deadline)?.unwrap_or(DeliveryOutcome::NotDelivered));
+        let classic = classic_button(element);
+        let mut posted = || match classic {
+            Some((window, how)) => press_posted(window, how),
+            None => Ok(DeliveryOutcome::NotDelivered),
+        };
         let mut press = || default_action_bounded(element, deadline);
         let mut invoke = || invoke_bounded(element, deadline);
         let mut select_container = || {
@@ -124,6 +130,7 @@ mod imp {
                 rung(TAB_SELECT_LABEL, tab_item, false, &mut tab),
                 rung(COMBO_SELECT_LABEL, owned_by_native_combo, false, &mut combo),
                 rung(SELECT_ITEM_LABEL, item, false, &mut select),
+                rung(POSTED_PRESS_LABEL, classic.is_some(), false, &mut posted),
                 rung(LEGACY_LABEL, !item && default_action, false, &mut press),
                 rung(INVOKE_LABEL, invokable, false, &mut invoke),
                 rung(

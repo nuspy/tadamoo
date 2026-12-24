@@ -72,6 +72,7 @@ class UiNode:
     depth: int = 0
     enabled: bool = True
     value: str = ""
+    states: str = ""          # checked, unchecked, selected, expanded, collapsed: what the element says of itself
     ref: str = ""             # the backend's own handle for the element when it can act on one without the pointer (agent-desktop: @snapshot:eN)
 
 
@@ -125,6 +126,10 @@ class Backend:
 
     def type_into(self, ref: str, text: str) -> str:
         raise ComputerError("this system cannot type into an element")
+
+    def set_value(self, ref: str, role: str, value: str) -> str:
+        """Gives a field its whole value by its ref: the text of an edit, the choice of a list, true or false for a box."""
+        raise ComputerError("this system cannot give an element a value")
 
     def type_focus(self, text: str) -> str:
         raise ComputerError("this system types only one character at a time")

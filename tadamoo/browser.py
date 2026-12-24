@@ -32,13 +32,15 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
-from tadamoo import browser_consent as bc
+from tadamoo import acting, browser_consent as bc
+from tadamoo.sandbox import cancelled
 
 ELEMENTS_PER_READ = 150       # how many elements one reading lists; the rest is read with offset, or found with text and role
 TEXT_WORDS = 1000             # how many words of the page's text one reading gives; the rest is read with words_from
 NAVIGATION_SECONDS = 20.0
 STILL_SECONDS = 1.5           # a page whose content has not changed for this long is read, loaded or not
 STANDS_JS = "(() => { const b = document.body; return b && b.innerText.trim() ? b.innerText.length + ':' + b.getElementsByTagName('*').length : ''; })()"
+WAIT_SECONDS, WAIT_MOST = 30.0, 180.0       # how long browser_wait waits when it is not told, and at most
 SHOT_MAX_WIDTH = 2400
 SHOT_MAX_HEIGHT = 8000
 SHOT_MAX_BYTES = 8_000_000
@@ -63,7 +65,7 @@ class PrivateAddress(BrowserError):
     """A page inside this PC or its network, which the person's level or answer did not allow."""
 
     def __init__(self, host: str) -> None:
-        super().__init__(f"{host} is an address inside this PC or its network, not a site on the internet, and the person did not allow opening it")
+        super().__init__(f"{host} is an address inside this PC or its network, not a site on the internet, and the person did not allow opening it here")
         self.host = host
 
 
@@ -324,6 +326,58 @@ INIT_JS = r"""
 })();
 """
 
+# before a click: from now on the page's own changes are counted, and a file field that is pressed is marked instead of opening the system's file dialog (it would
+# stand on the person's screen, out of the agent's reach)
+ARM_JS = r"""
+(() => {
+  const w = window;
+  if (!w.__tadamoo) {
+    const s = w.__tadamoo = { on: false, asked: false, at: 0, n: 0, last: 0 };
+    new MutationObserver(() => { s.n++; s.last = performance.now(); }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    const take = f => {
+      document.querySelectorAll('[data-tadamoo-file]').forEach(e => e.removeAttribute('data-tadamoo-file'));
+      if (!f.isConnected) { f.style.display = 'none'; (document.body || document.documentElement).append(f); }
+      f.setAttribute('data-tadamoo-file', '1'); s.asked = true;
+    };
+    document.addEventListener('click', e => { const f = e.target; if (s.on && f instanceof HTMLInputElement && f.type === 'file') { e.preventDefault(); take(f); } }, true);
+    for (const name of ['click', 'showPicker']) {
+      const own = HTMLInputElement.prototype[name];
+      if (own) HTMLInputElement.prototype[name] = function () { if (s.on && this.type === 'file') take(this); else return own.apply(this, arguments); };
+    }
+  }
+  Object.assign(w.__tadamoo, { on: true, asked: false, at: performance.now(), n: 0 });
+  return 1;
+})()
+"""
+
+# after an action: waits until the page has stopped changing (or has not begun to), then says whether a file was asked for
+QUIET_JS = r"""
+new Promise(done => {
+  const s = window.__tadamoo || { on: false, n: 0, at: 0, last: 0 }, start = performance.now();
+  const tick = () => {
+    const now = performance.now(), ready = document.readyState === 'complete';
+    const quiet = s.on ? (s.asked || (s.n ? now - s.last > 250 : now - s.at > 900)) : now - start > 200;
+    if ((ready && quiet) || now - start > 2500) { const asked = !!s.asked; s.on = false; s.asked = false; done(asked); } else setTimeout(tick, 40);
+  };
+  tick();
+})
+"""
+
+# the file field a button with this name opens: the nearest one around it, marked so that it can be named
+FILE_FIELD_JS = r"""(() => {
+  document.querySelectorAll("[data-tadamoo-file]").forEach(e => e.removeAttribute("data-tadamoo-file"));
+  const name = %NAME%, words = e => (e.getAttribute("aria-label") || e.innerText || e.value || "").replace(/\s+/g, " ").trim();
+  for (const e of document.querySelectorAll("button, a, label, [role=button], input[type=button]")) {
+    if (words(e).slice(0, 90) !== name) continue;
+    for (let box = e; box && box !== document.body; box = box.parentElement) {
+      const field = box.querySelector("input[type=file]");
+      if (field) { field.setAttribute("data-tadamoo-file", "1"); return 1; }
+    }
+  }
+  return 0;
+})()"""
+MARKED_FILE = "[data-tadamoo-file]"
+
 KEYS = {"Enter": (13, "Enter", "\r"), "Tab": (9, "Tab", ""), "Escape": (27, "Escape", ""), "Backspace": (8, "Backspace", ""), "ArrowDown": (40, "ArrowDown", ""),
         "ArrowUp": (38, "ArrowUp", ""), "ArrowLeft": (37, "ArrowLeft", ""), "ArrowRight": (39, "ArrowRight", ""), "Space": (32, " ", " ")}
 
@@ -501,6 +555,7 @@ class Browser:
                  permissions: str = bc.DEFAULT_PERMISSIONS, confirm: Optional[Callable[[str, Dict[str, Any]], bool]] = None,
                  audit: Optional[Callable[[str, Dict[str, Any]], None]] = None, auto: Optional[Callable[[], bool]] = None,
                  rules: Optional[Callable[[], List[str]]] = None, cdp_url: str = "") -> None:
+        self.asks_file = False                                         # the last click pressed a file field: the page waits for a file
         self.cdp_url = (cdp_url or "").strip()                         # a browser somebody else started: this one drives it and never starts or ends it
         self.cdp_host, self.port = ("127.0.0.1", 0) if not self.cdp_url else external_endpoint(self.cdp_url)
         persistent = persistent and not self.cdp_url
@@ -852,6 +907,46 @@ class Browser:
         self._sync_pages()
         if loaded:
             self._consent_pass()
+        else:
+            self._quiet()
+
+    def evaluate(self, script: str) -> Any:
+        """What a script of ours finds in the page that is open."""
+        return self._js(script)
+
+    def _quiet(self) -> None:
+        try:
+            self.asks_file = bool(self._js(QUIET_JS))
+        except BrowserError:
+            self.asks_file = False                                      # the page went elsewhere while it was watched
+
+    def _arm(self) -> None:
+        self.asks_file = False
+        try:
+            self._js(ARM_JS)
+        except BrowserError:
+            pass
+
+    def upload(self, ref: Optional[int], paths: List[str]) -> Dict[str, Any]:
+        """Puts files in a file field: the one of the element given (itself, or the one its button opens), else the one the page just asked for, else its first."""
+        if ref is not None:
+            session, local, _ = self._where(ref)
+            kind, name = self._js(f"(() => {{ const e = window.__bref[{local}]; if (e.type === 'file') e.setAttribute('data-tadamoo-file', '1'); "
+                                  "return [e.type || '', (e.getAttribute('aria-label') || e.innerText || e.value || '').replace(/\\s+/g, ' ').trim().slice(0, 90)]; })()", session=session)
+            if kind != "file" and not self._js(FILE_FIELD_JS.replace("%NAME%", json.dumps(name)), session=session):
+                self.click(ref)                                         # the page makes the field when the button is pressed
+        self._arm()
+        found = {}
+        for selector in (MARKED_FILE, "input[type=file]"):
+            found = self.cdp.call("Runtime.evaluate", {"expression": f"document.querySelector({json.dumps(selector)})"}).get("result") or {}
+            if found.get("objectId"):
+                break
+        if not found.get("objectId"):
+            raise BrowserError("this page has no file field: press what adds a file first, then give the file")
+        since = len(self.cdp.events)
+        self.cdp.call("DOM.setFileInputFiles", {"files": paths, "objectId": found["objectId"]})
+        self.settle(since)
+        return self.snapshot()
 
     def open(self, url: str) -> Dict[str, Any]:
         try:
@@ -960,6 +1055,7 @@ class Browser:
 
     def click(self, ref: int) -> Dict[str, Any]:
         session, local, _ = self._where(ref)
+        self._arm()
         x, y = self._js(CENTER_JS.replace("%I%", str(local)), session=session)
         if session is not None:
             dx, dy = self._frame_origin(session)
@@ -1174,9 +1270,12 @@ def _kind(it: Dict[str, Any]) -> str:
     return "link" if it["tag"] == "a" else (it["tag"] if it["tag"] not in ("input", "button") else (f"{it['tag']}[{it['type']}]" if it["type"] else it["tag"]))
 
 
+ROLES = {"textbox": ("input", "textarea"), "combobox": ("select",), "listbox": ("select",), "field": ("input", "textarea", "select")}      # other names for a kind of element
+
+
 def _matches(it: Dict[str, Any], contains: str, role: str) -> bool:
     """An element that has `contains` in its name, value or address, and is of the `role` (link, button, input, select, checkbox, text, password...)."""
-    if role and role.lower() not in {_kind(it).lower(), it["tag"], it.get("type") or it["tag"], "field" if it["tag"] in ("input", "textarea", "select") else ""}:
+    if role and role.lower() not in {_kind(it).lower(), it["tag"], it.get("type") or it["tag"]} and it["tag"] not in ROLES.get(role.lower(), ()):
         return False
     if contains:
         return contains.lower() in " ".join(str(it.get(k) or "") for k in ("name", "value", "href")).lower()
@@ -1195,26 +1294,34 @@ def describe(page: Dict[str, Any], hidden: Optional[set] = None, offset: int = 0
     end = start + len(shown_items)
     filtered = bool(contains or role)
     heading = "Elements:" if not (start or end < len(items) or filtered) else f"Elements ({start + 1 if shown_items else 0} to {end} of {len(items)}" + (f", of {len(page['items'])} on the page" if filtered else "") + "):"
-    lines = [f"URL: {page['url']}", f"Title: {page['title']}", heading]
-    for it in shown_items:
-        bits = [f"[{it['ref']}] {_kind(it)}", f"\"{it['name']}\""] + ([f"(in {it['frame']})"] if it.get("frame") else [])
-        for key in ("value", "href"):
-            if it.get(key):
-                bits.append(f"{key}={'(set)' if key == 'value' and hidden and _squeeze(it[key]) in hidden else it[key]}")
-        if "checked" in it:
-            bits.append("checked" if it["checked"] else "unchecked")
-        if it.get("options"):
-            bits.append("choices: " + "; ".join(it["options"]))
-        for flag in ("disabled", "required"):
-            if it.get(flag):
-                bits.append(flag)
-        lines.append(" ".join(bits))
+    lines = [f"URL: {page['url']}", f"Title: {page['title']}", heading] + [element_line(it, hidden) for it in shown_items]
+    if filtered and not items and page["items"]:
+        kinds: Dict[str, int] = {}
+        for it in page["items"]:
+            kinds[_kind(it)] = kinds.get(_kind(it), 0) + 1
+        lines.append("None. The page has: " + ", ".join(f"{n} {k}" for k, n in kinds.items()))
     if end < len(items):
         lines.append(f"... {len(items) - end} more elements not listed: read them with browser_read(offset={end}"
                      + (f", contains={contains!r}" if contains else "") + (f", role={role!r}" if role else "") + "), or find one with contains and role")
     if not (start or filtered) or words_from or words:
         lines += ["Text:", _words(page["text"], words_from, words)]
     return "\n".join(lines)
+
+
+def element_line(it: Dict[str, Any], hidden: Optional[set] = None) -> str:
+    """One element as the model reads it: its number, its kind, its name, and what it holds."""
+    bits = [f"[{it['ref']}] {_kind(it)}", f"\"{it['name']}\""] + ([f"(in {it['frame']})"] if it.get("frame") else [])
+    for key in ("value", "href"):
+        if it.get(key):
+            bits.append(f"{key}={'(set)' if key == 'value' and hidden and _squeeze(it[key]) in hidden else it[key]}")
+    if "checked" in it:
+        bits.append("checked" if it["checked"] else "unchecked")
+    if it.get("options"):
+        bits.append("choices: " + "; ".join(it["options"]))
+    for flag in ("disabled", "required"):
+        if it.get(flag):
+            bits.append(flag)
+    return " ".join(bits)
 
 
 def _words(text: str, first: int = 0, count: Optional[int] = None) -> str:
@@ -1247,17 +1354,56 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
     b = browser or Browser(profile_dir, headless, executable, allow_private, mask, persistent, consent, permissions, confirm, audit, auto, rules, cdp_url)
     b.mask = mask
     tool_name = f"{name_prefix}_{{}}".format
-    values: Dict[int, str] = {}                      # what the fields held at the last reading, by element number
+    numbers = acting.Numbers()
+    now: Dict[str, Any] = {"url": None, "items": {}, "seen": {}, "text": ""}      # the page as last read: its elements by number, and what of it the model was told
 
-    def shown(page: Dict[str, Any], **view: Any) -> str:
+    def numbered(page: Dict[str, Any]) -> Dict[str, Any]:
+        """The page with numbers that stay each element's own (another page has others, so an old number never presses something else); `raw` is the number the driver knows it by."""
         if url_check is not None and page.get("url"):                   # a click, a submit or a key can leave the page open led to, not only to where it was opened
             url_check(page["url"])
-        values.clear()
-        values.update({it["ref"]: str(it.get("value") or "") for it in page.get("items") or [] if it.get("ref")})
-        text = mask(describe(page, b.hidden, **view))
+        address = str(page.get("url") or "").split("#")[0]
+        if address != now["url"]:
+            now.update(url=address, seen={}, text="")
+        items = page.get("items") or []
+        given = numbers.assign([(address, it["tag"], it.get("type"), it["name"], it.get("href"), it.get("frame")) for it in items])
+        page = {**page, "items": [{**it, "ref": n, "raw": it.get("raw", it["ref"])} for it, n in zip(items, given)]}
+        now["items"] = {it["ref"]: it for it in page["items"]}
+        return page
+
+    def told(page: Dict[str, Any], text: str) -> str:
+        now["seen"], now["text"] = {n: element_line(it, b.hidden) for n, it in now["items"].items()}, mask(str(page.get("text") or ""))
         if b.notice:
             text, b.notice = b.notice + "\n" + text, ""
         return text
+
+    def shown(page: Dict[str, Any], **view: Any) -> str:
+        page = numbered(page)
+        text = mask(describe(page, b.hidden, **view))
+        if any(view.values()):                                          # a part of the page: what is compared later is the last whole reading
+            return text
+        return told(page, text)
+
+    def acted(page: Dict[str, Any], note: str = "") -> str:
+        """What the action did: the difference from what the model was told of this page, or the whole page when it is another one."""
+        seen, text, address = now["seen"], now["text"], now["url"]
+        page = numbered(page)
+        if not seen or address != now["url"]:
+            return mask(note) + told(page, mask(describe(page, b.hidden)))
+        lines, other = acting.changes(seen, {n: element_line(it, b.hidden) for n, it in now["items"].items()}, text, mask(str(page.get("text") or "")))
+        if other:
+            return mask(note) + told(page, mask(describe(page, b.hidden)))
+        if getattr(b, "asks_file", False):
+            b.asks_file = False
+            lines.append(f"The page asks for a file: give it with {tool_name('upload')}(path). No dialog was opened.")
+        said = "\n".join(lines) if lines else "Nothing changed on the page."
+        return mask(note) + told(page, mask(f"Still on {page['url']}\n{said}"))
+
+    def at(ref: Any) -> Dict[str, Any]:
+        """The element with this number on the page as last read."""
+        it = now["items"].get(ref) if isinstance(ref, int) and not isinstance(ref, bool) else None
+        if it is None:
+            raise BrowserError(f"no element has the number {ref} on this page now: read the page again ({tool_name('read')}, with contains= to find one element)")
+        return it
 
     def guard(fn: Callable[..., Any]) -> Callable[..., Any]:
         def run(**kw: Any) -> Any:
@@ -1299,7 +1445,7 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
 
     ref_prop = {"ref": {"type": "integer", "description": "the number of the element, from the last reading of the page"}}
     registry.register(tool_name("open"), "Opens a web page in the browser and reads it: numbered elements (links, buttons, fields) and the text. The page stays open: "
-                      f"{tool_name('click')}, {tool_name('type')}, {tool_name('select')} and {tool_name('upload')} act on its elements by number, surer and quicker than pressing on the screen. This browser has sign-ins "
+                      f"{tool_name('click')}, {tool_name('fill')} and {tool_name('upload')} act on its elements by number, surer and quicker than pressing on the screen. This browser has sign-ins "
                       "of its own: a site where the person is signed in in another browser can show signed out here, and it stays signed in here once you signed in. "
                       "When a site wants a sign-in here that the person already has in their own browser, open it there with open_on_desktop(target, program) and work on it with the computer tools.",
                       {"type": "object", "properties": shot_prop({"url": {"type": "string"}, "reload": {"type": "boolean", "description": "open it again though it was opened before in this request"}}),
@@ -1319,26 +1465,115 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
     registry.register(tool_name("read"), "Reads the page that is open again: its numbered elements, in pages or filtered with contains and role, and its text in words. "
                       "The numbers are those of the whole page, so an element found by a filter can be clicked at once.", {"type": "object", "properties": read_props},
                       EffectClass.PURE, guard(lambda **view: shown(b.snapshot(), **view)), untrusted=True)
-    registry.register(tool_name("click"), "Clicks an element of the page (a link, a button, a box to tick) and reads the page that follows.",
-                      {"type": "object", "properties": shot_prop(ref_prop), "required": ["ref"]}, EffectClass.IRREVERSIBLE, with_shot(guard(lambda ref: shown(b.click(ref)))), untrusted=True, outward=True)
+    registry.register(tool_name("click"), "Presses an element of the page by its number (a link, a button, a box to tick) and says what changed; the page that follows is given whole when it is another one.",
+                      {"type": "object", "properties": shot_prop(ref_prop), "required": ["ref"]}, EffectClass.IRREVERSIBLE, with_shot(guard(lambda ref: acted(b.click(at(ref)["raw"])))), untrusted=True, outward=True)
 
-    def type_into(ref: int, text: str, submit: bool = False, clear: bool = True) -> Any:
+    def put(ref: int, text: str, submit: bool = False, clear: bool = True) -> Dict[str, Any]:
+        """Types into the element with this number and returns the page; a value of the vault is filled in here, and only where its entry allows."""
+        raw = at(ref)["raw"]
         from_vault = secrets is not None and secrets.has_references(text)
         if from_vault:
-            host = b.host_for(ref)                                          # the site that would receive it: the frame's own, when the field is in one
+            host = b.host_for(raw)                                          # the site that would receive it: the frame's own, when the field is in one
             if b.insecure_public(host) and not b.insecure_ok(host):
-                return {"error": f"this page is not encrypted (http) and {host} is on the internet: a value from the vault would cross the network in the clear, and the person did not allow it"}
+                raise BrowserError(f"this page is not encrypted (http) and {host} is on the internet: a value from the vault would cross the network in the clear, and the person did not allow it")
             try:
                 text = secrets.resolve_tokens(text, destinations=[host])
                 b.hidden.add(_squeeze(text[:60]))                            # the page lists a field's value cut to 60 characters
             except Exception as e:                                          # the site is not one the entry names, the card is guarded, a code is missing
-                return {"error": str(e)}
-        held = "" if from_vault or not clear else values.get(ref, "")
-        page = b.type(ref, text, submit, clear, secret=from_vault)
-        note = f"The field held {held!r}: it was replaced.\n" if held.strip() and _squeeze(held) not in b.hidden else ""
-        return mask(note) + shown(page)
+                raise BrowserError(str(e)) from None
+        return b.type(raw, text, submit, clear, secret=from_vault)
 
-    registry.register(tool_name("type"), "Types text into a field of the page. Write {{vault:ENTRY.FIELD}} (or {{secret:NAME}}) for a value from the person's vault; "
+    def type_into(ref: int, text: str, submit: bool = False, clear: bool = True) -> str:
+        held = "" if not clear or (secrets is not None and secrets.has_references(text)) else str(at(ref).get("value") or "")
+        page = put(ref, text, submit, clear)
+        return acted(page, f"The field held {held!r}: it was replaced.\n" if held.strip() and _squeeze(held) not in b.hidden else "")
+
+    def put_value(ref: int, value: Any) -> Optional[Dict[str, Any]]:
+        """One field of a form given its value, by what it is: text, a choice of a list, a box ticked or not, a file. None when it already is as asked."""
+        it = at(ref)
+        kind = it.get("type") or ""
+        if kind in ("checkbox", "radio"):
+            wanted = acting.yes(value)
+            if wanted is None:
+                raise BrowserError(f"it is a {kind}: its value is true or false")
+            if kind == "radio" and not wanted:
+                raise BrowserError("a radio button is not taken away: choose another one of its group")
+            return b.click(it["raw"]) if wanted != bool(it.get("checked")) else None
+        if it["tag"] == "select":
+            return b.select(it["raw"], str(value))
+        if kind == "file":
+            return b.upload(it["raw"], files_of(value))
+        if it["tag"] in ("a", "button"):
+            raise BrowserError(f"it is a {_kind(it)}, not a field: press it with {tool_name('click')} or as then_click")
+        return put(ref, "" if value is None else str(value))
+
+    def fill(fields: Any, then_click: Optional[int] = None) -> str:
+        """Several fields in one go, and the button after them. It stops at the first that fails, and says which are done."""
+        try:
+            wanted = acting.fields_of(fields, "ref")
+        except ValueError as e:
+            raise BrowserError(str(e)) from None
+        before, done, page, failed = now["url"], 0, None, ""
+        plain = getattr(b, "fill", None) is not None and not any(secrets is not None and secrets.has_references(str(f["value"])) for f in wanted)
+        try:
+            if plain:
+                page, done, failed = b.fill([(at(f["ref"]), f["value"]) for f in wanted])
+                page = numbered(page) if page is not None and str(page.get("url") or "").split("#")[0] == before else page
+            else:
+                for f in wanted:
+                    out = put_value(f["ref"], f["value"])
+                    done += 1
+                    if out is not None:
+                        page = out
+                        if str(out.get("url") or "").split("#")[0] != before:
+                            break
+                        numbered(out)
+        except BrowserError as e:
+            failed = str(e)
+        note = f"Filled {done} of {len(wanted)} fields."
+        if failed:
+            note += f" Stopped at [{wanted[min(done, len(wanted) - 1)]['ref']}]: {failed}."
+        elif then_click is not None and now["url"] == before:
+            page = b.click(at(then_click)["raw"])
+            note += f" Then pressed [{then_click}]."
+        return acted(page if page is not None else b.snapshot(), note + "\n")
+
+    def wait_for(contains: str = "", gone: bool = False, seconds: float = WAIT_SECONDS) -> str:
+        """Waits until the page says something, or no longer does."""
+        limit = max(0.0, min(float(seconds), WAIT_MOST))
+        start, there = time.monotonic(), False
+        script = ("(() => { const want = %s, has = t => t.replace(/\\s+/g, ' ').toLowerCase().includes(want); "
+                  "return has((document.body ? document.body.innerText : '') + ' ' + document.title) || [...document.querySelectorAll('input[type=submit],input[type=button]')].some(e => has(e.value)); })()"
+                  % json.dumps(" ".join(str(contains).split()).lower()))
+        while True:
+            if contains:
+                try:
+                    there = bool(b.evaluate(script)) != bool(gone)
+                except BrowserError:
+                    there = False                                       # the page is going elsewhere
+            waited = time.monotonic() - start
+            if there or waited >= limit:
+                break
+            if cancelled():
+                raise BrowserError("stopped: the person pressed Stop")
+            time.sleep(min(0.4, max(0.05, limit - waited)))
+        words = f"{contains!r} {'is no longer' if gone else 'is'} on the page" if there else f"{contains!r} {'is still' if gone else 'is not'} on the page" if contains else "Waited"
+        return acted(b.snapshot(), f"{words}, after {time.monotonic() - start:.0f} s.\n")
+
+    if getattr(b, "evaluate", None) is not None:
+        registry.register(tool_name("wait"), "Waits until the page says something (`contains`) or no longer says it (`gone`), then says what changed: for an upload, a check, a result that takes time.",
+                          {"type": "object", "properties": {"contains": {"type": "string", "description": "the words to wait for, as the page writes them"},
+                                                            "gone": {"type": "boolean", "description": "wait until these words are gone (default false)"},
+                                                            "seconds": {"type": "number", "description": f"how long at most (default {WAIT_SECONDS:g}, up to {WAIT_MOST:g})"}}},
+                          EffectClass.PURE, guard(wait_for), untrusted=True)
+    registry.register(tool_name("fill"), "Fills several fields of the page in one call, whatever they are, and can press the button that follows: the quick way for every form. "
+                      "The value is the text of a field, the choice of a list, true or false for a box or a radio button, a full path for a file field. {{vault:ENTRY.FIELD}} works as in "
+                      f"{tool_name('type')}. Says what changed.",
+                      {"type": "object", "properties": {"fields": {"type": "array", "description": "the fields in order", "items": {"type": "object", "properties": {
+                          "ref": {"type": "integer", "description": "the number of the element"}, "value": {"type": "string", "description": "what to put in it"}}, "required": ["ref", "value"]}},
+                                                        "then_click": {"type": "integer", "description": "the number of the button to press when all are filled (optional)"}}, "required": ["fields"]},
+                      EffectClass.IRREVERSIBLE, guard(fill), untrusted=True, outward=True)
+    registry.register(tool_name("type"), "Types text into one field of the page (several: browser_fill). Write {{vault:ENTRY.FIELD}} (or {{secret:NAME}}) for a value from the person's vault; "
                       "it is filled in only on a site its entry names, and you never see it.",
                       {"type": "object", "properties": {**ref_prop, "text": {"type": "string"}, "submit": {"type": "boolean", "description": "press Enter after"},
                                                         "clear": {"type": "boolean", "description": "replace what is in the field (default true)"}},
@@ -1357,7 +1592,7 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
             return {"error": f"'{entry}' is not a login."}
 
         def places() -> tuple:
-            items = b.snapshot()["items"]
+            items = numbered(b.snapshot())["items"]
             inputs = [i for i in items if i["tag"] == "input" and not i.get("disabled")]
             pw = next((i for i in inputs if i["type"] == "password"), None)
             texty = [i for i in inputs if i["type"] in ("text", "email", "tel", "")]
@@ -1371,42 +1606,42 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
             return {"error": "No sign-in field was found on this page. Read the page and open the sign-in first."}
         out: Any = None
         if user is not None and "username" in fields["fields"]:
-            out = type_into(user["ref"], "{{vault:%s.username}}" % entry, False, True)
-            if isinstance(out, dict):
-                return out
+            out = put(user["ref"], "{{vault:%s.username}}" % entry)
             _, pw = places()
         if pw is not None and "password" in fields["fields"]:
-            out = type_into(pw["ref"], "{{vault:%s.password}}" % entry, submit, True)
-            if isinstance(out, dict):
-                return out
+            out = put(pw["ref"], "{{vault:%s.password}}" % entry, submit)
         elif submit and out is not None:
-            out = shown(b.press("Enter"))
-        return out if out is not None else {"error": f"'{entry}' has no user name or password to fill in."}
+            out = b.press("Enter")
+        return acted(out) if out is not None else {"error": f"'{entry}' has no user name or password to fill in."}
 
     registry.register(tool_name("sign_in"), "Signs in on the open page with a login from the person's vault: fills the user name and the password (never shown to you). "
                       f"Only on a site the entry names. If the page asks for a code, write {{{{vault:ENTRY.totp}}}} in the field with {tool_name('type')}.",
                       {"type": "object", "properties": {"entry": {"type": "string", "description": "the name of the login in the vault"},
                                                         "submit": {"type": "boolean", "description": "press Enter after the password"}}, "required": ["entry"]},
                       EffectClass.IRREVERSIBLE, guard(sign_in), untrusted=True, outward=True)
+    def files_of(path: Any) -> List[str]:
+        files = [p.strip() for p in str(path or "").split(";") if p.strip()]
+        missing = [p for p in files if not Path(p).is_absolute() or not Path(p).is_file()]
+        if not files or missing:
+            raise BrowserError(f"give the full path of a file on this PC (several separated by ;): not found {', '.join(missing) or path}")
+        return files
+
     if hasattr(b, "upload"):
-        def upload(path: str, ref: Optional[int] = None) -> Any:
-            files = [p.strip() for p in str(path or "").split(";") if p.strip()]
-            missing = [p for p in files if not Path(p).is_absolute() or not Path(p).is_file()]
-            if not files or missing:
-                return {"error": f"give the full path of a file on this PC (several separated by ;): not found {', '.join(missing) or path}"}
-            return shown(b.upload(ref, files))
+        def upload(path: str, ref: Optional[int] = None) -> str:
+            files = files_of(path)
+            return acted(b.upload(at(ref)["raw"] if ref is not None else None, files))
 
         registry.register(tool_name("upload"), "Puts a file of this PC (a CV, a manuscript, a picture) in a file field of the page, without the file dialog: the number of the field "
-                          "or of the button that would open the dialog; none for the page's first file field.",
+                          "or of the button that would open the dialog; none for the one the page just asked for, or its first.",
                           {"type": "object", "properties": {"path": {"type": "string", "description": "the full path of the file; several separated by ;"},
                                                             **{k: {**v, "description": v["description"] + " (optional)"} for k, v in ref_prop.items()}},
                            "required": ["path"]}, EffectClass.IRREVERSIBLE, guard(upload), untrusted=True, outward=True)
     registry.register(tool_name("select"), "Chooses an option in a list of the page, by its value or its visible text.",
                       {"type": "object", "properties": shot_prop({**ref_prop, "value": {"type": "string"}}), "required": ["ref", "value"]}, EffectClass.IRREVERSIBLE,
-                      with_shot(guard(lambda ref, value: shown(b.select(ref, value)))), untrusted=True, outward=True)
+                      with_shot(guard(lambda ref, value: acted(b.select(at(ref)["raw"], value)))), untrusted=True, outward=True)
     registry.register(tool_name("press"), "Presses a key: Enter, Tab, Escape, Backspace, the arrows or Space.",
                       {"type": "object", "properties": shot_prop({"key": {"type": "string", "enum": list(KEYS)}}), "required": ["key"]}, EffectClass.IRREVERSIBLE,
-                      with_shot(guard(lambda key: shown(b.press(key)))), untrusted=True, outward=True)
+                      with_shot(guard(lambda key: acted(b.press(key)))), untrusted=True, outward=True)
     registry.register(tool_name("back"), "Goes back to the page before.", {"type": "object", "properties": shot_prop({})}, EffectClass.IRREVERSIBLE,
-                      with_shot(guard(lambda: shown(b.back()))), untrusted=True)
+                      with_shot(guard(lambda: acted(b.back()))), untrusted=True)
     return b

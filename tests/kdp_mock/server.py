@@ -177,8 +177,18 @@ def make_handler(site: Site) -> type:
             out["cover_needed"] = cover_needed(b)
             return out
 
+        def _signed_in(self) -> bool:
+            """The sign-in is in the browser: what does not come from one is sent to the sign-in page."""
+            if self.headers.get("Sec-Fetch-Mode"):
+                return True
+            site.note("not from a browser", path=self.path)
+            self._send("<h1>Sign in</h1>", 401, "text/html")
+            return False
+
         def do_GET(self) -> None:
             path = urllib.parse.urlparse(self.path).path
+            if not self._signed_in():
+                return
             if path == "/api/books":
                 return self._send([self._view(b) for b in site.books])
             if path.startswith("/api/books/"):
@@ -194,6 +204,8 @@ def make_handler(site: Site) -> type:
         def do_POST(self) -> None:
             path = urllib.parse.urlparse(self.path).path
             raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            if not self._signed_in():
+                return
             if path == "/api/new":
                 b = site.new()
                 site.note("new", id=b["id"])

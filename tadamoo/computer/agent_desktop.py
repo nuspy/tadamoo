@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from tadamoo.acting import yes
 from tadamoo.computer.backend import Backend, ComputerError, Monitor, Target, UiNode, Window
 from tadamoo.sandbox import cancelled
 
@@ -35,6 +36,7 @@ TREE_DEPTH = 14
 ALWAYS_HEADED = {"mouse-click", "mouse-move", "mouse-wheel", "drag", "double-click", "triple-click", "hover"}
 WINDOWS_HEADED = {"type", "right-click", "focus"}
 # On other systems these are tried without the pointer first; a refusal for want of physical input (POLICY_DENIED) is tried once with it.
+SAID_STATES = ("checked", "unchecked", "mixed", "selected", "expanded", "collapsed", "readonly")      # the states of an element the model is told
 RETRY_HEADED = {"type", "right-click", "focus", "focus-window", "scroll"}
 # From MODERN: asked for with real input at once, because refusing them is what the program does by default.
 MODERN_HEADED = {"press", "clipboard-set", "clipboard-clear", "focus-window"}
@@ -252,7 +254,7 @@ class AgentDesktopBackend(Backend):
                 total[0] += 1
                 if len(nodes) < limit:
                     nodes.append(UiNode(len(nodes) + 1, str(n.get("role") or ""), str(n.get("name") or ""), int(b["x"]), int(b["y"]), int(b["width"]), int(b["height"]), depth,
-                                        "disabled" not in states, str(n.get("value") or ""), str(n.get("ref_id") or "")))
+                                        "disabled" not in states, str(n.get("value") or ""), " ".join(s for s in SAID_STATES if s in states), str(n.get("ref_id") or "")))
             for c in n.get("children") or []:
                 walk(c, depth + (1 if shows else 0))
 
@@ -343,6 +345,25 @@ class AgentDesktopBackend(Backend):
 
     def type_into(self, ref: str, text: str) -> str:
         return self._act("type", [ref, "--stdin"], stdin=text)
+
+    def set_value(self, ref: str, role: str, value: str) -> str:
+        kind = role.lower().replace(" ", "")
+        if kind in ("checkbox", "switch", "togglebutton", "radiobutton", "radio"):
+            wanted = yes(value)
+            if wanted is None:
+                raise ComputerError(f"it is a {role}: its value is true or false")
+            if kind in ("radiobutton", "radio"):
+                if not wanted:
+                    raise ComputerError("a radio button is not taken away: choose another one of its group")
+                return self._act("click", [ref])
+            return self._act("check" if wanted else "uncheck", [ref])
+        if kind in ("combobox", "list", "listbox", "popupbutton"):
+            try:
+                return self._act("select", [ref, value])
+            except AdError as e:
+                if e.code not in ("ACTION_NOT_SUPPORTED", "INVALID_ARGS") or e.retry == "unsafe":
+                    raise                                        # an editable list takes its text
+        return self._act("set-value", [ref, "--stdin"], stdin=value)
 
     def type_focus(self, text: str) -> str:
         """Types into the element that has the keyboard focus (found in the window in front); the person clicks a field first, or the model does with computer_click."""

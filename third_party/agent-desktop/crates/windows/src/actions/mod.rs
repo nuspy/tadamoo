@@ -19,6 +19,7 @@ pub(crate) mod native_window;
 pub(crate) mod physical_click;
 pub(crate) mod physical_keyboard;
 pub(crate) mod physical_target;
+pub(crate) mod press_button;
 pub(crate) mod scroll;
 pub(crate) mod scroll_into_view;
 pub(crate) mod scroll_ladder;

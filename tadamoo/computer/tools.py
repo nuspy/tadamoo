@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from tadamoo.acting import fields_of
 from tadamoo.computer.backend import Backend, ComputerError, UiNode, Window, pick_backend
 from tadamoo.computer.session import BUTTONS, MAX_NOTCHES, MAX_TEXT, MAX_WAIT, SAME_SHARE, SCALE, TREE_LIMIT, WINDOWS_SHOWN, Computer, changed
 
@@ -83,16 +84,25 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
     def with_shot(fn: Callable[..., Any]) -> Callable[..., Any]:
         """The action, what it did to the screen, and the picture of the screen it led to when `screenshot` is true, with the answer to `question` when there is one."""
         def run(screenshot: bool = False, question: str = "", **kw: Any) -> Any:
-            before = c.glimpse()
+            standing, before = c.standing() if c.followed is not None else {}, c.glimpse()
             out = fn(**kw)
             if not isinstance(out, str):
                 return out
             sleep(SETTLE)
             share = changed(before, c.glimpse())
+            by_elements = c.after(standing, node_line)
             if share is not None:
-                said = "Nothing visible changed on the screen." if share <= SAME_SHARE else f"The screen changed (about {max(1, round(share * 100))}% of it)."
-                front = c.front()
-                out = out.replace(" " + UNCONFIRMED, "") + " " + said + (f" In front: {mask(front)}." if front else "")
+                known = by_elements is not None and (by_elements[1] or by_elements[2])      # what changed is told below: the window can be behind another one
+                said = ("" if known else "Nothing visible changed on the screen.") if share <= SAME_SHARE else f"The screen changed (about {max(1, round(share * 100))}% of it)."
+                ahead = c.front()
+                out = out.replace(" " + UNCONFIRMED, "") + (" " + said if said else "") + (f" In front: {mask(ahead)}." if ahead else "")
+            if by_elements is not None:
+                target, lines, nodes = by_elements
+                where = f"{mask(target.title)[:60]!r} ({target.app})"
+                if nodes:
+                    out += f"\nElements of {where}:\n" + "\n".join(node_line(n) for n in nodes)
+                else:
+                    out += f"\nIn {where}: " + ("\n" + mask("\n".join(lines)) if lines else "none of its elements changed.")
             if screenshot or question:
                 try:
                     return out + "\n" + (look(str(question)) if question else take())
@@ -100,6 +110,11 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
                     return out + f"\nNo picture: {e}"
             return out
         return run
+
+    def node_line(n: UiNode) -> str:
+        """One element of a window as the model reads it, without its place (what moved has not changed)."""
+        return (f"{'  ' * min(n.depth, 8)}[{n.id}] {n.role} {mask(n.name)[:80]!r}" + ("" if n.enabled else " [disabled]") + (f" {n.states}" if n.states else "")
+                + (f" value={mask(n.value)[:60]!r}" if n.value else ""))
 
     def shot_prop(props: Dict[str, Any]) -> Dict[str, Any]:
         if screenshots is None:
@@ -148,11 +163,12 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
         if not nodes:
             return f"{target.title[:60]!r} gave no elements on this screen: look at a picture instead."
         lines = []
+        if not words:
+            c.told[target.id] = {n.id: node_line(n) for n in nodes}
         for n in nodes:
-            extra = ("" if n.enabled else " [disabled]") + (f" value={mask(n.value)[:60]!r}" if n.value else "")
-            lines.append(f"{'  ' * min(n.depth, 8)}[{n.id}] {n.role} {mask(n.name)[:80]!r} ({n.width}x{n.height} at {n.left},{n.top}){extra}")
+            lines.append(f"{node_line(n)} ({n.width}x{n.height} at {n.left},{n.top})")
         note = f"\nNote: {c.backend.tree_note}" if c.backend.tree_note else ""
-        return (f"Elements of {target.title[:60]!r} ({target.app}); click one by its number with computer_click(element=N). The numbers end when something is clicked, typed or scrolled.\n"
+        return (f"Elements of {target.title[:60]!r} ({target.app}); press one by its number with computer_click(element=N), fill fields with computer_fill. A number stays its element's own while it is there.\n"
                 + "\n".join(lines) + note)
 
     reg("computer_ui_tree", "Reads the accessibility tree of a window (the one in front by default): numbered elements with a role, a name and a rectangle. It is how a model that "
@@ -163,7 +179,7 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
         lambda window=None, limit=TREE_LIMIT, contains="": tree_text(*c.ui_tree(window, 400 if contains else limit), str(contains or "")))
     reg("computer_move", "Moves the mouse pointer to a place.", shot_prop(at), EffectClass.IRREVERSIBLE, with_shot(lambda x=None, y=None, element=None: c.move(x, y, element)))
     reg("computer_click", "Clicks at a place: x and y of the last picture, or an element number from computer_ui_tree. Left, right or middle button; double for a double click. The result says whether the "
-        "screen changed and what is in front. " + HONEST,
+        "screen changed, what is in front and, once the window was read with computer_ui_tree, what changed in it. " + HONEST,
         shot_prop({**at, "button": {"type": "string", "enum": list(BUTTONS), "description": "default left"}, "double": {"type": "boolean", "description": "a double click"}}),
         EffectClass.IRREVERSIBLE, with_shot(lambda x=None, y=None, element=None, button="left", double=False: c.click(x, y, element, button, bool(double))), outward=True)
     reg("computer_drag", "Presses the left button at one place, moves to another and lets go: moving a window, a slider, a selection, a file.",
@@ -185,6 +201,39 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
         out = c.type_text(text, x, y, element, secret=from_vault)
         return out
 
+    def fill(fields: Any, then_click: Optional[int] = None) -> Any:
+        try:
+            wanted = fields_of(fields, "element")
+        except ValueError as e:
+            return {"error": str(e)}
+        values, vault = [], False
+        for f in wanted:
+            text = "" if f["value"] is None else str(f["value"])
+            if secrets is not None and secrets.has_references(text):
+                vault = True
+                try:
+                    text = secrets.resolve_tokens(text, destinations=[c.foreground_app()])       # a value limited to named sites is not typed into a program
+                except Exception as e:
+                    return {"error": str(e)}
+            values.append((f["element"], text))
+        button = c.elements.get(then_click) if then_click is not None else None
+        if then_click is not None and button is None:
+            return {"error": f"no element has the number {then_click} in the window now: find it with computer_ui_tree(contains=...)"}
+        done, why = c.fill(values, vault)
+        out = f"Filled {done} of {len(values)} fields."
+        if why:
+            return out + f" Stopped at [{values[done][0]}]: {why}"
+        if button is not None:
+            c.elements[button.id] = button                               # it was there before the fields were filled
+            out += " " + c.click(None, None, button.id)
+        return out
+
+    reg("computer_fill", "Fills several fields of a window in one call, by the numbers of computer_ui_tree, and can press the button that follows: the quick way for every form or dialog. "
+        "The value is the whole text of a field (it replaces what is there), the choice of a list, true or false for a box or a radio button. {{vault:ENTRY.FIELD}} works as in computer_type_text. " + WHOSE,
+        shot_prop({"fields": {"type": "array", "description": "the fields in order", "items": {"type": "object", "properties": {
+            "element": {"type": "integer", "description": "the number of the element"}, "value": {"type": "string", "description": "what to put in it"}}, "required": ["element", "value"]}},
+                   "then_click": {"type": "integer", "description": "the number of the button to press when all are filled (optional)"}}),
+        EffectClass.IRREVERSIBLE, with_shot(fill), ["fields"], outward=True)
     reg("computer_type_text", f"Types text where the keyboard focus is (or after a click on the place or element given), up to {MAX_TEXT} characters. Write {{{{vault:ENTRY.FIELD}}}} (or "
         "{{secret:NAME}}) for a value from the person's vault: it is typed without you seeing it, but only an entry that names no site can be typed into a program, and after "
         "that a picture of the screen asks the person first. Use computer_key for Enter, Tab and shortcuts. " + WHOSE + " " + HONEST,
@@ -202,11 +251,20 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
 
         reg("computer_clipboard_set", "Puts text on the clipboard, replacing what is there (then paste it with computer_key Ctrl+V). Never for a value from the vault.",
             {"text": {"type": "string"}}, EffectClass.IRREVERSIBLE, clipboard_set, ["text"], outward=True)
-    reg("computer_wait", f"Waits (up to {MAX_WAIT:g} seconds) for something on the screen to load or open, then look again.",
-        {"seconds": {"type": "number", "description": "how long"}}, EffectClass.PURE, lambda seconds: c.wait(seconds), ["seconds"])
+    def wait(seconds: float = 30.0, contains: str = "", gone: bool = False) -> str:
+        if not contains:
+            return c.wait(seconds)
+        there, spent = c.wait_for(str(contains), bool(gone), seconds)
+        state = ("is no longer there" if gone else "is there") if there else ("is still there" if gone else "is not there")
+        return f"{contains!r} {state}, after {spent:.0f} s."
+
+    reg("computer_wait", f"Waits (up to {MAX_WAIT:g} seconds) until the window in front, or the one you work on, says something (`contains`) or no longer says it (`gone`), and says what changed; "
+        "without `contains` it waits the seconds given.",
+        {"contains": {"type": "string", "description": "the words to wait for, as the window writes them"}, "gone": {"type": "boolean", "description": "wait until these words are gone (default false)"},
+         "seconds": {"type": "number", "description": "how long at most (default 30)"}}, EffectClass.PURE, with_shot(wait))
     return c
 
 
 def tool_names() -> List[str]:
     return ["computer_screenshot", "computer_list_windows", "computer_focus_window", "computer_ui_tree", "computer_move", "computer_click", "computer_drag", "computer_scroll",
-            "computer_type_text", "computer_key", "computer_wait", "computer_clipboard_get", "computer_clipboard_set"]
+            "computer_fill", "computer_type_text", "computer_key", "computer_wait", "computer_clipboard_get", "computer_clipboard_set"]

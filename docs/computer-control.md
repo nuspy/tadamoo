@@ -17,14 +17,19 @@ It is **on by default** (the permission levels decide what runs, as for every to
 | `computer_move`, `computer_click`, `computer_drag`, `computer_scroll` | irreversible | mouse: by `x`,`y` of the last picture or by `element` number; left, right, middle, double; drag by points or elements; wheel notches in four directions |
 | `computer_type_text` | irreversible | types text at the keyboard focus (or after a click on the place given); `{{vault:ENTRY.FIELD}}` and `{{secret:NAME}}` work as in the browser forms |
 | `computer_key` | irreversible | a key or combination: `Enter`, `Ctrl+C`, `Alt+Tab`, `Win+D`, `F5`...; `times` repeats |
-| `computer_wait` | pure | waits up to 30 seconds |
+| `computer_fill` | irreversible | several fields of a window in one call, by number: the text of a field, the choice of a list, true or false for a box or a radio button; `then_click` presses the button after them |
+| `computer_wait` | pure | waits until a window says some words (`contains`), or no longer does (`gone`), up to 180 seconds; without words it waits the seconds given |
+
+**One way of working for pages and windows** (`tadamoo/acting.py`, shared with the browser tools; the paragraph `METHOD` tells it to the model once): read once, act by number, fill a whole form in one call, go on from
+what the action says it changed. Once a window was read with `computer_ui_tree`, every action answers with the difference in its elements (new, changed, gone), or with the whole of the window the program opened, also when
+it is behind another one.
 
 Every action takes `screenshot: true` to also keep a picture of the screen it led to (when the conversation can keep files), and `question` to have that picture read in the same call: act,
 look and answer in one step. `computer_screenshot` takes `question` too, and `computer_ui_tree` takes `contains` to list only the elements with a text. The result of an action says whether the
 screen changed (two small pictures compared, kept nowhere, none after a value from the vault was typed) and which window is in front.
 
 **Coordinates.** The model gives positions on a 0-1000 scale of the *last picture* (0,0 top left), the scale `analyze_image` answers in, so nothing is converted by hand; the session turns them into real pixels (`Computer.view`). A click needs a picture, or the numbers of a `computer_ui_tree`, first.
-An element number stands for the centre of its rectangle and **ends** after a click, key, typing, scroll or focus (the screen has changed; read the tree again). A picture of a window gives
+An element number stands for the centre of its rectangle and stays that element's own while it is there: other elements that come and go do not move it, and the number of one that went away presses nothing. A picture of a window gives
 coordinates relative to that window.
 
 ## Which screen

@@ -5,6 +5,7 @@ from tadamoo import function_levels
 import argparse
 import hashlib
 import json
+import logging
 import os
 import re
 import sys
@@ -1088,6 +1089,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         from tadamoo.browser import find_browser, register_browser_tools
         if cfg.browser_cdp_url or find_browser():
             ab = _agent_browser(cfg, secrets, permissions, audit, data, find_browser()) if cfg.browser_backend == "agent-browser" else None
+            if ab is None and cfg.browser_backend == "agent-browser":
+                logging.getLogger("tadamoo").warning("agent-browser is not installed here (tools/vendored/agent-browser): the pages are driven by TaDaMoo's own driver")
             browser = register_browser_tools(registry, secrets, profile_dir=cfg.browser_profile or data / "browser", headless=cfg.browser_headless, browser=ab,
                                              allow_private=cfg.browser_private, persistent=bool(cfg.browser_profile), consent=cfg.browser_consent,
                                              permissions=cfg.browser_permissions, confirm=lambda tool, args: bool(permissions.confirm_callback and permissions.confirm_callback(tool, args)),
@@ -1239,7 +1242,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         registry.default_timeout = cfg.tool_timeout or None
     for name, seconds in cfg.tool_timeouts.items():
         registry.set_timeout(name, seconds)
-    from tadamoo import tool_list
+    from tadamoo import acting, tool_list
     registry.usage = tool_list.Usage(user_data_dir() / "tools" / "usage.json")      # how often each tool is run: it decides which are defined whole
     registry.on_call = registry.usage.add
     if cfg.cold_tools:
@@ -1252,6 +1255,9 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         scripting.register(registry, lambda: agent, workspace)
     if cfg.instruction_blocks:
         builder.pin("discipline", instruction_blocks(registry.names()))
+    working = acting.method(registry.names())
+    if working:
+        builder.pin("acting", working)                            # how to work on a page or in a window: one way, for both families of tools
     edits = lambda: len(sandbox.changes)                       # the file changes recorded so far: progress for the loop guard, and what the gate looks at
     own_checks = clean_commands(cfg.verify_commands)
 

@@ -172,3 +172,16 @@ if __name__ == "__main__":
 def test_the_build_leaves_the_python_environment_of_the_running_program_alone():
     script = (Path(__file__).resolve().parents[1] / "tools" / "windows" / "Build-Engine.ps1").read_text(encoding="utf-8")
     assert "-DBASALT_PYTHON_ENV=OFF" in script
+
+
+def test_what_git_does_not_carry_is_made_the_same_in_the_copy(tmp_path):
+    source, target = tmp_path / "a", tmp_path / "b"
+    (source / "x").mkdir(parents=True)
+    (source / "x" / "program.exe").write_bytes(b"new")
+    (source / "same.txt").write_text("same", encoding="utf-8")
+    target.mkdir()
+    (target / "gone.txt").write_text("old", encoding="utf-8")
+    assert lr.mirror(source, target) == 3
+    assert (target / "x" / "program.exe").read_bytes() == b"new" and (target / "same.txt").exists() and not (target / "gone.txt").exists()
+    assert lr.mirror(source, target) == 0                  # nothing to do the second time
+    assert "tools/vendored" in lr.CARRIED                    # agent-browser and agent-desktop: without them the tools work with less

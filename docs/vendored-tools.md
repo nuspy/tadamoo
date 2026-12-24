@@ -14,11 +14,14 @@ Only what compiles is kept: documentation, sites, images, benchmarks, evals, scr
 
 ## Updating
 
-`python tools/vendor_update.py agent-desktop [tag]` and `... agent-browser [tag]` download the release's source (the latest without a tag), replace the kept paths, apply every `third_party/<name>/patches/*.patch` (made against the upstream tree) and rewrite `UPSTREAM.md`. A patch that no longer applies stops the update and is kept to be fixed. There are no patches now. After an update: run the tests (`tests/test_computer*.py`, `tests/test_browser_ab*.py`, and `TADAMOO_TEST_AGENT_BROWSER=<program> pytest tests/test_browser.py`), then the workflow.
+`python tools/vendor_update.py agent-desktop [tag]` and `... agent-browser [tag]` download the release's source (the latest without a tag), replace the kept paths, apply every `third_party/<name>/patches/*.patch` (made against the upstream tree) and rewrite `UPSTREAM.md`. A patch that no longer applies stops the update and is kept to be fixed. The patches are below. After an update: run the tests (`tests/test_computer*.py`, `tests/test_browser_ab*.py`, and `TADAMOO_TEST_AGENT_BROWSER=<program> pytest tests/test_browser.py`), then the workflow.
 
 ## Local patches
 
 `third_party/agent-desktop/patches/0001-fast-saved-refs.patch` (applied again at every update): with `AGENT_DESKTOP_FAST_REFS=1`, a ref without an element token that was unique at capture is resolved by landing at its recorded path and confirming the landed element against its recorded predicate, without counting the whole window. A ref scoped by a chain of ancestors also needs each ancestor to be one of the elements the descent passed through, in order, each matched by exactly one of them and by more than its role (`PlatformAdapter::resolve_locator_trail`, implemented for Windows). Any other ref, and any landing that does not confirm, takes the full resolution. Off in the program by default: the count is what refuses a ref that became ambiguous after its capture; TaDaMoo turns it on (computer-control.md). On Windows (Explorer, 213 refs) it applies to about three quarters of them, at about 55 to 85 ms instead of 250 to 480 ms, and gave the same element as the full resolution for every ref of three windows.
+
+`third_party/agent-desktop/patches/0002-posted-button-press.patch`: a classic Windows button (user32, WinForms, VCL: a window of its own) is pressed by a posted message instead of the accessibility default action. That
+action runs the button's handler inside the call, so a handler that opens a modal dialog held the call (about 7 s) and left every window of the program unreadable until the dialog closed.
 
 ## Building
 

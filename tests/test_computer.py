@@ -164,12 +164,12 @@ def test_the_tools_sit_in_the_effect_classes_and_are_marked_like_the_browser_one
     registry = rig[0]
     got = {n: registry.get(n) for n in registry.names()}
     assert set(got) == {"computer_screenshot", "computer_list_windows", "computer_focus_window", "computer_ui_tree", "computer_move", "computer_click", "computer_drag", "computer_scroll",
-                        "computer_type_text", "computer_key", "computer_wait"}
+                        "computer_fill", "computer_type_text", "computer_key", "computer_wait"}
     assert got["computer_screenshot"].effect == EffectClass.REVERSIBLE
     assert all(got[n].effect == EffectClass.PURE for n in ("computer_list_windows", "computer_ui_tree", "computer_wait"))
     assert all(got[n].effect == EffectClass.IRREVERSIBLE for n in ("computer_click", "computer_drag", "computer_type_text", "computer_key", "computer_move", "computer_scroll", "computer_focus_window"))
     assert all(got[n].untrusted for n in got)
-    assert all(got[n].outward for n in ("computer_click", "computer_drag", "computer_type_text", "computer_key"))
+    assert all(got[n].outward for n in ("computer_click", "computer_drag", "computer_fill", "computer_type_text", "computer_key"))
     assert not got["computer_ui_tree"].outward
     assert "Slower" in got["computer_click"].description and "say so" in got["computer_click"].description          # the honest description
 
@@ -231,14 +231,15 @@ def test_a_window_picture_is_the_window_and_gives_its_own_coordinates(rig):
 def test_the_tree_is_numbered_and_an_element_is_clicked_by_number_at_its_centre(rig):
     registry, backend, computer, audit, *_ = rig
     tree = call(registry, "computer_ui_tree")
-    assert "[2] Button 'Save' (80x30 at 700,120)" in tree and "[3] Edit 'Text'" in tree and "value='hello'" in tree
+    assert "[2] Button 'Save' (80x30 at 700,120)" in tree and "[3] Edit 'Text' value='hello'" in tree
     assert backend.events[0] == ("tree", 10, 150)
     out = call(registry, "computer_click", element=2, button="right", double=True)
     assert out.startswith("Clicked right twice at element 2 (Button 'Save') at screen position 740,135")
     assert ("move", 740, 135) in backend.events
     assert [e for e in backend.events if e[0] == "button"] == [("button", "right", True), ("button", "right", False)] * 2
-    assert "no element 2" in call(registry, "computer_click", element=2)["error"]          # the numbers end after a click
-    assert "no element 99" in call(registry, "computer_click", element=99)["error"]
+    assert "none of its elements changed" in out                                           # the window worked on is read again: what the action did to it
+    assert not isinstance(call(registry, "computer_click", element=2), dict)               # a number stays its element's own
+    assert "no element has the number 99" in call(registry, "computer_click", element=99)["error"]
 
 
 def test_move_scroll_and_drag(rig):
@@ -277,8 +278,8 @@ def test_typing_keys_and_the_wait(rig):
     assert call(registry, "computer_key", combo="Ctrl+Shift+S", times=2).startswith("Pressed ctrl+shift+s 2 times.")
     assert backend.events[:6] == [("key", "ctrl", True), ("key", "shift", True), ("key", "s", True), ("key", "s", False), ("key", "shift", False), ("key", "ctrl", False)]
     assert "not a modifier" in call(registry, "computer_key", combo="a+b")["error"]
-    assert call(registry, "computer_wait", seconds=0.6) == "Waited 0.6 second(s)."
-    assert call(registry, "computer_wait", seconds=500) == "Waited 30 second(s)."
+    assert call(registry, "computer_wait", seconds=0.6).startswith("Waited 0.6 second(s).")
+    assert call(registry, "computer_wait", seconds=500).startswith("Waited 180 second(s).")
     assert "at most" in call(registry, "computer_type_text", text="x" * 2001)["error"]
 
 
@@ -287,7 +288,53 @@ def test_typing_into_an_element_clicks_it_first(rig):
     call(registry, "computer_ui_tree")
     backend.events.clear()
     call(registry, "computer_type_text", text="ab", element=3)
-    assert backend.events[0] == ("move", 500, 410) and backend.events[-2:] == [("char", "a"), ("char", "b")]
+    assert backend.events[0] == ("move", 500, 410) and [e for e in backend.events if e[0] == "char"] == [("char", "a"), ("char", "b")]
+
+
+def test_after_an_action_the_model_is_told_what_changed_in_the_window_it_works_on(rig):
+    registry, backend, *_ = rig
+    call(registry, "computer_ui_tree")
+    backend.nodes = [backend.nodes[0], UiNode(2, "Text", "Saved", 300, 120, 80, 30, depth=1), backend.nodes[1], UiNode(4, "Edit", "Text", 110, 160, 780, 500, depth=1, value="bye")]
+    out = call(registry, "computer_click", element=2)
+    assert "New:\n  [5] Text 'Saved'" in out and "Changed:\n  [3] Edit 'Text' value='bye'" in out and "'Save'" not in out.split("New:")[1]      # Save is as it was, and still number 2
+
+
+def test_a_window_the_program_opens_is_told_whole_though_it_is_behind_another_and_after_it_the_work_goes_back(rig):
+    registry, backend, *_ = rig
+    call(registry, "computer_ui_tree")
+    main, dialog = backend.nodes, Window(20, "Confirm", "notepad.exe", 200, 200, 300, 200)
+
+    def button(name, down):
+        backend.events.append(("button", name, down))
+        if not down:                                                                       # the first press opens the question, the second closes it
+            opened = dialog not in backend.wins
+            backend.wins.append(dialog) if opened else backend.wins.remove(dialog)
+            backend.nodes = [UiNode(1, "Text", "Sure?", 210, 210, 80, 20), UiNode(2, "Button", "Yes", 220, 240, 50, 20)] if opened else main
+    backend.button = button
+    out = call(registry, "computer_click", element=2)
+    assert "Elements of 'Confirm' (notepad.exe):" in out and "Button 'Yes'" in out
+    yes = int(out.split("] Button 'Yes'")[0].rsplit("[", 1)[1])
+    assert "In 'Notepad' (notepad.exe): none of its elements changed." in call(registry, "computer_click", element=yes)
+
+
+def test_a_form_is_filled_in_one_call_and_its_button_pressed(rig):
+    registry, backend, *_ = rig
+    call(registry, "computer_ui_tree")
+    backend.events.clear()
+    out = call(registry, "computer_fill", fields=[{"element": 3, "value": "ab"}], then_click=2)
+    assert out.startswith("Filled 1 of 1 fields. Clicked left at element 2 (Button 'Save')")
+    assert [e for e in backend.events if e[0] in ("move", "char")] == [("move", 500, 410), ("char", "a"), ("char", "b"), ("move", 740, 135)]
+    assert ("key", "a", True) in backend.events and ("key", "delete", True) in backend.events      # what the field held is replaced
+    assert "no element has the number 9" in str(call(registry, "computer_fill", fields=[{"element": 9, "value": "x"}]))
+    assert "needs `element`" in call(registry, "computer_fill", fields=[{"value": "x"}])["error"]
+
+
+def test_the_wait_ends_when_the_window_says_the_words(rig):
+    registry, backend, *_ = rig
+    call(registry, "computer_ui_tree")
+    assert call(registry, "computer_wait", contains="save").startswith("'save' is there, after 0 s.")
+    assert call(registry, "computer_wait", contains="never", seconds=0).startswith("'never' is not there")
+    assert call(registry, "computer_wait", contains="never", gone=True).startswith("'never' is no longer there")
 
 
 def test_a_value_from_the_vault_is_typed_without_being_seen_and_the_next_picture_asks(rig):

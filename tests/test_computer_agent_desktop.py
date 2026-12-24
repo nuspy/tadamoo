@@ -16,7 +16,7 @@ from test_computer import FakeBackend  # noqa: E402
 
 from tadamoo.computer import ComputerPrefs, find_agent_desktop, pick_backend, register_computer_tools  # noqa: E402
 from tadamoo.computer.agent_desktop import AdCli, AgentDesktopBackend  # noqa: E402
-from tadamoo.computer.backend import UnsupportedBackend  # noqa: E402
+from tadamoo.computer.backend import ComputerError, UnsupportedBackend  # noqa: E402
 from tadamoo.sandbox import cancel_scope  # noqa: E402
 from tadamoo.secrets_broker import SecretsBroker  # noqa: E402
 from tadamoo.tools.registry import ToolRegistry  # noqa: E402
@@ -266,7 +266,21 @@ def test_an_error_says_what_to_do_and_whether_repeating_is_safe(rig):
 def test_a_delivery_that_was_not_confirmed_is_said(rig):
     rig.call("computer_ui_tree")
     rig.set("click", ok("click", {"disposition": {"delivery": "delivered_unverified", "retry": "unsafe"}}))
-    assert rig.call("computer_click", element=1).endswith("Nothing visible changed on the screen. In front: 'Notepad' (notepad.exe).")      # what the screen shows says more than "not confirmed"
+    assert "Nothing visible changed on the screen. In front: 'Notepad' (notepad.exe)." in rig.call("computer_click", element=1)      # what the screen shows says more than "not confirmed"
+
+
+def test_each_field_of_a_form_gets_its_value_the_way_its_kind_takes_it(rig):
+    set_value = rig.backend.set_value
+    set_value("@s:e1", "textfield", "a long text")
+    set_value("@s:e2", "checkbox", "true")
+    set_value("@s:e3", "checkbox", "no")
+    set_value("@s:e4", "combobox", "Italy")
+    set_value("@s:e5", "radiobutton", "true")
+    assert [rig.sent(c)[0]["argv"][-len(tail):] for c, tail in (("set-value", ["@s:e1", "--stdin"]), ("check", ["@s:e2"]), ("uncheck", ["@s:e3"]), ("select", ["@s:e4", "Italy"]), ("click", ["@s:e5"]))] == [
+        ["@s:e1", "--stdin"], ["@s:e2"], ["@s:e3"], ["@s:e4", "Italy"], ["@s:e5"]]
+    assert rig.sent("set-value")[0]["stdin"] == "a long text"                                      # on the standard input, never in the arguments
+    with pytest.raises(ComputerError, match="true or false"):
+        set_value("@s:e2", "checkbox", "maybe")
 
 
 def test_a_program_of_another_protocol_or_that_does_not_speak_json_is_refused_clearly(rig):

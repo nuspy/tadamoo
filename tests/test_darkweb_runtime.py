@@ -369,7 +369,7 @@ def test_browse_gives_the_full_toolkit_restricted_to_onion_addresses(tmp_path, m
     assert "onion page body" in out and link in out
     refused = reg.get("darkweb_browser_open").handler(url="https://example.com")
     assert refused == {"error": "only an .onion address can be opened here"}       # a clean refusal, not a crash of the turn
-    assert "onion page body" in reg.get("darkweb_browser_click").handler(ref=1)
+    assert "Nothing changed on the page" in reg.get("darkweb_browser_click").handler(ref=1)       # the same page: only what is different is told
     fake = rt._browser
     fake.next_url = "https://surfaceweb.example/landed-here"
     led_out = reg.get("darkweb_browser_click").handler(ref=1)
