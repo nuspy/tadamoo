@@ -31,6 +31,7 @@ if(BUILD_TESTING)
   basalt_cpu_test(NAME doctor_missing_model_line_test
                   COMMAND basalt doctor --model ${CMAKE_BINARY_DIR}/no-such.basalt ${_doctor_python})
   set_tests_properties(doctor_missing_model_line_test PROPERTIES ENVIRONMENT "PYTHONPATH=${CMAKE_SOURCE_DIR}"
+    SKIP_REGULAR_EXPRESSION "\(uv\.lock: "     # an environment that is not the locked one is said before the model is looked at
     PASS_REGULAR_EXPRESSION
     "basalt doctor: error: model: file not found: [^\n]*no-such\\.basalt \\(--model\\): give the path of an existing \\.basalt model file")
 
