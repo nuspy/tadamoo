@@ -105,8 +105,7 @@ def trial(task: str, a: argparse.Namespace) -> None:
         else:
             said = report(orders.judged(data) if task == "orders" else ledger_judged(data), score.lines(data / "events.jsonl"), numbers)
         if site:
-            said = said.replace("== Esito", "== Esito
-" + (f"NO  dalla pagina e non da script: {spoken} script parlano col sito, la prova non vale" if spoken else "OK  dalla pagina e non da script"), 1)
+            said = said.replace("== Esito", "== Esito\n" + (f"NO  dalla pagina e non da script: {spoken} script parlano col sito, la prova non vale" if spoken else "OK  dalla pagina e non da script"), 1)
         (out / "esito.txt").write_text(said, encoding="utf-8")
         print(said, flush=True)
     finally:
