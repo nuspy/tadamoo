@@ -42,7 +42,7 @@ def names(registry):
 def test_run_code_and_subagents_are_offered_by_default_and_nothing_else(ws, agents_dir):
     registry, sandbox = create_standard_tool_registry(ws)
     added = register_extra_tools(registry, {"external_agents_dir": str(agents_dir)}, workspace=ws, sandbox=sandbox, client=ScriptedClient())
-    assert added == ["run_code", "spawn_subagent"]
+    assert added == ["run_code", "spawn_subagent", "tailscale_join"]
     assert {"run_code", "spawn_subagent"} <= names(registry)
     assert "delegate_to_acp_agent" not in names(registry) and "ask_a2a_agent" not in names(registry)
 
@@ -53,7 +53,7 @@ def test_the_configuration_can_narrow_the_list_and_a_missing_client_means_no_sub
     other, _ = create_standard_tool_registry(ws)
     assert register_extra_tools(other, {"extra_tools": [], "external_agents_dir": str(agents_dir)}, workspace=ws, client=ScriptedClient()) == []
     third, _ = create_standard_tool_registry(ws)
-    assert register_extra_tools(third, {"external_agents_dir": str(agents_dir)}, workspace=ws) == ["run_code"]
+    assert register_extra_tools(third, {"external_agents_dir": str(agents_dir)}, workspace=ws) == ["run_code", "tailscale_join"]
 
 
 def test_the_agent_files_decide_whether_the_acp_and_a2a_tools_exist(ws, agents_dir):

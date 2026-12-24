@@ -1626,6 +1626,15 @@ notifications, files and the extended card are not done. It was written from the
 1.0.0) and tested against a local fake, never against a real agent; the exact error bodies are read leniently. TaDaMoo
 also serves an Agent Card and receives A2A tasks (`a2a-server.md`). Both tools are irreversible and untrusted. An A2A agent is reached only when its address, and every address its name resolves to, is in the person's own network (`tadamoo/netscope.py`: this PC, 10/8, 172.16/12, 192.168/16, link-local, the shared 100.64/10 space of private overlays); an ACP agent is a local program over stdio. Any listener that takes instructions from agents has to call `netscope.require_private` first.
 
+## Joining a Tailscale network
+
+`tailscale_join` (`tadamoo/tailnet.py`, group `network`) makes this PC ask to join the person's Tailscale network, and says where the request stands. `join` runs `tailscale up` (with the
+name the person gives this PC, letters, digits and dashes) and returns the address Tailscale prints: **the person** opens it in their own browser and signs in with their own account, and that
+sign-in is the request; nothing signs in for them. When the network asks for approval of new devices the PC then waits (Tailscale's state `NeedsMachineAuth`) until the administrator
+approves it under Machines in the Tailscale admin console, and it connects by itself afterwards. `status` says which of these the request is in: `login`, `approval`, `connected`, `stopped`,
+`missing` (Tailscale is not installed) or `unknown`. The same is on the page of Settings > Phones (a name box and Connect; the sign-in address, and a note while it waits for the administrator,
+which the page keeps polling) through `POST /api/remote/tailscale/up` with `{"hostname"}`. It is irreversible (it sends a request outside) and needs Tailscale installed (the page can install it with winget).
+
 ## Energy of a task
 
 `tadamoo/energy.py` samples the GPUs' power once a second (from the server's telemetry) while a task runs and reports the power

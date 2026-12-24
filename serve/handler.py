@@ -5765,7 +5765,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if action == "tailscale/install":
                     return self._json(200, {**self._remote_view(), "install": _INSTALLER.start()})
                 if action == "tailscale/up":
-                    result = tailscale_up()
+                    result = tailscale_up(hostname=str(req.get("hostname") or "").strip())
                     return self._json(200, {**self._remote_view(), "up": result})
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})

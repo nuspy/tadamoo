@@ -254,7 +254,7 @@ def tailscale_status() -> Dict[str, Any]:
     me = data.get("Self") or {}
     ips = [i for i in (data.get("TailscaleIPs") or me.get("TailscaleIPs") or []) if ":" not in i]
     return {"installed": True, "state": data.get("BackendState") or "Unknown", "ip": ips[0] if ips else "",
-            "dns_name": str(me.get("DNSName") or "").rstrip("."), "version": str(data.get("Version") or "")}
+            "dns_name": str(me.get("DNSName") or "").rstrip("."), "version": str(data.get("Version") or ""), "auth_url": str(data.get("AuthURL") or "")}
 
 
 def parse_peers(data: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -313,33 +313,13 @@ _AUTH_URL = re.compile(r"https://login\.tailscale\.com/\S+")
 _UP: Dict[str, Any] = {"proc": None}
 
 
-def tailscale_up(timeout: float = 12.0) -> Dict[str, Any]:
-    """Connects this PC to Tailscale: when it has to sign in, the address to open for that is returned (the process stays until the sign-in is done)."""
-    exe = tailscale_exe()
-    if not exe:
-        return {"ok": False, "url": "", "message": "Tailscale is not installed."}
-    old = _UP.get("proc")
-    if old is not None and old.poll() is None:
-        old.kill()
-    proc = subprocess.Popen([exe, "up"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    _UP["proc"] = proc
-    seen, url, end = [], "", time.monotonic() + timeout
-    buf: List[str] = []
-
-    def pump() -> None:
-        for line in proc.stdout:                          # type: ignore[union-attr]
-            buf.append(line)
-
-    threading.Thread(target=pump, daemon=True).start()
-    while time.monotonic() < end and proc.poll() is None:
-        found = _AUTH_URL.search("".join(buf))
-        if found:
-            url = found.group(0)
-            break
-        time.sleep(0.2)
-    text = "".join(buf).strip()[-400:]
-    return {"ok": proc.poll() in (None, 0), "url": url, "message": text}
+def tailscale_up(timeout: float = 15.0, hostname: str = "") -> Dict[str, Any]:
+    """This PC asks to join the network (tadamoo/tailnet.py): the address the person opens to sign in with their own account is returned, or where the request stands
+    (waiting for the administrator to approve it, or connected)."""
+    from tadamoo import tailnet
+    found = tailnet.join(hostname, timeout)
+    return {"ok": found["phase"] not in ("failed", "missing"), "url": found["url"] if found["phase"] == "login" else "", "message": found["message"], "phase": found["phase"],
+            "admin_url": found["url"] if found["phase"] == "approval" else ""}
 
 
 # -- the listener on the Tailscale address -----------------------------------------------------------

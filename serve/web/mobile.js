@@ -7,7 +7,7 @@
   if (!host) return;
 
   const POLL_MS = 3000;
-  let S = null, shown = null, armed = "", timer = 0, note = "", upInfo = null, armTimer = 0, days = "", listenNote = "", listenDraft = null;
+  let S = null, shown = null, armed = "", timer = 0, note = "", upInfo = null, tsName = "", armTimer = 0, days = "", listenNote = "", listenDraft = null;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick, tip) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (tip) b.title = tip; return b; };
   const errText = r => (r.data && r.data.error && r.data.error.message) || `HTTP ${r.status}`;
@@ -51,9 +51,18 @@
       box.append(el("p", "help", T("mb.ts.manual")));
       return box;
     }
+    if (t.state === "NeedsMachineAuth") {                                                      // signed in: the administrator of the network has still to approve this PC
+      box.append(el("p", "", T("mb.ts.approval")));
+      box.append(sourceLinkOf("https://login.tailscale.com/admin/machines"));
+      return box;
+    }
     if (t.state !== "Running") {
       box.append(el("p", "", T("mb.ts.off", t.state)));
-      box.append(btn(T("mb.ts.connect"), "primary", async () => { const r = await api("POST", "api/remote/tailscale/up", {}); upInfo = r.ok ? r.data.up : { message: errText(r) }; await refresh(); poll(); }, T("mb.ts.connect.tip")));
+      const nameLabel = el("label", "", T("mb.ts.name")), name = el("input");
+      name.id = "mb-ts-name"; nameLabel.htmlFor = name.id; name.value = tsName; name.maxLength = 63; name.autocomplete = "off"; name.oninput = () => { tsName = name.value.trim(); };
+      box.append(nameLabel, name);
+      if (!upInfo && t.auth_url) upInfo = { url: t.auth_url };
+      box.append(btn(T("mb.ts.connect"), "primary", async () => { const r = await api("POST", "api/remote/tailscale/up", { hostname: tsName }); upInfo = r.ok ? r.data.up : { message: errText(r) }; await refresh(); poll(); }, T("mb.ts.connect.tip")));
       if (upInfo && upInfo.url) {
         const p = el("p", "");
         p.append(T("mb.ts.signin") + " ", sourceLinkOf(upInfo.url));

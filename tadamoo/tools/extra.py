@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional
 
 from tadamoo.tools.registry import EffectClass
 
-ALL = ("run_code", "spawn_subagent", "delegate_to_acp_agent", "ask_a2a_agent", "find_online_capability")
+ALL = ("run_code", "spawn_subagent", "delegate_to_acp_agent", "ask_a2a_agent", "find_online_capability", "tailscale_join")
 TASK_MAX = 8000
 
 
@@ -97,6 +97,9 @@ def register_extra_tools(registry: Any, config: Any = None, *, workspace: Any = 
         remote = read_agents(directory, "a2a_agents.json", "url")
         if remote and _register_a2a(registry, remote, cancel, _get(config, "vault_dir") or None):
             added.append("ask_a2a_agent")
+    if "tailscale_join" in chosen:
+        _register_tailscale_join(registry)
+        added.append("tailscale_join")
     if "find_online_capability" in chosen and capabilities is not None:       # with the capability index: the search online for a missing MCP server or skill
         from tadamoo.discovery.tool import register_discovery_tools
         registry.capability_ask = register_discovery_tools(registry, capabilities, vault_dir=_get(config, "vault_dir") or None)
@@ -146,6 +149,25 @@ def _register_acp(registry: Any, agents: Dict[str, Dict[str, Any]], workspace: A
          "required": ["agent", "task"]},
         EffectClass.IRREVERSIBLE, delegate, untrusted=True, outward=True)
     return True
+
+
+def _register_tailscale_join(registry: Any) -> None:
+    from tadamoo import tailnet
+
+    def join(action: str = "join", hostname: str = "") -> Any:
+        found = tailnet.phase() if action == "status" else tailnet.join(hostname.strip())
+        return f"[{found['phase']}] {found['message']}" + (f" {found['url']}" if found.get("url") else "")
+
+    registry.register(
+        "tailscale_join",
+        "Makes this PC ask to join the Tailscale network of the person, or says where the request stands. `join` starts the request and returns the address the PERSON opens in their own "
+        "browser to sign in with their own account (that sign-in is the request: never open it or sign in for them); then the administrator of the network approves this PC in the Tailscale "
+        "admin console and it connects by itself. `status` says whether the PC is waiting for the sign-in, waiting for the administrator, or connected.",
+        {"type": "object",
+         "properties": {"action": {"type": "string", "enum": ["join", "status"], "default": "join"},
+                        "hostname": {"type": "string", "description": "The name of this PC on the network (letters, digits, dashes); empty keeps the one it has"}},
+         "required": []},
+        EffectClass.IRREVERSIBLE, join, untrusted=False, outward=True)
 
 
 def a2a_token(entry: Dict[str, Any], vault_dir: Any = None) -> str:
