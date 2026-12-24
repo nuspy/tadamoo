@@ -21,6 +21,9 @@ MIN_WORDS = 6                       # a shorter command (a listing, a read) is n
 SCRIPT_TOOLS = frozenset(("shell_command", "run_code"))
 VARIANT_ADVICE = ("Change the question, not the parameters: write down in one sentence what you believe the data or the situation is (units, scale, origin, "
                   "values to expect), test that belief with a different kind of check, or ask the person.")
+STANDSTILL_CALLS = 60               # calls without the checklist (or a file) moving: the agent is shown what was asked and what is open, and again every so many
+STANDSTILL_ADVICE = ("Bring the checklist up to date now: mark what is done, write what blocks. Then say in one sentence which part of the request the next call serves; if the last "
+                     "calls went round the same place, take another way to it (another tool, the address of the page, the file itself) instead of one more try.")
 FOLD_NEAR = 0.9                     # the share of the masking threshold at which the agent is told a fold is near
 HALF, THREE_QUARTERS = 0.5, 0.75    # the share of the steps used with the checklist not moving
 WRITES = frozenset(("write_file", "edit_file", "docx_edit", "docx_create", "xlsx_edit", "xlsx_create", "pptx_edit", "pptx_create", "pdf_edit", "write_output_file"))     # a successful one of these is progress: it ends a run of failures
@@ -76,10 +79,16 @@ class Watcher:
         self.recent: List[frozenset] = []              # the words of the last commands that can be varied
         self.variants = 0                              # the most commands of one shape seen among the last ones
         self.last_step = -10
+        self.still = 0                                 # calls since the checklist or a file last changed
+        self.still_told = 0
 
     def observe(self, event: Dict[str, Any]) -> None:
         kind = event.get("type")
         if kind == "tool_end" and not event.get("gate"):
+            if event.get("name") == "todo_write" or (event.get("name") in WRITES and event.get("status") == "completed"):
+                self.still = self.still_told = 0
+            else:
+                self.still += 1
             what = failure_of(event)
             if what is not None:
                 self.errors[(str(event.get("name")), what)] += 1
@@ -137,6 +146,11 @@ class Watcher:
         stage = self._stage("loop", getattr(agent, "_loop_strikes", 0), 1, 1)
         if stage:
             return self._action("loop", stage, "I am repeating the same steps without getting anywhere", "repeated calls loop")
+        if self.still >= self.still_told + STANDSTILL_CALLS:
+            self.still_told = self.still
+            card = getattr(agent, "_mission_note", None)
+            return Action("standstill", "note", f"[harness] Course check: {self.still} calls since your checklist or a file last changed. {STANDSTILL_ADVICE}"
+                          + (chr(10) + card() if callable(card) else ""), problem=f"{self.still} calls without the checklist moving")
         todo = getattr(getattr(agent, "tools", None), "todo", None)
         limit = getattr(agent, "max_turns", 0) or 0
         if todo is not None and limit > 0 and todo.open_items():

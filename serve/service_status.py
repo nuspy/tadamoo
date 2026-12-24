@@ -358,6 +358,7 @@ class ServiceStatus:
             "cache_max_tokens": ctx,
             # the cells of K/V all sessions together can hold before a request is refused (None: no elastic KV)
             "context": {"native": ctx, "max_positions": ctx,
+                        "configured": int(getattr(self.engine, "configured_ctx", 0) or 0),      # what the loading settings ask for
                         "elastic_kv_ceiling": info.get("elastic_kv_ceiling")},
             "concurrency": {"serving": max(1, serving - side), "requested": max(1, requested - side),      # the technical session's slot is not one
                             **self.scheduler(), "side_slot": self.side_slot_info()},

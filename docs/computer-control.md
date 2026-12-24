@@ -19,9 +19,11 @@ It is **on by default** (the permission levels decide what runs, as for every to
 | `computer_key` | irreversible | a key or combination: `Enter`, `Ctrl+C`, `Alt+Tab`, `Win+D`, `F5`...; `times` repeats |
 | `computer_wait` | pure | waits up to 30 seconds |
 
-Every action takes `screenshot: true` to also keep a picture of the screen it led to (when the conversation can keep files).
+Every action takes `screenshot: true` to also keep a picture of the screen it led to (when the conversation can keep files), and `question` to have that picture read in the same call: act,
+look and answer in one step. `computer_screenshot` takes `question` too, and `computer_ui_tree` takes `contains` to list only the elements with a text. The result of an action says whether the
+screen changed (two small pictures compared, kept nowhere, none after a value from the vault was typed) and which window is in front.
 
-**Coordinates.** The model gives positions in pixels of the *last picture*; the session turns them into real pixels (`Computer.view`). A click needs a picture, or the numbers of a `computer_ui_tree`, first.
+**Coordinates.** The model gives positions on a 0-1000 scale of the *last picture* (0,0 top left), the scale `analyze_image` answers in, so nothing is converted by hand; the session turns them into real pixels (`Computer.view`). A click needs a picture, or the numbers of a `computer_ui_tree`, first.
 An element number stands for the centre of its rectangle and **ends** after a click, key, typing, scroll or focus (the screen has changed; read the tree again). A picture of a window gives
 coordinates relative to that window.
 

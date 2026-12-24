@@ -3,6 +3,7 @@ record, and whether the route is stateless. A route to a local model is unchange
 import pytest
 
 from tadamoo.client import TadamooError
+from tadamoo.llm.profile import ASSUMED_WINDOW
 from tadamoo.llm.client import RoutedClient, from_anthropic, to_anthropic
 from tadamoo.llm.profile import RouteProfile, route_profile
 from tadamoo.llmswitch.providers import TYPES
@@ -125,10 +126,10 @@ def test_the_window_is_the_one_of_the_route_a_call_takes_now_the_model_the_perso
     assert nothing.context_window() == 131072                                   # nothing loaded: it is still where the function is pointed, no provider stands in by itself
     nothing.ask_handover = lambda question: question["options"][0]["value"]     # the person picks the provider when the empty engine does not answer
     nothing.chat_completion([{"role": "user", "content": "x"}])
-    assert nothing.context_window() is None                                     # the provider answers now, and it has no window declared: not the local engine's
+    assert nothing.context_window() == ASSUMED_WINDOW                           # the provider answers now, and it has no window declared: not the local engine's
     reg.set_limits(pid, context_window=1000000, max_output=0)
     assert nothing.context_window() == 1000000 and loaded.context_window() == 131072
     reg.assign_checked("eval", pid)
     assert RoutedClient("eval", reg, local, ledger).context_window() == 1000000
     reg.set_limits(pid, 0, 0)
-    assert RoutedClient("eval", reg, local, ledger).context_window() is None    # a provider with no window declared says nothing
+    assert RoutedClient("eval", reg, local, ledger).context_window() == ASSUMED_WINDOW    # a provider with no window declared gets the assumed one

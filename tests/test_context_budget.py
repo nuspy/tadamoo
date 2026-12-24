@@ -51,6 +51,8 @@ def test_the_client_says_nothing_for_a_model_that_is_not_loaded_or_a_status_with
     client = TadamooClient()
     monkeypatch.setattr(client, "_get", lambda path, timeout: {"loaded": False, "context": {"native": 4096}})
     assert client.context_window() is None                              # an engine that is not loaded reports a default
+    monkeypatch.setattr(client, "_get", lambda path, timeout: {"loaded": False, "context": {"native": 0, "configured": 131072}})
+    assert client.context_window() == 131072                            # what its loading settings ask for
     monkeypatch.setattr(client, "_get", lambda path, timeout: {"loaded": True, "context": {}})
     assert client.context_window() is None
     monkeypatch.setattr(client, "_get", lambda path, timeout: {"context": {"native": 0}})
@@ -95,14 +97,14 @@ def test_a_small_window_keeps_a_quarter_for_the_answer_and_the_floor_holds(tmp_p
 
 def test_an_unreachable_server_falls_back_to_the_old_window_and_says_so_once(tmp_path, capsys):
     built = build(tmp_path, Model(error=unreachable()))
-    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, 4096) == 113868
+    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, ANSWER_RESERVE_TOKENS) == 200608
     err = capsys.readouterr().err
     assert err.count("did not report its context") == 1 and str(FALLBACK_CONTEXT_TOKENS) in err
 
 
 def test_a_client_that_cannot_ask_gets_the_fallback_without_a_message(tmp_path, capsys):
     built = build(tmp_path, object())
-    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, 4096)
+    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, ANSWER_RESERVE_TOKENS)
     assert "did not report" not in capsys.readouterr().err
 
 
@@ -145,7 +147,7 @@ def test_each_request_of_a_session_asks_the_server_again(tmp_path):
     built = build(tmp_path, client, permission_mode="auto", max_turns=3)
     events = []
     session = Session(built, SessionStore(tmp_path / "hist"), events.append, session_id="s", waits=(0,), sleep=lambda s: None)
-    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, 4096)
+    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, ANSWER_RESERVE_TOKENS)
     client.error, client.window = None, 131072
     session.send("m1", "hello")
     for _ in range(200):
@@ -161,11 +163,11 @@ def test_the_budget_is_asked_again_while_a_request_runs_but_not_at_every_step(tm
     agent, asked, clock = built.agent, client.asked, [1000.0]
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
     agent._prepare_context()                                             # the first step: asked, still no answer
-    assert client.asked == asked + 1 and agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, 4096)
+    assert client.asked == asked + 1 and agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, ANSWER_RESERVE_TOKENS)
     client.error, client.window = None, 131072                           # the model loaded meanwhile
     clock[0] += 5
     agent._prepare_context()                                             # a step soon after: not asked
-    assert client.asked == asked + 1 and agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, 4096)
+    assert client.asked == asked + 1 and agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, ANSWER_RESERVE_TOKENS)
     clock[0] += 30
     agent._prepare_context()
     assert client.asked == asked + 2 and agent.context.budget_tokens == context_budget(131072, ANSWER_RESERVE_TOKENS)

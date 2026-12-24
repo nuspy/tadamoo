@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, List, Optional, Sequence
 
 from tadamoo.capabilities import CapabilityIndex
+from tadamoo.side import side_context, side_extra
 
 MAX_BYTES = 12_000_000
 LONG_EDGE = 1568                      # larger images are reduced: more pixels cost tokens without showing more
@@ -23,8 +24,16 @@ MIN_EDGE = 640                        # a small crop is enlarged to this so the 
 FORMATS = {"PNG", "JPEG", "WEBP", "GIF", "BMP"}
 # vision models give positions on a 0-1000 scale of the image (Qwen-VL does whatever it is asked): asked so, said so to the agent
 POSITIONS_ASKED = "If you give a position, give it as x and y on a 0-1000 scale of the image's width and height (0,0 top left; 1000,1000 bottom right)."
-POSITIONS_NOTE = ("[positions above are on a 0-1000 scale of the picture: to click, x_pixel = x * picture_width / 1000, "
-                  "y_pixel = y * picture_height / 1000]")
+POSITIONS_NOTE = "[positions above are on a 0-1000 scale of the picture, the scale the computer tools take: give them as they are]"
+
+
+def positions_note(crop: Optional[Sequence[float]] = None) -> str:
+    """How the positions of an answer are used; those of a crop are turned into positions of the whole picture first."""
+    if crop is None:
+        return POSITIONS_NOTE
+    x0, y0, x1, y1 = (min(1.0, max(0.0, float(v))) for v in crop)
+    return (f"[positions above are on a 0-1000 scale of the crop: on the whole picture x = {x0 * 1000:.0f} + x * {x1 - x0:.3f} and y = {y0 * 1000:.0f} + y * {y1 - y0:.3f}, "
+            "which the computer tools take]")
 
 
 def vision_loaded(endpoint: str, api_key: Optional[str], timeout: float = 5.0) -> bool:
@@ -106,13 +115,14 @@ def register_vision_tool(registry: Any, index: CapabilityIndex, read_path: Calla
         if not check():
             return ("The loaded model cannot see images: its vision is off. Tell the person; they can turn it on in the model's settings "
                     "(vision: dynamic, then restart the server), or choose another visual analysis in Settings.")
+        own = side_extra(client, "vision")                         # a call of its own: read in the conversation's slot it would push the conversation out of the cache
         try:
-            reply = client.chat_completion(
+            reply = client.chat_completion(**({"extra": own, "max_tokens": side_context(client, "vision") // 2} if own else {}),
                 messages=[{"role": "user", "content": [{"type": "image_url", "image_url": {"url": url}},
                                                        {"type": "text", "text": str(question)[:2000] + "\n\n" + POSITIONS_ASKED}]}],
                 timeout=180.0)
             text = (reply["choices"][0]["message"].get("content") or "").strip()
-            return (text + "\n\n" + POSITIONS_NOTE) if text else "The model returned no description."
+            return (text + "\n\n" + positions_note(crop)) if text else "The model returned no description."
         except Exception as exc:
             return f"The model could not look at the image: {type(exc).__name__}: {exc}"
 

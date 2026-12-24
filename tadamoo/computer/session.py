@@ -1,8 +1,8 @@
 """The computer, as one conversation uses it: which screen it works on, what the last picture showed, the numbers of the last accessibility tree,
 and the two ways the person stops it at once.
 
-Coordinates. A picture of the screen is scaled down to at most MAX_SIDE pixels on its long side, and the model gives positions in pixels of the
-last picture; the session turns them into real pixels. So a click needs a picture (or the numbers of a ui tree) first. An element number stands
+Coordinates. A picture of the screen is scaled down to at most MAX_SIDE pixels on its long side, and the model gives positions on a 0-1000 scale of the
+last picture (0,0 top left, 1000,1000 bottom right), the scale `analyze_image` answers in; the session turns them into real pixels. So a click needs a picture (or the numbers of a ui tree) first. An element number stands
 for the centre of the rectangle the tree gave it.
 
 The screen. The person chooses which screen the agent works on (0 is all of them). Pictures, lists of windows, trees and every click, drag and scroll
@@ -21,9 +21,12 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from tadamoo.computer.backend import Backend, ComputerError, Monitor, UiNode, Window, parse_combo
 from tadamoo.sandbox import cancelled
 
+SCALE = 1000              # x and y of a picture run from 0 to this, whatever its size
 MAX_SIDE = 1568           # the long side of a picture, in pixels
 CORNER_PX = 4             # how close to a corner the pointer is "in" it
 HALT_SECONDS = 20.0       # how long the calls refuse after the pointer was last seen in a corner
+GLIMPSE_SIDE = 480        # the long side of the small pictures an action is judged by
+SAME_SHARE = 0.0005       # a share of the picture that differs by less than this is a clock or a caret
 MAX_TEXT = 2000
 MAX_WAIT = 30.0
 MAX_NOTCHES = 30
@@ -48,7 +51,7 @@ class View:
     label: str
 
     def to_real(self, x: int, y: int) -> Tuple[int, int]:
-        return self.left + round(x * self.width / self.shown_width), self.top + round(y * self.height / self.shown_height)
+        return self.left + min(self.width - 1, round(x * self.width / SCALE)), self.top + min(self.height - 1, round(y * self.height / SCALE))
 
 
 def png_size(data: bytes) -> Optional[Tuple[int, int]]:
@@ -56,6 +59,24 @@ def png_size(data: bytes) -> Optional[Tuple[int, int]]:
     if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) < 24:
         return None
     return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def changed(before: Optional[bytes], after: Optional[bytes]) -> Optional[float]:
+    """The share of the screen that differs between two small pictures; None when that cannot be told."""
+    if before is None or after is None:
+        return None
+    if before == after:
+        return 0.0
+    try:
+        import io
+        from PIL import Image, ImageChops
+        a, b = Image.open(io.BytesIO(before)).convert("L"), Image.open(io.BytesIO(after)).convert("L")
+        if a.size != b.size:
+            return None
+        counts = ImageChops.difference(a, b).histogram()
+    except Exception:
+        return None
+    return sum(counts[17:]) / max(1, a.size[0] * a.size[1])
 
 
 def corners(monitors: List[Monitor]) -> List[Tuple[int, int]]:
@@ -149,11 +170,11 @@ class Computer:
             ref = node.ref
         else:
             if x is None or y is None:
-                raise ComputerError("say where: x and y (pixels of the last picture) or an element number")
+                raise ComputerError("say where: x and y (0 to 1000 on the last picture) or an element number")
             if self.view is None:
-                raise ComputerError("take a picture first with computer_screenshot: x and y are pixels of the last picture")
-            if not (0 <= x < self.view.shown_width and 0 <= y < self.view.shown_height):
-                raise ComputerError(f"({x}, {y}) is outside the last picture, which is {self.view.shown_width}x{self.view.shown_height}")
+                raise ComputerError("take a picture first with computer_screenshot: x and y are positions on the last picture, from 0 to 1000")
+            if not (0 <= x <= SCALE and 0 <= y <= SCALE):
+                raise ComputerError(f"({x}, {y}) is outside the last picture: x and y run from 0 to {SCALE} across it (0,0 top left, {SCALE},{SCALE} bottom right), they are not pixels")
             rx, ry = self.view.to_real(x, y)
             label = f"({x}, {y})"
         self._target(rx, ry, mons)
@@ -193,6 +214,27 @@ class Computer:
         self.view = View(rect[0], rect[1], rect[2], rect[3], out_w, out_h, label)
         self.record("screenshot", {"area": label, "size": f"{rect[2]}x{rect[3]}", "bytes": len(data)})
         return data, f"{label}, {rect[2]}x{rect[3]} pixels shown as {out_w}x{out_h}"
+
+    def glimpse(self) -> Optional[bytes]:
+        """A small picture of the agent's screen for `changed`, kept nowhere; None where none can be made, or after a value from the vault was typed."""
+        if self.typed_secret:
+            return None
+        try:
+            mons, _ = self.area()
+            left, top = min(m.left for m in mons), min(m.top for m in mons)
+            width, height = max(m.right for m in mons) - left, max(m.bottom for m in mons) - top
+            scale = min(1.0, GLIMPSE_SIDE / max(width, height))
+            return self.backend.capture(left, top, width, height, max(1, round(width * scale)), max(1, round(height * scale)))
+        except Exception:                                   # a screen that cannot be pictured now: the action is told without it
+            return None
+
+    def front(self) -> str:
+        """The window in front, for a few words after an action."""
+        try:
+            w = next((w for w in self.backend.windows() if w.foreground), None)
+        except Exception:
+            return ""
+        return f"{w.title[:60]!r} ({w.app})" if w is not None else ""
 
     def window(self, window_id: int) -> Window:
         for w in self.backend.windows():
@@ -273,7 +315,12 @@ class Computer:
         rx, ry, label, ref = self.point(x, y, element)
         self.checkpoint()
         if self.backend.gestures:                                    # the backend clicks the element itself (no pointer when it can), or the position
-            note = self.backend.click(ref if ref and button != "middle" else (rx, ry), button, 2 if double else 1)
+            try:
+                note = self.backend.click(ref if ref and button != "middle" else (rx, ry), button, 2 if double else 1)
+            except ComputerError as e:
+                if not ref or "AMBIGUOUS_TARGET" not in str(e):
+                    raise
+                note = self.backend.click((rx, ry), button, 2 if double else 1)      # it has a twin with the same name: its own place tells it apart
             self.elements.clear()
             self.record("click", {"button": button, "double": bool(double), "x": rx, "y": ry, "by": "element" if ref and button != "middle" else "position", "app": self.foreground_app()})
             return f"Clicked {button}{' twice' if double else ''} at {label}." + (" " + note if note else "")

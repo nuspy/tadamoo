@@ -65,8 +65,9 @@ def test_the_same_page_twice_in_one_request_is_read_once_and_the_second_result_n
     assert ran == [("browser_open", "https://n.example/1")]
     first, second = tool_texts(agent)
     assert "Page of https://n.example/1" in first
-    assert second == ("Not run again: browser_open was already called with these same arguments at step 1 of this request. "
+    assert second.startswith("Not run again: browser_open was already called with these same arguments at step 1 of this request. "
                       "Its text is above in the conversation. The call was not repeated.")
+    assert "browser_click" in second and "reload=true" in second           # what to do instead, with the page that is open
     assert agent.stop_reason == FINAL
 
 
@@ -116,7 +117,7 @@ def test_a_masked_first_result_is_named_by_the_file_that_holds_it(tmp_path):
     third = tool_texts(agent)[-1]
     assert third.startswith("Not run again: browser_open was already called with these same arguments at step 1 of this request. "
                             "Its text was masked to save context and is saved at .tadamoo/artifacts/browser_open_")
-    assert third.endswith(".txt. The call was not repeated.")
+    assert ".txt. The call was not repeated." in third
     saved = third.split("saved at ")[1].split(". The call")[0].split("/")[-1]
     text = (tmp_path / "artifacts" / saved).read_text(encoding="utf-8")
     assert untrusted.normalize(text).startswith('<untrusted_data source="browser_open">\nURL: https://n.example/big') and "word word" in text

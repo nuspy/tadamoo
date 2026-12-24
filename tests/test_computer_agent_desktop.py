@@ -181,9 +181,9 @@ def test_an_element_is_clicked_by_its_ref_without_the_pointer_and_with_it_only_w
 def test_a_picture_position_is_clicked_with_the_real_pointer_through_the_program(rig):
     rig.call("computer_screenshot", window=10)
     rig.call("computer_click", x=10, y=20)
-    assert rig.sent("mouse-click")[-1]["argv"] == ["--headed", "mouse-click", "--xy=110,120", "--button", "left", "--count", "1"]
+    assert rig.sent("mouse-click")[-1]["argv"] == ["--headed", "mouse-click", "--xy=108,112", "--button", "left", "--count", "1"]
     rig.call("computer_move", x=5, y=5)
-    assert rig.sent("mouse-move")[-1]["argv"] == ["--headed", "mouse-move", "--xy=105,105"]
+    assert rig.sent("mouse-move")[-1]["argv"] == ["--headed", "mouse-move", "--xy=104,103"]
 
 
 def test_on_other_systems_input_is_tried_without_the_pointer_first_and_once_with_it_when_refused(tmp_path):
@@ -195,11 +195,11 @@ def test_on_other_systems_input_is_tried_without_the_pointer_first_and_once_with
 
 def test_typed_text_goes_to_the_programs_standard_input_never_into_its_arguments(rig):
     rig.call("computer_ui_tree")
-    assert rig.call("computer_type_text", text="héllo\nworld", element=2) == "Typed 11 character(s)."
+    assert rig.call("computer_type_text", text="héllo\nworld", element=2).startswith("Typed 11 character(s).")
     sent = rig.sent("type")[-1]
     assert sent["argv"] == ["--headed", "type", "@s1:e3", "--stdin"] and sent["stdin"] == "héllo\nworld"
     rig.call("computer_ui_tree")
-    assert rig.call("computer_type_text", text="{{secret:OPEN}}", element=2) == "Typed 10 character(s)."
+    assert rig.call("computer_type_text", text="{{secret:OPEN}}", element=2).startswith("Typed 10 character(s).")
     assert rig.sent("type")[-1]["stdin"] == "open-value"
     assert "open-value" not in json.dumps([c["argv"] for c in rig.calls()])                    # never in an argument
     assert "open-value" not in json.dumps(rig.audit) and rig.audit[-1][1]["from_vault"] is True
@@ -208,7 +208,7 @@ def test_typed_text_goes_to_the_programs_standard_input_never_into_its_arguments
 
 
 def test_text_with_no_element_goes_to_the_element_that_has_the_focus(rig):
-    assert rig.call("computer_type_text", text="abc") == "Typed 3 character(s)."
+    assert rig.call("computer_type_text", text="abc").startswith("Typed 3 character(s).")
     assert rig.sent("snapshot")[-1]["argv"][:3] == ["snapshot", "--surface", "focused"]
     assert rig.sent("type")[-1]["argv"] == ["--headed", "type", "@s1:e3", "--stdin"]           # the focused element of the tree
     rig.set("snapshot", ok("snapshot", {"complete": True, "snapshot_id": "s9", "tree": {"role": "window", "name": "w", "bounds": box(0, 0, 9, 9)}}))
@@ -223,7 +223,7 @@ def test_with_no_focused_element_and_no_keyboard_of_its_own_typing_is_refused(tm
 
 
 def test_keys_drag_and_scroll_are_one_command_each(rig):
-    assert rig.call("computer_key", combo="Ctrl+Shift+S") == "Pressed ctrl+shift+s."
+    assert rig.call("computer_key", combo="Ctrl+Shift+S").startswith("Pressed ctrl+shift+s.")
     assert rig.sent("press")[-1]["argv"] == ["press", "ctrl+shift+s"]
     rig.call("computer_key", combo="Enter")
     rig.call("computer_key", combo="Win+E")
@@ -232,9 +232,9 @@ def test_keys_drag_and_scroll_are_one_command_each(rig):
     rig.call("computer_screenshot", window=10)
     rig.call("computer_ui_tree")
     rig.call("computer_drag", element=1, to_x=300, to_y=200)
-    assert rig.sent("drag")[-1]["argv"] == ["--headed", "drag", "--from", "@s1:e2", "--to-xy=400,300"]
+    assert rig.sent("drag")[-1]["argv"] == ["--headed", "drag", "--from", "@s1:e2", "--to-xy=340,220"]
     rig.call("computer_scroll", direction="down", amount=3, x=50, y=50)
-    assert rig.sent("mouse-wheel")[-1]["argv"] == ["--headed", "mouse-wheel", "--x=150", "--y=150", "--dy=-3", "--dx=0"]
+    assert rig.sent("mouse-wheel")[-1]["argv"] == ["--headed", "mouse-wheel", "--x=140", "--y=130", "--dy=-3", "--dx=0"]
     rig.call("computer_ui_tree")
     rig.call("computer_scroll", direction="up", amount=2, element=2)
     assert rig.sent("scroll")[-1]["argv"] == ["scroll", "@s1:e3", "--direction", "up", "--amount", "2"]
@@ -259,13 +259,14 @@ def test_an_error_says_what_to_do_and_whether_repeating_is_safe(rig):
     assert "look at the screen before doing it again" in rig.call("computer_click", element=1)["error"]
     rig.call("computer_ui_tree")
     rig.set("click", err("click", "AMBIGUOUS_TARGET"))
-    assert "several identical elements" in rig.call("computer_click", element=1)["error"]
+    assert rig.call("computer_click", element=1).startswith("Clicked left at element 1")          # its twin has the same name: its own place tells it apart
+    assert "--xy=740,135" in rig.sent("mouse-click")[-1]["argv"]
 
 
 def test_a_delivery_that_was_not_confirmed_is_said(rig):
     rig.call("computer_ui_tree")
     rig.set("click", ok("click", {"disposition": {"delivery": "delivered_unverified", "retry": "unsafe"}}))
-    assert rig.call("computer_click", element=1).endswith("It was delivered but not confirmed: look at the screen.")
+    assert rig.call("computer_click", element=1).endswith("Nothing visible changed on the screen. In front: 'Notepad' (notepad.exe).")      # what the screen shows says more than "not confirmed"
 
 
 def test_a_program_of_another_protocol_or_that_does_not_speak_json_is_refused_clearly(rig):
@@ -424,11 +425,11 @@ def test_an_older_program_keeps_the_calls_it_always_had(rig):
 def test_from_release_1_4_typing_on_windows_is_tried_without_real_input_and_once_with_it_when_the_program_refuses_before_sending(tmp_path):
     rig = modern(tmp_path / "a")
     rig.call("computer_ui_tree")
-    assert rig.call("computer_type_text", text="abc", element=2) == "Typed 3 character(s)."
+    assert rig.call("computer_type_text", text="abc", element=2).startswith("Typed 3 character(s).")
     assert [c["argv"] for c in rig.sent("type")] == [["type", "@s1:e3", "--stdin"]]
     refused = modern(tmp_path / "b", type=[err("type", "POLICY_DENIED"), ok("type", {})])
     refused.call("computer_ui_tree")
-    assert refused.call("computer_type_text", text="abc", element=2) == "Typed 3 character(s)."
+    assert refused.call("computer_type_text", text="abc", element=2).startswith("Typed 3 character(s).")
     assert [c["argv"] for c in refused.sent("type")] == [["type", "@s1:e3", "--stdin"], ["--headed", "type", "@s1:e3", "--stdin"]]
     sent_already = modern(tmp_path / "c", type=err("type", "POLICY_DENIED", retry="unsafe"))
     sent_already.call("computer_ui_tree")
@@ -440,7 +441,7 @@ def test_from_release_1_4_a_left_click_by_position_presses_what_is_there_without
     rig = modern(tmp_path)
     rig.call("computer_screenshot", window=10)
     rig.call("computer_click", x=10, y=20)
-    assert rig.sent("mouse-click")[-1]["argv"] == ["mouse-click", "--window-id", "w-10", "--window-xy=10,20", "--button", "left", "--count", "1"]
+    assert rig.sent("mouse-click")[-1]["argv"] == ["mouse-click", "--window-id", "w-10", "--window-xy=8,12", "--button", "left", "--count", "1"]
     assert len(rig.sent("mouse-click")) == 1
 
 
@@ -448,8 +449,8 @@ def test_a_click_by_position_falls_back_to_the_pointer_when_nothing_there_can_be
     rig = modern(tmp_path / "a", **{"mouse-click": [err("mouse-click", "ACTION_NOT_SUPPORTED"), ok("mouse-click", {})]})
     rig.call("computer_screenshot", window=10)
     rig.call("computer_click", x=10, y=20)
-    assert [c["argv"] for c in rig.sent("mouse-click")] == [["mouse-click", "--window-id", "w-10", "--window-xy=10,20", "--button", "left", "--count", "1"],
-                                                            ["--headed", "mouse-click", "--xy=110,120", "--button", "left", "--count", "1"]]
+    assert [c["argv"] for c in rig.sent("mouse-click")] == [["mouse-click", "--window-id", "w-10", "--window-xy=8,12", "--button", "left", "--count", "1"],
+                                                            ["--headed", "mouse-click", "--xy=108,112", "--button", "left", "--count", "1"]]
     other = modern(tmp_path / "b")
     other.call("computer_screenshot", window=10)
     other.call("computer_click", x=10, y=20, button="right")
@@ -461,5 +462,5 @@ def test_a_click_by_position_over_two_windows_is_made_with_the_pointer(tmp_path)
     overlapping = [dict(WINDOWS[0]), dict(WINDOWS[1], bounds=box(150, 150, 400, 300)), WINDOWS[2]]
     rig = modern(tmp_path, **{"list-windows": ok("list-windows", overlapping)})
     rig.call("computer_screenshot", window=10)
-    rig.call("computer_click", x=100, y=100)                                                   # screen 200,200: both windows cover it
+    rig.call("computer_click", x=100, y=100)                                                   # screen 180,160: both windows cover it
     assert rig.sent("mouse-click")[-1]["argv"][0] == "--headed"

@@ -265,6 +265,13 @@ NO_ENGINE = {"type": "invalid_request_error", "code": "no_engine",
              "message_it": "Su questo server non è installato nessun motore, quindi non c'è dove caricare un modello. Installa un motore (docs/deploy.md) oppure usa un provider."}
 
 
+def context_over(svc, values: dict, model: str | None) -> dict | None:
+    """{"asked", "longest"} when the context of the loading settings is longer than the longest the model declares; None otherwise, and when
+    the file declares none. The settings stand: this is what the person is asked about."""
+    asked, longest = values.get("engine.max-context"), facts_of(svc, model).get("context_length")
+    return {"asked": int(asked), "longest": int(longest)} if asked and longest and int(asked) > int(longest) else None
+
+
 def load(svc, req: dict, voice_done: bool = False) -> dict:
     """Check, write and apply; Refused with the status and body otherwise. The voice functions that are on and not loaded load first
     (serve/voice_loader.py), so that the plan below reads the VRAM they left; `voice_done` is that job calling this again."""
@@ -294,6 +301,15 @@ def load(svc, req: dict, voice_done: bool = False) -> dict:
         raise Refused(400, {"error": {"type": "invalid_request_error", "code": "unknown_flag",
                                       "message": ", ".join(f"--{n.split('.', 1)[1]}" for n in refused)
                                       + ": this engine binary does not know the flag; build the engine again or leave the field empty"}})
+    over = context_over(svc, merged, model)
+    if over and req.get("context") == "model":
+        values = {**values, "engine.max-context": over["longest"]}
+        merged = {**merged, "engine.max-context": over["longest"]}
+    elif over and req.get("context") != "settings":
+        text = f"The loading settings ask for a context of {over['asked']} tokens; this model declares at most {over['longest']}."
+        if req.get("ask"):                                  # a page with the person in front of it: they choose
+            raise Refused(409, {"error": {"type": "invalid_request_error", "code": "context_over_model", "message": text}, "context": over})
+        print(f"[server] warning: {text} The loading settings are used.", flush=True)
     running = (getattr(svc, "settings_info", None) or {}).get("model")
     force = isinstance(req, dict) and bool(req.get("force"))
     mine = model is None or _same(model, running)

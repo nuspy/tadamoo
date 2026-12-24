@@ -23,6 +23,7 @@ MIN_SOURCE_LINES = 4                 # fewer lines are not judged by how they lo
 SOURCE_SHARE = 0.45                  # share of the lines that must look like source
 SCAN_LINES = 400                     # lines looked at when judging a text by its look
 
+PROSE_TAGS = frozenset(("mermaid", "text", "txt", "plain", "plaintext", "md", "markdown", "quote", "math", "latex", "tex"))     # fences that hold a diagram, a formula or words, not source
 _FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~)[ \t]*([\w+#.-]*)[^\n]*\n(.*?)(?:^[ \t]*\1[ \t]*$|\Z)")
 _HIT = re.compile(r"(?m)^(\S[^\n:]*?\.\w{1,8}):\d+[:-]")
 _LOOKS = re.compile(
@@ -50,6 +51,16 @@ def fences(text: str) -> List[Tuple[int, int, str, str]]:
     return [(m.start(), m.end(), m.group(2), m.group(3)) for m in _FENCE.finditer(text or "") if len(m.group(3).strip()) >= MIN_CODE_CHARS]
 
 
+def code_fences(text: str) -> List[Tuple[int, int, str, str]]:
+    """The fenced blocks that hold source: not those tagged as a diagram or as text, and not an untagged one whose lines read as prose."""
+    def source(tag: str, body: str) -> bool:
+        if tag.strip():
+            return tag.strip().lower() not in PROSE_TAGS
+        lines = [ln for ln in body.splitlines()[:SCAN_LINES] if ln.strip()]
+        return len(lines) < MIN_SOURCE_LINES or any(_LOOKS.match(ln) for ln in lines)
+    return [f for f in fences(text) if source(f[2], f[3])]
+
+
 def without_code(text: str, mark: str = "[code left out here]") -> str:
     """The text with each fenced block replaced by `mark`."""
     out, last = [], 0
@@ -71,7 +82,7 @@ def looks_like_source(text: str) -> bool:
 
 def has_code(text: str) -> bool:
     """A fenced block, or a text that is source from top to bottom (pasted without fences)."""
-    return bool(fences(text)) or looks_like_source(text)
+    return bool(code_fences(text)) or looks_like_source(text)
 
 
 def _args(call: Dict[str, Any]) -> Dict[str, Any]:
@@ -132,7 +143,7 @@ def is_code_message(m: Dict[str, Any], calls: Dict[str, Dict[str, Any]]) -> bool
         name = (call.get("function") or {}).get("name") if call else str(m.get("name") or "")
         return is_code_result(str(name or ""), _args(call) if call else {}, text)
     if role == "assistant":
-        return bool(fences(text)) or any(written_code(c) for c in m.get("tool_calls") or [])
+        return bool(code_fences(text)) or any(written_code(c) for c in m.get("tool_calls") or [])
     if role == "user" and not m.get("note") and not m.get("summary"):
         return has_code(text)
     return False

@@ -13,6 +13,7 @@ from typing import Any, Callable, Dict, List, Optional
 from tadamoo import council, side_uses
 from tadamoo.llm import functions
 from tadamoo.llm import probe
+from tadamoo.llm.profile import ASSUMED_WINDOW
 from tadamoo.llm.store import IDLE_DEFAULT_MINUTES, IDLE_KINDS, LOCAL_EXPLICIT, PRIMARY, Ledger, SecureRegistry, is_local, runs_here
 from tadamoo.llm.usage import LOCAL as USAGE_LOCAL, UsageLog
 from tadamoo.llmswitch import reasoning
@@ -45,10 +46,37 @@ class LlmApi:
 
     # -- what the page shows -----------------------------------------------------------------------------
 
+    def context_of(self, prov: Optional[Dict[str, Any]], local: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """The context a route works with and where the number comes from: {"tokens", "from"}, and for the local engine `declared`, the longest its
+        makers declare in the model's file, which is another thing: the others are what the person chose. `stated` in the provider's record, which nothing
+        replaces; `loaded` by the engine now; `profile`, the load profile the model starts with; `settings`, what llama-server starts with; `assumed`
+        when none of these says it. None for a provider stands for the local engine."""
+        spec = TYPES.get((prov or {}).get("type") or "", {})
+        stated = int((prov or {}).get("context_window") or 0)
+        if stated and not spec.get("this_server"):
+            return {"tokens": stated, "from": "stated"}
+        if prov is None or spec.get("this_server"):
+            from serve import profiles
+            local = local if local is not None else self._local()
+            declared = {"declared": int(local["declared"])} if local.get("declared") and local.get("loaded") else {}
+            named = str((prov or {}).get("profile") or "")
+            values = profiles.get_load(named) if named else None
+            if values and values.get("engine.max-context"):
+                return {"tokens": int(values["engine.max-context"]), "from": "profile"}
+            tokens = int(local.get("context") or 0)
+            if tokens:
+                return {"tokens": tokens, "from": "loaded" if local.get("loaded") else "profile", **declared}
+        elif (prov.get("type") or "") == "llamacpp":
+            from serve import llamacpp
+            tokens = int(llamacpp.get().settings().get("ctx") or 0)
+            if tokens:
+                return {"tokens": tokens, "from": "settings"}
+        return {"tokens": ASSUMED_WINDOW, "from": "assumed"}
+
     def _provider_view(self, prov: Dict[str, Any], public: Dict[str, Any]) -> Dict[str, Any]:
         cap = int(prov.get("daily_token_cap") or 0)
         return {**public, "daily_token_cap": cap, "profile": prov.get("profile") or "",
-                "context_window": int(prov.get("context_window") or 0), "max_output": int(prov.get("max_output") or 0),
+                "context_window": int(prov.get("context_window") or 0), "context": self.context_of(prov), "max_output": int(prov.get("max_output") or 0),
                 "reply_length": int(prov.get("reply_length") or 0),
                 "can_unload": (prov.get("type") or "") in IDLE_KINDS, "auto_unload": bool(prov.get("auto_unload")),
                 "idle_minutes": prov.get("idle_minutes") or IDLE_DEFAULT_MINUTES, "start_command": prov.get("start_command") or "",
@@ -78,7 +106,8 @@ class LlmApi:
         data = self.registry.load()
         options = [{"id": p["id"], "label": self._label(p["id"], local), "type": p.get("type")} for p in data["providers"]
                    if TYPES.get(p.get("type") or "", {}).get("api") not in ("judge", "tts", "stt", "realtime") and not TYPES.get(p.get("type") or "", {}).get("this_server")]
-        return {"id": self.registry.primary(), "options": options, "label": self._label(self.registry.primary() or None, local)}
+        pid = self.registry.primary()
+        return {"id": pid, "options": options, "label": self._label(pid or None, local), "context": self.context_of(self.registry._find(data, pid) if pid else None, local)}
 
     def overview(self) -> Dict[str, Any]:
         data = self.registry.load()
@@ -94,7 +123,7 @@ class LlmApi:
         return {"functions": rows, "council": self.council_view(), "primary": self.primary_view(local), "local": local,
                 "providers": [self._provider_view(by_id[p["id"]], p) for p in pub["providers"]],
                 "types": [t for t in pub["types"] if t["type"] in SHOWN_TYPES],
-                "reasoning_levels": reasoning.choices("en"), "imported": self.registry.imported(),
+                "reasoning_levels": reasoning.choices("en"), "context_assumed": ASSUMED_WINDOW, "imported": self.registry.imported(),
                 "shared": [{"path": str(p), "providers": n} for p, n in self.shared_candidates()]}
 
     def answering(self) -> Dict[str, Any]:

@@ -37,17 +37,22 @@ from tadamoo import browser_consent as bc
 ELEMENTS_PER_READ = 150       # how many elements one reading lists; the rest is read with offset, or found with text and role
 TEXT_WORDS = 1000             # how many words of the page's text one reading gives; the rest is read with words_from
 NAVIGATION_SECONDS = 20.0
+STILL_SECONDS = 1.5           # a page whose content has not changed for this long is read, loaded or not
+STANDS_JS = "(() => { const b = document.body; return b && b.innerText.trim() ? b.innerText.length + ':' + b.getElementsByTagName('*').length : ''; })()"
 SHOT_MAX_WIDTH = 2400
 SHOT_MAX_HEIGHT = 8000
 SHOT_MAX_BYTES = 8_000_000
-CANDIDATES = (
-    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-    "/usr/bin/microsoft-edge", "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser",
-    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-)
+# Chrome first: Edge can end after an action when agent-browser drives it, and the page is lost
+CANDIDATES = (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+              r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+              "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+              r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+              r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+              "/usr/bin/microsoft-edge",
+              "/usr/bin/google-chrome",
+              "/usr/bin/chromium",
+              "/usr/bin/chromium-browser",
+              "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge")
 
 
 class BrowserError(RuntimeError):
@@ -69,7 +74,7 @@ def find_browser(explicit: str = "") -> Optional[str]:
     for path in CANDIDATES:
         if Path(path).is_file():
             return path
-    for name in ("msedge", "chrome", "chromium"):
+    for name in ("chrome", "msedge", "chromium"):
         found = shutil.which(name)
         if found:
             return found
@@ -864,8 +869,19 @@ class Browser:
             if result.get("errorText"):
                 raise BrowserError(f"the page could not be opened: {result['errorText']}")
             deadline = time.monotonic() + NAVIGATION_SECONDS
+            still, seen = 0, None
             while time.monotonic() < deadline and not page.saw("Page.loadEventFired", since):
                 page.pump(0.25)
+                if not page.saw("Page.domContentEventFired", since):
+                    continue
+                try:
+                    now = self._js(STANDS_JS)
+                except BrowserError:
+                    continue
+                still = still + 1 if now == seen and now else 0
+                seen = now
+                if still * 0.25 >= STILL_SECONDS:                       # a page that keeps a connection open never says it has loaded
+                    break
             page.pump(0.3)
         finally:
             page.leaving = False
@@ -1231,10 +1247,13 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
     b = browser or Browser(profile_dir, headless, executable, allow_private, mask, persistent, consent, permissions, confirm, audit, auto, rules, cdp_url)
     b.mask = mask
     tool_name = f"{name_prefix}_{{}}".format
+    values: Dict[int, str] = {}                      # what the fields held at the last reading, by element number
 
     def shown(page: Dict[str, Any], **view: Any) -> str:
         if url_check is not None and page.get("url"):                   # a click, a submit or a key can leave the page open led to, not only to where it was opened
             url_check(page["url"])
+        values.clear()
+        values.update({it["ref"]: str(it.get("value") or "") for it in page.get("items") or [] if it.get("ref")})
         text = mask(describe(page, b.hidden, **view))
         if b.notice:
             text, b.notice = b.notice + "\n" + text, ""
@@ -1273,15 +1292,19 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
             return props
         return {**props, "screenshot": {"type": "boolean", "description": "also keep a picture of the page this leads to (a file of the conversation, its path is returned)"}}
 
-    def do_open(url: str) -> str:
+    def do_open(url: str, reload: bool = False) -> str:                 # `reload` only tells the repeat guard that the page is wanted again
         if url_check is not None:
             url_check(url)
         return shown(b.open(url))
 
     ref_prop = {"ref": {"type": "integer", "description": "the number of the element, from the last reading of the page"}}
-    registry.register(tool_name("open"), "Opens a web page in the browser and reads it: numbered elements (links, buttons, fields) and the text.",
-                      {"type": "object", "properties": shot_prop({"url": {"type": "string"}}), "required": ["url"]}, EffectClass.PURE,
-                      with_shot(guard(lambda url: do_open(url))), untrusted=True, outward=True)
+    registry.register(tool_name("open"), "Opens a web page in the browser and reads it: numbered elements (links, buttons, fields) and the text. The page stays open: "
+                      f"{tool_name('click')}, {tool_name('type')}, {tool_name('select')} and {tool_name('upload')} act on its elements by number, surer and quicker than pressing on the screen. This browser has sign-ins "
+                      "of its own: a site where the person is signed in in another browser can show signed out here, and it stays signed in here once you signed in. "
+                      "When a site wants a sign-in here that the person already has in their own browser, open it there with open_on_desktop(target, program) and work on it with the computer tools.",
+                      {"type": "object", "properties": shot_prop({"url": {"type": "string"}, "reload": {"type": "boolean", "description": "open it again though it was opened before in this request"}}),
+                       "required": ["url"]}, EffectClass.PURE,
+                      with_shot(guard(lambda url, reload=False: do_open(url, reload))), untrusted=True, outward=True)
     if screenshots is not None:
         registry.register(tool_name("screenshot"), "Takes a picture of the page that is open and keeps it as a file of the conversation; returns its path and how to look at it. In a "
                           "browser where a value from the vault was typed the person is asked first (the picture could show it).",
@@ -1310,8 +1333,10 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
                 b.hidden.add(_squeeze(text[:60]))                            # the page lists a field's value cut to 60 characters
             except Exception as e:                                          # the site is not one the entry names, the card is guarded, a code is missing
                 return {"error": str(e)}
+        held = "" if from_vault or not clear else values.get(ref, "")
         page = b.type(ref, text, submit, clear, secret=from_vault)
-        return shown(page)
+        note = f"The field held {held!r}: it was replaced.\n" if held.strip() and _squeeze(held) not in b.hidden else ""
+        return mask(note) + shown(page)
 
     registry.register(tool_name("type"), "Types text into a field of the page. Write {{vault:ENTRY.FIELD}} (or {{secret:NAME}}) for a value from the person's vault; "
                       "it is filled in only on a site its entry names, and you never see it.",

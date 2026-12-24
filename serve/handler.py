@@ -5485,7 +5485,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if _PLANS is not None:
                     _PLANS.registry = plans_mod_registry
             if _LLM.local_status is None:
-                _LLM.local_status = lambda: {"loaded": None if svc.loading else svc.loaded(), "model": svc.model if svc.loaded() else ""}      # None: still loading
+                _LLM.local_status = lambda: {"loaded": None if svc.loading else svc.loaded(), "model": svc.model if svc.loaded() else "",
+                                             "context": svc.engine.max_context if svc.loaded() else getattr(svc.engine, "configured_ctx", 0),
+                                             "declared": (getattr(getattr(svc, "supervisor", None), "facts", None) or {}).get("context_length") or 0}      # None: still loading
             return _LLM
 
         def _decision(self):

@@ -59,6 +59,7 @@ from tadamoo import agent_loop as al
 from tadamoo import calltag
 from tadamoo import topic as topic_of
 from tadamoo import council
+from tadamoo.llm.profile import ASSUMED_WINDOW
 from tadamoo import error_classifier
 from tadamoo import intake as it
 from tadamoo import nextsteps as ns
@@ -1074,11 +1075,16 @@ class Session:
         agent.add_user_message(text, origin, steer=steer)
 
     def window_tokens(self) -> int:
-        """The loaded model's context window, as the server says it (a default when it does not)."""
+        """The context window of the model the conversation runs on, as its route says it, else as the server lists it (ASSUMED_WINDOW when nobody does)."""
         now = time.monotonic()
         if self._window and now - self._window[1] < 120:
             return self._window[0]
-        n = 32768
+        from tadamoo.stack import server_context_window
+        said = server_context_window(self.agent.client)
+        if said:
+            self._window = (said, now)
+            return said
+        n = ASSUMED_WINDOW
         try:
             req = urllib.request.Request(self.endpoint.rstrip("/") + "/v1/models", headers={"Authorization": f"Bearer {self.api_key}"} if self.api_key else {})
             with urllib.request.urlopen(req, timeout=3) as resp:

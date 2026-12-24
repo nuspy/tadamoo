@@ -140,7 +140,7 @@
     };
     sec.append(h("div", "sh", h("b", "", T("pv.primary"))), h("p", "setnote", T("pv.primary.help")),
       h("div", "pv-primary-row", field("pv-primary", T("pv.primary"), sel)),
-      h("p", "setnote pv-primary-now", T("pv.primary.now", pr.label)));
+      h("p", "setnote pv-primary-now", T("pv.primary.now", pr.label)), contextLine(pr.context));
     return sec;
   }
 
@@ -282,6 +282,11 @@
     card.addEventListener("dragover", e => { if (dragged && dragged !== p.id) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } });
     card.addEventListener("drop", e => { e.preventDefault(); if (dragged && dragged !== p.id) putOrder(moved(dragged, i)); dragged = ""; });
   }
+  function contextLine(c) {                                                  // the context a route works with, and where the number comes from
+    const line = h("p", "dim pv-meta pv-ctxline", T("pv.ctx." + c.from, nfmt(c.tokens)) + (c.declared ? " · " + T("pv.ctx.declared", nfmt(c.declared)) : ""));
+    line.dataset.from = c.from;
+    return line;
+  }
   function providerCard(p, i, n) {
     const card = h("li", "pv-card");
     dragRows(card, p, i);
@@ -289,10 +294,12 @@
       p.judge_only ? h("span", "pv-badge", T("pv.judgeOnly")) : null, p.speech_only ? h("span", "pv-badge", T("pv.speechOnly")) : null, p.agent_only ? h("span", "pv-badge", T("pv.agentOnly")) : null);
     const meta = h("p", "dim pv-meta", `${p.label || p.type}${p.model ? " · " + p.model : ""}${p.base_url ? " · " + p.base_url : ""} · ${p.has_key ? T("pv.key.yes") : T("pv.key.no")}`);
     const cap = p.daily_token_cap ? h("p", "dim pv-meta", T("pv.cap", nfmt(p.used_today), nfmt(p.daily_token_cap))) : null;
+    const ctx = p.judge_only || p.speech_only ? null : contextLine(p.context);
     const row = h("div", "pv-actions");
     const test = btn(T("pv.test"), "", async () => { test.disabled = true; const r = await call("POST", `api/llm/providers/${p.id}/test`, {}); test.disabled = false; say(r.ok && r.data.ok ? T("pv.test.ok", p.name) : T("pv.test.bad", p.name, (r.data && r.data.error) || (r.data && r.data.note) || explain(r)), !(r.ok && r.data.ok)); });
     row.append(test, btn(T("pv.edit"), "ghost", () => { editing = p.id; draw(); }), removeButton(p));
     card.append(head, meta);
+    if (ctx) card.append(ctx);
     if (cap) card.append(cap);
     card.append(row);
     if (editing === p.id) card.append(form(p));
@@ -329,6 +336,7 @@
     idleMin.value = existing && existing.idle_minutes ? existing.idle_minutes : 10;
     if (existing) { auto.checked = !!existing.auto_unload; startCmd.value = existing.start_command || ""; }
     [ctx, out, reply].forEach(i => { i.type = "number"; i.min = "0"; i.step = "1000"; i.inputMode = "numeric"; });
+    ctx.placeholder = String((existing && existing.context.from !== "stated" && existing.context.tokens) || state.context_assumed || "");
     [name, url, model].forEach(i => { i.type = "text"; i.autocomplete = "off"; i.spellcheck = false; });
     if (existing) { ctx.value = existing.context_window || ""; out.value = existing.max_output || ""; reply.value = existing.reply_length || ""; }
     if (existing) { profile.value = existing.profile || ""; type.value = existing.type; name.value = existing.name || ""; url.value = existing.base_url || ""; model.value = existing.model || ""; cap.value = existing.daily_token_cap || ""; level.value = existing.reasoning_level || "inherit"; }

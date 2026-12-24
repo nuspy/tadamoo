@@ -24,7 +24,7 @@ from tadamoo.client import TadamooError, _collect_stream
 from tadamoo.longform import GENERAL_REPLY_TOKENS
 from tadamoo import side_uses
 from tadamoo.llm import functions, power
-from tadamoo.llm.profile import RouteProfile, route_profile
+from tadamoo.llm.profile import ASSUMED_WINDOW, RouteProfile, route_profile
 from tadamoo.llm.usage import UsageLog, counts
 from tadamoo.llm.store import Ledger, SecureRegistry, is_local, runs_here
 from tadamoo.llm.switch_gate import GATE
@@ -264,12 +264,24 @@ class RoutedClient:
 
     def context_window(self, *a: Any, **k: Any) -> Any:
         """The window the agent plans by, for the route a call of this function takes now (the model the person picked when the chosen one
-        did not answer included): the one the person gave that provider, None when the record has none (the loaded model's window is not a
-        provider's); the loaded model's own when the call goes to it."""
+        did not answer included): the one the person gave that provider, else the one it is loaded with when TaDaMoo loads it (llama-server), else
+        ASSUMED_WINDOW (the loaded model's window is not a provider's); the loaded model's own when the call goes to it."""
         pid = self._route_now()
         if pid is None:
             return self.local.context_window(*a, **k)
-        return self.profile(pid).context_window
+        return self.profile(pid).context_window or self._loaded_with(pid) or ASSUMED_WINDOW
+
+    def _loaded_with(self, pid: str) -> int:
+        """The context a provider's model is loaded with, from the settings TaDaMoo starts it with; 0 for a provider it does not start."""
+        prov = self.registry._find(self.registry.load(), pid) or {}
+        if prov.get("type") != "llamacpp":
+            return 0
+        try:
+            from serve import llamacpp
+            running = llamacpp.get().status()
+            return int(running.get("context_per_slot") or llamacpp.get().settings().get("ctx") or 0)
+        except Exception:
+            return 0
 
     def length_limit(self, *a: Any, **k: Any) -> int:
         """How long a reply the route a call of this function takes now writes well, in tokens (0: not known): the provider's own number from its

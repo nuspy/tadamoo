@@ -23,6 +23,7 @@ from xml.etree import ElementTree as ET
 
 from tadamoo import untrusted
 from tadamoo.context_patterns import bm25_scores
+from tadamoo.llm.profile import ASSUMED_WINDOW
 from tadamoo.markdown_chunks import safe_line_end, whole_blocks
 
 NAME_CHARS = 120
@@ -435,7 +436,7 @@ def _block_prefix(text: str, limit: int) -> Optional[str]:
     return first if first and len(first) <= limit else None
 
 
-def compose_message(store: AttachmentStore, session: str, ids: List[str], question: str, window_tokens: int = 32768, tools: bool = True) -> Tuple[str, bool]:
+def compose_message(store: AttachmentStore, session: str, ids: List[str], question: str, window_tokens: int = ASSUMED_WINDOW, tools: bool = True) -> Tuple[str, bool]:
     """The message the model gets: the documents first, each in its own block with where it came from and what part is shown, then the
     question. Returns (message, documents_were_inlined). Large files are shown by their manifest and read in pieces."""
     budget = int(window_tokens * INLINE_TOKEN_SHARE * CHARS_PER_TOKEN)

@@ -34,6 +34,11 @@ class RepeatGuard:
     def remember(self, name: str, args: Any, call_id: str, output: Any, turns_so_far: int) -> None:
         """Notes a call that worked; a result that is an error is not kept, so trying again stays possible."""
         key = self.signature(name, args)
+        if name.startswith("browser_") and name not in ("browser_open", "browser_read", "browser_screenshot"):
+            self._done = {k: v for k, v in self._done.items() if '"tool": "browser_open"' not in k}      # the page was acted on: what an open read is no longer what is there
+            return
+        if isinstance(args, dict) and args.get("reload") is True:
+            return
         if key and not (isinstance(output, dict) and output.get("error")) and key not in self._done:
             self._done[key] = (call_id, turns_so_far - self._base + 1)
 
@@ -47,9 +52,11 @@ class RepeatGuard:
         if held is None:
             return None
         said = f"Not run again: {name} was already called with these same arguments at step {step} of this request. "
+        more = (" The page is open in the browser: browser_read shows it as it is now (contains= finds one element) and browser_click presses an element by its number; reload=true opens it again."
+                if name == "browser_open" else "")
         if not held.get("masked"):
-            return said + "Its text is above in the conversation. The call was not repeated."
+            return said + "Its text is above in the conversation. The call was not repeated." + more
         path = masked_artifact(held.get("content"))
         if path is None:
             return None
-        return said + f"Its text was masked to save context and is saved at {path}. The call was not repeated."
+        return said + f"Its text was masked to save context and is saved at {path}. The call was not repeated." + more

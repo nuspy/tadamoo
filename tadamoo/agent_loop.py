@@ -59,6 +59,7 @@ CORRECTION = re.compile(r"^\W*(no\b|non è (?:così|quello|giusto|corretto)|non 
 MAX_COMPLETION_ROUNDS = 1      # times the final check may send the model back, per request; what it still finds after that is told to the person
 OBJECTIVE_MAX = 10             # outcomes kept for a request, with those of what the person added while the agent worked
 OBJECTIVE_WAIT_S = 15.0        # how long the end of a request waits for its objective when that is still being written
+ASKED_CHARS, ASKED_KEPT = 600, 6   # the person's messages the mission card carries: how much of each, and how many
 WINDOW_ASK_S = 30.0            # how often the context budget is asked for again while a request runs (the route of a call may change)
 MAX_STOP_DENIALS = 2           # times a stop hook may send the model back to work, per request
 BUDGET_WARN_AT = 0.9           # the share of a budget used at which the model is told it is nearly spent
@@ -285,6 +286,7 @@ class AgentLoop:
         self._answered = False                   # the last run ended on an answer: a message that follows may correct it
         self.course: Any = None                   # the watch on the course of a request (tadamoo/course.py): notes to the agent, then a card to the person
         self.mission: Dict[str, Any] = {}         # the request in hand and what the harness knows of it, for self_status
+        self.asked: List[str] = []                # the person's messages of this conversation, in their words: what the mission card is made of
         self._earlier_request = ""                # the request before the one in hand: a short follow-up ("write the answer") is read with it
         self.read_hint: Optional[Callable[[str, Dict[str, Any]], str]] = None   # (tool, arguments) -> a note for the result of a file read, e.g. that the file is in a knowledge archive (tadamoo/rag/nudge.py)
         self.state_note: Optional[Callable[[], str]] = None      # the note about settings that changed, put before a request (tadamoo/capstate.py)
@@ -397,6 +399,7 @@ class AgentLoop:
         if not steer and (self.learn is not None or self.capture is not None) and self._answered and self.last_user_text and CORRECTION.search(words[:140]):
             self._note_correction(words)
         self.last_user_text, self.untrusted_since_user = words, False
+        self.asked = (self.asked + [words[:ASKED_CHARS]])[-ASKED_KEPT:]
         if not steer:
             self._earlier_request = str((self.mission or {}).get("request") or "")
             self.mission = {"request": words[:300], "completion_rounds": 0}
@@ -417,7 +420,8 @@ class AgentLoop:
         if self.objective is None or self.subagent:
             return
         mission, write = self.mission, self.objective
-        asked = self._request_words() if not steer else f"{self.last_user_text}\n(added while the agent works on this earlier request, shown only so that the message above can be understood: {str(mission.get('request') or '')[:300]})"
+        before = self._asked_before(self.last_user_text)
+        asked = (f"{self.last_user_text}" + (f"\n(the person's messages before this one, oldest first: {' | '.join(' '.join(t.split())[:300] for t in before)})" if before else "")) if not steer else f"{self.last_user_text}\n(added while the agent works on this earlier request, shown only so that the message above can be understood: {str(mission.get('request') or '')[:300]})"
 
         def work() -> None:
             try:
@@ -503,6 +507,13 @@ class AgentLoop:
         except Exception:
             pass
 
+    def _asked_before(self, now: str) -> List[str]:
+        """The person's messages before the one in hand, as far back as the card reaches; after a restart, those still in the conversation."""
+        from tadamoo.compaction import real_user
+        kept = [str(m.get("content") or "")[:ASKED_CHARS] for m in self.messages if real_user(m) and str(m.get("content") or "").strip()] if len(self.asked) < ASKED_KEPT else []
+        every = [t for t in kept if t not in self.asked] + self.asked
+        return [t for t in every if t.strip() and t != now[:ASKED_CHARS]][-(ASKED_KEPT - 1):]
+
     def _mission_note(self) -> str:
         """What must survive a fold, written by code: the request, the checklist items still open, the files written or edited so far."""
         todo = getattr(self.tools, "todo", None)
@@ -513,7 +524,12 @@ class AgentLoop:
                 path = (c.arguments or {}).get("path") if isinstance(c.arguments, dict) else None
                 if c.tool_name in ("write_file", "edit_file", "docx_edit", "docx_create", "xlsx_edit", "xlsx_create", "pptx_edit", "pptx_create", "pdf_edit", "write_output_file", "publish_output_file") and not c.is_error and isinstance(path, str) and path not in paths:
                     paths.append(path)
-        lines = ["[harness] Mission card, kept across folds. Request: " + (self.mission.get("request") or self.last_user_text)[:300]]
+        now = self.last_user_text or str(self.mission.get("request") or "")
+        lines = ["[harness] Mission card, kept across folds. Request: " + now[:ASKED_CHARS]]
+        before = self._asked_before(now)
+        if before:
+            lines.append("What the person asked before that, oldest first (the latest message says what to do now; these say what the work is, and what they ask that is not done yet is still to do):"
+                         + chr(10) + chr(10).join(f"- {' '.join(t.split())}" for t in before))
         if self.mission.get("objective"):
             lines.append("What the request asks to be reached:" + chr(10) + chr(10).join(f"- {o}" for o in self.mission["objective"]))
         if open_items:

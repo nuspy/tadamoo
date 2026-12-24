@@ -28,6 +28,8 @@ from tadamoo.sandbox import cancelled
 CALL_SECONDS = 60.0
 TEXT_CHARS = 60000
 PROBES = 40                      # how many fields get their type read (password or not) in one look at a page
+LOAD_SECONDS = 6.0                 # how long an opened page is waited for before it is read as it stands
+LOAD_NOT_ENDED = "waiting for load state"      # how the program says that the wait ended first
 IDEMPOTENT = {"open", "snapshot", "get", "tab", "read", "dialog", "wait"}
 INTERACTIVE = {"link": "a", "button": "button", "textbox": "input", "searchbox": "input", "combobox": "select", "listbox": "select", "checkbox": "input", "radio": "input", "switch": "input",
                "tab": "button", "menuitem": "button", "menuitemcheckbox": "button", "menuitemradio": "button", "slider": "input", "spinbutton": "input", "option": ""}
@@ -72,21 +74,21 @@ class AbCli:
             out += ["--args", ",".join(launch)]
         return out + args
 
-    def run(self, args: List[str], stdin: Optional[str] = None, timeout: Optional[float] = None) -> Any:
+    def run(self, args: List[str], stdin: Optional[str] = None, timeout: Optional[float] = None, load_seconds: float = 0.0) -> Any:
         """The `data` of the answer; for `batch` the list of its results. A command that may have run when the connection failed (`outcome_unknown`) is run again only if reading."""
         for attempt in (1, 2):
             try:
-                return self._once(args, stdin, timeout)
+                return self._once(args, stdin, timeout, load_seconds)
             except BrowserError as e:
                 if attempt == 1 and getattr(e, "code", "") == "outcome_unknown" and args[0] in IDEMPOTENT:
                     continue
                 raise
         raise BrowserError("unreachable")
 
-    def _once(self, args: List[str], stdin: Optional[str], timeout: Optional[float]) -> Any:
+    def _once(self, args: List[str], stdin: Optional[str], timeout: Optional[float], load_seconds: float = 0.0) -> Any:
         flags = 0x08000000 if sys.platform == "win32" else 0
         try:
-            proc = self.popen(self.argv(args), stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env(), creationflags=flags)
+            proc = self.popen(self.argv(args), stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={**self.env(), **({"AGENT_BROWSER_DEFAULT_TIMEOUT": str(int(load_seconds * 1000))} if load_seconds else {})}, creationflags=flags)
         except OSError as e:
             raise BrowserError(f"agent-browser could not be started: {e}") from None
         payload = stdin.encode("utf-8") if stdin is not None else None
@@ -217,7 +219,11 @@ class AgentBrowser(Browser):
             if not self._private_ok(e.host):
                 raise
             url = check_url(url, True)
-        self.cli.run(["open", url])
+        try:
+            self.cli.run(["open", url], load_seconds=LOAD_SECONDS)
+        except BrowserError as e:
+            if LOAD_NOT_ENDED not in str(e):
+                raise                                                    # a page that keeps a connection open never says it has loaded: what it shows is read
         self._follow_tabs()
         self._consent_pass()
         return self.snapshot()

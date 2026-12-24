@@ -10,6 +10,7 @@ from .search_code import register_search_code
 from .tree import register_tree
 from .shell import execute_shell_command
 from .background import Jobs, register_job_tools
+from .windowed import window_program
 from .search import PageError, browse_url, format_page, offer_search
 from tadamoo.repomap import register_repo_map
 from tadamoo.repodiagram import register_repo_diagram
@@ -44,6 +45,13 @@ def create_standard_tool_registry(
         if background:
             job = jobs.start(command, shell)
             return {"job": job.id, "state": job.state, "note": "started; job_status, job_log and job_kill follow it, and you are told when it ends"}
+        windowed = window_program(command, shell)
+        if windowed is not None and windowed.waits:                 # the call would last as long as the program stays open
+            job = jobs.start(command, shell)
+            return {"job": job.id, "state": job.state, "note": f"started as a background job: {windowed.note()}"}
+        if windowed is not None:
+            out = run_to_the_end(command, shell, timeout)
+            return {**out, "note": "; ".join(n for n in (out.get("note"), windowed.note()) if n)} if isinstance(out, dict) else out
         return run_to_the_end(command, shell, timeout)
 
     registry.register(

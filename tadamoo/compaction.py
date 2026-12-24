@@ -32,7 +32,9 @@ NOTE_ESTIMATE_TOKENS = 1000       # what a note is expected to take, for the gai
 NOTE_ESTIMATE_SHARE = 0.15        # and no more than this share of the budget
 RETRY_SHRINK = 0.5                # a cut-off summary is asked for again from this share of the text
 FACTS_SHARE = 0.10                # most the Facts section may take, as a share of the budget
+FACTS_MAX_CHARS = 16_000          # and never more than this
 POINTER_SHARE = 0.04              # most the list of where the results are saved may take, as a share of the budget
+POINTER_MAX_LINES = 25            # and never more lines than this, the newest
 POINTER_MIN_CHARS = 300           # a result shorter than this is not given a pointer
 POINTER_LINE_CHARS = 90           # about what one pointer line takes
 SUMMARY_INPUT_CHARS = 96_000      # the most the summary call reads
@@ -60,10 +62,12 @@ SUMMARY_PROMPT = (
     "- Write these sections, in this order, and leave out one with nothing in it: Facts (one line `id: value` for each per-item value the "
     "work found or produced, such as a count, a name, a yes or no, a result; the lines given as facts so far are kept by the program, so "
     "write only new ids), Goal (the person's request with every requirement and "
-    "limit they stated), Decisions (what was decided and why), Files touched (path and what changed), Commands run (the command and what "
+    "limit they stated, the messages that came before the latest one included when their work is not done), Decisions (what was decided and why), Files touched (path and what changed), Commands run (the command and what "
     "came of it: passed, or the error), Open items (what is still to do, the next step first).\n"
     "- Copy file paths, function names, ids, URLs, numbers and error text exactly. Invent nothing; a thing you are not sure of is "
     "left out or marked unsure.\n"
+    "- What holds only while a screen stays as it is (positions, element numbers, names of pictures of the screen) is no fact and no decision: leave it out. "
+    "Write instead what was reached there: which page or record, which step, what is filled in, uploaded or saved, and what each site or tool turned out to need.\n"
     + compacted.KEEP_RULES + "\n"
     "- Be brief: notes, not prose. Write in the language of the person's request.\n"
     "- If earlier notes are given, keep what still holds and bring them up to date.")
@@ -565,7 +569,9 @@ class Compaction:
         written = facts.from_calls(_args(call) for m in plan.region for call in m.get("tool_calls") or []
                                    if _MUTATING.search((call.get("function") or {}).get("name") or ""))
         lines = facts.merge(self._prior_facts(plan), written, proposed)
-        section = facts.render(lines, int(FACTS_SHARE * ctx.budget_tokens * ctx.chars_per_token))
+        if any(str(m.get("name") or "").startswith("computer_") for m in plan.region):
+            lines = facts.lasting(lines)
+        section = facts.render(lines, min(FACTS_MAX_CHARS, int(FACTS_SHARE * ctx.budget_tokens * ctx.chars_per_token)))
         return facts.with_facts(section, rest), len(lines)
 
     def _pointers(self, ctx: Any, plan: Plan) -> str:
@@ -583,10 +589,10 @@ class Compaction:
                 continue
             args = calls.get(m.get("tool_call_id")) or {}
             path = next((str(args[k]) for k in _PATH_KEYS if isinstance(args.get(k), str) and args[k].strip()), "")
-            if path:
+            if path and not (path.startswith("output:") and names.get(m.get("tool_call_id")) == "analyze_image"):      # a picture of a screen that has changed since
                 found.pop(path, None)
                 found[path] = m
-        room = max(3, int(POINTER_SHARE * ctx.budget_tokens * ctx.chars_per_token / POINTER_LINE_CHARS))
+        room = min(POINTER_MAX_LINES, max(3, int(POINTER_SHARE * ctx.budget_tokens * ctx.chars_per_token / POINTER_LINE_CHARS)))
         lines = []
         for path, m in list(found.items())[-room:]:
             content = str(m.get("content") or "")

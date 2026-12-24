@@ -9,16 +9,21 @@ the text typed, only its length).
 from __future__ import annotations
 
 import fnmatch
+import re
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from tadamoo.computer.backend import Backend, ComputerError, UiNode, Window, pick_backend
-from tadamoo.computer.session import BUTTONS, MAX_NOTCHES, MAX_TEXT, MAX_WAIT, TREE_LIMIT, WINDOWS_SHOWN, Computer
+from tadamoo.computer.session import BUTTONS, MAX_NOTCHES, MAX_TEXT, MAX_WAIT, SAME_SHARE, SCALE, TREE_LIMIT, WINDOWS_SHOWN, Computer, changed
 
 HONEST = ("Slower and less sure than a script or an API: it works through what is on the screen, so use it only where there is no better way. "
           "The screen can change between a picture and the next action (a window opens, a page loads); if what you see is not what you expected, or the interface is "
           "unclear, say so instead of guessing, and look again before acting.")
+WHOSE = ("What is open may belong to other work: before you change a record, a document or a form that already holds something, read what it is; when you were asked to make a new one, "
+         "make a new one and leave that untouched.")
+SETTLE = 0.4                      # seconds the screen is given to answer an action
+UNCONFIRMED = "It was delivered but not confirmed: look at the screen."
 
 
 def register_computer_tools(registry: Any, secrets: Any = None, backend: Optional[Backend] = None, monitor: Callable[[], int] = lambda: 0,
@@ -64,16 +69,33 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
         card = screenshots(data, f"screen_{time.strftime('%H%M%S')}.png")
         where = f" Path: {card['path']}." if card.get("path") else ""
         return (f"Picture of {what} kept as [file:{card['id']}:{card['name']}] ({len(data) // 1000} kB).{where} Look at it with analyze_image (path output:{card['id']}); "
-                f"show it in your answer with ![caption](tadamoo-file:{card['id']}). x and y of computer_click, computer_move, computer_drag and computer_scroll are pixels of this picture.")
+                f"show it in your answer with ![caption](tadamoo-file:{card['id']}). x and y of the computer tools run from 0 to {SCALE} across this picture, as analyze_image gives them.")
+
+    def look(question: str, window: Optional[int] = None, monitor_n: Optional[int] = None) -> str:
+        """The picture and, in the same result, what the visual analysis the person chose says of it."""
+        shown = take(window, monitor_n)
+        tool = registry.get("analyze_image")
+        ident = re.search(r"output:([0-9a-z]+)", shown)
+        if tool is None or ident is None:
+            return shown
+        return f"{shown}\nWhat it shows: {tool.handler(path='output:' + ident[1], question=question)}"
 
     def with_shot(fn: Callable[..., Any]) -> Callable[..., Any]:
-        """The action, and when `screenshot` is true the picture of the screen it led to."""
-        def run(screenshot: bool = False, **kw: Any) -> Any:
+        """The action, what it did to the screen, and the picture of the screen it led to when `screenshot` is true, with the answer to `question` when there is one."""
+        def run(screenshot: bool = False, question: str = "", **kw: Any) -> Any:
+            before = c.glimpse()
             out = fn(**kw)
-            if screenshot and isinstance(out, str):
-                sleep(0.4)
+            if not isinstance(out, str):
+                return out
+            sleep(SETTLE)
+            share = changed(before, c.glimpse())
+            if share is not None:
+                said = "Nothing visible changed on the screen." if share <= SAME_SHARE else f"The screen changed (about {max(1, round(share * 100))}% of it)."
+                front = c.front()
+                out = out.replace(" " + UNCONFIRMED, "") + " " + said + (f" In front: {mask(front)}." if front else "")
+            if screenshot or question:
                 try:
-                    return out + "\n" + take()
+                    return out + "\n" + (look(str(question)) if question else take())
                 except ComputerError as e:
                     return out + f"\nNo picture: {e}"
             return out
@@ -82,9 +104,10 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
     def shot_prop(props: Dict[str, Any]) -> Dict[str, Any]:
         if screenshots is None:
             return props
-        return {**props, "screenshot": {"type": "boolean", "description": "also keep a picture of the screen after this (a file of the conversation)"}}
+        return {**props, "screenshot": {"type": "boolean", "description": "also keep a picture of the screen after this (a file of the conversation)"},
+                "question": {"type": "string", "description": "look at the screen after this and answer this question in the same result: what to check, and where the next thing to press is"}}
 
-    at = {"x": {"type": "integer", "description": "pixels from the left of the last picture"}, "y": {"type": "integer", "description": "pixels from the top of the last picture"},
+    at = {"x": {"type": "integer", "description": f"0 (left) to {SCALE} (right) across the last picture"}, "y": {"type": "integer", "description": f"0 (top) to {SCALE} (bottom) of the last picture"},
           "element": {"type": "integer", "description": "instead of x and y: the number of an element from the last computer_ui_tree"}}
 
     def reg(name: str, description: str, props: Dict[str, Any], effect: Any, handler: Callable[..., Any], required: Optional[List[str]] = None, outward: bool = False) -> None:
@@ -94,11 +117,13 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
         registry.register(name, description, schema, effect, guard(handler), untrusted=True, outward=outward)
 
     if screenshots is not None:
-        reg("computer_screenshot", "Takes a picture of the screen the person gave you (or of one window) and keeps it as a file of the conversation; returns its path and how to look at it. "
-            "Do this first and after each step that changes the screen: positions you give are pixels of the last picture. " + HONEST,
+        reg("computer_screenshot", "Takes a picture of the screen the person gave you (or of one window) and keeps it as a file of the conversation; returns its path and how to look at it; "
+            "with `question` the answer of the visual analysis comes in the same result, so one call sees the screen. Do this first; the tools that act can look by themselves after they acted "
+            "(`question`). " + HONEST + " " + WHOSE,
             {"window": {"type": "integer", "description": "the number of a window from computer_list_windows (default: the whole screen)"},
-             "monitor": {"type": "integer", "description": "which screen, only when you were given all of them (default: all)"}}, EffectClass.REVERSIBLE,
-            lambda window=None, monitor=None: take(window, monitor))
+             "monitor": {"type": "integer", "description": "which screen, only when you were given all of them (default: all)"},
+             "question": {"type": "string", "description": "what to find out from the picture: what is open, the state of a form, where a button is"}}, EffectClass.REVERSIBLE,
+            lambda window=None, monitor=None, question="": look(str(question), window, monitor) if question else take(window, monitor))
 
     def windows_text(found: List[Window]) -> str:
         if not found:
@@ -107,12 +132,19 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
                  for w in found[:WINDOWS_SHOWN]]
         return "\n".join(lines) + (f"\n... and {len(found) - WINDOWS_SHOWN} more." if len(found) > WINDOWS_SHOWN else "")
 
-    reg("computer_list_windows", "Lists the windows on the screen: a number, the title, the program, the size and place; the one in front is marked.", {}, EffectClass.PURE,
+    reg("computer_list_windows", "Lists the windows on the screen: a number, the title, the program, the size and place; the one in front is marked. They are all the windows open on this PC: "
+        "most belong to other work and say nothing about yours.", {}, EffectClass.PURE,
         lambda: windows_text(c.list_windows()))
     reg("computer_focus_window", "Brings a window to the front (and restores it if it is minimized).", {"window": {"type": "integer", "description": "the number from computer_list_windows"}},
         EffectClass.IRREVERSIBLE, lambda window: f"Window {window} ({c.focus_window(window).title[:60]!r}) is in front.", ["window"])
 
-    def tree_text(target: Window, nodes: List[UiNode]) -> str:
+    def tree_text(target: Window, nodes: List[UiNode], contains: str = "") -> str:
+        words = contains.strip().lower()
+        if words:
+            every, nodes = len(nodes), [n for n in nodes if words in f"{n.role} {n.name} {n.value}".lower()]
+            if not nodes:
+                return (f"None of the {every} elements of {target.title[:60]!r} that are on the screen now has {contains!r} in its role, name or value: it may be further up or down "
+                        "the page (scroll), or named in another language.")
         if not nodes:
             return f"{target.title[:60]!r} gave no elements on this screen: look at a picture instead."
         lines = []
@@ -126,10 +158,12 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
     reg("computer_ui_tree", "Reads the accessibility tree of a window (the one in front by default): numbered elements with a role, a name and a rectangle. It is how a model that "
         "cannot see pictures finds buttons and fields, and it is often more exact than a picture. Not every program offers one (games, some canvases): then use a picture. " + HONEST,
         {"window": {"type": "integer", "description": "the number from computer_list_windows (default: the window in front)"},
-         "limit": {"type": "integer", "description": f"how many elements at most (default {TREE_LIMIT}, up to 400)"}}, EffectClass.PURE,
-        lambda window=None, limit=TREE_LIMIT: tree_text(*c.ui_tree(window, limit)))
+         "limit": {"type": "integer", "description": f"how many elements at most (default {TREE_LIMIT}, up to 400)"},
+         "contains": {"type": "string", "description": "list only the elements with this text in their role, name or value: the quick way to one button or field"}}, EffectClass.PURE,
+        lambda window=None, limit=TREE_LIMIT, contains="": tree_text(*c.ui_tree(window, 400 if contains else limit), str(contains or "")))
     reg("computer_move", "Moves the mouse pointer to a place.", shot_prop(at), EffectClass.IRREVERSIBLE, with_shot(lambda x=None, y=None, element=None: c.move(x, y, element)))
-    reg("computer_click", "Clicks at a place: x and y of the last picture, or an element number from computer_ui_tree. Left, right or middle button; double for a double click. " + HONEST,
+    reg("computer_click", "Clicks at a place: x and y of the last picture, or an element number from computer_ui_tree. Left, right or middle button; double for a double click. The result says whether the "
+        "screen changed and what is in front. " + HONEST,
         shot_prop({**at, "button": {"type": "string", "enum": list(BUTTONS), "description": "default left"}, "double": {"type": "boolean", "description": "a double click"}}),
         EffectClass.IRREVERSIBLE, with_shot(lambda x=None, y=None, element=None, button="left", double=False: c.click(x, y, element, button, bool(double))), outward=True)
     reg("computer_drag", "Presses the left button at one place, moves to another and lets go: moving a window, a slider, a selection, a file.",
@@ -153,7 +187,7 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
 
     reg("computer_type_text", f"Types text where the keyboard focus is (or after a click on the place or element given), up to {MAX_TEXT} characters. Write {{{{vault:ENTRY.FIELD}}}} (or "
         "{{secret:NAME}}) for a value from the person's vault: it is typed without you seeing it, but only an entry that names no site can be typed into a program, and after "
-        "that a picture of the screen asks the person first. Use computer_key for Enter, Tab and shortcuts. " + HONEST,
+        "that a picture of the screen asks the person first. Use computer_key for Enter, Tab and shortcuts. " + WHOSE + " " + HONEST,
         shot_prop({"text": {"type": "string"}, **at}), EffectClass.IRREVERSIBLE, with_shot(type_text), ["text"], outward=True)
     reg("computer_key", "Presses a key or a combination: Enter, Tab, Escape, Ctrl+C, Alt+Tab, Ctrl+Shift+S, Win+D, F5... Modifiers (ctrl, shift, alt, win), then one key.",
         shot_prop({"combo": {"type": "string", "description": "for example Ctrl+S"}, "times": {"type": "integer", "description": "repeat (default 1, at most 20)"}}),

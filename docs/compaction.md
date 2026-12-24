@@ -79,6 +79,10 @@ The notes follow a fixed outline: Facts, Goal, Decisions, Files touched, Command
 request, with paths, names, ids, URLs, numbers and error text copied. Earlier notes are given for updating, also when the originals are
 read back (the notes carry what the oldest part held, within the call's read budget).
 
+What stays whole is only source: a fenced diagram or a text block is prose and is folded (`codeblocks.code_fences`). A Facts line is one short `id: value`; anything
+else under that heading stays with the notes, and where the computer tools were used, positions and element numbers are dropped. Facts take at most 16,000 characters
+and the list of saved results 25 lines. The mission card added after a fold carries the person's latest message and the ones before it.
+
 **Facts** (`tadamoo/compaction_facts.py`) hold per-item values as `id: value` lines, kept by the program: the lines of the previous record
 are copied unchanged, the lines the agent wrote itself in its edits and writes are read from the calls (a later write for an id wins), and
 the summary call may only add ids that are not there yet. They come first in the note, so a cut loses the least; at most a tenth of the

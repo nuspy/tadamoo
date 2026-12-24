@@ -190,7 +190,7 @@ def test_a_picture_is_scaled_kept_as_a_file_and_gives_the_scale_for_clicks(rig):
     width, height, _ = decode(pictures[0][1])
     assert (width, height) == (MAX_SIDE, 882)
     assert audit[-1][0] == "screenshot"
-    call(registry, "computer_click", x=784, y=441)                        # the middle of the picture is the middle of screen 2
+    call(registry, "computer_click", x=500, y=500)                        # the middle of the picture is the middle of screen 2
     assert ("move", 1920 + 1280, 720) in backend.events
 
 
@@ -223,8 +223,8 @@ def test_a_window_picture_is_the_window_and_gives_its_own_coordinates(rig):
     registry, backend, *_ = rig
     out = call(registry, "computer_screenshot", window=10)
     assert backend.captured[-1] == (100, 100, 800, 600, 800, 600) and "window 'Notepad'" in out
-    call(registry, "computer_click", x=10, y=20)
-    assert ("move", 110, 120) in backend.events
+    call(registry, "computer_click", x=500, y=500)
+    assert ("move", 500, 400) in backend.events
     assert "minimized" in call(registry, "computer_screenshot", window=12)["error"]
 
 
@@ -246,7 +246,7 @@ def test_move_scroll_and_drag(rig):
     call(registry, "computer_screenshot", window=10)
     call(registry, "computer_move", x=50, y=60)
     call(registry, "computer_scroll", direction="down", amount=3, x=60, y=70)
-    assert backend.events[-4:] == [("move", 160, 170), ("wheel", 0, 1), ("wheel", 0, 1), ("wheel", 0, 1)]
+    assert backend.events[-4:] == [("move", 148, 142), ("wheel", 0, 1), ("wheel", 0, 1), ("wheel", 0, 1)]
     call(registry, "computer_scroll", direction="left", amount=999)
     assert backend.events.count(("wheel", -1, 0)) == 30
     backend.events.clear()
@@ -254,7 +254,7 @@ def test_move_scroll_and_drag(rig):
     assert out.startswith("Dragged from (10, 10)")
     kinds = [e[0] for e in backend.events]
     assert kinds[0] == "move" and kinds[1] == "button" and backend.events[1] == ("button", "left", True) and backend.events[-1] == ("button", "left", False)
-    assert backend.events[-2] == ("move", 510, 110)
+    assert backend.events[-2] == ("move", 428, 106)
 
 
 def test_a_drag_that_fails_halfway_still_lets_go_of_the_button(rig):
@@ -269,12 +269,12 @@ def test_a_drag_that_fails_halfway_still_lets_go_of_the_button(rig):
 def test_typing_keys_and_the_wait(rig):
     registry, backend, computer, audit, *_ = rig
     out = call(registry, "computer_type_text", text="héllo\nnext\tè")
-    assert out == "Typed 12 character(s)."
+    assert out.startswith("Typed 12 character(s).")
     assert [e[1] for e in backend.events if e[0] == "char"] == list("héllo") + list("next") + ["è"]
     assert [e for e in backend.events if e[0] == "key" and e[2]] == [("key", "enter", True), ("key", "tab", True)]
     assert "héllo" not in json.dumps(audit)                                                # the record has the length, never the text
     backend.events.clear()
-    assert call(registry, "computer_key", combo="Ctrl+Shift+S", times=2) == "Pressed ctrl+shift+s 2 times."
+    assert call(registry, "computer_key", combo="Ctrl+Shift+S", times=2).startswith("Pressed ctrl+shift+s 2 times.")
     assert backend.events[:6] == [("key", "ctrl", True), ("key", "shift", True), ("key", "s", True), ("key", "s", False), ("key", "shift", False), ("key", "ctrl", False)]
     assert "not a modifier" in call(registry, "computer_key", combo="a+b")["error"]
     assert call(registry, "computer_wait", seconds=0.6) == "Waited 0.6 second(s)."
@@ -292,7 +292,7 @@ def test_typing_into_an_element_clicks_it_first(rig):
 
 def test_a_value_from_the_vault_is_typed_without_being_seen_and_the_next_picture_asks(rig):
     registry, backend, computer, audit, pictures, state = rig
-    assert call(registry, "computer_type_text", text="{{secret:OPEN}}") == "Typed 10 character(s)."
+    assert call(registry, "computer_type_text", text="{{secret:OPEN}}").startswith("Typed 10 character(s).")
     assert [e[1] for e in backend.events if e[0] == "char"] == list("open-value")
     assert "open-value" not in json.dumps(audit) and audit[-1][1]["from_vault"] is True
     out = call(registry, "computer_screenshot")                                          # the person is asked and says no
@@ -349,7 +349,7 @@ def test_the_agent_does_not_aim_at_a_corner(rig):
     call(registry, "computer_screenshot", monitor=1)
     assert "corners of the screen" in call(registry, "computer_click", x=2, y=2)["error"]
     call(registry, "computer_screenshot", monitor=2)
-    assert "corners of the screen" in call(registry, "computer_move", x=1567, y=881)["error"]
+    assert "corners of the screen" in call(registry, "computer_move", x=1000, y=1000)["error"]
 
 
 def test_stop_of_the_turn_ends_a_call_and_the_ones_behind_it(rig):

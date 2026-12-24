@@ -21,6 +21,7 @@ from tadamoo.client import TadamooClient
 from tadamoo.compaction import DEFAULT_THRESHOLD as DEFAULT_COMPACTION_THRESHOLD, MAX_THRESHOLD as MAX_COMPACTION_THRESHOLD, MIN_THRESHOLD as MIN_COMPACTION_THRESHOLD, Compaction, SummaryCut
 from tadamoo.context import FILE_TOOLS, ContextBuilder, ContextManager, TokenJuiceCompactor, available_budget
 from tadamoo.context_patterns import PatternContext, Snapshots, normalize_config
+from tadamoo.llm.profile import ASSUMED_WINDOW
 from tadamoo.gate import DEFAULT_ROUNDS, MAX_ROUNDS, MODES as VERIFY_MODES, VerifyGate, clean_commands
 from tadamoo.hooks import HookManager, load_hook_files
 from tadamoo.knowledge import LocalKnowledge, cag_prefix, choose_strategy, register_local_search
@@ -55,6 +56,8 @@ SYSTEM_CORE = (
     "fix the value); never replace the named tool with another because it is easier. If it truly cannot be used, stop and tell the person what blocks it and what you "
     "would propose instead. "
     "Before you rely on a value you found or computed, compare it with what the domain makes obvious (units, order of magnitude, where a peak or a total must fall). "
+    "Before you write into something that already exists (a record, a page, a document, a form that is open), read what it is and compare it with what you were asked for: "
+    "a request for something new gets a new one, and what belongs to other work stays as it is. "
     "Write the result file the request asks for as soon as a first valid version exists, then improve it. "
     "When you lack a capability that usually exists as an MCP server or a skill and you have find_online_capability, use it before working around the gap with the shell."
 )
@@ -67,7 +70,7 @@ PERMISSION_MODES = {
     "default": (PermissionLevel.DEFAULT, False),
     "auto": (PermissionLevel.AUTO, False),
 }
-FALLBACK_CONTEXT_TOKENS = 131072      # the window assumed when the server cannot say its own
+FALLBACK_CONTEXT_TOKENS = ASSUMED_WINDOW     # the window assumed when nothing says one
 ANSWER_RESERVE_TOKENS = 8192          # room kept for the model's answer when the window comes from the server (a small window keeps a quarter)
 MIN_BUDGET_TOKENS = 1024              # the least the context manager is ever given
 RULES_MAX = 20_000                    # the most of a rules file that is kept in the system message
@@ -917,7 +920,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     if window:
         budget = context_budget(window, reserve_for(window))
     else:
-        source, budget = "fallback", context_budget(FALLBACK_CONTEXT_TOKENS, cfg.max_output_tokens)
+        source, budget = "fallback", context_budget(FALLBACK_CONTEXT_TOKENS, reserve_for(FALLBACK_CONTEXT_TOKENS))
         if can_ask:
             print(f"[harness] the server did not report its context: the budget assumes {FALLBACK_CONTEXT_TOKENS} tokens", file=sys.stderr, flush=True)
     patterns = normalize_config(cfg.context_patterns)

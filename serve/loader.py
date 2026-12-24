@@ -160,11 +160,12 @@ def model_facts(path: str | None) -> dict:
 
 
 def _geometry(meta: dict) -> dict:
-    """The architecture, width and layer count the pack's GGUF metadata names (what a control vector must match)."""
+    """The architecture, width and layer count the pack's GGUF metadata names (what a control vector must match), and the longest context
+    its makers declare for it (`<arch>.context_length`; None when the file does not say)."""
     kv = meta.get("gguf_kv") if isinstance(meta.get("gguf_kv"), dict) else {}
     arch = kv.get("general.architecture") if isinstance(kv.get("general.architecture"), str) else None
     num = lambda key: kv.get(f"{arch}.{key}") if arch and isinstance(kv.get(f"{arch}.{key}"), int) else None   # noqa: E731
-    return {"arch": arch, "n_embd": num("embedding_length"), "n_block": num("block_count")}
+    return {"arch": arch, "n_embd": num("embedding_length"), "n_block": num("block_count"), "context_length": num("context_length")}
 
 
 # ------------------------------------------------------------------------------------------------ this PC now

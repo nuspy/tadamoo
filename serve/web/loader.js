@@ -633,12 +633,27 @@
   }
   /* what a refusal says; a server with no engine says it in the page's language */
   const failText = (j, r) => ((j.error || {}).code === "no_engine" ? T("ld.no_engine") : (j.error && j.error.message) || `HTTP ${r.status}`);
-  async function load(values, target, mode, model, force) {
+  /* the context asked for is longer than the longest the model declares: the person picks one, in place */
+  function askContext(c, again) {
+    say(T("ld.ctx.over", nfmt(c.asked), nfmt(c.longest)), "ask");
+    $$(".ldstate").forEach(e => {
+      const row = document.createElement("span"); row.className = "ldask";
+      [["settings", T("ld.ctx.settings", nfmt(c.asked))], ["model", T("ld.ctx.model", nfmt(c.longest))]].forEach(([choice, label]) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "ghost"; b.dataset.context = choice; b.textContent = label;
+        b.onclick = () => { say(""); again(choice); };
+        row.append(b);
+      });
+      e.append(row);
+    });
+  }
+  async function load(values, target, mode, model, force, context) {
     const m = model || modelNow();
     const body = m ? { values, model: m } : { values };
     if (force) body.force = true;
+    if (context) body.context = context; else body.ask = true;
     const { r, j } = await post("api/loader/load", body);
     if (r.status === 422 && j.plan) { renderSide(target, j.plan, mode); return; }
+    if ((j.error || {}).code === "context_over_model") { askContext(j.context, choice => load(values, target, mode, model, force, choice)); return; }
     if (!r.ok) { say(T("ld.phase.failed", failText(j, r)), "err"); return; }
     if ((j.notes || []).includes("model_restart")) { say(T("ld.model.relaunch", TadamooModels.name(j.model)), "ok"); waitRestart(); return; }
     if ((j.notes || []).includes("model_on_restart")) { say(T("ld.model.restart", TadamooModels.name(j.model)), "ok"); return; }

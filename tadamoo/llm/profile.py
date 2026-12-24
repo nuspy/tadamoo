@@ -22,7 +22,7 @@ from typing import Any, Dict, Optional
 class RouteProfile:
     local: bool = True
     cache_control: bool = False
-    context_window: Optional[int] = None
+    context_window: Optional[int] = None        # None: not stated; the agent then plans by ASSUMED_WINDOW
     max_output: Optional[int] = None
     reply_length: Optional[int] = None
     accepts_ids: bool = False
@@ -34,6 +34,9 @@ class RouteProfile:
     def as_dict(self) -> Dict[str, Any]:
         return {"local": self.local, "cache_control": self.cache_control, "context_window": self.context_window,
                 "max_output": self.max_output, "reply_length": self.reply_length, "stateless": self.stateless, "accepts_ids": self.accepts_ids}
+
+
+ASSUMED_WINDOW = 232_000       # the context a model is taken to have when neither its record, nor the settings it is loaded with, nor the server says one
 
 
 def _tokens(value: Any) -> Optional[int]:

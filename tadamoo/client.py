@@ -185,12 +185,13 @@ class TadamooClient:
         return headers
 
     def context_window(self, timeout: float = 3.0) -> Optional[int]:
-        """The tokens one request can hold, as /v1/status reports them (each parallel slot holds this many); None when the
-        model is not loaded or the server gives no number. Raises TadamooError when the server cannot be reached."""
+        """The tokens one request can hold, as /v1/status reports them (each parallel slot holds this many); for a model that is not loaded
+        the context of its loading settings. None when the server gives no number. Raises TadamooError when the server cannot be reached."""
         status = self._get("/v1/status", timeout)
-        if status.get("loaded") is False:
-            return None                                    # an engine that is not loaded reports a default, not its context
         context = status.get("context")
+        if status.get("loaded") is False:                  # `native` is a default there: what it will be loaded with is what counts
+            asked = context.get("configured") if isinstance(context, dict) else None
+            return int(asked) if isinstance(asked, (int, float)) and not isinstance(asked, bool) and asked > 0 else None
         value = (context.get("native") if isinstance(context, dict) else None) or status.get("cache_max_tokens")
         return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else None
 

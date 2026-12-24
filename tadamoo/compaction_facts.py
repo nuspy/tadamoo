@@ -13,6 +13,11 @@ _HEADING = re.compile(r"^\W*(" + "|".join(re.escape(s) for s in SECTIONS) + r")\
 # a line the agent wrote as "id: value": the id has a digit, underscore, dot or slash (so prose labels are not taken), the value is plain text
 _ENTRY = re.compile(r"^[ \t]*(?:[-*][ \t]+)?([A-Za-z0-9_./\\-]{2,48}):[ \t]+([^\s{\[\"'(#/<].{0,79}?)[ \t]*$")
 _ID_MARK = re.compile(r"[0-9_./\\]")
+# what ends the Facts section besides a known heading: a title, a part mark of the digest, a line all in bold
+_BREAK = re.compile(r"^\s*(?:#{1,6}\s|\[part \d|\W{0,3}notes\b|\*\*[^*]+\*\*:?\s*$)", re.IGNORECASE)
+KEY_CHARS, LINE_CHARS = 80, 300        # a fact is `id: value` on one short line; anything else is notes
+# what holds only while a screen stays as it is: positions, element numbers, the names of pictures of the screen
+_PASSING = re.compile(r"\b(?:element|elemento)\s*#?\d+|\(\s*[~≈]?\s*\d{1,4}\s*,\s*[~≈]?\s*\d{1,4}\s*\)|\b0\s*[-–‑]\s*1000\b|\boutput:[0-9a-f]{8,}|\bscreen_\d{6}\b|\b\d{3,4}x\d{3,4}\s+at\b", re.IGNORECASE)
 LEFT_OUT = "({n} older fact lines left out; they are in the originals)"
 _LEFT_OUT = re.compile(r"^\(\d+ older fact lines left out")
 
@@ -23,8 +28,20 @@ def key_of(line: str) -> str:
     return (head if sep else line).strip()
 
 
+def is_fact(line: str) -> bool:
+    """Whether a line can be kept as a fact: `id: value`, short, on one line."""
+    head, sep, value = line.partition(":")
+    return bool(sep and head.strip() and value.strip()) and len(head) <= KEY_CHARS and len(line) <= LINE_CHARS
+
+
+def lasting(lines: List[str]) -> List[str]:
+    """The facts without those that held only for a screen as it was (a position, an element number, a picture of it)."""
+    return [ln for ln in lines if not _PASSING.search(ln)]
+
+
 def split(text: str) -> Tuple[List[str], str]:
-    """(the lines of the Facts section, the text without that section). The section runs from its heading to the next heading."""
+    """(the lines of the Facts section, the text without that section). The section runs from its heading to the next heading or title; a line in
+    it that is not `id: value` stays with the notes."""
     facts: List[str] = []
     rest: List[str] = []
     inside = False
@@ -33,10 +50,16 @@ def split(text: str) -> Tuple[List[str], str]:
         if found:
             inside = found.group(1).lower() == "facts"
             if inside:
-                if found.group(2).strip():
+                if is_fact(found.group(2).strip()):
                     facts.append(found.group(2).strip())
                 continue
+        if inside and _BREAK.match(line):
+            inside = False
         if inside:
+            fact = line.strip().lstrip("-* ").strip()
+            if fact and not is_fact(fact) and not _LEFT_OUT.match(fact):
+                rest.append(line)
+                continue
             if line.strip() and not _LEFT_OUT.match(line.strip()):
                 facts.append(line.strip().lstrip("-* ").strip())
         else:
