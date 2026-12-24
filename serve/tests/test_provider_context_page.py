@@ -95,7 +95,7 @@ class PickedInThePage(unittest.TestCase):
         browser._js(f"(() => {{ const put = {put}; put('pv.f.type', 'openai_compat'); put('pv.f.name', 'Fake'); put('pv.f.url', 'http://127.0.0.1:{fake.server_address[1]}/v1'); put('pv.f.key', 'k-test-123456'); return 1; }})()")
         browser._js(f"{FORM}.querySelector('.pv-load').click()")
         until(f"{FORM}.querySelector('.pv-pick').options.length > 2 ? 1 : 0")
-        pick = f"(v => {{ const p = {FORM}.querySelector('.pv-pick'); p.value = v; p.dispatchEvent(new Event('change', {{bubbles: true}})); return {by_label}('pv.f.ctx').value + '|' + {FORM}.querySelector('.pv-loadnote').textContent; }})"
+        pick = f"(v => {{ const p = {FORM}.querySelector('.pv-pick'); p.value = v; p.dispatchEvent(new Event('change', {{bubbles: true}})); return {by_label}('pv.f.most').value + '|' + {FORM}.querySelector('.pv-loadnote').textContent; }})"
         self.assertTrue(browser._js(pick + "('with-context')").startswith("262144|"))
         browser._js(f"{FORM}.querySelector('.pv-actions .primary').click()")
         saved = None
@@ -104,9 +104,9 @@ class PickedInThePage(unittest.TestCase):
             file = Path(tmp) / "data" / "llm_providers.json"
             if file.is_file():
                 saved = json.loads(file.read_text(encoding="utf-8")).get("providers")
-                if saved and saved[0].get("context_window"):
+                if saved and saved[0].get("context_declared"):
                     break
-        self.assertEqual([(p["model"], p.get("context_window"), p.get("context_declared")) for p in saved or []], [("with-context", 262144, 262144)])
+        self.assertEqual([(p["model"], p.get("context_window"), p.get("context_declared")) for p in saved or []], [("with-context", None, 262144)])
         time.sleep(0.5)
         browser.cdp.pump(0.5)
         red = f"(v => {{ const put = {put}; put('pv.f.ctx', v); const e = {by_label}('pv.f.ctx'); return e.classList.contains('over') ? getComputedStyle(e).color : 'plain'; }})"
@@ -114,6 +114,21 @@ class PickedInThePage(unittest.TestCase):
         until(f"{FORM}.querySelector('.pv-pick').options.length > 2 ? 1 : 0")
         browser._js(pick + "('with-context')")
         self.assertEqual((browser._js(red + "(300000)"), browser._js(red + "(200000)")), ("rgb(255, 143, 163)", "plain"))
+        self.assertTrue(browser._js(pick + "('without')").startswith("|"))               # this one's list says nothing: the other model's number does not stay
+        browser._js(f"(() => {{ const put = {put}; put('pv.f.most', '131072'); put('pv.f.name', 'By hand'); return 1; }})()")
+        self.assertEqual((browser._js(red + "(200000)"), browser._js(red + "(131072)")), ("rgb(255, 143, 163)", "plain"))
+        browser._js(f"{FORM}.querySelector('.pv-actions .primary').click()")
+        for _ in range(40):
+            browser.cdp.pump(0.25)
+            saved = json.loads(file.read_text(encoding="utf-8")).get("providers")
+            if len(saved) == 2 and saved[1].get("context_declared"):
+                break
+        self.assertEqual((saved[1]["model"], saved[1]["context_declared"], saved[1]["context_window"]), ("without", 131072, 131072))
+        shot = os.environ.get("TADAMOO_TEST_SHOT")
+        if shot:
+            browser._js(f"(() => {{ document.querySelector('.pv-add').open = true; const put = {put}; put('pv.f.most', '131072'); put('pv.f.ctx', '200000'); {by_label}('pv.f.most').scrollIntoView({{block: 'center'}}); return 1; }})()")
+            browser.cdp.pump(0.5)
+            Path(shot).write_bytes(browser.screenshot())
 
 
 if __name__ == "__main__":
