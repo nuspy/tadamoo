@@ -403,6 +403,9 @@ class LocalRelease:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")                 # a line of a program that this console cannot write does not end the release
     import argparse
     ap = argparse.ArgumentParser(prog="python -m tadamoo.local_release", description=__doc__.split("\n")[0])
     ap.add_argument("action", choices=("plan", "run"))
