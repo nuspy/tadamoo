@@ -252,14 +252,17 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
         reg("computer_clipboard_set", "Puts text on the clipboard, replacing what is there (then paste it with computer_key Ctrl+V). Never for a value from the vault.",
             {"text": {"type": "string"}}, EffectClass.IRREVERSIBLE, clipboard_set, ["text"], outward=True)
     def wait(seconds: float = 30.0, contains: str = "", gone: bool = False) -> str:
-        if not contains:
+        if not contains and c.followed is None:
             return c.wait(seconds)
+        if not contains:
+            different, spent = c.wait_for_change(seconds, node_line)
+            return f"The window {'changed' if different else 'did not change'}, after {spent:.0f} s."
         there, spent = c.wait_for(str(contains), bool(gone), seconds)
         state = ("is no longer there" if gone else "is there") if there else ("is still there" if gone else "is not there")
         return f"{contains!r} {state}, after {spent:.0f} s."
 
     reg("computer_wait", f"Waits (up to {MAX_WAIT:g} seconds) until the window in front, or the one you work on, says something (`contains`) or no longer says it (`gone`), and says what changed; "
-        "without `contains` it waits the seconds given.",
+        "without `contains`, until the window you work on changes (or for the seconds given, when you work from pictures).",
         {"contains": {"type": "string", "description": "the words to wait for, as the window writes them"}, "gone": {"type": "boolean", "description": "wait until these words are gone (default false)"},
          "seconds": {"type": "number", "description": "how long at most (default 30)"}}, EffectClass.PURE, with_shot(wait))
     return c

@@ -60,10 +60,11 @@ def test_an_order_is_changed_through_a_table_a_panel_lists_and_a_question(place)
 
 MADE = """<body><div role=button tabindex=0 id=open>Carrier</div><div id=list hidden><div role=option style="cursor:pointer">BRT</div><div role=option style="cursor:pointer">GLS</div></div>
 <div style="cursor:pointer" id=card>Plain card</div><i class="fa fa-trash" style="cursor:pointer;display:inline-block;width:20px;height:20px" id=x></i><ul role=listbox><li role=option>one</li><li role=option>two</li></ul>
-<div contenteditable aria-label=Notes>old</div><p id=said></p><script>
+<button id=later>Later</button><div contenteditable aria-label=Notes>old</div><p id=said></p><script>
 const say = t => { said.textContent = t; };
 open.onclick = 0; document.getElementById('open').addEventListener('click', () => { list.hidden = !list.hidden; });
 for (const o of list.children) o.addEventListener('click', () => { list.hidden = true; say('chosen ' + o.textContent); });
+later.onclick = () => setTimeout(() => say('ready now'), 3000);
 card.addEventListener('click', () => say('card pressed')); x.addEventListener('click', () => say('icon pressed'));
 </script></body>"""
 
@@ -110,6 +111,11 @@ def test_controls_made_of_plain_elements_are_seen_and_worked(made):
     assert "card pressed" in do("browser_click", ref=ref(page, "Plain card"))
     assert "icon pressed" in do("browser_click", ref=ref(page, "icon x"))                               # no words on it: named by what it is called in the page
     assert '"one"' in page and '"two"' in page
+    import time
+    start = time.time()
+    assert "did not change" in do("browser_wait", seconds=1)
+    do("browser_click", ref=ref(page, "Later"))
+    assert "The page changed" in do("browser_wait", seconds=30) and time.time() - start < 15             # without words it ends with the change
     refused = do("browser_select", ref=ref(page, "Carrier"), value="DHL")["error"]
     assert "'DHL'" in refused and "BRT; GLS" in refused                                                 # what there is to choose from
     assert "new words" in do("browser_fill", fields=[{"ref": ref(page, "Notes"), "value": "new words"}])

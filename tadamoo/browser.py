@@ -1592,29 +1592,35 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         return acted(page if page is not None else b.snapshot(), note + "\n")
 
     def wait_for(contains: str = "", gone: bool = False, seconds: float = WAIT_SECONDS) -> str:
-        """Waits until the page says something, or no longer does."""
+        """Waits until the page says something, or no longer does; without words, until what it says is different."""
         limit = max(0.0, min(float(seconds), WAIT_MOST))
         start, there = time.monotonic(), False
         script = ("(() => { const want = %s, has = t => t.replace(/\\s+/g, ' ').toLowerCase().includes(want); "
                   "return has((document.body ? document.body.innerText : '') + ' ' + document.title) || [...document.querySelectorAll('input[type=submit],input[type=button]')].some(e => has(e.value)); })()"
                   % json.dumps(" ".join(str(contains).split()).lower()))
+        says = "(() => location.href + ' ' + (document.body ? document.body.innerText : ''))()"
+        first: Any = None
         while True:
-            if contains:
-                try:
+            try:
+                if contains:
                     there = bool(b.evaluate(script)) != bool(gone)
-                except BrowserError:
-                    there = False                                       # the page is going elsewhere
+                else:
+                    said = b.evaluate(says)
+                    first = said if first is None else first
+                    there = said != first
+            except BrowserError:
+                there = not contains and first is not None              # the page is going elsewhere
             waited = time.monotonic() - start
             if there or waited >= limit:
                 break
             if cancelled():
                 raise BrowserError("stopped: the person pressed Stop")
             time.sleep(min(0.4, max(0.05, limit - waited)))
-        words = f"{contains!r} {'is no longer' if gone else 'is'} on the page" if there else f"{contains!r} {'is still' if gone else 'is not'} on the page" if contains else "Waited"
+        words = (f"{contains!r} {'is no longer' if gone else 'is'} on the page" if there else f"{contains!r} {'is still' if gone else 'is not'} on the page") if contains else "The page changed" if there else "The page did not change"
         return acted(b.snapshot(), f"{words}, after {time.monotonic() - start:.0f} s.\n")
 
     if getattr(b, "evaluate", None) is not None:
-        registry.register(tool_name("wait"), "Waits until the page says something (`contains`) or no longer says it (`gone`), then says what changed: for an upload, a check, a result that takes time.",
+        registry.register(tool_name("wait"), "Waits until the page says something (`contains`) or no longer says it (`gone`), or without words until it changes, then says what changed: for an upload, a check, a result that takes time.",
                           {"type": "object", "properties": {"contains": {"type": "string", "description": "the words to wait for, as the page writes them"},
                                                             "gone": {"type": "boolean", "description": "wait until these words are gone (default false)"},
                                                             "seconds": {"type": "number", "description": f"how long at most (default {WAIT_SECONDS:g}, up to {WAIT_MOST:g})"}}},

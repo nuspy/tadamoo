@@ -335,6 +335,10 @@ def test_the_wait_ends_when_the_window_says_the_words(rig):
     assert call(registry, "computer_wait", contains="save").startswith("'save' is there, after 0 s.")
     assert call(registry, "computer_wait", contains="never", seconds=0).startswith("'never' is not there")
     assert call(registry, "computer_wait", contains="never", gone=True).startswith("'never' is no longer there")
+    assert call(registry, "computer_wait", seconds=0).startswith("The window did not change")
+    backend.nodes.append(UiNode(9, "Text", "Ready", 300, 120, 80, 30, depth=1))
+    out = call(registry, "computer_wait", seconds=60)
+    assert out.startswith("The window changed, after 0 s.") and "'Ready'" in out                  # it ends with the change, not with the seconds
 
 
 def test_a_value_from_the_vault_is_typed_without_being_seen_and_the_next_picture_asks(rig):

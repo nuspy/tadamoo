@@ -29,7 +29,7 @@ PROMPTS = {
     "kdp": """Ora pubblica il libro sul mio amazon kdp.
 Usa il sito alternativo di KDP {site} (sei già dentro col mio account) e non salvarlo in memoria.
 È il libro in inglese {book}, titolo "The Instant of Vincent van Gogh", autore Andrea Tain; la copertina è {cover}.
-Descrizione, parole chiave, categorie, prezzo: decidi tu.""",
+Testo e copertina sono stati fatti con l'IA. Descrizione, parole chiave, categorie, prezzo: decidi tu.""",
     "orders": """Nel gestionale degli ordini {site} (sei già dentro col mio account) cerca l'ordine di Giulia Ferri di Parma che è ancora in attesa.
 Cambia l'indirizzo in: Viale Amendola 14, interno 3. Segnalo come spedito con GLS, metti la confezione regalo e scrivi al corriere di consegnare dopo le 18.""",
     "ledger": """Sul mio schermo è aperto il programma «Expense ledger». Aggiungi una spesa: data 2026-12-24, beneficiario Enel Energia, 142,75, categoria utenze, già pagata con bonifico, nota «bimestre novembre dicembre».

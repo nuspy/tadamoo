@@ -557,6 +557,25 @@ class Computer:
                 return there, spent
             self.sleep(min(0.5, max(0.05, seconds - spent)))
 
+    def wait_for_change(self, seconds: float, line: Callable[[UiNode], str]) -> Tuple[bool, float]:
+        """Waits until the window worked on is different, or its program opens or closes one: (whether it did, how long it took)."""
+        start, seconds, standing = self.clock(), max(0.0, min(float(seconds), MAX_WAIT)), self.standing()
+        told = set((self.told.get(self.followed or 0) or {}).values())
+        while True:
+            self.checkpoint()
+            spent, now = self.clock() - start, self.standing()
+            app = standing[self.followed or 0].app if (self.followed or 0) in standing else ""
+            if {w.id for w in now.values() if w.app == app} != {w.id for w in standing.values() if w.app == app}:
+                return True, spent
+            try:
+                if told and {line(n) for n in self._read(self.followed or 0, TREE_LIMIT, self.area()[0])} != told:
+                    return True, spent
+            except ComputerError:
+                pass                                         # it cannot be read this time
+            if spent >= seconds:
+                return False, spent
+            self.sleep(min(0.5, max(0.05, seconds - spent)))
+
     def _press(self, keys: List[str]) -> None:
         down: List[str] = []
         try:
