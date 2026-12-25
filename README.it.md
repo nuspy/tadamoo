@@ -3,7 +3,7 @@
 <p align="center"><b>Un agente AI che usa il computer come lo usi tu.</b><br>I tuoi file, il tuo browser, i tuoi programmi, il tuo telefono.<br>Con un modello sul tuo PC, o con quello che paghi già.</p>
 
 <p align="center">
-  <a href="https://github.com/nuspy/tadamoo/releases/tag/windows-v5.5"><img src="https://img.shields.io/badge/Scarica-Windows-ff8a1f?style=for-the-badge&logoColor=white" height="42" alt="Scarica Windows"></a>
+  <a href="https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.5"><img src="https://img.shields.io/badge/Scarica-Windows-ff8a1f?style=for-the-badge&logoColor=white" height="42" alt="Scarica Windows"></a>
   <a href="https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.5"><img src="https://img.shields.io/badge/Scarica-Linux-6f5cff?style=for-the-badge" height="42" alt="Scarica Linux"></a>
   <a href="https://github.com/nuspy/tadamoo/releases/tag/android-v5.4"><img src="https://img.shields.io/badge/Scarica-Android-19b6d8?style=for-the-badge" height="42" alt="Scarica Android"></a>
 </p>
@@ -69,8 +69,8 @@
 
 | | | |
 |---|---|---|
-| **Windows** | tutto, con il motore per le schede RTX 50 | [**Scarica**](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.5) |
-| **Windows, leggero** | non serve la scheda grafica: risponde con il tuo provider | [**Scarica**](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.5) |
+| **Windows** | la harness: non serve la scheda grafica, risponde con il tuo provider | [**Scarica**](https://github.com/nuspy/tadamoo/releases/tag/windows-harness-v5.5) |
+| **Windows, RTX 50** | tutto, con il motore Basalt per le schede RTX 50 | [**Scarica**](https://github.com/nuspy/tadamoo/releases/tag/windows-v5.5) |
 | **Linux** | con il motore | [**Scarica**](https://github.com/nuspy/tadamoo/releases/tag/linux-complete-v5.5) |
 | **Server Linux** | senza il motore | [**Scarica**](https://github.com/nuspy/tadamoo/releases/tag/server-linux-v5.5) |
 | **Android** | l'app per il telefono | [**Scarica**](https://github.com/nuspy/tadamoo/releases/tag/android-v5.4) |
