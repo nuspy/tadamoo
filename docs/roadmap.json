@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "22/12/2026 10:34",
+ "stamp": "25/12/2026 01:05",
  "groups": [
   {
    "id": "engine",
@@ -3500,6 +3500,65 @@
    "branch": "",
    "title": "Orologio: quali altre funzioni aggiungere",
    "summary": "Proposte, dalla più semplice: tocco dal quadrante (Tile) e tasto Home; le domande dell'agente con Sì e No sull'orologio; controlli rapidi (personalità, diretto o agente, ferma); dettare al PC; accendere il PC con il Raspberry; vivavoce continuo con le cuffie; battito e passi all'agente (a tua scelta). Scegli quali.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
+  },
+  {
+   "id": "rm167",
+   "num": 167,
+   "group": "done",
+   "status": "done",
+   "branch": "",
+   "title": "Uso di browser e desktop rifatto, uguale per ogni sito e ogni programma",
+   "summary": "25 dicembre. Il libro si pubblica sul KDP finto in 1 minuto e 20 secondi (il pomeriggio prima: oltre 2 ore). Gestionale web in 40 secondi, programma Windows in 30. Tutto dalla pagina o dalla finestra, senza errori.",
+   "solved": [
+    "agent-browser mancava nella copia da cui gira l'app: ora il rilascio locale porta anche ciò che Git non porta.",
+    "Il modello poteva aprire le pagine ma non cliccare: gli strumenti che servono insieme ora arrivano insieme.",
+    "Le pagine lette arrivavano tagliate a metà: ora sono intere.",
+    "Pulsanti fatti con semplici riquadri, icone senza parole e menu a tendina fatti a mano erano invisibili: ora sono numerati e si usano.",
+    "Con la finestra coperta o ridotta a icona ogni clic costava 5 secondi e non arrivava: ora 0,4 secondi.",
+    "In Windows un pulsante che apre un dialogo costava 7 secondi e bloccava il programma: corretto dentro agent-desktop.",
+    "Dopo ogni gesto si dice solo cosa è cambiato; un modulo si compila in un colpo; le attese finiscono quando qualcosa cambia.",
+    "Banco di prova con tre compiti diversi: `tests/hands/run.py`."
+   ],
+   "decisions": [],
+   "risks": []
+  },
+  {
+   "id": "rm168",
+   "num": 168,
+   "group": "wait",
+   "status": "decision",
+   "branch": "",
+   "title": "Browser invisibile o Chrome vero ridotto a icona",
+   "summary": "Misurato: stessa velocità dei clic (0,38 e 0,39 secondi). Il browser invisibile si dichiara come robot ai siti; il Chrome vero ora lavora bene anche ridotto a icona.",
+   "solved": [],
+   "decisions": [],
+   "risks": []
+  },
+  {
+   "id": "rm169",
+   "num": 169,
+   "group": "todo",
+   "status": "none",
+   "branch": "",
+   "title": "Motore: un arresto dopo l'analisi di un'immagine",
+   "summary": "25 dicembre, 00:30: «prefill: waiting for expert routing failed», errore di memoria della scheda video nel primo passo dopo un'immagine. Una volta su circa dieci immagini; il motore si è ricaricato da solo.",
+   "solved": [],
+   "decisions": [],
+   "risks": [
+    "Causa non ancora trovata: nel registro di Windows c'è una lettura di memoria video non assegnata."
+   ]
+  },
+  {
+   "id": "rm170",
+   "num": 170,
+   "group": "wait",
+   "status": "decision",
+   "branch": "",
+   "title": "KDP vero: «Vacanze all' Inferno» nella serie «novelle»",
+   "summary": "La bozza cartacea è rimessa a posto. Per rimetterla nella serie Amazon ha solo «Confirm and continue», che pubblica la modifica: serve il tuo sì.",
    "solved": [],
    "decisions": [],
    "risks": []

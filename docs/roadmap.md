@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 22/12/2026 10:34. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 25/12/2026 01:05. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 112 |
+| fatto | 113 |
 | in corso | 5 |
 | da committare | 2 |
-| decisione aperta | 7 |
+| decisione aperta | 9 |
 | in attesa | 29 |
-| non iniziato | 11 |
+| non iniziato | 12 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2042,6 +2042,21 @@ Telecamere (aggiungi, prova con un'immagine, cerca in rete), interruttori di sor
 
 Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a root@100.84.121.75:/opt/camera/recordings; allarme non inserito, nessuna chiamata. Parte da sola all'accesso (attività di Windows). Provato l'invio di un filmato al server; un movimento vero registrato e inviato in un solo passaggio non è ancora stato visto.
 
+### 167. Uso di browser e desktop rifatto, uguale per ogni sito e ogni programma (fatto)
+
+25 dicembre. Il libro si pubblica sul KDP finto in 1 minuto e 20 secondi (il pomeriggio prima: oltre 2 ore). Gestionale web in 40 secondi, programma Windows in 30. Tutto dalla pagina o dalla finestra, senza errori.
+
+**Fatto e problemi risolti**
+
+- agent-browser mancava nella copia da cui gira l'app: ora il rilascio locale porta anche ciò che Git non porta.
+- Il modello poteva aprire le pagine ma non cliccare: gli strumenti che servono insieme ora arrivano insieme.
+- Le pagine lette arrivavano tagliate a metà: ora sono intere.
+- Pulsanti fatti con semplici riquadri, icone senza parole e menu a tendina fatti a mano erano invisibili: ora sono numerati e si usano.
+- Con la finestra coperta o ridotta a icona ogni clic costava 5 secondi e non arrivava: ora 0,4 secondi.
+- In Windows un pulsante che apre un dialogo costava 7 secondi e bloccava il programma: corretto dentro agent-desktop.
+- Dopo ogni gesto si dice solo cosa è cambiato; un modulo si compila in un colpo; le attese finiscono quando qualcosa cambia.
+- Banco di prova con tre compiti diversi: `tests/hands/run.py`.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2638,6 +2653,14 @@ Le parole si scrivono nella scheda, ma il servizio vocale non le ascolta ancora.
 
 A casa l'indirizzo di casa, fuori la posizione del telefono (strumento where_is_user), nella lingua del posto.
 
+### 169. Motore: un arresto dopo l'analisi di un'immagine (non iniziato)
+
+25 dicembre, 00:30: «prefill: waiting for expert routing failed», errore di memoria della scheda video nel primo passo dopo un'immagine. Una volta su circa dieci immagini; il motore si è ricaricato da solo.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Causa non ancora trovata: nel registro di Windows c'è una lettura di memoria video non assegnata.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
@@ -2934,3 +2957,11 @@ Fatta l'app dell'orologio (mobile/wear) e il collegamento sul telefono (Impostaz
 ### 166. Orologio: quali altre funzioni aggiungere (decisione aperta)
 
 Proposte, dalla più semplice: tocco dal quadrante (Tile) e tasto Home; le domande dell'agente con Sì e No sull'orologio; controlli rapidi (personalità, diretto o agente, ferma); dettare al PC; accendere il PC con il Raspberry; vivavoce continuo con le cuffie; battito e passi all'agente (a tua scelta). Scegli quali.
+
+### 168. Browser invisibile o Chrome vero ridotto a icona (decisione aperta)
+
+Misurato: stessa velocità dei clic (0,38 e 0,39 secondi). Il browser invisibile si dichiara come robot ai siti; il Chrome vero ora lavora bene anche ridotto a icona.
+
+### 170. KDP vero: «Vacanze all' Inferno» nella serie «novelle» (decisione aperta)
+
+La bozza cartacea è rimessa a posto. Per rimetterla nella serie Amazon ha solo «Confirm and continue», che pubblica la modifica: serve il tuo sì.
