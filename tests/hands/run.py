@@ -73,8 +73,7 @@ def stand_in(server: str, sid: str, port: int, data: Path) -> None:
     window = cdp.call("Browser.getWindowForTarget")["bounds"]["windowState"]
     if cdp.call("Runtime.evaluate", {"expression": "window.__pass && !window.__person ? (window.__pass(), 1) : 0"})["result"]["value"]:
         with open(data / "events.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps({"t": round(time.time(), 2), "what": "the person passed the check", "window": window}) + "
-")
+            f.write(json.dumps({"t": round(time.time(), 2), "what": "the person passed the check", "window": window}) + "\n")
     cdp.ws.close()
 
 
