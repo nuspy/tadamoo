@@ -26,6 +26,9 @@
 <h2 align="center">Parla al tuo desktop</h2>
 <p align="center"><a href="docs/assets/readme/video/desktop.mp4"><img src="docs/assets/readme/video/desktop.webp" width="760" alt="Parla al tuo desktop"></a><br>Una frase, detta o scritta. Apre la cartella, copia le foto, avvia Paint. Registrazione vera, attese tagliate e velocizzata.</p>
 
+<h2 align="center">«Pubblica il mio libro.»</h2>
+<p align="center"><a href="docs/assets/readme/video/book.mp4"><img src="docs/assets/readme/video/book.webp" width="760" alt="«Pubblica il mio libro.»"></a><br>Converte il manoscritto, rifà la copertina su misura, compila ogni pagina e preme pubblica. Registrazione vera su un sito di prova, velocizzata.</p>
+
 <h2 align="center">La war room</h2>
 <p align="center"><a href="docs/assets/readme/video/war-room.mp4"><img src="docs/assets/readme/video/war-room.webp" width="760" alt="La war room"></a><br>Più agenti, anche con modelli diversi, e una domanda difficile. Si tirano addosso idee finché resta in piedi la migliore.</p>
 

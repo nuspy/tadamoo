@@ -26,6 +26,9 @@
 <h2 align="center">Talk to your desktop</h2>
 <p align="center"><a href="docs/assets/readme/video/desktop.mp4"><img src="docs/assets/readme/video/desktop.webp" width="760" alt="Talk to your desktop"></a><br>One sentence, spoken or typed. It opens the folder, copies the pictures, starts Paint. Real recording, waits cut and sped up.</p>
 
+<h2 align="center">“Publish my book.”</h2>
+<p align="center"><a href="docs/assets/readme/video/book.mp4"><img src="docs/assets/readme/video/book.webp" width="760" alt="“Publish my book.”"></a><br>It converts the manuscript, rebuilds the cover to size, fills in every page and presses publish. Real recording on a test site, sped up.</p>
+
 <h2 align="center">The war room</h2>
 <p align="center"><a href="docs/assets/readme/video/war-room.mp4"><img src="docs/assets/readme/video/war-room.webp" width="760" alt="The war room"></a><br>Several agents, each with its own model if you like, and one hard question. They throw ideas at each other until the best one is left standing.</p>
 
