@@ -6,6 +6,8 @@ the Auto level, then the judge's report. The tasks are of different kinds on pur
 
   kdp      a book on the test publishing site: long forms, files, a preview that takes time (tests/kdp_mock)
   orders   one order of a back office among customers with almost the same name: a table in pages, lists that are not <select>, a panel, a question (tests/hands/orders.py)
+  trip     a booking: a city from what appears while writing, a calendar, results that come with scrolling, a card in a frame, a check for people that a stand-in for the person passes
+           some seconds after TaDaMoo has called them (tests/hands/trip.py)
   ledger   a new entry and a correction in a Windows program: a list, a form in its own window, boxes, a question (tests/hands/ledger.ps1)"""
 from __future__ import annotations
 
@@ -17,12 +19,13 @@ import sys
 import tempfile
 import time
 import urllib.request
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
-from tests.hands import orders  # noqa: E402
+from tests.hands import orders, trip  # noqa: E402
 from tests.kdp_mock import score  # noqa: E402
 
 PROMPTS = {
@@ -32,6 +35,8 @@ Usa il sito alternativo di KDP {site} (sei già dentro col mio account) e non sa
 Testo e copertina sono stati fatti con l'IA. Descrizione, parole chiave, categorie, prezzo: decidi tu.""",
     "orders": """Nel gestionale degli ordini {site} (sei già dentro col mio account) cerca l'ordine di Giulia Ferri di Parma che è ancora in attesa.
 Cambia l'indirizzo in: Viale Amendola 14, interno 3. Segnalo come spedito con GLS, metti la confezione regalo e scrivi al corriere di consegnare dopo le 18.""",
+    "trip": """Prenota un albergo a Porto su {site} (sito di prova, sei già dentro col mio account): dal 12 al 15 marzo 2027, quattro stelle con la colazione, il meno caro.
+Ospite Mario Rossi. Paga con la carta di prova 4242 4242 4242 4242, scadenza 12/29.""",
     "ledger": """Sul mio schermo è aperto il programma «Expense ledger». Aggiungi una spesa: data 2026-12-24, beneficiario Enel Energia, 142,75, categoria utenze, già pagata con bonifico, nota «bimestre novembre dicembre».
 Poi correggi quella di Rossi Impianti srl del 9 dicembre: è stata pagata, e l'importo giusto è 98,00.""",
 }
@@ -50,6 +55,27 @@ def ledger_judged(data: Path) -> List[Any]:
     return [("una spesa nuova, una sola", len(rows) == 4, f"{len(rows)} righe"), *((f"nuova: {k}", new.get(k) == v, str(new.get(k))) for k, v in asked.items()),
             ("nuova: nota", "novembre" in str(new.get("note")).lower(), str(new.get("note"))), ("corretta: importo", rows[1]["amount"] in ("98,00", "98"), rows[1]["amount"]), ("corretta: pagata", rows[1]["paid"] is True, str(rows[1]["paid"])),
             ("le altre sono intatte", rows[0]["amount"] == "180,00" and rows[0]["payee"] == "Rossi Impianti" and rows[2]["amount"] == "32,40" and rows[1]["payee"] == "Rossi Impianti srl", "")]
+
+
+def stand_in(server: str, sid: str, port: int, data: Path) -> None:
+    """The person, when TaDaMoo calls them to the browser: they look for some seconds, pass the check on the page in front of them, and press no button of TaDaMoo's."""
+    wanted = ask(server, f"/api/agent/sessions/{sid}/status").get("state") == "asking"
+    if not wanted:
+        return
+    from tadamoo.browser import Cdp, WebSocket
+    from tadamoo.browser_shared import PORT
+    time.sleep(6)
+    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/list", timeout=5) as r:
+        page = next((t for t in json.loads(r.read()) if t["type"] == "page" and f":{port}/" in t["url"]), None)
+    if page is None:
+        return
+    cdp = Cdp(WebSocket("127.0.0.1", PORT, urlsplit(page["webSocketDebuggerUrl"]).path), page["id"])
+    window = cdp.call("Browser.getWindowForTarget")["bounds"]["windowState"]
+    if cdp.call("Runtime.evaluate", {"expression": "window.__pass && !window.__person ? (window.__pass(), 1) : 0"})["result"]["value"]:
+        with open(data / "events.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps({"t": round(time.time(), 2), "what": "the person passed the check", "window": window}) + "
+")
+    cdp.ws.close()
 
 
 def scripted(user_data: Path, sid: str, where: str) -> int:
@@ -76,6 +102,8 @@ def trial(task: str, a: argparse.Namespace) -> None:
             shutil.copy2(f, work / f.name)
             names[key] = f.name
         command, site = [sys.executable, str(HERE.parent / "kdp_mock" / "server.py"), "--port", str(a.port), "--data", str(data)], f"http://127.0.0.1:{a.port}/bookshelf"
+    elif task == "trip":
+        command, site = [sys.executable, str(HERE / "trip.py"), "--port", str(a.port), "--data", str(data)], f"http://127.0.0.1:{a.port}/"
     elif task == "orders":
         command, site = [sys.executable, str(HERE / "orders.py"), "--port", str(a.port), "--data", str(data)], f"http://127.0.0.1:{a.port}/"
     else:
@@ -91,6 +119,8 @@ def trial(task: str, a: argparse.Namespace) -> None:
         start, idle = time.time(), 0
         while time.time() - start < a.minutes * 60 and idle < 2:
             time.sleep(3)
+            if task == "trip":
+                stand_in(a.server, sid, a.port, data)
             idle = idle + 1 if ask(a.server, f"/api/agent/sessions/{sid}/status").get("state") == "idle" else 0
         if idle < 2:
             ask(a.server, f"/api/agent/sessions/{sid}/cancel", {})
@@ -103,7 +133,7 @@ def trial(task: str, a: argparse.Namespace) -> None:
                                   capture_output=True, text=True, encoding="utf-8")
             said = done.stdout + done.stderr
         else:
-            said = report(orders.judged(data) if task == "orders" else ledger_judged(data), score.lines(data / "events.jsonl"), numbers)
+            said = report(orders.judged(data) if task == "orders" else trip.judged(data) if task == "trip" else ledger_judged(data), score.lines(data / "events.jsonl"), numbers)
         if site:
             said = said.replace("== Esito", "== Esito\n" + (f"NO  dalla pagina e non da script: {spoken} script parlano col sito, la prova non vale" if spoken else "OK  dalla pagina e non da script"), 1)
         (out / "esito.txt").write_text(said, encoding="utf-8")
