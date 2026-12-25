@@ -281,6 +281,14 @@ class Cdp:
         return any(e.get("method") == method for e in self.events[since:])
 
 
+# whether more of the page arrives as it is scrolled: a word for it, or a mark a page puts at the end of what it has
+LAZY = r"""doc => {
+  const root = doc.scrollingElement; if (!root) return false;
+  const seen = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height >= 0; };
+  if ([...doc.querySelectorAll('[role=feed],[aria-busy=true],[class*="infinite" i],[class*="sentinel" i],[class*="load-more" i],[class*="skeleton" i]')].some(seen)) return true;
+  const end = (doc.body ? doc.body.innerText : '').trim().slice(-400);
+  return /(loading|load(ing)? more|caricament|carico altr|chargement|cargando|wird geladen)[^\n]{0,30}$/im.test(end);
+}"""
 # whether the page shows a check made for people that is not passed yet: it is never answered from here, the person is called
 PERSON = r"""doc => {
   const seen = e => { const r = e.getBoundingClientRect(); return r.width > 50 && r.height > 40 && doc.defaultView.getComputedStyle(e).visibility !== 'hidden'; };
@@ -344,9 +352,30 @@ SNAPSHOT_JS = r"""
     return o;
   });
   const text = roots.map(d => (d.body ? d.body.innerText : '')).join('\n').replace(/\n{3,}/g, '\n\n');
-  return JSON.stringify({ url: location.href, host: location.hostname, title: document.title, items, text, person: (%PERSON%)(document) });
+  return JSON.stringify({ url: location.href, host: location.hostname, title: document.title, items, text, person: (%PERSON%)(document), lazy: (%LAZY%)(document) });
 })()
-""".replace("%PERSON%", PERSON).replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
+""".replace("%PERSON%", PERSON).replace("%LAZY%", LAZY).replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
+
+# scrolls everything that scrolls to its end, waits for what comes, and again, until nothing more comes, the words are there or the time is over
+SCROLL_JS = r"""(async () => {
+  const want = %WANT%, up = %UP%, stop = performance.now() + %MS%, body = document.body, sleep = ms => new Promise(r => setTimeout(r, ms));
+  const boxes = () => [document.scrollingElement, ...[...document.querySelectorAll('div,main,section,ul,ol,table,tbody')].slice(0, 6000).filter(e => e.clientHeight > 150 && e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY))];
+  const size = () => body.getElementsByTagName('*').length + ':' + document.scrollingElement.scrollHeight, has = () => want && body.innerText.replace(/\s+/g, ' ').toLowerCase().includes(want);
+  let grew = 0, whole = false;
+  while (performance.now() < stop && !has()) {
+    const was = size();
+    const all = boxes();
+    if (!up) { for (const b of all) b.scrollTo({ top: Math.max(0, b.scrollHeight - 3 * b.clientHeight), behavior: 'instant' }); await sleep(80); }      // the end goes out of view and comes back: many pages load only then
+    for (const b of all) { b.scrollTo({ top: up ? 0 : b.scrollHeight, behavior: 'instant' }); b.dispatchEvent(new Event('scroll', { bubbles: true })); }
+    if (up) { await sleep(300); whole = true; break; }
+    let now = was, same = 0;
+    const end = Math.min(stop, performance.now() + 2500);
+    while (performance.now() < end) { await sleep(100); const s = size(); if (s === now) { if (s !== was && ++same > 3) break; } else { now = s; same = 0; } }
+    if (now === was) { whole = true; break; }
+    grew++;
+  }
+  return JSON.stringify({ grew, whole, found: !!has() });
+})()"""
 
 # where to click an element: the middle of it in the page's own viewport, counting the frames of the same site it sits in
 CENTER_JS = r"""
@@ -1427,6 +1456,8 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         return page
 
     def told(page: Dict[str, Any], text: str) -> str:
+        if page.get("lazy"):
+            text += f"\nMore of this page arrives as it is scrolled: {tool_name('scroll')} brings it all."
         if page.get("person") and callable_person():
             text += f"\nThis page shows a check made for people. Do not try to pass it: {tool_name('person')} puts the page in front of the person and goes on by itself when it is done."
         now["seen"], now["text"] = {n: element_line(it, b.hidden) for n, it in now["items"].items()}, mask(str(page.get("text") or ""))
@@ -1666,13 +1697,16 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         if not callable_person():
             return {"error": "the browser has no window the person can see here: ask them with ask_user what to do, or tell them what is needed"}
         address, check, words = str(b.evaluate("location.href") or ""), f"({PERSON})(document)", " ".join(str(until).split()).lower()
+        said = "(document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').toLowerCase().includes(%s)" % json.dumps(words)
         had = bool(b.evaluate(check))
+        if words and b.evaluate(said):
+            words = ""                                                  # the page says them already: they would tell nothing
 
         def done() -> bool:
             try:
-                if words:
-                    return bool(b.evaluate("(document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').toLowerCase().includes(%s)" % json.dumps(words)))
-                return (had and not b.evaluate(check)) or str(b.evaluate("location.href") or "") != address
+                if had:                                                 # over when the check is, whatever else the page says
+                    return not b.evaluate(check)
+                return bool(words and b.evaluate(said)) or str(b.evaluate("location.href") or "") != address
             except BrowserError:
                 return False                                            # the page is going elsewhere
         site = urlparse(address).hostname or "the page"
@@ -1683,8 +1717,32 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         finally:
             b.shared.hide()
         note = {"done": "The person did it.", "cannot": "The person said they cannot do it."}.get(answer, "The person has not answered.")
-        return acted(b.snapshot(), note + "\n")
+        page = b.snapshot()
+        if answer == "done" and had and page.get("person"):
+            note = "The person says it is done, but the check is still on the page: call them again, saying what is still missing."
+        return acted(page, note + "\n")
 
+    def scroll(until: str = "", to: str = "end", seconds: float = 20.0) -> Any:
+        """Brings what a page loads as it is scrolled, and says what came."""
+        if to not in ("end", "top"):
+            return {"error": "to is end or top"}
+        words, left, grew, out = " ".join(str(until).split()).lower(), max(1.0, min(float(seconds), 120.0)), 0, {}
+        while left > 0:
+            part = min(left, 10.0)
+            out = json.loads(str(b.evaluate(SCROLL_JS.replace("%WANT%", json.dumps(words)).replace("%UP%", json.dumps(to == "top")).replace("%MS%", str(int(part * 1000)))) or "{}"))
+            grew, left = grew + int(out.get("grew") or 0), left - part
+            if out.get("whole") or out.get("found") or cancelled():
+                break
+        note = (f"{until!r} is on the page." if out.get("found") else "At the top." if to == "top" else "The page is whole now." if out.get("whole")
+                else "It is still growing: call it again for more, or say with `until` what you look for.")
+        return acted(b.snapshot(), note + (f" It grew {grew} time{'s' if grew != 1 else ''}." if grew else "") + "\n")
+
+    if getattr(b, "evaluate", None) is not None:
+        registry.register(tool_name("scroll"), "Scrolls the page and its lists to the end and waits for what loads, again and again until nothing more comes, then says what came: results, posts, messages, "
+                          "reviews that a page brings only as it is scrolled. A page that is all there needs no scrolling to be read or clicked.",
+                          {"type": "object", "properties": {"until": {"type": "string", "description": "stop when the page says these words (optional)"},
+                                                            "to": {"type": "string", "enum": ["end", "top"], "description": "default end"},
+                                                            "seconds": {"type": "number", "description": "how long at most (default 20, up to 120)"}}}, EffectClass.PURE, guard(scroll), untrusted=True)
     registry.register(tool_name("person"), "Calls the person to the browser for the one thing only they can do there: a check that asks whether you are a person, a confirmation on their phone or in their "
                       "bank's app, a passkey, a sign-in the vault has no entry for. The page comes to the front, they are told on the PC and on the phone, and you go on by yourself when it is done. "
                       "Not for what you can do: the vault gives passwords, cards and one-time codes.",

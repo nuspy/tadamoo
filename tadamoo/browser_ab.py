@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse
 
 from tadamoo import browser_consent as bc
 from tadamoo import acting
-from tadamoo.browser import ARM_JS, FILE_FIELD_JS, ICON_NAME, LOOSE, MARKED_FILE, PERSON, QUIET_JS, STALE, Browser, BrowserError, PrivateAddress, StaleElement, check_url
+from tadamoo.browser import ARM_JS, FILE_FIELD_JS, ICON_NAME, LOOSE, LAZY, MARKED_FILE, PERSON, QUIET_JS, STALE, Browser, BrowserError, PrivateAddress, StaleElement, check_url
 from tadamoo.sandbox import cancelled
 
 CALL_SECONDS = 60.0
@@ -39,8 +39,8 @@ INTERACTIVE = {"link": "a", "button": "button", "textbox": "input", "searchbox":
 LOOSE_JS = """(() => {
   document.querySelectorAll('[data-tadamoo-loose]').forEach(e => e.removeAttribute('data-tadamoo-loose'));
   const loose = %LOOSE%, named = %NAME%;
-  return JSON.stringify({ person: (%PERSON%)(document), loose: loose(document).map((e, i) => { e.setAttribute('data-tadamoo-loose', i); return { name: named(e), option: e.getAttribute('role') === 'option' }; }) });
-})()""".replace("%PERSON%", PERSON).replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
+  return JSON.stringify({ person: (%PERSON%)(document), lazy: (%LAZY%)(document), loose: loose(document).map((e, i) => { e.setAttribute('data-tadamoo-loose', i); return { name: named(e), option: e.getAttribute('role') === 'option' }; }) });
+})()""".replace("%PERSON%", PERSON).replace("%LAZY%", LAZY).replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
 LINE = re.compile(r'^(?P<indent>\s*)- (?P<role>[A-Za-z]+)(?: "(?P<name>(?:[^"\\]|\\.)*)")?(?: \[(?P<attrs>[^\]]*)\])?(?: (?P<kind>clickable|focusable|editable)(?: \[[^\]]*\])?)?(?: hint="[^"]*")?(?::\s?(?P<value>.*))?$')
 KEYS = ("Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space")
 
@@ -270,7 +270,7 @@ class AgentBrowser(Browser):
         self.refs, self.host = refs, page_host
         self._names = {it["ref"]: str(it.get("name") or "") for it in items if it.get("tag") in ("button", "a")}
         self._after_actions(dialog)
-        return {"url": self.page_url, "host": page_host, "title": str(title.get("title") or ""), "items": items, "text": str(text.get("text") or ""), "person": bool(extra.get("person"))}
+        return {"url": self.page_url, "host": page_host, "title": str(title.get("title") or ""), "items": items, "text": str(text.get("text") or ""), "person": bool(extra.get("person")), "lazy": bool(extra.get("lazy"))}
 
     @staticmethod
     def _result(entry: Any) -> Dict[str, Any]:

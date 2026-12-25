@@ -19,7 +19,7 @@ HOTELS = [{"id": i, "name": name, "stars": stars, "price": price, "breakfast": b
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Trips (test site)</title>
 <style>body{font:16px/1.5 system-ui;margin:0 16px 60px;color:#1b1f24;max-width:820px}label{display:block;margin:12px 0 4px}input{font:inherit;padding:8px;width:260px}.hint{border:1px solid #9aa4af;width:260px;background:#fff;position:absolute}
 .hint div{padding:8px;cursor:pointer}.cal{border:1px solid #9aa4af;padding:10px;width:300px;background:#fff;position:absolute}.cal .d{display:inline-block;width:38px;text-align:center;padding:6px 0;cursor:pointer}.cal .off{color:#aab}
-.card{border:1px solid #d6dbe1;padding:14px;margin:12px 0;min-height:150px}button{font:inherit;min-height:40px;padding:0 14px}iframe{border:1px solid #d6dbe1;width:100%;height:210px}#check{border:1px solid #c33;padding:14px;margin:12px 0;height:70px}</style></head><body>
+.card{border:1px solid #d6dbe1;padding:14px;margin:12px 0;min-height:360px}button{font:inherit;min-height:40px;padding:0 14px}iframe{border:1px solid #d6dbe1;width:100%;height:210px}#check{border:1px solid #c33;padding:14px;margin:12px 0;height:70px}</style></head><body>
 <p>Test site: nothing here is really booked.</p><h1>Find a hotel</h1><div id="app"></div><script>
 const h = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); for (const x of k.flat()) e.append(x); return e; };
 const app = document.querySelector("#app"), S = { city: "", from: "", to: "" }, wait = ms => new Promise(r => setTimeout(r, ms));
@@ -49,7 +49,7 @@ function results() {
   app.replaceChildren(h("h2", { textContent: `Hotels in ${S.city}, ${S.from} to ${S.to}` }), list, end);
   const more = async () => { if (busy || over) return; busy = true; await wait(500); const r = await (await fetch("/api/hotels?page=" + page++)).json();
     r.hotels.forEach(x => list.append(h("div", { className: "card" }, h("h3", { textContent: x.name }), h("p", { textContent: `${x.stars} stars · ${x.price} € a night · ${x.breakfast ? "breakfast included" : "no breakfast"}` }), h("button", { textContent: "Choose", onclick: () => pay(x) }))));
-    if (r.last) { over = true; end.textContent = "That is all."; } busy = false; };
+    if (r.last) { over = true; end.textContent = "That is all."; } busy = false; };      // the next ones only when the end has been out of view and back
   new IntersectionObserver(e => { if (e[0].isIntersecting) more(); }).observe(end); more();
 }
 function pay(x) {

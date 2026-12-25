@@ -19,6 +19,7 @@ METHOD = """Working on a web page or in a window (the {tools} tools): the same w
 - The result of an action says what changed: what is new, what changed, what went away. Go on from there. Read again only when something you need is not in it, and then look for it with `contains` instead of reading everything.
 - "Nothing changed" means that the action did nothing: do not repeat it. Look for what stopped it (a message, a field that is required, a dialog in front, a disabled button) or take another way.
 - What takes time (an upload, a check, a page that is being made) is waited for with {wait} and `contains`, the words that say it is ready.
+- Before you say which is the cheapest, the last or that there is none, have the whole list: the other pages of it, or what arrives by scrolling.
 - Use elements by number first; a picture is for what has no elements (a canvas, a drawing) or to judge how something looks.
 - Before a step that cannot be undone, check on the page or in the window that everything is as asked; after it, that it was accepted."""
 

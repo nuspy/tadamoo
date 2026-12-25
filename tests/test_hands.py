@@ -121,6 +121,33 @@ def test_controls_made_of_plain_elements_are_seen_and_worked(made):
     assert "new words" in do("browser_fill", fields=[{"ref": ref(page, "Notes"), "value": "new words"}])
 
 
+def test_what_a_page_brings_as_it_is_scrolled_is_all_there_after_a_scroll(tmp_path):
+    from tests.hands import trip
+    web = trip.serve(0, tmp_path / "data")
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    registry = ToolRegistry(default_timeout=None)
+    browser = Browser(tmp_path / "profile", headless=True, allow_private=True)
+    register_browser_tools(registry, None, browser=browser)
+    do = lambda name, **args: registry.execute(name, args)
+    try:
+        page = do("browser_open", url=f"http://127.0.0.1:{web.server_address[1]}/")
+        do("browser_type", ref=ref(page, "Where to"), text="Porto")
+        do("browser_wait", contains="Portofino", seconds=5)
+        do("browser_click", ref=ref(do("browser_read", role="button"), '"Porto"'))
+        for name, month, day in (("Arrival", 2, "12"), ("Departure", 2, "15")):
+            opened = do("browser_click", ref=ref(page, name))
+            for _ in range(month):
+                opened = do("browser_click", ref=ref(do("browser_read", contains="Next month"), "Next month"))
+            do("browser_click", ref=ref(do("browser_read", contains=day), f'"{day}"'))
+        few = do("browser_click", ref=ref(page, '"Search"'))
+        assert "Foz Mar" not in few and "browser_scroll" in few                                         # what is missing is said, with the way to it
+        whole = do("browser_scroll")
+        assert "The page is whole now." in whole and "Foz Mar" in whole and "Matosinhos Inn" in whole and "browser_scroll brings" not in whole
+    finally:
+        browser.close()
+        web.shutdown()
+
+
 def test_the_site_answers_only_a_browser(place):
     import urllib.error
     import urllib.request

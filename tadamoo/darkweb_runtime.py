@@ -378,7 +378,7 @@ def offer_darkweb(registry: Any, runtime: Runtime, secrets: Any = None, confirm:
         from tadamoo.browser import register_browser_tools
         browser = runtime.dark_browser(confirm=confirm, audit=audit, auto=auto, rules=rules)
         register_browser_tools(registry, secrets, browser=browser, name_prefix="darkweb_browser", url_check=runtime._onion_only, screenshots=None)
-        names += [f"darkweb_browser_{n}" for n in ("open", "read", "click", "fill", "type", "sign_in", "select", "press", "back", "wait", "upload") if registry.get(f"darkweb_browser_{n}") is not None]
+        names += [f"darkweb_browser_{n}" for n in ("open", "read", "click", "fill", "type", "sign_in", "select", "press", "back", "wait", "upload", "scroll") if registry.get(f"darkweb_browser_{n}") is not None]
     if allowed(s, "leak_archives"):
         registry.register(
             name="darkweb_leaks",

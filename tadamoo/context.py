@@ -27,7 +27,7 @@ MAX_PROTECTED_LINES = 200
 MAX_LINE_CHARS = 2000        # a longer line (minified code, a one-line dump) is cut, whatever it says
 MAX_OUTPUT_CHARS = 40_000    # what one tool result may take of the context
 # tools whose result is what the model asked to read: they bound it themselves (ranges, limits), so it is passed on whole
-VERBATIM_TOOLS = (*(f"{kind}_{act}" for kind in ("browser", "darkweb_browser") for act in ("open", "read", "click", "fill", "type", "select", "press", "back", "wait", "upload", "sign_in", "person")),
+VERBATIM_TOOLS = (*(f"{kind}_{act}" for kind in ("browser", "darkweb_browser") for act in ("open", "read", "click", "fill", "type", "select", "press", "back", "wait", "upload", "sign_in", "person", "scroll")),
                   *(f"computer_{act}" for act in ("ui_tree", "click", "fill", "type_text", "key", "scroll", "drag", "wait")), "read_file", "read_attachment", "load_skill", "load_capability")
 CODE_SHARE = 0.6             # most of the prompt budget the code kept whole may take; past it the oldest code results are masked
 FILE_TOOLS = frozenset(("read_file", "write_file", "edit_file", "shell_command"))        # a session with one of them is an agent session

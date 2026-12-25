@@ -114,7 +114,7 @@ def test_the_person_is_called_to_the_window_and_the_work_goes_on_when_they_have_
         return "done" if done() else "stuck"
     browser.person = person
     assert "browser_person" in do("browser_open", url=web + "/person", reload=True)
-    out = do("browser_person", what="Conferma che sei una persona")
+    out = do("browser_person", what="Conferma che sei una persona", until="Press")                # words the page has already do not end the wait
     assert out.startswith("The person did it.") and asked == [("browser_person", "Conferma che sei una persona", {"normal"})]
     assert states(browser.shared) == {"minimized"}                                               # back where it was
     browser.person = lambda payload, done: "cannot"
