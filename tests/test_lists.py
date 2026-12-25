@@ -121,7 +121,7 @@ def test_a_list_in_pages_is_gathered_through_them_and_the_reading_says_there_is_
         assert "browser_rows gathers all of it" in do("browser_read")
         out = do("browser_rows")
         rows = re.findall(r"^\d+\. (4\d\d\d) \|", out, re.M)
-        assert rows == [str(4100 + i) for i in range(43)] and "(page 6)" in out and "the whole list" in out
+        assert rows == [str(4100 + i) for i in range(43)] and "(page 6)" in out and "43 rows, the whole list" in out
     finally:
         web.shutdown()
 

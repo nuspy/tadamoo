@@ -389,6 +389,7 @@ SNAPSHOT_JS = r"""
 # the rows of the list a page is about, gathered as it is scrolled: a long list keeps in the page only the rows in view. Then the control that turns the page, marked
 ROWS_JS = r"""(async () => {
   const like = %LIKE%, until = %UNTIL%, stop = performance.now() + %MS%, sleep = ms => new Promise(r => setTimeout(r, ms)), low = t => t.replace(/\s+/g, ' ').trim().toLowerCase();
+  const drawn = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), sleep(1500)]);      // a page behind others is drawn seldom, and sees where it stands only then
   const seen = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const cells = e => { const c = e.querySelectorAll(':scope > td, :scope > th, :scope > [role=cell], :scope > [role=gridcell]'); return (c.length > 1 ? [...c].map(x => x.innerText) : e.innerText.split('\n')).map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | '); };
   const kind = e => e.tagName + '|' + (e.getAttribute('role') || '') + '|' + (/^(TR|LI|OPTION)$/.test(e.tagName) ? '' : String(e.getAttribute('class') || '').split(/\s+/).filter(Boolean).slice(0, 2).join('.'));
@@ -410,8 +411,9 @@ ROWS_JS = r"""(async () => {
     }
     return best;
   };
-  const best = find(); if (!best) return JSON.stringify({ rows: null });
-  const list = () => [...best.parent.children].filter(e => kind(e) === best.k && seen(e));
+  let best = find(); for (let i = 0; !best && i < 40 && performance.now() < stop && /(loading|searching|caricament|chargement|cargando|wird geladen)/i.test(document.body.innerText); i++) { await sleep(150); best = find(); }
+  if (!best) return JSON.stringify({ rows: null });
+  const list = () => [...best.parent.children].filter(e => kind(e) === best.k && seen(e) && !(e.children.length && [...e.children].every(c => c.tagName === 'TH' || c.getAttribute('role') === 'columnheader')));
   let box = best.parent; while (box && box !== document.body && !(box.scrollHeight > box.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
   if (!box || box === document.body) box = document.scrollingElement;
   const at = box.scrollTop; let rows = [], found = false, whole = false, stuck = false;
@@ -429,8 +431,8 @@ ROWS_JS = r"""(async () => {
     let more = box.scrollHeight > tall + 3 || rows.length > n;
     for (let again = 0; again < 4 && !more && performance.now() < stop; again++) {
       if (again) {                                                        // the end goes out of view and comes back: many pages load only then
-        box.scrollTo({ top: Math.max(0, box.scrollHeight - 3 * box.clientHeight), behavior: 'instant' }); await sleep(120);
-        box.scrollTo({ top: box.scrollHeight, behavior: 'instant' }); box.dispatchEvent(new Event('scroll', { bubbles: true }));
+        box.scrollTo({ top: Math.max(0, box.scrollHeight - 3 * box.clientHeight), behavior: 'instant' }); await sleep(80); await drawn();
+        box.scrollTo({ top: box.scrollHeight, behavior: 'instant' }); box.dispatchEvent(new Event('scroll', { bubbles: true })); await drawn();
       } else {
         const add = [...document.querySelectorAll('button,[role=button],a')].find(e => seen(e) && !e.disabled && /^\s*((load|show|see|view) (\d+ )?more|mostra (altr[ioe]|di più)|carica altr[ioe]|vedi altr[ioe]|mehr (laden|anzeigen)|(voir|charger|afficher) plus|(ver|mostrar|cargar) más)\b.{0,20}$/i.test(e.innerText || '')
           && (e.tagName !== 'A' || !e.getAttribute('href') || e.getAttribute('href').startsWith('#')) && !list().some(r => r.contains(e)) && best.parent.compareDocumentPosition(e) & 4);
@@ -456,13 +458,14 @@ ROWS_JS = r"""(async () => {
 # scrolls everything that scrolls to its end, waits for what comes, and again, until nothing more comes, the words are there or the time is over
 SCROLL_JS = r"""(async () => {
   const want = %WANT%, up = %UP%, stop = performance.now() + %MS%, body = document.body, sleep = ms => new Promise(r => setTimeout(r, ms));
+  const drawn = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))), sleep(1500)]);      // a page behind others is drawn seldom, and sees where it stands only then
   const boxes = () => [document.scrollingElement, ...[...document.querySelectorAll('div,main,section,ul,ol,table,tbody')].slice(0, 6000).filter(e => e.clientHeight > 150 && e.scrollHeight > e.clientHeight + 40 && /auto|scroll/.test(getComputedStyle(e).overflowY))];
   const size = () => body.getElementsByTagName('*').length + ':' + document.scrollingElement.scrollHeight, has = () => want && body.innerText.replace(/\s+/g, ' ').toLowerCase().includes(want);
   let grew = 0, whole = false;
   while (performance.now() < stop && !has()) {
     const was = size();
     const all = boxes();
-    if (!up) { for (const b of all) b.scrollTo({ top: Math.max(0, b.scrollHeight - 3 * b.clientHeight), behavior: 'instant' }); await sleep(80); }      // the end goes out of view and comes back: many pages load only then
+    if (!up) { for (const b of all) b.scrollTo({ top: Math.max(0, b.scrollHeight - 3 * b.clientHeight), behavior: 'instant' }); await sleep(80); await drawn(); }      // the end goes out of view and comes back: many pages load only then
     for (const b of all) { b.scrollTo({ top: up ? 0 : b.scrollHeight, behavior: 'instant' }); b.dispatchEvent(new Event('scroll', { bubbles: true })); }
     if (up) { await sleep(300); whole = true; break; }
     let now = was, same = 0;
