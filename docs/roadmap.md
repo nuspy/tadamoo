@@ -2,14 +2,14 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 25/12/2026 01:05. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 25/12/2026 02:26. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 113 |
+| fatto | 115 |
 | in corso | 5 |
 | da committare | 2 |
-| decisione aperta | 9 |
+| decisione aperta | 7 |
 | in attesa | 29 |
 | non iniziato | 12 |
 
@@ -2057,6 +2057,28 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 - Dopo ogni gesto si dice solo cosa è cambiato; un modulo si compila in un colpo; le attese finiscono quando qualcosa cambia.
 - Banco di prova con tre compiti diversi: `tests/hands/run.py`.
 
+### 168. Chrome ridotto a icona, che ti chiama quando servi (fatto)
+
+25 dicembre. Una finestra per ogni conversazione, ridotta a icona e veloce come in vista; si apre solo per ciò che può fare solo una persona, con domanda su PC e telefono, e riprende da sola.
+
+**Fatto e problemi risolti**
+
+- Prima due conversazioni si rubavano la stessa pagina.
+- Le foto della pagina ora funzionano anche a finestra ridotta, senza lampi.
+- Provato sull'app vera con una persona simulata.
+
+**Decisioni e punti aperti**
+
+- Da vedere con te: la notifica sul telefono.
+
+### 170. KDP vero: «Vacanze all' Inferno» nella serie «novelle» (fatto)
+
+25 dicembre: rimesso nella serie «novelle» come numero 1, con il tuo sì; Amazon ha accettato la modifica (fino a 72 ore).
+
+**Decisioni e punti aperti**
+
+- Copertina e manoscritto di Van Gogh restano allegati alla bozza finché non carichi i tuoi.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2957,11 +2979,3 @@ Fatta l'app dell'orologio (mobile/wear) e il collegamento sul telefono (Impostaz
 ### 166. Orologio: quali altre funzioni aggiungere (decisione aperta)
 
 Proposte, dalla più semplice: tocco dal quadrante (Tile) e tasto Home; le domande dell'agente con Sì e No sull'orologio; controlli rapidi (personalità, diretto o agente, ferma); dettare al PC; accendere il PC con il Raspberry; vivavoce continuo con le cuffie; battito e passi all'agente (a tua scelta). Scegli quali.
-
-### 168. Browser invisibile o Chrome vero ridotto a icona (decisione aperta)
-
-Misurato: stessa velocità dei clic (0,38 e 0,39 secondi). Il browser invisibile si dichiara come robot ai siti; il Chrome vero ora lavora bene anche ridotto a icona.
-
-### 170. KDP vero: «Vacanze all' Inferno» nella serie «novelle» (decisione aperta)
-
-La bozza cartacea è rimessa a posto. Per rimetterla nella serie Amazon ha solo «Confirm and continue», che pubblica la modifica: serve il tuo sì.

@@ -540,7 +540,7 @@ kept and reported, never raised. **What a hook prints is untrusted**: the model 
   is no connector for them. A Stripe form, hosted by Stripe or embedded in the shop's page, is reached; a Google Pay button needs a browser signed in
   to Google, which is the kept profile above, and its sheet is a window the browser follows. None of these was tried against the real services. Decisions still yours: the default 30-day expiry and a lawyer's review of the three dialogs.
 - **The browser** (`browser.py`, `--browser`): Edge or Chrome on this PC, driven over the DevTools protocol, for forms, purchases and
-  bookings (`browser_open`, `browser_read`, `browser_click`, `browser_fill`, `browser_type`, `browser_select`, `browser_upload`, `browser_wait`, `browser_press`, `browser_back`).
+  bookings (`browser_open`, `browser_read`, `browser_click`, `browser_fill`, `browser_type`, `browser_select`, `browser_upload`, `browser_wait`, `browser_scroll`, `browser_person`, `browser_press`, `browser_back`).
   An action answers with what changed on the page, not with the page again, and element numbers stay each element's own ([computer-control.md](computer-control.md), «One way of working»).
   Where the conversation has a place for files (the Chat), `browser_screenshot` keeps a PNG of the page as a file of the conversation, and `browser_open`, `browser_click`,
   `browser_select`, `browser_press` and `browser_back` take `screenshot: true` to keep one of the page they lead to. The result names the file (its path, `output:<id>` for

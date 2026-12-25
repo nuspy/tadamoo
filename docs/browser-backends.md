@@ -7,6 +7,16 @@ The `browser_*` tools (open, read, click, type, sign in, select, press, back, sc
 
 The model sees the same tools with the same names and arguments and the same description of a page, so it does not notice which is behind them. If agent-browser is not found (not shipped, not in `<data>/tools/agent-browser/`, not on PATH) the tools use the own driver. The browser is the Edge or Chrome already on the PC (`--executable-path`) or one already running (`--cdp`), as with the own driver: agent-browser's own download of Chrome for Testing is not used.
 
+## The Chrome every conversation shares
+
+With the browser's window set to *in the taskbar* (the default on a PC with a desktop) or *in view* (Settings > Wallet), the conversations work in one Chrome on the person's desktop (`tadamoo/browser_shared.py`),
+started in their session by the desktop helper, with a profile of TaDaMoo's (`browser-visible` in the data folder) that keeps its sign-ins. Each conversation has a window of its own and the pages its pages open;
+agent-browser is bound to it (`--pin-tab`, and our patch `0001-quiet-tab-switch`: a change of tab does not bring the window up). A page is kept awake behind other windows and minimized (`tab keep live`). A
+picture of a minimized window is taken with the window open for a moment, transparent and behind the others (`tadamoo/desktop/window.py`). *No window* gives each conversation a headless browser of its own.
+
+`browser_person` brings the page to the front, asks the person in the conversation and in *Required actions* (PC and phone), and goes on when the check is gone, the words asked for appear, the address changes, or
+they press Done; the window then goes back. `browser_scroll` brings what a page loads only as it is scrolled.
+
 ## One choice, the same care for both
 
 There is **one** selector, Wallet > Browser > "What drives the browser" (`backend` in `browser.json`, `--browser-backend`), and it holds for everything the browser tools do, the vault, sign-ins and payments included. Both drivers are meant to be prepared the same way and to have the same capacity for payments and private information; where agent-browser is not yet at parity, it is listed under "What is different" below, so the person knows what they choose. The choice is read when a conversation starts, as the other browser options are. The web page carries it; the desktop app shows that page in its window; the Android app has no browser or wallet screen.

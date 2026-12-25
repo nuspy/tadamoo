@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "25/12/2026 01:05",
+ "stamp": "25/12/2026 02:26",
  "groups": [
   {
    "id": "engine",
@@ -3528,13 +3528,19 @@
   {
    "id": "rm168",
    "num": 168,
-   "group": "wait",
-   "status": "decision",
+   "group": "done",
+   "status": "done",
    "branch": "",
-   "title": "Browser invisibile o Chrome vero ridotto a icona",
-   "summary": "Misurato: stessa velocità dei clic (0,38 e 0,39 secondi). Il browser invisibile si dichiara come robot ai siti; il Chrome vero ora lavora bene anche ridotto a icona.",
-   "solved": [],
-   "decisions": [],
+   "title": "Chrome ridotto a icona, che ti chiama quando servi",
+   "summary": "25 dicembre. Una finestra per ogni conversazione, ridotta a icona e veloce come in vista; si apre solo per ciò che può fare solo una persona, con domanda su PC e telefono, e riprende da sola.",
+   "solved": [
+    "Prima due conversazioni si rubavano la stessa pagina.",
+    "Le foto della pagina ora funzionano anche a finestra ridotta, senza lampi.",
+    "Provato sull'app vera con una persona simulata."
+   ],
+   "decisions": [
+    "Da vedere con te: la notifica sul telefono."
+   ],
    "risks": []
   },
   {
@@ -3554,13 +3560,15 @@
   {
    "id": "rm170",
    "num": 170,
-   "group": "wait",
-   "status": "decision",
+   "group": "done",
+   "status": "done",
    "branch": "",
    "title": "KDP vero: «Vacanze all' Inferno» nella serie «novelle»",
-   "summary": "La bozza cartacea è rimessa a posto. Per rimetterla nella serie Amazon ha solo «Confirm and continue», che pubblica la modifica: serve il tuo sì.",
+   "summary": "25 dicembre: rimesso nella serie «novelle» come numero 1, con il tuo sì; Amazon ha accettato la modifica (fino a 72 ore).",
    "solved": [],
-   "decisions": [],
+   "decisions": [
+    "Copertina e manoscritto di Van Gogh restano allegati alla bozza finché non carichi i tuoi."
+   ],
    "risks": []
   }
  ]
