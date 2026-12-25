@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from tadamoo.acting import yes
-from tadamoo.computer.backend import Backend, ComputerError, Monitor, Target, UiNode, Window
+from tadamoo.computer.backend import Backend, ComputerError, Monitor, RowList, Target, UiNode, Window
 from tadamoo.sandbox import cancelled
 
 PROTOCOL = "2"                       # the major version of the JSON envelope this code reads
@@ -36,6 +36,10 @@ TREE_DEPTH = 14
 ALWAYS_HEADED = {"mouse-click", "mouse-move", "mouse-wheel", "drag", "double-click", "triple-click", "hover"}
 WINDOWS_HEADED = {"type", "right-click", "focus"}
 # On other systems these are tried without the pointer first; a refusal for want of physical input (POLICY_DENIED) is tried once with it.
+LIST_ROLES = ("listbox", "list", "table", "grid", "datagrid", "treegrid", "outline", "tree")
+ROW_ROLES = ("option", "listitem", "row", "dataitem", "treeitem", "cell")
+FIELD_ROLES = ("textfield", "edit", "combobox")
+LIST_MS = 30000                  # how long a window with a long list may take to be read
 SAID_STATES = ("checked", "unchecked", "mixed", "selected", "expanded", "collapsed", "readonly")      # the states of an element the model is told
 RETRY_HEADED = {"type", "right-click", "focus", "focus-window", "scroll"}
 # From MODERN: asked for with real input at once, because refusing them is what the program does by default.
@@ -129,6 +133,24 @@ class AdCli:
         if not envelope.get("ok"):
             raise explain(envelope.get("error") or {})
         return envelope.get("data") or {}
+
+
+def long_lists(tree: Dict[str, Any]) -> List[Tuple[str, int]]:
+    """The lists of a window with rows out of view: (name, how many the program tells of, 0 when it only shows a scroll bar)."""
+    out: List[Tuple[str, int]] = []
+
+    def walk(n: Dict[str, Any]) -> None:
+        kids = n.get("children") or []
+        rows = [c for c in kids if c.get("role") in ROW_ROLES]
+        if n.get("role") in LIST_ROLES and rows and "offscreen" not in (n.get("states") or []):
+            hidden = sum("offscreen" in (c.get("states") or []) for c in rows)
+            if hidden or any(c.get("role") == "scrollbar" and str(c.get("name") or "").lower().startswith("vert") for c in kids):
+                out.append((str(n.get("name") or n.get("role")), hidden))
+        for c in kids:
+            walk(c)
+
+    walk(tree)
+    return out
 
 
 def version_tuple(text: str) -> Tuple[int, int, int]:
@@ -242,6 +264,46 @@ class AgentDesktopBackend(Backend):
         data = self.cli.run(["snapshot", "--app", w.app, "--window-id", f"w-{window_id}", "--compact", "--include-bounds", "--max-depth", str(TREE_DEPTH), "--timeout-ms", str(SNAPSHOT_MS)])
         return self._flatten(data, limit)
 
+    def lists(self, window_id: int) -> List[RowList]:
+        w = self._window(window_id)
+        if w.minimized:
+            raise ComputerError(f"the window {window_id} is minimized: its elements cannot be read; bring it up with computer_focus_window")
+        data = self.cli.run(["snapshot", "--app", w.app, "--window-id", f"w-{window_id}", "--include-bounds", "--max-depth", str(TREE_DEPTH), "--timeout-ms", str(LIST_MS)])
+        found: List[RowList] = []
+
+        def words(n: Dict[str, Any], into: List[str]) -> None:
+            for text in ((n.get("value") or n.get("name")) if n.get("role") in FIELD_ROLES else (n.get("name") or n.get("value")),):
+                text = "".join(c for c in str(text or "") if c.isprintable() and c not in "\u200e\u200f").strip()
+                if text and (not into or into[-1] != text) and n.get("role") not in ("image", "button", "scrollbar"):
+                    into.append(text)
+            for c in n.get("children") or []:
+                words(c, into)
+
+        def walk(n: Dict[str, Any]) -> None:
+            kids = n.get("children") or []
+            items = [c for g in ([n] + [k for k in kids if k.get("role") == "group"]) for c in g.get("children") or [] if c.get("role") in ROW_ROLES]
+            if n.get("role") in LIST_ROLES and items:
+                rows = []
+                for c in items:
+                    text: List[str] = []
+                    words(c, text)
+                    key = str((c.get("native_id") or {}).get("value") or "")
+                    rows.append({"text": " | ".join(text), "ref": str(c.get("ref_id") or ""), "key": key, "hidden": "offscreen" in (c.get("states") or [])})
+                if len({r["key"] for r in rows}) < len(rows):
+                    rows = [{**r, "key": ""} for r in rows]                      # the marks do not tell the rows apart
+                b = n.get("bounds") or {}
+                found.append(RowList(str(n.get("ref_id") or ""), str(n.get("name") or ""), rows,
+                                     "Scroll" in (n.get("available_actions") or []) and any(k.get("role") == "scrollbar" for k in kids), int(b.get("width", 0) * b.get("height", 0))))
+            for c in kids:
+                walk(c)
+
+        if data.get("tree"):
+            walk(data["tree"])
+        return found
+
+    def scroll_to(self, ref: str) -> str:
+        return self._act("scroll-to", [ref])
+
     def _flatten(self, data: Dict[str, Any], limit: int) -> List[UiNode]:
         nodes: List[UiNode] = []
         total = [0]
@@ -269,6 +331,8 @@ class AgentDesktopBackend(Backend):
             notes.append(f"{total[0] - len(nodes)} more element(s) were not listed: ask for a larger limit.")
         if nodes and not any(n.ref for n in nodes):
             notes.append("No element offers an action here (a web page or a canvas may expose nothing): use a picture and click by x and y.")
+        for name, hidden in long_lists(data.get("tree") or {}):
+            notes.append(f"The list {name!r} goes on out of view" + (f" ({hidden} rows more, at least)" if hidden else "") + ": computer_rows gives all its rows.")
         self.tree_note = " ".join(notes)
         return nodes
 

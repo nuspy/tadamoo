@@ -163,7 +163,7 @@ def test_only_the_corners_the_pointer_can_be_pushed_into_count():
 def test_the_tools_sit_in_the_effect_classes_and_are_marked_like_the_browser_ones(rig):
     registry = rig[0]
     got = {n: registry.get(n) for n in registry.names()}
-    assert set(got) == {"computer_screenshot", "computer_list_windows", "computer_focus_window", "computer_ui_tree", "computer_move", "computer_click", "computer_drag", "computer_scroll",
+    assert set(got) == {"computer_screenshot", "computer_list_windows", "computer_focus_window", "computer_ui_tree", "computer_rows", "computer_move", "computer_click", "computer_drag", "computer_scroll",
                         "computer_fill", "computer_type_text", "computer_key", "computer_wait"}
     assert got["computer_screenshot"].effect == EffectClass.REVERSIBLE
     assert all(got[n].effect == EffectClass.PURE for n in ("computer_list_windows", "computer_ui_tree", "computer_wait"))

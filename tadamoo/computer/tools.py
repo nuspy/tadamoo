@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from tadamoo.acting import fields_of
+from tadamoo.acting import fields_of, rows_text
 from tadamoo.computer.backend import Backend, ComputerError, UiNode, Window, pick_backend
 from tadamoo.computer.session import BUTTONS, MAX_NOTCHES, MAX_TEXT, MAX_WAIT, SAME_SHARE, SCALE, TREE_LIMIT, WINDOWS_SHOWN, Computer, changed
 
@@ -201,6 +201,21 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
         out = c.type_text(text, x, y, element, secret=from_vault)
         return out
 
+    def all_rows(window: Optional[int] = None, contains: str = "", until: str = "", like: str = "", seconds: float = 60.0) -> str:
+        target, rows, whole, at = c.rows(window, str(until or ""), str(like or ""), max(2.0, min(float(seconds), 600.0)))
+        text = f"In {mask(target.title)[:60]!r} ({target.app}): "
+        if until:
+            text += (f"{until!r} is in row {at + 1}, brought into view: computer_ui_tree(contains=...) gives its number.\n" if at >= 0 else f"No row has {until!r}.\n")
+        return text + mask(rows_text([(r, "") for r in rows], whole, str(contains or "")))
+
+    reg("computer_rows", "Gives all the rows of a list or table of a window, however long, also the ones out of view: it scrolls it by itself, without the mouse, and tells every row once, numbered, with its "
+        "columns. For comparing, counting, finding: computer_ui_tree shows only what is in view.",
+        {"window": {"type": "integer", "description": "the number from computer_list_windows (default: the window you work on, or the one in front)"},
+         "contains": {"type": "string", "description": "tell only the rows with these words (all of them are still read and counted)"},
+         "until": {"type": "string", "description": "stop at the first row with these words and bring it into view, to act on it"},
+         "like": {"type": "string", "description": "words of one of its rows, or the list's name, when the window has more lists than one"},
+         "seconds": {"type": "number", "description": "how long at most (default 60, up to 600)"}}, EffectClass.PURE, all_rows)
+
     def fill(fields: Any, then_click: Optional[int] = None) -> Any:
         try:
             wanted = fields_of(fields, "element")
@@ -269,5 +284,5 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
 
 
 def tool_names() -> List[str]:
-    return ["computer_screenshot", "computer_list_windows", "computer_focus_window", "computer_ui_tree", "computer_move", "computer_click", "computer_drag", "computer_scroll",
+    return ["computer_screenshot", "computer_list_windows", "computer_focus_window", "computer_ui_tree", "computer_rows", "computer_move", "computer_click", "computer_drag", "computer_scroll",
             "computer_fill", "computer_type_text", "computer_key", "computer_wait", "computer_clipboard_get", "computer_clipboard_set"]

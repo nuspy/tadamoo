@@ -270,7 +270,7 @@ class AgentBrowser(Browser):
         self.refs, self.host = refs, page_host
         self._names = {it["ref"]: str(it.get("name") or "") for it in items if it.get("tag") in ("button", "a")}
         self._after_actions(dialog)
-        return {"url": self.page_url, "host": page_host, "title": str(title.get("title") or ""), "items": items, "text": str(text.get("text") or ""), "person": bool(extra.get("person")), "lazy": bool(extra.get("lazy"))}
+        return {"url": self.page_url, "host": page_host, "title": str(title.get("title") or ""), "items": items, "text": str(text.get("text") or ""), "person": extra.get("person") or False, "lazy": extra.get("lazy") or ""}
 
     @staticmethod
     def _result(entry: Any) -> Dict[str, Any]:

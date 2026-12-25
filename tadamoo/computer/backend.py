@@ -98,6 +98,16 @@ def parse_combo(text: str) -> List[str]:
 Target = Union[str, Tuple[int, int]]       # an element's ref, or a position on the desktop
 
 
+@dataclass
+class RowList:
+    """A list, table or tree of a window, with every row the program tells of, in view or not."""
+    ref: str
+    name: str
+    rows: List[Dict[str, Any]]                 # {"text", "ref", "key" (the program's own mark for the row, or ""), "hidden"}
+    scrolls: bool = False                      # it can be scrolled
+    area: int = 0
+
+
 class Backend:
     """The machine as the computer tools see it. A method a system cannot do raises ComputerError saying so.
 
@@ -126,6 +136,13 @@ class Backend:
 
     def type_into(self, ref: str, text: str) -> str:
         raise ComputerError("this system cannot type into an element")
+
+    def lists(self, window_id: int) -> List[RowList]:
+        """The lists of a window with their rows, also the ones out of view that the program tells of."""
+        raise ComputerError("the rows out of view of a list cannot be read here: that needs agent-desktop (Wallet > Computer control)")
+
+    def scroll_to(self, ref: str) -> str:
+        raise ComputerError("this system cannot bring an element into view")
 
     def set_value(self, ref: str, role: str, value: str) -> str:
         """Gives a field its whole value by its ref: the text of an edit, the choice of a list, true or false for a box."""

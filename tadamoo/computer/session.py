@@ -18,8 +18,8 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from tadamoo.acting import Numbers, changes, yes
-from tadamoo.computer.backend import Backend, ComputerError, Monitor, UiNode, Window, parse_combo
+from tadamoo.acting import Numbers, changes, merge_rows, yes
+from tadamoo.computer.backend import Backend, ComputerError, Monitor, RowList, UiNode, Window, parse_combo
 from tadamoo.sandbox import cancelled
 
 SCALE = 1000              # x and y of a picture run from 0 to this, whatever its size
@@ -31,6 +31,7 @@ SAME_SHARE = 0.0005       # a share of the picture that differs by less than thi
 MAX_TEXT = 2000
 MAX_WAIT = 180.0
 MAX_NOTCHES = 30
+FAR = 1000                # the most one scroll of an element takes
 WINDOWS_SHOWN = 40
 TREE_LIMIT = 150
 PAUSE = 0.05
@@ -495,6 +496,79 @@ class Computer:
         self.elements.clear()
         self.record("type_text", {"characters": count, "from_vault": bool(secret), "app": self.foreground_app()})
         return f"Typed {count} character(s)."
+
+    def rows(self, window: Optional[int] = None, until: str = "", like: str = "", seconds: float = 60.0) -> Tuple[Window, List[str], bool, int]:
+        """Every row of a list of a window: (the window, the rows in order, whether they are all, the place of the first row with `until`, brought into view, or -1).
+        The rows a program tells of though they are out of view are read at once; of a list that makes its rows as it is scrolled they are gathered on the way."""
+        self.checkpoint()
+        target = self.window(window) if window is not None else self.window(self.followed) if self.followed in self.standing() else None
+        if target is None:
+            front = self.front_id()
+            if front is None:
+                raise ComputerError("no window is in front: name one from computer_list_windows")
+            target = self.window(front)
+        clean = lambda t: " ".join(t.split()).lower()
+        want, mark, start = clean(until), clean(like), self.clock()
+
+        def choose() -> RowList:
+            lists = [x for x in self.backend.lists(target.id) if not mark or any(mark in clean(r["text"]) for r in x.rows) or mark in clean(x.name)]
+            if not lists:
+                raise ComputerError("this window shows no list" + (f" with {like!r}" if like else "") + ": read it with computer_ui_tree")
+            return max(lists, key=lambda x: (len(x.rows) > 1, x.area))
+
+        found = choose()
+        mark = mark or clean(found.name)
+        by_key: Dict[str, Dict[str, Any]] = {}
+        plain: List[str] = []
+        place = lambda rows: next((i for i, r in enumerate(rows) if want and want in clean(r["text"])), -1)
+        self.followed = target.id
+        self.record("rows", {"app": target.app, "title": target.title[:80]})
+        same = lambda a, b: [(r["key"], r["text"]) for r in a.rows] == [(r["key"], r["text"]) for r in b.rows]
+        def to_top(now: RowList) -> RowList:
+            for _ in range(100):                                 # however long the list is
+                self.checkpoint()
+                self.backend.scroll(now.ref, "up", FAR)
+                top = choose()
+                if same(top, now):
+                    break
+                now = top
+            return now
+
+        told = not found.scrolls
+        if found.scrolls:                                        # some programs tell of every row, others only of the ones they have made: the two ends of the list show which
+            found = to_top(found)
+            self.backend.scroll(found.ref, "down", FAR)
+            end = choose()
+            told = same(found, end) and any(r["hidden"] for r in end.rows)
+            if not told:
+                found = to_top(end)
+            else:
+                found = end
+        if told:
+            at = place(found.rows)
+            if at >= 0 and found.scrolls:
+                self.backend.scroll_to(found.rows[at]["ref"])
+            elif found.scrolls:
+                self.backend.scroll(found.ref, "up", FAR)
+            return target, [r["text"] for r in found.rows], True, at
+        still, last = 0, None
+        while True:
+            self.checkpoint()
+            found = choose()
+            now = [r["text"] for r in found.rows]
+            if all(r["key"] for r in found.rows):
+                by_key.update({r["key"]: r for r in found.rows})
+            else:
+                plain = merge_rows(plain, now)
+            rows = list(by_key.values()) if by_key else [{"text": t} for t in plain]
+            if by_key and all(k.isdigit() for k in by_key):
+                rows = [by_key[k] for k in sorted(by_key, key=int)]
+            seen = place(found.rows)
+            still = still + 1 if now == last else 0
+            if seen >= 0 or still >= 2 or self.clock() - start > seconds:
+                return target, [r["text"] for r in rows], still >= 2, place(rows) if seen >= 0 else -1
+            last = now
+            self.backend.scroll(found.ref, "down", max(1, min(FAR, len(found.rows) - 2)))
 
     def fill(self, fields: List[Tuple[int, str]], secrets_in: bool = False) -> Tuple[int, str]:
         """Gives several fields their values, in order: (how many were done, why it stopped or '')."""

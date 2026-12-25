@@ -11,6 +11,7 @@ from typing import Any, Dict, Hashable, List, Optional, Sequence, Tuple
 LISTED = 60                  # how many new or changed elements a change lists; the rest is counted
 GONE = 8                     # how many of the elements that went away are named
 WORDS = 250                  # how much of the text that appeared is told
+ROWS_SHOWN = 500             # how many rows of a list one answer gives
 WHOLE_SHARE = 0.6            # when this share of the elements is new, it is another page: it is given whole
 
 METHOD = """Working on a web page or in a window (the {tools} tools): the same way for every site and every program.
@@ -19,7 +20,7 @@ METHOD = """Working on a web page or in a window (the {tools} tools): the same w
 - The result of an action says what changed: what is new, what changed, what went away. Go on from there. Read again only when something you need is not in it, and then look for it with `contains` instead of reading everything.
 - "Nothing changed" means that the action did nothing: do not repeat it. Look for what stopped it (a message, a field that is required, a dialog in front, a disabled button) or take another way.
 - What takes time (an upload, a check, a page that is being made) is waited for with {wait} and `contains`, the words that say it is ready.
-- Before you say which is the cheapest, the last or that there is none, have the whole list: the other pages of it, or what arrives by scrolling.
+- What you see of a list is often only its start. Before you compare, count, or say that something is not there, get all of it with {rows}: it scrolls and turns the pages by itself. To work on one row, let it stop there with `until`.
 - Use elements by number first; a picture is for what has no elements (a canvas, a drawing) or to judge how something looks.
 - Before a step that cannot be undone, check on the page or in the window that everything is as asked; after it, that it was accepted."""
 
@@ -31,7 +32,7 @@ def method(names: Sequence[str]) -> str:
         return ""
     pick = lambda kind: " or ".join(f"`{p}_{kind}`" for p, has in (("browser", web), ("computer", desk)) if has and f"{p}_{kind}" in names)
     tools = " and ".join(f"`{p}_*`" for p, has in (("browser", web), ("computer", desk)) if has)
-    return METHOD.format(tools=tools, fill=pick("fill"), wait=pick("wait"))
+    return METHOD.format(tools=tools, fill=pick("fill"), wait=pick("wait"), rows=pick("rows"))
 
 
 class Numbers:
@@ -67,6 +68,29 @@ class Numbers:
     def place(self, number: Any) -> Optional[int]:
         """Where the element with this number was in the last reading (0 first), or None when it is not there."""
         return self._now.get(number) if isinstance(number, int) and not isinstance(number, bool) else None
+
+
+def merge_rows(have: List[str], seen: List[str]) -> List[str]:
+    """The rows of a list read in windows that overlap, in order: `seen` is laid where it goes on from `have`. Two rows with the same words stay two."""
+    if not seen:
+        return have
+    for i in range(len(have)):
+        if have[i:i + len(seen)] == seen[:len(have) - i]:
+            return have[:i] + seen if i + len(seen) >= len(have) else have
+    return have + seen
+
+
+def rows_text(rows: Sequence[Tuple[str, str]], whole: bool, contains: str = "", most: int = ROWS_SHOWN) -> str:
+    """The rows of a list as the model reads them: (text, where it is) each, numbered in the order of the list, only those with `contains` when it is given."""
+    words = " ".join(contains.split()).lower()
+    kept = [(i, text, where) for i, (text, where) in enumerate(rows, 1) if words in " ".join(text.split()).lower()]
+    head = f"{len(rows)} row{'s' if len(rows) != 1 else ''}, " + ("the whole list." if whole else "and the list goes on: call it again with more seconds, or say with `until` what you look for.")
+    if words:
+        head += f" {len(kept)} with {contains!r}:"
+    lines = [head] + [f"{i}. {text[:400]}" + (f"  ({where})" if where else "") for i, text, where in kept[:most]]
+    if len(kept) > most:
+        lines.append(f"... and {len(kept) - most} more rows: ask only for the ones you need with `contains`.")
+    return "\n".join(lines)
 
 
 def cut_words(text: str, most: int) -> str:

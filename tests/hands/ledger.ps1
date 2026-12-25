@@ -1,7 +1,7 @@
 # A small Windows program to try the computer tools on: an expense ledger with a list of entries, a form in a window of its own (text fields, a list, boxes, radio
 # buttons), a field that must be filled and a question before an entry is saved. Nothing here is real.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\hands\ledger.ps1 -Data DIR      state.json holds the entries, events.jsonl what was done and when
-param([Parameter(Mandatory)][string]$Data)
+param([Parameter(Mandatory)][string]$Data, [int]$More = 0)      # More: that many entries after the first three, for the tries with a long list
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -11,6 +11,11 @@ $script:entries = [System.Collections.ArrayList]@(
     [ordered]@{ date = '2026-12-01'; payee = 'Rossi Impianti'; amount = '180,00'; category = 'Maintenance'; paid = $true; method = 'Transfer'; note = 'Boiler' },
     [ordered]@{ date = '2026-12-09'; payee = 'Rossi Impianti srl'; amount = '95,00'; category = 'Maintenance'; paid = $false; method = 'Card'; note = '' },
     [ordered]@{ date = '2026-12-15'; payee = 'Cartoleria Verdi'; amount = '32,40'; category = 'Office'; paid = $true; method = 'Cash'; note = 'Paper' })
+$payees = 'Officina Neri', 'Bar Centrale', 'Tipografia Blu', 'Officina Neri srl', 'Fiorista Rosa', 'Vetreria Sole', 'Ferramenta Riva'
+for ($i = 0; $i -lt $More; $i++) {
+    $day = ([datetime]'2026-01-02').AddDays([math]::Floor($i * 1.3))
+    [void]$script:entries.Add([ordered]@{ date = $day.ToString('yyyy-MM-dd'); payee = $payees[$i % 7]; amount = ('{0},{1:00}' -f (20 + ($i * 37) % 400), ($i * 13) % 100); category = 'Office'; paid = (($i % 3) -ne 0); method = 'Card'; note = "n. $($i + 1)" })
+}
 function Save { ConvertTo-Json -InputObject @($script:entries) -Depth 4 | Set-Content -Encoding UTF8 $state }
 function Event($what) { Add-Content -Encoding UTF8 (Join-Path $Data 'events.jsonl') (@{ t = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() / 1000; what = $what } | ConvertTo-Json -Compress) }
 Save

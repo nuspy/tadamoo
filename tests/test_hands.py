@@ -140,9 +140,9 @@ def test_what_a_page_brings_as_it_is_scrolled_is_all_there_after_a_scroll(tmp_pa
                 opened = do("browser_click", ref=ref(do("browser_read", contains="Next month"), "Next month"))
             do("browser_click", ref=ref(do("browser_read", contains=day), f'"{day}"'))
         few = do("browser_click", ref=ref(page, '"Search"'))
-        assert "Foz Mar" not in few and "browser_scroll" in few                                         # what is missing is said, with the way to it
+        assert "Foz Mar" not in few and "browser_rows" in few                                         # what is missing is said, with the way to it
         whole = do("browser_scroll")
-        assert "The page is whole now." in whole and "Foz Mar" in whole and "Matosinhos Inn" in whole and "browser_scroll brings" not in whole
+        assert "The page is whole now." in whole and "Foz Mar" in whole and "Matosinhos Inn" in whole and "browser_rows gathers" not in whole
     finally:
         browser.close()
         web.shutdown()

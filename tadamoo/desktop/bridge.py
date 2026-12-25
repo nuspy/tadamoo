@@ -10,7 +10,7 @@ import json
 from multiprocessing.connection import Client
 from typing import Any, Dict, List, Optional, Tuple
 
-from tadamoo.computer.backend import Backend, ComputerError, Monitor, UiNode, Window
+from tadamoo.computer.backend import Backend, ComputerError, Monitor, RowList, UiNode, Window
 from tadamoo.desktop import TASK_NAME, key_file, pipe_address
 
 TIMEOUT_S = 30.0
@@ -151,6 +151,12 @@ class BridgeBackend(Backend):
 
     def type_into(self, ref: str, text: str) -> str:
         return str(self._do("type_into", ref, text))
+
+    def lists(self, window_id: int) -> List[RowList]:
+        return [RowList(**x) for x in self._do("lists", window_id)]
+
+    def scroll_to(self, ref: str) -> str:
+        return str(self._do("scroll_to", ref))
 
     def set_value(self, ref: str, role: str, value: str) -> str:
         return str(self._do("set_value", ref, role, value))

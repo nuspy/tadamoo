@@ -33,7 +33,7 @@ RUN_WAIT_MAX_S = 3600
 # what the computer tools' backend may be asked for: its primitives and the facts it states
 OPS = ("ping", "open_url", "open_path", "run_visible", "computer_facts", "computer", "learn_start", "browser_window", "restart")
 COMPUTER_METHODS = frozenset(("can_see_cursor", "monitors", "capture", "windows", "focus", "ui_tree", "cursor", "move_to", "button", "wheel", "key", "char",
-                              "click", "drag", "scroll", "press", "type_into", "set_value", "type_focus", "clipboard_get", "clipboard_set", "tree_note"))
+                              "click", "drag", "scroll", "press", "type_into", "set_value", "lists", "scroll_to", "type_focus", "clipboard_get", "clipboard_set", "tree_note"))
 
 
 def _plain(value: Any) -> Any:

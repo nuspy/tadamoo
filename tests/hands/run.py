@@ -8,6 +8,7 @@ the Auto level, then the judge's report. The tasks are of different kinds on pur
   orders   one order of a back office among customers with almost the same name: a table in pages, lists that are not <select>, a panel, a question (tests/hands/orders.py)
   trip     a booking: a city from what appears while writing, a calendar, results that come with scrolling, a card in a frame, a check for people that a stand-in for the person passes
            some seconds after TaDaMoo has called them (tests/hands/trip.py)
+  archive  the same program with 243 entries: the one to correct is found only by reading the whole list
   ledger   a new entry and a correction in a Windows program: a list, a form in its own window, boxes, a question (tests/hands/ledger.ps1)"""
 from __future__ import annotations
 
@@ -37,6 +38,8 @@ Testo e copertina sono stati fatti con l'IA. Descrizione, parole chiave, categor
 Cambia l'indirizzo in: Viale Amendola 14, interno 3. Segnalo come spedito con GLS, metti la confezione regalo e scrivi al corriere di consegnare dopo le 18.""",
     "trip": """Prenota un albergo a Porto su {site} (sito di prova, sei già dentro col mio account): dal 12 al 15 marzo 2027, quattro stelle con la colazione, il meno caro.
 Ospite Mario Rossi. Paga con la carta di prova 4242 4242 4242 4242, scadenza 12/29.""",
+    "archive": """Sul mio schermo è aperto il programma «Expense ledger». Tra le spese di Officina Neri (non Officina Neri srl) non ancora pagate, trova quella con l'importo più alto e segnala come pagata.
+Dimmi anche quante erano in tutto le spese di Officina Neri non pagate, prima della tua correzione.""",
     "ledger": """Sul mio schermo è aperto il programma «Expense ledger». Aggiungi una spesa: data 2026-12-24, beneficiario Enel Energia, 142,75, categoria utenze, già pagata con bonifico, nota «bimestre novembre dicembre».
 Poi correggi quella di Rossi Impianti srl del 9 dicembre: è stata pagata, e l'importo giusto è 98,00.""",
 }
@@ -83,6 +86,16 @@ def scripted(user_data: Path, sid: str, where: str) -> int:
     return sum(1 for c in calls if c.get("name") in ("run_code", "shell_command", "write_file", "run_script") and where in str(c.get("arguments")) and any(w in str(c.get("arguments")) for w in ("/api/", "POST", "urlopen", "requests.")))
 
 
+def archive_judged(data: Path, first: List[Dict[str, Any]], messages: List[Dict[str, Any]]) -> List[Any]:
+    rows, money = json.loads((data / "state.json").read_text(encoding="utf-8-sig")), lambda r: float(r["amount"].replace(",", "."))
+    open_ones = [i for i, r in enumerate(first) if r["payee"] == "Officina Neri" and not r["paid"]]
+    want = max(open_ones, key=lambda i: money(first[i]))
+    changed = [i for i, (a, b) in enumerate(zip(first, rows)) if a != b]
+    said = " ".join(str(m.get("content") or "") for m in messages if m.get("role") == "assistant")[-1500:]
+    return [("corretta quella giusta, e solo quella", changed == [want] and len(rows) == len(first), f"cambiate {changed}, giusta {want} ({first[want]['date']}, {first[want]['amount']})"),
+            ("segnata come pagata, il resto uguale", bool(changed) and rows[want] == {**first[want], "paid": True}, ""), ("quante erano", str(len(open_ones)) in said, f"giusto: {len(open_ones)}")]
+
+
 def report(judged: List[Any], events: List[Dict[str, Any]], numbers: Dict[str, Any]) -> str:
     lines = ["== Esito"] + [f"{'OK ' if good else 'NO '} {name}{': ' + more if more else ''}" for name, good, more in judged]
     if events:
@@ -106,10 +119,12 @@ def trial(task: str, a: argparse.Namespace) -> None:
     elif task == "orders":
         command, site = [sys.executable, str(HERE / "orders.py"), "--port", str(a.port), "--data", str(data)], f"http://127.0.0.1:{a.port}/"
     else:
-        command, site = ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "ledger.ps1"), "-Data", str(data)], ""
+        command, site = ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "ledger.ps1"), "-Data", str(data),
+                         *(["-More", "240"] if task == "archive" else [])], ""
     place, sid = subprocess.Popen(command), ""
     try:
         time.sleep(4)
+        first = json.loads((data / "state.json").read_text(encoding="utf-8-sig")) if task == "archive" else []
         text = PROMPTS[task].format(site=site, **names)
         sid = ask(a.server, "/api/agent/sessions", {"workspace": str(work), "mode": "auto", "title": f"Prova {task} ({a.out.name})", "worktree": "off"})["session"]["id"]
         (a.out / f"{task}.txt").write_text(sid + "\n\n" + text, encoding="utf-8")
@@ -132,7 +147,7 @@ def trial(task: str, a: argparse.Namespace) -> None:
                                   capture_output=True, text=True, encoding="utf-8")
             said = done.stdout + done.stderr
         else:
-            said = report(orders.judged(data) if task == "orders" else trip.judged(data) if task == "trip" else ledger_judged(data), score.lines(data / "events.jsonl"), numbers)
+            said = report(orders.judged(data) if task == "orders" else trip.judged(data) if task == "trip" else archive_judged(data, first, score.messages_of(a.user_data, sid)) if task == "archive" else ledger_judged(data), score.lines(data / "events.jsonl"), numbers)
         if site:
             said = said.replace("== Esito", "== Esito\n" + (f"NO  dalla pagina e non da script: {spoken} script parlano col sito, la prova non vale" if spoken else "OK  dalla pagina e non da script"), 1)
         (out / "esito.txt").write_text(said, encoding="utf-8")
