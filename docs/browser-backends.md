@@ -20,6 +20,7 @@ A click or a value on an element of a check made for people is refused, and the 
 
 `browser_rows` gives every row of the list a page is about: it scrolls the list's own box, gathers the rows on the way (a long list often keeps in the page only the ones in view), waits for what loads and turns the
 pages, then tells the rows once each with their count. `contains` tells only some of them, `until` stops at one and leaves the page there. A reading of a page whose list goes on says so.
+Elements with the same name (a *Choose* on every row) are told with the words of the row they are in.
 
 ## One choice, the same care for both
 

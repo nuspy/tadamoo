@@ -2,11 +2,11 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 25/12/2026 02:26. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 25/12/2026 03:56. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 115 |
+| fatto | 116 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 7 |
@@ -2078,6 +2078,17 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 **Decisioni e punti aperti**
 
 - Copertina e manoscritto di Van Gogh restano allegati alla bozza finché non carichi i tuoi.
+
+### 171. Elenchi lunghi letti per intero, su siti e programmi (fatto)
+
+25 dicembre. TaDaMoo scorre e gira le pagine da solo, conta le righe e dice se l'elenco è completo; il controllo umano lo lascia sempre alla persona.
+
+**Fatto e problemi risolti**
+
+- Una finestra Windows con 243 righe si legge in meno di un secondo invece di 9, pulsanti compresi.
+- Una tabella web da 1000 righe e una cartella da 400 file lette per intero.
+- I pulsanti uguali dicono a quale riga appartengono.
+- Cinque prove diverse col modello vero, tutte riuscite.
 
 ## Altri task da fare, senza riavviare TaDaMoo
 

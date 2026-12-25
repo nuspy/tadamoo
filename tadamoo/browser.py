@@ -420,6 +420,9 @@ ROWS_JS = r"""(async () => {
   const coming = () => /(loading|caricament|chargement|cargando|wird geladen)[^\n]{0,30}$/im.test(document.body.innerText.trim().slice(-400));
   const merge = now => { if (!now.length) return; for (let i = 0; i < rows.length; i++) { let ok = true; for (let j = 0; j < now.length && i + j < rows.length; j++) if (rows[i + j] !== now[j]) { ok = false; break; } if (ok) { if (i + now.length > rows.length) rows = rows.slice(0, i).concat(now); return; } } rows = rows.concat(now); };
   const look = () => { const es = list(), ts = es.map(cells); merge(ts.filter(Boolean)); if (until) { const i = ts.findIndex(t => low(t).includes(until)); if (i >= 0) { es[i].scrollIntoView({ block: 'center' }); found = true; } } };
+  const says = e => [e.getAttribute('aria-label'), e.innerText, e.title, e.value].map(t => (t || '').trim()).filter(Boolean), next = %NEXT%;
+  const turning = () => [...document.querySelectorAll('a,button,[role=button],[role=link],input[type=button],input[type=submit]')].find(e => seen(e) && (e.rel === 'next' || says(e).some(t => next.test(t))) && best.parent.compareDocumentPosition(e) !== 0
+    && !e.closest('[class*="carousel" i],[class*="slider" i],[class*="calendar" i]'));
   if (!%ON% && box.scrollTop > 0) { box.scrollTo({ top: 0, behavior: 'instant' }); await sleep(250); }
   look();
   while (!found && performance.now() < stop) {
@@ -429,7 +432,8 @@ ROWS_JS = r"""(async () => {
     await sleep(last ? 150 : 45); look();
     if (!last || found) continue;
     let more = box.scrollHeight > tall + 3 || rows.length > n;
-    for (let again = 0; again < 4 && !more && performance.now() < stop; again++) {
+    const paged = !!turning();                                            // a list in pages does not load as it is scrolled
+    for (let again = 0; again < 4 && !more && performance.now() < stop && !(paged && !coming()); again++) {
       if (again) {                                                        // the end goes out of view and comes back: many pages load only then
         box.scrollTo({ top: Math.max(0, box.scrollHeight - 3 * box.clientHeight), behavior: 'instant' }); await sleep(80); await drawn();
         box.scrollTo({ top: box.scrollHeight, behavior: 'instant' }); box.dispatchEvent(new Event('scroll', { bubbles: true })); await drawn();
@@ -446,9 +450,7 @@ ROWS_JS = r"""(async () => {
     if (!more && rows.length === n) { whole = !coming(); stuck = !whole; break; }
   }
   document.querySelectorAll('[data-tadamoo-next]').forEach(e => e.removeAttribute('data-tadamoo-next'));
-  const says = e => [e.getAttribute('aria-label'), e.innerText, e.title, e.value].map(t => (t || '').trim()).filter(Boolean), next = %NEXT%;
-  const turn = [...document.querySelectorAll('a,button,[role=button],[role=link],input[type=button],input[type=submit]')].find(e => seen(e) && (e.rel === 'next' || says(e).some(t => next.test(t))) && best.parent.compareDocumentPosition(e) !== 0
-    && !e.closest('[class*="carousel" i],[class*="slider" i],[class*="calendar" i]'));
+  const turn = turning();
   const off = turn && (turn.disabled || turn.getAttribute('aria-disabled') === 'true' || /\bdisabled\b/i.test(turn.className + ' ' + (turn.parentElement || {}).className));
   if (turn && !off) turn.setAttribute('data-tadamoo-next', '1');
   if (whole && !turn) box.scrollTo({ top: at, behavior: 'instant' });

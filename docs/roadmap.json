@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "25/12/2026 02:26",
+ "stamp": "25/12/2026 03:56",
  "groups": [
   {
    "id": "engine",
@@ -3521,6 +3521,23 @@
     "In Windows un pulsante che apre un dialogo costava 7 secondi e bloccava il programma: corretto dentro agent-desktop.",
     "Dopo ogni gesto si dice solo cosa è cambiato; un modulo si compila in un colpo; le attese finiscono quando qualcosa cambia.",
     "Banco di prova con tre compiti diversi: `tests/hands/run.py`."
+   ],
+   "decisions": [],
+   "risks": []
+  },
+  {
+   "id": "rm171",
+   "num": 171,
+   "group": "done",
+   "status": "done",
+   "branch": "",
+   "title": "Elenchi lunghi letti per intero, su siti e programmi",
+   "summary": "25 dicembre. TaDaMoo scorre e gira le pagine da solo, conta le righe e dice se l'elenco è completo; il controllo umano lo lascia sempre alla persona.",
+   "solved": [
+    "Una finestra Windows con 243 righe si legge in meno di un secondo invece di 9, pulsanti compresi.",
+    "Una tabella web da 1000 righe e una cartella da 400 file lette per intero.",
+    "I pulsanti uguali dicono a quale riga appartengono.",
+    "Cinque prove diverse col modello vero, tutte riuscite."
    ],
    "decisions": [],
    "risks": []
