@@ -50,6 +50,7 @@ pub(crate) struct FakeTree {
     alias: HashMap<i32, i32>,
     unkeyed: HashSet<i32>,
     wrappers: HashSet<i32>,
+    rows: HashMap<i32, bool>,
     faults: EnumerationFaults,
     reads: NodeReads,
 }
@@ -92,6 +93,12 @@ impl FakeTree {
 
     pub(crate) fn wrapping(mut self, node: i32) -> Self {
         self.wrappers.insert(node);
+        self
+    }
+
+    /// Makes nodes rows of a list, in view or closed.
+    pub(crate) fn rows(mut self, nodes: &[i32], in_view: bool) -> Self {
+        self.rows.extend(nodes.iter().map(|node| (*node, in_view)));
         self
     }
 
@@ -172,6 +179,14 @@ impl TreeSource for FakeTree {
             return Err(REAL_FAILURE);
         }
         Ok(self.faults.refreshed_to.get(node).copied().unwrap_or(*node))
+    }
+
+    fn closed_row(&self, node: &i32) -> bool {
+        self.rows.get(node) == Some(&false)
+    }
+
+    fn row_in_view(&self, node: &i32) -> bool {
+        self.rows.get(node) == Some(&true)
     }
 
     fn identity(&self, node: &i32) -> NodeKey {

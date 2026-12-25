@@ -29,6 +29,7 @@ PROTOCOL = "2"                       # the major version of the JSON envelope th
 CALL_SECONDS = 60.0
 MODERN = (1, 4, 0)                   # from this release the default mode refuses a key, the clipboard and the window in front without real input, and a click by position can be made without the pointer
 FAST_REFS_VARIABLE = "AGENT_DESKTOP_FAST_REFS"          # the program's own switch: a ref unique at capture is landed at its recorded path and confirmed, without counting the whole window
+VIEW_ROWS_VARIABLE = "AGENT_DESKTOP_VIEW_ROWS"          # the program's own switch: of a list, only the rows in view are read with their cells
 FAST_REFS_OFF = "TADAMOO_COMPUTER_FAST_REFS"            # set to 0 to keep the program's full resolution of every ref (slower, and it refuses a ref that turned ambiguous after the tree was read)
 SNAPSHOT_MS = 8000                   # the observation budget of a snapshot (a Chromium window can take a while to settle)
 TREE_DEPTH = 14
@@ -100,11 +101,12 @@ class AdCli:
             env[FAST_REFS_VARIABLE] = "1"                           # a program without the switch ignores it
         return env
 
-    def run(self, args: List[str], stdin: Optional[str] = None, headed: bool = False, timeout: Optional[float] = None, interruptible: bool = True) -> Dict[str, Any]:
+    def run(self, args: List[str], stdin: Optional[str] = None, headed: bool = False, timeout: Optional[float] = None, interruptible: bool = True, view_rows: bool = False) -> Dict[str, Any]:
         argv = [*self.command, *(["--headed"] if headed else []), *args]
         flags = 0x08000000 if sys.platform == "win32" else 0                # no console window
         try:
-            proc = self.popen(argv, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env(), creationflags=flags)
+            proc = self.popen(argv, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              env={**self.env(), **({VIEW_ROWS_VARIABLE: "1"} if view_rows else {})}, creationflags=flags)
         except OSError as e:
             raise ComputerError(f"agent-desktop could not be started: {e}") from None
         payload = stdin.encode("utf-8") if stdin is not None else None
@@ -135,6 +137,14 @@ class AdCli:
         return envelope.get("data") or {}
 
 
+def row_cells(n: Dict[str, Any]) -> List[str]:
+    """The cells of a row of a table that holds only text: it is told as one element, not one for each cell. Empty for anything else."""
+    kids = n.get("children") or []
+    if n.get("role") not in ROW_ROLES or len(kids) < 2 or any(k.get("role") != "statictext" or k.get("children") for k in kids):
+        return []
+    return [str(k.get("name") or k.get("value") or "").strip() for k in kids]
+
+
 def long_lists(tree: Dict[str, Any]) -> List[Tuple[str, int]]:
     """The lists of a window with rows out of view: (name, how many the program tells of, 0 when it only shows a scroll bar)."""
     out: List[Tuple[str, int]] = []
@@ -144,6 +154,7 @@ def long_lists(tree: Dict[str, Any]) -> List[Tuple[str, int]]:
         rows = [c for c in kids if c.get("role") in ROW_ROLES]
         if n.get("role") in LIST_ROLES and rows and "offscreen" not in (n.get("states") or []):
             hidden = sum("offscreen" in (c.get("states") or []) for c in rows)
+            hidden = max(hidden, int(n.get("row_count") or 0) - (len(rows) - hidden))
             if hidden or any(c.get("role") == "scrollbar" and str(c.get("name") or "").lower().startswith("vert") for c in kids):
                 out.append((str(n.get("name") or n.get("role")), hidden))
         for c in kids:
@@ -261,14 +272,14 @@ class AgentDesktopBackend(Backend):
         w = self._window(window_id)
         if w.minimized:
             raise ComputerError(f"the window {window_id} is minimized: its elements cannot be read; bring it up with computer_focus_window")
-        data = self.cli.run(["snapshot", "--app", w.app, "--window-id", f"w-{window_id}", "--compact", "--include-bounds", "--max-depth", str(TREE_DEPTH), "--timeout-ms", str(SNAPSHOT_MS)])
+        data = self.cli.run(["snapshot", "--app", w.app, "--window-id", f"w-{window_id}", "--compact", "--include-bounds", "--max-depth", str(TREE_DEPTH), "--timeout-ms", str(SNAPSHOT_MS)], view_rows=True)
         return self._flatten(data, limit)
 
-    def lists(self, window_id: int) -> List[RowList]:
+    def lists(self, window_id: int, whole: bool = True) -> List[RowList]:
         w = self._window(window_id)
         if w.minimized:
             raise ComputerError(f"the window {window_id} is minimized: its elements cannot be read; bring it up with computer_focus_window")
-        data = self.cli.run(["snapshot", "--app", w.app, "--window-id", f"w-{window_id}", "--include-bounds", "--max-depth", str(TREE_DEPTH), "--timeout-ms", str(LIST_MS)])
+        data = self.cli.run(["snapshot", "--app", w.app, "--window-id", f"w-{window_id}", "--include-bounds", "--max-depth", str(TREE_DEPTH), "--timeout-ms", str(LIST_MS)], view_rows=not whole)
         found: List[RowList] = []
 
         def words(n: Dict[str, Any], into: List[str]) -> None:
@@ -312,12 +323,13 @@ class AgentDesktopBackend(Backend):
             states = n.get("states") or []
             b = n.get("bounds") or {}
             shows = not root and (n.get("ref_id") or n.get("name") or n.get("value")) and "offscreen" not in states and b.get("width", 0) > 0 and b.get("height", 0) > 0
+            cells = row_cells(n) if shows else []
             if shows:
                 total[0] += 1
                 if len(nodes) < limit:
-                    nodes.append(UiNode(len(nodes) + 1, str(n.get("role") or ""), str(n.get("name") or ""), int(b["x"]), int(b["y"]), int(b["width"]), int(b["height"]), depth,
+                    nodes.append(UiNode(len(nodes) + 1, str(n.get("role") or ""), " | ".join(cells) or str(n.get("name") or ""), int(b["x"]), int(b["y"]), int(b["width"]), int(b["height"]), depth,
                                         "disabled" not in states, str(n.get("value") or ""), " ".join(s for s in SAID_STATES if s in states), str(n.get("ref_id") or "")))
-            for c in n.get("children") or []:
+            for c in [] if cells else n.get("children") or []:
                 walk(c, depth + (1 if shows else 0))
 
         if data.get("tree"):

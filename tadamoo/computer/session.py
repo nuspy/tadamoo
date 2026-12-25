@@ -510,8 +510,10 @@ class Computer:
         clean = lambda t: " ".join(t.split()).lower()
         want, mark, start = clean(until), clean(like), self.clock()
 
-        def choose() -> RowList:
-            lists = [x for x in self.backend.lists(target.id) if not mark or any(mark in clean(r["text"]) for r in x.rows) or mark in clean(x.name)]
+        def choose(whole: bool = False) -> RowList:
+            lists = [x for x in self.backend.lists(target.id, whole) if not mark or any(mark in clean(r["text"]) for r in x.rows) or mark in clean(x.name)]
+            if not lists and not whole:
+                return choose(True)                              # the words can be in a cell out of view
             if not lists:
                 raise ComputerError("this window shows no list" + (f" with {like!r}" if like else "") + ": read it with computer_ui_tree")
             return max(lists, key=lambda x: (len(x.rows) > 1, x.area))
@@ -523,27 +525,26 @@ class Computer:
         place = lambda rows: next((i for i, r in enumerate(rows) if want and want in clean(r["text"])), -1)
         self.followed = target.id
         self.record("rows", {"app": target.app, "title": target.title[:80]})
-        same = lambda a, b: [(r["key"], r["text"]) for r in a.rows] == [(r["key"], r["text"]) for r in b.rows]
-        def to_top(now: RowList) -> RowList:
+        mine = lambda x: [(r["key"], r["text"]) for r in x.rows if not r["hidden"]]
+
+        def to_top(now: RowList) -> None:
             for _ in range(100):                                 # however long the list is
                 self.checkpoint()
                 self.backend.scroll(now.ref, "up", FAR)
-                top = choose()
-                if same(top, now):
+                before, now = now, choose()
+                if mine(before) == mine(now):
                     break
-                now = top
-            return now
 
+        if found.scrolls:
+            to_top(found)
+        found = choose(True)
         told = not found.scrolls
-        if found.scrolls:                                        # some programs tell of every row, others only of the ones they have made: the two ends of the list show which
-            found = to_top(found)
+        if found.scrolls and any(r["hidden"] for r in found.rows):       # some programs tell of every row, others only of the ones they have made: the end of the list shows which
             self.backend.scroll(found.ref, "down", FAR)
             end = choose()
-            told = same(found, end) and any(r["hidden"] for r in end.rows)
+            told = set(mine(end)) <= {(r["key"], r["text"]) for r in found.rows}
             if not told:
-                found = to_top(end)
-            else:
-                found = end
+                to_top(end)
         if told:
             at = place(found.rows)
             if at >= 0 and found.scrolls:
@@ -554,7 +555,7 @@ class Computer:
         still, last = 0, None
         while True:
             self.checkpoint()
-            found = choose()
+            found = choose(True)
             now = [r["text"] for r in found.rows]
             if all(r["key"] for r in found.rows):
                 by_key.update({r["key"]: r for r in found.rows})

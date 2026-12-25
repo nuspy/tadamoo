@@ -203,9 +203,16 @@ def register_computer_tools(registry: Any, secrets: Any = None, backend: Optiona
 
     def all_rows(window: Optional[int] = None, contains: str = "", until: str = "", like: str = "", seconds: float = 60.0) -> str:
         target, rows, whole, at = c.rows(window, str(until or ""), str(like or ""), max(2.0, min(float(seconds), 600.0)))
-        text = f"In {mask(target.title)[:60]!r} ({target.app}): "
+        text, clean = f"In {mask(target.title)[:60]!r} ({target.app}): ", lambda t: " ".join(t.split()).lower()
         if until:
-            text += (f"{until!r} is in row {at + 1}, brought into view: computer_ui_tree(contains=...) gives its number.\n" if at >= 0 else f"No row has {until!r}.\n")
+            if at >= 0:
+                here = [n for n in c.ui_tree(target.id, 400)[1] if clean(until) in clean(f"{n.name} {n.value}")]
+                text += f"{until!r} is in row {at + 1}, brought into view" + (": " + mask("; ".join(node_line(n) for n in here[:4])) if here else "") + ".\n"
+                if not contains:
+                    return text + mask(rows[at])
+            else:
+                text += f"No row has {until!r}.\n"
+                contains = contains or until
         return text + mask(rows_text([(r, "") for r in rows], whole, str(contains or "")))
 
     reg("computer_rows", "Gives all the rows of a list or table of a window, however long, also the ones out of view: it scrolls it by itself, without the mouse, and tells every row once, numbered, with its "

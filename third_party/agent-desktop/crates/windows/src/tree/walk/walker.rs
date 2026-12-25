@@ -94,6 +94,19 @@ pub trait TreeSource {
         Ok(node.clone())
     }
 
+    /// Whether `node` is a row of a list that is out of view and that this walk
+    /// leaves closed: its cells are not read, and the rows after the ones in
+    /// view are not enumerated.
+    fn closed_row(&self, _node: &Self::Node) -> bool {
+        false
+    }
+
+    /// Whether `node` is a row of a list that is in view, asked only of a walk
+    /// that closes the others.
+    fn row_in_view(&self, _node: &Self::Node) -> bool {
+        false
+    }
+
     fn identity(&self, node: &Self::Node) -> NodeKey;
 
     /// Compares two elements when neither carries a runtime id.

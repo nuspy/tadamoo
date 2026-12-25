@@ -14,6 +14,7 @@ It is **on by default** (the permission levels decide what runs, as for every to
 | `computer_list_windows` | pure | number, title, program, size and place of each window on the agent's screen; the one in front is marked |
 | `computer_focus_window` | irreversible | brings a window to the front (restores it if minimized) |
 | `computer_ui_tree` | pure | the accessibility tree of a window (the one in front by default): numbered elements with role, name, rectangle, value. For a model with no vision (the local engine) and often more exact than a picture |
+| `computer_rows` | pure | every row of a list or table of a window, also out of view, numbered, with its columns: read at once where the program tells of all of them, gathered by scrolling the list by ref (no pointer) where it makes them on the way (Explorer). `contains`, `until` (brings that row into view and gives its number), `like` (which list) |
 | `computer_move`, `computer_click`, `computer_drag`, `computer_scroll` | irreversible | mouse: by `x`,`y` of the last picture or by `element` number; left, right, middle, double; drag by points or elements; wheel notches in four directions |
 | `computer_type_text` | irreversible | types text at the keyboard focus (or after a click on the place given); `{{vault:ENTRY.FIELD}}` and `{{secret:NAME}}` work as in the browser forms |
 | `computer_key` | irreversible | a key or combination: `Enter`, `Ctrl+C`, `Alt+Tab`, `Win+D`, `F5`...; `times` repeats |

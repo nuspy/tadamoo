@@ -16,6 +16,23 @@ fn the_fakes_are_built_from_the_measured_error_pair() {
     assert_eq!(REAL_FAILURE, UiaFailure::Hresult(E_FAIL));
 }
 
+/// The rows above the view are passed without their cells, the ones in view are
+/// read whole, and the list ends shortly after them.
+#[test]
+fn closed_rows_keep_their_cells_and_end_the_list_after_the_view() {
+    let fake = FakeTree::default()
+        .with_children(1, &[2, 3, 4, 5, 6, 7, 8, 9])
+        .with_children(2, &[20])
+        .with_children(4, &[40])
+        .rows(&[2, 3, 5, 6, 7, 8, 9], false)
+        .rows(&[4], true);
+
+    let outcome = walk(&fake, budget(10));
+
+    assert_eq!(outcome.stats.traversal.nodes_visited, 1 + 6 + 1);
+    assert!(outcome.tree.is_complete());
+}
+
 /// A genuinely cyclic child graph: the deepest node's child is the root. Only
 /// the guard ends this walk within the requested depth.
 #[test]

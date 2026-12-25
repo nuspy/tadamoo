@@ -1829,7 +1829,7 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         if turned > 1:
             all_rows = [(t, w or "page 1") for t, w in all_rows]
         page = numbered(b.snapshot())
-        note = acting.rows_text(all_rows, whole and not found, contains)
+        note = acting.rows_text(all_rows, whole and not found, contains or until)
         if until:
             note = (f"{until!r} is in row {len([1 for t, _ in all_rows[:next((i for i, (t, _) in enumerate(all_rows) if clean(until) in clean(t)), 0) + 1]])}, and the page stands there: act on it now "
                     f"({tool_name('read')} with contains= gives its number)." if found else f"No row has {until!r}.") + "\n" + note

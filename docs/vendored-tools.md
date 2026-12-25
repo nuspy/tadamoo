@@ -23,6 +23,10 @@ Only what compiles is kept: documentation, sites, images, benchmarks, evals, scr
 `third_party/agent-desktop/patches/0002-posted-button-press.patch`: a classic Windows button (user32, WinForms, VCL: a window of its own) is pressed by a posted message instead of the accessibility default action. That
 action runs the button's handler inside the call, so a handler that opens a modal dialog held the call (about 7 s) and left every window of the program unreadable until the dialog closed.
 
+`third_party/agent-desktop/patches/0003-view-rows.patch`: with `AGENT_DESKTOP_VIEW_ROWS=1`, a row of a list that is out of view is listed without its cells, and a list ends shortly after its rows in view. Every element
+costs a call to the program that owns the window, so a table of hundreds of rows otherwise spends the whole deadline on cells nobody sees and the buttons after it are never read. Off by default; TaDaMoo turns it on for
+`computer_ui_tree`, and leaves it off when `computer_rows` asks for every row.
+
 ## Building
 
 The GitHub workflow **vendored-tools** (`.github/workflows/vendored-tools.yml`, started by hand: `gh workflow run vendored-tools.yml`) builds both programs for Windows x64 and Linux x64 (Linux in Ubuntu 22.04, the glibc floor of upstream's own release; agent-desktop's clipboard helper goes beside it), lists the licences of all dependencies (`cargo license`, `cargo deny list`, and agent-desktop's own `cargo deny check licenses`) and attaches per system `tadamoo-vendored-tools-<target>.tar.gz` (`tools/vendored/<name>/` with LICENSE and UPSTREAM.md, the licence files, a SHA-256). Nothing else runs it.

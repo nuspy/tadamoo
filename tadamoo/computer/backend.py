@@ -137,8 +137,8 @@ class Backend:
     def type_into(self, ref: str, text: str) -> str:
         raise ComputerError("this system cannot type into an element")
 
-    def lists(self, window_id: int) -> List[RowList]:
-        """The lists of a window with their rows, also the ones out of view that the program tells of."""
+    def lists(self, window_id: int, whole: bool = True) -> List[RowList]:
+        """The lists of a window with their rows, also the ones out of view that the program tells of; not `whole` is quicker: the cells of the rows out of view are left out, and most of those rows."""
         raise ComputerError("the rows out of view of a list cannot be read here: that needs agent-desktop (Wallet > Computer control)")
 
     def scroll_to(self, ref: str) -> str:

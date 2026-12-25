@@ -16,6 +16,10 @@ picture of a minimized window is taken with the window open for a moment, transp
 
 `browser_person` brings the page to the front, asks the person in the conversation and in *Required actions* (PC and phone), and goes on when the check is gone, the words asked for appear, the address changes, or
 they press Done; the window then goes back. `browser_scroll` brings what a page loads only as it is scrolled.
+A click or a value on an element of a check made for people is refused, and the answer points to `browser_person`.
+
+`browser_rows` gives every row of the list a page is about: it scrolls the list's own box, gathers the rows on the way (a long list often keeps in the page only the ones in view), waits for what loads and turns the
+pages, then tells the rows once each with their count. `contains` tells only some of them, `until` stops at one and leaves the page there. A reading of a page whose list goes on says so.
 
 ## One choice, the same care for both
 

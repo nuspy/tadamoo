@@ -14,7 +14,7 @@ $script:entries = [System.Collections.ArrayList]@(
 $payees = 'Officina Neri', 'Bar Centrale', 'Tipografia Blu', 'Officina Neri srl', 'Fiorista Rosa', 'Vetreria Sole', 'Ferramenta Riva'
 for ($i = 0; $i -lt $More; $i++) {
     $day = ([datetime]'2026-01-02').AddDays([math]::Floor($i * 1.3))
-    [void]$script:entries.Add([ordered]@{ date = $day.ToString('yyyy-MM-dd'); payee = $payees[$i % 7]; amount = ('{0},{1:00}' -f (20 + ($i * 37) % 400), ($i * 13) % 100); category = 'Office'; paid = (($i % 3) -ne 0); method = 'Card'; note = "n. $($i + 1)" })
+    [void]$script:entries.Add([ordered]@{ date = $day.ToString('yyyy-MM-dd'); payee = $payees[$i % 7]; amount = "$(20 + ($i * 37) % 400),$((($i * 13) % 100).ToString('00'))"; category = 'Office'; paid = (($i % 3) -ne 0); method = 'Card'; note = "n. $($i + 1)" })
 }
 function Save { ConvertTo-Json -InputObject @($script:entries) -Depth 4 | Set-Content -Encoding UTF8 $state }
 function Event($what) { Add-Content -Encoding UTF8 (Join-Path $Data 'events.jsonl') (@{ t = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() / 1000; what = $what } | ConvertTo-Json -Compress) }

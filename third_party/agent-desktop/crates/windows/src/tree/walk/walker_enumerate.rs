@@ -27,6 +27,9 @@ const BOUNDARY_COUNT_BUDGET: std::time::Duration = std::time::Duration::from_mil
 /// trace segment cannot be flooded from a single walk.
 const MAX_REPORTED_FAILURES: usize = 8;
 
+/// How many closed rows in a row, after the ones in view, end a child list.
+const CLOSED_ROWS_AFTER_VIEW: usize = 3;
+
 /// One node's child list as the enumeration loop found it.
 struct ChildRead<N> {
     elements: Vec<N>,
@@ -147,7 +150,14 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
         } else {
             self.budget.deadline
         };
-        let read = self.read_children(node, raw_depth, read_deadline);
+        let read = if self.source.closed_row(node) {
+            ChildRead {
+                elements: Vec::new(),
+                complete: true,
+            }
+        } else {
+            self.read_children(node, raw_depth, read_deadline)
+        };
         if !read.elements.is_empty() {
             match self.source.refreshed(node) {
                 Ok(fresh) => {
@@ -212,6 +222,8 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
     ) -> ChildRead<S::Node> {
         let mut elements = Vec::new();
         let mut complete = true;
+        let mut view_seen = false;
+        let mut closed_run = 0;
         match self.source.first_child(node) {
             Ok(first) => {
                 let mut current = first;
@@ -224,6 +236,16 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
                     if deadline.ensure_remaining().is_err() {
                         self.note_deadline_exhausted();
                         complete = false;
+                        break;
+                    }
+                    if self.source.closed_row(&current) {
+                        closed_run += 1;
+                    } else {
+                        view_seen |= self.source.row_in_view(&current);
+                        closed_run = 0;
+                    }
+                    if view_seen && closed_run >= CLOSED_ROWS_AFTER_VIEW {
+                        elements.push(current);
                         break;
                     }
                     let next = self.source.next_sibling(&current);

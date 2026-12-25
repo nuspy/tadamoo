@@ -17,6 +17,7 @@ mod imp {
     use agent_desktop_core::{AdapterError, Deadline};
     use uiautomation::UIAutomation;
     use uiautomation::core::{UICacheRequest, UITreeWalker};
+    use uiautomation::types::ControlType;
 
     /// Whether two proxies address the same element.
     ///
@@ -56,6 +57,18 @@ mod imp {
         /// walk carries the window's truth into every node, as the live read
         /// does.
         owner_minimized: bool,
+        /// Whether the rows of a list out of view stay closed
+        /// (`AGENT_DESKTOP_VIEW_ROWS=1`): a list of thousands otherwise spends
+        /// the whole deadline on cells nobody sees.
+        view_rows: bool,
+    }
+
+    /// Whether a prefetched element is a list row, and if so whether it is out
+    /// of view.
+    fn row_offscreen(node: &UIAElement) -> Option<bool> {
+        let kind = node.0.get_cached_control_type().ok()?;
+        matches!(kind, ControlType::ListItem | ControlType::DataItem)
+            .then(|| node.0.is_cached_offscreen().unwrap_or(false))
     }
 
     impl UiaTreeSource {
@@ -87,6 +100,8 @@ mod imp {
                 read_set,
                 chromium_provenance,
                 owner_minimized: false,
+                view_rows: std::env::var_os("AGENT_DESKTOP_VIEW_ROWS")
+                    .is_some_and(|value| value == "1"),
             })
         }
 
@@ -153,6 +168,14 @@ mod imp {
                     .map_err(|error| failure_of(&error)),
                 None => Ok(node.clone()),
             }
+        }
+
+        fn closed_row(&self, node: &UIAElement) -> bool {
+            self.view_rows && row_offscreen(node) == Some(true)
+        }
+
+        fn row_in_view(&self, node: &UIAElement) -> bool {
+            self.view_rows && row_offscreen(node) == Some(false)
         }
 
         fn identity(&self, node: &UIAElement) -> NodeKey {

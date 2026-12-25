@@ -1,0 +1,203 @@
+diff --git a/crates/windows/src/tree/walk/walker.rs b/crates/windows/src/tree/walk/walker.rs
+index 57f9ce9b1..592884a48 100644
+--- a/crates/windows/src/tree/walk/walker.rs
++++ b/crates/windows/src/tree/walk/walker.rs
+@@ -94,6 +94,19 @@ pub trait TreeSource {
+         Ok(node.clone())
+     }
+ 
++    /// Whether `node` is a row of a list that is out of view and that this walk
++    /// leaves closed: its cells are not read, and the rows after the ones in
++    /// view are not enumerated.
++    fn closed_row(&self, _node: &Self::Node) -> bool {
++        false
++    }
++
++    /// Whether `node` is a row of a list that is in view, asked only of a walk
++    /// that closes the others.
++    fn row_in_view(&self, _node: &Self::Node) -> bool {
++        false
++    }
++
+     fn identity(&self, node: &Self::Node) -> NodeKey;
+ 
+     /// Compares two elements when neither carries a runtime id.
+diff --git a/crates/windows/src/tree/walk/walker_enumerate.rs b/crates/windows/src/tree/walk/walker_enumerate.rs
+index bbc5b2677..573afd40f 100644
+--- a/crates/windows/src/tree/walk/walker_enumerate.rs
++++ b/crates/windows/src/tree/walk/walker_enumerate.rs
+@@ -27,6 +27,9 @@ const BOUNDARY_COUNT_BUDGET: std::time::Duration = std::time::Duration::from_mil
+ /// trace segment cannot be flooded from a single walk.
+ const MAX_REPORTED_FAILURES: usize = 8;
+ 
++/// How many closed rows in a row, after the ones in view, end a child list.
++const CLOSED_ROWS_AFTER_VIEW: usize = 3;
++
+ /// One node's child list as the enumeration loop found it.
+ struct ChildRead<N> {
+     elements: Vec<N>,
+@@ -147,7 +150,14 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
+         } else {
+             self.budget.deadline
+         };
+-        let read = self.read_children(node, raw_depth, read_deadline);
++        let read = if self.source.closed_row(node) {
++            ChildRead {
++                elements: Vec::new(),
++                complete: true,
++            }
++        } else {
++            self.read_children(node, raw_depth, read_deadline)
++        };
+         if !read.elements.is_empty() {
+             match self.source.refreshed(node) {
+                 Ok(fresh) => {
+@@ -212,6 +222,8 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
+     ) -> ChildRead<S::Node> {
+         let mut elements = Vec::new();
+         let mut complete = true;
++        let mut view_seen = false;
++        let mut closed_run = 0;
+         match self.source.first_child(node) {
+             Ok(first) => {
+                 let mut current = first;
+@@ -226,6 +238,16 @@ impl<'a, S: TreeSource> TreeWalk<'a, S> {
+                         complete = false;
+                         break;
+                     }
++                    if self.source.closed_row(&current) {
++                        closed_run += 1;
++                    } else {
++                        view_seen |= self.source.row_in_view(&current);
++                        closed_run = 0;
++                    }
++                    if view_seen && closed_run >= CLOSED_ROWS_AFTER_VIEW {
++                        elements.push(current);
++                        break;
++                    }
+                     let next = self.source.next_sibling(&current);
+                     elements.push(current);
+                     match next {
+diff --git a/crates/windows/src/tree/walk/walker_fake.rs b/crates/windows/src/tree/walk/walker_fake.rs
+index 7f6c9e8ee..3ed1ccec4 100644
+--- a/crates/windows/src/tree/walk/walker_fake.rs
++++ b/crates/windows/src/tree/walk/walker_fake.rs
+@@ -50,6 +50,7 @@ pub(crate) struct FakeTree {
+     alias: HashMap<i32, i32>,
+     unkeyed: HashSet<i32>,
+     wrappers: HashSet<i32>,
++    rows: HashMap<i32, bool>,
+     faults: EnumerationFaults,
+     reads: NodeReads,
+ }
+@@ -95,6 +96,12 @@ impl FakeTree {
+         self
+     }
+ 
++    /// Makes nodes rows of a list, in view or closed.
++    pub(crate) fn rows(mut self, nodes: &[i32], in_view: bool) -> Self {
++        self.rows.extend(nodes.iter().map(|node| (*node, in_view)));
++        self
++    }
++
+     /// Gives one node a read set, so a vocabulary assertion can be driven end
+     /// to end through the real evidence path rather than by calling the
+     /// producer directly.
+@@ -174,6 +181,14 @@ impl TreeSource for FakeTree {
+         Ok(self.faults.refreshed_to.get(node).copied().unwrap_or(*node))
+     }
+ 
++    fn closed_row(&self, node: &i32) -> bool {
++        self.rows.get(node) == Some(&false)
++    }
++
++    fn row_in_view(&self, node: &i32) -> bool {
++        self.rows.get(node) == Some(&true)
++    }
++
+     fn identity(&self, node: &i32) -> NodeKey {
+         if self.unkeyed.contains(node) {
+             return NodeKey::Unavailable;
+diff --git a/crates/windows/src/tree/walk/walker_source.rs b/crates/windows/src/tree/walk/walker_source.rs
+index 65df04de1..abc77b60b 100644
+--- a/crates/windows/src/tree/walk/walker_source.rs
++++ b/crates/windows/src/tree/walk/walker_source.rs
+@@ -17,6 +17,7 @@ mod imp {
+     use agent_desktop_core::{AdapterError, Deadline};
+     use uiautomation::UIAutomation;
+     use uiautomation::core::{UICacheRequest, UITreeWalker};
++    use uiautomation::types::ControlType;
+ 
+     /// Whether two proxies address the same element.
+     ///
+@@ -56,6 +57,18 @@ mod imp {
+         /// walk carries the window's truth into every node, as the live read
+         /// does.
+         owner_minimized: bool,
++        /// Whether the rows of a list out of view stay closed
++        /// (`AGENT_DESKTOP_VIEW_ROWS=1`): a list of thousands otherwise spends
++        /// the whole deadline on cells nobody sees.
++        view_rows: bool,
++    }
++
++    /// Whether a prefetched element is a list row, and if so whether it is out
++    /// of view.
++    fn row_offscreen(node: &UIAElement) -> Option<bool> {
++        let kind = node.0.get_cached_control_type().ok()?;
++        matches!(kind, ControlType::ListItem | ControlType::DataItem)
++            .then(|| node.0.is_cached_offscreen().unwrap_or(false))
+     }
+ 
+     impl UiaTreeSource {
+@@ -87,6 +100,8 @@ mod imp {
+                 read_set,
+                 chromium_provenance,
+                 owner_minimized: false,
++                view_rows: std::env::var_os("AGENT_DESKTOP_VIEW_ROWS")
++                    .is_some_and(|value| value == "1"),
+             })
+         }
+ 
+@@ -155,6 +170,14 @@ mod imp {
+             }
+         }
+ 
++        fn closed_row(&self, node: &UIAElement) -> bool {
++            self.view_rows && row_offscreen(node) == Some(true)
++        }
++
++        fn row_in_view(&self, node: &UIAElement) -> bool {
++            self.view_rows && row_offscreen(node) == Some(false)
++        }
++
+         fn identity(&self, node: &UIAElement) -> NodeKey {
+             identity(node)
+         }
+diff --git a/crates/windows/src/tree/walk/walker_tests.rs b/crates/windows/src/tree/walk/walker_tests.rs
+index eeef9ecff..151b9958b 100644
+--- a/crates/windows/src/tree/walk/walker_tests.rs
++++ b/crates/windows/src/tree/walk/walker_tests.rs
+@@ -16,6 +16,23 @@ fn the_fakes_are_built_from_the_measured_error_pair() {
+     assert_eq!(REAL_FAILURE, UiaFailure::Hresult(E_FAIL));
+ }
+ 
++/// The rows above the view are passed without their cells, the ones in view are
++/// read whole, and the list ends shortly after them.
++#[test]
++fn closed_rows_keep_their_cells_and_end_the_list_after_the_view() {
++    let fake = FakeTree::default()
++        .with_children(1, &[2, 3, 4, 5, 6, 7, 8, 9])
++        .with_children(2, &[20])
++        .with_children(4, &[40])
++        .rows(&[2, 3, 5, 6, 7, 8, 9], false)
++        .rows(&[4], true);
++
++    let outcome = walk(&fake, budget(10));
++
++    assert_eq!(outcome.stats.traversal.nodes_visited, 1 + 6 + 1);
++    assert!(outcome.tree.is_complete());
++}
++
+ /// A genuinely cyclic child graph: the deepest node's child is the root. Only
+ /// the guard ends this walk within the requested depth.
+ #[test]

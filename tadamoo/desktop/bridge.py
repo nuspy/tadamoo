@@ -152,8 +152,8 @@ class BridgeBackend(Backend):
     def type_into(self, ref: str, text: str) -> str:
         return str(self._do("type_into", ref, text))
 
-    def lists(self, window_id: int) -> List[RowList]:
-        return [RowList(**x) for x in self._do("lists", window_id)]
+    def lists(self, window_id: int, whole: bool = True) -> List[RowList]:
+        return [RowList(**x) for x in self._do("lists", window_id, whole)]
 
     def scroll_to(self, ref: str) -> str:
         return str(self._do("scroll_to", ref))
