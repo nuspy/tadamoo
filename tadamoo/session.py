@@ -2526,7 +2526,7 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
         session.enable_planner(PlannerClient(cfg.endpoint, cfg.api_key))
     if not args.ask_only:
         session.enable_peers()
-    if not args.ask_only and args.orchestration:
+    if not args.ask_only and (args.orchestration or cfg.frequent_tools):      # in a list a tool costs one line: schedules and other conversations are at hand at once
         session.enable_orchestration()
     if not args.ask_only and built.capabilities is not None:
         def activate(cap_id: str) -> Optional[str]:

@@ -878,7 +878,7 @@ def register_planner_tools(registry: ToolRegistry, client: PlannerClient, confir
             return "Name the conversation this plan is delivered to (session_ref)."
         cron = registry.get("cron_create")
         if cron is None:
-            return "This conversation has no cron_create tool: find it with find_capability and load builtin:orchestration first."
+            return "This conversation has no cron_create tool: call load_capability(id=\"builtin:orchestration\"), then this again."
         ok, how = confirmer.check({"kind": "plan_schedule", "plan": snap["plan"]["title"], "session_ref": session_ref, "schedule": schedule},
                                   f'Schedule "{snap["plan"]["title"]}" ({schedule}), delivered to \'{session_ref}\'?', quote, snap, [], owner=is_owner(snap))
         if not ok:
