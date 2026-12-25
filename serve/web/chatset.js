@@ -182,7 +182,7 @@ const chatSettings = (() => {
         const cur = await (await fetch("api/wallet", { cache: "no-store", headers: authHeaders() })).json();
         const b = cur.browser || {};
         await fetch("api/wallet/browser", { method: "POST", headers: { "Content-Type": "application/json", ...authHeaders() },
-          body: JSON.stringify({ enabled: b.enabled !== false, headless: !!b.headless, private: !!b.private, persistent: !!b.persistent, consent: b.consent, permissions: b.permissions, backend: browser }) });
+          body: JSON.stringify({ enabled: b.enabled !== false, window: b.window, private: !!b.private, persistent: !!b.persistent, consent: b.consent, permissions: b.permissions, backend: browser }) });
       }
     } catch (e) { /* the preset still loads; the default just did not change */ }
   }

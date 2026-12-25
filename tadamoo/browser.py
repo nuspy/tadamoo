@@ -33,6 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from tadamoo import acting, browser_consent as bc
+from tadamoo.browser_shared import WINDOWS, default_window
 from tadamoo.sandbox import cancelled
 
 ELEMENTS_PER_READ = 150       # how many elements one reading lists; the rest is read with offset, or found with text and role
@@ -59,6 +60,10 @@ CANDIDATES = (r"C:\Program Files\Google\Chrome\Application\chrome.exe",
 
 class BrowserError(RuntimeError):
     """The browser cannot do what was asked; the message says why, for the model to read."""
+
+
+class StaleElement(BrowserError):
+    """The driver no longer knows the element (the page drew itself again): nothing was done, so the page is read again and the action made once more."""
 
 
 class PrivateAddress(BrowserError):
@@ -276,6 +281,16 @@ class Cdp:
         return any(e.get("method") == method for e in self.events[since:])
 
 
+# whether the page shows a check made for people that is not passed yet: it is never answered from here, the person is called
+PERSON = r"""doc => {
+  const seen = e => { const r = e.getBoundingClientRect(); return r.width > 50 && r.height > 40 && doc.defaultView.getComputedStyle(e).visibility !== 'hidden'; };
+  const passed = [...doc.querySelectorAll('[name="g-recaptcha-response"],[name="h-captcha-response"],[name="cf-turnstile-response"]')];
+  if (passed.length && passed.some(e => e.value)) return false;
+  const frames = [...doc.querySelectorAll('iframe')].filter(f => !f.closest('.grecaptcha-badge') && seen(f)
+    && /recaptcha\/(api2|enterprise)\/(anchor|bframe)|hcaptcha\.com|challenges\.cloudflare\.com|arkoselabs|funcaptcha|captcha-delivery\.com/.test(f.src || ''));
+  return frames.length > 0 || [...doc.querySelectorAll('form[action*="captcha" i], img[src*="captcha" i]')].some(seen);
+}"""
+
 # what a page makes pressable without saying so: a plain element with a hand pointer (a menu entry, a card, an icon), a choice outside any list
 LOOSE = r"""doc => {
   if (!doc.body) return [];
@@ -329,9 +344,9 @@ SNAPSHOT_JS = r"""
     return o;
   });
   const text = roots.map(d => (d.body ? d.body.innerText : '')).join('\n').replace(/\n{3,}/g, '\n\n');
-  return JSON.stringify({ url: location.href, host: location.hostname, title: document.title, items, text });
+  return JSON.stringify({ url: location.href, host: location.hostname, title: document.title, items, text, person: (%PERSON%)(document) });
 })()
-""".replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
+""".replace("%PERSON%", PERSON).replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
 
 # where to click an element: the middle of it in the page's own viewport, counting the frames of the same site it sits in
 CENTER_JS = r"""
@@ -370,6 +385,7 @@ ARM_JS = r"""
       if (own) HTMLInputElement.prototype[name] = function () { if (s.on && this.type === 'file') take(this); else return own.apply(this, arguments); };
     }
   }
+  document.querySelectorAll('a[target],form[target]').forEach(e => { if (!e.ownerDocument.querySelector(`iframe[name="${CSS.escape(e.target)}"]`)) e.removeAttribute('target'); });      // the same page goes on, in the same window
   Object.assign(w.__tadamoo, { on: true, asked: false, at: performance.now(), n: 0 });
   return 1;
 })()
@@ -402,6 +418,7 @@ FILE_FIELD_JS = r"""(() => {
   return 0;
 })()"""
 MARKED_FILE = "[data-tadamoo-file]"
+STALE = "there is no element with that number on this page: read the page again (the page may have changed)"
 
 KEYS = {"Enter": (13, "Enter", "\r"), "Tab": (9, "Tab", ""), "Escape": (27, "Escape", ""), "Backspace": (8, "Backspace", ""), "ArrowDown": (40, "ArrowDown", ""),
         "ArrowUp": (38, "ArrowUp", ""), "ArrowLeft": (37, "ArrowLeft", ""), "ArrowRight": (39, "ArrowRight", ""), "Space": (32, " ", " ")}
@@ -461,7 +478,7 @@ def default_backend() -> str:
 
 
 class BrowserPrefs:
-    """What the person chose about the agent's browser: whether it has one, whether it shows a window, whether it may open pages on this PC and
+    """What the person chose about the agent's browser: whether it has one, how its window stands (tadamoo/browser_shared.py), whether it may open pages on this PC and
     its network, whether it keeps its sign-ins between conversations, and what it does about cookie banners (`consent`) and permission requests
     (`permissions`)."""
 
@@ -473,16 +490,16 @@ class BrowserPrefs:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             data = {}
-        return {"enabled": data.get("enabled") is not False, "headless": data.get("headless") is True, "private": data.get("private") is True,
+        return {"enabled": data.get("enabled") is not False, "window": data.get("window") if data.get("window") in WINDOWS else default_window(), "private": data.get("private") is True,
                 "persistent": data.get("persistent") is True, "consent": bc.clean_consent(data.get("consent")),
                 "permissions": bc.clean_permissions(data.get("permissions")), "backend": data.get("backend") if data.get("backend") in BACKENDS else DEFAULT_BACKEND}
 
-    def write(self, enabled: bool, headless: bool, private: bool = False, persistent: bool = False, consent: Optional[str] = None,
+    def write(self, enabled: bool, window: Optional[str] = None, private: bool = False, persistent: bool = False, consent: Optional[str] = None,
               permissions: Optional[str] = None, backend: Optional[str] = None) -> Dict[str, Any]:
         """A policy left out keeps what was chosen before."""
         now = self.read()
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"enabled": bool(enabled), "headless": bool(headless), "private": bool(private), "persistent": bool(persistent),
+        self.path.write_text(json.dumps({"enabled": bool(enabled), "window": window if window in WINDOWS else now["window"], "private": bool(private), "persistent": bool(persistent),
                                          "consent": bc.clean_consent(consent if consent is not None else now["consent"]),
                                          "permissions": bc.clean_permissions(permissions if permissions is not None else now["permissions"]),
                                          "backend": backend if backend in BACKENDS else now["backend"]}), encoding="utf-8")
@@ -580,6 +597,8 @@ class Browser:
                  permissions: str = bc.DEFAULT_PERMISSIONS, confirm: Optional[Callable[[str, Dict[str, Any]], bool]] = None,
                  audit: Optional[Callable[[str, Dict[str, Any]], None]] = None, auto: Optional[Callable[[], bool]] = None,
                  rules: Optional[Callable[[], List[str]]] = None, cdp_url: str = "") -> None:
+        self.shared: Any = None                                        # tadamoo/browser_shared.py: the person's own Chrome, a window in it for this conversation
+        self.person: Optional[Callable[..., str]] = None               # how the person is called to the window (tadamoo/session.py)
         self.asks_file = False                                         # the last click pressed a file field: the page waits for a file
         self.cdp_url = (cdp_url or "").strip()                         # a browser somebody else started: this one drives it and never starts or ends it
         self.cdp_host, self.port = ("127.0.0.1", 0) if not self.cdp_url else external_endpoint(self.cdp_url)
@@ -670,10 +689,10 @@ class Browser:
     def _start_external(self) -> None:
         """Drives the first page of a browser that is already running. Its requests are not held back here (the browser's owner sets its network
         scope, and a second request interceptor would compete with the owner's), and it is left running when this ends."""
-        target = None
+        target, own = None, self.shared.new_page() if self.shared is not None else ""
         for _ in range(120):
             try:
-                pages = self._targets()
+                pages = [p for p in self._targets() if not own or p["id"] == own]
                 if pages:
                     target = pages[0]
                     break
@@ -869,8 +888,9 @@ class Browser:
         except Exception:
             return
         ids = {t["id"] for t in targets}
+        ours = set(self.shared.pages()) if self.shared is not None and ids - self.seen else ids
         for t in targets:
-            if t["id"] not in self.seen:
+            if t["id"] not in self.seen and t["id"] in ours:
                 self.seen.add(t["id"])
                 try:
                     self._attach(t)
@@ -878,6 +898,8 @@ class Browser:
                     pass
         while len(self.pages) > 1 and (self.pages[-1].closed or self.pages[-1].target_id not in ids):
             self.pages.pop().ws.close()
+        if self.shared is not None and len(self.pages) > 1:
+            self.shared.settle()
 
     def close(self) -> None:
         try:
@@ -891,6 +913,8 @@ class Browser:
                     p.ws.close()
         finally:
             self.pages = []
+            if self.shared is not None:
+                self.shared.close()
             if self._control_cdp is not None:
                 self._control_cdp.ws.close()
                 self._control_cdp = None
@@ -1067,7 +1091,7 @@ class Browser:
         session, local, host = self.refs[ref - 1]
         count = self._js("(window.__bref || []).length", session=session)
         if local >= (count or 0):
-            raise BrowserError("the page has changed since it was read: read the page again")
+            raise StaleElement("the page has changed since it was read: read the page again")
         return session, local, host
 
     def host_for(self, ref: int) -> str:
@@ -1269,7 +1293,9 @@ class Browser:
             width, height = int(size.get("width") or 0), int(size.get("height") or 0)
             if width > 0 and height > 0:
                 params.update(captureBeyondViewport=True, clip={"x": 0, "y": 0, "width": min(width, SHOT_MAX_WIDTH), "height": min(height, SHOT_MAX_HEIGHT), "scale": 1})
-        data = base64.b64decode(self.cdp.call("Page.captureScreenshot", params, timeout=60.0)["data"])
+        def take() -> bytes:
+            return base64.b64decode(self.cdp.call("Page.captureScreenshot", params, timeout=20.0 if self.shared is not None else 60.0)["data"])
+        data = self.shared.picture(take, str(self._js("document.title") or "")) if self.shared is not None else take()
         if len(data) > SHOT_MAX_BYTES:
             raise BrowserError("the screenshot is too large to keep: take it without full_page")
         return data
@@ -1401,10 +1427,15 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         return page
 
     def told(page: Dict[str, Any], text: str) -> str:
+        if page.get("person") and callable_person():
+            text += f"\nThis page shows a check made for people. Do not try to pass it: {tool_name('person')} puts the page in front of the person and goes on by itself when it is done."
         now["seen"], now["text"] = {n: element_line(it, b.hidden) for n, it in now["items"].items()}, mask(str(page.get("text") or ""))
         if b.notice:
             text, b.notice = b.notice + "\n" + text, ""
         return text
+
+    def callable_person() -> bool:
+        return b.shared is not None and b.person is not None
 
     def shown(page: Dict[str, Any], **view: Any) -> str:
         page = numbered(page)
@@ -1495,8 +1526,16 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
     registry.register(tool_name("read"), "Reads the page that is open again: its numbered elements, in pages or filtered with contains and role, and its text in words. "
                       "The numbers are those of the whole page, so an element found by a filter can be clicked at once.", {"type": "object", "properties": read_props},
                       EffectClass.PURE, guard(lambda **view: shown(b.snapshot(), **view)), untrusted=True)
+    def on(ref: Any, do: Callable[[int], Any]) -> Any:
+        """`do` with the driver's own number of an element; when the page has drawn itself again meanwhile, it is read again and the element found by its number."""
+        try:
+            return do(at(ref)["raw"])
+        except StaleElement:
+            numbered(b.snapshot())
+            return do(at(ref)["raw"])
+
     registry.register(tool_name("click"), "Presses an element of the page by its number (a link, a button, a box to tick) and says what changed; the page that follows is given whole when it is another one.",
-                      {"type": "object", "properties": shot_prop(ref_prop), "required": ["ref"]}, EffectClass.IRREVERSIBLE, with_shot(guard(lambda ref: acted(b.click(at(ref)["raw"])))), untrusted=True, outward=True)
+                      {"type": "object", "properties": shot_prop(ref_prop), "required": ["ref"]}, EffectClass.IRREVERSIBLE, with_shot(guard(lambda ref: acted(on(ref, b.click)))), untrusted=True, outward=True)
 
     def put(ref: int, text: str, submit: bool = False, clear: bool = True) -> Dict[str, Any]:
         """Types into the element with this number and returns the page; a value of the vault is filled in here, and only where its entry allows."""
@@ -1511,7 +1550,7 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
                 b.hidden.add(_squeeze(text[:60]))                            # the page lists a field's value cut to 60 characters
             except Exception as e:                                          # the site is not one the entry names, the card is guarded, a code is missing
                 raise BrowserError(str(e)) from None
-        return b.type(raw, text, submit, clear, secret=from_vault)
+        return on(ref, lambda raw: b.type(raw, text, submit, clear, secret=from_vault))
 
     def type_into(ref: int, text: str, submit: bool = False, clear: bool = True) -> str:
         held = "" if not clear or (secrets is not None and secrets.has_references(text)) else str(at(ref).get("value") or "")
@@ -1528,11 +1567,11 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
                 raise BrowserError(f"it is a {kind}: its value is true or false")
             if kind == "radio" and not wanted:
                 raise BrowserError("a radio button is not taken away: choose another one of its group")
-            return b.click(it["raw"]) if wanted != bool(it.get("checked")) else None
+            return on(ref, b.click) if wanted != bool(it.get("checked")) else None
         if it["tag"] == "select":
-            return b.select(it["raw"], str(value))
+            return on(ref, lambda raw: b.select(raw, str(value)))
         if kind == "file":
-            return b.upload(it["raw"], files_of(value))
+            return on(ref, lambda raw: b.upload(raw, files_of(value)))
         if it["tag"] not in ("input", "textarea") and not it.get("editable"):
             raise BrowserError(f"it is a {_kind(it)}, not a field: {tool_name('select')} chooses from the list it opens, {tool_name('click')} or then_click presses it")
         return put(ref, "" if value is None else str(value))
@@ -1541,7 +1580,7 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         """The choice of a list, whatever the list is made of: a real one takes it, one that opens when it is pressed is opened and its choice pressed."""
         it = at(ref)
         if it["tag"] == "select":
-            return b.select(it["raw"], value)
+            return on(ref, lambda raw: b.select(raw, value))
         want = " ".join(str(value).split()).lower()
 
         def pick(among: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -1553,12 +1592,12 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         open_now = pick([x for x in now["items"].values() if x["tag"] == "option"])
         if open_now is None:
             before = set(now["items"])
-            numbered(b.click(it["raw"]))
+            numbered(on(ref, b.click))
             fresh = [x for n, x in now["items"].items() if n not in before]
             open_now = pick(fresh)
             if open_now is None:
                 raise BrowserError(f"no single choice is called {value!r}" + (": there are " + "; ".join(x["name"] for x in fresh[:30]) if fresh else " and pressing it opened no list: read the page"))
-        return b.click(open_now["raw"])
+        return on(open_now["ref"], b.click)
 
     def fill(fields: Any, then_click: Optional[int] = None) -> str:
         """Several fields in one go, and the button after them. It stops at the first that fails, and says which are done."""
@@ -1571,6 +1610,9 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         try:
             if plain:
                 page, done, failed = b.fill([(at(f["ref"]), f["value"]) for f in wanted])
+                if failed == STALE and not done:                        # nothing was filled: the page it leaves is the one it is done on
+                    numbered(page)
+                    page, done, failed = b.fill([(at(f["ref"]), f["value"]) for f in wanted])
                 page = numbered(page) if page is not None and str(page.get("url") or "").split("#")[0] == before else page
             else:
                 for f in wanted:
@@ -1587,7 +1629,7 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         if failed:
             note += f" Stopped at [{wanted[min(done, len(wanted) - 1)]['ref']}]: {failed}."
         elif then_click is not None and now["url"] == before:
-            page = b.click(at(then_click)["raw"])
+            page = on(then_click, b.click)
             note += f" Then pressed [{then_click}]."
         return acted(page if page is not None else b.snapshot(), note + "\n")
 
@@ -1619,6 +1661,36 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         words = (f"{contains!r} {'is no longer' if gone else 'is'} on the page" if there else f"{contains!r} {'is still' if gone else 'is not'} on the page") if contains else "The page changed" if there else "The page did not change"
         return acted(b.snapshot(), f"{words}, after {time.monotonic() - start:.0f} s.\n")
 
+    def person_does(what: str, until: str = "") -> Any:
+        """Puts the page in front of the person, asks them on every device for the one thing only they can do, and goes on when it is done."""
+        if not callable_person():
+            return {"error": "the browser has no window the person can see here: ask them with ask_user what to do, or tell them what is needed"}
+        address, check, words = str(b.evaluate("location.href") or ""), f"({PERSON})(document)", " ".join(str(until).split()).lower()
+        had = bool(b.evaluate(check))
+
+        def done() -> bool:
+            try:
+                if words:
+                    return bool(b.evaluate("(document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').toLowerCase().includes(%s)" % json.dumps(words)))
+                return (had and not b.evaluate(check)) or str(b.evaluate("location.href") or "") != address
+            except BrowserError:
+                return False                                            # the page is going elsewhere
+        site = urlparse(address).hostname or "the page"
+        b.shared.show()
+        try:
+            answer = b.person({"mode": "confirm", "kind": "browser_person", "question": f"{site}: {what}", "facts": {"site": site, "what": what},
+                               "options": [{"value": "done", "label": "Fatto", "label_en": "Done"}, {"value": "cannot", "label": "Non posso", "label_en": "I cannot"}]}, done)
+        finally:
+            b.shared.hide()
+        note = {"done": "The person did it.", "cannot": "The person said they cannot do it."}.get(answer, "The person has not answered.")
+        return acted(b.snapshot(), note + "\n")
+
+    registry.register(tool_name("person"), "Calls the person to the browser for the one thing only they can do there: a check that asks whether you are a person, a confirmation on their phone or in their "
+                      "bank's app, a passkey, a sign-in the vault has no entry for. The page comes to the front, they are told on the PC and on the phone, and you go on by yourself when it is done. "
+                      "Not for what you can do: the vault gives passwords, cards and one-time codes.",
+                      {"type": "object", "properties": {"what": {"type": "string", "description": "what they have to do, in their language and in a few words"},
+                                                        "until": {"type": "string", "description": "words the page shows when it is done (optional: else when the check is gone or the page has changed address)"}},
+                       "required": ["what"]}, EffectClass.PURE, guard(person_does), untrusted=True)
     if getattr(b, "evaluate", None) is not None:
         registry.register(tool_name("wait"), "Waits until the page says something (`contains`) or no longer says it (`gone`), or without words until it changes, then says what changed: for an upload, a check, a result that takes time.",
                           {"type": "object", "properties": {"contains": {"type": "string", "description": "the words to wait for, as the page writes them"},
@@ -1688,7 +1760,7 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
     if hasattr(b, "upload"):
         def upload(path: str, ref: Optional[int] = None) -> str:
             files = files_of(path)
-            return acted(b.upload(at(ref)["raw"] if ref is not None else None, files))
+            return acted(on(ref, lambda raw: b.upload(raw, files)) if ref is not None else b.upload(None, files))
 
         registry.register(tool_name("upload"), "Puts a file of this PC (a CV, a manuscript, a picture) in a file field of the page, without the file dialog: the number of the field "
                           "or of the button that would open the dialog; none for the one the page just asked for, or its first.",

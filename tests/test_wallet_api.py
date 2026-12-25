@@ -154,19 +154,20 @@ def test_a_pasted_declaration_is_accepted_and_recorded_as_pasted(setup):
 def test_the_browser_choice_is_kept_and_read_by_the_conversations(setup):
     base, tmp = setup
     code, body = call(base, "GET", "/api/wallet")
-    assert body["browser"]["enabled"] is True and body["browser"]["headless"] is False        # on, with a window, until the person says otherwise
+    assert body["browser"]["enabled"] is True and body["browser"]["window"] == "minimized"        # on, with a window, until the person says otherwise
     assert body["browser"]["private"] is False                                                 # pages of this PC and its network: off until they say so
-    assert call(base, "POST", "/api/wallet/browser", {"enabled": True})[0] == 400
-    code, body = call(base, "POST", "/api/wallet/browser", {"enabled": False, "headless": True})
-    assert code == 200 and body["browser"]["enabled"] is False and body["browser"]["headless"] is True and body["browser"]["private"] is False
-    assert call(base, "POST", "/api/wallet/browser", {"enabled": True, "headless": False, "private": True})[1]["browser"]["private"] is True
-    assert BrowserPrefs(tmp / "browser.json").read() == {"enabled": True, "headless": False, "private": True, "persistent": False,
+    assert call(base, "POST", "/api/wallet/browser", {"window": "shown"})[0] == 400
+    assert call(base, "POST", "/api/wallet/browser", {"enabled": True, "window": "sideways"})[0] == 400
+    code, body = call(base, "POST", "/api/wallet/browser", {"enabled": False, "window": "hidden"})
+    assert code == 200 and body["browser"]["enabled"] is False and body["browser"]["window"] == "hidden" and body["browser"]["private"] is False
+    assert call(base, "POST", "/api/wallet/browser", {"enabled": True, "window": "minimized", "private": True})[1]["browser"]["private"] is True
+    assert BrowserPrefs(tmp / "browser.json").read() == {"enabled": True, "window": "minimized", "private": True, "persistent": False,
                                                                  "consent": "follow", "permissions": "follow", "backend": "agent-browser"}
     assert body["browser"]["backend"] == "agent-browser" and "agent_browser" in body["browser"] and set(body["browser"]["agent_browser"]) == {"found", "where"}   # the default driver, and whether it is there
-    code, body = call(base, "POST", "/api/wallet/browser", {"enabled": True, "headless": False, "backend": "tadamoo"})
+    code, body = call(base, "POST", "/api/wallet/browser", {"enabled": True, "window": "minimized", "backend": "tadamoo"})
     assert code == 200 and body["browser"]["backend"] == "tadamoo"
-    assert call(base, "POST", "/api/wallet/browser", {"enabled": True, "headless": False, "backend": "banana"})[0] == 400
-    assert call(base, "POST", "/api/wallet/browser", {"enabled": True, "headless": False})[1]["browser"]["backend"] == "tadamoo"        # left out: it stays
+    assert call(base, "POST", "/api/wallet/browser", {"enabled": True, "window": "minimized", "backend": "banana"})[0] == 400
+    assert call(base, "POST", "/api/wallet/browser", {"enabled": True, "window": "minimized"})[1]["browser"]["backend"] == "tadamoo"        # left out: it stays
 
 
 def test_the_owner_can_read_a_value_back_and_an_unknown_one_is_a_clear_error(setup):
@@ -198,7 +199,7 @@ def test_the_kept_browser_choice_and_the_window_to_sign_in_and_forgetting(setup,
     opened = []
     monkeypatch.setattr("serve.wallet_api.open_signin_window", lambda profile, url: opened.append((str(profile), url)))
     assert call(base, "GET", "/api/wallet")[1]["browser"]["persistent"] is False                    # sign-ins are not kept until the person says so
-    code, body = call(base, "POST", "/api/wallet/browser", {"enabled": True, "headless": False, "persistent": True})
+    code, body = call(base, "POST", "/api/wallet/browser", {"enabled": True, "window": "hidden", "persistent": True})
     assert code == 200 and body["browser"]["persistent"] is True
     assert BrowserPrefs(tmp / "browser.json").read()["persistent"] is True
     assert call(base, "POST", "/api/wallet/browser/signin", {}) == (200, {"opened": True})
@@ -213,6 +214,7 @@ def test_the_kept_browser_choice_and_the_window_to_sign_in_and_forgetting(setup,
 def test_the_window_to_sign_in_says_when_the_profile_is_in_use(setup):
     from tadamoo.browser import ProfileLock
     base, tmp = setup
+    call(base, "POST", "/api/wallet/browser", {"enabled": True, "window": "hidden"})
     held = ProfileLock(tmp / "profile")
     assert held.acquire()
     try:

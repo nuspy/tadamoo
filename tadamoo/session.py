@@ -92,6 +92,7 @@ HISTORY_FILE, INFLIGHT_FILE, ARCHIVE_FILE = "history.json", "inflight.json", "ar
 RESUME_NOTE = "[harness] You were set aside for an urgent request, which is now done. Go on with what you were doing."
 INTERRUPTED_NOTE = ("[harness] The previous call may have run: the process stopped while it was running {tool} with {arguments}. "
                     "Check what really happened before repeating it.")
+PERSON_WAIT_S = 1800.0            # how long a run nobody watches waits for what only the person can do in the browser
 PENDING_NOTE = "The answer is pending: the user will see the question later. Go on with other work and do not repeat the request."
 UNAVAILABLE_NOTE = "That information is not available in this run and nobody can give it now. Continue with what you have."
 EXCEPTION_TOOLS = {"phone_call": "people", "meeting_join": "people"}          # tools that reach another person
@@ -515,11 +516,16 @@ class Session:
         self._tl.parked = None
         return f"{PENDING_NOTE} (question {item['id']})" if item else ""
 
-    def _ask(self, payload: Dict[str, Any]) -> str:
+    def ask_person(self, payload: Dict[str, Any], done: Callable[[], bool]) -> str:
+        """Something only the person can do, outside the conversation: asked like a confirmation, and over by itself when `done` says so ("done"). It waits also where
+        nobody watches the run, for PERSON_WAIT_S: they are told on the PC and on the phone, and the work cannot go on without them."""
+        return self._ask(payload, done)
+
+    def _ask(self, payload: Dict[str, Any], done: Optional[Callable[[], bool]] = None) -> str:
         """A confirmation: shown with its buttons, and the task waits for the answer ("confirm", "cancel" or "" if it was
         cancelled), however long it takes. A task waiting for the person is not stuck. Where nobody can answer (see `_policy`) the
         question is answered at once or parked, and "" comes back."""
-        how, source = self._policy(payload)
+        how, source = ("wait", {}) if done is not None else self._policy(payload)
         if how == "approve":
             return self._auto_answer(payload, source, approving_value(payload), True)
         if how == "unavailable":
@@ -537,12 +543,21 @@ class Session:
             self._asks[aid] = slot
         self.emit({"event": "ask", "id": aid, "turn": self._cur_turn(), **payload})
         self._waiting_n += 1
+        start = looked = time.monotonic()
         try:
             with clock_paused():                     # the person's time is not the tool's
                 while not slot["event"].wait(0.25):
-                    self.last_progress = time.monotonic()
+                    self.last_progress = now = time.monotonic()
                     if cancel.is_set():
                         return ""
+                    if done is None or now - looked < 1.0:
+                        continue
+                    over = done()
+                    looked = time.monotonic()
+                    if over or (self.unattended and looked - start > PERSON_WAIT_S):
+                        slot["value"] = "done" if over else ""
+                        self.emit({"event": "ask_over", "id": aid, "turn": self._cur_turn(), "value": slot["value"]})
+                        break
             return slot["value"]
         finally:
             self._waiting_n -= 1
@@ -2490,6 +2505,8 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
             built.agent.tools.limit_ask.ask = session._ask                       # self_report_limit puts "develop it, or the other way" here; unattended, the limit waits on the list
     if getattr(built.agent.tools, "mcp_asker", None) is not None:
         built.agent.tools.mcp_asker.ask = session._ask                           # so does an MCP server that stops to ask for a few values
+    if built.browser is not None:
+        built.browser.person = session.ask_person                                # what only the person can do in the browser
     if built.payment_confirm is not None:
         built.payment_confirm.ask = session.ask_payment
         built.payment_confirm.notice = session.payment_notice

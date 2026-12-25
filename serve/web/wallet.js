@@ -425,33 +425,33 @@
 
   /* ---- the browser the agent uses ---- */
   function browserSection() {
-    const b = data.browser || { found: false, enabled: false, headless: false };
+    const b = data.browser || { found: false, enabled: false, window: "minimized" };
     const on = h("input"); on.type = "checkbox"; on.id = "wl-br-on"; on.checked = b.enabled; on.disabled = !b.found;
-    const hide = h("input"); hide.type = "checkbox"; hide.id = "wl-br-hide"; hide.checked = b.headless; hide.disabled = !b.found;
     const save = async () => {
-      const r = await call("POST", "api/wallet/browser", { enabled: on.checked, headless: hide.checked, private: priv.checked, persistent: keep.checked, consent: consent.value, permissions: perms.value, backend: engine.value });
+      const r = await call("POST", "api/wallet/browser", { enabled: on.checked, window: win.value, private: priv.checked, persistent: keep.checked, consent: consent.value, permissions: perms.value, backend: engine.value });
       if (r.ok) { data.browser = r.data.browser; say(T("wl.saved")); draw(); } else say(why(r), true);
     };
     const priv = h("input"); priv.type = "checkbox"; priv.id = "wl-br-priv"; priv.checked = !!b.private; priv.disabled = !b.found;
     const keep = h("input"); keep.type = "checkbox"; keep.id = "wl-br-keep"; keep.checked = !!b.persistent; keep.disabled = !b.found;
     const pick = (id, key, values, current) => { const s = select(values.map(v => [v, T("wl.br." + key + "." + v)]), current, !b.found); s.id = id; s.onchange = save; return s; };
+    const win = pick("wl-br-window", "window", ["minimized", "shown", "hidden"], b.window || "minimized"), alone = win.value === "hidden";
     const consent = pick("wl-br-consent", "consent", ["follow", "necessary", "accept", "reject", "off"], b.consent || "follow");
     const perms = pick("wl-br-perm", "perm", ["follow", "ask", "grant", "grant-safe", "deny"], b.permissions || "follow");
     const engine = select(["agent-browser", "tadamoo"].map(v => [v, T("wl.br.backend." + v)]), b.backend || "agent-browser", !b.found); engine.id = "wl-br-backend"; engine.onchange = save;
     const abOn = !!(b.agent_browser || {}).found;
     const policy = (input, key) => { const l = h("label", "", T("wl.br." + key)); l.htmlFor = input.id; return h("div", "wl-pick", l, input, h("p", "help", T("wl.br." + key + ".help"))); };
     keep.onchange = async () => { if (keep.checked && !(await riskConfirm([T("wl.risk.persist")]))) { keep.checked = false; return; } save(); };
-    on.onchange = save; hide.onchange = save;
+    on.onchange = save;
     priv.onchange = async () => { if (priv.checked && !(await riskConfirm([T("wl.risk.private")]))) { priv.checked = false; return; } save(); };
     const row = (input, text) => { const l = h("label", "wl-rm", input, h("span", "", text)); l.htmlFor = input.id; return l; };
     return h("section", "sec wl-sec", h("div", "sh", h("b", "", T("wl.br"))), h("div", "wl-body", h("p", "help", T("wl.br.help")),
-      b.found ? null : h("p", "wl-note", T("wl.br.none")), row(on, T("wl.br.on")), row(hide, T("wl.br.hide")),
+      b.found ? null : h("p", "wl-note", T("wl.br.none")), row(on, T("wl.br.on")), policy(win, "window"),
       h("div", "wl-pick", (() => { const l = h("label", "", T("wl.br.backend")); l.htmlFor = engine.id; return l; })(), engine, h("p", "help", T("wl.br.backend." + (b.backend || "agent-browser") + ".help")),
         b.found && (b.backend || "agent-browser") === "agent-browser" && !abOn ? h("p", "wl-note", T("wl.br.backend.missing")) : null,
         abOn ? h("p", "help", T("wl.br.backend.where." + b.agent_browser.where)) : null),
       row(priv, T("wl.br.private")),
-      ...(b.private ? [riskLabel(T("wl.risk.private"))] : []), row(keep, T("wl.br.keep")), policy(consent, "consent"), policy(perms, "perm"), ...(b.persistent ? [riskLabel(T("wl.risk.persist"))] : []),
-      ...(b.persistent ? [h("p", "help", T("wl.br.signin.help")), h("div", "wl-actions", btn(T("wl.br.signin"), "", async () => {
+      ...(b.private ? [riskLabel(T("wl.risk.private"))] : []), alone ? row(keep, T("wl.br.keep")) : null, policy(consent, "consent"), policy(perms, "perm"), ...(alone && b.persistent ? [riskLabel(T("wl.risk.persist"))] : []),
+      ...(!alone || b.persistent ? [h("p", "help", T(alone ? "wl.br.signin.help" : "wl.br.signin.shared")), h("div", "wl-actions", btn(T("wl.br.signin"), "", async () => {
         const r = await call("POST", "api/wallet/browser/signin", {});
         say(r.ok ? T("wl.br.opened") : why(r), !r.ok);
       }), pressAgain("forget", btn(T("wl.br.forget"), "ghost", () => {}), T("wl.br.forget"), T("wl.br.forget.again"), async () => {

@@ -68,7 +68,7 @@ class BrowserSelectorsInARealBrowserTest(unittest.TestCase):
         from tadamoo.stack import build_agent
         url, data = self.server()
         for choice in ("tadamoo", "agent-browser"):
-            body = {"enabled": True, "headless": True, "backend": choice}
+            body = {"enabled": True, "window": "hidden", "backend": choice}
             req = urllib.request.Request(url + "api/wallet/browser", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}, method="POST")
             urllib.request.urlopen(req, timeout=10).read()
             self.assertEqual(BrowserPrefs(data / "browser.json").read()["backend"], choice)

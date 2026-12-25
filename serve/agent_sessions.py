@@ -1400,7 +1400,7 @@ class SessionManager:
             cmd += ["--rule-of-two", rec.get("rule_of_two") or self.rule_of_two()]
         prefs = self.browser_prefs() if self.browser_prefs else {}
         if not rec.get("ask_only") and prefs.get("enabled"):
-            cmd += ["--browser"] + (["--browser-headless"] if prefs.get("headless") else []) + (["--browser-private"] if prefs.get("private") else [])                    + (["--browser-profile", str(self.browser_profile)] if prefs.get("persistent") and self.browser_profile else [])
+            cmd += ["--browser"] + (["--browser-headless"] if prefs.get("window") == "hidden" else ["--browser-window", str(prefs.get("window") or "minimized")]) + (["--browser-private"] if prefs.get("private") else [])                    + (["--browser-profile", str(self.browser_profile)] if prefs.get("persistent") and self.browser_profile else [])
             cmd += ["--browser-consent", str(prefs.get("consent", "follow")), "--browser-permissions", str(prefs.get("permissions", "follow")), "--browser-backend", str(prefs.get("backend", "agent-browser"))]
         if self.computer_prefs is not None and not rec.get("ask_only") and self.computer_prefs.read()["enabled"]:
             cmd += ["--computer", "--computer-prefs", str(self.computer_prefs.path)]
@@ -1567,6 +1567,10 @@ class SessionManager:
                     self._set(rec, state="asking", ask=shown)
                 else:
                     self._set(rec, question=shown)
+            elif kind == "ask_over":                                  # what it asked for was done: the question ends without an answer
+                if (rec.get("ask") or {}).get("id") == event.get("id"):
+                    self._set(rec, state="busy", ask=None)
+                    self._push(sid, {"event": "answered", "ask": event.get("id"), "value": event.get("value") or ""})
             elif kind == "pending":                                   # a question for the person that does not stop the process
                 shown = {k: event.get(k) for k in ASK_FIELDS if k != "mode"}
                 self._set(rec, pending=[i for i in rec.get("pending", []) if i.get("id") != shown["id"]] + [{**shown, "source": event.get("source"), "turn": event.get("turn"), "at": event.get("t") or time.time()}])

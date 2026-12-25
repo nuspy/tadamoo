@@ -811,6 +811,7 @@
     if (b.kind === "permission" && (b.instructions || b.hook || b.rule_of_two)) return b.question;                    // orders found in outside text, or a hook of the person's: the harness's own sentence
     if (b.kind === "permission") return T(key, b.tool, JSON.stringify(b.args || {}).slice(0, 200));
     if (b.kind === "code") return T(key, f.who);
+    if (b.kind === "browser_person") return T(key, f.site, f.what);
     if (b.kind === "plan_approval") return T(key, f.mode, f.plan) + (f.outside_content ? "\n\n" + T("ch.q.plan_outside") : "");
     if (b.kind === "payment") return T(key, f.amount, f.recipient, f.reason, f.system);
     if (b.kind === "capability_choice") return T(key, f.need);
@@ -861,7 +862,7 @@
     return ul;
   }
   window.TadamooCap = { candidates: capCandidates, label: capLabel, question: f => T("ch.q.capability_choice", (f || {}).need || "") };   // the Required actions tab draws them too
-  const optLabel = (b, o) => (b.kind === "capability_choice" ? capLabel(o, b.facts) : b.kind === "self_limit" ? limitLabel(o, b.facts) : b.kind === "llm_handover" ? handoverLabel(o, b.facts) : b.kind === "parked_question" ? (o.label || String(o.value || "").replace(/^other:/, "")) : b.mode === "confirm" && (b.instructions || b.hook) && o.label ? o.label : b.mode === "confirm" ? (o.value === "always" ? T("ch.always", o.rule || "") : o.value === "chat" ? T("ch.chat", o.rule || "") : o.value === "two_off" ? T("ch.twooff") : T(o.value === "confirm" ? (b.kind === "permission" ? "ch.once" : "ch.yes") : "ch.no")) : o.label);
+  const optLabel = (b, o) => (b.kind === "capability_choice" ? capLabel(o, b.facts) : b.kind === "self_limit" ? limitLabel(o, b.facts) : b.kind === "llm_handover" ? handoverLabel(o, b.facts) : b.kind === "browser_person" ? T(o.value === "done" ? "ch.person.done" : "ch.person.cannot") : b.kind === "parked_question" ? (o.label || String(o.value || "").replace(/^other:/, "")) : b.mode === "confirm" && (b.instructions || b.hook) && o.label ? o.label : b.mode === "confirm" ? (o.value === "always" ? T("ch.always", o.rule || "") : o.value === "chat" ? T("ch.chat", o.rule || "") : o.value === "two_off" ? T("ch.twooff") : T(o.value === "confirm" ? (b.kind === "permission" ? "ch.once" : "ch.yes") : "ch.no")) : o.label);
 
   /* the sentence of their own for a question left for the person: sent after "other:" */
   function parkedOther(b) {

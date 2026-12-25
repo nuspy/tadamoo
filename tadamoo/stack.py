@@ -156,6 +156,8 @@ def add_agent_arguments(parser: argparse.ArgumentParser, max_turns: int = -1, pe
     parser.add_argument("--payments-dir", default="", help="the person's payment systems and limits: the agent may ask to pay and the broker decides")
     parser.add_argument("--browser", action="store_true", help="offer the browser tools: Edge or Chrome on this PC, for forms, purchases and bookings")
     parser.add_argument("--browser-headless", action="store_true", help="the browser has no window")
+    parser.add_argument("--browser-window", default="", choices=["", "minimized", "shown"],
+                        help="work in the Chrome of the person's desktop that every conversation shares (tadamoo/browser_shared.py): its windows in the taskbar, or in view; empty: a browser of its own")
     parser.add_argument("--browser-cdp-url", default="", help="drive a browser that is already running, at this http address of its debugging port (http://127.0.0.1:9222); none is started or closed")
     parser.add_argument("--browser-private", action="store_true", help="the browser may open pages on this PC and its network")
     parser.add_argument("--browser-profile", default="", help="a profile folder that keeps the browser's sign-ins between conversations")
@@ -270,7 +272,7 @@ def agent_settings(args: argparse.Namespace) -> Dict[str, Any]:
     return dict(
         workspace=args.workspace, endpoint=args.endpoint, api_key=args.api_key, max_turns=args.max_turns, max_failed_attempts=max(0, args.max_failed_attempts), permission_mode=args.permission_mode,
         allow=args.allow, deny=args.deny, secret_names=secret_names, secret_hosts=secret_hosts, skill_paths=args.skills,
-        payments_dir=args.payments_dir, browser=args.browser, browser_headless=args.browser_headless, browser_cdp_url=args.browser_cdp_url, browser_private=args.browser_private,
+        payments_dir=args.payments_dir, browser=args.browser, browser_headless=args.browser_headless, browser_window=args.browser_window, browser_cdp_url=args.browser_cdp_url, browser_private=args.browser_private,
         browser_profile=args.browser_profile, browser_consent=args.browser_consent, browser_permissions=args.browser_permissions, browser_backend=args.browser_backend, computer=args.computer, computer_prefs=args.computer_prefs, vault_dir=args.vault_dir, rule_of_two=args.rule_of_two, edit_guard=args.edit_guard, capabilities=args.capabilities, lsp=args.lsp, council=args.council,
         wiki=args.wiki, wiki_url=args.wiki_url, wiki_project=args.wiki_project, phone=args.phone, voice=args.voice,
         reference_docs=read_reference(args.reference), reference_strategy=args.reference_strategy,
@@ -325,6 +327,7 @@ class AgentConfig:
     ask_code: Optional[Callable[[str], str]] = None   # how to ask the person for a second-factor code
     browser: bool = False               # offer the browser tools (Edge or Chrome on this PC): forms, purchases, bookings
     browser_headless: bool = False      # without a window
+    browser_window: str = ""            # minimized or shown: the Chrome of the person's desktop that every conversation shares; empty: a browser of its own
     browser_cdp_url: str = ""           # a browser already running, driven at this http address of its debugging port (none is started or closed)
     rule_of_two: str = "ask"            # off, ask or strict: when an outward action asks (tadamoo/rule_of_two.py)
     edit_guard: str = DEFAULT_EDIT_GUARD   # off, warn or block: an edit or write that leaves a file unparsable (tadamoo/syntax_check.py)
@@ -622,72 +625,42 @@ def _oauth_for(url: str) -> Any:
     return McpOAuth(url, OAuthStore(user_data_dir() / "mcp_oauth.json", default_store(user_data_dir())))
 
 
-VISIBLE_BROWSER_PORT = 9223
 
 
-def _visible_browser(root: Path, executable: Optional[str], wait: float = 15.0) -> str:
-    """With "visible": true in browser.json (off by default: the person sees the browser only when they ask, as in a live test), the address of a
-    Chrome running in the person's own session, started there by the desktop helper when it is not running yet: a browser this process
-    started would be invisible, the server runs outside that session. '' when visibility is off or that browser cannot be had."""
-    import subprocess
-    import urllib.request
+def _shared_browser(cfg: "AgentConfig", executable: Optional[str]) -> Optional[Any]:
+    """The Chrome of the person's desktop that every conversation shares, started when it is not running; None when it is not wanted or cannot be had."""
+    if not cfg.browser_window or cfg.browser_cdp_url or not executable:
+        return None
+    from tadamoo.browser_shared import SharedBrowser
+    shared = SharedBrowser(_data_root(), minimized=cfg.browser_window == "minimized")
+    if shared.start(executable):
+        return shared
+    logging.getLogger("tadamoo").warning("the shared Chrome did not start in the person's session: this conversation has a browser of its own")
+    return None
+
+
+def _data_root() -> Path:
     try:
-        if not json.loads((root / "browser.json").read_text(encoding="utf-8")).get("visible"):
-            return ""
-    except (OSError, ValueError):
-        return ""
-    url = f"http://127.0.0.1:{VISIBLE_BROWSER_PORT}"
-
-    def answers() -> bool:
-        try:
-            with urllib.request.urlopen(url + "/json/version", timeout=2):
-                return True
-        except OSError:
-            return False
-
-    if answers():
-        return url
-    from tadamoo.browser import find_browser
-    exe = find_browser(executable or "")
-    if not exe:
-        return ""
-    command = [exe, f"--remote-debugging-port={VISIBLE_BROWSER_PORT}", f"--user-data-dir={root / 'browser-visible'}", "--no-first-run",
-               "--no-default-browser-check", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--new-window", "about:blank"]      # it works behind the person's own windows too
-    try:
-        from tadamoo.desktop import outside_desktop
-        if outside_desktop():
-            from tadamoo.desktop.bridge import call
-            call("run_visible", {"command": command})
-        else:
-            subprocess.Popen(command)
+        from serve.userdata import user_data_dir
+        return Path(user_data_dir())                               # the same folder the Wallet page reads and the installers' updates go to
     except Exception:
-        return ""
-    end = time.monotonic() + wait
-    while time.monotonic() < end:
-        if answers():
-            return url
-        time.sleep(0.5)
-    return ""
+        return Path.home() / ".tadamoo"
 
 
-def _agent_browser(cfg: "AgentConfig", secrets: Any, permissions: Any, audit: Any, data: Path, executable: Optional[str]) -> Optional[Any]:
+def _agent_browser(cfg: "AgentConfig", secrets: Any, permissions: Any, audit: Any, data: Path, executable: Optional[str], shared: Any = None) -> Optional[Any]:
     """The browser tools' driver on agent-browser, or None when the program is not found (the tools then use TaDaMoo's own driver)."""
     from tadamoo import vendored
     from tadamoo.browser_ab import AbCli, AgentBrowser, session_name
-    try:
-        from serve.userdata import user_data_dir
-        root = Path(user_data_dir())                               # the same folder the Wallet page reads and the installers' updates go to
-    except Exception:
-        root = Path.home() / ".tadamoo"
+    root = _data_root()
     tools = root / "tools" / "agent-browser"
     path, _ = vendored.find("agent-browser", tools)
     if not path:
         return None
     session = session_name()
-    cdp_url = cfg.browser_cdp_url or _visible_browser(root, executable)
+    cdp_url = cfg.browser_cdp_url or (shared.url if shared is not None else "")
     cli = AbCli([path], session, tools / "config.json", tools / "home", executable=executable or "", cdp_url=cdp_url, headed=not cfg.browser_headless,
                 profile=cfg.browser_profile, downloads=str(root / "browser-downloads" / session))
-    return AgentBrowser(cli, headless=cfg.browser_headless, allow_private=cfg.browser_private, mask=secrets.mask_secrets if secrets is not None else None, persistent=bool(cfg.browser_profile),
+    return AgentBrowser(cli, shared=shared, headless=cfg.browser_headless, allow_private=cfg.browser_private, mask=secrets.mask_secrets if secrets is not None else None, persistent=bool(cfg.browser_profile),
                         consent=cfg.browser_consent, permissions=cfg.browser_permissions, confirm=lambda tool, args: bool(permissions.confirm_callback and permissions.confirm_callback(tool, args)),
                         audit=lambda kind, details: audit.record("browser", kind, details), auto=lambda: permissions.level == PermissionLevel.AUTO,
                         rules=lambda: [r.pattern for r in permissions.rules if r.action == "allow"])
@@ -1088,7 +1061,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     if cfg.browser:
         from tadamoo.browser import find_browser, register_browser_tools
         if cfg.browser_cdp_url or find_browser():
-            ab = _agent_browser(cfg, secrets, permissions, audit, data, find_browser()) if cfg.browser_backend == "agent-browser" else None
+            shared = _shared_browser(cfg, find_browser())
+            ab = _agent_browser(cfg, secrets, permissions, audit, data, find_browser(), shared) if cfg.browser_backend == "agent-browser" else None
             if ab is None and cfg.browser_backend == "agent-browser":
                 logging.getLogger("tadamoo").warning("agent-browser is not installed here (tools/vendored/agent-browser): the pages are driven by TaDaMoo's own driver")
             browser = register_browser_tools(registry, secrets, profile_dir=cfg.browser_profile or data / "browser", headless=cfg.browser_headless, browser=ab,
@@ -1096,7 +1070,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
                                              permissions=cfg.browser_permissions, confirm=lambda tool, args: bool(permissions.confirm_callback and permissions.confirm_callback(tool, args)),
                                              audit=lambda kind, details: audit.record("browser", kind, details), screenshots=shots,
                                              auto=lambda: permissions.level == PermissionLevel.AUTO,
-                                             rules=lambda: [r.pattern for r in permissions.rules if r.action == "allow"], cdp_url=cfg.browser_cdp_url)
+                                             rules=lambda: [r.pattern for r in permissions.rules if r.action == "allow"], cdp_url=cfg.browser_cdp_url or (shared.url if shared is not None else ""))
+            browser.shared = shared
     from tadamoo.desktop.tools import register_desktop_tools
     register_desktop_tools(registry)                         # a page or a file opened on the person's screen, also from a service
     if cfg.computer:

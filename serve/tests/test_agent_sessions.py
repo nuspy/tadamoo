@@ -858,14 +858,14 @@ def test_the_choice_of_a_capability_may_be_a_button_or_a_short_sentence_after_ot
 
 def test_what_a_conversation_gets_follows_the_wallet_choices(make, ws, tmp_path):
     vault, payments = tmp_path / "vault", tmp_path / "payments"
-    prefs = {"enabled": True, "headless": False}
+    prefs = {"enabled": True, "window": "minimized"}
     mgr = make(command=None, vault_dir=vault, payments_dir=payments, browser_prefs=lambda: dict(prefs), browser_profile=tmp_path / "kept")
     mgr.command = mgr._command
     rec = {"id": "s1", "workspace": ws, "mode": "default", "ask_only": False}
     cmd = mgr._command("s1", rec, tmp_path / "h")
     assert cmd[cmd.index("--vault-dir") + 1] == str(vault) and cmd[cmd.index("--payments-dir") + 1] == str(payments)
     assert "--browser" in cmd and "--browser-headless" not in cmd
-    prefs["headless"] = True
+    prefs["window"] = "hidden"
     assert "--browser-headless" in mgr._command("s1", rec, tmp_path / "h")
     assert "--browser-private" not in mgr._command("s1", rec, tmp_path / "h")
     prefs["private"] = True

@@ -31,7 +31,7 @@ from tadamoo.desktop import TASK_NAME, URL_SCHEMES, data_dir, info_file, key_fil
 log = logging.getLogger("tadamoo.desktop")
 RUN_WAIT_MAX_S = 3600
 # what the computer tools' backend may be asked for: its primitives and the facts it states
-OPS = ("ping", "open_url", "open_path", "run_visible", "computer_facts", "computer", "learn_start", "restart")
+OPS = ("ping", "open_url", "open_path", "run_visible", "computer_facts", "computer", "learn_start", "browser_window", "restart")
 COMPUTER_METHODS = frozenset(("can_see_cursor", "monitors", "capture", "windows", "focus", "ui_tree", "cursor", "move_to", "button", "wheel", "key", "char",
                               "click", "drag", "scroll", "press", "type_into", "set_value", "type_focus", "clipboard_get", "clipboard_set", "tree_note"))
 
@@ -80,7 +80,8 @@ class Helper:
             if not isinstance(command, list) or not command or not all(isinstance(c, str) for c in command):
                 raise ValueError("command: a list of the program and its arguments")
             cwd = str(args.get("cwd") or "") or None
-            proc = subprocess.Popen(command, cwd=cwd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+            from tadamoo.browser_shared import minimized_start
+            proc = subprocess.Popen(command, cwd=cwd, creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0), **minimized_start(bool(args.get("minimized"))))
             if not args.get("wait"):
                 return {"pid": proc.pid}
             try:
@@ -93,6 +94,9 @@ class Helper:
                 raise ValueError("command: the Python, -m, tadamoo.learn.recorder and its arguments")
             proc = subprocess.Popen(command, cwd=str(args.get("cwd") or "") or None, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0))
             return {"pid": proc.pid}
+        if op == "browser_window":                                    # a minimized browser window is painted for a picture, or minimized again
+            from tadamoo.desktop import window
+            return window.set_state(int(args.get("pid") or 0), str(args.get("state") or ""), str(args.get("title") or ""))
         if op == "restart":                                           # the helper starts again, with the code that is on disk now: the scheduled task does it after this one ends
             subprocess.Popen(["cmd", "/c", f'timeout /t 3 /nobreak >nul & schtasks /run /tn "{TASK_NAME}"'], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             threading.Timer(1.0, lambda: os._exit(0)).start()

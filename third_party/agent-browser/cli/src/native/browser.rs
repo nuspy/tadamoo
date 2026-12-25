@@ -3226,11 +3226,15 @@ impl BrowserManager {
         // An explicit switch re-binds the session and clears any tab_gone.
         self.bind_active_target();
 
-        // Bring tab to front
-        let _ = self
-            .client
-            .send_command("Page.bringToFront", None, Some(&session_id))
-            .await;
+        // Bring tab to front, unless the browser is one a person shares the
+        // screen with: that would open a minimized window and take the focus.
+        // `tab keep live` makes a page run without being in front.
+        if std::env::var_os("AGENT_BROWSER_QUIET_TABS").is_none() {
+            let _ = self
+                .client
+                .send_command("Page.bringToFront", None, Some(&session_id))
+                .await;
+        }
 
         // A dialog-blocked tab cannot answer script evaluation until the dialog
         // is resolved, so fall back to the last known url/title instead of

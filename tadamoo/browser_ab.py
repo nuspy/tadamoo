@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse
 
 from tadamoo import browser_consent as bc
 from tadamoo import acting
-from tadamoo.browser import ARM_JS, FILE_FIELD_JS, ICON_NAME, LOOSE, MARKED_FILE, QUIET_JS, Browser, BrowserError, PrivateAddress, check_url
+from tadamoo.browser import ARM_JS, FILE_FIELD_JS, ICON_NAME, LOOSE, MARKED_FILE, PERSON, QUIET_JS, STALE, Browser, BrowserError, PrivateAddress, StaleElement, check_url
 from tadamoo.sandbox import cancelled
 
 CALL_SECONDS = 60.0
@@ -39,8 +39,8 @@ INTERACTIVE = {"link": "a", "button": "button", "textbox": "input", "searchbox":
 LOOSE_JS = """(() => {
   document.querySelectorAll('[data-tadamoo-loose]').forEach(e => e.removeAttribute('data-tadamoo-loose'));
   const loose = %LOOSE%, named = %NAME%;
-  return JSON.stringify(loose(document).map((e, i) => { e.setAttribute('data-tadamoo-loose', i); return { name: named(e), option: e.getAttribute('role') === 'option' }; }));
-})()""".replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
+  return JSON.stringify({ person: (%PERSON%)(document), loose: loose(document).map((e, i) => { e.setAttribute('data-tadamoo-loose', i); return { name: named(e), option: e.getAttribute('role') === 'option' }; }) });
+})()""".replace("%PERSON%", PERSON).replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
 LINE = re.compile(r'^(?P<indent>\s*)- (?P<role>[A-Za-z]+)(?: "(?P<name>(?:[^"\\]|\\.)*)")?(?: \[(?P<attrs>[^\]]*)\])?(?: (?P<kind>clickable|focusable|editable)(?: \[[^\]]*\])?)?(?: hint="[^"]*")?(?::\s?(?P<value>.*))?$')
 KEYS = ("Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space")
 
@@ -53,12 +53,14 @@ class AbCli:
         self.command, self.session, self.config, self.home = list(command), session, Path(config), home
         self.executable, self.cdp_url, self.headed, self.profile, self.downloads = executable, cdp_url, headed, profile, downloads
         self.timeout, self.popen = timeout, popen
+        self.pinned = False                                              # a browser other conversations use too: never led to a page that is not ours
         self.launch_args: Optional[Callable[[], List[str]]] = None       # browser switches for the launch (read each time; they only count when the browser starts)
 
     def env(self) -> Dict[str, str]:
         env = dict(os.environ)
         if self.home is not None:
             self.home.mkdir(parents=True, exist_ok=True)
+            env["AGENT_BROWSER_QUIET_TABS"] = "1"                                    # another page of ours is worked on without its window coming to the front (our patch)
             env["USERPROFILE"] = env["HOME"] = str(self.home)                       # its daemon sockets and state stay in TaDaMoo's own folder
         return env
 
@@ -68,7 +70,7 @@ class AbCli:
             self.config.write_text("{}", encoding="utf-8")                          # the only configuration read: not the user's, not a project's (./agent-browser.json)
         out = [*self.command, "--json", "--config", str(self.config), "--session", self.session, "--idle-timeout", "20m", "--max-output", str(TEXT_CHARS)]
         if self.cdp_url:
-            out += ["--cdp", self.cdp_url]
+            out += ["--cdp", self.cdp_url, *(["--pin-tab"] if self.pinned else [])]
         elif self.executable:
             out += ["--executable-path", self.executable]
         if self.headed and not self.cdp_url:
@@ -137,7 +139,7 @@ def explain(message: str, code: str = "") -> BrowserError:
     """What agent-browser said, with what to do about the usual ones."""
     low = message.lower()
     if "unknown ref" in low or "stale ref" in low or "element not found" in low:
-        text = "there is no element with that number on this page: read the page again (the page may have changed)"
+        return StaleElement(STALE)
     elif "covered by" in low:
         text = f"{message}. Close or answer what covers it (a banner, a dialog), read the page again, and click again"
     elif code == "outcome_unknown":
@@ -181,8 +183,10 @@ class AgentBrowser(Browser):
     def __init__(self, cli: AbCli, headless: bool = False, allow_private: bool = False, mask: Optional[Callable[[str], str]] = None, persistent: bool = False,
                  consent: str = bc.DEFAULT_CONSENT, permissions: str = bc.DEFAULT_PERMISSIONS, confirm: Optional[Callable[[str, Dict[str, Any]], bool]] = None,
                  audit: Optional[Callable[[str, Dict[str, Any]], None]] = None, auto: Optional[Callable[[], bool]] = None, rules: Optional[Callable[[], List[str]]] = None,
-                 sleep: Callable[[float], None] = time.sleep, proxy: str = "") -> None:
-        self.cli, self.sleep, self.proxy = cli, sleep, proxy
+                 sleep: Callable[[float], None] = time.sleep, proxy: str = "", shared: Any = None) -> None:
+        self.cli, self.sleep, self.proxy, self.shared = cli, sleep, proxy, shared
+        self.person: Optional[Callable[..., str]] = None
+        cli.pinned = shared is not None
         self.cdp_url = cli.cdp_url
         self.headless, self.allow_private = headless, allow_private or bool(cli.cdp_url)
         self.persistent = persistent
@@ -230,6 +234,11 @@ class AgentBrowser(Browser):
             if not self._private_ok(e.host):
                 raise
             url = check_url(url, True)
+        if self.shared is not None and not self.shared.pages():
+            first = [t.get("targetId") for t in self.cli.run(["tab"]).get("tabs") or [] if t.get("active")]
+            self.cli.run(["tab", self.shared.new_page()])                # a window of this conversation's own: the other pages of that browser are someone else's
+            if first and not self._awake:                                # the empty page the program made for itself when it came to the browser
+                self.shared.leave(str(first[0]))
         try:
             self.cli.run(["open", url], load_seconds=LOAD_SECONDS)
         except BrowserError as e:
@@ -244,23 +253,24 @@ class AgentBrowser(Browser):
         results = self.cli.run(["batch", "--omit-command"], stdin=json.dumps([["snapshot", "-i", "-u"], ["get", "url"], ["get", "title"], ["get", "text", "body"], ["dialog", "status"], ["eval", LOOSE_JS]]))
         snap, url, title, text, dialog = [self._result(r) for r in results[:5]]
         try:
-            loose = json.loads(str((results[5].get("result") or {}).get("result") or "[]"))
+            extra = json.loads(str((results[5].get("result") or {}).get("result") or "{}"))
         except (IndexError, AttributeError, ValueError):
-            loose = []
+            extra = {}
+        extra = extra if isinstance(extra, dict) else {}
         self.page_url = str(url.get("url") or "")
         self._guard_private()
         nodes = [n for n in parse_snapshot(str(snap.get("snapshot") or "")) if n["ref"]]
         page_host = urlparse(self.page_url).hostname or ""
         items, refs = self._items(nodes, page_host)
         there = {" ".join(it["name"].split()) for it in items}
-        for i, e in enumerate(loose if isinstance(loose, list) else []):
+        for i, e in enumerate(extra.get("loose") or []):
             if e.get("name") and e["name"] not in there:
                 items.append({"ref": len(items) + 1, "tag": "option" if e.get("option") else "button", "type": "", "name": e["name"]})
                 refs.append((f'[data-tadamoo-loose="{i}"]', page_host))
         self.refs, self.host = refs, page_host
         self._names = {it["ref"]: str(it.get("name") or "") for it in items if it.get("tag") in ("button", "a")}
         self._after_actions(dialog)
-        return {"url": self.page_url, "host": page_host, "title": str(title.get("title") or ""), "items": items, "text": str(text.get("text") or "")}
+        return {"url": self.page_url, "host": page_host, "title": str(title.get("title") or ""), "items": items, "text": str(text.get("text") or ""), "person": bool(extra.get("person"))}
 
     @staticmethod
     def _result(entry: Any) -> Dict[str, Any]:
@@ -357,12 +367,17 @@ class AgentBrowser(Browser):
         """A window the page opened (a payment sheet) becomes the page the agent works on, as with Browser."""
         data = self.cli.run(["tab"])
         tabs = data.get("tabs") or []
+        if self.shared is not None:
+            order = self.shared.pages()
+            tabs = sorted((t for t in tabs if t.get("targetId") in order), key=lambda t: order.index(t["targetId"]))
         ids = [str(t.get("tabId")) for t in tabs]
         newer = [t for t in tabs if str(t.get("tabId")) not in self._tabs and not t.get("active")]
         at = next((str(t.get("tabId")) for t in tabs if t.get("active")), "")
         if (self._tabs and newer) or (self._tabs and not at and tabs):
             at = str((newer or tabs)[-1]["tabId"])
             self.cli.run(["tab", at])
+        if self.shared is not None and newer:
+            self.shared.settle()
         self._tabs = ids
         self._keep_awake(at)
 
@@ -470,14 +485,19 @@ class AgentBrowser(Browser):
         folder = Path(tempfile.mkdtemp(prefix="tadamoo-ab-shot-"))
         try:
             path = folder / "page.png"
-            self.cli.run(["screenshot", *(["--full"] if full_page else []), str(path)])
-            return path.read_bytes()
+
+            def take() -> bytes:
+                self.cli.run(["screenshot", *(["--full"] if full_page else []), str(path)])
+                return path.read_bytes()
+            return self.shared.picture(take, str(self._eval("document.title") or "")) if self.shared is not None else take()
         except OSError as e:
             raise BrowserError(f"the screenshot could not be read: {e}") from None
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
     def close(self) -> None:
+        if self.shared is not None:
+            self.shared.close()
         if self.cdp_url:
             return                                                      # a browser somebody else started is never ended from here
         try:
