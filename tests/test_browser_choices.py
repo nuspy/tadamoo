@@ -140,8 +140,8 @@ def test_browser_read_takes_the_paging_and_filter_arguments():
     props = registry.get("browser_read").parameters["properties"]
     assert {"offset", "limit", "contains", "role", "words_from", "words"} <= set(props)
     out = registry.execute("browser_read", {"offset": 10, "limit": 2})
-    assert "[10] " in out and "[11] " in out and "[12] " not in out
-    assert "[37] " in registry.execute("browser_read", {"contains": "item 37", "limit": 1})
+    assert "[11] " in out and "[12] " in out and "[13] " not in out            # the numbers the tools give start from 1
+    assert "[38] " in registry.execute("browser_read", {"contains": "item 37", "limit": 1})
 
 
 # -- downloads and dialogs, through the real browser ---------------------------------------------------------------
