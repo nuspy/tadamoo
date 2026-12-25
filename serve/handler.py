@@ -28,7 +28,7 @@ from tadamoo import calltag, exec_level, nextsteps, persistence, selflimits, sid
 from tadamoo import telegram as tg
 from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
-from serve import ROOT, web_files, a2a_api, a2a_server, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, technical, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
+from serve import ROOT, web_files, a2a_api, outbox_api, a2a_server, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, technical, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
 from tadamoo.learn import manager as learn_manager
 from serve import origin_guard, voice_avatar, voice_engines_jobs, voice_stt_web, voice_calls, voice_connector, voice_gateway_relay, voice_phone_call, voice_zonos3
 from serve import monitor, voice_clone_sample
@@ -1122,6 +1122,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if self.remote_listener and not self._authorized():          # every request to the listener for phones needs a key
                 return
             path = request_path(self.path)
+            if path == "/api/outbox":
+                return outbox_api.get(self)
             if not getattr(svc, "web", True) and (path == "" or path.startswith(("/web/", "/fonts/"))):
                 return self._no_web(path)                              # --no-web: the API only
             if path.startswith("/fonts/"):
@@ -1746,6 +1748,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def do_POST(self):
             if a2a_server.owns(request_path(self.path)):
                 return a2a_server.handle(self, "POST", request_path(self.path), self._agent_sessions, self._body)
+            if request_path(self.path) in ("/api/outbox", "/api/outbox/ack"):
+                return outbox_api.post(self, request_path(self.path), self._body)
             if router.paused and request_path(self.path) == "/models/load":    # a paused server loads nothing, whichever route would take it
                 self._discard_body()
                 return self._starting(ServerPaused("the server is paused; POST /wake before loading a model"))
