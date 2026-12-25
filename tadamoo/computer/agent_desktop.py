@@ -437,6 +437,8 @@ class AgentDesktopBackend(Backend):
             try:
                 return self._act("select", [ref, value])
             except AdError as e:
+                if e.code == "ELEMENT_NOT_FOUND" and "item matched" in str(e):
+                    raise ComputerError(f"this list has no choice called {value!r}: click it to see its choices, and take one as it is written there") from None
                 if e.code not in ("ACTION_NOT_SUPPORTED", "INVALID_ARGS") or e.retry == "unsafe":
                     raise                                        # an editable list takes its text
         return self._act("set-value", [ref, "--stdin"], stdin=value)

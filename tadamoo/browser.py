@@ -331,6 +331,24 @@ ICON_NAME = r"""e => (e.getAttribute('aria-label') || e.innerText || e.title || 
 
 # -- the page's elements ----------------------------------------------------------------------------------
 
+# for elements with the same name (a "Choose" in every row), the words of the part of the page each has for itself
+TWINS = r"""(els, names) => {
+  const by = new Map(); names.forEach((n, i) => { if (n) (by.get(n) || by.set(n, []).get(n)).push(i); });
+  const out = els.map(() => '');
+  for (const [name, same] of by) {
+    if (same.length < 2 || same.length > 400) continue;
+    const all = new Set(same.map(i => els[i])), holds = new Map();
+    for (const e of all) for (let p = e.parentElement; p; p = p.parentElement) holds.set(p, (holds.get(p) || 0) + 1);
+    for (const i of same) {
+      let p = els[i]; while (p.parentElement && p.parentElement !== p.ownerDocument.body && holds.get(p.parentElement) === 1) p = p.parentElement;
+      if (p === els[i]) continue;
+      out[i] = (p.innerText || '').replace(/\s+/g, ' ').replace(name, '').trim().slice(0, 100);
+    }
+    if (new Set(same.map(i => out[i])).size === 1) same.forEach(i => { out[i] = ''; });
+  }
+  return out;
+}"""
+
 SNAPSHOT_JS = r"""
 (() => {
   const visible = e => { const r = e.getBoundingClientRect(); const s = e.ownerDocument.defaultView.getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
@@ -362,10 +380,11 @@ SNAPSHOT_JS = r"""
     if (e.required) o.required = true;
     return o;
   });
+  (%TWINS%)(found, items.map(o => o.name)).forEach((t, i) => { if (t) items[i].row = t; });
   const text = roots.map(d => (d.body ? d.body.innerText : '')).join('\n').replace(/\n{3,}/g, '\n\n');
   return JSON.stringify({ url: location.href, host: location.hostname, title: document.title, items, text, person: (%PERSON%)(document), lazy: (%LAZY%)(document) });
 })()
-""".replace("%PERSON%", PERSON).replace("%LAZY%", LAZY).replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
+""".replace("%TWINS%", TWINS).replace("%PERSON%", PERSON).replace("%LAZY%", LAZY).replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
 
 # the rows of the list a page is about, gathered as it is scrolled: a long list keeps in the page only the rows in view. Then the control that turns the page, marked
 ROWS_JS = r"""(async () => {
@@ -395,21 +414,34 @@ ROWS_JS = r"""(async () => {
   const list = () => [...best.parent.children].filter(e => kind(e) === best.k && seen(e));
   let box = best.parent; while (box && box !== document.body && !(box.scrollHeight > box.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
   if (!box || box === document.body) box = document.scrollingElement;
-  const at = box.scrollTop; let rows = [], found = false, whole = false;
+  const at = box.scrollTop; let rows = [], found = false, whole = false, stuck = false;
+  const coming = () => /(loading|caricament|chargement|cargando|wird geladen)[^\n]{0,30}$/im.test(document.body.innerText.trim().slice(-400));
   const merge = now => { if (!now.length) return; for (let i = 0; i < rows.length; i++) { let ok = true; for (let j = 0; j < now.length && i + j < rows.length; j++) if (rows[i + j] !== now[j]) { ok = false; break; } if (ok) { if (i + now.length > rows.length) rows = rows.slice(0, i).concat(now); return; } } rows = rows.concat(now); };
   const look = () => { const es = list(), ts = es.map(cells); merge(ts.filter(Boolean)); if (until) { const i = ts.findIndex(t => low(t).includes(until)); if (i >= 0) { es[i].scrollIntoView({ block: 'center' }); found = true; } } };
-  if (box.scrollTop > 0) { box.scrollTo({ top: 0, behavior: 'instant' }); await sleep(250); }
+  if (!%ON% && box.scrollTop > 0) { box.scrollTo({ top: 0, behavior: 'instant' }); await sleep(250); }
   look();
   while (!found && performance.now() < stop) {
-    const was = box.scrollTop, tall = box.scrollHeight, n = rows.length;
+    const was = box.scrollTop, tall = box.scrollHeight, n = rows.length, shown = list().length;
     box.scrollTo({ top: was + Math.max(60, box.clientHeight * 0.75), behavior: 'instant' }); box.dispatchEvent(new Event('scroll', { bubbles: true }));
     const last = box.scrollTop + box.clientHeight >= box.scrollHeight - 3;
     await sleep(last ? 150 : 45); look();
     if (!last || found) continue;
-    const end = performance.now() + %LATE%; let more = false;
-    while (performance.now() < end && !more) { await sleep(100); more = box.scrollHeight > tall + 3; }
-    look(); if (!more && rows.length === n) { whole = true; break; }
-    if (!more && box.scrollTop + box.clientHeight >= box.scrollHeight - 3) { whole = true; break; }
+    let more = box.scrollHeight > tall + 3 || rows.length > n;
+    for (let again = 0; again < 4 && !more && performance.now() < stop; again++) {
+      if (again) {                                                        // the end goes out of view and comes back: many pages load only then
+        box.scrollTo({ top: Math.max(0, box.scrollHeight - 3 * box.clientHeight), behavior: 'instant' }); await sleep(120);
+        box.scrollTo({ top: box.scrollHeight, behavior: 'instant' }); box.dispatchEvent(new Event('scroll', { bubbles: true }));
+      } else {
+        const add = [...document.querySelectorAll('button,[role=button],a')].find(e => seen(e) && !e.disabled && /^\s*((load|show|see|view) (\d+ )?more|mostra (altr[ioe]|di più)|carica altr[ioe]|vedi altr[ioe]|mehr (laden|anzeigen)|(voir|charger|afficher) plus|(ver|mostrar|cargar) más)\b.{0,20}$/i.test(e.innerText || '')
+          && (e.tagName !== 'A' || !e.getAttribute('href') || e.getAttribute('href').startsWith('#')) && !list().some(r => r.contains(e)) && best.parent.compareDocumentPosition(e) & 4);
+        if (add) add.click();
+      }
+      const end = performance.now() + %LATE%;
+      while (performance.now() < end && !more) { await sleep(100); more = box.scrollHeight > tall + 3 || list().length > shown; }
+      if (again && !more && !coming()) break;
+    }
+    await sleep(60); look();
+    if (!more && rows.length === n) { whole = !coming(); stuck = !whole; break; }
   }
   document.querySelectorAll('[data-tadamoo-next]').forEach(e => e.removeAttribute('data-tadamoo-next'));
   const says = e => [e.getAttribute('aria-label'), e.innerText, e.title, e.value].map(t => (t || '').trim()).filter(Boolean), next = %NEXT%;
@@ -417,8 +449,8 @@ ROWS_JS = r"""(async () => {
     && !e.closest('[class*="carousel" i],[class*="slider" i],[class*="calendar" i]'));
   const off = turn && (turn.disabled || turn.getAttribute('aria-disabled') === 'true' || /\bdisabled\b/i.test(turn.className + ' ' + (turn.parentElement || {}).className));
   if (turn && !off) turn.setAttribute('data-tadamoo-next', '1');
-  if (!found && !turn) box.scrollTo({ top: at, behavior: 'instant' });
-  return JSON.stringify({ rows, found, whole, next: !!(turn && !off) });
+  if (whole && !turn) box.scrollTo({ top: at, behavior: 'instant' });
+  return JSON.stringify({ rows, found, whole, stuck, next: !!(turn && !off) });
 })()"""
 
 # scrolls everything that scrolls to its end, waits for what comes, and again, until nothing more comes, the words are there or the time is over
@@ -1428,7 +1460,7 @@ def _matches(it: Dict[str, Any], contains: str, role: str) -> bool:
     if role and role.lower() not in {_kind(it).lower(), it["tag"], it.get("type") or it["tag"]} and it["tag"] not in ROLES.get(role.lower(), ()):
         return False
     if contains:
-        return contains.lower() in " ".join(str(it.get(k) or "") for k in ("name", "value", "href")).lower()
+        return contains.lower() in " ".join(str(it.get(k) or "") for k in ("name", "value", "href", "row")).lower()
     return True
 
 
@@ -1471,6 +1503,8 @@ def element_line(it: Dict[str, Any], hidden: Optional[set] = None) -> str:
     for flag in ("disabled", "required"):
         if it.get(flag):
             bits.append(flag)
+    if it.get("row"):
+        bits.append(f"in the row: {it['row']}")
     return " ".join(bits)
 
 
@@ -1515,7 +1549,7 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         if address != now["url"]:
             now.update(url=address, seen={}, text="")
         items = page.get("items") or []
-        given = numbers.assign([(address, it["tag"], it.get("type"), it["name"], it.get("href"), it.get("frame")) for it in items])
+        given = numbers.assign([(address, it["tag"], it.get("type"), it["name"], it.get("href"), it.get("frame"), it.get("row")) for it in items])
         page = {**page, "items": [{**it, "ref": n, "raw": it.get("raw", it["ref"])} for it, n in zip(items, given)]}
         now["items"] = {it["ref"]: it for it in page["items"]}
         check = page.get("person")
@@ -1736,6 +1770,12 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
     def wait_for(contains: str = "", gone: bool = False, seconds: float = WAIT_SECONDS) -> str:
         """Waits until the page says something, or no longer does; without words, until what it says is different."""
         limit = max(0.0, min(float(seconds), WAIT_MOST))
+        if not contains and now["url"]:
+            seen, text, page = now["seen"], now["text"], b.snapshot()
+            fresh = numbered(page)
+            if acting.changes(seen, {n: element_line(it, b.hidden) for n, it in now["items"].items()}, text, mask(str(fresh.get("text") or ""))) != ([], False):
+                now["seen"], now["text"] = seen, text
+                return acted(page, "The page has changed since you last read it.\n")
         start, there = time.monotonic(), False
         script = ("(() => { const want = %s, has = t => t.replace(/\\s+/g, ' ').toLowerCase().includes(want); "
                   "return has((document.body ? document.body.innerText : '') + ' ' + document.title) || [...document.querySelectorAll('input[type=submit],input[type=button]')].some(e => has(e.value)); })()"
@@ -1794,45 +1834,49 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
     def rows(contains: str = "", until: str = "", like: str = "", seconds: float = 60.0) -> Any:
         """All the rows of the list the page is about, through its scrolling and its pages."""
         clean = lambda t: " ".join(str(t).split()).lower()
-        end, all_rows, turned, whole, found = time.monotonic() + max(2.0, min(float(seconds), 600.0)), [], 1, False, False
+        end, pages, on, whole, found = time.monotonic() + max(2.0, min(float(seconds), 600.0)), [[]], False, False, False
         script = ROWS_JS.replace("%LIKE%", json.dumps(clean(like))).replace("%UNTIL%", json.dumps(clean(until))).replace("%NEXT%", NEXT)
-        last: List[str] = []
+        ask = lambda seconds, late, on: json.loads(str(b.evaluate(script.replace("%MS%", str(int(seconds * 1000))).replace("%LATE%", str(late)).replace("%ON%", json.dumps(on))) or "{}"))
         while True:
             left = end - time.monotonic()
-            got = json.loads(str(b.evaluate(script.replace("%MS%", str(int(max(500.0, min(left, 20.0) * 1000)))).replace("%LATE%", "1500" if turned == 1 else "400")) or "{}"))
+            got = ask(max(0.5, min(left, 20.0)), 1200 if len(pages) == 1 else 300, on)
             mine = got.get("rows")
             if mine is None:
-                if turned == 1:
+                if len(pages) == 1 and not on:
                     return {"error": "no list of rows was found on this page" + (f" with {like!r} in one of them" if like else "") + ": read the page"}
                 break
-            if turned > 1 and mine == last:
-                break                                                   # the page did not turn
-            new = acting.merge_rows(last, mine) if turned == 1 else mine
-            all_rows = [(t, "") for t in new] if turned == 1 else all_rows + [(t, f"page {turned}") for t in mine]
-            found, whole, last = bool(got.get("found")), bool(got.get("whole")), mine
-            if found or time.monotonic() >= end or cancelled() or not whole:
+            pages[-1] = acting.merge_rows(pages[-1], mine)
+            found, whole = bool(got.get("found")), bool(got.get("whole"))
+            if found or got.get("stuck") or time.monotonic() >= end or cancelled():
                 break
+            if not whole:
+                on = True
+                continue
             if not got.get("next"):
                 break
             b.evaluate(ARM_JS)
             b.evaluate("(document.querySelector('[data-tadamoo-next]') || { click() {} }).click()")
-            whole, turned = False, turned + 1
+            again: Any = None
             for _ in range(40):                                         # the next page can be another address, or come after a moment
                 try:
                     b.evaluate(QUIET_JS)
-                    again = json.loads(str(b.evaluate(script.replace("%MS%", "0").replace("%LATE%", "0")) or "{}")).get("rows")
-                    if again and again[:3] != last[:3]:
+                    again = ask(0, 0, True).get("rows")
+                    if again and again[:3] != pages[-1][:3]:
                         break
                 except BrowserError:
                     pass
                 time.sleep(0.2)
-        if turned > 1:
-            all_rows = [(t, w or "page 1") for t, w in all_rows]
+            else:
+                break                                                   # the page did not turn
+            pages.append([])
+            whole, on = False, False
+        all_rows = [(t, f"page {i}" if len(pages) > 1 else "") for i, one in enumerate(pages, 1) for t in one]
         page = numbered(b.snapshot())
-        note = acting.rows_text(all_rows, whole and not found, contains or until)
-        if until:
-            note = (f"{until!r} is in row {len([1 for t, _ in all_rows[:next((i for i, (t, _) in enumerate(all_rows) if clean(until) in clean(t)), 0) + 1]])}, and the page stands there: act on it now "
-                    f"({tool_name('read')} with contains= gives its number)." if found else f"No row has {until!r}.") + "\n" + note
+        if found:
+            at = next((i for i, (t, _) in enumerate(all_rows) if clean(until) in clean(t)), len(all_rows) - 1)
+            here = [it for it in page["items"] if clean(until) in clean(f"{it['name']} {it.get('row') or ''}")]
+            return told(page, mask(f"{until!r} is in row {at + 1}, and the page stands there: {all_rows[at][0]}" + "".join("\n" + element_line(it, b.hidden) for it in here[:8])))
+        note = (f"No row has {until!r}.\n" if until else "") + acting.rows_text(all_rows, whole, contains or until)
         return told(page, mask(note))
 
     def scroll(until: str = "", to: str = "end", seconds: float = 20.0) -> Any:

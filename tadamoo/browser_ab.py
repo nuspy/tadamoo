@@ -23,7 +23,7 @@ from urllib.parse import urljoin, urlparse
 
 from tadamoo import browser_consent as bc
 from tadamoo import acting
-from tadamoo.browser import ARM_JS, FILE_FIELD_JS, ICON_NAME, LOOSE, LAZY, MARKED_FILE, PERSON, QUIET_JS, STALE, Browser, BrowserError, PrivateAddress, StaleElement, check_url
+from tadamoo.browser import ARM_JS, FILE_FIELD_JS, ICON_NAME, LOOSE, LAZY, MARKED_FILE, PERSON, QUIET_JS, STALE, TWINS, Browser, BrowserError, PrivateAddress, StaleElement, check_url
 from tadamoo.sandbox import cancelled
 
 CALL_SECONDS = 60.0
@@ -38,9 +38,14 @@ INTERACTIVE = {"link": "a", "button": "button", "textbox": "input", "searchbox":
 # what a page makes pressable without saying so, marked to be named: the program's own list leaves these out
 LOOSE_JS = """(() => {
   document.querySelectorAll('[data-tadamoo-loose]').forEach(e => e.removeAttribute('data-tadamoo-loose'));
-  const loose = %LOOSE%, named = %NAME%;
-  return JSON.stringify({ person: (%PERSON%)(document), lazy: (%LAZY%)(document), loose: loose(document).map((e, i) => { e.setAttribute('data-tadamoo-loose', i); return { name: named(e), option: e.getAttribute('role') === 'option' }; }) });
-})()""".replace("%PERSON%", PERSON).replace("%LAZY%", LAZY).replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
+  const loose = %LOOSE%, named = %NAME%, rows = {};
+  const seen = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const same = [...document.querySelectorAll('a[href],button,input,[role=button],[role=link],[role=checkbox],[role=radio]')].filter(e => e.type !== 'hidden' && seen(e) && !e.closest('[aria-hidden=true]'));
+  const names = same.map(e => (e.getAttribute('aria-label') || (e.labels && e.labels.length ? [...e.labels].map(l => l.innerText).join(' ') : '') || e.innerText || (/^(submit|button)$/.test(e.type) ? e.value : '') || e.placeholder || e.title || '').replace(/\\s+/g, ' ').trim());
+  (%TWINS%)(same, names).forEach((t, i) => { if (names[i]) (Object.hasOwn(rows, names[i]) ? rows[names[i]] : rows[names[i]] = []).push(t); });
+  for (const n of Object.keys(rows)) if (!rows[n].some(Boolean)) delete rows[n];
+  return JSON.stringify({ rows, person: (%PERSON%)(document), lazy: (%LAZY%)(document), loose: loose(document).map((e, i) => { e.setAttribute('data-tadamoo-loose', i); return { name: named(e), option: e.getAttribute('role') === 'option' }; }) });
+})()""".replace("%TWINS%", TWINS).replace("%PERSON%", PERSON).replace("%LAZY%", LAZY).replace("%LOOSE%", LOOSE).replace("%NAME%", ICON_NAME)
 LINE = re.compile(r'^(?P<indent>\s*)- (?P<role>[A-Za-z]+)(?: "(?P<name>(?:[^"\\]|\\.)*)")?(?: \[(?P<attrs>[^\]]*)\])?(?: (?P<kind>clickable|focusable|editable)(?: \[[^\]]*\])?)?(?: hint="[^"]*")?(?::\s?(?P<value>.*))?$')
 KEYS = ("Enter", "Tab", "Escape", "Backspace", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Space")
 
@@ -262,6 +267,16 @@ class AgentBrowser(Browser):
         nodes = [n for n in parse_snapshot(str(snap.get("snapshot") or "")) if n["ref"]]
         page_host = urlparse(self.page_url).hostname or ""
         items, refs = self._items(nodes, page_host)
+        by_name: Dict[str, List[Dict[str, Any]]] = {}
+        for it in items:
+            if not it.get("frame") and it["tag"] in ("button", "a", "input"):
+                by_name.setdefault(" ".join(it["name"].split()), []).append(it)
+        for name, rows in (extra.get("rows") or {}).items():
+            twins = by_name.get(name[:90].strip()) or []
+            if len(twins) == len(rows):                                 # the same elements, in the order of the page
+                for it, row in zip(twins, rows):
+                    if row:
+                        it["row"] = row
         there = {" ".join(it["name"].split()) for it in items}
         for i, e in enumerate(extra.get("loose") or []):
             if e.get("name") and e["name"] not in there:

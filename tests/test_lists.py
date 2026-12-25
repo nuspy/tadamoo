@@ -23,6 +23,12 @@ const draw = () => { const a = Math.floor(box.scrollTop / H); all.replaceChildre
 box.onscroll = draw; draw();</script>"""
 CHECK = """<title>Check</title><button>Go on</button><form action="/captcha" style="height:90px;width:300px"><label><input type=checkbox id=c> I am a person</label></form>
 <script>c.onclick = () => { document.title = 'TOUCHED'; }</script>"""
+LATE = """<title>Rooms</title><h1>Rooms</h1><div id=all></div><p id=end>Loading more…</p><script>
+let n = 0, busy = false; const more = async () => { if (busy || n >= 18) return; busy = true; await new Promise(r => setTimeout(r, 400));
+  for (let i = 0; i < 6; i++, n++) { const d = document.createElement('div'); d.className = 'card'; d.style.height = '240px'; d.innerHTML = `<h3>Room ${n}</h3><p>${40 + n} a night</p><button>Choose</button>`;
+    const name = 'Room ' + n; d.querySelector('button').onclick = () => { document.title = 'Chosen ' + name; }; all.append(d); }
+  busy = false; if (n >= 18) end.remove(); };
+new IntersectionObserver(e => { if (e[0].isIntersecting) more(); }).observe(end); more();</script>"""
 PROGRAM = """Add-Type -AssemblyName System.Windows.Forms
 $f = New-Object Windows.Forms.Form -Property @{ Text = 'Long list test'; Width = 600; Height = 420 }
 $l = New-Object Windows.Forms.ListView -Property @{ View = 'Details'; FullRowSelect = $true; Dock = 'Fill' }
@@ -83,6 +89,26 @@ def test_a_list_that_keeps_only_the_rows_in_view_is_gathered_whole(do):
     assert "1000 rows, the whole list. 143 with 'late':" in out and "\n1. Customer 0 | late" in out and "\n995. Customer 994 | late" in out
     found = do("browser_rows", until="customer 700 ")
     assert "is in row 701" in found and "Customer 700" in do("browser_read", words=300)              # and the page stands there
+
+
+@needs_browser
+def test_a_list_that_loads_when_its_end_comes_into_view_is_whole_only_at_its_end_and_its_twin_buttons_say_their_row(do):
+    do("browser_open", url=served(LATE))
+    out = do("browser_rows")
+    assert "18 rows, the whole list." in out and "18. Room 17 | 57 a night" in out
+    found = do("browser_rows", until="Room 13")
+    assert "is in row 14" in found and re.search(r'\[\d+\] button(\[submit\])? "Choose" in the row: Room 13 53 a night', found)
+    do("browser_click", ref=ref(found, '"Choose" in the row: Room 13'))
+    assert "Chosen Room 13" in do("browser_read")
+
+
+@needs_browser
+def test_a_wait_without_words_ends_at_once_when_the_page_is_already_another(do):
+    do("browser_open", url=served("<title>w</title><p id=p>one</p><script>setTimeout(() => { p.textContent = 'two'; }, 5000)</script>"))
+    time.sleep(5)
+    start = time.monotonic()
+    out = do("browser_wait", seconds=20)
+    assert "two" in out and "has changed since" in out and time.monotonic() - start < 8
 
 
 @needs_browser
