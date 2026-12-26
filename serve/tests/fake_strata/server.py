@@ -45,7 +45,7 @@ class H(BaseHTTPRequestHandler):
             self.send(200, {"object": "list", "data": [{"id": NAME, "object": "model", "owned_by": "strata"}]})
         elif p == "/v1/status":
             self.send(200, {"service": "strata", "model": NAME, "loaded": state["loaded"], "args": cfg.get("args"),
-                            "parallel": cfg.get("parallel"), "pid": os.getpid()})
+                            "parallel": cfg.get("parallel"), "side_context": cfg.get("side_context"), "vram_elastic": cfg.get("vram_elastic"), "pid": os.getpid()})
         else:
             self.send(404, {"error": {"message": "not found"}})
 
@@ -60,6 +60,16 @@ class H(BaseHTTPRequestHandler):
                 return
             state["loaded"] = True
             self.send(200, {"status": "loaded"})
+        elif p in ("/sleep", "/wake"):
+            state["asleep"] = p == "/sleep"
+            self.send(200, {"status": "asleep" if state["asleep"] else "awake"})
+        elif p == "/v1/vram":
+            if state.get("busy"):
+                self.send(409, {"error": {"message": "a request is still running"}})
+                return
+            state.setdefault("vram", []).append(req.get("reserve_mib"))
+            self.send(200, {"status": "ok", "reserve_mib": req.get("reserve_mib"), "vram_free_mib": req.get("reserve_mib") or 700,
+                            "asked": state["vram"]})
         elif p == "/unload":
             state["loaded"] = False
             self.send(200, {"status": "unloaded"})

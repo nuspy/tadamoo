@@ -103,6 +103,12 @@ int main(int argc, char** argv) {
 #else
     expect("nemotronh", false);
 #endif
+#ifdef BASALT_MODEL_HYV3
+    expect("hyv3", true);
+    ++built;
+#else
+    expect("hyv3", false);
+#endif
 #ifdef BASALT_MODEL_GLM5NEXT
     expect("glm5next", true);
     // and under the architecture a pack converted from the release's GGUF keeps in its gguf_kv
@@ -267,7 +273,7 @@ int main(int argc, char** argv) {
         {"qwen35", {"fp16", "int8", "nvfp4", "k8v5"}, {"k8v5"}},
         {"qwen35moe", {"fp16", "int8", "nvfp4", "k8v5"}, {"k8v5"}},
         {"deepseek41", {"fp8", "fp16"}, {}},
-        {"hy4flash", {"fp16", "fp8", "f32"}, {}},
+        {"hy4flash", {"fp16", "fp8", "int8", "nvfp4", "f32"}, {"int8", "nvfp4"}},
         {"inkling2", {"fp16", "fp8", "int8", "nvfp4"}, {}},
         {"ernie55", {"fp8", "fp16"}, {}},
         {"gemma4", {"fp16", "fp8"}, {}},
@@ -338,7 +344,8 @@ int main(int argc, char** argv) {
         const std::map<std::string, std::string> doc_arch = {
             {"Flash-Next", "qwen4exp"}, {"Qwen4-35B-A3B", "qwen4exp"}, {"DeepSeek", "deepseek41"}, {"Qwen3.8-27B", "qwen35"},
             {"Qwen3.6-35B-A3B", "qwen35moe"}, {"Hy4-flash", "hy4flash"}, {"Inkling 2 Mini", "inkling2"},
-            {"ERNIE-5.5-Flash", "ernie55"}, {"Gemma 4", "gemma4"}, {"Mistral 5 Nano", "mistral5"}, {"Muse Glimmer 1.5", "museglimmer"}};
+            {"ERNIE-5.5-Flash", "ernie55"}, {"Gemma 4", "gemma4"}, {"Mistral 5 Nano", "mistral5"}, {"Muse Glimmer 1.5", "museglimmer"},
+            {"Hy-MT3", "hyv3"}};
         const auto trim = [](std::string t) {
             const size_t b = t.find_first_not_of(' '), e = t.find_last_not_of(' ');
             return b == std::string::npos ? std::string() : t.substr(b, e - b + 1);

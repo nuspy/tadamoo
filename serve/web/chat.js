@@ -269,9 +269,20 @@
   }
   // the messages scroll inside their panel on a wide screen and with the page on a phone
   const scroller = () => (msgs.scrollHeight > msgs.clientHeight + 1 && getComputedStyle(msgs).overflowY !== "visible") ? msgs : document.scrollingElement;
+  // the page follows a growing reply until the reader scrolls up by any amount; close to the end again, it follows again
+  let atEnd = true, wasTop = 0, wasOn = null;
+  const leftBelow = s => s.scrollHeight - s.scrollTop - s.clientHeight;
+  function followed() {
+    const s = scroller(), left = leftBelow(s), up = s === wasOn && s.scrollTop < wasTop;
+    wasOn = s; wasTop = s.scrollTop;
+    atEnd = left <= 1 || (!up && (atEnd || left < 60));
+  }
+  msgs.addEventListener("scroll", followed, { passive: true });
+  document.addEventListener("scroll", followed, { passive: true });
   function scrollDown(force) {
     const s = scroller();
-    if (force || s.scrollHeight - s.scrollTop - s.clientHeight < 140) s.scrollTop = s.scrollHeight;
+    if (force || leftBelow(s) <= 1) atEnd = true;
+    if (atEnd) s.scrollTop = s.scrollHeight;
   }
   function save() {
     // images make the store large: if it is full, keep the text and the image names only

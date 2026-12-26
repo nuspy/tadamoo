@@ -8,7 +8,7 @@ from pathlib import Path
 
 EXE = ".exe" if os.name == "nt" else ""
 HERE = Path(__file__).resolve().parent
-FLAGS = b"--max-context --kv --spec --mtp --expert-cache --vram-reserve-mib --reserve-mib --no-expert-cache --serve"
+FLAGS = b"--max-context --kv --spec --mtp --expert-cache --vram-reserve-mib --reserve-mib --no-expert-cache --serve --vram-elastic --side-context"
 
 
 def make_source(dest: Path) -> Path:
@@ -16,6 +16,8 @@ def make_source(dest: Path) -> Path:
     dest.mkdir(parents=True, exist_ok=True)
     for name in ("strata", "strata-q36", "strata-dsv41"):
         (dest / (name + EXE)).write_bytes(FLAGS)
+    (dest / "qwen4").mkdir(exist_ok=True)
+    (dest / "qwen4" / ("strata" + EXE)).write_bytes(FLAGS)
     tree = dest / "serve"
     tree.mkdir(exist_ok=True)
     (tree / "__init__.py").write_text("", encoding="utf-8")
@@ -38,7 +40,7 @@ def run_config(folder: Path, name: str = "strata-test.json", arch: str = "qwen4e
     (tok / "merges.txt").write_text("", encoding="utf-8")
     (tok / "token_type.json").write_text("[]", encoding="utf-8")
     cfg = {"exe": "x", "args": ["--pack", "p", "--max-context", "4096", "--expert-cache", "auto"], "cwd": ".",
-           "tokenizer": str(tok), "model_name": {"qwen4exp": "qwen3.8-flash-next", "qwen35moe": "qwen3.6-35b-a3b",
+           "tokenizer": str(tok), "model_name": {"qwen4exp": "qwen3.8-flash-next", "qwen4exp_q4_lite": "qwen4-35b-a3b", "qwen35moe": "qwen3.6-35b-a3b",
                                                   "deepseek41": "deepseek-v4.1-flash"}[arch], "arch": arch,
            "api_key": "secret", "port": 7232, **extra}
     path = folder / name

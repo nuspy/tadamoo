@@ -296,6 +296,7 @@ def telegram_service(sessions) -> TelegramService:
         _TELEGRAM.network_base = lambda: netaddr.server_base(port) if port else ""
     return _TELEGRAM
 
+from serve.image_ids import owner as image_owner
 
 def _start_telegram(httpd) -> None:
     """With the server: the bot listens when the person turned it on and a token is kept. The conversations are taken from a handler that has no request."""
@@ -438,6 +439,11 @@ def _chunks_of(lines):
         own = dict(sampling) if sampling else None
         if obj.get("max_tokens") is not None:
             own = {**(own or {}), "max_new": _checked_max_tokens(obj, "max_tokens")}
+        elif own and own.get("max_new") is not None:
+            try:
+                _checked_max_tokens(own, "max_new")
+            except ValueError:
+                raise ValueError("sampling.max_new: expected an integer >= -1") from None
         yield StreamingInput(prompt, own)
 
 
@@ -553,6 +559,9 @@ def as_router(target) -> Router:
     return router
 
 
+_Connection = handler_body.body_reading(None)              # its methods on a connection, borrowed by the handler below
+
+
 def make_handler(target, remote: bool = False, engine: bool = False):
     """`remote`: the handler of the listener for phones: device keys count only there, and every request needs a key.
     `engine`: the handler of the engine port, which answers only ENGINE_GET and ENGINE_POST, straight from the loaded model."""
@@ -584,6 +593,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             """A chat response names its request id."""
             if self.live is not None:
                 self.send_header("X-Request-Id", self.live.id)
+            if getattr(self, "_image_session", None):
+                self.send_header("X-Basalt-Image-Session", self._image_session)
             super().end_headers()
 
         def _pin_session(self) -> bool:
@@ -778,11 +789,13 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def setup(self):
             """The request's reads carry the head's total deadline until its headers are in (parse_request)."""
             super().setup()
+            self._sock_read_lock = threading.Lock()
             self.rfile = io.BufferedReader(handler_body._Deadline(self.rfile.detach(), self.connection,
                                                                   time.monotonic() + handler_body.HTTP_HEAD_S))
 
         def parse_request(self) -> bool:
             """Every request, whatever its method and also a WebSocket upgrade, passes the origin guard (serve/origin_guard.py) first."""
+            self._image_session = None                          # one connection carries several requests
             try:
                 parsed = super().parse_request()
             finally:
@@ -978,64 +991,12 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if buf:
                 yield buf
 
-        def _watch_client(self, cancel: threading.Event) -> None:
-            """Cancel the request when its client hangs up: a readable socket with nothing to read is EOF (the
-            request is fully read, so data is not a hang-up). Uses a socketpair to wake on done/cancel without polling."""
-            done = self.watch_done = WakeEvent()
-            sock = self.connection
-
-            def watch():
-                wake_r = wake_w = None
-                detach_done = detach_cancel = None
-                try:
-                    wake_r, wake_w = socket.socketpair()
-                    def wake():
-                        try:
-                            wake_w.send(b"\x00")
-                        except OSError:
-                            pass
-                    done.add_callback(wake)
-                    detach_done = lambda: done.remove_callback(wake)
-                    if hasattr(cancel, "add_callback"):
-                        cancel.add_callback(wake)
-                        detach_cancel = lambda: cancel.remove_callback(wake)
-                    while not done.is_set() and not cancel.is_set():
-                        readable, _, _ = select.select([sock, wake_r], [], [])
-                        if wake_r in readable:
-                            return
-                        if sock in readable and sock.recv(1, socket.MSG_PEEK) == b"":
-                            cancel.set()
-                            return
-                except (ConnectionError, TimeoutError):
-                    cancel.set()
-                    return
-                except (OSError, ValueError):
-                    pass
-                finally:
-                    if detach_done is not None:
-                        detach_done()
-                    if detach_cancel is not None:
-                        detach_cancel()
-                    for s in (wake_r, wake_w):
-                        if s is not None:
-                            try:
-                                s.close()
-                            except OSError:
-                                pass
-                # Fallback if socketpair/select is unavailable (e.g. a mock connection without a socket fd)
-                while not done.wait(0.5) and not cancel.is_set():
-                    try:
-                        readable, _, _ = select.select([sock], [], [], 0)
-                        gone = bool(readable) and sock.recv(1, socket.MSG_PEEK) == b""
-                    except (ConnectionError, TimeoutError):
-                        gone = True
-                    except (OSError, ValueError):
-                        return
-                    if gone:
-                        cancel.set()
-                        return
-
-            threading.Thread(target=watch, daemon=True, name="client-watch").start()
+        # the watcher of a client that hangs up, the reader of a body that arrives while the answer goes out, and the orderly close of
+        # the connection (serve/handler_body.py)
+        _feed_state = _watch_thread = _sock_read_lock = cancel = None
+        _client_cancel = _Connection._client_cancel
+        _read_lock, _watch_client = _Connection._read_lock, _Connection._watch_client
+        _start_body_feed, _stop_body_feed, finish = _Connection._start_body_feed, _Connection._stop_body_feed, _Connection.finish
 
         def _cors(self):
             """CORS headers for /v1/*, never for the server's own controls. With no `cors_origins` set (the default) any web page may use it; with a list only those
@@ -1057,6 +1018,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             self.send_header("Access-Control-Allow-Headers",
                              asked or "Authorization, Content-Type, x-api-key, anthropic-version, anthropic-beta")
             self.send_header("Access-Control-Max-Age", "600")
+            self.send_header("Access-Control-Expose-Headers", "X-Request-Id, X-Basalt-Image-Session")
 
         def do_OPTIONS(self):
             # preflights carry no credentials, so no API key check
@@ -2257,6 +2219,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 finally:
                     self._end_turn()
                 return
+            if path in engine_host.CONTROL_POST and engine_host.HOST.status()["phase"] == "running":
+                return self._hosted_control(path) if self._own_page("the running engine's VRAM can be changed") else None
             if path in ("/sleep", "/wake", "/pause", "/v1/load", "/v1/unload", "/models/load", "/models/unload"):
                 self._model_control(path)
                 return
@@ -2414,6 +2378,12 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                             refused, "anthropic" if path == "/v1/messages" else "openai"))
                         return
                 with document_sources(svc.image_sources):      # a document by URL or path is read as an image is
+                    responses = path == "/v1/responses"
+                    if responses or path in ("/v1/chat/completions", "/v1/messages", "/v1/messages/count_tokens"):
+                        cache = svc.image_ids
+                        if cache.requested(req, responses=responses):
+                            scope, self._image_session = image_owner(self.headers, svc.api_key)
+                            req = cache.request(req, scope, svc.vision, svc.image_sources, responses=responses)
                     if path == "/v1/responses":
                         self._responses(req)
                     elif path == "/v1/chat/completions":
@@ -2528,7 +2498,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                      "total_slots": sum(r.slot_stats()["conversations"] for r in router.replicas_for(svc._local.svc)), "model_alias": svc.model, "chat_template": svc.template.source,
                      "modalities": {"vision": svc.vision is not None, "video": svc.video_on()},
                      "models_autoload": hasattr(svc.engine, "restart"),
-                     "is_sleeping": not svc.loaded(), "chat_template_caps": dict(svc.dialect.caps)}
+                     "is_sleeping": not svc.loaded(), "chat_template_caps": {**svc.dialect.caps, **svc.effort_caps()}}
             side = svc.side_slot_info()
             if side is not None:                             # the technical session: one more slot, with a context of its own
                 props["side_slot"] = side
@@ -2659,6 +2629,21 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._json(415, {"error": {"message": "send application/json"}})
                 return False
             return True
+
+        def _hosted_control(self, path: str) -> None:
+            """POST /sleep, /wake and /v1/vram while Strata runs in place of Basalt-Plus's engine: its server does it and answers."""
+            try:
+                req = json.loads(self._body(CONTROL_BODY_MAX) or b"{}")
+                if not isinstance(req, dict):
+                    raise ValueError("send a JSON object")
+                status, out = engine_host.HOST.ask(path, req if path == "/v1/vram" else {})
+                self._json(status, out)
+            except BadBody as e:
+                self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            except ValueError as e:
+                self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
+            except engine_host.Refused as e:
+                self._json(e.status, e.body)
 
         def _model_control(self, path: str) -> None:
             """POST /sleep and /wake (an outside owner takes or gives back the GPU), /v1/load and /v1/unload (one model,
@@ -6655,13 +6640,15 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _send_chunks(self, chunks, cancel):
             """The chunks of a streamed chat completion as server-sent events; an error after the start is told in the stream."""
             self._sse()
+            more = getattr(svc.engine, "has_buffered_token", None)
             try:
                 for c in chunks:
                     if c is None:
                         self.wfile.write(b": keep-alive\n\n")      # SSE comment
                     else:
                         self.wfile.write(b"data: " + json.dumps(c, ensure_ascii=False).encode() + b"\n\n")
-                    self.wfile.flush()
+                    if c is None or more is None or not more():
+                        self.wfile.flush()
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
             except OSError:
@@ -6749,6 +6736,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
             try:
                 self._sse()
+                more = getattr(svc.engine, "has_buffered_token", None)
                 for e in items:
                     if e is None:
                         # clients' idle timers count events, not SSE comments: send in_progress every 15 s
@@ -6760,7 +6748,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     else:
                         send(e)
                         last = time.monotonic()
-                    self.wfile.flush()
+                    if e is None or more is None or not more():
+                        self.wfile.flush()
+                self.wfile.flush()
             except OSError:
                 cancel.set()                                 # client left: stop the engine
                 self._left()
@@ -6943,6 +6933,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not req.get("stream"):
                 return self._json(200, anthropic_collect(events))
             self._sse()
+            more = getattr(svc.engine, "has_buffered_token", None)
             try:
                 for item in events:
                     if item is None:
@@ -6951,7 +6942,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         name, e = item
                         self.wfile.write(f"event: {name}\n".encode() + b"data: " +
                                          json.dumps(e, ensure_ascii=False).encode() + b"\n\n")
-                    self.wfile.flush()
+                    if item is None or more is None or not more():
+                        self.wfile.flush()
+                self.wfile.flush()
             except OSError:
                 cancel.set()
                 events.close()
@@ -6993,11 +6986,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         temp = 1.0 if t is None else float(t)
                         s["dynatemp_min"] = max(0.0, temp - float(dr))
                         s["dynatemp_max"] = max(0.0, temp + float(dr))
-            lo, hi = s.get("dynatemp_min"), s.get("dynatemp_max")
-            if _num(lo) and _num(hi) and float(lo) > float(hi):
-                raise ValueError("dynatemp_min must not exceed dynatemp_max")
-            checked_sampling(s)
-            svc.require_more_samplers(s)
+            self._check_raw_sampling(s)
             # koboldcpp's field is singular, the horde's plural; both name the same thing
             order = g("samplers_order")
             if order is None:
@@ -7005,6 +6994,13 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             checked_sampling({"mirostat": g("mirostat"), "samplers_order": order,
                               "rep_pen_slope": g("rep_pen_slope")})
             return s
+
+        def _check_raw_sampling(self, s):
+            lo, hi = s.get("dynatemp_min"), s.get("dynatemp_max")
+            if _num(lo) and _num(hi) and float(lo) > float(hi):
+                raise ValueError("dynatemp_min must not exceed dynatemp_max")
+            checked_sampling(s)
+            svc.require_more_samplers(s)
 
         def _completions_stream(self, req, lines):
             """POST /v1/completions/stream: a session whose input arrives as the body's lines - `req` is the first
@@ -7027,17 +7023,32 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             svc.load()
             cancel = WakeEvent()
             self._watch_client(cancel)
+
+            def check_override(merged):
+                # an input line passes its fields straight to the engine, also ones outside the request's own subset
+                if merged.get("samplers_order") is None and merged.get("sampler_order") is not None:
+                    merged = {**merged, "samplers_order": merged["sampler_order"]}
+                try:
+                    self._check_raw_sampling(merged)
+                except (ValueError, OverflowError) as exc:
+                    field = str(exc).partition(":")[0]
+                    where = f"sampling.{field}" if field.isidentifier() and field in merged else "sampling"
+                    raise ValueError(f"{where}: invalid or disabled sampler in input chunk") from None
+
             inp = InputStream()
-            inp.feed(_chunks_of(lines))
+            self._start_body_feed(inp, _chunks_of(lines))
             gen = svc.run_stream(inp, max_new, sampling, cancel, session=self._session_id(req),
-                                      live=self.live, pin_session=self._pin_session())
+                                      live=self.live, pin_session=self._pin_session(), check_override=check_override)
             try:
                 if stream:
                     self._stream_session(gen, cancel)
                 else:
                     self._json(200, self._session_answer(gen))
             finally:
-                inp.cancel()                                  # the pump stops at its next push: the session is over
+                try:
+                    inp.cancel()                              # the pump stops at its next push: the session is over
+                finally:
+                    self._stop_body_feed()
 
         def _stream_session(self, gen, cancel):
             """The session as SSE: {"chunk": i, "text": ...} per piece, {"chunk": i, "done": ...} at each chunk's

@@ -70,13 +70,17 @@ int main() {
 
     // freed with its backing released, then a new allocation of the same size: the driver may hand back the same
     // addresses, which must be judged as the new allocation they are
+    const uint64_t before_d2 = private_bytes();
     uint8_t* d2 = nullptr;
     check(cudaMalloc((void**) &d2, n) == cudaSuccess, "a second allocation");
     check(release_vram_backing().released_bytes >= n, "its backing is released");
     check(cudaFree(d2) == cudaSuccess, "cudaFree with the backing released");
     uint8_t* d3 = nullptr;
     check(cudaMalloc((void**) &d3, n) == cudaSuccess, "a third allocation, right after");
-    check(release_vram_backing().released_bytes >= n, "its backing is released too");
+    // The driver may keep some of the freed regions and hand them back still released (seen on an RTX 4090 Laptop, driver
+    // 621.47): those are not charged, so the commit is what is checked, not the bytes this sweep released.
+    release_vram_backing();
+    check(private_bytes() < before_d2 + n / 16, "none of its backing stays charged");
     check(cudaMemset(d3, 0x11, n) == cudaSuccess && cudaMemcpy(h.data(), d3, n, cudaMemcpyDeviceToHost) == cudaSuccess &&
               h[n - 1] == 0x11, "it reads back what it was given");
 

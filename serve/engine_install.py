@@ -89,8 +89,9 @@ def _tree_root(bindir: Path, root: Path, spec: dict) -> Path | None:
     if not marker:
         return None
     for d in (bindir, root, bindir.parent, bindir.parent.parent):
-        if (d / marker).is_file():
-            return d
+        for tree in (d, d / "terminal"):                        # a source checkout keeps the server under terminal/
+            if (tree / marker).is_file():
+                return tree
     return None
 
 
@@ -107,6 +108,8 @@ def plan_files(root: Path, engine_id: str) -> list[tuple[Path, str]]:
             if f.is_file() and f.name not in seen:
                 seen.add(f.name)
                 out.append((f, f.name))
+    for f in sorted((bindir / "qwen4").glob("strata" + EXE)) if engine_id == "strata" else ():       # the program built for Qwen4-35B-A3B
+        out.append((f, "qwen4/" + f.name))
     if spec["tree_marker"]:
         tree = _tree_root(bindir, root, spec)
         if tree is None:

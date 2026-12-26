@@ -52,8 +52,9 @@ int main() {
         f.write(rows.data(), (std::streamsize) rows.size());
     }
     PplGate::configure(base, out, true);
-    PplGate& g = PplGate::get();
-    CHECK(g.available());
+    PplGate& gate = PplGate::get();
+    CHECK(gate.available());
+    PplGate::Session g(gate);
 
     std::vector<int64_t> prompt;
     for (int i = 0; i <= kCtx / 2; ++i) prompt.push_back((3 + i) % kVocab);   // chunk 1's first half

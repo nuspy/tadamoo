@@ -75,6 +75,38 @@ class Auto(unittest.TestCase):
             settings.check_value("engine", "kv-resident", "auto")      # the settings file never holds it
 
 
+class Host(unittest.TestCase):
+    """Mistral 5 and Muse Glimmer: the KV cells whole in VRAM or whole in RAM (`--kv-resident host`), never a number of cells."""
+    def values(self, kv):
+        return {"engine.max-context": 262144, "engine.kv": "int8", "engine.kv-resident": kv, "engine.vram-reserve-mib": 700}
+
+    def test_the_word_is_a_setting(self):
+        self.assertEqual(settings.check_value("engine", "kv-resident", "Host"), "host")
+        self.assertEqual(loader_api.clean({"engine.kv-resident": "host"}), {"engine.kv-resident": "host"})
+
+    def test_all_the_cells_leave_vram_and_are_counted_in_ram(self):
+        for arch in sorted(loader.KV_HOST_ARCHS):
+            whole = loader.plan(self.values(0), {**facts(), "arch": arch}, system(30 << 30))
+            p = loader.plan(self.values("host"), {**facts(), "arch": arch}, system(30 << 30))
+            cells = loader.ATTENTION_LAYERS * loader.KV_CELL_BYTES["int8"] * (262144 + loader.side_context(p["values"]))
+            self.assertEqual([i["bytes"] for i in p["ram"]["items"] if i["key"] == "kv_host"], [cells])
+            self.assertFalse([i for i in whole["ram"]["items"] if i["key"] == "kv_host"])
+            self.assertIn("kv_host", [n["code"] for n in p["notes"]])
+            self.assertTrue(p["kv_by_host"])
+            self.assertEqual(p["values"]["engine.kv-resident"], "host")
+
+    def test_automatic_comes_to_host_or_to_vram_never_to_a_number(self):
+        f = {**facts(), "arch": "mistral5"}
+        roomy, short = loader.plan(self.values("auto"), f, system(30 << 30)), loader.plan(self.values("auto"), f, system(13 << 30))
+        self.assertEqual(loader.kv_auto_value(roomy), 0)
+        self.assertEqual(loader.kv_auto_value(short), "host")
+        self.assertFalse(loader.plan(self.values("auto"), facts(), system(13 << 30))["kv_by_host"])
+
+    def test_the_speed_can_be_foretold(self):
+        p = loader.plan(self.values("host"), {**facts(), "arch": "mistral5"}, system(30 << 30))
+        self.assertGreater(loader.predict_speed(p, None)["decode"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -110,6 +142,13 @@ class PageRule(unittest.TestCase):
             s = self.run_js(f'console.log(JSON.stringify(K.state("{kv}", true)))')
             self.assertTrue(s["auto"] and not s["autoLocked"], kv)
 
+    def test_a_model_that_moves_the_cells_whole_has_a_switch_instead_of_the_number(self):
+        s = self.run_js('console.log(JSON.stringify([K.state("int8", false, true, true), K.state("int8", true, true, true)]))')
+        self.assertEqual([s[0][k] for k in ("host", "hostShown", "hostLocked", "numberLocked", "note")], [True, True, False, True, "host"])
+        self.assertEqual([s[1][k] for k in ("auto", "host", "hostLocked", "note")], [True, False, True, "auto"])
+        self.assertEqual(self.run_js('console.log(JSON.stringify([K.toValue(false, null, true), K.toValue(true, null, true), K.isHost("Host"), K.isHost(0)]))'),
+                         ["host", "auto", True, False])
+
     def test_the_value_the_server_reads(self):
         self.assertEqual(self.run_js('console.log(JSON.stringify([K.toValue(true, 40960), K.toValue(false, 40960), K.isAuto("Auto"), K.isAuto(40960), K.isAuto(null)]))'),
                          ["auto", 40960, True, False, False])
@@ -127,5 +166,7 @@ class PageWiring(unittest.TestCase):
     def test_every_text_is_in_english_and_italian(self):
         i18n = (WEB / "i18n.js").read_text(encoding="utf-8")
         for key in ("f.kv-ram-auto", "h.kv-ram-auto", "kvram.auto.wait", "kvram.auto.some", "kvram.auto.none", "kvram.manual.some",
-                    "kvram.manual.none", "kvram.k8v4", "o.engine.kv.nvfp4", "o.engine.kv.k8v5", "pn.kv_auto", "pn.kv_auto_fits"):
+                    "kvram.manual.none", "kvram.k8v4", "o.engine.kv.nvfp4", "o.engine.kv.k8v5", "pn.kv_auto", "pn.kv_auto_fits", "f.kv-ram-host", "h.kv-ram-host",
+                    "kvram.auto.host", "pn.kv_host"):
+            self.assertEqual(loader.KV_HOST, settings.KV_HOST)
             self.assertEqual(i18n.count(f'"{key}":'), 2, key)

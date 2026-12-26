@@ -1,4 +1,5 @@
 // src/program/serve/commands.cpp - scheduling and protocol command dispatch.
+#include "err_line.hpp"
 #include "park_due.hpp"
 #include "state.hpp"
 #include "sleep_order.hpp"
@@ -240,7 +241,7 @@ Flow Runtime::dispatch() {
                 const BusyScope busy_scope("park idle");
                 parking = park_idle_engine(pe);
             }
-            if (!pe.empty()) { std::printf("ERR %s\n", pe.c_str()); return Flow::error; }
+            if (!pe.empty()) { emit_err("%s", pe.c_str()); return Flow::error; }
             prefault_during_idle();
             if (regrowing && Clock::now() >= regrow_due) {
                 regrow_due = Clock::now() + std::chrono::seconds(5);
@@ -346,6 +347,10 @@ Flow Runtime::dispatch() {
         stats.on = true;
         stats_tick(true);
         if (!batch_on()) stats_peer_slots();
+        return Flow::next;
+    }
+    if (line.rfind("LEFT ", 0) == 0) {
+        left_command(line);
         return Flow::next;
     }
     if (line.rfind("PMATCH ", 0) == 0) {   // match a held prompt against slots between requests and windows

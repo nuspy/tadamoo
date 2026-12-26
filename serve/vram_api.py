@@ -30,8 +30,17 @@ def broker_of(svc) -> VramBroker:
     """The server's one broker, made on first use and kept on the service."""
     b = getattr(svc, "vram_broker", None)
     if b is None:
-        b = svc.vram_broker = VramBroker(svc, prefs=prefs())
+        from serve.engine_host import VramRoute
+        b = svc.vram_broker = VramBroker(VramRoute(svc), prefs=prefs(), start_reserve=lambda: _start_reserve(svc))
     return b
+
+
+def _start_reserve(svc) -> int | None:
+    """The reserve the engine that runs was started with: the hosted one's own, else the Loader's."""
+    from serve import engine_host
+    if engine_host.HOST.active():
+        return engine_host.HOST.start_reserve
+    return VramBroker(svc, timer=False)._default_start_reserve()
 
 
 def _this_pc(handler) -> bool:

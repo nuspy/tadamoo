@@ -55,6 +55,7 @@ MIN_CACHE_SLOTS = 256                   # below this the prompt reads cannot bor
 RESIDENT_SPARE_BLOBS = 96               # spare places of the resident copy
 PROMPT_CHECKPOINT = 118 * MiB           # one --prompt-cache checkpoint of the recurrent state
 ATTENTION_LAYERS = 12                   # layers with a KV cache; KV_CELL_BYTES is one of them
+KV_HOST = "host"                       # ... or this word, for the models whose KV cells move to RAM whole (settings.KV_HOST)
 KV_RESIDENT_MIN = 20480                 # --kv-resident keeps at least this many cells in VRAM
 PLE_ROW_CACHE = 1048576 * 90            # --ple-io direct: the row cache
 HOST_OTHER = 2 * GiB                    # estimate: the server, the engine heap and CUDA's host runtime
@@ -346,6 +347,17 @@ def is_kv_auto(value) -> bool:
     return isinstance(value, str) and value.strip().lower() == "auto"
 
 
+def is_kv_host(value) -> bool:
+    """`engine.kv-resident` as "host": the KV cells live in RAM mapped into the GPU (KV_HOST_ARCHS)."""
+    return isinstance(value, str) and value.strip().lower() == KV_HOST
+
+
+def kv_auto_value(p: dict):
+    """What the settings file gets for a plan whose KV split the Loader decided: "host" or a number of cells."""
+    auto = p.get("kv_auto") or {}
+    return KV_HOST if auto.get("host") else auto.get("cells", 0)
+
+
 def kv_auto_cells(first: dict, v: dict) -> int:
     """The cells of each layer's KV that stay in VRAM when the Loader decides, from `first`, the plan with all the KV in
     VRAM: 0 (all of it) while that plan fits, else all but what the VRAM is short of, never fewer than KV_RESIDENT_MIN;
@@ -452,6 +464,7 @@ def projector_path(choice, model_path: str) -> str | None:
 
 
 # ------------------------------------------------------------------------------------------------ control vectors
+KV_HOST_ARCHS = frozenset({"mistral5", "museglimmer"})     # their --kv-resident takes `host`, never a number of cells
 CVEC_ARCHS = frozenset({"qwen4exp", "deepseek41", "glm5next", "mistral5", "museglimmer"})   # the architectures whose engine takes an adapter
 
 
@@ -481,8 +494,13 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     share = free_share() if keep_share is None else keep_share
     values = with_model_context(values, facts)
     v = effective(values)
-    auto_kv = None
-    if is_kv_auto(v["engine.kv-resident"]):             # the Loader decides: the plan with all the KV in VRAM says how much does not fit
+    auto_kv, by_host = None, (facts or {}).get("arch") in KV_HOST_ARCHS
+    if is_kv_auto(v["engine.kv-resident"]) and by_host:     # these engines move the cells whole: in VRAM while they fit, else in RAM
+        first = plan({**values, "engine.kv-resident": 0}, facts, system, holds, holds_vram, keep_share, correction)
+        short = any(x["code"] == "vram" for x in first["problems"])
+        auto_kv = 0
+        v = effective({**values, "engine.kv-resident": KV_HOST if short else 0})
+    elif is_kv_auto(v["engine.kv-resident"]):             # the Loader decides: the plan with all the KV in VRAM says how much does not fit
         first = plan({**values, "engine.kv-resident": 0}, facts, system, holds, holds_vram, keep_share, correction)
         auto_kv = kv_auto_cells(first, v)
         v = effective({**values, "engine.kv-resident": auto_kv})
@@ -499,7 +517,8 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     # in RAM; the per-token state (indexer keys, page table, RoPE table) stays whole. A context that fits in those
     # cells is not streamed; k8v4 cannot stream (the engine refuses it).
     notes = []
-    kv_res = int(v["engine.kv-resident"] or 0)
+    kv_in_ram = is_kv_host(v["engine.kv-resident"])
+    kv_res = 0 if kv_in_ram else int(v["engine.kv-resident"] or 0)
     pool_cell = ATTENTION_LAYERS * KV_CELL_BYTES[kvf]            # the K/V of one token, all layers
     vram_cells = max(kv_res, KV_RESIDENT_MIN)
     streamed = kv_res > 0 and kvf != "k8v4" and vram_cells < ctx
@@ -509,19 +528,24 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
         notes.append({"code": "kv_fits", "cells": vram_cells})
     # the KV pool holds one conversation of the whole context; the other running requests take their cells from it as they grow
     kv = KV_TOKEN_BYTES[kvf] * ctx - (pool_cell * (ctx - vram_cells) if streamed else 0) + SESSION_FIXED
-    kv_host = pool_cell * ctx if streamed else 0
+    kv_host = pool_cell * ctx if streamed or kv_in_ram else 0
+    if kv_in_ram:
+        kv -= pool_cell * ctx
+        notes.append({"code": "kv_host", "host": kv_host})
     if streamed:
         notes.append({"code": "kv_stream", "cells": vram_cells, "vram": kv, "host": kv_host})
     if auto_kv is not None and streamed:
         notes.append({"code": "kv_auto", "cells": auto_kv})
-    elif auto_kv is not None:
+    elif auto_kv is not None and not kv_in_ram:
         notes.append({"code": "kv_auto_fits"})
     # the technical session: one more session of its own, short context (the engine carves it like the others)
     side = side_context(v)
     side_streamed = streamed and side > vram_cells
     side_kv = (KV_TOKEN_BYTES[kvf] * side - (pool_cell * (side - vram_cells) if side_streamed else 0) + SESSION_FIXED) if side else 0
+    if kv_in_ram:
+        side_kv -= pool_cell * side
     kv += side_kv
-    kv_host += pool_cell * side if side_streamed else 0
+    kv_host += pool_cell * side if side_streamed or kv_in_ram else 0
     if side:
         notes.append({"code": "side", "context": side, "kv": side_kv})
     notes.extend(kv_notes)
@@ -650,7 +674,8 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
         "unknown": [k for k, x in (("vram", vram_avail), ("ram", ram_avail), ("commit", commit_avail)) if x is None],
         "fits": not problems, "problems": problems,
         "kv_bytes_per_token": KV_TOKEN_BYTES[kvf],
-        "kv_auto": None if auto_kv is None else {"cells": auto_kv},
+        "kv_auto": None if auto_kv is None else {"cells": auto_kv, **({"host": True} if kv_in_ram else {})},
+        "kv_by_host": by_host,
         "vision_hold": {"release": released, "bytes": held if released else 0},
         "projector": None if projector is None else {k: projector[k] for k in ("value", "name", "bytes", "fix")},
         "projectors": [{k: o[k] for k in ("value", "name", "bytes", "fix", "problem")} for o in projector_options(facts)],

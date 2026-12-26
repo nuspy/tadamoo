@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -213,6 +214,15 @@ def config_dir(path: str) -> Path:
     """The directory a config file's relative paths resolve against: where the file is named, not where a symlink's
     target lives. A config that is itself a symlink (a Hugging Face cache snapshot, say) finds the files beside it."""
     return Path(os.path.abspath(path)).parent
+
+
+def shell_path(path: Path) -> str:
+    """`path` as one word of a printed command, in quotes when it holds a character the system's shell may act on: sh, or
+    cmd and PowerShell, which both take double quotes. Not covered on Windows, as no one form is literal in both: cmd
+    expands %NAME% inside double quotes, and PowerShell acts on $, a backtick and curly double quotes there."""
+    if os.name != "nt":
+        return shlex.quote(str(path))
+    return f'"{path}"' if re.search(r"[\s&()^;,'{}|<>*?#~\u2018-\u201b]", str(path)) else str(path)
 
 
 def read_config(path: str, text: str | None = None) -> dict:
