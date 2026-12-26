@@ -1,4 +1,4 @@
-<p align="center"><a href="#get"><img src="docs/assets/readme/banner.webp" width="100%" alt="TaDaMoo. Say it once. Ta-da, it's done."></a></p>
+<p align="center"><a href="#get"><img src="docs/assets/readme/art/skill.webp" width="420" alt="TaDaMoo. Say it once. Ta-da, it's done."></a></p>
 
 <p align="center"><b>The model thinks. The harness acts.</b></p>
 
