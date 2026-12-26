@@ -101,6 +101,13 @@ def _flags_ok(exe: Path, flags: list[str]) -> None:
         raise Refused(400, "flag_unsupported", f"{exe.stem} has no {', '.join(lacking)}")
 
 
+def _family(cfg: dict) -> str:
+    """A run config's model family: its "arch", else the family its model name belongs to (Strata's own setup writes no
+    "arch" for Qwen4-35B-A3B), else Flash-Next."""
+    named = next((f for f, spec in engines.FAMILIES.items() if spec["model_name"] == cfg.get("model_name")), None)
+    return cfg.get("arch") or named or "qwen4exp"
+
+
 def build_config(model: str, values: dict, port: int, family: str | None = None) -> tuple[dict, str]:
     """(the run config the child's server reads, the model family) for a Strata run config (.json) or a GGUF the
     Qwen3.6 binary reads; `values` are the Loader controls (serve/engines.py), set into the config's args."""
@@ -114,7 +121,7 @@ def build_config(model: str, values: dict, port: int, family: str | None = None)
             raise Refused(400, "config_unreadable", f"{model}: {e}") from None
         if not isinstance(cfg, dict) or not isinstance(cfg.get("args"), list):
             raise Refused(400, "config_unreadable", f"{model}: not a Strata run config (no args)")
-        fam = cfg.get("arch") or "qwen4exp"
+        fam = _family(cfg)
     elif path.suffix.lower() == ".gguf":
         fam = "qwen35moe"
         cfg = {"args": ["--model", str(path)], "arch": fam, "model_name": engines.FAMILIES[fam]["model_name"]}
@@ -497,7 +504,7 @@ def models(engine_id: str) -> list[dict]:
         except (OSError, ValueError):
             continue
         if isinstance(cfg, dict) and isinstance(cfg.get("args"), list):
-            fam = cfg.get("arch") or "qwen4exp"
+            fam = _family(cfg)
             out.append({"id": f.as_posix(), "path": f.as_posix(), "kind": "config", "family": fam,
                         "name": cfg.get("model_name") or f.stem, "size_bytes": None, "ok": fam in engines.FAMILIES,
                         "reason": None if fam in engines.FAMILIES else "family"})

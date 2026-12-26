@@ -297,6 +297,11 @@ class Vram(Base):
         src = fake_strata.make_source(self.tmp / "src")
         self.assertIn("qwen4/strata" + fake_strata.EXE, [to for _, to in engine_install.plan_files(src, "strata")])
 
+    def test_a_config_without_arch_is_known_by_its_model_name(self):
+        for name, fam in (("qwen4-35b-a3b", "qwen4exp_q4_lite"), ("qwen3.8-flash-next", "qwen4exp"), ("my-own", "qwen4exp"), (None, "qwen4exp")):
+            self.assertEqual(engine_host._family({"model_name": name}), fam)
+        self.assertEqual(engine_host._family({"model_name": "qwen4-35b-a3b", "arch": "deepseek41"}), "deepseek41")
+
     def test_values_that_cannot_be(self):
         for bad in ({"vram_elastic": "yes"}, {"side_context": 10}, {"side_context": True}):
             with self.assertRaises(ValueError):
