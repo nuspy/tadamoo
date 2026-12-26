@@ -120,27 +120,13 @@ Untrusted text stays text: pages, files and tool results are fenced as data, an 
 
 ## It improves itself — and can always go back
 
-<img align="right" src="docs/assets/readme/art/evolve.webp" width="180" alt="">
+<img align="right" src="docs/assets/readme/art/evolve.webp" width="180" alt="It improves itself">
+<img align="right" src="docs/assets/readme/art/rewind.webp" width="180" alt="And it can always go back">
 
 When a tool is missing, the agent can study its own code, write the tool, test it, and show you the change; you say yes or no. It creates its own skills, lessons and connectors — the structural engine is not self-modified. Its changes live in a git copy of their own, and every file it edits for you has a checkpoint taken before the edit: one click undoes it, block by block, and a rewind takes a safety snapshot first. Every action lands in an append-only, hash-chained log you can verify, so "what did it do, and why" always has an answer.
 
 *State: self-improvement is in active development and already produces skills and lessons; code changes need a git copy of the source and your approval.*
 
-<table>
-<tr>
-<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/evolve.webp" width="230" alt="It improves itself"><h3>It improves itself</h3>Missing tool? It studies its code, writes the tool, tests it, shows you the diff. You decide.</td>
-<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/rewind.webp" width="230" alt="And it can always go back"><h3>And it can always go back</h3>Checkpoints before every edit, hash-chained log of every action. One click undoes it.</td>
-</tr>
-<tr>
-<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/connectors.webp" width="230" alt="“Connect Notion.” Connected."><h3>“Connect Notion.” Connected.</h3>Skills, MCP servers, apps and plugins, found and installed from the chat — with your yes, and an install never runs a package's scripts.</td>
-<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/settings.webp" width="230" alt="Set it up by talking"><h3>Set it up by talking</h3>“Switch to the big model for planning.” “Let Anna's calls through at night.” Almost everything is configured in chat — no checkbox pilgrimage.</td></tr>
-<tr>
-<td colspan="2" align="center" valign="top"><h3>It sits in your meetings</h3>Avatar or voice-only on Zoom, Teams and Google Meet: presents your project archive, answers aloud, or whispers answers only to you — invisible while you share your screen. Resume, decisions, action points and a corrected multilingual transcript, sent to the participants.</td>
-</tr>
-<tr>
-<td colspan="2" align="center" valign="top"><h3>It controls your desktop</h3>By voice or chat: open the window, take this, copy it there, bring it into Paint. Accessibility/DOM tree of desktop and browser, mouse and keyboard — even with a model that has no vision.</td>
-</tr>
-</table>
 
 <br clear="right">
 
@@ -268,7 +254,7 @@ Run the setup, open TaDaMoo, say hello.
 
 <h2 id="andrea">Built by Andrea Taini</h2>
 
-One person, about 5000 hours. Write to me at **[a.taini@gmail.com](mailto:a.taini@gmail.com)** if you want to:
+One person, about 500 hours. Write to me at **[a.taini@gmail.com](mailto:a.taini@gmail.com)** if you want to:
 
 - **use it in a company** with US$10 million or more in yearly revenue (you need a licence, and I answer fast);
 - **hire me** or build something together;
