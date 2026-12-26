@@ -97,9 +97,19 @@
   let sid = "", after = 0, state = "dormant", rec = null, timer = 0, items = [], current = null, busyNow = false, replaying = false, routeTold = false;
   const status = t => { $("#chat-status").textContent = t; };
   const scroller = () => (box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY !== "visible") ? box : document.scrollingElement;
-  function scrollDown(force) { const s = scroller(); if (force || s.scrollHeight - s.scrollTop - s.clientHeight < 160) s.scrollTop = s.scrollHeight; }
+  // the page follows a growing reply until the reader scrolls up by any amount; close to the end again, it follows again
+  let atEnd = true, wasTop = 0, wasOn = null;
+  const leftBelow = s => s.scrollHeight - s.scrollTop - s.clientHeight;
+  function followed() {
+    const s = scroller(), left = leftBelow(s), up = s === wasOn && s.scrollTop < wasTop;
+    wasOn = s; wasTop = s.scrollTop;
+    atEnd = left <= 1 || (!up && (atEnd || left < 60));
+  }
+  function scrollDown(force) { const s = scroller(); if (force || leftBelow(s) <= 1) atEnd = true; if (atEnd) s.scrollTop = s.scrollHeight; }
 
   const box = $("#amsgs"), empty = $("#achat-empty"), modeSel = $("#chatmode");
+  box.addEventListener("scroll", followed, { passive: true });
+  document.addEventListener("scroll", followed, { passive: true });
   let pick = null, learn = null;                                // making a skill: the requests being chosen, and where a recording began
   const bar = $("#pskill-bar"), badge = $("#learn-badge");
 

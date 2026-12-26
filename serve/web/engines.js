@@ -24,7 +24,8 @@
   const KV = ["fp16", "int8", "q4_0", "k8v4"];
   // control: its input kind; the engine tells which of them its model family supports
   const CONTROLS = { max_context: ["number", { min: 1 }], kv: ["kv"], spec: ["number", { min: 0 }], mtp: ["number", { min: 0 }],
-    expert_cache: ["number", { min: 0 }], vram_reserve: ["number", { min: 0 }], parallel: ["number", { min: 1, max: 8 }],
+    expert_cache: ["number", { min: 0 }], vram_reserve: ["number", { min: 0 }], vram_elastic: ["onoff"], parallel: ["number", { min: 1, max: 8 }],
+    side_context: ["number", { min: 0, step: 1024 }],
     tokenizer: ["text"] };
 
   let data = null, showAll = load(ALL_KEY, "0") === "1", current = "", signature = "", timer = 0;
@@ -83,6 +84,8 @@
     if (kind === "kv") {
       input = h("select", "", Object.assign(h("option", "", T("eng.default")), { value: "" }),
         KV.map(v => Object.assign(h("option", "", v), { value: v })));
+    } else if (kind === "onoff") {
+      input = h("select", "", ["", "on", "off"].map(v => Object.assign(h("option", "", T("eng." + (v || "default"))), { value: v })));
     } else {
       input = h("input");
       input.type = kind === "number" ? "number" : "text";

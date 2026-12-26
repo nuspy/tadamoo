@@ -104,7 +104,8 @@ and all `/api/*` routes stay TaDaMoo's own.
 | calibrate | no | no | no |
 
 Controls shown follow the chosen model's family: `max_context`, `kv`, `spec`, `expert_cache`, `vram_reserve`,
-`parallel` for qwen4exp; `max_context`, `mtp`, `parallel` for qwen35moe; `max_context`, `expert_cache`,
+`vram_elastic` (on / off: the expert cache can lend VRAM while the engine runs), `parallel` and `side_context` (the technical
+session's tokens, 0 = none) for qwen4exp and qwen4exp_q4_lite (Qwen4-35B-A3B, whose program is `qwen4/strata`); `max_context`, `mtp`, `parallel` for qwen35moe; `max_context`, `expert_cache`,
 `vram_reserve`, `parallel` for deepseek41. A tokenizer folder is always offered.
 
 ## 5. Differences that cannot be bridged

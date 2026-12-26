@@ -63,6 +63,20 @@ def conf(obj) -> str:
     return write(json.dumps(obj))
 
 
+def shell_words(command: str) -> list[str]:
+    """The words after `python3` as the system's own shell passes them on; on Windows cmd and PowerShell must agree."""
+    program, rest = command.split(" ", 1)
+    assert program == "python3", command
+    echo = f'"{sys.executable}" -c "import json,sys; print(json.dumps(sys.argv[1:]))" {rest}'
+    runs = [subprocess.run(echo, shell=True, capture_output=True, text=True, timeout=60)]
+    if os.name == "nt":
+        runs.append(subprocess.run(["powershell", "-NoProfile", "-Command", f"& {echo}"], capture_output=True, text=True,
+                                   timeout=60))
+    for run in runs:
+        assert run.returncode == 0 and run.stdout == runs[0].stdout, (command, runs)
+    return json.loads(runs[0].stdout)
+
+
 def v2(cfg: dict) -> dict:
     """`cfg`'s settings as one model entry and the blocks they belong in: {"server": ..., "engine": ...} by kind."""
     server, entry, shared = {}, {"model": "m.basalt"}, dict(cfg.get("engine", {}))
@@ -377,7 +391,7 @@ class ConfigFile(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "command line: --kvv is not an engine flag"):
             check_engine_flags(["--kv", "int8", "--kvv", "1"], known, "command line")
         # a flag of a model the binary was built without (BASALT_MODELS) is named as such, not as unknown
-        with self.assertRaisesRegex(ValueError, "x: --kv-resident is for qwen4exp, qwen35, qwen35moe, museglimmer, which this engine "
+        with self.assertRaisesRegex(ValueError, "x: --kv-resident is for qwen4exp, qwen35, qwen35moe, mistral5, museglimmer, which this engine "
                                                 "build left out"):
             check_engine_flags(["--kv-resident", "40960"], known, "x")
 

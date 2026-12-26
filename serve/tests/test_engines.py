@@ -129,7 +129,7 @@ class Registry(unittest.TestCase):
         b, s = engines.ENGINES["basalt"], engines.ENGINES["strata"]
         self.assertEqual((b["dir"], b["families"], b["models"]), ("", ("nvidia_blackwell",), ("qwen4exp",)))
         self.assertEqual(s["dir"], "strata")
-        self.assertEqual(sorted(s["models"]), ["deepseek41", "qwen35moe", "qwen4exp"])
+        self.assertEqual(sorted(s["models"]), ["deepseek41", "qwen35moe", "qwen4exp", "qwen4exp_q4_lite"])
         self.assertEqual(set(s["families"]), {"nvidia_turing", "nvidia_ampere", "nvidia_ada", "nvidia_blackwell", "amd",
                                               "intel", "apple"})
         self.assertEqual(set(b["capabilities"]), set(engines.CAPABILITIES))
@@ -405,7 +405,7 @@ class WebTabs(unittest.TestCase):
             self.skipTest("node is needed to read the strings")
         strings = strings()
         used = {k for k in re.findall(r'T\(\s*"(eng\.[\w.]+)"', self.js) if not k.endswith(".")}
-        for name in ("max_context", "kv", "spec", "mtp", "expert_cache", "vram_reserve", "parallel", "tokenizer"):
+        for name in ("max_context", "kv", "spec", "mtp", "expert_cache", "vram_reserve", "vram_elastic", "parallel", "side_context", "tokenizer"):
             used |= {f"eng.c.{name}", f"eng.c.{name}.help"}
         used |= {f"eng.fam.{f}" for f in engines.FAMILIES}
         used |= {f"eng.state.{x}" for x in ("stopped", "starting", "loading", "running", "error", "installed", "not")}

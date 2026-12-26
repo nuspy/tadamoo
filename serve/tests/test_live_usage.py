@@ -61,6 +61,22 @@ class LiveRate(unittest.TestCase):
                 self.svc._progress(0, st=st)
             self.assertIn(want, out.getvalue())
 
+    def test_waiting_slot_does_not_print_the_readers_progress(self):
+        eng = self.svc.engine = ProcessEngine.__new__(ProcessEngine)
+        eng.batch = 2
+        eng._start_read()
+        eng._note_live("PL 1600 3838 3900 410.3")
+        st = {"started": time.time() - 10, "first_token": None, "prompt_tokens": 3838}
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            waiter = threading.Thread(target=self.svc._progress, args=(0,), kwargs={"st": dict(st, slot=1)})
+            waiter.start()
+            waiter.join()
+            self.svc._progress(0, st=dict(st, slot=0))
+        waiting, reading = out.getvalue().splitlines()
+        self.assertIn("s2 read  pp=3838 ", waiting)
+        self.assertNotIn("t/s", waiting)
+        self.assertIn("s1 read  pp=1600/3838 410t/s ", reading)
+
     def test_done_line_formats(self):
         from serve.service_core import done_line, request_timings
         last = {"prompt_ms": 1200.0, "decode_ms": 8560.0, "generated": 412, "reused": 3700,
@@ -404,7 +420,7 @@ class WebApp(unittest.TestCase):
         for icon in (b'"web/icon-32.png"', b'"web/icon-256.png"'):
             self.assertIn(icon, body)
         for path, want in (("/web/app.js", "javascript"), ("/web/app.css", "text/css"), ("/web/mark.svg", "image/svg+xml"),
-                           ("/web/icon-32.png", "image/png"), ("/web/icon-256.png", "image/png"), ("/web/salty-card-wave.webp", "image/webp"),
+                           ("/web/icon-32.png", "image/png"), ("/web/icon-256.png", "image/png"),
                            ("/fonts/geist-latin-wght.woff2", "font/woff2"),
                            ("/fonts/geist-mono-latin-wght.woff2", "font/woff2")):
             with self.subTest(path=path):

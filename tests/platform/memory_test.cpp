@@ -486,8 +486,9 @@ int guard_reclaim_cases() {
         return -1.0;
 #endif
     };
-    // half a GiB under the reading: inside the guard's lead without reading as low; set again on every poll, so the
-    // machine's own drift does not carry the reading out of the lead
+    // half a GiB under the physical-RAM reading the guard compares against: inside the guard's lead without reading as
+    // low (even when Windows commit charge is lower than free physical RAM); set again on every poll so drift does not
+    // carry the reading out of the lead
     auto near_floor = [] {
         // the guard reads the physical RAM (not the commit room, which a small page file can hold well below it)
         HostMemory m;

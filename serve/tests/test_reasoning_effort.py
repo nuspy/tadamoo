@@ -27,6 +27,7 @@ from serve.dialects.qwen4 import Qwen4
 from serve.dialects import Dialect
 from serve.router import Router
 from serve.service import Service
+from serve.tests.test_hy4flash_dialect import hy41_template
 from serve.util.text import ByteTokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -97,7 +98,8 @@ class Caps(unittest.TestCase):
                 try:
                     c.request("GET", "/props")
                     r = c.getresponse()
-                    self.assertEqual((r.status, json.loads(r.read())["chat_template_caps"]), (200, caps))
+                    self.assertEqual((r.status, json.loads(r.read())["chat_template_caps"]),
+                                     (200, {**caps, **svc.effort_caps()}))
                 finally:
                     c.close()
             finally:
@@ -125,7 +127,7 @@ def dialect_services(effort=None):
         ("qwen", Qwen(), TEMPLATE.read_text(encoding="utf-8")), ("qwen4", Qwen4(), ""), ("deepseek41", DeepSeek41(), ""),
         ("ernie55", Ernie55(), ""), ("mistral5", Mistral5(), ""),
         ("glm5next", Glm5Next(), fixture("glm5next_chat_template.jinja")),
-        ("hy4flash", Hy4Flash(), fixture("hy4_flash_chat_template.jinja")),
+        ("hy4flash", Hy4Flash(), fixture("hy4_flash_chat_template.jinja")), ("hy41flash", Hy4Flash(), hy41_template()),
         ("inkling2", Inkling2(), fixture("inkling2_chat_template.jinja")),
         ("gemma4", Gemma4(), fixture("gemma4_chat_template.jinja")),
         ("nemotronh", NemotronH(), fixture("nemotronh_chat_template.jinja")),
@@ -213,6 +215,7 @@ class EffortTiers(unittest.TestCase):
         self.assertEqual(svc.supported_efforts(), ["none"])
         self.assertIsNone(svc.default_effort())
         self.assertEqual(svc.model_entry()["reasoning"], {"supported_efforts": ["none"], "default_effort": None})
+        self.assertEqual(svc.effort_caps(), {"reasoning_effort_levels": [], "reasoning_effort_rejected": []})
 
     def test_derived_values_by_dialect(self):
         qwen4 = tier_service(Qwen4())
@@ -237,7 +240,7 @@ class EffortTiers(unittest.TestCase):
     def test_the_servers_reasoning_effort_is_the_default(self):
         for name, svc in dialect_services("low"):
             if svc.dialect.caps["supports_reasoning_effort"]:
-                self.assertEqual(svc.default_effort(), "low" if name != "hy4flash" else "high", name)   # Hy4's low is high
+                self.assertEqual(svc.default_effort(), "high" if name in ("hy4flash", "hy41flash") else "low", name)   # Hy4's low is high
         for name, svc in dialect_services("none"):
             if svc.dialect.caps["supports_reasoning_effort"]:
                 if name in ("mistral5", "museglimmer"):                 # always thinks: `none` asks for `low`

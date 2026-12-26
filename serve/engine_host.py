@@ -4,6 +4,8 @@
   HOST.stop()                          end the child and whatever it started
   HOST.status()                        {"engine", "phase": idle | starting | loading | running | error, "error", ...}
   HOST.forward(handler, method, path, body)   answer one /v1 request from the child (streams as it arrives)
+  HOST.ask(path, body)                 one POST to the child, its JSON answer
+  VramRoute(svc)                       what the VRAM broker asks for room: the running engine, whichever it is
   models(engine_id)                    the models the engine reads, found on this PC
 
 One engine runs at a time. While the child runs, this server keeps its port and relays the OpenAI and Anthropic routes
@@ -27,6 +29,8 @@ from serve.util.winjob import contain
 READY_S = 120.0             # the child's server printing its ready file
 LOAD_S = 900.0              # the model loading in it (Strata's own default wait)
 PROXIED_GET = ("/v1/models", "/models", "/v1/status", "/props", "/slots")
+CONTROL_POST = ("/sleep", "/wake", "/v1/vram")          # what the running engine does with its VRAM
+START_RESERVE_MIB = 700     # Strata's own --vram-reserve-mib when the config has none
 PROXIED_POST = ("/v1/chat/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses",
                 "/v1/images/generations")
 HOP = {"connection", "transfer-encoding", "keep-alive", "server", "date", "content-length"}
@@ -133,8 +137,16 @@ def build_config(model: str, values: dict, port: int, family: str | None = None)
     for name, value in values.items():
         if name == "tokenizer":
             continue
-        if name == "parallel":
-            cfg["parallel"] = value
+        if name in ("parallel", "side_context"):            # the child's server adds the technical session's slot itself
+            cfg[name] = value
+            if name == "side_context" and value:
+                flags.append("--side-context")
+            continue
+        if name == "vram_elastic":
+            cfg["vram_elastic"] = value == "on"
+            args = set_flag(args, "--vram-elastic", None)
+            if value == "on":
+                flags.append("--vram-elastic")
             continue
         flag = (DEEPSEEK_FLAGS if fam == "deepseek41" else {}).get(name) or FLAGS[name]
         if name == "expert_cache" and fam == "deepseek41":
@@ -152,11 +164,12 @@ def build_config(model: str, values: dict, port: int, family: str | None = None)
             if all((d / f).is_file() for f in ("vocab.json", "merges.txt", "token_type.json")):
                 tok = str(d)
                 break
-    if not tok or not all((Path(tok) / f).is_file() for f in ("vocab.json", "merges.txt", "token_type.json")):
+    if not tok or not (all((Path(tok) / f).is_file() for f in ("vocab.json", "merges.txt", "token_type.json"))
+                       or (fam == "qwen4exp_q4_lite" and (Path(tok) / "tokenizer.json").is_file())):
         raise Refused(400, "tokenizer_missing", "the model's tokenizer folder (with vocab.json, merges.txt and token_type.json) is needed: set it in the Strata tab")
     # the child listens on loopback only and this server checks the key, so the run config's own key and host go
     cfg = {k: v for k, v in cfg.items() if k not in ("api_key", "host", "port", "lib_dirs")}
-    cfg.update(exe=str(exe), args=args, cwd=str(exe.parent), tokenizer=str(tok), port=port, host="127.0.0.1",
+    cfg.update(exe=str(exe), args=args, cwd=str(_exe("strata").parent), tokenizer=str(tok), port=port, host="127.0.0.1",
                arch=fam, model_name=cfg.get("model_name") or spec["model_name"])
     return cfg, fam
 
@@ -178,6 +191,7 @@ class Host:
         self.proc: subprocess.Popen | None = None
         self.port = 0
         self.family = self.model = self.model_name = None
+        self.start_reserve = START_RESERVE_MIB
         self.since = 0.0
         self._gen = 0
 
@@ -240,6 +254,9 @@ class Host:
         run.mkdir(parents=True, exist_ok=True)
         cfg_path, ready, log = run / "run.json", run / "ready.json", run / "strata.log"
         cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        args = [str(a) for a in cfg["args"]]
+        given = args[args.index("--vram-reserve-mib") + 1] if "--vram-reserve-mib" in args[:-1] else ""
+        self.start_reserve = int(given) if given.isdigit() else START_RESERVE_MIB
         try:
             ready.unlink()
         except OSError:
@@ -247,7 +264,7 @@ class Host:
         bindir = Path(cfg["cwd"])
         if not (bindir / "serve" / "server.py").is_file():
             raise Refused(409, "binary_missing", f"the Python server is not in {bindir}: install the engine's files again")
-        env = {**os.environ, "PYTHONPATH": str(bindir), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1"}
+        env = {**os.environ, "PATH": str(bindir) + os.pathsep + os.environ.get("PATH", ""), "PYTHONPATH": str(bindir), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1"}
         cmd = [sys.executable, "-m", "serve.server", "--engine", "strata", "--config", str(cfg_path), "--host", "127.0.0.1",
                "--port", str(cfg["port"]), "--lazy", "--ready-file", str(ready.resolve())]
         logf = open(log, "wb")
@@ -325,6 +342,22 @@ class Host:
             self._stop_locked()
             return self.status()
 
+    def ask(self, path: str, body: dict, timeout: float = 330.0) -> tuple[int, dict]:
+        """(status, JSON body) of one POST to the child; Refused (503) when it is not serving or does not answer."""
+        st = self.status()
+        if st["phase"] != "running":
+            raise Refused(503, "not_running", f"the {st['engine']} engine is not running", "server_error")
+        c = http.client.HTTPConnection("127.0.0.1", st["port"], timeout=timeout)
+        try:
+            c.request("POST", path, body=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+            r = c.getresponse()
+            data = json.loads(r.read() or b"{}")
+        except (OSError, ValueError, http.client.HTTPException) as e:
+            raise Refused(503, "no_answer", f"the {st['engine']} engine did not answer: {e}", "server_error") from None
+        finally:
+            c.close()
+        return r.status, data if isinstance(data, dict) else {}
+
     # -- relaying the /v1 routes ----------------------------------------------------------------------------
 
     def forward(self, h, method: str, target: str, body: bytes | None = None) -> None:
@@ -367,6 +400,53 @@ class Host:
 
 
 HOST = Host()
+
+
+class ModelBusy(RuntimeError):
+    """The child is answering a request (the broker reads the name of the class)."""
+
+
+class VramRoute:
+    """The ModelService as the VRAM broker sees it (loaded, loading, vram, vram_reserve), answered by the engine that runs: the hosted
+    one while it is active, else Basalt-Plus's own service."""
+
+    def __init__(self, svc, host: Host | None = None) -> None:
+        self.__dict__.update(_svc=svc, _host=host or HOST, _reserve=(None, None))
+
+    def __getattr__(self, name):
+        return getattr(self._svc, name)
+
+    def __setattr__(self, name, value):
+        setattr(self._svc, name, value)
+
+    def loaded(self) -> bool:
+        return self._host.active() or self._svc.loaded()
+
+    @property
+    def loading(self) -> bool:
+        return self._host.status()["phase"] in ("starting", "loading") if self._host.active() else bool(getattr(self._svc, "loading", False))
+
+    @property
+    def vram_reserve(self):
+        if not self._host.active():
+            return getattr(self._svc, "vram_reserve", None)
+        port, asked = self._reserve                         # what was asked of this very child
+        return asked if port == self._host.port and asked is not None else self._host.start_reserve
+
+    @vram_reserve.setter
+    def vram_reserve(self, value) -> None:
+        if not self._host.active():
+            self._svc.vram_reserve = value
+
+    def vram(self, reserve_mib):
+        if not self._host.active():
+            return self._svc.vram(reserve_mib)
+        status, out = self._host.ask("/v1/vram", {"reserve_mib": reserve_mib})
+        if status == 200:
+            self.__dict__["_reserve"] = (self._host.port, reserve_mib)
+            return out
+        text = str((out.get("error") or {}).get("message") or f"HTTP {status}")
+        raise (ModelBusy if status in (409, 429, 503) else ValueError)(text)
 
 
 def load_request(engine_id: str, req: dict) -> dict:

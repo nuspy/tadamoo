@@ -11,6 +11,7 @@
       list: [32768, 65536, 131072, 232000, 262144, 524288, 1048576] },
     { group: "context", name: "engine.kv", kind: "choice", options: ["fp16", "int8", "nvfp4", "k8v5", "k8v4"] },
     { group: "context", name: "kv-ram-auto", kind: "bool", virtual: true },       // "auto" in engine.kv-resident: the Loader decides the split
+    { group: "context", name: "kv-ram-host", kind: "bool", virtual: true },       // "host" in engine.kv-resident: Mistral 5 and Muse Glimmer
     { group: "context", name: "engine.kv-resident", kind: "int", min: 0, max: 262144, step: 1024 },
     { group: "context", name: "engine.rope-scaling", kind: "choice", options: ["none", "linear", "yarn"], defText: "d.model" },
     { group: "context", name: "engine.rope-scale", kind: "num", min: 1, max: 1024, step: "any" },
@@ -95,7 +96,7 @@
   const GiBn = 2 ** 30;
   const gib = n => nfmt(n / GiBn, 1);
   let INFO = null, PROF = null, seq = 0, timer = 0, poll = 0;
-  const RX = "engine.relaxed-drafting", SIDE = "server.side-slot", KVAUTO = "kv-ram-auto", KVRES = "engine.kv-resident";
+  const RX = "engine.relaxed-drafting", SIDE = "server.side-slot", KVAUTO = "kv-ram-auto", KVHOST = "kv-ram-host", KVRES = "engine.kv-resident";
   const fallback = { "engine.relaxed-drafting": "off", "server.vision": "off", "server.vision-projector": "auto", "server.vision-hold": "keep", "engine.kv": "fp16", "engine.ple-io": "ram", "engine.script-filter": "off" };
 
   /* ---- the form: the model's own groups go in the Model section, under the model to load; the others below it ---- */
@@ -264,7 +265,7 @@
       if (isNum(f)) { const n = Number(raw.replace(",", ".")); out[f.name] = Number.isFinite(n) ? n : raw; continue; }
       out[f.name] = f.kind !== "path" && /^\d+$/.test(raw) ? Number(raw) : raw;
     }
-    out[KVRES] = TadamooKvRam.toValue(el(KVAUTO).checked, out[KVRES]);
+    out[KVRES] = TadamooKvRam.toValue(el(KVAUTO).checked, out[KVRES], el(KVHOST).checked);
     if (!el("mtp").checked) out["engine.spec"] = 0;
     else if (out["engine.spec"] == null || out["engine.spec"] < 2) out["engine.spec"] = 7;
     out[CV] = cvecValue();
@@ -310,7 +311,8 @@
     cvecWrite(v[CV]);
     const kvAuto = TadamooKvRam.isAuto(v[KVRES]);
     el(KVAUTO).checked = kvAuto;
-    if (kvAuto) el(KVRES).value = "";
+    el(KVHOST).checked = TadamooKvRam.isHost(v[KVRES]);
+    if (kvAuto || el(KVHOST).checked) el(KVRES).value = "";
     const spec = Number(v["engine.spec"] ?? 0);
     el("mtp").checked = spec >= 2;
     if (spec < 2) el("engine.spec").value = "";
@@ -367,6 +369,7 @@
     box.innerHTML = parts.join("");
     box.hidden = !parts.length;
   }
+  let KV_BY_HOST = null;             // whether the selected model keeps its KV cells in RAM whole (the plan's "kv_by_host")
   let MODEL_NO = new Set();           // the fields the selected model's engine has no flag for (the plan's "unavailable")
   function syncMtp() {
     $$("[data-model-off]").forEach(e => { e.disabled = false; delete e.dataset.modelOff; });
@@ -400,7 +403,10 @@
     el("mtp").disabled = rx && el("mtp").checked;
     // KV cache in RAM: the automatic switch takes the cell count out of the user's hands; k8v4 cannot be streamed at all
     const kvf = el("engine.kv").value || ((INFO && INFO.defaults) || {})["engine.kv"] || "fp16";
-    const kvs = TadamooKvRam.state(kvf, el(KVAUTO).checked);
+    const kvs = TadamooKvRam.state(kvf, el(KVAUTO).checked, KV_BY_HOST, el(KVHOST).checked);
+    $(`.field[data-name="${KVHOST}"]`).hidden = !kvs.hostShown;
+    if (KV_BY_HOST !== null) el(KVHOST).checked = !!kvs.host;       // before the first plan the model is not known: what was saved stays
+    el(KVHOST).disabled = kvs.hostLocked !== false;
     el(KVAUTO).checked = kvs.auto;
     el(KVAUTO).disabled = kvs.autoLocked;
     el(KVRES).disabled = kvs.numberLocked || bad.has(KVRES) || no.has(KVRES);
@@ -454,11 +460,11 @@
     const host = kvPlan ? ((kvPlan.ram && kvPlan.ram.items) || []).find(i => i.key === "kv_host") : null;
     const gbHost = host ? gib(host.bytes) : "0";
     let text;
-    const mode = TadamooKvRam.state(kvf, el(KVAUTO).checked).note;
+    const mode = TadamooKvRam.state(kvf, el(KVAUTO).checked, KV_BY_HOST, el(KVHOST).checked).note;
     if (mode === "k8v4") text = T("kvram.k8v4");
     else if (mode === "auto") {
       const cells = kvPlan && kvPlan.kv_auto ? kvPlan.kv_auto.cells : null;
-      text = cells == null ? T("kvram.auto.wait") : cells > 0 ? T("kvram.auto.some", nfmt(cells), gbHost) : T("kvram.auto.none");
+      text = kvPlan && kvPlan.kv_auto && kvPlan.kv_auto.host ? T("kvram.auto.host", gbHost) : cells == null ? T("kvram.auto.wait") : cells > 0 ? T("kvram.auto.some", nfmt(cells), gbHost) : T("kvram.auto.none");
     } else text = host && host.bytes > 0 ? T("kvram.manual.some", gbHost) : T("kvram.manual.none");
     box.textContent = text;
   }
@@ -472,7 +478,7 @@
     // what the memory settings did to the figures: the KV split, the resident budget, the caches' formula
     const gb = n => gib(n || 0);
     const noteText = n => T("pn." + n.code, ...({
-      kv_stream: [nfmt(n.cells), gb(n.vram), gb(n.host)], kv_fits: [nfmt(n.cells)], kv_k8v4: [], kv_auto: [nfmt(n.cells)], kv_auto_fits: [], mmap_wins: [], side: [nfmt(n.context), gb(n.kv)],
+      kv_stream: [nfmt(n.cells), gb(n.vram), gb(n.host)], kv_fits: [nfmt(n.cells)], kv_k8v4: [], kv_auto: [nfmt(n.cells)], kv_auto_fits: [], kv_host: [gb(n.host)], mmap_wins: [], side: [nfmt(n.context), gb(n.kv)],
       budget: [gb(n.bytes)], caches: [nfmt(n.checkpoints), nfmt(n.slots), gb(n.parked)],
     }[n.code] || []));
     const pnotes = (p.notes || []).map(noteText);
@@ -621,7 +627,7 @@
       const n = ++seq;
       try {
         const p = await plan(readForm());
-        if (n === seq) { MODEL_NO = new Set(p.unavailable || []); syncMtp(); renderSide("#ld-side", p, "loader"); markField(""); }
+        if (n === seq) { MODEL_NO = new Set(p.unavailable || []); KV_BY_HOST = !!p.kv_by_host; syncMtp(); renderSide("#ld-side", p, "loader"); markField(""); }
       } catch (e) {
         if (n !== seq) return;
         const name = FIELDS.find(f => e.message.startsWith(f.name + ":"));
@@ -883,7 +889,7 @@
     }).join("");
     const m = modelNow();
     if (m && !(INFO.plan && INFO.plan.model && INFO.plan.model.path && INFO.plan.model.path.replace(/\\/g, "/").toLowerCase() === m.toLowerCase())) replan();
-    else { MODEL_NO = new Set(INFO.unavailable || []); syncMtp(); renderSide("#ld-side", INFO.plan, "loader"); }
+    else { MODEL_NO = new Set(INFO.unavailable || []); KV_BY_HOST = INFO.plan ? !!INFO.plan.kv_by_host : null; syncMtp(); renderSide("#ld-side", INFO.plan, "loader"); }
     await refreshProfiles();
     if (["waiting", "stopping", "starting", "calibrating", "voice"].includes((INFO.status || {}).phase)) watch();
     if (viewOn === "loader") applyStart();

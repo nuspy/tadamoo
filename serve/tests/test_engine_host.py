@@ -238,6 +238,73 @@ class Activate(Base):
             c.close()
 
 
+class Vram(Base):
+    """What Strata does at run time: the elastic expert cache, sleep and wake, the technical session."""
+
+    def test_the_controls_reach_the_childs_config(self):
+        code, _, _ = self.start(values={"vram_elastic": "on", "side_context": 30000, "parallel": 2, "vram_reserve": 900})
+        self.assertEqual(code, 202)
+        self.running()
+        st = json.loads(self.get("/v1/status")[1])
+        self.assertEqual((st["vram_elastic"], st["side_context"], st["parallel"]), (True, 30000, 2))
+        self.assertEqual(engine_host.HOST.start_reserve, 900)
+
+    def test_sleep_wake_and_the_reserve_go_to_the_running_engine(self):
+        self.start(values={"vram_elastic": "on"})
+        self.running()
+        self.assertEqual(self.req("POST", "/sleep", {})[1], {"status": "asleep"})
+        self.assertEqual(self.req("POST", "/wake", {})[1], {"status": "awake"})
+        code, out = self.req("POST", "/v1/vram", {"reserve_mib": 4000})
+        self.assertEqual((code, out["asked"]), (200, [4000]))
+
+    def test_the_broker_borrows_from_strata_and_gives_it_back(self):
+        from serve import vram_broker
+        self.start(values={"vram_elastic": "on"})
+        self.running()
+        basalt = mock.Mock(vram_reserve=123)
+        route = engine_host.VramRoute(basalt)
+        self.assertTrue(route.loaded())
+        free = [800]
+        b = vram_broker.VramBroker(route, probe=lambda: free[0], start_reserve=lambda: engine_host.HOST.start_reserve, timer=False)
+        real = route.vram
+        route.__dict__["vram"] = lambda mib: (free.__setitem__(0, mib or 700), real(mib))[1]
+        got = b.acquire("voice", 3000)
+        self.assertTrue(got["ok"], got)
+        self.assertEqual(route.vram_reserve, 3700)                             # Strata's own 700 and what the voice asked
+        b.release(got["lease"]["id"])
+        self.assertEqual(engine_host.HOST.ask("/v1/vram", {"reserve_mib": 1})[1]["asked"], [3700, 700, 1])
+        basalt.vram.assert_not_called()
+
+    def test_without_strata_the_broker_asks_basalt(self):
+        basalt = mock.Mock(vram_reserve=123, loading=False)
+        route = engine_host.VramRoute(basalt)
+        self.assertEqual((route.vram_reserve, route.loading), (123, False))
+        route.vram(5)
+        route.vram_reserve = 9
+        basalt.vram.assert_called_once_with(5)
+        self.assertEqual(basalt.vram_reserve, 9)
+
+    def test_qwen4_runs_the_program_of_its_shape(self):
+        self.assertEqual(self.start(arch="qwen4exp_q4_lite")[0], 202)
+        self.running()
+        from serve import userdata
+        cfg = json.loads((userdata.path("strata-run") / "run.json").read_text(encoding="utf-8"))
+        self.assertEqual(Path(cfg["exe"]).parent.name, "qwen4")
+        self.assertEqual(Path(cfg["cwd"]).name, "strata")                       # the server and the libraries are there
+        self.assertEqual(engine_host.HOST.status()["family"], "qwen4exp_q4_lite")
+
+    def test_the_program_for_qwen4_is_copied_in_its_folder(self):
+        src = fake_strata.make_source(self.tmp / "src")
+        self.assertIn("qwen4/strata" + fake_strata.EXE, [to for _, to in engine_install.plan_files(src, "strata")])
+
+    def test_values_that_cannot_be(self):
+        for bad in ({"vram_elastic": "yes"}, {"side_context": 10}, {"side_context": True}):
+            with self.assertRaises(ValueError):
+                engines.check_values("strata", bad, "qwen4exp")
+        with self.assertRaisesRegex(ValueError, "side_context"):
+            engines.check_values("strata", {"side_context": 4096}, "qwen35moe")
+
+
 class Refusals(Base):
     def test_not_installed(self):
         cfg = fake_strata.run_config(self.tmp)

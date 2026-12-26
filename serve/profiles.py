@@ -534,8 +534,8 @@ def export() -> dict:
     return {"format": "basalt-profiles", "version": 1, "load": _read()["load"]}
 
 
-def _kv_auto_now(values: dict, model: str | None, reserve_mib: int | None) -> int:
-    """The cells of KV kept in VRAM that "KV cache in RAM: automatic" comes to for `model` on this PC now (0: all in VRAM,
+def _kv_auto_now(values: dict, model: str | None, reserve_mib: int | None):
+    """The cells of KV kept in VRAM that "KV cache in RAM: automatic" comes to for `model` on this PC now (0: all in VRAM, "host": all in RAM,
     also when the model or the memory cannot be read)."""
     facts = _model_facts(model, None)
     if not facts:
@@ -543,10 +543,10 @@ def _kv_auto_now(values: dict, model: str | None, reserve_mib: int | None) -> in
     if reserve_mib is not None:
         values = {**values, "engine.vram-reserve-mib": reserve_mib}
     try:
-        cells = (loader.plan(values, facts, loader.system_now())["kv_auto"] or {}).get("cells", 0)
+        cells = loader.kv_auto_value(loader.plan(values, facts, loader.system_now()))
     except (OSError, ValueError, KeyError):
         return 0
-    return int(cells)
+    return cells if loader.is_kv_host(cells) else int(cells)
 
 
 def apply(name: str, config: str, model: str | None = None, reserve_mib: int | None = None) -> dict:

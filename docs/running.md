@@ -51,8 +51,9 @@ with a 400 that names the length.
 Each slot normally keeps up to three checkpoints (end of the system prompt, last two turns), so requests that share a long system prompt read it once,
 and a turn that follows a client's side request in the same slot (a guess at the next message, sent with the chat so far) resumes
 from the turn before it. The slots share a pool of page-locked RAM. One block is set aside for a save. If the remaining
-blocks hold at most one checkpoint per slot, the server warns at startup. The first checkpoint of each chain
-is evicted last. Together they can fill the pool and leave no room for even the newest turn.
+blocks hold at most one checkpoint per slot, the server warns at startup. The pool normally evicts roots last.
+If that would discard a turn as soon as it is saved, the pool drops the oldest lone root of an idle slot
+instead, if one is available. Returning to that idle conversation may then require a longer read.
 Use fewer slots, or raise `--checkpoint-pool-mib` if the pool limit is binding and host RAM permits.
 
 On one card, `--prompt-cache-every N` (off by default) keeps up to four checkpoints inside a long message at multiples of N.
@@ -83,7 +84,7 @@ images and checkpoints. It becomes the newest park; restoring it uses the older 
 not be bitwise identical to the outgoing state.
 
 The engine tokenizes every prompt and matches it against what each slot holds, its checkpoints and the parked conversations. A reply
-the client sends back unchanged continues them even when the model wrote it in other pieces than the tokenizer cuts (not with images).
+the client sends back unchanged continues them even when the model wrote it in other pieces than the tokenizer cuts.
 
 ### Session affinity
 
@@ -92,10 +93,13 @@ the K/V already there. A text turn that omits the previous reply's thinking stil
 keeps the latest turn checkpoint. Sharing only the system prompt does not suffice.
 The session is the first of these headers that is set, then the request body's `session_id`: `x-llm-flow-id`,
 `x-claude-code-session-id`, `x-session-id`, `x-session-affinity`, `x-grok-conv-id`, `x-grok-session-id`. A request with none picks a
-slot by the longest shared prefix, then the least recently used. A session may hold several slots: a client may send one session id for a
+slot by the longest shared prefix, then the least recently used; an empty slot can take precedence over a short shared prefix. A session may hold several slots: a client may send one session id for a
 session and its parallel subagents (Claude Code's `x-claude-code-session-id`, OpenCode's `X-Session-Id` and `x-session-affinity`, which
 name the parent session), and each conversation keeps the slot its K/V is in. A request that continues none of the session's own slots
 takes an unowned one first, then an empty idle slot before displacing one of its own conversations.
+If a parallel agent would replace a long conversation for only a short shared prefix, it can take a shorter
+slot from an older session first. That session must be entirely idle and have another slot left. Returning
+to its displaced conversation can require a restore or reread.
 
 ### Prompts beside decoding slots
 
@@ -173,7 +177,7 @@ view, not a transaction across all engine and router state; `/metrics`, `/slots`
 for external clients. Each SSE endpoint permits up to eight concurrent clients. The Logs tab receives live console
 lines from `/api/logs/stream`, reconnects from its last cursor, and reports server restarts or lines lost from the
 bounded buffer. Both log endpoints require the API key when one is configured; the page sends it in the Authorization
-header. The chat, Salty, the Benchmark, the Share card and the Requests page are on [the web console](console.md). The top of
+header. The chat, the Benchmark and the Requests page are on [the web console](console.md). The top of
 the page always shows:
 
 
@@ -242,7 +246,7 @@ the model controls (`/load`, `/unload`, `/sleep`, `/wake`, `/v1/load`, `/v1/unlo
 `/v1/vram`, `/v1/trace`, `/v1/cache/clear`, `/api/pricing`, `/api/totals-reset`). `--port` serves everything else: `/v1/*`, the Anthropic
 paths, Kobold, the tokenizer routes, `/metrics`, `/props`, `/slots`. Each answers 404 for the other's routes;
 `/health` and `/api/health` answer on both. `--api-key` guards both as on one port: the page loads without it, its data
-needs it. The chat, Salty and the Benchmark call `--port` at the host the browser opened the page by (or at `--host` when
+needs it. The chat and the Benchmark call `--port` at the host the browser opened the page by (or at `--host` when
 that is one address other than `--web-host`), and the API port lets the page in through CORS without a `--cors-origin`.
 `--open` opens the page's port. A port in use stops the start, naming its flag, and so do `--web-port` equal to `--port`
 and `--web-host` without `--web-port`.
@@ -275,7 +279,7 @@ queue and in free RAM above the guard. The writer releases that RAM after the wr
 Qwen4-35B-A3B tokens with int8 KV take about 12 GiB. A queue of 16384 MiB can hold one such snapshot if enough
 RAM and disk space are available. The limit reserves no memory.
 
-Zero disables queueing. A supported session can still write directly under memory pressure as described below.
+Zero disables queueing; a supported session still writes directly over the queue cap unless `image` mode is forced ([configuration](configuration/index.md#conversation-cache)).
 To disable disk caching, set `--conversation-cache-disk-mib 0`. Check the log for the limit that prevented a save.
 
 Qwen3.8-Flash-Next writes a conversation whose whole image free RAM does not admit, or whose image is more than the RAM tier's whole
@@ -327,7 +331,8 @@ With several configured models the hold covers the router, and wake returns to t
 ### One model: `POST /sleep` and `POST /wake` with `{"model": NAME}`
 
 Naming a model sleeps or wakes that model alone, as `--idle-sleep` does it: its VRAM is freed, its process, RAM and
-conversations stay, and its next request wakes it. There is no hold: the other models keep serving, and inference,
+conversations stay, and its next request wakes it. An adapter entry shares its base model's engine: sleeping either sleeps
+both. There is no hold: the other models keep serving, and inference,
 swaps and `/load` go on as usual. Every replica of a pooled model sleeps or wakes. The router runs it between that
 model's requests, never during a swap, an unload, a load or another sleep. The answers are those above: `200` with
 `asleep` or `awake`, `409 busy` while the model has a request running or queued (or another model is swapping or
@@ -438,6 +443,7 @@ Basalt refuses settings that would leave the machine without memory, and never s
 identical embeddings. All of them read the projector in place from the model file's `vision/mmproj` section. The text can still
 differ between modes: the sidecar's VRAM cost shrinks the expert cache, and which experts run on the GPU or the CPU shifts the
 last bits of the logits, so a greedy answer can fork after some tokens (`dynamic` does the same with a different cache size).
+The Qwen models read a picture's transparent pixels over white.
 
 | Mode | Encoder runs | VRAM cost | Fresh-image latency |
 | --- | --- | --- | --- |
@@ -460,8 +466,8 @@ images a request may name: [image sources](configuration/image-sources.md). An i
 
 ## Video
 
-With image input on, Qwen4-35B-A3B, Qwen3.8-Flash-Next, Qwen3.8-27B and Muse Glimmer 1.5 30B read video (DeepSeek, Hy4-flash, Inkling 2 Mini, ERNIE-5.5-Flash, Gemma 4 and Mistral 5 Nano do not). A user message names a video as it names an image, from
-the same [sources](configuration/image-sources.md):
+With image input on, Qwen4-35B-A3B, Qwen3.8-Flash-Next, Qwen3.8-27B and Muse Glimmer 1.5 30B read video (DeepSeek, Hy4-flash, Inkling 2 Mini, ERNIE-5.5-Flash, Gemma 4 and Mistral 5 Nano do not). A user message or a tool result names a video as it names an
+image, from the same [sources](configuration/image-sources.md):
 
 | API | Part |
 | --- | --- |

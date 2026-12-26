@@ -224,6 +224,7 @@
    },
    "fits": true,
    "kv_auto": null,
+   "kv_by_host": false,
    "kv_bytes_per_token": 8720,
    "notes": [],
    "parallel": 1,
@@ -446,6 +447,7 @@
    },
    "fits": true,
    "kv_auto": null,
+   "kv_by_host": false,
    "kv_bytes_per_token": 14480,
    "notes": [
     {
@@ -695,6 +697,7 @@
    "vram_total": 34359738368
   },
   "kv_auto": null,
+  "kv_by_host": false,
   "kv_bytes_per_token": 14480,
   "model": {
    "context_length": 262144,

@@ -318,7 +318,7 @@ def load(svc, req: dict, voice_done: bool = False) -> dict:
             return first
     p = evaluate(svc, merged, model=model, voice_commit=voice_commit)
     if auto_kv:
-        cells = (p.get("kv_auto") or {}).get("cells", 0)
+        cells = loader.kv_auto_value(p)
         values = {**values, "engine.kv-resident": cells}
         merged = {**merged, "engine.kv-resident": cells}
     if not p["fits"] and not force:

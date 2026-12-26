@@ -40,7 +40,7 @@ ENGINES: dict[str, dict] = {
         "id": "strata", "label": "Strata", "dir": "strata", "binary": "strata",
         "families": ("nvidia_turing", "nvidia_ampere", "nvidia_ada", "nvidia_blackwell", "amd", "intel", "apple"),
         "sm": ("7.5", "8.6", "8.9", "12.0"),
-        "models": ("qwen4exp", "qwen35moe", "deepseek41"),
+        "models": ("qwen4exp", "qwen4exp_q4_lite", "qwen35moe", "deepseek41"),
         "capabilities": {},          # filled below from FAMILIES
     },
 }
@@ -52,7 +52,12 @@ FAMILIES: dict[str, dict] = {
     "qwen4exp": {"exe": "strata", "model_name": "qwen3.8-flash-next",
                  "capabilities": {"reserve_slider": True, "context_kv": True, "speed_spec": True, "expert_cache": True,
                                   "vision": True, "profiles": True, "calibrate": False},
-                 "controls": ("max_context", "kv", "spec", "expert_cache", "vram_reserve", "parallel")},
+                 "controls": ("max_context", "kv", "spec", "expert_cache", "vram_reserve", "vram_elastic", "parallel", "side_context")},
+    # the same program compiled for the shape of Qwen4-35B-A3B: Strata's server tells it by its folder, the program keeps its name
+    "qwen4exp_q4_lite": {"exe": "qwen4/strata", "model_name": "qwen4-35b-a3b",
+                         "capabilities": {"reserve_slider": True, "context_kv": True, "speed_spec": True, "expert_cache": True,
+                                          "vision": True, "profiles": True, "calibrate": False},
+                         "controls": ("max_context", "kv", "spec", "expert_cache", "vram_reserve", "vram_elastic", "parallel", "side_context")},
     "qwen35moe": {"exe": "strata-q36", "model_name": "qwen3.6-35b-a3b",
                   "capabilities": {"reserve_slider": False, "context_kv": True, "speed_spec": True,
                                    "expert_cache": False, "vision": True, "profiles": True, "calibrate": False},
@@ -230,6 +235,12 @@ def check_values(engine_id: str, values, family: str | None = None) -> dict:
         if name == "kv":
             if value not in KV_CHOICES:
                 raise ValueError(f"kv: one of {', '.join(KV_CHOICES)}")
+        elif name == "vram_elastic":
+            if value not in ("on", "off"):
+                raise ValueError("vram_elastic: on or off")
+        elif name == "side_context":
+            if isinstance(value, bool) or not isinstance(value, int) or (value != 0 and value < 1024):
+                raise ValueError("side_context: 0 (no technical session) or 1024 tokens or more")
         elif name == "tokenizer":
             if not isinstance(value, str):
                 raise ValueError("tokenizer: a folder path")

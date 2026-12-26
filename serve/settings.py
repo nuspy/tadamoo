@@ -15,6 +15,7 @@ from serve.config import RUNNING_MAX, REMOVED_ENGINE_KEYS, REMOVED_SERVER_KEYS, 
 from serve.engine.vision import VISION_MODES, vision_mode
 
 KV_MODES = ("fp16", "int8", "nvfp4", "k8v5", "k8v4")                    # the engine's --kv
+KV_HOST = "host"                       # kv-resident's word for the models that keep the KV cells in RAM mapped into the GPU
 RENAMED_KV = {"q4_0": "nvfp4", "q4": "nvfp4"}                          # q4_0 left the engine; nvfp4 takes the same bytes per token
 SPEC_MAX = 8                                         # kVerifyMaxT: the longest verify window
 CONTEXT_MAX = 2147483647 - 8                         # the engine keeps positions below 2^31
@@ -313,6 +314,8 @@ def check_value(section: str, key: str, value):
             raise ValueError(f"{what}: one of {', '.join(PLE_IO_MODES)}, not {value!r}")
         return text
     if key == "kv-resident":
+        if isinstance(value, str) and value.strip().lower() == KV_HOST:      # Mistral 5 and Muse Glimmer: the KV cells in RAM
+            return KV_HOST
         try:
             n = _whole(value, what, 0, CONTEXT_MAX)
         except ValueError:
