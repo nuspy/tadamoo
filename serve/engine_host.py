@@ -265,6 +265,7 @@ class Host:
         if not (bindir / "serve" / "server.py").is_file():
             raise Refused(409, "binary_missing", f"the Python server is not in {bindir}: install the engine's files again")
         env = {**os.environ, "PATH": str(bindir) + os.pathsep + os.environ.get("PATH", ""), "PYTHONPATH": str(bindir), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1"}
+        env.pop("CUDA_LAUNCH_BLOCKING", None)   # a debugging variable: with it the engine's decode windows never start and the load hangs
         cmd = [sys.executable, "-m", "serve.server", "--engine", "strata", "--config", str(cfg_path), "--host", "127.0.0.1",
                "--port", str(cfg["port"]), "--lazy", "--ready-file", str(ready.resolve())]
         logf = open(log, "wb")
