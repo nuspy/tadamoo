@@ -352,7 +352,8 @@ int main() {
     {
         basalt::platform::set_env("CUDA_VISIBLE_DEVICES", "1,0");
         bool known = false;
-        const std::vector<GpuCard> v = visible_gpus(known);
+        std::vector<GpuCard> v = visible_gpus(known);
+        for (GpuCard& c : v) c.cc_major = c.cc_minor = 0;   // the numbering is checked, not whether this PC's card can run the engine
         CHECK(known && v.size() == 2);
         if (v.size() == 2) {
             CHECK_STR(v[0].token, "1");

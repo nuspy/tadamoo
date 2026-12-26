@@ -1,4 +1,4 @@
-"""Pack a Strata built for TaDaMoo (branch `tadamoo` of nuspy/Strata-GUI) into the zip the Loader installs (Models, RTX 30/40, Install).
+"""Pack a Strata built for TaDaMoo (branch `tadamoo` of nuspy/Strata-GUI) into the zip the Loader installs (Models, Strata, Install).
 
   python tools/strata/package.py --strata C:/src/strata --build build/cuda130 --qwen4 build/cuda130q4 --cuda C:/cuda/13.0.2 --out dist/TaDaMoo-Strata.zip
 
