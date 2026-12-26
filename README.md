@@ -268,7 +268,7 @@ Run the setup, open TaDaMoo, say hello.
 
 <h2 id="andrea">Built by Andrea Taini</h2>
 
-One person, about 500 hours. Write to me at **[a.taini@gmail.com](mailto:a.taini@gmail.com)** if you want to:
+One person, about 5000 hours. Write to me at **[a.taini@gmail.com](mailto:a.taini@gmail.com)** if you want to:
 
 - **use it in a company** with US$10 million or more in yearly revenue (you need a licence, and I answer fast);
 - **hire me** or build something together;
