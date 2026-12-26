@@ -41,7 +41,7 @@ and the internet the first time (Python installer from python.org, wheels from P
   app calls them for "server only" and "stop"; the user does not start them.
 * After the files are copied, InstallForge runs `tools\windows\desktop\publish\TaDaMooSetup.exe` (also self-contained, it
   needs no Python). It:
-  1. looks for a 64-bit Python 3.10-3.14 with `venv` and `pip` (registry, then `PATH`; the Microsoft Store stub is not
+  1. looks for a 64-bit Python 3.12-3.14 with `venv` and `pip` (registry, then `PATH`; the Microsoft Store stub is not
      one), preferring the bundled version, then one outside a user profile;
   2. if there is none, installs the bundled Python for all users (`setup\python`, signature checked at build time, hash
      checked at install time; no `PATH` change, no `py` launcher);

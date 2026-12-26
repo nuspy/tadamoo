@@ -44,7 +44,7 @@ the ESP32 firmware (never compiled), the virtual camera and the GPU engines are 
 - **Windows 10 or 11 x64** (WDDM driver) or **Linux x86-64** for the engine, the server and the web UI. The scripts and
   the app are Windows only.
 - Enough RAM for the experts that do not fit in VRAM (about 50 GiB for the 3-bit files, with resident experts).
-- Python 3.10 or newer with the packages of `requirements.txt`, in a virtual environment `.venv` in the repository
+- Python 3.12, 3.13 or 3.14 with the packages of `requirements.txt`, in a virtual environment `.venv` in the repository
   folder (`python -m venv .venv` then `.venv\Scripts\pip install -r requirements.txt`).
 - For the app: the .NET 8 Desktop Runtime and Microsoft Edge WebView2 Runtime (without WebView2 the app opens the
   web UI in the default browser).

@@ -551,7 +551,7 @@ sealed class ProgressForm : Form
 sealed class Installer
 {
     // The Python versions the pinned packages (requirements.txt) have wheels for.
-    const int MinMinor = 10, MaxMinor = 14;
+    const int MinMinor = 12, MaxMinor = 14;      // the range of requires-python in pyproject.toml
     static readonly string[] ImportCheck = { "numpy", "jinja2", "markupsafe", "regex", "yaml", "tqdm", "PIL", "psutil", "cryptography", "tkinter" };       // tkinter: the dictation and smart clipboard icons are drawn with it
 
     // The steps of a run, in order, as Step() announces them: the setup window shows them as done, running and still to do.
@@ -585,7 +585,7 @@ sealed class Installer
             var py = FindPython(bundled?.Minor);
             if (py == null)
             {
-                log.Line(Tr.T("Nessun Python adatto (64 bit, 3.10-3.14, con venv e pip).", "No suitable Python (64-bit, 3.10-3.14, with venv and pip)."));
+                log.Line(Tr.T("Nessun Python adatto (64 bit, 3.12-3.14, con venv e pip).", "No suitable Python (64-bit, 3.12-3.14, with venv and pip)."));
                 if (bundled == null) throw new Exception(Tr.T("Python non c'è e il pacchetto non ne contiene uno (setup\\python).", "Python is missing and the package carries none (setup\\python)."));
                 Step(Tr.T($"Installo Python {bundled.Version}…", $"Installing Python {bundled.Version}…"));
                 if (!o.DryRun) InstallBundledPython(bundled);
@@ -766,9 +766,10 @@ sealed class Installer
     {
         if (File.Exists(VenvPy) && !o.DryRun)
         {
-            var (c, _) = Capture(VenvPy, "-c \"import sys\"", 30000);
+            // An older setup accepted Python 3.10 and 3.11: an environment made with one of them is made again.
+            var (c, _) = Capture(VenvPy, $"-c \"import sys; sys.exit(0 if (3, {MinMinor}) <= sys.version_info[:2] <= (3, {MaxMinor}) else 1)\"", 30000);
             if (c == 0) { log.Line(Tr.T(".venv esiste già e funziona: lo riuso.", ".venv exists and works: reused.")); return; }
-            log.Line(Tr.T(".venv esiste ma non parte: lo ricreo.", ".venv exists but does not start: recreating it."));
+            log.Line(Tr.T(".venv esiste ma non parte o ha un Python non adatto: lo ricreo.", ".venv exists but does not start or has an unsuitable Python: recreating it."));
             if (!Venv.EndsWith(".venv", StringComparison.OrdinalIgnoreCase)) throw new Exception("refusing to delete " + Venv);
             Directory.Delete(Venv, true);
         }

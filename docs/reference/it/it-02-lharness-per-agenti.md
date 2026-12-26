@@ -277,7 +277,7 @@ telefono, il firmware ESP32 (mai compilato), la camera virtuale e i motori su GP
 - **Windows 10 o 11 x64** (driver WDDM) o **Linux x86-64** per motore, server e interfaccia web. Script e app sono solo
   per Windows.
 - RAM sufficiente per gli esperti che non entrano in VRAM (circa 50 GiB per i file a 3 bit, con gli esperti residenti).
-- Python 3.10 o più recente con i pacchetti di `requirements.txt`, in un ambiente virtuale `.venv` nella cartella del
+- Python 3.12, 3.13 o 3.14 con i pacchetti di `requirements.txt`, in un ambiente virtuale `.venv` nella cartella del
   repository (`python -m venv .venv` poi `.venv\Scripts\pip install -r requirements.txt`).
 - Per l'app: .NET 8 Desktop Runtime e Microsoft Edge WebView2 Runtime (senza WebView2 l'app apre l'interfaccia web nel
   browser predefinito).

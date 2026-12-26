@@ -602,7 +602,9 @@ print(str(exe))
     $PgvectorTag = 'v0.8.7'
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (-not (Test-Path $vswhere)) { throw 'pgvector: vswhere.exe was not found (Visual Studio with the "Desktop development with C++" workload is required to build it)' }
-    $vsPath = (& $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath).Trim()
+    $vsFind = @('-latest', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath')
+    $vsPath = & $vswhere @vsFind
+    if (-not $vsPath) { $vsPath = & $vswhere -prerelease @vsFind }        # only a Preview or Insiders edition is installed: vswhere leaves it out unless asked
     if (-not $vsPath) { throw 'pgvector: no Visual Studio installation with the C++ tools was found' }
     $vcvars = Join-Path $vsPath 'VC\Auxiliary\Build\vcvars64.bat'
     if (-not (Test-Path $vcvars)) { throw "pgvector: $vcvars is missing" }
@@ -881,6 +883,19 @@ The setup\ folder is removed by the installer once everything is in place. The Q
             }
         }
         if (-not $ifb -or -not (Test-Path $ifb)) { throw 'ifbuildx86.exe not found: install InstallForge, or pass -InstallForge <path>, or build from the InstallForge window instead (use -NoSetup)' }
+        # the project names InstallForge's own pictures by full path: one that is not there is taken from the InstallForge that builds
+        $images = Join-Path (Split-Path (Split-Path $ifb)) 'images'
+        $moved = $false
+        foreach ($node in $ifpXml.SelectNodes('//WizardImage | //HeaderImage')) {
+            $path = $node.GetAttribute('filePath')
+            if (-not $path -or (Test-Path -LiteralPath $path)) { continue }
+            $own = Join-Path $images (Split-Path $path -Leaf)
+            if (Test-Path -LiteralPath $own) { $node.SetAttribute('filePath', $own); $moved = $true }
+        }
+        if ($moved) {
+            $w = [System.Xml.XmlWriter]::Create($IfpPath, $ws)
+            try { $ifpXml.Save($w) } finally { $w.Close() }
+        }
         if (Test-Path $SetupExe) { Remove-Item -Force $SetupExe }
         & $ifb -i $IfpPath -o $SetupExe --no-color
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $SetupExe)) { throw "InstallForge did not build the setup (exit $LASTEXITCODE)" }

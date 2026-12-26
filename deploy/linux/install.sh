@@ -118,12 +118,15 @@ inherit_install() {
   return 0
 }
 
+# The range of requires-python in pyproject.toml.
+python_fits() { "$1" -c 'import sys; sys.exit(0 if (3, 12) <= sys.version_info[:2] <= (3, 14) else 1)' 2>/dev/null; }
+
 python_bin() {
   [ -n "${TADAMOO_INSTALL_PYTHON:-}" ] && { printf '%s\n' "$TADAMOO_INSTALL_PYTHON"; return; }
-  for p in python3.13 python3.12 python3.11 python3.10 python3; do
-    command -v "$p" >/dev/null 2>&1 && "$p" -c 'import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)' 2>/dev/null && { command -v "$p"; return; }
+  for p in python3.13 python3.12 python3.14 python3; do
+    command -v "$p" >/dev/null 2>&1 && python_fits "$p" && { command -v "$p"; return; }
   done
-  die "Python 3.10 or newer is needed (python3, venv and pip)"
+  die "Python 3.12, 3.13 or 3.14 is needed (with venv and pip)"
 }
 
 # tools/vendored and the licence files that come with it (<name>-<target>-linux-gnu.txt in the program's top folder) belong to the complete release; a server archive built without them
@@ -157,7 +160,9 @@ vendored_tools() {
 
 make_venv() {
   local py; py="$(python_bin)"
-  [ -x "$PREFIX/.venv/bin/python" ] || run "$py" -m venv "$PREFIX/.venv"
+  # An older setup accepted Python 3.10 and 3.11: an environment made with one of them is made again.
+  if [ ! -x "$PREFIX/.venv/bin/python" ]; then run "$py" -m venv "$PREFIX/.venv"
+  elif ! python_fits "$PREFIX/.venv/bin/python"; then run "$py" -m venv --clear "$PREFIX/.venv"; fi
   run "$PREFIX/.venv/bin/pip" install --quiet --upgrade pip
   run "$PREFIX/.venv/bin/pip" install --quiet -r "$PREFIX/program/requirements.txt"
 }
@@ -349,6 +354,7 @@ do_install() {
   say "components: $COMPONENTS   listens on $HOST:$PORT   program $PREFIX   data $DATA"
   if [ -f "$UNIT" ]; then say "an installation is there: its settings stand, and only the options given here change them"; fi
   if [ "$YES" = 0 ] && [ "$DRY" = 0 ] && [ -t 0 ]; then read -r -p "go on? [y/N] " a; [ "$a" = y ] || [ "$a" = Y ] || die "stopped"; fi
+  python_bin >/dev/null          # stops here, before anything is changed, when there is no suitable Python
   id "$RUN_USER" >/dev/null 2>&1 || run useradd --system --home-dir "$DATA" --shell /usr/sbin/nologin "$RUN_USER"
   copy_program; vendored_tools; make_venv; engine_bin; strata_bin; write_config; write_unit; write_proxy
   run chown -R "$RUN_USER": "$DATA"; run chmod 640 "$CONF/tadamoo.env"; run chgrp "$RUN_USER" "$CONF/tadamoo.env"
