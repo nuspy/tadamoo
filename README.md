@@ -4,7 +4,7 @@
 
 A language model on its own receives text and returns text. To work, it needs hands — tools that touch files, sites and programs. It needs memory, to know what happened yesterday. It needs rules about what it may do alone and what it must ask, and a record of what it actually did.
 
-That set of things is called a **harness**. TaDaMoo builds it around the model you choose: an engine on your own graphics card, a subscription you already pay for, a cloud service. The result of a request is a changed file, a made booking, a ready summary — not just text to copy. Memory, plans and skills belong to the harness, so you can change model and find everything where you left it. And the risk is yours to set, from "ask always" to "automatic". It even has a real phone line — inbound and outbound calls, run locally through an Android phone and a €4 Bluetooth dongle, where others pay thousands for devices, voice subscriptions and cloud telephony. Its avatar joins your Zoom, Teams and Google Meet meetings — presenting, answering, or whispering answers only to you. It has controlled your desktop by voice or chat for six or seven months — "open that window, take this, write the other thing, copy it there, screenshot this, bring it into Paint" — long before desktop control became headline news elsewhere. And almost everything is configured by telling it in chat what to change, not by hunting checkboxes in a settings maze.
+That set of things is called a **harness**. TaDaMoo builds it around the model you choose: an engine on your own graphics card, a subscription you already pay for, a cloud service. The result of a request is a changed file, a made booking, a ready summary — not just text to copy. Memory, plans and skills belong to the harness, so you can change model and find everything where you left it. And the risk is yours to set, from "ask always" to "automatic". It even has a real phone line — inbound and outbound calls, run locally through an Android phone and a €4 Bluetooth dongle,. Its avatar joins your Zoom, Teams and Google Meet meetings — presenting, answering, or whispering answers only to you. It controls your desktop by voice or chat — "open that window, take this, write the other thing, copy it there, bring it into Paint". And almost everything is configured by telling it in chat what to change, not by hunting checkboxes in a settings maze.
 
 TaDaMoo — *ta da moon… to the moon*.
 
@@ -18,23 +18,37 @@ TaDaMoo — *ta da moon… to the moon*.
 
 <p align="center"><a href="docs/assets/readme/video/shan.mp4"><img src="docs/assets/readme/video/shan.webp" width="640" alt="Shan"></a><br><sub><b>This is Shan.</b> Voice and lips are made by TaDaMoo, on the PC. Press to hear her.</sub></p>
 
+<br clear="right">
+
 ## Six ideas that are not in a chat
 
+<br clear="right">
+
 ### 1. Skills distilled into deterministic scripts
+
+<img align="right" src="docs/assets/readme/art/skill.webp" width="180" alt="">
 
 A task the agent repeats with the model is observed: inputs, tool calls, results. The steps that do not change from one run to the next become code, with written preconditions and postconditions. The model stays only where the input genuinely varies — where language must be understood. Generated tests are compared against the original executions; if a precondition stops holding, the skill falls back to the model instead of failing silently.
 
 The cost of a frequent task drops from minutes of model time to a function call, and the result is reproducible. You can also force it by hand: press *Make a skill* under a request, mark what changes, and the conversation becomes a button — one `.pskill` file you can run on this PC or another. Or press record and do the job yourself: it learns the steps, finds what changes each time, and repeats it alone.
 
+<br clear="right">
+
 ### 2. Goals with constraints, plans that rewrite themselves
+
+<img align="right" src="docs/assets/readme/art/plans.webp" width="180" alt="">
 
 Give a goal and constraints — budget, deadline, what not to do. The agent builds a graph of steps with dependencies: actions, sensors, decisions, merges, tasks handed to you. It executes and monitors. If a step fails for a real impossibility, the change propagates to the steps that depend on it, alternatives are searched, and the consequences are reported to you. Every rewrite is a revision with history and restore; rules prevent oscillation between two equivalent plans. Steps that involve other people or bookings wait for your yes without stopping independent branches. Every external input carries provenance, time and reliability, and never changes your goals by itself.
 
 Underneath sits a register of tasks per project — subtasks ten levels deep, what is done and what is missing — that survives context compaction and that you and the agent edit as the same list. Routines run a prompt on a schedule, in your own words ("every morning at 8, read me the news"). Everything that truly needs you waits in one list, on the PC, in the browser and as a notification on the phone.
 
+<br clear="right">
+
 ### 3. Real phone calls — local, inbound and outbound, for the price of a €4 dongle
 
-This is the part that, as far as we know, nobody else has pulled off like this. Others who want an agent that truly telephones spend thousands of dollars on compatible telephony devices, thousands a month on voice-platform subscriptions, and more again on cloud telephony providers. TaDaMoo does it **locally, with an Android phone and a €4 USB Bluetooth dongle**. The phone does not have to be old — the newest model works too; the point is that the drawer phone you were about to throw away, even a 15-year-old one, becomes your agent's line instead of e-waste. Finding that route was genuinely hard; the result is that your agent has a real phone line, on your own hardware, with no per-minute bill and no cloud in the middle.
+<img align="right" src="docs/assets/readme/art/phone.webp" width="180" alt="">
+
+TaDaMoo telephones **locally, with an Android phone and a €4 USB Bluetooth dongle** — no telephony device to buy, no voice-platform subscription, no cloud provider, no per-minute bill. The phone does not have to be old — the newest model works too; the point is that the drawer phone you were about to throw away, even a 15-year-old one, becomes your agent's line instead of e-waste. Your agent has a real phone line, on your own hardware, with no cloud in the middle.
 
 **Outbound.** The agent calls suppliers, offices, restaurants. Before dialling it prepares a context matrix: what it knows, what it may say, what it must not say, and which outcome it must bring home. It greets as soon as the other side answers, says on whose behalf it calls, and speaks with the voice of a personality. Real calls start only with your explicit yes. A missing or uncertain answer is recorded as a result, not hidden as an error; transcript and audio stay in the case record.
 
@@ -44,23 +58,40 @@ It also answers on Telegram. Speech recognition and synthesis run with the rest 
 
 *State: calls work, inbound and outbound, and have been used with real people — many of them. The telephony path is young and keeps improving, but the hard part, a local line for €4, is done.*
 
-### 4. It sits in your meetings — built in March, before it was a feature
+<br clear="right">
 
-Meeting assistants became a headline feature of the big platforms only recently. TaDaMoo's was built in **March**, months earlier, and it goes further than a note-taker: the avatar — with its figure, or voice only — joins a **Zoom, Teams or Google Meet** call as a declared participant. It can present the content of your project archive (RAG), answer questions out loud in the meeting, and follow who is speaking by voice recognition.
+### 4. It sits in your meetings
+
+<!-- placeholder for dedicated robot image: docs/assets/readme/art/meetings.webp (council.webp used meanwhile) -->
+<img align="right" src="docs/assets/readme/art/council.webp" width="180" alt="">
+
+More than a note-taker: the avatar — with its figure, or voice only — joins a **Zoom, Teams or Google Meet** call as a declared participant. It can present the content of your project archive (RAG), answer questions out loud in the meeting, and follow who is speaking by voice recognition.
 
 Or it can stay silent for everyone else and work **privately on one person's device**, as a copilot: a topic comes up out of nowhere, and it suggests the answer in real time, drawing on company information and general knowledge together — so nobody has to say "let me check and we'll reconvene". The meeting does not get postponed. Its window is invisible during screen sharing: share your screen and the copilot does not appear in it.
 
 Afterwards it produces the full record and sends it to the participants: a resume of the meeting, the decisions taken, the action points with their owners, a summary, and a corrected transcript — multilingual, with who said what. Activate the right project first and its archive is what the avatar knows; other projects' documents stay segregated, so one client's meeting never sees another client's papers.
 
-### 5. It controls your desktop — and it did so months before the furore
+<sub>Meeting copilot and invisible window were committed in the companion repo in June 2026.</sub>
 
-Two weeks ago the world got excited that ChatGPT could control a desktop: tell it to open a window, take this, do that, write the other thing, copy it there, take a screenshot, bring it into Paint. TaDaMoo has been doing exactly that for **six or seven months**, by voice or by chat. We will say it plainly, because priority matters and we lost the novelty by not shouting about it: **we had it first — this is where it was invented, in use, on a real machine, while it was still nobody's headline.**
+<br clear="right">
 
-The mechanism is concrete, not a screen-sharing trick. TaDaMoo sees the desktop two ways at once: **screenshots**, and the **UI tree of any window** — every control, row and field as structured elements. It acts with **mouse, keyboard, scroll and drag**, on the screen you choose, with an instant stop when you move the mouse to a corner. Because it can act by element and not only by pixels, it works even with **models that have no vision at all**: the model reads the window's structure and says which element to press, what to type, where to copy. Old Windows programs, thousand-row lists, dialogs with no API — if you can operate it with a mouse, TaDaMoo can be told to operate it for you, under the same permission levels as everything else: ask first, or automatic, your choice per conversation.
+### 5. It controls your desktop
+
+<img align="right" src="docs/assets/readme/art/desktop.webp" width="180" alt="">
+
+Tell it to open a window, take this, do that, write the other thing, copy it there, bring it into Paint — by voice or by chat.
+
+The mechanism is concrete, not a screen-sharing trick. TaDaMoo reads the **accessibility/DOM tree of the desktop and the browser** — every control, row and field as structured objects, seen directly, not interpreted from a picture. It acts with **mouse, keyboard, scroll and drag**, on the screen you choose, with an instant stop when you move the mouse to a corner. Because it can act by element and not only by pixels, it works even with **models that have no vision at all**: the model reads the window's structure and says which element to press, what to type, where to copy. Old Windows programs, thousand-row lists, dialogs with no API — if you can operate it with a mouse, TaDaMoo can be told to operate it for you, under the same permission levels as everything else: ask first, or automatic, your choice per conversation.
 
 *"Open the folder, copy the pictures into Paint, save it as the cover."* One sentence, spoken or typed. There is a recording of exactly that further down this page.
 
+<sub>Desktop control (computer_* tools, agent-desktop backend) shipped in this repo in November 2026.</sub>
+
+<br clear="right">
+
 ### 6. Configured by talking, not by settings
+
+<img align="right" src="docs/assets/readme/art/settings.webp" width="180" alt="">
 
 Almost everything in TaDaMoo is configured the way you would ask a colleague: in chat. There is no pilgrimage through settings pages, checkboxes and dropdowns to find the one toggle that does what you want. You say what to change, and the harness changes it:
 
@@ -73,13 +104,23 @@ Almost everything in TaDaMoo is configured the way you would ask a colleague: in
 
 Models, voices, contacts and their groups, permissions, routines, connectors, memory: the configuration surface is the conversation itself. Settings screens exist where a picture is clearer than a sentence, but they are the exception, not the toll you pay before the product works.
 
+<br clear="right">
+
 ## Approval is the architecture, not an option
+
+<!-- placeholder for dedicated robot image: docs/assets/readme/art/approval.webp (vault.webp used meanwhile) -->
+
+<img align="right" src="docs/assets/readme/art/vault.webp" width="180" alt="">
 
 Most agent tools bolt a confirmation dialog onto an autonomous loop. TaDaMoo is built the other way round: the permission level is a property of each conversation — *Plan only*, *Read only*, *Ask first*, *Automatic* — switchable mid-task, with rules you can write as hooks and a class of safe verification commands. When the agent is about to do something that affects the machine, you have three answers: this call, this conversation, from now on. Unattended runs never wait for you; the only exceptions are of merit, not prudence — plans involving other people, bookings, resources the agent does not control. Those stay queued as questions. Everything else continues.
 
 Untrusted text stays text: pages, files and tool results are fenced as data, an instruction gate and a Rule of Two check watch for prompt injection, and what a stored lesson says is never obeyed as an order.
 
+<br clear="right">
+
 ## It improves itself — and can always go back
+
+<img align="right" src="docs/assets/readme/art/evolve.webp" width="180" alt="">
 
 When a tool is missing, the agent can study its own code, write the tool, test it, and show you the change; you say yes or no. It creates its own skills, lessons and connectors — the structural engine is not self-modified. Its changes live in a git copy of their own, and every file it edits for you has a checkpoint taken before the edit: one click undoes it, block by block, and a rewind takes a safety snapshot first. Every action lands in an append-only, hash-chained log you can verify, so "what did it do, and why" always has an answer.
 
@@ -94,16 +135,20 @@ When a tool is missing, the agent can study its own code, write the tool, test i
 <td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/connectors.webp" width="230" alt="“Connect Notion.” Connected."><h3>“Connect Notion.” Connected.</h3>Skills, MCP servers, apps and plugins, found and installed from the chat — with your yes, and an install never runs a package's scripts.</td>
 <td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/settings.webp" width="230" alt="Set it up by talking"><h3>Set it up by talking</h3>“Switch to the big model for planning.” “Let Anna's calls through at night.” Almost everything is configured in chat — no checkbox pilgrimage.</td></tr>
 <tr>
-<td colspan="2" align="center" valign="top"><h3>It sits in your meetings</h3>Avatar or voice-only on Zoom, Teams and Google Meet since March: presents your project archive, answers aloud, or whispers answers only to you — invisible while you share your screen. Resume, decisions, action points and a corrected multilingual transcript, sent to the participants.</td>
+<td colspan="2" align="center" valign="top"><h3>It sits in your meetings</h3>Avatar or voice-only on Zoom, Teams and Google Meet: presents your project archive, answers aloud, or whispers answers only to you — invisible while you share your screen. Resume, decisions, action points and a corrected multilingual transcript, sent to the participants.</td>
 </tr>
 <tr>
-<td colspan="2" align="center" valign="top"><h3>It controls your desktop — first</h3>By voice or chat, for six or seven months: open the window, take this, copy it there, screenshot it, bring it into Paint. Screenshot plus the UI tree of any window, mouse and keyboard — even with a model that has no vision.</td>
+<td colspan="2" align="center" valign="top"><h3>It controls your desktop</h3>By voice or chat: open the window, take this, copy it there, bring it into Paint. Accessibility/DOM tree of desktop and browser, mouse and keyboard — even with a model that has no vision.</td>
 </tr>
 </table>
 
+<br clear="right">
+
 ## Hands: files, web, desktop, code
 
-- **Computer control.** Fifteen tools: screenshot, every row of a long list, the accessibility tree of any window — so even a model with no vision acts by element — mouse, keyboard, scroll and drag, on the screen you choose, with an instant stop when you move the mouse to a corner. Old Windows programs and thousand-row lists included: it reads to the last row.
+<img align="right" src="docs/assets/readme/art/coding.webp" width="180" alt="">
+
+- **Computer control.** Fifteen tools: the accessibility/DOM tree of any window and of the browser — objects seen directly, so even a model with no vision acts by element — every row of a long list, mouse, keyboard, scroll and drag, on the screen you choose, with an instant stop when you move the mouse to a corner. Old Windows programs and thousand-row lists included: it reads to the last row.
 - **The web.** Search, read, and drive Edge or Chrome for forms, bookings and purchases, in a browser built around the vault (below). Lists are gathered whole, through scrolling and pagination; when a page asks for a person, it calls you.
 - **Files and documents.** Read, edit and write files; Word, Excel, PowerPoint, PDF, CSV, images, read in pieces and checked before being offered back to you. Long texts — a chapter, a report, a translation — are planned in parts, each written, checked and corrected, then the whole checked again.
 - **Agentic coding.** A role per conversation, the checks your project seems to have, a worktree of its own on a git folder, and blocks of changes you keep or undo. Diffs are applied as staged changes, never as a commit you did not make.
@@ -115,17 +160,29 @@ When a tool is missing, the agent can study its own code, write the tool, test i
 <h2 align="center">“Publish my book.”</h2>
 <p align="center"><a href="docs/assets/readme/video/book.mp4"><img src="docs/assets/readme/video/book.webp" width="760" alt="“Publish my book.”"></a><br>It converts the manuscript, rebuilds the cover to size, fills in every page and presses publish. Real recording on a test site, sped up.</p>
 
+<br clear="right">
+
 ## Memory, context, and a head that stays clear
+
+<img align="right" src="docs/assets/readme/art/library.webp" width="180" alt="">
 
 Long work fails in chats because the context fills and the thread is lost. TaDaMoo runs six layers of reduction as the context fills — limits on tool output, masking of old results, compaction of older steps even inside a single turn of hundreds of tool calls, a policy for a full chat, short records for old long replies, and a Billion Context proxy. A technical session on the side — its own slot, or a small second model — does the housekeeping: compacting, checking answers, rewriting prompts, judging relevance. The main conversation stays clean and little VRAM is spent.
 
 Memory is short and long term: who you are, where you live, the people in your life, your tastes, what you worked on lately — encrypted on disk, readable and editable by you, with a switch for what may go to a cloud model. Lessons from past tasks — what failed, what worked, how to avoid the mistake — are Markdown you can correct. Knowledge archives (RAG) are per project: documents split by structure, embedded, searched by meaning and by words, with figures and sources, and active only where you allow them — so a meeting about one project never sees another project's documents.
 
+<br clear="right">
+
 ## Personalities, voice, avatar
+
+<img align="right" src="docs/assets/readme/art/voices.webp" width="180" alt="">
 
 A personality is a name, a way of talking, a standing prompt, a language, a voice, an avatar, and a memory of its own that learns from each conversation. Six colleagues are one button away — the Critic, the Analyst, the Exact one, the Sceptic, the Pragmatist, the Brief one. Voice is full-duplex: you can interrupt, it lowers its voice and remembers what it had not yet said; it follows the language you speak. Seven speech engines, cloned voices kept on your PC, recognition that runs locally. Avatars load on request — a face costs VRAM, so it is your decision, every time.
 
+<br clear="right">
+
 ## Many minds, and agents that meet agents
+
+<img align="right" src="docs/assets/readme/art/handshake.webp" width="180" alt="">
 
 **The war room.** Advisers with roles — proposer, critic, engineer — and a moderator debate a hard question round by round until they agree. Each adviser can run a different model and personality, so several LLMs argue the same problem; the cost is shown first.
 
@@ -139,11 +196,19 @@ A personality is a name, a way of talking, a standing prompt, a language, a voic
 <h2 align="center">Answers you can see</h2>
 <p align="center"><img src="docs/assets/readme/video/chat.webp" width="760" alt="Answers you can see"><br>Charts, diagrams, pictures and files, right in the chat, with sources named.</p>
 
+<br clear="right">
+
 ## Your cards stay yours
+
+<img align="right" src="docs/assets/readme/art/vault.webp" width="180" alt="">
 
 Passwords, cards and personal data sit in an encrypted vault. The model never sees them: it writes a placeholder, and the real value is filled at the last step, only on the site the entry names. The agent can pay on the web within limits you set. A secrets broker keeps API keys away from the model, and a security monitor watches the network connections and disk writes of the model processes.
 
+<br clear="right">
+
 ## Any model, any way — profiles, not swaps
+
+<img align="right" src="docs/assets/readme/art/models.webp" width="180" alt="">
 
 TaDaMoo is not tied to one engine or vendor, and each function — chat, agent loop, voice, planner, compaction, checks — can use a different model. You also say what is allowed to leave your PC.
 
@@ -151,33 +216,41 @@ On your own GPU, switching model is not a swap: a **profile** is a holistic pres
 
 The server also speaks outward: one port serves the bare loaded model for editors and tools; another serves the **agent**, with tools and memory, one conversation per program.
 
+<br clear="right">
+
 ## What else it does while you have a coffee
 
 <table>
 <tr>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/record.webp" width="150" alt="Show it once"><br><b>Show it once</b><br>Record yourself doing the job. It learns the steps, marks what changes, repeats it alone.</td>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/skill.webp" width="150" alt="Or keep what it did"><br><b>Or keep what it did</b><br><i>Make a skill</i> turns a conversation into a deterministic script with preconditions — a button.</td>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/phone.webp" width="150" alt="It makes phone calls"><br><b>It makes — and takes — phone calls</b><br>Local telephony via an old Android and a €4 Bluetooth dongle. Context matrix, your yes before dialling, authorization matrix per contact group, transcript in the record.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/record.webp" width="150" alt="Show it once"><br><b>Show it once</b><br>Record yourself doing the job. It learns the steps, marks what changes, repeats it alone.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/skill.webp" width="150" alt="Or keep what it did"><br><b>Or keep what it did</b><br><i>Make a skill</i> turns a conversation into a deterministic script with preconditions — a button.</td>
 </tr>
 <tr>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/desktop.webp" width="150" alt="It talks, you interrupt"><br><b>It talks, you interrupt</b><br>Full-duplex voice and avatars; it stops, lowers its voice, remembers the unsaid.</td>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/coding.webp" width="150" alt="It writes code"><br><b>It writes code</b><br>Own worktree, project checks, changes kept or undone block by block.</td>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/plans.webp" width="150" alt="Plans that fix themselves"><br><b>Plans that fix themselves</b><br>A goal becomes a graph; a failed step propagates, alternatives are searched, you are told.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/phone.webp" width="150" alt="It makes phone calls"><br><b>It makes — and takes — phone calls</b><br>Local telephony via an old Android and a €4 Bluetooth dongle. Context matrix, your yes before dialling, authorization matrix per contact group, transcript in the record.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/desktop.webp" width="150" alt="It talks, you interrupt"><br><b>It talks, you interrupt</b><br>Full-duplex voice and avatars; it stops, lowers its voice, remembers the unsaid.</td>
 </tr>
 <tr>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/cron.webp" width="150" alt="It works at night"><br><b>It works at night</b><br>Routines in your own words; what needs you waits in one list, with a phone notification.</td>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/lists.webp" width="150" alt="It reads to the last row"><br><b>It reads to the last row</b><br>Long lists, many pages, old Windows programs — gathered whole, not sampled.</td>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/sidekick.webp" width="150" alt="It keeps its head clear"><br><b>It keeps its head clear</b><br>A technical session compacts and checks on the side, so long jobs stay on track.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/coding.webp" width="150" alt="It writes code"><br><b>It writes code</b><br>Own worktree, project checks, changes kept or undone block by block.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/plans.webp" width="150" alt="Plans that fix themselves"><br><b>Plans that fix themselves</b><br>A goal becomes a graph; a failed step propagates, alternatives are searched, you are told.</td>
 </tr>
 <tr>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/library.webp" width="150" alt="It knows your documents"><br><b>It knows your documents</b><br>Per-project archives, searched by meaning and words, active only where you allow.</td>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/handshake.webp" width="150" alt="Agents that meet agents"><br><b>Agents that meet agents</b><br>A2A with trust rings: known agents scoped, unknown ones propose, never dispose.</td>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/voices.webp" width="150" alt="Pick a voice"><br><b>Pick a voice</b><br>Seven speech engines, cloned voices, recognition on your PC.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/cron.webp" width="150" alt="It works at night"><br><b>It works at night</b><br>Routines in your own words; what needs you waits in one list, with a phone notification.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/lists.webp" width="150" alt="It reads to the last row"><br><b>It reads to the last row</b><br>Long lists, many pages, old Windows programs — gathered whole, not sampled.</td>
 </tr>
 <tr>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/vault.webp" width="150" alt="Your cards stay yours"><br><b>Your cards stay yours</b><br>Encrypted vault; the model sees placeholders, filled only on the named site.</td>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/models.webp" width="150" alt="Any model"><br><b>Any model</b><br>Local profiles, subscriptions, APIs — a different model per function if you like.</td>
-<td width="33%" align="center" valign="top"><img src="docs/assets/readme/art/android.webp" width="150" alt="In your pocket"><br><b>In your pocket</b><br>Android app: chat, voice, avatars, and a tap to approve what waits for you.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/sidekick.webp" width="150" alt="It keeps its head clear"><br><b>It keeps its head clear</b><br>A technical session compacts and checks on the side, so long jobs stay on track.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/library.webp" width="150" alt="It knows your documents"><br><b>It knows your documents</b><br>Per-project archives, searched by meaning and words, active only where you allow.</td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/handshake.webp" width="150" alt="Agents that meet agents"><br><b>Agents that meet agents</b><br>A2A with trust rings: known agents scoped, unknown ones propose, never dispose.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/voices.webp" width="150" alt="Pick a voice"><br><b>Pick a voice</b><br>Seven speech engines, cloned voices, recognition on your PC.</td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/vault.webp" width="150" alt="Your cards stay yours"><br><b>Your cards stay yours</b><br>Encrypted vault; the model sees placeholders, filled only on the named site.</td>
+<td width="50%" align="center" valign="top"><img src="docs/assets/readme/art/models.webp" width="150" alt="Any model"><br><b>Any model</b><br>Local profiles, subscriptions, APIs — a different model per function if you like.</td>
+</tr>
+<tr>
+<td colspan="2" width="100%" align="center" valign="top"><img src="docs/assets/readme/art/android.webp" width="150" alt="In your pocket"><br><b>In your pocket</b><br>Android app: chat, voice, avatars, and a tap to approve what waits for you.</td>
 </tr>
 </table>
 
