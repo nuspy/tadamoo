@@ -1,12 +1,16 @@
-"""The length a text was asked to have (tadamoo/job/length.py): the one check that says whether a text respects it, and the parts made longer
-before they are kept. Scripted models, no engine."""
+"""The length a text was asked to have (tadamoo/job/length.py): the one check that says whether a text respects it, the parts made longer
+before they are kept, and a text outside its band ending as incomplete, in the engine, in write_long and in the conversation. Scripted
+models, no engine."""
+import json
 import re
 
 import pytest
 
+from tadamoo import agent_loop as al
 from tadamoo import longform as lf
-from tadamoo.job import length
+from tadamoo.job import INCOMPLETE, length
 from test_longform_flow import PART, WORDS, Script, filler, flow, part_text, run
+from test_longform_session import Model as SessionModel, _quiet, long_file, session_with      # noqa: F401  (`_quiet` is a fixture)
 
 
 # -- the check itself --------------------------------------------------------------------------------------------------
@@ -150,3 +154,91 @@ def test_the_check_of_the_text_can_change_it_and_the_length_is_measured_after_it
     events, done = run(f)
     assert done["length"]["words"] == words_of(f)                       # the words of the text as it is after the fixes
     assert (done["stopped"] == "length") is (not done["length"]["respected"])
+
+
+# -- write_long and the conversation -------------------------------------------------------------------------------------
+
+class ShortSession(SessionModel):
+    """The session's scripted model with parts that come short, as `Short` writes them."""
+
+    def __init__(self, *steps, share=0.6, more="nothing", **kw):
+        super().__init__(*steps, **kw)
+        self.share, self.more = share, more
+
+    _part = Short._part
+
+
+BOOK = "Write a report of 27000 words about the rivers of Europe"                 # three parts of what a reply holds
+BOOK_RUN = "Write a report about the rivers of Europe" + chr(10) * 2 + "[long answer: mode=write; size=fixed; words=27000; language=English]"
+
+
+def tool_results(built):
+    return [str(m["content"]) for m in built.agent.messages if m.get("role") == "tool" and m.get("name") == "write_long"]
+
+
+def test_write_long_says_whether_the_length_asked_is_respected(tmp_path):
+    session, ev, built = session_with(tmp_path, ShortSession(more="comply"))
+    session.send("m1", BOOK)
+    done = ev.wait("done")
+    said = tool_results(built)[0]
+    assert "Length respected:" in said and "27000 words asked (21600 to 33750 accepted)" in said and "not finished" not in said
+    assert done["stop_reason"] == al.FINAL and done["error"] == ""
+    assert length.check(long_file(tmp_path), length.target(27000)).respected
+
+
+def test_a_request_does_not_end_as_final_while_a_text_it_wrote_misses_its_length(tmp_path):
+    session, ev, built = session_with(tmp_path, ShortSession(more="nothing"))
+    session.send("m1", BOOK)
+    done = ev.wait("done")
+    said = tool_results(built)[0]
+    assert "Length not respected:" in said and "tell the person these numbers and do not present it as complete" in said
+    assert done["final"] == "Fatto: il testo è nel file."               # the model said it was done all the same
+    assert done["stop_reason"] == INCOMPLETE != al.FINAL
+    assert done["error"].startswith("The text is not finished: Length not respected:") and "27000 words asked" in done["error"] and ".tadamoo/artifacts/long_" in done["error"]
+    assert not length.check(long_file(tmp_path), length.target(27000)).respected
+
+
+def test_the_same_length_written_again_and_respected_ends_the_request_as_final(tmp_path):
+    model = ShortSession(more="nothing")
+    session, ev, built = session_with(tmp_path, model)
+
+    def again(messages):                                                # after the first result the model calls write_long once more, then answers
+        results = [m for m in messages if m.get("role") == "tool"]
+        if len(results) == 1:
+            model.more = "comply"
+            return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [{"id": "w2", "type": "function", "function": {
+                "name": "write_long", "arguments": json.dumps({"brief": "the rivers of Europe, longer", "words": 27000})}}]}, "finish_reason": "tool_calls"}]}
+        return SessionModel.writer(messages)
+    model.writer = again
+    session.send("m1", BOOK)
+    done = ev.wait("done")
+    first, second = tool_results(built)
+    assert "Length not respected:" in first and "Length respected:" in second
+    assert done["stop_reason"] == al.FINAL and done["error"] == ""
+
+
+def test_a_text_the_harness_writes_itself_is_not_final_outside_its_length(tmp_path):
+    session, ev, built = session_with(tmp_path, ShortSession(more="nothing"))
+    session.send("m1", BOOK_RUN)
+    done = ev.wait("done")
+    assert done["stop_reason"] == INCOMPLETE and done["error"].startswith("The text is not finished: Length not respected:")
+    assert "27000 words asked" in done["error"]
+    closing = [p for p in ev.progress() if p.get("event") == "done"][-1]
+    assert closing["stopped"] == "length" and closing["length"]["respected"] is False
+
+
+def test_a_text_the_harness_writes_itself_inside_its_length_is_final(tmp_path):
+    session, ev, built = session_with(tmp_path, ShortSession(more="comply"))
+    session.send("m1", BOOK_RUN)
+    done = ev.wait("done")
+    assert done["stop_reason"] == al.FINAL and done["error"] == ""
+    closing = [p for p in ev.progress() if p.get("event") == "done"][-1]
+    assert closing["stopped"] == "" and closing["length"]["respected"] is True and closing["length"]["asked"] == 27000
+
+
+def test_a_text_that_stopped_for_parts_that_came_short_is_not_final(tmp_path):
+    session, ev, built = session_with(tmp_path, ShortSession(share=0.1, more="nothing"))
+    session.send("m1", BOOK_RUN)
+    done = ev.wait("done")
+    assert done["stop_reason"] == INCOMPLETE
+    assert "the model wrote under half of what was asked" in done["error"] and "Length not respected:" in done["error"]

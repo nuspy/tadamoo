@@ -73,6 +73,7 @@ from tadamoo.netaddr import valid_base
 from tadamoo.mcp_apps import APP_CALL, AppError, tool_ui, visible_to
 from serve import longflow as lfw
 from tadamoo import longform as lf
+from tadamoo.job import INCOMPLETE
 from tadamoo import questions as qs
 from tadamoo import suggestions as sg
 from tadamoo.client import StreamCancelled
@@ -349,6 +350,7 @@ class Session:
         self.workspace = ""                                     # the folder this conversation works in
         self.checks_offer = False                               # the project's own checks are still to be offered once
         self._long_request: Optional[Dict[str, Any]] = None     # the request that needs a long text: its words, its text and the conversation before it
+        self._long_unmet: Dict[str, Dict[str, Tuple[int, str]]] = {}      # by request: the files write_long wrote outside the length asked (the words asked, what the check says)
         self.endpoint, self.api_key = "", None
         self._window: Optional[Tuple[int, float]] = None
         self._announced: set = set()                            # what the planner already woke the conversation about
@@ -1938,8 +1940,16 @@ class Session:
                                     "stopped": done.get("stopped") or ""})
         left = [f"part {w.get('segment') or '?'}: {w.get('code')}" for w in done.get("warnings") or [] if w.get("code") != "fix_not_applied"] + \
                [f"part {u.get('chunk') or '?'}: {u.get('op')} not applied ({u.get('reason')})" for u in done.get("unapplied") or []]
-        end = " It was stopped before the end." if cancelled or done.get("stopped") else ""
-        asked = f" (about {stated} words were asked)" if stated and mode == "write" else ""
+        end = " It was stopped before the end." if cancelled or (done.get("stopped") or "length") != "length" else ""
+        check = done.get("length") or {}
+        asked = f" {check['said']}" if check else f" (about {stated} words were asked)" if stated and mode == "write" else ""
+        unmet = self._long_unmet.setdefault(task.turn, {})
+        if check and not check.get("respected"):
+            unmet[target] = (int(check.get("asked") or 0), str(check.get("said") or ""))
+            asked += " The text is not finished: tell the person these numbers and do not present it as complete."
+        elif check:                                                  # the same length written again and respected: the earlier attempts no longer count
+            for old in [k for k, v in unmet.items() if k == target or v[0] == check.get("asked")]:
+                del unmet[old]
         return (f"Saved {done.get('words') or len(answer.split())} words in {done.get('segments') or 1} parts to {target}{asked}." + end
                 + (f" Left in it: {'; '.join(left)}." if left else "")
                 + " The harness already checked it: do not read it back whole; read_file with outline=true gives its map and section reads one part."
@@ -1981,12 +1991,40 @@ class Session:
                                         completion_tokens=int(usage.get("completion_tokens") or 0), cached_tokens=int(usage.get("cached_tokens") or 0),
                                         finish_reason=str(done.get("finish") or "length")))
         agent.total_tokens += int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0)
-        agent.stop_reason = al.CANCELLED if cancelled else al.ERROR if failure else al.FINAL
-        agent.error = "" if cancelled else failure
+        unfinished = "" if cancelled or failure else self._long_unfinished(done)
+        agent.stop_reason = al.CANCELLED if cancelled else al.ERROR if failure else INCOMPLETE if unfinished else al.FINAL
+        agent.error = "" if cancelled else failure or unfinished
         self._audit("long_answer", {"words": done.get("words"), "parts": done.get("segments"), "calls": usage.get("calls"), "applied": done.get("applied"),
-                                    "unapplied": len(done.get("unapplied") or []), "stopped": done.get("stopped") or ""})
+                                    "unapplied": len(done.get("unapplied") or []), "stopped": done.get("stopped") or "",
+                                    **({"length": {k: v for k, v in done["length"].items() if k != "said"}} if done.get("length") else {})})
         self._save()
         return True
+
+    def _long_outcome(self, task: Task) -> None:
+        """A request whose answer is final while a text it had written with write_long is outside the length asked ends as incomplete, with
+        the files and the numbers: the model's own closing words do not make such a text finished."""
+        unmet = self._long_unmet.pop(task.turn, None)
+        agent = task.agent
+        if not unmet or agent.stop_reason != al.FINAL:
+            return
+        agent.stop_reason = INCOMPLETE
+        agent.error = "The text is not finished: " + " ".join(f"{said} ({path})" for path, (_asked, said) in unmet.items())
+        self._audit("long_answer", {"unfinished": len(unmet), "files": list(unmet)[:8]})
+
+    LONG_STOPPED = {"short_segments": "the model wrote under half of what was asked in several parts in a row", "time": "the time limit was reached",
+                    "incomplete": "not every part was written"}
+
+    @classmethod
+    def _long_unfinished(cls, done: Dict[str, Any]) -> str:
+        """Why a long text that was written is not finished, for the person, or "" when it is: the writing stopped before its end, or the
+        text is outside the length the request asked for (tadamoo/job/length.py)."""
+        stopped = str(done.get("stopped") or "")
+        if not stopped:
+            return ""
+        check = done.get("length") or {}
+        said = str(check.get("said") or "") if not check.get("respected", True) else ""
+        why = cls.LONG_STOPPED.get(stopped, "")
+        return "The text is not finished: " + " ".join(x for x in (why + "." if why else "", said) if x)
 
     def _register_subtasks(self, task: Task, subtasks: List[Dict[str, Any]]) -> None:
         """A large request as a parent and its parts in the project's register of open work (`req-<turn>`, `req-<turn>.1`, ...)."""
@@ -2226,6 +2264,7 @@ class Session:
                     task = self._begin_side(nxt["turn"], nxt["text"], nxt.get("attachments")) if nxt else self._next_after(task)
                     continue
                 agent = task.agent
+                self._long_outcome(task)
                 final = al.answer_text(agent.turns)
                 final += self._keep_long_answer(task, final)
                 self._save()
