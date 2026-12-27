@@ -46,6 +46,7 @@ MIN_EVIDENCE_CHARS = 8
 MODEL_WAITS = (2.0, 5.0, 15.0, 30.0, 60.0)                    # before each new try of a model call that failed; the last repeats
 BAD_ANSWER_TRIES = 3
 SEPARATOR = "\n\n---\n"
+LOOP_MARK = "Target Loop · "                                  # how every message the loop sends to the conversation starts
 
 CRITERION_SCHEMA = {"type": "object", "properties": {"id": {"type": "string"}, "text": {"type": "string"}, "source": {"type": "string"}}, "required": ["id", "text", "source"]}
 SUBTASK_SCHEMA = {
@@ -568,7 +569,7 @@ def focused_prompt(target: Dict[str, Any], task: Dict[str, Any], position: Tuple
     """The message for one task: the target (when the conversation does not hold it yet, or only its start), the criteria it serves, and the results it builds on."""
     by_id = {c["id"]: c for c in target["criteria"]}
     tasks = {t["id"]: t for t in target["tasks"]}
-    lines = [f"Target Loop · task {position[0]} of {position[1]}: {task['title']}", ""]
+    lines = [f"{LOOP_MARK}task {position[0]} of {position[1]}: {task['title']}", ""]
     if not first:
         text = target["text"]
         lines += ["Target:", text if len(text) <= PROMPT_TARGET_CHARS else text[:PROMPT_TARGET_CHARS] + " [...] (the whole text is earlier in this conversation)", ""]
@@ -589,8 +590,13 @@ def focused_prompt(target: Dict[str, Any], task: Dict[str, Any], position: Tuple
     return "\n".join(lines)
 
 
+def is_loop_message(text: str) -> bool:
+    """Whether a message of a conversation is one the loop sent: a task or a check, alone or after the target's own text."""
+    return isinstance(text, str) and (text.startswith(LOOP_MARK) or SEPARATOR + LOOP_MARK in text)
+
+
 def check_prompt(command: str) -> str:
-    return (f"Target Loop · check\n\nRun exactly this command with the shell tool and tell me its exit code. Do not change anything and do not fix anything:\n\n{command}")
+    return (f"{LOOP_MARK}check\n\nRun exactly this command with the shell tool and tell me its exit code. Do not change anything and do not fix anything:\n\n{command}")
 
 
 # -- the loop -----------------------------------------------------------------------------------------------------

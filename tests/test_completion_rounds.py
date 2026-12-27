@@ -1,11 +1,13 @@
-"""The final check of "work until done" across more than one answer: it sends the agent back again only while facts show new work, and it reads
-the whole request when the person added to it while the agent worked. Scripted models, no engine."""
+"""The final check of "work until done" across more than one answer: it sends the agent back again only while facts show new work, it reads
+the whole request when the person added to it while the agent worked, and it leaves the messages of the Target Loop to the loop's own
+judge. Scripted models, no engine."""
 import pytest
 
 from test_agent_loop import ScriptedClient, call, make, say
 from test_completion import Judge
 
 from tadamoo import completion, side_uses
+from tadamoo import target as tg
 from tadamoo.agent_loop import MAX_SAME_FINDING
 from tadamoo.permissions import PermissionLevel, PermissionManager
 
@@ -124,3 +126,22 @@ def test_a_new_request_starts_from_its_own_words(agent_with):
     agent.run(None)
     agent.run("a second request that stands alone and is long enough to be read by itself, with nothing before it")
     assert "with an addition" not in judge.read[-1] and "a second request that stands alone" in judge.read[-1]
+
+
+def test_a_message_of_the_target_loop_gets_no_objective_and_no_final_check_of_its_own(agent_with):
+    target = {"text": "Write the report", "criteria": [], "tasks": []}
+    task = {"id": "t1", "title": "Write it", "prompt": "write the report", "serves": [], "depends_on": []}
+    prompt = tg.focused_prompt(target, task, (1, 1), False)
+    assert tg.is_loop_message(prompt) and tg.is_loop_message(tg.check_prompt("pytest -q")) and tg.is_loop_message("Write the report" + tg.SEPARATOR + prompt)
+    assert not tg.is_loop_message("Tell me about the Target Loop · and how it works") and not tg.is_loop_message("write the report")
+    client = ScriptedClient(write(1), say("Written."), write(2), say("Written."))
+    judge = Says("no: something is missing")
+    agent, seen = agent_with(client, judge)
+    wrote = []
+    agent.objective = lambda request: wrote.append(request) or ["an outcome"]
+    agent.run(prompt)
+    assert judge.calls == 0 and wrote == [] and rounds(seen) == [] and agent.stop_reason == "final"
+    agent.run("write the second part of the report now, and tell me when it is done, with its name")
+    if agent._objective_writer is not None:
+        agent._objective_writer.join(5)
+    assert judge.calls >= 1 and len(wrote) == 1                        # the person's own request is checked as always

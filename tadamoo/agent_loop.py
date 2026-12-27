@@ -22,6 +22,7 @@ from tadamoo.audit import AuditLedger
 from tadamoo.local_time import local_now, local_time_line  # noqa: F401 - also imported from here
 from tadamoo.checkpoints import CheckpointManager, call_paths
 from tadamoo.completion import NOTHING_ASKED, call_lines, note as final_check_note
+from tadamoo.target import is_loop_message
 from tadamoo.tool_list import USE as USE_TOOL, unwrap as unwrap_use_tool
 from tadamoo.step_log import StepLog
 from tadamoo.client import TadamooClient, TadamooError, StreamCancelled, extract_reasoning_and_content
@@ -351,6 +352,7 @@ class AgentLoop:
         self._completion_rounds = 0
         self._check_calls, self._check_changes = 0, 0     # the calls that had run and the file changes recorded when the final check last sent the agent back
         self._last_finding, self._same_finding = "", 0    # what it found then, and how many times in a row it found the same after new work
+        self._loop_step = False                   # the request in hand is a message of the Target Loop, whose own judge checks it
         self._hinted: set = set()                 # failures a lesson was already shown for in this request
         asker = getattr(getattr(self, "tools", None), "limit_ask", None)
         if asker is not None:
@@ -400,6 +402,7 @@ class AgentLoop:
         self.loop_detector = LoopDetector()                              # a request of the person starts the count again: asking for the same thing twice is not a loop
         self.outcome_guard.restart()
         self._restart_request()
+        self._loop_step = not steer and is_loop_message(text)
         self.repeat_guard.restart(len(self.turns))
         rewrite = getattr(self.context, "rewrite", None)
         words = shown if shown is not None else text                     # `shown`: the person's own words, when `text` also holds their files
@@ -440,7 +443,7 @@ class AgentLoop:
     def _write_objective(self, words: str, steer: bool) -> None:
         """Has the outcomes the request asks for written down beside the work, so the model does not wait for them; what the person adds while
         the agent works adds its outcomes to those already there. They are kept with the mission and read when the agent says it is done."""
-        if self.objective is None or self.subagent:
+        if self.objective is None or self.subagent or self._loop_step:        # a message of the Target Loop has the loop's own criteria
             return
         mission, write, earlier = self.mission, self.objective, self._objective_writer
         asked_nothing = steer and bool(mission.pop("nothing_asked", False))      # "thanks", then a request: there is something to check now
@@ -1679,6 +1682,8 @@ class AgentLoop:
             return True
         if getattr(getattr(self.tools, "limit_ask", None), "left_waiting", False):
             self._completion_closed = True                    # the person left this request for a tool that is being developed: it is undone by their choice, not by the agent's
+        if self._loop_step:
+            self._completion_closed = True                    # a task or a check of the Target Loop: the loop's judge reads its evidence
         if self.completion is not None and not self._completion_closed:
             objective = self._objective()
             if (self.mission or {}).get("nothing_asked"):
