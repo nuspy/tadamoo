@@ -818,7 +818,8 @@ def council_line(registry: Any) -> str:
     return capability_line(load_settings(llm_registry()))
 
 
-def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summarizer: Optional[Any] = None, technical: Optional[Any] = None) -> BuiltAgent:
+def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summarizer: Optional[Any] = None, technical: Optional[Any] = None,
+                planner: Optional[Any] = None) -> BuiltAgent:
     if cfg.permission_mode not in PERMISSION_MODES:
         raise ValueError(f"permission mode must be one of {sorted(PERMISSION_MODES)}")
     workspace = Path(cfg.workspace).resolve()
@@ -1358,7 +1359,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     agent.capabilities = capability_index             # read by run_script and the [state] note when the catalogue changes on disk
     if cfg.course_watch:
         agent.course = course.Watcher(getattr(agent, "lessons_for", None))
-        agent.course.diagnose = unblock.make_diagnosis(technical if technical is not None else client)
+        agent.course.diagnose = unblock.make_diagnosis(planner if planner is not None else client)      # asked of the model that plans, which may think; the quick jobs never do
     if cfg.self_block:
         teller = capstate.Teller({"window": context.budget_tokens})
 
