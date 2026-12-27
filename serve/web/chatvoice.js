@@ -194,7 +194,11 @@
       if (!rec.heard) { say(rec.why === "cancel" ? "" : "vc.state.nospeech"); return false; }
       say("vc.state.writing");
       let text;
-      try { text = await transcribe(rec.pcm); } catch (e) { bad(T_("vc.stt.fail", e.message)); return false; }
+      try { text = await transcribe(rec.pcm); } catch (e) {
+        bad(T_("vc.stt.fail", e.message));
+        if (e.component && window.Components) o.state.append(window.Components.box(e.component, () => say("")));
+        return false;
+      }
       if (!text) { say("vc.state.nospeech"); return false; }
       return deliver(text) ? "sent" : "typed";
     } finally { busy = false; paint(); }

@@ -115,6 +115,8 @@
     return wrap;
   }
 
+  const part = id => (window.Components ? [window.Components.box(id, load)] : []);          // the Install button of a part that is missing (components.js)
+
   function draw() {
     const box = [];
     if (!view) {
@@ -122,7 +124,7 @@
       const kids = [p]; if (bad) kids.push(el("p", "help", T("dw.restart")), btn(T("dw.retry"), "", load));
       root.replaceChildren(...kids); return;
     }
-    if (!view.package) { root.replaceChildren(el("p", "cx-why", T("dw.nopackage"))); return; }
+    if (!view.package) { root.replaceChildren(el("p", "cx-why", T("dw.nopackage")), ...part("darkweb")); return; }
     const s = view.settings || {};
     box.push(el("p", "help", T("dw.help")));
     box.push(check("dw-on", "dw.on", s.darkweb, v => change({ darkweb: v })));
@@ -153,7 +155,7 @@
       bar.append(btn(armed ? T("dw.tor.install.again") : T("dw.tor.install"), armed ? "primary" : "", () => {
         if (armed) { armed = false; tor("install"); } else { armed = true; clearTimeout(armTimer); armTimer = setTimeout(() => { armed = false; draw(); }, 4000); draw(); }
       }, T("dw.tor.install.tip")));
-      if (!view.gpg) box.push(el("p", "cx-why", T("dw.nogpg")));
+      if (!view.gpg) box.push(el("p", "cx-why", T("dw.nogpg")), ...part("gnupg"));
     } else {
       bar.append(btn(T("dw.tor.start"), "", () => tor("start"), T("dw.tor.start.tip")), btn(T("dw.tor.stop"), "", () => tor("stop"), T("dw.tor.stop.tip")));
     }

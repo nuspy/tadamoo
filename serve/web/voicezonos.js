@@ -245,7 +245,11 @@
     const s = st.studio;
     ui.body.replaceChildren();
     if (!s) return;
-    if (!s.installed) { ui.body.append(el("p", "vt-note", T("zs.missing"))); return; }
+    if (!s.installed) { 
+      const go = el("button", "btn", T("ic.get")); go.type = "button"; go.id = "zs-get";
+      go.onclick = () => { view("loader"); const s = document.getElementById("sub-voicesvc"); if (s) s.click(); };
+      ui.body.append(el("p", "vt-note", T("zs.missing")), go); return;
+    }
     const sampleRow = el("div", "zs-row zs-sample"), tf = el("div", "vt-field"), tl = el("label", "", T("zs.text")), text = el("input");
     text.type = "text"; text.id = "zs-text"; text.maxLength = 400; text.value = T("zs.text.default"); tl.htmlFor = text.id;
     tf.append(tl, text);

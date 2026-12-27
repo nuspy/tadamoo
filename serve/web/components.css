@@ -1,0 +1,5 @@
+.ic-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line-soft); border-radius: 8px; }
+.ic-box p { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }
+.ic-box .btn { min-height: 44px; max-width: 100%; height: auto; white-space: normal; text-align: left; }
+.ic-size { color: var(--dim, inherit); }
+.ic-err { color: var(--err, #D93A5B); white-space: pre-wrap; }

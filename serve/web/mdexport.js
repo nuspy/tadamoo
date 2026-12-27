@@ -45,6 +45,12 @@
     select.disabled = mode === "md";
     const status = h("p", "setnote im-status"); status.setAttribute("role", "status");
     const close = () => { if (dlg.open) dlg.close(); dlg.remove(); };
+    // EPUB and RTF need Pandoc: its button is here when they cannot be offered
+    const more = h("div", "mx-more");
+    if (window.Components && !list.some(f => f.id === "epub")) more.append(window.Components.box("pandoc", async () => {
+      known = null;
+      for (const f of await formats()) if (!list.some(x => x.id === f.id)) { list.push(f); select.append(Object.assign(h("option", "", f.label), { value: f.id })); }
+    }));
     const go = btn(T("mx.go"), "primary", async () => {
       keep({ mode, format: select.value });
       go.disabled = true; status.textContent = "";
@@ -53,7 +59,7 @@
       catch (e) { if (o.fail) o.fail(e); }
     });
     go.id = "mx-go";
-    dlg.append(h("div", "im-box mx-box", head, h("div", "mx-modes", rows), label, status, h("div", "im-actions", btn(T("mx.cancel"), "ghost", close), go)));
+    dlg.append(h("div", "im-box mx-box", head, h("div", "mx-modes", rows), label, more, status, h("div", "im-actions", btn(T("mx.cancel"), "ghost", close), go)));
     dlg.addEventListener("cancel", e => { e.preventDefault(); close(); });
     document.body.append(dlg);
     dlg.showModal();

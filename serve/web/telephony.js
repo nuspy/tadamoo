@@ -172,7 +172,7 @@
         if (!d.ready) row.append(btn(T("vo.tel.conn.install"), "", () => installConnector(d, false), "vo-tel-connector-install"));
         box.append(row);
       });
-      if (!connector.zadig) box.append(note(T("vo.tel.conn.nozadig"), true));
+      if (!connector.zadig) { box.append(note(T("vo.tel.conn.nozadig"), true)); if (window.Components) box.append(window.Components.box("zadig", loadConnector)); }
     }
     box.append(note(connectorMsg.text, connectorMsg.bad));
     return box;

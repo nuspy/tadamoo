@@ -102,7 +102,8 @@
     ui.state.setAttribute("role", "status");
     ui.cover = el("p", "nw-line");
     ui.warn = el("p", "nw-warn");
-    head.append(ui.state, ui.cover, ui.warn);
+    ui.psutil = el("div"); ui.psutil.hidden = true;
+    head.append(ui.state, ui.cover, ui.warn, ui.psutil);
 
     const watched = el("section", "nw-sec");
     watched.append(el("h3", "nw-h", T("sec.watched.h")), el("p", "nw-hint", T("sec.watched.hint")));
@@ -216,6 +217,8 @@
     if (S.last_error) warn.push(T("sec.err.last", S.last_error));
     ui.warn.textContent = warn.join(" ");
     ui.warn.hidden = !warn.length;
+    ui.psutil.hidden = !!S.psutil;
+    if (!S.psutil && !ui.psutil.firstChild && window.Components) ui.psutil.append(window.Components.box("psutil"));
     ui.watched.replaceChildren();
     const w = S.watched || [];
     if (!w.length) ui.watched.append(el("li", "nw-hint", T("sec.watched.none")));

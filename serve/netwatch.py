@@ -212,6 +212,12 @@ class PsutilSource:
 
     @property
     def available(self) -> bool:
+        if self.ps is None:                                     # it may have been installed from the page since
+            try:
+                import psutil
+                self.ps = psutil
+            except ImportError:
+                pass
         return self.ps is not None
 
     def processes(self) -> List[Dict[str, Any]]:

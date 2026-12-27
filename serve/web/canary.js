@@ -203,7 +203,8 @@
     sec.append(el("h2", "nw-h", T("cn.title")), el("p", "nw-p", T("cn.intro")));
     ui.missing = el("p", "nw-warn", T("cn.missing"));
     ui.missing.hidden = true;
-    sec.append(ui.missing);
+    ui.addon = el("div"); ui.addon.hidden = true;
+    sec.append(ui.missing, ui.addon);
 
     ui.body = el("div", "cn-body");
     ui.body.hidden = true;
@@ -288,7 +289,8 @@
 
   function paintStatus() {
     if (!S || !built) return;
-    ui.missing.hidden = !!S.addon;
+    ui.missing.hidden = ui.addon.hidden = !!S.addon;
+    if (!S.addon && !ui.addon.firstChild && window.Components) ui.addon.append(window.Components.box("addons", () => refresh(true)));
     ui.body.hidden = !S.addon;
     if (!S.addon) return;
     const running = !!S.running, stopping = S.state === "stopping";

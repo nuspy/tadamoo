@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="web/websearch.css">
 <link rel="stylesheet" href="web/voice.css">
 <link rel="stylesheet" href="web/progressbar.css">
+<link rel="stylesheet" href="web/components.css">
 <link rel="stylesheet" href="web/voicetab.css">
 <link rel="stylesheet" href="web/setup.css">
 <link rel="stylesheet" href="web/permissions.css">
@@ -158,6 +159,7 @@
 <script defer src="web/attention.js"></script>
 <script defer src="web/human.js"></script>
 <script defer src="web/progressbar.js"></script>
+<script defer src="web/components.js"></script>
 <script defer src="web/models.js"></script>
 <script defer src="web/download.js"></script>
 <script defer src="web/relaxed.js"></script>
@@ -1550,6 +1552,11 @@
           <p class="setstatus" id="st-pfmax-msg" role="status" aria-live="polite"></p>
         </div>
       </form>
+    </section>
+    <section class="sec" data-sub="system" id="ic-section" aria-labelledby="ic-h">
+      <div class="sh"><b id="ic-h" data-t="ic.title">Optional parts</b></div>
+      <div class="pad"><p class="help" data-t="ic.help"></p>
+        <details id="ic-all"><summary data-t="ic.show">Show the parts and what is missing</summary><div id="ic-list"></div></details></div>
     </section>
     <section class="sec stadmin" data-sub="system" id="adm-section" aria-labelledby="adm-h">
       <div class="sh"><b id="adm-h" data-t="adm.title">Admin</b></div>

@@ -15,7 +15,7 @@
         if (!navigator.gpu) throw new Error(T("lstt.nowebgpu"));
         const r = await fetch(root(), { cache: "no-store", headers: authHeaders() });
         const info = r.ok ? await r.json() : null;
-        if (!info || !info.installed) throw new Error(T("lstt.notinstalled"));
+        if (!info || !info.installed) throw Object.assign(new Error(T("lstt.notinstalled")), { component: "stt-web" });
         if (onLoading) onLoading();
         const tf = await import(new URL("web/vendor/transformers.min.js", document.baseURI).href);
         tf.env.allowLocalModels = false;                                     // the files are read from this server as if it were the model hub

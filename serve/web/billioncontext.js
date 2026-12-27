@@ -7,7 +7,7 @@
   const port = $("#cs-bc-port");
   const compress = $("#cs-bc-compress");
   const state = $("#cs-bc-state");
-  let timer = 0;
+  let timer = 0, part = null;
 
   const say = (text, kind) => { state.textContent = text; state.dataset.kind = kind || ""; };
   const num = n => new Intl.NumberFormat(LANG === "it" ? "it-IT" : "en-US").format(n);
@@ -32,6 +32,9 @@
   function paint(v, keepForm) {
     if (!keepForm) { on.checked = v.enabled; port.value = v.port; compress.checked = !!v.compress; }
     say(text(v), v.status === "error" || v.status === "not_installed" ? "error" : "");
+    const gone = v.status === "not_installed";
+    if (gone && !part && window.Components) { part = window.Components.box("addons", () => save({ restart: true })); state.after(part); }
+    if (part) part.hidden = !gone;
   }
 
   async function load(keepForm) {

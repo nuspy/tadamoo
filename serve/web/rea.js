@@ -75,7 +75,7 @@
     on.checked = S.enabled;
     on.disabled = busy || !S.addon.present;
     state.textContent = "";
-    if (!S.addon.present) { state.append(el("p", "rea-warn", T("rea.noaddon"))); }
+    if (!S.addon.present) { state.append(el("p", "rea-warn", T("rea.noaddon"))); if (window.Components) state.append(window.Components.box("addons", load)); }
     else {
       state.append(el("p", "rea-hint", T("rea.addon", S.addon.version, S.addon.node_version || "?")));
       state.append(el("p", "rea-hint", T("rea.mcp", yesno(S.mcp.registered, "rea.mcpstate")) + " " + T("rea.skills", yesno(S.skills.imported, "rea.skillstate"))));
