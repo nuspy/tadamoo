@@ -18,6 +18,30 @@ TaDaMoo — *ta da moon… to the moon*.
 
 <p align="center"><a href="docs/assets/readme/video/shan.mp4"><img src="docs/assets/readme/video/shan.webp" width="640" alt="Shan"></a><br><sub><b>This is Shan.</b> Voice and lips are made by TaDaMoo, on the PC. Press to hear her.</sub></p>
 
+## TaDaMoo vs the famous harnesses
+
+![TaDaMoo vs the famous harnesses](docs/assets/readme/light/harness-comparison.webp)
+
+| Mechanism | **TaDaMoo** | ChatGPT | Gemini | Claude | Muse | OpenClaw | Hermes | OpenHuman |
+|---|---|---|---|---|---|---|---|---|
+| Model on your hardware | ✅ local, holistic profiles | — cloud | — cloud | — cloud | — cloud | ✅ any/local | ✅ any/local | ✅ local |
+| VRAM arbitration model/avatar/voice | ✅ lease broker | — | — | — | — | — | — | — |
+| Context: originals kept, identifier audit | ✅ 6 layers | ◐ compact | ◐ 1M window | ✅ auto-compact | ◐ compact | ◐ compact | ◐ snapshot | ◐ pack |
+| Memory segregated per project (RAG) | ✅ per-project | ◐ memory | ◐ notes | ◐ project notes | ◐ memory | ◐ markdown | ◐ bounded | ◐ hosted default |
+| Approvals per channel, Rule of Two | ✅ 4 levels | ◐ confirm | ◐ confirm | ✅ modes/hooks | ✅ approval cards | ◐ permissive default | ◐ gate | ✅ gate |
+| Done verified, not declared | ✅ Target Loop | ◐ tests | ◐ tests | ◐ hooks | ◐ verify | ◐ heartbeat | ◐ budget | ◐ breaker |
+| Desktop control by structure | ✅ UIA/DOM tree | ◐ cloud VM | — | ◐ computer use | ◐ browser | ◐ paired | ◐ browser | ✅ desktop |
+| Real phone calls, own line | ✅ Android + €4 dongle | — | — | — | — | ◐ messaging | ◐ gateways | — |
+| Meeting copilot, invisible window | ✅ Zoom/Teams/Meet | — | ◐ Meet notes | ◐ visible Meet | — | ◐ channels | ◐ Teams gateway | — removed |
+| Personality / avatar / cloned voice | ✅ multiple | ◐ voice | ◐ voice | — | ✅ avatar | ◐ identity | ◐ voice | ◐ mascot |
+| War Room council debate | ✅ 200 advisers | ◐ agents | ◐ agents | ◐ subagents | ◐ subagents | ◐ sessions | ◐ delegation | ◐ graphs |
+| REA + weights canary + dark web | ✅ integrated | — | — | — | — | — | — | — |
+| Benchmarks integrated | ✅ BFCL/SWE/Terminal-Bench | — | — | — | — | — | — | — |
+| Voice timbre recognition | ✅ WavLM | — | — | — | — | — | — | — |
+| Price / licence | Free under US$10M, source-available | $20/mo, closed | paid, closed | $20/mo, closed | free/paid, closed | free, MIT | free, MIT | GPL, beta |
+
+*● native · ◐ partial / cloud add-on · — not native. Checked 27 December 2026.*
+
 ## Six ideas that are not in a chat — and everything around them
 
 
