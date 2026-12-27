@@ -100,6 +100,7 @@ def python_inside(stage: Path, app: Path, work: Path) -> None:
         shutil.move(str(f), scripts / f.name)
     wheels = stage / "setup" / "wheels"
     run([uv, "pip", "install", "--python", scripts / "python.exe", "--break-system-packages", "--link-mode", "copy", "--no-index", "--find-links", wheels, "-r", app / "requirements.txt"])
+    shutil.rmtree(venv / "Lib/site-packages/docx/templates/default-docx-template", ignore_errors=True)      # an unpacked example nothing opens, with folders named _rels
     # the launchers uv writes hold the path of this build: the program starts modules with python.exe and needs only the real programs
     for f in scripts.glob("*.exe"):
         if f.name.lower() not in ("python.exe", "pythonw.exe", "uv.exe", "uvx.exe"):
@@ -141,6 +142,11 @@ def icon_index(makepri: Path, app: Path, work: Path) -> None:
     run([makepri, "new", "/pr", root, "/cf", config, "/mn", app / "AppxManifest.xml", "/of", app / "resources.pri", "/o"])
 
 
+def refused(app: Path) -> list:
+    """The names a package cannot hold: letters outside ASCII, and folders called _rels, which the package format keeps for itself (makeappx says so only at the end)."""
+    return [os.path.relpath(os.path.join(d, n), app) for d, dirs, files in os.walk(app) for n in dirs + files if not n.isascii() or n.lower() == "_rels"]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stage", type=Path, required=True)
@@ -169,7 +175,7 @@ def main() -> None:
     print("== icons and manifest", flush=True)
     logos(app)
     (app / "AppxManifest.xml").write_text(text, encoding="utf-8")
-    odd = [str(p.relative_to(app)) for p in app.rglob("*") if not p.name.isascii()]
+    odd = refused(app)
     if odd:
         raise SystemExit("file names the Store refuses:\n" + "\n".join(odd[:20]))
     if a.no_pack:

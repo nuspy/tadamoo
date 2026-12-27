@@ -40,3 +40,10 @@ def test_an_identity_not_copied_as_it_is_shown_is_refused(bad):
     with pytest.raises(SystemExit):
         mm.manifest("", {**IDENTITY, **bad}, "1.0.0.0")
     assert json.loads((HERE / "identity.json").read_text(encoding="utf-8"))["publisher"].startswith("CN=")
+
+
+def test_names_the_package_format_refuses_are_found_before_packing(tmp_path):
+    (tmp_path / "a" / "_rels").mkdir(parents=True)
+    (tmp_path / "a" / "perch\u00e9.txt").write_text("")
+    (tmp_path / "a" / "good [1].txt").write_text("")
+    assert sorted(Path(n).name for n in mm.refused(tmp_path)) == ["_rels", "perch\u00e9.txt"]
