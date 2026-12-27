@@ -30,6 +30,12 @@ class JobLineTest(unittest.TestCase):
         self.assertIn('d.kind === "diagnosis" ? "diagnosis"', CHAT)
         self.assertEqual(len(re.findall(r'"ch\.course\.diagnosis":', I18N)), 2)
 
+    def test_a_question_settled_without_the_person_is_said_with_its_source(self):
+        self.assertIn('d.type === "question_settled"', CHAT)
+        self.assertIn('T("ch.settled." + (d.source === "person_words" ? "person_words" : "own_work"), String(d.question || ""), String(d.answer || ""), String(d.quote || ""))', CHAT)
+        for key in ("ch.settled.person_words", "ch.settled.own_work"):
+            self.assertEqual(len(re.findall(rf'"{re.escape(key)}":', I18N)), 2, key)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -648,6 +648,8 @@
           if (noteOn("todo_open")) addBlock({ t: "note", s: T("ch.todo.open", d.count || 0) }, e.turn);
         } else if (d.type === "course_check") {                                   // the watch on the course: a note to the agent, or a card for the person
           if (noteOn("course")) addBlock({ t: "note", s: T("ch.course." + (d.stage === "card" ? "card" : d.kind === "fold" ? "fold" : d.kind === "diagnosis" ? "diagnosis" : "note"), String(d.problem || "")) }, e.turn);
+        } else if (d.type === "question_settled") {                                // a question of the agent that did not need the person: said always, with its source
+          addBlock({ t: "note", s: T("ch.settled." + (d.source === "person_words" ? "person_words" : "own_work"), String(d.question || ""), String(d.answer || ""), String(d.quote || "")) }, e.turn);
         } else if (d.type === "script_hint") {                                      // the same long work again and again: a skill could do it
           noteItem({ build: () => scriptHint(d) });
         } else if (d.type === "completion_check") {                                // the final check found something: the agent was told, once
