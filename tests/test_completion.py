@@ -431,3 +431,14 @@ def test_what_is_added_after_a_thanks_is_checked_and_a_second_thanks_is_not(tmp_
     agent.add_user_message("ok ciao", steer=True)
     agent.run(None)
     assert "looked" not in looks
+
+
+def test_a_request_that_made_the_agent_work_is_checked_also_when_the_writer_said_it_asks_for_nothing(tmp_path):
+    agent, _events = _agent(tmp_path, ScriptedClient(call("write_file", {"path": "a.txt", "content": "uno"}, "w"), say("Fatto."), say("unused")))
+    looks = []
+    agent.objective = lambda request: completion.NOTHING_ASKED                      # a small model took a long request for small talk
+    agent.completion = lambda *a: looks.append(a[1]) or ""
+    agent.add_user_message("Crea a.txt con «uno».")
+    agent._objective()
+    agent.run(None)
+    assert looks == ["Fatto."]

@@ -1697,7 +1697,7 @@ class AgentLoop:
             self._completion_closed = True                    # a task or a check of the Target Loop: the loop's judge reads its evidence
         if self.completion is not None and not self._completion_closed:
             objective = self._objective()
-            if (self.mission or {}).get("nothing_asked"):
+            if (self.mission or {}).get("nothing_asked") and not self._ran():       # a request that made the agent work asked for something, whatever the writer said
                 self._completion_closed = True
         if self.completion is not None and not self._completion_closed:
             work = self._work_line() + ("; the output limit cut the final answer before its end" if self.cut else "")
