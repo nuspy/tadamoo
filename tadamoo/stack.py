@@ -596,15 +596,25 @@ def _summarizer(client: Optional[Any], reject_cut: bool = False):
                 raise SummaryCut()
         return (reply["choices"][0]["message"].get("content") or "").strip()
 
-    def summarize(instructions: str, text: str) -> str:
+    def session_window() -> int:
         stays = getattr(client, "stays_local", None)
-        window = side_context(client, "compaction") if not callable(stays) or stays() else 0
+        return side_context(client, "compaction") if not callable(stays) or stays() else 0
+
+    def summarize(instructions: str, text: str) -> str:
+        window = session_window()
         answer = int(side_uses.param("compaction", "answer_tokens"))
         if window and not digest.fits(text, window, answer):
             with side_uses.job("compaction", "summary") as job:
                 return digest.digest(lambda i, t: read(i, t, True), instructions, text, window, answer,
                                      int(side_uses.param("compaction", "chunk_tokens")), job)
         return read(instructions, text)
+
+    def room() -> int:
+        """The characters one call of this summary reads whole: what the technical session holds when the summary is written there, else
+        the most a call is sent. A caller that keeps its text within it gets a summary written from the text itself, in one call."""
+        window = session_window()
+        return digest.part_chars(window, int(side_uses.param("compaction", "answer_tokens"))) if window else SUMMARY_READ_CHARS
+    summarize.room = room
     return summarize
 
 

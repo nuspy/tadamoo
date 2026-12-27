@@ -525,12 +525,37 @@ class Compaction:
             lines += facts.split(self._note_text(m))[0]
         return facts.merge(lines, [], [])
 
+    def _note_repeat(self, ctx: Any, report: Dict[str, Any], reason: str) -> None:
+        """A compaction that leaves the conversation within RETRY_GAP of where the next one starts will be followed by another as soon
+        as the conversation has grown by that gap; several in a row mean the window has no room beside what is always kept (a window
+        set too small for the model, most often), and each one makes the server read the conversation again. Nothing here can make
+        room: the report says it, and it is logged once."""
+        if reason == "manual":
+            return
+        start = self.start_tokens(ctx)
+        self._tight = self._tight + 1 if report["tokens_after"] + RETRY_GAP * ctx.budget_tokens >= start else 0
+        if self._tight < REPEAT_COUNT:
+            self.repeating = None
+            return
+        first = self.repeating is None
+        self.repeating = {"compactions": self._tight, "budget_tokens": int(ctx.budget_tokens), "start_tokens": start, "tokens_after": int(report["tokens_after"])}
+        report["repeating"] = dict(self.repeating)
+        if first:
+            log.warning("compaction: %d in a row leave no room; budget %d tokens, starts at %d, %d left after it; check the context window set for this model",
+                        self._tight, ctx.budget_tokens, start, report["tokens_after"])
+
     def _write(self, ctx: Any, plan: Plan, ledger: Ledger, anchor: str) -> Tuple[str, str, str]:
         """(summary text, "model" or "extract", the reason the model's was not used). A call that ends on its length limit is tried again from half the
         text; cut off twice, the notes are made without the model, so the conversation never runs out of room for want of a summary."""
         if self.summarize is None:
             return fallback_summary(plan, ledger, anchor), "extract", "no model"
         budget = int(min(SUMMARY_INPUT_CHARS, SUMMARY_INPUT_SHARE * ctx.budget_tokens * ctx.chars_per_token))
+        one_call = getattr(self.summarize, "room", None)
+        if callable(one_call):                                   # what the summary's own call reads whole: the steps are chosen to fit it, so the notes are written from them
+            try:
+                budget = min(budget, int(one_call()) or budget)
+            except Exception:
+                pass
         sections = []
         if anchor:
             shown = codeblocks.without_code(anchor) if getattr(ctx, "keep_code", False) else anchor      # code stays whole in the conversation: the call does not read it
