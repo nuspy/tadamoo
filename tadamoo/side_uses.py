@@ -85,6 +85,7 @@ USES: Tuple[Use, ...] = (
     Use("completion_check", needs_session=True, params=(Param("timeout_s", 10, 2, 60, False),), prompt="tadamoo.completion:SYSTEM"),
     Use("guidelines_merge", params=(Param("timeout_s", 60, 5, 600, False),), prompt="tadamoo.guidelines:SYSTEM"),
     Use("course_diagnosis", params=(Param("timeout_s", 60, 5, 300, False),), prompt="tadamoo.job.unblock:SYSTEM"),
+    Use("question_answer", params=(Param("timeout_s", 30, 5, 300, False),), prompt="tadamoo.job.answer:SYSTEM"),
     Use("auto_approve", needs_session=True, default_on=False, params=(Param("max_chars", 3000, 500, 12000), Param("timeout_s", 8, 2, 60, False)),
         prompt="tadamoo.auto_approve:SYSTEM"),
     Use("inject_screen", needs_session=True, params=(Param("max_chars", 6000, 1000, 30000), Param("timeout_s", 8, 2, 60, False)),

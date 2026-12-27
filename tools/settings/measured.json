@@ -1142,6 +1142,11 @@
    "file": "presets.json",
    "key": "presets.<preset>.settings.fx_progress"
   },
+  "function.question_answer": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_question_answer"
+  },
   "function.rag_discover": {
    "default": "none",
    "file": "presets.json",
@@ -2799,6 +2804,16 @@
    "default": 10,
    "file": "side_uses.json",
    "key": "progress.params.timeout_s"
+  },
+  "technical_job.question_answer": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "question_answer.on"
+  },
+  "technical_job.question_answer.timeout_s": {
+   "default": 30,
+   "file": "side_uses.json",
+   "key": "question_answer.params.timeout_s"
   },
   "technical_job.rag_discover": {
    "default": true,

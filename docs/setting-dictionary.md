@@ -1,6 +1,6 @@
 # Setting dictionary
 
-Everything of TaDaMoo that can be configured: 607 settings. Made by `tools/settings/gen.py` from the program itself; do not edit it by hand.
+Everything of TaDaMoo that can be configured: 610 settings. Made by `tools/settings/gen.py` from the program itself; do not edit it by hand.
 
 ## How to use it without reading it whole
 
@@ -45,7 +45,7 @@ This file is long. Never load all of it.
 - `chat.*` (36): Inference settings of the conversations
 - `chat_access.*` (9): What a new conversation may reach
 - `chat_billion.*` (3): Billion Context in a preset
-- `function.*` (31): How long each small job thinks
+- `function.*` (32): How long each small job thinks
 - `load.*` (78): How a model is loaded (load profiles of the local engine)
 - `strata.*` (9): How a model is loaded by Strata (RTX 20, 30, 40, AMD, Intel, Apple)
 - `load_profile.*` (3): The load profiles and the inference presets themselves
@@ -72,7 +72,7 @@ This file is long. Never load all of it.
 - `permission.*` (3): What the agent may do without asking, by channel
 - `assistant.*` (10): Questions, suggestions and the watch for loops
 - `switches.*` (3): Technical session, work until done, next steps
-- `technical_job.*` (83): The jobs of the technical session, one by one
+- `technical_job.*` (85): The jobs of the technical session, one by one
 - `checks.*` (6): Checks before an answer ends
 - `memory.*` (7): Personal memories
 - `memory_cloud.*` (1): Personal memories outside this PC
@@ -913,6 +913,19 @@ This file is long. Never load all of it.
 - default: `"none"`
 - file: `presets.json` → `presets.<preset>.settings.fx_course_diagnosis`
 - read: `GET /api/inference/profiles` `fx_course_diagnosis`
+- write: `POST /api/profiles` `$PRESET`
+- applies: in new conversations and in the open ones that follow that preset; with target `conversation` only in this one, from its next message
+- page: Settings > Assistant > Starting values of the conversations > Functions
+- who: agent
+
+### function.question_answer
+- tags: #inference #thinking #functions #funzioni #reasoning #function
+- name: Agent questions that do not need the person / Domande dell'agente che non richiedono la persona
+- what: How much the model thinks for this small job of the program: none is the fastest; higher is slower and more careful.
+- values: `e none,low,medium,high,max` one of none, low, medium, high, max
+- default: `"none"`
+- file: `presets.json` → `presets.<preset>.settings.fx_question_answer`
+- read: `GET /api/inference/profiles` `fx_question_answer`
 - write: `POST /api/profiles` `$PRESET`
 - applies: in new conversations and in the open ones that follow that preset; with target `conversation` only in this one, from its next message
 - page: Settings > Assistant > Starting values of the conversations > Functions
@@ -5492,6 +5505,32 @@ This file is long. Never load all of it.
 - file: `side_uses.json` → `course_diagnosis.params.timeout_s`
 - read: `GET /api/side-uses` `uses[id=course_diagnosis].params[key=timeout_s].value`
 - write: `POST /api/side-uses` `{"use": "course_diagnosis", "params": {"timeout_s": "$V"}}`
+- applies: at the next call of that job
+- page: Settings > Assistant > Technical session
+- who: agent
+
+### technical_job.question_answer
+- tags: #technical #tecnica #jobs #lavori #job
+- name: Questions of the agent that do not need you / Domande dell'agente che non richiedono te
+- what: While "work until done" is on. When the agent wants to stop and ask you something, a call of its own reads what you wrote in this request and the questions: if your own words already answer one, or it is a fact the agent can read by itself, the agent is told so and goes on, and the chat says what was answered and from which words of yours. A permission, money, a secret, something that cannot be undone or that touches other people, and every yes-or-no confirmation always come to you; so does a question the agent asks again.
+- values: `b` true or false
+- default: `true`
+- file: `side_uses.json` → `question_answer.on`
+- read: `GET /api/side-uses` `uses[id=question_answer].on`
+- write: `POST /api/side-uses` `{"use": "question_answer", "on": "$V"}`
+- applies: at the next call of that job
+- page: Settings > Assistant > Technical session
+- who: agent
+
+### technical_job.question_answer.timeout_s
+- tags: #technical #tecnica #jobs #lavori #limit #job
+- name: Questions of the agent that do not need you: Time given to one call, in seconds / Domande dell'agente che non richiedono te: Tempo concesso a una chiamata, in secondi
+- what: A limit of this job: Time given to one call, in seconds. While "work until done" is on. When the agent wants to stop and ask you something, a call of its own reads what you wrote in this request and the questions: if your own words already answer one, or it is a fact the agent can read by itself, the agent is told so and goes on, and the chat says what was answered and from which words of yours. A permission, money, a secret, something that cannot be undone or that touches other people, and every yes-or-no confirmation always come to you; so does a question the agent asks again.
+- values: `f 5 300` a number from 5 to 300
+- default: `30`
+- file: `side_uses.json` → `question_answer.params.timeout_s`
+- read: `GET /api/side-uses` `uses[id=question_answer].params[key=timeout_s].value`
+- write: `POST /api/side-uses` `{"use": "question_answer", "params": {"timeout_s": "$V"}}`
 - applies: at the next call of that job
 - page: Settings > Assistant > Technical session
 - who: agent
