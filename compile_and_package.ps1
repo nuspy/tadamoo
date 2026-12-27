@@ -549,6 +549,18 @@ print(torbundle.BUNDLE['version'])
     $addInfo['tor'] = [ordered]@{ version = $torVersion; license = 'BSD-3-Clause and others (Tor Project); see THIRD_PARTY_SEPARATE_PACKAGES.md'; source = 'https://dist.torproject.org' }
     Info "Tor Expert Bundle $torVersion, hash and signature checked"
 
+    # The dark web package itself (github.com/nuspy/Darkweb-agent), as the Install button of the page unpacks it: file, address and hash are read from serve/components.py
+    $dwInfo = (& $addPy -c "import sys; sys.path.insert(0, r'$Root'); from serve import components as c; print(c.DARKWEB_URL); print(c.DARKWEB_SHA256); print(c.DARKWEB_FILE)")
+    $dwUrl, $dwSha, $dwFile = $dwInfo[0].Trim(), $dwInfo[1].Trim(), $dwInfo[2].Trim()
+    $dwZip = Join-Path $addCache $dwFile
+    Get-Cached $dwUrl $dwZip
+    if ((Get-FileHash $dwZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $dwSha) { throw "${dwFile}: the sha256 does not match the one pinned in serve/components.py" }
+    $dwDst = Join-Path $addDir 'python'
+    New-Item -ItemType Directory -Force $dwDst | Out-Null
+    Copy-Item $dwZip $dwDst -Force
+    $addInfo['darkweb'] = [ordered]@{ file = "python\$dwFile"; sha256 = $dwSha; license = 'the license of TaDaMoo; third-party notices inside the zip'; source = 'https://github.com/nuspy/Darkweb-agent' }
+    Info "$dwFile, sha256 matches serve/components.py"
+
     # MinIO (community fork "Silo"), for the image store of the knowledge archives: same pinned release and hash as tadamoo/minio_setup.py, read from
     # there so the two never drift apart. Bundling it means Settings > Knowledge > Images finds it at once, with nothing to download on that PC.
     $minioInfo = (& $addPy -c "import sys; sys.path.insert(0, r'$Root'); from tadamoo.minio_setup import RELEASE as R; print(R['url']); print(R['sha256']); print(R['tag'])")
@@ -676,6 +688,7 @@ Bundled third-party files that are not part of the repository:
   addons\node\node.exe                        Node.js $NodeVersion (MIT), runs Billion Context and REA
   addons\billion-context, addons\rea-agents   npm packages with their dependencies (MIT; licenses\addons), installed without install scripts
   addons\openweight-canary                      the exfiltration test (python -m canary), from github.com/nuspy/Openweight-Canary
+  addons\python\darkweb-*.zip                  the dark web package (github.com/nuspy/Darkweb-agent), put in the user's folder by the page's Install button
   addons\tor                                    the Tor Expert Bundle (BSD-3-Clause and others), for the dark web option; hash and signature checked at build time
   addons\minio                                  MinIO (Silo fork, AGPL-3.0; see THIRD_PARTY_SEPARATE_PACKAGES.md), for the image store of the knowledge archives
   addons\postgres                               PostgreSQL (PostgreSQL License), with pgvector compiled from its own source at build time, for the Database section of the knowledge archives

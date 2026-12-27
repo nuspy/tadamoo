@@ -33,7 +33,7 @@ NPM_ADDONS = (                                                              # as
 CANARY_ZIP = "https://github.com/nuspy/Openweight-Canary/archive/refs/heads/main.zip"
 DARKWEB_FILE = "darkweb-0.0.1.zip"                                          # made by tools/pack_darkweb.py; carried by the setups in addons/python
 DARKWEB_SHA256 = "c5550622068d21ad6dc67f59446da7335bcf56faab8a05f5014ac0fde4e246c9"
-DARKWEB_URL = "https://github.com/nuspy/tadamoo/releases/latest/download/" + DARKWEB_FILE
+DARKWEB_URL = "https://github.com/nuspy/Darkweb-agent/releases/download/v0.0.1/" + DARKWEB_FILE
 
 
 class ComponentError(ValueError):
@@ -203,7 +203,7 @@ def _winget(package: str) -> Dict[str, Any]:
 # id: name and use (en, it), megabytes to download (about), is it here, the ways to install it, and where it comes from
 TABLE: Dict[str, Dict[str, Any]] = {
     "darkweb": {"name": ("Dark web package", "Pacchetto dark web"), "what": ("Searches and reads .onion sites.", "Cerca e legge i siti .onion."), "mb": 1,
-                "have": lambda: _module("darkweb"), "do": _darkweb, "step": (f"Puts {DARKWEB_FILE} in your TaDaMoo folder, after checking its SHA-256.", f"Mette {DARKWEB_FILE} nella tua cartella di TaDaMoo, dopo averne controllato lo SHA-256."), "link": "https://github.com/nuspy/tadamoo/releases"},
+                "have": lambda: _module("darkweb"), "do": _darkweb, "step": (f"Puts {DARKWEB_FILE} in your TaDaMoo folder, after checking its SHA-256.", f"Mette {DARKWEB_FILE} nella tua cartella di TaDaMoo, dopo averne controllato lo SHA-256."), "link": "https://github.com/nuspy/Darkweb-agent"},
     "gnupg": {"name": ("GnuPG", "GnuPG"), "what": ("Checks the signature of Tor before it is installed.", "Controlla la firma di Tor prima di installarlo."), "mb": 6,
               "have": _program("gpg"), "ways": [_winget("GnuPG.GnuPG")], "link": "https://gnupg.org/download/"},
     "psutil": {"name": ("psutil", "psutil"), "what": ("Lets the security page see processes and connections.", "Permette alla pagina sicurezza di vedere processi e connessioni."), "mb": 1,
