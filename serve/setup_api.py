@@ -1,7 +1,7 @@
 """The setup wizard (web/setup.js): TaDaMoo's settings one after the other, with a default for each, on two paths: with the local engine
 (model folders, a ready .basalt model from Hugging Face) or with a cloud provider only. The answers are kept as a draft in setup.json while
 the wizard runs, so a person who starts again finds them; the settings themselves are written only by `apply`, at the end, through the same
-modules the other pages use. Downloads (the model, the voice models) run during the wizard, one after the other, through serve/downloads.py.
+modules the other pages use. Downloads (the model, the voice models) run during the wizard, side by side, through serve/downloads.py.
 API keys are never put in the draft."""
 from __future__ import annotations
 
@@ -178,21 +178,27 @@ def info(svc: Any, llm: Any, levels: Any) -> Dict[str, Any]:
 
 # ---- the downloads during the wizard -----------------------------------------------------------------------------
 class Queue:
-    """The wizard's downloads, one after the other (serve/downloads.py runs one at a time): each is planned, then started from its plan."""
+    """The wizard's downloads, up to SIDE_BY_SIDE at the same time, each with a Downloader of its own (serve/downloads.py): a slow server does not hold the others up."""
+
+    SIDE_BY_SIDE = 3
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
         self.items: List[Dict[str, Any]] = []
-        self.thread: threading.Thread | None = None
         self.stop = threading.Event()
+        self.live: Dict[str, Dict[str, Any]] = {}                   # id -> how its download goes
+        self.threads: List[threading.Thread] = []
 
     def status(self) -> Dict[str, Any]:
+        """`current` adds up the ones that are running."""
         with self.lock:
             items = [dict(i) for i in self.items]
-        now = downloads.DOWNLOADS.status()
-        cur = next((i for i in items if i["state"] == "running"), None)
-        return {"items": items, "current": {k: now.get(k) for k in ("name", "bytes_done", "bytes_total", "speed_bps", "eta_s", "phase")}
-                if cur and now.get("id") == cur["id"] else None}
+            going = [(i, self.live.get(i["id"]) or {}) for i in items if i["state"] == "running"]
+        if not going:
+            return {"items": items, "current": None}
+        done, total, speed = (sum(s.get(k) or 0 for _, s in going) for k in ("bytes_done", "bytes_total", "speed_bps"))
+        return {"items": items, "current": {"name": ", ".join(i["name"] for i, _ in going), "bytes_done": done, "bytes_total": total, "speed_bps": speed,
+                                            "eta_s": int((total - done) / speed) if speed > 1 else None, "phase": "running"}}
 
     def add(self, wanted: List[Dict[str, Any]]) -> Dict[str, Any]:
         with self.lock:
@@ -208,9 +214,12 @@ class Queue:
                 self.items.append({"id": eid, "name": w.get("name") or eid, "dest": dest, "noncommercial": w.get("noncommercial") is True,
                                    "state": "waiting", "error": None})
             self.stop.clear()
-            if self.thread is None or not self.thread.is_alive():
-                self.thread = threading.Thread(target=self._run, name="setup-downloads", daemon=True)
-                self.thread.start()
+            self.threads = [t for t in self.threads if t.is_alive()]
+            waiting = sum(1 for i in self.items if i["state"] == "waiting")
+            for _ in range(min(waiting, self.SIDE_BY_SIDE - len(self.threads))):
+                t = threading.Thread(target=self._run, name="setup-downloads", daemon=True)
+                self.threads.append(t)
+                t.start()
         return self.status()
 
     def cancel(self) -> Dict[str, Any]:
@@ -219,9 +228,6 @@ class Queue:
             for i in self.items:
                 if i["state"] == "waiting":
                     i["state"] = "cancelled"
-            running = any(i["state"] == "running" for i in self.items)
-        if running:
-            downloads.DOWNLOADS.cancel()
         return self.status()
 
     def _set(self, item: Dict[str, Any], **kw: Any) -> None:
@@ -232,32 +238,18 @@ class Queue:
         while not self.stop.is_set():
             with self.lock:
                 item = next((i for i in self.items if i["state"] == "waiting"), None)
-            if item is None:
-                return
-            while downloads.DOWNLOADS.running() and not self.stop.is_set():
-                time.sleep(2)                                   # another page's download first
-            if self.stop.is_set():
-                return
+                if item is None:
+                    return
+                item["state"] = "running"
+
+            def watch(s: Dict[str, Any], eid: str = item["id"]) -> None:
+                with self.lock:
+                    self.live[eid] = s
             try:
-                os.makedirs(item["dest"], exist_ok=True)
-                p = downloads.plan(item["id"], item["dest"], folders=[item["dest"]])
-                if not p["ok"]:
-                    self._set(item, state="failed", error=" ".join(x["text"] for x in p["problems"]) or "not possible")
-                    continue
-                self._set(item, state="running", size=p["total_bytes"])
-                downloads.DOWNLOADS.start(item["id"], item["dest"], p["token"], True, True, folders=[item["dest"]], noncommercial=item["noncommercial"])
+                downloads.Downloader().fetch(item["id"], item["dest"], watch, self.stop.is_set, noncommercial=item["noncommercial"])
+                self._set(item, state="done", error=None)
             except Exception as e:                               # a refusal or a network error ends this item only
-                body = getattr(e, "body", None)
-                msg = (body.get("error") or {}).get("message") if isinstance(body, dict) else None
-                self._set(item, state="failed", error=msg or str(e) or type(e).__name__)
-                continue
-            while downloads.DOWNLOADS.running():
-                time.sleep(1)
-            end = downloads.DOWNLOADS.status()
-            phase = end.get("phase")
-            err = end.get("error") or {}
-            self._set(item, state="done" if phase == "done" else "cancelled" if phase == "cancelled" else "failed",
-                      error=None if phase in ("done", "cancelled") else (err.get("text") if isinstance(err, dict) else str(err)) or phase)
+                self._set(item, state="cancelled" if self.stop.is_set() else "failed", error=None if self.stop.is_set() else str(e) or type(e).__name__)
 
 
 QUEUE = Queue()

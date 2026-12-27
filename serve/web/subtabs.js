@@ -26,6 +26,7 @@
       { id: "memories", view: "settings", label: () => T("sub.memories") },
       { id: "websearch", view: "settings", label: () => T("sub.websearch") },
       { id: "network", view: "settings", label: () => T("sub.network") },
+      { id: "installs", view: "settings", label: () => T("in.title") },
       { id: "system", view: "settings", label: () => T("sub.system") },
       { id: "shortcuts", view: "settings", label: () => T("sub.shortcuts") },
       { id: "wallet", view: "wallet", label: () => T("tab.wallet") },

@@ -39,7 +39,7 @@ class SetupPageTest(unittest.TestCase):
         self.assertNotRegex(JS, r'fetch\(\s*["`]/')
 
     def test_the_steps_and_the_engine_only_ones(self):
-        self.assertIn('const STEPS = ["welcome", "path", "folders", "model", "primary", "voice", "avatar", "connectors", "assistant", "summary"];', JS)
+        self.assertIn('const STEPS = ["welcome", "path", "folders", "model", "primary", "voice", "avatar", "functions", "connectors", "assistant", "summary"];', JS)
         self.assertIn('const ENGINE_ONLY = new Set(["folders", "model"]);', JS)
 
     def test_the_model_voice_and_avatar_can_be_skipped(self):

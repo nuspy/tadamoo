@@ -58,7 +58,8 @@ REAL_PIN = ee.torch_pin
 
 @pytest.fixture(autouse=True)
 def an_nvidia_pc(monkeypatch):
-    monkeypatch.setattr(ee, "torch_pin", lambda: (ee.TORCH, ee.TORCH_INDEX))
+    monkeypatch.setattr(ee.Runtime, "_uv", staticmethod(lambda: None))                       # these tests are about a copy without uv; the last ones have it
+    monkeypatch.setattr(ee, "torch_pin", lambda device="": (ee.TORCH, ee.TORCH_INDEX))
 
 
 def test_torch_follows_the_card_of_the_pc(monkeypatch):
@@ -71,7 +72,7 @@ def test_torch_follows_the_card_of_the_pc(monkeypatch):
 
 
 def test_on_a_pc_without_an_nvidia_card_the_environment_gets_the_cpu_torch(tmp_path, monkeypatch):
-    monkeypatch.setattr(ee, "torch_pin", lambda: (ee.TORCH_CPU, ee.TORCH_CPU_INDEX))
+    monkeypatch.setattr(ee, "torch_pin", lambda device="": (ee.TORCH_CPU, ee.TORCH_CPU_INDEX))
     monkeypatch.setattr(ee, "find_python", lambda: "py312")
     calls = []
 
@@ -142,3 +143,24 @@ def test_remove_deletes_the_venv(tmp_path, monkeypatch):
     assert rt.installed()
     rt.remove()
     assert not rt.installed()
+
+
+def test_with_uv_no_python_has_to_be_on_the_pc_and_an_unfinished_environment_is_not_a_ready_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(ee.Runtime, "_uv", staticmethod(lambda: "uv"))
+    monkeypatch.setattr(ee, "find_python", lambda: "")
+    calls, fail = [], [True]
+
+    def fake_run(argv, timeout, env=None):
+        calls.append(argv)
+        if argv[1] == "venv":
+            (tmp_path / "rt" / "venv" / "Scripts").mkdir(parents=True)
+            (tmp_path / "rt" / "venv" / "Scripts" / "python.exe").write_bytes(b"")
+        return FakeRun(1, err="connection reset") if argv[1] == "pip" and fail else FakeRun(0)
+    rt = ee.Runtime(tmp_path / "rt", runner=fake_run)
+    with pytest.raises(ee.EmbedEnvError, match="connection reset"):
+        rt.install()
+    assert not rt.installed() and rt.ready_python() is None and rt.info()["python_found"]
+    fail.clear()
+    rt.install(device="gpu")
+    assert rt.installed() and [c[1] for c in calls] == ["venv", "pip", "pip"]                 # the second try goes on from the same environment
+    assert ee.TORCH in calls[-1] and "torchvision" in calls[-1] and all(p in calls[-1] for p in ee.PACKAGES)

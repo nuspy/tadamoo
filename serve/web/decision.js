@@ -147,6 +147,10 @@
     const env = state.environment, sec = h("section", "sec dc-env");
     const mark = ok => h("span", "pv-badge", (ok ? "✓ " : "✗ ") + "");
     sec.append(h("div", "sh", h("b", "", T("dc.env"))), h("p", "setnote", T("dc.env.help")));
+    if (!env.installed && window.Installs) {
+      const at = h("div", ""); sec.append(at);
+      if (window.Installs.gate("decision", at, refresh)) return sec;
+    }
     if (!env.installed) {
       const go = btn(installing ? T("dc.env.busy") : T("dc.env.install"), "primary", async () => {
         if (!go.dataset.armed) { go.dataset.armed = "1"; go.textContent = T("dc.env.sure"); setTimeout(() => { go.dataset.armed = ""; go.textContent = T("dc.env.install"); }, 5000); return; }

@@ -3,10 +3,10 @@
    Opened by the Setup button in the bar and by ?setup=1 (the installer's last page starts the app with it).
    Every step can be passed with Next as it is; the model, the voice and the avatar can be skipped. The answers are kept as a draft on the
    server at every step (GET/POST api/setup, serve/setup_api.py), so a person who starts again finds them; the API keys stay in this page
-   only. The downloads start during the wizard (POST api/setup/queue) and run one after the other; the settings are written only by Save,
+   only. The downloads start during the wizard (POST api/setup/queue, POST api/installs) and run side by side; the settings are written only by Save,
    at the end (POST api/setup/apply). The page is built from elements: everything the server says enters it as text. */
 (() => {
-  const STEPS = ["welcome", "path", "folders", "model", "primary", "voice", "avatar", "connectors", "assistant", "summary"];
+  const STEPS = ["welcome", "path", "folders", "model", "primary", "voice", "avatar", "functions", "connectors", "assistant", "summary"];
   const ENGINE_ONLY = new Set(["folders", "model"]);
   const LANGS = { it: "Italian", en: "English", fr: "French", de: "German", es: "Spanish", pt: "Portuguese", ja: "Japanese", zh: "Chinese", hi: "Hindi",
     hu: "Hungarian", ru: "Russian", nl: "Dutch", pl: "Polish", tr: "Turkish", ko: "Korean", ar: "Arabic", cs: "Czech" };
@@ -170,6 +170,8 @@
     "Open the avatar maker when setup ends": "Apri il creatore di avatar quando finisce la configurazione",
     "You give a photo; a voice sample and a short video are optional.": "Dai una foto; un campione di voce e un breve video sono facoltativi.",
     "Connect your apps (optional)": "Collega le tue app (facoltativo)",
+    "What do you want to use?": "Che cosa vuoi usare?",
+    "Tick the functions you want: each is installed whole, with everything it needs, while you go on. What you leave out can be installed later with one button, in Settings, Installations.": "Spunta le funzioni che vuoi: ognuna viene installata intera, con tutto quello che le serve, mentre vai avanti. Quello che lasci fuori si installa dopo con un bottone, in Impostazioni, Installazioni.",
     "Tick what you use. After Save, each one gets a button that opens it in Connectors, where you install it and sign in.": "Spunta quello che usi. Dopo Salva, ognuna ha un pulsante che la apre in Connettori, dove la installi e accedi.",
     "How to connect Google": "Come collegare Google",
     "How TaDaMoo behaves": "Come si comporta TaDaMoo",
@@ -337,6 +339,10 @@
     if (name === "avatar" && a.avatar_download && !installed("avatar", AVATAR)) {
       if (!await queue([{ id: AVATAR, name: "MuseTalk", dest: a.voice_dir, noncommercial: true }])) return;
     }
+    if (name === "functions" && window.Installs) {
+      const bad = await window.Installs.startTicked();
+      if (bad) { msg(bad, "err"); return; }
+    }
     go(S.step + 1);
   }
   async function queue(items) {
@@ -363,7 +369,7 @@
     const name = STEPS[S.step], vis = visible(), pos = vis.indexOf(S.step) + 1;
     document.getElementById("su-stepno").textContent = tx("Step {0} of {1}", pos, vis.length);
     document.getElementById("su-dots").replaceChildren(...vis.map(i => h("span", { "data-on": String(i === S.step), "data-done": String(i < S.step) })));
-    document.getElementById("su-body").replaceChildren(...[({ welcome, path, folders, model, primary, voice, avatar, connectors, assistant, summary })[name]()].flat(Infinity).filter(Boolean));
+    document.getElementById("su-body").replaceChildren(...[({ welcome, path, folders, model, primary, voice, avatar, functions, connectors, assistant, summary })[name]()].flat(Infinity).filter(Boolean));
     const back = document.querySelector("#su [data-su=back]"), nx = document.querySelector("#su [data-su=next]");
     back.hidden = S.step === 0 || !!S.applied;
     nx.hidden = name === "summary";
@@ -526,6 +532,14 @@
       check("avatar_download", tx("Download the avatar model (MuseTalk, {0}) and accept its licence", GB(m.size)),
         m.installed ? "Already installed." : "Needs an NVIDIA graphics card. Its licence allows non-commercial use only."),
       check("avatar_make", "Open the avatar maker when setup ends", "You give a photo; a voice sample and a short video are optional.")];
+  }
+
+  /* ---- the functions to install: the same list as Settings > Installations ---- */
+  function functions() {
+    const root = h("div", {});
+    if (window.Installs) window.Installs.picker(root);
+    return [h("h3", { text: "What do you want to use?" }),
+      help("Tick the functions you want: each is installed whole, with everything it needs, while you go on. What you leave out can be installed later with one button, in Settings, Installations."), root];
   }
 
   /* ---- connectors, assistant ---- */

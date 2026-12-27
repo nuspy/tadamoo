@@ -17,7 +17,8 @@
   const size = n => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const say = (text, bad) => { note = text; noteBad = !!bad; };
   const knowledgeOn = () => document.body.dataset.view === "rag";
-  let wizardShown = false;
+  let wizardShown = false, gated = false, hasSome = false;
+  const offer = { root: null };
 
   async function api(method, path, body, raw) {
     try {
@@ -56,6 +57,13 @@
     return r;
   }
   async function refresh() {
+    /* nothing installed and nothing kept yet: the tab is its install button. A person who already has archives keeps them in sight, with the button above */
+    if (window.Installs && !gated && await window.Installs.missing("knowledge")) {
+      const all = await api("GET", "api/rag/catalog");
+      hasSome = all.ok && (all.data.archives || []).length > 0;
+      if (!hasSome) { gated = true; window.Installs.gate("knowledge", host, () => { gated = false; refresh(); }); return; }
+    }
+    if (gated) return;
     const p = await loadProjects();
     if (!p.ok) { S = null; say(why(p), true); paint(); return; }
     const r = await loadArchives();
@@ -72,6 +80,7 @@
 
   /* first-run wizard: the embeddings/Docling environment, offered once, the first time this tab opens and it is not already found on this PC. */
   async function checkWizard() {
+    if (window.Installs) return;                                            // the whole function is offered by its one button instead
     if (wizardShown) return;
     wizardShown = true;
     const r = await api("GET", "api/rag/setup/pending");
@@ -649,6 +658,7 @@
     return main;
   }
   function paint() {
+    if (gated) return;
     if (!S) { host.replaceChildren(el("p", "rg-help", note || T("rg.loading"))); return; }
     const focus = document.activeElement && document.activeElement.id;
     const status = el("p", "rg-note", note); status.setAttribute("role", "status"); status.dataset.bad = noteBad ? "1" : ""; status.hidden = !note;
@@ -662,7 +672,8 @@
     right.append(main, ...[banner(), window.RagDatabase && project ? window.RagDatabase.block(project, paint, reloadAll) : null].filter(Boolean).map(box));
     layout.append(left, right);
     const stop = jobNow ? btn(T("rg.job.cancel"), "", cancelJob) : null;
-    host.replaceChildren(el("p", "rg-intro", T("rg.intro")), status, ...(stop ? [stop] : []), layout);
+    if (hasSome && !offer.root) { offer.root = el("div", "rg-offer"); if (!window.Installs.gate("knowledge", offer.root, () => { hasSome = false; offer.root = null; refresh(); })) offer.root = null; }
+    host.replaceChildren(...(offer.root ? [offer.root] : []), el("p", "rg-intro", T("rg.intro")), status, ...(stop ? [stop] : []), layout);
     const again = focus && document.getElementById(focus);
     if (again && again !== document.activeElement) again.focus({ preventScroll: true });
   }

@@ -24,6 +24,9 @@ PREFIX = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,30}$")
 FIELDS = ("kind", "path", "host", "port", "dbname", "user", "sslmode", "vault", "prefix", "vectors", "vec_file", "driver", "dsn", "dialect", "database")
 
 
+DEFAULT_FILE = "default.json"
+
+
 def clean_config(raw: Any) -> Dict[str, Any]:
     """The configuration of a project's database as it is kept (a file in the rag folder): no password, only the name of the vault entry that holds it."""
     if not isinstance(raw, dict) or raw.get("kind") not in KINDS:
@@ -127,7 +130,7 @@ class Router:
         self.password, self.open_fn = password, open_fn
         self._open: Dict[str, Backend] = {}
         self._owner: Dict[str, str] = {}
-        self.on_open: Optional[Callable[[Dict[str, Any]], None]] = None      # told the configuration every time a project's database is actually used (not only the first time)
+        self.on_open: Optional[Callable[[Dict[str, Any]], Any]] = None      # told the configuration every time a project's database is actually used (not only the first time)
 
     @staticmethod
     def _name(project: str) -> str:
@@ -139,6 +142,23 @@ class Router:
             return clean_config(json.loads((self.dir / f"{name}.json").read_text(encoding="utf-8")))
         except (OSError, ValueError, RagError):
             return {"kind": "sqlite", "path": str(self.dir / f"{name}.sqlite")}
+
+    def set_default(self, cfg: Dict[str, Any]) -> None:
+        """The database of the projects that have none yet: each gets its own tables in it (a prefix) at its first use. A project that has a database keeps it."""
+        self.dir.mkdir(parents=True, exist_ok=True)
+        (self.dir / DEFAULT_FILE).write_text(json.dumps(clean_config(cfg), indent=1), encoding="utf-8")
+
+    def has_default(self) -> bool:
+        return (self.dir / DEFAULT_FILE).is_file()
+
+    def _from_default(self, name: str) -> Optional[Dict[str, Any]]:
+        """The default database for a project that has nothing yet, else None."""
+        if name in self._open or any((self.dir / f"{name}{end}").is_file() for end in (".json", ".sqlite")):
+            return None
+        try:
+            return clean_config({**json.loads((self.dir / DEFAULT_FILE).read_text(encoding="utf-8")), "prefix": f"rag_{name}_"})
+        except (OSError, ValueError, RagError):
+            return None
 
     def set_config(self, project: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
         """Keeps the configuration of a project's database (the password is not part of it) and closes what was open for the project."""
@@ -158,9 +178,25 @@ class Router:
 
     def for_project(self, project: str) -> Backend:
         name = self._name(project)
+        first = self._from_default(name)
+        if first:                                                      # kept for the project only once it opened: one that does not answer leaves it its own SQLite file
+            try:
+                if self.on_open:
+                    self.on_open(first)
+                backend = self.open_fn(first, self.password(first["vault"]) if first.get("vault") else "")
+                backend.prepare()
+                self.set_config(project, first)
+                self._open[name] = backend
+                return backend
+            except Exception:
+                pass
         cfg = self.config(project)
-        if self.on_open:
-            self.on_open(cfg)
+        if self.on_open and self.on_open(cfg) and name in self._open:      # the server was started again just now: the connection kept from before is dead
+            old = self._open.pop(name)
+            try:
+                old.close()
+            except Exception:
+                pass
         if name not in self._open:
             backend = self.open_fn(cfg, self.password(cfg["vault"]) if cfg.get("vault") else "")
             backend.prepare()

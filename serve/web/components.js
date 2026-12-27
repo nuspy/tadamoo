@@ -79,6 +79,4 @@
     if (!data) root.append(el("p", "ic-err", errors["*"] || ""));
   }
   window.Components = { box, list };
-  const all = document.getElementById("ic-all");
-  if (all) all.addEventListener("toggle", () => { if (all.open) list(document.getElementById("ic-list")); });
 })();

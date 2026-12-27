@@ -1484,6 +1484,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif path == "/api/netwatch" or path.startswith("/api/netwatch/"):
                 if self._authorized():
                     self._netwatch(path, None)
+            elif path == "/api/installs":
+                if self._authorized():
+                    self._installs(path, False)
             elif path == "/api/components":
                 if self._authorized():
                     self._components(path, False)
@@ -1924,6 +1927,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path == "/api/components/install":
                 self._components(path, True)
+                return
+            if path in ("/api/installs", "/api/installs/cancel"):
+                self._installs(path, True)
                 return
             if path.startswith("/api/rea/"):
                 self._rea(path, True)
@@ -4332,6 +4338,23 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not isinstance(req, dict):
                 return self._json(400, {"error": {"message": "send a JSON object"}})
             return self._json(*components.route("POST" if post else "GET", path, req))
+
+        def _installs(self, path, post):
+            """The functions installed whole with one button (serve/installs.py): it runs installers on this PC, so only the PC the server runs on may use it."""
+            from serve import installs
+            if not settings.is_loopback(self.client_address[0]):
+                if post:
+                    self._discard_body()
+                return self._json(403, {"error": {"type": "forbidden", "message": "functions are installed only from the PC the server runs on", "code": "remote"}})
+            try:
+                req = json.loads(self._body(1 << 14) or b"{}") if post else {}
+            except BadBody as e:
+                return self._json(e.status, {"error": {"message": str(e)}})
+            except ValueError as e:
+                return self._json(400, {"error": {"message": str(e)}})
+            if not isinstance(req, dict):
+                return self._json(400, {"error": {"message": "send a JSON object"}})
+            return self._json(*installs.route("POST" if post else "GET", path, req, installs.Context(rag=self._rag, websearch=self._websearch)))
 
         def _rea(self, path, post):
             """The REA switch and its installers: they start programs on this PC, so only the PC the server runs on may use them."""

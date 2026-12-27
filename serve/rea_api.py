@@ -52,8 +52,26 @@ class Host:
     def environ(self) -> Dict[str, str]:
         return dict(os.environ)
 
+    _names: Tuple[float, str, Dict[str, str]] = (-1e9, "", {})      # when, for which PATH, {file name: its path}
+
     def which(self, name: str) -> Optional[str]:
-        return shutil.which(name)
+        """The program `name` on the PATH. On Windows the folders are read once and kept for some seconds: asking the disk for each name in each folder of a long PATH took most of a second a program."""
+        if self.platform != "win32" or os.name != "nt" or os.path.dirname(name):
+            return shutil.which(name)
+        path = os.environ.get("PATH", "")
+        at, seen, names = Host._names
+        if seen != path or time.monotonic() - at > 5.0:
+            names = {}
+            for folder in dict.fromkeys(os.path.normpath(p.strip('"')) for p in path.split(os.pathsep) if p.strip()):
+                try:
+                    with os.scandir(folder) as entries:
+                        for e in entries:
+                            names.setdefault(e.name.lower(), e.path)
+                except OSError:
+                    continue
+            Host._names = (time.monotonic(), path, names)
+        low, ends = name.lower(), [x.lower() for x in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(";") if x]
+        return next((names[low + x] for x in ([""] if low.endswith(tuple(ends)) else ends) if low + x in names), None)
 
     def glob(self, pattern: str) -> List[str]:
         return sorted(glob.glob(os.path.expandvars(pattern)))
@@ -121,7 +139,9 @@ class Host:
             except OSError:
                 continue
         have = os.environ.get("PATH", "").split(os.pathsep)
-        os.environ["PATH"] = os.pathsep.join(have + [p for p in added if p not in have])
+        new = [p for p in added if p not in have]
+        if new:
+            os.environ["PATH"] = os.pathsep.join(have + new)
 
 
 HOST = Host()

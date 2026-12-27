@@ -1,5 +1,5 @@
 """The Python environment for the knowledge archives' embeddings and Docling (embed_client.py, ingest/docling_worker.py): a separate virtual environment with
-torch, transformers and docling, built once from a Python already on this PC. Set up on request (Settings > Knowledge, "Install the embeddings environment"),
+torch, transformers and docling. `uv`, which TaDaMoo carries, makes it and fetches the Python it needs; without uv it is built from a Python already on this PC. Set up on request (Settings > Knowledge, "Install the embeddings environment"),
 never forced on every install: torch alone is a few GB, and someone who does not use the knowledge archives' semantic search does not need it.
 
 Pinned: torch 2.9.1+cu130, from PyTorch's own index for CUDA 13 (download.pytorch.org/whl/cu130) — the build already measured and used on this GPU for other
@@ -22,12 +22,13 @@ TORCH_CPU = "torch==2.9.1+cpu"
 TORCH_CPU_INDEX = "https://download.pytorch.org/whl/cpu"
 
 
-def torch_pin() -> tuple[str, str]:
-    """The PyTorch to install and the index it comes from, by the card of this PC (serve/hw_profile.py)."""
+def torch_pin(device: str = "") -> tuple[str, str]:
+    """The PyTorch to install and the index it comes from: the `device` the person chose (`gpu` or `cpu`), else by the card of this PC (serve/hw_profile.py)."""
     from serve import hw_profile
-    return (TORCH, TORCH_INDEX) if hw_profile.cuda(hw_profile.detect()) else (TORCH_CPU, TORCH_CPU_INDEX)
+    return (TORCH, TORCH_INDEX) if device == "gpu" or (not device and hw_profile.cuda(hw_profile.detect())) else (TORCH_CPU, TORCH_CPU_INDEX)
 PACKAGES = ("transformers", "docling")
 PROBE_S = 20.0
+UV_PYTHON = "3.12"
 INSTALL_S = 3600.0                        # torch alone is a few GB: a slow connection needs real time
 
 
@@ -37,7 +38,7 @@ class EmbedEnvError(RuntimeError):
 
 def _run(argv: List[str], timeout: float, env: Optional[Dict[str, str]] = None) -> subprocess.CompletedProcess:
     import os
-    kwargs: Dict[str, Any] = {"capture_output": True, "text": True, "timeout": timeout}
+    kwargs: Dict[str, Any] = {"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace", "stdin": subprocess.DEVNULL, "timeout": timeout}
     if sys.platform == "win32":
         kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
     return subprocess.run(argv, env={**os.environ, **(env or {})}, **kwargs)
@@ -56,7 +57,7 @@ def _candidate_pythons() -> List[str]:
 
 
 def find_python(candidates: Optional[List[str]] = None) -> str:
-    """A Python 3.10-3.14 already on this PC, newest first; "" when there is none (we never download an interpreter)."""
+    """A Python 3.10-3.14 already on this PC, newest first; "" when there is none. Only for a copy of TaDaMoo without uv."""
     for exe in candidates if candidates is not None else _candidate_pythons():
         try:
             out = _run([exe, "-c", "import sys; print(sys.version_info[0], sys.version_info[1])"], PROBE_S).stdout.split()
@@ -86,16 +87,49 @@ class Runtime:
     def _venv_python(self) -> Optional[Path]:
         return python_in(self.venv)
 
+    @property
+    def unfinished(self) -> Path:
+        """There while the environment is being made: one that was cut short is not taken for a ready one."""
+        return self.base / "unfinished"
+
     def installed(self) -> bool:
-        return self._venv_python() is not None
+        return self._venv_python() is not None and not self.unfinished.is_file()
+
+    def ready_python(self) -> Optional[Path]:
+        return self._venv_python() if self.installed() else None
 
     def info(self) -> Dict[str, Any]:
-        py = find_python()
-        return {"installed": self.installed(), "python_found": bool(py), "python": py}
+        py = "" if self._uv() else find_python()
+        return {"installed": self.installed(), "python_found": bool(py or self._uv()), "python": py}
 
-    def install(self, say: Callable[[str], None] = lambda text: None) -> None:
+    @staticmethod
+    def _uv() -> Optional[str]:
+        from serve.voice_engines_env import find_uv
+        return find_uv()
+
+    def _install_uv(self, uv: str, say: Callable[[str], None], device: str) -> None:
+        """With uv: its own Python, and every package in one go (downloaded in parallel, all agreeing with one another). One that was cut short goes on from what it has."""
+        self.base.mkdir(parents=True, exist_ok=True)
+        self.unfinished.write_text("", encoding="utf-8")
+        if self._venv_python() is None:
+            say(f"Python {UV_PYTHON}")
+            done = self._run([uv, "venv", "--python", UV_PYTHON, str(self.venv)], 900.0)
+            if done.returncode != 0:
+                raise EmbedEnvError(f"Python {UV_PYTHON} could not be set up: {(done.stderr or done.stdout).strip()[-600:]}")
+        torch, index = torch_pin(device)
+        say(f"{torch}, {', '.join(PACKAGES)}")
+        done = self._run([uv, "pip", "install", "--python", str(self._venv_python()), torch, "torchvision", "accelerate", *PACKAGES, "--extra-index-url", index,
+                          "--index-strategy", "unsafe-best-match", "--compile-bytecode"], INSTALL_S * 4)
+        if done.returncode != 0:
+            raise EmbedEnvError(f"The packages could not be installed: {(done.stderr or done.stdout).strip()[-800:]}")
+        self.unfinished.unlink(missing_ok=True)
+
+    def install(self, say: Callable[[str], None] = lambda text: None, device: str = "") -> None:
         """Creates the venv (from a Python 3.10-3.14 on this PC) and installs torch, transformers and docling into it. Raises EmbedEnvError with the reason;
         a failed pip install removes the venv, so a later try starts clean."""
+        uv = self._uv()
+        if uv:
+            return self._install_uv(uv, say, device)
         py = find_python()
         if not py:
             raise EmbedEnvError("No Python 3.10, 3.11, 3.12, 3.13 or 3.14 was found on this PC. Install one from python.org, then try again.")
@@ -110,7 +144,7 @@ class Runtime:
             raise EmbedEnvError("The virtual environment was created without a usable python")
         done = self._run([str(pip_py), "-m", "pip", "install", "--upgrade", "pip"], 180.0)
         say("pip ready" if done.returncode == 0 else "pip: using the venv's own version")
-        torch, index = torch_pin()
+        torch, index = torch_pin(device)
         say(f"installing {torch} from {index} (this can take a while)")
         done = self._run([str(pip_py), "-m", "pip", "install", torch, "--index-url", index], INSTALL_S)
         if done.returncode != 0:
@@ -144,7 +178,7 @@ _SHARED: Optional[Runtime] = None
 
 def own_venv() -> Optional[Path]:
     """The interpreter of our own embeddings environment when it is installed: it has torch, transformers and docling, so it embeds and reads documents."""
-    return shared()._venv_python()
+    return shared().ready_python()
 
 
 

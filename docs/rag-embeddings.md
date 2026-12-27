@@ -54,7 +54,7 @@ used (table above); `search.fuse` stays only for the evaluation tool to show it.
 | `lexical_weight` | 0.05 | 0 to 0.3 |
 | `min_cosine`, `min_rerank` | 0.3, 0.2 | 0 to 0.9, 0 to 0.95 |
 | `idle_s` | 120 | 10 to 3600: seconds without a request before the worker and the lease are given back |
-| `embed_python` | "" | a Python with torch and transformers; empty: `E:\Dev\venvs\docling-gpu`, else a system Python that has them (looked for once, in the background) |
+| `embed_python` | "" | empty: the environment TaDaMoo installs for itself (Settings, Installations, Knowledge), else a Python of this PC that already has torch and transformers; a path here is used before them |
 | `embed_models_dir` | "" | a folder holding the model folders; empty: `rag/embedding` in each models folder of the program |
 
 A model folder is one with a `config.json`; a name that holds `rerank` is a reranker. Changing the model marks every archive "index again": its vectors are

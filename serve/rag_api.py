@@ -95,6 +95,14 @@ class RagApi:
             return {"ok": False, "error": "there is no embedding service"}
         return self.service.test()
 
+    def postgres_ready(self) -> bool:
+        """Whether our own PostgreSQL was prepared and new projects use it."""
+        return bool(self.postgres._own()) and self.store.router.has_default()
+
+    def images_ready(self) -> bool:
+        """Whether the images are kept in a MinIO: ours, or one the person gave the keys of."""
+        return self.store.settings.read().get("images_store") == "s3"
+
     def wizard_pending(self) -> Dict[str, Any]:
         """Which first-run steps are still open: not answered yet, and not already true on this PC without needing to ask (an embeddings environment
         already found needs no question)."""
@@ -325,8 +333,8 @@ class RagApi:
         own = self.postgres.overview()["own"]
         if not own["installed"]:
             raise RagError("install TaDaMoo's own PostgreSQL first, above")
-        if not own["running"] and not self.postgres.autostart():
-            raise RagError("TaDaMoo's own PostgreSQL did not start")
+        if not own["running"] or not own["ready"]:
+            self.postgres.start_own()                                        # its own reason when it cannot: never a bare "did not start"
         own = self.postgres.overview()["own"]
         cfg = {"kind": "postgres", "host": own["host"], "port": int(own["port"]), "dbname": own["database"], "user": own["user"], "prefix": f"rag_{key or 'none'}_"}
         return self.database.prepare({"project": project, "config": cfg, "password": self.postgres.password(), "create_db": True})

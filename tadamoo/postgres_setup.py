@@ -22,6 +22,8 @@ import zipfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
+from tadamoo import local_services
+
 EXE = "postgres.exe" if os.name == "nt" else "postgres"
 RELEASE = {                                                   # the official EDB Windows x64 zip (no installer); pgAdmin and StackBuilder are in it but never unpacked
     "version": "18.7",
@@ -66,10 +68,12 @@ def _listening(host: str, port: int, timeout: float = 0.5) -> bool:
 
 def detect(env: Optional[Dict[str, str]] = None, ports: Sequence[int] = WELL_KNOWN_PORTS, listening: Callable[[str, int], bool] = _listening) -> Dict[str, Any]:
     """What is on this PC: `programs` (a `postgres` that can be run, from the PATH or Program Files\\PostgreSQL\\*), `broken` (a link that points nowhere), and
-    `listening` (addresses where something answers on the usual PostgreSQL port)."""
-    env = dict(os.environ if env is None else env)
+    `running` (the servers found by their process, on any port and from any folder) and `listening` (addresses where one answers: those, and the usual port)."""
+    here = env is None
+    running = local_services.postgres_running() if here else []
+    env = dict(os.environ if here else env)
     programs, broken, seen = [], [], set()
-    for c in _candidates(env):
+    for c in _candidates(env) + (local_services.postgres_programs() if here else []):
         try:
             if c.is_symlink() and not c.exists():
                 broken.append({"path": str(c), "points_to": os.readlink(c)})
@@ -83,7 +87,9 @@ def detect(env: Optional[Dict[str, str]] = None, ports: Sequence[int] = WELL_KNO
             programs.append({"path": real, "size": c.stat().st_size})
         except OSError:
             continue
-    return {"programs": programs, "broken": broken, "listening": [f"127.0.0.1:{p}" for p in ports if listening("127.0.0.1", p)]}
+    answering = [r["endpoint"] for r in running]
+    return {"programs": programs, "broken": broken, "running": running,
+            "listening": answering + [a for a in (f"127.0.0.1:{p}" for p in ports) if a not in answering and listening("127.0.0.1", int(a.split(":")[1]))]}
 
 
 def plan(found: Dict[str, Any]) -> Dict[str, Any]:
@@ -176,9 +182,22 @@ def bundled_program() -> Optional[Path]:
     return p if p.is_file() else None
 
 
+def complete(program: Any) -> bool:
+    """Whether the installation `program` (its `postgres.exe`) belongs to can make and run a data folder of its own: an uninstalled one leaves pieces behind."""
+    folder, ext = Path(program).parent, ".exe" if os.name == "nt" else ""
+    return all((folder / (n + ext)).is_file() for n in ("postgres", "initdb", "pg_ctl"))
+
+
 def new_password() -> str:
     """A password for our own copy's superuser, made here and never shown in a file: the secret goes to the vault."""
     return secrets.token_urlsafe(24)
+
+
+def _tail(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace").strip()[-400:]
+    except OSError:
+        return ""
 
 
 class PostgresService:
@@ -203,7 +222,7 @@ class PostgresService:
         kw: Dict[str, Any] = {}
         if os.name == "nt":
             kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        return self._runner(argv, capture_output=True, text=True, timeout=timeout, **kw)
+        return self._runner(argv, capture_output=True, text=True, errors="replace", timeout=timeout, **kw)
 
     def initialized(self) -> bool:
         return (self.data / "PG_VERSION").is_file()
@@ -235,9 +254,13 @@ class PostgresService:
             self.init_db()
         if self.running():
             return self.endpoint
-        run = self._run([self._tool("pg_ctl"), "start", "-D", str(self.data), "-w", "-t", "30", "-l", str(self.data / "server.log")], 40.0)
+        log, said = self.data / "server.log", self.data.with_name(self.data.name + ".start.log")
+        kw: Dict[str, Any] = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if os.name == "nt" else {}
+        with open(said, "wb") as out:                          # a file and not a pipe: the server inherits it, and a pipe would then stay open as long as the server runs
+            run = self._runner([self._tool("pg_ctl"), "start", "-D", str(self.data), "-w", "-t", "60", "-l", str(log), "-o", f"-p {self.port}"],
+                               stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=75.0, **kw)
         if run.returncode != 0:
-            raise RuntimeError("pg_ctl start: " + ((run.stderr or run.stdout or "").strip()[-400:]))
+            raise RuntimeError("pg_ctl start: " + " ".join(x for x in (_tail(said), _tail(log)) if x))
         return self.endpoint
 
     def stop(self) -> None:

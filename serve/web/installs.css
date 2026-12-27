@@ -1,0 +1,29 @@
+.in-group { font-size: 1.05rem; margin: 18px 0 8px; }
+.in-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
+.in-card { border: 1px solid var(--line-soft); border-radius: 10px; padding: 14px; min-width: 0; }
+.in-card p { margin: 6px 0; overflow-wrap: anywhere; }
+.in-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.in-head h3 { margin: 0; font-size: 1rem; }
+.in-state { color: var(--dim, inherit); font-size: .85rem; white-space: nowrap; }
+.in-state.ok { color: var(--ok, #2E9E6B); }
+.in-opt { border: 0; padding: 0; margin: 10px 0; min-width: 0; }
+.in-opt legend { font-weight: 600; padding: 0 0 4px; }
+.in-choice, .in-tick { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; min-height: 44px; box-sizing: border-box; cursor: pointer; }
+.in-choice input, .in-tick input { margin-top: 3px; flex: none; }
+.in-ct { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.in-ct small { color: var(--dim, inherit); }
+.in-what summary { cursor: pointer; padding: 8px 0; }
+.in-what ul { margin: 0 0 8px; padding-left: 20px; }
+.in-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
+.in-act .btn { min-height: 44px; height: auto; white-space: normal; }
+.in-part { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 0; }
+.in-part[data-state="done"] .in-ps { color: var(--ok, #2E9E6B); }
+.in-part[data-state="failed"] .in-ps { color: var(--err, #D93A5B); }
+.in-ps { font-variant-numeric: tabular-nums; }
+.in-bar, .in-part .ic-err { grid-column: 1 / -1; width: 100%; }
+.in-gate { max-width: 640px; margin: 5vh auto; }
+.in-gate .in-card { padding: 22px; }
+.in-links { display: flex; flex-wrap: wrap; gap: 10px; }
+.su .in-card { margin-bottom: 8px; padding: 8px 12px; }
+#view-settings > .in-sec { grid-column: 1 / -1 !important; }
+.in-what, .in-what ul { max-height: none !important; overflow: visible !important; }

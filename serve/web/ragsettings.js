@@ -35,7 +35,10 @@
       return { ok: r.ok, status: r.status, data };
     } catch (e) { return { ok: false, status: 0, data: {} }; }
   }
+  let gated = false;
   async function load() {
+    if (window.Installs && !gated && await window.Installs.missing("knowledge")) { gated = true; window.Installs.gate("knowledge", root, () => { gated = false; load(); }); return; }
+    if (gated) return;
     const r = await api("GET", "api/rag/settings");
     if (r.ok) G = r.data; else { note = why(r); bad = true; }
     draw();

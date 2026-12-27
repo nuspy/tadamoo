@@ -308,6 +308,10 @@ class EmbedService:
         finally:
             self._detecting = False
 
+    def forget(self) -> None:
+        """Looks again at the Python and the models at the next request: called when an installation has just put them there."""
+        self._detected, self._spec = None, (-1e9, "", None)
+
     def spec(self) -> Dict[str, Any]:
         """The Python and the models that would be used now; raises Unavailable with the reason when there is no embedder."""
         s = self.settings()

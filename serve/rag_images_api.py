@@ -14,16 +14,18 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
-from tadamoo import minio_setup
+from tadamoo import local_services, minio_setup
 from serve.idle_services import IdleServices
 from tadamoo.rag import RagError, RagStore
 from tadamoo.rag.s3store import S3Error, S3ImageStore
 
 OWN = "own.json"
-SECRET_ENTRY = "images-s3"
+SECRET_ENTRY = "images-s3"                 # the key of the store in use, ours or the person's
+OWN_ENTRY = "minio-own"                     # the key of our own copy, kept also while another store is in use
 IDLE_S = 600.0             # our own MinIO stops after this long with no real use of the image store
 SWEEP_S = 30.0
 
@@ -63,7 +65,8 @@ class RagImagesApi:
     def autostart(self) -> bool:
         """Starts our own MinIO when the images are kept in it and it is not running: called whenever something actually asks for the image store (`wire()`), so a copy the idle
         sweep stopped comes back on its own, with nothing to click. A failure is left for the page to show (the images page says the store does not answer); it never stops the server."""
-        if self.store.settings.read().get("images_store") != "s3" or not self._own() or (self._service and self._service.running()):
+        cfg, own = self.store.settings.read(), self._own()
+        if cfg.get("images_store") != "s3" or not own or cfg.get("images_s3_endpoint") != own.get("endpoint") or (self._service and self._service.running()):
             return False
         try:
             self.start_own()
@@ -89,11 +92,16 @@ class RagImagesApi:
     # -- reading -----------------------------------------------------------------------------------
 
     def _exe(self) -> Optional[Path]:
-        """MinIO ready to run: bundled with this copy of TaDaMoo (run from where it is, nothing to install) first, else one this PC downloaded itself."""
+        """MinIO ready to run: bundled with this copy of TaDaMoo (run from where it is, nothing to install) first, then the one TaDaMoo downloaded, then one found on this PC."""
         bundled = minio_setup.bundled_program()
         if bundled is not None:
             return bundled
-        return next((Path(self.tools) / n for n in minio_setup.NAMES if self.tools and (Path(self.tools) / n).is_file()), None)
+        mine = next((Path(self.tools) / n for n in minio_setup.NAMES if self.tools and (Path(self.tools) / n).is_file()), None)
+        return mine or next((Path(p["path"]) for p in self._detect()["programs"]), None)       # else one found on this PC: its program only, never its data
+
+    def _left_running(self, data: Path) -> List[Dict[str, Any]]:
+        """Copies of ours that an earlier run left going: they serve our own data folder."""
+        return [r for r in self._detect().get("running", []) if local_services.same_path(r["data"], data)]
 
     def _own_file(self) -> Optional[Path]:
         return (self.tools / OWN) if self.tools else None
@@ -113,13 +121,13 @@ class RagImagesApi:
         except OSError:
             count = 0
         own = self._own()
-        found = self._detect()
+        found = local_services.without(self._detect(), own.get("data_dir") or (Path(self.tools) / "data" if self.tools else ""))
         exe = self._exe()
         return {"store": cfg.get("images_store", "folder"), "folder": str(folder), "count": count,
                 "s3": {"endpoint": cfg.get("images_s3_endpoint", ""), "bucket": cfg.get("images_s3_bucket", ""), "access_key": cfg.get("images_s3_access_key", ""),
                        "secure": bool(cfg.get("images_s3_secure"))},
                 "minio": {**minio_setup.plan(found), "release": {"tag": minio_setup.RELEASE["tag"], "bytes": minio_setup.RELEASE["bytes"], "url": minio_setup.RELEASE["url"]},
-                          "own": {"installed": exe is not None, "running": bool(self._service and self._service.running()), "endpoint": own.get("endpoint", ""),
+                          "own": {"installed": exe is not None, "running": bool(self._service and self._service.running()), "ready": bool(own), "endpoint": own.get("endpoint", ""),
                                   "data_dir": own.get("data_dir", str(Path(self.tools) / "data") if self.tools else "")}}}
 
     # -- the person's choices ----------------------------------------------------------------------
@@ -182,40 +190,80 @@ class RagImagesApi:
         return self.overview()
 
     def install_separate(self) -> Dict[str, Any]:
-        if self.tools is None:
-            raise RagError("there is no folder for the programs of this app")
-        folder = self.tools
-        bundled = minio_setup.bundled_program()
-        program = bundled if bundled is not None else minio_setup.install_release(folder, fetch=self._fetch)
+        """Our own MinIO, ready and in use: downloaded only when no program is on this PC, started, waited for, checked, then given the images. Safe to call again."""
+        self._up(self._download if self._exe() is None else None)
         own = self._own()
-        port = int(own.get("port") or minio_setup.free_port())
-        data_dir = Path(own.get("data_dir") or (folder / "data"))
-        keys = {"access_key": own.get("access_key"), "secret_key": ""}
-        if not keys["access_key"]:
-            keys = minio_setup.new_keys()
-        else:
-            keys["secret_key"] = self._get(SECRET_ENTRY)
-        self._service = minio_setup.MinioService(program, data_dir, port, keys["access_key"], keys["secret_key"], self._launcher)
-        endpoint = self._service.start()
-        _IDLE.touch(str(self.tools))
-        self._check(endpoint, minio_setup.LOCAL_BUCKET, keys["access_key"], keys["secret_key"], False)
-        minio_setup.provision(self.store, self._put, endpoint, keys["access_key"], keys["secret_key"], minio_setup.LOCAL_BUCKET, SECRET_ENTRY)
-        f = self._own_file()
-        f.write_text(json.dumps({"port": port, "access_key": keys["access_key"], "endpoint": endpoint, "data_dir": str(data_dir)}), encoding="utf-8")
+        minio_setup.provision(self.store, self._put, own["endpoint"], own["access_key"], self._get(OWN_ENTRY), minio_setup.LOCAL_BUCKET, SECRET_ENTRY)
+        self.store.settings.write({"images_s3_secure": False})
         return self.overview()
 
-    def start_own(self) -> Dict[str, Any]:
+    def _download(self) -> None:
+        minio_setup.install_release(self.tools, fetch=self._fetch)
+
+    def _up(self, download: Optional[Callable[[], None]] = None) -> None:
+        if self.tools is None:
+            raise RagError("there is no folder for the programs of this app")
+        if self._service and self._service.running() and self._own():
+            return
+        self.tools.mkdir(parents=True, exist_ok=True)
+        if download:
+            download()
+        program = self._exe()
+        if program is None:
+            raise RagError("MinIO was not installed")
         own = self._own()
-        exe = self._exe()
-        if not own or exe is None:
-            raise RagError("there is no MinIO of our own installed: install it first")
-        secret = self._get(SECRET_ENTRY)
-        if self._service and self._service.running():
-            return self.overview()
-        data_dir = Path(own.get("data_dir") or (Path(self.tools) / "data"))
-        self._service = minio_setup.MinioService(exe, data_dir, int(own["port"]), own["access_key"], secret, self._launcher)
-        self._service.start()
+        data_dir = Path(own.get("data_dir") or (self.tools / "data"))
+        keys = {"access_key": own.get("access_key") or "", "secret_key": ""}
+        if keys["access_key"]:
+            for entry in (OWN_ENTRY, SECRET_ENTRY):                             # the second is where an older TaDaMoo kept it
+                try:
+                    keys["secret_key"] = keys["secret_key"] or self._get(entry)
+                except RagError:
+                    pass
+        if not keys["secret_key"]:
+            keys = minio_setup.new_keys()                                    # the keys are given at each start, not kept in the data: new ones open the same images
+        for left in self._left_running(data_dir):                            # two servers cannot share a data folder, and this one may have other keys
+            local_services.stop_pid(left["pid"])
+        port = int(own.get("port") or 0)
+        if not port or minio_setup._listening("127.0.0.1", port):
+            port = minio_setup.free_port()
+        self._put(OWN_ENTRY, keys["secret_key"])
+        self._own_file().write_text(json.dumps({"port": port, "access_key": keys["access_key"], "endpoint": f"127.0.0.1:{port}", "data_dir": str(data_dir)}), encoding="utf-8")
+        service = minio_setup.MinioService(program, data_dir, port, keys["access_key"], keys["secret_key"], self._launcher)
+        try:
+            service.start()
+            service.wait_ready()
+            self._settled(service, keys)
+        except RagError:
+            service.stop()
+            raise
+        except Exception as e:
+            service.stop()
+            raise RagError(str(e)) from None
+        self._service = service
+        local_services.forget()
         _IDLE.touch(str(self.tools))
+        cfg = self.store.settings.read()
+        if cfg.get("images_store") == "s3" and own and cfg.get("images_s3_endpoint") == own.get("endpoint") and \
+                (cfg.get("images_s3_endpoint"), cfg.get("images_s3_access_key")) != (service.endpoint, keys["access_key"]):
+            minio_setup.provision(self.store, self._put, service.endpoint, keys["access_key"], keys["secret_key"], minio_setup.LOCAL_BUCKET, SECRET_ENTRY)     # another port or key than before
+
+    def _settled(self, service: Any, keys: Dict[str, str], seconds: float = 60.0) -> None:
+        """Makes the bucket; a MinIO that has just started answers 503 for some seconds while it opens its data, which is a wait and not a refusal."""
+        end = time.monotonic() + seconds
+        while True:
+            try:
+                return self._check(service.endpoint, minio_setup.LOCAL_BUCKET, keys["access_key"], keys["secret_key"], False)
+            except RagError as e:
+                if "503" not in str(e) or time.monotonic() > end or not service.running():
+                    raise
+            time.sleep(0.4)
+
+    def start_own(self) -> Dict[str, Any]:
+        """Starts our own copy; when its program is here but it was never prepared, prepares it first: there is nothing for the person to install."""
+        if not self._own():
+            return self.install_separate()
+        self._up()
         return self.overview()
 
     def move_minio_folder(self, path: Any) -> Dict[str, Any]:

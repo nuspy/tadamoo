@@ -53,9 +53,10 @@ def _say(code: str, it: str, en: str) -> dict:
 
 
 def find_entry(entry_id: str) -> dict | None:
-    """A model of the Download panel's catalog, else a voice model, else a decision model, else a ready .basalt the setup wizard listed from Hugging Face."""
+    """A model of the Download panel's catalog, else a voice model, else a decision model, else a model of the semantic search, else a ready .basalt the setup wizard listed from Hugging Face."""
     from serve import hf_models
-    return catalog.find(entry_id) or voice_catalog.download_entry(entry_id) or decision_catalog.download_entry(entry_id) or hf_models.find(entry_id)
+    from tadamoo.rag import model_catalog
+    return model_catalog.download_entry(entry_id) or catalog.find(entry_id) or voice_catalog.download_entry(entry_id) or decision_catalog.download_entry(entry_id) or hf_models.find(entry_id)
 
 
 class _Io(Exception):
@@ -566,6 +567,30 @@ class Downloader:
         self.thread = threading.Thread(target=self._run, args=(p,), name="model-download", daemon=True)
         self.thread.start()
         return self.status()
+
+    def fetch(self, entry_id: str, dest: str, watch=lambda status: None, cancelled=lambda: False, noncommercial: bool = True) -> str:
+        """Downloads an entry whole and returns its folder: for an installation the person has already confirmed (serve/installs.py), which runs several at a time, each with a
+        Downloader of its own. `watch(status)` is called as it goes. Raises RuntimeError with the reason when it does not finish; the parts stay, and the next try goes on from them."""
+        from serve import models
+        os.makedirs(dest, exist_ok=True)
+        try:
+            p = plan(entry_id, dest, folders=[dest])
+            if p["ok"] and all(f["have"] for f in p["files"]):
+                if p.get("marker"):
+                    self._marker(p)
+                return p["folder"]
+            self.start(entry_id, dest, p["token"], True, True, folders=[dest], noncommercial=noncommercial)
+        except models.Refused as e:
+            raise RuntimeError(e.body["error"]["message"]) from None
+        while self.running():
+            if cancelled():
+                self.cancel()
+            watch(self.status())
+            self.thread.join(0.5)
+        end = self.status()
+        if end["phase"] != "done":
+            raise RuntimeError((end.get("error") or {}).get("text") or "the download was stopped")
+        return end["folder"]
 
     def cancel(self) -> bool:
         if not self.running():

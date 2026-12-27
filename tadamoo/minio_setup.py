@@ -12,9 +12,12 @@ import shutil
 import socket
 import subprocess
 import urllib.request
+import time
 import zipfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
+
+from tadamoo import local_services
 
 NAMES = ("minio.exe", "silo.exe") if os.name == "nt" else ("minio", "silo")          # the community fork of MinIO is called Silo; either runs the same S3 service
 EXE = NAMES[0]
@@ -56,10 +59,11 @@ def _listening(host: str, port: int, timeout: float = 0.5) -> bool:
 
 def detect(env: Optional[Dict[str, str]] = None, ports: Sequence[int] = WELL_KNOWN_PORTS, listening: Callable[[str, int], bool] = _listening) -> Dict[str, Any]:
     """What is on this PC: `programs` (a MinIO that can be run, from the PATH, WinGet, Program Files...), `broken` (a link or entry that points at a file that is not there),
-    and `listening` (addresses where something answers on the usual MinIO ports)."""
+    `running` (the servers found by their process, on any port and from any folder) and `listening` (addresses where one answers: those, and the usual MinIO ports)."""
+    running = local_services.minio_running() if env is None else []
     env = dict(os.environ if env is None else env)
     programs, broken, seen = [], [], set()
-    for c in _candidates(env):
+    for c in _candidates(env) + [Path(r["program"]) for r in running if r["program"]]:
         try:
             if c.is_symlink() and not c.exists():
                 broken.append({"path": str(c), "points_to": os.readlink(c)})
@@ -73,7 +77,9 @@ def detect(env: Optional[Dict[str, str]] = None, ports: Sequence[int] = WELL_KNO
             programs.append({"path": real, "size": c.stat().st_size})
         except OSError:
             continue
-    return {"programs": programs, "broken": broken, "listening": [f"127.0.0.1:{p}" for p in ports if listening("127.0.0.1", p)]}
+    answering = [r["endpoint"] for r in running]
+    return {"programs": programs, "broken": broken, "running": running,
+            "listening": answering + [a for a in (f"127.0.0.1:{p}" for p in ports) if a not in answering and listening("127.0.0.1", int(a.split(":")[1]))]}
 
 
 def plan(found: Dict[str, Any]) -> Dict[str, Any]:
@@ -104,8 +110,7 @@ def bundled_program() -> Optional[Path]:
     found = addons.addons_dir()
     if found is None:
         return None
-    p = found / "minio" / EXE
-    return p if p.is_file() else None
+    return next((p for p in (found / "minio" / n for n in NAMES) if p.is_file()), None)
 
 
 def install_release(folder: Path, release: Optional[Dict[str, Any]] = None, fetch: Optional[Callable[[str, Path], None]] = None) -> Path:
@@ -174,8 +179,38 @@ class MinioService:
         if port in FORBIDDEN_PORTS:
             raise ValueError("that port is never used")
         self.program, self.data, self.port, self._access, self._secret = Path(program), Path(data), port, access_key, secret_key
-        self._launcher = launcher or (lambda cmd, env: subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        self._real = launcher is None
+        self._launcher = launcher or self._launch
         self._proc: Any = None
+
+    @property
+    def log(self) -> Path:
+        return self.data.with_name(self.data.name + ".log")
+
+    def _launch(self, cmd: List[str], env: Dict[str, str]) -> Any:
+        kw: Dict[str, Any] = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+        with open(self.log, "wb") as out:
+            return subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, **kw)
+
+    def said(self) -> str:
+        """The end of what the program wrote, for the message of a start that failed."""
+        try:
+            return self.log.read_text(encoding="utf-8", errors="replace").strip()[-500:]
+        except OSError:
+            return ""
+
+    def wait_ready(self, seconds: float = 60.0, answers: Callable[[str], bool] = local_services.minio_answers) -> None:
+        """Returns when the service answers (it takes some seconds to open its port); raises with what it wrote when it ends or never answers."""
+        if not self._real:
+            return
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if not self.running():
+                raise RuntimeError("MinIO ended as soon as it was started: " + (self.said() or "it wrote nothing"))
+            if answers(self.endpoint):
+                return
+            time.sleep(0.3)
+        raise RuntimeError(f"MinIO did not answer at {self.endpoint} within {seconds:.0f} seconds: " + (self.said() or "it wrote nothing"))
 
     @property
     def endpoint(self) -> str:
@@ -199,7 +234,13 @@ class MinioService:
     def stop(self) -> None:
         if self.running():
             self._proc.terminate()
+            if self._real:
+                try:
+                    self._proc.wait(15)
+                except subprocess.TimeoutExpired:
+                    self._proc.kill()
         self._proc = None
+        local_services.forget()
 
 
 def new_keys() -> Dict[str, str]:

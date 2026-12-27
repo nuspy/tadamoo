@@ -124,6 +124,7 @@
       const kids = [p]; if (bad) kids.push(el("p", "help", T("dw.restart")), btn(T("dw.retry"), "", load));
       root.replaceChildren(...kids); return;
     }
+    if (window.Installs && (!view.package || !view.tor.installed) && window.Installs.gate("darkweb", root, load)) return;
     if (!view.package) { root.replaceChildren(el("p", "cx-why", T("dw.nopackage")), ...part("darkweb")); return; }
     const s = view.settings || {};
     box.push(el("p", "help", T("dw.help")));

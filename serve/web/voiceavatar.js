@@ -396,7 +396,7 @@
     head.append(el("h4", "va-h", `${T("va.new")} · ${T("va.s." + name)}`), el("span", "vt-chip", T("va.step", w.step + 1, STEPS.length)));
     wrap.append(head);
     if (w.starting) wrap.append(el("p", "vt-help", T("va.loading")));
-    else if (!w.draft) { wrap.append(note(w.msg, true)); if (w.needs && window.Components) wrap.append(window.Components.box("opencv", openWizard)); }
+    else if (!w.draft) { wrap.append(note(w.msg, true)); if (w.needs && window.Installs) { const at = document.createElement("div"); wrap.append(at); window.Installs.gate("avatar", at, openWizard); } }
     else if (name === "name") {
       const f = el("div", "vt-field"), lab = el("label", "", T("va.name.label")), input = el("input");
       input.type = "text"; input.id = "va-name"; input.maxLength = 40; input.value = w.name; input.autocomplete = "off"; lab.htmlFor = input.id;
