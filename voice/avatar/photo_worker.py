@@ -396,6 +396,9 @@ def main(argv=None) -> int:
     ap.add_argument("--engine-dir", required=True)
     args = ap.parse_args(argv)
     _out, sys.stdout = sys.stdout, sys.stderr
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+    import preload
+    preload.load()
     try:
         worker = Worker(ENGINES[args.engine](args.engine_dir))
     except Exception as e:                           # noqa: BLE001

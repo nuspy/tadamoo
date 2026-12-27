@@ -294,10 +294,10 @@ ENGINE_PACKS = [
                   [("checkpoints/", "checkpoints", ["checkpoints/SadTalker_V0.0.2_256.safetensors", "checkpoints/mapping_00229-model.pth.tar"]),
                    ("", "code", ["gfpgan/weights/alignment_WFLW_4HG.pth", "gfpgan/weights/detection_Resnet50_Final.pth"])],
                   verify=("license",),
-                  notes=_t("A photo is enough: the head moves and the eyes blink too. It draws a whole sentence before it starts to speak: about 13 seconds of waiting for a 5 second sentence on an RTX 4090 laptop. Good for a message, not for a conversation. The "
+                  notes=_t("A photo is enough: the head moves and the eyes blink too. It draws a whole sentence before it starts to speak: the wait is often longer than the sentence. Good for a message, not for a conversation. The "
                            "files come from the Hugging Face repository Linly-Talker's README names, at one commit.",
-                           "Basta una foto: si muove anche la testa e gli occhi battono le ciglia. Disegna tutta la frase prima di cominciare a parlare: circa 13 secondi di attesa per una frase di 5 "
-                           "su una RTX 4090 da portatile. Va bene per un messaggio, non per una conversazione. I file vengono dal repository Hugging Face che il README di Linly-Talker nomina, a un commit fisso.")),
+                           "Basta una foto: si muove anche la testa e gli occhi battono le ciglia. Disegna tutta la frase prima di cominciare a parlare: l'attesa è spesso più lunga "
+                           "della frase. Va bene per un messaggio, non per una conversazione. I file vengono dal repository Hugging Face che il README di Linly-Talker nomina, a un commit fisso.")),
     _linly_weights("ernerf-audio-encoder", "ernerf", "ER-NeRF audio encoder weights (audio_visual_encoder.pth)", ["checkpoints/audio_visual_encoder.pth"], "checkpoints/",
                    "avatar-engines/ernerf/code/checkpoints", verify=("license",),
                    need=(" This engine is for experts: it also needs parts that have no ready-made version (PyTorch3D and four CUDA modules) and a face model given only by a university.",
@@ -673,7 +673,7 @@ CATALOG = [_cohere("2b"), _cohere("nano")] + _cohere_clients() + [_whisper(s) fo
                     "ZONOS3-Mini con tutto quello che può usare, circa 9 GB: la versione leggera più il decodificatore audio grande (2,2 GB) e, per clonare una voce da una "
                     "registrazione in modo riferimento, il codificatore di riferimento (4 GB) e il suo analizzatore (1,5 GB), che si caricano solo mentre si clona una voce "
                     "(5,6 GB di VRAM per qualche secondo). Va nella cartella della versione leggera: installare una sopra l'altra scarica solo quello che manca.")),
-    _entry("musetalk-v15", "avatar", "musetalk", "MuseTalk v1.5 weights", "musetalk", "musetalk",
+    _entry("musetalk-v15", "avatar", "musetalk", "MuseTalk v1.5 (from a photo or a video)", "musetalk", "musetalk",
            [_pinned("TMElyralab/MuseTalk", "2bcb936e2fddb4d86db4c62fd45b387d0c061571",
                     [("musetalkV15/musetalk.json", "5b6923aee04d71692e0e9846c471e0a4ea07a4f686d39545e472bd4ba17e1b47"),
                      ("musetalkV15/unet.pth", "7ebf6c98c181e20838e4c0054e96e944ac60d5d692cc01db42839fe11b787007")]),

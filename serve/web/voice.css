@@ -106,3 +106,9 @@
 .vo-tel-rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .vo-tel-rows li { min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; line-height: 1.5; overflow-wrap: anywhere; }
 .vo-tel .vo-field { max-width: none; }
+.vl-all { display: grid; gap: 8px; min-width: 0; }
+.vl-all-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.vl-all-row { display: grid; gap: 6px; padding: 8px 4px; border-top: 1px solid var(--line-soft); }
+.vl-all-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vl-all-head strong { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+.vl-all-head .vo-dl { margin: 0; }

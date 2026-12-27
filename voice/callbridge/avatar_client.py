@@ -80,7 +80,7 @@ class Frame:
 
 
 def still_clip(store: AvatarStore, name: str) -> None:
-    """For an avatar with a photo and no video: one second of the still photo in clips/, which MuseTalk animates like any other clip."""
+    """For an avatar with a photo and no video: a few frames of the still photo in clips/, which MuseTalk animates like any other clip."""
     folder = store.existing(name)
     poster = folder / "poster.jpg"
     if store.clips(name) or not poster.is_file():
@@ -100,7 +100,7 @@ def still_clip(store: AvatarStore, name: str) -> None:
     try:
         if not out.isOpened():
             raise ValueError("no video writer")
-        for _ in range(25):
+        for _ in range(5):                       # all alike: more would only make the preparation longer
             out.write(img)
     finally:
         out.release()

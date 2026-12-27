@@ -159,6 +159,9 @@ os.chdir(CODE_DIR)                  # the DWPose config is read relative to the 
 # _fitpack resta appeso in create_module col processo gia' pieno di thread
 # — diagnosticato con py-spy). Costa ~1 min in piu' all'avvio del worker,
 # ma la preparazione diventa affidabile.
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import preload                                                      # noqa: E402
+preload.load()
 from musetalk.utils.preprocessing import get_landmark_and_bbox     # noqa: E402
 
 from musetalk.utils.audio_processor import AudioProcessor          # noqa: E402
@@ -618,6 +621,11 @@ class Engine:
 
         # I latenti partono dal punto corrente del loop (continuita' visiva).
         cyc = len(mat)
+        # The last batch is filled up with its own last chunk and the extra frames are dropped: a smaller one is another shape, for which cuDNN
+        # tries its kernels all over again (28 s in the middle of a sentence, measured on an RTX 4090 laptop).
+        wanted = len(chunks)
+        chunks = list(chunks)
+        chunks += chunks[-1:] * (-wanted % BATCH_SIZE)
         lat_cycle = [mat.latents[(start_idx + i) % cyc] for i in range(len(chunks))]
         produced = 0
         # Tempi di TUTTI i batch, non solo del primo. Serve a distinguere due
@@ -707,7 +715,7 @@ class Engine:
                     + (" (compilazione kernel cuDNN)" if _first else ""))
                 Engine._infer_warmed = True
                 _first = False
-            for res in recon:
+            for res in recon[:wanted - produced]:
                 idx = (start_idx + produced) % cyc
                 bbox = mat.coords[idx]
                 ori = copy.deepcopy(mat.frames[idx])

@@ -22,7 +22,7 @@ def detect(net, img, device):
     img = img.reshape((1,) + img.shape)
 
     if 'cuda' in device:
-        torch.backends.cudnn.benchmark = True
+        pass                                             # cudnn.benchmark is the worker's choice: here each picture size would be tried anew
 
     img = torch.from_numpy(img).float().to(device)
     BB, CC, HH, WW = img.size()
@@ -60,7 +60,7 @@ def batch_detect(net, imgs, device):
     imgs = imgs.transpose(0, 3, 1, 2)
 
     if 'cuda' in device:
-        torch.backends.cudnn.benchmark = True
+        pass                                             # cudnn.benchmark is the worker's choice: here each picture size would be tried anew
 
     imgs = torch.from_numpy(imgs).float().to(device)
     BB, CC, HH, WW = imgs.size()

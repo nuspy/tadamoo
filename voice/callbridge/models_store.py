@@ -76,7 +76,7 @@ MODELS = {
     "zonos3-mini": ("tts", "zonos3", "ZONOS3-Mini (light)", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf")),
     "zonos3-mini-full": ("tts", "zonos3full", "ZONOS3-Mini (complete)", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf",
                                                                        "gguf/zac.gguf", "gguf/zac-encoder.gguf", "gguf/ssl-teacher.gguf")),
-    "musetalk-v15": ("avatar", "musetalk", "MuseTalk v1.5 weights", ("dwpose/dw-ll_ucoco_384.onnx",)),
+    "musetalk-v15": ("avatar", "musetalk", "MuseTalk v1.5 (from a photo or a video)", ("dwpose/dw-ll_ucoco_384.onnx",)),
     "wav2lip-int8": ("avatar", "wav2lip", "Wav2Lip INT8 (for the phones)", ("wav2lip_int8.onnx",)),
     "ultralight-wenet-encoder": ("avatar", "ultralight", "Ultralight wenet audio encoder", ("encoder.onnx",)),
     "engine-landmarks": ("avatar", "ultralight", "Face detector and landmark weights", ("scrfd_2.5g_kps.onnx", "checkpoint_epoch_335.pth.tar")),

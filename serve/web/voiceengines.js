@@ -99,14 +99,14 @@
   function paint(api) {
     if (!root) return;
     const active = document.activeElement && document.activeElement.id, body = clear(root.body);
+    if (at) body.append(pcBox());                               // it shows with the voice service off too: the choice is made without it
     if (data) {
-      body.append(pcBox());
       const more = el("details", "ve-others");
       more.open = othersOpen; more.ontoggle = () => { othersOpen = more.open; };
       more.append(el("summary", "", T("ve.others")), el("p", "vt-help", data.avatar ? T("ve.avatar", data.avatar) : T("ve.avatar.none")));
       TARGETS.forEach(t => more.append(paintTarget(t, api)));
       body.append(more);
-    } else body.append(el("p", "vt-help", down || T("ve.loading")));
+    } else if (!at || fn === null) body.append(el("p", "vt-help", down || T("ve.loading")));
     root.note.textContent = note.text; root.note.hidden = !note.text; root.note.dataset.bad = note.bad ? "1" : "0";
     const again = active && document.getElementById(active);
     if (again && root.box.contains(again) && !again.disabled) again.focus({ preventScroll: true });

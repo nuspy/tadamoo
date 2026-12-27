@@ -202,7 +202,7 @@
       li.append(head);
       const about = m.notes && (m.notes[LANG] || m.notes.en);
       if (f.id === "avatar" && about) li.append(el("p", "vl-help", about));
-      if (!m.installed) li.append(dl.part({ id: f.id + "-" + m.id }, m, true));
+      if (!m.installed) { const d = dl.part({ id: f.id + "-" + m.id }, m, true); (d.children.length === 1 && d.firstChild.matches("button") ? head : li).append(d); }
       ul.append(li);
     });
     box.append(el("summary", "", { stt: T("vl.more.stt"), tts: T("vl.more.tts"), avatar: T("vl.more.avatar") }[f.id]), el("p", "vl-help", T("vl.more.help")), ul);
