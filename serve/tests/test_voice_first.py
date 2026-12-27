@@ -10,7 +10,7 @@ import contextlib
 import unittest
 from unittest import mock
 
-from serve import loader, profiles, settings, supervisor, voice_lend, voice_loader, voice_service, voice_settings
+from serve import loader, loader_api, profiles, settings, supervisor, voice_lend, voice_loader, voice_service, voice_settings
 from serve.engine.mock import MockEngine
 from serve.frontend import ChatTemplate
 from serve.service import Service
@@ -132,10 +132,14 @@ class LoadersCommit(Commit):
         voice_settings.set_enabled("tts", True)
         voice_settings.set_enabled("stt", True)
 
+    def all_values(self):
+        """What a load really uses: the file's own values under the ones asked."""
+        return {k: v for k, v in {**loader_api.file_values(self.svc), **FITS}.items() if v is not None and k in loader_api.FIELD_NAMES}
+
     def tight(self):
         """Room for the model alone, with half a GiB over: not for the model and the functions."""
         with mock.patch.object(voice_loader, "pending_commit", lambda svc: 0):
-            c = self.req("POST", "/api/loader/plan", {"values": FITS})[1]["commit"]
+            c = self.req("POST", "/api/loader/plan", {"values": self.all_values()})[1]["commit"]
         self.commit["used"] = self.commit["limit"] - c["need"] - c["keep"] - 512 * MIB
 
     def test_the_loaders_plan_counts_the_functions_about_to_load(self):
@@ -153,7 +157,7 @@ class LoadersCommit(Commit):
     def test_a_load_that_would_fail_for_commit_is_refused_before_any_function_loads(self):
         self.tight()
         with mock.patch.object(voice_loader, "pending_commit", lambda svc: 0):
-            alone = self.req("POST", "/api/loader/plan", {"values": FITS})[1]
+            alone = self.req("POST", "/api/loader/plan", {"values": self.all_values()})[1]
         self.assertFalse([x for x in alone["problems"] if x["code"] == "commit"], alone["problems"])     # the model alone fits
         code, out = self.req("POST", "/api/loader/load", {"values": FITS})
         self.assertEqual((code, out["error"]["code"]), (422, "does_not_fit"))

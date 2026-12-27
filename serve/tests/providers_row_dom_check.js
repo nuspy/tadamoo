@@ -37,7 +37,7 @@ async function main() {
       await send("Page.navigate", { url: URL + "?lang=en" });
       await sleep(1500);
       await check(`${vname}: the row sits between the functions table and the council, says who it is for, and fits the screen`, async () => {
-        await waitFor(`!!q("#tab-loader") && !!q("#sub-providers")`, "the page");
+        await waitFor(`!!q("#tab-loader") && !!q("#sub-providers") && document.readyState === "complete"`, "the page");      // the buttons act only when the scripts have run
         await ev(`q("#tab-loader").click(); return 1;`);
         await waitFor(`!!q("#sub-providers")`, "the models tab");
         await ev(`q("#sub-providers").click(); return 1;`);

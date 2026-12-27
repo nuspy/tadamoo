@@ -45,7 +45,13 @@
     if (armed === id) { armed = ""; install(id); return; }
     armed = id; armTimer = setTimeout(() => { armed = ""; drawAll(); }, 6000); drawAll();
   }
+  /* the parts that are all of a function, or that come with one, have that function's own button (installs.js): one way to install, the same everywhere */
+  const FUNCTION = { psutil: "security", ffmpeg: "video", zadig: "phone", pandoc: "documents", markitdown: "documents" };
   function box(id, done, named) {
+    if (window.Installs && FUNCTION[id]) {
+      const at = el("div", "ic-box");
+      if (window.Installs.gate(FUNCTION[id], at, done)) return at;
+    }
     const root = el("div", "ic-box");
     const me = { id, root, done, shown: false, draw: () => {
       const c = row(id), had = root.contains(document.activeElement);
