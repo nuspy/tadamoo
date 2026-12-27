@@ -98,7 +98,13 @@ def test_off_or_missing_weights_are_told_before_anything_runs(world, tmp_path):
 
 
 def test_stop_ends_the_job_and_keeps_nothing(world):
-    threading.Timer(2.5, world["stop"].set).start()
+    def stop_when_it_works():                                                            # the lease is taken: the job is at work, however slow the PC is
+        end = time.monotonic() + 60
+        while "/api/vram/lease" not in world["broker"].paths() and time.monotonic() < end:
+            time.sleep(0.1)
+        time.sleep(1)
+        world["stop"].set()
+    threading.Thread(target=stop_when_it_works, daemon=True).start()
     got = call(world, "generate_image", prompt="slow one")
     assert got["status"] == "cancelled" and not (world["sandbox"].root / "media").exists()
     deadline = time.monotonic() + 10

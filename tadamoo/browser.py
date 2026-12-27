@@ -167,6 +167,9 @@ class WebSocket:
             pass
 
 
+PROFILE_IN_USE = 21                                        # how Chrome and Edge exit when another process holds the profile
+
+
 class Cdp:
     """Calls and events of the DevTools protocol on one page, and on the frames of other sites it holds (each is a session of its own)."""
 
@@ -789,15 +792,30 @@ class Browser:
         bc.write_permission_prefs(self.profile_dir)
         args = self.launch_args(exe, self.port)
         from tadamoo.sandbox.jobs import CREATE_SUSPENDED, CommandJob
-        self.job = CommandJob()                                   # the browser ends with the conversation, however that ends
-        self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
-                                     creationflags=CREATE_SUSPENDED if self.job.active else 0)
-        if self.job.active:
-            self.job.attach(self.proc)
-        target = None
-        for _ in range(120):
+
+        def launch() -> None:
+            self.job = CommandJob()                               # the browser ends with the conversation, however that ends
+            self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                                         creationflags=CREATE_SUSPENDED if self.job.active else 0)
+            if self.job.active:
+                self.job.attach(self.proc)
+
+        launch()
+        target, began = None, time.monotonic()
+        end = began + 30
+        while time.monotonic() < end:
             if self.proc.poll() is not None:
-                raise BrowserError("the browser closed as soon as it started")
+                self.job.close()
+                in_use = self.persistent and self.proc.returncode == PROFILE_IN_USE      # the browser that has just closed still holds the kept profile
+                if not in_use or time.monotonic() - began > 60:
+                    self.job = self.proc = None
+                    if self.lock is not None:
+                        self.lock.release()
+                        self.lock = None
+                    raise BrowserError("the browser closed as soon as it started")
+                time.sleep(1)
+                launch()
+                end = time.monotonic() + 30
             try:
                 pages = self._targets()
                 if pages:
@@ -1051,9 +1069,13 @@ class Browser:
                 self._control_cdp = None
             if self.proc is not None:
                 try:
-                    self.proc.wait(timeout=5)
+                    self.proc.wait(timeout=20 if self.persistent else 5)      # a kept profile is written to the disk while it closes
                 except Exception:
                     self.proc.kill()
+                    try:
+                        self.proc.wait(timeout=5)
+                    except Exception:
+                        pass
                 self.proc = None
             if self.job is not None:
                 self.job.close()

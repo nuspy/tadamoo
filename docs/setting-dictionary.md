@@ -2251,7 +2251,7 @@ This file is long. Never load all of it.
 ### strata.vram_elastic
 - tags: #load #caricamento #model #modello #engine #motore #profile #strata #vram #elastic #elastica
 - name: Elastic expert cache / Cache esperti elastica
-- what: On: the engine can move experts from VRAM to RAM while it runs, without a restart, so the voice or the pictures can use that VRAM; they come back afterwards. Off: the VRAM stays with the model. Empty: the engine's default.
+- what: On: the engine can move experts from VRAM to RAM while it runs, without a restart, so the voice or the pictures can use that VRAM; they come back afterwards. It costs speed with a long context, because the memory of the whole conversation is then reserved at once: at 131,072 tokens on a 16 GB card, about 60 to 70 tokens per second instead of 100. Off, the default: the VRAM stays with the model.
 - values: `e on,off` one of on, off
 - default: none
 - file: `profiles.json` → `load.<profile>.values.vram_elastic`
