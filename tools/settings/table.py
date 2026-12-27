@@ -399,6 +399,10 @@ council_auto ; e ask,auto,off ; =May the agent call a council by itself|L'agente
 
 group("provider", "Which model does what", "/api/llm", "/api/llm/assign", '{"function": "$K", "provider": "$V"}', "Models > Providers", "at the next call", "@llm", who="ask", tags="provider model modello cloud function funzione planning")
 
+group("technical_provider", "The provider of the technical session", "/api/side-uses", "/api/llm/technical/force", '{"on": "$V"}', "Models > Providers; Settings > Assistant > Technical session", "at the next call", """
+forced ; b ; tech.force+tech.force.help ; technical tecnica cloud
+""", base="route", who="ask", tags="provider technical tecnica")
+
 group("model", "The model that answers", "/api/llm", "/api/llm/primary", '{"$K": "$V"}', "Models > Providers", "at the next call", """
 primary ; t 80 ; =Primary model|Modello primario|Who answers everything that has no choice of its own in `provider.*`: the id of a provider (GET /api/llm lists them), or empty for the model loaded here. A provider outside this PC receives what is written. ; provider cloud chat
 """, who="ask", tags="provider model modello")

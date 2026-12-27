@@ -73,6 +73,10 @@ from tadamoo.netaddr import valid_base
 from tadamoo.mcp_apps import APP_CALL, AppError, tool_ui, visible_to
 from serve import longflow as lfw
 from tadamoo import longform as lf
+from tadamoo import completion as final_check
+from tadamoo import persistence
+from tadamoo.job import INCOMPLETE
+from tadamoo.job.record import Job
 from tadamoo import questions as qs
 from tadamoo import suggestions as sg
 from tadamoo.client import StreamCancelled
@@ -87,6 +91,7 @@ HEARTBEAT_S = 5.0
 EFFORT_LEVELS = reasoning.LEVELS
 DELTA_CHARS, DELTA_S = 400, 0.25
 EVENT_CHARS = 20_000
+JOBS_KEPT = 50                      # the ended jobs a conversation keeps with its history
 BACKOFF_S = (2.0, 5.0, 15.0, 30.0, 60.0, 120.0, 180.0, 300.0)      # the last wait is repeated for as long as it takes
 HISTORY_FILE, INFLIGHT_FILE, ARCHIVE_FILE = "history.json", "inflight.json", "archive.jsonl"
 RESUME_NOTE = "[harness] You were set aside for an urgent request, which is now done. Go on with what you were doing."
@@ -209,6 +214,7 @@ class Task:
     progress: Optional[Any] = None                # tadamoo/progress.py: the newest steps, for the line that says how far a task got
     since: int = 0                                # how many turns the agent had when this request began
     council: str = ""                             # "each": the conversation's box is on, so a real question is debated first; "once": the person wrote /council
+    job: Optional[Job] = None                     # the record of this request's job: what happened and how it ended (tadamoo/job/record.py)
 
 
 class _Current:
@@ -227,6 +233,9 @@ class _Current:
 
     def request_end_turn(self) -> None:
         self._agent.request_end_turn()
+
+    def settle_questions(self, payload: Dict[str, Any]) -> Optional[str]:
+        return self._agent.settle_questions(payload)
 
 
 def file_ref(kept: Dict[str, Any], session: str) -> Dict[str, Any]:
@@ -288,6 +297,8 @@ class Session:
         self._granted: List[str] = []                           # permission questions the person approved after the call was refused
         self.agent = built.agent
         self.session_id = session_id
+        self.jobs: List[Dict[str, Any]] = []                    # the jobs of this conversation that ended, the newest last
+        self._watch_final_check(self.agent)
         self.waits, self.sleep = tuple(waits), sleep
         self.health = health or (lambda: {"reachable": True, "loaded": True, "loading": False, "auto_load": True, "parallel": 1})
         self.router = router or Router()
@@ -349,6 +360,7 @@ class Session:
         self.workspace = ""                                     # the folder this conversation works in
         self.checks_offer = False                               # the project's own checks are still to be offered once
         self._long_request: Optional[Dict[str, Any]] = None     # the request that needs a long text: its words, its text and the conversation before it
+        self._long_unmet: Dict[str, Dict[str, Tuple[int, str]]] = {}      # by request: the files write_long wrote outside the length asked (the words asked, what the check says)
         self.endpoint, self.api_key = "", None
         self._window: Optional[Tuple[int, float]] = None
         self._announced: set = set()                            # what the planner already woke the conversation about
@@ -387,7 +399,35 @@ class Session:
 
     def _save(self) -> None:
         self.store.save(self.agent.messages[1:], {"session": self.session_id, "turns": self.turns_done, "plans_summary": self._summary, "topic": {"words": self.topic.words, "label": self.topic.label}, "started_plans": sorted(self._started_plans), "announced": sorted(self._announced),
-                                                  "pending": self._pending(), "parked": list(self._parked.values())})
+                                                  "pending": self._pending(), "parked": list(self._parked.values()), "jobs": self.jobs[-JOBS_KEPT:],
+                                                  "jobs_running": [t.job.as_dict() for t in list(self.tasks.values()) if t.job is not None and not t.job.result]})
+
+    def _watch_final_check(self, agent: Any) -> None:
+        """What the final check gives back each time the agent says it is done is told to the job of the request in hand."""
+        check = getattr(agent, "completion", None)
+        if check is None:
+            return
+
+        def watched(*args: Any, **kwargs: Any) -> Any:
+            outcome = check(*args, **kwargs)
+            job = getattr(getattr(self._tl, "task", None), "job", None)
+            if job is not None:
+                job.checked(outcome)
+            return outcome
+        agent.completion = watched
+
+    def _close_job(self, task: Task) -> Optional[Dict[str, Any]]:
+        """Ends the job of a request with its one result, keeps it with the conversation and says it; None for a task that has none."""
+        job, agent = task.job, task.agent
+        if job is None or job.result:
+            return None
+        on = persistence.enabled() and side_uses.enabled("completion_check")      # the person's switch, and the check's own in the technical session's uses: off, it gives back nothing found without looking
+        job.close(agent.stop_reason, agent.error, switch_on=on, check_says_when_it_did_not_run=hasattr(final_check, "NotChecked"))
+        self.jobs = (self.jobs + [job.as_dict()])[-JOBS_KEPT:]
+        shown = job.shown()
+        self._audit("job_record", {k: v for k, v in shown.items() if k != "sent_back"})
+        self.emit({"event": "job_record", "turn": task.turn, **shown})
+        return shown
 
     def restore(self) -> int:
         """Takes the saved history back. An action that cannot be undone and was running when the process died is told to the model
@@ -405,6 +445,11 @@ class Session:
             self._started_plans.update(str(k) for k in data.get("started_plans", []))
             self.queue = [m for m in data.get("pending", []) if isinstance(m, dict) and m.get("text")]
             self._parked = {str(i["id"]): i for i in data.get("parked", []) if isinstance(i, dict) and i.get("id")}
+            self.jobs = [j for j in data.get("jobs", []) if isinstance(j, dict)]
+            for cut in filter(None, map(Job.from_dict, data.get("jobs_running", []))):      # a job that was running when the process ended is not done
+                self.jobs.append(cut.interrupt().as_dict())
+                self.emit({"event": "job_record", "turn": cut.turn, **cut.shown()})
+            self.jobs = self.jobs[-JOBS_KEPT:]
             count = len(data["messages"])
         lost = self.store.inflight()
         if lost:
@@ -440,6 +485,9 @@ class Session:
             self._flush_delta()                         # the pieces come before the whole message they belong to
         self.last_progress = time.monotonic()
         kind = event.get("type")
+        job = getattr(task, "job", None)                # a caller's own task object may have none
+        if job is not None:
+            job.see(event)
         if self.apps is not None and kind in ("tool_start", "tool_end"):
             self.apps.current_call = event.get("call_id", "") if kind == "tool_start" else ""        # a page the call returns is shown in the call's place
         if kind == "tool_start" and event.get("effect") == "irreversible":
@@ -1607,14 +1655,17 @@ class Session:
                "no": "No, in one go", "no_d": "One reply; it will probably come out shorter than asked.",
                "stated": "The text asked is about {words} words, more than one reply holds. First do what the request asks before the text, if anything "
                          "(questions to the person, research, a plan, waiting for their go). When it is time to write, call write_long once for the whole "
-                         "text with words={n} (once for each language when it is wanted in more than one), and do not write it yourself."},
+                         "text with words={n} (once for each language when it is wanted in more than one), and do not write it yourself. If the number "
+                         "is the size of something to read, check, fix or sum up and no text of that length is asked, this note does not apply."},
         "it": {"q": "La richiesta è di circa {words} parole ({tokens} token), più di quante una risposta ne scriva bene. La scrivo in {parts} parti?",
                "yes": "Sì, in {parts} parti", "yes_d": "Si stima la lunghezza e si pianifica il testo, ogni parte è scritta e controllata da sola, poi si controlla "
                                                        "e si corregge il tutto; vedi il testo man mano.",
                "no": "No, in un colpo solo", "no_d": "Una sola risposta; probabilmente sarà più corta del richiesto.",
                "stated": "Il testo richiesto è di circa {words} parole, più di quante ne stia in una risposta. Prima fai ciò che la richiesta chiede prima "
                          "del testo, se chiede qualcosa (domande alla persona, ricerca, un piano, aspettare il suo via). Quando è il momento di scrivere, "
-                         "chiama write_long una volta per tutto il testo con words={n} (una volta per lingua se lo vuole in più lingue) e non scriverlo tu."},
+                         "chiama write_long una volta per tutto il testo con words={n} (una volta per lingua se lo vuole in più lingue) e non scriverlo tu. "
+                         "Se il numero è la misura di qualcosa da leggere, controllare, correggere o riassumere e non è chiesto un testo di quella "
+                         "lunghezza, questa nota non vale."},
     }
     LONG_PRIOR_CHARS = 30_000       # the earlier conversation that rides ahead of the parts, newest kept
 
@@ -1654,6 +1705,9 @@ class Session:
                 return False
             cap = self._long_capacity(agent)
             asked = lf.parse_hint(text, cap)
+            if asked is not None and asked["mode"] == "write" and not lf.asks_for_text(asked["text"]):
+                self._audit("long_answer", {"skipped": "the message asks for no text"})
+                return False                                  # the control was left on for the conversation: thanks or a go-ahead is answered as it is
             found = None if asked is not None else lf.detect_long_request(text, cap=cap)
             if asked is None and found is None:
                 return False
@@ -1804,8 +1858,10 @@ class Session:
             run = lf.LongAnswer(client, spec, **kw)
         done: Dict[str, Any] = {}
         failure = ""
-        try:
-            for ev in run.run():
+
+        def write(job: lf.LongAnswer) -> None:
+            nonlocal done
+            for ev in job.run():
                 if ev is None:
                     continue
                 if ev["event"] == "delta":
@@ -1816,6 +1872,16 @@ class Session:
                     if ev["event"] in ("segment_done", "replan"):      # what each part asked, wrote and ended with, kept for whoever looks at the lengths
                         self._audit("long_part" if ev["event"] == "segment_done" else "long_replan", {k: v for k, v in ev.items() if k != "event"})
                     self._on_event({"type": "long_answer", **ev}, task)
+        try:
+            try:
+                write(run)
+            except lfw.NotLong:
+                if not (stated and spec.mode == "write"):
+                    raise
+                totals = run.totals                                  # a length the request stated fits one reply: the text is still written here, in one part, and held to it
+                run = lf.LongAnswer(client, spec, **kw)
+                run.totals, run.asked_words = totals, spec.target_words
+                write(run)
         except (lfw.NotLong, lf.LongformError):
             raise
         except StreamCancelled:
@@ -1938,8 +2004,16 @@ class Session:
                                     "stopped": done.get("stopped") or ""})
         left = [f"part {w.get('segment') or '?'}: {w.get('code')}" for w in done.get("warnings") or [] if w.get("code") != "fix_not_applied"] + \
                [f"part {u.get('chunk') or '?'}: {u.get('op')} not applied ({u.get('reason')})" for u in done.get("unapplied") or []]
-        end = " It was stopped before the end." if cancelled or done.get("stopped") else ""
-        asked = f" (about {stated} words were asked)" if stated and mode == "write" else ""
+        end = " It was stopped before the end." if cancelled or (done.get("stopped") or "length") != "length" else ""
+        check = done.get("length") or {}
+        asked = f" {check['said']}" if check else f" (about {stated} words were asked)" if stated and mode == "write" else ""
+        unmet = self._long_unmet.setdefault(task.turn, {})
+        if check and not check.get("respected"):
+            unmet[target] = (int(check.get("asked") or 0), str(check.get("said") or ""))
+            asked += " The text is not finished: tell the person these numbers and do not present it as complete."
+        elif check:                                                  # the same length written again and respected: the earlier attempts no longer count
+            for old in [k for k, v in unmet.items() if k == target or v[0] == check.get("asked")]:
+                del unmet[old]
         return (f"Saved {done.get('words') or len(answer.split())} words in {done.get('segments') or 1} parts to {target}{asked}." + end
                 + (f" Left in it: {'; '.join(left)}." if left else "")
                 + " The harness already checked it: do not read it back whole; read_file with outline=true gives its map and section reads one part."
@@ -1981,12 +2055,40 @@ class Session:
                                         completion_tokens=int(usage.get("completion_tokens") or 0), cached_tokens=int(usage.get("cached_tokens") or 0),
                                         finish_reason=str(done.get("finish") or "length")))
         agent.total_tokens += int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0)
-        agent.stop_reason = al.CANCELLED if cancelled else al.ERROR if failure else al.FINAL
-        agent.error = "" if cancelled else failure
+        unfinished = "" if cancelled or failure else self._long_unfinished(done)
+        agent.stop_reason = al.CANCELLED if cancelled else al.ERROR if failure else INCOMPLETE if unfinished else al.FINAL
+        agent.error = "" if cancelled else failure or unfinished
         self._audit("long_answer", {"words": done.get("words"), "parts": done.get("segments"), "calls": usage.get("calls"), "applied": done.get("applied"),
-                                    "unapplied": len(done.get("unapplied") or []), "stopped": done.get("stopped") or ""})
+                                    "unapplied": len(done.get("unapplied") or []), "stopped": done.get("stopped") or "",
+                                    **({"length": {k: v for k, v in done["length"].items() if k != "said"}} if done.get("length") else {})})
         self._save()
         return True
+
+    def _long_outcome(self, task: Task) -> None:
+        """A request whose answer is final while a text it had written with write_long is outside the length asked ends as incomplete, with
+        the files and the numbers: the model's own closing words do not make such a text finished."""
+        unmet = self._long_unmet.pop(task.turn, None)
+        agent = task.agent
+        if not unmet or agent.stop_reason != al.FINAL:
+            return
+        agent.stop_reason = INCOMPLETE
+        agent.error = "The text is not finished: " + " ".join(f"{said} ({path})" for path, (_asked, said) in unmet.items())
+        self._audit("long_answer", {"unfinished": len(unmet), "files": list(unmet)[:8]})
+
+    LONG_STOPPED = {"short_segments": "the model wrote under half of what was asked in several parts in a row", "time": "the time limit was reached",
+                    "incomplete": "not every part was written"}
+
+    @classmethod
+    def _long_unfinished(cls, done: Dict[str, Any]) -> str:
+        """Why a long text that was written is not finished, for the person, or "" when it is: the writing stopped before its end, or the
+        text is outside the length the request asked for (tadamoo/job/length.py)."""
+        stopped = str(done.get("stopped") or "")
+        if not stopped:
+            return ""
+        check = done.get("length") or {}
+        said = str(check.get("said") or "") if not check.get("respected", True) else ""
+        why = cls.LONG_STOPPED.get(stopped, "")
+        return "The text is not finished: " + " ".join(x for x in (why + "." if why else "", said) if x)
 
     def _register_subtasks(self, task: Task, subtasks: List[Dict[str, Any]]) -> None:
         """A large request as a parent and its parts in the project's register of open work (`req-<turn>`, `req-<turn>.1`, ...)."""
@@ -2088,6 +2190,9 @@ class Session:
         task.interrupt = False
         agent.cancel.clear()
         agent.empty_defer = lambda t=task: self._rescue_ok(t)             # an empty answer is offered to the long text engine before a lower thinking level
+        if task.job is None:
+            task.job = Job(task.turn, origin=str((task.intake or {}).get("origin") or ("skill" if task.skill is not None else "other")).replace("user", "person"),
+                           request=task.text)
         self.emit({"event": "started", "turn": task.turn, "side": task.side})
         if task.skill is not None:
             task.state_running = True
@@ -2226,14 +2331,16 @@ class Session:
                     task = self._begin_side(nxt["turn"], nxt["text"], nxt.get("attachments")) if nxt else self._next_after(task)
                     continue
                 agent = task.agent
+                self._long_outcome(task)
                 final = al.answer_text(agent.turns)
                 final += self._keep_long_answer(task, final)
+                job = self._close_job(task)
                 self._save()
                 if self.mods is not None:
                     self.mods.turn_complete(task.turn, "aborted" if agent.cancel.is_set() else "error" if agent.error else "answer", final)
                 self.emit({"event": "done", "turn": task.turn, "stop_reason": agent.stop_reason, "error": agent.error, "final": final,
                            "tokens": agent.total_tokens, "max_turns": agent.max_turns, "cut": agent.cut, "more": self._more() and not agent.cancel.is_set(),
-                           "denied": self.permission_denials["total"]})
+                           "denied": self.permission_denials["total"], **({"job": {"result": job["result"], "reason": job["reason"]}} if job else {})})
                 self.tasks.pop(task.turn, None)
                 self._close_registry(task)
                 offered = self._offer_continue(task, final)

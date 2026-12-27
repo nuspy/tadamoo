@@ -356,7 +356,8 @@ class ContextManager:
         keep_code: bool = False,
     ) -> None:
         self.compactor = compactor
-        self.budget_tokens = budget_tokens
+        self.budget_tokens = budget_tokens                  # the whole context of the model
+        self.answer_room = 0                                # tokens always left free for the answer
         self.mask_at = mask_at
         self.keep_recent = keep_recent
         self.chars_per_token = chars_per_token
@@ -364,6 +365,10 @@ class ContextManager:
         self.code_share = CODE_SHARE
         self.code_low = 1.0                                 # the share the code results are masked down to once it is passed (1: just under it, at every step; lower: in a block, so the history changes less often)
         self.released: List[Dict[str, Any]] = []            # code that fell back to masking or lost its protection, until the loop takes it
+
+    def start_at(self, share: float) -> int:
+        """The size at which work on the context starts for a share of it: the share of the whole context, always with the answer's room left."""
+        return int(min(share * self.budget_tokens, max(self.budget_tokens - self.answer_room, 0.5 * self.budget_tokens)))
 
     def estimate_tokens(self, messages: Iterable[Dict[str, Any]]) -> int:
         chars = sum(len(str(m.get("content") or "")) + len(json.dumps(m.get("tool_calls") or "")) for m in messages)
@@ -395,14 +400,14 @@ class ContextManager:
                 calls = {c.get("id"): c for x in messages for c in x.get("tool_calls") or []}
             m["code"] = codeblocks.is_code_message(m, calls)
 
-    def protect(self, messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def protect(self, messages: List[Dict[str, Any]], share: Optional[float] = None) -> List[Dict[str, Any]]:
         """In an agent session, code stays whole: masking and compaction skip the messages marked `code`. When the code alone passes
         `code_share` of the budget, the oldest code results are masked (a note with the path of the saved text), and when results are not
         enough the oldest code of the person and the model loses its protection; what happened is left in `released`."""
         if not self.keep_code:
             return messages
         self.mark_code(messages)
-        limit = int(self.code_share * self.budget_tokens)
+        limit = int((self.code_share if share is None else min(share, self.code_share)) * self.budget_tokens)
 
         def held(msgs: List[Dict[str, Any]]) -> int:
             return self.estimate_tokens([msgs[i] for i in code_indices(msgs)])
@@ -432,7 +437,7 @@ class ContextManager:
 
     def prepare(self, messages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         messages = self.protect(messages)
-        if self.estimate_tokens(messages) <= self.budget_tokens * self.mask_at:
+        if self.estimate_tokens(messages) <= self.start_at(self.mask_at):
             return messages
         candidates = [i for i in get_eviction_candidates(messages)
                       if messages[i].get("role") == "tool" and not messages[i].get("masked") and not messages[i].get("code")]
@@ -443,7 +448,7 @@ class ContextManager:
             if i in recent:
                 continue
             out[i] = self._mask(out[i], calls.get(out[i].get("tool_call_id")))
-            if self.estimate_tokens(out) <= self.budget_tokens * self.mask_at:
+            if self.estimate_tokens(out) <= self.start_at(self.mask_at):
                 break
         return out
 

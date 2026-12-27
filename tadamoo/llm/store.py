@@ -401,8 +401,25 @@ class SecureRegistry(Registry):
             data["primary"] = pid or ""
             self.save(data)
 
+    # -- the provider forced for the technical session (tadamoo/llm/technical.py) ---------------------------------------------
+
+    def technical_forced(self) -> str:
+        """The provider that takes every quick job, also with the conversation on this PC; "" when none is forced."""
+        return str(self._extra("technical_forced", "") or "")
+
+    def force_technical(self, on: bool) -> None:
+        """Forces the provider the function `technical` has now, or none. ValueError when that function is on the local engine."""
+        if not isinstance(on, bool):
+            raise ValueError("force: true or false")
+        pid = self.resolve_route("technical")[0] if on else ""
+        if on and not pid:
+            raise ValueError("choose a provider for the technical session first: it is on the local engine now")
+        self._set_extra("technical_forced", pid)
+
     def assign(self, consumer: str, pid: Optional[str]) -> Dict[str, Any]:
         """A provider, `PRIMARY` (follow the Primary model), or none: the local engine (kept as a choice of its own, since a function with no choice follows the Primary model)."""
+        if consumer == "technical" and pid != self.technical_forced():
+            self._set_extra("technical_forced", "")                 # the provider was forced, not the function
         if pid != PRIMARY and (pid or not functions.starts_on_primary(consumer)):
             return super().assign(consumer, pid)
         if consumer not in self.consumers:
@@ -421,6 +438,8 @@ class SecureRegistry(Registry):
             for ref in (prov.get("key_ref"), *(self._ref(pid, "oauth." + f) for f in OAUTH_FIELDS)):
                 if ref:
                     self.credentials.delete(ref)
+        if self.technical_forced() == pid:
+            self._set_extra("technical_forced", "")
         if was_primary:
             self.set_primary("")                                    # the Primary model goes back to the local engine
 

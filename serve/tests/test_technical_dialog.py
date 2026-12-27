@@ -266,6 +266,73 @@ class Dialog(base.PlansApiBase):
         side_uses.set_external(True)
         self.assertGreater(side.side_context(client, "triage"), 0)
 
+    # -- the provider forced for every quick job -------------------------------------------------------
+
+    def cloud(self):
+        """A provider outside this PC (the small server, taken as one), chosen for the technical session."""
+        code, out = self.call("POST", "/api/llm/providers", {"type": "openai_compat", "name": "cheap", "base_url": self.small.url, "api_key": "k" * 12, "model": "cheap"})
+        self.assertEqual(code, 200, out)
+        self.call("POST", "/api/llm/assign", {"function": "technical", "provider": out["provider"]["id"]})
+        patch = mock.patch.object(self.registry, "local_hosts", ())
+        patch.start()
+        self.addCleanup(patch.stop)
+        return out["provider"]["id"]
+
+    def test_the_checkbox_beside_the_provider_forces_it_over_this_pcs_session_and_another_provider_is_not_forced(self):
+        from serve import technical
+        self.session()
+        pid = self.cloud()
+        v = self.view()
+        self.assertEqual((v["route"]["forced"], v["session"]["local"], v["session"]["provider"]), (False, True, ""))
+        code, out = self.call("POST", "/api/llm/technical/force", {"on": True})
+        self.assertEqual((code, next(f for f in out["functions"] if f["id"] == "technical")["forced"]), (200, True))
+        v = self.view()
+        self.assertEqual((v["route"]["forced"], v["session"]["available"], v["session"]["local"], v["session"]["provider"]), (True, True, False, "cheap"))
+        self.assertEqual(technical.session(self.svc, None, "executor")["provider"], pid)
+        self.assertEqual(self.call("POST", "/api/llm/technical/force", {"on": "yes"})[0], 400)
+        self.call("POST", "/api/llm/assign", {"function": "technical", "provider": None})
+        self.assertFalse(self.view()["route"]["forced"])
+        self.assertEqual(self.call("POST", "/api/llm/technical/force", {"on": True})[0], 409)                            # nothing to force on the local engine
+
+    def test_the_quick_jobs_of_the_chat_page_and_of_a_long_answer_go_to_the_forced_provider(self):
+        from serve import chatctx, technical
+        from serve.api.longform import ServiceClient
+        self.session()
+        self.cloud()
+        self.view()
+        self.assertEqual(technical.session(self.svc, "chat_abstract")["provider"], "")
+        self.call("POST", "/api/llm/technical/force", {"on": True})
+        got = chatctx.abstract_reply(self.svc, "A long reply. " * 600, 20000, lambda messages: 1000)
+        self.assertIn("short answer", got["text"])
+        writer = ServiceClient(self.svc, {}, threading.Event())
+        extra = side.side_extra(client=writer, use="longform")
+        self.assertEqual(writer.chat_completion([{"role": "user", "content": "plan"}], max_tokens=50, extra=extra)["choices"][0]["message"]["content"], "short answer")
+        self.assertEqual(len(self.small.requests), 2)
+        self.assertTrue(all("cache_slot" not in r["body"] and len(r["body"]["messages"]) <= 2 for r in self.small.requests))
+
+    def test_the_voice_services_quick_jobs_go_to_the_provider_over_http_and_its_replies_only_when_it_is_forced(self):
+        from serve import heavy_forward
+        self.session()
+        self.cloud()
+        self.view()
+        ask = {"messages": [{"role": "user", "content": "hi"}], "max_tokens": 20, "cache_slot": "side", "side_use": "voice_reply"}
+        with mock.patch.object(heavy_forward, "function_of", return_value="voice"):
+            self.call("POST", "/v1/chat/completions", ask)
+            self.assertEqual(self.small.requests, [])                                                                   # this PC's session takes it
+            self.call("POST", "/api/llm/technical/force", {"on": True})
+            for use, slot in (("voice_reply", "side"), ("interruption", "side_only")):
+                code, out = self.call("POST", "/v1/chat/completions", {**ask, "side_use": use, "cache_slot": slot})
+                self.assertEqual((code, out["choices"][0]["message"]["content"]), (200, "short answer"), use)
+        self.assertEqual(len(self.small.requests), 2)
+        self.call("POST", "/v1/chat/completions", ask)                                                                  # any other program is served here as always
+        self.assertEqual(len(self.small.requests), 2)
+
+    def test_a_small_model_set_up_for_the_quick_jobs_is_forced_when_it_runs_on_this_pc_only(self):
+        self.call("POST", "/api/llm/technical", {"type": "lmstudio", "model": "m", "base_url": self.small.url})
+        self.assertTrue(self.view()["route"]["forced"])
+        self.call("POST", "/api/llm/technical", {"type": "vllm", "model": "m", "base_url": "http://192.168.1.50:8000/v1"})
+        self.assertFalse(self.view()["route"]["forced"])
+
     # -- the switch in the chat header (api/technical-session), end to end with the dialog and the harness ----------
 
     def test_off_in_the_chat_turns_every_use_off_for_the_dialog_and_the_harness_and_back_on_restores_them(self):

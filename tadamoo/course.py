@@ -66,6 +66,7 @@ class Action:
 class Watcher:
     def __init__(self, lessons_for: Optional[Callable[[str], str]] = None) -> None:
         self.lessons_for = lessons_for
+        self.diagnose: Optional[Callable[[Any, str], str]] = None      # an explicit look at a failure that came back (tadamoo/job/unblock.py): a note with another way, or ""
         self.restart()
 
     def restart(self) -> None:
@@ -75,6 +76,7 @@ class Watcher:
         self.streak = 0
         self.noted: Dict[str, int] = {}                 # signal -> its count when the agent was last told
         self.carded: set = set()
+        self.diagnosed: set = set()                     # the failures that already had their explicit look
         self.fold_told = False
         self.recent: List[frozenset] = []              # the words of the last commands that can be varied
         self.variants = 0                              # the most commands of one shape seen among the last ones
@@ -133,10 +135,10 @@ class Watcher:
             stage = self._stage(f"error:{tool}:{what}", count, REPEAT_ERRORS, REPEAT_ERRORS)
             if stage:
                 problem = f"{tool} failed {count} times the same way ({what or 'no message'})"
-                return self._action("repeat_error", stage, problem, f"{tool} {what}")
+                return self._failing(agent, f"error:{tool}:{what}", count, "repeat_error", stage, problem, f"{tool} {what}")
         stage = "" if any(k.startswith("error:") for k in self.noted) else self._stage("streak", self.streak, STREAK, STREAK)       # the same failure was already told
         if stage:
-            return self._action("streak", stage, f"{self.streak} calls in a row failed and nothing was written or fixed in between", "repeated failures")
+            return self._failing(agent, "streak", self.streak, "streak", stage, f"{self.streak} calls in a row failed and nothing was written or fixed in between", "repeated failures")
         stage = self._stage("variants", self.variants, VARIANTS, 1 << 30)
         if stage:
             return self._action("variants", stage, f"{self.variants} of my last commands are variations of the same one", "same road repeated", VARIANT_ADVICE)
@@ -174,6 +176,21 @@ class Watcher:
                                               "in your plan or notes, and keep working: this is automatic and the room that is left is not something to mention to the person "
                                               "or to stop for. The originals stay on disk.", problem=f"{int(used * 100)}%")
         return None
+
+    def _failing(self, agent: Any, key: str, count: int, kind: str, stage: str, problem: str, query: str) -> Action:
+        """A failure that came back after the agent was told goes to the person as a card, but first, once, it gets an explicit look from
+        outside the conversation: its note takes the card's place, and the card comes if the failure returns after that too."""
+        if stage == "card" and self.diagnose is not None and key not in self.diagnosed:
+            self.diagnosed.add(key)
+            try:
+                said = self.diagnose(agent, problem)
+            except Exception:
+                said = ""
+            if said:
+                self.carded.discard(key)
+                self.noted[key] = count
+                return Action("diagnosis", "note", said, problem)
+        return self._action(kind, stage, problem, query)
 
     def _action(self, kind: str, stage: str, problem: str, query: str, advice: str = "") -> Action:
         lesson = ""

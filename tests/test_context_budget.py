@@ -6,8 +6,7 @@ import pytest
 
 from tadamoo.client import TadamooClient, TadamooError
 from tadamoo.session import Session, SessionStore
-from tadamoo.stack import (ANSWER_RESERVE_TOKENS, FALLBACK_CONTEXT_TOKENS, MIN_BUDGET_TOKENS, AgentConfig, build_agent, context_budget,
-                           server_context_window)
+from tadamoo.stack import (FALLBACK_CONTEXT_TOKENS, MIN_BUDGET_TOKENS, AgentConfig, build_agent, context_budget, server_context_window)
 
 
 class Model:
@@ -78,42 +77,42 @@ def test_the_status_helper_answers_none_for_anything_but_a_number():
 
 # -- the budget ------------------------------------------------------------------------------------
 
-def test_the_budget_is_the_window_less_a_tenth_and_the_room_for_the_answer():
-    assert context_budget(131072, ANSWER_RESERVE_TOKENS) == int(131072 * 0.9) - ANSWER_RESERVE_TOKENS
+def test_the_most_a_prompt_takes_is_the_window_less_the_room_for_the_answer():
+    assert context_budget(131072, 4096) == 131072 - 4096
     assert context_budget(100, 4096) == MIN_BUDGET_TOKENS                # never below the floor
 
 
-def test_a_server_window_sets_the_budget_with_the_answer_reserve(tmp_path):
+def test_the_budget_is_the_whole_window_of_the_server(tmp_path):
     client = Model(131072)
     built = build(tmp_path, client)
-    assert built.agent.context.budget_tokens == context_budget(131072, ANSWER_RESERVE_TOKENS) == 109772
+    assert built.agent.context.budget_tokens == 131072
     assert client.asked == 1
 
 
-def test_a_small_window_keeps_a_quarter_for_the_answer_and_the_floor_holds(tmp_path):
-    assert build(tmp_path, Model(16384)).agent.context.budget_tokens == context_budget(16384, 4096)      # the answer's own limit is larger than a quarter
-    assert build(tmp_path, Model(2048)).agent.context.budget_tokens == MIN_BUDGET_TOKENS
+def test_a_small_window_and_the_floor(tmp_path):
+    assert build(tmp_path, Model(16384)).agent.context.budget_tokens == 16384
+    assert build(tmp_path, Model(100)).agent.context.budget_tokens == MIN_BUDGET_TOKENS
 
 
 def test_an_unreachable_server_falls_back_to_the_old_window_and_says_so_once(tmp_path, capsys):
     built = build(tmp_path, Model(error=unreachable()))
-    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, ANSWER_RESERVE_TOKENS) == 200608
+    assert built.agent.context.budget_tokens == FALLBACK_CONTEXT_TOKENS
     err = capsys.readouterr().err
     assert err.count("did not report its context") == 1 and str(FALLBACK_CONTEXT_TOKENS) in err
 
 
 def test_a_client_that_cannot_ask_gets_the_fallback_without_a_message(tmp_path, capsys):
     built = build(tmp_path, object())
-    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, ANSWER_RESERVE_TOKENS)
+    assert built.agent.context.budget_tokens == FALLBACK_CONTEXT_TOKENS
     assert "did not report" not in capsys.readouterr().err
 
 
 def test_an_explicit_window_is_used_and_the_server_is_not_asked(tmp_path):
     client = Model(131072)
     built = build(tmp_path, client, context_window=65536)
-    assert built.agent.context.budget_tokens == context_budget(65536, ANSWER_RESERVE_TOKENS)
+    assert built.agent.context.budget_tokens == 65536
     built.refresh_budget()
-    assert client.asked == 0 and built.agent.context.budget_tokens == context_budget(65536, ANSWER_RESERVE_TOKENS)
+    assert client.asked == 0 and built.agent.context.budget_tokens == 65536
 
 
 def test_the_budget_is_taken_again_when_the_server_gives_another_window_and_kept_when_it_does_not(tmp_path, capsys):
@@ -124,13 +123,13 @@ def test_the_budget_is_taken_again_when_the_server_gives_another_window_and_kept
     assert built.agent.context.budget_tokens == first and capsys.readouterr().err.count("did not report") == 1
     client.error, client.window = None, 131072                           # the model has been loaded since
     built.refresh_budget()
-    assert built.agent.context.budget_tokens == 109772 and "follows the server" in capsys.readouterr().err
+    assert built.agent.context.budget_tokens == 131072 and "follows the server" in capsys.readouterr().err
     client.error = unreachable()
     built.refresh_budget()
-    assert built.agent.context.budget_tokens == 109772                   # a failed question keeps the last known value
+    assert built.agent.context.budget_tokens == 131072                   # a failed question keeps the last known value
     client.error, client.window = None, 65536
     built.refresh_budget()
-    assert built.agent.context.budget_tokens == context_budget(65536, ANSWER_RESERVE_TOKENS)
+    assert built.agent.context.budget_tokens == 65536
 
 
 def test_the_context_manager_masks_late_when_the_window_is_large(tmp_path):
@@ -147,14 +146,14 @@ def test_each_request_of_a_session_asks_the_server_again(tmp_path):
     built = build(tmp_path, client, permission_mode="auto", max_turns=3)
     events = []
     session = Session(built, SessionStore(tmp_path / "hist"), events.append, session_id="s", waits=(0,), sleep=lambda s: None)
-    assert built.agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, ANSWER_RESERVE_TOKENS)
+    assert built.agent.context.budget_tokens == FALLBACK_CONTEXT_TOKENS
     client.error, client.window = None, 131072
     session.send("m1", "hello")
     for _ in range(200):
         if any(e["event"] == "done" for e in events):
             break
         time.sleep(0.05)
-    assert built.agent.context.budget_tokens == 109772
+    assert built.agent.context.budget_tokens == 131072
 
 
 def test_the_budget_is_asked_again_while_a_request_runs_but_not_at_every_step(tmp_path, monkeypatch):
@@ -163,11 +162,18 @@ def test_the_budget_is_asked_again_while_a_request_runs_but_not_at_every_step(tm
     agent, asked, clock = built.agent, client.asked, [1000.0]
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
     agent._prepare_context()                                             # the first step: asked, still no answer
-    assert client.asked == asked + 1 and agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, ANSWER_RESERVE_TOKENS)
+    assert client.asked == asked + 1 and agent.context.budget_tokens == FALLBACK_CONTEXT_TOKENS
     client.error, client.window = None, 131072                           # the model loaded meanwhile
     clock[0] += 5
     agent._prepare_context()                                             # a step soon after: not asked
-    assert client.asked == asked + 1 and agent.context.budget_tokens == context_budget(FALLBACK_CONTEXT_TOKENS, ANSWER_RESERVE_TOKENS)
+    assert client.asked == asked + 1 and agent.context.budget_tokens == FALLBACK_CONTEXT_TOKENS
     clock[0] += 30
     agent._prepare_context()
-    assert client.asked == asked + 2 and agent.context.budget_tokens == context_budget(131072, ANSWER_RESERVE_TOKENS)
+    assert client.asked == asked + 2 and agent.context.budget_tokens == 131072
+
+
+def test_work_on_the_context_starts_at_the_share_of_the_whole_context(tmp_path):
+    ctx = build(tmp_path, Model(131072), compaction_threshold=0.95, context_threshold=0.95).agent.context
+    assert ctx.compaction.start_tokens(ctx) == int(0.95 * 131072) == 124518            # not 95% of what is left after a reserve
+    ctx.compaction.threshold = 0.98
+    assert ctx.compaction.start_tokens(ctx) == 131072 - 4096                           # the answer always has its room

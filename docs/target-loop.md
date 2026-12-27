@@ -37,10 +37,14 @@ Every edit goes through the browser's editing command, so Ctrl+Z works. The logi
 
 ## The loop
 
-1. **Split** (one grammar-constrained call, `response_format` json_schema `target_plan`): criteria `{id, text, source}` and tasks
+1. **Split** (a grammar-constrained call, `response_format` json_schema `target_plan`): criteria `{id, text, source}` and tasks
    `{id, title, prompt, serves, depends_on, subtasks}`. The server makes the ids (`t1`, `t1.1`, `r2.1`), drops unknown dependencies,
    breaks cycles, and keeps `source` only when it appears literally in the text. An unusable answer three times gives one criterion (the
-   whole text) and one task. Each configured command and file becomes a *check criterion* that decides by itself.
+   whole text) and one task. Each configured command and file becomes a *check criterion* that decides by itself. A text longer than
+   one block (8,000 characters) is read whole, in consecutive blocks cut by the server after a paragraph, else a line, else a word: one
+   `target_plan` call per block, told which part of how many it reads (with the start of the target for context) and to give that
+   part's criteria and tasks only. The plans are merged in order: criteria are numbered through all the parts and each part's tasks
+   keep serving and waiting for that part's own items; a part with no usable answer gives one criterion (its text) and one task.
 2. **Execute** the tasks in dependency order (a group waits for its parts). Each task is a message to the same conversation, so queue,
    steering, questions, permission gate, hooks and the Stop button are the conversation's own. The first message is the person's text,
    then a separator, then the first task (option *First message*, `first_message` in the options: `joined`, the default; with `separate` the
@@ -48,10 +52,16 @@ Every edit goes through the browser's editing command, so Ctrl+Z works. The logi
    experiment E1 in [experiments.md](experiments.md)); the others hold only what they need: the target (cut at 1,500 characters; the conversation has
    the rest), the criteria they serve and what is still missing, what is achieved ("do not redo"), the results of the tasks they build on and
    the person's notes. A message starts with `Target Loop ·` and never with `[harness]`, so the Android app shows it as an ordinary message.
+   A task is `done` only when its turn ended with its answer (stop reason `final`, or `asked` once the person answered). Any other
+   ending (`error`, `length`, `empty`, `loop`, `degenerate`, `budget`, `max_turns`, `gave_up`, `verify_failed`, `incomplete`...) makes
+   the task `failed`: its result starts with `[ended: <reason>]` (an error keeps its own message), and its answer goes to the reviewer
+   marked `[failed]` with the ending named and the weight of a check. What its tools did is still evidence.
 3. **Verify.** The evidence of the pass is numbered (E1, E2...): each task's answer and tool calls, the file edits since the pass began (the
    server's change journal), the checks, the questions left for the person. Commands are run *in the conversation* ("run exactly this
    command with the shell tool"), so they pass the normal gate and the audit; a command the model did not run counts as failed. Files are
-   looked up by the server. Then one structured call (`target_verdict`) judges only the unmet items. **Judge system prompt:**
+   looked up by the server. Then one structured call (`target_verdict`) judges only the unmet items. The reviewer and the planner read
+   the target text whole when it fits one block; a longer one is shortened (its middle left out) and followed by the complete list of
+   criteria with the words of the target each comes from, and the call says so. **Judge system prompt:**
    *"You are the strict reviewer of a Target Loop. For each criterion under CRITERIA TO JUDGE decide whether the work shown under EVIDENCE
    meets it fully. Statuses: achieved, partial, not_met, blocked. Rules: 1. Judge only from EVIDENCE: the assistant's own claims count only
    when a tool result, a file change, a test output or a check supports them. 2. Set evidence_refs to the ids of the items that support the
@@ -64,17 +74,25 @@ Every edit goes through the browser's editing command, so Ctrl+Z works. The logi
 4. **Close or go on.** Every item achieved: state `achieved`. Items blocked and the rest achieved: state `blocked` ("parked for you"); the
    tasks that only served a parked item wait as `blocked` in the registry. Otherwise one structured call (`target_fix`) says, for each
    unmet item, why the last attempt did not meet it and what to change, and gives new tasks for the unmet items only. Achieved items are
-   never judged or redone again. A model that is unreachable is waited for with growing waits (2, 5, 15, 30, 60 s, repeating) until the
-   person stops the loop.
+   not redone, and not judged again while others are open. **Confirmation before closing:** each criterion records the pass in which it
+   became achieved (`achieved_pass`). When nothing is unmet any more and some judged items were achieved in an earlier pass, one more
+   `target_verdict` call (its own system prompt) asks whether those still hold, on the evidence of the last pass plus the file edits
+   since the target started. An item it withdraws, citing evidence (a withdrawal without a valid evidence id is ignored), is unmet again
+   and the loop goes on. Items the person marked, parked items and check criteria (re-run every pass) are not asked; a target achieved
+   in one pass makes no such call. A model that is unreachable is waited for with growing waits (2, 5, 15, 30, 60 s, repeating) until
+   the person stops the loop.
 
 ### Stop rules
 
-- The person can stop at any time: **Stop** cancels the running turn of the conversation and the loop ends as `stopped` (reason
-  `person`); the interrupted task goes back to pending, so *Resume* picks it up.
-- **Stall.** After each pass a fingerprint is made of the unmet items with the reviewer's normalised `missing` text (digits ignored), the
-  checks' outcome and the file edits. The same fingerprint for N passes (Options; **default 3**, 2 to 20) asks the model once
-  (`target_fix` with the approach prompt and the list of changes tried) for one really different approach and goes on; the same stall
-  again stops the loop with reason `stalled` and a report of what is open. A pass that changes anything resets the count.
+- The person can stop at any time: **Stop** in the dialog cancels the running turn of the conversation and the loop ends as `stopped`
+  (reason `person`); the interrupted task goes back to pending, so *Resume* picks it up. The conversation's own Stop button does the
+  same: a task, a check or the target text whose turn comes back cancelled, or that was waiting in the queue the Stop emptied, ends the loop.
+- **Stall.** After each pass a fingerprint is made of facts only: each unmet item's id and status, the checks' outcome (output with
+  digits ignored) and the hashes of the file edits. The reviewer's `missing` words are not part of it, so a reworded finding is not
+  progress. A pass makes progress when its fingerprint was not seen since the last change of approach; the same fingerprint again, or
+  one that comes back (A, B, A), does not. N passes in a row without progress, the one that first showed the state included (Options;
+  **default 3**, 2 to 20), ask the model once (`target_fix` with the approach prompt and the list of changes tried) for one really
+  different approach and the count starts again; the same stall again stops the loop with reason `stalled` and a report of what is open.
 - **No other cap.** The person may set the most passes (0 is no limit) in Options; the loop stops with reason `limit`.
 - A crash in the loop stops the target with reason `error` and the message in `error`. A target that was running when the server ended
   comes back `stopped` with reason `interrupted`.
@@ -92,7 +110,7 @@ target  {id, session, text, created, updated, ended, state: running|achieved|sto
          interrupted|error, phase, options {verify[], files[], stall_passes, max_iterations, first_message}, posted, approach_tried, origin, summary,
          criteria[], tasks[], iterations[]}
 criteria {id, text, source, kind: judged|check, check {kind: command|file, value}, status: pending|achieved|partial|not_met|blocked,
-         note, evidence, missing, flags[], refs[], by: ""|person}
+         note, evidence, missing, flags[], refs[], by: ""|person, achieved_pass}
 tasks    {id, title, prompt, serves[], depends_on[], parent, status: pending|running|done|failed|blocked, result, round, attempts}
 iterations {n, started, ended, tasks[], verdict {counts}, checks[{kind, value, ok, output}], next {mode: fix|approach, analysis[{id, why, change}], tasks[]}}
 ```
@@ -126,7 +144,7 @@ event stream; the chat shows them as notes and the dialog refreshes on them. Oth
 - One target runs at a time in a conversation; the person's own messages go through the conversation's router as always (a message typed
   meanwhile may steer or queue behind a task).
 - The judge reads at most 24,000 characters of evidence and 1,500 per item (checks and failures first, then the newest); the target text
-  at most 60,000 characters.
+  at most 60,000 characters. The list of all criteria shown with a shortened text carries the source words while it fits 8,000 characters.
 - The loop is only as good as the evidence: a criterion nothing in the conversation can show (a purely subjective one) ends `partial` or
   `blocked`. A check command runs in the conversation's folder under its permission mode; in a mode that asks, the person is asked.
 - Real-model behaviour (grammar-constrained calls with a thinking model, the quality of the split and of the verdicts) is queued in

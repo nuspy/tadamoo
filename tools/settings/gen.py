@@ -416,6 +416,7 @@ def changed(before: dict, after: dict) -> list:
 NEEDS = {                                                      # what a setting asks for before it can be turned on
     "home.watch.upload.enabled": (("home.watch.upload.target", "me@host:/clips"),), "home.alarm.owner_call.enabled": (("home.alarm.owner_call.number", "+39061234567"),),
     "home.alarm.emergency_call.enabled": (("home.alarm.emergency_call.address", "Main Street 1"),), "chat.schema": (("chat.format", "json_schema"),),
+    "technical_provider.forced": (("provider.technical", "$PROVIDER"),),
 }
 SAMPLES = {                                                    # a value to try where the type alone does not give one
     "voice.brain.archives": None, "voice.language.enabled": ["it"], "voice.dictation.hotkey": "ctrl+alt+d", "voice.custom_words.words": ["TaDaMoo"], "phone.premium_prefixes": ["+39899"],
@@ -512,7 +513,7 @@ def measure_part(shard: int) -> dict:
                 wrong.append(f"{e.id}: read: {type(exc).__name__} {str(exc)[:160]}")
             value = prov if e.id.startswith("provider.") or e.id == "model.primary" else SAMPLES[e.id] if e.id in SAMPLES else candidate(e, m.get("default"), s.data)
             for need, first in NEEDS.get(e.id, ()):
-                settings.change(need, first, asked=True)
+                settings.change(need, prov if first == "$PROVIDER" else first, asked=True)
             before = s.files()
             if value is None:
                 out[e.id] = {**m, "untried": True}

@@ -464,7 +464,7 @@ class PatternContext(ContextManager):
         pruning = self.on("pruning")
         if pruning == "strip_noise":
             out = self._strip(out)
-        over = self.estimate_tokens(out) > self.budget_tokens * self.mask_at
+        over = self.estimate_tokens(out) > self.start_at(self.mask_at)
         if over:
             if pruning == "mask_old":
                 out = super().prepare(out)
@@ -473,7 +473,7 @@ class PatternContext(ContextManager):
                 out = self._drop(out, pruning)
             elif pruning == "strip_noise":
                 out = super().prepare(out)                 # the noise is out; what is still too much is masked as usual
-            if self.on("summary") and self.estimate_tokens(out) > self.budget_tokens * self.mask_at:
+            if self.on("summary") and self.estimate_tokens(out) > self.start_at(self.mask_at):
                 out = self._summarize(out)
         out = self._compact(out)
         if self.snapshots is not None and self.on("versioning"):
@@ -503,10 +503,10 @@ class PatternContext(ContextManager):
     def take_compaction(self) -> Optional[Dict[str, Any]]:
         return self.compaction.take_report() if self.compaction is not None else None
 
-    def note_usage(self, messages: List[Dict[str, Any]], prompt_tokens: int, cached_tokens: int) -> Optional[Dict[str, Any]]:
+    def note_usage(self, messages: List[Dict[str, Any]], prompt_tokens: int, cached_tokens: int, tools_chars: int = 0) -> Optional[Dict[str, Any]]:
         """The server's count for a request: the compaction learns what a request holds besides the messages, and the report of a
         compaction gets the cache the first request after it found."""
-        return self.compaction.note_usage(self, messages, prompt_tokens, cached_tokens) if self.compaction is not None else None
+        return self.compaction.note_usage(self, messages, prompt_tokens, cached_tokens, tools_chars) if self.compaction is not None else None
 
     def _originals(self, gone: List[Dict[str, Any]]) -> str:
         """The messages a note replaces, saved whole next to the saved results; the path the note names, or "" when they could not be saved."""
@@ -559,7 +559,7 @@ class PatternContext(ContextManager):
             s0, e0 = older[k]
             keep -= set(range(s0, e0)) - protected
             removed.append(k)
-            if self.estimate_tokens([messages[i] for i in sorted(keep)]) <= self.budget_tokens * self.mask_at:
+            if self.estimate_tokens([messages[i] for i in sorted(keep)]) <= self.start_at(self.mask_at):
                 break
         if not removed:
             return messages

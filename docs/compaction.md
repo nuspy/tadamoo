@@ -21,6 +21,12 @@ the budget. A compaction is not repeated until the conversation has grown by a t
 twentieth is not made (the size it was left at is remembered, so a conversation whose newest steps alone fill the room is not summarised
 over and over). `/compact` skips the threshold and the gain test and works on any conversation that has something in front of its newest steps.
 
+A compaction that leaves the conversation within a tenth of the budget of where the next one starts is followed by another as soon as
+the conversation has grown by that tenth. Three of them in a row mean the window has no room beside what is always kept (the system
+prompt, the tools, the newest steps): most often a context window set too small for the model. The report then carries `repeating`
+(`compactions`, `budget_tokens`, `start_tokens`, `tokens_after`), `/context` carries it and one warning is logged; nothing is changed by
+itself, because only the window's setting makes room, and each such compaction makes the server read the conversation again.
+
 It also runs when an answer is final: if nothing waits and the context is over its threshold, the session folds at once (`AgentLoop.fold_if_due`),
 after the `done` event and while the person reads, so the next request does not wait for it. That fold adds no mission card: the request the
 card would name was just answered.
@@ -64,12 +70,15 @@ windows feel it first: the code and the head (system prompt and tools) share wha
 
 A separate call through the client the function "Context compaction" points to: the loaded model unless the person pointed it at a cloud
 route in Settings (which also needs their yes for personal data). Where the function is not set, the conversation's own client writes the
-summary only if it stays on this PC (`tadamoo/stack.py`, `_compaction_client`); a conversation that runs on a cloud route never sends its
-history to it for a summary unless the person chose that route for the function. It has no tools, temperature 0, thinking off, at most 1500 tokens out and a 240 s limit; a failed, empty or
+summary only if it stays on this PC (`tadamoo/stack.py`, `_compaction_client`). A function with no choice of its own follows the Primary
+model: with a cloud provider as the Primary model the summary is written there, by the provider the conversation already runs on; a
+conversation pointed at a cloud route by itself (the Primary model left on this PC) never sends its history to it for a summary. It has no tools, temperature 0, thinking off, at most 1500 tokens out and a 240 s limit; a failed, empty or
 slow call gives the **plain notes** instead (below), flagged `summary_by: "extract"` with the reason. Nothing waits for the call but the
 turn itself.
 
-What it reads is bounded: at most 96,000 characters and at most 0.4 of the budget in characters. The region is cut into units (a call
+What it reads is bounded: at most 96,000 characters, at most 0.4 of the budget in characters, and at most what one call of the summary
+reads whole (`summarize.room`: 64,500 characters in a technical session of 30,000 tokens, 109,500 in one of 48,000), so the notes are
+written from the steps themselves in one call, never from notes of parts. The region is cut into units (a call
 with its results), and the units are chosen newest first: the person's messages in a quarter of the room, the newest steps up to 85%, a
 little of the oldest, then whatever room is left, newest first; the gaps are marked with the number of messages left out. One tool result
 is shown as its start, its error lines and its end (1400 characters). Before that, the harness gives the call the exact list of files read
@@ -201,7 +210,8 @@ calls carrying `"cache_slot": "side"` use ([running](running.md#the-technical-se
 `tadamoo/stack.py` sends it (through `tadamoo/side.py`, `side_extra`) when the server reports a session, and `THIS_SERVER_ONLY` in
 `tadamoo/llm/client.py` holds it back from any cloud route. The summary prompt keeps its own system message and no tools, so in the
 session it shares nothing with a conversation and writes nothing into one: the conversations' slots keep their cache, and the
-summary's own slot keeps no checkpoint. A text larger than the session is not sent whole: `tadamoo/digest.py` cuts it into parts of about
+summary's own slot keeps no checkpoint. The compaction chooses its steps to fit the session, so its summary is one call; a text that is
+still larger than the session (and the Chat's summary, which reads all of its text) is not sent whole: `tadamoo/digest.py` cuts it into parts of about
 10,000 tokens at blank lines and line ends (no model decides the cuts), the session writes notes on each part in a call of its own that
 carries nothing from the others, and the notes are what the final call reads; notes still too large are cut and written up again, up to
 four rounds. The harness checks the notes of every part without a model: not empty, not almost as long as the part, not going round in

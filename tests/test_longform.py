@@ -602,7 +602,7 @@ def test_a_segment_asks_the_writer_for_the_planned_task_and_adds_where_the_text_
 
 
 def test_the_short_calls_take_the_side_fields_and_a_form_and_the_writer_neither(monkeypatch):
-    monkeypatch.setattr(lf, "_side", lambda: {"session": "tech"})
+    monkeypatch.setattr(lf, "_side", lambda client=None: {"session": "tech"})
     seen = []
 
     class Spy:

@@ -1162,6 +1162,8 @@ body[data-view="logs"] main { padding-bottom: calc(12px + env(safe-area-inset-bo
 .pv-table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .pv-table th, .pv-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
 .pv-table select { min-height: 44px; max-width: 100%; }
+.pv-force { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; }
+.pv-force input { width: 22px; height: 22px; flex: none; }
 .pv-table td { white-space: normal; }
 .pv-table td:last-child { min-width: 14em; overflow-wrap: anywhere; }
 .pv-table th, .pv-table td { font-family: var(--font-sans); overflow-wrap: anywhere; }

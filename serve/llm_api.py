@@ -12,8 +12,8 @@ from typing import Any, Callable, Dict, List, Optional
 
 from tadamoo import council, side_uses
 from tadamoo.llm import functions
-from tadamoo.llm import probe
 from tadamoo import min_context
+from tadamoo.llm import probe, technical
 from tadamoo.llm.profile import ASSUMED_WINDOW
 from tadamoo.llm.store import IDLE_DEFAULT_MINUTES, IDLE_KINDS, LOCAL_EXPLICIT, PRIMARY, Ledger, SecureRegistry, is_local, runs_here
 from tadamoo.llm.usage import LOCAL as USAGE_LOCAL, UsageLog
@@ -125,7 +125,8 @@ class LlmApi:
             pid = self.registry.chosen(fid)
             ok, why = self.registry.check(fid, pid or None)
             rows.append({"id": fid, "label": spec["label"], "kind": spec["kind"], "data": spec["data"], "tools": bool(spec.get("tools")),
-                         "provider": pid, "ok": ok, "why": why, "now": self.now(fid, local)})
+                         "provider": pid, "ok": ok, "why": why, "now": self.now(fid, local),
+                         **({"forced": technical.forced(self.registry)} if fid == technical.FUNCTION else {})})
         return {"functions": rows, "council": self.council_view(), "primary": self.primary_view(local), "local": local,
                 "providers": [self._provider_view(by_id[p["id"]], p) for p in pub["providers"]],
                 "types": [t for t in pub["types"] if t["type"] in SHOWN_TYPES],
@@ -372,6 +373,8 @@ class LlmApi:
                 self.registry.update(pid, {"base_url": base_url, "model": model})
             self.registry.set_limits(pid, window, int((existing or {}).get("max_output") or 0))
             self.registry.assign_checked("technical", pid)
+            if runs_here(self.registry._find(self.registry.load(), pid), self.registry.local_hosts):
+                self.registry.force_technical(True)           # the person asked for this model to do the quick jobs; one on another machine is a separate choice
         except ValueError as exc:
             raise LlmError(str(exc), "not_allowed") from None
         return {**self.overview(), "provider": self._public(pid)}
@@ -385,6 +388,14 @@ class LlmApi:
             raise LlmError(str(exc), "not_allowed") from None
         except KeyError:
             raise LlmError("That provider is not there any more.", "gone") from None
+        return self.overview()
+
+    def force_technical(self, on: Any) -> Dict[str, Any]:
+        """Makes the provider the function `technical` has now take every quick job, also with the conversation on this PC, or no longer."""
+        try:
+            self.registry.force_technical(on)
+        except ValueError as exc:
+            raise LlmError(str(exc), "not_allowed" if on is True else "bad_request") from None
         return self.overview()
 
     def set_primary(self, body: Dict[str, Any]) -> Dict[str, Any]:

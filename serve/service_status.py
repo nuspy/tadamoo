@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import time
 
+from serve import technical
 from serve.engine.console import engine_facts, hardware_view
 from serve.service_core import (BEST_MAX_READ_TOK_S, BEST_MIN_OUT, BEST_MIN_READ, RATE_MIN_SPAN_S, RATE_WINDOW_S,
                                 REQUESTS_SHOWN, spill_of)
@@ -361,7 +362,8 @@ class ServiceStatus:
                         "configured": int(getattr(self.engine, "configured_ctx", 0) or 0),      # what the loading settings ask for
                         "elastic_kv_ceiling": info.get("elastic_kv_ceiling")},
             "concurrency": {"serving": max(1, serving - side), "requested": max(1, requested - side),      # the technical session's slot is not one
-                            **self.scheduler(), "side_slot": self.side_slot_info()},
+                            **self.scheduler(), "side_slot": self.side_slot_info(),
+                            "technical": technical.session(self, None, "executor")},
             "dialects": ["/v1/chat/completions", "/v1/messages", "/v1/responses"],
             "length": self.lengths.summary() if self.lengths is not None else {"known": False},
             "vision": {"enabled": images, "available": images, "error": None},

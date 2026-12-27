@@ -58,12 +58,14 @@ def _kill_tree(proc: "subprocess.Popen[bytes]") -> None:
 
 class AgentRunner:
     def __init__(self, directory: str | Path, endpoint: str, api_key: str = "", boards: Optional[Callable[[Any], TaskBoard]] = None,
-                 board: Optional[ApprovalBoard] = None, python: Optional[str] = None, root: Path = ROOT) -> None:
+                 board: Optional[ApprovalBoard] = None, python: Optional[str] = None, root: Path = ROOT,
+                 persistence_file: Optional[Path] = None) -> None:
         self.directory = Path(directory)
         self.endpoint = endpoint
         self.api_key = api_key
         self.boards = boards                                    # the register of the folder a run works in
         self.board = board
+        self.persistence_file = persistence_file                # the person's choice for "work until done": a run reads it as a conversation does
         self.python = python or sys.executable
         self.root = Path(root)
         self._lock = threading.RLock()
@@ -181,6 +183,18 @@ class AgentRunner:
             raise RunError(f"That folder does not exist: {path}", "folder_not_found")
         return path.resolve()
 
+    def command(self, run_id: str, goal: str, path: Path, mode: str, max_turns: int, rules: List[str]) -> List[str]:
+        """The agent's process for one run, with the choices made on the page."""
+        command = [self.python, "-m", "tadamoo", f"--prompt={goal.strip()}", "--workspace", str(path), "--endpoint", self.endpoint,
+                   "--permission-mode", mode, "--max-turns", str(max_turns), "--progress", "--result-file", str(self._result_path(run_id)),
+                   "--run-id", run_id, "--ask-server",
+                   "--pid-file", str(self._pid_path(run_id))]
+        if self.persistence_file:
+            command += ["--persistence-file", str(self.persistence_file)]
+        for rule in rules:
+            command += ["--allow", rule.strip()]
+        return command
+
     def start(self, workspace: Any, goal: Any, mode: Any = "auto", allow: Any = None, max_turns: Any = -1) -> Dict[str, Any]:
         path = self.check_workspace(workspace)
         if not isinstance(goal, str) or not goal.strip():
@@ -197,12 +211,7 @@ class AgentRunner:
             run_id = secrets.token_hex(3)
             log_path = self._log_path(run_id)
             log_path.parent.mkdir(parents=True, exist_ok=True)
-            command = [self.python, "-m", "tadamoo", f"--prompt={goal.strip()}", "--workspace", str(path), "--endpoint", self.endpoint,
-                       "--permission-mode", mode, "--max-turns", str(max_turns), "--progress", "--result-file", str(self._result_path(run_id)),
-                       "--run-id", run_id, "--ask-server",
-                       "--pid-file", str(self._pid_path(run_id))]
-            for rule in rules:
-                command += ["--allow", rule.strip()]
+            command = self.command(run_id, goal, path, mode, max_turns, rules)
             env = dict(os.environ)
             env.update({"PYTHONUTF8": "1", "PYTHONPATH": str(self.root), "TADAMOO_COMPRESS": "1"})
             if self.api_key:

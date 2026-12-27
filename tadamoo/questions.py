@@ -406,3 +406,8 @@ class AskGuard:
         self.questions.update(_same(q["text"]) for q in fresh)
         self.asked += 1
         return payload
+
+    def not_put(self, payload: Dict[str, Any]) -> None:
+        """The call let through was settled without the person: it does not count, and its questions may still be put to them."""
+        self.asked = max(0, self.asked - 1)
+        self.questions.difference_update(_same(q["text"]) for q in payload["questions"])

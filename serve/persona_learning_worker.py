@@ -122,7 +122,8 @@ class PersonaLearningWorker:
             messages = seen.get("messages") or []
         client = self.client()
         stays = getattr(client, "stays_local", None)
-        if callable(stays) and not stays() and not memory.settings()["cloud_ok"]:
+        quick = getattr(client, "side_leaves_pc", None)
+        if ((callable(stays) and not stays()) or (callable(quick) and quick(USE))) and not memory.settings()["cloud_ok"]:
             self._finish(key, job["id"], {"outcome": "not_allowed"})        # the route leaves this PC and this personality's memory does not allow it
             return True
         answer = int(side_uses.param(USE, "max_tokens"))

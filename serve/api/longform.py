@@ -13,6 +13,7 @@ from serve.api.grammar import REQUEST_KEY as GRAMMAR_KEY
 from serve.api.logit_bias import REQUEST_KEY as BIAS_KEY, add_end_turn, checked as checked_bias
 from serve.api.openai import openai_chunks, openai_collect
 from serve.frontend import openai_to_messages
+from serve import technical
 from serve.longflow import LongFlow, NotLong
 from tadamoo.longform import SAMPLING_FIELDS, LongAnswer, LongformError, Spec, capacity
 from serve.prompt import primed
@@ -26,9 +27,17 @@ class ServiceClient:
     def __init__(self, svc: Service, sampling: dict, cancel: threading.Event) -> None:
         self.svc, self.sampling, self.cancel = svc, sampling, cancel
 
+    def side_context(self, use=None) -> int:
+        return int((technical.session(self.svc, use) or {}).get("context") or 0)
+
     def chat_completion(self, messages, tools=None, tool_choice=None, temperature=None, max_tokens=None, timeout=0.0,
                         response_format=None, extra=None, on_delta=None):
         svc = self.svc
+        if (extra or {}).get("cache_slot") and isinstance((extra or {}).get("side_use"), str):
+            done = technical.write(svc, messages, extra["side_use"], int(max_tokens or 0), temperature or 0.0,
+                                   {"reasoning_effort": "none"}, response_format=response_format)
+            if done is not None:                             # the technical session is on a provider
+                return done
         sub = {**self.sampling, **(extra or {}), "messages": messages, "max_tokens": max_tokens}
         if temperature is not None:
             sub["temperature"] = temperature
@@ -140,6 +149,7 @@ def long_answer_chunks(svc: Service, req: dict, spec: Spec, system: str, prior: 
                 spec.target_words = short.words
             plain = LongAnswer(client, spec, **kw)
             plain.totals = run.totals
+            plain.asked_words = run.asked_words               # a length the request stated holds for the short text too
             yield from convert(plain.run())
     except GeneratorExit:
         cancel.set()                                         # a consumer that left stops the call in flight

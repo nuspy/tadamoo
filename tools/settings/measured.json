@@ -1062,6 +1062,11 @@
    "file": "presets.json",
    "key": "presets.<preset>.settings.fx_conversation_card"
   },
+  "function.course_diagnosis": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_course_diagnosis"
+  },
   "function.diagram_fix": {
    "default": "none",
    "file": "presets.json",
@@ -1136,6 +1141,11 @@
    "default": "none",
    "file": "presets.json",
    "key": "presets.<preset>.settings.fx_progress"
+  },
+  "function.question_answer": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_question_answer"
   },
   "function.rag_discover": {
    "default": "none",
@@ -2625,6 +2635,16 @@
    "file": "side_uses.json",
    "key": "conversation_card.params.timeout_s"
   },
+  "technical_job.course_diagnosis": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "course_diagnosis.on"
+  },
+  "technical_job.course_diagnosis.timeout_s": {
+   "default": 60,
+   "file": "side_uses.json",
+   "key": "course_diagnosis.params.timeout_s"
+  },
   "technical_job.diagram_fix": {
    "default": true,
    "file": "side_uses.json",
@@ -2785,6 +2805,16 @@
    "file": "side_uses.json",
    "key": "progress.params.timeout_s"
   },
+  "technical_job.question_answer": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "question_answer.on"
+  },
+  "technical_job.question_answer.timeout_s": {
+   "default": 30,
+   "file": "side_uses.json",
+   "key": "question_answer.params.timeout_s"
+  },
   "technical_job.rag_discover": {
    "default": true,
    "file": "side_uses.json",
@@ -2904,6 +2934,11 @@
    "default": true,
    "file": "side_uses.json",
    "key": "voice_reply.on"
+  },
+  "technical_provider.forced": {
+   "default": false,
+   "file": "llm_providers.json",
+   "key": "technical_forced"
   },
   "telegram.enabled": {
    "default": false,

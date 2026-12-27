@@ -510,6 +510,8 @@ class ChatController extends ChangeNotifier {
         } else if (type == 'completion_open') { // the final check still finds something after the agent answered its note: said to the person
           final found = '${d['found'] ?? ''}';
           _addBlock(Block('note', s: Texts.t('chat.completion.open', [found.length > 300 ? found.substring(0, 300) : found])), turn);
+        } else if (type == 'completion_skipped') { // the final check could not be made: said to the person
+          _addBlock(Block('note', s: Texts.t('chat.completion.skipped', [Texts.t('chat.completion.skipped.${d['reason'] ?? 'failed'}')])), turn);
         } else if (type == 'completion_check') { // the final check found something: the agent was told, once
           final note = '${d['note'] ?? ''}'.replaceFirst(RegExp(r'^\[harness\]\s*'), '');
           _addBlock(Block('note', s: Texts.t('chat.completion', ['${d['round'] ?? ''}', '${d['of'] ?? ''}', note.length > 200 ? note.substring(0, 200) : note])), turn);

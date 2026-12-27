@@ -253,3 +253,18 @@ def test_going_back_while_the_agent_runs_stops_it_and_unknown_things_are_refused
     assert s["api"]("POST", f"/api/agent/runs/{run_id}/rewind", {"checkpoint": "cp_9_9"})[1]["error"]["code"] == "no_checkpoint"
     assert s["api"]("POST", f"/api/agent/runs/nope/rewind", {"checkpoint": "cp_1_1"})[1]["error"]["code"] == "gone"
     assert s["api"]("GET", "/api/agent/runs/nope/checkpoints")[0] == 404
+
+
+def test_a_run_reads_the_choice_for_work_until_done_as_a_conversation_does(tmp_path):
+    import argparse
+    from tadamoo.stack import add_agent_arguments, agent_settings
+    plain = AgentRunner(tmp_path / "a", "http://127.0.0.1:1")
+    assert "--persistence-file" not in plain.command("r1", "do it", tmp_path, "auto", -1, [])
+    choice = tmp_path / "work-until-done.json"
+    runner = AgentRunner(tmp_path / "b", "http://127.0.0.1:1", persistence_file=choice)
+    command = runner.command("r1", "do it", tmp_path, "auto", -1, ["shell_command(git status)"])
+    assert command[command.index("--persistence-file") + 1] == str(choice) and command[-2:] == ["--allow", "shell_command(git status)"]
+    parser = argparse.ArgumentParser()
+    add_agent_arguments(parser)
+    known, _ = parser.parse_known_args(command[3:])
+    assert agent_settings(known)["persistence_file"] == str(choice)                           # the agent's own options take it

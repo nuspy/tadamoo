@@ -98,10 +98,10 @@ length, a suggestion says how many of the asked words it has and offers to go on
 
 ### How exact a length is
 
-A length the person gives is an order of magnitude: a text from 0.8 to 1.25 times it is right, and nothing is added or rewritten to move it
-inside that band. When the request says the length is exact ("exactly", "esattamente", "di preciso") the band is 0.97 to 1.03
-(`length_band`, `Spec.exact`). The final `verify` event carries `band` and `within_band`. The harness texts say the same, so the model does not
-chase a number the person gave loosely.
+A length the person gives is an order of magnitude: a text from 0.8 to 1.25 times it is right. When the request says the length is exact
+("exactly", "esattamente", "di preciso") the band is 0.97 to 1.03 (`length_band`, `Spec.exact`). The final `verify` event carries `band` and
+`within_band`. A length the request stated is held: a part under its share is made longer before it is kept, and a text outside the band
+is not final ([job-length.md](job-length.md)). A length the harness estimated by itself is not held.
 
 Two ways to start it, both with the same engine:
 
@@ -208,7 +208,7 @@ of an earlier segment written again, fences closed, tables with a constant colum
 heading levels, the numbers of the source, the glossary terms.
 
 A cut part is continued until it ends. A part with a hard problem is written again once with the reasons in the
-message (`retries`, 0 to 3); the failed text is never sent back. A part that is only short is kept (see below). What remains after that is **reported, never hidden**: the segment
+message (`retries`, 0 to 3); the failed text is never sent back. A part that is only short is kept (see below), unless the request stated the length. What remains after that is **reported, never hidden**: the segment
 carries `warnings`, the final event lists them, a marker that was lost is put back at the end of its part (blocks and images) and
 named, and the answer's `finish_reason` is `length` when any part is still cut or the text stopped early. In a new text, two segments
 in a row under half of what was asked stop the run (`stopped: "short_segments"`). Segments are never rewritten as a whole document.

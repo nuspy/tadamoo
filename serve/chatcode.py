@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from tadamoo import codeblocks, digest, side_uses
-from serve import chatctx
+from serve import chatctx, technical
 from tadamoo.longform import request_language
 from serve.userdata import user_data_dir
 
@@ -77,7 +77,7 @@ def plain(written: str) -> str:
 
 def describe(svc: Any, code: str, tag: str, lang: str, limit: int, count: Any) -> Tuple[str, str]:
     """(the description, "model" or "outline"). The technical session writes it when there is one and the use is on; else the outline."""
-    info = svc.side_slot_info() if hasattr(svc, "side_slot_info") else None
+    info = technical.session(svc, "code_abstract")
     if info:
         window = int(info["context"])
         room = min(ANSWER_TOKENS, window // 4)

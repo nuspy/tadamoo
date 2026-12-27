@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import time
 from pathlib import Path
@@ -21,8 +22,14 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from tadamoo import codeblocks, compacted, compaction_facts as facts, identifiers, untrusted
 from tadamoo.context import code_indices
 
+log = logging.getLogger("tadamoo.compaction")
+
 DEFAULT_THRESHOLD = 0.95          # share of the prompt budget at which compaction starts
 MIN_THRESHOLD, MAX_THRESHOLD = 0.5, 0.98
+CROWDED = 0.8                     # what a compaction would leave, as a share of where the next one starts, from which the older code is let go
+CODE_KEPT_SHARE = 0.25            # ... down to this share of the budget: its results are masked, their text saved
+MEASURE_FROM = 4000               # prompt tokens from which the server's count says how dense the text is
+CHARS_PER_TOKEN = (1.2, 6.0)      # the least and the most characters a token is taken to hold
 KEEP_SHARE = 0.25                 # share of the budget the newest messages may take, kept as written
 HEAD_USER_CHARS = 6000            # the person's first message stays at the head when it is no longer than this
 EARLIER_USER_CHARS = 2000         # the two requests before the latest stay as written when each is no longer than this
@@ -46,6 +53,7 @@ TEXT_CHARS = 1200
 PERSON_CHARS = 1500
 MAX_LEDGER = 30                   # files and commands listed from the calls made
 REPORTS_KEPT = 20
+REPEAT_COUNT = 3                  # this many compactions in a row that each leave less room than RETRY_GAP before the next: the window has no room
 
 _MUTATING = re.compile(r"write|edit|patch|delete|remove|move|rename|create|mkdir|save|append|replace", re.IGNORECASE)
 _PATH_KEYS = ("path", "file_path", "filepath", "file", "filename", "target_file")
@@ -393,6 +401,8 @@ class Compaction:
         self.cuts = 0                           # summary calls that ended cut off
         self.abandoned = 0                      # compactions given up because the summary was cut off twice
         self._last_after = 0
+        self._tight = 0                         # compactions in a row that left the conversation within RETRY_GAP of where the next one starts
+        self.repeating: Optional[Dict[str, Any]] = None      # set while compactions follow one another as fast as the conversation grows
         self._fresh: Optional[Dict[str, Any]] = None
         self._waiting: Optional[Dict[str, Any]] = None
 
@@ -402,7 +412,8 @@ class Compaction:
 
     def start_tokens(self, ctx: Any) -> int:
         """Never below the point where masking starts: the old results are masked before anything is summarised."""
-        return int(max(self.threshold, ctx.mask_at) * ctx.budget_tokens)
+        share = max(self.threshold, ctx.mask_at)
+        return ctx.start_at(share) if hasattr(ctx, "start_at") else int(share * ctx.budget_tokens)
 
     def due(self, ctx: Any, messages: List[Dict[str, Any]]) -> bool:
         if not self.enabled:
@@ -412,10 +423,17 @@ class Compaction:
             return False
         return not self._last_after or now >= self._last_after + RETRY_GAP * ctx.budget_tokens
 
-    def note_usage(self, ctx: Any, messages: List[Dict[str, Any]], prompt_tokens: int, cached_tokens: int) -> Optional[Dict[str, Any]]:
+    def note_usage(self, ctx: Any, messages: List[Dict[str, Any]], prompt_tokens: int, cached_tokens: int,
+                   tools_chars: int = 0) -> Optional[Dict[str, Any]]:
         """Learns what the request holds besides the messages from the server's count, and returns the report of the latest compaction with
         what the server read from its cache for the first request after it (once)."""
-        if prompt_tokens > 0:
+        if tools_chars > 0 and prompt_tokens >= MEASURE_FROM:
+            # web pages and tables hold more tokens for each character than prose: taken for a fixed weight, that difference would stay
+            # in the count after a compaction and would make the newest part it keeps far larger than its share
+            chars = ctx.estimate_tokens(messages) * ctx.chars_per_token + tools_chars
+            ctx.chars_per_token = min(CHARS_PER_TOKEN[1], max(CHARS_PER_TOKEN[0], chars / prompt_tokens))
+            self.overhead = int(tools_chars / ctx.chars_per_token)
+        elif prompt_tokens > 0:
             base = ctx.estimate_tokens(messages)
             self.overhead = int(min(max(prompt_tokens - base, -0.3 * base), 0.5 * ctx.budget_tokens))
         waiting, self._waiting = self._waiting, None
@@ -434,19 +452,22 @@ class Compaction:
 
     def status(self) -> Dict[str, Any]:
         return {"enabled": self.enabled, "threshold": self.threshold, "count": self.count, "cuts": self.cuts, "abandoned": self.abandoned, "summariser": self.summarize is not None,
-                "reports": list(self.reports[-5:])}
+                "reports": list(self.reports[-5:]), **({"repeating": dict(self.repeating)} if self.repeating else {})}
 
     # what
     def apply(self, ctx: Any, messages: List[Dict[str, Any]], reason: str = "threshold") -> Optional[Outcome]:
         """The conversation with its older part summarised, or None when there is nothing worth summarising. `reason` is "threshold" or "manual"."""
-        cpt = ctx.chars_per_token
         before_tokens = self.current(ctx, messages)
+        cpt = ctx.chars_per_token
         keep = int(self.keep_share * ctx.budget_tokens)
         if reason == "manual":
             keep = min(keep, int(0.4 * before_tokens))
         keeping = bool(getattr(ctx, "keep_code", False))
         if keeping:
             ctx.mark_code(messages)
+            code = tokens_of([messages[i] for i in code_indices(messages)], ctx.chars_per_token)
+            if reason != "manual" and self.overhead + keep + code > CROWDED * self.start_tokens(ctx):
+                messages = ctx.protect(messages, CODE_KEPT_SHARE)              # with all of the code there would be little room again after the work
         plan = plan_cut(messages, keep, cpt, code_indices(messages) if keeping else ())
         if plan is None:
             self._last_after = before_tokens
@@ -482,6 +503,7 @@ class Compaction:
                   "generation": info["generation"], "from_originals": rebuilt, "final": info["final"], "facts": kept_facts, "summary_cuts": self.cuts - cuts_before,
                   "prefix": prefix_report(messages, out, cpt, after_tokens), "audit": audit, "observed": None}
         note["compaction"] = {"n": self.count}
+        self._note_repeat(ctx, report, reason)
         self.reports.append(report)
         del self.reports[:-REPORTS_KEPT]
         self._fresh = self._waiting = report
@@ -525,12 +547,37 @@ class Compaction:
             lines += facts.split(self._note_text(m))[0]
         return facts.merge(lines, [], [])
 
+    def _note_repeat(self, ctx: Any, report: Dict[str, Any], reason: str) -> None:
+        """A compaction that leaves the conversation within RETRY_GAP of where the next one starts will be followed by another as soon
+        as the conversation has grown by that gap; several in a row mean the window has no room beside what is always kept (a window
+        set too small for the model, most often), and each one makes the server read the conversation again. Nothing here can make
+        room: the report says it, and it is logged once."""
+        if reason == "manual":
+            return
+        start = self.start_tokens(ctx)
+        self._tight = self._tight + 1 if report["tokens_after"] + RETRY_GAP * ctx.budget_tokens >= start else 0
+        if self._tight < REPEAT_COUNT:
+            self.repeating = None
+            return
+        first = self.repeating is None
+        self.repeating = {"compactions": self._tight, "budget_tokens": int(ctx.budget_tokens), "start_tokens": start, "tokens_after": int(report["tokens_after"])}
+        report["repeating"] = dict(self.repeating)
+        if first:
+            log.warning("compaction: %d in a row leave no room; budget %d tokens, starts at %d, %d left after it; check the context window set for this model",
+                        self._tight, ctx.budget_tokens, start, report["tokens_after"])
+
     def _write(self, ctx: Any, plan: Plan, ledger: Ledger, anchor: str) -> Tuple[str, str, str]:
         """(summary text, "model" or "extract", the reason the model's was not used). A call that ends on its length limit is tried again from half the
         text; cut off twice, the notes are made without the model, so the conversation never runs out of room for want of a summary."""
         if self.summarize is None:
             return fallback_summary(plan, ledger, anchor), "extract", "no model"
         budget = int(min(SUMMARY_INPUT_CHARS, SUMMARY_INPUT_SHARE * ctx.budget_tokens * ctx.chars_per_token))
+        one_call = getattr(self.summarize, "room", None)
+        if callable(one_call):                                   # what the summary's own call reads whole: the steps are chosen to fit it, so the notes are written from them
+            try:
+                budget = min(budget, int(one_call()) or budget)
+            except Exception:
+                pass
         sections = []
         if anchor:
             shown = codeblocks.without_code(anchor) if getattr(ctx, "keep_code", False) else anchor      # code stays whole in the conversation: the call does not read it

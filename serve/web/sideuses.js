@@ -28,11 +28,14 @@
 
   function paintRoute() {
     const route = state.route, sel = document.getElementById("su-route");
-    sel.replaceChildren(h("option", "", T("su.route.local")), ...route.providers.map(p => h("option", "", p.name + (p.model ? " · " + p.model : "") + (p.is_local ? "" : " · " + T("su.route.cloud")))));
-    [...sel.options].forEach((o, i) => { o.value = i ? route.providers[i - 1].id : ""; });
+    const fixed = ["", "@primary"];
+    sel.replaceChildren(h("option", "", T("su.route.local")), h("option", "", T("su.route.primary")), ...route.providers.map(p => h("option", "", p.name + (p.model ? " · " + p.model : "") + (p.is_local ? "" : " · " + T("su.route.cloud")))));
+    [...sel.options].forEach((o, i) => { o.value = i < fixed.length ? fixed[i] : route.providers[i - fixed.length].id; });
     sel.value = route.provider;
+    const force = document.getElementById("su-force");
+    force.checked = route.forced; force.disabled = !route.now;                    // nothing to force while the function is on the local engine
     document.getElementById("su-external").checked = state.external.on;
-    document.getElementById("su-route-state").textContent = route.provider ? (route.ok ? T(state.session.on_pc ? "su.route.on_pc" : "su.route.ok") : T("su.route.not_ok", route.why)) : T("su.route.here");
+    document.getElementById("su-route-state").textContent = !route.ok ? T("su.route.not_ok", route.why) : state.session.local ? T("su.route.here") : state.session.on_pc ? T("su.route.on_pc") : state.session.available ? T("su.route.ok", state.session.provider) : T("su.state.off");
     const chosen = route.providers.find(p => p.id === route.provider);
     if (chosen && chosen.id.startsWith("technical-")) {                         // the form shows what was chosen through it
       document.getElementById("su-setup-type").value = chosen.type;
@@ -154,6 +157,9 @@
   document.getElementById("su-close").addEventListener("click", () => dlg.close());
   document.getElementById("su-route").addEventListener("change", async e => {
     try { await llm("api/llm/assign", { function: "technical", provider: e.target.value || null }); state = await call(); say(T("su.saved")); draw(); } catch (err) { say(err.message, true); state = await call().catch(() => state); draw(); }
+  });
+  document.getElementById("su-force").addEventListener("change", async e => {
+    try { await llm("api/llm/technical/force", { on: e.target.checked }); state = await call(); say(T("su.saved")); draw(); } catch (err) { say(err.message, true); state = await call().catch(() => state); draw(); }
   });
   document.getElementById("su-external").addEventListener("change", e => post({ external: e.target.checked }, true));
   document.getElementById("su-setup-go").addEventListener("click", async () => {

@@ -25,6 +25,7 @@ from tadamoo.context_patterns import PatternContext, Snapshots, normalize_config
 from tadamoo.llm.profile import ASSUMED_WINDOW
 from tadamoo.gate import DEFAULT_ROUNDS, MAX_ROUNDS, MODES as VERIFY_MODES, VerifyGate, clean_commands
 from tadamoo.hooks import HookManager, load_hook_files
+from tadamoo.job import answer as own_answer, unblock
 from tadamoo.knowledge import LocalKnowledge, cag_prefix, choose_strategy, register_local_search
 from tadamoo.learned import capture as learned_capture
 from tadamoo.memory import MemoryStore, canonical_workspace, default_db_path, estimate_tokens, register_memory_tools
@@ -81,8 +82,8 @@ SUMMARY_TIMEOUT_S = 240.0             # a summary call that takes longer is give
 
 
 def context_budget(window: int, reserve: int) -> int:
-    """Tokens the prompt may use out of a window: a tenth kept as a safety buffer and `reserve` for the answer, never below the floor."""
-    return max(available_budget(window, 0.1, reserve), MIN_BUDGET_TOKENS)
+    """The most tokens a prompt may take out of a window when `reserve` is kept for the answer, never below the floor."""
+    return max(available_budget(window, 0.0, reserve), MIN_BUDGET_TOKENS)
 
 
 def _long_words(client: Any, words_per_token: int = 0) -> int:
@@ -567,8 +568,7 @@ class BuiltAgent:
 
 def _summarizer(client: Optional[Any], reject_cut: bool = False):
     """(instructions, text) -> summary, written by the model the compaction function is pointed at; None without a client. A text larger
-    than the technical session is read in parts (tadamoo/digest.py); without one, or on a cloud route, a text over the limit loses its
-    middle, so the start and the newest part are both read. With `reject_cut` an answer that ended on the length limit raises SummaryCut."""
+    than the technical session is read in parts (tadamoo/digest.py); without one a text over the limit loses its middle, so the start and the newest part are both read. With `reject_cut` an answer that ended on the length limit raises SummaryCut."""
     if client is None:
         return None
 
@@ -596,15 +596,24 @@ def _summarizer(client: Optional[Any], reject_cut: bool = False):
                 raise SummaryCut()
         return (reply["choices"][0]["message"].get("content") or "").strip()
 
+    def session_window() -> int:
+        return side_context(client, "compaction")
+
     def summarize(instructions: str, text: str) -> str:
-        stays = getattr(client, "stays_local", None)
-        window = side_context(client, "compaction") if not callable(stays) or stays() else 0
+        window = session_window()
         answer = int(side_uses.param("compaction", "answer_tokens"))
         if window and not digest.fits(text, window, answer):
             with side_uses.job("compaction", "summary") as job:
                 return digest.digest(lambda i, t: read(i, t, True), instructions, text, window, answer,
                                      int(side_uses.param("compaction", "chunk_tokens")), job)
         return read(instructions, text)
+
+    def room() -> int:
+        """The characters one call of this summary reads whole: what the technical session holds when the summary is written there, else
+        the most a call is sent. A caller that keeps its text within it gets a summary written from the text itself, in one call."""
+        window = session_window()
+        return digest.part_chars(window, int(side_uses.param("compaction", "answer_tokens"))) if window else SUMMARY_READ_CHARS
+    summarize.room = room
     return summarize
 
 
@@ -885,16 +894,16 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
 
     compactor = TokenJuiceCompactor(workspace / ".tadamoo" / "artifacts", display_dir=".tadamoo/artifacts")
     def reserve_for(window: int) -> int:
-        return max(cfg.max_output_tokens, min(ANSWER_RESERVE_TOKENS, window // 4))
+        return min(cfg.max_output_tokens, window // 4)
 
     can_ask = callable(getattr(client, "context_window", None))
     window, source = cfg.context_window, "config"            # the budget follows the window: the person's setting, else the server's report
     if not window:
         window, source = server_context_window(client), "server"
     if window:
-        budget = context_budget(window, reserve_for(window))
+        budget = max(window, MIN_BUDGET_TOKENS)              # every share the person sets is a share of the whole context
     else:
-        source, budget = "fallback", context_budget(FALLBACK_CONTEXT_TOKENS, reserve_for(FALLBACK_CONTEXT_TOKENS))
+        source, budget = "fallback", FALLBACK_CONTEXT_TOKENS
         if can_ask:
             print(f"[harness] the server did not report its context: the budget assumes {FALLBACK_CONTEXT_TOKENS} tokens", file=sys.stderr, flush=True)
     patterns = normalize_config(cfg.context_patterns)
@@ -902,6 +911,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     context = PatternContext(compactor, budget_tokens=budget, patterns=patterns, snapshots=snapshots, mask_at=min(0.95, max(0.3, cfg.context_threshold)),
                              summarize=_summarizer(summarizer or client) if patterns["summary"]["on"] else None,
                              compaction=Compaction(_summarizer(_compaction_client(summarizer, client), reject_cut=True), cfg.compaction, cfg.compaction_threshold))
+    context.answer_room = reserve_for(budget)
     context.keep_code = cfg.keep_code and bool(FILE_TOOLS & set(registry.names()))      # an agent session (file or shell tools): code stays whole
 
     def refresh_budget() -> None:
@@ -912,12 +922,12 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         seen = server_context_window(client)
         if not seen:
             return
-        new = context_budget(seen, reserve_for(seen))
+        new = max(seen, MIN_BUDGET_TOKENS)
         if source == "fallback" or new != context.budget_tokens:
             print(f"[harness] the context budget follows the server: {seen} tokens", file=sys.stderr, flush=True)
             if getattr(context, "compaction", None) is not None:
                 context.compaction.forget_last()
-        context.budget_tokens, source = new, "server"
+        context.budget_tokens, context.answer_room, source = new, reserve_for(new), "server"
 
     builder = ContextBuilder(f"{SYSTEM_CORE} {TOOL_CALL_NOTE}")
     if secrets.vault is not None and secrets.vault.note():
@@ -1344,10 +1354,12 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     agent.offer_file = keep_file
     agent.completion = completion.make_completion(persistence.enabled, technical if technical is not None else client)
     agent.objective = completion.make_objective(persistence.enabled, technical if technical is not None else client)
+    agent.answerer = own_answer.make_answerer(persistence.enabled, technical if technical is not None else client)
     agent.refresh_window = refresh_budget
     agent.capabilities = capability_index             # read by run_script and the [state] note when the catalogue changes on disk
     if cfg.course_watch:
         agent.course = course.Watcher(getattr(agent, "lessons_for", None))
+        agent.course.diagnose = unblock.make_diagnosis(client)      # asked of the conversation's own model, which may think; the quick jobs never do
     if cfg.self_block:
         teller = capstate.Teller({"window": context.budget_tokens})
 

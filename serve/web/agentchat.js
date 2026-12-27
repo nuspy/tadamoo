@@ -647,13 +647,17 @@
         } else if (d.type === "todo_open") {                                       // the agent goes back to a checklist with open items
           if (noteOn("todo_open")) addBlock({ t: "note", s: T("ch.todo.open", d.count || 0) }, e.turn);
         } else if (d.type === "course_check") {                                   // the watch on the course: a note to the agent, or a card for the person
-          if (noteOn("course")) addBlock({ t: "note", s: T("ch.course." + (d.stage === "card" ? "card" : d.kind === "fold" ? "fold" : "note"), String(d.problem || "")) }, e.turn);
+          if (noteOn("course")) addBlock({ t: "note", s: T("ch.course." + (d.stage === "card" ? "card" : d.kind === "fold" ? "fold" : d.kind === "diagnosis" ? "diagnosis" : "note"), String(d.problem || "")) }, e.turn);
+        } else if (d.type === "question_settled") {                                // a question of the agent that did not need the person: said always, with its source
+          addBlock({ t: "note", s: T("ch.settled." + (d.source === "person_words" ? "person_words" : "own_work"), String(d.question || ""), String(d.answer || ""), String(d.quote || "")) }, e.turn);
         } else if (d.type === "script_hint") {                                      // the same long work again and again: a skill could do it
           noteItem({ build: () => scriptHint(d) });
         } else if (d.type === "completion_check") {                                // the final check found something: the agent was told, once
           if (noteOn("completion_check")) addBlock({ t: "note", s: T("ch.completion", String(d.note || "").replace(/^\[harness\]\s*/, "").slice(0, 260)) }, e.turn);
         } else if (d.type === "completion_open") {                                 // still found after the agent answered the note: said to the person, always
           addBlock({ t: "note", s: T("ch.completion.open", String(d.found || "").slice(0, 300)) }, e.turn);
+        } else if (d.type === "completion_skipped") {                              // the final check could not be made: said to the person, always
+          addBlock({ t: "note", s: T("ch.completion.skipped", T("ch.completion.skipped." + (/^[a-z_]+$/.test(d.reason || "") ? d.reason : "failed"))) }, e.turn);
         } else if (d.type === "objective") {                                       // what the request asks to be reached, written when it starts and read again at its end
           if (noteOn("completion_check")) addBlock({ t: "note", s: T("ch.objective", (d.outcomes || []).map((o, i) => `${i + 1}. ${o}`).join(" ")) }, e.turn);
         } else if (d.type === "batch_interrupted") {                               // the person wrote something that changes the work: the rest of the commands was not run
@@ -695,9 +699,12 @@
         a.contNote = null;
         a.meta = e.stop_reason === "cancelled" ? T("ch.cancelled") : e.stop_reason === "asked" ? "" : e.error ? e.error : e.stop_reason === "error" ? T("ch.stop.error") : "";
         a.blocks.forEach(b => { if (b.t === "reasoning") b.over = true; });
+        const job = e.job || {};                                                // how the request's job ended (tadamoo/job/record.py); an error already shown says the rest
+        if (job.result === "verified" || job.result === "unverified" || (job.result === "incomplete" && !e.error)) addBlock({ t: "note", s: T("ch.job." + job.result, job.reason) }, e.turn);
         if (copyShown) loadCopy();
         break;
       }
+      case "job_record": if (e.result === "interrupted") addBlock({ t: "note", s: T("ch.job.interrupted") }, e.turn); break;
       default: if (window.modsUi) modsUi.event(e, s => { if (!replaying) { noteItem({ s, route: e.turn }); render(); } }); break;
     }
   }

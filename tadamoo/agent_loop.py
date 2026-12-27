@@ -22,6 +22,9 @@ from tadamoo.audit import AuditLedger
 from tadamoo.local_time import local_now, local_time_line  # noqa: F401 - also imported from here
 from tadamoo.checkpoints import CheckpointManager, call_paths
 from tadamoo.completion import NOTHING_ASKED, call_lines, note as final_check_note
+from tadamoo.job import answer as own_answer
+from tadamoo.questions import answer_label
+from tadamoo.target import is_loop_message
 from tadamoo.tool_list import USE as USE_TOOL, unwrap as unwrap_use_tool
 from tadamoo.step_log import StepLog
 from tadamoo.client import TadamooClient, TadamooError, StreamCancelled, extract_reasoning_and_content
@@ -50,13 +53,15 @@ EMPTY = "empty"            # the model's thinking used the whole output and no a
 DEGENERATE = "degenerate"  # the model's output fell into a repetition loop, also after a second try
 SUSPENDED = "suspended"   # put aside at a safe point for something more urgent; it can go on from where it stands
 ASKED = "asked"       # the turn ended on a question for the person; their answer is the next message
+MAX_QUESTION_LOOKS = 3     # looks, for one request, at whether a question of the agent needs the person at all (tadamoo/job/answer.py)
 GAVE_UP = "gave_up"   # the failed attempts reached the limit the person set: the request ends as failed and the person is told
 GAVE_UP_NOTICE = "Stopped after {attempts} failed attempts (the limit is {limit}). What was done so far is kept; look at it before trying again."
 VERIFY_FAILED = "verify_failed"   # the project's checks still failed after the fixes allowed, or could not be run
 MAX_CALLS_PER_MESSAGE = 16     # tool calls run from one model message; the rest are answered "not run"
 # the first words of a message that tells the agent its last answer was wrong (Italian and English)
 CORRECTION = re.compile(r"^\W*(no\b|non è (?:così|quello|giusto|corretto)|non \w+ (?:quello|giusto)|sbagliat|errat|hai sbagliato|non funziona|that'?s (?:not|wrong)|wrong\b|incorrect|not what i)", re.IGNORECASE)
-MAX_COMPLETION_ROUNDS = 1      # times the final check may send the model back, per request; what it still finds after that is told to the person
+MAX_COMPLETION_ROUNDS = 1      # times the final check may send the model back with no new work between; after new work it may again, and what it still finds at the end is told to the person
+MAX_SAME_FINDING = 2           # times in a row the final check may find the same thing after new work before the person is told instead
 OBJECTIVE_MAX = 10             # outcomes kept for a request, with those of what the person added while the agent worked
 OBJECTIVE_WAIT_S = 15.0        # how long the end of a request waits for its objective when that is still being written
 ASKED_CHARS, ASKED_KEPT = 600, 6   # the person's messages the mission card carries: how much of each, and how many
@@ -275,6 +280,8 @@ class AgentLoop:
         self.empty_deferred = False               # the latest run ended empty and left the second try to the session
         self.completion: Optional[Callable[..., str]] = None      # "work until done": what the final check found (a part missing, a named thing replaced), or "" (tadamoo/completion.py)
         self.objective: Optional[Callable[[str], List[str]]] = None      # "work until done": the outcomes a request asks for, written when it starts and read again at its end
+        self.answerer: Optional[Callable[..., Dict[str, Dict[str, Any]]]] = None      # "work until done": which of the agent's questions need not go to the person (tadamoo/job/answer.py)
+        self._own_card = False                    # the question being put is the harness's own card, never the agent's
         self._objective_writer: Optional[threading.Thread] = None
         self.refresh_window: Optional[Callable[[], None]] = None      # asks the server for the context again and sets the budget by it (tadamoo/stack.py)
         self._window_asked = 0.0
@@ -287,6 +294,9 @@ class AgentLoop:
         self.course: Any = None                   # the watch on the course of a request (tadamoo/course.py): notes to the agent, then a card to the person
         self.mission: Dict[str, Any] = {}         # the request in hand and what the harness knows of it, for self_status
         self.asked: List[str] = []                # the person's messages of this conversation, in their words: what the mission card is made of
+        self._order = ""                          # the words of the schedule or the plan whose order is the request in hand; "" when it is the person's
+        self._request_said: List[str] = []        # the person's request in hand and what they added to it while the agent worked, in their words
+        self._not_checked: set = set()            # the lasting reasons for no final check already told in this conversation
         self._earlier_request = ""                # the request before the one in hand: a short follow-up ("write the answer") is read with it
         self.read_hint: Optional[Callable[[str, Dict[str, Any]], str]] = None   # (tool, arguments) -> a note for the result of a file read, e.g. that the file is in a knowledge archive (tadamoo/rag/nudge.py)
         self.state_note: Optional[Callable[[], str]] = None      # the note about settings that changed, put before a request (tadamoo/capstate.py)
@@ -345,6 +355,11 @@ class AgentLoop:
         self._request_tools = 0                   # tool calls this request has made
         self._request_first_turn = len(getattr(self, "turns", []))      # the turns of this request start here
         self._completion_rounds = 0
+        self._check_calls, self._check_changes = 0, 0     # the calls that had run and the file changes recorded when the final check last sent the agent back
+        self._last_finding, self._same_finding = "", 0    # what it found then, and how many times in a row it found the same after new work
+        self._loop_step = False                   # the request in hand is a message of the Target Loop, whose own judge checks it
+        self._question_looks = 0                  # looks at the agent's questions made for this request
+        self._settled: set = set()                # the questions settled without the person in this request: asked again, they go to the person
         self._hinted: set = set()                 # failures a lesson was already shown for in this request
         asker = getattr(getattr(self, "tools", None), "limit_ask", None)
         if asker is not None:
@@ -388,10 +403,13 @@ class AgentLoop:
             self.append({"role": "user", "content": state, "note": True})
         if origin != "user":
             self._add_outside_message(text, origin)
+            if not steer and provenance.family(origin) in provenance.ORDERS:
+                self._begin_order(text)
             return
         self.loop_detector = LoopDetector()                              # a request of the person starts the count again: asking for the same thing twice is not a loop
         self.outcome_guard.restart()
         self._restart_request()
+        self._loop_step = not steer and is_loop_message(text)
         self.repeat_guard.restart(len(self.turns))
         rewrite = getattr(self.context, "rewrite", None)
         words = shown if shown is not None else text                     # `shown`: the person's own words, when `text` also holds their files
@@ -399,6 +417,8 @@ class AgentLoop:
         if not steer and (self.learn is not None or self.capture is not None) and self._answered and self.last_user_text and CORRECTION.search(words[:140]):
             self._note_correction(words)
         self.last_user_text, self.untrusted_since_user = words, False
+        self._order = ""
+        self._request_said = self._request_said + [words] if steer and self._request_said else [words]
         self.asked = (self.asked + [words[:ASKED_CHARS]])[-ASKED_KEPT:]
         if not steer:
             self._earlier_request = str((self.mission or {}).get("request") or "")
@@ -406,7 +426,7 @@ class AgentLoop:
             self._begin_learning(words)
             if self.course is not None:
                 self.course.restart()
-        self._write_objective(steer)
+        self._write_objective(words, steer)
         if self.pipeline:
             card = self.pipeline.card(words)
             if steer and self._card is not None:
@@ -414,21 +434,39 @@ class AgentLoop:
                 card.constraints = self._card.constraints + [c for c in card.constraints if (c.kind, str(c.value)) not in have]
             self._card, self._retried = card, False
 
-    def _write_objective(self, steer: bool) -> None:
+    def _begin_order(self, text: str) -> None:
+        """What a schedule or a plan of the person's orders is a request of its own: it starts with nothing used up, and its end is checked against
+        its own words. They are kept apart from the person's (`last_user_text` stays empty): they authorise nothing."""
+        self.loop_detector = LoopDetector()
+        self.outcome_guard.restart()
+        self._restart_request()
+        self.repeat_guard.restart(len(self.turns))
+        self._order, self._earlier_request, self._card, self._request_said = text, "", None, []
+        self.mission = {"request": text[:300], "completion_rounds": 0}
+        if self.course is not None:
+            self.course.restart()
+        self._write_objective(text, False)
+
+    def _write_objective(self, words: str, steer: bool) -> None:
         """Has the outcomes the request asks for written down beside the work, so the model does not wait for them; what the person adds while
         the agent works adds its outcomes to those already there. They are kept with the mission and read when the agent says it is done."""
-        if self.objective is None or self.subagent:
+        if self.objective is None or self.subagent or self._loop_step:        # a message of the Target Loop has the loop's own criteria
             return
-        mission, write = self.mission, self.objective
-        before = self._asked_before(self.last_user_text)
-        asked = (f"{self.last_user_text}" + (f"\n(the person's messages before this one, oldest first: {' | '.join(' '.join(t.split())[:300] for t in before)})" if before else "")) if not steer else f"{self.last_user_text}\n(added while the agent works on this earlier request, shown only so that the message above can be understood: {str(mission.get('request') or '')[:300]})"
+        mission, write, earlier = self.mission, self.objective, self._objective_writer
+        asked_nothing = steer and bool(mission.pop("nothing_asked", False))      # "thanks", then a request: there is something to check now
+        if steer:
+            mission["added"] = True
+        before = self._asked_before(words) if not self._order else []
+        asked = (f"{words}" + (f"\n(the person's messages before this one, oldest first: {' | '.join(' '.join(t.split())[:300] for t in before)})" if before else "")) if not steer else f"{words}\n(added while the agent works on this earlier request, shown only so that the message above can be understood: {str(mission.get('request') or '')[:300]})"
 
         def work() -> None:
             try:
                 found = write(asked)
             except Exception:
                 found = []
-            if found is NOTHING_ASKED and not steer and self.mission is mission:
+            if steer and earlier is not None:
+                earlier.join(OBJECTIVE_WAIT_S)                    # the outcomes of the request come before those of what was added to it
+            if found is NOTHING_ASKED and (asked_nothing if steer else not mission.get("added")) and self.mission is mission:
                 mission["nothing_asked"] = True                   # thanks, a greeting: the answer is not checked against a request that asks for nothing
             if found and self.mission is mission:
                 kept = list(mission.get("objective") or []) if steer else []
@@ -482,7 +520,11 @@ class AgentLoop:
             ask = self.tools.get("ask_user")
             if ask is not None:
                 self._emit({"type": "course_check", "kind": action.kind, "stage": "card", "problem": action.problem[:200]})
-                said = ask.handler(**action.card())
+                self._own_card = True
+                try:
+                    said = ask.handler(**action.card())
+                finally:
+                    self._own_card = False
                 if self._end_turn:
                     self._end_turn, self.stop_reason = False, ASKED
                     return True
@@ -1159,7 +1201,10 @@ class AgentLoop:
                 if finish == "length" and content:
                     if self._answer_cut(turn, run_turns, t0, content):
                         continue
-                    self.stop_reason = FINAL
+                    if self._before_end(answer_text(self.turns)):
+                        self.cut = False
+                        continue                     # a cut answer is looked at like any other: it is the one most likely to miss a part
+                    self.stop_reason = self.stop_reason or FINAL
                     break
                 self.append({"role": "assistant", "content": content})
                 turn.seconds = round(time.monotonic() - t0, 3)
@@ -1580,7 +1625,7 @@ class AgentLoop:
             return False
         try:
             before = ctx.estimate_tokens(self.messages)
-            due = before > ctx.budget_tokens * ctx.mask_at or bool(getattr(ctx, "compaction_due", lambda m: False)(self.messages))
+            due = before > ctx.start_at(ctx.mask_at) or bool(getattr(ctx, "compaction_due", lambda m: False)(self.messages))
         except (AttributeError, TypeError):
             return False
         if not due:
@@ -1599,7 +1644,7 @@ class AgentLoop:
         if self.hooks is not None:
             try:
                 before = ctx.estimate_tokens(self.messages)
-                due = before > ctx.budget_tokens * ctx.mask_at or bool(getattr(ctx, "compaction_due", lambda m: False)(self.messages))
+                due = before > ctx.start_at(ctx.mask_at) or bool(getattr(ctx, "compaction_due", lambda m: False)(self.messages))
             except (AttributeError, TypeError):
                 due = False
         if due:
@@ -1626,7 +1671,7 @@ class AgentLoop:
         note = getattr(self.context, "note_usage", None)
         if note is None or not done.prompt_tokens:
             return
-        seen = note(self.messages, done.prompt_tokens, done.cached_tokens)
+        seen = note(self.messages, done.prompt_tokens, done.cached_tokens, len(json.dumps(self.tools.schemas(), ensure_ascii=False)))
         if seen:
             self._emit({"type": "compaction_cache", "n": seen["n"], **seen["observed"]})
 
@@ -1646,23 +1691,30 @@ class AgentLoop:
             self._emit({"type": "todo_open", "count": len(todo.open_items())})
             self._audit("todo_open", {"count": len(todo.open_items())})
             return True
+        if self._own_question(content):
+            return True
         if getattr(getattr(self.tools, "limit_ask", None), "left_waiting", False):
             self._completion_closed = True                    # the person left this request for a tool that is being developed: it is undone by their choice, not by the agent's
+        if self._loop_step:
+            self._completion_closed = True                    # a task or a check of the Target Loop: the loop's judge reads its evidence
         if self.completion is not None and not self._completion_closed:
             objective = self._objective()
             if (self.mission or {}).get("nothing_asked"):
                 self._completion_closed = True
         if self.completion is not None and not self._completion_closed:
-            found = self.completion(self._request_words(), content, self._work_line(), self._call_lines(), objective)
-            if found and self._completion_rounds < MAX_COMPLETION_ROUNDS:
+            work = self._work_line() + ("; the output limit cut the final answer before its end" if self.cut else "")
+            found = self.completion(self._request_words(), content, work, self._call_lines(), objective)
+            self._say_not_checked(getattr(found, "reason", ""))
+            if found and self._sent_back_again(found):
                 self._completion_rounds += 1
                 self.mission["completion_rounds"] = self._completion_rounds
+                self._check_calls, self._check_changes, self._last_finding = len(self._ran()), self.changes() if self.changes else 0, str(found)
                 note = final_check_note(found)
                 self.append({"role": "user", "content": note, "note": True})
-                self._emit({"type": "completion_check", "round": self._completion_rounds, "of": MAX_COMPLETION_ROUNDS, "note": note[:300]})
+                self._emit({"type": "completion_check", "round": self._completion_rounds, "of": max(MAX_COMPLETION_ROUNDS, self._completion_rounds), "note": note[:300]})
                 self._audit("completion_check", {"round": self._completion_rounds, "note": note[:300]})
                 return True
-            self._completion_closed = True                    # met, or looked at once more after the note: the agent is not sent back again
+            self._completion_closed = True                    # met, or found again with no new work or the same thing once too often: the agent is not sent back again
             if found:                                         # still found after the agent answered the note: the person is told, under the answer
                 self._emit({"type": "completion_open", "found": found[:300]})
                 self._audit("completion_open", {"found": found[:300]})
@@ -1681,10 +1733,117 @@ class AgentLoop:
         self._audit("stop_denied", {"final": False, "denials": self._stop_denials})
         return True
 
+    def _person_words(self) -> str:
+        """What the person wrote for the request in hand, after their earlier messages of this conversation: where a question of the agent
+        may already have its answer."""
+        now = self._request_words()
+        earlier = [said for said in self.asked if said.strip() and said not in now]
+        return "\n".join(earlier + [now])
+
+    def _look_at_questions(self, questions: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+        """question id -> what settles it without the person, when every one of `questions` is settled so; else {}. Never for the harness's
+        own cards, a step of the Target Loop or a subagent, never for a question already settled once in this request, and at most
+        MAX_QUESTION_LOOKS times for a request."""
+        if self.answerer is None or self._own_card or self._loop_step or self.subagent or self._question_looks >= MAX_QUESTION_LOOKS:
+            return {}
+        if any(own_answer.plain(q["text"]) in self._settled for q in questions):
+            return {}
+        self._question_looks += 1
+        try:
+            found = self.answerer(questions, self._person_words())
+        except Exception:
+            self._audit("question_look_error", {"traceback": traceback.format_exc()[-4000:]})
+            return {}
+        if len(found) != len(questions):
+            return {}
+        for n, q in enumerate(questions):
+            item = found[q["id"]]
+            words = item["source"] == own_answer.PERSON_WORDS
+            said = answer_label(q, item["answer"]) if words else item["first_step"]
+            self._settled.add(own_answer.plain(q["text"]))
+            event = {"source": item["source"], "question": str(q["text"])[:300], "answer": said[:300], "quote": item.get("quote", "")[:300], "first": n == 0}
+            self._emit({"type": "question_settled", **event})
+            self._audit("question_settled", event)
+        return found
+
+    @staticmethod
+    def _settled_lines(questions: List[Dict[str, Any]], found: Dict[str, Dict[str, Any]]) -> str:
+        lines = []
+        for n, q in enumerate(questions, 1):
+            item = found[q["id"]]
+            if item["source"] == own_answer.PERSON_WORDS:
+                lines.append(f'{n}. {str(q["text"])[:200]} -> {answer_label(q, item["answer"])} (the person already said it: "{item["quote"]}")')
+            else:
+                lines.append(f'{n}. {str(q["text"])[:200]} -> a fact you can read yourself. First step: {item["first_step"]}')
+        return "\n".join(lines)
+
+    def settle_questions(self, payload: Dict[str, Any]) -> Optional[str]:
+        """For `ask_user`: the text the model reads in place of the person's answer when none of its questions needs the person (their own
+        words already answer it, or it is a fact the agent can read by itself); None when the card goes to the person."""
+        questions = payload.get("questions") or []
+        found = self._look_at_questions(questions) if questions else {}
+        if not found:
+            return None
+        return ("The questions were not put to the user: a separate look, made outside this conversation, found that they need not be.\n"
+                + self._settled_lines(questions, found)
+                + "\nGo on with these. The look is advice, not the user's order: if it does not settle a question, ask that question again and the user will be asked.")
+
+    def _own_question(self, content: str) -> bool:
+        """The answer ends on a question for the person: when their own words already answer it, or it is a fact the agent can read by
+        itself, a hidden message says so and the model works again (True)."""
+        last = next((line.strip() for line in reversed((content or "").splitlines()) if line.strip()), "")
+        if not last.endswith(("?", "？")):
+            return False
+        question = {"id": "q1", "kind": "free", "text": last[-own_answer.QUESTION_CHARS:], "options": []}
+        found = self._look_at_questions([question])
+        if not found:
+            return False
+        self.append({"role": "user", "content": "[harness] Your answer ended on a question for the person. A separate look, made outside this conversation, found that it need "
+                                                 "not wait for them.\n" + self._settled_lines([question], found)
+                                                 + "\nGo on with the work. The look is advice, not the person's order: if it does not settle the question, ask it again and "
+                                                 "the person will be asked.", "note": True})
+        return True
+
+    def _say_not_checked(self, reason: str) -> None:
+        """The final check could not be made: the person is told why, so that silence always means a check that found nothing. A session that is
+        not there is said once for each conversation: it stays so until the settings change."""
+        lasting = reason in ("no_session", "small_session")
+        if not reason or (lasting and reason in self._not_checked):
+            return
+        if lasting:
+            self._not_checked.add(reason)
+        self._emit({"type": "completion_skipped", "reason": reason})
+        self._audit("completion_skipped", {"reason": reason})
+
+    def _ran(self) -> List[ToolExecutionResult]:
+        """The calls of the request in hand that ran."""
+        return [c for t in self.turns[self._request_first_turn:] for c in t.tool_calls if c.decision == "executed"]
+
+    def _sent_back_again(self, found: str) -> bool:
+        """Whether the final check may send the agent back with what it found. The first time it may. After that only while facts show new
+        work since it last did (a call that ran, did not fail and was not made before in this request, or a file change), and not when it
+        finds the same thing MAX_SAME_FINDING times in a row after such work: an agent that answers the note without working, repeats
+        its calls or cannot move the finding is not asked again, and the person is told."""
+        if self._completion_rounds < MAX_COMPLETION_ROUNDS:
+            return True
+        ran = self._ran()
+        key = lambda c: (c.tool_name, json.dumps(c.arguments, sort_keys=True, ensure_ascii=False, default=str))      # noqa: E731
+        before = {key(c) for c in ran[:self._check_calls]}
+        worked = any(not c.is_error and key(c) not in before for c in ran[self._check_calls:]) or bool(self.changes and self.changes() > self._check_changes)
+        if not worked:
+            return False
+        plain = lambda text: re.sub(r"\d+", "#", " ".join(str(text).lower().split()))                                  # noqa: E731
+        self._same_finding = self._same_finding + 1 if plain(found) == plain(self._last_finding) else 0
+        return self._same_finding < MAX_SAME_FINDING
+
     def _request_words(self) -> str:
-        """The person's request for the checks that read it after the work: their latest words, else the mission's. A message that is not
-        theirs (a plan's note, an event) blanks `last_user_text` so it can authorise nothing, but the request it interrupted is still the request."""
-        now = self.last_user_text or str((self.mission or {}).get("request") or "")
+        """The person's request for the checks that read it after the work: their words, with what they added while the agent worked, else the
+        order's, else the mission's. A message that is not theirs (a plan's note, an event) blanks `last_user_text` so it can authorise
+        nothing, but the request it interrupted is still the request."""
+        if self.last_user_text and len(self._request_said) > 1:
+            return (self._request_said[0] + "\n(what the person added while the agent worked on it, in order; all of it is the request:)\n"
+                    + "\n".join(f"- {said}" for said in self._request_said[1:]))
+        now = self.last_user_text or self._order or str((self.mission or {}).get("request") or "")
         if now and len(now) < 80 and self._earlier_request and self._earlier_request != now:       # "write the answer" means nothing alone
             return f"{now}\n(a follow-up to the person's earlier request, given only so that the message above can be understood; judge the answer against the message above, not against it: {self._earlier_request[:300]})"
         return now

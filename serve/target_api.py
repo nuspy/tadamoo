@@ -40,7 +40,7 @@ class SessionConversation:
         turn = self.sessions.send(self.sid, prompt)["turn"]
         calls: Dict[str, Dict[str, Any]] = {}
         order: List[str] = []
-        steered = asked = cancelled = False
+        steered = asked = cancelled = emptied = False
         final, reason, error = "", "final", ""
         sent_at = time.monotonic()
         quiet_since: Optional[float] = None
@@ -56,6 +56,8 @@ class SessionConversation:
                 kind, mine = e.get("event"), e.get("turn") in (turn, None)
                 if kind == "routed" and e.get("turn") == turn and e.get("how") == "steer":
                     steered = True
+                elif kind == "cleared":                              # a Stop in the conversation emptied its queue: the prompt ends there, run or not
+                    emptied, stop_sent_at = True, stop_sent_at or time.monotonic()
                 elif kind == "agent" and mine and isinstance(e.get("data"), dict):
                     d = e["data"]
                     if d.get("type") == "tool_start":
@@ -75,6 +77,8 @@ class SessionConversation:
             if state == "closed":
                 reason, error = "error", "the conversation was closed"
                 break
+            if emptied and state in ("idle", "dormant") and not batch["events"]:
+                break
             if state in ("idle", "dormant") and not batch["events"] and not asked:
                 quiet_since = quiet_since or now
                 if now - quiet_since > self.lost_s and now - sent_at > self.lost_s:
@@ -82,10 +86,10 @@ class SessionConversation:
                     break
             else:
                 quiet_since = None
-            if cancelled and now - stop_sent_at > CANCEL_WAIT_S:
+            if (cancelled or emptied) and now - stop_sent_at > CANCEL_WAIT_S:
                 break
             cancel.wait(self.poll_s)
-        if cancelled:
+        if cancelled or emptied:
             reason = "cancelled"
         return tg.TurnResult(final=final, stop_reason=reason, error=error, tools=[calls[c] for c in order if c in calls])
 
