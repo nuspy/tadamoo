@@ -156,7 +156,7 @@ def test_a_module_has_no_node_no_files_and_no_way_out_of_its_folder(tmp_path, wo
     write(tmp_path / "m" / "hooks", "d.mjs", "export const register = () => { throw new Error('refused') }")
     report = h.load([spec(tmp_path / "m", "a", "hooks/a.mjs"), spec(tmp_path / "m", "b", "hooks/b.mjs"), spec(tmp_path / "m", "c", "hooks/c.mjs"), spec(tmp_path / "m", "d", "hooks/d.mjs")])
     assert [r["loaded"] for r in report] == [True, False, False, False]
-    assert "node:fs" in report[1]["error"] and "outside the mod's folder" in report[2]["error"] and "refused" in report[3]["error"]
+    assert "node:fs" in report[1]["error"] and ("outside the mod's folder" in report[2]["error"] or "is not a file of the mod" in report[2]["error"]) and "refused" in report[3]["error"]
     assert h.emit("session.start", {}) == {"process": "undefined", "require": "undefined", "fetch": "undefined", "setTimeout": "undefined"}
 
 

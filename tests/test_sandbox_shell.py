@@ -92,9 +92,12 @@ def test_shell_tool_fills_secrets_at_the_boundary_and_masks_the_output(tmp_path:
 
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="job objects are a Windows feature")
+STORE_PYTHON = "WindowsApps" in sys.base_prefix          # the Python of the Microsoft Store starts its processes outside the job: the caps cannot hold them
+capped_python = pytest.mark.skipif(STORE_PYTHON, reason="the caps do not hold the Python of the Microsoft Store")
 
 
 @windows_only
+@capped_python
 def test_a_command_cannot_take_more_memory_than_its_cap(tmp_path: Path):
     marker = tmp_path / "allocated.txt"
     (tmp_path / "hog.py").write_text(f"x = bytearray(600 * 1024 * 1024)\nx[::4096] = b'1' * len(x[::4096])\nopen(r'{marker}', 'w').write('ok')\n", encoding="utf-8")
@@ -105,6 +108,7 @@ def test_a_command_cannot_take_more_memory_than_its_cap(tmp_path: Path):
 
 
 @windows_only
+@capped_python
 def test_a_command_cannot_start_more_processes_than_its_cap(tmp_path: Path):
     (tmp_path / "fork.py").write_text(
         "import subprocess, sys\n"
@@ -134,6 +138,7 @@ def test_a_process_left_running_dies_with_the_command(tmp_path: Path):
 
 
 @windows_only
+@capped_python
 def test_the_command_runs_nothing_before_it_is_in_the_job(tmp_path: Path):
     # created suspended and put in the job first: a command that forks at once is still counted against the cap
     (tmp_path / "burst.py").write_text(

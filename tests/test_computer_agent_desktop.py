@@ -6,6 +6,7 @@ import os
 import struct
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -325,7 +326,12 @@ def test_stop_ends_a_slow_read_but_never_real_input_halfway(rig):
     rig.set("click", {"sleep": 1.0, "then": ok("click", {})})
     stop2 = threading.Event()
     with cancel_scope(stop2):
-        threading.Timer(0.4, stop2.set).start()
+        def stop_during_the_click():                                                    # a slow PC starts the program late: Stop comes once the click is under way
+            end = time.monotonic() + 20
+            while not rig.sent("click") and time.monotonic() < end:
+                time.sleep(0.02)
+            stop2.set()
+        threading.Thread(target=stop_during_the_click, daemon=True).start()
         out = rig.call("computer_click", element=1)
     assert isinstance(out, str) and out.startswith("Clicked")                         # the click finished: a press is not cut off halfway
     with cancel_scope(stop2):                                                           # and the next call, which has not started, is refused

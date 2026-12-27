@@ -50,6 +50,15 @@ def fake_runner_factory(data_dir):
     return runner
 
 
+def reader(vault):
+    """The person's vault: what is not in it is an error with words."""
+    def get(entry):
+        if entry not in vault:
+            raise RagError(f"nothing in the vault under {entry}")
+        return vault[entry]
+    return get
+
+
 def make(tmp_path, monkeypatch, found=None):
     store = RagStore(tmp_path / "rag")
     vault = {}
@@ -58,14 +67,14 @@ def make(tmp_path, monkeypatch, found=None):
     monkeypatch.setattr(postgres_setup, "bundled_program", lambda: None)       # the PostgreSQL this PC's setup carries is not what these tests are about
     runner = fake_runner_factory(tmp_path / "tools" / "data")
     api = RagPostgresApi(store, tools_dir=tmp_path / "tools", detect=lambda: found or {"programs": [], "broken": [], "listening": []},
-                         fetch=lambda url, dest: dest.write_bytes(pkg.read_bytes()), runner=runner, put_secret=vault.__setitem__, get_secret=lambda entry: vault[entry])
+                         fetch=lambda url, dest: dest.write_bytes(pkg.read_bytes()), runner=runner, put_secret=vault.__setitem__, get_secret=reader(vault))
     return store, api, vault, runner
 
 
 def test_the_overview_says_what_is_here_and_what_our_own_copy_is(tmp_path, monkeypatch):
     store, api, _, _ = make(tmp_path, monkeypatch)
     got = api.route_get(["postgres"])
-    assert got["exists"] is False and got["own"] == {"installed": False, "running": False, "host": "", "port": "", "user": "", "database": ""}
+    assert got["exists"] is False and got["own"] == {"installed": False, "running": False, "ready": False, "host": "", "port": "", "user": "", "database": ""}
     assert [o["id"] for o in got["options"]] == ["install_separate", "skip"]
     there = make(tmp_path, monkeypatch, {"programs": [{"path": "x", "size": 1}], "broken": [], "listening": []})[1].overview()
     assert there["exists"] is True and [o["id"] for o in there["options"]] == ["use_existing", "install_separate", "skip"]
@@ -92,7 +101,8 @@ def test_installing_our_own_downloads_checks_starts_it_and_the_password_goes_to_
 
 def test_nothing_is_started_without_an_installation_of_our_own(tmp_path, monkeypatch):
     store, api, _, _ = make(tmp_path, monkeypatch)
-    with pytest.raises(RagError, match="install it first"):
+    monkeypatch.setattr(postgres_setup, "install_release", lambda tools, fetch=None: None)      # nothing comes down
+    with pytest.raises(RagError, match="PostgreSQL was not installed"):
         api.start_own()
     assert api.autostart() is False
 
@@ -131,12 +141,9 @@ def test_use_own_postgres_starts_it_if_needed_and_asks_prepare_to_make_the_proje
     api.postgres._fetch = lambda url, dest: dest.write_bytes(pkg.read_bytes())
     api.postgres._runner = runner
     api.postgres._put = vault.__setitem__
-    api.postgres._get = lambda entry: vault[entry]
+    api.postgres._get = reader(vault)
     PROJECT = "a" * 12
     try:
-        with pytest.raises(RagError, match="install"):
-            api.use_own_postgres(PROJECT)
-
         api.postgres.install_separate()                                                  # installed but not started in this request's api object
         api.postgres._service = None
         seen = {}

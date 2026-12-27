@@ -32,7 +32,7 @@ CONTROL_ROUTES = {"/v1/status", "/v1/vram", "/v1/answer_now", "/v1/trace", "/v1/
 # prefixes of the above: one model's entry, and the refusal for stored responses; "/v1/" alone is the namespace test
 PREFIXES = {"/v1/models/", "/v1/responses/", "/v1/"}
 # routes outside /v1: the page, health, and the short forms of the model list and of the control routes
-TOP_LEVEL = {"/", "/health", "/metrics", "/slots", "/props", "/tokenize", "/detokenize", "/apply-template", "/models", "/models/", "/status", "/canary", "/canary/", "/openapi.json", "/docs", "/redoc"}      # the Canary page, this PC only
+TOP_LEVEL = {"/", "/gui-editor/", "/health", "/metrics", "/slots", "/props", "/tokenize", "/detokenize", "/apply-template", "/models", "/models/", "/status", "/canary", "/canary/", "/openapi.json", "/docs", "/redoc"}      # the Canary page, this PC only
 # the model controls of a several-model server (the router): this PC only; a one-model server without its control
 # secret answers 404 to the load and unload ones (NOT_OFFERED below)
 MODEL_CONTROL_V1 = {"/v1/load", "/v1/unload"}

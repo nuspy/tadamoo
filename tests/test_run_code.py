@@ -79,7 +79,7 @@ def test_output_is_capped(ws):
 def test_timeout_kills_the_whole_process_tree(ws):
     marker = ws / "alive.txt"
     code = ("import subprocess, sys, time\n"
-            f"subprocess.Popen([sys.executable, '-c', \"import time; time.sleep(4); open(r'{marker}', 'w').write('x')\"])\n"
+            f"subprocess.Popen([sys.executable, '-c', \"import time; time.sleep(4); open('{marker.as_posix()}', 'w').write('x')\"])\n"
             "time.sleep(60)\n")
     start = time.monotonic()
     res = run_code("python", code, ws, RUNTIMES, timeout=1)
@@ -100,6 +100,7 @@ def test_cancel_stops_the_code(ws):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="the memory and process caps are a Windows job object")
+@pytest.mark.skipif("WindowsApps" in sys.base_prefix, reason="the caps do not hold the Python of the Microsoft Store")
 def test_the_process_cap_is_enforced(ws):
     code = ("import subprocess, sys\n"
             "kids = []\n"

@@ -30,7 +30,12 @@ async function main() {
       if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails.exception && r.exceptionDetails.exception.description));
       return r.result.value;
     };
-    await send("Page.enable"); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
+    await send("Page.enable");
+    // this check is about the page of a PC where the Knowledge is installed: without it the page shows its one Install button and nothing else
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const real = window.fetch; window.fetch = async (u, o) => { const r = await real(u, o);
+      if (!/api\\/installs$/.test(String(u)) || !r.ok) return r;
+      const j = await r.json(); j.functions.forEach(f => { if (f.id === "knowledge") f.installed = true; });
+      return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } }); }; }` }); await send("Runtime.enable"); await send("Emulation.setFocusEmulationEnabled", { enabled: true }); await send("Page.bringToFront");
     const waitFor = async (expr, what, tries = 200) => { for (let i = 0; i < tries; i++) { if (await ev(`return (${expr});`)) return true; await sleep(250); } throw new Error(`never: ${what}`); };
     let touch = false;      // a touch viewport: the 44 px rule; a desktop one may be denser
     const check = async (name, fn) => { try { await fn(); out.push({ name, ok: true, error: "" }); } catch (e) { out.push({ name, ok: false, error: e.message + (pageErrors.length ? " | page errors: " + pageErrors.splice(0).join(" ;; ") : "") }); } };

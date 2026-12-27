@@ -649,6 +649,9 @@ class FoldContext:
     def estimate_tokens(self, messages):
         return self.tokens
 
+    def start_at(self, share):
+        return share * self.budget_tokens
+
     def prepare(self, messages):
         self.prepared += 1
         return messages

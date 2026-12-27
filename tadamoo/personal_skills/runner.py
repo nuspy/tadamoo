@@ -76,8 +76,8 @@ def run(script: Path, values: Dict[str, Any], handlers: Handlers, cancel: Option
                     ended["why"] = "timeout"
                 else:
                     continue
+                kill_tree(proc)          # first, while the tree can still be followed (see tadamoo/sandbox)
                 job.kill()
-                kill_tree(proc)
                 return
 
         threading.Thread(target=watch, daemon=True).start()

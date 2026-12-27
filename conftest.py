@@ -20,6 +20,7 @@ _RUN = tempfile.mkdtemp(prefix="basalt-test-run-")
 for _var in ("TEMP", "TMP", "TMPDIR"):
     os.environ[_var] = _RUN
 tempfile.tempdir = _RUN
+os.environ["GIT_CEILING_DIRECTORIES"] = _RUN           # a home folder that is itself a git repository is not the repository of a test's folder
 atexit.register(_remove, _RUN)
 
 _DATA = tempfile.mkdtemp(prefix="basalt-test-data-")

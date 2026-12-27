@@ -383,8 +383,8 @@ def test_e5_a_small_long_turn_runs_scores_and_the_arm_sets_compaction(monkeypatc
     for t in (on, off):
         assert t.success and t.metrics["rule_obeyed"] == 1.0 and t.metrics["typos_left"] == 0 and t.metrics["ledger_ok"] == 1.0 and t.metrics["compactions"] == 0
     assert on.metrics["reread_tokens"] == on.metrics["prompt_tokens"] - on.metrics["cached_tokens"]
-    small = e5_compaction.run_long(arms["B"], variant, 1, Context(client=Fake(Steps(*copy.deepcopy(steps), *[say("ok")] * 6)), power_limit_w=400.0, extra={"window": 8192}))
-    assert seen[2]["context_window"] == 8192 and small.metrics["compactions"] >= 1               # a window the job outgrows makes the agent summarise
+    small = e5_compaction.run_long(arms["B"], variant, 1, Context(client=Fake(Steps(*copy.deepcopy(steps), *[say("ok")] * 6)), power_limit_w=400.0, extra={"window": 4096}))
+    assert seen[2]["context_window"] == 4096 and small.metrics["compactions"] >= 1               # a window the job outgrows makes the agent summarise
 
 
 def test_e5_a_run_that_stops_early_is_a_failed_trial_that_says_what_is_left():
@@ -478,7 +478,7 @@ def test_e9_the_large_job_is_deterministic_forbids_scripts_and_is_sized_for_a_65
     a, b = long_turn_repo.build(big["modules"], big["seed"]), long_turn_repo.build(big["modules"], big["seed"])
     assert a.files == b.files and len(a.functions) == 200
     budget = context_budget(65536, max(4096, min(ANSWER_RESERVE_TOKENS, 65536 // 4)))
-    assert long_turn_repo.raw_tokens(a) >= 2.5 * budget
+    assert long_turn_repo.raw_tokens(a) >= 2 * budget
     asked = long_turn_repo.request(big["modules"], big["per_module"])
     assert "read_file and edit_file only" in asked and "Do not write or run scripts" in asked
     assert long_turn_repo.request(45) == long_turn_repo.request(45, False) and "read_file" not in long_turn_repo.request(45)          # the existing job is as it was

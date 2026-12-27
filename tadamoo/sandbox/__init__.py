@@ -219,8 +219,8 @@ class ProcessSandbox:
                 result["timed_out"] = True
             else:
                 continue
+            kill_tree(proc)                           # first, while the tree can still be followed: the Python of the Microsoft Store starts outside the job
             job.kill()
-            kill_tree(proc)
             proc.wait()
             break
         job.close()                                   # whatever the command left running ends here

@@ -186,8 +186,8 @@ def run_code(language: str, code: str, workspace: str | Path, runtimes: Dict[str
             result["timed_out"] = True
         else:
             continue
+        kill_tree(proc)          # first, while the tree can still be followed (see tadamoo/sandbox)
         job.kill()
-        kill_tree(proc)
         proc.wait()
         break
     job.close()                                       # whatever the code left running ends here
