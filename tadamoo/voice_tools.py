@@ -427,7 +427,7 @@ def register_voice_tools(registry: Any, link: Optional[Link] = None, sandbox: An
          {"call_id": {"type": "string", "description": "A call of the list, to read its whole transcript"}, "limit": {"type": "integer", "description": "How many calls of the list (default 20)"}},
          phone_log, EffectClass.PURE, untrusted=True)
     tool("phone_instructions", "Keeps, lists or removes the standing instructions for phone calls: what the person told you about how to handle them, for every call or for the calls with one number, "
-         "optionally until a date. Every call is told the ones that apply. Write only what the person asked.",
+         "optionally until a date. Every call is told the ones that apply. Write only what the person asked. Rings, automatic answer and approval are settings (settings_find).",
          {"action": {"type": "string", "description": "add, list or remove"}, "text": {"type": "string", "description": "The instruction, for add"},
           "number": {"type": "string", "description": "Only for the calls with this number; empty for every call"}, "until": {"type": "string", "description": "A date (2026-12-31) after which it is not told any more"},
           "id": {"type": "string", "description": "The instruction to remove"}}, phone_instructions, EffectClass.REVERSIBLE)

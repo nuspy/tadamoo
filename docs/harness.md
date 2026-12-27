@@ -285,6 +285,14 @@ to look for a connector first (installed, offered by the providers, then online 
 to install the one they choose; a limit of TaDaMoo is reported only when no connector fits or the need is inside TaDaMoo. The author of a study has
 `find_connector` and may propose a connector with no change of code.
 
+**Its own settings** (`tadamoo/integrations/settings_tools.py`, `tadamoo/settings_book.py`): `docs/setting-dictionary.md` holds every setting (what it is for,
+limits, default, the file and key that keep it, its route), in blocks that are searched by words or tags and never read whole. `settings_find` searches it,
+`settings_read` gives an entry with the value now, `settings_change` changes it through the page's own route and reads it back; after content from outside was
+read it asks the person. `settings_change_confirmed` is for what widens the agent's reach, calls, spends or sends data out: it asks every time. Keys,
+passwords, network access and payments are only the person's. The dictionary is made by `tools/settings/gen.py`: after a setting is added or changed, edit
+`tools/settings/table.py` and run it with `measure`, which changes every setting on a server of its own and sees which file changed; a test fails when the
+dictionary is not current.
+
 **Tools for the person's own data** (chosen from `docs/plans/tool_coverage_table.md`): `contacts_add`, `contacts_update`, `contacts_remove` and `contact_find`
 (`tadamoo/contact_tools.py`, the Contacts tab's file); `lessons_list` and `lesson_add` (`tadamoo/lesson_tools.py`); `telegram_send`, only to the home channel
 (`tadamoo/integrations/telegram_tools.py`); `export_conversation` (`tadamoo/attachment_tools.py`); `cron_runs` (`tadamoo/cron_tools.py`).

@@ -39,7 +39,10 @@ class PermissionLevel(str, enum.Enum):
     AUTO = "auto"            # Level 3: everything passes unless the Rule of Two is broken
 
 
-DEFAULT_ALWAYS_ASK = frozenset({"meeting_join"})
+DEFAULT_ALWAYS_ASK = frozenset({"meeting_join", "settings_change_confirmed"})
+# reversible, but it changes how TaDaMoo behaves in every conversation to come: after the agent read something from outside, the person is asked,
+# so that no page can leave its words in the settings
+ASK_AFTER_OUTSIDE = frozenset({"settings_change"})
 # phone_call is not here: deny rules, the instructions gate and the Rule of Two still apply to it, but the user chose
 # that it never stops to ask just because it is irreversible, at any permission level, as long as the conversation has
 # read nothing from outside (NEVER_ASK below, not this set).
@@ -453,6 +456,11 @@ class PermissionManager:
             if self._ask(tool_name, {**arguments, "rule_of_two": why}, None):
                 return True, "User confirmed after the Rule of Two check"      # the same call, put plainly: the level's own question would add nothing
             return False, self._refusal(why)
+
+        if tool_name in ASK_AFTER_OUTSIDE and self.two.untrusted:
+            if self._ask(tool_name, arguments, None):
+                return True, f"User confirmed {tool_name}"
+            return False, self._refusal(f"{tool_name} needs the user's confirmation once content from outside was read")
 
         if tool_name in NEVER_ASK and not self.two.untrusted:         # a direct order never asks; after outside content was read it is not one
             return True, f"{tool_name} never asks by level (user setting)"

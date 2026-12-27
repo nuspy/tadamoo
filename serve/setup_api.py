@@ -20,13 +20,13 @@ FILE = "setup.json"
 DRAFT_MAX = 1 << 16
 CLOUD = (("orcarouter", "orcarouter/free"), ("openrouter", "openrouter/free"))      # the default provider first, then the backup
 CLOUD_KINDS = ("orcarouter", "openrouter", "zai_coding", "zai", "deepseek", "openai", "claude", "gemini", "groq", "cerebras", "nvidia",
-               "together", "fireworks", "kimi", "qwen", "openai_compat")
+               "together", "fireworks", "kimi", "qwen", "qwen_plan", "openai_compat")
 VOICE_SERVICES = ("stt", "tts", "vad")
 LEVELS = ("plan", "read_only", "default", "auto")
 
 # The connectors offered, none ticked. `query` is what the Connectors tab is searched for; `builtin` ones need no install.
 CONNECTORS = [
-    {"id": "google", "name": "Google (Gmail, Calendar, Drive, Docs, Sheets, Contacts…)", "query": "google-services", "what": "Read and write your mail, calendar and files on Google."},
+    {"id": "google", "name": "Google (Gmail, Calendar, Drive)", "query": "google-", "what": "Read and write your mail, calendar and files on Google."},
     {"id": "office", "name": "Office documents (Word, Excel, PowerPoint, PDF)", "builtin": True, "what": "Already built in: TaDaMoo opens and edits these files."},
     {"id": "microsoft365", "name": "Microsoft 365 (Outlook, OneDrive, Teams)", "query": "microsoft 365", "what": "Mail, calendar and files on a Microsoft account."},
     {"id": "imap", "name": "Any mailbox (IMAP/SMTP)", "query": "imap", "what": "Read and send mail from any provider."},
@@ -127,7 +127,7 @@ def _base(drives: List[Dict[str, Any]]) -> str:
 def _providers(llm: Any) -> Dict[str, Any]:
     data = llm.registry.load()
     rows = [{"id": p["id"], "type": p.get("type"), "name": p.get("name") or p["id"], "model": p.get("model") or "",
-             "has_key": bool((p.get("api_key") or "").strip())} for p in data.get("providers", [])]
+             "base_url": p.get("base_url") or "", "has_key": bool((p.get("api_key") or "").strip())} for p in data.get("providers", [])]
     kinds = [{"type": k, "label": TYPES[k]["label"], "console": TYPES[k].get("console") or "", "model": dict(CLOUD).get(k, ""),
               "base_url": TYPES[k].get("base_url") or ""} for k in CLOUD_KINDS if k in TYPES]
     return {"providers": rows, "primary": llm.registry.primary(), "kinds": kinds}
@@ -264,8 +264,8 @@ QUEUE = Queue()
 
 
 # ---- the end: the settings are written -------------------------------------------------------------------------
-def _cloud_provider(llm: Any, kind: str, model: str, key: str) -> str:
-    """The provider of that kind: the saved one, updated with the model and (when given) the key, else a new one. Its id."""
+def _cloud_provider(llm: Any, kind: str, model: str, key: str, url: str = "") -> str:
+    """The provider of that kind: the saved one, updated with the model and (when given) the key and the address, else a new one. Its id."""
     if kind not in TYPES or kind not in CLOUD_KINDS:
         raise SetupError(f"not a provider kind the wizard offers: {kind}")
     saved = next((p for p in llm.registry.load().get("providers", []) if p.get("type") == kind), None)
@@ -273,11 +273,15 @@ def _cloud_provider(llm: Any, kind: str, model: str, key: str) -> str:
         body: Dict[str, Any] = {"model": model}
         if key:
             body["api_key"] = key
+        if url:
+            body["base_url"] = url
         llm.update_provider(saved["id"], body)
         return saved["id"]
     if not key and TYPES[kind].get("auth") == "api_key":
         raise SetupError(f"{TYPES[kind]['label']} needs an API key")
-    return llm.add_provider({"type": kind, "name": TYPES[kind]["label"], "model": model, "api_key": key})["id"]
+    if not url and not TYPES[kind].get("base_url"):
+        raise SetupError(f"{TYPES[kind]['label']} needs an address")
+    return llm.add_provider({"type": kind, "name": TYPES[kind]["label"], "model": model, "api_key": key, **({"base_url": url} if url else {})})["id"]
 
 
 def apply(req: Dict[str, Any], llm: Any, levels: Any) -> Dict[str, Any]:
@@ -316,7 +320,8 @@ def apply(req: Dict[str, Any], llm: Any, levels: Any) -> Dict[str, Any]:
             text = "Main model: the local engine"
         else:
             kind = str(a.get("cloud") or CLOUD[0][0])
-            pid = _cloud_provider(llm, kind, str(a.get("cloud_model") or dict(CLOUD).get(kind, "")).strip(), str(keys.get("cloud") or "").strip())
+            pid = _cloud_provider(llm, kind, str(a.get("cloud_model") or dict(CLOUD).get(kind, "")).strip(), str(keys.get("cloud") or "").strip(),
+                                  str(a.get("cloud_url") or "").strip())
             llm.set_primary({"primary": pid})
             text = f"Main model: {TYPES[kind]['label']}, {a.get('cloud_model') or ''}".rstrip(", ")
         return text
@@ -325,7 +330,8 @@ def apply(req: Dict[str, Any], llm: Any, levels: Any) -> Dict[str, Any]:
     if a.get("backup_on") is True and a.get("backup"):
         def backup() -> str:
             kind = str(a["backup"])
-            pid = _cloud_provider(llm, kind, str(a.get("backup_model") or dict(CLOUD).get(kind, "")).strip(), str(keys.get("backup") or "").strip())
+            pid = _cloud_provider(llm, kind, str(a.get("backup_model") or dict(CLOUD).get(kind, "")).strip(), str(keys.get("backup") or "").strip(),
+                                  str(a.get("backup_url") or "").strip())
             ids = [p["id"] for p in llm.registry.load().get("providers", [])]
             first = llm.registry.primary()
             order = ([first] if first in ids else []) + [pid] + [i for i in ids if i not in (first, pid)]

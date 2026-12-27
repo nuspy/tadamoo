@@ -284,3 +284,20 @@ class InfoTest(DataDir):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_the_wizard_offers_the_qwen_subscription_beside_the_pay_as_you_go_service():
+    from serve import setup_api
+    from tadamoo.llmswitch.providers import TYPES
+    assert {"qwen", "qwen_plan"} <= set(setup_api.CLOUD_KINDS) and set(setup_api.CLOUD_KINDS) <= set(TYPES)
+
+
+def test_the_address_typed_in_the_wizard_is_saved_and_one_is_needed_when_the_service_has_none():
+    import pytest
+    llm = FakeLlm()
+    setup_api._cloud_provider(llm, "qwen_plan", "m", "k", "https://mine.example/v1")
+    assert llm.calls[-1][1]["base_url"] == "https://mine.example/v1"
+    setup_api._cloud_provider(llm, "qwen_plan", "m2", "", "")
+    assert llm.calls[-1] == ("update", "qwen_plan-1", {"model": "m2"})             # an address left alone stays as it was saved
+    with pytest.raises(setup_api.SetupError):
+        setup_api._cloud_provider(llm, "openai_compat", "m", "k")

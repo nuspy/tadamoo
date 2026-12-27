@@ -102,7 +102,7 @@ Almost everything in TaDaMoo is configured the way you would ask a colleague: in
 - *"Connect Notion."* — found, compared, installed with your yes.
 - *"In meetings, suggest answers only to me; never speak unless I ask."*
 
-Models, voices, contacts and their groups, permissions, routines, connectors, memory: the configuration surface is the conversation itself. Settings screens exist where a picture is clearer than a sentence, but they are the exception, not the toll you pay before the product works.
+Models, voices, contacts and their groups, permissions, routines, connectors, memory: the configuration surface is the conversation itself. Settings screens exist where a picture is clearer than a sentence, but they are the exception, not the toll you pay before the product works. Everything that can be changed this way, with limits and defaults, is in the [setting dictionary](docs/setting-dictionary.md).
 
 <br clear="right">
 

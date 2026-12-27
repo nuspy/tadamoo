@@ -106,6 +106,22 @@ async function main() {
         if (await ev(`return !!q('#su input[data-k="consent"]')`)) throw new Error("the wizard still asks for a consent for a cloud service");
         await ev(`q('#su [data-su="next"]').click(); return 1;`);
         await waitFor(`/Paste the API key/.test(q("#su-msg").textContent)`, "the message about the key");
+        const asked = [], shop = require("http").createServer((q0, a0) => { asked.push([q0.url, q0.headers.authorization]); a0.setHeader("content-type", "application/json"); a0.end('{"data":[{"id":"m-one"},{"id":"m-two"}]}'); });
+        await new Promise(ok => shop.listen(0, "127.0.0.1", ok));
+        try {                                                                                         // the subscription is offered with its address; another address and its models work too
+          await setValue("#su-cloud-kind", "qwen_plan");
+          await waitFor(`/token-plan/.test(q("#su-cloud-url").value)`, "the address of the Qwen subscription");
+          await setValue("#su-cloud-kind", "openai_compat");
+          await waitFor(`q("#su-cloud-url").value === ""`, "a service with no address of its own");
+          await setValue("#su-cloud-url", `http://127.0.0.1:${shop.address().port}/v1`);
+          await setValue("#su-cloud-key", "k-test");
+          await click('#su [data-su="models"][data-which="cloud"]');
+          await waitFor(`!!q("#su-cloud-pick")`, "the list of the models");
+          await setValue("#su-cloud-pick", "m-two");
+          await waitFor(`q("#su-cloud-model").value === "m-two"`, "the chosen model");
+          if (!asked.some(x => /\/models$/.test(x[0]) && x[1] === "Bearer k-test")) throw new Error("asked: " + JSON.stringify(asked));
+          await setValue("#su-cloud-key", "");
+        } finally { shop.close(); }
         await click('#su input[name="primary"][value="keep"]');                                       // leaving it as it is asks for no key and passes
         await waitFor(`!q("#su-cloud-key")`, "the key field goes away");
         await next();
@@ -134,7 +150,7 @@ async function main() {
         if (n !== 19 || ticked !== 0) throw new Error(`${n} boxes, ${ticked} ticked`);
         await click('#su input[data-c="google"]'); await click('#su input[data-c="weather"]');
         await click("#su .su-google summary");
-        await waitFor(`q("#su .su-google").open && qa("#su .su-google li").length === 7`, "Google's seven steps");
+        await waitFor(`q("#su .su-google").open && qa("#su .su-google li").length === 5`, "Google's five steps");
         await layout("connectors");
         await next();
       });
@@ -159,8 +175,9 @@ async function main() {
 
       await check(`${tag}: the connector button opens Connectors with the search written`, async () => {
         await waitFor(`qa('#su [data-su="connect"]').length === 2`, "two connect buttons");
-        await click('#su [data-su="connect"][data-q="google-services"]');
-        await waitFor(`!q("#su").open && viewOn === "connectors" && q("#cx-filter").value === "google-services"`, "Connectors searched");
+        await click('#su [data-su="connect"][data-q="google-"]');
+        await waitFor(`!q("#su").open && viewOn === "connectors" && q("#cx-filter").value === "google-"`, "Connectors searched");
+        await waitFor(`["google-gmail", "google-calendar", "google-drive"].every(n => q("#view-connectors").textContent.includes(n))`, "the three Google servers in the list");
       });
 
       await check(`${tag}: opened again, the wizard brings the answers back`, async () => {

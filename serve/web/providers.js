@@ -376,7 +376,8 @@
       if (given || pick.value !== mostOf) most.value = given || "";
       mostOf = pick.value;
       overLook();
-      loadNote.textContent = given ? T("pv.f.load.ctx", nfmt(given)) : T("pv.f.load.noctx");
+      const row = listed.find(m => m.id === pick.value) || {};
+      loadNote.textContent = !given ? T("pv.f.load.noctx") : row.from === "docs" ? T(row.max_output ? "pv.f.load.docs.out" : "pv.f.load.docs", nfmt(given), nfmt(row.max_output || 0)) : T("pv.f.load.ctx", nfmt(given));
     };
     const loadNote = h("small", "dim pv-loadnote"); loadNote.setAttribute("role", "status"); loadNote.setAttribute("aria-live", "polite");
     const loadBtn = btn(T("pv.f.load"), "ghost pv-load", async () => {

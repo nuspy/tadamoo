@@ -15,14 +15,13 @@
   const FAMILIES = [["all", "All"], ["qwen3.8", "Qwen3.8"], ["qwen4", "Qwen4"], ["deepseek", "DeepSeek"]];
   const VAD = "silero-vad-v4", AVATAR = "musetalk-v15";
   const GOOGLE_STEPS = [
-    "Open console.cloud.google.com and create a project (any name).",
-    "In “APIs & Services → Library”, turn on the APIs you want: Gmail, Calendar, Drive, Docs, Sheets, Slides, People (contacts), Tasks.",
-    "In “OAuth consent screen”, choose External, fill in the app name and your email, and add your own Google address under Test users.",
-    "In “Credentials → Create credentials → OAuth client ID”, choose Desktop app. Copy the client ID and the client secret.",
-    "In TaDaMoo, open Connectors, install “google-services”, and paste the two values when it asks.",
-    "Press “Add account”: a Google page opens, you sign in and allow access. Done.",
-    "While the app stays in Testing mode, Google asks you to sign in again every 7 days. Publishing the app (even unverified) removes this.",
+    "Open Google's page developers.google.com/workspace/guides/configure-mcp-servers and use “Quick setup for personal use”.",
+    "Create the client there, type Desktop app. Google gives you a Client ID and a Client secret.",
+    "After Save, press the Google button: TaDaMoo adds Gmail, Calendar and Drive and shows them in Connectors.",
+    "On each of the three press “Client”, paste the two values and save.",
+    "Then press “Sign in”: a Google page opens, you sign in and allow access. Done.",
   ];
+  const GOOGLE_SERVERS = [["google-gmail", "https://gmailmcp.googleapis.com/mcp/v1"], ["google-calendar", "https://calendarmcp.googleapis.com/mcp/v1"], ["google-drive", "https://drivemcp.googleapis.com/mcp/v1"]];   // Google's own servers
   // Italian, when the page is in Italian: the wizard's own sentences, by their English text; a sentence with numbers or names in it has {0}, {1} where they go
   const IT = {
     "Italian": "Italiano",
@@ -51,13 +50,12 @@
     "Do it alone": "Fa da solo",
     "It does what is needed without asking. Fastest, but trust it first.": "Fa quello che serve senza chiedere. È il più veloce, ma prima fidati.",
     "All": "Tutti",
-    "Open console.cloud.google.com and create a project (any name).": "Apri console.cloud.google.com e crea un progetto (il nome non conta).",
-    "In “APIs & Services → Library”, turn on the APIs you want: Gmail, Calendar, Drive, Docs, Sheets, Slides, People (contacts), Tasks.": "In «API e servizi → Libreria» attiva le API che vuoi: Gmail, Calendar, Drive, Documenti, Fogli, Presentazioni, People (contatti), Tasks.",
-    "In “OAuth consent screen”, choose External, fill in the app name and your email, and add your own Google address under Test users.": "In «Schermata di consenso OAuth» scegli Esterno, scrivi il nome dell'app e la tua email, e aggiungi il tuo indirizzo Google tra gli utenti di prova.",
-    "In “Credentials → Create credentials → OAuth client ID”, choose Desktop app. Copy the client ID and the client secret.": "In «Credenziali → Crea credenziali → ID client OAuth» scegli App desktop. Copia l'ID client e il segreto client.",
-    "In TaDaMoo, open Connectors, install “google-services”, and paste the two values when it asks.": "In TaDaMoo apri Connettori, installa «google-services» e incolla i due valori quando li chiede.",
-    "Press “Add account”: a Google page opens, you sign in and allow access. Done.": "Premi «Aggiungi account»: si apre una pagina di Google, accedi e consenti l'accesso. Fatto.",
-    "While the app stays in Testing mode, Google asks you to sign in again every 7 days. Publishing the app (even unverified) removes this.": "Finché l'app resta in modalità di prova, Google chiede di accedere di nuovo ogni 7 giorni. Pubblicare l'app (anche non verificata) lo evita.",
+    "Open Google's page developers.google.com/workspace/guides/configure-mcp-servers and use “Quick setup for personal use”.": "Apri la pagina di Google developers.google.com/workspace/guides/configure-mcp-servers e usa «Quick setup for personal use».",
+    "Create the client there, type Desktop app. Google gives you a Client ID and a Client secret.": "Crea lì il client, di tipo App desktop. Google ti dà un Client ID e un Client secret.",
+    "After Save, press the Google button: TaDaMoo adds Gmail, Calendar and Drive and shows them in Connectors.": "Dopo Salva, premi il pulsante Google: TaDaMoo aggiunge Gmail, Calendar e Drive e li mostra in Connettori.",
+    "On each of the three press “Client”, paste the two values and save.": "Su ognuno dei tre premi «Client», incolla i due valori e salva.",
+    "Then press “Sign in”: a Google page opens, you sign in and allow access. Done.": "Poi premi «Accedi»: si apre una pagina di Google, accedi e consenti l'accesso. Fatto.",
+    "Google could not be added: ": "Non è stato possibile aggiungere Google: ",
     "Set up TaDaMoo": "Configura TaDaMoo",
     "Close the setup wizard": "Chiudi la configurazione guidata",
     "Close": "Chiudi",
@@ -129,6 +127,16 @@
     "Service": "Servizio",
     "Model": "Modello",
     "API key": "Chiave API",
+    "Address": "Indirizzo",
+    "Already filled in for the known services. Change it only if yours is another one.": "Già compilato per i servizi conosciuti. Cambialo solo se il tuo è diverso.",
+    "Models of this service": "Modelli di questo servizio",
+    "Load the models": "Carica modelli",
+    "Loading the models…": "Carico i modelli…",
+    "Write the address first.": "Scrivi prima l'indirizzo.",
+    "Paste the API key first.": "Incolla prima la chiave API.",
+    "{0} models: choose one from the list.": "{0} modelli: scegline uno dall'elenco.",
+    "The service lists no models: write the name by hand.": "Il servizio non elenca modelli: scrivi il nome a mano.",
+    "The models could not be loaded: ": "Non è stato possibile caricare i modelli: ",
     "already saved: leave empty to keep it": "già salvata: lascia vuoto per tenerla",
     "paste the key here": "incolla qui la chiave",
     "No key yet? ": "Non hai ancora una chiave? ",
@@ -250,6 +258,7 @@
       else if (act === "next") next();
       else if (act === "fresh") fresh();
       else if (act === "test") testKey(b.dataset.which);
+      else if (act === "models") listModels(b.dataset.which);
       else if (act === "refresh") loadModels(true);
       else if (act === "save") save();
       else if (act === "cancel-dl") api("api/setup/queue/cancel", {}).then(({ j }) => paintQueue(j));
@@ -276,7 +285,7 @@
     if (!r.ok) { msg(errOf(r, j), "err"); return; }
     const def = j.defaults, draft = j.draft && j.draft.answers ? j.draft : null;
     S = { info: j, step: draft ? Math.max(0, Math.min(STEPS.length - 1, draft.step || 0)) : 0, keys: { cloud: "", backup: "" }, hf: null,
-          filter: "all", uncensored: false, test: {}, applied: null, resumed: !!draft, poll: 0,
+          filter: "all", uncensored: false, test: {}, list: {}, applied: null, resumed: !!draft, poll: 0,
           a: { path: def.path, models_dir: def.models_dir, voice_dir: def.path === "engine" ? def.voice_dir : def.voice_dir_cloud, model: null, model_ack: true,
                primary: def.primary, cloud: def.cloud, cloud_model: def.cloud_model, backup_on: false,
                backup: def.backup, backup_model: def.backup_model, voice: def.voice, language: def.language, stt: def.stt, tts: def.tts,
@@ -320,6 +329,7 @@
     if (name === "primary" && a.primary === "cloud" && !S.keys.cloud && !hasKey(a.cloud)) {
       msg(tx("Paste the API key of {0}, or choose another way to answer.", kindLabel(a.cloud)), "err"); return;
     }
+    if (name === "primary" && (a.primary === "cloud" && !addressOf("cloud") || a.backup_on && !addressOf("backup"))) { msg("Write the address first.", "err"); return; }
     if (name === "voice" && a.voice && a.voice_dl) {
       const items = voiceItems();
       if (items.length && !await queue(items)) return;
@@ -451,18 +461,43 @@
   }
   function keyBlock(which) {
     const a = S.a, kind = a[which], k = S.info.llm.kinds.find(x => x.type === kind) || {}, t = S.test[which];
+    const L = S.list[which] || {};
+    const keyField = [field(`su-${which}-key`, "API key", h("input", { id: `su-${which}-key`, type: "password", autocomplete: "off", "data-key": which, value: S.keys[which],
+      placeholder: hasKey(kind) ? "already saved: leave empty to keep it" : "paste the key here" })),
+    k.console ? h("p", { class: "help" }, "No key yet? ", link("Create a free account and a key", k.console), ", then paste it here.") : null];
     return h("div", { class: "su-key" },
       field(`su-${which}-kind`, "Service", select(`su-${which}-kind`, which, S.info.llm.kinds.map(x => [x.type, x.label]), kind)),
+      field(`su-${which}-url`, "Address", h("input", { id: `su-${which}-url`, type: "url", "data-k": which + "_url", value: addressOf(which), placeholder: k.base_url || "https://…/v1", spellcheck: "false", autocomplete: "off" }),
+        "Already filled in for the known services. Change it only if yours is another one."),
+      keyField,
       field(`su-${which}-model`, "Model", h("input", { id: `su-${which}-model`, "data-k": which + "_model", value: a[which + "_model"], spellcheck: "false" })),
-      field(`su-${which}-key`, "API key", h("input", { id: `su-${which}-key`, type: "password", autocomplete: "off", "data-key": which, value: S.keys[which],
-        placeholder: hasKey(kind) ? "already saved: leave empty to keep it" : "paste the key here" })),
-      k.console ? h("p", { class: "help" }, "No key yet? ", link("Create a free account and a key", k.console), ", then paste it here.") : null,
+      L.models && L.models.length ? field(`su-${which}-pick`, "Models of this service", select(`su-${which}-pick`, which + "_model",
+        [...(L.models.some(m => m.id === a[which + "_model"]) ? [] : [[a[which + "_model"], "—"]]), ...L.models.map(m => [m.id, m.label && m.label !== m.id ? `${m.label} (${m.id})` : m.id])], a[which + "_model"])) : null,
+      h("div", { class: "setactions" }, btn("Load the models", "models", "", { "data-which": which }), h("span", { class: "su-test", role: "status", "data-kind": L.kind || "", text: L.text || "" })),
       h("div", { class: "setactions" }, btn("Try it", "test", "", { "data-which": which }), h("span", { class: "su-test", "data-kind": t ? (t.ok ? "ok" : "err") : "", text: t ? t.text : "" })));
   }
-  async function testKey(which) {
-    const a = S.a, kind = a[which], body = { type: kind, model: a[which + "_model"], api_key: S.keys[which] };
-    const saved = S.info.llm.providers.find(p => p.type === kind);
+  const savedOf = kind => S.info.llm.providers.find(p => p.type === kind);
+  /* the address: what the person typed, else the saved provider's, else the service's own */
+  const addressOf = which => { const kind = S.a[which]; return S.a[which + "_url"] || (savedOf(kind) || {}).base_url || (S.info.llm.kinds.find(x => x.type === kind) || {}).base_url || ""; };
+  function formOf(which) {
+    const kind = S.a[which], body = { type: kind, base_url: addressOf(which), model: S.a[which + "_model"], api_key: S.keys[which] }, saved = savedOf(kind);
     if (!body.api_key && saved) body.id = saved.id;
+    return body;
+  }
+  /* the models the service lists, asked with the address and the key as they are written now; nothing is saved */
+  async function listModels(which) {
+    const body = formOf(which), kind = S.a[which];
+    const say = (text, k2, models) => { if (!S || S.a[which] !== kind) return; S.list[which] = { text, kind: k2, models }; paint(); };
+    if (!body.base_url) { say("Write the address first.", "err"); return; }
+    if (!body.api_key && !hasKey(kind) && kind !== "openai_compat") { say("Paste the API key first.", "err"); return; }
+    say("Loading the models…", "");
+    const { r, j } = await api("api/llm/models", body);
+    const models = r.ok ? j.models || [] : [];
+    if (r.ok) say(models.length ? tx("{0} models: choose one from the list.", models.length) : "The service lists no models: write the name by hand.", models.length ? "ok" : "err", models);
+    else say(tr("The models could not be loaded: ") + ((j.error && (j.error.message || j.error)) || errOf(r, j)), "err");
+  }
+  async function testKey(which) {
+    const body = formOf(which);
     S.test[which] = { ok: false, text: "Trying…" }; paint();
     const { r, j } = await api("api/llm/try", body);
     S.test[which] = r.ok && j.ok ? { ok: true, text: tx("It answers ({0} ms).", nfmt(j.ms || 0, 0)) } : { ok: false, text: tr("It does not answer: ") + (j.error ? (j.error.message || j.error) : errOf(r, j)) };
@@ -558,7 +593,16 @@
     paint();
     document.dispatchEvent(new CustomEvent("tadamoo:setup-saved"));
   }
-  function connect(q) {
+  /* Google's servers are not in the catalogue: they are added by their address (nothing is contacted), then shown for the client and the sign-in */
+  async function connect(q) {
+    if (q === "google-") {
+      const have = await api("api/import"), names = new Set((((have.j || {}).kinds || {}).mcp || []).map(x => x.name));
+      for (const [server, path] of GOOGLE_SERVERS) {
+        if (names.has(server)) continue;
+        const { r, j } = await api("api/import/mcp/import", { path, server });
+        if (!r.ok) { msg(tr("Google could not be added: ") + errOf(r, j), "err"); return; }
+      }
+    }
     document.getElementById("su").close();
     if (window.connectorsUi) connectorsUi.open("mcp_server", q);
   }
@@ -610,7 +654,7 @@
     else if (el.dataset.k) {
       const k = el.dataset.k;
       a[k] = el.type === "checkbox" ? el.checked : el.value;
-      if (k === "cloud" || k === "backup") { a[k + "_model"] = (S.info.llm.kinds.find(x => x.type === el.value) || {}).model || ""; S.test[k] = null; }
+      if (k === "cloud" || k === "backup") { a[k + "_model"] = (S.info.llm.kinds.find(x => x.type === el.value) || {}).model || ""; a[k + "_url"] = ""; S.test[k] = null; S.list[k] = null; }
       if (k === "models_dir" && e.type === "change") a.voice_dir = el.value.replace(/[\\/]+$/, "") + sep() + "voice";
       if (el.type === "checkbox" || el.tagName === "SELECT" || k === "models_dir" && e.type === "change") paint();
     }

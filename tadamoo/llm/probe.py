@@ -42,6 +42,28 @@ def _address(prov: Dict[str, Any], chat: bool = False) -> str:
     return ((prov.get("base_url") or "").strip() or spec.get("base_url") or "").rstrip("/")
 
 
+# Qwen Cloud's list of models gives names only: the longest context and the longest answer are those of its own page
+# (docs.qwencloud.com, "Text generation models", read on 2026-12-27). A model that is not here stays without a number.
+_K = 1000
+QWEN_LIMITS = (                                                      # the start of the name, context, longest answer (0: the page does not say)
+    ("qwen4-max", 1000 * _K, 131072), ("qwen4-35b-a3b", 1000 * _K, 128 * _K), ("qwen3.8-max", 1000 * _K, 128 * _K), ("qwen3.8-flash", 1000 * _K, 128 * _K),
+    ("qwen3.7-max", 1000 * _K, 64 * _K), ("qwen3.7-plus", 1000 * _K, 64 * _K), ("qwen3.7-flash", 1000 * _K, 64 * _K),
+    ("qwen3.6-plus", 1000 * _K, 64 * _K), ("qwen3.6-flash", 1000 * _K, 64 * _K), ("qwen3.5-plus", 1000 * _K, 64 * _K), ("qwen3.5-flash", 1000 * _K, 64 * _K),
+    ("deepseek-v4", 1000 * _K, 384 * _K), ("glm-5.3", 1000 * _K, 0), ("glm-5.2", 1000 * _K, 0), ("glm-5.1", 198 * _K, 0),
+    ("kimi-k3", 1000 * _K, 0), ("kimi-k2", 256 * _K, 0), ("minimax-m2.5", 200 * _K, 0))
+
+
+def _documented(m: Dict[str, Any]) -> Dict[str, Any]:
+    """A model of the list with the numbers of the documentation, marked `from: docs`, when the list itself gives no context."""
+    if m.get("context"):
+        return m
+    name = str(m.get("id") or "").lower().split("/")[-1]
+    for start, context, longest in QWEN_LIMITS:
+        if name == start or name.startswith((start + "-", start + ".")):
+            return {**m, "context": context, **({"max_output": longest} if longest else {}), "from": "docs"}
+    return m
+
+
 def list_models(prov: Dict[str, Any]) -> List[Dict[str, str]]:
     """The models the provider lists (`id` and `label`), asked in the provider's own way. Raises RuntimeError with a message fit for the person."""
     spec = TYPES.get(prov.get("type") or "", {})
@@ -61,7 +83,8 @@ def list_models(prov: Dict[str, Any]) -> List[Dict[str, str]]:
             return _p._anthropic_models(base, key)
         if api == "gemini":
             return _p._gemini_models(base, key, token)
-        return _p._openai_models(base, token or key)
+        rows = _p._openai_models(base, token or key)
+        return [_documented(m) for m in rows] if prov.get("type") in ("qwen", "qwen_plan") or "aliyuncs.com" in base else rows
     except requests.HTTPError as exc:
         raise RuntimeError(clean(_detail(exc.response) if exc.response is not None else str(exc), prov)) from None
     except requests.RequestException as exc:

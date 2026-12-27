@@ -93,6 +93,14 @@ def connectors_line(names) -> str:
     return PROMPT_LINE
 
 
+def settings_line(names) -> str:
+    """What the model is told about its own settings: where the dictionary is, and the tools that search it; "" without them."""
+    if "settings_change" not in set(names):
+        return ""
+    from tadamoo.integrations.settings_tools import PROMPT_LINE
+    return PROMPT_LINE
+
+
 def web_line(names) -> str:
     """What the model is told about the web: it can go there. Built from the tools that are registered, so it never names one that is not there."""
     have = set(names)
@@ -112,7 +120,7 @@ def _band_text(exact: bool) -> str:
 
 def self_model(*, model: str, window: int, mask_at: float, compaction_at: float, compaction: bool, max_turns: int, max_tokens: Optional[int],
                max_seconds: Optional[float], absent: List[str], lessons: str, knowledge: bool = False, council: str = "", documents: bool = False, voice: str = "", editing: str = "", web: str = "", long_words: int = 0,
-               limits: str = "", engine: str = "", developed: str = "", connectors: str = "") -> str:
+               limits: str = "", engine: str = "", developed: str = "", connectors: str = "", settings: str = "") -> str:
     """The fixed block "what you are": the limits and the habits of the harness around the model, in plain sentences."""
     steps = f"{max_turns} steps per answer" if max_turns and max_turns > 0 else "no limit on the steps of an answer"
     budgets = [steps]
@@ -179,6 +187,8 @@ def self_model(*, model: str, window: int, mask_at: float, compaction_at: float,
         lines.append(council)
     if lessons:
         lines.append(f"- Lessons from earlier work are kept in {lessons}; relevant ones are shown to you at the start of a task as advice, not as orders.")
+    if settings:
+        lines.append(settings)                              # "configured by talking" (docs/setting-dictionary.md)
     if connectors:
         lines.append(connectors)                            # connectors come before code (tadamoo/integrations/connector_tools.py)
     if developed:

@@ -1,0 +1,3506 @@
+{
+ "live": {
+  "speech": [
+   {
+    "id": "kokoro",
+    "specs": [
+     {
+      "id": "split",
+      "kind": "bool",
+      "default": false,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "split_chars",
+      "kind": "int",
+      "min": 60,
+      "max": 400,
+      "step": 10,
+      "default": 200,
+      "scope": "read",
+      "group": "text"
+     }
+    ]
+   },
+   {
+    "id": "piper",
+    "specs": [
+     {
+      "id": "split",
+      "kind": "bool",
+      "default": false,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "split_chars",
+      "kind": "int",
+      "min": 60,
+      "max": 400,
+      "step": 10,
+      "default": 200,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "noise_scale",
+      "kind": "float",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.01,
+      "default": 0.667,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "noise_w_scale",
+      "kind": "float",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.01,
+      "default": 0.8,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "volume",
+      "kind": "float",
+      "min": 0.2,
+      "max": 2.0,
+      "step": 0.05,
+      "default": 1.0,
+      "scope": "read",
+      "group": "voice"
+     }
+    ]
+   },
+   {
+    "id": "xtts",
+    "specs": [
+     {
+      "id": "split",
+      "kind": "bool",
+      "default": false,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "split_chars",
+      "kind": "int",
+      "min": 60,
+      "max": 400,
+      "step": 10,
+      "default": 200,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "temperature",
+      "kind": "float",
+      "min": 0.1,
+      "max": 1.5,
+      "step": 0.05,
+      "default": 0.75,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "top_k",
+      "kind": "int",
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "default": 50,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "top_p",
+      "kind": "float",
+      "min": 0.1,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.85,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "repetition_penalty",
+      "kind": "float",
+      "min": 1.0,
+      "max": 20.0,
+      "step": 0.5,
+      "default": 10.0,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "length_penalty",
+      "kind": "float",
+      "min": 0.5,
+      "max": 2.0,
+      "step": 0.1,
+      "default": 1.0,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "max_ref_length",
+      "kind": "int",
+      "min": 6,
+      "max": 30,
+      "step": 1,
+      "default": 30,
+      "scope": "clone",
+      "group": "sample"
+     },
+     {
+      "id": "gpt_cond_len",
+      "kind": "int",
+      "min": 3,
+      "max": 30,
+      "step": 1,
+      "default": 6,
+      "scope": "clone",
+      "group": "sample"
+     },
+     {
+      "id": "sound_norm_refs",
+      "kind": "bool",
+      "default": false,
+      "scope": "clone",
+      "group": "sample"
+     }
+    ]
+   },
+   {
+    "id": "qwen3tts",
+    "specs": [
+     {
+      "id": "split",
+      "kind": "bool",
+      "default": false,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "split_chars",
+      "kind": "int",
+      "min": 60,
+      "max": 400,
+      "step": 10,
+      "default": 200,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "instruct",
+      "kind": "text",
+      "max": 200,
+      "default": "",
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "temperature",
+      "kind": "float",
+      "min": 0.1,
+      "max": 1.5,
+      "step": 0.05,
+      "default": 0.9,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "top_k",
+      "kind": "int",
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "default": 50,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "top_p",
+      "kind": "float",
+      "min": 0.1,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 1.0,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "repetition_penalty",
+      "kind": "float",
+      "min": 1.0,
+      "max": 2.0,
+      "step": 0.05,
+      "default": 1.05,
+      "scope": "read",
+      "group": "voice"
+     }
+    ]
+   },
+   {
+    "id": "orpheus",
+    "specs": [
+     {
+      "id": "split",
+      "kind": "bool",
+      "default": false,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "split_chars",
+      "kind": "int",
+      "min": 60,
+      "max": 400,
+      "step": 10,
+      "default": 200,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "temperature",
+      "kind": "float",
+      "min": 0.1,
+      "max": 1.5,
+      "step": 0.05,
+      "default": 0.6,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "top_p",
+      "kind": "float",
+      "min": 0.1,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.95,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "repetition_penalty",
+      "kind": "float",
+      "min": 1.0,
+      "max": 2.0,
+      "step": 0.05,
+      "default": 1.1,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "max_new_tokens",
+      "kind": "int",
+      "min": 500,
+      "max": 6000,
+      "step": 100,
+      "default": 3500,
+      "scope": "read",
+      "group": "length"
+     }
+    ]
+   },
+   {
+    "id": "dia",
+    "specs": [
+     {
+      "id": "split",
+      "kind": "bool",
+      "default": false,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "split_chars",
+      "kind": "int",
+      "min": 60,
+      "max": 400,
+      "step": 10,
+      "default": 200,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "guidance_scale",
+      "kind": "float",
+      "min": 1.0,
+      "max": 8.0,
+      "step": 0.5,
+      "default": 3.0,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "temperature",
+      "kind": "float",
+      "min": 0.5,
+      "max": 2.5,
+      "step": 0.1,
+      "default": 1.8,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "top_p",
+      "kind": "float",
+      "min": 0.1,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.9,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "top_k",
+      "kind": "int",
+      "min": 1,
+      "max": 100,
+      "step": 1,
+      "default": 45,
+      "scope": "read",
+      "group": "voice"
+     },
+     {
+      "id": "max_new_tokens",
+      "kind": "int",
+      "min": 500,
+      "max": 6000,
+      "step": 100,
+      "default": 3072,
+      "scope": "read",
+      "group": "length"
+     }
+    ]
+   },
+   {
+    "id": "zonos3",
+    "specs": [
+     {
+      "id": "split",
+      "kind": "bool",
+      "default": false,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "split_chars",
+      "kind": "int",
+      "min": 60,
+      "max": 400,
+      "step": 10,
+      "default": 200,
+      "scope": "read",
+      "group": "text"
+     }
+    ]
+   },
+   {
+    "id": "zonos3full",
+    "specs": [
+     {
+      "id": "split",
+      "kind": "bool",
+      "default": false,
+      "scope": "read",
+      "group": "text"
+     },
+     {
+      "id": "split_chars",
+      "kind": "int",
+      "min": 60,
+      "max": 400,
+      "step": 10,
+      "default": 200,
+      "scope": "read",
+      "group": "text"
+     }
+    ]
+   }
+  ],
+  "llm": [
+   {
+    "id": "chat",
+    "label": "Chat"
+   },
+   {
+    "id": "executor",
+    "label": "Executor (the agent's loop)"
+   },
+   {
+    "id": "voice",
+    "label": "Voice (copilot, meetings, calls, avatar)"
+   },
+   {
+    "id": "planner",
+    "label": "Planner (re-plan, alignment, waiting conditions, targets)"
+   },
+   {
+    "id": "memory",
+    "label": "Memories (personal memories, personality learning, conversation cards)"
+   },
+   {
+    "id": "skills",
+    "label": "Skills (from conversations and plans, parameters, imports)"
+   },
+   {
+    "id": "compaction",
+    "label": "Context compaction"
+   },
+   {
+    "id": "technical",
+    "label": "Technical session (quick jobs)"
+   },
+   {
+    "id": "eval",
+    "label": "Evaluation"
+   },
+   {
+    "id": "router",
+    "label": "Messages during a task (router)"
+   },
+   {
+    "id": "pipeline",
+    "label": "Checks of the answer (pipeline)"
+   },
+   {
+    "id": "triage",
+    "label": "Plan events (triage)"
+   },
+   {
+    "id": "relevance",
+    "label": "Relevance of excerpts"
+   },
+   {
+    "id": "interruption",
+    "label": "Voice interruptions (what to do when the person speaks over the avatar)"
+   },
+   {
+    "id": "voice_desktop",
+    "label": "Desktop voice control (direct or agent, risky action)"
+   },
+   {
+    "id": "rag_enrich",
+    "label": "Knowledge archives (summaries and questions)"
+   },
+   {
+    "id": "self_author",
+    "label": "Self-improvement (studies a limit of TaDaMoo, writes the proposed change)"
+   },
+   {
+    "id": "self_judge",
+    "label": "Self-improvement (checks a proposed change before the person sees it)"
+   },
+   {
+    "id": "external",
+    "label": "Other programs (OpenAI and Anthropic interfaces)"
+   }
+  ]
+ },
+ "settings": {
+  "app.commit_counts_page_file_max.value": {
+   "default": true,
+   "file": "machine.json",
+   "key": "commit_counts_page_file_max"
+  },
+  "app.free_share.value": {
+   "default": 0.15,
+   "file": "machine.json",
+   "key": "free_share"
+  },
+  "app.lang": {
+   "default": "en",
+   "file": "prefs.json",
+   "key": "lang"
+  },
+  "assistant.empty_retry": {
+   "default": true,
+   "file": "intake.json",
+   "key": "empty_retry"
+  },
+  "assistant.intake": {
+   "default": "off",
+   "file": "intake.json",
+   "key": "intake"
+  },
+  "assistant.loop_first": {
+   "default": 3000,
+   "file": "intake.json",
+   "key": "loop_first"
+  },
+  "assistant.loop_repeats": {
+   "default": 3,
+   "file": "intake.json",
+   "key": "loop_repeats"
+  },
+  "assistant.loop_step": {
+   "default": 1500,
+   "file": "intake.json",
+   "key": "loop_step"
+  },
+  "assistant.loop_unit": {
+   "default": 40,
+   "file": "intake.json",
+   "key": "loop_unit"
+  },
+  "assistant.loop_watch": {
+   "default": true,
+   "file": "intake.json",
+   "key": "loop_watch"
+  },
+  "assistant.optimize_prompt": {
+   "default": false,
+   "untried": true
+  },
+  "assistant.side_call_tokens": {
+   "default": 6000,
+   "file": "intake.json",
+   "key": "side_call_tokens"
+  },
+  "assistant.suggestions": {
+   "default": true,
+   "file": "intake.json",
+   "key": "optimize_prompt"
+  },
+  "billion.compress": {
+   "default": false,
+   "file": "billion-context.json",
+   "key": "compress"
+  },
+  "billion.enabled": {
+   "default": true,
+   "file": "billion-context.json",
+   "key": "enabled"
+  },
+  "billion.port": {
+   "default": 18788,
+   "file": "billion-context.json",
+   "key": "port"
+  },
+  "calls.brain.effort": {
+   "default": "",
+   "file": "voice.json",
+   "key": "calls.brain.effort"
+  },
+  "calls.brain.mode": {
+   "default": "",
+   "file": "voice.json",
+   "key": "calls.brain.mode"
+  },
+  "calls.brain.tools": {
+   "default": [],
+   "file": "voice.json",
+   "key": "calls.brain.tools"
+  },
+  "calls.closing_seconds": {
+   "default": 10,
+   "file": "voice.json",
+   "key": "calls.closing_seconds"
+  },
+  "calls.cloud.stt": {
+   "default": "",
+   "file": "voice.json",
+   "key": "cloud_speech.stt"
+  },
+  "calls.cloud.tts": {
+   "default": "",
+   "file": "voice.json",
+   "key": "cloud_speech.tts"
+  },
+  "calls.default_persona.name": {
+   "default": "",
+   "file": "voice.json",
+   "key": "calls.default_persona.name"
+  },
+  "calls.duplex": {
+   "default": "",
+   "file": "voice.json",
+   "key": "calls.duplex"
+  },
+  "calls.interruptions.same": {
+   "default": true,
+   "file": "voice.json",
+   "key": "calls.interruptions.interrupt_min_voice_s"
+  },
+  "calls.language.same": {
+   "default": true,
+   "file": "voice.json",
+   "key": "calls.language.follow"
+  },
+  "calls.listen": {
+   "default": "",
+   "file": "voice.json",
+   "key": "calls.listen"
+  },
+  "calls.persona": {
+   "default": "@chat",
+   "file": "voice.json",
+   "key": "calls.persona"
+  },
+  "calls.speak_first": {
+   "default": "agent",
+   "file": "voice.json",
+   "key": "calls.speak_first"
+  },
+  "calls.voice.engine": {
+   "default": "",
+   "file": "voice.json",
+   "key": "calls.voice.engine"
+  },
+  "calls.voice.name": {
+   "default": "",
+   "file": "voice.json",
+   "key": "calls.voice.name"
+  },
+  "capabilities.apps": {
+   "default": {
+    "on": [],
+    "display": "panel",
+    "tool_calls": "run"
+   },
+   "file": "capabilities/settings.json",
+   "key": "apps.display"
+  },
+  "capabilities.off": {
+   "default": [],
+   "untried": true
+  },
+  "capabilities.skill_dirs": {
+   "default": [],
+   "file": "capabilities/settings.json",
+   "key": "skill_dirs"
+  },
+  "capabilities.visual": {
+   "default": "builtin",
+   "file": "capabilities/settings.json",
+   "key": "visual"
+  },
+  "chat.abstract_keep": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.abstract_keep"
+  },
+  "chat.abstract_on": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.abstract_on"
+  },
+  "chat.auto_continue": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.auto_continue"
+  },
+  "chat.charts": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.charts"
+  },
+  "chat.code_keep": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.code_keep"
+  },
+  "chat.code_mode": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.code_mode"
+  },
+  "chat.cold_tools": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.cold_tools"
+  },
+  "chat.context_patterns": {
+   "default": null,
+   "untried": true
+  },
+  "chat.effort": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.effort"
+  },
+  "chat.end_turn_bias": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.end_turn_bias"
+  },
+  "chat.format": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.format"
+  },
+  "chat.frequency_penalty": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.frequency_penalty"
+  },
+  "chat.frequent_tools": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.frequent_tools"
+  },
+  "chat.images": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.images"
+  },
+  "chat.max_answer_tokens": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.max_answer_tokens"
+  },
+  "chat.max_tokens": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.max_tokens"
+  },
+  "chat.max_turns": {
+   "default": -1,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.max_turns"
+  },
+  "chat.min_p": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.min_p"
+  },
+  "chat.penalty_last_n": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.penalty_last_n"
+  },
+  "chat.policy": {
+   "default": "compact",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.policy"
+  },
+  "chat.presence_penalty": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.presence_penalty"
+  },
+  "chat.reasoning_budget_tokens": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.reasoning_budget_tokens"
+  },
+  "chat.repetition_penalty": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.repetition_penalty"
+  },
+  "chat.retries": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.retries"
+  },
+  "chat.schema": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.schema"
+  },
+  "chat.schema_name": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.schema_name"
+  },
+  "chat.seed": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.seed"
+  },
+  "chat.show_reasoning": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.show_reasoning"
+  },
+  "chat.show_tooling": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.show_tooling"
+  },
+  "chat.stop": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.stop"
+  },
+  "chat.system": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.system"
+  },
+  "chat.temperature": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.temperature"
+  },
+  "chat.threshold": {
+   "default": 80,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.threshold"
+  },
+  "chat.top_k": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.top_k"
+  },
+  "chat.top_p": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.top_p"
+  },
+  "chat.words_per_token": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.words_per_token"
+  },
+  "chat_access.autonomy": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.autonomy"
+  },
+  "chat_access.browser_override": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.browser_override"
+  },
+  "chat_access.darkweb": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.darkweb"
+  },
+  "chat_access.darkweb_leaks": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.darkweb_leaks"
+  },
+  "chat_access.darkweb_navigation": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.darkweb_navigation"
+  },
+  "chat_access.darkweb_read": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.darkweb_read"
+  },
+  "chat_access.darkweb_search": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.darkweb_search"
+  },
+  "chat_access.darkweb_watches": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.darkweb_watches"
+  },
+  "chat_access.reader_override": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.reader_override"
+  },
+  "chat_billion.billion_compress": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.billion_compress"
+  },
+  "chat_billion.billion_on": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.billion_on"
+  },
+  "chat_billion.billion_port": {
+   "default": null,
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.billion_port"
+  },
+  "checks.budget_grace": {
+   "default": true,
+   "file": "gate.json",
+   "key": "budget_grace"
+  },
+  "checks.chat_notes": {
+   "default": {
+    "completion_check": false,
+    "course": false,
+    "todo_open": false
+   },
+   "file": "gate.json",
+   "key": "chat_notes.todo_open"
+  },
+  "checks.error_classifier": {
+   "default": true,
+   "file": "gate.json",
+   "key": "error_classifier"
+  },
+  "checks.verify_commands": {
+   "default": [],
+   "file": "gate.json",
+   "key": "verify_commands"
+  },
+  "checks.verify_gate": {
+   "default": "always",
+   "file": "gate.json",
+   "key": "verify_gate"
+  },
+  "checks.verify_rounds": {
+   "default": 3,
+   "file": "gate.json",
+   "key": "verify_rounds"
+  },
+  "coding.folder_checks": {
+   "file": "coding.json",
+   "key": "projects.c:/projects/tadamoo/merge-basalt.accepted"
+  },
+  "computer.backend": {
+   "default": "auto",
+   "file": "computer.json",
+   "key": "backend"
+  },
+  "computer.enabled": {
+   "default": true,
+   "file": "computer.json",
+   "key": "enabled"
+  },
+  "computer.monitor": {
+   "default": 0,
+   "file": "computer.json",
+   "key": "monitor"
+  },
+  "contacts.categories": {
+   "file": "contacts.json",
+   "key": "permission_categories"
+  },
+  "contacts.groups": {
+   "file": "contacts.json",
+   "key": "permission_categories"
+  },
+  "contacts.items": {
+   "file": "contacts.json",
+   "key": "contacts"
+  },
+  "contacts.types": {
+   "untried": true
+  },
+  "council.council_auto": {
+   "default": "ask",
+   "file": "llm_providers.json",
+   "key": "council.council_auto"
+  },
+  "council.max_calls": {
+   "default": 0,
+   "file": "llm_providers.json",
+   "key": "council.max_calls"
+  },
+  "council.rounds": {
+   "default": 3,
+   "file": "llm_providers.json",
+   "key": "council.rounds"
+  },
+  "darkweb.darkweb": {
+   "default": false,
+   "file": "darkweb/darkweb.json",
+   "key": "darkweb"
+  },
+  "darkweb.leak_archives": {
+   "default": true,
+   "file": "darkweb/darkweb.json",
+   "key": "leak_archives"
+  },
+  "darkweb.navigation": {
+   "default": "default",
+   "file": "darkweb/darkweb.json",
+   "key": "navigation"
+  },
+  "darkweb.read": {
+   "default": true,
+   "file": "darkweb/darkweb.json",
+   "key": "read"
+  },
+  "darkweb.search": {
+   "default": true,
+   "file": "darkweb/darkweb.json",
+   "key": "search"
+  },
+  "darkweb.watches": {
+   "default": false,
+   "file": "darkweb/darkweb.json",
+   "key": "watches"
+  },
+  "function.auto_approve": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_auto_approve"
+  },
+  "function.chat_summary": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_chat_summary"
+  },
+  "function.compaction": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_compaction"
+  },
+  "function.completion_check": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_completion_check"
+  },
+  "function.connector_review": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_connector_review"
+  },
+  "function.conversation_card": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_conversation_card"
+  },
+  "function.diagram_fix": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_diagram_fix"
+  },
+  "function.guidelines_merge": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_guidelines_merge"
+  },
+  "function.inject_screen": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_inject_screen"
+  },
+  "function.interruption": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_interruption"
+  },
+  "function.judge": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_judge"
+  },
+  "function.lessons": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_lessons"
+  },
+  "function.memory_extract": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_memory_extract"
+  },
+  "function.memory_rank": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_memory_rank"
+  },
+  "function.merge_assist": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_merge_assist"
+  },
+  "function.mod_author": {
+   "default": "max",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_mod_author"
+  },
+  "function.optimize": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_optimize"
+  },
+  "function.persona_learning": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_persona_learning"
+  },
+  "function.plan_wait": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_plan_wait"
+  },
+  "function.planner_alignment": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_planner_alignment"
+  },
+  "function.progress": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_progress"
+  },
+  "function.rag_discover": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_rag_discover"
+  },
+  "function.recall_queries": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_recall_queries"
+  },
+  "function.router": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_router"
+  },
+  "function.skill_author": {
+   "default": "max",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_skill_author"
+  },
+  "function.skill_describe": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_skill_describe"
+  },
+  "function.skill_values": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_skill_values"
+  },
+  "function.suggestions": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_suggestions"
+  },
+  "function.tool_extract": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_tool_extract"
+  },
+  "function.triage": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_triage"
+  },
+  "heavy.linger_s": {
+   "default": 120,
+   "file": "heavy-swap.json",
+   "key": "linger_s"
+  },
+  "heavy.mode": {
+   "default": "ask",
+   "file": "heavy-swap.json",
+   "key": "mode"
+  },
+  "heavy.provider": {
+   "default": "",
+   "file": "heavy-swap.json",
+   "key": "provider"
+  },
+  "home.alarm.armed": {
+   "default": false,
+   "file": "smarthome.json",
+   "key": "alarm.armed"
+  },
+  "home.alarm.emergency_call.address": {
+   "default": "",
+   "file": "smarthome.json",
+   "key": "alarm.emergency_call.address"
+  },
+  "home.alarm.emergency_call.confirm.on_timeout": {
+   "default": "call",
+   "file": "smarthome.json",
+   "key": "alarm.emergency_call.confirm.on_timeout"
+  },
+  "home.alarm.emergency_call.confirm.required": {
+   "default": false,
+   "file": "smarthome.json",
+   "key": "alarm.emergency_call.confirm.required"
+  },
+  "home.alarm.emergency_call.confirm.timeout_s": {
+   "default": 60,
+   "file": "smarthome.json",
+   "key": "alarm.emergency_call.confirm.timeout_s"
+  },
+  "home.alarm.emergency_call.enabled": {
+   "default": false,
+   "file": "smarthome.json",
+   "key": "alarm.emergency_call.enabled"
+  },
+  "home.alarm.emergency_call.language": {
+   "default": "hu",
+   "file": "smarthome.json",
+   "key": "alarm.emergency_call.language"
+  },
+  "home.alarm.emergency_call.number": {
+   "default": "112",
+   "file": "smarthome.json",
+   "key": "alarm.emergency_call.number"
+  },
+  "home.alarm.emergency_call.shout.enabled": {
+   "default": false,
+   "file": "smarthome.json",
+   "key": "alarm.emergency_call.shout.enabled"
+  },
+  "home.alarm.emergency_call.shout.phrases": {
+   "default": [],
+   "file": "smarthome.json",
+   "key": "alarm.emergency_call.shout.phrases"
+  },
+  "home.alarm.emergency_call.situation": {
+   "default": "",
+   "file": "smarthome.json",
+   "key": "alarm.emergency_call.situation"
+  },
+  "home.alarm.messages.enabled": {
+   "default": true,
+   "file": "smarthome.json",
+   "key": "alarm.messages.enabled"
+  },
+  "home.alarm.messages.language": {
+   "default": "hu",
+   "file": "smarthome.json",
+   "key": "alarm.messages.language"
+  },
+  "home.alarm.messages.pause_s": {
+   "default": 4.0,
+   "file": "smarthome.json",
+   "key": "alarm.messages.pause_s"
+  },
+  "home.alarm.messages.texts": {
+   "default": [],
+   "file": "smarthome.json",
+   "key": "alarm.messages.texts"
+  },
+  "home.alarm.notify_app": {
+   "default": true,
+   "file": "smarthome.json",
+   "key": "alarm.notify_app"
+  },
+  "home.alarm.owner_call.enabled": {
+   "default": false,
+   "file": "smarthome.json",
+   "key": "alarm.owner_call.enabled"
+  },
+  "home.alarm.owner_call.language": {
+   "default": "it",
+   "file": "smarthome.json",
+   "key": "alarm.owner_call.language"
+  },
+  "home.alarm.owner_call.number": {
+   "default": "",
+   "file": "smarthome.json",
+   "key": "alarm.owner_call.number"
+  },
+  "home.alarm.person_confidence": {
+   "default": 0.5,
+   "file": "smarthome.json",
+   "key": "alarm.person_confidence"
+  },
+  "home.alarm.person_seconds": {
+   "default": 3.0,
+   "file": "smarthome.json",
+   "key": "alarm.person_seconds"
+  },
+  "home.alarm.siren.enabled": {
+   "default": true,
+   "file": "smarthome.json",
+   "key": "alarm.siren.enabled"
+  },
+  "home.alarm.siren.max_volume": {
+   "default": true,
+   "file": "smarthome.json",
+   "key": "alarm.siren.max_volume"
+  },
+  "home.watch.keep_days": {
+   "default": 7,
+   "file": "smarthome.json",
+   "key": "watch.keep_days"
+  },
+  "home.watch.max_s": {
+   "default": 300,
+   "file": "smarthome.json",
+   "key": "watch.max_s"
+  },
+  "home.watch.motion_area": {
+   "default": 0.004,
+   "file": "smarthome.json",
+   "key": "watch.motion_area"
+  },
+  "home.watch.on": {
+   "default": false,
+   "file": "smarthome.json",
+   "key": "watch.on"
+  },
+  "home.watch.post_s": {
+   "default": 15,
+   "file": "smarthome.json",
+   "key": "watch.post_s"
+  },
+  "home.watch.pre_s": {
+   "default": 8,
+   "file": "smarthome.json",
+   "key": "watch.pre_s"
+  },
+  "home.watch.upload.enabled": {
+   "default": false,
+   "file": "smarthome.json",
+   "key": "watch.upload.enabled"
+  },
+  "home.watch.upload.target": {
+   "default": "",
+   "file": "smarthome.json",
+   "key": "watch.upload.target"
+  },
+  "language_check.auto_offer": {
+   "default": true,
+   "file": "language_check.json",
+   "key": "auto_offer"
+  },
+  "learned.enabled": {
+   "default": false,
+   "file": "learned/settings.json",
+   "key": "enabled"
+  },
+  "learned.max_dispersion": {
+   "default": 0.34,
+   "file": "learned/settings.json",
+   "key": "max_dispersion"
+  },
+  "learned.max_open_params": {
+   "default": 1,
+   "file": "learned/settings.json",
+   "key": "max_open_params"
+  },
+  "learned.max_params": {
+   "default": 4,
+   "file": "learned/settings.json",
+   "key": "max_params"
+  },
+  "learned.min_saved_turns": {
+   "default": 2,
+   "file": "learned/settings.json",
+   "key": "min_saved_turns"
+  },
+  "learned.traces_needed": {
+   "default": 3,
+   "file": "learned/settings.json",
+   "key": "traces_needed"
+  },
+  "llamacpp.alias": {
+   "default": "",
+   "file": "machine.json",
+   "key": "llamacpp.alias"
+  },
+  "llamacpp.autostart": {
+   "default": false,
+   "file": "machine.json",
+   "key": "llamacpp.autostart"
+  },
+  "llamacpp.ctx": {
+   "default": 8192,
+   "file": "machine.json",
+   "key": "llamacpp.ctx"
+  },
+  "llamacpp.ngl": {
+   "default": 99,
+   "file": "machine.json",
+   "key": "llamacpp.ngl"
+  },
+  "llamacpp.parallel": {
+   "default": 1,
+   "file": "machine.json",
+   "key": "llamacpp.parallel"
+  },
+  "llamacpp.port": {
+   "default": 8080,
+   "file": "machine.json",
+   "key": "llamacpp.port"
+  },
+  "load.engine.adapt-swaps": {
+   "default": 96,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.adapt-swaps"
+  },
+  "load.engine.adapter": {
+   "default": null,
+   "untried": true
+  },
+  "load.engine.conversation-cache-mib": {
+   "default": 0,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.conversation-cache-mib"
+  },
+  "load.engine.conversation-cache-min-free-mib": {
+   "default": 2560,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.conversation-cache-min-free-mib"
+  },
+  "load.engine.conversation-cache-page-lock": {
+   "default": "on",
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.conversation-cache-page-lock"
+  },
+  "load.engine.conversation-cache-slots": {
+   "default": 4,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.conversation-cache-slots"
+  },
+  "load.engine.diag-batch-check": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-batch-check"
+  },
+  "load.engine.diag-drafter-gpu": {
+   "default": -1,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-drafter-gpu"
+  },
+  "load.engine.diag-dump": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-dump"
+  },
+  "load.engine.diag-fixed-experts": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-fixed-experts"
+  },
+  "load.engine.diag-gpu-check": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-gpu-check"
+  },
+  "load.engine.diag-gpu-cut": {
+   "default": 0,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-gpu-cut"
+  },
+  "load.engine.diag-gpu-ref": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-gpu-ref"
+  },
+  "load.engine.diag-gpu-same": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-gpu-same"
+  },
+  "load.engine.diag-gpu-trace": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-gpu-trace"
+  },
+  "load.engine.diag-logits": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-logits"
+  },
+  "load.engine.diag-main-card-bits": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-main-card-bits"
+  },
+  "load.engine.diag-rows": {
+   "default": 0,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-rows"
+  },
+  "load.engine.diag-serial-prompt": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-serial-prompt"
+  },
+  "load.engine.diag-sleep-refuse": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-sleep-refuse"
+  },
+  "load.engine.diag-teacher": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-teacher"
+  },
+  "load.engine.diag-tensor-link": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-tensor-link"
+  },
+  "load.engine.diag-tier-frozen": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-tier-frozen"
+  },
+  "load.engine.diag-tier-ram": {
+   "default": -1,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-tier-ram"
+  },
+  "load.engine.diag-tier-vram": {
+   "default": -1,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-tier-vram"
+  },
+  "load.engine.diag-tree-verify": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.diag-tree-verify"
+  },
+  "load.engine.expert-cache": {
+   "default": 0,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.expert-cache"
+  },
+  "load.engine.expert-profile-save": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.expert-profile-save"
+  },
+  "load.engine.expert-profile-save-every": {
+   "default": 10,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.expert-profile-save-every"
+  },
+  "load.engine.keep-vram-commit": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.keep-vram-commit"
+  },
+  "load.engine.kv": {
+   "default": "fp16",
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.kv"
+  },
+  "load.engine.kv-disk": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.kv-disk"
+  },
+  "load.engine.kv-resident": {
+   "default": 0,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.kv-resident"
+  },
+  "load.engine.late-edit-checkpoint": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.late-edit-checkpoint"
+  },
+  "load.engine.lora-scaled": {
+   "default": null,
+   "untried": true
+  },
+  "load.engine.max-context": {
+   "default": 262144,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.max-context"
+  },
+  "load.engine.mmap-experts": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.mmap-experts"
+  },
+  "load.engine.no-lora-partial": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.no-lora-partial"
+  },
+  "load.engine.ple-io": {
+   "default": "ram",
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.ple-io"
+  },
+  "load.engine.pool-workers": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.pool-workers"
+  },
+  "load.engine.prefill": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.prefill"
+  },
+  "load.engine.prefill-cpu-share": {
+   "default": 0.6,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.prefill-cpu-share"
+  },
+  "load.engine.prompt-cache": {
+   "default": 6,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.prompt-cache"
+  },
+  "load.engine.prompt-cache-every": {
+   "default": 16384,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.prompt-cache-every"
+  },
+  "load.engine.prompt-cache-root": {
+   "default": 2048,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.prompt-cache-root"
+  },
+  "load.engine.relaxed-drafting": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.relaxed-drafting"
+  },
+  "load.engine.resident-budget-gib": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.resident-budget-gib"
+  },
+  "load.engine.resident-experts": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.resident-experts"
+  },
+  "load.engine.rope-freq-base": {
+   "default": 0,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.rope-freq-base"
+  },
+  "load.engine.rope-scale": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.rope-scale"
+  },
+  "load.engine.rope-scaling": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.rope-scaling"
+  },
+  "load.engine.script-filter": {
+   "default": "off",
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.script-filter"
+  },
+  "load.engine.spec": {
+   "default": 0,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.spec"
+  },
+  "load.engine.vram-elastic": {
+   "default": true,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.vram-elastic"
+  },
+  "load.engine.vram-reserve-mib": {
+   "default": 700,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.vram-reserve-mib"
+  },
+  "load.server.answer-room": {
+   "default": 0,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.answer-room"
+  },
+  "load.server.grammar": {
+   "default": true,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.grammar"
+  },
+  "load.server.listen-fd": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.listen-fd"
+  },
+  "load.server.log-colors": {
+   "default": "auto",
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.log-colors"
+  },
+  "load.server.max-payload-mib": {
+   "default": 256,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.max-payload-mib"
+  },
+  "load.server.max-running": {
+   "default": 1,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.max-running"
+  },
+  "load.server.media-cache": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.media-cache"
+  },
+  "load.server.passage-loop-times": {
+   "default": 4,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.passage-loop-times"
+  },
+  "load.server.passage-loop-tokens": {
+   "default": 12,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.passage-loop-tokens"
+  },
+  "load.server.passage-loop-window": {
+   "default": 2000,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.passage-loop-window"
+  },
+  "load.server.port": {
+   "default": 7232,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.port"
+  },
+  "load.server.reasoning-effort": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.reasoning-effort"
+  },
+  "load.server.side-slot": {
+   "default": 30000,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.side-slot"
+  },
+  "load.server.terse": {
+   "default": false,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.terse"
+  },
+  "load.server.thinking-loop-tokens": {
+   "default": 0,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.thinking-loop-tokens"
+  },
+  "load.server.thinking-passage-loop-times": {
+   "default": 5,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.thinking-passage-loop-times"
+  },
+  "load.server.thinking-passage-loop-tokens": {
+   "default": 30,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.thinking-passage-loop-tokens"
+  },
+  "load.server.thinking-passage-loop-window": {
+   "default": 3000,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.thinking-passage-loop-window"
+  },
+  "load.server.video-max-tokens": {
+   "default": 8192,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.video-max-tokens"
+  },
+  "load.server.vision": {
+   "default": "off",
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.vision"
+  },
+  "load.server.vision-cache-mib": {
+   "default": 1024,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.vision-cache-mib"
+  },
+  "load.server.vision-hold": {
+   "default": "keep",
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.vision-hold"
+  },
+  "load.server.vision-projector": {
+   "default": "auto",
+   "file": "profiles.json",
+   "key": "load.<profile>.values.server.vision-projector"
+  },
+  "load_profile.default": {
+   "file": "profiles.json",
+   "key": "default"
+  },
+  "load_profile.delete": {
+   "untried": true
+  },
+  "load_profile.rename": {
+   "untried": true
+  },
+  "media.avatar_mib": {
+   "default": 25000,
+   "file": "media.json",
+   "key": "avatar_mib"
+  },
+  "media.avatar_precision": {
+   "default": "int8",
+   "file": "media.json",
+   "key": "avatar_precision"
+  },
+  "media.edit_model": {
+   "default": "",
+   "file": "media.json",
+   "key": "edit_model"
+  },
+  "media.enabled": {
+   "default": true,
+   "file": "media.json",
+   "key": "enabled"
+  },
+  "media.idle_s": {
+   "default": 900,
+   "file": "media.json",
+   "key": "idle_s"
+  },
+  "media.image_mib": {
+   "default": 11000,
+   "file": "media.json",
+   "key": "image_mib"
+  },
+  "media.image_python": {
+   "default": "",
+   "file": "media.json",
+   "key": "image_python"
+  },
+  "media.interpolate_mib": {
+   "default": 4000,
+   "file": "media.json",
+   "key": "interpolate_mib"
+  },
+  "media.ltx_attention": {
+   "default": "sage2",
+   "file": "media.json",
+   "key": "ltx_attention"
+  },
+  "media.ltx_attention_env": {
+   "default": "",
+   "file": "media.json",
+   "key": "ltx_attention_env"
+  },
+  "media.ltx_dir": {
+   "default": "",
+   "file": "media.json",
+   "key": "ltx_dir"
+  },
+  "media.ltx_teacache": {
+   "default": 0.03,
+   "file": "media.json",
+   "key": "ltx_teacache"
+  },
+  "media.ltx_wheels": {
+   "default": "",
+   "file": "media.json",
+   "key": "ltx_wheels"
+  },
+  "media.modify_mib": {
+   "default": 28000,
+   "file": "media.json",
+   "key": "modify_mib"
+  },
+  "media.modify_python": {
+   "default": "",
+   "file": "media.json",
+   "key": "modify_python"
+  },
+  "media.resident": {
+   "default": true,
+   "file": "media.json",
+   "key": "resident"
+  },
+  "media.resident_reload_every": {
+   "default": 25,
+   "file": "media.json",
+   "key": "resident_reload_every"
+  },
+  "media.time_factor_audio": {
+   "default": 3.0,
+   "file": "media.json",
+   "key": "time_factor_audio"
+  },
+  "media.time_factor_video": {
+   "default": 2.0,
+   "file": "media.json",
+   "key": "time_factor_video"
+  },
+  "media.time_min_s": {
+   "default": 120,
+   "file": "media.json",
+   "key": "time_min_s"
+  },
+  "media.upscale_mib": {
+   "default": 22000,
+   "file": "media.json",
+   "key": "upscale_mib"
+  },
+  "media.video_mib": {
+   "default": 25000,
+   "file": "media.json",
+   "key": "video_mib"
+  },
+  "media.video_model": {
+   "default": "",
+   "file": "media.json",
+   "key": "video_model"
+  },
+  "media.video_python": {
+   "default": "",
+   "file": "media.json",
+   "key": "video_python"
+  },
+  "media.wait_s": {
+   "default": 600,
+   "file": "media.json",
+   "key": "wait_s"
+  },
+  "meetings.allow_programs_join": {
+   "default": false,
+   "file": "voice.json",
+   "key": "meetings.allow_programs_join"
+  },
+  "meetings.archives": {
+   "default": [],
+   "file": "voice.json",
+   "key": "meetings.archives"
+  },
+  "meetings.autojoin": {
+   "default": false,
+   "file": "voice.json",
+   "key": "meetings.autojoin"
+  },
+  "meetings.camera": {
+   "default": false,
+   "file": "voice.json",
+   "key": "meetings.camera"
+  },
+  "meetings.consent_mode": {
+   "default": "window",
+   "file": "voice.json",
+   "key": "meetings.consent_mode"
+  },
+  "meetings.consent_window_s": {
+   "default": 45,
+   "file": "voice.json",
+   "key": "meetings.consent_window_s"
+  },
+  "meetings.copilot_archives": {
+   "default": [],
+   "file": "voice.json",
+   "key": "meetings.copilot_archives"
+  },
+  "meetings.copilot_audio_reply": {
+   "default": false,
+   "file": "voice.json",
+   "key": "meetings.copilot_audio_reply"
+  },
+  "meetings.copilot_context": {
+   "default": "",
+   "file": "voice.json",
+   "key": "meetings.copilot_context"
+  },
+  "meetings.copilot_hear_me": {
+   "default": true,
+   "file": "voice.json",
+   "key": "meetings.copilot_hear_me"
+  },
+  "meetings.copilot_hide_from_capture": {
+   "default": true,
+   "file": "voice.json",
+   "key": "meetings.copilot_hide_from_capture"
+  },
+  "meetings.copilot_replies": {
+   "default": 3,
+   "file": "voice.json",
+   "key": "meetings.copilot_replies"
+  },
+  "meetings.display_name": {
+   "default": "TaDaMoo AI assistant",
+   "file": "voice.json",
+   "key": "meetings.display_name"
+  },
+  "meetings.on_behalf_of": {
+   "default": "",
+   "file": "voice.json",
+   "key": "meetings.on_behalf_of"
+  },
+  "meetings.private_output": {
+   "default": "",
+   "file": "voice.json",
+   "key": "meetings.private_output"
+  },
+  "meetings.proactive": {
+   "default": false,
+   "file": "voice.json",
+   "key": "meetings.proactive"
+  },
+  "meetings.speak": {
+   "default": false,
+   "file": "voice.json",
+   "key": "meetings.speak"
+  },
+  "meetings.virtual_mic": {
+   "default": "",
+   "file": "voice.json",
+   "key": "meetings.virtual_mic"
+  },
+  "meetings.wake_phrase": {
+   "default": "",
+   "file": "voice.json",
+   "key": "meetings.wake_phrase"
+  },
+  "memory.learn_long": {
+   "default": true,
+   "file": "personal-memory/memory-settings.json",
+   "key": "learn_long"
+  },
+  "memory.learn_short": {
+   "default": true,
+   "file": "personal-memory/memory-settings.json",
+   "key": "learn_short"
+  },
+  "memory.long_days": {
+   "default": 0,
+   "file": "personal-memory/memory-settings.json",
+   "key": "long_days"
+  },
+  "memory.short_days": {
+   "default": 14,
+   "file": "personal-memory/memory-settings.json",
+   "key": "short_days"
+  },
+  "memory.use_long": {
+   "default": true,
+   "file": "personal-memory/memory-settings.json",
+   "key": "use_long"
+  },
+  "memory.use_short": {
+   "default": true,
+   "file": "personal-memory/memory-settings.json",
+   "key": "use_short"
+  },
+  "memory.weights": {
+   "default": {
+    "identity": "normal",
+    "place": "normal",
+    "people": "normal",
+    "companies": "normal",
+    "partners": "normal",
+    "character": "low",
+    "tastes": "normal",
+    "interests": "normal",
+    "values": "low",
+    "thinking": "low",
+    "foundations": "low",
+    "emotions": "low",
+    "card": "low",
+    "facts": "normal",
+    "searches": "normal",
+    "topics": "normal",
+    "projects": "normal"
+   },
+   "file": "personal-memory/memory-settings.json",
+   "key": "learn_long"
+  },
+  "model.primary": {
+   "default": "",
+   "file": "llm_providers.json",
+   "key": "primary"
+  },
+  "netwatch.alert_on_system_wide": {
+   "default": false,
+   "file": "netwatch.json",
+   "key": "settings.alert_on_system_wide"
+  },
+  "netwatch.alert_popup": {
+   "default": false,
+   "file": "netwatch.json",
+   "key": "settings.alert_popup"
+  },
+  "netwatch.enabled": {
+   "default": false,
+   "file": "netwatch.json",
+   "key": "settings.enabled"
+  },
+  "netwatch.expected_folders": {
+   "default": [],
+   "file": "netwatch.json",
+   "key": "settings.expected_folders"
+  },
+  "netwatch.geo_db_path": {
+   "default": "",
+   "file": "netwatch.json",
+   "key": "settings.geo_db_path"
+  },
+  "netwatch.interval_s": {
+   "default": 2.0,
+   "file": "netwatch.json",
+   "key": "settings.interval_s"
+  },
+  "netwatch.max_log_mb": {
+   "default": 0,
+   "file": "netwatch.json",
+   "key": "settings.max_log_mb"
+  },
+  "netwatch.watch_extra_names": {
+   "default": [],
+   "file": "netwatch.json",
+   "key": "settings.watch_extra_names"
+  },
+  "notes.memory_budget_tokens": {
+   "default": 600,
+   "file": "knowledge.json",
+   "key": "memory_budget_tokens"
+  },
+  "notes.memory_min_score": {
+   "default": 1.5,
+   "file": "knowledge.json",
+   "key": "memory_min_score"
+  },
+  "notes.memory_notes": {
+   "default": 4,
+   "file": "knowledge.json",
+   "key": "memory_notes"
+  },
+  "notes.wiki_enabled": {
+   "default": false,
+   "file": "knowledge.json",
+   "key": "wiki_enabled"
+  },
+  "notes.wiki_project": {
+   "default": "",
+   "file": "knowledge.json",
+   "key": "wiki_project"
+  },
+  "notes.wiki_url": {
+   "default": "",
+   "file": "knowledge.json",
+   "key": "wiki_url"
+  },
+  "permission.chat": {
+   "default": "default",
+   "file": "permission_levels.json",
+   "key": "chat"
+  },
+  "permission.telegram": {
+   "default": "default",
+   "file": "permission_levels.json",
+   "key": "telegram"
+  },
+  "permission.voice": {
+   "default": "default",
+   "file": "permission_levels.json",
+   "key": "voice"
+  },
+  "personality.create": {
+   "file": "personas/<slug>/persona.json",
+   "key": "name"
+  },
+  "personality.update": {
+   "file": "personas/<slug>/persona.json",
+   "key": "personality"
+  },
+  "phone.adb_address": {
+   "default": "",
+   "file": "voice.json",
+   "key": "telephony.adb_address"
+  },
+  "phone.ai_name": {
+   "default": "",
+   "file": "voice.json",
+   "key": "telephony.ai_name"
+  },
+  "phone.android_control": {
+   "default": "auto",
+   "file": "voice.json",
+   "key": "telephony.android_control"
+  },
+  "phone.answer_after_rings": {
+   "default": 4,
+   "file": "voice.json",
+   "key": "telephony.answer_after_rings"
+  },
+  "phone.archives": {
+   "default": [],
+   "file": "voice.json",
+   "key": "telephony.archives"
+  },
+  "phone.auto_contacts_only": {
+   "default": false,
+   "file": "voice.json",
+   "key": "telephony.auto_contacts_only"
+  },
+  "phone.bluetooth_phone": {
+   "default": "",
+   "file": "voice.json",
+   "key": "telephony.bluetooth_phone"
+  },
+  "phone.bluetooth_radio": {
+   "default": "auto",
+   "file": "voice.json",
+   "key": "telephony.bluetooth_radio"
+  },
+  "phone.call_intro": {
+   "default": "ai_behalf",
+   "file": "voice.json",
+   "key": "telephony.call_intro"
+  },
+  "phone.incoming_auto_answer": {
+   "default": false,
+   "file": "voice.json",
+   "key": "telephony.incoming_auto_answer"
+  },
+  "phone.on_behalf_of": {
+   "default": "",
+   "file": "voice.json",
+   "key": "telephony.on_behalf_of"
+  },
+  "phone.outgoing_approval": {
+   "default": "manual",
+   "file": "voice.json",
+   "key": "telephony.outgoing_approval"
+  },
+  "phone.phone_calls": {
+   "default": false,
+   "file": "voice.json",
+   "key": "telephony.phone_calls"
+  },
+  "phone.premium_prefixes": {
+   "default": [
+    "+3989",
+    "+39144",
+    "+39166",
+    "89",
+    "144",
+    "166",
+    "+1900",
+    "+1976",
+    "900",
+    "976",
+    "1900",
+    "1976",
+    "+449",
+    "+4470",
+    "+4487",
+    "09",
+    "070",
+    "087",
+    "+3389",
+    "+33836",
+    "089",
+    "0836",
+    "118",
+    "+49900",
+    "+49137",
+    "+49190",
+    "0900",
+    "0137",
+    "0190",
+    "+870",
+    "+871",
+    "+872",
+    "+873",
+    "+874",
+    "+881",
+    "+882",
+    "+883",
+    "+979"
+   ],
+   "file": "voice.json",
+   "key": "telephony.premium_prefixes"
+  },
+  "phone.transport": {
+   "default": "off",
+   "file": "voice.json",
+   "key": "telephony.transport"
+  },
+  "plans.auto_apply": {
+   "default": true,
+   "file": "planner/planner.json",
+   "key": "cloud_triage"
+  },
+  "plans.blocker_threshold": {
+   "default": 0.8,
+   "file": "planner/planner.json",
+   "key": "blocker_threshold"
+  },
+  "plans.card_fields": {
+   "default": null,
+   "file": "planner/planner.json",
+   "key": "card_fields"
+  },
+  "plans.cloud_timeout": {
+   "default": 5.0,
+   "file": "planner/planner.json",
+   "key": "cloud_timeout"
+  },
+  "plans.cloud_triage": {
+   "default": false,
+   "file": "planner/planner.json",
+   "key": "cloud_triage"
+  },
+  "plans.event_pump": {
+   "default": true,
+   "file": "planner/planner.json",
+   "key": "cloud_triage"
+  },
+  "plans.gate_mode": {
+   "default": "or",
+   "file": "planner/planner.json",
+   "key": "gate_mode"
+  },
+  "plans.max_events": {
+   "default": 20,
+   "file": "planner/planner.json",
+   "key": "max_events"
+  },
+  "plans.pseudonymize": {
+   "default": true,
+   "file": "planner/planner.json",
+   "key": "cloud_triage"
+  },
+  "provider.chat": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.chat"
+  },
+  "provider.compaction": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.compaction"
+  },
+  "provider.eval": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.eval"
+  },
+  "provider.executor": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.executor"
+  },
+  "provider.external": {
+   "default": "",
+   "file": "llm_providers.json",
+   "key": "assignments.external"
+  },
+  "provider.interruption": {
+   "default": "",
+   "file": "llm_providers.json",
+   "key": "assignments.interruption"
+  },
+  "provider.memory": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.memory"
+  },
+  "provider.pipeline": {
+   "default": "",
+   "file": "llm_providers.json",
+   "key": "assignments.pipeline"
+  },
+  "provider.planner": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.planner"
+  },
+  "provider.rag_enrich": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.rag_enrich"
+  },
+  "provider.relevance": {
+   "default": "",
+   "file": "llm_providers.json",
+   "key": "assignments.relevance"
+  },
+  "provider.router": {
+   "default": "",
+   "file": "llm_providers.json",
+   "key": "assignments.router"
+  },
+  "provider.self_author": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.self_author"
+  },
+  "provider.self_judge": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.self_judge"
+  },
+  "provider.skills": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.skills"
+  },
+  "provider.technical": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.technical"
+  },
+  "provider.triage": {
+   "default": "",
+   "file": "llm_providers.json",
+   "key": "assignments.triage"
+  },
+  "provider.voice": {
+   "default": "@primary",
+   "file": "llm_providers.json",
+   "key": "assignments.voice"
+  },
+  "provider.voice_desktop": {
+   "default": "",
+   "file": "llm_providers.json",
+   "key": "assignments.voice_desktop"
+  },
+  "strata.expert_cache": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.expert_cache"
+  },
+  "strata.kv": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.kv"
+  },
+  "strata.max_context": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.max_context"
+  },
+  "strata.mtp": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.mtp"
+  },
+  "strata.parallel": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.parallel"
+  },
+  "strata.side_context": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.side_context"
+  },
+  "strata.spec": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.spec"
+  },
+  "strata.vram_elastic": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.vram_elastic"
+  },
+  "strata.vram_reserve": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.vram_reserve"
+  },
+  "switches.next-steps": {
+   "default": true,
+   "file": "next-steps.json",
+   "key": "on"
+  },
+  "switches.persistence": {
+   "default": true,
+   "file": "work-until-done.json",
+   "key": "on"
+  },
+  "switches.technical-session": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "_session.on"
+  },
+  "technical_job.auto_approve": {
+   "default": false,
+   "file": "side_uses.json",
+   "key": "auto_approve.on"
+  },
+  "technical_job.auto_approve.max_chars": {
+   "default": 3000,
+   "file": "side_uses.json",
+   "key": "auto_approve.params.max_chars"
+  },
+  "technical_job.auto_approve.timeout_s": {
+   "default": 8,
+   "file": "side_uses.json",
+   "key": "auto_approve.params.timeout_s"
+  },
+  "technical_job.chat_abstract": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "chat_abstract.on"
+  },
+  "technical_job.chat_abstract.min_chars": {
+   "default": 4000,
+   "file": "side_uses.json",
+   "key": "chat_abstract.params.min_chars"
+  },
+  "technical_job.chat_summary": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "chat_summary.on"
+  },
+  "technical_job.chat_summary.answer_tokens": {
+   "default": 1536,
+   "file": "side_uses.json",
+   "key": "chat_summary.params.answer_tokens"
+  },
+  "technical_job.chat_summary.chunk_tokens": {
+   "default": 10000,
+   "file": "side_uses.json",
+   "key": "chat_summary.params.chunk_tokens"
+  },
+  "technical_job.code_abstract": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "code_abstract.on"
+  },
+  "technical_job.code_abstract.min_lines": {
+   "default": 6,
+   "file": "side_uses.json",
+   "key": "code_abstract.params.min_lines"
+  },
+  "technical_job.compaction": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "compaction.on"
+  },
+  "technical_job.compaction.answer_tokens": {
+   "default": 3000,
+   "file": "side_uses.json",
+   "key": "compaction.params.answer_tokens"
+  },
+  "technical_job.compaction.chunk_tokens": {
+   "default": 10000,
+   "file": "side_uses.json",
+   "key": "compaction.params.chunk_tokens"
+  },
+  "technical_job.completion_check": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "completion_check.on"
+  },
+  "technical_job.completion_check.timeout_s": {
+   "default": 10,
+   "file": "side_uses.json",
+   "key": "completion_check.params.timeout_s"
+  },
+  "technical_job.connector_configure_ask": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "connector_configure_ask.on"
+  },
+  "technical_job.connector_configure_ask.answer_tokens": {
+   "default": 500,
+   "file": "side_uses.json",
+   "key": "connector_configure_ask.params.answer_tokens"
+  },
+  "technical_job.connector_configure_ask.timeout_s": {
+   "default": 30,
+   "file": "side_uses.json",
+   "key": "connector_configure_ask.params.timeout_s"
+  },
+  "technical_job.connector_review": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "connector_review.on"
+  },
+  "technical_job.connector_review.timeout_s": {
+   "default": 60,
+   "file": "side_uses.json",
+   "key": "connector_review.params.timeout_s"
+  },
+  "technical_job.conversation_card": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "conversation_card.on"
+  },
+  "technical_job.conversation_card.gap_s": {
+   "default": 20,
+   "file": "side_uses.json",
+   "key": "conversation_card.params.gap_s"
+  },
+  "technical_job.conversation_card.idle_s": {
+   "default": 300,
+   "file": "side_uses.json",
+   "key": "conversation_card.params.idle_s"
+  },
+  "technical_job.conversation_card.max_tokens": {
+   "default": 600,
+   "file": "side_uses.json",
+   "key": "conversation_card.params.max_tokens"
+  },
+  "technical_job.conversation_card.timeout_s": {
+   "default": 60,
+   "file": "side_uses.json",
+   "key": "conversation_card.params.timeout_s"
+  },
+  "technical_job.diagram_fix": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "diagram_fix.on"
+  },
+  "technical_job.diagram_fix.timeout_s": {
+   "default": 60,
+   "file": "side_uses.json",
+   "key": "diagram_fix.params.timeout_s"
+  },
+  "technical_job.guidelines_merge": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "guidelines_merge.on"
+  },
+  "technical_job.guidelines_merge.timeout_s": {
+   "default": 60,
+   "file": "side_uses.json",
+   "key": "guidelines_merge.params.timeout_s"
+  },
+  "technical_job.inject_screen": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "inject_screen.on"
+  },
+  "technical_job.inject_screen.max_chars": {
+   "default": 6000,
+   "file": "side_uses.json",
+   "key": "inject_screen.params.max_chars"
+  },
+  "technical_job.inject_screen.timeout_s": {
+   "default": 8,
+   "file": "side_uses.json",
+   "key": "inject_screen.params.timeout_s"
+  },
+  "technical_job.interruption": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "interruption.on"
+  },
+  "technical_job.judge": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "judge.on"
+  },
+  "technical_job.lessons": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "lessons.on"
+  },
+  "technical_job.lessons.timeout_s": {
+   "default": 60,
+   "file": "side_uses.json",
+   "key": "lessons.params.timeout_s"
+  },
+  "technical_job.longform": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "longform.on"
+  },
+  "technical_job.memory_extract": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "memory_extract.on"
+  },
+  "technical_job.memory_extract.max_tokens": {
+   "default": 900,
+   "file": "side_uses.json",
+   "key": "memory_extract.params.max_tokens"
+  },
+  "technical_job.memory_extract.timeout_s": {
+   "default": 120,
+   "file": "side_uses.json",
+   "key": "memory_extract.params.timeout_s"
+  },
+  "technical_job.memory_rank": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "memory_rank.on"
+  },
+  "technical_job.memory_rank.candidates": {
+   "default": 12,
+   "file": "side_uses.json",
+   "key": "memory_rank.params.candidates"
+  },
+  "technical_job.memory_rank.timeout_s": {
+   "default": 8,
+   "file": "side_uses.json",
+   "key": "memory_rank.params.timeout_s"
+  },
+  "technical_job.optimize": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "optimize.on"
+  },
+  "technical_job.optimize.timeout_s": {
+   "default": 8,
+   "file": "side_uses.json",
+   "key": "optimize.params.timeout_s"
+  },
+  "technical_job.persona_learning": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "persona_learning.on"
+  },
+  "technical_job.persona_learning.idle_s": {
+   "default": 300,
+   "file": "side_uses.json",
+   "key": "persona_learning.params.idle_s"
+  },
+  "technical_job.persona_learning.max_tokens": {
+   "default": 900,
+   "file": "side_uses.json",
+   "key": "persona_learning.params.max_tokens"
+  },
+  "technical_job.persona_learning.timeout_s": {
+   "default": 120,
+   "file": "side_uses.json",
+   "key": "persona_learning.params.timeout_s"
+  },
+  "technical_job.plan_wait": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "plan_wait.on"
+  },
+  "technical_job.plan_wait.max_per_hour": {
+   "default": 12,
+   "file": "side_uses.json",
+   "key": "plan_wait.params.max_per_hour"
+  },
+  "technical_job.plan_wait.timeout_s": {
+   "default": 20,
+   "file": "side_uses.json",
+   "key": "plan_wait.params.timeout_s"
+  },
+  "technical_job.planner": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "planner.on"
+  },
+  "technical_job.planner.timeout_s": {
+   "default": 120,
+   "file": "side_uses.json",
+   "key": "planner.params.timeout_s"
+  },
+  "technical_job.progress": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "progress.on"
+  },
+  "technical_job.progress.every_steps": {
+   "default": 8,
+   "file": "side_uses.json",
+   "key": "progress.params.every_steps"
+  },
+  "technical_job.progress.timeout_s": {
+   "default": 10,
+   "file": "side_uses.json",
+   "key": "progress.params.timeout_s"
+  },
+  "technical_job.rag_discover": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "rag_discover.on"
+  },
+  "technical_job.rag_discover.group_tokens": {
+   "default": 1200,
+   "file": "side_uses.json",
+   "key": "rag_discover.params.group_tokens"
+  },
+  "technical_job.rag_discover.timeout_s": {
+   "default": 30,
+   "file": "side_uses.json",
+   "key": "rag_discover.params.timeout_s"
+  },
+  "technical_job.rag_enrich": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "rag_enrich.on"
+  },
+  "technical_job.rag_enrich.timeout_s": {
+   "default": 120,
+   "file": "side_uses.json",
+   "key": "rag_enrich.params.timeout_s"
+  },
+  "technical_job.recall_queries": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "recall_queries.on"
+  },
+  "technical_job.recall_queries.queries": {
+   "default": 6,
+   "file": "side_uses.json",
+   "key": "recall_queries.params.queries"
+  },
+  "technical_job.recall_queries.request_chars": {
+   "default": 200,
+   "file": "side_uses.json",
+   "key": "recall_queries.params.request_chars"
+  },
+  "technical_job.recall_queries.timeout_s": {
+   "default": 10,
+   "file": "side_uses.json",
+   "key": "recall_queries.params.timeout_s"
+  },
+  "technical_job.router": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "router.on"
+  },
+  "technical_job.router.timeout_s": {
+   "default": 30,
+   "file": "side_uses.json",
+   "key": "router.params.timeout_s"
+  },
+  "technical_job.suggestions": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "suggestions.on"
+  },
+  "technical_job.suggestions.timeout_s": {
+   "default": 12,
+   "file": "side_uses.json",
+   "key": "suggestions.params.timeout_s"
+  },
+  "technical_job.suggestions.turns": {
+   "default": 4,
+   "file": "side_uses.json",
+   "key": "suggestions.params.turns"
+  },
+  "technical_job.summary_levels": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "summary_levels.on"
+  },
+  "technical_job.summary_levels.chunk_tokens": {
+   "default": 10000,
+   "file": "side_uses.json",
+   "key": "summary_levels.params.chunk_tokens"
+  },
+  "technical_job.tool_extract": {
+   "default": false,
+   "file": "side_uses.json",
+   "key": "tool_extract.on"
+  },
+  "technical_job.tool_extract.answer_tokens": {
+   "default": 1200,
+   "file": "side_uses.json",
+   "key": "tool_extract.params.answer_tokens"
+  },
+  "technical_job.tool_extract.chunk_tokens": {
+   "default": 8000,
+   "file": "side_uses.json",
+   "key": "tool_extract.params.chunk_tokens"
+  },
+  "technical_job.tool_extract.min_output_chars": {
+   "default": 20000,
+   "file": "side_uses.json",
+   "key": "tool_extract.params.min_output_chars"
+  },
+  "technical_job.triage": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "triage.on"
+  },
+  "technical_job.triage.timeout_s": {
+   "default": 30,
+   "file": "side_uses.json",
+   "key": "triage.params.timeout_s"
+  },
+  "technical_job.vision": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "vision.on"
+  },
+  "technical_job.voice_reply": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "voice_reply.on"
+  },
+  "telegram.enabled": {
+   "default": false,
+   "file": "telegram.json",
+   "key": "enabled"
+  },
+  "telegram.home": {
+   "default": "",
+   "file": "telegram.json",
+   "key": "home"
+  },
+  "telegram_people.allow": {
+   "file": "telegram.json",
+   "key": "enabled"
+  },
+  "terminal.color": {
+   "default": "#2E7BFF",
+   "file": "terminal.json",
+   "key": "color"
+  },
+  "terminal.mode": {
+   "default": "",
+   "file": "terminal.json",
+   "key": "mode"
+  },
+  "terminal.prefix": {
+   "default": "§",
+   "file": "terminal.json",
+   "key": "prefix"
+  },
+  "terminal.server": {
+   "default": "http://127.0.0.1:7232",
+   "file": "terminal.json",
+   "key": "server"
+  },
+  "voice.avatar.engines.android": {
+   "default": "wav2lip_gan96",
+   "file": "voice.json",
+   "key": "avatar.engines.web"
+  },
+  "voice.avatar.engines.pc": {
+   "default": "musetalk_15",
+   "file": "voice.json",
+   "key": "avatar.engines.pc"
+  },
+  "voice.avatar.engines.web": {
+   "default": "visemes",
+   "file": "voice.json",
+   "key": "avatar.engines.web"
+  },
+  "voice.avatar.enhance.factor": {
+   "default": 2,
+   "file": "voice.json",
+   "key": "avatar.enhance.factor"
+  },
+  "voice.avatar.enhance.interpolate": {
+   "default": "none",
+   "file": "voice.json",
+   "key": "avatar.enhance.interpolate"
+  },
+  "voice.avatar.enhance.rtx_video_path": {
+   "default": "",
+   "untried": true
+  },
+  "voice.avatar.enhance.scale": {
+   "default": 2.0,
+   "file": "voice.json",
+   "key": "avatar.enhance.upscale"
+  },
+  "voice.avatar.enhance.upscale": {
+   "default": "none",
+   "file": "voice.json",
+   "key": "avatar.enhance.upscale"
+  },
+  "voice.avatar.enhance.worker_fps_cap": {
+   "default": 0,
+   "file": "voice.json",
+   "key": "avatar.enhance.worker_fps_cap"
+  },
+  "voice.avatar.enhance.worker_height_cap": {
+   "default": 0,
+   "file": "voice.json",
+   "key": "avatar.enhance.worker_height_cap"
+  },
+  "voice.avatar.fps_hint": {
+   "default": 25,
+   "file": "voice.json",
+   "key": "avatar.fps_hint"
+  },
+  "voice.avatar.idle_unload_s": {
+   "default": 300,
+   "file": "voice.json",
+   "key": "avatar.idle_unload_s"
+  },
+  "voice.avatar.resolution.android": {
+   "default": 96,
+   "file": "voice.json",
+   "key": "avatar.resolution.android"
+  },
+  "voice.avatar.resolution.pc": {
+   "default": 480,
+   "file": "voice.json",
+   "key": "avatar.resolution.pc"
+  },
+  "voice.avatar.resolution.web": {
+   "default": 240,
+   "file": "voice.json",
+   "key": "avatar.resolution.web"
+  },
+  "voice.avatar.virtual_camera": {
+   "default": false,
+   "file": "voice.json",
+   "key": "avatar.virtual_camera"
+  },
+  "voice.brain.archives": {
+   "default": [],
+   "untried": true
+  },
+  "voice.brain.effort": {
+   "default": "",
+   "file": "voice.json",
+   "key": "brain.effort"
+  },
+  "voice.brain.hotkeys": {
+   "default": false,
+   "file": "voice.json",
+   "key": "brain.hotkeys"
+  },
+  "voice.brain.mode": {
+   "default": "direct",
+   "file": "voice.json",
+   "key": "brain.mode"
+  },
+  "voice.brain.persona": {
+   "default": "",
+   "untried": true
+  },
+  "voice.brain.tts_first_s": {
+   "default": 3.0,
+   "file": "voice.json",
+   "key": "brain.tts_first_s"
+  },
+  "voice.brain.tts_piece_max_s": {
+   "default": 30.0,
+   "file": "voice.json",
+   "key": "brain.tts_piece_max_s"
+  },
+  "voice.brain.turn_pause_s": {
+   "default": 1.5,
+   "file": "voice.json",
+   "key": "brain.turn_pause_s"
+  },
+  "voice.brain.workspace": {
+   "default": "",
+   "file": "voice.json",
+   "key": "brain.workspace"
+  },
+  "voice.clone.engine": {
+   "default": "xtts",
+   "file": "voice.json",
+   "key": "clone_engine"
+  },
+  "voice.custom_words.words": {
+   "default": [],
+   "file": "voice.json",
+   "key": "custom_words"
+  },
+  "voice.device.avatar": {
+   "default": "auto",
+   "file": "voice.json",
+   "key": "services.avatar.device"
+  },
+  "voice.device.stt": {
+   "default": "auto",
+   "file": "voice.json",
+   "key": "services.stt.device"
+  },
+  "voice.device.tts": {
+   "default": "auto",
+   "file": "voice.json",
+   "key": "services.tts.device"
+  },
+  "voice.dictation.enabled": {
+   "default": true,
+   "file": "voice.json",
+   "key": "dictation.enabled"
+  },
+  "voice.dictation.hotkey": {
+   "default": "alt+space",
+   "file": "voice.json",
+   "key": "dictation.hotkey"
+  },
+  "voice.enabled.avatar": {
+   "default": false,
+   "file": "voice.json",
+   "key": "services.avatar.enabled"
+  },
+  "voice.enabled.stt": {
+   "default": false,
+   "file": "voice.json",
+   "key": "services.stt.enabled"
+  },
+  "voice.enabled.tts": {
+   "default": false,
+   "file": "voice.json",
+   "key": "services.tts.enabled"
+  },
+  "voice.folder.models_dir": {
+   "default": null,
+   "file": "voice.json",
+   "key": "models_dir"
+  },
+  "voice.interruptions.duck_level": {
+   "default": 0.3,
+   "file": "voice.json",
+   "key": "interruptions.duck_level"
+  },
+  "voice.interruptions.duck_min_voice_s": {
+   "default": 0.2,
+   "file": "voice.json",
+   "key": "interruptions.duck_min_voice_s"
+  },
+  "voice.interruptions.duck_release_s": {
+   "default": 2.0,
+   "file": "voice.json",
+   "key": "interruptions.duck_release_s"
+  },
+  "voice.interruptions.enabled": {
+   "default": true,
+   "file": "voice.json",
+   "key": "interruptions.enabled"
+  },
+  "voice.interruptions.interrupt_min_voice_s": {
+   "default": 0.0,
+   "file": "voice.json",
+   "key": "interruptions.interrupt_min_voice_s"
+  },
+  "voice.interruptions.judge_timeout_ms": {
+   "default": 800,
+   "file": "voice.json",
+   "key": "interruptions.judge_timeout_ms"
+  },
+  "voice.interruptions.resume_offer": {
+   "default": true,
+   "file": "voice.json",
+   "key": "interruptions.resume_offer"
+  },
+  "voice.interruptions.smart_turn": {
+   "default": true,
+   "file": "voice.json",
+   "key": "interruptions.smart_turn"
+  },
+  "voice.language.enabled": {
+   "default": [
+    "it",
+    "en"
+   ],
+   "file": "voice.json",
+   "key": "language.enabled"
+  },
+  "voice.language.follow": {
+   "default": true,
+   "file": "voice.json",
+   "key": "language.follow"
+  },
+  "voice.language.short_s": {
+   "default": 1.5,
+   "file": "voice.json",
+   "key": "language.short_s"
+  },
+  "voice.language.threshold": {
+   "default": 0.8,
+   "file": "voice.json",
+   "key": "language.threshold"
+  },
+  "voice.language.voices": {
+   "default": {},
+   "file": "voice.json",
+   "key": "language.voices.it"
+  },
+  "voice.load_mode.avatar": {
+   "default": "on_request",
+   "file": "voice.json",
+   "key": "services.avatar.load"
+  },
+  "voice.memory.avatar": {
+   "default": "vram",
+   "file": "voice.json",
+   "key": "services.avatar.memory"
+  },
+  "voice.memory.stt": {
+   "default": "vram",
+   "file": "voice.json",
+   "key": "services.stt.memory"
+  },
+  "voice.memory.tts": {
+   "default": "vram",
+   "file": "voice.json",
+   "key": "services.tts.memory"
+  },
+  "voice.model.avatar": {
+   "default": "musetalk-v15",
+   "untried": true
+  },
+  "voice.model.stt": {
+   "default": "cohere-transcribe-2",
+   "file": "voice.json",
+   "key": "services.stt.selected"
+  },
+  "voice.model.tts": {
+   "default": "kokoro",
+   "file": "voice.json",
+   "key": "services.tts.selected"
+  },
+  "voice.reading.dia.guidance_scale": {
+   "default": 3.0,
+   "file": "voice.json",
+   "key": "speech.dia.guidance_scale"
+  },
+  "voice.reading.dia.max_new_tokens": {
+   "default": 3072,
+   "file": "voice.json",
+   "key": "speech.dia.max_new_tokens"
+  },
+  "voice.reading.dia.split": {
+   "default": false,
+   "file": "voice.json",
+   "key": "speech.dia.split"
+  },
+  "voice.reading.dia.split_chars": {
+   "default": 200,
+   "file": "voice.json",
+   "key": "speech.dia.split_chars"
+  },
+  "voice.reading.dia.temperature": {
+   "default": 1.8,
+   "file": "voice.json",
+   "key": "speech.dia.temperature"
+  },
+  "voice.reading.dia.top_k": {
+   "default": 45,
+   "file": "voice.json",
+   "key": "speech.dia.top_k"
+  },
+  "voice.reading.dia.top_p": {
+   "default": 0.9,
+   "file": "voice.json",
+   "key": "speech.dia.top_p"
+  },
+  "voice.reading.kokoro.split": {
+   "default": false,
+   "file": "voice.json",
+   "key": "speech.kokoro.split"
+  },
+  "voice.reading.kokoro.split_chars": {
+   "default": 200,
+   "file": "voice.json",
+   "key": "speech.kokoro.split_chars"
+  },
+  "voice.reading.orpheus.max_new_tokens": {
+   "default": 3500,
+   "file": "voice.json",
+   "key": "speech.orpheus.max_new_tokens"
+  },
+  "voice.reading.orpheus.repetition_penalty": {
+   "default": 1.1,
+   "file": "voice.json",
+   "key": "speech.orpheus.repetition_penalty"
+  },
+  "voice.reading.orpheus.split": {
+   "default": false,
+   "file": "voice.json",
+   "key": "speech.orpheus.split"
+  },
+  "voice.reading.orpheus.split_chars": {
+   "default": 200,
+   "file": "voice.json",
+   "key": "speech.orpheus.split_chars"
+  },
+  "voice.reading.orpheus.temperature": {
+   "default": 0.6,
+   "file": "voice.json",
+   "key": "speech.orpheus.temperature"
+  },
+  "voice.reading.orpheus.top_p": {
+   "default": 0.95,
+   "file": "voice.json",
+   "key": "speech.orpheus.top_p"
+  },
+  "voice.reading.piper.noise_scale": {
+   "default": 0.667,
+   "file": "voice.json",
+   "key": "speech.piper.noise_scale"
+  },
+  "voice.reading.piper.noise_w_scale": {
+   "default": 0.8,
+   "file": "voice.json",
+   "key": "speech.piper.noise_w_scale"
+  },
+  "voice.reading.piper.split": {
+   "default": false,
+   "file": "voice.json",
+   "key": "speech.piper.split"
+  },
+  "voice.reading.piper.split_chars": {
+   "default": 200,
+   "file": "voice.json",
+   "key": "speech.piper.split_chars"
+  },
+  "voice.reading.piper.volume": {
+   "default": 1.0,
+   "file": "voice.json",
+   "key": "speech.piper.volume"
+  },
+  "voice.reading.qwen3tts.instruct": {
+   "default": "",
+   "file": "voice.json",
+   "key": "speech.qwen3tts.instruct"
+  },
+  "voice.reading.qwen3tts.repetition_penalty": {
+   "default": 1.05,
+   "file": "voice.json",
+   "key": "speech.qwen3tts.repetition_penalty"
+  },
+  "voice.reading.qwen3tts.split": {
+   "default": false,
+   "file": "voice.json",
+   "key": "speech.qwen3tts.split"
+  },
+  "voice.reading.qwen3tts.split_chars": {
+   "default": 200,
+   "file": "voice.json",
+   "key": "speech.qwen3tts.split_chars"
+  },
+  "voice.reading.qwen3tts.temperature": {
+   "default": 0.9,
+   "file": "voice.json",
+   "key": "speech.qwen3tts.temperature"
+  },
+  "voice.reading.qwen3tts.top_k": {
+   "default": 50,
+   "file": "voice.json",
+   "key": "speech.qwen3tts.top_k"
+  },
+  "voice.reading.qwen3tts.top_p": {
+   "default": 1.0,
+   "file": "voice.json",
+   "key": "speech.qwen3tts.top_p"
+  },
+  "voice.reading.xtts.gpt_cond_len": {
+   "default": 6,
+   "file": "voice.json",
+   "key": "speech.xtts.gpt_cond_len"
+  },
+  "voice.reading.xtts.length_penalty": {
+   "default": 1.0,
+   "file": "voice.json",
+   "key": "speech.xtts.length_penalty"
+  },
+  "voice.reading.xtts.max_ref_length": {
+   "default": 30,
+   "file": "voice.json",
+   "key": "speech.xtts.max_ref_length"
+  },
+  "voice.reading.xtts.repetition_penalty": {
+   "default": 10.0,
+   "file": "voice.json",
+   "key": "speech.xtts.repetition_penalty"
+  },
+  "voice.reading.xtts.sound_norm_refs": {
+   "default": false,
+   "file": "voice.json",
+   "key": "speech.xtts.sound_norm_refs"
+  },
+  "voice.reading.xtts.split": {
+   "default": false,
+   "file": "voice.json",
+   "key": "speech.xtts.split"
+  },
+  "voice.reading.xtts.split_chars": {
+   "default": 200,
+   "file": "voice.json",
+   "key": "speech.xtts.split_chars"
+  },
+  "voice.reading.xtts.temperature": {
+   "default": 0.75,
+   "file": "voice.json",
+   "key": "speech.xtts.temperature"
+  },
+  "voice.reading.xtts.top_k": {
+   "default": 50,
+   "file": "voice.json",
+   "key": "speech.xtts.top_k"
+  },
+  "voice.reading.xtts.top_p": {
+   "default": 0.85,
+   "file": "voice.json",
+   "key": "speech.xtts.top_p"
+  },
+  "voice.reading.zonos3.split": {
+   "default": false,
+   "file": "voice.json",
+   "key": "speech.zonos3.split"
+  },
+  "voice.reading.zonos3.split_chars": {
+   "default": 200,
+   "file": "voice.json",
+   "key": "speech.zonos3.split_chars"
+  },
+  "voice.reading.zonos3full.split": {
+   "default": false,
+   "file": "voice.json",
+   "key": "speech.zonos3full.split"
+  },
+  "voice.reading.zonos3full.split_chars": {
+   "default": 200,
+   "file": "voice.json",
+   "key": "speech.zonos3full.split_chars"
+  },
+  "voice.stt_client.android": {
+   "default": "cohere",
+   "file": "voice.json",
+   "key": "stt_clients.android"
+  },
+  "voice.stt_client.ios": {
+   "default": "cohere",
+   "file": "voice.json",
+   "key": "stt_clients.ios"
+  },
+  "voice.stt_client.web": {
+   "default": "cohere",
+   "untried": true
+  },
+  "voice.wake.action": {
+   "default": "off",
+   "file": "voice.json",
+   "key": "wake.action"
+  },
+  "voice.wake.duplex": {
+   "default": "full",
+   "file": "voice.json",
+   "key": "wake.duplex"
+  },
+  "voice.wake.generic": {
+   "default": false,
+   "file": "voice.json",
+   "key": "wake.generic"
+  },
+  "voice.wake.idle_s": {
+   "default": 30,
+   "file": "voice.json",
+   "key": "wake.idle_s"
+  },
+  "voice.wake.owner_only": {
+   "default": false,
+   "file": "voice.json",
+   "key": "wake.owner_only"
+  },
+  "voice.wake.phrase": {
+   "default": "Hey Shan",
+   "file": "voice.json",
+   "key": "wake.phrase"
+  },
+  "voice.wake.sensitivity": {
+   "default": 0.5,
+   "file": "voice.json",
+   "key": "wake.sensitivity"
+  },
+  "voice.zonos3.rate": {
+   "default": 1.0,
+   "file": "voice.json",
+   "key": "zonos3.rate"
+  },
+  "voice.zonos3.speed": {
+   "default": 1.15,
+   "file": "voice.json",
+   "key": "zonos3.speed"
+  },
+  "vram.enabled": {
+   "default": true,
+   "file": "vram-broker.json",
+   "key": "enabled"
+  },
+  "vram.hold_s": {
+   "default": 60,
+   "file": "vram-broker.json",
+   "key": "hold_s"
+  },
+  "web_search.reader": {
+   "default": "none",
+   "file": "websearch.json",
+   "key": "reader"
+  },
+  "web_search.search": {
+   "default": "duckduckgo",
+   "file": "websearch.json",
+   "key": "search"
+  }
+ }
+}

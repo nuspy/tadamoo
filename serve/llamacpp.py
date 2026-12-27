@@ -270,6 +270,17 @@ class LlamaCpp:
         out["autostart"] = cfg.get("autostart", DEFAULTS["autostart"]) is True
         return out
 
+    def change_settings(self, changes: Dict[str, Any]) -> Dict[str, Any]:
+        """Keeps some of the settings for the next start, without starting anything; a running program is not touched."""
+        unknown = [k for k in changes if k not in DEFAULTS]
+        if unknown or not changes:
+            raise LlamaError(400, "bad_settings", "one or more of: " + ", ".join(DEFAULTS))
+        with self.lock:
+            saved = self.host.load_settings()
+            clean = self.check_config({**self.settings(), "model": "any.gguf", **changes}, lambda path: True)
+            self.host.save_settings({**saved, **{k: changes[k].strip() if k == "alias" else clean[k] for k in changes}})
+        return self.settings()
+
     def argv(self, exe: str, cfg: Dict[str, Any]) -> List[str]:
         return [exe, "-m", cfg["model"], "--host", "127.0.0.1", "--port", str(cfg["port"]), "-c", str(cfg["ctx"] * cfg["parallel"]),
                 "-ngl", str(cfg["ngl"]), "-np", str(cfg["parallel"]), "--alias", cfg["alias"], "--jinja"]
