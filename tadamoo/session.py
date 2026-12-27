@@ -481,8 +481,9 @@ class Session:
             self._flush_delta()                         # the pieces come before the whole message they belong to
         self.last_progress = time.monotonic()
         kind = event.get("type")
-        if task.job is not None:
-            task.job.see(event)
+        job = getattr(task, "job", None)                # a caller's own task object may have none
+        if job is not None:
+            job.see(event)
         if self.apps is not None and kind in ("tool_start", "tool_end"):
             self.apps.current_call = event.get("call_id", "") if kind == "tool_start" else ""        # a page the call returns is shown in the call's place
         if kind == "tool_start" and event.get("effect") == "irreversible":
