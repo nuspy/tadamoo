@@ -307,3 +307,127 @@ def test_a_short_follow_up_is_read_with_the_request_before_it(tmp_path):
     assert "earlier request" in seen[-1] and "weather in Budapest" in seen[-1]
     assert "judge the answer against the message above" in seen[-1]                    # the earlier request is context, not the thing to judge
     assert seen[0] == "what will the weather in Budapest be tomorrow"
+
+
+# -- a verdict in another dress, a check that was not made, and the ends of a request that used to pass unchecked --------------------
+
+
+def _cut(text):
+    reply = say(text)
+    reply["choices"][0]["finish_reason"] = "length"
+    return reply
+
+
+def _agent(tmp_path, client):
+    ws = tmp_path / "ws"
+    ws.mkdir(exist_ok=True)
+    agent, _ = make(ws, client, permissions=PermissionManager(level=PermissionLevel.AUTO))
+    events = []
+    agent.on_event = events.append
+    return agent, events
+
+
+def test_a_no_about_the_work_is_kept_also_when_it_uses_the_words_of_an_unclear_request():
+    side_uses.save("completion_check", on=True)
+    for found in ("the report lacks a specific conclusion section", "the unclear paragraph in intro.md was not rewritten", "tests were not run, so it cannot verify the fix",
+                  "the file missing from the prompt list, b.txt, was not created", "the question about costs is missing an answer"):
+        assert completion.make_completion(lambda: True, Judge("no: " + found))("x", "y", "") == found
+    for empty in ("the request is unclear", 'The request "go on" is ambiguous', "the request text is missing from the prompt", "no question was asked", "cannot determine what was asked"):
+        got = completion.make_completion(lambda: True, Judge("no: " + empty))("x", "y", "")
+        assert got == "" and got.reason == "unclear", empty
+
+
+def test_the_verdict_is_read_whatever_dresses_it_and_a_reply_without_one_is_not_a_yes():
+    for reply in ("**verdict: no: b.txt is missing**", "verdict: **no**: b.txt is missing", "left to the person: none\nVerdict - no: b.txt is missing", "## Verdict: No. b.txt is missing",
+                  "left to the person: none. verdict: no: b.txt is missing", "- verdict: no:\nb.txt is missing", "<think>verdict: yes?</think>verdict: no: b.txt is missing", "no: b.txt is missing"):
+        assert completion.verdict_of(reply).startswith("no: b.txt is missing"), reply
+    for reply in ("verdict: yes", "**Verdict: yes**", "Yes.", "verdict: no issues found", "left to the person: no answer on the date\nverdict: yes"):
+        assert completion.verdict_of(reply) == "yes", reply
+    for reply in ("", "left to the person: none", "The work looks fine to me.", "Nothing more to say"):
+        assert completion.verdict_of(reply) == "", reply
+    side_uses.save("completion_check", on=True)
+    got = completion.make_completion(lambda: True, Judge("left to the person: none"))("x", "y", "")
+    assert got == "" and got.reason == "unreadable"
+
+
+def test_a_check_that_could_not_be_made_says_why_and_the_person_sees_it(tmp_path):
+    side_uses.save("completion_check", on=True)
+
+    class Broken(Judge):
+        def chat_completion(self, messages, **kw):
+            raise self.word
+    assert completion.make_completion(lambda: True, Broken(TimeoutError()))("x", "y", "").reason == "timeout"
+    assert completion.make_completion(lambda: True, Broken(RuntimeError("cannot reach the server: Read timed out.")))("x", "y", "").reason == "timeout"
+    assert completion.make_completion(lambda: True, Broken(RuntimeError("500")))("x", "y", "").reason == "failed"
+    assert completion.make_completion(lambda: True, Judge("yes", window=0))("x", "y", "").reason == "no_session"
+    assert completion.make_completion(lambda: True, Judge("yes", window=600))("x", "y", "").reason == "small_session"
+    assert not hasattr(completion.make_completion(lambda: False, Judge("yes"))("x", "y", ""), "reason")         # switched off by the person: nothing to say
+    skipped = lambda events: [e["reason"] for e in events if e.get("type") == "completion_skipped"]      # noqa: E731
+    agent, events = _agent(tmp_path, ScriptedClient(say("Done."), say("Done again."), say("unused")))
+    agent.completion = completion.make_completion(lambda: True, Broken(TimeoutError()))
+    agent.run("write a.txt")
+    agent.run("write b.txt")
+    assert skipped(events) == ["timeout", "timeout"] and agent.stop_reason == "final"
+    agent, events = _agent(tmp_path, ScriptedClient(say("Done."), say("Done again."), say("unused")))
+    agent.completion = completion.make_completion(lambda: True, Judge("yes", window=0))
+    agent.run("write a.txt")
+    agent.run("write b.txt")
+    assert skipped(events) == ["no_session"]                                  # it stays so until the settings change: said once
+
+
+def test_an_answer_still_cut_after_its_continuations_is_checked_and_the_agent_is_sent_back_once(tmp_path):
+    parts = ("Chapter one: the sea was calm that morning and ", "the boats went out one after the other, while ", "on the quay the old men spoke of the weather that ")
+    client = ScriptedClient(*map(_cut, parts), say("Chapter two: the storm came."), say("unused"))
+    agent, _events = _agent(tmp_path, client)
+    seen, verdicts = [], iter(["chapter two was not written", ""])
+    agent.completion = lambda request, answer, work, calls="", objective=(): seen.append((answer, work)) or next(verdicts)
+    agent.run("write two chapters")
+    assert len(seen) == 2 and "Chapter one" in seen[0][0] and "the output limit cut the final answer" in seen[0][1]
+    assert "cut the final answer" not in seen[1][1] and agent.cut is False and len(client.steps) == 1 and agent.stop_reason == "final"
+
+
+def test_an_answer_cut_to_the_end_stops_after_one_note_and_the_person_is_told(tmp_path):
+    client = ScriptedClient(*[_cut(f"Part {n} of the story goes on with other words and ") for n in range(4)], say("unused"))
+    agent, events = _agent(tmp_path, client)
+    agent.completion = lambda *a: "the end is missing"
+    agent.run("write the story")
+    assert len(client.steps) == 1 and agent.cut is True and [e["type"] for e in events if e["type"].startswith("completion")] == ["completion_check", "completion_open"]
+
+
+def test_an_order_of_a_schedule_or_a_plan_is_a_request_of_its_own_checked_with_its_own_words_and_no_authority(tmp_path):
+    seen, written = [], []
+    for first in (True, False):
+        agent, _events = _agent(tmp_path, ScriptedClient(say("Hello."), say("Done."), say("unused")) if not first else ScriptedClient(say("Done."), say("unused")))
+        agent.objective = lambda request: written.append(request) or [f"outcome of {request.splitlines()[0]}"]
+        agent.completion = lambda request, answer, work, calls="", objective=(): seen.append((request, list(objective))) or ""
+        if not first:
+            agent.run("say hello")
+            seen.clear()
+        agent.add_user_message("write the weekly report in report.md", origin="cron:weekly")
+        assert agent.last_user_text == ""                                     # it stands for nothing the person said
+        agent.run(None)
+        assert seen == [("write the weekly report in report.md", ["outcome of write the weekly report in report.md"])], first
+        assert "say hello" not in written[-1]
+        seen.clear()
+    agent.add_user_message("say goodbye")
+    assert agent._request_words().startswith("say goodbye")
+
+
+def test_what_is_added_after_a_thanks_is_checked_and_a_second_thanks_is_not(tmp_path):
+    agent, _events = _agent(tmp_path, ScriptedClient(say("Done."), say("unused")))
+    looks = []
+    agent.objective = lambda request: completion.NOTHING_ASKED if request.lower().startswith(("grazie", "ok")) else ["b.txt exists"]
+    agent.completion = lambda request, answer, work, calls="", objective=(): looks.append(list(objective)) or ""
+    agent.add_user_message("Grazie!")
+    agent._objective()
+    agent.add_user_message("crea anche b.txt", steer=True)
+    agent.run(None)
+    assert looks == [["b.txt exists"]] and not agent.mission.get("nothing_asked")
+    agent, _events = _agent(tmp_path, ScriptedClient(say("Prego."), say("unused")))
+    agent.objective = lambda request: completion.NOTHING_ASKED
+    agent.completion = lambda *a: looks.append("looked") or ""
+    agent.add_user_message("Grazie!")
+    agent._objective()
+    agent.add_user_message("ok ciao", steer=True)
+    agent.run(None)
+    assert "looked" not in looks
