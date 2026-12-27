@@ -21,7 +21,7 @@
 .in-part[data-state="failed"] .in-ps { color: var(--err, #D93A5B); }
 .in-ps { font-variant-numeric: tabular-nums; }
 .in-bar, .in-part .ic-err { grid-column: 1 / -1; width: 100%; }
-.in-gate { max-width: 640px; margin: 5vh auto; }
+.in-gate { max-width: 640px; margin: calc(5vh / var(--z, 1)) auto; }
 .in-gate .in-card { padding: 22px; }
 .in-links { display: flex; flex-wrap: wrap; gap: 10px; }
 .su .in-card { margin-bottom: 8px; padding: 8px 12px; }
