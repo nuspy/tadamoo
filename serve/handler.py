@@ -3712,7 +3712,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             global _RUNNER
             if _RUNNER is None:
                 _RUNNER = AgentRunner(userdata.path("journal"), f"http://127.0.0.1:{self.server.server_address[1]}",
-                                      svc.api_key or "", boards=_board_for, board=_APPROVALS)
+                                      svc.api_key or "", boards=_board_for, board=_APPROVALS, persistence_file=userdata.path(persistence.FILE))
             return _RUNNER
 
         def _stores(self):
