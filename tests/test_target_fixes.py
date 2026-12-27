@@ -1,5 +1,4 @@
 """The Target Loop's guards: a Stop wherever it is pressed, the stall rule on facts, a long target read whole, achieved items confirmed before closing, and turns that ended badly."""
-import json
 import sys
 import threading
 import time
@@ -20,16 +19,22 @@ def journal(tmp_path):
     return Register(TaskBoard(tmp_path / "project"))
 
 
-def shell_call(command, code, out=""):
-    output = json.dumps({"exit_code": code, "stdout": out, "stderr": "", "success": code == 0, "timed_out": False})
-    return {"name": "shell_command", "arguments": {"command": command}, "status": "completed", "output": output}
-
-
 # -- a Stop pressed in the conversation ------------------------------------------------------------------------------
+
+def stopped_in_the_chat(limit=5):
+    """Every turn comes back cancelled. A loop that goes on sending fails here instead of running for ever."""
+    seen = []
+
+    def answer(prompt):
+        seen.append(prompt)
+        assert len(seen) <= limit, "the loop goes on after the Stop"
+        return tg.TurnResult(stop_reason="cancelled")
+    return answer
+
 
 def test_a_turn_that_comes_back_cancelled_stops_the_loop_although_its_own_stop_was_not_pressed(journal):
     llm = FakeLLM(target_plan=[plan([("c1", "A"), ("c2", "B")], [task("a", "A", ["c1"]), task("b", "B", ["c2"])])])
-    conv = FakeConversation(answer=lambda prompt: tg.TurnResult(stop_reason="cancelled"))
+    conv = FakeConversation(answer=stopped_in_the_chat())
     target, loop, _ = run_loop(llm, conv, journal)
     assert len(conv.prompts) == 1 and loop.cancel.is_set()
     assert target["state"] == "stopped" and target["stop_reason"] == "person"
@@ -38,8 +43,10 @@ def test_a_turn_that_comes_back_cancelled_stops_the_loop_although_its_own_stop_w
 
 
 def test_a_check_turn_that_comes_back_cancelled_stops_the_loop(journal):
+    stopped = stopped_in_the_chat()
+
     def answer(prompt):
-        return tg.TurnResult(stop_reason="cancelled") if prompt.startswith("Target Loop · check") else tg.TurnResult(final="worked")
+        return stopped(prompt) if prompt.startswith("Target Loop · check") else tg.TurnResult(final="worked")
     llm = FakeLLM(target_plan=[plan([("c1", "A")], [task("a", "A", ["c1"])])], target_verdict=[verdicts(verdict("c1", "achieved"))])
     conv = FakeConversation(answer=answer)
     target, _, _ = run_loop(llm, conv, journal, options={"verify": ["pytest -q", "ruff check"]})
@@ -50,7 +57,7 @@ def test_a_check_turn_that_comes_back_cancelled_stops_the_loop(journal):
 
 def test_the_text_sent_alone_that_comes_back_cancelled_stops_the_loop_and_stays_unposted(journal):
     llm = FakeLLM(target_plan=[plan([("c1", "A")], [task("a", "A", ["c1"])])])
-    conv = FakeConversation(answer=lambda prompt: tg.TurnResult(stop_reason="cancelled"))
+    conv = FakeConversation(answer=stopped_in_the_chat())
     target, _, _ = run_loop(llm, conv, journal, text="Make A.", options={"first_message": "separate"})
     assert conv.prompts == ["Make A."] and target["posted"] is False
     assert target["state"] == "stopped" and target["stop_reason"] == "person" and target["tasks"][0]["attempts"] == 0
@@ -95,6 +102,7 @@ def test_a_stop_in_the_conversation_that_empties_its_queue_ends_the_waiting_prom
 
 def test_a_stop_in_the_conversation_stops_the_loop_through_the_servers_conversation(journal):
     def stop_pressed(s, turn):
+        assert len(s.sent) <= 5, "the loop goes on after the Stop"
         s.emit(event="done", turn=turn, stop_reason="cancelled", final="", more=False)
     sessions = QueueSessions(stop_pressed)
     llm = FakeLLM(target_plan=[plan([("c1", "A"), ("c2", "B")], [task("a", "A", ["c1"]), task("b", "B", ["c2"])])])
@@ -113,6 +121,9 @@ def rewording_judge(statuses=("not_met",)):
         seen.append(user)
         return verdicts(verdict("c1", statuses[(len(seen) - 1) % len(statuses)], missing=f"said another way, variant {'abcdefghijklmnopqrstuvwxyz'[len(seen) % 26] * len(seen)}"))
     return judge
+
+
+CAPPED = {"max_iterations": 30}                 # a stall that is not seen ends on this cap, with another reason, instead of running for ever
 
 
 def stall_llm(judge):
@@ -138,7 +149,7 @@ def test_the_fingerprint_is_made_of_facts_and_not_of_the_judges_words():
 def test_a_judge_that_rewords_what_is_missing_still_stalls(journal):
     llm = stall_llm(rewording_judge())
     conv = FakeConversation()
-    target, _, _ = run_loop(llm, conv, journal)
+    target, _, _ = run_loop(llm, conv, journal, options=CAPPED)
     assert target["state"] == "stopped" and target["stop_reason"] == "stalled"
     assert len(target["iterations"]) == 6 and len(target["iterations"]) < 10                   # 3 passes, one other approach, 3 more
     assert [e["what"] for e in conv.events].count("approach") == 1
@@ -152,7 +163,7 @@ def test_a_pass_that_changes_files_starts_the_count_again(journal):
         conv.edits = [{"file": "book.md", "diff": f"+ chapter {min(len(conv.prompts), 4)}"}]
         return tg.TurnResult(final="wrote some")
     conv.answer = answer
-    target, _, _ = run_loop(stall_llm(rewording_judge()), conv, journal)
+    target, _, _ = run_loop(stall_llm(rewording_judge()), conv, journal, options=CAPPED)
     assert target["state"] == "stopped" and target["stop_reason"] == "stalled" and len(target["iterations"]) == 9
     modes = [it["next"]["mode"] for it in target["iterations"][:-1]]
     assert modes == ["fix"] * 5 + ["approach"] + ["fix"] * 2                                 # passes 4, 5 and 6 are the first three alike
@@ -164,11 +175,11 @@ def test_a_state_that_comes_back_is_no_progress(journal):
     assert tg.passes_without_news(["A", "B", "A"]) == 2 and tg.passes_without_news(["A", "B", "A", "B"]) == 3
     assert tg.passes_without_news(["A", "B", "C", "A"]) == 2 and tg.passes_without_news(["A", "B", "A", "C"]) == 1
     # not_met, partial, not_met: with two passes allowed the third is a stall, and the same again after the other approach ends the loop
-    target, _, _ = run_loop(stall_llm(rewording_judge(("not_met", "partial"))), FakeConversation(), journal, options={"stall_passes": 2})
+    target, _, _ = run_loop(stall_llm(rewording_judge(("not_met", "partial"))), FakeConversation(), journal, options={"stall_passes": 2, **CAPPED})
     assert target["stop_reason"] == "stalled" and len(target["iterations"]) == 6
     assert [it["next"]["mode"] for it in target["iterations"][:-1]] == ["fix", "fix", "approach", "fix", "fix"]
     # with the default of three it takes one pass more each time
-    target, _, _ = run_loop(stall_llm(rewording_judge(("not_met", "partial"))), FakeConversation(), journal)
+    target, _, _ = run_loop(stall_llm(rewording_judge(("not_met", "partial"))), FakeConversation(), journal, options=CAPPED)
     assert target["stop_reason"] == "stalled" and len(target["iterations"]) == 8
 
 
@@ -271,7 +282,7 @@ def test_a_criterion_achieved_earlier_that_no_longer_holds_keeps_the_loop_going(
     llm = two_pass_llm(verdicts(verdict("c1", "not_met", evidence="The last task deleted A.", missing="A was deleted")),
                        verdicts(verdict("c1", "achieved")), verdicts(verdict("c2", "achieved")))
     conv = FakeConversation()
-    target, _, _ = run_loop(llm, conv, journal)
+    target, _, _ = run_loop(llm, conv, journal, options=CAPPED)
     judge = llm.of("target_verdict")
     assert [CONFIRMING in user for user in judge] == [False, False, True, False, True]
     assert asked_about(judge[2]) == ["c1"] and "last verdict: achieved" in judge[2]                # only what was achieved before the last pass
