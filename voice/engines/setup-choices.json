@@ -136,12 +136,36 @@
     {
       "id": "musetalk-v15",
       "env": "avatar",
-      "weights_gb": 4.5,
+      "weights_gb": 4.2,
       "noncommercial": true,
-      "manual_step": true,
+      "manual_step": false,
       "name": {
-        "it": "Avatar: MuseTalk 1.5 (serve Visual Studio per un passo finale; solo uso non commerciale)",
-        "en": "Avatar: MuseTalk 1.5 (needs Visual Studio for a last step; non-commercial use only)"
+        "it": "Avatar: MuseTalk 1.5 (da una foto o da un video; solo uso non commerciale)",
+        "en": "Avatar: MuseTalk 1.5 (from a photo or a video; non-commercial use only)"
+      },
+      "default": false
+    },
+    {
+      "id": "wav2lip-v2",
+      "env": "avatar",
+      "weights_gb": 0.3,
+      "noncommercial": true,
+      "manual_step": false,
+      "name": {
+        "it": "Avatar: Wav2Lip v2 (da una foto, leggero; solo uso non commerciale)",
+        "en": "Avatar: Wav2Lip v2 (from a photo, light; non-commercial use only)"
+      },
+      "default": false
+    },
+    {
+      "id": "sadtalker",
+      "env": "avatar",
+      "weights_gb": 1.2,
+      "noncommercial": false,
+      "manual_step": false,
+      "name": {
+        "it": "Avatar: SadTalker (da una foto, muove anche la testa; risponde più lentamente)",
+        "en": "Avatar: SadTalker (from a photo, moves the head too; answers more slowly)"
       },
       "default": false
     }

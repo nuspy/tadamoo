@@ -34,9 +34,9 @@ class EnginesPage(unittest.TestCase):
 
     def test_the_two_requests_are_routes_the_server_answers(self):
         calls = re.findall(r'api\(\s*"(GET|POST)"\s*,\s*"([^"]+)"', JS)
-        self.assertEqual(sorted(calls), [("GET", "api/voice/avatar/engines"), ("POST", "api/voice/avatar/engines/select")])
+        self.assertEqual(sorted(calls), [("GET", "api/voice/avatar/engines"), ("GET", "api/voice/functions"), ("POST", "api/voice/avatar/engines/select")])
         self.assertEqual("/" + calls[0][1], voice_avatar.ENGINES)
-        self.assertEqual("/" + calls[1][1], voice_avatar.SELECT)
+        self.assertEqual("/" + calls[-1][1], voice_avatar.SELECT)
         self.assertIn("{ target, engine }", JS)
         self.assertIn("body.resolution = resolution", JS)
         self.assertNotRegex(JS, r'fetch\(')

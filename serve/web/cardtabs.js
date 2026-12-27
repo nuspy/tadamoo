@@ -2,8 +2,8 @@
 /* Folder tabs over the containers of every page: one row of tabs shaped like folder ears per sub-tab, one ear per container, and only the
    chosen container is shown, across the whole width; the containers that are not chosen are hidden together with the columns that hold only
    them. The choice is kept per page in this browser. The second-level sub-tabs stay as they are: these ears are a third level, drawn
-   differently. A container is laid out in as many columns as the width holds (the number depends on the width alone, never on how tall the content is
-   or on a choice made in it), its columns keep the height they have had so what a choice adds does not move the rest, and a long list inside it scrolls in its own box. The Chat
+   differently. A container is laid out in as many columns as the width holds (the number depends on the width alone), and each block stays in the column where the person has
+   seen it: what a choice adds or takes away only lengthens or shortens its own column, and a long list inside it scrolls in its own box. The Chat
    and anything marked data-ct-skip are left alone. It only adds classes and its tab rows: the pages keep drawing their containers as before. */
 (function () {
   // a container, or a group of them a page marks with data-ct-group (one folder, titled by data-ct-title)
@@ -13,7 +13,8 @@
   const NO_LIST_VIEW = "#view-chat";      // the conversation: its replies keep their lists as written
   const MINE = ["ct-off", "ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-stack"];
   const KEY = "tadamoo.cardtabs";
-  const reserved = new Map();           // per container and width: the tallest its columns have been, kept so that a shorter choice leaves the layout as it is
+  const layouts = new Map();            // per container and width: whether it is in columns, stacked, and the column of each block (see `layoutOf`)
+  const SETTLE = 3000;                  // a page may still be filling itself for this long: until then, and until the person touches it, its blocks may be laid out anew
   const COL = 440;                      // the narrowest column, in CSS pixels
   const LIST_MAX = 5;                   // a list of more rows than this scrolls,
   const LIST_ROWS = 4.5;                // in a box this many rows tall: the half row says there is more
@@ -114,7 +115,7 @@
         tab.setAttribute("aria-controls", box.id); tab.tabIndex = yes ? 0 : -1;
         return tab;
       }));
-      if (focused) row.querySelector('[aria-selected="true"]').focus();
+      if (focused) row.querySelector('[aria-selected="true"]').focus({ preventScroll: true });
     }
 
     marks.add(view).add(on);
@@ -153,63 +154,101 @@
   }
 
   // the element whose children are the container's groups of settings: down through single wrappers, past the title bar
-  function groupsOf(box) {
+  const visible = e => [...e.children].filter(c => !c.matches(".sh, .ct-tabs, [hidden], script, style") && getComputedStyle(c).display !== "none");
+  function groupsOf(box, least) {
     let el = box;
     for (let depth = 0; depth < 6; depth++) {
-      const kids = [...el.children].filter(c => !c.matches(".sh, .ct-tabs, [hidden], script, style") && getComputedStyle(c).display !== "none");
-      if (kids.length !== 1) return kids.length >= 3 ? el : null;
+      const kids = visible(el);
+      if (kids.length !== 1) return kids.length >= least ? el : null;
       el = kids[0];
     }
     return null;
   }
 
+  // the names of the blocks of a container, the same after the page has drawn them again: their id, else their title or label, else what they are
+  function namesOf(kids) {
+    const count = new Map();
+    return kids.map(k => {
+      const h = k.id && !k.id.startsWith("ct-box-") ? null : k.querySelector("label, legend, summary, h2, h3, h4, h5, b");
+      const base = k.id && !k.id.startsWith("ct-box-") ? "#" + k.id : k.tagName + "|" + ((h || (/^(H\d|LEGEND|LABEL)$/.test(k.tagName) ? k : null) || { textContent: "" }).textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
+      count.set(base, (count.get(base) || 0) + 1);
+      return base + "|" + count.get(base);
+    });
+  }
+
+  // How a container is laid out at this width. It is decided from its content once: again only while the page is still filling itself and the person has not
+  // touched it, or when most of its blocks are others. From then on a choice, a message or a longer block never changes it.
+  function layoutOf(box) {
+    const view = box.closest(".view"), sub = box.closest("[data-sub]"), width = Math.round(box.getBoundingClientRect().width);
+    const key = [(view || {}).id, (sub && sub.dataset.sub) || "", box.id && !box.id.startsWith("ct-box-") ? box.id : (box.matches("[data-ct-group]") ? "group " : "") + titleOf(box)].join("|");
+    let l = layouts.get(key);
+    if (!l || Math.abs(l.width - width) > 20) { l = { width, born: performance.now(), touched: false, cols: null, stacked: false, where: new Map() }; layouts.set(key, l); }
+    box.dataset.ctLayout = key;
+    return l;
+  }
+  const settled = l => l.cols !== null && (l.touched || performance.now() - l.born > SETTLE);
+
   function shape(box) {
     // a long container flows its groups into as many columns as the width holds (each at least COL wide), top to bottom so a heading stays
     // with what follows it; tables, charts and boxes that already lay out their own columns are left alone. A long list scrolls in its box.
-    // Nothing is taken off to be measured: changing how a container is laid out rebuilds it, and that closes a drop-down open inside it.
-    if (box.contains(document.activeElement) && document.activeElement !== document.body) return;   // the person is using it: leave it as it is
-    const target = groupsOf(box);
-    let cols = false;
-    if (target && !target.querySelector("table, canvas, svg, video, .ct-tabs, iframe")) {
-      const was = target.classList.contains("ct-cols");
-      const wide = target.getBoundingClientRect().width >= 2 * COL;
-      if (was) cols = wide;
-      else {
-        const cs = getComputedStyle(target);
-        cols = wide && !multi(target);
-        if (cols) { target.style.setProperty("--ct-gap", (parseFloat(cs.rowGap) || 0) + "px"); target.classList.add("ct-cols"); }
-      }
-      if (was && !cols) target.classList.remove("ct-cols");
-      if (cols) reserve(box, target);
-      else { target.style.removeProperty("--ct-h"); cls(target, "ct-measure", false); }
-    }
+    const l = layoutOf(box);
+    let target = groupsOf(box, settled(l) && l.cols ? 2 : 3);
+    const kids = target ? visible(target) : [], names = namesOf(kids);
+    const known = names.filter(n => l.where.has(n)).length;
+    const keepIt = settled(l) && (!l.cols || known * 2 >= names.length);
+    let cols;
+    if (keepIt) cols = l.cols && !!target;
+    else if (!target || target.querySelector("table, canvas, svg, video, .ct-tabs, iframe")) cols = false;
+    else cols = target.getBoundingClientRect().width >= 2 * COL && (target.classList.contains("ct-cols") || !multi(target));
+    if (cols) {
+      if (!target.classList.contains("ct-cols")) { target.style.setProperty("--ct-gap", (parseFloat(getComputedStyle(target).rowGap) || 0) + "px"); target.classList.add("ct-cols"); }
+      place(target, kids, names, l, keepIt);
+    } else if (target && target.classList.contains("ct-cols")) unplace(target);
     // a folder of two or more containers side by side that is long as a whole (a long one next to a short one): they go one under the other, each as
     // wide as the page, and each long one flows into columns: the width that was empty beside the long one is used and the page is not scrolled down
-    let stacked = false, parts = [];
-    if (!target && !cols && !box.querySelector("table, canvas, svg, video, iframe")) {
-      parts = [...box.children].filter(c => c.matches(BOX) && !c.hidden && getComputedStyle(c).display !== "none");
-      stacked = parts.length >= 2;
-    }
+    const parts = cols ? [] : [...box.children].filter(c => c.matches(BOX) && !c.hidden && getComputedStyle(c).display !== "none");
+    const stacked = keepIt ? l.stacked && parts.length > 0 : !target && parts.length >= 2 && !box.querySelector("table, canvas, svg, video, iframe");
+    l.cols = cols; l.stacked = stacked;
     cls(box, "ct-stack", stacked);
-    for (const old of box.querySelectorAll(".ct-cols")) if (old !== target || !cols) cls(old, "ct-cols", false);
-    if (stacked) for (const p of parts) shape(p);                   // after the cleanup above: the columns of a part are its own
+    for (const old of box.querySelectorAll(".ct-cols")) if ((old !== target || !cols) && !(stacked && parts.some(p => p.contains(old)))) unplace(old);
+    if (stacked) for (const p of parts) shape(p);
     scrollLists(box);
   }
 
-  // The columns of a container keep the height they have had at this width: filled top to bottom up to that height, so a choice that makes a block
-  // longer or shorter changes the length of its own column and moves nothing into another. The height grows only when the content no longer fits
-  // in the columns the width holds (then the columns are balanced again, once); a new width starts again from the content.
-  function reserve(box, target) {
-    const key = (box.closest(".view") || {}).id + "|" + (box.id || titleOf(box)), width = Math.round(target.getBoundingClientRect().width);
-    const seen = reserved.get(key);
-    target.classList.add("ct-measure");
-    target.style.setProperty("--ct-h", "auto");
-    const balanced = Math.ceil(target.getBoundingClientRect().height);
-    target.classList.remove("ct-measure");
-    const height = seen && seen.width === width ? Math.max(seen.height, balanced) : balanced;
-    reserved.set(key, { width, height });
-    target.style.setProperty("--ct-h", height + "px");
+  function unplace(target) {
+    cls(target, "ct-cols", false); cls(target, "ct-measure", false);
+    for (const k of target.children) { cls(k, "ct-brk", false); cls(k, "ct-same", false); }
   }
+
+  // Each block in its column: the first of a column carries the break. The columns are balanced once by the browser and read from where the blocks landed;
+  // a block that was not there then stays with the one before it.
+  function place(target, kids, names, l, keepIt) {
+    if (!keepIt) {
+      cls(target, "ct-measure", true);
+      const lefts = kids.map(k => Math.round(k.getBoundingClientRect().left - (parseFloat(getComputedStyle(k).marginLeft) || 0)));
+      cls(target, "ct-measure", false);
+      l.where.clear();
+      let col = 0;
+      kids.forEach((k, i) => { if (i && lefts[i] > lefts[i - 1] + COL / 2) col++; l.where.set(names[i], col); });
+    }
+    let now = 0;
+    const first = new Set();
+    kids.forEach((k, i) => {
+      const col = Math.max(now, l.where.has(names[i]) ? l.where.get(names[i]) : now);
+      l.where.set(names[i], col);
+      if (col > now && i) first.add(k);
+      now = col;
+    });
+    for (const k of target.children) { cls(k, "ct-brk", first.has(k)); cls(k, "ct-same", !first.has(k)); }
+  }
+
+  // the person uses a container: from now on its layout is the one they see
+  for (const what of ["pointerdown", "keydown", "change"]) document.addEventListener(what, e => {
+    for (let b = e.target && e.target.closest && e.target.closest("[data-ct-layout]"); b; b = b.parentElement && b.parentElement.closest("[data-ct-layout]")) {
+      const l = layouts.get(b.dataset.ctLayout);
+      if (l) l.touched = true;
+    }
+  }, true);
 
   // every long list of a part of the page scrolls in its own box
   function scrollLists(box) {

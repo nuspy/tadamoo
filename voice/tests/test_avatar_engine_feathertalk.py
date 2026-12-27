@@ -74,7 +74,7 @@ def test_status_says_what_is_missing_in_both_languages(models, avatar, monkeypat
     st = ENGINE.status_of(avatar, base)
     assert st["available"] is False and "install `feathertalk-weights`" in st["reason"]
     monkeypatch.delenv(PYTHON_ENV)
-    assert PYTHON_ENV in ENGINE.status_of(avatar, base)["reason"]
+    assert "the avatar environment is not installed" in ENGINE.status_of(avatar, base)["reason"]
 
 
 def test_the_options_have_one_audio_encoder_and_a_range_of_epochs():

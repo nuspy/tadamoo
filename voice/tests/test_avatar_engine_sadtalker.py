@@ -9,7 +9,7 @@ from voice.avatar_engines import pack, registry
 from voice.avatar_engines.sadtalker import SadTalkerEngine
 from voice.tests import engine_pack_fakes as fakes
 
-IDS = ("sadtalker-weights", "sadtalker-gfpgan")
+IDS = ("sadtalker",)
 
 
 @pytest.fixture
@@ -46,8 +46,7 @@ def test_status_matrix(rig, tmp_path):
 def test_the_weights_are_where_the_code_looks_for_them(rig):
     base, _ = rig
     root = base / "avatar-engines" / "sadtalker"
-    assert Path(models_store.folder("avatar", "sadtalker-weights", str(base))) == root / "checkpoints"
-    assert Path(models_store.folder("avatar", "sadtalker-gfpgan", str(base))) == root / "code" / "gfpgan" / "weights"   # the code reads ./gfpgan/weights
+    assert Path(models_store.folder("avatar", "sadtalker", str(base))) == root                                        # the code reads ./gfpgan/weights of its run folder
 
 
 def test_the_command_lines_are_exactly_these(rig):

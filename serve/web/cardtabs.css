@@ -22,6 +22,7 @@
 /* the row and the chosen container take the whole width of the page: what holds the chosen one widens, and what held containers side by
    side becomes one column */
 .ct-page { max-width: none !important; }
+.view { scrollbar-gutter: stable; }                                                      /* a scroll bar that comes or goes with a choice does not change the width */
 .ct-page > .ct-tabs, .ct-page > .ct-on, .ct-page > .ct-wrap { grid-column: 1 / -1; }
 .ct-wrap, .ct-on { width: auto !important; max-width: none !important; min-width: 0; flex: 1 1 auto; }
 .ct-flat { display: block !important; }
@@ -29,9 +30,11 @@
 .ct-stack > * { width: auto !important; max-width: none !important; margin-bottom: var(--ct-gap, 12px); }
 .ct-tabs + .ct-on { border-top-left-radius: 0; border-top-right-radius: 0; }
 
-/* a container in as many columns as the width holds, each filled to the height cardtabs.js reserves (--ct-h), a long list in its own scrolling box */
-.ct-cols { display: block !important; column-width: 440px; column-gap: 40px; column-rule: 1px solid var(--line-soft); column-fill: auto; height: var(--ct-h, auto) !important; }
-.ct-cols.ct-measure { column-fill: balance; height: auto !important; }
+/* a container in as many columns as the width holds; cardtabs.js marks the first block of each column (ct-brk) and holds the others to the one before them
+   (ct-same), so a block that grows never sends another one to the next column; a long list scrolls in its own box */
+.ct-cols { display: block !important; column-width: 440px; column-gap: 40px; column-rule: 1px solid var(--line-soft); column-fill: balance; height: auto !important; }
+.ct-cols:not(.ct-measure) > .ct-brk { break-before: column; }
+.ct-cols:not(.ct-measure) > .ct-same { break-before: avoid; }
 .ct-cols > * { break-inside: avoid; margin-top: 0; margin-bottom: var(--ct-gap, 12px); }
 /* a folder holding columns takes the height of its content: squeezed to the window (a flex item that shrinks, with overflow hidden), the
    columns that did not fit went off to the side and were cut, and zooming in cut more of them */

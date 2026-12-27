@@ -159,6 +159,7 @@ class Config:
     avatar_voice_name: str = ""
     avatar_virtual_camera: bool = False    # send the frames to a virtual camera (Windows, or Linux with v4l2loopback); never installs a driver
     avatar_python: str = ""                # the Python of the avatar environment; "" = the variable TADAMOO_AVATAR_PYTHON
+    avatar_model: str = "musetalk-v15"     # the avatar chosen in Models > Voice Service (serve/voice_catalog.py): MuseTalk, or one of avatar_client.PHOTO_ENGINES
     avatar_worker: str = ""                # a worker script other than voice/avatar/avatar_worker.py (tests)
     avatar_start_timeout_s: float = 180.0
     # Device audio su cui il worker riproduce la voce dell'avatar (None =

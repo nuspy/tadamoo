@@ -36,7 +36,7 @@
         list.append(h("label", "va-row", i, h("span", "", opt.inherit)));
       }
       const off = !!opt.inherit && chosen == null;
-      if (!catalog) { list.append(h("p", "help", T("va.loading"))); return; }
+      if (!catalog) { list.append(h("p", "help", T("va.arch.loading"))); return; }
       if (!catalog.length) { list.append(h("p", "help", T("va.none"))); return; }
       catalog.forEach(a => {
         const i = h("input"); i.type = "checkbox"; i.value = a.id; i.checked = !!chosen && chosen.includes(a.id); i.disabled = off;

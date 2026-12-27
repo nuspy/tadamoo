@@ -277,7 +277,7 @@
       const installed = S.rows.filter(r => r.state !== "not_installed"), available = S.rows.filter(r => r.state === "not_installed");
       host.replaceChildren(...[opts && opts.compact ? null : h("p", "setnote sk-intro", T("sk.intro")), jobCard(), addCard(), S.plan ? foundCard() : null, previewCard(), msg,
         S.loaded ? section(T("sk.installed.title"), installed, T("sk.none.installed")) : h("p", "dim", T("sk.loading")), S.loaded ? section(T("sk.available.title"), available, T("sk.none.available")) : null].filter(Boolean));
-      if (focused) { const f = document.getElementById(focused); if (f) f.focus(); }
+      if (focused) { const f = document.getElementById(focused); if (f) f.focus({ preventScroll: true }); }
     }
 
     /* ---- the words of /install-skill ---- */

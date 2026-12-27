@@ -82,23 +82,21 @@
       "name": "Decision engines (small models that choose)",
       "serves": [],
       "size_gb": 6,
-      "then_needs_cuda": true,
       "size_gb_cpu": 4,
       "python": "3.12",
       "requirements": "requirements/decision.txt",
-      "index": "cu130",
-      "then": "tools/windows/build_decision_kernels.ps1"
+      "index": "cu130"
     },
-    "avatar": { "check": "import numpy",
-      "name": "Avatar (MuseTalk)",
-      "serves": ["musetalk"],
-      "size_gb": 6, "size_gb_cpu": 1.5,
-      "then_backend": true,
+    "avatar": { "check": "import numpy, torch, cv2, onnxruntime",
+      "name": "Avatar (MuseTalk, Wav2Lip v2, SadTalker, FeatherTalk, Ultralight)",
+      "serves": ["musetalk", "wav2lipv2", "sadtalker"],
+      "size_gb": 5, "size_gb_cpu": 1.5,
+      "ffmpeg": true,
+      "has": "onnxruntime",
       "slow_on_cpu": true,
       "python": "3.10",
-      "overlay": true,
       "requirements": "requirements/avatar.txt",
-      "then": "tools/windows/build_mmcv.ps1"
+      "index": "cu128"
     }
   }
 }

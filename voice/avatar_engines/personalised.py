@@ -33,7 +33,7 @@ from typing import Callable, Iterator
 from callbridge import models_store
 
 from .base import AvatarEngine, EngineInfo
-from .python_path import checked_python
+from .python_path import checked_python, environment_python, ffmpeg
 from .status import TRAINED_DIR, TRAINED_MARK
 
 PYTHON_ENV = "TADAMOO_AVATAR_ENGINES_PYTHON"
@@ -129,6 +129,8 @@ class Runner:
         with self._lock:
             if self.cancelled.is_set():
                 raise Cancelled()
+            if argv and not os.path.dirname(str(argv[0])):       # Windows looks a bare name up in this process's PATH, not in the one given
+                argv = [shutil.which(argv[0], path=env.get("PATH")) or argv[0], *argv[1:]]
             proc = subprocess.Popen(argv, cwd=str(cwd), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0)
             self._proc = proc
         pending = b""
@@ -196,14 +198,17 @@ def save_python(path: str, base: str | None = None) -> str:
 
 
 def python_choice(python: str | None = None, base: str | None = None) -> tuple[str, str]:
-    """(path, where it came from: given, env, settings or none): the argument, else the variable TADAMOO_AVATAR_ENGINES_PYTHON, else the choice made in the page."""
+    """(path, where it came from: given, env, settings, app or none): the argument, else the variable TADAMOO_AVATAR_ENGINES_PYTHON, else one the person named, else the avatar environment TaDaMoo makes."""
     if python is not None and python.strip():
         return python.strip(), "given"
     env = os.environ.get(PYTHON_ENV, "").strip()
     if env:
         return env, "env"
     saved = saved_python(base)
-    return (saved, "settings") if saved else ("", "none")
+    if saved:
+        return saved, "settings"
+    made = environment_python()
+    return (made, "app") if made else ("", "none")
 
 
 PROBE_CODE = ("import importlib, json, sys\nout = {}\nfor n in sys.argv[1:]:\n    try:\n        m = importlib.import_module(n)\n        out[n] = str(getattr(m, '__version__', 'ok'))\n"
@@ -324,6 +329,9 @@ class PersonalisedEngine(AvatarEngine):
         env = models_store.helper_env("", None)
         env.update({"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1", "TORCH_HOME": str(Path(base) / PACKS_DIR / "torch-home"),
                     "HF_HOME": str(Path(base) / PACKS_DIR / "hf-home")})
+        python = self.python_of(None, base)
+        if python and os.path.isabs(python):                     # the environment brings its own ffmpeg, which the upstream scripts call by name
+            env["PATH"] = os.pathsep.join([str(Path(python).parent), env.get("PATH", "")])
         return env
 
     @staticmethod
@@ -392,12 +400,12 @@ class PersonalisedEngine(AvatarEngine):
             out += self.audio_checks(base, opts)
         py = self.python_of(python, base)
         if not py:
-            out.append(Check("python", False, f"the Python of the engines is not set: name it in the Set up panel or in {PYTHON_ENV}",
-                             f"il Python dei motori non è impostato: indicalo nel pannello Imposta o in {PYTHON_ENV}"))
+            out.append(Check("python", False, "the avatar environment is not installed: install it from Models > Voice Service",
+                             "l'ambiente degli avatar non è installato: si installa da Modelli > Voice Service"))
         elif not Path(py).is_file():
             out.append(Check("python", False, f"the Python of the engines is not there: {py}", f"il Python dei motori non c'è: {py}"))
         else:
-            out.append(Check("python", True, "the Python of the engines is set", "il Python dei motori è impostato"))
+            out.append(Check("python", True, "the avatar environment is installed", "l'ambiente degli avatar è installato"))
         return out
 
     def preflight(self, base: str, opts: dict, python: str | None = None, which: Callable | None = None) -> list[Check]:
@@ -410,7 +418,7 @@ class PersonalisedEngine(AvatarEngine):
                          "i pesi del rilevatore del volto e dei suoi punti sono installati" if not absent else
                          f"i pesi del rilevatore del volto e dei suoi punti non sono installati ({', '.join(absent)}): installa `engine-landmarks`",
                          install="" if not absent else "engine-landmarks", where=str(land) if land else ""))
-        ff = (which or self.which)("ffmpeg") is not None
+        ff = bool(ffmpeg(self.python_of(python, base), which or self.which))
         out.append(Check("ffmpeg", ff, "ffmpeg is found" if ff else "ffmpeg is not found on the PATH: the upstream scripts and the video conversion need it",
                          "ffmpeg c'è" if ff else "ffmpeg non è nel PATH: gli script originali e la conversione del video ne hanno bisogno"))
         vgg = Path(base) / PACKS_DIR / "torch-home" / "hub" / "checkpoints" / VGG19_FILE if base else None

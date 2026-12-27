@@ -30,8 +30,8 @@ are made by `uv`, which the server's environment carries.
 ### The avatar, engine by engine
 
 MuseTalk (the avatar engine, `voice/avatar/avatar_worker.py`) runs on a CPU: the worker picks the device by itself and keeps the models in float32 there (half
-precision is only for the GPU). Its environment needs mmcv with its operations, built on the PC: `tools/windows/build_mmcv.ps1 -Backend cpu` builds them without CUDA
-(default: `cuda` with an NVIDIA card, `cpu` otherwise). It is not real time on a CPU, and the page says so (`slow_on_cpu` in the manifest).
+precision is only for the GPU). Its environment is made of ready packages on every PC (the face points run on onnxruntime, nothing is built).
+It is not real time on a CPU, and the page says so (`slow_on_cpu` in the manifest).
 
 The engines of `voice/avatar_engines/`:
 

@@ -16,6 +16,7 @@
   const msgOf = r => {                                       // the service answers {error: "text"}, the server {error: {message}}
     const e = r.data && r.data.error;
     if (typeof e === "string") return e;
+    if (e && e.code === "voice_service_down") return T("va.e.service");
     return (e && ((LANG === "it" && e.message_it) || e.message)) || (r.status === 0 ? T("va.e.offline") : `HTTP ${r.status}`);
   };
 
@@ -108,7 +109,7 @@
   function mount(node, context) {
     ctx = context; card = node; list = null; Object.keys(sigs).forEach(k => delete sigs[k]);
     for (const k of Object.keys(parts)) delete parts[k];
-    for (const id of ["status", "engine", "stage", "say", "list", "train", "wizard"]) { parts[id] = el("div", "va-part"); parts[id].id = "va-" + id; card.append(parts[id]); }
+    for (const id of ["status", "list", "wizard", "engine", "stage", "say", "train"]) { parts[id] = el("div", "va-part"); parts[id].id = "va-" + id; card.append(parts[id]); }
     sayText = sayText || T("va.sample");
     paintAll();
     refreshList();
@@ -203,6 +204,7 @@
     const ready = !!(S && S.running);
     if (!changed("say", [ready, say])) return;
     const box = clear(parts.say);
+    if (!ready) { box.append(el("p", "vt-help", T("va.say.off"))); return; }
     const f = el("div", "vt-field"), lab = el("label", "", T("va.say.label")), input = el("input");
     input.type = "text"; input.id = "va-say"; input.value = sayText; input.maxLength = 300; input.autocomplete = "off"; lab.htmlFor = "va-say";
     const go = btn(say.busy ? T("va.say.busy") : T("va.say.go"), "", async () => {
@@ -216,7 +218,6 @@
     input.oninput = () => { sayText = input.value; go.disabled = !(S && S.running) || say.busy || !sayText.trim(); };
     f.append(lab, input);
     box.append(f, go);
-    if (!ready) box.append(el("p", "vt-help", T("va.say.off")));
     box.append(note(say.msg, say.bad));
   }
 
@@ -231,6 +232,16 @@
     if (job.state === "cancelled") return T("va.prepare.cancelled");
     return T("va.prepare.failed", job.error || "?");
   }
+  async function giveTo(slug, row) {                         // the personality takes the avatar, and its voice when it has one
+    const p = ctx.personas().find(x => x.slug === slug);
+    if (!p) return;
+    const body = { avatar: row.name };
+    if (row.voice && row.voice.engine) body.voice = { engine: row.voice.engine, voice: row.voice.voice };
+    const r = await ctx.api("POST", `api/personas/${encodeURIComponent(p.slug)}/update`, body);
+    useMsg[row.name] = r.ok ? { text: T("va.use.done", p.name || p.slug, row.name) + (body.voice ? T("va.use.voice", body.voice.voice, body.voice.engine) : ""), bad: false } : { text: msgOf(r), bad: true };
+    if (r.ok) await ctx.reloadPersonas();
+  }
+  const musetalk = () => { const f = fnInfo(); return !f || !f.model || f.model === "musetalk-v15"; };      // the only one that prepares a video
   function usePicker(row) {
     const wrap = el("div", "va-use"), f = el("div", "vt-field"), lab = el("label", "", T("va.use.pick")), sel = el("select");
     sel.id = "va-use-" + row.name; lab.htmlFor = sel.id;
@@ -241,13 +252,7 @@
     else if (mine && ctx.personas().some(p => p.slug === mine)) sel.value = mine;
     f.append(lab, sel);
     const go = btn(T("va.use.go"), "", async () => {
-      const p = ctx.personas().find(x => x.slug === sel.value);
-      if (!p) return;
-      const body = { avatar: row.name };
-      if (row.voice && row.voice.engine) body.voice = { engine: row.voice.engine, voice: row.voice.voice };
-      const r = await ctx.api("POST", `api/personas/${encodeURIComponent(p.slug)}/update`, body);
-      useMsg[row.name] = r.ok ? { text: T("va.use.done", p.name || p.slug, row.name) + (body.voice ? T("va.use.voice", body.voice.voice, body.voice.engine) : ""), bad: false } : { text: msgOf(r), bad: true };
-      if (r.ok) await ctx.reloadPersonas();
+      await giveTo(sel.value, row);
       paintList();
     });
     go.disabled = !ctx.personas().length;
@@ -282,7 +287,7 @@
       const active = S && S.persona === row.name;
       if (!active) acts.append(loadButton(row.name));
       const running = job && job.state === "running" && job.avatar === row.name;
-      if (row.clips.length && row.prepared.length < row.clips.length && !running) {
+      if (musetalk() && row.clips.length && row.prepared.length < row.clips.length && !running) {
         const clip = row.clips.find(c => !row.prepared.includes(c));
         const b = btn(T("va.prepare"), "", async () => {
           const r = await ctx.svc("POST", "/avatar/prepare", { avatar: row.name, clip });
@@ -302,7 +307,7 @@
         li.append(line, bar, btn(T("va.prepare.cancel"), "ghost", async () => { await ctx.svc("POST", "/avatar/prepare/cancel"); update(); }));
       } else if (rowMsg[row.name]) li.append(note(rowMsg[row.name], !/prepared|cancelled/.test(rowMsg[row.name]) && rowMsg[row.name] !== T("va.prepare.done") && rowMsg[row.name] !== T("va.prepare.cancelled")));
       if (rowMsg["load:" + row.name] && rowMsg["load:" + row.name] !== "busy") li.append(note(rowMsg["load:" + row.name], true));
-      if (row.clips.length && row.prepared.length < row.clips.length && !running) li.append(el("p", "vt-help", T("va.prepare.why")));
+      if (musetalk() && row.clips.length && row.prepared.length < row.clips.length && !running) li.append(el("p", "vt-help", T("va.prepare.why")));
       li.append(usePicker(row));
       if (useMsg[row.name]) li.append(note(useMsg[row.name].text, useMsg[row.name].bad));
       if (askDelete === row.name) {
@@ -340,12 +345,12 @@
     });
   }
   async function openWizard() {
-    wiz = { step: 0, draft: "", name: "", sent: {}, msg: "", bad: false, progress: null, result: null, making: false, starting: true };
+    wiz = { step: 0, draft: "", name: "", sent: {}, msg: "", bad: false, progress: null, result: null, making: false, starting: true, needs: false, persona: ctx.persona() || "" };
     paintList(); paintWizard();
     const r = await ctx.svc("POST", "/avatar/wizard/start");
     if (!wiz) return;
     wiz.starting = false;
-    if (r.ok) wiz.draft = r.data.draft_id; else { wiz.msg = msgOf(r); wiz.bad = true; }
+    if (r.ok) wiz.draft = r.data.draft_id; else { wiz.needs = !!(r.data && r.data.code === "needs_opencv"); wiz.msg = wiz.needs ? T("va.need.opencv") : msgOf(r); wiz.bad = true; }
     paintWizard();
   }
   async function closeWizard() {
@@ -391,13 +396,20 @@
     head.append(el("h4", "va-h", `${T("va.new")} · ${T("va.s." + name)}`), el("span", "vt-chip", T("va.step", w.step + 1, STEPS.length)));
     wrap.append(head);
     if (w.starting) wrap.append(el("p", "vt-help", T("va.loading")));
-    else if (!w.draft) wrap.append(note(w.msg, true));
+    else if (!w.draft) { wrap.append(note(w.msg, true)); if (w.needs && window.Components) wrap.append(window.Components.box("opencv", openWizard)); }
     else if (name === "name") {
       const f = el("div", "vt-field"), lab = el("label", "", T("va.name.label")), input = el("input");
       input.type = "text"; input.id = "va-name"; input.maxLength = 40; input.value = w.name; input.autocomplete = "off"; lab.htmlFor = input.id;
       input.oninput = () => { w.name = input.value; paintWizardButtons(); };
       f.append(lab, input, el("p", "vt-help", T("va.name.help")));
-      wrap.append(f);
+      const g = el("div", "vt-field"), plab = el("label", "", T("va.persona.label")), sel = el("select");
+      sel.id = "va-persona"; plab.htmlFor = sel.id;
+      sel.append(new Option(T("va.persona.later"), ""));
+      ctx.personas().forEach(p => sel.append(new Option(p.name || p.slug, p.slug)));
+      sel.value = ctx.personas().some(p => p.slug === w.persona) ? w.persona : "";
+      sel.onchange = () => { w.persona = sel.value; };
+      g.append(plab, sel, el("p", "vt-help", T("va.persona.help")));
+      wrap.append(f, g);
     } else if (name === "foto") wrap.append(fileStep("foto", T("va.foto.help"), "image/*", false));
     else if (name === "voce") wrap.append(fileStep("voce", T("va.voce.help"), "audio/*,.wav,.mp3,.flac,.ogg", false));
     else if (name === "video") wrap.append(fileStep("video", T("va.video.help"), "video/mp4,.mp4", false));
@@ -442,6 +454,7 @@
     w.making = false;
     if (!r.ok) { w.msg = msgOf(r); w.bad = true; paintWizardButtons(); paintWizard(); return; }
     w.result = { ...r.data, stamp: Date.now() }; mouth = { p1: null, p2: null };
+    if (w.persona) await giveTo(w.persona, { name: r.data.avatar, voice: r.data.voice });
     await refreshList();
     paintWizard();
   }
@@ -472,10 +485,11 @@
     else if (res.voice_note) view.append(note(T("va.voice.note", res.voice_note), false));
     const row = list && list.avatars.find(a => a.name === name);
     view.append(row ? usePicker({ name, voice: res.voice }) : el("span"));
+    if (useMsg[name]) view.append(note(useMsg[name].text, useMsg[name].bad));
     const actions = el("div", "va-acts");
     actions.id = "va-result-acts";
     fillResultActions(actions, res);
-    view.append(actions, el("p", "vt-help", res.clips.length ? T("va.prepare.why") : T("va.nopic")));
+    view.append(actions, el("p", "vt-help", res.clips.length && musetalk() ? T("va.prepare.why") : ""));
     return view;
   }
   function modesView(res) {
@@ -483,7 +497,7 @@
     box.append(el("h5", "va-h", T("va.modes")));
     const ul = el("ul", "va-mode-list");
     for (const m of ["visemes", "wav2lip", "video"]) {
-      const li = el("li", "va-mode"), on = have.includes(m);
+      const li = el("li", "va-mode"), on = m === "video" || have.includes(m);
       li.dataset.mode = m; li.dataset.on = on ? "1" : "";
       li.append(el("strong", "", `${T("va.mode." + m)}: ${on ? T("va.mode.yes") : T("va.mode.no")}`), el("span", "vt-help", T("va.mode." + m + ".help")));
       ul.append(li);
@@ -502,7 +516,7 @@
     clear(actions);
     const name = res.avatar, job = S && S.prepare, running = job && job.state === "running" && job.avatar === name;
     if (!(S && S.persona === name)) actions.append(loadButton(name));
-    if (res.clips.length) {
+    if (res.clips.length && musetalk()) {
       const b = btn(T("va.prepare"), "", async () => {
         const r = await ctx.svc("POST", "/avatar/prepare", { avatar: name, clip: res.clips[0] });
         rowMsg[name] = r.ok ? "" : msgOf(r);

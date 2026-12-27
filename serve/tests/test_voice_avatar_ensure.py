@@ -15,7 +15,7 @@ from serve.tests.test_voice_loader import Base
 from serve.vram_broker import BrokerPrefs, VramBroker
 
 START_RESERVE = 1200
-AVATAR_MIB = 4276                       # the catalogue's size of the avatar model
+AVATAR_MIB = 4016                       # the catalogue's size of the avatar model
 
 
 class Lender:
@@ -194,6 +194,8 @@ class Refusals(Ensure):
         self.voice.installed.discard("musetalk-v15")
         for marker in self.models.rglob(voice_catalog.MARKER):
             marker.unlink()
+        for weight in self.models.rglob("*.onnx"):
+            weight.unlink()
         code, out = self.ensure()
         self.assertEqual((code, out["reason"]), (409, "not_installed"))
         self.assertEqual(self.lender.calls, [])

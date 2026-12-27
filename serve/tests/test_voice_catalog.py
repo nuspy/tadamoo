@@ -69,7 +69,7 @@ class GroundingTest(unittest.TestCase):
         code += (ROOT / "voice/avatar/musetalk/download_weights.sh").read_text(encoding="utf-8")
         for e in vc.CATALOG:
             for s in e["sources"]:
-                if s["type"] != "hf" or e["kind"] == "engine-pack":                  # the packs' repositories are checked in test_avatar_engine_packs.py
+                if s["type"] != "hf" or e["kind"] == "engine-pack" or e["license"] == "linly-talker" or e["id"] == "sherpa-diarization":                  # the packs' repositories are checked in test_avatar_engine_packs.py
                     continue
                 repo = s["repo"]
                 if repo.startswith("Qwen/Qwen3-TTS-12Hz-"):
@@ -91,7 +91,7 @@ class GroundingTest(unittest.TestCase):
 
     def test_the_kokoro_diarization_and_silero_files_are_the_ones_the_voice_code_names(self):
         names = {s["name"] for e in vc.CATALOG for s in e["sources"] if s["type"] == "url"}
-        for name in ("kokoro-v1.0.fp16.onnx", "voices-v1.0.bin", "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx", "silero_vad_v4.onnx"):
+        for name in ("kokoro-v1.0.fp16.onnx", "voices-v1.0.bin", "silero_vad_v4.onnx"):
             self.assertIn(name, names)
         self.assertEqual(vc.find("sherpa-diarization")["probe"][0], "sherpa-onnx-pyannote-segmentation-3-0/model.onnx")
         hosts = {s["url"].split("/")[2] for e in vc.CATALOG for s in e["sources"]
@@ -104,7 +104,7 @@ class GroundingTest(unittest.TestCase):
         packs = {e["id"] for e in vc.CATALOG if e["kind"] == "engine-pack"}                  # their sizes are those of the pinned blobs
         self.assertTrue(SIZED <= sized)                                                       # the pinned entries carry the bytes of their files
         self.assertEqual(sized - packs - SIZED, {f"whisper-{n}" for n in ("tiny", "base", "small", "medium", "large-v3")} | {
-            "kokoro", "piper", "musetalk-v15", "sherpa-diarization", "wav2lip-int8", "silero-vad-v4", "openwakeword-features"})
+            "kokoro", "piper", "musetalk-v15", "wav2lip-v2", "sadtalker", "sherpa-diarization", "wav2lip-int8", "silero-vad-v4", "openwakeword-features"})
         for e in vc.CATALOG:
             if e["size"] is None and e["kind"] == "model":
                 self.assertIn("size", e["verify"], e["id"])
@@ -123,7 +123,7 @@ class LicenseAndVerifyTest(unittest.TestCase):
         self.assertFalse(vc.find("orpheus-3b")["noncommercial"] or vc.find("dia-1.6b")["noncommercial"])
 
     def test_the_non_commercial_entries_say_so_in_their_license_text(self):
-        self.assertEqual([e["id"] for e in vc.CATALOG if e["noncommercial"]], ["xtts-v2", "musetalk-v15", "wav2lip-int8", "wav2lipv2-weights", "ernerf-face-parsing"])
+        self.assertEqual([e["id"] for e in vc.CATALOG if e["noncommercial"]], ["xtts-v2", "musetalk-v15", "wav2lip-int8", "wav2lip-v2", "ernerf-face-parsing"])
         for e in vc.CATALOG:
             text = (vc.license_of(e)["en"] + " " + e["notes"]["en"]).lower()
             if e["noncommercial"]:

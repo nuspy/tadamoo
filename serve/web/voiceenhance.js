@@ -145,7 +145,7 @@
     paintStatus();
     parts.note.textContent = note.text; parts.note.hidden = !note.text; parts.note.dataset.bad = note.bad ? "1" : "0";
     const again = active && document.getElementById(active);
-    if (again && parts.box.contains(again) && !again.disabled) again.focus();
+    if (again && parts.box.contains(again) && !again.disabled) again.focus({ preventScroll: true });
   }
 
   async function refreshInfo(api) {

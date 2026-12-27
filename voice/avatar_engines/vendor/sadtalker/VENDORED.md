@@ -12,8 +12,8 @@ opens, found by reading the code (the same lists as the install-on-request pack 
 
 ## What is not here
 
-Weights are not vendored: `SadTalker_V0.0.2_256.safetensors` and `mapping_00229-model.pth.tar` are the catalog entry `sadtalker-weights`, the face detector and aligner
-(`gfpgan/weights`) are `sadtalker-gfpgan`. The engine runs the code in a run folder (`<models folder>/avatar-engines/sadtalker/code/`) that it fills from this folder before
+Weights are not vendored: `SadTalker_V0.0.2_256.safetensors` and `mapping_00229-model.pth.tar` are the catalog entry `sadtalker`, the face detector and aligner
+(`gfpgan/weights`) are in it too. The engine runs the code in a run folder (`<models folder>/avatar-engines/sadtalker/code/`) that it fills from this folder before
 each run. Not vendored: the training and evaluation scripts of `src/face3d/models/arcface_torch`, the other face3d options and data loaders, `src/face3d/extract_kp_videos.py`,
 the other `src/face3d` and `src/facerender` files that `TFG/SadTalker.py` does not reach, the PIRender config, the web UIs, the other engines and the demo media.
 

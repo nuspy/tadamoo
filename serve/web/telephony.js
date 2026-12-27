@@ -86,7 +86,7 @@
     const focus = document.activeElement && document.activeElement.id;
     if (rulesHost) rulesHost.replaceChildren(telephonyBox());
     host.replaceChildren(liveCard(), ...(callsLogCard() ? [callsLogCard()] : []));
-    if (focus) { const f = document.getElementById(focus); if (f) f.focus(); }
+    if (focus) { const f = document.getElementById(focus); if (f) f.focus({ preventScroll: true }); }
   }
   // The log of calls with what both sides said, a search and the deletion (web/phone.js), mounted once: a repaint of the page moves it, it keeps its state
   let logBox = null;

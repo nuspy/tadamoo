@@ -137,7 +137,8 @@ class TrainingVideos:
             try:
                 info = self.probe(incoming)
             except ImportError:
-                raise TrainingError(501, "needs_opencv", "needs opencv: install opencv-python-headless in the voice service's environment") from None
+                from voice.avatar_wizard import NEEDS_OPENCV
+                raise TrainingError(501, "needs_opencv", NEEDS_OPENCV) from None
             except (ValueError, OSError):
                 raise TrainingError(422, "unreadable", "The video cannot be read: it has no frames this PC can open.") from None
             if min(info["width"], info["height"]) < SIDE[0] or max(info["width"], info["height"]) > SIDE[1]:

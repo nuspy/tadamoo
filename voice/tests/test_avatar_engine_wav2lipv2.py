@@ -10,7 +10,7 @@ from voice.avatar_engines import pack, registry
 from voice.avatar_engines.wav2lipv2 import Wav2LipV2Engine
 from voice.tests import engine_pack_fakes as fakes
 
-IDS = ("wav2lipv2-weights", "wav2lipv2-yolo-face", "wav2lipv2-landmarks")
+IDS = ("wav2lip-v2",)
 
 
 @pytest.fixture
@@ -34,9 +34,10 @@ def test_status_names_everything_that_is_missing_in_both_languages(tmp_path, mon
     folder = fakes.avatar(tmp_path, photo=False)
     st = engine().status_of(folder, str(base))
     assert st["available"] is False
-    for part in ("TADAMOO_AVATAR_ENGINES_PYTHON", "ffmpeg", "288 px weights", "YOLOv8n-face", "WFLW", "no photo"):
+    for part in ("the avatar environment is not installed", "Wav2Lip v2 (from a photo) is not installed", "no photo"):
         assert part in st["reason"], part
-    assert "non è impostato" in st["reason_it"] and "non è installato" in st["reason_it"] and "nessuna foto" not in st["reason_it"]
+    assert "ffmpeg" not in st["reason"]                       # it comes with the environment: naming it too would only confuse
+    assert "non è installato" in st["reason_it"] and "nessuna foto" not in st["reason_it"]
     assert "foto" in st["reason_it"]
 
 
@@ -65,9 +66,7 @@ def test_the_files_are_where_the_catalog_puts_them(rig):
     base, _ = rig
     root = base / "avatar-engines" / "wav2lipv2"
     assert pack.code_dir("wav2lipv2", str(base)) == root / "code" and pack.engine_dir("wav2lipv2", str(base)) == root
-    assert Path(models_store.folder("avatar", "wav2lipv2-weights", str(base))) == root / "checkpoints"
-    assert Path(models_store.folder("avatar", "wav2lipv2-yolo-face", str(base))) == root / "models" / "yolov8n-face"
-    assert Path(models_store.folder("avatar", "wav2lipv2-landmarks", str(base))) == root / "models" / "wflw" / "hrnet18_256x256_p1"
+    assert Path(models_store.folder("avatar", "wav2lip-v2", str(base))) == root
 
 
 def test_the_command_lines_are_exactly_these(rig):

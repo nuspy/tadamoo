@@ -46,7 +46,8 @@
   .vo-facts { grid-template-columns: max-content minmax(0, 1fr); }
   .vo-facts dt { margin-top: 0; }
 }
-@media (min-width: 1000px) { .vo-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#vo-root, #vo-root.ct-cols { max-width: none; column-width: auto; column-count: 1; column-rule: none; }
+@media (min-width: 760px) { .vo-list { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); } }       /* the three helper services side by side */
 @media (max-width: 520px) { .vo-card, .vo-box { padding: 12px; } .vo-form .btn, .vo-bar .btn { flex: 1 1 100%; } .vo-field, .vo-place .vo-field { max-width: none; flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { .vo-root *, .vo-root *::before, .vo-root *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 

@@ -251,7 +251,7 @@
     cols.append(memoryBlock("long"), memoryBlock("short"));
     host.replaceChildren(el("p", "me-intro", T("me.intro")), ...(note ? [el("p", "mb-bad", note)] : []), cols, cloudBlock(), notesBlock(), logBlock(), ...(S.cards ? [cardsBlock()] : []), exportBlock(), dangerBlock());
     const again = focus && document.getElementById(focus);
-    if (again && again !== document.activeElement) again.focus();
+    if (again && again !== document.activeElement) again.focus({ preventScroll: true });
   }
 
   document.addEventListener("tadamoo:sub", e => { if (e.detail === "memories") { refresh(true); poll(); } else clearTimeout(timer); });

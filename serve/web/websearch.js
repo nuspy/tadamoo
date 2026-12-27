@@ -73,14 +73,14 @@
     if (!S) { host.replaceChildren(el("p", "ws-intro", loadFailed || T("ws.loading"))); return; }
     host.replaceChildren(el("p", "ws-intro", T("ws.intro")), globalBox(), el("div", "ws-list", ""));
     S.providers.forEach(p => host.querySelector(".ws-list").append(card(p)));
-    if (focus) { const f = document.getElementById(focus); if (f) f.focus(); }
+    if (focus) { const f = document.getElementById(focus); if (f) f.focus({ preventScroll: true }); }
   }
   function paintCard(pid) {
     const old = document.getElementById("ws-card-" + pid), p = S && S.providers.find(x => x.id === pid);
     if (!old || !p) return paint();
     const focus = document.activeElement && old.contains(document.activeElement) ? document.activeElement.id : "";
     old.replaceWith(card(p));
-    if (focus) { const f = document.getElementById(focus); if (f) f.focus(); }
+    if (focus) { const f = document.getElementById(focus); if (f) f.focus({ preventScroll: true }); }
   }
   function say(pid, text, bad) {
     if (pid) { const s = st(pid); s.msg = text; s.bad = !!bad; paintCard(pid); return; }

@@ -42,10 +42,11 @@ def test_the_manifest_covers_every_environment_the_engine_catalog_asks_for():
     assert asked <= set(env.manifest()["engines"]), asked
 
 
-def test_the_avatar_is_an_overlay_on_the_voice_python_and_the_others_are_not():
+def test_the_avatar_has_an_environment_of_its_own_like_the_others_and_brings_ffmpeg():
     steps = env.plan(["avatar", "xtts"], Path("R"), base_python="VOICE_PY", have_uv=False)
     avatar = [s for s in steps if s["engine"] == "avatar" and s["what"] == "environment"][0]
-    assert avatar["argv"][:5] == ["VOICE_PY", "-m", "venv", "--system-site-packages", str(Path("R") / "avatar")]
+    assert "--system-site-packages" not in avatar["argv"] and avatar["argv"][-1] == str(Path("R") / "avatar")
+    assert any(env.FFMPEG in s["argv"] for s in steps if s["engine"] == "avatar") and not any(s["what"] == "then" for s in steps if s["engine"] == "avatar")
     xtts = [s for s in steps if s["engine"] == "xtts" and s["what"] == "environment"][0]
     assert xtts["argv"][:3] == ["py", "-3.10", "-m"] and "--system-site-packages" not in xtts["argv"]
 
@@ -78,10 +79,9 @@ def test_an_existing_environment_is_left_alone(tmp_path):
     assert ran == []
 
 
-def test_a_missing_wheel_is_said_and_not_attempted(tmp_path):
+def test_the_optional_runtime_is_put_in_only_when_it_is_there_and_nobody_is_told_to_build_it(tmp_path):
     steps = env.plan(["dia"], tmp_path, have_uv=False)
-    wheel = [s for s in steps if s["what"] == "wheel"][0]
-    assert wheel["argv"] == [] and "build-wheel.ps1" in wheel["note"]
+    assert not [s for s in steps if s["what"] == "wheel" or ".ps1" in s["note"]]
     (tmp_path / "wheels").mkdir()
     (tmp_path / "wheels" / env.manifest()["engines"]["dia"]["wheels"][0]).write_text("")
     wheel = [s for s in env.plan(["dia"], tmp_path, have_uv=False) if s["what"] == "wheel"][0]

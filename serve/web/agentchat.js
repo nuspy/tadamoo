@@ -400,7 +400,7 @@
       $("#cv-proj-list").replaceChildren(...projects.map(projectGroup));
       return;
     }
-    $("#cv-title").textContent = T(inVoice() ? "vc.title" : "cv.title");
+    $("#cv-title").textContent = T(inVoice() ? "sub.v.chats.title" : "cv.title");
     $("#cv-folders").hidden = inVoice();
     $("#cv-folders-list").replaceChildren(...(inVoice() ? [] : folders.map(folderGroup)));      // the voice conversations are not kept in folders
     const shown = known.filter(s => s.state !== "closed" && inContext(s) && !s.folder_id);

@@ -24,7 +24,7 @@ from callbridge import models_store
 from callbridge.avatar_client import Frame, HEADER, MAGIC, MAX_SIDE
 
 from .base import AvatarEngine, EngineInfo
-from .python_path import checked_python
+from .python_path import checked_python, environment_python, ffmpeg
 
 ENV_PYTHON = "TADAMOO_AVATAR_ENGINES_PYTHON"
 RUNNERS = Path(__file__).resolve().parent / "runners"
@@ -68,12 +68,12 @@ def stored_python(base: str | None = None) -> str:
 
 
 def python(base: str | None = None) -> str:
-    """The Python of the engine environment: the variable TADAMOO_AVATAR_ENGINES_PYTHON, else the path chosen in the page."""
-    return os.environ.get(ENV_PYTHON, "").strip() or stored_python(base)
+    """The Python of the engines: the variable TADAMOO_AVATAR_ENGINES_PYTHON, else a path named by the person, else the avatar environment TaDaMoo makes by itself."""
+    return os.environ.get(ENV_PYTHON, "").strip() or stored_python(base) or environment_python()
 
 
 def python_source(base: str | None = None) -> str:
-    return "env" if os.environ.get(ENV_PYTHON, "").strip() else "stored" if stored_python(base) else "none"
+    return "env" if os.environ.get(ENV_PYTHON, "").strip() else "stored" if stored_python(base) else "app" if environment_python() else "none"
 
 
 def set_python(path: str, base: str | None = None) -> str:
@@ -141,11 +141,11 @@ def environment_problems() -> list[tuple]:
     out = []
     exe = python()
     if not exe:
-        out.append((f"the engine environment is not set: its Python is named by {ENV_PYTHON}", f"l'ambiente dei motori non è impostato: il suo Python è indicato da {ENV_PYTHON}"))
+        out.append(("the avatar environment is not installed: install it from Models > Voice Service", "l'ambiente degli avatar non è installato: si installa da Modelli > Voice Service"))
     elif not Path(exe).is_file():
         out.append((f"the engine environment's Python is not there: {exe}", f"il Python dell'ambiente dei motori non c'è: {exe}"))
-    if shutil.which("ffmpeg") is None:
-        out.append(("ffmpeg is not on the PATH", "ffmpeg non è nel PATH"))
+    if exe and not ffmpeg(exe):
+        out.append(("ffmpeg is missing", "manca ffmpeg"))
     return out
 
 
@@ -428,13 +428,13 @@ class PackEngine(AvatarEngine):
             return {"id": id_, "ok": ok, "en": en, "it": it, **extra}
         exe = python(base)
         py_ok = bool(exe) and Path(exe).is_file()
-        have_ffmpeg = shutil.which("ffmpeg") is not None
+        have_ffmpeg = bool(ffmpeg(exe))
         vendored = not vendor_problems(self.key)
         out = [item("code", vendored, f"the engine code is part of this installation (vendor/{self.key})" if vendored else vendor_problems(self.key)[0][0],
                     f"il codice del motore è parte di questa installazione (vendor/{self.key})" if vendored else vendor_problems(self.key)[0][1]),
-               item("python", py_ok, f"the engine Python is set ({exe})" if py_ok else f"the engine Python is not set or not there: choose it here or set {ENV_PYTHON}",
-                    f"il Python dei motori è impostato ({exe})" if py_ok else f"il Python dei motori non è impostato o non c'è: sceglilo qui o imposta {ENV_PYTHON}"),
-               item("ffmpeg", have_ffmpeg, "ffmpeg is on the PATH" if have_ffmpeg else "ffmpeg is not on the PATH", "ffmpeg è nel PATH" if have_ffmpeg else "ffmpeg non è nel PATH")]
+               item("python", py_ok, "the avatar environment is installed" if py_ok else "the avatar environment is not installed",
+                    "l'ambiente degli avatar è installato" if py_ok else "l'ambiente degli avatar non è installato"),
+               item("ffmpeg", have_ffmpeg, "ffmpeg is there" if have_ffmpeg else "ffmpeg is missing: it comes with the avatar environment", "ffmpeg c'è" if have_ffmpeg else "manca ffmpeg: arriva con l'ambiente degli avatar")]
         for model_id in self.models + self.train_models:
             have = models_store.is_installed(model_id, base)
             name = models_store.MODELS[model_id][2]

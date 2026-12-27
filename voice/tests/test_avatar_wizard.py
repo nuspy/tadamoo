@@ -299,8 +299,8 @@ def test_without_opencv_the_photo_is_refused_with_a_plain_reason_and_an_avatar_i
     photo = photo_bytes()
     w.upload(d, "foto", Storage(photo))
     monkeypatch.setattr(builtins, "__import__", no_cv2)
-    with pytest.raises(WizardError, match="needs opencv") as e:
+    with pytest.raises(WizardError, match="OpenCV") as e:
         w.upload(d, "pose", Storage(photo))
     assert e.value.code == "needs_opencv" and e.value.status == 501
     out = w.finish(d, "Cy")
-    assert out["mouth"].startswith("not made: needs opencv") and out["render_modes"] == []
+    assert out["mouth"].startswith("not made: the photo and video reader (OpenCV)") and out["render_modes"] == []

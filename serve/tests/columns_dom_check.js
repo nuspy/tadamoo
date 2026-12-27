@@ -10,7 +10,7 @@ const ONLY = process.argv[5] || "";                       // only the tabs whose
 const SKIP_CONTROLS = ["chatmode", "st-lang"];            // the Chat's own panes, and the language of the whole interface
 const TOLERANCE = 3;                                      // CSS pixels: borders and rounding
 const WIDTHS = (process.argv[4] ? process.argv[4].split(",").map(Number) : [800, 1024, 1280, 1536, 1920, 2560]);       // CSS pixels: 1280 at 125 % is 1024, at 150 % about 853 (800 stands for it)
-const BLOCKS = "section.sec, section.vt-card, section.vl-card, section.rg-box, div.me-block, [data-ct-group], .ldform fieldset.ldgroup, .ldform details.ldgroup, details.ldsafe";
+const BLOCKS = ".ct-cols > *, .ldmodelsec .field, section.sec, section.vt-card, section.vl-card, section.rg-box, div.me-block, [data-ct-group], .ldform fieldset.ldgroup, .ldform details.ldgroup, details.ldsafe";
 
 async function main() {
   const port = 9300 + Math.floor(Math.random() * 500), dir = fs.mkdtempSync(path.join(os.tmpdir(), "cols-"));
@@ -36,7 +36,7 @@ async function main() {
     const signature = () => ev(`const out = {}, seen = {};
       for (const b of qa(${JSON.stringify(BLOCKS)})) {
         const r = b.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(b).visibility === "hidden") continue;
-        const h = b.querySelector("h2, h3, h4, legend, summary, .vt-h, .sh"), title = ((h && h.textContent) || "").replace(/\s+/g, " ").trim().slice(0, 40);
+        const h = b.querySelector("h2, h3, h4, legend, summary, .vt-h, .sh, label"), title = ((h && h.textContent) || "").replace(/\s+/g, " ").trim().slice(0, 40);
         if (!title) continue;
         const kind = b.tagName + "." + [...b.classList].filter(c => !c.startsWith("ct-")).join(".") + (b.id && !b.id.startsWith("ct-box-") ? "#" + b.id : "");
         const key = kind + "|" + title; seen[key] = (seen[key] || 0) + 1; out[key + "|" + seen[key]] = [Math.round(r.left), Math.round(r.width)];
@@ -69,7 +69,7 @@ async function main() {
             const steps = c.kind === "select" ? [...Array(Math.min(c.n, 4)).keys()] : [0];
             const before = await signature();
             for (const i of steps) {
-              await ev(`const e = ${find}; if (!e) return 0; if (e.tagName === "SELECT") { e.selectedIndex = ${i}; e.dispatchEvent(new Event("change", { bubbles: true })); } else e.click(); return 1;`);
+              await ev(`const e = ${find}; if (!e) return 0; e.focus({ preventScroll: true }); e.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); if (e.tagName === "SELECT") { e.selectedIndex = ${i}; e.dispatchEvent(new Event("change", { bubbles: true })); } else e.click(); return 1;`);
               await settle();
               const after = await signature();
               const a = JSON.parse(before), b = JSON.parse(after);

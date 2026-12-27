@@ -76,16 +76,16 @@ MODELS = {
     "zonos3-mini": ("tts", "zonos3", "ZONOS3-Mini (light)", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf")),
     "zonos3-mini-full": ("tts", "zonos3full", "ZONOS3-Mini (complete)", ("gguf/backbone-ptq.gguf", "gguf/zac-keep2.gguf", "gguf/steer.gguf", "gguf/spk-encoder.gguf",
                                                                        "gguf/zac.gguf", "gguf/zac-encoder.gguf", "gguf/ssl-teacher.gguf")),
-    "musetalk-v15": ("avatar", "musetalk", "MuseTalk v1.5 weights", ()),
+    "musetalk-v15": ("avatar", "musetalk", "MuseTalk v1.5 weights", ("dwpose/dw-ll_ucoco_384.onnx",)),
     "wav2lip-int8": ("avatar", "wav2lip", "Wav2Lip INT8 (for the phones)", ("wav2lip_int8.onnx",)),
     "ultralight-wenet-encoder": ("avatar", "ultralight", "Ultralight wenet audio encoder", ("encoder.onnx",)),
     "engine-landmarks": ("avatar", "ultralight", "Face detector and landmark weights", ("scrfd_2.5g_kps.onnx", "checkpoint_epoch_335.pth.tar")),
     "feathertalk-weights": ("avatar", "feathertalk", "FeatherHuBERT weights", ("feather_hubert.pth",)),
-    "wav2lipv2-weights": ("avatar", "wav2lipv2", "Wav2Lip v2 288 px weights", ("wav2lipv2.pth",)),
-    "wav2lipv2-yolo-face": ("avatar", "wav2lipv2", "YOLOv8n-face weights", ("yolov8n-face.pt",)),
-    "wav2lipv2-landmarks": ("avatar", "wav2lipv2", "WFLW HRNet18 landmark weights", ("config.yaml", "model.pth")),
-    "sadtalker-weights": ("avatar", "sadtalker", "SadTalker 256 px weights", ("SadTalker_V0.0.2_256.safetensors", "mapping_00229-model.pth.tar")),
-    "sadtalker-gfpgan": ("avatar", "sadtalker", "SadTalker face detector and aligner weights", ("alignment_WFLW_4HG.pth", "detection_Resnet50_Final.pth")),
+    "wav2lip-v2": ("avatar", "wav2lipv2", "Wav2Lip v2 (from a photo)", ("checkpoints/wav2lipv2.pth", "models/yolov8n-face/yolov8n-face.pt",
+                                                                        "models/wflw/hrnet18_256x256_p1/config.yaml", "models/wflw/hrnet18_256x256_p1/model.pth")),
+    "sadtalker": ("avatar", "sadtalker", "SadTalker (from a photo, the head moves too)", (
+        "checkpoints/SadTalker_V0.0.2_256.safetensors", "checkpoints/mapping_00229-model.pth.tar",
+        "code/gfpgan/weights/alignment_WFLW_4HG.pth", "code/gfpgan/weights/detection_Resnet50_Final.pth")),
     "ernerf-audio-encoder": ("avatar", "ernerf", "ER-NeRF audio encoder weights", ("audio_visual_encoder.pth",)),
     "ernerf-bfm": ("avatar", "ernerf", "ER-NeRF 3DMM files (AD-NeRF)", ("exp_info.npy", "keys_info.npy", "sub_mesh.obj", "topology_info.npy")),
     "ernerf-face-parsing": ("avatar", "ernerf", "ER-NeRF face parsing weights", ("79999_iter.pth",)),
@@ -103,11 +103,8 @@ FOLDERS = {
     "ultralight-wenet-encoder": "avatar-engines/ultralight/weights",
     "engine-landmarks": "avatar-engines/landmarks",
     "feathertalk-weights": "avatar-engines/feathertalk/weights",
-    "wav2lipv2-weights": "avatar-engines/wav2lipv2/checkpoints",
-    "wav2lipv2-yolo-face": "avatar-engines/wav2lipv2/models/yolov8n-face",
-    "wav2lipv2-landmarks": "avatar-engines/wav2lipv2/models/wflw/hrnet18_256x256_p1",
-    "sadtalker-weights": "avatar-engines/sadtalker/checkpoints",
-    "sadtalker-gfpgan": "avatar-engines/sadtalker/code/gfpgan/weights",
+    "wav2lip-v2": "avatar-engines/wav2lipv2",
+    "sadtalker": "avatar-engines/sadtalker",
     "ernerf-audio-encoder": "avatar-engines/ernerf/code/checkpoints",
     "ernerf-bfm": "avatar-engines/ernerf/code/NeRF/data_utils/face_tracking/3DMM",
     "ernerf-face-parsing": "avatar-engines/ernerf/code/NeRF/data_utils/face_parsing",
@@ -116,7 +113,7 @@ FOLDERS = {
 
 
 # Versions that go into the folder of a smaller one: a finished download of the smaller one does not make them installed, every probe file must be there.
-SHARED_FOLDER = ("zonos3-mini-full",)
+SHARED_FOLDER = ("musetalk-v15", "zonos3-mini-full", "wav2lip-v2", "sadtalker")
 
 
 class ModelNotInstalled(RuntimeError):

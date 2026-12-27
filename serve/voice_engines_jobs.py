@@ -44,13 +44,13 @@ class Installer:
     # ---- what there is
     def installed(self, name: str) -> bool:
         base = self._root()
-        return env.python_of(base / name).is_file() and not (base / (name + PARTIAL)).exists() and engine_needs.built(name, base)       # an engine built here is not installed without its program
+        return env.python_of(base / name).is_file() and not (base / (name + PARTIAL)).exists() and env.complete(name, base) and engine_needs.built(name, base)       # an engine built here is not installed without its program
 
     def listing(self) -> list[dict]:
         """The engines with the size of their environment for the card of this PC, and whether the engine is slow there (the avatar is not real time on a CPU)."""
         data, profile = env.manifest()["engines"], env.current_profile()
         return [{"id": n, "name": s.get("name", n), "python": s.get("python"), "size_gb": env.size_gb(n, profile), "serves": list(s.get("serves", [])),
-                 "installed": self.installed(n), "builds": s.get("then") if profile in ("blackwell", "nvidia") or not s.get("then_needs_cuda") else None,
+                 "installed": self.installed(n), "builds": s.get("then"),
                  "slow_on_cpu": bool(s.get("slow_on_cpu")) and profile not in ("blackwell", "nvidia"), "profile": profile} for n, s in data.items()]
 
     def env_for(self, engine: str) -> str | None:
@@ -147,7 +147,7 @@ class Installer:
                 folder = base / name
                 if (base / (name + PARTIAL)).exists() and folder.exists():          # a half-made one from a run that did not end: made again from nothing
                     shutil.rmtree(folder, ignore_errors=True)
-                steps = [s for s in env.plan([name], base, self._base_python(name)) if s["what"] != "exists"]
+                steps = [s for s in env.plan([name], base) if s["what"] != "exists"]
                 estimate = int((env.size_gb(name, env.current_profile()) or 0) * 1e9)
                 self._set(engine=name, steps_total=len(steps), step_index=0, bytes_total=estimate, bytes_done=0, estimated=True,
                           parts=[{"name": s["what"], "state": "pending"} for s in steps])
@@ -223,20 +223,6 @@ class Installer:
         threading.Thread(target=loop, name="engine-install-size", daemon=True).start()
         return stop
 
-    def _base_python(self, name: str) -> str:
-        """The Python an overlay environment (the avatar's) is made on top of: the voice service's, not the one that runs this server."""
-        if not env.manifest()["engines"][name].get("overlay"):
-            return ""
-        from serve import ROOT
-        for rel in ("Scripts/python.exe", "bin/python"):
-            p = Path(ROOT) / "voice" / "venv" / rel
-            if p.is_file():
-                return str(p)
-        given = os.environ.get("TADAMOO_VOICE_PYTHON", "")
-        if given and Path(given).is_file():
-            return given
-        raise _Failed(f"{name}: it is made on top of the voice service's Python, which is not installed here")
-
     def _clean(self, base: Path, made: list[str]) -> None:
         for name in made:
             shutil.rmtree(base / name, ignore_errors=True)
@@ -261,7 +247,7 @@ class Installer:
                 self.start([decision_catalog.ENVIRONMENT])
             return
         entry = voice_catalog.find(entry_id)
-        name = self.env_for(entry["engine"]) if entry and entry["selectable"] else None        # a file for a client (the web page) runs in no environment here
+        name = self.env_for(entry["engine"]) if entry and (entry["selectable"] or entry["kind"] == "engine-pack") else None        # a file for a client (the web page) runs in no environment here
         if name and not self.installed(name):
             self.start([name])
 

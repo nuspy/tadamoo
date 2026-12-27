@@ -138,6 +138,9 @@ class Base(unittest.TestCase):
             folder = self.models.joinpath(*voice_catalog.folder_of(e).split("/"))
             folder.mkdir(parents=True, exist_ok=True)
             (folder / "w.bin").write_bytes(b"x")
+            for part in e["probe"] if e["shared"] else ():                        # these must be there too: an older download lacks some
+                (folder / part).parent.mkdir(parents=True, exist_ok=True)
+                (folder / part).write_bytes(b"x")
             (folder / voice_catalog.MARKER).write_text(json.dumps({"files": [{"name": "w.bin", "size": 1}]}), encoding="utf-8")
             self.voice.installed.add(model)
 
@@ -207,7 +210,7 @@ class Settings(unittest.TestCase):
             voice_settings.set_enabled("nope", True)
 
     def test_estimates_prefer_what_was_measured_and_never_guess(self):
-        self.assertEqual(voice_loader.estimate_mib("musetalk-v15", "auto", "vram"), (4276, "catalog"))
+        self.assertEqual(voice_loader.estimate_mib("musetalk-v15", "auto", "vram"), (4016, "catalog"))
         self.assertEqual(voice_loader.estimate_mib("whisper-small", "auto", "vram"), (462, "catalog"))
         self.assertEqual(voice_loader.estimate_mib("ultralight-wenet-encoder", "auto", "vram"), (None, "unknown"))         # the catalog has no size for it
         self.assertEqual(voice_loader.estimate_mib("musetalk-v15", "cpu", "ram"), (0, "cpu"))
@@ -255,7 +258,7 @@ class Plan(Base):
         self.assertEqual(next(i["action"] for i in p["items"] if i["id"] == "stt"), "reload")
         self.pool["free"] = 3000
         code, p = self.req("POST", "/api/voice/functions/plan", {"desired": {"avatar": {"on": True}}})
-        self.assertEqual((p["need_mib"], p["fits"]), (4276, False))
+        self.assertEqual((p["need_mib"], p["fits"]), (4016, False))
         self.assertLess(p["left_for_llm_mib"], 0)
         self.assertTrue(p["llm_running"] and p["llm_reload"])
 
@@ -312,7 +315,7 @@ class Adding(Base):
         self.assertFalse(self.svc.standby)
         self.assertEqual(voice_loader.measured()["musetalk-v15"]["mib"], 6800)       # kept as the next estimate
         estimates = [e[3] for e in self.log if e[0] == "service_load"]
-        self.assertEqual(estimates, [197, 4276])                                     # the service was given the catalog estimates
+        self.assertEqual(estimates, [197, 4016])                                     # the service was given the catalog estimates
         on = {f: voice_settings.enabled(f) for f in voice_loader.FUNCTIONS}
         self.assertEqual(on, {"stt": False, "tts": True, "avatar": True})            # the choice is written to voice.json first
         self.assertIsNone(voice_loader._pending)

@@ -452,7 +452,7 @@
     const focus = document.activeElement && document.activeElement.id;
     box.replaceChildren(...kids.filter(Boolean));
     const again = focus && document.getElementById(focus);
-    if (again && again !== document.activeElement) again.focus();
+    if (again && again !== document.activeElement) again.focus({ preventScroll: true });
   }
 
   /* what rag.js calls */

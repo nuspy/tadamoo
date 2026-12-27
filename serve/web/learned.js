@@ -147,7 +147,7 @@
     host.replaceChildren(el("p", "ls-intro", T("lrn.intro")), ...(note ? [el("p", "ls-bad", note)] : []), mainSwitch(), options(), summary(), kinds(),
       ...(pieces ? [pieces] : []), clearAll());
     const again = focus && document.getElementById(focus);
-    if (again && again !== document.activeElement) again.focus();
+    if (again && again !== document.activeElement) again.focus({ preventScroll: true });
   }
 
   document.addEventListener("tadamoo:sub", e => { if (e.detail === "memories") refresh(); });

@@ -136,7 +136,7 @@ class StatusTests(Base):
     def test_not_started(self):
         s = voice_service.status()
         self.assertEqual((s["running"], s["port"], s["pid"]), (False, None, None))
-        self.assertIn("not started", s["status"]["reason"])
+        self.assertIn("service is off", s["status"]["reason"])
 
     def test_running_returns_the_services_own_status(self):
         voice_service.ensure_token()

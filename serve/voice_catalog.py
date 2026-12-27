@@ -162,7 +162,6 @@ _WHISPER_VENV = _t("Runs inside the voice service with torch (openai-whisper); a
                    "Gira dentro il servizio vocale con torch (openai-whisper); per usare la GPU serve la build CUDA di torch.")
 
 _KOKORO_BASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
-_SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 _OWW = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/"
 _SILERO = "https://raw.githubusercontent.com/snakers4/silero-vad/915dd3d639b8333a52e001af095f87c5b7f1e0ac/files/silero_vad.onnx"     # the v4.0 tag
 _CAMPP = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
@@ -255,10 +254,8 @@ _ADNERF_3DMM = (
     ("data_util/face_tracking/3DMM/sub_mesh.obj", "1234e8e8d48617d4be869fde4d8d7485f27164351f085cc2c491e9badb48a47c", 2_338_406),
     ("data_util/face_tracking/3DMM/topology_info.npy", "2edff6a6ad574d2dddf0d0815e0beabfea9369d7c2d6e53e0ba81f809b81e963", 4_145_201),
 )
-_GPU_PY = ("PyTorch with CUDA, torchvision, opencv, numpy, scipy, scikit-image, librosa, yacs, tqdm; ffmpeg on the PATH.",
-           "PyTorch con CUDA, torchvision, opencv, numpy, scipy, scikit-image, librosa, yacs, tqdm; ffmpeg nel PATH.")
-_LINLY_ENV = _t("Run by the voice service in a Python environment of your own (TADAMOO_AVATAR_ENGINES_PYTHON); nothing here installs it. ",
-                "Eseguito dal servizio vocale in un ambiente Python tuo (TADAMOO_AVATAR_ENGINES_PYTHON); qui non si installa nulla. ")
+_LINLY_ENV = _t("Runs in the avatar environment, which is made by itself after the download: nothing to set up by hand.",
+                "Gira nell'ambiente degli avatar, che si crea da solo dopo lo scaricamento: niente da preparare a mano.")
 
 
 def _linly_weights(id_: str, engine: str, name: str, paths, strip: str, folder: str, notes: dict, need: tuple | None = None, license_: str = "linly-talker", **kw) -> dict:
@@ -269,45 +266,42 @@ def _linly_weights(id_: str, engine: str, name: str, paths, strip: str, folder: 
                   probe=[p[len(strip):] for p in paths], selectable=False, kind="engine-pack", folder=folder, venv=venv, notes=notes, **kw)
 
 
+def _photo_avatar(id_: str, engine: str, name: str, parts, notes: dict, **kw) -> dict:
+    """An avatar that is drawn from a photo, whole in one entry: `parts` are (prefix taken off, folder of the engine they go in, files) of the Linly-Talker repository."""
+    sources, probe, every = [], [], []
+    for strip, sub, paths in parts:
+        files = [(p, *_LINLY_WEIGHTS[p]) for p in paths]
+        sources.append(_pinned(_LINLY, _LINLY_REV, files, subdir=sub, strip=strip))
+        probe += [f"{sub}/{p[len(strip):]}" for p in paths]
+        every += files
+    return _entry(id_, "avatar", engine, name, engine, "linly-talker", sources, size=_total(every), probe=probe, folder="avatar-engines/" + engine, shared=True,
+                  venv=_LINLY_ENV, notes=notes, **kw)
+
+
 ENGINE_PACKS = [
-    _linly_weights("wav2lipv2-weights", "wav2lipv2", "Wav2Lip v2 288 px weights (wav2lipv2.pth)", ["checkpoints/wav2lipv2.pth"], "checkpoints/",
-                   "avatar-engines/wav2lipv2/checkpoints", noncommercial=True, verify=("license",),
-                   need=(_GPU_PY[0] + " Also ultralytics (AGPL-3.0).", _GPU_PY[1] + " Anche ultralytics (AGPL-3.0)."),
-                   notes=_t("The checkpoint the Wav2Lipv2 script loads by default (checkpoints/wav2lipv2.pth), from the Hugging Face repository Linly-Talker's README names, at one "
-                            "commit. Non-commercial: it derives from Wav2Lip, which is for research use only.",
-                            "Il checkpoint che lo script Wav2Lipv2 carica per default (checkpoints/wav2lipv2.pth), dal repository Hugging Face che il README di Linly-Talker nomina, a un "
-                            "commit fisso. Non commerciale: deriva da Wav2Lip, che è solo per ricerca.")),
-    _linly_weights("wav2lipv2-yolo-face", "wav2lipv2", "YOLOv8n-face weights (yolov8n-face.pt)", ["checkpoints/weights/yolov8n-face/yolov8n-face.pt"],
-                   "checkpoints/weights/yolov8n-face/", "avatar-engines/wav2lipv2/models/yolov8n-face", license_="ultralytics-face", verify=("license",),
-                   notes=_t("The face detector the script loads from weights/yolov8n-face/, taken from the same Hugging Face repository and commit as the checkpoint. The "
-                            "ultralytics code that reads it is AGPL-3.0 and the licence of the weights is not stated.",
-                            "Il rilevatore del volto che lo script carica da weights/yolov8n-face/, preso dallo stesso repository Hugging Face e commit del checkpoint. Il codice "
-                            "ultralytics che lo legge è AGPL-3.0 e la licenza dei pesi non è dichiarata.")),
-    _linly_weights("wav2lipv2-landmarks", "wav2lipv2", "WFLW HRNet18 landmark weights (config.yaml, model.pth)",
-                   ["checkpoints/weights/wflw/hrnet18_256x256_p1/config.yaml", "checkpoints/weights/wflw/hrnet18_256x256_p1/model.pth"],
-                   "checkpoints/weights/wflw/hrnet18_256x256_p1/", "avatar-engines/wav2lipv2/models/wflw/hrnet18_256x256_p1", verify=("license",),
-                   notes=_t("The landmark net the script loads from weights/wflw/hrnet18_256x256_p1/, taken from the same Hugging Face repository and commit as the checkpoint. "
-                            "Where the files first come from is not stated there.",
-                            "La rete di punti del volto che lo script carica da weights/wflw/hrnet18_256x256_p1/, presa dallo stesso repository Hugging Face e commit del checkpoint. "
-                            "Da dove i file vengano in origine non è dichiarato lì.")),
-    _linly_weights("sadtalker-weights", "sadtalker", "SadTalker 256 px weights", ["checkpoints/SadTalker_V0.0.2_256.safetensors", "checkpoints/mapping_00229-model.pth.tar"],
-                   "checkpoints/", "avatar-engines/sadtalker/checkpoints", verify=("license",),
-                   need=(_GPU_PY[0] + " Also safetensors, facexlib, gfpgan, imageio, pydub, kornia, face_alignment.",
-                         _GPU_PY[1] + " Anche safetensors, facexlib, gfpgan, imageio, pydub, kornia, face_alignment."),
-                   notes=_t("The two files the wrapper reads for the 256 px model with the cropped preprocessing, from the Hugging Face repository Linly-Talker's README names, at one commit.",
-                            "I due file che il wrapper legge per il modello a 256 px con il ritaglio, dal repository Hugging Face che il README di Linly-Talker nomina, a un commit fisso.")),
-    _linly_weights("sadtalker-gfpgan", "sadtalker", "SadTalker face detector and aligner weights", ["gfpgan/weights/alignment_WFLW_4HG.pth", "gfpgan/weights/detection_Resnet50_Final.pth"],
-                   "gfpgan/weights/", "avatar-engines/sadtalker/code/gfpgan/weights", verify=("license",),
-                   notes=_t("What the keypoint extractor reads from gfpgan/weights (it would otherwise fetch them from the network). They are installed inside the engine's run "
-                            "folder because the code looks for them there.",
-                            "Ciò che l'estrattore dei punti chiave legge da gfpgan/weights (altrimenti li prenderebbe dalla rete). Si installano dentro la cartella di lavoro "
-                            "del motore perché il codice li cerca lì.")),
+    _photo_avatar("wav2lip-v2", "wav2lipv2", "Wav2Lip v2 (from a photo)",
+                  [("checkpoints/", "checkpoints", ["checkpoints/wav2lipv2.pth"]),
+                   ("checkpoints/weights/", "models", ["checkpoints/weights/yolov8n-face/yolov8n-face.pt", "checkpoints/weights/wflw/hrnet18_256x256_p1/config.yaml",
+                                                       "checkpoints/weights/wflw/hrnet18_256x256_p1/model.pth"])],
+                  noncommercial=True, verify=("license",),
+                  notes=_t("A photo is enough: it moves the mouth of the photo live while the avatar speaks. Light: a small download, little VRAM. Non-commercial: it derives from Wav2Lip, "
+                           "which is for research use only; its face detector is run by ultralytics (AGPL-3.0). The files come from the Hugging Face repository Linly-Talker's README names, at "
+                           "one commit.",
+                           "Basta una foto: muove la bocca della foto dal vivo mentre l'avatar parla. Leggero: poco da scaricare, poca VRAM. Non commerciale: deriva da Wav2Lip, che è solo per "
+                           "ricerca; il suo rilevatore del volto è eseguito da ultralytics (AGPL-3.0). I file vengono dal repository Hugging Face che il README di Linly-Talker nomina, a un "
+                           "commit fisso.")),
+    _photo_avatar("sadtalker", "sadtalker", "SadTalker (from a photo, the head moves too)",
+                  [("checkpoints/", "checkpoints", ["checkpoints/SadTalker_V0.0.2_256.safetensors", "checkpoints/mapping_00229-model.pth.tar"]),
+                   ("", "code", ["gfpgan/weights/alignment_WFLW_4HG.pth", "gfpgan/weights/detection_Resnet50_Final.pth"])],
+                  verify=("license",),
+                  notes=_t("A photo is enough: the head moves and the eyes blink too. It draws a whole sentence before it starts to speak: about 13 seconds of waiting for a 5 second sentence on an RTX 4090 laptop. Good for a message, not for a conversation. The "
+                           "files come from the Hugging Face repository Linly-Talker's README names, at one commit.",
+                           "Basta una foto: si muove anche la testa e gli occhi battono le ciglia. Disegna tutta la frase prima di cominciare a parlare: circa 13 secondi di attesa per una frase di 5 "
+                           "su una RTX 4090 da portatile. Va bene per un messaggio, non per una conversazione. I file vengono dal repository Hugging Face che il README di Linly-Talker nomina, a un commit fisso.")),
     _linly_weights("ernerf-audio-encoder", "ernerf", "ER-NeRF audio encoder weights (audio_visual_encoder.pth)", ["checkpoints/audio_visual_encoder.pth"], "checkpoints/",
                    "avatar-engines/ernerf/code/checkpoints", verify=("license",),
-                   need=("PyTorch with CUDA, PyTorch3D and the compiled CUDA modules freqencoder, gridencoder, raymarching and shencoder (built on this PC from the sources in the "
-                         "engine's run folder), plus the packages of TFG/requirements_nerf.txt; ffmpeg on the PATH. It breaks with the versions of Python, PyTorch, CUDA and the compiler.",
-                         "PyTorch con CUDA, PyTorch3D e i moduli CUDA compilati freqencoder, gridencoder, raymarching e shencoder (compilati su questo PC dai sorgenti nella cartella "
-                         "di lavoro del motore), più i pacchetti di TFG/requirements_nerf.txt; ffmpeg nel PATH. Si rompe con le versioni di Python, PyTorch, CUDA e del compilatore."),
+                   need=(" This engine is for experts: it also needs parts that have no ready-made version (PyTorch3D and four CUDA modules) and a face model given only by a university.",
+                         " Questo motore è per esperti: servono anche parti che non esistono già pronte (PyTorch3D e quattro moduli CUDA) e un modello del volto che dà solo un'università."),
                    notes=_t("What NeRFTalk reads from ./checkpoints to turn the speech into features, from the Hugging Face repository Linly-Talker's README names, at one commit.",
                             "Ciò che NeRFTalk legge da ./checkpoints per trasformare il parlato in feature, dal repository Hugging Face che il README di Linly-Talker nomina, a un commit fisso.")),
     _entry("ernerf-bfm", "avatar", "ernerf", "ER-NeRF 3DMM files (AD-NeRF: exp_info, keys_info, sub_mesh, topology_info)", "ernerf", "mit",
@@ -691,16 +685,16 @@ CATALOG = [_cohere("2b"), _cohere("nano")] + _cohere_clients() + [_whisper(s) fo
                      ("pytorch_model.bin", "9607f98a2b22d9e229ae43c52ecea79dcede9e0c5cfae67e8da6eda86d8aac1d"),
                      ("preprocessor_config.json", "9b5cd03a36fbb8a627c64d98a5b5b126ead95a77720723944487311f0110b666")], subdir="whisper"),
             _pinned("yzd-v/DWPose", "1a7144101628d69ee7a3768d1ee3a094070dc388",
-                    [("dw-ll_ucoco_384.pth", "0d9408b13cd863c4e95a149dd31232f88f2a12aa6cf8964ed74d7d97748c7a07")], subdir="dwpose"),
+                    [("dw-ll_ucoco_384.onnx", "724f4ff2439ed61afb86fb8a1951ec39c6220682803b4a8bd4f598cd913b1843")], subdir="dwpose"),
             _pinned("vivym/face-parsing-bisenet", "768606b84908769d31ddd78b2e1105319839edfa",
                     [("79999_iter.pth", "468e13ca13a9b43cc0881a9f99083a430e9c0a38abd935431d1c28ee94b26567")], subdir="face-parse-bisent"),
             _url("https://download.pytorch.org/models/resnet18-5c106cde.pth", "face-parse-bisent/resnet18-5c106cde.pth",
                  "5c106cde386e87d4033832f2996f5493238eda96ccf559d1d62760c4de0613f8", 46_827_520),
             _url("https://www.adrianbulat.com/downloads/python-fan/s3fd-619a316812.pth", "s3fd/s3fd-619a316812.pth",
                  "619a31681264d3f7f7fc7a16a42cbbe8b23f31a256f75a366e5a1bcd59b33543", 89_843_225)],
-           size=4_482_904_130, noncommercial=True, verify=("sha256", "license"),
-           venv=_t("Own Python environment (avatar venv: Python 3.10, torch with CUDA, mmcv built from source).",
-                   "Ambiente Python proprio (venv dell'avatar: Python 3.10, torch con CUDA, mmcv compilato dai sorgenti)."),
+           size=4210424760, noncommercial=True, verify=("sha256", "license"), probe=["dwpose/dw-ll_ucoco_384.onnx"], shared=True,
+           venv=_t("Own Python environment (avatar), made by itself after the download: nothing is compiled on this PC.",
+                   "Ambiente Python proprio (avatar), creato da solo dopo lo scaricamento: su questo PC non si compila nulla."),
            notes=_t("The eleven files the avatar worker loads, each pinned to a commit with its SHA-256: the v1.5 unet, the SD VAE, Whisper tiny, DWPose, the face-parsing "
                     "network and its ResNet-18 backbone, and the S3FD face detector. The face-parsing file comes from a Hugging Face copy of the original (its Google Drive "
                     "link is not fetchable); the ResNet-18 and S3FD files come from their authors' own servers, with the SHA-256 that Hugging Face copies give for files of "
@@ -753,17 +747,18 @@ CATALOG = [_cohere("2b"), _cohere("nano")] + _cohere_clients() + [_whisper(s) fo
     _entry("sherpa-diarization", "diarization", "sherpa-onnx", "sherpa-onnx diarization (pyannote segmentation + CAM++)", "sherpa-onnx", "pyannote-camplus",
            [_pinned("csukuangfj/sherpa-onnx-pyannote-segmentation-3-0", "9403a6902bb58e3d5ae8c7e77c3422de279db2e0",
                     [("model.onnx", "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079")], subdir=_SEG_DIR),
-            _url(_SHERPA + "speaker-recongition-models/" + _CAMPP, _CAMPP, "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2", 28_281_164)],
-           size=34_274_077, verify=("sha256",), probe=[_SEG_DIR + "/model.onnx", _CAMPP],
+            _pinned("csukuangfj/speaker-embedding-models", "7829dca2f727a909e19d85983779c16db91a8f98",      # the author's own copy at a commit: the file of the GitHub release is replaced in place
+                    [(_CAMPP, "53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b")])],
+           size=34_274_078, verify=("sha256",), probe=[_SEG_DIR + "/model.onnx", _CAMPP],
            venv=_t("Runs inside the voice service with the sherpa-onnx package (CPU).", "Gira dentro il servizio vocale con il pacchetto sherpa-onnx (CPU)."),
            notes=_t("Who speaks when: a segmentation model and a speaker embedding model. The segmentation is the Hugging Face copy of the sherpa-onnx author (the "
                     "release archive would need unpacking), pinned to a commit; it is the conversion of pyannote/segmentation-3.0, which is gated on Hugging Face "
-                    "(the original needs a login and accepted terms, this copy does not). The CAM++ file comes from the sherpa-onnx release, whose SHA-256 is the one "
-                    "four Hugging Face copies give for a file of the same size.",
+                    "(the original needs a login and accepted terms, this copy does not). The CAM++ file is the same author's Hugging Face copy, pinned to a commit: "
+                    "it is the corrected export of November 2026, the one the sherpa-onnx release has too.",
                     "Chi parla quando: un modello di segmentazione e uno di impronta vocale. La segmentazione è la copia su Hugging Face dell'autore di sherpa-onnx (l'archivio "
                     "del rilascio andrebbe estratto), fissata a un commit; è la conversione di pyannote/segmentation-3.0, che su Hugging Face è ad accesso controllato "
-                    "(l'originale chiede un accesso e termini accettati, questa copia no). Il file CAM++ viene dal rilascio di sherpa-onnx, il cui SHA-256 è quello che "
-                    "quattro copie su Hugging Face danno per un file della stessa dimensione.")),
+                    "(l'originale chiede un accesso e termini accettati, questa copia no). Il file CAM++ è la copia su Hugging Face dello stesso autore, fissata a un "
+                    "commit: è l'esportazione corretta di novembre 2026, la stessa del rilascio di sherpa-onnx.")),
     _entry("silero-vad-v4", "vad", "silero", "Silero VAD v4", "silero", "mit",
            [_url(_SILERO, "silero_vad_v4.onnx", "a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28", 1_807_522)],
            size=1_807_522, verify=("sha256",), probe=["silero_vad_v4.onnx"],
@@ -824,8 +819,8 @@ def why_text(code: str) -> dict:
     """The reason downloadable() gave, in both languages; a missing tool is named."""
     if code.startswith("needs:"):
         names = code[len("needs:"):].replace("|", ", ")
-        return _t(f"this PC cannot make it run: it is built here and the tools are missing: {names}",
-                  f"questo PC non può farlo girare: si costruisce qui e mancano gli strumenti: {names}")
+        return _t(f"not ready for this PC yet: one of its parts has no ready-made file for this system (missing to make it here: {names})",
+                  f"non ancora pronto per questo PC: una sua parte non ha un file già fatto per questo sistema (per farla qui manca: {names})")
     return _WHY[code]
 
 

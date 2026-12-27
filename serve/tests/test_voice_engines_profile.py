@@ -63,10 +63,9 @@ def test_no_engine_is_refused_for_the_card_it_is_made_on():
             assert steps and steps[0]["what"] in ("environment", "exists") and all(s["argv"] or s["note"] for s in steps), (name, profile)
 
 
-def test_the_avatar_is_made_on_a_cpu_with_mmcv_built_without_cuda_and_the_page_says_it_is_not_real_time():
-    for profile, backend in (("blackwell", "cuda"), ("nvidia", "cuda"), ("amd", "cpu"), ("cpu", "cpu"), ("apple", "cpu")):
-        then = next(s for s in env.plan(["avatar"], Path("R"), base_python="BASE", have_uv=True, profile=profile) if s["what"] == "then")
-        assert then["note"].endswith(f"build_mmcv.ps1 -Backend {backend}"), profile
+def test_the_avatar_is_made_of_ready_packages_on_every_card_and_the_page_says_it_is_not_real_time_on_a_cpu():
+    for profile in CUDA_PROFILES + OTHER_PROFILES:
+        assert "then" not in [s["what"] for s in env.plan(["avatar", "decision"], Path("R"), base_python="BASE", have_uv=True, profile=profile)], profile
     assert env.manifest()["engines"]["avatar"]["slow_on_cpu"] is True
 
 
@@ -74,18 +73,9 @@ def test_the_native_libraries_are_built_for_the_backend_of_the_card():
     from serve import hw_profile
     assert [hw_profile.native_backend(p) for p in ("blackwell", "nvidia", "amd", "cpu", "apple")] == ["cuda", "cuda", "vulkan", "cpu", "cpu"]
     for profile, tag in (("blackwell", "cu13win"), ("nvidia", "cu13win"), ("amd", "vulkanwin"), ("cpu", "cpuwin")):
-        steps = env.plan(["dia"], Path("R"), base_python="BASE", have_uv=True, profile=profile)
-        wheel = next(s for s in steps if s["what"] == "wheel")
-        assert f"+{tag}-" in wheel["note"] and f"-Backend {hw_profile.native_backend(profile)}" in wheel["note"], profile
-        assert "unsupported" not in [s["what"] for s in steps]
+        assert f"+{tag}-" in env.wheel_for(env.manifest()["engines"]["dia"]["wheels"][0], profile), profile
         zonos = next(s for s in env.plan(["zonos3"], Path("R"), base_python="BASE", have_uv=True, profile=profile) if s["what"] == "then")
         assert zonos["note"].endswith(f"build_zonos3.ps1 -Backend {hw_profile.native_backend(profile)}"), profile
-
-
-def test_the_kernels_are_built_only_where_there_is_cuda():
-    cpu = [s["what"] for s in env.plan(["decision"], Path("R"), base_python="BASE", have_uv=True, profile="cpu")]
-    gpu = [s["what"] for s in env.plan(["decision"], Path("R"), base_python="BASE", have_uv=True, profile="nvidia")]
-    assert "then" not in cpu and "then" in gpu
 
 
 def test_the_size_is_the_download_of_this_pc_not_the_one_with_cuda():
@@ -99,10 +89,10 @@ def test_the_listing_follows_the_card(monkeypatch):
     monkeypatch.setattr(env, "current_profile", lambda: "cpu")
     rows = {r["id"]: r for r in jobs.Installer(lambda: Path("R")).listing()}
     assert rows["avatar"]["slow_on_cpu"] is True and rows["cohere"]["slow_on_cpu"] is False and rows["cohere"]["size_gb"] == env.size_gb("cohere", "cpu")
-    assert rows["decision"]["builds"] is None and rows["avatar"]["builds"] and rows["cohere"]["profile"] == "cpu"
+    assert rows["decision"]["builds"] is None and rows["avatar"]["builds"] is None and rows["cohere"]["profile"] == "cpu"
     monkeypatch.setattr(env, "current_profile", lambda: "nvidia")
     rows = {r["id"]: r for r in jobs.Installer(lambda: Path("R")).listing()}
-    assert rows["avatar"]["slow_on_cpu"] is False and rows["decision"]["builds"]
+    assert rows["avatar"]["slow_on_cpu"] is False and rows["decision"]["builds"] is None
 
 
 def test_uv_is_found_beside_the_python_of_the_server(tmp_path, monkeypatch):
@@ -144,19 +134,11 @@ def test_a_pc_without_cuda_starts_the_speech_to_text_on_the_nano_and_never_offer
     assert voice_catalog.downloadable(voice_catalog.find("kokoro"))[0]
 
 
-def test_the_avatar_and_the_decision_kernels_count_as_installed_only_with_their_compiled_part(tmp_path, monkeypatch):
-    """Same rule as ZONOS3: 'installed' is every file and binary present. The compiled part of MuseTalk's mmcv, and of the decision kernels where there is CUDA."""
-    from serve import engine_needs, hw_profile
-    assert engine_needs.environment_of("musetalk") == "avatar" and engine_needs.environment_of("zonos3full") == "zonos3"
-    monkeypatch.setattr(hw_profile, "detect", lambda: "blackwell")
-    for env_name, found in (("avatar", "avatar/Lib/site-packages/mmcv/_ext.cp310-win_amd64.pyd"), ("decision", "decision/Lib/site-packages/causal_conv1d_cuda.cp312-win_amd64.pyd")):
-        assert engine_needs.built(env_name, tmp_path) is False, env_name
-        target = tmp_path / found
-        target.parent.mkdir(parents=True)
-        target.write_text("x")
-        assert engine_needs.built(env_name, tmp_path) is True, env_name
-    monkeypatch.setattr(hw_profile, "detect", lambda: "cpu")
-    assert engine_needs.built("decision", tmp_path / "nowhere") is True, "the decision kernels are built only where there is CUDA"
+def test_the_avatar_and_the_decision_engines_have_no_compiled_part_to_wait_for(tmp_path):
+    from serve import engine_needs
+    assert engine_needs.environment_of("musetalk") == engine_needs.environment_of("sadtalker") == "avatar" and engine_needs.environment_of("zonos3full") == "zonos3"
+    for name in ("avatar", "decision"):
+        assert engine_needs.built(name, tmp_path) is True and engine_needs.missing(name, tmp_path) == [], name
 
 
 def test_the_descriptions_of_the_catalog_say_no_cuda_or_vram_on_a_pc_without_an_nvidia_card(monkeypatch):

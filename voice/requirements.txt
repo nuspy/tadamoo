@@ -4,6 +4,7 @@ numpy>=1.24
 requests>=2.31
 websocket-client>=1.7   # client WebSocket verso il motore STT/TTS (/stt/stream, /tts/stream)
 flask>=3.0              # server di controllo dell'orchestrator (API per Hermes/skill)
+opencv-python-headless>=4.10,<5   # avatar: la foto, i video, le forme della bocca e i fotogrammi (senza, la creazione di un avatar si ferma); la 5 non ha il rilevatore di volti usato qui
 soxr>=0.3               # resampling audio (HFP <-> 16 kHz STT, 24 kHz TTS -> HFP)
 pynput>=1.7             # hotkey globali: push-to-talk, e dettatura e appunti su Linux X11
 websockets>=12       # voice gateway WebSocket server per l app Android

@@ -447,11 +447,9 @@ class Engine:
     def _modelli_prep(self, su_gpu: bool) -> None:
         """Sposta fra GPU e CPU i modelli che servono SOLO a preparare un clip.
 
-        DWPose (389 MB su disco) e FaceParsing (96 MB) entrano in VRAM comunque:
-        il primo perche' `musetalk.utils.preprocessing` lo carica a livello di
-        MODULO (riga `model = init_model(...)`, quindi al solo import), il
-        secondo perche' l'Engine lo istanzia nel costruttore. Ma servono
-        soltanto in `prepare_clip`: durante il parlato girano solo pe/unet/vae
+        DWPose gira sul processore (musetalk/utils/dwpose_onnx.py) e non occupa
+        VRAM. FaceParsing (96 MB) ci entra perche' l'Engine lo istanzia nel
+        costruttore. Ma serve soltanto in `prepare_clip`: durante il parlato girano solo pe/unet/vae
         e whisper. Con il clip in cache — il caso NORMALE — restavano in
         memoria senza fare nulla. Qui si parcheggiano su CPU e si riportano su
         GPU solo per la preparazione.
@@ -461,12 +459,6 @@ class Engine:
         la nota sugli import).
         """
         dev = self.device if su_gpu else torch.device("cpu")
-        try:
-            from musetalk.utils import preprocessing as _prep
-            if getattr(_prep, "model", None) is not None:
-                _prep.model.to(dev)
-        except Exception as e:  # noqa: BLE001
-            log(f"[vram] dwpose non spostabile: {e}")
         try:
             if getattr(self, "fp", None) is not None and getattr(self.fp, "net", None) is not None:
                 self.fp.net.to(dev)

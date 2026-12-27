@@ -44,8 +44,8 @@ def test_er_nerf_lists_every_prerequisite_item_by_item(rig):
 
 def test_the_photo_engines_list_their_files_and_the_check(rig):
     got = items(rig.get("/avatar/engines/wav2lip_v288/setup").get_json())
-    assert {"code", "python", "ffmpeg", "wav2lipv2-weights", "wav2lipv2-yolo-face", "wav2lipv2-landmarks", "check"} <= set(got)
-    assert items(rig.get("/avatar/engines/sadtalker/setup").get_json())["sadtalker-gfpgan"]["ok"] is False
+    assert {"code", "python", "ffmpeg", "wav2lip-v2", "check"} <= set(got)
+    assert items(rig.get("/avatar/engines/sadtalker/setup").get_json())["sadtalker"]["ok"] is False
 
 
 def test_the_python_is_kept_checked_and_forgotten(rig, tmp_path):
@@ -69,12 +69,12 @@ def test_a_check_with_something_missing_is_refused_and_starts_nothing(rig, monke
     spawner = fakes.Spawner()
     monkeypatch.setattr(registry.get("sadtalker"), "_spawn", spawner)
     r = rig.post("/avatar/engines/sadtalker/check")
-    assert r.status_code == 409 and r.get_json()["code"] == "not_ready" and "TADAMOO_AVATAR_ENGINES_PYTHON" in r.get_json()["error"]
+    assert r.status_code == 409 and r.get_json()["code"] == "not_ready" and "the avatar environment is not installed" in r.get_json()["error"]
     assert spawner.calls == []
 
 
 def test_the_check_loads_the_engine_once_and_the_panel_then_shows_it_passed(rig, monkeypatch):
-    fakes.install(rig.models, ("sadtalker-weights", "sadtalker-gfpgan"))
+    fakes.install(rig.models, ("sadtalker",))
     rig.post("/avatar/engines/python", {"path": sys.executable})
     spawner = fakes.Spawner(out=['{"event": "progress", "phase": "loading", "percent": 5}', '{"event": "done", "check": true}'])
     monkeypatch.setattr(registry.get("sadtalker"), "_spawn", spawner)
@@ -87,7 +87,7 @@ def test_the_check_loads_the_engine_once_and_the_panel_then_shows_it_passed(rig,
 
 
 def test_a_check_that_fails_says_why_in_the_state(rig, monkeypatch):
-    fakes.install(rig.models, ("sadtalker-weights", "sadtalker-gfpgan"))
+    fakes.install(rig.models, ("sadtalker",))
     rig.post("/avatar/engines/python", {"path": sys.executable})
     monkeypatch.setattr(registry.get("sadtalker"), "_spawn", fakes.Spawner(out=['{"event": "error", "message": "ImportError: facexlib"}'], code=1))
     rig.post("/avatar/engines/sadtalker/check")

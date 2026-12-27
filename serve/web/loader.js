@@ -505,8 +505,8 @@
           ${p.relaxed && p.relaxed.p && !p.relaxed.effective ? `<p class="rsv-warn" role="alert">⚠ ${esc(T("rx.noeffect", p.relaxed.why.map(w => T("rx.no." + w)).join(" ")))}</p>` : ""}
         </div>
       </section>
-      <section class="sec ldspeed" aria-label="${esc(T("sp.title"))}">
-        <div class="sh"><b>${esc(T("sp.title"))}</b></div>
+      <section class="sec ldspeed" aria-label="${esc(T("sp.speed"))}">
+        <div class="sh"><b>${esc(T("sp.speed"))}</b></div>
         <dl class="kv spd">
           <dt>${esc(T("sp.decode"))}</dt><dd><b>${nfmt(s.decode, 0)}</b> tok/s</dd>
           <dt>${esc(T("sp.reasoning"))}</dt><dd><b>${nfmt(s.decode_reasoning, 0)}</b> tok/s${s.decode_reasoning_visible ? ` · ${esc(T("sp.visible", nfmt(s.decode_reasoning_visible, 0)))}` : ""}</dd>

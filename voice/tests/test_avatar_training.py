@@ -120,7 +120,7 @@ def test_the_checks_name_what_is_missing_and_make_the_plan_not_ok(rig, monkeypat
     (rig.models / "avatar-engines" / "torch-home" / "hub" / "checkpoints" / "vgg19-dcbb9e9d.pth").unlink()
     p = rig.jobs.plan("ada", "feathertalk")
     bad = {c["id"]: c for c in p["checks"] if not c["ok"]}
-    assert p["ok"] is False and set(bad) == {"python", "vgg19", "gpu"} and "cannot be read" in bad["gpu"]["en"] and PYTHON_ENV in bad["python"]["en"]
+    assert p["ok"] is False and set(bad) == {"python", "vgg19", "gpu"} and "cannot be read" in bad["gpu"]["en"] and "the avatar environment is not installed" in bad["python"]["en"]
 
 
 def test_a_bad_engine_avatar_or_option_is_an_error_not_a_plan(rig):

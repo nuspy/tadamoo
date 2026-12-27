@@ -28,9 +28,9 @@ An installation that fails or is stopped removes the environment it was making: 
 rebuilt or deleted. The same steps run from a terminal for people who like it (`python -m serve.voice_engines_env status | plan | install --engine NAME`), never as the only way.
 
 `voice/engines/engines.json` names, for each environment, the Python version, the pinned packages (`voice/engines/requirements/`), the repositories, the program that finishes it, the catalog engines
-it serves (`serves`) and its approximate size (`size_gb`); a `platform` entry replaces keys for one system (windows, linux, macos). Two engines need a build after the packages: `zonos3`
-(`tools/windows/build_zonos3.ps1`, the native server) and `avatar` (`tools/windows/build_mmcv.ps1`, mmcv's CUDA ops from source, Visual Studio and the CUDA toolkit required): the page says so and
-does not pretend they are done. The avatar's pins are for Python 3.10, so its overlay needs the voice service's Python.
+it serves (`serves`) and its approximate size (`size_gb`); a `platform` entry replaces keys for one system (windows, linux, macos). `zonos3` also gets its
+native server, downloaded ready; `avatar` is made of ready packages only (`requirements/avatar.txt`) and brings its own ffmpeg. The avatar's pins
+are for Python 3.10.
 
 ## Cohere Transcribe 2: what is installed where
 

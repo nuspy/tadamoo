@@ -78,7 +78,7 @@
     reloadBtn.disabled = !!(S && busyNow());
     if (!S) { root.replaceChildren(el("p", "vl-intro", loadFailed || T("vl.loading"))); return; }
     root.replaceChildren(el("p", "vl-intro", T("vl.intro")), serviceNote(), summary(), pendingBox(), jobBox(), ...(models ? [dl.runBox()] : []), cards());
-    if (focus) { const f = document.getElementById(focus); if (f) f.focus(); }
+    if (focus) { const f = document.getElementById(focus); if (f) f.focus({ preventScroll: true }); }
   }
   function serviceNote() {
     const n = el("p", "vl-note", S.service.running ? "" : T("vl.down", S.service.reason));
@@ -187,6 +187,27 @@
     if (now === "cohere") wrap.append(el("p", "vl-help", T("vl.stt.nohu")));
     return wrap;
   }
+  const moreOpen = {};
+  function allOf(f) {                                    // every model of the function: use it, or install it now, whatever was chosen in the setup
+    const box = el("details", "vl-all"), ul = el("ul", "vl-all-list");
+    box.open = moreOpen[f.id] !== false;
+    box.ontoggle = () => { moreOpen[f.id] = box.open; };
+    catalog(f.id).models.filter(m => m.selectable !== false && !(m.id === f.model && !m.installed)).forEach(m => {
+      const li = el("li", "vl-all-row"), head = el("div", "vl-all-head");
+      li.dataset.model = m.id;
+      head.append(el("strong", "", m.name));
+      if (m.size) head.append(chip(T("vl.gb", (m.size / 1e9).toFixed(1))));
+      if (m.id === f.model) head.append(chip(T("vl.more.now"), "vl-ok"));
+      else if (m.installed) head.append(chip(T("vl.more.have"), "vl-ok"), btn(T("vl.more.use"), "", () => write(f.id, "api/voice/select", { service: f.id, model: m.id }), "vl-use-" + m.id));
+      li.append(head);
+      const about = m.notes && (m.notes[LANG] || m.notes.en);
+      if (f.id === "avatar" && about) li.append(el("p", "vl-help", about));
+      if (!m.installed) li.append(dl.part({ id: f.id + "-" + m.id }, m, true));
+      ul.append(li);
+    });
+    box.append(el("summary", "", { stt: T("vl.more.stt"), tts: T("vl.more.tts"), avatar: T("vl.more.avatar") }[f.id]), el("p", "vl-help", T("vl.more.help")), ul);
+    return box;
+  }
   function card(f) {
     const box = el("section", "vl-card"), h = el("h3", "vl-h", NAME[f.id]());
     h.id = "vl-h-" + f.id;
@@ -233,6 +254,7 @@
     else if (ACT[f.action]) box.append(el("p", "vl-help" + (f.action === "missing" ? " vl-bad" : ""), T(ACT[f.action])));
     if (f.error) box.append(el("p", "vl-help vl-bad", f.error));
     if (models && m && !f.installed) box.append(dl.part(catalog(f.id), m));
+    if (models) box.append(allOf(f));
     if (window.VoiceEnv && f.engine) box.append(window.VoiceEnv.slot(api, f.engine, !!f.installed));      // the environment the engine runs in, only while it is missing
     const bar = el("div", "vl-bar");
     const off = !S.service.running || !!busyNow();

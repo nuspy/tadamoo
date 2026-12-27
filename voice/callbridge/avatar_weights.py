@@ -20,7 +20,7 @@ REQUIRED = {
     "whisper/config.json": "the audio encoder (openai/whisper-tiny)",
     "whisper/pytorch_model.bin": "the audio encoder (openai/whisper-tiny)",
     "whisper/preprocessor_config.json": "the audio encoder (openai/whisper-tiny)",
-    "dwpose/dw-ll_ucoco_384.pth": "DWPose (yzd-v/DWPose)",
+    "dwpose/dw-ll_ucoco_384.onnx": "DWPose (yzd-v/DWPose)",
     "face-parse-bisent/79999_iter.pth": "face parsing (BiSeNet)",
     "face-parse-bisent/resnet18-5c106cde.pth": "face parsing (ResNet-18 backbone)",
     "s3fd/s3fd-619a316812.pth": "the face detector S3FD",

@@ -1,5 +1,5 @@
-"""What an engine needs on this PC beyond its download. An engine whose native part is built from source on the PC (ZONOS3's server, MuseTalk's mmcv, the decision
-kernels) is installed only with that part, and needs compilers to get it; one that needs no build needs nothing."""
+"""What an engine needs on this PC beyond its download. Nothing is compiled on a person's PC: the one engine with a native program (ZONOS3's server) downloads it ready made.
+Only where none is published for the system (Linux today) is the program built, and then the compilers must be there."""
 from __future__ import annotations
 
 import os
@@ -11,9 +11,8 @@ from typing import Callable, Dict, List, Optional
 from serve import userdata
 
 # environment -> where its built part is, as a pattern under voice-engines (checked on a finished install)
-BUILT = {"zonos3": "zonos3/bin/*", "avatar": "avatar/**/mmcv/_ext*", "decision": "decision/**/causal_conv1d_cuda*"}
+BUILT = {"zonos3": "zonos3/bin/*"}
 NEEDS_BUILD = tuple(BUILT)
-CUDA_ONLY = ("decision",)                                       # its kernels are built only where there is CUDA
 
 
 def environment_of(engine: str) -> str:
@@ -52,23 +51,14 @@ TOOLS: Dict[str, Callable[[], bool]] = {
     "Ninja": lambda: bool(shutil.which("ninja")),
     "Rust (cargo)": _cargo,
 }
-# what building each one takes (names of TOOLS, and the CUDA toolkit where the build is for CUDA)
-BUILD_TOOLS = {"zonos3": list(TOOLS), "avatar": [COMPILER], "decision": [COMPILER, "the CUDA toolkit (nvcc)"]}
-TOOLS["the CUDA toolkit (nvcc)"] = lambda: bool(shutil.which("nvcc"))
-
-
-def _needs_cuda_here(env: str) -> bool:
-    if env not in CUDA_ONLY:
-        return True
-    from serve import hw_profile
-    return hw_profile.cuda(hw_profile.detect())
+BUILD_TOOLS = {"zonos3": list(TOOLS)}                           # what building each one takes (names of TOOLS)
 
 
 def built(engine: str, root: Optional[Path] = None) -> bool:
     """True when the engine has its native part (or needs none here): `root` is the folder of the engines' environments, voice-engines of the user data by default."""
     env = environment_of(engine)
     pattern = BUILT.get(env)
-    if not pattern or not _needs_cuda_here(env):
+    if not pattern:
         return True
     return any(p.is_file() for p in (root or userdata.path("voice-engines")).glob(pattern))
 

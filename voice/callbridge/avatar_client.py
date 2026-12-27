@@ -33,6 +33,8 @@ log = logging.getLogger("callbridge.avatar")
 HERE = Path(__file__).resolve().parent
 WORKER = HERE.parent / "avatar" / "avatar_worker.py"
 CODE_DIR = HERE.parent / "avatar" / "musetalk"
+PHOTO_WORKER = HERE.parent / "avatar" / "photo_worker.py"
+PHOTO_ENGINES = {"wav2lip-v2": "wav2lipv2", "sadtalker": "sadtalker"}      # catalog id -> engine: drawn from the photo by photo_worker.py
 PYTHON_ENV = "TADAMOO_AVATAR_PYTHON"
 
 
@@ -75,6 +77,34 @@ class Frame:
         if not ok:
             raise ValueError("the frame could not be encoded")
         return data.tobytes()
+
+
+def still_clip(store: AvatarStore, name: str) -> None:
+    """For an avatar with a photo and no video: one second of the still photo in clips/, which MuseTalk animates like any other clip."""
+    folder = store.existing(name)
+    poster = folder / "poster.jpg"
+    if store.clips(name) or not poster.is_file():
+        return
+    import cv2
+    import numpy as np
+    img = cv2.imdecode(np.frombuffer(poster.read_bytes(), np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        raise ValueError("the photo cannot be read")
+    h, w = img.shape[:2]
+    scale = min(1.0, 1080 / max(h, w))
+    size = (max(2, int(w * scale) // 2 * 2), max(2, int(h * scale) // 2 * 2))
+    img = cv2.resize(img, size, interpolation=cv2.INTER_AREA)
+    (folder / "clips").mkdir(exist_ok=True)
+    tmp = folder / "photo.part.mp4"
+    out = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"mp4v"), 25, size)
+    try:
+        if not out.isOpened():
+            raise ValueError("no video writer")
+        for _ in range(25):
+            out.write(img)
+    finally:
+        out.release()
+    os.replace(tmp, folder / "clips" / "photo.mp4")
 
 
 class AvatarFrames:
@@ -221,6 +251,18 @@ class AvatarClient:
         except StoreError:
             return {}
 
+    def _photo_engine(self) -> str:
+        """The engine of the chosen avatar model when it draws from a photo, "" for MuseTalk."""
+        return PHOTO_ENGINES.get(getattr(self.cfg, "avatar_model", ""), "")
+
+    def can_show(self, persona: str) -> bool:
+        """Whether the avatar has what the chosen model draws from: a photo, or (MuseTalk) a video or a photo to make a still one from."""
+        try:
+            folder = self.store.existing(persona)
+        except StoreError:
+            return False
+        return (folder / "poster.jpg").is_file() or (not self._photo_engine() and bool(self.store.clips(persona)))
+
     # ---- the worker's life
     def start(self, persona: str) -> bool:
         """Start the worker if needed and load the avatar `persona`; blocks until it is ready (preparing a clip the first time takes minutes, and
@@ -235,8 +277,13 @@ class AvatarClient:
         except StoreError as e:
             self.last_error = str(e)
             return False
-        if not self.store.clips(persona):
-            self.last_error = f"the avatar {persona} has no video clip to animate: add one"
+        try:
+            if not self._photo_engine():
+                still_clip(self.store, persona)
+        except (ValueError, OSError) as e:
+            log.warning("avatar %s: no still clip: %s", persona, e)
+        if not self.can_show(persona) or not (self._photo_engine() or self.store.clips(persona)):
+            self.last_error = f"the avatar {persona} has no photo and no video: add one"
             return False
         with self._lock:
             self.last_error = None
@@ -408,11 +455,28 @@ class AvatarClient:
                 self._send({"cmd": "frames", "on": on, "port": self._frame_server.port if on and self._frame_server else 0})
 
     # ---- inside
+    def _script(self) -> Path:
+        return Path(getattr(self.cfg, "avatar_worker", "") or (PHOTO_WORKER if self._photo_engine() else WORKER))
+
+    def _command(self) -> tuple[list[str], str]:
+        """What starts the worker and the folder it runs in; the code of a photo engine is put in its run folder first."""
+        engine = self._photo_engine()
+        if not engine:
+            return [self._python(), str(self._script())], str(CODE_DIR)
+        from avatar_engines import pack
+        return [self._python(), str(self._script()), "--engine", engine, "--engine-dir", str(pack.engine_dir(engine))], str(pack.stage_code(engine))
+
     def _worker_env(self) -> dict:
         env = models_store.helper_env("avatar")
-        env.update(avatar_weights.env())
-        env["AVATAR_CODE_DIR"] = str(CODE_DIR)
-        env["PYTHONPATH"] = os.pathsep.join(p for p in (str(CODE_DIR), env.get("PYTHONPATH", "")) if p)
+        env["PATH"] = os.pathsep.join([str(Path(self._python()).parent), env.get("PATH", "")])          # the environment brings its own ffmpeg
+        code = CODE_DIR
+        if self._photo_engine():
+            from avatar_engines import pack
+            code = pack.code_dir(self._photo_engine()) or CODE_DIR
+        else:
+            env.update(avatar_weights.env())
+            env["AVATAR_CODE_DIR"] = str(CODE_DIR)
+        env["PYTHONPATH"] = os.pathsep.join(p for p in (str(code), env.get("PYTHONPATH", "")) if p)
         env["PYTHONIOENCODING"] = "utf-8"
         if self.cfg.avatars_dir:
             env["AVATAR_STATE_DIR"] = str(Path(self.cfg.avatars_dir).parent / "avatar-state")
@@ -439,21 +503,27 @@ class AvatarClient:
         """"" when the worker can start, else why not."""
         python = self._python()
         if not python:
-            return f"the avatar environment is not set: its Python is named by {PYTHON_ENV} (the installer sets it)"
+            return "the avatar's programs are not installed yet: press Install beside the avatar in Models > Voice Service"
         if not Path(python).is_file():
             return f"the avatar environment's Python is not there: {python}"
-        script = Path(getattr(self.cfg, "avatar_worker", "") or WORKER)
+        script = self._script()
         if not script.is_file():
             return f"the avatar worker is missing: {script}"
-        return avatar_weights.reason()
+        return models_store.reason(self.cfg.avatar_model) if self._photo_engine() else avatar_weights.reason()
 
     def _kill_orphans(self, script: Path) -> None:
-        """A service restarted while its worker lived leaves the worker running; two workers fill the VRAM, so the old one goes."""
+        """A service that ended while its worker lived leaves the worker running; two workers fill the VRAM, so the old one goes. One whose parent is alive is in use."""
         try:
             import psutil
+            ours = {str(script), str(WORKER), str(PHOTO_WORKER)}
             for p in psutil.process_iter(["pid", "cmdline"]):
                 try:
-                    if p.pid != os.getpid() and str(script) in (p.info.get("cmdline") or []):
+                    if p.pid != os.getpid() and ours & set(p.info.get("cmdline") or []):
+                        above = p.parent()
+                        if above is not None and ours & set(above.cmdline()):      # the environment's python.exe starts the real one with the same command
+                            above = above.parent()
+                        if above is not None:
+                            continue
                         p.kill()
                         log.warning("avatar: stale worker %d ended", p.pid)
                 except Exception:                 # noqa: BLE001 (gone already, or not ours to touch)
@@ -469,17 +539,24 @@ class AvatarClient:
             self.last_error = problem
             log.error("avatar: %s", problem)
             return False
-        script = Path(getattr(self.cfg, "avatar_worker", "") or WORKER)
-        self._kill_orphans(script)
+        self._kill_orphans(self._script())
         log.info("avatar: starting the worker (loading the models takes about a minute)")
         self._ready.clear()
+        command, cwd = self._command()
         self._proc = subprocess.Popen(
-            [self._python(), str(script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            encoding="utf-8", bufsize=1, cwd=str(CODE_DIR), env=self._worker_env())
+            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding="utf-8", bufsize=1, cwd=cwd, env=self._worker_env())
         self.enhancer.worker_started(*self._started_with)
         threading.Thread(target=self._reader, args=(self._proc,), daemon=True).start()
         threading.Thread(target=self._stderr_reader, args=(self._proc,), daemon=True).start()
-        if not self._ready.wait(timeout=getattr(self.cfg, "avatar_start_timeout_s", 180.0)):
+        end = time.monotonic() + getattr(self.cfg, "avatar_start_timeout_s", 180.0)
+        while not self._ready.wait(timeout=0.2) and self._proc.poll() is None and time.monotonic() < end:
+            pass
+        if self._proc.poll() is not None:                 # it ended while loading: its own words, when it said any
+            self.last_error = self.last_error or "the avatar worker ended while it was starting (see the log)"
+            log.error("avatar: %s", self.last_error)
+            return False
+        if not self._ready.is_set():
             log.error("avatar: the worker was not ready in time")
             self.last_error = "the avatar worker was not ready in time"
             return False
@@ -533,12 +610,12 @@ class AvatarClient:
             self._persona_ready.set()
         elif ev == "prepared":
             job = self.prepare_state()
-            self._job_ended(msg, "done", frames=msg.get("frames"))
             try:
                 if job is not None:
                     self.store.record_prepared(job["avatar"], msg.get("clip"), int(msg.get("frames") or 0), PREPARED_HEIGHT)
             except (StoreError, TypeError, ValueError, OSError) as e:
                 log.warning("avatar: the prepared clip was not recorded: %s", e)
+            self._job_ended(msg, "done", frames=msg.get("frames"))                     # after the record: who sees it done finds it there
         elif ev == "prepare_failed":
             self._job_ended(msg, "failed", error=str(msg.get("message") or "the preparation failed"))
         elif ev == "cancelled":

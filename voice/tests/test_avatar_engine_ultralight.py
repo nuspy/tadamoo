@@ -78,7 +78,7 @@ def test_status_says_exactly_what_is_missing(models, avatar, monkeypatch):
     st = ENGINE.status_of(avatar, base)
     assert st == {**st, "available": True, "reason": "", "trained": True, "checkpoint": "checkpoints/last.pth"}
     monkeypatch.delenv(PYTHON_ENV)
-    assert reason(ENGINE.status_of(avatar, base)) == f"the Python of the engines is not set: name it in the Set up panel or in {PYTHON_ENV}"
+    assert reason(ENGINE.status_of(avatar, base)) == "the avatar environment is not installed: install it from Models > Voice Service"
     monkeypatch.setenv(PYTHON_ENV, str(models / "no-python.exe"))
     assert "is not there" in reason(ENGINE.status_of(avatar, base))
 

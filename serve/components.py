@@ -31,6 +31,7 @@ NPM_ADDONS = (                                                              # as
     ("rea-agents", "6.8.0", "sha512-9QDeRnGqEDzABZyr04eLnBXBv/c6I9/TWu/6M0MD4pEfkySI/BIgwTODIbAReX3C1x6hjw9+Jlx4A2yUSPZ9ww=="),
 )
 CANARY_ZIP = "https://github.com/nuspy/Openweight-Canary/archive/refs/heads/main.zip"
+OPENCV = "opencv-python-headless>=4.10,<5"                                   # as in voice/requirements.txt; a wheel for every Python 3
 DARKWEB_FILE = "darkweb-0.0.1.zip"                                          # made by tools/pack_darkweb.py; carried by the setups in addons/python
 DARKWEB_SHA256 = "c5550622068d21ad6dc67f59446da7335bcf56faab8a05f5014ac0fde4e246c9"
 DARKWEB_URL = "https://github.com/nuspy/Darkweb-agent/releases/download/v0.0.1/" + DARKWEB_FILE
@@ -72,6 +73,32 @@ def _pip(package: str) -> Callable[[], Tuple[int, str]]:
         addon_path.add()
         return code, out
     return go
+
+
+# -- the photos and videos of the avatars: OpenCV, for the Python of the voice service ----------------------------------
+
+def _voice_addons() -> Path:
+    """The person's package folder for the Python version of the voice service (its environment may have another one than the server's)."""
+    base = addon_path.folder()
+    try:
+        cfg = (ROOT / "voice" / "venv" / "pyvenv.cfg").read_text(encoding="utf-8")
+    except OSError:
+        return base
+    m = re.search(r"^version(?:_info)?\s*=\s*(\d+)\.(\d+)", cfg, re.M)
+    return base.parent / f"py{m[1]}{m[2]}" if m else base
+
+
+def _opencv_have() -> bool:
+    venv = ROOT / "voice" / "venv"
+    places = [_voice_addons(), venv / "Lib" / "site-packages", *venv.glob("lib/python*/site-packages")]
+    return any((p / "cv2" / "__init__.py").is_file() for p in places) or (not venv.is_dir() and _module("cv2"))
+
+
+def _opencv() -> Tuple[int, str]:
+    dest = _voice_addons()
+    dest.mkdir(parents=True, exist_ok=True)
+    return _host().run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--only-binary", ":all:", "--no-deps", "--upgrade", "--target", str(dest),
+                        OPENCV], rea_install.INSTALL_TIMEOUT)
 
 
 # -- the dark web package ------------------------------------------------------------------------------------------
@@ -219,6 +246,10 @@ TABLE: Dict[str, Dict[str, Any]] = {
                 "what": ("Turns your voice into text inside this browser, with WebGPU.", "Trasforma la voce in testo dentro questo browser, con WebGPU."), "mb": 405,
                 "have": _stt_web_have, "do": _stt_web, "step": ("Downloads the model from huggingface.co and its engine from registry.npmjs.org; every file is checked.", "Scarica il modello da huggingface.co e il suo motore da registry.npmjs.org; ogni file viene controllato."),
                 "link": "https://huggingface.co"},
+    "opencv": {"name": ("Photo and video reader (OpenCV)", "Lettore di foto e video (OpenCV)"),
+               "what": ("Needed to make an avatar from a photo.", "Serve per creare un avatar da una foto."), "mb": 50, "have": _opencv_have, "do": _opencv,
+               "step": ("Downloads a ready package (pypi.org) in your TaDaMoo folder: nothing is built.", "Scarica un pacchetto già pronto (pypi.org) nella tua cartella di TaDaMoo: non si compila nulla."),
+               "link": "https://pypi.org/project/opencv-python-headless/"},
     "zadig": {"name": ("Zadig", "Zadig"), "what": ("Puts the driver on the Bluetooth dongle for phone calls.", "Mette il driver sul dongle Bluetooth per le telefonate."), "mb": 6,
               "have": _zadig_have, "ways": [{"how": "download", "url": "https://github.com/pbatard/libwdi/releases/download/v1.5.1/zadig-2.9.exe",
                                             "sha256": "4ecaa95df3da3621486a043aef8b3050b8bafe7c901402871e816229ef82039b", "to": "{data}/bluetooth/zadig.exe", "only": ["win32"]}],

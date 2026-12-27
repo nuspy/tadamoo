@@ -34,7 +34,7 @@ window.VoiceDownload = function (cx) {
   }
 
   /* ---- plan, license, confirm ---- */
-  function part(svc, m) {
+  function part(svc, m, quiet) {                       // `quiet`: one row of a list, which does not show the progress of another download
     const s = st(svc.id), box = el("div", "vo-dl"), S = cx.models();
     const busy = S.download && ["running", "verifying"].includes(S.download.phase);
     if (!m.downloadable) { box.append(el("p", "vo-help", m.not_downloadable_text ? pick(m.not_downloadable_text) : T("vo.dl.unavailable"))); return box; }
@@ -42,7 +42,7 @@ window.VoiceDownload = function (cx) {
       const b = btn(T("vo.dl.button"), "primary", () => openPlan(svc, m), "vo-dl-open-" + svc.id);
       b.disabled = busy;
       box.append(b);
-      if (busy) box.append(el("p", "vo-help", T("vo.dl.busy.named", S.download.name || "")), window.ProgressBar.render(window.ProgressBar.fromDownload(S.download, { id: cx.runId + "-other", onStop: stopDownload })));
+      if (busy && !quiet) box.append(el("p", "vo-help", T("vo.dl.busy.named", S.download.name || "")), window.ProgressBar.render(window.ProgressBar.fromDownload(S.download, { id: cx.runId + "-other", onStop: stopDownload })));
       if (s.planErr) box.append(note(s.planErr, true));
       return box;
     }

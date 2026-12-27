@@ -664,7 +664,7 @@
     const stop = jobNow ? btn(T("rg.job.cancel"), "", cancelJob) : null;
     host.replaceChildren(el("p", "rg-intro", T("rg.intro")), status, ...(stop ? [stop] : []), layout);
     const again = focus && document.getElementById(focus);
-    if (again && again !== document.activeElement) again.focus();
+    if (again && again !== document.activeElement) again.focus({ preventScroll: true });
   }
 
   /* what /rag lists: every archive with its project's name, and the key of the Chat's own folder */

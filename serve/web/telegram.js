@@ -189,7 +189,7 @@
     if (!S) { host.replaceChildren(el("p", "tgm-help", failed || T("tgm.loading"))); return; }
     host.replaceChildren(el("p", "tgm-intro", T("tgm.intro")), stateLine(), switchBox(), tokenBox(), levelBox(), allowBox(), pairBox(), homeBox(), importBox());
     Object.keys(typed).forEach(id => { const i = document.getElementById(id); if (i && !i.value) i.value = typed[id]; });
-    if (focus) { const f = document.getElementById(focus); if (f) f.focus(); }
+    if (focus) { const f = document.getElementById(focus); if (f) f.focus({ preventScroll: true }); }
   }
 
   async function refresh() {

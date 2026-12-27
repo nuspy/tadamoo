@@ -158,12 +158,13 @@ class CardTabsStickyAndStackedTest(base.PlansApiBase):
 
     def test_the_columns_depend_on_the_width_alone_and_keep_the_height_they_had(self):
         """A choice that adds or removes content (Cohere or Whisper, a warning, more options) must not change the number of columns or move a block."""
-        self.assertIn("function reserve(box, target)", TABS)
+        self.assertIn("function place(target, kids, names, l, keepIt)", TABS)          # each block stays in the column where the person has seen it
+        self.assertIn("if (l) l.touched = true;", TABS)
         self.assertIn("const fresh = list.some(", TABS)                               # a page that drew its blocks again is laid out again at once, not 200 ms later
-        self.assertIn('target.style.setProperty("--ct-h", height + "px");', TABS)
         self.assertNotIn("ct-narrow", TABS + TABS_CSS)
-        self.assertIn("column-fill: auto; height: var(--ct-h, auto) !important; }", TABS_CSS)
-        self.assertIn(".ct-cols.ct-measure { column-fill: balance; height: auto !important; }", TABS_CSS)
+        self.assertIn(".ct-cols:not(.ct-measure) > .ct-brk { break-before: column; }", TABS_CSS)
+        self.assertIn(".ct-cols:not(.ct-measure) > .ct-same { break-before: avoid; }", TABS_CSS)
+        self.assertIn(".view { scrollbar-gutter: stable; }", TABS_CSS)                 # a scroll bar that comes or goes does not change the width
         blocks = (".vt-grid {", ".vl-list {", "#view-settings {", ".me-cols {", ".tr-cards {", ".pm-grid {", ".pl-side {", ".sm-switches {")
         for name in ("voicetab.css", "voice.css", "shell.css", "memories.css", "traces.css", "permissions.css", "plans.css", "smarthome.css"):
             for line in (WEB / name).read_text(encoding="utf-8").splitlines():

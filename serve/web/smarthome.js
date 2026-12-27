@@ -190,7 +190,7 @@
   }
 
   function saveBar() {
-    const bar = h("div", "sm-save", btn(T("sm.save"), "primary", save), btn(T("sm.revert"), "ghost", () => { draft = clone(data.settings); dirty = false; say(""); draw(); }),
+    const bar = h("div", "sm-save", btn(T("smh.save"), "primary", save), btn(T("sm.revert"), "ghost", () => { draft = clone(data.settings); dirty = false; say(""); draw(); }),
       h("span", "sm-state", dirty ? T("sm.dirty") : ""));
     return bar;
   }

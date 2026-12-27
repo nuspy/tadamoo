@@ -97,16 +97,16 @@ def test_a_missing_weight_keeps_the_worker_from_starting_and_names_the_file(rig,
 
 
 def test_every_listed_weight_is_checked_and_the_reason_says_how_many(rig):
-    for rel in ("s3fd/s3fd-619a316812.pth", "dwpose/dw-ll_ucoco_384.pth"):
+    for rel in ("s3fd/s3fd-619a316812.pth", "dwpose/dw-ll_ucoco_384.onnx"):
         (rig.models / "avatar" / "musetalk-v15" / Path(*rel.split("/"))).unlink()
     text = avatar_weights.reason(str(rig.models))
-    assert "2 weight file" in text and "s3fd/s3fd-619a316812.pth" in text and "dwpose/dw-ll_ucoco_384.pth" in text
+    assert "2 weight file" in text and "s3fd/s3fd-619a316812.pth" in text and "dwpose/dw-ll_ucoco_384.onnx" in text
     assert avatar_weights.missing("") == list(avatar_weights.REQUIRED)               # no models folder: all of them
 
 
-def test_without_the_environment_the_reason_names_the_variable(rig):
+def test_without_the_environment_the_reason_says_what_to_press(rig):
     rig.cfg.avatar_python = ""
-    assert not rig.client.start("ada") and avatar_client.PYTHON_ENV in rig.client.last_error
+    assert not rig.client.start("ada") and "press Install" in rig.client.last_error
     rig.cfg.avatar_python = str(rig.tmp / "no" / "python.exe")
     assert not rig.client.start("ada") and "not there" in rig.client.last_error
     rig.cfg.avatar_python, rig.cfg.avatar_worker = sys.executable, str(rig.tmp / "none.py")
@@ -122,7 +122,7 @@ def test_the_variable_names_the_python_when_the_config_names_none(rig, monkeypat
 def test_an_avatar_that_does_not_exist_or_has_no_clip_does_not_start(rig):
     assert not rig.client.start("nobody") and "no avatar" in rig.client.last_error
     rig.store.create("photo")
-    assert not rig.client.start("photo") and "no video clip" in rig.client.last_error
+    assert not rig.client.start("photo") and "no photo and no video" in rig.client.last_error
     assert not worker_log(rig)                                                       # the worker was never started for either
 
 
@@ -255,3 +255,43 @@ def test_the_voice_the_wizard_made_is_read_from_the_store(rig):
     rig.store.write_metadata("ada", voice={"engine": "xtts", "voice": "ada"})
     assert rig.client.voice_for("ada") == {"engine": "xtts", "voice": "ada"} and rig.client.voice_for("nobody") == {}
     assert rig.client.personas() == ["ada"]
+
+
+def test_a_worker_another_running_service_uses_is_left_alone_and_an_orphan_ends(rig, monkeypatch):
+    import psutil
+    killed = []
+
+    class P:
+        def __init__(self, pid, cmd, parent):
+            self.pid, self.info, self._cmd, self._parent = pid, {"cmdline": cmd}, cmd, parent
+
+        def cmdline(self):
+            return self._cmd
+
+        def parent(self):
+            return self._parent
+
+        def kill(self):
+            killed.append(self.pid)
+    script = str(avatar_client.PHOTO_WORKER)
+    service = P(1, ["python", "service.py"], None)
+    launcher = P(2, ["python", script], service)
+    lost = P(4, ["python", script], None)
+    everyone = [service, launcher, P(3, ["python", script], launcher), lost, P(5, ["python", script], lost)]
+    monkeypatch.setattr(psutil, "process_iter", lambda attrs: everyone)
+    rig.client._kill_orphans(avatar_client.WORKER)
+    assert killed == [4, 5]
+
+
+def test_a_photo_is_enough_for_musetalk_and_a_photo_engine_needs_no_video(rig):
+    cv2, np = pytest.importorskip("cv2"), pytest.importorskip("numpy")
+    folder = Path(rig.store.create("solo") or rig.store.path("solo"))
+    folder = rig.store.path("solo")
+    (folder / "poster.jpg").write_bytes(cv2.imencode(".jpg", np.full((301, 201, 3), 90, np.uint8))[1].tobytes())
+    assert rig.client.can_show("solo") and not rig.store.clips("solo")
+    avatar_client.still_clip(rig.store, "solo")
+    cap = cv2.VideoCapture(str(folder / "clips" / "photo.mp4"))
+    assert cap.isOpened() and (int(cap.get(3)), int(cap.get(4))) == (200, 300)          # even sides, as the codec wants
+    cap.release()
+    rig.cfg.avatar_model, rig.cfg.avatar_worker = "wav2lip-v2", ""
+    assert rig.client._script() == avatar_client.PHOTO_WORKER and rig.client._photo_engine() == "wav2lipv2"

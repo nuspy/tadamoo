@@ -6,11 +6,11 @@
 
 Each engine has its own environment because their PyTorch/CUDA stacks do not fit one another (voice/callbridge/engines/catalog.py).
 What an environment downloads depends on the card of this PC (serve/hw_profile.py): with an NVIDIA card PyTorch comes with CUDA, on any other PC the CPU
-build and none of the CUDA-only packages. The native parts that are built on the PC (qwentts.cpp for Dia and Qwen3-TTS, ZONOS3's ggml server, mmcv for the avatar) are built
-for the backend of the card: CUDA, Vulkan on an AMD one (not mmcv), or the CPU.
+build and none of the CUDA-only packages. Nothing is compiled on the PC: every package is a ready one, and ZONOS3's
+native server is downloaded for the backend of the card (CUDA, Vulkan on an AMD one, or the CPU). Only where none is published (Linux) is it built, when the tools are there.
 `voice/engines/engines.json` names, for each one, the Python version, the pinned packages (`voice/engines/requirements/`), the code
 repositories it needs at the commit that was tested, and a program that finishes it. `plan` only prints; `install` runs it. An environment
-that already exists is never touched, rebuilt or deleted. The default folder is `voice-engines` in the user data folder; voice.json
+that already exists is never rebuilt or deleted; only a package its engines have come to need is added. The default folder is `voice-engines` in the user data folder; voice.json
 `venvs_dir` overrides it. Several GB per engine come from the internet; nothing is downloaded by `status` or `plan`."""
 from __future__ import annotations
 
@@ -49,6 +49,13 @@ def python_of(env: Path) -> Path:
     return env / "Scripts" / "python.exe"
 
 
+def complete(name: str, root: Path) -> bool:
+    """False for an environment made by an older TaDaMoo that lacks a package its engines now need (`has` in the manifest): the missing packages are added to it."""
+    want = manifest()["engines"][name].get("has")
+    env = root / name
+    return not want or (env / "Lib" / "site-packages" / want).is_dir() or any(env.glob(f"lib/python*/site-packages/{want}"))
+
+
 def status(root: Path) -> Dict[str, bool]:
     """Engine id -> whether its environment starts from `root`."""
     return {name: python_of(root / name).is_file() for name in manifest()["engines"]}
@@ -84,11 +91,11 @@ def find_uv() -> Optional[str]:
 
 # Packages that only make sense with CUDA: left out of an environment made for a PC without an NVIDIA card.
 _CUDA_ONLY = re.compile(r"^(nvidia-|triton|flash-linear-attention)", re.I)
-_TORCH_CUDA = re.compile(r"^(torch|torchaudio)==([0-9.]+)\+cu[0-9]+", re.I)
+_TORCH_CUDA = re.compile(r"^(torch|torchaudio|torchvision)==([0-9.]+)\+cu[0-9]+", re.I)
 
 
 def cpu_requirements(text: str) -> str:
-    """The requirements of an engine for a PC without CUDA: PyTorch and torchaudio as their CPU build (`+cpu`), and no package that only works with CUDA."""
+    """The requirements of an engine for a PC without CUDA: PyTorch, torchaudio and torchvision as their CPU build (`+cpu`), and no package that only works with CUDA."""
     out: List[str] = []
     for line in text.splitlines():
         body = line.strip()
@@ -98,6 +105,9 @@ def cpu_requirements(text: str) -> str:
         out.append(_TORCH_CUDA.sub(lambda m: f"{m.group(1)}=={m.group(2)}+cpu", body) if _TORCH_CUDA.match(body) else line)
     return "\n".join(out) + "\n"
 
+
+FFMPEG = ("import imageio_ffmpeg, os, shutil, sys; shutil.copy2(imageio_ffmpeg.get_ffmpeg_exe(), "
+          "os.path.join(os.path.dirname(sys.executable), 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg'))")
 
 LOCAL_TAGS = {"cuda": "cu13win", "vulkan": "vulkanwin", "cpu": "cpuwin"}
 
@@ -127,7 +137,7 @@ def size_gb(name: str, profile: str) -> Optional[float]:
 def _then_note(name: str, spec: Dict, profile: str) -> str:
     from serve import hw_profile
     backend = hw_profile.native_backend(profile)
-    return f"run {spec['then']}" + (f" -Backend {backend if backend != 'vulkan' or name != 'avatar' else 'cpu'}" if spec.get("then_backend") else "")
+    return f"run {spec['then']}" + (f" -Backend {backend}" if spec.get("then_backend") else "")
 
 
 def _then_argv(name: str, spec: Dict, root: Path, profile: str, platform: str) -> List[str]:
@@ -160,22 +170,21 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
     if unknown:
         raise ValueError(f"unknown engine {', '.join(unknown)}; known: {', '.join(engines)}")
     uv = find_uv() if have_uv is None else (have_uv and "uv")
-    base = base_python or sys.executable
     steps: List[Dict] = []
     for name in chosen:
         spec, env = dict(engines[name]), root / name
         spec.update(spec.get("platform", {}).get(platform or this_platform(), {}))
         py = str(python_of(env))
-        if python_of(env).is_file():
+        there = python_of(env).is_file()
+        if there and complete(name, root):
             if not spec.get("then") or engine_needs.built(name, root):
                 steps.append(_step(name, "exists", [], f"{env} is already there: left as it is"))
                 continue
             steps.append(_step(name, "then", _then_argv(name, spec, root, profile, platform), _then_note(name, spec, profile)))   # only its native program is missing
             continue
         version = spec["python"]
-        if spec.get("overlay"):
-            steps.append(_step(name, "environment", [base, "-m", "venv", "--system-site-packages", str(env)],
-                               "on top of the voice environment's Python and its packages"))
+        if there:
+            pass
         elif not base_python and f"{sys.version_info[0]}.{sys.version_info[1]}" == version:        # no launcher needed: this Python is the one it wants
             steps.append(_step(name, "environment", [sys.executable, "-m", "venv", str(env)]))
         elif uv:
@@ -198,14 +207,16 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
         else:
             argv = [py, "-m", "pip", "install", "-r", req]
         steps.append(_step(name, "packages", argv + (["--extra-index-url", index] if index else [])))
+        if spec.get("ffmpeg"):                                       # the scripts call ffmpeg by name: the one imageio-ffmpeg brings gets that name beside the Python
+            steps.append(_step(name, "ffmpeg", [py, "-c", FFMPEG]))
         if spec.get("check"):                                        # the first import, here: it is the slow one (bytecode, the antivirus), so the engine's first start is not
             steps.append(_step(name, "check", [py, "-c", spec["check"]], f"the first import of {name}: {spec['check']}"))
         backend = hw_profile.native_backend(profile)
         for wheel in spec.get("wheels", []):
             wheel = wheel_for(wheel, profile)
             have = (root / "wheels" / wheel).is_file()
-            note = "" if have else f"{root / 'wheels' / wheel} is not there: build it with tools/windows/qwentts-cpp/build-wheel.ps1 -Backend {backend}"
-            steps.append(_step(name, "wheel", [py, "-m", "pip", "install", str(root / "wheels" / wheel)] if have else [], note))
+            if have:                                                 # an optional speed-up (the quantized Qwen3-TTS runtime): the engine works without it
+                steps.append(_step(name, "wheel", [py, "-m", "pip", "install", str(root / "wheels" / wheel)]))
         from serve import native_fetch
         prebuilt = bool(spec.get("then")) and native_fetch.entry(name, backend, platform or this_platform()) is not None
         for repo in spec.get("repos", []):
@@ -219,7 +230,7 @@ def plan(names: List[str], root: Path, base_python: str = "", have_uv: Optional[
                     steps.append(_step(name, "submodules", ["git", "-C", str(target), "submodule", "update", "--init", "--recursive"]))
             if repo.get("editable"):
                 steps.append(_step(name, "editable", [py, "-m", "pip", "install", "-e", str(target), "--no-deps"]))
-        if spec.get("then") and (gpu or not spec.get("then_needs_cuda")):
+        if spec.get("then"):
             steps.append(_step(name, "then", _then_argv(name, spec, root, profile, platform), _then_note(name, spec, profile)))
     return steps
 

@@ -167,7 +167,7 @@
     paintSettings();
     const keep = change.hotkeys !== undefined ? "-hotkeys" : change.mode ? "-mode-" + change.mode : "";
     const f = keep && document.getElementById("vb" + keep);
-    if (f && document.body.contains(f) && !document.activeElement.matches("input, select, button")) f.focus();
+    if (f && document.body.contains(f) && !document.activeElement.matches("input, select, button")) f.focus({ preventScroll: true });
   }
   function archivesPick() {
     return window.VoiceArchives.picker({ id: "vb-archives", label: T("va.brain.label"), help: T("va.brain.help"), ids: B.archives || [],

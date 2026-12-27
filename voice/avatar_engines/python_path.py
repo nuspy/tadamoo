@@ -1,13 +1,31 @@
-"""The check of an engines Python chosen in a page: the path is kept, and later started, only when it names a Python interpreter on a local
+"""The Python of the engines that run upstream code: the avatar environment TaDaMoo makes by itself (`environment_python`), with the ffmpeg it carries (`ffmpeg`).
+
+Also the check of one a person names instead: the path is kept, and later started, only when it names a Python interpreter on a local
 disk. A network path, a file with another name, a missing file, a link that loops and a file in a folder anyone may write are refused."""
 from __future__ import annotations
 
 import os
 import re
+import shutil
 import stat
 from pathlib import Path
 
 NAME = re.compile(r"(python[0-9.]*|py)(\.exe)?", re.IGNORECASE)
+
+
+def environment_python() -> str:
+    """The Python of the avatar environment in TaDaMoo's own `voice-engines` folder; "" when it is not there or is still being made."""
+    from serve import userdata
+    root = Path(userdata.path("voice-engines"))
+    if (root / "avatar.installing").exists():
+        return ""
+    return next((str(root / "avatar" / rel) for rel in ("Scripts/python.exe", "bin/python") if (root / "avatar" / rel).is_file()), "")
+
+
+def ffmpeg(python: str, which=None) -> str:
+    """The ffmpeg the engines use: the one beside their Python (the environment brings its own), else the one on the PATH, else ""."""
+    beside = Path(python).parent / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg") if python else None
+    return str(beside) if beside is not None and beside.is_file() else (which or shutil.which)("ffmpeg") or ""
 
 
 def _network(path: str) -> bool:

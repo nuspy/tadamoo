@@ -399,7 +399,7 @@
     layout.append(sideList(), main);
     host.replaceChildren(el("p", "pe-intro", T("pe.intro")), status, layout);
     const again = focus && document.getElementById(focus);
-    if (again && again !== document.activeElement) again.focus();
+    if (again && again !== document.activeElement) again.focus({ preventScroll: true });
   }
 
   document.addEventListener("tadamoo:sub", e => { if (e.detail === "personas") refresh(); });

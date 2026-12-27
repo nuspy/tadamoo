@@ -104,3 +104,18 @@ def test_the_button_installs_on_the_second_press_and_tells_the_page():
     out = subprocess.run(["node", str(Path(__file__).with_name("components_dom_check.js"))], capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout) == {"posted": ["darkweb"], "done": 1, "failed": True}
+
+
+def test_the_photo_reader_goes_in_the_persons_folder_for_the_python_of_the_voice_service(home, tmp_path, monkeypatch):
+    root = tmp_path / "app"
+    (root / "voice" / "venv").mkdir(parents=True)
+    (root / "voice" / "venv" / "pyvenv.cfg").write_text("home = x\nversion = 3.11.9\n", encoding="utf-8")
+    monkeypatch.setattr(components, "ROOT", root)
+    ran = []
+    monkeypatch.setattr(home, "run", lambda argv, timeout=0: ran.append(argv) or (0, ""))
+    assert components._opencv_have() is False and components._opencv() == (0, "")
+    target = Path(ran[0][ran[0].index("--target") + 1])
+    assert target.name == "py311" and str(target).startswith(str(tmp_path / "data")) and "--no-deps" in ran[0] and ":all:" in ran[0]          # ready packages only
+    (target / "cv2").mkdir()
+    (target / "cv2" / "__init__.py").write_text("")
+    assert components._opencv_have() is True

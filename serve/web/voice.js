@@ -57,7 +57,7 @@
     const list = el("div", "vo-list");
     S.services.filter(svc => !FUNCTIONS.includes(svc.id)).forEach(svc => list.append(card(svc)));
     host.replaceChildren(el("p", "vo-intro", T("vo.intro")), functionsBox(), folderBox(), dl.runBox(), list);
-    if (focus) { const f = document.getElementById(focus); if (f) f.focus(); }
+    if (focus) { const f = document.getElementById(focus); if (f) f.focus({ preventScroll: true }); }
   }
   function note(text, bad) {
     const n = el("p", "vo-note", text);

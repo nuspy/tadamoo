@@ -280,7 +280,7 @@
   function contactsPanel() {
     const box = el("div", "ct-panel");
     box.append(el("h3", "ct-h3", T("ct.groups.title")));
-    const cols = el("div", "ct-cols");
+    const cols = el("div", "ct-two");
     const list = el("div", "ct-list");
     list.append(groupButton(T("ct.ungrouped"), ""));
     for (const g of data.groups) list.append(groupButton(g.name, g.id));

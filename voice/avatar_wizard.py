@@ -50,15 +50,26 @@ class WizardError(Exception):
         self.status, self.code = status, code
 
 
-NEEDS_OPENCV = "needs opencv: install opencv-python-headless in the voice service's environment"
+NEEDS_OPENCV = "the photo and video reader (OpenCV) is not installed: press Install on the page of the avatars"
+
+
+def need_opencv() -> None:
+    """WizardError when OpenCV is missing; one the person has just installed from the page is found without a restart."""
+    try:
+        import cv2  # noqa: F401
+    except ImportError:
+        import voice
+        voice.addons()
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            raise WizardError(NEEDS_OPENCV, 501, "needs_opencv") from None
 
 
 def read_image(data: bytes):
-    try:
-        import cv2
-        import numpy as np
-    except ImportError:
-        raise WizardError(NEEDS_OPENCV, 501, "needs_opencv") from None
+    need_opencv()
+    import cv2
+    import numpy as np
     img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise WizardError("that file is not a photo that can be read (use JPEG, PNG or WebP)")
@@ -69,6 +80,7 @@ def read_image(data: bytes):
 
 
 def _check_video(path: Path) -> dict:
+    need_opencv()
     import cv2
     with path.open("rb") as fh:
         head = fh.read(12)
@@ -131,6 +143,7 @@ class Wizard:
         return folder
 
     def start(self) -> dict:
+        need_opencv()                                            # said before the person has chosen a photo, not after
         self.drafts.mkdir(parents=True, exist_ok=True)
         now = time.time()
         for old in self.drafts.iterdir():

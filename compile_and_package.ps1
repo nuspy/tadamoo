@@ -124,7 +124,7 @@ $IfpPath = Join-Path $Dist ($SetupPrefix + '.ifp')
 $Company = 'Tadamoo'
 $InstallRoot = '<ProgramFilesX64>\' + $Company + '\'          # C:\Program Files\Tadamoo\ (not <ProgramFiles>: that is x86)
 $AppRel = '<InstallPath>\' + $AppFolder                        # C:\Program Files\Tadamoo\TaDaMoo
-$ExcludeFromPackage = @('tests', 'serve/tests', '.github', '.agents', 'third_party')   # developer-only, tracked (third_party is built into tools\vendored below)
+$ExcludeFromPackage = @('tests', 'serve/tests', '.github', '.agents', 'third_party', 'tools/gui-editor')   # developer-only, tracked (third_party is built into tools\vendored below)
 
 function Step([string]$Text) { Write-Host ''; Write-Host "== $Text" -ForegroundColor Cyan }
 function Info([string]$Text) { Write-Host "   $Text" }

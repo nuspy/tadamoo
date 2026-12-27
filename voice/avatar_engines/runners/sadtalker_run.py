@@ -19,10 +19,13 @@ CONFIG = "src/config"
 
 
 def load_upstream(pack: str):
+    import _sadtalker
+    _sadtalker.names()
     sys.path.insert(0, pack)
     spec = importlib.util.spec_from_file_location("linly_sadtalker", os.path.join(pack, "TFG", "SadTalker.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    _sadtalker.adapt(module)
     return module.SadTalker
 
 

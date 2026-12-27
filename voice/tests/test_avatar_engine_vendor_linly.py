@@ -159,8 +159,7 @@ def test_the_wav2lip_v2_runner_calls_what_the_vendored_script_defines():
 def test_the_wav2lip_v2_script_reads_its_models_where_the_catalog_puts_them():
     source = (VENDOR / "wav2lipv2" / "TFG" / "Wav2Lipv2.py").read_text(encoding="utf-8")
     assert "{pretrained_model_dir}/yolov8n-face/yolov8n-face.pt" in source and "{pretrained_model_dir}/wflw/hrnet18_256x256_p1/" in source
-    assert models_store.FOLDERS["wav2lipv2-yolo-face"] == "avatar-engines/wav2lipv2/models/yolov8n-face"
-    assert models_store.FOLDERS["wav2lipv2-landmarks"] == "avatar-engines/wav2lipv2/models/wflw/hrnet18_256x256_p1"
+    assert models_store.FOLDERS["wav2lip-v2"] == "avatar-engines/wav2lipv2" and "models/yolov8n-face/yolov8n-face.pt" in models_store.MODELS["wav2lip-v2"][3]
     assert "os.path.join(args.engine_dir, \"models\")" in (pack.RUNNERS / "wav2lipv2_run.py").read_text(encoding="utf-8")
 
 
@@ -171,7 +170,7 @@ def test_the_sadtalker_runner_calls_what_the_vendored_script_defines():
     init = (VENDOR / "sadtalker" / "src" / "utils" / "init_path.py").read_text(encoding="utf-8")
     assert "SadTalker_V0.0.2_" in init and "mapping_00229-model.pth.tar" in init
     assert "root_path = 'gfpgan/weights'" in (VENDOR / "sadtalker" / "src" / "face3d" / "extract_kp_videos_safe.py").read_text(encoding="utf-8", errors="replace")
-    assert models_store.FOLDERS["sadtalker-gfpgan"] == "avatar-engines/sadtalker/code/gfpgan/weights"                   # the run folder, which is the working directory
+    assert models_store.FOLDERS["sadtalker"] == "avatar-engines/sadtalker"                   # the run folder, which is the working directory
 
 
 def test_the_ernerf_runners_use_names_the_vendored_code_defines():
@@ -235,14 +234,14 @@ def rig(tmp_path, monkeypatch):
     return fakes.set_environment(monkeypatch, tmp_path), tmp_path
 
 
-@pytest.mark.parametrize("engine_id,key,weights", [("wav2lip_v288", "wav2lipv2", ("wav2lipv2-weights", "wav2lipv2-yolo-face", "wav2lipv2-landmarks")),
-                                                    ("sadtalker", "sadtalker", ("sadtalker-weights", "sadtalker-gfpgan")), ("er_nerf", "ernerf", ("ernerf-audio-encoder",))])
+@pytest.mark.parametrize("engine_id,key,weights", [("wav2lip_v288", "wav2lipv2", ("wav2lip-v2",)),
+                                                    ("sadtalker", "sadtalker", ("sadtalker",)), ("er_nerf", "ernerf", ("ernerf-audio-encoder",))])
 def test_an_engine_needs_no_code_to_be_installed_only_its_weights(engine_id, key, weights):
     engine = registry.get(engine_id)
     assert engine.key == key and engine.models == weights and not any(m.endswith("-code") for m in engine.models)
 
 
-@pytest.mark.parametrize("engine_id,weights", [("wav2lip_v288", ("wav2lipv2-weights", "wav2lipv2-yolo-face", "wav2lipv2-landmarks")), ("sadtalker", ("sadtalker-weights", "sadtalker-gfpgan"))])
+@pytest.mark.parametrize("engine_id,weights", [("wav2lip_v288", ("wav2lip-v2",)), ("sadtalker", ("sadtalker",))])
 def test_a_render_runs_in_the_run_folder_filled_from_the_vendored_code(rig, engine_id, weights):
     base, tmp = rig
     fakes.install(base, weights)
@@ -258,7 +257,7 @@ def test_a_render_runs_in_the_run_folder_filled_from_the_vendored_code(rig, engi
 
 def test_status_reports_missing_vendored_code_in_both_languages(rig, monkeypatch):
     base, tmp = rig
-    fakes.install(base, ("sadtalker-weights", "sadtalker-gfpgan"))
+    fakes.install(base, ("sadtalker",))
     monkeypatch.setattr(pack, "VENDOR", tmp / "empty")
     st = registry.get("sadtalker").status_of(fakes.avatar(tmp), str(base))
     assert not st["available"] and "voice/avatar_engines/vendor/sadtalker" in st["reason"] and "manca da questa installazione" in st["reason_it"]

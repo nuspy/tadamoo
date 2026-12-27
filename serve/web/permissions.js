@@ -121,7 +121,7 @@
     root.replaceChildren(el("p", "setnote", T("pm.intro")), el("p", "setnote", T("lvl.risk")),
       box("pm-grid", levelCard("chat"), levelCard("voice"), levelCard("telegram"), terminalCard(), phonesCard(), appsCard()));
     const f = focusId && document.getElementById(focusId);
-    if (f) f.focus();
+    if (f) f.focus({ preventScroll: true });
   }
 
   async function load() {

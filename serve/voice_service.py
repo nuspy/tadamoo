@@ -97,7 +97,7 @@ def endpoint() -> tuple[str, int, str]:
     """(host, port, token) of the running service; the host is always this PC. ServiceDown when it is not there. The token goes only into a request to that host."""
     found = info()
     if found is None:
-        raise ServiceDown("the voice service has not started: it leaves no info file")
+        raise ServiceDown("the voice service is off: it starts when you turn on a function in Models > Voice Service")
     if found["host"] not in LOOPBACK:
         raise ServiceDown("the info file names a host that is not this PC")
     token = _read_token()
@@ -146,7 +146,7 @@ def status() -> dict:
     """{running, port, pid, status}: `status` is the service's own /status, or {"reason": ...} when it is not reachable."""
     found = info()
     if found is None:
-        return {"running": False, "port": None, "pid": None, "status": {"reason": "the voice service has not started: it leaves no info file"}}
+        return {"running": False, "port": None, "pid": None, "status": {"reason": "the voice service is off: it starts when you turn on a function in Models > Voice Service"}}
     out = {"running": False, "port": found["port"], "pid": found["pid"]}
     if found["host"] not in LOOPBACK:
         return {**out, "status": {"reason": "the info file names a host that is not this PC"}}

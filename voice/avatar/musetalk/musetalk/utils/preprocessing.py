@@ -7,16 +7,12 @@ import cv2
 import pickle
 import os
 import json
-from mmpose.apis import inference_topdown, init_model
-from mmpose.structures import merge_data_samples
 import torch
+from musetalk.utils.dwpose_onnx import FacePoints
 from tqdm import tqdm
 
-# initialize the mmpose model
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-config_file = './musetalk/utils/dwpose/rtmpose-l_8xb32-270e_coco-ubody-wholebody-384x288.py'
-checkpoint_file = os.path.join(os.environ.get('MUSETALK_MODELS', './models'), 'dwpose', 'dw-ll_ucoco_384.pth')
-model = init_model(config_file, checkpoint_file, device=device)
+# the face points of DWPose, from its ONNX file (TaDaMoo: mmpose and mmcv are not needed)
+model = FacePoints(os.path.join(os.environ.get('MUSETALK_MODELS', './models'), 'dwpose', 'dw-ll_ucoco_384.onnx'))
 
 # initialize the face detection model
 device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -53,11 +49,7 @@ def get_bbox_range(img_list,upperbondrange =0):
     average_range_minus = []
     average_range_plus = []
     for fb in tqdm(batches):
-        results = inference_topdown(model, np.asarray(fb)[0])
-        results = merge_data_samples(results)
-        keypoints = results.pred_instances.keypoints
-        face_land_mark= keypoints[0][23:91]
-        face_land_mark = face_land_mark.astype(np.int32)
+        face_land_mark = model(np.asarray(fb)[0]).astype(np.int32)
         
         # get bounding boxes by face detetion
         bbox = fa.get_detections_for_batch(np.asarray(fb))
@@ -94,11 +86,7 @@ def get_landmark_and_bbox(img_list,upperbondrange =0):
     average_range_minus = []
     average_range_plus = []
     for fb in tqdm(batches):
-        results = inference_topdown(model, np.asarray(fb)[0])
-        results = merge_data_samples(results)
-        keypoints = results.pred_instances.keypoints
-        face_land_mark= keypoints[0][23:91]
-        face_land_mark = face_land_mark.astype(np.int32)
+        face_land_mark = model(np.asarray(fb)[0]).astype(np.int32)
         
         # get bounding boxes by face detetion
         bbox = fa.get_detections_for_batch(np.asarray(fb))

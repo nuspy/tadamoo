@@ -55,8 +55,8 @@ Anything given to others or used commercially needs the licences settled first.
 
 - Runs Linly-Talker's `TFG/Wav2Lipv2.py` on the avatar's `poster.jpg` and the audio (`run`, then the video is decoded). Native size 288 px per the Linly-Talker
   README; the script itself builds 256 px face crops. PC and web (a PC-rendered stream); not Android.
-- Code: `vendor/wav2lipv2/` (26 files, 95,938 bytes). Weights, catalog entries: `wav2lipv2-weights` (`checkpoints/wav2lipv2.pth` of the Hugging Face repository
-  `Kedreamix/Linly-Talker`), `wav2lipv2-yolo-face` and `wav2lipv2-landmarks` (the same repository and commit, under `models/` of the engine folder, which the runner passes
+- Code: `vendor/wav2lipv2/` (26 files, 95,938 bytes). Weights, catalog entries: `wav2lip-v2` (`checkpoints/wav2lipv2.pth` of the Hugging Face repository
+  `Kedreamix/Linly-Talker`), the face detector and landmark net in the same entry (the same repository and commit, under `models/` of the engine folder, which the runner passes
   as `pretrained_model_dir`). Every Linly-Talker weight is pinned to Hugging Face commit `de2ee105` with its SHA-256 and size (the LFS ids of that tree); the README's tree now lists
   `checkpoints/wav2lipv2.pth`.
 - Licence (to confirm, see `vendor/wav2lipv2/LICENSE-NOTE.md`): the model derives from Wav2Lip (personal, research and non-commercial use per its README) through
