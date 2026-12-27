@@ -105,7 +105,7 @@ is not final ([job-length.md](job-length.md)). A length the harness estimated by
 
 Two ways to start it, both with the same engine:
 
-1. **By hand.** The **Long answer** button beside Send (Chat and Agent). A small dialog asks what to write (a new text from the message,
+1. **By hand.** The *Long text* tab of the **Work until done** window beside Send (Chat and Agent). It asks what to write (a new text from the message,
    a translation of it, a rewrite of it), the length, the language, a style, a glossary, and whether images, links, code, tables and
    diagrams are kept as they are. It stays on for that conversation until it is turned off (the dialog's *new conversations* box sets the default for conversations not started yet). In the Chat the options go to the server as `long_answer`, and a new
    text then goes through the same flow as in the Agent (below; the page's length field is a declared length, so no estimate is asked, and

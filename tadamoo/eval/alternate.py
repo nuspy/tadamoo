@@ -34,16 +34,16 @@ def long_start(label: str, words: int) -> str:
 def one_request(client: Any, system: str, turn: int, max_tokens: int) -> Dict[str, Any]:
     """{"ttft_s", "total_s", "prompt", "cached"} of one turn."""
     first: List[float] = []
-    t0 = time.monotonic()
+    t0 = time.perf_counter()
 
     def seen(kind: str, text: str) -> None:
         if not first:
-            first.append(time.monotonic() - t0)
+            first.append(time.perf_counter() - t0)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": f"Round {turn}: name one volcanic rock, in one word."}]
     reply = client.chat_completion(messages=messages, temperature=0.0, max_tokens=max_tokens, timeout=600.0, on_delta=seen,
                                    extra={"reasoning_effort": "none"})
     usage = reply.get("usage") or {}
-    return {"ttft_s": first[0] if first else time.monotonic() - t0, "total_s": time.monotonic() - t0, "prompt": int(usage.get("prompt_tokens") or 0),
+    return {"ttft_s": first[0] if first else time.perf_counter() - t0, "total_s": time.perf_counter() - t0, "prompt": int(usage.get("prompt_tokens") or 0),
             "cached": int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)}
 
 

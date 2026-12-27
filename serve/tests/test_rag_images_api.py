@@ -57,7 +57,7 @@ def test_the_overview_says_where_the_images_are_and_what_minio_there_is(tmp_path
     got = api.route_get(["images"])
     assert got["store"] == "folder" and got["count"] == 0 and got["folder"].endswith("images") and got["minio"]["recommended"] == "install_separate"
     assert got["minio"]["release"]["bytes"] == minio_setup.RELEASE["bytes"]
-    assert got["minio"]["own"] == {"installed": False, "running": False, "endpoint": "", "data_dir": str(tmp_path / "tools" / "data")}
+    assert got["minio"]["own"] == {"installed": False, "running": False, "ready": False, "endpoint": "", "data_dir": str(tmp_path / "tools" / "data")}
     there = make(tmp_path, monkeypatch, {"programs": [{"path": "x"}], "broken": [], "listening": []})[1].overview()["minio"]
     assert [o["id"] for o in there["options"]] == ["use_existing", "install_separate", "skip"] and there["recommended"] is None
 
@@ -155,7 +155,7 @@ def test_our_own_minio_is_one_process_for_every_request_and_comes_up_by_itself_w
     try:
         api.route_post(["images", "minio", "install"], {})
         assert len(started) == 1
-        again = RagImagesApi(store, tools_dir=tmp_path / "tools", launcher=api._launcher, put_secret=api._put, get_secret=api._get)          # the API is made again at each request
+        again = RagImagesApi(store, tools_dir=tmp_path / "tools", launcher=api._launcher, put_secret=api._put, get_secret=api._get, s3_factory=FakeS3)          # the API is made again at each request
         assert again.overview()["minio"]["own"]["running"] and again.route_post(["images", "minio", "start"], {})["minio"]["own"]["running"] and len(started) == 1
         assert again.route_post(["images", "minio", "stop"], {})["minio"]["own"]["running"] is False and api.overview()["minio"]["own"]["running"] is False
         assert again.autostart() is True and len(started) == 2 and api.overview()["minio"]["own"]["running"]            # kept in MinIO and not running: it is started

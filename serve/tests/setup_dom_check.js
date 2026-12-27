@@ -142,6 +142,10 @@ async function main() {
         if (!/A face for TaDaMoo/.test(await heading())) throw new Error(await heading());
         if (await ev(`return q('#su input[data-k="avatar_download"]').checked`)) throw new Error("the avatar download is ticked by default");
         await next();
+        await waitFor(`qa("#su .in-card").length > 3`, "the functions that can be installed");
+        if (await ev(`return qa('#su .in-tick input:checked:not(:disabled)').length`)) throw new Error("a function is ticked by default");
+        await layout("functions");
+        await next();
       });
 
       await check(`${tag}: no connector is ticked, two are chosen, Google's steps open`, async () => {
@@ -150,7 +154,7 @@ async function main() {
         if (n !== 19 || ticked !== 0) throw new Error(`${n} boxes, ${ticked} ticked`);
         await click('#su input[data-c="google"]'); await click('#su input[data-c="weather"]');
         await click("#su .su-google summary");
-        await waitFor(`q("#su .su-google").open && qa("#su .su-google li").length === 5`, "Google's five steps");
+        await waitFor(`q("#su .su-google").open && qa("#su .su-google li").length === 4`, "Google's four steps");
         await layout("connectors");
         await next();
       });
@@ -173,11 +177,13 @@ async function main() {
         await layout("saved");
       });
 
-      await check(`${tag}: the connector button opens Connectors with the search written`, async () => {
-        await waitFor(`qa('#su [data-su="connect"]').length === 2`, "two connect buttons");
-        await click('#su [data-su="connect"][data-q="google-"]');
-        await waitFor(`!q("#su").open && viewOn === "connectors" && q("#cx-filter").value === "google-"`, "Connectors searched");
-        await waitFor(`["google-gmail", "google-calendar", "google-drive"].every(n => q("#view-connectors").textContent.includes(n))`, "the three Google servers in the list");
+      await check(`${tag}: Google is one button that asks its client once, the others open Connectors with the search written`, async () => {
+        await waitFor(`qa("#su .ac-row").length === 1 && qa('#su [data-su="connect"]').length === 1`, "one row for Google, one button for the weather");
+        await click("#su .ac-row button");
+        await waitFor(`!!q("#ac-google-text") && !!q("#ac-google-password")`, "the two values of Google's client");
+        await layout("google");
+        await click('#su [data-su="connect"]');
+        await waitFor(`!q("#su").open && viewOn === "connectors" && !!q("#cx-filter").value`, "Connectors searched");
       });
 
       await check(`${tag}: opened again, the wizard brings the answers back`, async () => {

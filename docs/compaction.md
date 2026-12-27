@@ -12,12 +12,18 @@ from the machine default: see [inference-settings.md](inference-settings.md).
 
 Before each model call the context is prepared in this order: strip noise and masking of old results (as before), the turn-based summary
 of the context patterns if the person turned it on, then this compaction. It starts when the conversation is still above
-`--compaction-threshold` of the prompt budget (default 0.95, 0.5 to 0.98) after masking, and never before the point where masking starts
+`--compaction-threshold` of the model's whole context window (default 0.95, 0.5 to 0.98; 124,518 tokens of 131,072) after masking, and never before the point where masking starts
 (the Chat threshold): the cheap, lossless step always has its chance first. Below the threshold nothing changes, not even the list object.
 
-The size is the character estimate of the messages plus what the server counted beyond them: after each model call the context learns the
-difference between the server's `prompt_tokens` and its own estimate (the tool list, mostly) and adds it from then on, within a quarter of
-the budget. A compaction is not repeated until the conversation has grown by a tenth of the budget, and one that would free less than a
+The answer that follows has the room that is left: its limit is shortened to it, never below what the stack sets aside
+(`context.answer_room`, the smaller of the output limit and a quarter of the window).
+
+The size is an estimate from the characters, corrected by the server: once a request is at least 4,000 tokens long, the context learns from
+the server's `prompt_tokens` how many characters one token really holds in this conversation (pages of the web are denser than prose), the
+tool list included.
+
+Code and data in older steps are kept whole through a summary, up to a quarter of the window; what is beyond it is masked, oldest first,
+only when the conversation would otherwise stay above 80% of where the next compaction starts. A compaction is not repeated until the conversation has grown by a tenth of the budget, and one that would free less than a
 twentieth is not made (the size it was left at is remembered, so a conversation whose newest steps alone fill the room is not summarised
 over and over). `/compact` skips the threshold and the gain test and works on any conversation that has something in front of its newest steps.
 

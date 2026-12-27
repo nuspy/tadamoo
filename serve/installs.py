@@ -191,6 +191,7 @@ def _models_root(ctx: Context) -> str:
     if dirs:
         return str(Path(dirs[0]) / "rag" / "embedding")
     root = str(userdata.path("models") / "rag" / "embedding")
+    Path(root).mkdir(parents=True, exist_ok=True)                          # the settings take only a folder that is there
     ctx.rag().store.settings.write({"embed_models_dir": root})
     return root
 

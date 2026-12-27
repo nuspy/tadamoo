@@ -172,37 +172,35 @@ class QueueTest(DataDir):
         with self.assertRaises(setup_api.SetupError):
             q.add([{"id": "kokoro", "dest": "relative/folder"}])
 
-    def test_items_run_one_after_the_other_from_their_plan(self):
+    def run_queue(self, wanted, broken=()):
+        """The queue with a download that only writes down what it was asked."""
+        asked = []
+
+        class Fake:
+            def fetch(self, eid, dest, watch, stopped, noncommercial=None):
+                asked.append((eid, dest, noncommercial))
+                watch({"bytes_done": 10, "bytes_total": 10, "speed_bps": 1})
+                if eid in broken:
+                    raise downloads.DownloadError("disk", "disco pieno", "disk full")
+
         q = setup_api.Queue()
-        plans = []
+        with mock.patch.object(downloads, "Downloader", Fake):
+            q.add(wanted)
+            for t in list(q.threads):
+                t.join(10)
+        return asked, {i["id"]: i for i in q.status()["items"]}
 
-        def plan(eid, dest, folders=None):
-            plans.append(eid)
-            return {"ok": True, "problems": [], "token": "t-" + eid, "total_bytes": 10}
+    def test_every_item_is_downloaded_where_it_was_asked(self):
+        voice = str(self.root / "v")
+        asked, items = self.run_queue([{"id": "kokoro", "dest": voice}, {"id": "xtts-v2", "dest": voice, "noncommercial": True}])
+        self.assertEqual(sorted(asked), [("kokoro", voice, False), ("xtts-v2", voice, True)])
+        self.assertEqual({k: i["state"] for k, i in items.items()}, {"kokoro": "done", "xtts-v2": "done"})
 
-        started = []
-        with mock.patch.object(downloads, "plan", plan), \
-                mock.patch.object(downloads.DOWNLOADS, "start", lambda eid, dest, token, c, a, folders=None, noncommercial=None: started.append((eid, token, noncommercial))), \
-                mock.patch.object(downloads.DOWNLOADS, "running", lambda: False), \
-                mock.patch.object(downloads.DOWNLOADS, "status", lambda: {"phase": "done"}):
-            q.add([{"id": "kokoro", "dest": str(self.root / "v")}, {"id": "xtts-v2", "dest": str(self.root / "v"), "noncommercial": True}])
-            q.thread.join(10)
-        self.assertEqual(started, [("kokoro", "t-kokoro", False), ("xtts-v2", "t-xtts-v2", True)])
-        self.assertEqual([i["state"] for i in q.status()["items"]], ["done", "done"])
-
-    def test_a_plan_with_problems_fails_that_item_only(self):
-        q = setup_api.Queue()
-        bad = {"ok": False, "problems": [{"text": "disk full"}], "token": "x", "total_bytes": 1}
-        good = {"ok": True, "problems": [], "token": "y", "total_bytes": 1}
-        with mock.patch.object(downloads, "plan", lambda eid, dest, folders=None: bad if eid == "kokoro" else good), \
-                mock.patch.object(downloads.DOWNLOADS, "start", lambda *a, **k: None), \
-                mock.patch.object(downloads.DOWNLOADS, "running", lambda: False), \
-                mock.patch.object(downloads.DOWNLOADS, "status", lambda: {"phase": "done"}):
-            q.add([{"id": "kokoro", "dest": str(self.root)}, {"id": "whisper-small", "dest": str(self.root)}])
-            q.thread.join(10)
-        items = q.status()["items"]
-        self.assertEqual((items[0]["state"], items[0]["error"]), ("failed", "disk full"))
-        self.assertEqual(items[1]["state"], "done")
+    def test_a_download_that_fails_fails_that_item_only(self):
+        _, items = self.run_queue([{"id": "kokoro", "dest": str(self.root)}, {"id": "whisper-small", "dest": str(self.root)}], broken=("kokoro",))
+        self.assertEqual(items["kokoro"]["state"], "failed")
+        self.assertIn("disk full", items["kokoro"]["error"])
+        self.assertEqual(items["whisper-small"]["state"], "done")
 
 
 class HfModelsTest(unittest.TestCase):

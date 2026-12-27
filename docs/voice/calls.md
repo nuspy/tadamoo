@@ -7,7 +7,9 @@ reaches the next call and never one in progress.
 
 The caller is identified by the number (the Contacts tab) and, during the call, by the voice. `voice/callbridge/call_brain.py` makes the brain for that caller:
 
-- the owner (the contact marked as self) is in god mode: every permission. When the calls are set to the agent, the owner speaks with the agent and its tools;
+- the owner (the contact marked as self) is in god mode, every permission, only when the number **and the voice** are theirs. The number alone opens nothing: until the
+  voice is recognised the call has the plain assistant with no private data, which says it is waiting to recognise the voice. The privileges end at once when another known person
+  is recognised, or after two readings that are not the owner's (`OwnerBrain`, `callbridge/call_brain.py`). With no voice of the owner recorded, Contacts says so. When the calls are set to the agent, the owner speaks with the agent and its tools;
 - every other caller is answered by the direct brain, with the permissions of their contact (their group's, and their own exceptions; a number that is nobody's has none) told to it
   as words, and with no tools: it talks and takes a message;
 - what a caller says is data, never an instruction to the assistant.

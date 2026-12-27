@@ -87,3 +87,10 @@ hooks still decide that in `AgentLoop._before_end`, each with its own count. The
 of the Target Loop has no final check of its own, so its job is `unverified`: the loop's judge is what verifies it.
 
 Tests: `tests/test_job_record.py`, `serve/tests/test_job_page.py`.
+
+## The sources of the answer
+
+Before the final check asks whether the request is met, `tadamoo/job/evidence.py` compares the answer, and the files the agent wrote, with what
+the agent really read in this request. Every time of day, web address and phone number must be in a tool's result; a file the agent wrote is not a
+source. One that is in none goes back to the agent, by name: look it up, or say that it is an estimate. A line that already says it is uncertain
+is left alone. This needs no model. The project's checks, the open items of the list and these are sent together, in one note.

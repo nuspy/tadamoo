@@ -147,6 +147,7 @@ def test_one_consent_signs_in_to_the_other_servers_of_the_same_service(setup, wo
     began = api.start("mcp:remote", scope="mail files", share=[other], ask={"access_type": "offline", "client_id": "never"})
     query = urllib.parse.parse_qs(urllib.parse.urlsplit(began["authorization_url"]).query)
     assert query["scope"] == ["mail files"] and query["access_type"] == ["offline"] and query["client_id"] != ["never"]
+    world.challenge = query["code_challenge"][0]
     ok, said = api.callback({"code": "good-code", "state": query["state"][0]})
     assert ok, said
     assert api._oauth(world.url).access_token() == api._oauth(other).access_token() != None                # noqa: E711
