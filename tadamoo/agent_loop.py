@@ -56,7 +56,8 @@ VERIFY_FAILED = "verify_failed"   # the project's checks still failed after the 
 MAX_CALLS_PER_MESSAGE = 16     # tool calls run from one model message; the rest are answered "not run"
 # the first words of a message that tells the agent its last answer was wrong (Italian and English)
 CORRECTION = re.compile(r"^\W*(no\b|non è (?:così|quello|giusto|corretto)|non \w+ (?:quello|giusto)|sbagliat|errat|hai sbagliato|non funziona|that'?s (?:not|wrong)|wrong\b|incorrect|not what i)", re.IGNORECASE)
-MAX_COMPLETION_ROUNDS = 1      # times the final check may send the model back, per request; what it still finds after that is told to the person
+MAX_COMPLETION_ROUNDS = 1      # times the final check may send the model back with no new work between; after new work it may again, and what it still finds at the end is told to the person
+MAX_SAME_FINDING = 2           # times in a row the final check may find the same thing after new work before the person is told instead
 OBJECTIVE_MAX = 10             # outcomes kept for a request, with those of what the person added while the agent worked
 OBJECTIVE_WAIT_S = 15.0        # how long the end of a request waits for its objective when that is still being written
 ASKED_CHARS, ASKED_KEPT = 600, 6   # the person's messages the mission card carries: how much of each, and how many
@@ -347,6 +348,8 @@ class AgentLoop:
         self._request_tools = 0                   # tool calls this request has made
         self._request_first_turn = len(getattr(self, "turns", []))      # the turns of this request start here
         self._completion_rounds = 0
+        self._check_calls, self._check_changes = 0, 0     # the calls that had run and the file changes recorded when the final check last sent the agent back
+        self._last_finding, self._same_finding = "", 0    # what it found then, and how many times in a row it found the same after new work
         self._hinted: set = set()                 # failures a lesson was already shown for in this request
         asker = getattr(getattr(self, "tools", None), "limit_ask", None)
         if asker is not None:
@@ -1682,15 +1685,16 @@ class AgentLoop:
             work = self._work_line() + ("; the output limit cut the final answer before its end" if self.cut else "")
             found = self.completion(self._request_words(), content, work, self._call_lines(), objective)
             self._say_not_checked(getattr(found, "reason", ""))
-            if found and self._completion_rounds < MAX_COMPLETION_ROUNDS:
+            if found and self._sent_back_again(found):
                 self._completion_rounds += 1
                 self.mission["completion_rounds"] = self._completion_rounds
+                self._check_calls, self._check_changes, self._last_finding = len(self._ran()), self.changes() if self.changes else 0, str(found)
                 note = final_check_note(found)
                 self.append({"role": "user", "content": note, "note": True})
-                self._emit({"type": "completion_check", "round": self._completion_rounds, "of": MAX_COMPLETION_ROUNDS, "note": note[:300]})
+                self._emit({"type": "completion_check", "round": self._completion_rounds, "of": max(MAX_COMPLETION_ROUNDS, self._completion_rounds), "note": note[:300]})
                 self._audit("completion_check", {"round": self._completion_rounds, "note": note[:300]})
                 return True
-            self._completion_closed = True                    # met, or looked at once more after the note: the agent is not sent back again
+            self._completion_closed = True                    # met, or found again with no new work or the same thing once too often: the agent is not sent back again
             if found:                                         # still found after the agent answered the note: the person is told, under the answer
                 self._emit({"type": "completion_open", "found": found[:300]})
                 self._audit("completion_open", {"found": found[:300]})
@@ -1719,6 +1723,27 @@ class AgentLoop:
             self._not_checked.add(reason)
         self._emit({"type": "completion_skipped", "reason": reason})
         self._audit("completion_skipped", {"reason": reason})
+
+    def _ran(self) -> List[ToolExecutionResult]:
+        """The calls of the request in hand that ran."""
+        return [c for t in self.turns[self._request_first_turn:] for c in t.tool_calls if c.decision == "executed"]
+
+    def _sent_back_again(self, found: str) -> bool:
+        """Whether the final check may send the agent back with what it found. The first time it may. After that only while facts show new
+        work since it last did (a call that ran, did not fail and was not made before in this request, or a file change), and not when it
+        finds the same thing MAX_SAME_FINDING times in a row after such work: an agent that answers the note without working, repeats
+        its calls or cannot move the finding is not asked again, and the person is told."""
+        if self._completion_rounds < MAX_COMPLETION_ROUNDS:
+            return True
+        ran = self._ran()
+        key = lambda c: (c.tool_name, json.dumps(c.arguments, sort_keys=True, ensure_ascii=False, default=str))      # noqa: E731
+        before = {key(c) for c in ran[:self._check_calls]}
+        worked = any(not c.is_error and key(c) not in before for c in ran[self._check_calls:]) or bool(self.changes and self.changes() > self._check_changes)
+        if not worked:
+            return False
+        plain = lambda text: re.sub(r"\d+", "#", " ".join(str(text).lower().split()))                                  # noqa: E731
+        self._same_finding = self._same_finding + 1 if plain(found) == plain(self._last_finding) else 0
+        return self._same_finding < MAX_SAME_FINDING
 
     def _request_words(self) -> str:
         """The person's request for the checks that read it after the work: their latest words, else the mission's. A message that is not
