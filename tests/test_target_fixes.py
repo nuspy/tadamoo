@@ -336,3 +336,49 @@ def test_the_confirming_judge_also_reads_the_file_changes_of_the_earlier_passes(
     assert "+text of B" in second and "+text of A" not in second                            # a pass is judged on its own changes
     assert "diff: earlier pass: added a.txt (+1 -0)\n<untrusted>\n+text of A" in confirm and confirm.count("+text of B") == 1
     assert target["state"] == "achieved"
+
+
+# -- turns that ended badly ------------------------------------------------------------------------------------------------
+
+BAD_ENDINGS = ("length", "empty", "loop", "verify_failed", "budget", "degenerate", "gave_up", "max_turns", "incomplete")
+
+
+def one_task_llm(*verdict_answers):
+    return FakeLLM(target_plan=[plan([("c1", "A exists")], [task("a", "Write A", ["c1"])])], target_verdict=list(verdict_answers), target_fix=[fix(task("n", "Write A again", ["c1"]))])
+
+
+@pytest.mark.parametrize("ending", BAD_ENDINGS)
+def test_a_turn_that_did_not_end_with_a_finished_answer_fails_its_task_and_the_judge_is_told(journal, ending):
+    tools = [{"name": "write_file", "arguments": {"path": "a.txt"}, "status": "completed", "output": "written"}]
+    answers = [tg.TurnResult(final="I wrote half of A and", stop_reason=ending, tools=tools), tg.TurnResult(final="A is written")]
+    llm = one_task_llm(verdicts(verdict("c1", "not_met", missing="A is cut off")), verdicts(verdict("c1", "achieved")))
+    target, _, _ = run_loop(llm, FakeConversation(answer=lambda prompt: answers.pop(0)), journal)
+    first = target["tasks"][0]
+    assert first["status"] == "failed" and first["result"] == f"[ended: {ending}] I wrote half of A and"
+    assert journal.last(target, "t1") == "failed" and journal.present(target, "t1")["missing"] == first["result"]        # it stays in the register, with how it ended
+    judge = llm.of("target_verdict")[0]
+    assert f"E1 answer: task Write A (the turn ended without finishing: {ending}) [failed]\n<untrusted>\n[ended: {ending}] I wrote half of A and" in judge
+    assert "E2 tool: write_file path=a.txt [ok]" in judge                                    # what its tools did is still shown
+    assert f"[ended: {ending}]" in llm.of("target_fix")[0]                                    # and the planner sees how the task ended
+    assert target["tasks"][1]["status"] == "done" and target["state"] == "achieved"
+
+
+@pytest.mark.parametrize("ending", ("final", "asked"))
+def test_a_turn_that_ended_with_its_answer_is_done(journal, ending):
+    llm = one_task_llm(verdicts(verdict("c1", "achieved")))
+    target, _, _ = run_loop(llm, FakeConversation(answer=lambda prompt: tg.TurnResult(final="A is written", stop_reason=ending)), journal)
+    assert target["tasks"][0]["status"] == "done" and target["tasks"][0]["result"] == "A is written" and target["state"] == "achieved"
+    assert "E1 answer: task Write A [ok]\n<untrusted>\nA is written" in llm.of("target_verdict")[0]
+
+
+def test_a_failed_turn_is_shown_to_the_judge_before_the_ordinary_evidence_when_room_is_short():
+    evidence = tg.Evidence()
+    for i in range(30):
+        evidence.add_turn(f"task {i}", tg.TurnResult(final="x" * 1400))
+    evidence.add_turn("task cut", tg.TurnResult(final="half", stop_reason="length"))
+    for i in range(30, 40):
+        evidence.add_turn(f"task {i}", tg.TurnResult(final="x" * 1400))
+    shown = evidence.shown()
+    assert len(shown) < 41 and any(it["label"].startswith("task cut") and it["ok"] is False and it["weight"] == 3 for it in shown)
+    assert tg.turn_summary(tg.TurnResult(stop_reason="error", error="model failed")) == "model failed"
+    assert tg.turn_summary(tg.TurnResult(stop_reason="error")) == "[ended: error]" and tg.turn_summary(tg.TurnResult(stop_reason="empty")) == "[ended: empty]"

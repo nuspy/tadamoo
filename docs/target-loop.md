@@ -52,6 +52,10 @@ Every edit goes through the browser's editing command, so Ctrl+Z works. The logi
    experiment E1 in [experiments.md](experiments.md)); the others hold only what they need: the target (cut at 1,500 characters; the conversation has
    the rest), the criteria they serve and what is still missing, what is achieved ("do not redo"), the results of the tasks they build on and
    the person's notes. A message starts with `Target Loop ·` and never with `[harness]`, so the Android app shows it as an ordinary message.
+   A task is `done` only when its turn ended with its answer (stop reason `final`, or `asked` once the person answered). Any other
+   ending (`error`, `length`, `empty`, `loop`, `degenerate`, `budget`, `max_turns`, `gave_up`, `verify_failed`, `incomplete`...) makes
+   the task `failed`: its result starts with `[ended: <reason>]` (an error keeps its own message), and its answer goes to the reviewer
+   marked `[failed]` with the ending named and the weight of a check. What its tools did is still evidence.
 3. **Verify.** The evidence of the pass is numbered (E1, E2...): each task's answer and tool calls, the file edits since the pass began (the
    server's change journal), the checks, the questions left for the person. Commands are run *in the conversation* ("run exactly this
    command with the shell tool"), so they pass the normal gate and the audit; a command the model did not run counts as failed. Files are

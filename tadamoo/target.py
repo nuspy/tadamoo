@@ -29,6 +29,7 @@ UNMET = ("pending", "partial", "not_met")
 TASK_STATES = ("pending", "running", "done", "failed", "blocked")
 SETTLED = ("done", "failed", "blocked")             # a task that nothing waits for any more
 STOP_REASONS = ("person", "stalled", "limit", "interrupted", "error")
+DONE_ENDINGS = ("final", "asked")                   # how a turn ends when its work is done; a task whose turn ended any other way has failed
 
 DEFAULT_STALL_PASSES = 3
 FIRST_MESSAGES = ("joined", "separate")                       # joined: the person's text and the first task in one message; separate: the text alone, then one message per task
@@ -143,7 +144,7 @@ class TargetError(ValueError):
 class TurnResult:
     """What one prompt sent to the conversation came to."""
     final: str = ""
-    stop_reason: str = "final"                  # final | cancelled | error | budget | loop | asked ...
+    stop_reason: str = "final"                  # final | asked | cancelled | error | length | empty | loop | budget | max_turns ...
     error: str = ""
     tools: List[Dict[str, Any]] = field(default_factory=list)     # {name, arguments, status, output}
 
@@ -434,6 +435,14 @@ def _short_args(args: Any) -> str:
     return _clip(json.dumps(args, ensure_ascii=False, default=str), 200)
 
 
+def turn_summary(result: TurnResult) -> str:
+    """What a turn left, for the task's record. An ending that is not a finished answer is named in front; an error's own message already says it."""
+    text = result.final or result.error
+    if result.stop_reason in DONE_ENDINGS or result.stop_reason == "cancelled" or (result.stop_reason == "error" and text):
+        return text
+    return f"[ended: {result.stop_reason}] {text}".strip()
+
+
 class Evidence:
     """The items of one pass the judge reads, each with an id the verdict can cite."""
 
@@ -446,7 +455,11 @@ class Evidence:
         return item_id
 
     def add_turn(self, title: str, result: TurnResult) -> None:
-        self.add("answer", title, result.final or result.error or result.stop_reason, ok=result.stop_reason not in ("error", "cancelled"))
+        """The turn's answer and its tool calls. A turn that did not end with a finished answer is a failure named by its ending, with a check's weight."""
+        if result.stop_reason in DONE_ENDINGS:
+            self.add("answer", title, result.final or result.error or result.stop_reason, ok=True)
+        else:
+            self.add("answer", f"{title} (the turn ended without finishing: {result.stop_reason})", f"[ended: {result.stop_reason}] {result.final or result.error}".strip(), ok=False, weight=3)
         for call in result.tools:
             self.add("tool", f"{call.get('name')} {_short_args(call.get('arguments'))}", call.get("output") or "", ok=call.get("status") == "completed")
 
@@ -725,11 +738,11 @@ class TargetLoop:
         result = self._turn(prompt)
         self._note_gate(result)
         with self.lock:
-            task["result"] = _clip(result.final or result.error, RESULT_CHARS)
+            task["result"] = _clip(turn_summary(result), RESULT_CHARS)
             if result.stop_reason == "cancelled" or self.cancel.is_set():
                 task["status"] = "pending"
             else:
-                task["status"] = "failed" if result.stop_reason == "error" else "done"
+                task["status"] = "done" if result.stop_reason in DONE_ENDINGS else "failed"
             if first:
                 self.t["posted"] = True
             self._sync(task)
