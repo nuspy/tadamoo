@@ -1,7 +1,9 @@
 # Sessioni tecniche, compattazione e «Lavora fino in fondo»: che cosa è cambiato
 
-Stato al 27 dicembre 2026. Ramo locale `claude/job-length-target`, sopra `22e369d`, non pubblicato. Tutto è provato con modelli
-finti: nessun modello reale e nessuna GPU. Dove una cosa non è fatta, o è fatta in un altro ramo, è scritto.
+Stato al 27 dicembre 2026. Ramo locale `claude/job-length-target`, sopra `22e369d`, non pubblicato. Qui tutto è provato con modelli
+finti: nessun modello reale e nessuna GPU. Sul portatile (4090, Strata) è stato provato lo stato di prima dell'unione: i 257 test
+esistenti passano su Windows e un compito breve funziona con l'interruttore acceso e spento; le prove sui testi lunghi e sullo Stop
+del Target Loop erano in corso. Dove una cosa non è fatta, o è fatta in un altro ramo, è scritto.
 
 ## 1. Dove sta il lavoro
 
@@ -184,9 +186,10 @@ Le prove che richiedono la sessione tecnica (compattazione in una chiamata, riga
   (21), `tests/test_compaction_room.py` (7), `tests/test_target_fixes.py` (31), `tests/test_completion_rounds.py` (8),
   `tests/test_job_unblock.py` (12), `tests/test_job_answer.py` (21), `serve/tests/test_job_page.py` (4), uno in
   `tests/test_agent_gui_api.py`. Nessun test esistente è stato tolto o cambiato.
-- Cartella `tests/` intera su Linux (esclusa `tests/core`, che richiede il motore compilato): 7.381 passati. Falliscono 19 test e 3
-  file non si caricano: gli stessi che falliscono su `22e369d` (percorsi di Windows, programmi non installati qui), più
-  `test_cases_code_mode.py::test_the_edit_checks_read_the_folder`, che fallisce a caso anche su `22e369d`.
+- Cartella `tests/` intera su Linux (esclusa `tests/core`, che richiede il motore compilato), dopo le due funzioni nuove: 7.441
+  passati. Falliscono 17 test e 4 file non si caricano: gli stessi che falliscono su `22e369d` (percorsi di Windows, programmi e
+  moduli non installati qui), compreso `test_cases_code_mode.py::test_the_edit_checks_read_the_folder`, che fallisce a caso.
+  L'esecuzione intera aveva trovato 17 test rotti da una mia modifica (un parametro in più a `build_agent`): tolta, ripassano.
 - `serve/tests/` non è stata eseguita tutta: qui è troppo lenta (61 file su 467 in 25 minuti). Eseguiti i file collegati alle
   modifiche (testo lungo, Target Loop, pagina, sessioni dell'agente): passano, tranne un test di `test_agent_sessions.py` che
   fallisce uguale su `22e369d`.
