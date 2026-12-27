@@ -136,6 +136,23 @@ def test_the_person_can_stop_a_conversation_that_keeps_being_started_again(make,
     assert kinds(mgr, sid).count("ready") == 2
 
 
+def test_a_stop_pressed_while_the_conversation_starts_is_not_lost(make, ws):
+    """The message waited for the process to be ready and was handed over after the Stop: the work ran all the same."""
+    mgr = make()
+    sid = mgr.create(ws)["id"]
+    turn = mgr.send(sid, "hello")["turn"]
+    assert not mgr._live[sid].ready.is_set()
+    mgr.cancel(sid)
+    until(lambda: mgr.get(sid)["state"] == "idle")
+    time.sleep(0.5)
+    events = mgr.events(sid)["events"]
+    assert "accepted" not in [e["event"] for e in events]
+    assert [(e["turn"], e["stop_reason"]) for e in events if e["event"] == "done"] == [(turn, "cancelled")]
+    assert mgr.get(sid).get("unconfirmed") is None
+    mgr.send(sid, "again")                                                      # the conversation is as good as before
+    until(lambda: "accepted" in kinds(mgr, sid))
+
+
 def test_a_question_left_for_the_person_is_listed_answered_and_survives_the_process(make, ws):
     mgr = make(idle_s=0.4)
     sid = mgr.create(ws)["id"]
