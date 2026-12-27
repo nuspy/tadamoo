@@ -98,8 +98,8 @@ def blocked_reason(command: str) -> Optional[str]:
 def kill_tree(proc: "subprocess.Popen[bytes]") -> None:
     try:
         if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, timeout=10)
+            from serve.util.wintree import kill_tree as close_tree     # not taskkill /T: it can close a stranger that has the number of a program that ended
+            close_tree(proc.pid)
         else:
             os.killpg(proc.pid, signal.SIGKILL)
     except Exception:
