@@ -152,6 +152,7 @@
     selfRow.append(selfBox, document.createTextNode(" " + T("ct.voice.self")));
     box.append(selfRow);
     const v = c.voice || { enrolled: false, readings: {} };
+    if (c.is_self) box.append(el("p", "help", T(v.enrolled ? "ct.voice.owner" : "ct.voice.owner.missing")));
     box.append(el("p", "help", v.enrolled ? T("ct.voice.readings", v.readings.mic || 0, v.readings.phone || 0) : T("ct.voice.none")));
     const progress = el("p", "ct-voiceprog", "");
     box.append(progress);

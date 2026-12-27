@@ -29,6 +29,7 @@ class McpAuthApi:
         self.capabilities, self.store, self.redirect_uri, self.http = capabilities, store, redirect_uri, http or default_http
         self.vault = vault                                                  # the person's vault, where an OAuth client can be picked from
         self._by_state: Dict[str, McpOAuth] = {}
+        self._shared: Dict[str, List[str]] = {}                              # state -> the other servers the same consent is for
         self._lock = threading.Lock()
 
     def _oauth(self, url: str) -> McpOAuth:
@@ -86,8 +87,9 @@ class McpAuthApi:
         self.store.set_client(server["url"], cid, secret)
         return self.overview()
 
-    def start(self, entry_id: Any) -> Dict[str, Any]:
-        """The address to open in the browser, or {"signed_in": true} when the server needs nothing more from the person."""
+    def start(self, entry_id: Any, scope: str = "", share: Optional[List[str]] = None, ask: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+        """The address to open in the browser, or {"signed_in": true} when the server needs nothing more from the person. A server may answer the
+        first contact without a sign-in and ask for it only when a tool is called (Google's do): when it says where to sign in, the sign-in starts."""
         server = self._server(entry_id)
         try:
             oauth = self._oauth(server["url"])
@@ -95,13 +97,20 @@ class McpAuthApi:
                                                json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
                                                    "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "TaDaMoo", "version": "0"}}}).encode("utf-8"), 15.0)
             if status != 401:
-                return {"signed_in": oauth.signed_in(), "needs_sign_in": False}
-            began = oauth.begin(headers.get("www-authenticate", ""))
+                if oauth.signed_in() and not scope:
+                    return {"signed_in": True, "needs_sign_in": False}
+                try:
+                    oauth.discover()
+                except OAuthError:
+                    return {"signed_in": oauth.signed_in(), "needs_sign_in": False}
+            began = oauth.begin(headers.get("www-authenticate", "") if status == 401 else "", scope=scope, ask=ask)
         except OAuthError as e:
             raise McpAuthError(str(e), "oauth") from None
         with self._lock:
             self._by_state[began["state"]] = oauth
+            self._shared[began["state"]] = list(share or [])
             while len(self._by_state) > 16:
+                self._shared.pop(next(iter(self._by_state)), None)
                 self._by_state.pop(next(iter(self._by_state)))
         return {"authorization_url": began["authorization_url"]}
 
@@ -113,11 +122,13 @@ class McpAuthApi:
                 self._by_state.pop(state, None)
             return False, "The server did not let you in: " + str(query.get("error_description") or query["error"])[:200]
         with self._lock:
-            oauth = self._by_state.pop(state, None)
+            oauth, shared = self._by_state.pop(state, None), self._shared.pop(state, [])
         if oauth is None:
             return False, "That sign-in was not started here, or it took too long. Start it again from Settings."
         try:
             oauth.complete(query.get("code", ""), state)
+            for resource in shared:
+                oauth.share_with(resource)
         except OAuthError as e:
             return False, str(e)
         return True, "You are signed in. You can close this tab and go back to TaDaMoo."

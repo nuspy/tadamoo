@@ -1632,6 +1632,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     if not settings.is_loopback(self.client_address[0]):
                         return self._json(403, {"error": {"type": "forbidden", "message": "the voice models and service are shown only on the PC the server runs on"}})
                     self._voice_get(path, parse_qs(urlsplit(self.path).query))
+            elif path == "/api/connect":
+                if self._authorized():
+                    self._app_connect(False)
             elif path == "/api/mcp/auth":
                 if self._authorized():
                     self._json(200, self._mcp_auth().overview())
@@ -1957,6 +1960,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path == "/api/coding":
                 self._coding_post()
+                return
+            if path == "/api/connect":
+                self._app_connect(True)
                 return
             if path in ("/api/mcp/auth/start", "/api/mcp/auth/signout", "/api/mcp/auth/client"):
                 self._mcp_auth_post(path)
@@ -4621,6 +4627,31 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     _MCP_AUTH = McpAuthApi(caps, OAuthStore(userdata.path("mcp_oauth.json"), default_store(userdata.user_data_dir())),
                                            lambda: f"http://127.0.0.1:{port}/api/mcp/auth/callback", vault=lambda: Vault(userdata.path("vault")))
             return _MCP_AUTH
+
+        def _app_connect(self, post):
+            """The apps connected with one button (serve/app_connect.py): GET says which are, POST {id, client_id?, client_secret?} connects one. Only from this PC."""
+            from serve import app_connect
+            if not settings.is_loopback(self.client_address[0]):
+                if post:
+                    self._discard_body()
+                return self._json(403, {"error": {"type": "forbidden", "message": "signing in is done only from the PC the server runs on"}})
+
+            def add(name, url):
+                code, obj = self._import_api().route("POST", "/api/import/mcp/import", {"path": url, "server": name})
+                if code != 200:
+                    raise app_connect.ConnectError(str((obj.get("error") or {}).get("message") or f"HTTP {code}"), "not_added")
+            try:
+                apps = app_connect.AppConnect(self._mcp_auth(), add)
+                if not post:
+                    return self._json(200, {"apps": apps.view()})
+                req = json.loads(self._body(1 << 14) or b"{}")
+                if not isinstance(req, dict):
+                    raise ValueError("send a JSON object")
+                return self._json(200, apps.connect(req.get("id"), req.get("client_id"), req.get("client_secret")))
+            except BadBody as e:
+                return self._json(e.status, {"error": {"message": str(e)}})
+            except ValueError as e:                                # ConnectError and McpAuthError are ValueErrors with a code
+                return self._json(400, {"error": {"message": str(e), "code": getattr(e, "code", "")}})
 
         def _mcp_callback(self):
             """The browser comes back from the authorization server with a code. Only this PC; the `state` says which sign-in it is."""

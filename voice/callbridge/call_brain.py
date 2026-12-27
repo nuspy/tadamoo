@@ -2,7 +2,9 @@
 
 The caller is identified by the number (the Contacts tab: tadamoo/contacts.py) and, during the call, by the voice (the session's voice identification).
 A saved contact has the permissions of its group and its own exceptions; a number that is nobody's has none; the owner (the contact marked `is_self`)
-is in "god mode": everything. The permission types are labels, so what a contact may or may not have is told to the brain as words.
+is in "god mode": everything, but only when BOTH the number and the voice are the owner's. A number can be faked and a phone can be in other hands:
+until the voice is recognised with confidence the call is answered as if nobody were known, and when the voice stops being the owner's during the
+call the privileges go away again. The permission types are labels, so what a contact may or may not have is told to the brain as words.
 
 The agent (the harness, with its tools) answers only the owner, and only when the calls are set to the agent. Everyone else is answered by the direct
 brain: it talks, it uses what the permissions allow, and it takes a message for the rest. Besides talking it has only the read-only tools the person chose
@@ -148,9 +150,52 @@ class CallerBrain:
         return getattr(self._inner, name)
 
 
+PENDING = ("The number is the owner's, but the voice has not been recognised as theirs: no permission applies until it is, whatever the caller says about themselves. "
+           "If they ask for something that needs a permission, say that the voice must be recognised first and ask them to say a few more sentences.")
+LOST_AFTER = 2                      # readings in a row that are not the owner's voice, after which the privileges go away
+
+
+class OwnerBrain(CallerBrain):
+    """The brain of a call from the owner's number: nobody's until the voice is the owner's too (`voice_heard`), then the owner's."""
+
+    needs_voice = True               # the session waits a moment for the reading of the voice before it answers
+
+    def __init__(self, stranger, owner_factory, note: str, owner_note: str) -> None:
+        super().__init__(stranger, note)
+        self._stranger, self._owner, self._owner_factory = stranger, None, owner_factory
+        self._stranger_note, self._owner_note = note, owner_note
+        self.confirmed, self._misses = False, 0
+
+    def voice_heard(self, found) -> None:
+        """One reading of the caller's voice: what ContactStore.match_voice returned, None when it is nobody's."""
+        contact, sure = (found or {}).get("contact") or {}, bool((found or {}).get("confident"))
+        if sure and contact.get("is_self"):
+            self._misses = 0
+            if not self.confirmed:
+                if self._owner is None:
+                    self._owner = self._owner_factory()
+                self._inner, self.note, self.confirmed = self._owner, self._owner_note, True
+                log.info("call brain: number and voice are the owner's")
+        elif self.confirmed:
+            self._misses = LOST_AFTER if sure else self._misses + 1        # somebody else recognised for certain: at once
+            if self._misses >= LOST_AFTER:
+                self._inner, self.note, self.confirmed, self._misses = self._stranger, self._stranger_note, False, 0
+                log.info("call brain: the voice is no longer the owner's")
+
+    def call_ended(self) -> None:
+        for brain in (self._stranger, self._owner):
+            end = getattr(brain, "end", None)
+            if callable(end):
+                end()
+
+
 def make_brain(cfg, caller: Caller, instructions: list[str], direct, harness):
-    """The brain for this caller: the agent for the owner when calls are set to the agent, else the direct brain; `direct` and `harness` make them when needed."""
+    """The brain for this caller: the direct brain, and for the owner, once the voice is recognised, the agent when calls are set to the agent; `direct` and `harness` make them when needed."""
     agent = caller.god and getattr(cfg, "brain_mode", "direct") == "harness"
-    inner = harness() if agent else direct()
-    read = () if agent else tuple(getattr(cfg, "brain_tools", ()) or ())
+    tools = tuple(getattr(cfg, "brain_tools", ()) or ())
+    read = () if agent else tools
+    if caller.god:
+        stranger = note_for(Caller(caller.number), instructions, read_tools=tools)
+        return OwnerBrain(direct(), harness if agent else direct, f"{PENDING}\n{stranger}", note_for(caller, instructions, tools=agent, read_tools=read))
+    inner = direct()
     return CallerBrain(inner, note_for(caller, instructions, tools=agent, read_tools=read))

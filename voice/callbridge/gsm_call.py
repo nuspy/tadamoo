@@ -15,8 +15,10 @@ FINESTRA FISSA (`gsm_record_window_s`) per turno. Da rifinire quando arriva la S
 """
 from __future__ import annotations
 
+import io
 import logging
 import time
+import wave
 
 import numpy as np
 
@@ -183,7 +185,31 @@ class GsmCallSession:
         except Exception as e:  # noqa: BLE001
             log.error("GSM: decodifica DVI/ADPCM fallita: %s", e)
             return ""
+        self._hear_voice(pcm)
         return self._stt(pcm)
+
+    def _hear_voice(self, pcm16k: np.ndarray) -> None:
+        """For a call from the owner's number: tells its brain whose voice this is, because the privileges need the voice too (call_brain.py)."""
+        heard = getattr(self.brain, "voice_heard", None)
+        if not callable(heard) or len(pcm16k) < 16000:
+            return
+        try:
+            from serve import userdata
+            from tadamoo.contacts import ContactStore
+            from tadamoo.speech import voiceid
+            samples = np.asarray(pcm16k, dtype="f4")
+            if samples.size and float(np.abs(samples).max()) <= 1.0:
+                samples = samples * 32767
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(16000)
+                w.writeframes(np.clip(samples, -32768, 32767).astype(np.int16).tobytes())
+            reading = voiceid.read(buf.getvalue())
+            heard(ContactStore(userdata.path("contacts.json")).match_voice(reading["embedding"], reading["f0_hz"]))
+        except Exception as e:  # noqa: BLE001 - without a reading the caller stays without privileges
+            log.warning("GSM: voice not read: %s", e)
 
     def _stt(self, pcm16k: np.ndarray) -> str:
         stt = make_stt_client(self.cfg)

@@ -96,6 +96,10 @@ class Harness:
         yield "ok"
 
 
+MY_VOICE = {"contact": {"name": "Anna", "is_self": True}, "confident": True}
+OTHER = {"contact": {"name": "Bruno", "is_self": False}, "confident": True}
+
+
 def made(god, mode, known=True):
     direct, harness = Direct(), Harness()
     caller = Caller("+1", known, god, "Anna")
@@ -104,7 +108,10 @@ def made(god, mode, known=True):
 
 
 def test_the_agent_answers_only_the_owner_and_only_when_calls_are_set_to_the_agent():
-    assert made(True, "harness")[0]._inner.mode == "harness"
+    owner = made(True, "harness")[0]
+    assert owner._inner.mode == "direct"                                  # the number alone is not enough
+    owner.voice_heard(MY_VOICE)
+    assert owner._inner.mode == "harness"
     assert made(True, "direct")[0]._inner.mode == "direct"
     assert made(False, "harness")[0]._inner.mode == "direct"
     assert made(False, "harness", known=False)[0]._inner.mode == "direct"
@@ -115,6 +122,7 @@ def test_the_direct_brain_gets_the_note_as_its_context_and_the_agent_as_its_stat
     assert list(brain.respond_stream("ciao", "remote")) == ["ok"]
     assert direct.args[0] == "ciao" and "Granted to them" in direct.args[2]
     brain, _, harness = made(True, "harness")
+    brain.voice_heard(MY_VOICE)
     assert list(brain.respond_stream("ciao", "remote", context_note="[voice] it")) == ["ok"]
     assert "every permission is granted" in harness.args[2] and "[voice] it" in harness.args[2]
 
@@ -130,6 +138,29 @@ def test_the_end_of_the_call_ends_the_brain_and_unknown_names_reach_it():
     brain.call_ended()
     assert direct.ended is True
     assert brain.mode == "direct"
+
+
+def test_the_owners_number_has_no_privileges_until_the_voice_is_recognised_with_confidence():
+    brain, direct, _ = made(True, "direct")
+    for reading in (None, OTHER, {**MY_VOICE, "confident": False}):
+        brain.voice_heard(reading)
+        list(brain.respond_stream("open my mail", "remote"))
+        assert "no permission applies" in direct.args[2] and "every permission is granted" not in direct.args[2] and "Anna" not in direct.args[2]
+    brain.voice_heard(MY_VOICE)
+    list(brain.respond_stream("open my mail", "remote"))
+    assert "every permission is granted" in brain.note
+
+
+def test_the_privileges_go_away_when_the_voice_is_no_longer_the_owners():
+    brain = made(True, "harness")[0]
+    brain.voice_heard(MY_VOICE)
+    brain.voice_heard(None)
+    assert brain.confirmed                                                # one doubtful reading, such as a cough, is not another person
+    brain.voice_heard(None)
+    assert not brain.confirmed and brain._inner.mode == "direct"
+    brain.voice_heard(MY_VOICE)
+    brain.voice_heard(OTHER)
+    assert not brain.confirmed                                            # somebody else for certain: at once
 
 
 # ---- the standing instructions file ----------------------------------------------------------------------------------------------------

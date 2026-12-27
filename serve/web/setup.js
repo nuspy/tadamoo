@@ -17,11 +17,9 @@
   const GOOGLE_STEPS = [
     "Open Google's page developers.google.com/workspace/guides/configure-mcp-servers and use “Quick setup for personal use”.",
     "Create the client there, type Desktop app. Google gives you a Client ID and a Client secret.",
-    "After Save, press the Google button: TaDaMoo adds Gmail, Calendar and Drive and shows them in Connectors.",
-    "On each of the three press “Client”, paste the two values and save.",
-    "Then press “Sign in”: a Google page opens, you sign in and allow access. Done.",
+    "After Save, press “Connect” beside Google and paste the two values, once.",
+    "A Google page opens: you sign in and allow access. Gmail, Calendar and Drive are connected together.",
   ];
-  const GOOGLE_SERVERS = [["google-gmail", "https://gmailmcp.googleapis.com/mcp/v1"], ["google-calendar", "https://calendarmcp.googleapis.com/mcp/v1"], ["google-drive", "https://drivemcp.googleapis.com/mcp/v1"]];   // Google's own servers
   // Italian, when the page is in Italian: the wizard's own sentences, by their English text; a sentence with numbers or names in it has {0}, {1} where they go
   const IT = {
     "Italian": "Italiano",
@@ -52,10 +50,8 @@
     "All": "Tutti",
     "Open Google's page developers.google.com/workspace/guides/configure-mcp-servers and use “Quick setup for personal use”.": "Apri la pagina di Google developers.google.com/workspace/guides/configure-mcp-servers e usa «Quick setup for personal use».",
     "Create the client there, type Desktop app. Google gives you a Client ID and a Client secret.": "Crea lì il client, di tipo App desktop. Google ti dà un Client ID e un Client secret.",
-    "After Save, press the Google button: TaDaMoo adds Gmail, Calendar and Drive and shows them in Connectors.": "Dopo Salva, premi il pulsante Google: TaDaMoo aggiunge Gmail, Calendar e Drive e li mostra in Connettori.",
-    "On each of the three press “Client”, paste the two values and save.": "Su ognuno dei tre premi «Client», incolla i due valori e salva.",
-    "Then press “Sign in”: a Google page opens, you sign in and allow access. Done.": "Poi premi «Accedi»: si apre una pagina di Google, accedi e consenti l'accesso. Fatto.",
-    "Google could not be added: ": "Non è stato possibile aggiungere Google: ",
+    "After Save, press “Connect” beside Google and paste the two values, once.": "Dopo Salva, premi «Collega» accanto a Google e incolla i due valori, una volta sola.",
+    "A Google page opens: you sign in and allow access. Gmail, Calendar and Drive are connected together.": "Si apre una pagina di Google: accedi e consenti l'accesso. Gmail, Calendar e Drive vengono collegati insieme.",
     "Set up TaDaMoo": "Configura TaDaMoo",
     "Close the setup wizard": "Chiudi la configurazione guidata",
     "Close": "Chiudi",
@@ -587,10 +583,12 @@
         help("Downloads keep going after you close this window. You can run this wizard again from the Setup button at the top.")]];
   }
   function results(done) {
-    const conn = done.connectors || [];
+    const conn = done.connectors || [], one = window.AppConnect ? window.AppConnect.ids : [];
+    const quick = conn.filter(c => one.includes(c.id)).map(c => c.id), others = conn.filter(c => !one.includes(c.id));      // one button, or a search in Connectors
     return [h("ul", { class: "su-res" }, done.results.map(x => h("li", { "data-ok": String(x.ok), text: `${x.ok ? "✓" : "✕"} ${x.text}` }))),
-      conn.length ? [h("h3", { text: "Connect your apps" }), help("Each button opens Connectors with the app already searched."),
-        h("div", { class: "su-drives" }, conn.map(c => btn(c.name.split(" (")[0], "connect", "", { "data-q": c.query })))] : null,
+      quick.length ? [h("h3", { text: "Connect your apps" }), window.AppConnect.mount(h("div"), quick)] : null,
+      others.length ? [help("Each button opens Connectors with the app already searched."),
+        h("div", { class: "su-drives" }, others.map(c => btn(c.name.split(" (")[0], "connect", "", { "data-q": c.query })))] : null,
       S.a.path === "engine" ? help("When the model has downloaded, open Models and press “Configuration wizard”: it finds the best memory settings for this PC.") : null,
       h("div", { class: "setactions" }, S.a.avatar_make ? btn("Make an avatar", "avatar") : null, btn("Finish", "close", "primary"))];
   }
@@ -607,16 +605,7 @@
     paint();
     document.dispatchEvent(new CustomEvent("tadamoo:setup-saved"));
   }
-  /* Google's servers are not in the catalogue: they are added by their address (nothing is contacted), then shown for the client and the sign-in */
   async function connect(q) {
-    if (q === "google-") {
-      const have = await api("api/import"), names = new Set((((have.j || {}).kinds || {}).mcp || []).map(x => x.name));
-      for (const [server, path] of GOOGLE_SERVERS) {
-        if (names.has(server)) continue;
-        const { r, j } = await api("api/import/mcp/import", { path, server });
-        if (!r.ok) { msg(tr("Google could not be added: ") + errOf(r, j), "err"); return; }
-      }
-    }
     document.getElementById("su").close();
     if (window.connectorsUi) connectorsUi.open("mcp_server", q);
   }

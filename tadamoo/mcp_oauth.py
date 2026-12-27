@@ -316,11 +316,14 @@ class McpOAuth:
 
     # -- signing in ---------------------------------------------------------------------------------------------
 
-    def begin(self, www_authenticate: str = "") -> Dict[str, str]:
-        """The address to open in the browser, and the `state` that has to come back with the code."""
+    def begin(self, www_authenticate: str = "", scope: str = "", ask: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+        """The address to open in the browser, and the `state` that has to come back with the code. `scope` is asked in place of the server's own
+        list (some list every permission they know); `ask` adds what this authorization server wants besides."""
         if not self.redirect_uri:
             raise OAuthError("Signing in needs an address for the answer to come back to.")
         found = self.discover(www_authenticate)
+        if scope:
+            found["scope"] = scope
         client_id = self._client_id(found)
         verifier = secrets.token_urlsafe(48)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
@@ -329,6 +332,7 @@ class McpOAuth:
                  "code_challenge": challenge, "code_challenge_method": "S256", "resource": self.resource}
         if found.get("scope"):
             query["scope"] = found["scope"]
+        query.update({k: v for k, v in (ask or {}).items() if k not in query})
         sep = "&" if "?" in found["authorization_endpoint"] else "?"
         url = found["authorization_endpoint"] + sep + urllib.parse.urlencode(query)
         now = self.clock()
@@ -399,6 +403,13 @@ class McpOAuth:
             if getattr(e, "code", "") in ("invalid_grant", "invalid_token", "unauthorized_client"):
                 self.store.forget(self.resource)
             return False
+
+    def share_with(self, resource: str) -> None:
+        """Gives another server of the same service the sign-in just made, when one consent covered both."""
+        saved = self.store.get(self.resource)
+        for part in ("access", "refresh"):
+            self.store.secret(resource, part, self.store.secret(self.resource, part) or None)
+        self.store.put(resource, **{k: saved[k] for k in ("token_endpoint", "issuer", "redirect_uri", "expires_at", "scope") if k in saved})
 
     def sign_out(self) -> None:
         self.store.forget(self.resource)

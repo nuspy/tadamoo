@@ -88,6 +88,9 @@ def _rms(samples: np.ndarray) -> float:
     return float(np.sqrt(np.mean(np.square(samples, dtype=np.float64))))
 
 
+OWNER_VOICE_WAIT_S = 3.0             # the longest an answer waits to know whether the voice of the owner's number is the owner's
+
+
 class StreamingSession:
     """Loop di streaming bidirezionale audio <-> Handy <-> cervello.
 
@@ -224,6 +227,7 @@ class StreamingSession:
         self._voice_lock = threading.Lock()
         self.last_identity: dict | None = None
         self._contacts = self._open_contacts()
+        self._voice_reading: threading.Thread | None = None
 
     def _interruption_judge(self):
         """The technical session of TaDaMoo's server as the judge of the grey zone; None when TaDaMoo's address is not usable."""
@@ -314,7 +318,7 @@ class StreamingSession:
         """Fires the identification in the background and never waits for it - the brain turn must never be slowed down by it.
         `last_identity` simply reflects whichever utterance finished identifying last, which is good enough: who is on a call or
         at the microphone does not change mid-conversation."""
-        if self._contacts is None:
+        if self._contacts is None or (self._voice_reading is not None and self._voice_reading.is_alive()):
             return
 
         def run() -> None:
@@ -325,10 +329,19 @@ class StreamingSession:
                 from tadamoo.speech import voiceid
                 reading = voiceid.read(wav)
                 self.last_identity = self._contacts.match_voice(reading["embedding"], reading["f0_hz"])
+                heard = getattr(self.brain, "voice_heard", None)
+                if callable(heard):                       # a call from the owner's number: the privileges need the voice too (call_brain.py)
+                    heard(self.last_identity)
             except Exception as e:  # noqa: BLE001 - optional feature, never fatal to a call
                 log.debug("Voice identification failed: %s", e)
 
-        threading.Thread(target=run, name="voice-id", daemon=True).start()
+        self._voice_reading = threading.Thread(target=run, name="voice-id", daemon=True)
+        self._voice_reading.start()
+
+    def _wait_for_voice(self) -> None:
+        """While a call from the owner's number has not been recognised by voice, the answer waits a moment for the reading that is being made."""
+        if getattr(self.brain, "needs_voice", False) is True and not getattr(self.brain, "confirmed", True) and self._voice_reading is not None:
+            self._voice_reading.join(OWNER_VOICE_WAIT_S)
 
     def _voice_note(self) -> str:
         """A one-line note on who the voice matched, for the brain's own context - "" when nothing is known yet or nothing matched."""
@@ -925,6 +938,7 @@ class StreamingSession:
         # mentre l'agente genera il resto -> primo audio molto prima. L'attesa di
         # fine avviene DOPO tutta la generazione (non tra le frasi), cosi' le
         # pause di generazione non riaprono il microfono a meta' risposta.
+        self._wait_for_voice()
         voice_note = "\n".join(p for p in (note, self._voice_note()) if p)
         stream = (self.brain.respond_stream(utterance, self.utterance_source, context_note=voice_note) if voice_note
                  else self.brain.respond_stream(utterance, self.utterance_source))

@@ -129,9 +129,27 @@ def test_a_return_nobody_asked_for_or_one_that_failed_gets_a_plain_page(setup, w
 
 def test_a_server_that_asks_for_nothing_is_not_signed_in_to(setup, world):
     base, caps, api, tmp = setup
-    world.tokens = {"": "x"}                                                                              # the empty bearer is accepted: no sign-in needed
+    api.http = lambda method, url, headers, data, timeout: (200 if method == "POST" else 404, {}, b"{}")      # it answers, and names no place to sign in
     code, body, _ = call(base, "POST", "/api/mcp/auth/start", {"id": "mcp:remote"})
     assert code == 200 and body == {"signed_in": False, "needs_sign_in": False}
+
+
+def test_a_server_that_answers_first_but_says_where_to_sign_in_starts_the_sign_in(setup, world):
+    base, caps, api, tmp = setup
+    world.tokens = {"": "x"}                                                                              # as Google's servers: the first contact needs nothing, the tools do
+    code, body, _ = call(base, "POST", "/api/mcp/auth/start", {"id": "mcp:remote"})
+    assert code == 200 and "code_challenge" in body["authorization_url"]
+
+
+def test_one_consent_signs_in_to_the_other_servers_of_the_same_service(setup, world):
+    base, caps, api, tmp = setup
+    other = "https://other.example/mcp"
+    began = api.start("mcp:remote", scope="mail files", share=[other], ask={"access_type": "offline", "client_id": "never"})
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(began["authorization_url"]).query)
+    assert query["scope"] == ["mail files"] and query["access_type"] == ["offline"] and query["client_id"] != ["never"]
+    ok, said = api.callback({"code": "good-code", "state": query["state"][0]})
+    assert ok, said
+    assert api._oauth(world.url).access_token() == api._oauth(other).access_token() != None                # noqa: E711
 
 
 def test_a_page_of_another_site_is_refused_and_the_content_type_is_not_looked_at(setup):

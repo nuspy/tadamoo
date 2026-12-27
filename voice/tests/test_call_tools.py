@@ -94,6 +94,7 @@ class Inner:
 def test_the_agent_has_all_its_tools_so_the_note_lists_no_read_tools_for_it():
     owner = Caller("+2", True, True, "Owner")
     agent = make_brain(Config(brain_mode="harness", brain_tools=("calendar",)), owner, [], lambda: Inner("direct"), lambda: Inner("harness"))
+    agent.voice_heard({"contact": {"is_self": True}, "confident": True})                    # the voice is the owner's too
     assert agent._inner.mode == "harness" and "read_calendar" not in agent.note
     direct = make_brain(Config(brain_mode="harness", brain_tools=("calendar",)), Caller("+3", True, False, "Anna"), [], lambda: Inner("direct"), lambda: Inner("harness"))
     assert direct._inner.mode == "direct" and "read_calendar" in direct.note

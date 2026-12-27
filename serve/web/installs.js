@@ -144,11 +144,14 @@
   }
   const wait = () => [el("p", failed ? "ic-err" : "help", failed || T("ic.loading"))];
 
+  let apps = null;                                   // the apps connected with one button (appconnect.js): one element, kept while the page is drawn again
   function page(root) {
+    if (!apps && window.AppConnect) apps = window.AppConnect.mount(el("div"));
     add("*", root, redraw => {
       if (!data) return wait();
       const out = failed ? [el("p", "ic-err", failed)] : [];
       for (const g of ["main", "more"]) { const grid = el("div", "in-grid"); data.functions.filter(f => f.group === g).forEach(f => grid.append(card(f, redraw))); out.push(el("h2", "in-group", T("in.g." + g)), grid); }
+      if (apps) out.push(el("h2", "in-group", T("ac.title")), el("p", "help", T("ac.help")), apps);
       const links = el("div", "in-links");
       for (const [key, go] of [["in.l.models", () => view("loader")], ["in.l.connectors", () => view("connectors")]]) { const b = el("button", "btn", T(key)); b.type = "button"; b.onclick = go; links.append(b); }
       out.push(el("h2", "in-group", T("in.g.other")), el("p", "help", T("in.other")), links);

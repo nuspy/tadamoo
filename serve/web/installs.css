@@ -27,3 +27,12 @@
 .su .in-card { margin-bottom: 8px; padding: 8px 12px; }
 #view-settings > .in-sec { grid-column: 1 / -1 !important; }
 .in-what, .in-what ul { max-height: none !important; overflow: visible !important; }
+
+/* the apps connected with one button (appconnect.js) */
+.ac { display: grid; gap: 8px; }
+.ac-row { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--surface); display: grid; gap: 8px; }
+.ac-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; min-height: 32px; }
+.ac-row p { margin: 0; }
+.ac-client { display: grid; gap: 8px; max-width: 560px; justify-items: start; }
+.ac-field { display: grid; gap: 4px; width: 100%; font-weight: 600; }
+.ac-field input { width: 100%; min-height: 34px; padding: 6px 10px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
