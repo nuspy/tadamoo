@@ -29,6 +29,7 @@ FUNCTIONS: Dict[str, Tuple[str, str, str]] = {
     "progress": ("none", "Avanzamento del lavoro", "Progress of the work"),
     "tool_extract": ("none", "Estratto dei risultati degli strumenti", "Extract of tool results"),
     "completion_check": ("none", "Controllo «lavora finché non è fatto»", "Work-until-done check"),
+    "course_diagnosis": ("none", "Esame di un errore che si ripete", "Look at a failure that repeats"),
     "auto_approve": ("none", "Approvazione automatica", "Automatic approval"),
     "inject_screen": ("none", "Controllo delle istruzioni nascoste", "Screening for hidden instructions"),
     "lessons": ("none", "Lezioni dal lavoro fatto", "Lessons from the work done"),

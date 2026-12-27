@@ -1062,6 +1062,11 @@
    "file": "presets.json",
    "key": "presets.<preset>.settings.fx_conversation_card"
   },
+  "function.course_diagnosis": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_course_diagnosis"
+  },
   "function.diagram_fix": {
    "default": "none",
    "file": "presets.json",
@@ -2624,6 +2629,16 @@
    "default": 60,
    "file": "side_uses.json",
    "key": "conversation_card.params.timeout_s"
+  },
+  "technical_job.course_diagnosis": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "course_diagnosis.on"
+  },
+  "technical_job.course_diagnosis.timeout_s": {
+   "default": 60,
+   "file": "side_uses.json",
+   "key": "course_diagnosis.params.timeout_s"
   },
   "technical_job.diagram_fix": {
    "default": true,
