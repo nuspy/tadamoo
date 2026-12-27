@@ -140,6 +140,7 @@ def long_answer_chunks(svc: Service, req: dict, spec: Spec, system: str, prior: 
                 spec.target_words = short.words
             plain = LongAnswer(client, spec, **kw)
             plain.totals = run.totals
+            plain.asked_words = run.asked_words               # a length the request stated holds for the short text too
             yield from convert(plain.run())
     except GeneratorExit:
         cancel.set()                                         # a consumer that left stops the call in flight

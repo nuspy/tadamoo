@@ -327,6 +327,8 @@ class LongFlow(lf.LongAnswer):
         self.hint_words = hint_words or spec.target_words       # the words the rules found
         self.hinted = bool(hint_words)                          # without them the estimate is bound by nothing but the range of a text
         self.stated = stated                                    # the person chose the length: no estimate is asked
+        if stated and spec.mode == "write":
+            self.asked_words = spec.target_words                # ... and the text is held to it
         self.applied = 0
         self.rounds = 0
         self.unapplied: List[Dict[str, Any]] = []
@@ -414,16 +416,16 @@ class LongFlow(lf.LongAnswer):
                 yield ev
         if done is None:
             return
-        if not done["stopped"] and len(self.parts) == len(self.plan_parts):
+        if done["stopped"] in ("", "length") and len(self.parts) == len(self.plan_parts):      # a text outside the length asked is whole: it is checked like any other
             try:
                 yield from self._review()
             except lf.Cancelled:
                 done["stopped"] = "cancelled"
-        yield {**done, "words": sum(lf.count_words(p) for p in self.parts), "warnings": self.warnings, "applied": self.applied,
-               "rounds": self.rounds, "unapplied": self.unapplied,
-               "finish": "length" if done["stopped"] == "cancelled" else done["finish"],
-               "usage": {"prompt_tokens": self.totals.prompt_tokens, "completion_tokens": self.totals.completion_tokens,
-                         "cached_tokens": self.totals.cached_tokens, "calls": self.totals.calls}}
+        yield self._with_length({**done, "words": sum(lf.count_words(p) for p in self.parts), "warnings": self.warnings, "applied": self.applied,
+                                 "rounds": self.rounds, "unapplied": self.unapplied,
+                                 "finish": "length" if done["stopped"] == "cancelled" else done["finish"],
+                                 "usage": {"prompt_tokens": self.totals.prompt_tokens, "completion_tokens": self.totals.completion_tokens,
+                                           "cached_tokens": self.totals.cached_tokens, "calls": self.totals.calls}})      # measured again: the check may have changed the text
 
     def _review(self) -> Iterator[Any]:
         """The check, once: the text is read in pieces, every fix the reader finds is put in, and it is not read again."""

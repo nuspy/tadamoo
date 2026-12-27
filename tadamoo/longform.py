@@ -1059,6 +1059,12 @@ def correction(issues: List[Issue]) -> str:
 
 
 CONTINUE_NOTE = "Continue exactly where you stopped. Do not repeat anything already written."
+MORE_NOTE = ("This part has {have} words and was planned at {target}: it is too short. Write about {add} more words that go right after its end and "
+             "belong to this same part: develop what it covers further, with new detail, examples or steps that are not written yet. Write only the "
+             "new text: no heading of another part, no summary, no conclusion, nothing already written.")
+LONGER_NOTE = ("Your text of this part had {have} words and it must have at least {least} (it was planned at {target}). Write the whole part again, "
+               "longer: develop every point further and keep its closing at the end.")
+ADDITION_REFUSED = ("empty", "leaked", "repeated", "duplicate", "language", "fence", "table", "markers_extra")     # what is wrong with an addition that is not kept
 
 
 def estimate_tokens(messages: List[Dict[str, Any]]) -> int:
@@ -1135,6 +1141,8 @@ class LongAnswer:
         self.parts: List[str] = []                  # accepted segments, markers restored, in order
         self.title = ""
         self._at = 0                                # the segment being written (1-based), 0 while planning
+        self.asked_words = 0                        # the length the request stated, set by the caller that knows it: the text is then held to it (tadamoo/job/length.py)
+        self._truncated = False
 
     # -- model calls
 
@@ -1268,6 +1276,65 @@ class LongAnswer:
             feedback = again
         return raw, issues, finish, tries, user
 
+    def length_target(self) -> Any:
+        """The length this text was asked to have (tadamoo/job/length.py), or None when the request stated none."""
+        from tadamoo.job import length
+        return length.target(self.asked_words, self.spec.exact)
+
+    def _lengthen(self, seg: Segment, plan: List[Segment], raw: str, finish: str, user: str, base: List[Dict[str, Any]]) -> Iterator[Any]:
+        """A part under its share of the length asked is made longer before it is kept: more text is asked for after its end (the last
+        part, which closes the text, is asked for again whole), for as long as a round adds words. What is added is checked by plain code
+        and left out when it is not good. Returns (text, finish)."""
+        from tadamoo.job import length
+        asked = self.length_target()
+        if asked is None:
+            return raw, finish
+        mine = length.part_target(asked, seg.words)
+        last = seg.index + 1 == len(plan)
+        earlier = "\n\n".join(self.parts)
+        language = language_code(self.spec.language)
+        now, rounds = length.check(raw, mine), 0
+        while now.status == length.SHORT and not self.cancel.is_set():
+            rounds += 1
+            yield {"event": "length", "index": seg.index + 1, "round": rounds, "how": "rewrite" if last else "add", **now.as_dict()}
+            if last:
+                note = LONGER_NOTE.format(have=now.words, least=mine.low, target=mine.words)
+                text, new_finish, _ = yield from self._complete([*base, {"role": "user", "content": user + "\n\n" + note}], None)
+                text = normalize_marks(text).strip()
+                if self.parts:
+                    text = trim_overlap(self.parts[-1], text)
+            else:
+                note = MORE_NOTE.format(have=now.words, target=mine.words, add=now.missing)
+                more, new_finish, _ = yield from self._complete([*base, {"role": "user", "content": user}, {"role": "assistant", "content": raw},
+                                                                 {"role": "user", "content": note}], None)
+                more = trim_overlap(raw, normalize_marks(more).strip())
+                text = raw + joiner(raw, more) + more if more else raw
+            refused = [i.code for i in check_segment(text, expected_marks=seg.marks, finish=new_finish, language=language, mode=self.spec.mode,
+                                                     earlier=earlier) if i.code in ADDITION_REFUSED]
+            after = length.check(text, mine)
+            if refused or not length.progress(now, after):            # nothing usable came: asking again would ask the same
+                self.warnings.append({"code": "length_stuck", "segment": seg.index + 1,
+                                      "detail": ("not kept: " + ", ".join(refused)) if refused else f"a round added {after.words - now.words} words"})
+                break
+            raw, finish, now = text, new_finish, after
+        return raw, finish
+
+    def _with_length(self, done: Dict[str, Any]) -> Dict[str, Any]:
+        """The closing event with the text measured against the length asked: a text outside its band is not finished (`stopped: "length"`)."""
+        from tadamoo.job import length
+        asked = self.length_target()
+        if asked is None or not self.parts:
+            return done
+        found = length.check(sum(count_words(p) for p in self.parts), asked)
+        self.warnings[:] = [w for w in self.warnings if w.get("code") not in ("length_short", "length_long")]
+        stopped = "" if done.get("stopped") == "length" else done.get("stopped") or ""
+        finish = done["finish"] if stopped else ("length" if self._truncated else "stop")
+        if not found.respected:
+            self.warnings.append({"code": "length_" + found.status, "segment": len(self.parts), "detail": found.sentence()})
+            if not stopped:
+                stopped, finish = "length", "length"
+        return {**done, "stopped": stopped, "finish": finish, "warnings": self.warnings, "length": found.as_dict()}
+
     def _finish_part(self, raw: str, seg: Segment) -> Tuple[str, List[Dict[str, Any]]]:
         """The segment as it goes into the answer: markers back, a marker used twice kept once, a block marker that was lost put
         at the end of the part. Returns (text, warnings)."""
@@ -1318,6 +1385,7 @@ class LongAnswer:
         full_size = size = spec.part_cap()                      # what a part is planned at, and what it is planned at now
         cut, boost = False, 1.0                                 # whether the parts were cut once, and how much more than planned a part is asked for
         seen: List[Tuple[int, int]] = []                        # (words written, words asked) of the parts since the plan was last cut
+        made_up = 0                                             # the words added to those parts after their first writing, for the length asked
         for seg in plan:
             if self.cancel.is_set():
                 cancelled = True
@@ -1343,6 +1411,18 @@ class LongAnswer:
             if self.cancel.is_set():
                 cancelled = True
                 break
+            wrote, wrote_finish = count_words(raw), finish     # what the model wrote of the part in one go: what the size of the parts is learned from
+            if self.asked_words:
+                try:
+                    raw, finish = yield from self._lengthen(seg, plan, raw, finish, user,
+                                                            [{"role": "system", "content": system}, *self.prior, *([] if rolling else history)])
+                except Cancelled:
+                    cancelled = True
+                    break
+                if count_words(raw) != wrote:
+                    least = seg.words * ASKED_BAND[0]
+                    issues = [i for i in issues if i.code != "too_short"] + ([Issue("too_short", f"{count_words(raw)} words, under {int(least)}", hard=False, retry=False)]
+                                                                             if count_words(raw) < least else [])
             text, notes = self._finish_part(raw, seg)
             produced = count_words(raw)
             warns = [{"code": i.code, "segment": seg.index + 1, "detail": i.detail} for i in issues if i.code != "markers_missing"] + notes
@@ -1358,20 +1438,21 @@ class LongAnswer:
             for piece in delivery(seam, text):
                 yield {"event": "delta", "text": piece}
             short_run = short_run + 1 if spec.mode == "write" and produced < SHORT_IS_NOT_CAPACITY * seg.words else 0
-            if spec.mode == "write" and finish == "stop" and produced >= SHORT_IS_NOT_CAPACITY * seg.words:
-                seen.append((produced, seg.words))              # a part under half its target is a failure, not what the model writes in one part
+            if spec.mode == "write" and wrote_finish == "stop" and wrote >= SHORT_IS_NOT_CAPACITY * seg.words:
+                seen.append((wrote, seg.words))                 # a part under half its target is a failure, not what the model writes in one part
+                made_up += produced - wrote
             new_size, cut, new_boost = next_size(seen, size, full_size, cut, boost)
             if new_boost != boost:                              # the parts keep their size and are asked for more: the share is read again from here
-                boost, seen = new_boost, []
+                boost, seen, made_up = new_boost, [], 0
             if spec.mode == "write" and new_size != size and seg.index + 1 < len(plan):
                 # what the last parts wrote says the model writes parts of another size now: the parts still to write are cut to it, and the
                 # words the short parts lacked go to them
-                missing = sum(max(0, asked - wrote) for wrote, asked in seen)
+                missing = max(0, sum(max(0, planned - written) for written, planned in seen) - made_up)
                 new = resplit(plan[seg.index + 1:], new_size, missing)
                 for k, s in enumerate(new):
                     s.index = seg.index + 1 + k
                 plan[seg.index + 1:] = new
-                size, seen = new_size, []
+                size, seen, made_up = new_size, [], 0
                 system = system_for()
                 yield {"event": "replan", "after": seg.index + 1, "observed_words": produced, "target": seg.words, "size": new_size,
                        "segments": [{"index": s.index + 1, "heading": s.heading, "words": s.words} for s in new]}
@@ -1389,14 +1470,16 @@ class LongAnswer:
         if stopped == "time":
             self.warnings.append({"code": "stopped_time", "segment": len(self.parts), "detail": "the time limit was reached"})
         band = length_band(total, spec.exact)
+        self._truncated = truncated
+        done = self._with_length({"event": "done", "finish": "length" if (truncated or stopped in ("short_segments", "time", "incomplete", "cancelled")) else "stop",
+                                  "stopped": stopped, "words": words, "target_words": total, "segments": len(self.parts), "of": len(plan),
+                                  "warnings": self.warnings, "seconds": round(self.clock() - started, 1),
+                                  "usage": {"prompt_tokens": self.totals.prompt_tokens, "completion_tokens": self.totals.completion_tokens,
+                                            "cached_tokens": self.totals.cached_tokens, "calls": self.totals.calls}})
         yield {"event": "verify", "words": words, "target_words": total, "ratio": round(words / total, 2) if total else None,
                "band": list(band), "within_band": band[0] <= words <= band[1],
-               "segments": len(self.parts), "of": len(plan), "warnings": self.warnings}
-        yield {"event": "done", "finish": "length" if (truncated or stopped in ("short_segments", "time", "incomplete", "cancelled")) else "stop",
-               "stopped": stopped, "words": words, "target_words": total, "segments": len(self.parts), "of": len(plan),
-               "warnings": self.warnings, "seconds": round(self.clock() - started, 1),
-               "usage": {"prompt_tokens": self.totals.prompt_tokens, "completion_tokens": self.totals.completion_tokens,
-                         "cached_tokens": self.totals.cached_tokens, "calls": self.totals.calls}}
+               "segments": len(self.parts), "of": len(plan), "warnings": self.warnings, **({"length": done["length"]} if "length" in done else {})}
+        yield done
 
     def text(self) -> str:
         return join_parts(self.parts)
