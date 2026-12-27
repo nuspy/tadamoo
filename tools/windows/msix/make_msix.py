@@ -61,13 +61,16 @@ def makeappx() -> Path:
     return found[-1]
 
 
+def copy_tree(src: Path, dst: Path, no_dirs: list, no_files: list) -> None:
+    """robocopy copies the many small files side by side; its codes under 8 are successes."""
+    done = subprocess.run(["robocopy", str(src), str(dst), "/E", "/MT:16", "/R:2", "/W:1", "/NFL", "/NDL", "/NP", "/NJH", "/XD", *map(str, no_dirs), "/XF", *no_files],
+                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if done.returncode >= 8:
+        raise SystemExit("robocopy failed:\n" + done.stdout.decode("utf-8", "replace")[-1500:])
+
+
 def copy_program(stage: Path, app: Path, refresh: bool) -> None:
-    skip = shutil.ignore_patterns("__pycache__", "*.pyc", "*.pdb")
-    for src in sorted(stage.iterdir()):
-        if src.is_dir() and src.name not in LEAVE:
-            shutil.copytree(src, app / src.name, ignore=skip, dirs_exist_ok=True)
-        elif src.is_file():
-            shutil.copy2(src, app / src.name)
+    copy_tree(stage, app, [stage / n for n in LEAVE] + ["__pycache__"], ["*.pyc", "*.pdb"])
     if refresh:                                                       # the tracked files as they are committed now, over the ones of an older stage folder
         wanted = [p.name for p in stage.iterdir() if p.name not in LEAVE and p.name != "VERSION" and subprocess.run(["git", "-C", str(ROOT), "cat-file", "-e", f"HEAD:{p.name}"], capture_output=True).returncode == 0]
         tar = subprocess.run(["git", "-C", str(ROOT), "archive", "HEAD", *wanted], stdout=subprocess.PIPE, check=True).stdout
@@ -89,7 +92,7 @@ def python_inside(stage: Path, app: Path, work: Path) -> None:
     run([uv, "python", "install", "3.13", "--install-dir", pythons, "--no-bin", "--no-registry"])
     base = next(p for p in sorted(pythons.glob("cpython-3.13.*"), reverse=True) if (p / "python.exe").is_file())
     venv = app / ".venv"
-    shutil.copytree(base, venv, ignore=shutil.ignore_patterns("__pycache__", "*.pdb", "test", "tests", "idlelib", "include", "libs", "EXTERNALLY-MANAGED"), dirs_exist_ok=True)
+    copy_tree(base, venv, [base / "Lib" / "test", base / "Lib" / "idlelib", base / "include", base / "libs", base / "Scripts", "__pycache__"], ["*.pdb", "EXTERNALLY-MANAGED"])
     scripts = venv / "Scripts"
     shutil.rmtree(scripts, ignore_errors=True)
     scripts.mkdir()
