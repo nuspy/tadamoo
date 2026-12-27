@@ -14,7 +14,9 @@ const el = () => {
 global.$ = sel => (els[sel] = els[sel] || el());
 global.T = k => k;
 const docListeners = {};
-global.document = { addEventListener: (t, fn) => { (docListeners[t] = docListeners[t] || []).push(fn); } };
+let shown = null;                                                   // what the one command beside Send is told
+global.CustomEvent = global.CustomEvent || class { constructor(type, o) { this.type = type; this.detail = (o || {}).detail; } };
+global.document = { dispatchEvent: e => { if (e.type === "tadamoo:longanswer") shown = e.detail.on; }, addEventListener: (t, fn) => { (docListeners[t] = docListeners[t] || []).push(fn); } };
 const fire = (type, detail) => (docListeners[type] || []).forEach(fn => fn({ detail }));
 let current = "";
 global.chatUi = { sessionId: () => current };
@@ -38,7 +40,7 @@ t("it is off at first and, once on, it is still on after a message was sent", ()
   eq(LA.request(), first);
   eq(LA.decorate("hello").includes("[long answer: mode=write; size=fixed; words=1500]"), true);
   eq(LA.decorate("again").includes("[long answer:"), true);
-  eq(els["#long-open"].attrs["aria-pressed"], "true");
+  eq(shown, true);
 });
 
 t("each conversation keeps its own choice", () => {
@@ -47,7 +49,7 @@ t("each conversation keeps its own choice", () => {
   submit();
   eq(LA.armed(), true);
   current = "b"; fire("tadamoo:conversation");
-  eq(LA.armed(), false); eq(els["#long-open"].attrs["aria-pressed"], "false");
+  eq(LA.armed(), false); eq(shown, false);
   current = "a"; fire("tadamoo:conversation");
   eq(LA.armed(), true);
   turnOff();

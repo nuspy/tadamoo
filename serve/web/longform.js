@@ -1,5 +1,5 @@
 "use strict";
-/* The Long answer control: a button beside Send that opens a small dialog. Confirming it chooses how long it stays armed - once (the default: only
+/* The Long text part of the Work until done window (persistence.js). Confirming it chooses how long it stays armed - once (the default: only
    the next prompt, then it turns itself off) or for the whole conversation, until it is turned off by hand; a new conversation starts as the "new
    conversations" box says. In the Chat the options go to the server as `long_answer` (tadamoo/longform.py writes the text in parts); in the Agent
    the message carries one line that the harness reads, and the harness itself writes the text in parts.
@@ -12,7 +12,7 @@
   const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } };
   const keep = v => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { /* the options are kept for this page only */ } };
 
-  const dlg = $("#long-dlg"), open = $("#long-open"), say = $("#la-msg");
+  const dlg = $("#work-dlg"), say = $("#la-msg");
   const f = { mode: $("#la-mode"), size: $("#la-size"), words: $("#la-words"), lang: $("#la-lang"), instr: $("#la-instr"), style: $("#la-style"), gloss: $("#la-gloss"),
     protect: $("#la-protect"), fresh: $("#la-default") };
   /* which conversations have it on: {id: true | "once" | undefined}, plus "new" for the one not started yet; `defaults` is what a new one starts with */
@@ -56,10 +56,7 @@
     return "";
   }
   function paint() {
-    const now = armed();
-    open.setAttribute("aria-pressed", String(now));
-    open.textContent = T(now ? "la.open.on" : "la.open");
-    open.dataset.on = now ? "1" : "";
+    document.dispatchEvent(new CustomEvent("tadamoo:longanswer", { detail: { on: armed() } }));      // the command beside Send says it
   }
   const glossary = text => {
     const out = {};
@@ -87,10 +84,8 @@
     paint();
   });
 
-  open.addEventListener("click", () => { restore(); fit(); say.textContent = ""; dlg.showModal(); f.mode.focus(); });
   f.mode.addEventListener("change", fit);
   f.size.addEventListener("change", fit);
-  $("#la-close").addEventListener("click", () => dlg.close());
   $("#la-off").addEventListener("click", () => { setArmed(false); dlg.close(); });
   function confirm(scopeValue) {
     const v = values(), bad = problem(v);
@@ -105,6 +100,7 @@
 
   window.longAnswer = {
     armed,
+    show() { restore(); fit(); say.textContent = ""; f.mode.focus(); },
     /* the Chat: the `long_answer` field of the next request, or null; "once" turns itself off right after this call */
     request() {
       if (!armed()) return null;

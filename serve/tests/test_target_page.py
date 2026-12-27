@@ -32,17 +32,17 @@ class ListToolsLogicTest(unittest.TestCase):
 
 class PageWiringTest(unittest.TestCase):
     def test_the_button_sits_next_to_send_and_the_dialog_has_what_the_script_uses(self):
-        self.assertLess(HTML.index('id="target-open"'), HTML.index('id="send"'))
-        self.assertGreater(HTML.index('id="target-open"'), HTML.index('id="stop"'))
-        dialog = HTML[HTML.index('<dialog class="tgd"'):HTML.index('</dialog>', HTML.index('<dialog class="tgd"'))]
-        for needle in ('id="tg-text"', 'id="tg-start"', 'id="tg-list"', 'id="tg-new"', 'id="tg-close"', 'id="tg-bar"', 'id="tg-view"', 'id="tg-verify"',
-                       'id="tg-files"', 'id="tg-stall"', 'id="tg-max"', 'id="tg-first"', 'id="tg-status"', 'role="status"', 'aria-labelledby="tg-title"'):
+        self.assertLess(HTML.index('id="work-open"'), HTML.index('id="send"'))
+        self.assertGreater(HTML.index('id="work-open"'), HTML.index('id="stop"'))
+        dialog = HTML[HTML.index('<dialog class="tgd wkd"'):HTML.index('</dialog>', HTML.index('<dialog class="tgd wkd"'))]
+        for needle in ('id="tg-text"', 'id="tg-start"', 'id="tg-list"', 'id="tg-new"', 'id="wk-close"', 'id="tg-bar"', 'id="tg-view"', 'id="tg-verify"',
+                       'id="tg-files"', 'id="tg-stall"', 'id="tg-max"', 'id="tg-first"', 'id="tg-status"', 'role="status"', 'aria-labelledby="wk-title"'):
             self.assertIn(needle, dialog, needle)
         for ident in re.findall(r'\$t\("([\w-]+)"\)', TARGET_JS):
             self.assertIn(f'id="{ident}"', dialog, ident)
 
     def test_the_first_message_option_is_a_labelled_choice_the_script_reads_and_writes(self):
-        dialog = HTML[HTML.index('<dialog class="tgd"'):HTML.index('</dialog>', HTML.index('<dialog class="tgd"'))]
+        dialog = HTML[HTML.index('<dialog class="tgd wkd"'):HTML.index('</dialog>', HTML.index('<dialog class="tgd wkd"'))]
         self.assertRegex(dialog, r'<label for="tg-first"')
         self.assertRegex(dialog, r'<select id="tg-first"[^>]*aria-describedby="tg-first-h"')
         self.assertIn('value="joined"', dialog)
@@ -95,10 +95,10 @@ class PageWiringTest(unittest.TestCase):
     def test_closing_stops_the_polling_and_escape_closes_the_dialog(self):
         self.assertIn('dlg.addEventListener("close"', TARGET_JS)
         self.assertIn("clearTimeout(timer)", TARGET_JS)
-        self.assertIn("showModal()", TARGET_JS)                                            # a native modal dialog: Escape and focus return are the browser's
+        self.assertIn("showModal()", (WEB / "persistence.js").read_text(encoding="utf-8"))                                            # a native modal dialog: Escape and focus return are the browser's
 
     def test_the_button_is_disabled_with_the_reason_when_there_is_no_conversation_with_the_agent(self):
-        self.assertIn("openBtn.disabled = !ok", TARGET_JS)
+        self.assertIn("tab.disabled = !ok", TARGET_JS)
         self.assertIn('T("tg.open.needs")', TARGET_JS)
 
 
@@ -153,9 +153,9 @@ class TextsTest(unittest.TestCase):
             self.assertNotEqual(self.s["en"][key], self.s["it"][key], key)
 
     def test_every_control_of_the_dialog_explains_itself(self):
-        dialog = HTML[HTML.index('<dialog class="tgd"'):HTML.index('</dialog>', HTML.index('<dialog class="tgd"'))]
+        dialog = re.sub(r"<div[^>]*><input id=\"la-default\".*", "", HTML[HTML.index("<dialog class=\"tgd wkd\""):HTML.index("</dialog>", HTML.index("<dialog class=\"tgd wkd\""))])           # its label is the whole explanation
         for tag in re.findall(r"<button[^>]*>", dialog):
-            self.assertRegex(tag, r'data-t-title="tg\.[\w.]+"', tag)
+            self.assertRegex(tag, r'data-t-title="(?:tg|wk|la)\.[\w.]+"', tag)
         for ident in re.findall(r'<(?:textarea|input)[^>]*id="([\w-]+)"', dialog):
             self.assertRegex(dialog, rf'for="{ident}"', ident)                              # a label
             self.assertRegex(dialog, rf'<(?:textarea|input)[^>]*id="{ident}"[^>]*aria-describedby="[\w-]+"', ident)   # and a help line

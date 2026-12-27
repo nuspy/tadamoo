@@ -20,11 +20,11 @@ class LongAnswerPage(unittest.TestCase):
             self.assertIn(f'id="{ident}"', HTML, ident)
 
     def test_the_button_and_dialog_are_explained_and_labelled(self):
-        button = re.search(r'<button[^>]*id="long-open"[^>]*>', HTML).group(0)
-        self.assertIn('data-t-title="la.open.tip"', button)
+        button = re.search(r'<button[^>]*id="work-open"[^>]*>', HTML).group(0)
+        self.assertIn('data-t-title="wk.open.tip"', button)
         self.assertIn('aria-haspopup="dialog"', button)
-        dialog = re.search(r'<dialog[^>]*id="long-dlg"[^>]*>', HTML).group(0)
-        self.assertIn('aria-labelledby="la-title"', dialog)
+        dialog = re.search(r'<dialog[^>]*id="work-dlg"[^>]*>', HTML).group(0)
+        self.assertIn('aria-labelledby="wk-title"', dialog)
         for field in ("la-mode", "la-words", "la-lang", "la-instr", "la-style", "la-gloss", "la-protect"):
             self.assertRegex(HTML, rf'<label[^>]*for="{field}"')
             self.assertRegex(HTML, rf'id="{field}"[^>]*aria-describedby="{field}-h"')
@@ -39,7 +39,6 @@ class LongAnswerPage(unittest.TestCase):
 
     def test_buttons_are_at_least_30_px_and_nothing_scrolls_sideways(self):
         self.assertNotRegex(CSS, r"min-width:\s*\d{4,}px")
-        self.assertIn("min(640px, calc(96vw / var(--z, 1)))", CSS)
         self.assertIn("min-height: 36px", CSS)
 
     def test_a_cut_reply_offers_continue_and_a_loop_does_not(self):

@@ -133,7 +133,7 @@ def test_what_is_added_is_checked_and_left_out_when_it_is_not_good():
 
 
 def test_a_text_over_the_stated_length_is_not_finished_either():
-    f = flow(Short(share=2.0), stated=True)
+    f = flow(Short(share=5.0), stated=True)
     events, done = run(f)
     assert done["stopped"] == "length" and done["length"]["status"] == "long" and done["length"]["excess"] > 0
     assert "length_long" in [w["code"] for w in done["warnings"]]

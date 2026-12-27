@@ -406,9 +406,21 @@
   </div>
 </dialog>
 
-<dialog class="tgd" id="target-dlg" aria-labelledby="tg-title">
-  <div class="tgd-h"><h2 id="tg-title" data-t="tg.title">Target Loop</h2><span class="tgd-grow"></span>
-    <button type="button" class="btn" id="tg-close" data-t="tg.close" data-t-title="tg.close.tip">Close</button></div>
+<dialog class="tgd wkd" id="work-dlg" aria-labelledby="wk-title">
+  <div class="tgd-h"><h2 id="wk-title" data-t="wk.title">Work until done</h2><span class="tgd-grow"></span>
+    <button type="button" class="btn" id="wk-close" data-t="tg.close" data-t-title="tg.close.tip">Close</button></div>
+  <div class="wkd-tabs" role="tablist" aria-labelledby="wk-title">
+    <button type="button" class="btn" role="tab" id="wk-t-auto" aria-controls="wk-auto" aria-selected="true" data-t="wk.auto" data-t-title="wk.auto.tip">Automatic</button>
+    <button type="button" class="btn" role="tab" id="wk-t-goal" aria-controls="wk-goal" aria-selected="false" data-t="wk.goal" data-t-title="wk.goal.tip">Point by point</button>
+    <button type="button" class="btn" role="tab" id="wk-t-long" aria-controls="wk-long" aria-selected="false" data-t="wk.long" data-t-title="wk.long.tip">Long text</button>
+  </div>
+  <section class="wkd-pane" role="tabpanel" id="wk-auto" aria-labelledby="wk-t-auto">
+    <div class="lad-check"><input id="wk-on" type="checkbox" checked aria-describedby="wk-on-h"><label for="wk-on" data-t="wk.on">Go on until what I asked is done and checked</label></div>
+    <p class="lad-dim" id="wk-on-h" data-t="wud.tip"></p>
+    <p class="lad-dim" data-t="wk.auto.help"></p>
+    <p class="lad-msg" id="wk-msg" role="alert"></p>
+  </section>
+  <section class="wkd-fill" role="tabpanel" id="wk-goal" aria-labelledby="wk-t-goal" hidden>
   <div class="tgd-body">
     <nav class="tgd-hist" aria-labelledby="tg-hist-h">
       <h3 id="tg-hist-h" data-t="tg.hist">Targets of this conversation</h3>
@@ -416,7 +428,7 @@
       <ul class="tgd-list" id="tg-list"></ul>
       <p class="tgd-dim" id="tg-hist-empty" data-t="tg.hist.empty" hidden>No target yet in this conversation.</p>
     </nav>
-    <section class="tgd-pane" aria-labelledby="tg-title">
+    <section class="tgd-pane" aria-labelledby="wk-t-goal">
       <p class="tgd-dim" data-t="tg.help"></p>
       <div class="tgd-status" id="tg-status" role="status" aria-live="polite"></div>
       <form class="tgd-new" id="tg-new-view" novalidate>
@@ -451,12 +463,9 @@
       <div class="tgd-view" id="tg-view" hidden></div>
     </section>
   </div>
-</dialog>
-
-<dialog class="lad" id="long-dlg" aria-labelledby="la-title">
+  </section>
+  <section class="wkd-pane lad-in" role="tabpanel" id="wk-long" aria-labelledby="wk-t-long" hidden>
   <form id="la-form" class="lad-form" novalidate>
-    <div class="lad-h"><h2 id="la-title" data-t="la.title">Long answer</h2><span class="lad-grow"></span>
-      <button type="button" class="btn" id="la-close" data-t="la.close" data-t-title="la.close.tip">Close</button></div>
     <p class="lad-dim" data-t="la.help"></p>
     <div class="lad-row"><label for="la-mode" data-t="la.mode">What to write</label>
       <select id="la-mode" aria-describedby="la-mode-h">
@@ -496,6 +505,7 @@
       <button type="button" class="btn" id="la-on" data-t="la.on" data-t-title="la.on.tip">Keep on for this conversation</button>
       <button type="button" class="btn" id="la-off" data-t="la.off" data-t-title="la.off.tip">Turn off</button></div>
   </form>
+  </section>
 </dialog>
 
 <dialog class="brd" id="branches" aria-labelledby="br-title">
@@ -579,7 +589,6 @@
         <button type="button" class="btn" id="export-open" aria-haspopup="dialog" data-t="exp.btn" data-t-title="exp.btn.title">Export</button>
         <button type="button" class="btn" id="tgm-move" aria-haspopup="dialog" aria-expanded="false" aria-controls="tgm-pop" data-t="tgm.move" hidden>Move to Telegram</button>
         <button type="button" class="btn" id="tech-toggle" aria-pressed="true">Technical session: on</button>
-        <button type="button" class="btn" id="wud-toggle" aria-pressed="true">Work until done: on</button>
         <button type="button" class="btn" id="priv-toggle" aria-pressed="false">Private</button>
         <button type="button" class="btn rea-open" id="rea-open" aria-haspopup="dialog" aria-controls="rea-box" data-t="rea.btn">REA</button>
         <button type="button" class="btn" id="forget-open">Forget</button>
@@ -701,8 +710,7 @@
             <span class="ctxm-t" id="ctx-text">Context: —</span><span class="ctxm-bar" aria-hidden="true"><i id="ctx-bar"></i></span>
           </div>
           <button type="button" class="btn" id="stop" hidden>Stop</button>
-          <button type="button" class="btn" id="long-open" aria-haspopup="dialog" aria-pressed="false" data-t="la.open" data-t-title="la.open.tip">Long answer</button>
-          <button type="button" class="btn" id="target-open" aria-haspopup="dialog" data-t="tg.open" data-t-title="tg.open.tip">Target Loop</button>
+          <button type="button" class="btn" id="work-open" aria-haspopup="dialog" aria-controls="work-dlg" data-t-title="wk.open.tip">Work until done: on</button>
           <button type="submit" class="btn primary" id="send">Send</button>
         </div>
         <div class="sr" id="chat-status" role="status"></div>

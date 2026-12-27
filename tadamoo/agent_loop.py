@@ -21,6 +21,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from tadamoo.audit import AuditLedger
 from tadamoo.local_time import local_now, local_time_line  # noqa: F401 - also imported from here
 from tadamoo.checkpoints import CheckpointManager, call_paths
+from tadamoo.job import evidence
 from tadamoo.completion import NOTHING_ASKED, call_lines, note as final_check_note
 from tadamoo.job import answer as own_answer
 from tadamoo.questions import answer_label
@@ -279,6 +280,8 @@ class AgentLoop:
         self.empty_defer: Optional[Callable[[], bool]] = None     # asked first: True when the session will write the text in parts, which comes before a lower level
         self.empty_deferred = False               # the latest run ended empty and left the second try to the session
         self.completion: Optional[Callable[..., str]] = None      # "work until done": what the final check found (a part missing, a named thing replaced), or "" (tadamoo/completion.py)
+        self.on_final_check: Optional[Callable[[str], None]] = None      # told what the plain look at the sources added to the final check
+        self.work_on: Optional[Callable[[], bool]] = None         # whether "work until done" is on now
         self.objective: Optional[Callable[[str], List[str]]] = None      # "work until done": the outcomes a request asks for, written when it starts and read again at its end
         self.answerer: Optional[Callable[..., Dict[str, Dict[str, Any]]]] = None      # "work until done": which of the agent's questions need not go to the person (tadamoo/job/answer.py)
         self._own_card = False                    # the question being put is the harness's own card, never the agent's
@@ -350,7 +353,7 @@ class AgentLoop:
         self._continuing = False                      # the next reply goes on from a cut one
         self._invalid_strike = False
         self._stop_denials = 0                        # times a stop hook sent the model back to work
-        self._todo_nudged = False
+        self._todo_left: Optional[int] = None
         self._completion_closed = False           # the final check has had its last look at this request
         self._request_tools = 0                   # tool calls this request has made
         self._request_first_turn = len(getattr(self, "turns", []))      # the turns of this request start here
@@ -1680,17 +1683,12 @@ class AgentLoop:
         says why and the model works again (True). A gate that gives up ends the run as `verify_failed` and False is returned."""
         if self.subagent or self.cancel.is_set():
             return False
-        if self._run_gate():
+        notes = [text for text in (self._run_gate(), "" if self.stop_reason == VERIFY_FAILED else self._open_list()) if text]
+        if notes:                                             # one message for all that is open, so the agent works on it in one go
+            self.append({"role": "user", "content": "\n\n".join(notes), "note": True})
             return True
         if self.stop_reason == VERIFY_FAILED:
             return False
-        todo = getattr(self.tools, "todo", None)
-        if todo is not None and not self._todo_nudged and todo.open_items():
-            self._todo_nudged = True
-            self.append({"role": "user", "content": TODO_NOTE.format(items=todo.render(open_only=True)), "note": True})
-            self._emit({"type": "todo_open", "count": len(todo.open_items())})
-            self._audit("todo_open", {"count": len(todo.open_items())})
-            return True
         if self._own_question(content):
             return True
         if getattr(getattr(self.tools, "limit_ask", None), "left_waiting", False):
@@ -1705,6 +1703,7 @@ class AgentLoop:
             work = self._work_line() + ("; the output limit cut the final answer before its end" if self.cut else "")
             found = self.completion(self._request_words(), content, work, self._call_lines(), objective)
             self._say_not_checked(getattr(found, "reason", ""))
+            found = self._with_sources(found, content)
             if found and self._sent_back_again(found):
                 self._completion_rounds += 1
                 self.mission["completion_rounds"] = self._completion_rounds
@@ -1732,6 +1731,33 @@ class AgentLoop:
         self._emit({"type": "stop_denied", "final": False, "n": self._stop_denials, "reason": reason[:300]})
         self._audit("stop_denied", {"final": False, "denials": self._stop_denials})
         return True
+
+    def _open_list(self) -> str:
+        """The note on the checklist items still open, or "". It comes again only when fewer are open than the last time: the agent is at work on them."""
+        todo = getattr(self.tools, "todo", None)
+        left = len(todo.open_items()) if todo is not None else 0
+        if not left or (self._todo_left is not None and left >= self._todo_left):
+            return ""
+        self._todo_left = left
+        self._emit({"type": "todo_open", "count": left})
+        self._audit("todo_open", {"count": left})
+        return TODO_NOTE.format(items=todo.render(open_only=True))
+
+    def _with_sources(self, found: str, content: str) -> str:
+        """What the final check found, with the values of the answer that no result holds (tadamoo/job/evidence.py): plain code looks at them, so a
+        reader that says yes to an invented time does not close the request. Nothing is added when the person switched the check off."""
+        if self.work_on is None or not self.work_on():
+            return found
+        ran = [c for t in self.turns for c in t.tool_calls if c.decision == "executed"]
+        missing = evidence.unsupported(content, ran, self._person_words(), since=len(ran) - len(self._ran()))
+        if not missing:
+            return found
+        self._audit("no_source", {"values": missing[:20]})
+        said = evidence.finding(missing)
+        found = f"{found}. Also, {said}" if found else said
+        if self.on_final_check is not None:
+            self.on_final_check(found)
+        return found
 
     def _person_words(self) -> str:
         """What the person wrote for the request in hand, after their earlier messages of this conversation: where a question of the agent
@@ -1863,19 +1889,19 @@ class AgentLoop:
         failed = sum(1 for c in calls if c.is_error)
         return f"{len(calls)} tool calls ({failed} failed), {written} file writes or edits, {len(shells)} commands run{code}. Files can also be changed by commands."
 
-    def _run_gate(self) -> bool:
+    def _run_gate(self) -> str:
         """The verify gate (tadamoo/gate.py): when files changed since it last looked, each listed command runs as a shell call of this
-        conversation. True when the checks failed and the model was told to fix them."""
+        conversation. The note for the model when the checks failed and it can fix them, else ""."""
         gate = self.gate
         if gate is None or not gate.due():
-            return False
+            return ""
         if self.tools.get("shell_command") is None:
-            return False
+            return ""
         results = []
         for command in gate.commands:
             results.append(self._gate_command(command))
             if self.cancel.is_set():
-                return False
+                return ""
         gate.looked()
         self._edits_seen = self.changes() if self.changes else self._edits_seen
         decision, text = gate.verdict(results)
@@ -1883,11 +1909,10 @@ class AgentLoop:
         self._audit("verify_gate", {"decision": decision, "round": gate.rounds, "commands": [r.command[:120] for r in results],
                                     "failed": [r.command[:120] for r in results if not r.ok]})
         if decision == "retry":
-            self.append({"role": "user", "content": text, "note": True})
-            return True
+            return text
         if decision == "stop":
             self.stop_reason, self.error = VERIFY_FAILED, text
-        return False
+        return ""
 
     def _gate_command(self, command: str) -> "Any":
         """One of the person's check commands, through the same gate as any shell call; its start and end are shown like the model's calls."""

@@ -11,7 +11,7 @@ CHAT_JS = (WEB / "agentchat.js").read_text(encoding="utf-8")
 I18N = (WEB / "i18n.js").read_text(encoding="utf-8")
 HEAD = HTML[HTML.index('<div class="sh chathead">'):HTML.index('<div class="acopy"')]
 PANEL = HEAD[HEAD.index('id="ch-morepanel"'):]
-KEPT = ("new-chat", "branches-open", "export-open", "tgm-move", "tech-toggle", "wud-toggle", "priv-toggle", "forget-open", "pskills-open", "chg-open",
+KEPT = ("new-chat", "branches-open", "export-open", "tgm-move", "tech-toggle", "priv-toggle", "forget-open", "pskills-open", "chg-open",
         "folder-chip", "branch-chat", "mode-chip", "learn-badge", "chat-model", "ps-chat", "po-chat", "chatmode", "coderole", "persona", "effort",
         "cs-open", "vs-group", "vs-font-down", "vs-font-up", "vs-width-down", "vs-width-up", "ps-chat-panel")
 

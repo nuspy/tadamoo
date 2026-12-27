@@ -408,13 +408,16 @@ class Session:
         if check is None:
             return
 
-        def watched(*args: Any, **kwargs: Any) -> Any:
-            outcome = check(*args, **kwargs)
+        def told(outcome: Any) -> None:
             job = getattr(getattr(self._tl, "task", None), "job", None)
             if job is not None:
                 job.checked(outcome)
+
+        def watched(*args: Any, **kwargs: Any) -> Any:
+            outcome = check(*args, **kwargs)
+            told(outcome)
             return outcome
-        agent.completion = watched
+        agent.completion, agent.on_final_check = watched, told
 
     def _close_job(self, task: Task) -> Optional[Dict[str, Any]]:
         """Ends the job of a request with its one result, keeps it with the conversation and says it; None for a task that has none."""

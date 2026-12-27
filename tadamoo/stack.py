@@ -1353,6 +1353,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     sandbox.message_text = earlier_reply
     agent.offer_file = keep_file
     agent.completion = completion.make_completion(persistence.enabled, technical if technical is not None else client)
+    agent.work_on = lambda: persistence.enabled() and side_uses.enabled("completion_check")
     agent.objective = completion.make_objective(persistence.enabled, technical if technical is not None else client)
     agent.answerer = own_answer.make_answerer(persistence.enabled, technical if technical is not None else client)
     agent.refresh_window = refresh_budget

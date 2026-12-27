@@ -1,12 +1,12 @@
 "use strict";
-/* Target Loop: the button next to Send (in the Chat and in the Agentic coding tab, which share one page) and its dialog. The person describes a target in a
+/* The point-by-point part of the Work until done window (persistence.js), in the Chat and in the Agentic coding tab. The person describes a target in a
    large text box (with the list tools of listtools.js); the server splits it into items to check and tasks, works through them in this conversation,
    reviews the result against the evidence and goes on with what is not met (serve/target_api.py, tadamoo/target.py). The dialog shows the target
    with what is achieved struck through in red, the items with notes the person can edit, the tasks and sub-tasks, the passes, and every earlier
    target of the conversation, which can be opened, resumed or run again. Everything the server or the model wrote enters the page as text nodes. */
 (() => {
-  const dlg = document.getElementById("target-dlg"), openBtn = document.getElementById("target-open");
-  if (!dlg || !openBtn) return;
+  const dlg = document.getElementById("work-dlg"), pane = document.getElementById("wk-goal"), tab = document.getElementById("wk-t-goal");
+  if (!dlg || !pane) return;
   const DRAFT = "tadamoo.target.draft", OPTS = "tadamoo.target.options", FAST_MS = 1200, SLOW_MS = 4000, FORGET_MS = 4000;
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick, tip) => { const b = mk("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (tip) b.title = tip; return b; };
@@ -40,8 +40,8 @@
   /* ---- the button next to Send: it needs a conversation with the agent ---- */
   function syncButton() {
     const a = chat(), ok = !!(a && a.active && a.active());
-    openBtn.disabled = !ok;
-    openBtn.title = ok ? T("tg.open.tip") : T("tg.open.needs");
+    tab.disabled = !ok;
+    tab.title = ok ? T("tg.open.tip") : T("tg.open.needs");
   }
   setInterval(syncButton, 1500);
   syncButton();
@@ -49,23 +49,21 @@
   async function open() {
     const a = chat();
     if (!a || !a.active()) return;
-    if (!(await a.ensure())) return;
-    sid = a.current();
+    sid = a.current() || "";
     targets = []; signature = ""; shownId = ""; forgetArmed = "";
+    if (!sid) { say(""); showNew(); return; }                   // no conversation yet: it is made when a goal is started
     say(T("tg.loading"));
-    if (!dlg.open) dlg.showModal();
     await refresh(true);
     const running = targets.find(t => t.state === "running");
     if (running) showTarget(running.id); else showNew();
   }
-  openBtn.onclick = open;
-  $t("tg-close").onclick = () => dlg.close();
+  window.targetPanel = { show: open, running: () => { const a = chat(); return !!(a && a.active && a.active() && a.current && a.current() === sid && targets.some(t => t.state === "running")); } };
   dlg.addEventListener("close", () => { clearTimeout(timer); });
 
   /* ---- reading the server ---- */
   async function refresh(force) {
     clearTimeout(timer);
-    if (!dlg.open || !sid) return;
+    if (!dlg.open || pane.hidden || !sid) return;
     const r = await api("");
     if (r.ok) {
       targets = r.json.targets || [];
@@ -126,6 +124,11 @@
     const body = text.value.trim();
     if (!body) { say(T("tg.e.text_missing"), true); text.focus(); return; }
     const start = $t("tg-start"), options = readOptions();
+    if (!sid) {
+      const a = chat();
+      if (!a || !(await a.ensure())) return;
+      sid = a.current();
+    }
     start.disabled = true;
     const r = await api("", "POST", { text: body, options });
     start.disabled = false;

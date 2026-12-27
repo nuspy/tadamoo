@@ -24,7 +24,7 @@ class Wiring(unittest.TestCase):
     def test_the_box_is_a_dialog_opened_by_the_rea_button_of_agentic_coding(self):
         self.assertIn('<dialog class="psk wide rea" id="rea-box"', HTML)
         row = HTML[HTML.index('id="ch-morepanel"'):HTML.index('id="forget-open"')]
-        self.assertTrue(row.index('id="wud-toggle"') < row.index('id="priv-toggle"') < row.index('id="rea-open"'))      # beside Work until done and Private
+        self.assertTrue(row.index('id="priv-toggle"') < row.index('id="rea-open"'))      # beside Private
         self.assertIn('aria-haspopup="dialog" aria-controls="rea-box"', HTML)
         self.assertIn("showModal()", JS)
         self.assertIn('id="rea-close"', HTML)
