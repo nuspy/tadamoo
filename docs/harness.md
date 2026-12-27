@@ -246,7 +246,7 @@ touches none (`plan:approve` with `safe_only`) and the rest stays a pending prop
 plan made at `auto` is created without its steps for other people, which wait as a proposal; the person's own quoted words
 still cover them. Below `auto` nothing changes: the whole change is asked.
 
-`ask_user` puts a card of one to four questions (single choice, multiple choice, free text, yes/no) with a recommended option first. It ends the
+`ask_user` puts a card of one to four questions (single choice, multiple choice, free text, yes/no) with a recommended option first. With "work until done" on, a card whose questions the person's own words already answer, or that ask a fact the agent can read by itself, is settled without them ([job.md](job.md), "A question that does not need the person"). Otherwise it ends the
 turn when the person is there; their answer is put in words by the server and is their next message, and they can always answer in the chat
 instead. In an unattended run it does not end the turn: each question is answered at once with what the model recommended and every such
 choice is reported as an assumption; what involves another person, a booking or a resource is parked. Permission questions (a risky shell

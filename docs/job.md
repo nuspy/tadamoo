@@ -54,6 +54,31 @@ after it, the card comes.
 It is the use `course_diagnosis` of the technical session (on by default, `timeout_s` 60) and the function `fx_course_diagnosis`
 for its thinking level; without a technical session the conversation's own model answers it. Tests: `tests/test_job_unblock.py`.
 
+## A question that does not need the person
+
+While "work until done" is on, a question the agent wants to put to the person is first looked at (`tadamoo/job/answer.py`): a call
+of its own reads what the person wrote in this request (and their earlier messages the agent keeps) and the questions, and says for
+each where its answer is. `person_words`: the person already said it, with their exact words quoted. `own_work`: a fact the agent can
+read with its tools, with the first step to read it. `person_only`: everything else.
+
+Plain code decides what is used:
+
+- A yes-or-no confirmation, a secret, a question that names other people, a booking or a resource, and a question whose words or
+  options are about a permission, money, a secret, sending or publishing, installing, or something that cannot be undone are never
+  shown to the look and always go to the person.
+- A quote must be in the person's words as they wrote them (case, quote marks and spaces aside), of three words or more, and share a
+  word with the question, its options or the answer. An answer to a choice must be one of the labels offered.
+- A card is settled only when every question on it is. A question settled once and asked again goes to the person. A request gets
+  three looks; the harness's own cards (the course watch, intake, the long text) and the steps of the Target Loop get none.
+
+Two places use it. `ask_user`: the tool returns the answers with their source in place of the person's, the turn does not end, and
+the call does not count against the agent's asks. An answer whose last line ends with a question mark: a hidden note gives the
+answer and the agent works again. Each settled question is said in the chat with its source (`question_settled` event: `source`,
+`question`, `answer`, `quote`), is written to the audit log, and counts in the job as one time the agent was sent back.
+
+It is the use `question_answer` of the technical session (on by default, `timeout_s` 30) and the function `fx_question_answer`.
+Tests: `tests/test_job_answer.py`.
+
 ## Limits
 
 The record observes; it does not send the agent back by itself. The final check, the project's checks, the checklist nudge and the stop
