@@ -1,10 +1,10 @@
 """The Target Loop: carry a described target to the end, checking it is really met.
 
-The target text is split once into criteria (conditions that are true or false) and tasks with sub-tasks that serve them. Each task is
-sent to the conversation as a focused prompt. After a pass a judge reads the evidence (tool results, file changes, test output, the
-checks the person configured) and gives each unmet criterion a verdict. All achieved: the loop closes. Otherwise the model says why
-the last attempt fell short and what to change, new tasks are made for the unmet part only, and the loop goes on. The same unmet items
-with the same facts for N passes ask for one different approach, then the loop stops with a report.
+The target text is split once into criteria (conditions that are true or false) and tasks with sub-tasks that serve them; a long text
+is read in blocks, all of it. Each task is sent to the conversation as a focused prompt. After a pass a judge reads the evidence (tool
+results, file changes, test output, the checks the person configured) and gives each unmet criterion a verdict. All achieved: the loop
+closes. Otherwise the model says why the last attempt fell short and what to change, new tasks are made for the unmet part only, and
+the loop goes on. The same unmet items with the same facts for N passes ask for one different approach, then the loop stops with a report.
 
 This module holds the data model and the loop. The conversation, the model and the register of open work are handed in (see `Conversation`,
 `StructuredLLM`, `Registry`), so the loop runs the same against the real conversation of the server and against a script in the tests.
@@ -33,6 +33,8 @@ DEFAULT_STALL_PASSES = 3
 FIRST_MESSAGES = ("joined", "separate")                       # joined: the person's text and the first task in one message; separate: the text alone, then one message per task
 DEFAULT_FIRST_MESSAGE = "joined"
 TEXT_CHARS = 60_000                                           # the longest target text accepted
+TARGET_BLOCK_CHARS = 8_000                                    # how much of the target text one structured call reads
+CRITERIA_LIST_CHARS = 8_000                                   # the list of all criteria shows their source words while it fits in this
 PROMPT_TARGET_CHARS = 1_500                                   # how much of the target text a focused prompt repeats
 RESULT_CHARS = 600
 EVIDENCE_CHARS = 24_000
@@ -81,6 +83,7 @@ REPLAN_SCHEMA = {
                    "tasks": {"type": "array", "minItems": 1, "items": TASK_SCHEMA}},
     "required": ["analysis", "tasks"]}
 
+LIST_RULE = "If the target contains a numbered or bulleted list, each item is at least one criterion."
 DECOMPOSE_SYSTEM = (
     "You split a target into criteria and the tasks that serve them. A criterion is one condition that is either true or false when "
     "the work is finished, and that can be checked from files, command output or the assistant's reported results. Give each criterion's "
@@ -307,6 +310,58 @@ def apply_plan(target: Dict[str, Any], data: Dict[str, Any]) -> None:
     if not tasks:
         tasks = plan_tasks([{"id": "t", "title": "Do the target", "prompt": target["text"], "serves": ids, "depends_on": [], "subtasks": []}], ids, "t", 1, set())
     target["tasks"] = tasks
+
+
+def text_blocks(text: str, limit: int = TARGET_BLOCK_CHARS) -> List[str]:
+    """The text as consecutive blocks of at most `limit` characters that together are all of it. A block ends after a paragraph when one
+    ends in its second half, else after a line, else after a word."""
+    blocks: List[str] = []
+    while len(text) > limit:
+        cut = limit
+        for sep in ("\n\n", "\n", " "):
+            at = text.rfind(sep, limit // 2, limit)
+            if at >= 0:
+                cut = at + len(sep)
+                break
+        blocks.append(text[:cut])
+        text = text[cut:]
+    return blocks + [text]
+
+
+def part_prompt(blocks: List[str], i: int) -> str:
+    """What the decomposer reads for block `i` of a target read in parts: the block, the start of the target for context, and what to leave to the other parts."""
+    n = len(blocks)
+    start = "" if i == 0 else f"START OF THE TARGET (context only; part 1 covers it):\n{blocks[0][:PROMPT_TARGET_CHARS].strip()} [...]\n\n"
+    return (f"{start}TARGET, part {i + 1} of {n}:\n{blocks[i].strip()}\n\nThe target is long and is read in {n} parts; this is part {i + 1}. Give the criteria "
+            "and the tasks of this part only: the other parts are read separately, so do not repeat or guess what they ask. " + LIST_RULE)
+
+
+def merge_plans(parts: List[Tuple[str, Optional[Dict[str, Any]]]]) -> Dict[str, Any]:
+    """One plan from the plans of a target's parts, given as (block, plan) in order. The criteria get ids that run through all the parts; a part's
+    task ids are kept apart from the others', and its `serves` and `depends_on` go on pointing at its own items. A part with no usable plan gives one
+    criterion (its text) and one task."""
+    criteria: List[Dict[str, Any]] = []
+    tasks: List[Dict[str, Any]] = []
+    for i, (block, data) in enumerate(parts, 1):
+        data = data if isinstance(data, dict) else {}
+        found = [c for c in (data.get("criteria") if isinstance(data.get("criteria"), list) else []) if isinstance(c, dict) and str(c.get("text") or "").strip()]
+        planned = [t for t in (data.get("tasks") if isinstance(data.get("tasks"), list) else []) if isinstance(t, dict)]
+        ids: Dict[str, str] = {}
+        own: List[str] = []
+        for c in found or [{"id": "", "text": _clip(block.strip(), 500), "source": ""}]:
+            own.append(f"c{len(criteria) + 1}")
+            ids.setdefault(str(c.get("id") or ""), own[-1])
+            criteria.append({**c, "id": own[-1]})
+
+        def moved(raw: Dict[str, Any], top: bool) -> Dict[str, Any]:
+            serves = [ids[s] for s in (raw.get("serves") if isinstance(raw.get("serves"), list) else []) if isinstance(s, str) and s in ids]
+            depends = [f"p{i}.{d}" for d in (raw.get("depends_on") if isinstance(raw.get("depends_on"), list) else []) if isinstance(d, str)]
+            subs = [moved(x, False) for x in (raw.get("subtasks") if isinstance(raw.get("subtasks"), list) else []) if isinstance(x, dict)]
+            return {**raw, "id": f"p{i}.{raw.get('id') or ''}", "serves": serves or (own[:1] if top else []), "depends_on": depends, "subtasks": subs}
+        tasks += [moved(t, True) for t in planned] or [{
+            "id": f"p{i}.", "title": f"Do part {i} of the target", "serves": own, "depends_on": [], "subtasks": [],
+            "prompt": f"Do part {i} of {len(parts)} of the target (the whole text is earlier in this conversation). The part reads:\n{_clip(block.strip(), 3000)}"}]
+    return {"criteria": criteria, "tasks": tasks}
 
 
 def leaves(tasks: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -570,7 +625,16 @@ class TargetLoop:
                     return None
 
     def _target_block(self) -> str:
-        return "TARGET:\n" + _clip(self.t["text"], 8000)
+        """The target for the judge and the planner. A text longer than one block is shortened, and the criteria, which were made from all of it, are
+        listed whole with the words of the target they come from."""
+        text = self.t["text"]
+        if len(text) <= TARGET_BLOCK_CHARS:
+            return "TARGET:\n" + text
+        rows = [(f"- {c['id']}: {_clip(criterion_text(c), 300)}", f' (from: "{_clip(c["source"], 300)}")' if c["source"] else "") for c in self.t["criteria"]]
+        sourced = sum(len(row) + len(source) + 1 for row, source in rows) <= CRITERIA_LIST_CHARS
+        return ("TARGET (shortened: the middle of the text is left out here):\n" + _clip(text, TARGET_BLOCK_CHARS) +
+                "\n\nALL THE CRITERIA OF THE TARGET (this list is complete: it was made from the whole text and stands for what is left out above):\n" +
+                "\n".join(row + (source if sourced else "") for row, source in rows))
 
     def _criteria_block(self, only: Optional[List[str]] = None) -> str:
         rows = []
@@ -589,7 +653,11 @@ class TargetLoop:
 
     def decompose(self) -> None:
         self._touch(phase="decomposing")
-        data = self._ask("target_plan", DECOMPOSE_SYSTEM, self._target_block() + "\n\nIf the target contains a numbered or bulleted list, each item is at least one criterion.", DECOMPOSE_SCHEMA)
+        blocks = text_blocks(self.t["text"])
+        if len(blocks) == 1:
+            data = self._ask("target_plan", DECOMPOSE_SYSTEM, self._target_block() + "\n\n" + LIST_RULE, DECOMPOSE_SCHEMA)
+        else:                                               # a long text is read whole, one call per block
+            data = merge_plans([(block, self._ask("target_plan", DECOMPOSE_SYSTEM, part_prompt(blocks, i), DECOMPOSE_SCHEMA)) for i, block in enumerate(blocks)])
         with self.lock:
             apply_plan(self.t, data or {})
             for task in self.t["tasks"]:

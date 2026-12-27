@@ -37,10 +37,14 @@ Every edit goes through the browser's editing command, so Ctrl+Z works. The logi
 
 ## The loop
 
-1. **Split** (one grammar-constrained call, `response_format` json_schema `target_plan`): criteria `{id, text, source}` and tasks
+1. **Split** (a grammar-constrained call, `response_format` json_schema `target_plan`): criteria `{id, text, source}` and tasks
    `{id, title, prompt, serves, depends_on, subtasks}`. The server makes the ids (`t1`, `t1.1`, `r2.1`), drops unknown dependencies,
    breaks cycles, and keeps `source` only when it appears literally in the text. An unusable answer three times gives one criterion (the
-   whole text) and one task. Each configured command and file becomes a *check criterion* that decides by itself.
+   whole text) and one task. Each configured command and file becomes a *check criterion* that decides by itself. A text longer than
+   one block (8,000 characters) is read whole, in consecutive blocks cut by the server after a paragraph, else a line, else a word: one
+   `target_plan` call per block, told which part of how many it reads (with the start of the target for context) and to give that
+   part's criteria and tasks only. The plans are merged in order: criteria are numbered through all the parts and each part's tasks
+   keep serving and waiting for that part's own items; a part with no usable answer gives one criterion (its text) and one task.
 2. **Execute** the tasks in dependency order (a group waits for its parts). Each task is a message to the same conversation, so queue,
    steering, questions, permission gate, hooks and the Stop button are the conversation's own. The first message is the person's text,
    then a separator, then the first task (option *First message*, `first_message` in the options: `joined`, the default; with `separate` the
@@ -51,7 +55,9 @@ Every edit goes through the browser's editing command, so Ctrl+Z works. The logi
 3. **Verify.** The evidence of the pass is numbered (E1, E2...): each task's answer and tool calls, the file edits since the pass began (the
    server's change journal), the checks, the questions left for the person. Commands are run *in the conversation* ("run exactly this
    command with the shell tool"), so they pass the normal gate and the audit; a command the model did not run counts as failed. Files are
-   looked up by the server. Then one structured call (`target_verdict`) judges only the unmet items. **Judge system prompt:**
+   looked up by the server. Then one structured call (`target_verdict`) judges only the unmet items. The reviewer and the planner read
+   the target text whole when it fits one block; a longer one is shortened (its middle left out) and followed by the complete list of
+   criteria with the words of the target each comes from, and the call says so. **Judge system prompt:**
    *"You are the strict reviewer of a Target Loop. For each criterion under CRITERIA TO JUDGE decide whether the work shown under EVIDENCE
    meets it fully. Statuses: achieved, partial, not_met, blocked. Rules: 1. Judge only from EVIDENCE: the assistant's own claims count only
    when a tool result, a file change, a test output or a check supports them. 2. Set evidence_refs to the ids of the items that support the
@@ -129,7 +135,7 @@ event stream; the chat shows them as notes and the dialog refreshes on them. Oth
 - One target runs at a time in a conversation; the person's own messages go through the conversation's router as always (a message typed
   meanwhile may steer or queue behind a task).
 - The judge reads at most 24,000 characters of evidence and 1,500 per item (checks and failures first, then the newest); the target text
-  at most 60,000 characters.
+  at most 60,000 characters. The list of all criteria shown with a shortened text carries the source words while it fits 8,000 characters.
 - The loop is only as good as the evidence: a criterion nothing in the conversation can show (a purely subjective one) ends `partial` or
   `blocked`. A check command runs in the conversation's folder under its permission mode; in a mode that asks, the person is asked.
 - Real-model behaviour (grammar-constrained calls with a thinking model, the quality of the split and of the verdicts) is queued in

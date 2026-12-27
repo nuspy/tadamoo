@@ -169,3 +169,81 @@ def test_a_state_that_comes_back_is_no_progress(journal):
     # with the default of three it takes one pass more each time
     target, _, _ = run_loop(stall_llm(rewording_judge(("not_met", "partial"))), FakeConversation(), journal)
     assert target["stop_reason"] == "stalled" and len(target["iterations"]) == 8
+
+
+# -- a long target is read whole -----------------------------------------------------------------------------------------
+
+NEEDLE = "The appendix lists exactly seven suppliers."
+
+
+def long_text():
+    """About 12,000 characters in short paragraphs, with one requirement in the middle and nowhere else."""
+    filler = [f"Paragraph {i} describes the background of the report at some length, so that the text grows. " * 2 for i in range(60)]
+    text = "\n\n".join(filler[:30] + [NEEDLE] + filler[30:])
+    assert 11_000 < len(text) < 14_000 and NEEDLE not in tg._clip(text, tg.TARGET_BLOCK_CHARS)
+    return text
+
+
+def part_planner(user):
+    """The decomposer of one part: the same ids in every part, as a model would give them."""
+    if NEEDLE in user.split("TARGET, part")[-1]:
+        return {"criteria": [{"id": "c1", "text": "The appendix has seven suppliers", "source": NEEDLE}, {"id": "c2", "text": "The background is written", "source": ""}],
+                "tasks": [task("a", "Write the appendix", ["c1"], depends=["b"]), task("b", "Write this background", ["c2"])]}
+    return {"criteria": [{"id": "c1", "text": "The background is written", "source": ""}], "tasks": [task("a", "Write the background", ["c1"])]}
+
+
+def test_the_blocks_of_a_text_are_all_of_it_and_end_at_paragraphs():
+    text = long_text()
+    blocks = tg.text_blocks(text)
+    assert "".join(blocks) == text and len(blocks) == 2 and all(len(b) <= tg.TARGET_BLOCK_CHARS for b in blocks)
+    assert blocks[0].endswith("\n\n") and not blocks[1].startswith("\n")
+    assert tg.text_blocks("short") == ["short"]
+    assert tg.text_blocks("a\nb c " + "x" * 30, 10) == ["a\nb c ", "x" * 10, "x" * 10, "x" * 10]            # a line, a word, then nothing to cut at
+    assert "".join(tg.text_blocks("word " * 5000)) == "word " * 5000
+
+
+def test_a_long_target_is_split_block_by_block_and_a_requirement_in_its_middle_becomes_a_criterion(journal):
+    text = long_text()
+    llm = FakeLLM(target_plan=[part_planner], target_verdict=[lambda user: verdicts(*[verdict(f"c{i}", "achieved") for i in (1, 2, 3)])])
+    conv = FakeConversation()
+    target, _, _ = run_loop(llm, conv, journal, text=text)
+    calls = llm.of("target_plan")
+    assert len(calls) == 2 and "part 1 of 2" in calls[0] and "part 2 of 2" in calls[1] and "of this part only" in calls[1]
+    assert sum(NEEDLE in user.split("TARGET, part")[-1] for user in calls) == 1                     # one part holds it
+    for i, block in enumerate(tg.text_blocks(target["text"])):
+        assert block.strip() in calls[i]                                                             # every character of the text was read
+    by_text = {c["text"]: c for c in target["criteria"]}
+    assert by_text["The appendix has seven suppliers"]["source"] == NEEDLE
+    assert [c["id"] for c in target["criteria"]] == ["c1", "c2", "c3"]
+    # each part's tasks still serve and wait for that part's own items
+    tasks = {t["title"]: t for t in target["tasks"]}
+    needle_id = by_text["The appendix has seven suppliers"]["id"]
+    assert tasks["Write the appendix"]["serves"] == [needle_id] and tasks["Write the appendix"]["depends_on"] == [tasks["Write this background"]["id"]]
+    assert tasks["Write the background"]["serves"] != tasks["Write this background"]["serves"]
+    assert target["state"] == "achieved" and conv.prompts[0].startswith(text.strip() + "\n\n---\nTarget Loop")
+    # the judge reads the shortened text with the whole list of criteria and the words they come from
+    judge = llm.of("target_verdict")[0]
+    assert "TARGET (shortened" in judge and "this list is complete" in judge and f'(from: "{NEEDLE}")' in judge.split("CRITERIA TO JUDGE:")[0]
+
+
+def test_a_target_that_fits_one_block_is_split_in_one_call_with_the_whole_text(journal):
+    text = "Make A.\n\n" + "B is described here. " * 300
+    assert len(text) < tg.TARGET_BLOCK_CHARS
+    llm = FakeLLM(target_plan=[plan([("c1", "A")], [task("a", "A", ["c1"])])], target_verdict=[verdicts(verdict("c1", "achieved"))])
+    target, _, _ = run_loop(llm, FakeConversation(), journal, text=text)
+    assert llm.of("target_plan") == ["TARGET:\n" + text.strip() + "\n\n" + tg.LIST_RULE]
+    assert llm.of("target_verdict")[0].startswith("TARGET:\n" + text.strip() + "\n\nCRITERIA TO JUDGE:")
+
+
+def test_parts_are_merged_with_their_references_kept_and_a_part_without_a_plan_still_gives_work():
+    one = {"criteria": [{"id": "x", "text": "First", "source": "s"}], "tasks": [task("a", "One", ["x"], subtasks=[task("a1", "Sub", [], depends=["a2"]), task("a2", "Sub two", [])])]}
+    two = {"criteria": [{"id": "x", "text": "Second", "source": ""}, {"id": "y", "text": "Third", "source": ""}], "tasks": [task("a", "Two", ["y"]), task("b", "Loose", ["nope"], depends=["a"])]}
+    merged = tg.merge_plans([("block one", one), ("block two", two), ("block three has no plan", None)])
+    assert [(c["id"], c["text"]) for c in merged["criteria"]] == [("c1", "First"), ("c2", "Second"), ("c3", "Third"), ("c4", "block three has no plan")]
+    target = tg.new_target("block one block two block three has no plan")
+    tg.apply_plan(target, merged)
+    by = {t["title"]: t for t in target["tasks"]}
+    assert by["One"]["serves"] == ["c1"] and by["Two"]["serves"] == ["c3"] and by["Loose"]["serves"] == ["c2"]        # what serves nothing known serves its own part
+    assert by["Loose"]["depends_on"] == [by["Two"]["id"]] and by["Sub"]["depends_on"] == [by["Sub two"]["id"]]
+    assert by["Do part 3 of the target"]["serves"] == ["c4"] and "block three has no plan" in by["Do part 3 of the target"]["prompt"]
+    assert len({t["id"] for t in target["tasks"]}) == len(target["tasks"]) == 6
