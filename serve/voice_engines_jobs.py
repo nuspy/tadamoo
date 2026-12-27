@@ -123,7 +123,8 @@ class Installer:
             return
         try:
             if os.name == "nt":
-                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=30)
+                from serve.util.wintree import kill_tree as close_tree
+                close_tree(proc.pid)
             else:
                 import signal
                 os.killpg(proc.pid, signal.SIGTERM)

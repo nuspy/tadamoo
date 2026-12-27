@@ -76,7 +76,8 @@ def long_runner(args: Sequence[str], cwd: Optional[Path] = None, env: Optional[D
 
 def _kill(proc: "subprocess.Popen[bytes]") -> None:
     if os.name == "nt":                                            # the whole tree: Harbor starts docker compose under itself
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)], capture_output=True)
+        from serve.util.wintree import kill_tree as close_tree
+        close_tree(proc.pid)
     else:
         proc.kill()
     try:

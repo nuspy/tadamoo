@@ -67,7 +67,8 @@ class Job:
     def _kill(proc: subprocess.Popen) -> None:
         try:
             if os.name == "nt":
-                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+                from serve.util.wintree import kill_tree as close_tree
+                close_tree(proc.pid)
             else:
                 proc.kill()
             proc.wait(timeout=10)

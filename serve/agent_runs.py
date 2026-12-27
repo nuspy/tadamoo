@@ -44,7 +44,8 @@ class RunBusy(RunError):
 def _kill_tree(proc: "subprocess.Popen[bytes]") -> None:
     try:
         if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+            from serve.util.wintree import kill_tree as close_tree
+            close_tree(proc.pid)
         else:
             import signal
             os.killpg(proc.pid, signal.SIGKILL)

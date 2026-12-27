@@ -1715,8 +1715,8 @@ def _kill_tree(proc) -> None:
     """End a job's process and whatever it started, by its PID (the venv's python.exe starts the interpreter as a
     child)."""
     if os.name == "nt":
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        from serve.util.wintree import kill_tree as close_tree
+        close_tree(proc.pid)
     else:
         proc.kill()
 

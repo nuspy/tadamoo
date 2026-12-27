@@ -355,8 +355,8 @@ class Host:
         self._gen += 0 if keep_state else 1
         if proc is not None and proc.poll() is None:
             if os.name == "nt":
-                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                from serve.util.wintree import kill_tree as close_tree
+                close_tree(proc.pid)
             else:
                 proc.terminate()
             try:
