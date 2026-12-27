@@ -25,8 +25,9 @@ public static class Native
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder name, ref uint size);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr process, out long created, out long ended, out long kernel, out long user);
 
-    public sealed record Proc(int Pid, int Parent, string Name, string Path);
+    public sealed record Proc(int Pid, int Parent, string Name, string Path, long Started = 0);
 
     /// <summary>Every process with its parent and, where Windows lets this program read it, the path of its program (empty otherwise).</summary>
     public static List<Proc> Processes()
@@ -38,21 +39,26 @@ public static class Native
         {
             var e = new ProcessEntry { dwSize = (uint)Marshal.SizeOf<ProcessEntry>() };
             for (bool ok = Process32FirstW(snap, ref e); ok; ok = Process32NextW(snap, ref e))
-                list.Add(new Proc((int)e.th32ProcessID, (int)e.th32ParentProcessID, e.szExeFile, PathOf(e.th32ProcessID)));
+                {
+                var (path, started) = About(e.th32ProcessID);
+                list.Add(new Proc((int)e.th32ProcessID, (int)e.th32ParentProcessID, e.szExeFile, path, started));
+            }
         }
         finally { CloseHandle(snap); }
         return list;
     }
 
-    static string PathOf(uint pid)
+    /// <summary>The path of the program and when it started (0: not readable).</summary>
+    static (string Path, long Started) About(uint pid)
     {
         var h = OpenProcess(0x1000, false, pid);                          // PROCESS_QUERY_LIMITED_INFORMATION
-        if (h == IntPtr.Zero) return "";
+        if (h == IntPtr.Zero) return ("", 0);
         try
         {
+            long started = GetProcessTimes(h, out long created, out _, out _, out _) ? created : 0;
             var sb = new StringBuilder(1024);
             uint size = (uint)sb.Capacity;
-            return QueryFullProcessImageNameW(h, 0, sb, ref size) ? sb.ToString() : "";
+            return (QueryFullProcessImageNameW(h, 0, sb, ref size) ? sb.ToString() : "", started);
         }
         finally { CloseHandle(h); }
     }

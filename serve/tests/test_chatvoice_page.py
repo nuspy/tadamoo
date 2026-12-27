@@ -36,7 +36,7 @@ def fake_microphone(path: Path) -> None:
     moment hears speech within two seconds, and the page ends it by itself on the silence that follows."""
     rng = random.Random(7)
     frames = bytearray()
-    for i in range(12800):
+    for i in range(32000):                              # two seconds: a shorter sound can be lost while the browser starts its noise filter
         v = 0.6 * math.sin(2 * math.pi * 180 * i / 16000) * (0.6 + 0.4 * math.sin(2 * math.pi * 3 * i / 16000)) + 0.1 * (rng.random() - 0.5)
         frames += struct.pack("<h", int(max(-1, min(1, v)) * 32767))
     frames += b"\x00\x00" * 16000 * 5

@@ -129,7 +129,8 @@ public static class Stopper
             if (depth.TryGetValue(p.Pid, out var known)) return known;
             int d = -1;
             if (p.Path.Length > 0 && roots.Any(r => Under(p.Path, r))) d = 0;
-            else if (guard < 20 && byPid.TryGetValue(p.Parent, out var parent) && parent.Pid != p.Pid && p.Parent != 0)
+            else if (guard < 20 && byPid.TryGetValue(p.Parent, out var parent) && parent.Pid != p.Pid && p.Parent != 0
+                     && (p.Started == 0 || parent.Started <= p.Started))         // Windows gives the number of a program that ended to a new one: a parent started before its child
             {
                 int pd = DepthOf(parent, guard + 1);
                 if (pd >= 0) d = pd + 1;
