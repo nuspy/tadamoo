@@ -25,6 +25,7 @@ from tadamoo.context_patterns import PatternContext, Snapshots, normalize_config
 from tadamoo.llm.profile import ASSUMED_WINDOW
 from tadamoo.gate import DEFAULT_ROUNDS, MAX_ROUNDS, MODES as VERIFY_MODES, VerifyGate, clean_commands
 from tadamoo.hooks import HookManager, load_hook_files
+from tadamoo.job import unblock
 from tadamoo.knowledge import LocalKnowledge, cag_prefix, choose_strategy, register_local_search
 from tadamoo.learned import capture as learned_capture
 from tadamoo.memory import MemoryStore, canonical_workspace, default_db_path, estimate_tokens, register_memory_tools
@@ -1356,6 +1357,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     agent.capabilities = capability_index             # read by run_script and the [state] note when the catalogue changes on disk
     if cfg.course_watch:
         agent.course = course.Watcher(getattr(agent, "lessons_for", None))
+        agent.course.diagnose = unblock.make_diagnosis(technical if technical is not None else client)
     if cfg.self_block:
         teller = capstate.Teller({"window": context.budget_tokens})
 
