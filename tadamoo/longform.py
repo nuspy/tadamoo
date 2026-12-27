@@ -1068,11 +1068,20 @@ def correction(issues: List[Issue]) -> str:
 
 
 CONTINUE_NOTE = "Continue exactly where you stopped. Do not repeat anything already written."
+CONTINUE_LEFT = " This part was asked at about {target} words and has {have}: write about {left} more and bring it to its end."
+CONTINUE_CLOSE = " This part was asked at about {target} words and has {have} already: bring it to its end now, in a paragraph or two."
+CLOSE_SHARE = 0.1                       # with less than this share of a part's words left, a continuation is asked to close the part
 MORE_NOTE = ("This part has {have} words and was planned at {target}: it is too short. Write about {add} more words that go right after its end and "
              "belong to this same part: develop what it covers further, with new detail, examples or steps that are not written yet. Write only the "
              "new text: no heading of another part, no summary, no conclusion, nothing already written.")
 LONGER_NOTE = ("Your text of this part had {have} words and it must have at least {least} (it was planned at {target}). Write the whole part again, "
                "longer: develop every point further and keep its closing at the end.")
+SHORTER_NOTE = ("Your text of this part had {have} words and it may have at most {most}. Write the whole part again, shorter, in about {target} words: "
+                "keep every point, their order and the closing; say each thing once, with fewer examples and asides. Do not turn it into a summary "
+                "and do not drop a point.")
+SHORTER_ROUNDS = 2                      # times a part that is too long is asked for again, shorter
+OVER_PLAN = 1.05                        # written over this share of what was planned so far: the parts still to write are planned shorter
+LEAST_SHARE = 0.4                       # a part is never planned under this share of what it was planned at
 ADDITION_REFUSED = ("empty", "leaked", "repeated", "duplicate", "language", "fence", "table", "markers_extra")     # what is wrong with an addition that is not kept
 
 
@@ -1230,13 +1239,18 @@ class LongAnswer:
             return None
         return self.waits[attempt] if error_classifier.classify(failure.status, str(failure)) == error_classifier.TRANSIENT else None
 
-    def _complete(self, messages: List[Dict[str, Any]], cap: int) -> Iterator[Any]:
-        """One part, continued when the limit or a mid-sentence end cut it. Returns (text, finish, continuations)."""
+    def _complete(self, messages: List[Dict[str, Any]], cap: int, words: int = 0) -> Iterator[Any]:
+        """One part, continued when the limit or a mid-sentence end cut it. With `words`, what the part was asked at, a continuation is
+        told how many are left, so that a part cut on the way does not grow past what was asked. Returns (text, finish, continuations)."""
         text, finish = yield from self._call(messages, cap)
         conts, last = 0, text
         while (finish == "length" or (finish == "stop" and ends_midword(text))) and not self.cancel.is_set():
             conts += 1
-            more = [*messages, {"role": "assistant", "content": text[:cut_point(text)]}, {"role": "user", "content": CONTINUE_NOTE}]
+            note = CONTINUE_NOTE
+            if words > 0:
+                have = count_words(text)
+                note += (CONTINUE_LEFT if words - have > CLOSE_SHARE * words else CONTINUE_CLOSE).format(target=words, have=have, left=max(0, words - have))
+            more = [*messages, {"role": "assistant", "content": text[:cut_point(text)]}, {"role": "user", "content": note}]
             piece, finish = yield from self._call(more, cap)
             if not piece.strip() or piece.strip() == last.strip():
                 break                                                      # nothing new: going on would only ask again the same
@@ -1295,7 +1309,7 @@ class LongAnswer:
         raw, issues, finish, tries = "", [], "stop", 0
         while True:
             content = user + (("\n\n" + correction(feedback)) if feedback else "")
-            raw, finish, conts = yield from self._complete([*base, {"role": "user", "content": content}], cap)
+            raw, finish, conts = yield from self._complete([*base, {"role": "user", "content": content}], cap, ask if spec.mode == "write" else 0)
             raw = normalize_marks(raw).strip()
             if spec.mode == "write" and self.parts:
                 raw = trim_overlap(self.parts[-1], raw)
@@ -1349,7 +1363,56 @@ class LongAnswer:
                                       "detail": ("not kept: " + ", ".join(refused)) if refused else f"a round added {after.words - now.words} words"})
                 break
             raw, finish, now = text, new_finish, after
+        if last:
+            raw, finish = yield from self._shorten(seg, asked, raw, finish, user, base)
         return raw, finish
+
+    def _shorten(self, seg: Segment, asked: Any, raw: str, finish: str, user: str, base: List[Dict[str, Any]]) -> Iterator[Any]:
+        """The part that closes the text, when with it the text passes the most the length asked allows, is asked for again whole and
+        shorter, SHORTER_ROUNDS times at most. A rewrite is kept when plain code finds nothing wrong with it, it is shorter, and the text
+        does not fall under the least allowed. Returns (text, finish)."""
+        from tadamoo.job import length
+        before = sum(count_words(p) for p in self.parts)
+        most = asked.high - before
+        if most < 1:                                        # the parts before it are already over: this one cannot bring the text back
+            return raw, finish
+        mine = length.LengthTarget(max(1, min(most, asked.words - before)), max(1, min(most, asked.low - before)), most, asked.exact)
+        language, earlier = language_code(self.spec.language), "\n\n".join(self.parts)
+        now, rounds = length.check(raw, mine), 0
+        while now.status == length.LONG and rounds < SHORTER_ROUNDS and not self.cancel.is_set():
+            rounds += 1
+            yield {"event": "length", "index": seg.index + 1, "round": rounds, "how": "shorter", **now.as_dict()}
+            note = SHORTER_NOTE.format(have=now.words, most=mine.high, target=mine.words)
+            text, new_finish, _ = yield from self._complete([*base, {"role": "user", "content": user + "\n\n" + note}], None)
+            text = normalize_marks(text).strip()
+            if self.parts:
+                text = trim_overlap(self.parts[-1], text)
+            refused = [i.code for i in check_segment(text, expected_marks=seg.marks, finish=new_finish, language=language, mode=self.spec.mode,
+                                                     earlier=earlier) if i.code in ADDITION_REFUSED]
+            after = length.check(text, mine)
+            if refused or after.words >= now.words or after.status == length.SHORT:
+                self.warnings.append({"code": "length_stuck", "segment": seg.index + 1,
+                                      "detail": ("not kept: " + ", ".join(refused)) if refused else f"asked for again shorter, it came with {after.words} words"})
+                break
+            raw, finish, now = text, new_finish, after
+        return raw, finish
+
+    def _plan_shorter(self, plan: List[Segment], at: int) -> bool:
+        """With a length asked, when the parts written have more words than they were planned at, the parts still to write are planned
+        shorter by what is over, each in its share, so that the text ends at the length asked. True when the plan changed."""
+        asked = self.length_target()
+        left_plan = sum(s.words for s in plan[at:])
+        if asked is None or not self.parts or left_plan <= 0:
+            return False
+        written = sum(count_words(p) for p in self.parts)
+        planned = sum(s.words for s in plan[:at])
+        left = asked.words - written
+        if written <= planned * OVER_PLAN or left >= left_plan:
+            return False
+        share = max(LEAST_SHARE, left / left_plan)
+        for s in plan[at:]:
+            s.words = max(1, int(round(s.words * share)))
+        return True
 
     def _with_length(self, done: Dict[str, Any]) -> Dict[str, Any]:
         """The closing event with the text measured against the length asked: a text outside its band is not finished (`stopped: "length"`)."""
@@ -1425,6 +1488,10 @@ class LongAnswer:
             if spec.max_seconds and self.clock() - started > spec.max_seconds:
                 stopped = "time"
                 break
+            if self.asked_words and spec.mode == "write" and self._plan_shorter(plan, seg.index):
+                system = system_for()
+                yield {"event": "replan", "after": seg.index, "observed_words": sum(count_words(p) for p in self.parts), "target": self.asked_words,
+                       "size": size, "reason": "length", "segments": [{"index": s.index + 1, "heading": s.heading, "words": s.words} for s in plan[seg.index:]]}
             ask = int(round(seg.words * boost)) if spec.mode == "write" else seg.words
             probe = [{"role": "system", "content": system}, *self.prior, *history,
                      {"role": "user", "content": segment_request(spec, seg, len(plan), ask, headings)}]

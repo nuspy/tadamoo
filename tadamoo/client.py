@@ -256,6 +256,8 @@ class TadamooClient:
                 time.sleep(0.5)                              # a connection that did not go through: once more before saying there is no session
                 status = self._get("/v1/status", timeout)
             side = (status.get("concurrency") or {}).get("side_slot")
+            if side is None and status.get("service") == "strata":                 # Strata says it with its model
+                side = ((self._get("/v1/models", timeout).get("data") or [{}])[0] or {}).get("side_slot")
             tokens = int(side.get("context") or 0) if isinstance(side, dict) else 0
         except (TadamooError, TypeError, ValueError):
             tokens, answered = 0, False

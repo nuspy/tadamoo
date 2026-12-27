@@ -1345,7 +1345,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if self._authorized():
                     self._json(200, {**loader_api.sup_of(svc).status(), "loaded": svc.loaded(), "loading": svc.loading,
                                      "standby": bool(getattr(svc, "standby", False)), "engine_installed": bool(getattr(svc, "engine_installed", True)),
-                                     "max_context": svc.engine.max_context})
+                                     "max_context": svc.engine.max_context, "hosted": engine_host.HOST.facts()})      # another engine that serves in place of Basalt-Plus
             elif path == "/api/tasks":
                 if self._authorized():
                     self._json(200, self._tasks_view())
@@ -3545,7 +3545,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if on:
                     if not settings.is_loopback(self.client_address[0]) or self.remote_listener:
                         return self._json(403, {"error": {"type": "forbidden", "message": "Basalt is turned on from the PC the server runs on"}})
-                    if svc.loaded() and not svc.loading:
+                    if (svc.loaded() and not svc.loading) or engine_host.HOST.active():      # Strata is a loaded model too: it is not stopped to load another
                         return self._json(200, {"status": "loaded"})
                     engine_host.HOST.stop()
                     out = loader_api.autoload(svc)
@@ -5505,9 +5505,14 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if _PLANS is not None:
                     _PLANS.registry = plans_mod_registry
             if _LLM.local_status is None:
-                _LLM.local_status = lambda: {"loaded": None if svc.loading else svc.loaded(), "model": svc.model if svc.loaded() else "",
+                own_status = lambda: {"loaded": None if svc.loading else svc.loaded(), "model": svc.model if svc.loaded() else "",
                                              "context": svc.engine.max_context if svc.loaded() else getattr(svc.engine, "configured_ctx", 0),
                                              "declared": (getattr(getattr(svc, "supervisor", None), "facts", None) or {}).get("context_length") or 0}      # None: still loading
+
+                def local_status():
+                    other = engine_host.HOST.facts()                     # Strata, while it serves in place of Basalt-Plus
+                    return own_status() if other is None else {"loaded": None if other["loading"] else True, "model": other["model"], "context": other["max_context"], "declared": 0}
+                _LLM.local_status = local_status
             svc.llm_registry = _LLM.registry                 # where serve/technical.py reads the person's choices
             return _LLM
 

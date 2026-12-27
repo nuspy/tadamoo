@@ -2544,6 +2544,16 @@ class SessionManager:
                     self._push(sid, {"event": "restart_stopped"})
                     return dict(rec)
                 raise RunError("That conversation is not running.", "not_running")
+            if not live.ready.is_set():                                  # still starting: what waits to be handed over is dropped here, or it would be handed over after this Stop
+                held = [c for c in live.after_ready if c.get("cmd") == "resume" or c.get("cmd") == "send" and not c.get("delivery")]
+                live.after_ready = [c for c in live.after_ready if c not in held]
+                self._unconfirmed.pop(sid, None)
+                self._set(rec, unconfirmed=None)
+                if held:
+                    self._push(sid, {"event": "cleared", "count": len(held)})
+                for c in held:
+                    if c["cmd"] == "send":
+                        self._push(sid, {"event": "done", "turn": c["id"], "stop_reason": "cancelled", "error": "", "final": "", "more": False})
             self._write(sid, live, {"cmd": "cancel"})
         return self.get(sid)
 
