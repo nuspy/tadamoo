@@ -46,6 +46,7 @@ class Job:
     check: str = ""                     # the final check, the last time it was asked: yes, found, skipped, or empty when it never was
     check_note: str = ""                # what it found, or why it did not run
     problems: List[str] = field(default_factory=list)       # facts the harness measured that are against a finished job
+    measured: List[str] = field(default_factory=list)       # ... and those it measured and found right
 
     def __post_init__(self) -> None:
         self.request = (self.request or "")[:REQUEST_CHARS]
@@ -94,10 +95,13 @@ class Job:
         same text written again and right takes that back."""
         measured = done.get("length") or {}
         self.problems = [p for p in self.problems if not p.startswith(("Length not respected", "a long text stopped"))]
+        self.measured = [m for m in self.measured if not m.startswith("Length respected")]
         if measured and not measured.get("respected"):
             self._problem(str(measured.get("said") or "Length not respected"))
         elif done.get("stopped") and done.get("stopped") != "length":
             self._problem(f"a long text stopped before its end ({done['stopped']})")
+        elif measured:
+            self.measured.append(str(measured.get("said") or "Length respected")[:REASON_CHARS])
 
     # how it ends ---------------------------------------------------------------------------------------------------
 
@@ -121,17 +125,20 @@ class Job:
         against = list(self.problems) + ([f"the final check still found: {self.check_note}"] if self.check == FOUND else [])
         if against:
             return INCOMPLETE, "; ".join(against)
+        right = " ".join(self.measured)                     # what was measured and is right is said, whatever was not checked
         if on and self.check == YES and precise:
-            return VERIFIED, "the final check found nothing missing"
-        if not self.calls and not self.passes and self.check in ("", YES):
+            return VERIFIED, (right + " " if right else "") + "the final check found nothing missing"
+        if not self.calls and not self.passes and not right and self.check in ("", YES):
             return ANSWERED, ""
         if not on:
-            return UNVERIFIED, "the final check is off"
-        if self.check == SKIPPED:
-            return UNVERIFIED, f"the final check did not run: {self.check_note}"
-        if self.check == YES:
-            return UNVERIFIED, "the final check does not say whether it ran"
-        return UNVERIFIED, "no final check was made"
+            why = "the final check is off"
+        elif self.check == SKIPPED:
+            why = f"the final check did not run: {self.check_note}"
+        elif self.check == YES:
+            why = "the final check does not say whether it ran"
+        else:
+            why = "no final check was made"
+        return UNVERIFIED, (right + " Beyond that, " if right else "") + why
 
     def interrupt(self) -> "Job":
         """The process ended while the job ran: it is not done, whatever the conversation holds."""

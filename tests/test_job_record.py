@@ -87,6 +87,20 @@ def test_an_answer_still_being_continued_and_a_text_written_again_and_right_are_
     assert job.problems == [] and job.close("final").result == VERIFIED
 
 
+def test_a_length_that_was_measured_and_is_right_is_said_also_when_nothing_else_was_checked():
+    job = Job("t1")
+    job.see({"type": "long_answer", "event": "done", "stopped": "", "length": {"respected": True, "said": "Length respected: 27010 words, 27000 words asked (21600 to 33750 accepted)."}})
+    assert job.close("final").result == UNVERIFIED
+    assert job.reason == "Length respected: 27010 words, 27000 words asked (21600 to 33750 accepted). Beyond that, no final check was made"
+    job = Job("t2")
+    job.see({"type": "long_answer", "event": "done", "stopped": "", "length": {"respected": True, "said": "Length respected: 27010 words."}})
+    job.checked("")
+    assert job.close("final").result == VERIFIED and job.reason == "Length respected: 27010 words. the final check found nothing missing"
+    job = Job("t3")
+    job.see({"type": "long_answer", "event": "done", "stopped": ""})            # a long text with no stated length: nothing was measured
+    assert job.close("final").result == ANSWERED
+
+
 def test_what_sent_the_agent_back_is_counted_and_failed_calls_too():
     job = Job("t1")
     for event in ({"type": "todo_open", "count": 2}, {"type": "gate", "decision": "retry"}, {"type": "stop_denied", "final": False}, {"type": "stop_denied", "final": True}):
@@ -174,11 +188,16 @@ def test_with_the_switch_off_work_is_unverified_and_says_so(tmp_path):
     assert ev.wait("done")["job"] == {"result": UNVERIFIED, "reason": "the final check is off"}
 
 
-def test_a_long_text_outside_its_length_is_the_jobs_reason(tmp_path):
+def test_a_long_text_outside_its_length_is_the_jobs_reason_and_one_inside_it_says_the_numbers(tmp_path):
     session, ev, built = session_with(tmp_path, ShortSession(more="nothing"))
     session.send("m1", BOOK_RUN)
     done = ev.wait("done")
     assert done["job"]["result"] == INCOMPLETE and "Length not respected" in done["job"]["reason"]
+    session, ev, built = session_with(tmp_path / "b", ShortSession(more="comply"))
+    session.send("m1", BOOK_RUN)
+    done = ev.wait("done")
+    assert done["stop_reason"] == al.FINAL and done["job"]["result"] == UNVERIFIED
+    assert done["job"]["reason"].startswith("Length respected:") and "27000 words asked" in done["job"]["reason"] and done["job"]["reason"].endswith("the final check is off")
 
 
 def test_a_job_that_was_running_when_the_process_ended_comes_back_interrupted_never_done(tmp_path):
