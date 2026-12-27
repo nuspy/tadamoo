@@ -93,6 +93,9 @@ class PickedInThePage(unittest.TestCase):
         self.assertTrue(until("typeof window.T === 'function' ? 1 : 0"))
         put = "(k, v) => { const e = %s(k); e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); }" % by_label
         browser._js(f"(() => {{ const put = {put}; put('pv.f.type', 'openai_compat'); put('pv.f.name', 'Fake'); put('pv.f.url', 'http://127.0.0.1:{fake.server_address[1]}/v1'); put('pv.f.key', 'k-test-123456'); return 1; }})()")
+        browser._js("(() => { window.__old = document.querySelector('.pv-add'); document.getElementById('sub-providers').click(); return 1; })()")
+        until("document.querySelector('.pv-add') && document.querySelector('.pv-add') !== window.__old ? 1 : 0")
+        self.assertEqual(browser._js(f"{by_label}('pv.f.name').value"), "Fake")            # the page drew itself again: what was being written is still there
         browser._js(f"{FORM}.querySelector('.pv-load').click()")
         until(f"{FORM}.querySelector('.pv-pick').options.length > 2 ? 1 : 0")
         pick = f"(v => {{ const p = {FORM}.querySelector('.pv-pick'); p.value = v; p.dispatchEvent(new Event('change', {{bubbles: true}})); return {by_label}('pv.f.most').value + '|' + {FORM}.querySelector('.pv-loadnote').textContent; }})"
@@ -107,8 +110,7 @@ class PickedInThePage(unittest.TestCase):
                 if saved and saved[0].get("context_declared"):
                     break
         self.assertEqual([(p["model"], p.get("context_window"), p.get("context_declared")) for p in saved or []], [("with-context", None, 262144)])
-        time.sleep(0.5)
-        browser.cdp.pump(0.5)
+        until(f"{by_label}('pv.f.name').value === '' ? 1 : 0")                             # the saved form has gone and an empty one is there
         red = f"(v => {{ const put = {put}; put('pv.f.ctx', v); const e = {by_label}('pv.f.ctx'); return e.classList.contains('over') ? getComputedStyle(e).color : 'plain'; }})"
         browser._js(f"(() => {{ const put = {put}; put('pv.f.type', 'openai_compat'); put('pv.f.url', 'http://127.0.0.1:{fake.server_address[1]}/v1'); put('pv.f.key', 'k-test-123456'); {FORM}.querySelector('.pv-load').click(); return 1; }})()")
         until(f"{FORM}.querySelector('.pv-pick').options.length > 2 ? 1 : 0")

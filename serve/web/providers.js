@@ -303,7 +303,7 @@
     if (ctx) card.append(ctx);
     if (cap) card.append(cap);
     card.append(row);
-    if (editing === p.id) card.append(form(p));
+    if (editing === p.id) card.append(keptForm(p));
     return card;
   }
   function removeButton(p) {
@@ -321,6 +321,15 @@
     const l = h("label", "pv-field", h("span", "", label), input);
     if (help) l.append(h("small", "dim", help));
     return l;
+  }
+  /* a form someone has begun to fill in: the page draws itself again when it reads the server, and it must not come back empty */
+  const begun = new Map();                                                               // the provider's id ("" for a new one) -> its form
+  function keptForm(existing) {
+    const id = existing ? existing.id : "";
+    if (begun.has(id)) return begun.get(id);
+    const f = form(existing), keepIt = () => begun.set(id, f);
+    ["input", "change", "click"].forEach(k => f.addEventListener(k, keepIt, true));      // capture: before Save and Cancel, which let it go
+    return f;
   }
   function form(existing) {
     const f = h("form", "pv-form"); f.noValidate = true;
@@ -418,8 +427,8 @@
     f.append(h("div", "pv-actions", btn(existing ? T("pv.save") : T("pv.add"), "primary", async () => {
       const body = { ...idleBody(), type: type.value, name: name.value, base_url: url.value, model: model.value, api_key: key.value, reasoning_level: canIdle() ? "inherit" : level.value, daily_token_cap: cap.value === "" ? 0 : cap.value, profile: here() ? profile.value : "", context_window: here() ? 0 : ctx.value, context_declared: here() ? 0 : most.value, max_output: here() ? 0 : out.value, reply_length: here() ? 0 : reply.value };
       const r = existing ? await call("POST", `api/llm/providers/${existing.id}`, body) : await call("POST", "api/llm/providers", body);
-      if (r.ok) { editing = ""; key.value = ""; say(T("pv.saved")); await refresh(); } else say(explain(r), true);
-    }), testBtn, existing ? btn(T("pv.cancel"), "ghost", () => { editing = ""; draw(); }) : null), testNote);
+      if (r.ok) { editing = ""; key.value = ""; begun.delete(existing ? existing.id : ""); say(T("pv.saved")); await refresh(); } else say(explain(r), true);
+    }), testBtn, existing ? btn(T("pv.cancel"), "ghost", () => { editing = ""; begun.delete(existing.id); draw(); }) : null), testNote);
     return f;
   }
   function providersSection() {
@@ -429,7 +438,7 @@
     if (!shown.length) list.append(h("li", "dim", T("pv.none")));
     shown.forEach((p, i) => list.append(providerCard(p, i, shown.length)));
     sec.append(list);
-    const add = h("details", "pv-add"); add.append(h("summary", "", T("pv.new")), form(null));
+    const add = h("details", "pv-add"); add.append(h("summary", "", T("pv.new")), keptForm(null));
     sec.append(add);
     if (state.shared.length) {
       sec.append(h("div", "pv-import", h("p", "setnote", T("pv.import.help")), ...state.shared.map(s => {
@@ -450,7 +459,9 @@
     // the main model, its providers, which one each function uses and the outside programs belong together: one folder (cardtabs.js), the council its own
     const together = h("div", "pv-together", primarySection(), providersSection(), functionsTable(), externalRequests());
     together.dataset.ctGroup = "1"; together.dataset.ctTitle = T("pv.together");
+    const at = document.activeElement, writing = at && panel.contains(at) ? at : null;
     panel.replaceChildren(noteEl, top, together, councilSection());
+    if (writing && panel.contains(writing)) writing.focus({ preventScroll: true });
   }
 
   document.addEventListener("tadamoo:view", e => { if (e.detail === "loader" && !panel.hidden) refresh(); });

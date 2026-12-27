@@ -4,6 +4,10 @@ name: release-linux
 # and the harness tree, and packs them as TaDaMoo-linux-complete-<version>.tar.gz: tools/vendored/ and engines/basalt/ beside the installer. Run by hand: gh workflow run release-linux.yml
 on:
   workflow_dispatch:
+    inputs:
+      patch:
+        description: "The correction release of this version (1 for 5.6.1); empty for the version itself"
+        default: ""
 
 permissions:
   contents: read
@@ -37,13 +41,19 @@ jobs:
           path: parts/tools
 
       - name: Pack
+        env:
+          PATCH: ${{ inputs.patch }}
         run: |
           set -euo pipefail
           VER="$(python3 -c "import json; d = json.load(open('VERSION', encoding='utf-8-sig')); print(str(d['version']) + '.' + str(d['subversion']))")"
+          if [ -n "$PATCH" ]; then [[ "$PATCH" =~ ^[0-9]+$ ]]; VER="${VER}.${PATCH}"; fi
           NAME="tadamoo-${VER}"
           mkdir -p pack
           git archive --format=tar --prefix="${NAME}/" HEAD | tar -x -C pack
-          rm -rf "pack/${NAME}/third_party"
+          rm -rf "pack/${NAME}/third_party" "pack/${NAME}/tools/gui-editor"
+          if [ -n "$PATCH" ]; then
+            python3 -c "import json, sys; p = sys.argv[1]; d = json.load(open(p, encoding='utf-8-sig')); d['patch'] = int(sys.argv[2]); d['release'] = '%s_(v_%d_%d_%d)' % (d['name'], d['version'], d['subversion'], d['patch']); json.dump(d, open(p, 'w', encoding='utf-8'), indent=2)" "pack/${NAME}/VERSION" "$PATCH"
+          fi
           mkdir -p "pack/${NAME}/engines/basalt"
           tar -xzf parts/engine/basalt-engine-linux-x86_64-cuda13.tar.gz -C "pack/${NAME}/engines/basalt"
           tar -xzf parts/tools/tadamoo-vendored-tools-x86_64-unknown-linux-gnu.tar.gz -C "pack/${NAME}"
