@@ -2543,8 +2543,7 @@ def main(argv: Optional[List[str]] = None, stdin: Optional[TextIO] = None, stdou
     here = TadamooClient(base_url=cfg.endpoint, api_key=cfg.api_key, session_id=sid)          # the model loaded in this TaDaMoo
     executor = client_for("executor", here)
     try:
-        built = build_agent(cfg, client=executor, summarizer=client_for("compaction", here, level=function_levels.level("compaction")), technical=client_for("technical", here),
-                            planner=client_for("planner", here))
+        built = build_agent(cfg, client=executor, summarizer=client_for("compaction", here, level=function_levels.level("compaction")), technical=client_for("technical", here))
     except Exception as exc:
         emit({"event": "error", "code": "start", "message": f"{type(exc).__name__}: {exc}"})
         return 1

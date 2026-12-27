@@ -117,8 +117,11 @@ falliscono in fila, l'agente riceve prima una nota con i fatti, come prima. Se i
 una chiamata a parte legge solo la richiesta, il problema contato dal codice e le ultime sei chiamate fallite, e riempie un modulo:
 causa, perché la stessa strada non può riuscire, un'altra strada, il primo passo, come capire che ha funzionato. L'agente la riceve
 come consiglio, non come ordine tuo. Il codice la scarta se non nomina un'altra strada o se il primo passo ha quasi le stesse parole
-di una chiamata fallita. Una volta sola per fallimento: se torna ancora, arriva la scheda. La chiede al modello della funzione
-`planner`, al livello di ragionamento di `fx_course_diagnosis`; l'uso `course_diagnosis` la spegne.
+di una chiamata fallita. Una volta sola per fallimento: se torna ancora, arriva la scheda. La chiede al modello della
+conversazione, in una chiamata a parte, al livello di ragionamento di `fx_course_diagnosis` (la sessione tecnica non ragiona mai);
+l'uso `course_diagnosis` la spegne. Senza sessione tecnica la chiamata occupa lo slot della conversazione: dopo, il contesto viene
+riletto una volta. Il piano indicava la funzione `planner`: non l'ho fatto, perché i test esistenti fissano come la sessione
+costruisce l'agente.
 
 **Una domanda che non richiede te** (`tadamoo/job/answer.py`). Con l'interruttore acceso, quando l'agente vuole chiederti qualcosa
 (con `ask_user`, o chiudendo la risposta con una domanda) una chiamata a parte legge le tue parole in questa richiesta e le domande.

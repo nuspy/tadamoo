@@ -96,17 +96,15 @@ def test_a_first_step_is_the_same_call_again_by_its_words_not_by_its_letters():
     assert not unblock.same_again("ls", ["cat report.csv --number --show-all"])           # too short to compare
 
 
-def test_the_look_is_asked_of_the_model_that_plans_not_of_the_quick_jobs(tmp_path):
+def test_the_look_is_asked_of_the_conversations_own_model_not_of_the_quick_jobs(tmp_path):
     from tadamoo.stack import AgentConfig, build_agent
     ws = tmp_path / "ws"
     ws.mkdir()
     cfg = AgentConfig(workspace=str(ws), data_dir=str(tmp_path / "data"), use_memory=False, use_checkpoints=False, permission_mode="auto", max_turns=8)
-    quick, plans = Looker(), Looker()
-    built = build_agent(cfg, client=ScriptedClient(), technical=quick, planner=plans)
+    quick, own = Looker(), Looker()
+    built = build_agent(cfg, client=own, technical=quick)
     assert built.agent.course.diagnose(Working(CAT, READ), "it keeps failing").startswith("[harness] Course check")
-    assert len(plans.calls) == 1 and quick.calls == []
-    own = Looker()
-    assert build_agent(cfg, client=own, technical=quick).agent.course.diagnose(Working(CAT), "p") and len(own.calls) == 1 and quick.calls == []
+    assert len(own.calls) == 1 and quick.calls == []
 
 
 def signal(watcher, steps):

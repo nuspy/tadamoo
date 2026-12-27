@@ -51,8 +51,8 @@ that only the person can unblock it), and when the first step shares most of its
 refused look changes nothing: the card to the person comes as it did. The look is made once for a failure; if the failure returns
 after it, the card comes.
 
-It is asked of the model of the `planner` function (the conversation's own model unless the person pointed that function elsewhere),
-at the thinking level of `fx_course_diagnosis`; it is switched with the use `course_diagnosis` (on by default, `timeout_s` 60). Tests: `tests/test_job_unblock.py`.
+It is asked of the conversation's own model, in a call of its own, at the thinking level of `fx_course_diagnosis` (the quick jobs of
+the technical session never think); it is switched with the use `course_diagnosis` (on by default, `timeout_s` 60). Tests: `tests/test_job_unblock.py`.
 
 ## A question that does not need the person
 
