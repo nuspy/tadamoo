@@ -1221,7 +1221,7 @@ This file is long. Never load all of it.
 ### load.engine.max-context
 - tags: #load #caricamento #model #modello #engine #motore #profile #preset #max #context
 - name: Max context (tokens) / Contesto massimo (token)
-- what: Empty: the longest this model declares. A number over it is shown in red and loaded all the same. With several slots it is shared unless each slot gets the full context. Larger remembers longer conversations and documents, and takes VRAM from speed.
+- what: At least 131,072 tokens for each conversation: with less no model is loaded. Empty: the longest this model declares. A number over it is shown in red and loaded all the same. With several slots it is shared unless each slot gets the full context. Larger remembers longer conversations and documents, and takes VRAM from speed.
 - values: `i 1 2147483639` a whole number from 1 to 2147483639
 - default: `262144`
 - file: `profiles.json` → `load.<profile>.values.engine.max-context`
@@ -2146,7 +2146,7 @@ This file is long. Never load all of it.
 ### strata.max_context
 - tags: #load #caricamento #model #modello #engine #motore #profile #strata #context #contesto
 - name: Context size (tokens) / Dimensione del contesto (token)
-- what: How many tokens the engine keeps in one conversation. A larger value uses more memory. Empty: the engine's own default. Larger remembers longer conversations and documents, and takes VRAM from speed.
+- what: How many tokens the engine keeps in one conversation. A larger value uses more memory. At least 131,072. Empty: 131,072. Larger remembers longer conversations and documents, and takes VRAM from speed.
 - values: `i 1 *` a whole number from 1
 - default: none
 - file: `profiles.json` → `load.<profile>.values.max_context`
@@ -2237,7 +2237,7 @@ This file is long. Never load all of it.
 ### strata.side_context
 - tags: #load #caricamento #model #modello #engine #motore #profile #strata #technical #tecnica
 - name: Technical session (tokens) / Sessione tecnica (token)
-- what: A small extra session for TaDaMoo's own short calls (titles, summaries, checks), so they do not take a conversation's memory. It uses some VRAM. 0 turns it off; at least 1024. A good start is 30000.
+- what: A small extra session for TaDaMoo's own short calls (titles, summaries, checks), so they do not take a conversation's memory. It uses some VRAM. 0 turns it off; at least 1024. Empty: 30000.
 - values: `i 0 *` a whole number from 0
 - default: none
 - file: `profiles.json` → `load.<profile>.values.side_context`
@@ -2452,7 +2452,7 @@ This file is long. Never load all of it.
 - tags: #voice #voce #model #modello #load #avatar
 - name: Avatar model / Modello dell'avatar
 - what: The id of the model that draws the talking face.
-- values: `e musetalk-v15` one of musetalk-v15
+- values: `e musetalk-v15,wav2lip-v2,sadtalker` one of musetalk-v15, wav2lip-v2, sadtalker
 - default: `"musetalk-v15"`
 - file: `voice.json` → `services.avatar.selected`
 - read: `GET /api/voice/functions` `functions[id=avatar].model`

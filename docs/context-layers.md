@@ -3,9 +3,9 @@
 Six things shorten what the model reads. They run in this order as the context fills; each one is told what the ones before it did.
 
 1. **Limits on tool output** (`tadamoo/context.py`, TokenJuice, JSON and HTML trimming): the output is cut when it is made.
-2. **Masking of old results** (`tadamoo/context.py`): from 70% to 80% of the budget, an old tool result is replaced by a note that names the file holding its full text.
-3. **Compaction of older steps** (`tadamoo/compaction.py`): near 85% of the budget, everything between the head and the newest steps becomes one record. The summary patterns of `tadamoo/context_patterns.py` (summary, sliding window) leave the same record.
-4. **The Chat's policy for a full context** (`serve/chatctx.py`): at 80% the middle turns of a chat become one record, or the oldest turns are dropped, or sending stops.
+2. **Masking of old results** (`tadamoo/context.py`): from 95% of the budget, an old tool result is replaced by a note that names the file holding its full text.
+3. **Compaction of older steps** (`tadamoo/compaction.py`): near 95% of the budget, everything between the head and the newest steps becomes one record. The summary patterns of `tadamoo/context_patterns.py` (summary, sliding window) leave the same record.
+4. **The Chat's policy for a full context** (`serve/chatctx.py`): at 95% the middle turns of a chat become one record, or the oldest turns are dropped, or sending stops.
 5. **Old long replies as a short record** (Chat only, `serve/chatctx.py` and `serve/web/chat.js`): see below.
 6. **Billion Context**, the local proxy ([billion-context](billion-context.md)): by default it only keeps large tool outputs aside and cuts in an emergency; it does not fold old turns itself unless the setting is switched on.
 

@@ -282,7 +282,7 @@ def test_the_component_api_gives_the_settings_with_where_each_comes_from_and_tak
         assert back["overrides"] == {"top_k": None} and mgr.get(sid)["temperature"] == 0.7
         moved = api.put("session", sid, {"profile": strong})                                  # another profile: the differences stay
         assert moved["profile"]["name"] == "Strong" and moved["overrides"] == {"top_k": None} and moved["effort"]["saved"] == "xhigh"
-        whole = api.put("session", sid, {"settings": {"effort": "high", "temperature": "0.2", "policy": "compact", "threshold": "80", "max_turns": "-1"}})
+        whole = api.put("session", sid, {"settings": {"effort": "high", "temperature": "0.2", "policy": "compact", "threshold": "95", "max_turns": "-1"}})
         assert whole["overrides"] == {"effort": "high"} and whole["effort"]["saved"] == "high"
         with pytest.raises(InferenceError):
             api.put("session", sid, {"profile": "nope"})

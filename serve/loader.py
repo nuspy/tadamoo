@@ -34,6 +34,7 @@ import tempfile
 from pathlib import Path
 
 from serve.config import SIDE_SLOT_DEFAULT
+from tadamoo import min_context
 
 GiB, MiB = 1 << 30, 1 << 20
 FREE_SHARE = 0.15                       # the share of RAM and of the commit limit that stays free, until the user sets one
@@ -800,14 +801,15 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
     mtp = bool(facts.get("has_mtp"))
     picked = pick_projector("auto", facts)
     vision = "dynamic" if picked and not picked["problem"] else "off"
-    out = {"engine.max-context": CONTEXT_STEPS[-1], "engine.kv": "nvfp4", "engine.prefill": "auto",
+    steps = [c for c in CONTEXT_STEPS if c >= min_context.minimum()]              # never a context under the least of a conversation
+    out = {"engine.max-context": steps[-1], "engine.kv": "nvfp4", "engine.prefill": "auto",
            "engine.spec": 7 if mtp else 0, "engine.expert-cache": "auto",
            "engine.resident-experts": True, "engine.vram-elastic": True, "engine.vram-reserve-mib": reserve, "engine.ple-io": "direct",
            "engine.pool-workers": workers, "server.max-running": 1, "server.side-slot": 0,
            "server.vision": vision}
     fitted = False
     for resident in (True, False):
-        for ctx in CONTEXT_STEPS:
+        for ctx in steps:
             trial = {**out, "engine.max-context": ctx, "engine.resident-experts": resident}
             if plan(trial, facts, system, holds, holds_vram, share)["fits"]:
                 out, fitted = trial, True

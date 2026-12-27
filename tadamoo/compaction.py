@@ -21,7 +21,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 from tadamoo import codeblocks, compacted, compaction_facts as facts, identifiers, untrusted
 from tadamoo.context import code_indices
 
-DEFAULT_THRESHOLD = 0.85          # share of the prompt budget at which compaction starts
+DEFAULT_THRESHOLD = 0.95          # share of the prompt budget at which compaction starts
 MIN_THRESHOLD, MAX_THRESHOLD = 0.5, 0.98
 KEEP_SHARE = 0.25                 # share of the budget the newest messages may take, kept as written
 HEAD_USER_CHARS = 6000            # the person's first message stays at the head when it is no longer than this

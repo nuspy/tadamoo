@@ -19,7 +19,7 @@ from test_session import Events, Scripted, say
 
 def test_the_panel_settings_say_where_the_older_steps_are_folded():
     plain = inference.fields({})
-    assert plain["compaction"] is True and plain["compaction_threshold"] == 0.8 and plain["context_threshold"] == 0.8 and plain["context_policy"] == "compact"
+    assert plain["compaction"] is True and plain["compaction_threshold"] == 0.95 and plain["context_threshold"] == 0.95 and plain["context_policy"] == "compact"
     custom = inference.fields({"policy": "compact", "threshold": "70"})
     assert custom["compaction"] is True and custom["compaction_threshold"] == 0.7 and custom["context_threshold"] == 0.7
     assert inference.fields({"policy": "rolling"})["compaction"] is False and inference.fields({"policy": "stop"})["compaction"] is False
@@ -34,7 +34,7 @@ def test_the_flags_of_a_conversation_reach_the_session_process_arguments(tmp_pat
     manager = SessionManager(tmp_path / "j", "http://127.0.0.1:1", command=None)
     rec = {"mode": "default", "workspace": str(tmp_path)}
     plain = manager._command("s1", rec, tmp_path / "h")
-    assert plain[plain.index("--compaction-threshold") + 1] == "0.8" and "--no-compaction" not in plain      # a record with nothing says: on, at the default
+    assert plain[plain.index("--compaction-threshold") + 1] == "0.95" and "--no-compaction" not in plain      # a record with nothing says: on, at the default
     own = {**rec, **inference.fields({"policy": "compact", "threshold": "65", "top_p": "0.9", "stop": "END"}), "inference": {}}
     command = manager._command("s2", own, tmp_path / "h")
     assert command[command.index("--compaction-threshold") + 1] == "0.65" and "--no-compaction" not in command
@@ -112,7 +112,7 @@ def test_context_shows_the_compaction_and_compact_works_on_one_long_turn(tmp_pat
         agent.messages += [{"role": "assistant", "content": f"step {i}", "tool_calls": [{"id": f"c{i}", "type": "function", "function": {"name": "read_file", "arguments": json.dumps({"path": f"a{i}.txt"})}}]},
                            {"role": "tool", "tool_call_id": f"c{i}", "name": "read_file", "content": f"file {i} " + "word " * 300}]
     shown = commands.run("context", "", session)["data"]["compaction"]
-    assert shown["enabled"] and shown["threshold"] == 0.85 and shown["count"] == 0 and shown["reports"] == []
+    assert shown["enabled"] and shown["threshold"] == 0.95 and shown["count"] == 0 and shown["reports"] == []
     before = len(agent.messages)
     out = commands.run("compact", "", session)["data"]
     assert out["done"] and out["after"] < out["before"] and len(agent.messages) < before

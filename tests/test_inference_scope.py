@@ -50,7 +50,7 @@ def save_machine_default(settings):
 def test_a_new_conversation_follows_the_machine_default_and_keeps_only_what_it_changes(mgr, ws):
     assert inference.machine_default() == {}
     plain = mgr.create(ws)
-    assert plain["inference"] == {"policy": "compact", "threshold": 80, "max_turns": -1} and plain["inference_ref"] == {"profile": "machine-default", "overrides": {}} and plain["context_policy"] == "compact" and plain["compaction_threshold"] == 0.8 and plain["context_threshold"] == 0.8
+    assert plain["inference"] == {"policy": "compact", "threshold": 95, "max_turns": -1} and plain["inference_ref"] == {"profile": "machine-default", "overrides": {}} and plain["context_policy"] == "compact" and plain["compaction_threshold"] == 0.95 and plain["context_threshold"] == 0.95
     save_machine_default({"effort": "low", "policy": "compact", "threshold": "70", "temperature": "0.4", "top_p": "0.8", "max_tokens": "2048", "max_turns": "12",
                           "stop": "END"})
     made = mgr.create(ws)
@@ -143,7 +143,7 @@ def test_the_pages_make_a_conversation_with_the_panel_and_save_it_back_whole(tmp
     assert call("GET", f"/api/agent/sessions/{sid}/history")[1]["session"]["inference"]["policy"] == "stop"
     code, bad = call("POST", f"/api/agent/sessions/{sid}/inference", {"settings": {"policy": "never"}})
     assert code == 400 and bad["error"]["code"] == "bad_inference"
-    assert call("POST", "/api/agent/sessions", {"workspace": ws})[1]["session"]["inference"] == {"policy": "compact", "threshold": 80, "max_turns": -1}                       # none given: the machine default, which has only the program's own values here
+    assert call("POST", "/api/agent/sessions", {"workspace": ws})[1]["session"]["inference"] == {"policy": "compact", "threshold": 95, "max_turns": -1}                       # none given: the machine default, which has only the program's own values here
     assert call("GET", "/api/compaction")[0] == 404                                                                   # no global setting for it any more
 
 

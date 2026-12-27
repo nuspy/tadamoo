@@ -25,6 +25,7 @@ from tadamoo.longform import GENERAL_REPLY_TOKENS
 from tadamoo import side_uses
 from tadamoo.llm import functions, power
 from tadamoo.llm.profile import ASSUMED_WINDOW, RouteProfile, route_profile
+from tadamoo import min_context
 from tadamoo.llm.usage import UsageLog, counts
 from tadamoo.llm.store import Ledger, SecureRegistry, is_local, runs_here
 from tadamoo.llm.switch_gate import GATE
@@ -269,7 +270,16 @@ class RoutedClient:
         pid = self._route_now()
         if pid is None:
             return self.local.context_window(*a, **k)
-        return self.profile(pid).context_window or self._loaded_with(pid) or ASSUMED_WINDOW
+        return self.profile(pid).context_window or self._loaded_with(pid) or max(ASSUMED_WINDOW, min_context.minimum())
+
+    def _large_enough(self, pid: str, extra: Optional[Dict[str, Any]]) -> None:
+        """Refuses a call to a provider whose context is known and under the least a conversation works with. The technical session's quick jobs
+        (the function `technical`, or a call that asks for its slot) are the only ones left out."""
+        if self.function == "technical" or (extra or {}).get("cache_slot"):
+            return
+        window = self.profile(pid).context_window or self._loaded_with(pid)
+        if min_context.too_small(window):
+            raise NotAllowed(min_context.message(window, self._name(pid)))
 
     def _loaded_with(self, pid: str) -> int:
         """The context a provider's model is loaded with, from the settings TaDaMoo starts it with; 0 for a provider it does not start."""
@@ -348,6 +358,7 @@ class RoutedClient:
                                                     max_tokens=max_tokens, timeout=timeout, response_format=response_format,
                                                     extra=extra, **({"on_delta": stream} if stream else {}))
             else:
+                self._large_enough(pid, extra)
                 self.last_provider = pid
                 with self.registry.routed(self.function, pid):
                     result = self._call_provider(pid, messages, tools, tool_choice, temperature, max_tokens, timeout, response_format, extra, stream)

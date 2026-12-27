@@ -23,7 +23,7 @@
     "source_incomplete", "source_missing", "config_unreadable", "model_unsupported", "spawn_failed"];
   const KV = ["fp16", "int8", "q4_0", "k8v4"];
   // control: its input kind; the engine tells which of them its model family supports
-  const CONTROLS = { max_context: ["number", { min: 1 }], kv: ["kv"], spec: ["number", { min: 0 }], mtp: ["number", { min: 0 }],
+  const CONTROLS = { max_context: ["number", { min: 131072 }], kv: ["kv"], spec: ["number", { min: 0 }], mtp: ["number", { min: 0 }],
     expert_cache: ["number", { min: 0 }], vram_reserve: ["number", { min: 0 }], vram_elastic: ["onoff"], parallel: ["number", { min: 1, max: 8 }],
     side_context: ["number", { min: 0, step: 1024 }],
     tokenizer: ["text"] };

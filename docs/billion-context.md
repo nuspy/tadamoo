@@ -21,7 +21,7 @@ The process is started with: no self-update, no update or advisory check, `BILI_
 
 ## Working with TaDaMoo's own compaction
 
-Chat settings > When the context is full (`serve/chatctx.py`) is not replaced. It acts first, in the browser, before a message is sent: at 80% of the context it summarizes the older turns (policy `compact`), or drops them (`rolling`), or stops (`stop`). The proxy is configured (`proxy-config.json`, written at each start) to start working above that: `compress.maxContextLimit` 90% and `emergencyThresholdPercent` 97%. So a chat that TaDaMoo keeps below 80% is passed through unchanged, and a conversation that still grows, typically the agent's with its large tool outputs, meets the proxy. Setting the TaDaMoo policy to `stop` leaves compression to the proxy alone.
+Chat settings > When the context is full (`serve/chatctx.py`) is not replaced. It acts first, in the browser, before a message is sent: at 95% of the context it summarizes the older turns (policy `compact`), or drops them (`rolling`), or stops (`stop`). The proxy is configured (`proxy-config.json`, written at each start) to start working above that: `compress.maxContextLimit` 90% and `emergencyThresholdPercent` 97%. So a chat that TaDaMoo keeps below 80% is passed through unchanged, and a conversation that still grows, typically the agent's with its large tool outputs, meets the proxy. Setting the TaDaMoo policy to `stop` leaves compression to the proxy alone.
 
 ## What it does by default: keep aside, not summarise
 

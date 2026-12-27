@@ -14,7 +14,7 @@ from serve.prompt import CTX_SLACK
 POLICIES = ("stop", "rolling", "compact")
 DEFAULT_RESERVE = 1024           # room kept for the answer when the request leaves max_tokens open
 IMAGE_TOKENS = 1280              # an image's tokens before it is encoded: a conservative stand-in
-COMPACT_THRESHOLD = 0.8          # compact when the conversation passes this share of the context
+COMPACT_THRESHOLD = 0.95         # compact when the conversation passes this share of the context
 KEEP_TURNS = 2                   # the newest turns compaction keeps verbatim
 RECORD = "the conversation record, which the person can open"      # where the exact text of a compacted stretch is kept
 SUMMARY_PROMPT = (

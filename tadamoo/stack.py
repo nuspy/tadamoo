@@ -197,7 +197,7 @@ def add_agent_arguments(parser: argparse.ArgumentParser, max_turns: int = -1, pe
     parser.add_argument("--phone", action="store_true", help="offer the phone tools (the voice service; TADAMOO_VOICE_URL and TADAMOO_VOICE_TOKEN override the running voice service); every call asks you")
     parser.add_argument("--on-behalf-of", default="", help="name the phone assistant gives when it calls")
     parser.add_argument("--context-patterns", default="", metavar="JSON", help="what shapes the context (tadamoo/context_patterns.py)")
-    parser.add_argument("--context-threshold", type=float, default=0.7, help="the share of the context window at which pruning or a summary starts")
+    parser.add_argument("--context-threshold", type=float, default=0.95, help="the share of the context window at which pruning or a summary starts")
     parser.add_argument("--no-compaction", action="store_true",
                         help="do not summarise the older steps when the context is still near the window after old results are masked (tadamoo/compaction.py)")
     parser.add_argument("--compaction-threshold", type=float, default=DEFAULT_COMPACTION_THRESHOLD,
@@ -386,7 +386,7 @@ class AgentConfig:
     skill_paths: List[str] = field(default_factory=list)
     data_dir: Optional[str] = None
     context_patterns: Dict[str, Any] = field(default_factory=dict)   # tadamoo/context_patterns.py: what shapes the context
-    context_threshold: float = 0.7      # the share of the context window at which pruning or a summary starts
+    context_threshold: float = 0.95     # the share of the context window at which pruning or a summary starts
     compaction: bool = True             # summarise the older steps when the context is still near the window (tadamoo/compaction.py)
     compaction_threshold: float = DEFAULT_COMPACTION_THRESHOLD   # the share of the prompt budget at which that starts
     keep_code: bool = True               # in a session with file or shell tools, code is never masked or summarised (tadamoo/context.py)

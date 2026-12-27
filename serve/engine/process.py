@@ -107,6 +107,7 @@ from serve.engine.process_batch import SLOT_MARGIN  # noqa: F401
 from serve.engine.process_solo import EngineSolo
 from serve.engine.process_tadamoo import EngineTadamoo
 from serve.util.winjob import contain
+from tadamoo import min_context
 
 
 def _launch_error_path(engine_bin, cwd, env=None) -> str:
@@ -409,6 +410,9 @@ class ProcessEngine(EngineTadamoo, EngineControl, EngineSlots, EngineBatch, Engi
                                                     "kv_floors": kv_floors},
                                             daemon=True)
                 narrator.start()
+            asked = self.max_context
+            if min_context.too_small(asked):                    # nothing is started: the least context of a conversation (tadamoo/min_context.py)
+                raise EngineStartError(min_context.message(asked))
             self.max_context = 0
             ready_q = self._launch(engine_bin, args, cwd, log, env)
             failure = self._wait_ready(ready_q, kv_rooms, kv_floors)
@@ -502,6 +506,8 @@ class ProcessEngine(EngineTadamoo, EngineControl, EngineSlots, EngineBatch, Engi
                         raise ValueError
                 except (IndexError, ValueError, TypeError):
                     return "the engine reported invalid READY or batch slot data"
+                if min_context.too_small(context):
+                    return min_context.message(context)
                 self.max_context = context
                 self.can_stop = "stop" in f[2:]
                 self.batch = slots

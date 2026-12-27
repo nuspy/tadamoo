@@ -30,6 +30,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 from serve import ROOT
+from tadamoo import min_context
 
 EXE = "llama-server" + (".exe" if os.name == "nt" else "")
 ENV_PATH = "TADAMOO_LLAMA_SERVER"
@@ -37,7 +38,7 @@ RELEASES_URL = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
 RELEASE_LIST_URL = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=20"
 DOWNLOAD_HOSTS = ("github.com", "githubusercontent.com")        # a release file may come only from these hosts
 SETTINGS_KEY = "llamacpp"
-DEFAULTS = {"port": 8080, "ctx": 8192, "ngl": 99, "parallel": 1, "alias": "", "autostart": False}
+DEFAULTS = {"port": 8080, "ctx": min_context.MIN_CONTEXT, "ngl": 99, "parallel": 1, "alias": "", "autostart": False}
 LIMITS = {"port": (1024, 65535), "ctx": (256, 1 << 20), "ngl": (0, 999), "parallel": (1, 16)}
 HEALTH_S = 2.0
 HEALTH_CODES = (200, 503)                # what llama-server's /health answers: ready, or still loading
@@ -293,6 +294,8 @@ class LlamaCpp:
             if not exe:
                 raise LlamaError(409, "not_found", "No llama-server program was found: point to one or use the update.")
             clean = self.check_config(cfg, self.host.is_file)
+            if clean["ctx"] > min_context.TECHNICAL_CONTEXT and min_context.too_small(clean["ctx"]):     # up to TECHNICAL_CONTEXT it can only be the technical session's: no conversation is sent to it
+                raise LlamaError(400, min_context.CODE, min_context.message(clean["ctx"]))
             if not self.host.port_free(clean["port"]):
                 if self._answers(clean["port"]):
                     raise LlamaError(409, "port_busy", f"A llama-server is answering on port {clean['port']} already (not started here).")

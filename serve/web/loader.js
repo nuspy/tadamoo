@@ -7,8 +7,8 @@
 (() => {
   const FIELDS = [
     { group: "reserve", name: "engine.vram-reserve-mib", kind: "reserve" },
-    { group: "context", name: "engine.max-context", kind: "int", min: 256, step: 1,
-      list: [32768, 65536, 131072, 232000, 262144, 524288, 1048576] },
+    { group: "context", name: "engine.max-context", kind: "int", min: 131072, step: 1,
+      list: [131072, 232000, 262144, 524288, 1048576] },
     { group: "context", name: "engine.kv", kind: "choice", options: ["fp16", "int8", "nvfp4", "k8v5", "k8v4"] },
     { group: "context", name: "kv-ram-auto", kind: "bool", virtual: true },       // "auto" in engine.kv-resident: the Loader decides the split
     { group: "context", name: "kv-ram-host", kind: "bool", virtual: true },       // "host" in engine.kv-resident: Mistral 5 and Muse Glimmer

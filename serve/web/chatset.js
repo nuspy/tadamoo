@@ -248,7 +248,7 @@ const chatSettings = (() => {
   }
   const system = () => read().system.trim();
   const policy = () => read().policy;
-  const threshold = () => { const v = Number(read().threshold); return Number.isFinite(v) && v >= 30 && v <= 100 ? v / 100 : 0.8; };
+  const threshold = () => { const v = Number(read().threshold); return Number.isFinite(v) && v >= 30 && v <= 100 ? v / 100 : 0.95; };
   const autoContinue = () => { const v = read().auto_continue, n = v === "" ? AUTO_CONTINUE : Number(v); return Number.isInteger(n) && n >= 0 && n <= 20 ? n : AUTO_CONTINUE; };
   const structured = () => { const f = read().format; return f === "json_object" || f === "json_schema"; };
 

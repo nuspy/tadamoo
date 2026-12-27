@@ -25,6 +25,7 @@ from pathlib import Path
 
 from serve import engine_install, engines, hardware
 from serve.util.winjob import contain
+from tadamoo import min_context
 
 READY_S = 120.0             # the child's server printing its ready file
 LOAD_S = 900.0              # the model loading in it (Strata's own default wait)
@@ -164,6 +165,16 @@ def build_config(model: str, values: dict, port: int, family: str | None = None)
             continue
         args = set_flag(args, flag, value)
         flags.append(flag)
+    window = args[args.index("--max-context") + 1] if "--max-context" in args[:-1] else ""
+    window = int(window) if str(window).isdigit() else 0
+    if (not window or min_context.too_small(window)) and "max_context" not in values and min_context.minimum():
+        window = min_context.minimum()                      # the run config's own number is only where it was made with: the person chose none
+        args = set_flag(args, "--max-context", window)
+        flags.append("--max-context")
+    if min_context.too_small(window):
+        raise Refused(400, min_context.CODE, min_context.message(window))
+    if min_context.minimum() and "side_context" in spec["controls"] and "side_context" not in values and "side_context" not in cfg and "--side-context" in (_binary_flags(exe) or ()):
+        cfg["side_context"] = min_context.TECHNICAL_CONTEXT             # the technical session, unless the person turned it off (0) or gave it a size
     _flags_ok(exe, flags)
     tok = values.get("tokenizer") or cfg.get("tokenizer")
     if not tok and path.suffix.lower() == ".gguf":

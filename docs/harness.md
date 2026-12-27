@@ -64,7 +64,7 @@ the Chat can reach, the others can reach:
 | `--instruction-blocks` | six short working rules in the system prompt (see "Working rules"); off unless asked for |
 | `--verify-command CMD`, `--verify-gate {off,unattended,always}`, `--verify-rounds N` | the project's own checks, run before a turn that changed files ends; off by default (see [harness-gates.md](harness-gates.md)) |
 | `--role ROLE`, `--safe-command CMD`, `--project-check CMD` | what the agent is for (build, plan, ask, debug, orchestrate, general), the exact commands that run without a question, and the folder's accepted checks for the verify gate (see [coding-mode.md](coding-mode.md)) |
-| `--no-compaction`, `--compaction-threshold SHARE` | off, or the share of the prompt budget (0.5 to 0.98, default 0.85) at which the older steps of a long turn are summarised (see [compaction.md](compaction.md)) |
+| `--no-compaction`, `--compaction-threshold SHARE` | off, or the share of the prompt budget (0.5 to 0.98, default 0.95) at which the older steps of a long turn are summarised (see [compaction.md](compaction.md)) |
 | `--no-budget-grace` | a budget that runs out ends the answer at once, without the warning and the last report |
 | `--no-error-classifier` | retry every model error without end; by default a model error that waiting cannot cure ends the turn and shows the error (see [harness-gates.md](harness-gates.md)) |
 | `--unattended` | (conversations) nobody answers: a question is approved at once, or says the data is not available, or, if it is for another person, the user, a resource that is not the PC's own or a booking, is parked in the `pending` list while the model goes on |

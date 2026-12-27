@@ -22,7 +22,7 @@ from typing import Any, Callable, Dict, Optional
 from serve import profiles
 from tadamoo import function_levels
 
-BUILTIN: Dict[str, Any] = {**{key: None for key in profiles.INFERENCE_KEYS}, "policy": "compact", "threshold": 80, "max_turns": -1, **function_levels.defaults()}
+BUILTIN: Dict[str, Any] = {**{key: None for key in profiles.INFERENCE_KEYS}, "policy": "compact", "threshold": 95, "max_turns": -1, **function_levels.defaults()}
 
 
 NUMBER_KEYS = ("threshold", "temperature", "top_p", "top_k", "min_p", "repetition_penalty", "presence_penalty", "frequency_penalty", "penalty_last_n", "seed",

@@ -10,6 +10,7 @@ import threading
 from serve import engines, flag_table, hardware, loader, settings
 from serve.config import RUNNING_MAX, engine_flags_of, engine_words
 from serve.engine.vision import VISION_MODES
+from tadamoo import min_context
 
 FIELD_NAMES = [f"{s}.{k}" for s, k in settings.LOADER_FIELDS]
 
@@ -317,6 +318,12 @@ def load(svc, req: dict, voice_done: bool = False) -> dict:
         if first is not None:
             return first
     p = evaluate(svc, merged, model=model, voice_commit=voice_commit)
+    room = p.get("slot_context")
+    if p.get("context_over") and not merged.get("engine.rope-scaling"):
+        room = min(room or p["context_over"]["longest"], p["context_over"]["longest"])      # a larger number does not make the model read more than its makers declare
+    if min_context.too_small(room):                      # also when the load is forced: the least a conversation works with
+        raise Refused(400, {"error": {"type": "invalid_request_error", "code": min_context.CODE, "message": min_context.message(room),
+                                      "message_it": min_context.message_it(room)}})
     if auto_kv:
         cells = loader.kv_auto_value(p)
         values = {**values, "engine.kv-resident": cells}

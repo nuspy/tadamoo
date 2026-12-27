@@ -12,7 +12,7 @@ from the machine default: see [inference-settings.md](inference-settings.md).
 
 Before each model call the context is prepared in this order: strip noise and masking of old results (as before), the turn-based summary
 of the context patterns if the person turned it on, then this compaction. It starts when the conversation is still above
-`--compaction-threshold` of the prompt budget (default 0.85, 0.5 to 0.98) after masking, and never before the point where masking starts
+`--compaction-threshold` of the prompt budget (default 0.95, 0.5 to 0.98) after masking, and never before the point where masking starts
 (the Chat threshold): the cheap, lossless step always has its chance first. Below the threshold nothing changes, not even the list object.
 
 The size is the character estimate of the messages plus what the server counted beyond them: after each model call the context learns the
@@ -152,10 +152,10 @@ system message and the tool list of every request are byte-identical before and 
 | setting | option | default |
 |---|---|---|
 | on or off | `--no-compaction` (off) | on |
-| start at | `--compaction-threshold SHARE` (0.5 to 0.98) | 0.85 |
+| start at | `--compaction-threshold SHARE` (0.5 to 0.98) | 0.95 |
 
 The options belong to one conversation: its process is started with the "When the context is full" choice of the settings panel. **Compact**
-is on, and the panel's percentage is where masking and the fold start (default 80, never below 50 or above 98 for the fold); **Sliding window**
+is on, and the panel's percentage is where masking and the fold start (default 95, never below 50 or above 98 for the fold); **Sliding window**
 and **Stop at the limit** leave only masking. A change in the panel reaches the running process from its next model call. A new conversation
 and the conversations a plan opens take the machine default (the plan's own settings when it has them); see
 [inference-settings.md](inference-settings.md). Off leaves masking only; a request that outgrows the window can then fail at the server.

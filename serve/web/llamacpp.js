@@ -50,7 +50,7 @@
 
   function build() {
     const [fPort, port] = num("lc-port", T("lc.port"), T("lc.port.help"), 8080, 1024, 65535);
-    const [fCtx, ctx] = num("lc-ctx", T("lc.ctx"), T("lc.ctx.help"), 8192, 256, 1048576);
+    const [fCtx, ctx] = num("lc-ctx", T("lc.ctx"), T("lc.ctx.help"), 131072, 256, 1048576);
     const [fNgl, ngl] = num("lc-ngl", T("lc.ngl"), T("lc.ngl.help"), 99, 0, 999);
     const [fPar, par] = num("lc-par", T("lc.parallel"), T("lc.parallel.help"), 1, 1, 16);
     const model = h("select"), custom = h("input"), alias = h("input"), path = h("input"), auto = h("input");

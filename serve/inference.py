@@ -13,7 +13,7 @@ from serve import profiles
 
 EFFORTS = ("", "none", "low", "medium", "high")                   # how long the model thinks; empty is the model's own
 POLICIES = ("stop", "rolling", "compact")                         # what is done when the context is full
-THRESHOLD = 0.8                                                   # the share of the window at which old results are masked and older steps folded
+THRESHOLD = 0.95                                                  # the share of the window at which old results are masked and older steps folded
 THRESHOLD_LIMITS = (0.3, 1.0)
 FOLD_LIMITS = (0.5, 0.98)                                         # tadamoo/compaction.py: MIN_THRESHOLD, MAX_THRESHOLD
 SAMPLING_NUMBERS = ("top_p", "top_k", "min_p", "repetition_penalty", "presence_penalty", "frequency_penalty", "penalty_last_n", "seed",

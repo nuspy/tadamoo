@@ -13,6 +13,7 @@ from typing import Any, Callable, Dict, List, Optional
 from tadamoo import council, side_uses
 from tadamoo.llm import functions
 from tadamoo.llm import probe
+from tadamoo import min_context
 from tadamoo.llm.profile import ASSUMED_WINDOW
 from tadamoo.llm.store import IDLE_DEFAULT_MINUTES, IDLE_KINDS, LOCAL_EXPLICIT, PRIMARY, Ledger, SecureRegistry, is_local, runs_here
 from tadamoo.llm.usage import LOCAL as USAGE_LOCAL, UsageLog
@@ -76,7 +77,7 @@ class LlmApi:
             tokens = int(llamacpp.get().status().get("context_per_slot") or 0)
             if tokens:
                 return {"tokens": tokens, "from": "settings"}
-        return {"tokens": ASSUMED_WINDOW, "from": "assumed"}
+        return {"tokens": max(ASSUMED_WINDOW, min_context.minimum()), "from": "assumed"}
 
     def _provider_view(self, prov: Dict[str, Any], public: Dict[str, Any]) -> Dict[str, Any]:
         cap = int(prov.get("daily_token_cap") or 0)
