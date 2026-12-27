@@ -145,3 +145,16 @@ def test_a_short_technical_call_that_fails_is_not_waited_for():
     events, done = run_flow(f)
     assert len(model.of("estimate")) == 1 and not [e for e in events if e["event"] == "retrying"]
     assert [e for e in events if e["event"] == "estimate"][0]["source"] == "rule" and done["segments"] == 3
+
+
+# -- the note of a stated length -----------------------------------------------------------------------------------------------
+
+def test_the_note_of_a_stated_length_does_not_apply_to_a_number_that_measures_something_else(tmp_path):
+    assert "this note does not apply" in Session.LONG_TEXT["en"]["stated"] and "questa nota non vale" in Session.LONG_TEXT["it"]["stated"]
+    model = SessionModel(say("- one\n- two"))
+    session, ev, built = session_with(tmp_path, model)
+    session.send("m1", "Sum up in five bullet points the attached report of 30,000 words.")
+    done = ev.wait("done")
+    note = next(str(m["content"]) for m in built.agent.messages if m.get("note") and "write_long" in str(m.get("content")))
+    assert "the size of something to read, check, fix or sum up" in note
+    assert done["final"] == "- one\n- two" and ev.progress() == []                    # the model read the request and wrote no long text

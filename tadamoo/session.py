@@ -1609,14 +1609,17 @@ class Session:
                "no": "No, in one go", "no_d": "One reply; it will probably come out shorter than asked.",
                "stated": "The text asked is about {words} words, more than one reply holds. First do what the request asks before the text, if anything "
                          "(questions to the person, research, a plan, waiting for their go). When it is time to write, call write_long once for the whole "
-                         "text with words={n} (once for each language when it is wanted in more than one), and do not write it yourself."},
+                         "text with words={n} (once for each language when it is wanted in more than one), and do not write it yourself. If the number "
+                         "is the size of something to read, check, fix or sum up and no text of that length is asked, this note does not apply."},
         "it": {"q": "La richiesta è di circa {words} parole ({tokens} token), più di quante una risposta ne scriva bene. La scrivo in {parts} parti?",
                "yes": "Sì, in {parts} parti", "yes_d": "Si stima la lunghezza e si pianifica il testo, ogni parte è scritta e controllata da sola, poi si controlla "
                                                        "e si corregge il tutto; vedi il testo man mano.",
                "no": "No, in un colpo solo", "no_d": "Una sola risposta; probabilmente sarà più corta del richiesto.",
                "stated": "Il testo richiesto è di circa {words} parole, più di quante ne stia in una risposta. Prima fai ciò che la richiesta chiede prima "
                          "del testo, se chiede qualcosa (domande alla persona, ricerca, un piano, aspettare il suo via). Quando è il momento di scrivere, "
-                         "chiama write_long una volta per tutto il testo con words={n} (una volta per lingua se lo vuole in più lingue) e non scriverlo tu."},
+                         "chiama write_long una volta per tutto il testo con words={n} (una volta per lingua se lo vuole in più lingue) e non scriverlo tu. "
+                         "Se il numero è la misura di qualcosa da leggere, controllare, correggere o riassumere e non è chiesto un testo di quella "
+                         "lunghezza, questa nota non vale."},
     }
     LONG_PRIOR_CHARS = 30_000       # the earlier conversation that rides ahead of the parts, newest kept
 
