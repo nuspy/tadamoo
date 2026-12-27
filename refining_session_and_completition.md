@@ -1,0 +1,158 @@
+# Sessioni tecniche, compattazione e «Lavora fino in fondo»: che cosa è cambiato
+
+Stato al 27 dicembre 2026. Ramo locale `claude/job-length-target`, sopra `22e369d`, non pubblicato. Tutto è provato con modelli
+finti: nessun modello reale e nessuna GPU. Dove una cosa non è fatta, o è fatta in un altro ramo, è scritto.
+
+## 1. Dove sta il lavoro
+
+| Dove | Che cosa contiene | Stato |
+|---|---|---|
+| Questo ramo | lunghezza dichiarata, difetti di Target Loop e Risposta lunga, compattazione, registro del lavoro, run in background | fatto, test verdi |
+| Ramo `fix/technical-session-and-completion` (altra sessione, 2 commit) | sessione tecnica in cloud (`tadamoo/llm/technical.py`), i sette difetti di «Lavora fino in fondo» | fatto là, **non unito qui**: serve il file bundle |
+| Nessuno | sostituzione della catena di fine giro con un solo controllo, passate illimitate con anti-loop, risposta alle domande del modello, diagnosi dei fallimenti, pannello unico al posto dei due pulsanti | non fatto |
+
+I due rami toccano in tre punti gli stessi file (`_summarizer` in `tadamoo/stack.py`, `_side` in `tadamoo/longform.py`,
+`serve/api/longform.py`): l'unione va fatta a mano, sono poche righe.
+
+## 2. Riassunto delle correzioni
+
+| Difetto | Correzione | Dove | Test |
+|---|---|---|---|
+| Una lunghezza dichiarata non era tenuta | una funzione esplicita decide; le parti corte vengono allungate; fuori misura non è mai «finito» | `tadamoo/job/length.py`, `longform.py`, `session.py` | `test_job_length.py` |
+| Testo fermato per parti corte dato come finale | chiude `incomplete` con il motivo | `session.py` | `test_job_length.py` |
+| Lunghezza dichiarata sotto la capacità lasciata al modello (il «3000 parole» senza effetto) | la scrive l'harness in una parte e la tiene | `session.py` | `test_longform_fixes.py` |
+| Lunghezza fissa attiva su «grazie» | un messaggio di poche parole che non nomina un testo non fa scrivere nulla | `longform.py`, `session.py` | `test_longform_fixes.py` |
+| Errore del modello a metà testo senza nuovo tentativo | nuovi tentativi dopo 2, 5, 15, 30, 60 s per i guasti che l'attesa cura | `longform.py` | `test_longform_fixes.py` |
+| Rilevatore che scatta su numeri che misurano altro | la nota al modello dice che in quel caso non vale; decide il modello | `session.py` | `test_longform_fixes.py` |
+| Stop della chat non ferma il Target Loop | un turno annullato ferma il loop, anche se era in coda | `target.py`, `target_api.py` | `test_target_fixes.py` |
+| Stallo mai scattato se il giudice riformula | l'impronta è fatta solo di fatti; uno stato già visto non è progresso | `target.py` | `test_target_fixes.py` |
+| Target oltre 8000 caratteri perde il centro | il testo è letto tutto, a blocchi | `target.py` | `test_target_fixes.py` |
+| Criteri raggiunti mai riletti | una conferma finale prima di chiudere | `target.py` | `test_target_fixes.py` |
+| Turni finiti male segnati fatti | solo `final` e `asked` sono «fatto» | `target.py` | `test_target_fixes.py` |
+| Riassunto della compattazione scritto da note di note | i passi sono scelti per stare in una chiamata della sessione tecnica | `compaction.py`, `stack.py` | `test_compaction_room.py` |
+| Compattazione continua senza che nessuno lo dica | tre di fila senza spazio: `repeating` nel rapporto, un avviso nel log | `compaction.py` | `test_compaction_room.py` |
+| Nessun esito unico di una richiesta | un registro per richiesta, un risultato e il suo motivo | `tadamoo/job/record.py`, `session.py`, pagina | `test_job_record.py`, `test_job_page.py` |
+| Un controllo non eseguito letto come superato | «verificato» solo se il controllo ha girato e ha detto sì | `tadamoo/job/record.py` | `test_job_record.py` |
+| Run in background senza l'interruttore | il processo riceve `--persistence-file` | `serve/agent_runs.py` | `test_agent_gui_api.py` |
+| I sette difetti di «Lavora fino in fondo», sessione tecnica in cloud | nell'altro ramo | — | nell'altro ramo |
+
+Non corretti: dopo un'aggiunta in corsa il controllo finale legge solo le parole aggiunte (`_request_words`); «Lavora fino in fondo»
+scrive obiettivo e controllo su ogni messaggio del Target Loop; una traduzione lunga dentro il Target Loop. Tutti e tre stanno in
+`agent_loop.py`, che aspetta l'unione dei rami.
+
+## 3. Le sessioni tecniche
+
+**Che cosa sono.** Uno slot a parte con un contesto corto (30.000 token, `--side-slot`) per le chiamate brevi dell'harness: triage,
+riassunti, giudice, stima e piano dei testi lunghi. Una chiamata lo chiede con `cache_slot: "side"`; ogni uso ha il suo interruttore e
+i suoi numeri in `side_uses.json` (`tadamoo/side_uses.py`).
+
+**In locale.** La chiamata gira nello slot tecnico del motore, senza toccare la cache delle conversazioni. Lo slot non salva
+checkpoint e non viene mai parcheggiato in RAM o su disco. Dal codice del motore, non misurato: le celle KV dell'ultima chiamata
+restano in VRAM finché il pool non ha bisogno di spazio. Il contesto massimo dello slot è un limite, non una riserva.
+
+**In cloud.** Una funzione senza una scelta propria segue il modello Primario: con un fornitore cloud come Primario anche `technical` e
+`compaction` vanno lì (verificato in questo ramo con il registro vero). `cache_slot` non viene mai mandato a un fornitore esterno. A
+`22e369d` la funzione `technical` su un fornitore esterno vale solo con l'interruttore «lavori brevi fuori dal PC» acceso, con una
+finestra al massimo di 30.000 token: altrimenti i lavori che richiedono la sessione non partono. L'altro ramo cambia questo punto
+(`place()` decide per ogni chiamata: fornitore forzato, sessione di questo PC, fornitore di `technical`, nessuno) e fa dire a un
+controllo non eseguito perché non è stato eseguito. Va riletto dopo l'unione.
+
+**Agenti a riga di comando come fornitore.** Sono ammessi per le funzioni senza strumenti, aggiungono il loro prompt a ogni chiamata e
+restituiscono `usage` vuoto: il costo non si vede. Non cambiato.
+
+## 4. Le compattazioni
+
+| Meccanismo | Che cosa fa | Modello |
+|---|---|---|
+| Mascheramento | i vecchi risultati degli strumenti diventano una nota con il file dove sono salvati | nessuno |
+| Compattazione dentro il giro, piega dopo la risposta, `/compact` | la parte vecchia diventa una nota: riassunto, fatti, elenchi esatti di file e comandi, puntatori | funzione `compaction` |
+| Riassunto della chat, livelli di riassunto | leggono tutto il testo, a pezzi | modello caricato |
+
+**Che cosa legge il riassunto.** Non la conversazione intera: un campione dei passi (prima i messaggi della persona, poi i più recenti,
+poi un po' dei più vecchi), al massimo 96.000 caratteri e 0,4 del budget. Il resto è coperto dagli elenchi fatti dal codice.
+
+**Che cosa è cambiato.** Con una sessione da 30.000 token il campione non entrava in una chiamata: veniva tagliato in 4 parti, ogni
+parte ridotta a 12 punti, e il riassunto scritto da quei 48 punti, in 5 chiamate. Ora il campione è scelto per stare in una chiamata
+(64.500 caratteri a 30.000 token, 109.500 a 48.000) e il riassunto è scritto dai passi stessi. Quindi sì: per la compattazione si usa
+solo ciò che entra nella finestra, in una chiamata, senza ciclo. Senza sessione, o in cloud, la chiamata legge ciò che leggeva.
+
+**Compattazione continua.** Tutte le soglie sono quote del budget. Con una finestra impostata troppo piccola la parte fissa (prompt di
+sistema, strumenti, passi recenti) non lascia spazio, e ogni compattazione è seguita da un'altra appena la conversazione cresce di un
+decimo del budget; ognuna fa rileggere la conversazione al fornitore. Ora tre compattazioni di fila in questo stato mettono
+`repeating` nel rapporto e in `/context`, e scrivono un avviso nel log con i numeri. Nulla viene cambiato da solo: lo spazio lo fa
+solo l'impostazione della finestra.
+
+**Non fatto.** Un tetto assoluto al contesto di lavoro per le finestre grandi; la coda tenuta in token assoluti; le parti in
+parallelo in cloud; il rilascio delle celle dello slot tecnico a fine chiamata (proposta accettata, da provare prima sul motore).
+
+## 5. «Lavora fino in fondo», Target Loop e Risposta lunga
+
+**Non sono ancora un componente solo.** Restano tre ingressi (l'interruttore, i due pulsanti). Quello che ora hanno in comune è
+l'esito: ogni richiesta, comunque sia partita, è un lavoro con un registro e un risultato.
+
+**Il registro del lavoro** (`tadamoo/job/record.py`, `docs/job.md`). Si riempie dagli eventi dell'agente e da ciò che il controllo
+finale restituisce, e si chiude una volta sola:
+
+| Risultato | Quando |
+|---|---|
+| verificato | risposta finale, interruttore acceso, il controllo ha girato e non ha trovato nulla |
+| risposto | risposta semplice, senza lavoro da controllare |
+| non verificato | lavoro fatto, nessun controllo lo conferma (spento, non eseguito, mai chiesto): con il motivo |
+| incompleto | qualcosa di chiesto non è soddisfatto: limite, loop, risposta tagliata, testo fuori misura, controllo che trova ancora |
+| in attesa, fermato, fallito, interrotto | domanda alla persona, Stop, errore del modello, processo chiuso |
+
+Il risultato è nell'evento `done`, in una riga sotto la risposta, nel registro di audit e nello stato salvato: dopo un riavvio un
+lavoro che era in corso torna «interrotto», mai «fatto». A `22e369d` il controllo finale non distingue un sì da un controllo saltato,
+quindi qui il lavoro con strumenti risulta «non verificato»; con l'altro ramo unito diventa «verificato» quando il controllo dice sì.
+
+**La lunghezza** (`tadamoo/job/length.py`, `docs/job-length.md`). Una lunghezza dichiarata è un obiettivo con una banda (0,8–1,25;
+0,97–1,03 se «esattamente»). Ogni parte è tenuta alla sua quota prima di essere consegnata; alla fine il testo è rimisurato. Fuori
+banda la richiesta chiude `incomplete` con i numeri, anche quando il modello ha scritto con `write_long` e ha risposto «fatto».
+Garantito: il conteggio e l'esito onesto. Non garantito: che il modello scriva le parole.
+
+**Target Loop.** Stesso funzionamento, con cinque difetti in meno (tabella sopra). Resta un ciclo nel server che manda messaggi alla
+conversazione, e ogni suo messaggio è ancora una richiesta intera.
+
+**Risposta lunga.** Stesso motore; in più tiene la lunghezza, riprova sui guasti, non scrive su «grazie», e non lascia al modello un
+testo con lunghezza dichiarata solo perché sta in una risposta.
+
+## 6. Che cosa manca rispetto a quanto detto in questa sessione
+
+1. Unione con il ramo dell'altra sessione (file `tadamoo-technical-session.bundle`).
+2. Un solo controllo di fine giro al posto della catena (gate, lista, controllo, hook), con una nota sola.
+3. Passate illimitate finché i fatti mostrano progresso, con anti-loop e anti-fallimento continuo.
+4. Risposta dell'harness alle domande a cui il modello può rispondere da sé, con fonte citata.
+5. Diagnosi esplicita dei fallimenti che si ripetono, con un'alternativa data al modello.
+6. Pannello unico e rimozione dei due pulsanti; Target Loop dentro la conversazione.
+7. Contratto scritto solo quando serve; giudizio solo su ciò che le prove non chiudono.
+8. Voce e app mobile: mostrano già il motivo di un esito incompleto, non la riga nuova.
+9. Rilascio delle celle dello slot tecnico (motore), tetto di spesa, misure sui fornitori.
+
+## 7. Da provare con il modello reale
+
+Per portare il ramo su una macchina senza pubblicarlo: `git fetch FILE.bundle claude/job-length-target:claude/job-length-target`.
+Sul portatile (4090 da 16 GB) il motore è Strata, senza sessione tecnica: lì si provano lunghezza, registro del lavoro e Target Loop.
+Le prove che richiedono la sessione tecnica (compattazione in una chiamata, riga `[server] kv`) aspettano la 5090.
+
+- Un testo con lunghezza dichiarata (10.000 e 40.000 parole): quante parti chiedono un'aggiunta, quante chiamate in più, se
+  l'ultima parte riscritta è più lunga, e l'esito sotto il testo.
+- Lo stesso con un modello che scrive corto: deve chiudere «Non finito» con i numeri.
+- Una conversazione lunga fino alla compattazione: una sola chiamata di riassunto nel log della sessione tecnica, e la qualità della
+  nota rispetto a prima.
+- La riga `[server] kv` dopo una chiamata tecnica: quanta VRAM resta occupata a slot fermo. È il dato che decide il rilascio.
+- Un Target Loop con Stop dalla chat, e uno che non può riuscire: si deve fermare per stallo.
+- Su 16 GB: se lo slot tecnico entra all'avvio (`the side slot did not fit` nel log); senza slot gli usi che lo richiedono non partono.
+
+## 8. Test
+
+- Nuovi, tutti con modelli finti: `tests/test_job_length.py` (23), `tests/test_job_record.py` (35), `tests/test_longform_fixes.py`
+  (21), `tests/test_compaction_room.py` (7), `tests/test_target_fixes.py` (31), `serve/tests/test_job_page.py` (2), uno in
+  `tests/test_agent_gui_api.py`. Nessun test esistente è stato tolto o cambiato.
+- Cartella `tests/` intera su Linux (esclusa `tests/core`, che richiede il motore compilato): 7.381 passati. Falliscono 19 test e 3
+  file non si caricano: gli stessi che falliscono su `22e369d` (percorsi di Windows, programmi non installati qui), più
+  `test_cases_code_mode.py::test_the_edit_checks_read_the_folder`, che fallisce a caso anche su `22e369d`.
+- `serve/tests/` non è stata eseguita tutta: qui è troppo lenta (61 file su 467 in 25 minuti). Eseguiti i file collegati alle
+  modifiche (testo lungo, Target Loop, pagina, sessioni dell'agente): passano, tranne un test di `test_agent_sessions.py` che
+  fallisce uguale su `22e369d`.
+- Su Windows non è stato eseguito nulla.
+
