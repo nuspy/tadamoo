@@ -647,7 +647,7 @@
         } else if (d.type === "todo_open") {                                       // the agent goes back to a checklist with open items
           if (noteOn("todo_open")) addBlock({ t: "note", s: T("ch.todo.open", d.count || 0) }, e.turn);
         } else if (d.type === "course_check") {                                   // the watch on the course: a note to the agent, or a card for the person
-          if (noteOn("course")) addBlock({ t: "note", s: T("ch.course." + (d.stage === "card" ? "card" : d.kind === "fold" ? "fold" : "note"), String(d.problem || "")) }, e.turn);
+          if (noteOn("course")) addBlock({ t: "note", s: T("ch.course." + (d.stage === "card" ? "card" : d.kind === "fold" ? "fold" : d.kind === "diagnosis" ? "diagnosis" : "note"), String(d.problem || "")) }, e.turn);
         } else if (d.type === "script_hint") {                                      // the same long work again and again: a skill could do it
           noteItem({ build: () => scriptHint(d) });
         } else if (d.type === "completion_check") {                                // the final check found something: the agent was told, once

@@ -26,6 +26,10 @@ class JobLineTest(unittest.TestCase):
                 self.assertEqual(len(re.findall(rf'"{re.escape(key)}":', text)), 1, f"{lang} {key}")
         self.assertIn('"ch.job.unverified": "Fatto, non verificato: {0}."', I18N)
 
+    def test_the_look_at_a_failure_has_its_own_line(self):
+        self.assertIn('d.kind === "diagnosis" ? "diagnosis"', CHAT)
+        self.assertEqual(len(re.findall(r'"ch\.course\.diagnosis":', I18N)), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
