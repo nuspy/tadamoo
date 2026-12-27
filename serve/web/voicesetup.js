@@ -121,7 +121,8 @@
       input.type = "text"; input.id = `vse-python-${engine}`; input.value = setup.python.path || ""; input.autocomplete = "off"; input.spellcheck = false;
       input.placeholder = T("vse.python.ph"); lab.htmlFor = input.id; save.type = "button"; save.id = `vse-python-save-${engine}`;
       save.onclick = () => savePython(input.value.trim());
-      pf.append(lab, input, save, el("p", "vt-help", T("vse.python.src." + setup.python.source)));
+      const theirs = ["env", "stored"].includes(setup.python.source);                   // the path is asked of nobody: the field is there for who has already set one
+      pf.append(...(theirs ? [lab, input, save] : []), el("p", "vt-help", T("vse.python.src." + setup.python.source)));
       body.append(pf);
       const ul = el("ul", "vse-list");
       setup.checks.forEach(c => ul.append(item(c)));

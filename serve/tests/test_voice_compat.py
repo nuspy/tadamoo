@@ -444,7 +444,7 @@ class NotThereYetTests(Base):
         (self.data / "voice-service.json").unlink()
         status, out = self.jsonrequest("GET", "/analysis/list")
         self.assertEqual((status, out["code"]), (503, "voice_service_down"))
-        self.assertIn("has not started", out["error"])
+        self.assertIn("voice service is off", out["error"])
         self.announce(1)                                            # a port nobody listens on
         status, out = self.jsonrequest("GET", "/analysis/list")
         self.assertEqual((status, out["code"]), (503, "voice_service_down"))

@@ -48,7 +48,8 @@ Every file here is checked by `voice/tests/test_avatar_musetalk_vendor.py`: the 
 (line endings read as LF, so a Windows checkout with CRLF gives the same value; the `.npz` is read as it is). Unlike Ultralight and
 FeatherTalk, this copy is edited in place and the upstream blobs are not kept, so the table pins the committed state: a change to any file is
 deliberate and updates its row in the same commit. Files changed from upstream or from the callAPIcall snapshot: `sfd_detector.py`,
-`face_parsing/__init__.py`, `preprocessing.py` (weights read from the models folder, nothing downloaded) and the two scripts below (a comment).
+`face_parsing/__init__.py`, `preprocessing.py` (weights read from the models folder, nothing downloaded; the pose through `dwpose_onnx.py`, ours, instead of mmpose),
+`sfd/detect.py` (it no longer sets `cudnn.benchmark` for the whole program) and the two scripts below (a comment).
 
 ## Not run by the app
 
@@ -57,7 +58,7 @@ imports or starts them: the avatar worker imports the `musetalk` package only, a
 these scripts. Each carries a comment saying so. They stay as upstream's command-line entry points; if the app ever calls them, the commands
 must become `subprocess.run` with an argument list first.
 
-Size: 3201614 bytes in 81 files. The weights, `models/`, `assets/` and `data/` are not here.
+Size: 3204355 bytes in 82 files. The weights, `models/`, `assets/` and `data/` are not here.
 
 | File | SHA-256 | Bytes |
 |---|---|---|
@@ -93,6 +94,7 @@ Size: 3201614 bytes in 81 files. The weights, `models/`, `assets/` and `data/` a
 | musetalk/utils/blending.py | 31951d5ecd4ea15be50643eb70a6f0f6fcf80206826a7b62beefbe3dc0d41c04 | 7548 |
 | musetalk/utils/dwpose/default_runtime.py | bb7df18270b1ca337192faae7a416b2dea23b45e798e832caab5781f41189d06 | 1431 |
 | musetalk/utils/dwpose/rtmpose-l_8xb32-270e_coco-ubody-wholebody-384x288.py | 7c0da61ee9517ee6c97ec10dd6be592eb51501434a93fa0a8e7f3f3739b5e477 | 7364 |
+| musetalk/utils/dwpose_onnx.py | 4b29fa43c32947322840f986c8be8226df9d42fc6d31d624096cc716615787ac | 3156 |
 | musetalk/utils/face_detection/README.md | f41720c331cfb2f079b465643237904d0ce53d7365959c7f1814a582963e00a3 | 209 |
 | musetalk/utils/face_detection/__init__.py | 39b9365b1fd90ae823be551c6d55dce6b253fe1ecb015853b724eee3bdcfa470 | 196 |
 | musetalk/utils/face_detection/api.py | f16098febe99d47b8886ccad9fc75ef9aecbf3a97eb51f3b459ec8da42aa0561 | 10100 |
@@ -100,7 +102,7 @@ Size: 3201614 bytes in 81 files. The weights, `models/`, `assets/` and `data/` a
 | musetalk/utils/face_detection/detection/core.py | ba16a80fac378da9b5bbfc9c190975ab4fe153b13b0d18d892ab5bbfcbb9c71e | 4868 |
 | musetalk/utils/face_detection/detection/sfd/__init__.py | 6fbfb62eccc1a14de7c0a8cb1ca6f3c59af42479955ac08acbf548f28ec1feed | 53 |
 | musetalk/utils/face_detection/detection/sfd/bbox.py | 3ed1487243bbde8ab47c567f46ee4b177a549e31440db8d71376bffc70a7bd86 | 4279 |
-| musetalk/utils/face_detection/detection/sfd/detect.py | 2bb9e9383e6a582d216515aab36759652cb9e7800a1910a6394ff721c4291a90 | 3792 |
+| musetalk/utils/face_detection/detection/sfd/detect.py | 616da72b0b40885c69d34dfd931c65a7ce1f751f05610ac4519ac10aec3a6717 | 3984 |
 | musetalk/utils/face_detection/detection/sfd/net_s3fd.py | 80960aaefd9fb97a5e9784dc0a48bc38f43bdcaacb268782ede16a959e77a5a9 | 5291 |
 | musetalk/utils/face_detection/detection/sfd/sfd_detector.py | 60fc0b2e3a360f99968bc8a7921072f8e1aff4c42ad400f7a766ce4fb7487641 | 1843 |
 | musetalk/utils/face_detection/models.py | 2cde93a32467b9c5cfd009499c917afe8c89f512622237c2d865ba8fbb8a37e9 | 8619 |
@@ -108,7 +110,7 @@ Size: 3201614 bytes in 81 files. The weights, `models/`, `assets/` and `data/` a
 | musetalk/utils/face_parsing/__init__.py | be3d38ee86271499a1663ea3307a8f5926d5c5cbf12e4f86290262b77b3f0f1d | 4809 |
 | musetalk/utils/face_parsing/model.py | 05d69d1bd77fbca7b537602fe3f7851e8b2e1a3ea0279f383b4223598157e2d2 | 10676 |
 | musetalk/utils/face_parsing/resnet.py | a3419dabeff41c535e24f4d056b054c1bfc70d56f9ee430808b440005cc3189f | 3706 |
-| musetalk/utils/preprocessing.py | 02c2f8c54830521e468d3d22e988a2a9b0aa9738662d1eda45727fb46d1b045d | 7018 |
+| musetalk/utils/preprocessing.py | efce2211ec83d4c4389bc2d940287bc232d6ffa241648498df5d518639707e8c | 6411 |
 | musetalk/utils/training_utils.py | 90f678c9ba7cfcb4d7097608d0a35342e1513864013cc5957b50083c21e90e8c | 12167 |
 | musetalk/utils/utils.py | 34c4cbc5771d9fa7d2f0d3c23f27298b79f7a356ec286387c42b36cfec038b0c | 11775 |
 | musetalk/whisper/audio2feature.py | 8a8ec3a934ef59484417ba64d95c3de6d72d9a49eb07fb3f68d67a740faacf76 | 4859 |

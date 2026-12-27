@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 
 from .language_follow import iso
-from .language_names import parse_language_command
+from .language_names import _BACK as BACK, parse_language_command
 
 # codice interno -> parametri lingua/voce. `lang` e' la stringa passata a Handy
 # TTS (identica a quella usata dal phone server: en-us/fr-fr/pt-br, ecc.).
@@ -169,7 +169,7 @@ def parse_command(text: str) -> dict | None:
         return {"kind": "brain", "mode": "harness"}
     if _BRAIN_DIRECT.search(t):
         return {"kind": "brain", "mode": "direct"}
-    if _BRAIN_AUTO.search(t):
+    if _BRAIN_AUTO.search(t) and not BACK.search(t):            # "torna automatico", "back to automatic": the language; "passa all'automatico": the brain
         return {"kind": "brain", "mode": "auto"}
 
     # Nuova conversazione: comando corto e specifico.

@@ -316,7 +316,7 @@ class ProxyTests(ServerBase):
         (self.data / "voice-service.json").unlink()
         code, out = self.call("GET", "/status")
         self.assertEqual((code, out["error"]["code"]), (503, "voice_service_down"))
-        self.assertIn("has not started", out["error"]["message"])
+        self.assertIn("voice service is off", out["error"]["message"])
 
     def test_a_refusal_of_the_service_comes_through_with_its_status(self):
         voice_service.token_path().write_text("a-different-token", encoding="utf-8")

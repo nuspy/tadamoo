@@ -251,14 +251,15 @@
     inp.type = "text"; inp.id = "vtr-python-" + engine; inp.autocomplete = "off"; inp.spellcheck = false; lab.htmlFor = inp.id;
     inp.value = pyText[engine] !== undefined ? pyText[engine] : s.python.path;
     inp.oninput = () => { pyText[engine] = inp.value; };
-    const where = s.python.source === "settings" ? T("vtr.python.src.settings") : s.python.source === "env" ? T("vtr.python.src.env", s.python.env) : T("vtr.python.src.none", s.python.env);
-    f.append(lab, inp, el("p", "vt-help", T("vtr.python.help") + " " + where));
+    const where = s.python.source === "settings" ? T("vtr.python.src.settings") : s.python.source === "env" ? T("vtr.python.src.env", s.python.env) : T(s.python.source === "app" ? "vtr.python.src.app" : "vtr.python.src.none");
+    const theirs = ["settings", "env"].includes(s.python.source);                         // the path is asked of nobody: the field is there for who has already set one
+    if (theirs) f.append(lab, inp, el("p", "vt-help", T("vtr.python.help") + " " + where)); else f.append(el("p", "vt-help", where));
     const save = el("button", "btn", T("vtr.python.save")); save.type = "button"; save.id = "vtr-python-save-" + engine; save.disabled = working[engine] === "save";
     save.onclick = () => savePython(engine, inp.value.trim());
     const probe = el("button", "btn", working[engine] === "probe" ? T("vtr.env.checking") : T("vtr.env.check")); probe.type = "button"; probe.id = "vtr-env-" + engine;
     probe.disabled = working[engine] === "probe" || !s.python.path;
     probe.onclick = () => loadSetup(engine, true);
-    const nav = el("div", "vtr-nav"); nav.append(save, probe);
+    const nav = el("div", "vtr-nav"); nav.append(...(theirs ? [save] : []), probe);
     d.append(el("h5", "vtr-sub", T("vtr.python.title")), f, nav);
     if (s.environment) d.append(el("h5", "vtr-sub", T("vtr.env.title")), s.environment.length ? checkList(s.environment) : el("p", "vtr-text", T("vtr.env.none")));
     // the export for the phone

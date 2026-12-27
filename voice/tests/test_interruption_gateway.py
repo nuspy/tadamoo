@@ -102,7 +102,7 @@ class Run:
             if isinstance(data, bytes):
                 self.pcm += 1
                 if slow:
-                    time.sleep(0.001)
+                    time.sleep(0.03)                       # faster than any phone still, but the speech over it is heard before all the audio has gone
                 if during and self.pcm == 2:
                     fire()
             elif not during and json.loads(data)["type"] == "done":

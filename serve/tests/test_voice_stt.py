@@ -95,7 +95,7 @@ class SpeechTests(unittest.TestCase):
             with self.assertRaises(SpeechError) as got:
                 call()
             self.assertEqual(got.exception.kind, "unavailable")
-            self.assertIn("has not started", got.exception.reason)
+            self.assertIn("voice service is off", got.exception.reason)
 
     def test_the_file_goes_as_multipart_with_the_token_and_the_language_hint(self):
         self.assertEqual(self.speech.transcribe(self.audio, "it"), "hello there")
