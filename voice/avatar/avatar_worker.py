@@ -126,7 +126,19 @@ PARSING_MODE = "jaw"
 # worker chiede mentre elabora, ed e' quella che spinge il driver a sfrattare
 # in shared una fetta del modello LLM (con crollo da 114 a 10 token/s,
 # misurato). Sotto 4 il margine sul tempo reale si assottiglia troppo.
-BATCH_SIZE = 4
+#
+# Quel margine c'e' su una scheda grande. Su una RTX 4090 da portatile (76 SM) 4 da' 22 fps, sotto il tempo reale, e 8 ne da' 32 (174 e 247 ms a
+# blocco): il costo e' quasi tutto il lancio dei kernel, uguale per 4 e per 8 fotogrammi. Sotto i 160 SM si va quindi a 8. AVATAR_BATCH decide a mano.
+def _batch_size() -> int:
+    wanted = os.environ.get("AVATAR_BATCH", "")
+    if wanted.isdigit() and int(wanted) > 0:
+        return int(wanted)
+    if not torch.cuda.is_available():
+        return 4
+    return 4 if torch.cuda.get_device_properties(0).multi_processor_count >= 160 else 8
+
+
+BATCH_SIZE = _batch_size()
 
 
 def _limita_altezza(frame, altezza: int):
