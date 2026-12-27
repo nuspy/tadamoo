@@ -7,9 +7,9 @@ finti: nessun modello reale e nessuna GPU. Dove una cosa non è fatta, o è fatt
 
 | Dove | Che cosa contiene | Stato |
 |---|---|---|
-| Questo ramo | lunghezza dichiarata, difetti di Target Loop e Risposta lunga, compattazione, registro del lavoro, run in background, rimandi finché c'è progresso | fatto, test verdi |
+| Questo ramo | lunghezza dichiarata, difetti di Target Loop e Risposta lunga, compattazione, registro del lavoro, run in background, rimandi finché c'è progresso, diagnosi dei fallimenti che si ripetono, domande dell'agente che non richiedono la persona | fatto, test verdi |
 | Ramo `fix/technical-session-and-completion` (altra sessione, 2 commit) | sessione tecnica in cloud (`tadamoo/llm/technical.py`), i sette difetti di «Lavora fino in fondo» | **unito qui** (commit `merge:`) |
-| Nessuno | un solo controllo di fine giro al posto della catena, risposta alle domande del modello, diagnosi dei fallimenti, pannello unico al posto dei due pulsanti | non fatto |
+| Nessuno | un solo controllo di fine giro al posto della catena, contratto scritto solo quando serve, pannello unico al posto dei due pulsanti, rimozione del Target Loop come funzione a parte | non fatto (sezione 6) |
 
 L'unione ha avuto un solo conflitto, in `_summarizer` di `tadamoo/stack.py`, risolto tenendo la finestra della sessione anche in cloud.
 
@@ -36,6 +36,8 @@ L'unione ha avuto un solo conflitto, in `_summarizer` di `tadamoo/stack.py`, ris
 | Un solo rimando anche quando l'agente lavora ancora | rimandi finché i fatti mostrano lavoro nuovo; stesso rilievo due volte di fila: si dice alla persona | `agent_loop.py` | `test_completion_rounds.py` |
 | Dopo un'aggiunta in corsa il controllo legge solo le parole aggiunte | legge la richiesta e ogni aggiunta, in ordine | `agent_loop.py` | `test_completion_rounds.py` |
 | Obiettivo e controllo su ogni messaggio del Target Loop | i messaggi del loop non ne ricevono: li giudica il loop | `agent_loop.py`, `target.py` | `test_completion_rounds.py` |
+| Un fallimento che si ripete riceveva solo una nota e poi la scheda alla persona | tra la nota e la scheda, una diagnosi esplicita fatta fuori dalla conversazione dà causa e un'altra strada; il codice scarta una «strada» che ripete la chiamata fallita | `tadamoo/job/unblock.py`, `course.py` | `test_job_unblock.py` |
+| L'agente si fermava a chiedere cose già scritte nella richiesta o che poteva leggere da sé | la domanda è risolta con le parole della persona citate alla lettera, o con il passo per leggere il fatto; permessi, denaro, segreti, conferme e azioni irreversibili vanno sempre alla persona | `tadamoo/job/answer.py`, `agent_loop.py`, `planner_tools.py` | `test_job_answer.py` |
 | I sette difetti di «Lavora fino in fondo», sessione tecnica in cloud | dal ramo dell'altra sessione, unito | `completion.py`, `agent_loop.py`, `llm/technical.py` | `test_completion.py`, `test_technical_place.py` |
 
 Non corretto: una traduzione lunga dentro il Target Loop (non riprodotta).
@@ -110,6 +112,24 @@ acceso, e un controllo che ha girato e ha detto sì: un controllo non eseguito (
 già fatta, o un file cambiato). Una risposta senza lavoro, le stesse chiamate, o lo stesso rilievo due volte di fila dopo il lavoro
 chiudono i rimandi, e ciò che resta è detto alla persona. Non c'è un numero fisso; valgono i limiti e le guardie anti-loop di ogni giro.
 
+**Un fallimento che si ripete** (`tadamoo/job/unblock.py`). Quando lo stesso strumento fallisce allo stesso modo, o le chiamate
+falliscono in fila, l'agente riceve prima una nota con i fatti, come prima. Se il fallimento torna, prima della scheda alla persona
+una chiamata a parte legge solo la richiesta, il problema contato dal codice e le ultime sei chiamate fallite, e riempie un modulo:
+causa, perché la stessa strada non può riuscire, un'altra strada, il primo passo, come capire che ha funzionato. L'agente la riceve
+come consiglio, non come ordine tuo. Il codice la scarta se non nomina un'altra strada o se il primo passo ha quasi le stesse parole
+di una chiamata fallita. Una volta sola per fallimento: se torna ancora, arriva la scheda. La chiede al modello della funzione
+`planner`, al livello di ragionamento di `fx_course_diagnosis`; l'uso `course_diagnosis` la spegne.
+
+**Una domanda che non richiede te** (`tadamoo/job/answer.py`). Con l'interruttore acceso, quando l'agente vuole chiederti qualcosa
+(con `ask_user`, o chiudendo la risposta con una domanda) una chiamata a parte legge le tue parole in questa richiesta e le domande.
+Tre esiti per domanda: già detto da te (con le tue parole esatte citate), un fatto che l'agente può leggere con i suoi strumenti
+(con il primo passo), oppure tuo. Decide il codice: una conferma sì/no, un segreto, ciò che nomina altre persone, e ogni domanda che
+parla di permessi, denaro, invii, pubblicazioni, installazioni o cose che non si annullano non viene nemmeno mostrata a quella
+chiamata e arriva a te. Una citazione vale solo se è nelle tue parole così come le hai scritte, ha almeno tre parole e riguarda la
+domanda; la risposta a una scelta deve essere una delle opzioni offerte. Una scheda è risolta solo se lo sono tutte le sue domande.
+Una domanda risolta e ripetuta arriva a te. Al massimo tre esami per richiesta. Ogni domanda risolta è scritta nella chat con la
+fonte, e nel registro di audit. L'uso `question_answer` la spegne.
+
 **La lunghezza** (`tadamoo/job/length.py`, `docs/job-length.md`). Una lunghezza dichiarata è un obiettivo con una banda (0,8–1,25;
 0,97–1,03 se «esattamente»). Ogni parte è tenuta alla sua quota prima di essere consegnata; alla fine il testo è rimisurato. Fuori
 banda la richiesta chiude `incomplete` con i numeri, anche quando il modello ha scritto con `write_long` e ha risposto «fatto».
@@ -125,13 +145,16 @@ testo con lunghezza dichiarata solo perché sta in una risposta.
 
 1. Un solo controllo di fine giro al posto della catena (gate, lista, controllo, hook), con una nota sola.
 2. I rimandi finché c'è progresso valgono per il controllo finale; gate, lista e hook hanno ancora ciascuno il suo conto.
-3. L'anti-fallimento continuo come diagnosi esplicita (punto 5): oggi restano le note e la scheda di `course.py`.
-4. Risposta dell'harness alle domande a cui il modello può rispondere da sé, con fonte citata.
-5. Diagnosi esplicita dei fallimenti che si ripetono, con un'alternativa data al modello.
-6. Pannello unico e rimozione dei due pulsanti; Target Loop dentro la conversazione.
-7. Contratto scritto solo quando serve; giudizio solo su ciò che le prove non chiudono.
-8. Voce e app mobile: mostrano già il motivo di un esito incompleto, non la riga nuova.
-9. Rilascio delle celle dello slot tecnico (motore), tetto di spesa, misure sui fornitori.
+3. Contratto scritto solo quando serve; un registro unico delle prove; giudizio solo su ciò che le prove non chiudono.
+4. Pannello unico e rimozione dei due pulsanti; Target Loop dentro la conversazione.
+5. Voce e app mobile: mostrano già il motivo di un esito incompleto, non la riga nuova.
+6. Rilascio delle celle dello slot tecnico (motore), tetto di spesa, misure sui fornitori.
+
+Perché i punti 1–4 non sono fatti qui. I punti 1 e 3 cambiano ciò che il giudice legge e la nota che l'agente riceve: nel piano sono
+passi da validare con un modello reale (i 22 casi rifatti a mano), che qui non c'è. I punti 1 e 2 cambiano il comportamento che i
+test esistenti di gate, lista e hook fissano, e il punto 4 toglie due funzioni con i loro 78 test: AGENTS.md riserva queste
+decisioni al manutentore. Le due funzioni nuove (diagnosi e domande) sono provate solo con modelli finti: quanto spesso la diagnosi
+propone davvero un'altra strada, e quanto spesso una domanda viene risolta bene, si vede solo con il modello reale.
 
 ## 7. Da provare con il modello reale
 
@@ -146,12 +169,17 @@ Le prove che richiedono la sessione tecnica (compattazione in una chiamata, riga
   nota rispetto a prima.
 - La riga `[server] kv` dopo una chiamata tecnica: quanta VRAM resta occupata a slot fermo. È il dato che decide il rilascio.
 - Un Target Loop con Stop dalla chat, e uno che non può riuscire: si deve fermare per stallo.
+- Una richiesta che fallisce sempre allo stesso modo (un file che non c'è): dopo la prima nota deve arrivare la diagnosi con un'altra
+  strada, e solo dopo la scheda. Da guardare: se la strada proposta è davvero diversa, e quanto costa la chiamata.
+- Una richiesta che dice già la lingua o il formato, a un modello che lo chiede lo stesso: la domanda deve essere risolta con le
+  tue parole citate, e la chat lo deve dire. Una domanda di gusto, o un «posso cancellare?», deve arrivare a te.
 - Su 16 GB: se lo slot tecnico entra all'avvio (`the side slot did not fit` nel log); senza slot gli usi che lo richiedono non partono.
 
 ## 8. Test
 
-- Nuovi, tutti con modelli finti: `tests/test_job_length.py` (23), `tests/test_job_record.py` (35), `tests/test_longform_fixes.py`
-  (21), `tests/test_compaction_room.py` (7), `tests/test_target_fixes.py` (31), `serve/tests/test_job_page.py` (2), uno in
+- Nuovi, tutti con modelli finti: `tests/test_job_length.py` (23), `tests/test_job_record.py` (38), `tests/test_longform_fixes.py`
+  (21), `tests/test_compaction_room.py` (7), `tests/test_target_fixes.py` (31), `tests/test_completion_rounds.py` (8),
+  `tests/test_job_unblock.py` (12), `tests/test_job_answer.py` (21), `serve/tests/test_job_page.py` (4), uno in
   `tests/test_agent_gui_api.py`. Nessun test esistente è stato tolto o cambiato.
 - Cartella `tests/` intera su Linux (esclusa `tests/core`, che richiede il motore compilato): 7.381 passati. Falliscono 19 test e 3
   file non si caricano: gli stessi che falliscono su `22e369d` (percorsi di Windows, programmi non installati qui), più
