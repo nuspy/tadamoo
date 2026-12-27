@@ -69,3 +69,79 @@ def test_write_long_holds_a_stated_length_that_fits_one_reply(tmp_path):
     assert length.check(long_file(tmp_path), length.target(3000)).respected
     session, ev, built = session_with(tmp_path / "b", SessionModel(estimate=300, plan_chunks=1))
     assert "write it yourself" in str(built.agent.tools.execute("write_long", {"brief": "A short note"}))      # no length stated: left to the model
+
+
+# -- a part whose call failed --------------------------------------------------------------------------------------------------
+
+PART = 400
+
+
+def failing(at, error, times=1):
+    """A model whose call number `at` fails `times` times with `error`, then answers."""
+    left = [times]
+
+    def script(n, messages):
+        if n >= at and left[0] > 0:
+            left[0] -= 1
+            raise error
+        return Model.reply(messages), "stop"
+    return Model(script)
+
+
+def write(model, waits=(0.0, 0.0, 0.0)):
+    la = lf.LongAnswer(model, spec_for(outline=outline(PART, PART, PART), target_words=3 * PART), clock=iter(range(10 ** 6)).__next__)
+    la.waits = waits
+    return la, [e for e in la.run() if e is not None]
+
+
+def test_a_part_whose_call_failed_for_a_reason_waiting_can_cure_is_asked_again():
+    model = failing(2, TadamooError(503, "the provider is overloaded"), times=2)
+    la, events = write(model)
+    done = events[-1]
+    assert done["event"] == "done" and done["stopped"] == "" and done["segments"] == done["of"] == len(la.parts) >= 2
+    tries = [e for e in events if e["event"] == "retrying"]
+    assert [(e["index"], e["attempt"]) for e in tries] == [(2, 1), (2, 2)] and "overloaded" in tries[0]["error"]
+    assert len(model.calls) == done["of"] + 2
+
+
+def test_a_provider_that_cannot_be_reached_is_asked_again_too():
+    la, events = write(failing(1, TadamooError(0, "cannot reach the server")))
+    assert events[-1]["segments"] == events[-1]["of"] and events[-1]["stopped"] == "" and len([e for e in events if e["event"] == "retrying"]) == 1
+
+
+def test_a_request_the_provider_will_always_refuse_is_not_asked_again():
+    model = failing(2, TadamooError(401, "invalid api key"), times=9)
+    with pytest.raises(TadamooError, match="invalid api key"):
+        write(model)
+    assert len(model.calls) == 2
+
+
+def test_the_tries_end_and_the_failure_is_the_providers_own():
+    model = failing(2, TadamooError(503, "down"), times=9)
+    with pytest.raises(TadamooError, match="down"):
+        write(model, waits=(0.0, 0.0))
+    assert len(model.calls) == 1 + 3                                    # the part, and one more call for each wait
+
+
+def test_a_stop_ends_the_waiting():
+    model = failing(2, TadamooError(503, "down"), times=9)
+    la = lf.LongAnswer(model, spec_for(outline=outline(PART, PART, PART), target_words=3 * PART), clock=iter(range(10 ** 6)).__next__)
+    la.waits = (30.0,)
+    seen = []
+    for e in la.run():
+        if e is not None:
+            seen.append(e)
+            if e["event"] == "retrying":
+                la.cancel.set()
+    assert seen[-1]["event"] == "done" and seen[-1]["stopped"] == "cancelled" and len(la.parts) == 1
+
+
+def test_a_short_technical_call_that_fails_is_not_waited_for():
+    class Down(Script):
+        def _estimate(self, messages, last):
+            raise TadamooError(503, "down")
+    model = Down()
+    f = flow(model, hint_words=27000)
+    events, done = run_flow(f)
+    assert len(model.of("estimate")) == 1 and not [e for e in events if e["event"] == "retrying"]
+    assert [e for e in events if e["event"] == "estimate"][0]["source"] == "rule" and done["segments"] == 3

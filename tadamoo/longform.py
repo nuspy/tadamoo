@@ -36,6 +36,7 @@ SAMPLING_FIELDS = ("temperature", "top_p", "top_k", "min_p", "repetition_penalty
                    "seed", "reasoning_effort")      # the request's own sampling and thinking level, passed on to every call that writes
 SIDE_TIMEOUT_S = 180.0                  # a short technical call is not waited for longer than this
 STOP_SHORT_SEGMENTS = 2                 # a written text stops after this many segments in a row under half their target
+FAILURE_WAITS = (2.0, 5.0, 15.0, 30.0, 60.0)     # seconds before each new try of a part whose call failed for a reason waiting can cure
 REPLAN_PARTS = 3                        # the parts whose middle share of what they were asked decides a new part size
 
 BLOCK_KINDS = ("FM", "CODE", "MATH", "HTML", "REF")     # markers that stand alone on a line and keep their order
@@ -1149,6 +1150,7 @@ class LongAnswer:
         self.parts: List[str] = []                  # accepted segments, markers restored, in order
         self.title = ""
         self._at = 0                                # the segment being written (1-based), 0 while planning
+        self.waits: Tuple[float, ...] = FAILURE_WAITS
         self.asked_words = 0                        # the length the request stated, set by the caller that knows it: the text is then held to it (tadamoo/job/length.py)
         self._truncated = False
 
@@ -1158,7 +1160,6 @@ class LongAnswer:
               response_format: Optional[Dict[str, Any]] = None) -> Iterator[Any]:
         """Yields None or a segment_progress event while the model writes; returns (text, finish). A `side` call is a short technical
         one: sampling off, the side session's fields added, and `response_format` constrains the reply."""
-        out: "queue.Queue[Tuple[str, Any]]" = queue.Queue()
         text: List[str] = []
 
         def on_delta(kind: str, piece: str) -> None:
@@ -1168,7 +1169,7 @@ class LongAnswer:
             if kind == "content":
                 text.append(piece)
 
-        def work() -> None:
+        def work(out: "queue.Queue[Tuple[str, Any]]") -> None:
             try:
                 if side:
                     result = self.client.chat_completion(messages=messages, max_tokens=max_tokens, temperature=0.0, response_format=response_format,
@@ -1182,29 +1183,52 @@ class LongAnswer:
                 out.put(("done", result))
             except BaseException as exc:                 # handed to the caller's thread
                 out.put(("error", exc))
-        thread = threading.Thread(target=work, daemon=True, name="longform-call")
-        thread.start()
-        last = 0.0
+        attempt = 0
         while True:
-            try:
-                kind, value = out.get(timeout=0.5)
-            except queue.Empty:
-                now = self.clock()
-                if now - last >= 1.0 and not side:
-                    last = now
-                    yield {"event": "segment_progress", "index": self._at, "words": sum(len(p.split()) for p in text)}
-                else:
-                    yield None
-                continue
-            break
-        if kind == "error":
+            text.clear()
+            out: "queue.Queue[Tuple[str, Any]]" = queue.Queue()
+            threading.Thread(target=work, args=(out,), daemon=True, name="longform-call").start()
+            last = 0.0
+            while True:
+                try:
+                    kind, value = out.get(timeout=0.5)
+                except queue.Empty:
+                    now = self.clock()
+                    if now - last >= 1.0 and not side:
+                        last = now
+                        yield {"event": "segment_progress", "index": self._at, "words": sum(len(p.split()) for p in text)}
+                    else:
+                        yield None
+                    continue
+                break
+            if kind != "error":
+                break
             from tadamoo.client import StreamCancelled
             if isinstance(value, StreamCancelled) or self.cancel.is_set():
                 raise Cancelled()
-            raise value
+            wait = self._wait_before_retry(value, attempt, side)
+            if wait is None:
+                raise value
+            attempt += 1
+            yield {"event": "retrying", "index": self._at, "attempt": attempt, "of": len(self.waits), "wait_s": wait, "error": str(value)[:200]}
+            until = time.monotonic() + wait
+            while time.monotonic() < until:
+                if self.cancel.wait(max(0.0, min(0.5, until - time.monotonic()))):
+                    raise Cancelled()
+                yield None
         choice = value["choices"][0]
         self.totals.add(value.get("usage") or {})
         return (choice["message"].get("content") or "", choice.get("finish_reason") or "stop")
+
+    def _wait_before_retry(self, failure: BaseException, attempt: int, side: bool) -> Optional[float]:
+        """How long to wait before asking again for a call that failed, or None when it is not asked again: a short technical call has a
+        fallback of its own, and only a failure that waiting can cure (the provider unreachable, busy, loading, a server fault) is worth
+        another try, as for the conversation's own calls (tadamoo/error_classifier.py)."""
+        from tadamoo import error_classifier
+        from tadamoo.client import TadamooError
+        if side or attempt >= len(self.waits) or not isinstance(failure, TadamooError):
+            return None
+        return self.waits[attempt] if error_classifier.classify(failure.status, str(failure)) == error_classifier.TRANSIENT else None
 
     def _complete(self, messages: List[Dict[str, Any]], cap: int) -> Iterator[Any]:
         """One part, continued when the limit or a mid-sentence end cut it. Returns (text, finish, continuations)."""
