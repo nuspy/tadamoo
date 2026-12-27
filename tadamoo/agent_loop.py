@@ -22,6 +22,8 @@ from tadamoo.audit import AuditLedger
 from tadamoo.local_time import local_now, local_time_line  # noqa: F401 - also imported from here
 from tadamoo.checkpoints import CheckpointManager, call_paths
 from tadamoo.completion import NOTHING_ASKED, call_lines, note as final_check_note
+from tadamoo.job import answer as own_answer
+from tadamoo.questions import answer_label
 from tadamoo.target import is_loop_message
 from tadamoo.tool_list import USE as USE_TOOL, unwrap as unwrap_use_tool
 from tadamoo.step_log import StepLog
@@ -51,6 +53,7 @@ EMPTY = "empty"            # the model's thinking used the whole output and no a
 DEGENERATE = "degenerate"  # the model's output fell into a repetition loop, also after a second try
 SUSPENDED = "suspended"   # put aside at a safe point for something more urgent; it can go on from where it stands
 ASKED = "asked"       # the turn ended on a question for the person; their answer is the next message
+MAX_QUESTION_LOOKS = 3     # looks, for one request, at whether a question of the agent needs the person at all (tadamoo/job/answer.py)
 GAVE_UP = "gave_up"   # the failed attempts reached the limit the person set: the request ends as failed and the person is told
 GAVE_UP_NOTICE = "Stopped after {attempts} failed attempts (the limit is {limit}). What was done so far is kept; look at it before trying again."
 VERIFY_FAILED = "verify_failed"   # the project's checks still failed after the fixes allowed, or could not be run
@@ -277,6 +280,8 @@ class AgentLoop:
         self.empty_deferred = False               # the latest run ended empty and left the second try to the session
         self.completion: Optional[Callable[..., str]] = None      # "work until done": what the final check found (a part missing, a named thing replaced), or "" (tadamoo/completion.py)
         self.objective: Optional[Callable[[str], List[str]]] = None      # "work until done": the outcomes a request asks for, written when it starts and read again at its end
+        self.answerer: Optional[Callable[..., Dict[str, Dict[str, Any]]]] = None      # "work until done": which of the agent's questions need not go to the person (tadamoo/job/answer.py)
+        self._own_card = False                    # the question being put is the harness's own card, never the agent's
         self._objective_writer: Optional[threading.Thread] = None
         self.refresh_window: Optional[Callable[[], None]] = None      # asks the server for the context again and sets the budget by it (tadamoo/stack.py)
         self._window_asked = 0.0
@@ -353,6 +358,8 @@ class AgentLoop:
         self._check_calls, self._check_changes = 0, 0     # the calls that had run and the file changes recorded when the final check last sent the agent back
         self._last_finding, self._same_finding = "", 0    # what it found then, and how many times in a row it found the same after new work
         self._loop_step = False                   # the request in hand is a message of the Target Loop, whose own judge checks it
+        self._question_looks = 0                  # looks at the agent's questions made for this request
+        self._settled: set = set()                # the questions settled without the person in this request: asked again, they go to the person
         self._hinted: set = set()                 # failures a lesson was already shown for in this request
         asker = getattr(getattr(self, "tools", None), "limit_ask", None)
         if asker is not None:
@@ -513,7 +520,11 @@ class AgentLoop:
             ask = self.tools.get("ask_user")
             if ask is not None:
                 self._emit({"type": "course_check", "kind": action.kind, "stage": "card", "problem": action.problem[:200]})
-                said = ask.handler(**action.card())
+                self._own_card = True
+                try:
+                    said = ask.handler(**action.card())
+                finally:
+                    self._own_card = False
                 if self._end_turn:
                     self._end_turn, self.stop_reason = False, ASKED
                     return True
@@ -1680,6 +1691,8 @@ class AgentLoop:
             self._emit({"type": "todo_open", "count": len(todo.open_items())})
             self._audit("todo_open", {"count": len(todo.open_items())})
             return True
+        if self._own_question(content):
+            return True
         if getattr(getattr(self.tools, "limit_ask", None), "left_waiting", False):
             self._completion_closed = True                    # the person left this request for a tool that is being developed: it is undone by their choice, not by the agent's
         if self._loop_step:
@@ -1718,6 +1731,77 @@ class AgentLoop:
         self.append({"role": "user", "content": f"[harness] {reason}\nContinue the work, then answer again.", "note": True})
         self._emit({"type": "stop_denied", "final": False, "n": self._stop_denials, "reason": reason[:300]})
         self._audit("stop_denied", {"final": False, "denials": self._stop_denials})
+        return True
+
+    def _person_words(self) -> str:
+        """What the person wrote for the request in hand, after their earlier messages of this conversation: where a question of the agent
+        may already have its answer."""
+        now = self._request_words()
+        earlier = [said for said in self.asked if said.strip() and said not in now]
+        return "\n".join(earlier + [now])
+
+    def _look_at_questions(self, questions: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+        """question id -> what settles it without the person, when every one of `questions` is settled so; else {}. Never for the harness's
+        own cards, a step of the Target Loop or a subagent, never for a question already settled once in this request, and at most
+        MAX_QUESTION_LOOKS times for a request."""
+        if self.answerer is None or self._own_card or self._loop_step or self.subagent or self._question_looks >= MAX_QUESTION_LOOKS:
+            return {}
+        if any(own_answer.plain(q["text"]) in self._settled for q in questions):
+            return {}
+        self._question_looks += 1
+        try:
+            found = self.answerer(questions, self._person_words())
+        except Exception:
+            self._audit("question_look_error", {"traceback": traceback.format_exc()[-4000:]})
+            return {}
+        if len(found) != len(questions):
+            return {}
+        for n, q in enumerate(questions):
+            item = found[q["id"]]
+            words = item["source"] == own_answer.PERSON_WORDS
+            said = answer_label(q, item["answer"]) if words else item["first_step"]
+            self._settled.add(own_answer.plain(q["text"]))
+            event = {"source": item["source"], "question": str(q["text"])[:300], "answer": said[:300], "quote": item.get("quote", "")[:300], "first": n == 0}
+            self._emit({"type": "question_settled", **event})
+            self._audit("question_settled", event)
+        return found
+
+    @staticmethod
+    def _settled_lines(questions: List[Dict[str, Any]], found: Dict[str, Dict[str, Any]]) -> str:
+        lines = []
+        for n, q in enumerate(questions, 1):
+            item = found[q["id"]]
+            if item["source"] == own_answer.PERSON_WORDS:
+                lines.append(f'{n}. {str(q["text"])[:200]} -> {answer_label(q, item["answer"])} (the person already said it: "{item["quote"]}")')
+            else:
+                lines.append(f'{n}. {str(q["text"])[:200]} -> a fact you can read yourself. First step: {item["first_step"]}')
+        return "\n".join(lines)
+
+    def settle_questions(self, payload: Dict[str, Any]) -> Optional[str]:
+        """For `ask_user`: the text the model reads in place of the person's answer when none of its questions needs the person (their own
+        words already answer it, or it is a fact the agent can read by itself); None when the card goes to the person."""
+        questions = payload.get("questions") or []
+        found = self._look_at_questions(questions) if questions else {}
+        if not found:
+            return None
+        return ("The questions were not put to the user: a separate look, made outside this conversation, found that they need not be.\n"
+                + self._settled_lines(questions, found)
+                + "\nGo on with these. The look is advice, not the user's order: if it does not settle a question, ask that question again and the user will be asked.")
+
+    def _own_question(self, content: str) -> bool:
+        """The answer ends on a question for the person: when their own words already answer it, or it is a fact the agent can read by
+        itself, a hidden message says so and the model works again (True)."""
+        last = next((line.strip() for line in reversed((content or "").splitlines()) if line.strip()), "")
+        if not last.endswith(("?", "？")):
+            return False
+        question = {"id": "q1", "kind": "free", "text": last[-own_answer.QUESTION_CHARS:], "options": []}
+        found = self._look_at_questions([question])
+        if not found:
+            return False
+        self.append({"role": "user", "content": "[harness] Your answer ended on a question for the person. A separate look, made outside this conversation, found that it need "
+                                                 "not wait for them.\n" + self._settled_lines([question], found)
+                                                 + "\nGo on with the work. The look is advice, not the person's order: if it does not settle the question, ask it again and "
+                                                 "the person will be asked.", "note": True})
         return True
 
     def _say_not_checked(self, reason: str) -> None:

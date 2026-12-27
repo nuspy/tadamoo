@@ -24,7 +24,8 @@ REQUEST_CHARS = 20_000
 REASON_CHARS = 600
 WRITES = frozenset(("write_file", "edit_file", "docx_edit", "docx_create", "xlsx_edit", "xlsx_create", "pptx_edit", "pptx_create", "pdf_edit",
                     "write_output_file", "publish_output_file", "write_long"))
-SENT_BACK = {"completion_check": "the final check", "todo_open": "the checklist", "stop_denied": "a stop hook"}     # events that mean the agent was sent back to work
+SENT_BACK = {"completion_check": "the final check", "todo_open": "the checklist", "stop_denied": "a stop hook",
+             "question_settled": "a question that did not need the person"}     # events that mean the agent was sent back to work
 ENDED_BADLY = {"answer_empty": "the model produced no answer", "answer_degenerate": "the output fell into a repetition loop",
                "tool_call_cut": "a tool call was cut by the output limit"}
 
@@ -61,7 +62,7 @@ class Job:
             done = event.get("status") == "completed"
             self.failed += 0 if done else 1
             self.writes += 1 if done and event.get("name") in WRITES else 0
-        elif kind in SENT_BACK and not event.get("final"):
+        elif kind in SENT_BACK and not event.get("final") and event.get("first", True):
             self._back(SENT_BACK[kind])
         elif kind == "gate" and event.get("decision") == "retry":
             self._back("the project's checks")

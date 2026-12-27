@@ -1027,6 +1027,11 @@ def register_ask_tool(registry: ToolRegistry, agent: Any, question: Callable[[Di
             payload = guard.check({"questions": questions, "intro": intro}, getattr(agent, "last_user_text", ""))
         except QuestionError as exc:
             return str(exc)
+        settle = getattr(agent, "settle_questions", None)
+        settled = settle(payload) if settle is not None else None
+        if settled is not None:                       # none of them needs the person: their own words answer it, or the agent can read it
+            guard.not_put(payload)
+            return settled
         said = question({"mode": "question", "kind": "questions", **payload, "question": summary(payload), "options": []})
         notes = " ".join(payload["notes"])
         if said is not None:

@@ -234,6 +234,9 @@ class _Current:
     def request_end_turn(self) -> None:
         self._agent.request_end_turn()
 
+    def settle_questions(self, payload: Dict[str, Any]) -> Optional[str]:
+        return self._agent.settle_questions(payload)
+
 
 def file_ref(kept: Dict[str, Any], session: str) -> Dict[str, Any]:
     """What a message that stands for a text kept as a file carries for the page (serve/agent_sessions.py `_transcript`) and the file tools."""
