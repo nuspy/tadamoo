@@ -493,6 +493,38 @@ def plan(entry_id: str, dest: str | None = None, folders: list[str] | None = Non
     return out
 
 
+def other_folders() -> list[str]:
+    """Where a model may already be on this PC, besides the folder it is asked in: TaDaMoo's own folders (the one used before the person chose another included) and the
+    download folder of Hugging Face."""
+    from serve import models, userdata, voice_settings
+    out = [str(userdata.path("voice-models")), voice_settings.default_models_dir(), voice_settings.models_dir(), *models.dirs()]
+    hub = os.environ.get("HF_HUB_CACHE") or os.path.join(os.environ.get("HF_HOME") or os.path.join(os.path.expanduser("~"), ".cache", "huggingface"), "hub")
+    return [d for d in dict.fromkeys(os.path.abspath(x) for x in [*out, hub]) if os.path.isdir(d)]
+
+
+def same_size(sizes: set, folders: list) -> dict:
+    """{size: [files of that size under the folders]}, links left out."""
+    found: dict = {}
+    seen = set()
+    for root in folders:
+        for dp, dn, fn in os.walk(root, followlinks=False):
+            for name in fn:
+                path = os.path.join(dp, name)
+                if name.endswith(".part") or os.path.normcase(path) in seen or os.path.islink(path):
+                    continue
+                seen.add(os.path.normcase(path))
+                try:
+                    size = os.path.getsize(path)
+                except OSError:
+                    continue
+                if size in sizes:
+                    found.setdefault(size, []).append(path)
+    return found
+
+
+#: a file at least this big is looked for on the PC before it is downloaded
+REUSE_MIN = 1 << 20
+
 # ---- the job ----------------------------------------------------------------------------------------------------
 #: functions called with the id of an entry whose download has finished
 ON_DONE: list = []
@@ -602,6 +634,13 @@ class Downloader:
     def _run(self, p: dict) -> None:
         try:
             os.makedirs(p["folder"], exist_ok=True)
+            wanted = {f["size"] for f in p["files"] if not f["have"] and f["sha256"] and f["size"] >= REUSE_MIN}
+            here: dict = {}
+            if wanted:
+                try:
+                    here = same_size(wanted, other_folders())
+                except Exception as e:                             # noqa: BLE001 (only a saving: without it the files are downloaded)
+                    self._line(f"looking for the files on this PC: {type(e).__name__}: {e}")
             for f in p["files"]:
                 if f["have"]:
                     continue
@@ -609,7 +648,8 @@ class Downloader:
                     break
                 self._set(file=f["name"], phase="running")
                 self._part(f["name"], "running")
-                self._file(p, f)
+                if not self._reuse(p, f, here.get(f["size"], [])):
+                    self._file(p, f)
                 self._part(f["name"], "done")
                 with self.lock:
                     self.state["files_done"] = self.state.get("files_done", 0) + 1
@@ -671,6 +711,46 @@ class Downloader:
             self.state["speed_bps"] = speed
             left = self.state["bytes_total"] - self.state["bytes_done"]
             self.state["eta_s"] = int(left / speed) if speed > 1 else None
+
+    def _reuse(self, p: dict, f: dict, candidates: list) -> bool:
+        """The same file is already on this PC, in another folder: it is linked here (copied when it is on another disk) and not downloaded. Its SHA-256 is checked first."""
+        if not f["sha256"]:
+            return False
+        final = _dest_path(p["folder"], f["name"])
+        for src in candidates:
+            if self.cancel_flag.is_set():
+                return False
+            tmp = final + ".here"
+            try:
+                self._set(phase="verifying")
+                if self._sha256(src) != f["sha256"] or self.cancel_flag.is_set():
+                    continue
+                os.makedirs(os.path.dirname(final), exist_ok=True)
+                if os.path.lexists(tmp):
+                    os.remove(tmp)
+                try:
+                    os.link(src, tmp)
+                except OSError:                                    # another disk
+                    shutil.copyfile(src, tmp)
+                    if self._sha256(tmp) != f["sha256"]:
+                        os.remove(tmp)
+                        continue
+                os.replace(tmp, final)
+                part = final + ".part"
+                if os.path.isfile(part):
+                    os.remove(part)
+                self._progress(f["size"] - f["part"])
+                self._line(f"{f['name']}: already on this PC ({src}), not downloaded")
+                return True
+            except OSError as e:
+                self._line(f"{f['name']}: the copy on this PC cannot be used ({e})")
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            finally:
+                self._set(phase="running")
+        return False
 
     def _file(self, p: dict, f: dict) -> None:
         final = _dest_path(p["folder"], f["name"])

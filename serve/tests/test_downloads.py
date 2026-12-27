@@ -285,6 +285,38 @@ class Download(Base):
             self.assertEqual((self.dest / "t1" / n).read_bytes(), b)
         self.assertEqual([x.name for x in (self.dest / "t1").glob("*.part")], [])
 
+    def reuse(self, change=None):
+        """The big file is already in another folder of this PC; returns (the server, that folder's file, the final status)."""
+        other = self.root / "elsewhere" / "old"
+        other.mkdir(parents=True)
+        name = "a-00001-of-00002.gguf"
+        old = other / "another-name.bin"
+        old.write_bytes(change or self.FILES[name])
+        srv = self.hf()
+        self.use(srv)
+        dl = downloads.Downloader()
+        with mock.patch.object(downloads, "REUSE_MIN", 1000), mock.patch.object(downloads, "other_folders", return_value=[str(self.root / "elsewhere")]):
+            p = downloads.plan("t-1", str(self.dest), folders=[])
+            srv.seen.clear()
+            dl.start("t-1", str(self.dest), p["token"], True, True, folders=[])
+            s = wait(dl)
+        self.assertEqual((s["phase"], s["bytes_done"]), ("done", s["bytes_total"]), s)
+        for n, b in self.FILES.items():
+            self.assertEqual((self.dest / "t1" / n).read_bytes(), b)
+        return srv, old, s
+
+    def test_a_file_already_on_the_pc_is_not_downloaded(self):
+        srv, old, s = self.reuse()
+        self.assertFalse([x for x in srv.seen if x["method"] == "GET" and "a-00001-of" in x["path"] and "resolve" in x["path"]], srv.seen)
+        self.assertTrue([x for x in srv.seen if x["method"] == "GET" and "a-00002-of" in x["path"] and "resolve" in x["path"]], srv.seen)
+        self.assertEqual(old.read_bytes(), self.FILES["a-00001-of-00002.gguf"])
+        self.assertTrue(any("already on this PC" in x for x in s["log"]), s["log"])
+
+    def test_a_file_of_the_same_size_but_different_is_downloaded(self):
+        srv, old, s = self.reuse(change=b"x" * 200_000)
+        self.assertTrue([x for x in srv.seen if x["method"] == "GET" and "a-00001-of" in x["path"] and "resolve" in x["path"]], srv.seen)
+        self.assertEqual(old.read_bytes(), b"x" * 200_000)
+
     def test_a_second_start_is_busy_and_a_finished_file_is_kept(self):
         srv = self.hf(delay=0.01)
         self.use(srv)

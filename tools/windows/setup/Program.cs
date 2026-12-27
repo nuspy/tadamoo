@@ -986,7 +986,11 @@ sealed class Installer
             log.Line(Tr.T("PyTorch…", "PyTorch…"));
             if (Run(VoicePy, $"{common} torch torchaudio --index-url {torchIndex}", o.Root, 3600000) != 0) throw new Exception(Tr.T("PyTorch non installato", "PyTorch was not installed"));
             log.Line(Tr.T("Pacchetti del servizio voce…", "The voice service's packages…"));
-            if (Run(VoicePy, $"{common} -r \"{req}\"", o.Root, 3600000) != 0) throw new Exception(Tr.T("pacchetti non installati", "packages were not installed"));
+            // An update installs only what is missing: pip would download the plain onnxruntime again, because it does not know that the card's one takes its place.
+            string missing = Path.Combine(Path.GetTempPath(), "tadamoo-voice-missing.txt");
+            bool asked = Run(VoicePy, $"-m serve.req_check \"{req}\" --out \"{missing}\"", o.Root, 120000) == 0 && File.Exists(missing);
+            bool nothing = asked && new FileInfo(missing).Length == 0;
+            if (!nothing && Run(VoicePy, $"{common} -r \"{(asked ? missing : req)}\"", o.Root, 3600000) != 0) throw new Exception(Tr.T("pacchetti non installati", "packages were not installed"));
             // The onnxruntime of the card: with an NVIDIA card onnxruntime-gpu and its CUDA 12 libraries (voice\requirements-nvidia.txt), with an AMD one
             // onnxruntime-directml, else the CPU one the other packages bring along. They are the same module in the same folder, so a different one is never
             // installed over another: the others come out first. This also corrects an environment made before (an update on a PC without an NVIDIA card
