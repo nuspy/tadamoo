@@ -20,7 +20,6 @@ TaDaMoo — *ta da moon… to the moon*.
 
 ## Six ideas that are not in a chat — and everything around them
 
-One feature per row: description and vignette alternate sides, so the page moves as you read.
 
 
 <table>
