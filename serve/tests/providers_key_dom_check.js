@@ -3,18 +3,18 @@
 // it again for a wrong one and loads the providers for the right one, with no reload of the page.
 // node providers_key_dom_check.js <url> <right key> <browser exe>. Prints [{name, ok, error}] as JSON (read by test_providers_key_prompt.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os");
-const { closeEdge } = require("./edge_profile");
+const { closeEdge, freePort } = require("./edge_profile");
 const [URL, KEY, EXE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const VIEWPORTS = [["phone 360x640", 360, 640, true], ["desktop 1280x800", 1280, 800, false]];
 
 async function main() {
-  const port = 9300 + Math.floor(Math.random() * 500), dir = fs.mkdtempSync(os.tmpdir() + "/pkd-");
+  const port = await freePort(), dir = fs.mkdtempSync(os.tmpdir() + "/pkd-");
   const proc = spawn(EXE, ["--headless=new", "--lang=en-US", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
   const out = [];
   try {
     let targets = [];
-    for (let i = 0; i < 40 && !targets.length; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { await sleep(250); } }
+    for (let i = 0; i < 40 && !targets.some(t => t.type === "page"); i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { /* not up yet */ } if (!targets.some(t => t.type === "page")) await sleep(250); }
     const ws = new WebSocket(targets.find(t => t.type === "page").webSocketDebuggerUrl);
     await new Promise(r => { ws.onopen = r; });
     let id = 0; const waits = new Map(); const pageErrors = [];

@@ -4,7 +4,7 @@
 // the machine default saved from Settings, a plan's own settings and the thinking level of all its steps and of one step from the Plans tab, and the
 // settings of an open conversation from the Chat. No model: the conversation is only made, never given a message.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
-const { closeEdge } = require("./edge_profile");
+const { closeEdge, freePort } = require("./edge_profile");
 const [URL, EXE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = async p => (await fetch(URL + p)).json();
@@ -16,12 +16,12 @@ const planOf = (id, title) => ({ plan_id: id, title, target_type: "occasional", 
   b: { id: "b", type: "action", title: "Step B", assignee: "agent", dependencies: ["a"], outputs: [] } } });
 
 async function main() {
-  const port = 9300 + Math.floor(Math.random() * 500), dir = fs.mkdtempSync(path.join(os.tmpdir(), "infc-"));
+  const port = await freePort(), dir = fs.mkdtempSync(path.join(os.tmpdir(), "infc-"));
   const proc = spawn(EXE, ["--headless=new", "--lang=en-US", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
   const out = [];
   try {
     let targets = [];
-    for (let i = 0; i < 40 && !targets.length; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { await sleep(250); } }
+    for (let i = 0; i < 40 && !targets.some(t => t.type === "page"); i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { /* not up yet */ } if (!targets.some(t => t.type === "page")) await sleep(250); }
     const ws = new WebSocket(targets.find(t => t.type === "page").webSocketDebuggerUrl);
     await new Promise(r => { ws.onopen = r; });
     let id = 0; const waits = new Map();

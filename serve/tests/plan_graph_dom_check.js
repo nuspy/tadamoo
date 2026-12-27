@@ -11,7 +11,7 @@ async function inBrowser(width, height, port, body) {
   const proc = spawn(EXE, ["--headless=new", "--lang=en-US", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, `--window-size=${width},${height}`, "about:blank"], { stdio: "ignore" });
   try {
     let targets = [];
-    for (let i = 0; i < 40 && !targets.length; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { await sleep(250); } }
+    for (let i = 0; i < 40 && !targets.some(t => t.type === "page"); i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { /* not up yet */ } if (!targets.some(t => t.type === "page")) await sleep(250); }
     const ws = new WebSocket(targets.find(t => t.type === "page").webSocketDebuggerUrl);
     await new Promise(r => { ws.onopen = r; });
     let id = 0; const waits = new Map();

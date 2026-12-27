@@ -78,14 +78,18 @@
     return false;
   }
 
-  function draw(view, boxes, marks) {
-    const key = keyOf(view, boxes), titles = boxes.map(titleOf);
+  // `plan`: what the saved arrangement says of this page (layout.js): the containers its row shows, in what order, the open one, whether there is a row
+  function draw(view, all, marks, plan) {
+    const boxes = plan ? plan.show : all;
+    const key = keyOf(view, all), titles = boxes.map(titleOf);
     let pick = chosen[key];
+    if (plan && plan.pick) pick = titleOf(plan.pick);
     if (!titles.includes(pick)) pick = titles[0];
     const on = boxes[titles.indexOf(pick)];
     boxes.forEach(b => { if (!b.id) b.id = "ct-box-" + (++uid); });
 
     let row = view.querySelector(".ct-tabs");
+    if (plan && !plan.row) { if (row) row.remove(); } else {
     if (!row) {
       row = el("div", "ct-tabs"); row.setAttribute("role", "tablist");
       row.addEventListener("keydown", onKey);
@@ -93,18 +97,19 @@
         const tab = e.target.closest(".ct-tab");
         if (!tab) return;
         chosen[row.dataset.ctKey] = tab.dataset.title; keep();
+        if (window.Layout) window.Layout.picked(tab.dataset.lyNode);
         clearTimeout(timer); timer = 0; build();
       });
     }
     // the row goes right above the containers, in the smallest part of the page that holds them all: under what the page puts first (its own
     // sub-tabs, a filter, a heading), never above it
     let common = boxes[0].parentElement;
-    while (common !== view && !boxes.every(b => common.contains(b))) common = common.parentElement;
-    let top = boxes[0];
+    while (common !== view && !all.every(b => common.contains(b))) common = common.parentElement;
+    let top = all[0];
     while (top.parentElement && top.parentElement !== common) top = top.parentElement;
     if (row.nextElementSibling !== top) common.insertBefore(row, top);
     // the ears are drawn again only when they change, so a page that redraws itself many times a second never takes a tap away
-    const sig = key + "\u0001" + titles.join("\u0001") + "\u0001" + boxes.map(b => b.id).join(",") + "\u0001" + pick;
+    const sig = key + "\u0001" + titles.join("\u0001") + "\u0001" + boxes.map(b => b.id).join(",") + "\u0001" + pick + (plan ? "\u0001" + boxes.map(plan.ids).join("\u0001") : "");
     if (row.dataset.sig !== sig) {
       row.dataset.sig = sig; row.dataset.ctKey = key;
       const focused = row.contains(document.activeElement);
@@ -113,9 +118,12 @@
         tab.type = "button"; tab.dataset.title = titles[i]; tab.title = titles[i];
         tab.setAttribute("role", "tab"); tab.setAttribute("aria-selected", yes ? "true" : "false");
         tab.setAttribute("aria-controls", box.id); tab.tabIndex = yes ? 0 : -1;
+        if (plan) tab.dataset.lyNode = plan.ids(box);
         return tab;
       }));
       if (focused) row.querySelector('[aria-selected="true"]').focus({ preventScroll: true });
+      if (plan) row.dataset.lyParent = plan.parent; else delete row.dataset.lyParent;
+    }
     }
 
     marks.add(view).add(on);
@@ -128,11 +136,11 @@
     for (let a = on.parentElement, path = on; a && a !== view; path = a, a = a.parentElement) {
       cls(a, "ct-off", false);
       cls(a, "ct-wrap", true); marks.add(a);
-      const beside = [...a.children].some(c => c !== path && boxes.some(b => c.contains(b)));
+      const beside = [...a.children].some(c => c !== path && all.some(b => c.contains(b)));
       cls(a, "ct-flat", beside && (a.classList.contains("ct-flat") || multi(a)));
     }
     // every other container is hidden, together with the highest part of the page that holds it and not the chosen one
-    for (const box of boxes) {
+    for (const box of all) {
       if (box === on) continue;
       if (box.getAttribute("role") !== "tabpanel") box.setAttribute("role", "tabpanel");
       let top = box;
@@ -140,6 +148,20 @@
       cls(top, "ct-off", true); marks.add(top);
     }
     shape(on);
+  }
+
+  // the containers of a page all at once, in the columns saved for it; the ones that have a tab elsewhere stay out
+  function all(view, boxes, show, marks, row) {
+    if (row) row.remove();
+    marks.add(view); cls(view, "ct-page", true);
+    for (const b of boxes) {
+      if (show.includes(b)) { cls(b, "ct-off", false); if (b.tagName === "DETAILS" && !b.open) b.open = true; continue; }
+      let top = b;
+      while (top.parentElement && top.parentElement !== view && !show.some(s => top.parentElement.contains(s))) top = top.parentElement;
+      cls(top, "ct-off", true); marks.add(top);
+    }
+    window.Layout.together(view, show);
+    show.forEach(shape);
   }
 
   function onKey(e) {
@@ -191,6 +213,12 @@
   function shape(box) {
     // a long container flows its groups into as many columns as the width holds (each at least COL wide), top to bottom so a heading stays
     // with what follows it; tables, charts and boxes that already lay out their own columns are left alone. A long list scrolls in its box.
+    if (window.Layout && window.Layout.box(box)) {                                       // its columns are saved: layout.js has placed its blocks
+      cls(box, "ct-stack", false);
+      for (const old of [box, ...box.querySelectorAll(".ct-cols")]) if (old.classList.contains("ct-cols")) unplace(old);
+      scrollLists(box);
+      return;
+    }
     const l = layoutOf(box);
     let target = groupsOf(box, settled(l) && l.cols ? 2 : 3);
     const kids = target ? visible(target) : [], names = namesOf(kids);
@@ -294,12 +322,18 @@
     building = true;
     lastBuild = performance.now();
     try {
-      const marks = new Set();
+      const marks = new Set(), L = window.Layout;
+      if (L) L.begin();
       for (const view of document.querySelectorAll(".view")) {
         const row = view.querySelector(".ct-tabs");
         const boxes = view.hidden || view.matches(SKIP) ? [] : tabsOf(view);
-        if (boxes.length >= 2) draw(view, boxes, marks);
-        else if (row) row.remove();
+        const plan = L && !view.hidden ? L.ears(boxes) : null;
+        if (plan && plan.together && plan.show.length) all(view, boxes, plan.show, marks, row);
+        else if (boxes.length >= 2 && !(plan && !plan.show.length)) draw(view, boxes, marks, plan);
+        else {
+          if (row) row.remove();
+          if (L && !view.hidden) boxes.forEach(L.box);
+        }
         if (!view.hidden && !view.matches(NO_LIST_VIEW)) scrollLists(view);   // the pages with no folders too
       }
       // what is no longer part of a row of tabs (its sub-tab changed, it is alone now) is shown as the page draws it
@@ -308,6 +342,7 @@
           if (e.classList.contains("ct-off")) for (const c of ["ct-on", "ct-wrap", "ct-flat", "ct-page", "ct-cols", "ct-stack"]) cls(e, c, false);
         } else for (const c of MINE) cls(e, c, false);
       }
+      if (L) L.end();
     } finally {
       building = false;
     }
@@ -318,10 +353,11 @@
   function reveal(target) {
     const view = target && target.closest && target.closest(".view");
     const row = view && view.querySelector(".ct-tabs");
+    if (view && target.closest(".ct-off") && window.Layout) { const box = tabsOf(view).find(b => b.contains(target)); if (box && window.Layout.reveal(box)) return; }
     if (!row || !target.closest(".ct-off")) return;
     for (const tab of row.querySelectorAll(".ct-tab")) {
       const box = document.getElementById(tab.getAttribute("aria-controls"));
-      if (box && box.contains(target)) { chosen[row.dataset.ctKey] = tab.dataset.title; keep(); build(); return; }
+      if (box && box.contains(target)) { chosen[row.dataset.ctKey] = tab.dataset.title; keep(); if (window.Layout) window.Layout.picked(tab.dataset.lyNode); build(); return; }
     }
   }
   for (const [proto, name] of [[Element.prototype, "scrollIntoView"], [HTMLElement.prototype, "focus"]]) {
@@ -362,5 +398,5 @@
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
-  window.CardTabs = { refresh: () => schedule(0), reveal };
+  window.CardTabs = { refresh: () => schedule(0), now: () => { clearTimeout(timer); timer = 0; build(); }, reveal, titleOf, groupsOf, tabsOf };
 })();

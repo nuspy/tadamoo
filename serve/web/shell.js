@@ -43,7 +43,7 @@
   }
 
   /* ---- views: shortcuts Alt+1..7 follow the tab order ---- */
-  const tabs = () => [...document.querySelectorAll(".tabs .tab")];
+  const tabs = () => [...document.querySelectorAll(".bar .tabs .tab:not(.ly-hide)")];
   function goto(v, then) {
     view(v);
     if (then) setTimeout(then, 0);
@@ -51,7 +51,7 @@
   document.addEventListener("keydown", e => {
     if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) {
       const t = tabs()[Number(e.key) - 1];
-      if (t) { e.preventDefault(); view(t.dataset.view); }
+      if (t) { e.preventDefault(); if (t.dataset.view) view(t.dataset.view); else t.click(); }
     }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); openPalette(); }
   });
@@ -74,7 +74,7 @@
       const h = document.getElementById(id); if (h) h.scrollIntoView({ block: "start", behavior: reduceMotion() ? "auto" : "smooth" });
     });
     return [
-      ...tabs().map(t => go(t.dataset.view, "Alt+" + nth[t.dataset.view])),
+      ...[...document.querySelectorAll(".bar .tabs .tab[data-view]")].map(t => go(t.dataset.view, nth[t.dataset.view] ? "Alt+" + nth[t.dataset.view] : "")),
       ...["hardware", "logs", "wallet"].map(v => go(v, "")),
       { label: T("pal.chat.new"), group: T("pal.g.actions"), run: () => goto("chat", click("new-chat")) },
       { label: T("pal.chat.set"), group: T("pal.g.actions"), run: () => goto("chat", click("cs-open")) },

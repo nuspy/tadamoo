@@ -3,7 +3,7 @@
 // node mention_dom_check.js <url> <browser exe> <project folder>. Real key events (Up, Down, Right, Tab, Enter, Escape) and text typed into the box.
 // Prints [{name, ok, error}] as JSON (read by test_mention_page.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
-const { closeEdge } = require("./edge_profile");
+const { closeEdge, freePort } = require("./edge_profile");
 const [URL, EXE, FOLDER] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = async p => (await fetch(URL + p)).json();
@@ -12,12 +12,12 @@ const VIEWPORTS = [["phone 360x640", 360, 640, true], ["phone 390x844", 390, 844
 const VK = { ArrowDown: 40, ArrowUp: 38, ArrowRight: 39, Tab: 9, Enter: 13, Escape: 27 };
 
 async function main() {
-  const port = 9300 + Math.floor(Math.random() * 500), dir = fs.mkdtempSync(path.join(os.tmpdir(), "mnc-"));
+  const port = await freePort(), dir = fs.mkdtempSync(path.join(os.tmpdir(), "mnc-"));
   const proc = spawn(EXE, ["--headless=new", "--lang=en-US", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
   const out = [];
   try {
     let targets = [];
-    for (let i = 0; i < 40 && !targets.length; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { await sleep(250); } }
+    for (let i = 0; i < 40 && !targets.some(t => t.type === "page"); i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { /* not up yet */ } if (!targets.some(t => t.type === "page")) await sleep(250); }
     const ws = new WebSocket(targets.find(t => t.type === "page").webSocketDebuggerUrl);
     await new Promise(r => { ws.onopen = r; });
     let id = 0; const waits = new Map();

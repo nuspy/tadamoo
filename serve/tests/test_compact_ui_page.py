@@ -15,7 +15,7 @@ class CompactUiTest(unittest.TestCase):
         self.assertTrue(CSS.lstrip().startswith("/*") and "@media (hover: hover) and (pointer: fine) and (min-width: 901px)" in CSS)
         self.assertEqual(CSS.count("@media"), 1, "everything is inside the one desktop query: a phone keeps its large targets")
         links = re.findall(r'href="web/([a-z\-]+\.css)"', HTML)
-        self.assertEqual(links[-1], "compact.css")
+        self.assertEqual(links[-2:], ["compact.css", "custom.css"], "only the styles saved with the GUI editor come after it")
         self.assertIn("web/compactui.js", HTML)
 
     def test_the_composer_is_one_block_and_the_help_and_messages_are_icons_with_tooltips(self):

@@ -4,7 +4,7 @@
 // detection of the end of speech is what stops the recording. the recognition (LocalStt) and tts/test are answered by the page's stubs, which record what was sent;
 // the conversation is the real one on the scripted mock-engine server.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os");
-const { closeEdge } = require("./edge_profile");
+const { closeEdge, freePort } = require("./edge_profile");
 const [URL, EXE, WAV] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const VIEWPORTS = [["phone 360x640", 360, 640, true], ["phone 390x844", 390, 844, true], ["desktop 1280x800", 1280, 800, false]];
@@ -12,13 +12,13 @@ const VIEWPORTS = [["phone 360x640", 360, 640, true], ["phone 390x844", 390, 844
 const TINY_WAV = (() => { const n = 8000, b = Buffer.alloc(44 + n * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + n * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(n * 2, 40); return b.toString("base64"); })();
 
 async function main() {
-  const port = 9300 + Math.floor(Math.random() * 500), dir = fs.mkdtempSync(os.tmpdir() + "/cvc-");
+  const port = await freePort(), dir = fs.mkdtempSync(os.tmpdir() + "/cvc-");
   const proc = spawn(EXE, ["--headless=new", "--lang=en-US", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--window-size=1440,900",
     "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${WAV}`, "--autoplay-policy=no-user-gesture-required", "about:blank"], { stdio: "ignore" });
   const out = [];
   try {
     let targets = [];
-    for (let i = 0; i < 40 && !targets.length; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { await sleep(250); } }
+    for (let i = 0; i < 40 && !targets.some(t => t.type === "page"); i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { /* not up yet */ } if (!targets.some(t => t.type === "page")) await sleep(250); }
     const ws = new WebSocket(targets.find(t => t.type === "page").webSocketDebuggerUrl);
     await new Promise(r => { ws.onopen = r; });
     let id = 0; const waits = new Map(); const pageErrors = [];

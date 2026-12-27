@@ -3,7 +3,7 @@
 // For each top tab and each of its sub-tabs, at several window widths and interface zooms, every drop-down is set to each of its options and every
 // engine button is pressed; the left edge and the width of every block of the page must be the same before and after. Prints [{name, ok, error}].
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
-const { closeEdge } = require("./edge_profile");
+const { closeEdge, freePort } = require("./edge_profile");
 const [URL, EXE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ONLY = process.argv[5] || "";                       // only the tabs whose id contains this (by hand)
@@ -13,14 +13,14 @@ const WIDTHS = (process.argv[4] ? process.argv[4].split(",").map(Number) : [800,
 const BLOCKS = ".ct-cols > *, .ldmodelsec .field, section.sec, section.vt-card, section.vl-card, section.rg-box, div.me-block, [data-ct-group], .ldform fieldset.ldgroup, .ldform details.ldgroup, details.ldsafe";
 
 async function main() {
-  const port = 9300 + Math.floor(Math.random() * 500), dir = fs.mkdtempSync(path.join(os.tmpdir(), "cols-"));
+  const port = await freePort(), dir = fs.mkdtempSync(path.join(os.tmpdir(), "cols-"));
   const proc = spawn(EXE, ["--headless=new", "--lang=en-US", "--disable-gpu", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
     `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
   const out = [];
   let ws = null;
   try {
     let targets = [];
-    for (let i = 0; i < 40 && !targets.length; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { await sleep(250); } }
+    for (let i = 0; i < 40 && !targets.some(t => t.type === "page"); i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { /* not up yet */ } if (!targets.some(t => t.type === "page")) await sleep(250); }
     ws = new WebSocket(targets.find(t => t.type === "page").webSocketDebuggerUrl);
     await new Promise(r => { ws.onopen = r; });
     let id = 0; const waits = new Map();

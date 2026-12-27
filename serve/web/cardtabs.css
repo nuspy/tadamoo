@@ -54,3 +54,12 @@ table.ct-scroll { display: block; }
 @media (prefers-reduced-motion: no-preference) {
   .ct-tab { transition: background-color .15s ease, color .15s ease; }
 }
+
+/* the arrangement saved with the GUI editor (layout.js) */
+.ly-hide, .ly-on #viewsub, .ly-on #view-loader > .subtabs { display: none !important; }
+.ly-deep { position: static; margin: 0 28px; }
+.ly-grid:not([hidden], .ct-off) { display: grid !important; grid-template-columns: repeat(var(--ly-n, 1), minmax(0, 1fr)) !important; grid-auto-rows: 1px !important; grid-template-rows: none !important; grid-template-areas: none !important; gap: 0 24px !important; align-content: start !important; }
+.ly-grid:not(.view) { height: auto !important; max-height: none !important; overflow: visible !important; flex: 0 0 auto !important; }      /* a page keeps its size and its scroll bar */
+.ly-wrap:not([hidden], .ct-off) { display: contents !important; }
+.ly-item { align-self: start !important; margin-top: 0 !important; margin-bottom: 0 !important; width: auto !important; max-width: none !important; min-width: 0; }
+.ly-pile:not([hidden], .ct-off) { display: flex !important; flex-direction: column; }

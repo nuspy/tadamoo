@@ -2,20 +2,20 @@
 // Settings > Network in a real headless browser: node network_dom_check.js <url> <browser exe> <screen name> <language>. The server runs with a config file, in standby, so the page can save.
 // Prints [{name, ok, error}] as JSON (read by test_network_page.py).
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
-const { closeEdge } = require("./edge_profile");
+const { closeEdge, freePort } = require("./edge_profile");
 const [URL, EXE, SCREEN, LANG] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const SCREENS = { "desktop 1280x800": [1280, 800, false], "phone 360x640": [360, 640, true], "phone 390x844": [390, 844, true] };
 
 async function main() {
   const [vw, vh, mobile] = SCREENS[SCREEN];
-  const port = 9300 + Math.floor(Math.random() * 500), dir = fs.mkdtempSync(path.join(os.tmpdir(), "nwc-"));
+  const port = await freePort(), dir = fs.mkdtempSync(path.join(os.tmpdir(), "nwc-"));
   const proc = spawn(EXE, ["--headless=new", "--lang=en-US", "--disable-gpu", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-features=CalculateNativeWinOcclusion",
     `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
   const out = [];
   try {
     let targets = [];
-    for (let i = 0; i < 40 && !targets.length; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { await sleep(250); } }
+    for (let i = 0; i < 40 && !targets.some(t => t.type === "page"); i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { /* not up yet */ } if (!targets.some(t => t.type === "page")) await sleep(250); }
     const ws = new WebSocket(targets.find(t => t.type === "page").webSocketDebuggerUrl);
     await new Promise(r => { ws.onopen = r; });
     let id = 0; const waits = new Map(), pageErrors = [];

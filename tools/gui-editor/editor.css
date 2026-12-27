@@ -1,0 +1,39 @@
+.ge-ui, .ge-ui * { box-sizing: border-box; }
+#ge-bar { position: fixed; z-index: 2147483000; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 8px 10px; border: 1px solid #ff7a3c; border-radius: 12px; background: #11161c; color: #f2f4f7; font: 500 14px/1.3 system-ui, sans-serif; box-shadow: 0 8px 30px rgba(0, 0, 0, .5); }
+#ge-bar[data-on="0"] { left: 14px; transform: none; padding: 4px; }
+.ge-b { min-height: 38px; padding: 6px 14px; border: 1px solid #3a4553; border-radius: 8px; background: #1b222b; color: #f2f4f7; font: inherit; cursor: pointer; }
+.ge-b:hover:not(:disabled) { border-color: #ff7a3c; }
+.ge-b:disabled { opacity: .45; cursor: default; }
+.ge-b:focus-visible, .ge-ui input:focus-visible, .ge-ui textarea:focus-visible { outline: 2px solid #ff7a3c; outline-offset: 1px; }
+.ge-b.ge-main { background: #ff7a3c; border-color: #ff7a3c; color: #14110f; font-weight: 700; }
+.ge-b.ge-save { min-width: 130px; min-height: 44px; font-size: 16px; }
+.ge-b.ge-on { border-color: #ff7a3c; background: #2c2320; }
+.ge-modes { display: flex; gap: 4px; }
+.ge-note { padding: 0 6px; }
+#ge-panel { position: fixed; z-index: 2147482000; right: 14px; bottom: 90px; width: 320px; max-height: calc(100vh - 200px); overflow: auto; display: grid; gap: 12px; padding: 12px; border: 1px solid #3a4553; border-radius: 12px; background: #11161c; color: #f2f4f7; font: 400 14px/1.4 system-ui, sans-serif; box-shadow: 0 8px 30px rgba(0, 0, 0, .5); }
+#ge-panel[hidden] { display: none; }
+#ge-panel.ge-left { right: auto; left: 14px; }
+.ge-ph { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
+.ge-help { margin: 0; color: #b9c2cd; }
+.ge-set { display: grid; gap: 8px; margin: 0; padding: 10px; border: 1px solid #3a4553; border-radius: 8px; min-width: 0; }
+.ge-set legend { padding: 0 4px; font-weight: 600; }
+.ge-r { display: flex; gap: 8px; align-items: flex-start; }
+.ge-f { display: grid; grid-template-columns: 1fr 110px; gap: 8px; align-items: center; }
+.ge-f.ge-wide { grid-template-columns: 1fr; }
+.ge-f > span { overflow-wrap: anywhere; }
+.ge-ui input[type=number], .ge-ui input[type=text], .ge-ui textarea { width: 100%; min-height: 34px; padding: 4px 8px; border: 1px solid #3a4553; border-radius: 6px; background: #0b0f13; color: #f2f4f7; font: 13px/1.4 ui-monospace, monospace; }
+.ge-ui input[type=radio] { margin-top: 3px; accent-color: #ff7a3c; }
+.ge-c { display: flex; gap: 4px; align-items: center; }
+.ge-c input { width: 44px; height: 32px; padding: 2px; border: 1px solid #3a4553; border-radius: 6px; background: #0b0f13; }
+.ge-c small { flex: 1; font-size: 10px; }
+.ge-x { min-height: 28px; padding: 0 8px; }
+.ge-list { display: grid; gap: 6px; max-height: 280px; overflow: auto; }
+.ge-sel { font-size: 12px; overflow-wrap: anywhere; color: #ffb48f; }
+#ge-line { position: fixed; z-index: 2147482500; border-radius: 2px; background: #ff7a3c; pointer-events: none; }
+#ge-line.ge-into { background: #ff7a3c33; outline: 2px solid #ff7a3c; border-radius: 8px; }
+#ge-ghost { position: fixed; z-index: 2147482600; max-width: 260px; padding: 6px 12px; border-radius: 8px; background: #ff7a3c; color: #14110f; font: 600 14px/1.3 system-ui, sans-serif; pointer-events: none; }
+#ge-frame { position: fixed; z-index: 2147481000; border: 2px dashed #ff7a3c; border-radius: 6px; pointer-events: none; }
+#ge-line[hidden], #ge-ghost[hidden], #ge-frame[hidden] { display: none; }
+.ge-on [data-ly-node] { cursor: grab; touch-action: none; }
+.ge-drag, .ge-drag * { cursor: grabbing !important; user-select: none !important; }
+body.ge-on { padding-bottom: 80px; }

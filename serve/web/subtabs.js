@@ -46,6 +46,7 @@
     channels: [
       { id: "telegram", view: "channels", label: () => T("sub.ch.telegram") }],
   };
+  window.SUBTABS = GROUPS;                            // layout.js draws the tabs from them when they have been moved
   // the views whose pages are sections of the view itself, and the page each one shows now
   const SUB_OF = { settings: "general", canary: "results", voice: "try", channels: "telegram", plans: "board", rag: "archives" };
   const strip = document.getElementById("viewsub");

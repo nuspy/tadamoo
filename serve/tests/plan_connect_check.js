@@ -3,7 +3,7 @@
 // the edge exists: node plan_connect_check.js <url> <plan id> <plan title> <browser exe>. Prints [{name, ok, error}] as JSON (read by test_plans_page.py).
 // Each case drags from a connector (OUTPUT dot) to the INPUT dot of another step; the sources are a plain step, a branch of a decision and a RAG node.
 const { spawn } = require("child_process"), fs = require("fs"), os = require("os"), path = require("path");
-const { closeEdge } = require("./edge_profile");
+const { closeEdge, freePort } = require("./edge_profile");
 const [URL, PLAN, TITLE, EXE] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = async p => (await fetch(URL + p)).json();
@@ -11,12 +11,12 @@ const get = async p => (await fetch(URL + p)).json();
 const log = (...a) => { if (process.env.PLC_LOG) console.error(...a); };
 async function main() {
   log('start');
-  const port = 9300 + Math.floor(Math.random() * 500), dir = fs.mkdtempSync(path.join(os.tmpdir(), "plc-"));
+  const port = await freePort(), dir = fs.mkdtempSync(path.join(os.tmpdir(), "plc-"));
   const proc = spawn(EXE, ["--headless=new", "--lang=en-US", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
   const out = [];
   try {
     let targets = [];
-    for (let i = 0; i < 40 && !targets.length; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { await sleep(250); } }
+    for (let i = 0; i < 40 && !targets.some(t => t.type === "page"); i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch (e) { /* not up yet */ } if (!targets.some(t => t.type === "page")) await sleep(250); }
     const ws = new WebSocket(targets.find(t => t.type === "page").webSocketDebuggerUrl);
     await new Promise(r => { ws.onopen = r; });
     let id = 0; const waits = new Map();

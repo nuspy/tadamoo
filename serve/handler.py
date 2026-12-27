@@ -34,7 +34,7 @@ from serve import origin_guard, voice_avatar, voice_engines_jobs, voice_stt_web,
 from serve import monitor, voice_clone_sample
 from serve import health_store
 from serve.api.families import unimplemented_family
-from serve import setup_api
+from serve import gui_editor, setup_api
 from serve import lang as lang_mod
 from serve.config import PENALTY_WINDOW_MAX, RUNNING_MAX, _num, checked_sampling
 from serve.engine.vision import VISION_MODES
@@ -1205,6 +1205,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if path.startswith("/gui-editor/") and gui_editor.here():      # the owner's editor of the interface: only in a source tree that has it
+                return gui_editor.send_file(self, path[len("/gui-editor/"):])
             if path.startswith("/web/"):
                 name = path[len("/web/"):]
                 types = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -1677,6 +1679,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 code = lang_mod.lang()
                 body = (ROOT / "serve" / "web" / "index.html").read_bytes().replace(
                     b'<html lang="en">', f'<html lang="{code}" data-server-lang="{code}">'.encode(), 1)
+                if not self.remote_listener:
+                    body = gui_editor.add_to(body)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
@@ -1828,6 +1832,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if path == "/api/control-secret":
                 self._control_secret_post()
                 return
+            if path == "/api/gui-editor/save" and gui_editor.here() and not self.remote_listener:
+                return gui_editor.save(self)
             if path == "/api/tasks":
                 try:
                     req = json.loads(self._body(1 << 16) or b"{}")
