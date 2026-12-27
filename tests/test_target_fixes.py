@@ -2,6 +2,7 @@
 import json
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -247,3 +248,91 @@ def test_parts_are_merged_with_their_references_kept_and_a_part_without_a_plan_s
     assert by["Loose"]["depends_on"] == [by["Two"]["id"]] and by["Sub"]["depends_on"] == [by["Sub two"]["id"]]
     assert by["Do part 3 of the target"]["serves"] == ["c4"] and "block three has no plan" in by["Do part 3 of the target"]["prompt"]
     assert len({t["id"] for t in target["tasks"]}) == len(target["tasks"]) == 6
+
+
+# -- what was achieved earlier is confirmed before the loop closes ---------------------------------------------------------
+
+CONFIRMING = "EVIDENCE of the last pass and the file changes since the target started"
+
+
+def two_pass_llm(*verdict_answers, criteria=(("c1", "A exists"), ("c2", "B exists"))):
+    """c1 is achieved in the first pass and c2 in the second; `verdict_answers` are the judge's answers that follow, in order."""
+    first = verdicts(verdict("c1", "achieved"), verdict("c2", "partial", missing="B is half written"), *[verdict(c, "achieved") for c, _ in criteria[2:]])
+    return FakeLLM(target_plan=[plan(list(criteria), [task("a", "Write A", ["c1"]), task("b", "Write B", ["c2"])])],
+                   target_verdict=[first, verdicts(verdict("c2", "achieved")), *verdict_answers],
+                   target_fix=[fix(task("n", "Finish it", ["c1", "c2"]))])
+
+
+def asked_about(user):
+    return [line.split(":")[0][2:] for line in user.split("CRITERIA TO JUDGE:\n")[1].split("\n\nEVIDENCE")[0].splitlines()]
+
+
+def test_a_criterion_achieved_earlier_that_no_longer_holds_keeps_the_loop_going(journal):
+    llm = two_pass_llm(verdicts(verdict("c1", "not_met", evidence="The last task deleted A.", missing="A was deleted")),
+                       verdicts(verdict("c1", "achieved")), verdicts(verdict("c2", "achieved")))
+    conv = FakeConversation()
+    target, _, _ = run_loop(llm, conv, journal)
+    judge = llm.of("target_verdict")
+    assert [CONFIRMING in user for user in judge] == [False, False, True, False, True]
+    assert asked_about(judge[2]) == ["c1"] and "last verdict: achieved" in judge[2]                # only what was achieved before the last pass
+    second = target["iterations"][1]
+    assert second["verdict"]["achieved"] == 1 and second["verdict"]["not_met"] == 1                 # not closed after the second pass
+    assert second["next"]["mode"] == "fix" and "A was deleted" in llm.of("target_fix")[1]           # a new round for what was undone
+    assert [t["serves"] for t in target["tasks"] if t["round"] == 3] == [["c1"]]
+    assert asked_about(judge[3]) == ["c1"] and asked_about(judge[4]) == ["c2"]                     # then c2 is the earlier one
+    assert target["state"] == "achieved" and len(target["iterations"]) == 3
+    assert {c["id"]: c["achieved_pass"] for c in target["criteria"]} == {"c1": 3, "c2": 2}
+
+
+def test_a_confirmed_target_closes_with_exactly_one_more_verdict_call(journal):
+    llm = two_pass_llm(verdicts(verdict("c1", "achieved")))
+    target, _, _ = run_loop(llm, FakeConversation(), journal)
+    assert target["state"] == "achieved" and len(target["iterations"]) == 2
+    assert len(llm.of("target_verdict")) == 3 and CONFIRMING in llm.of("target_verdict")[2] and len(llm.of("target_fix")) == 1
+    assert {c["id"]: c["achieved_pass"] for c in target["criteria"]} == {"c1": 1, "c2": 2}
+
+
+def test_a_target_achieved_in_one_pass_is_not_judged_twice(journal):
+    llm = FakeLLM(target_plan=[plan([("c1", "A"), ("c2", "B")], [task("a", "A", ["c1", "c2"])])], target_verdict=[verdicts(verdict("c1", "achieved"), verdict("c2", "achieved"))])
+    target, _, _ = run_loop(llm, FakeConversation(), journal)
+    assert target["state"] == "achieved" and len(llm.of("target_verdict")) == 1
+    assert [c["achieved_pass"] for c in target["criteria"]] == [1, 1]
+
+
+def test_a_withdrawal_that_cites_no_evidence_or_no_verdict_at_all_leaves_the_criterion_achieved(journal):
+    for answer in (verdicts(verdict("c1", "not_met", refs=(), missing="nothing shows A")), verdicts(verdict("c1", "not_met", refs=("E99",))), verdicts(), {}):
+        target, _, _ = run_loop(two_pass_llm(answer), FakeConversation(), journal)
+        assert target["state"] == "achieved" and len(target["iterations"]) == 2 and target["criteria"][0]["status"] == "achieved"
+
+
+def test_what_the_person_marked_achieved_and_what_is_parked_are_not_put_to_the_confirming_judge(journal):
+    criteria = (("c1", "A exists"), ("c2", "B exists"), ("c3", "C exists"), ("c4", "D is booked"))
+    llm = two_pass_llm(verdicts(verdict("c1", "achieved"), verdict("c3", "not_met"), verdict("c4", "not_met")), criteria=criteria)
+    llm.queues["target_verdict"][0] = verdicts(verdict("c1", "achieved"), verdict("c2", "partial", missing="half"), verdict("c4", "blocked", missing="phone them"))
+    target = tg.new_target("Make A, B, C and book D.", session="s1")
+    tg.apply_plan(target, llm.queues["target_plan"][0])
+    target["criteria"][2].update(status="achieved", by="person")
+    tg.TargetLoop(target, FakeConversation(), llm, journal, lambda t: None).run()
+    assert asked_about(llm.of("target_verdict")[2]) == ["c1"]
+    assert target["state"] == "blocked" and [c["status"] for c in target["criteria"]] == ["achieved", "achieved", "achieved", "blocked"]
+    assert "achieved_pass" not in target["criteria"][2] and target["criteria"][2]["by"] == "person"
+
+
+def test_the_confirming_judge_also_reads_the_file_changes_of_the_earlier_passes(journal):
+    class Journalled(FakeConversation):
+        def changes_since(self, since):
+            return [e for e in self.edits if e["time"] >= since]
+    conv = Journalled()
+
+    def answer(prompt):
+        conv.edits.append({"file": f"{'ab'[len(conv.prompts) - 1]}.txt", "kind": "added", "added": 1, "removed": 0, "diff": f"+text of {'AB'[len(conv.prompts) - 1]}", "time": time.time()})
+        return tg.TurnResult(final="wrote it")
+    conv.answer = answer
+    llm = FakeLLM(target_plan=[plan([("c1", "A exists"), ("c2", "B exists")], [task("a", "Write A", ["c1"])])],
+                  target_verdict=[verdicts(verdict("c1", "achieved"), verdict("c2", "not_met", missing="no B")), verdicts(verdict("c2", "achieved")), verdicts(verdict("c1", "achieved"))],
+                  target_fix=[fix(task("n", "Write B", ["c2"]))])
+    target, _, _ = run_loop(llm, conv, journal)
+    second, confirm = llm.of("target_verdict")[1:]
+    assert "+text of B" in second and "+text of A" not in second                            # a pass is judged on its own changes
+    assert "diff: earlier pass: added a.txt (+1 -0)\n<untrusted>\n+text of A" in confirm and confirm.count("+text of B") == 1
+    assert target["state"] == "achieved"

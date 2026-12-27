@@ -70,8 +70,13 @@ Every edit goes through the browser's editing command, so Ctrl+Z works. The logi
 4. **Close or go on.** Every item achieved: state `achieved`. Items blocked and the rest achieved: state `blocked` ("parked for you"); the
    tasks that only served a parked item wait as `blocked` in the registry. Otherwise one structured call (`target_fix`) says, for each
    unmet item, why the last attempt did not meet it and what to change, and gives new tasks for the unmet items only. Achieved items are
-   never judged or redone again. A model that is unreachable is waited for with growing waits (2, 5, 15, 30, 60 s, repeating) until the
-   person stops the loop.
+   not redone, and not judged again while others are open. **Confirmation before closing:** each criterion records the pass in which it
+   became achieved (`achieved_pass`). When nothing is unmet any more and some judged items were achieved in an earlier pass, one more
+   `target_verdict` call (its own system prompt) asks whether those still hold, on the evidence of the last pass plus the file edits
+   since the target started. An item it withdraws, citing evidence (a withdrawal without a valid evidence id is ignored), is unmet again
+   and the loop goes on. Items the person marked, parked items and check criteria (re-run every pass) are not asked; a target achieved
+   in one pass makes no such call. A model that is unreachable is waited for with growing waits (2, 5, 15, 30, 60 s, repeating) until
+   the person stops the loop.
 
 ### Stop rules
 
@@ -101,7 +106,7 @@ target  {id, session, text, created, updated, ended, state: running|achieved|sto
          interrupted|error, phase, options {verify[], files[], stall_passes, max_iterations, first_message}, posted, approach_tried, origin, summary,
          criteria[], tasks[], iterations[]}
 criteria {id, text, source, kind: judged|check, check {kind: command|file, value}, status: pending|achieved|partial|not_met|blocked,
-         note, evidence, missing, flags[], refs[], by: ""|person}
+         note, evidence, missing, flags[], refs[], by: ""|person, achieved_pass}
 tasks    {id, title, prompt, serves[], depends_on[], parent, status: pending|running|done|failed|blocked, result, round, attempts}
 iterations {n, started, ended, tasks[], verdict {counts}, checks[{kind, value, ok, output}], next {mode: fix|approach, analysis[{id, why, change}], tasks[]}}
 ```
