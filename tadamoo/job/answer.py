@@ -19,7 +19,7 @@ import unicodedata
 from typing import Any, Callable, Dict, List, Optional
 
 from tadamoo import function_levels, side_uses
-from tadamoo.side import side_extra
+from tadamoo.side import side_extra_for
 
 log = logging.getLogger("tadamoo.answer")
 
@@ -134,8 +134,8 @@ def settle(question: Dict[str, Any], said: Dict[str, str], words: str) -> Option
 
 def make_answerer(enabled: Callable[[], bool], client: Any = None) -> Callable[[List[Dict[str, Any]], str], Dict[str, Dict[str, Any]]]:
     """What the agent loop calls with the questions the agent wants to put to the person and the person's words in this request:
-    question id -> what settles it, for the questions that need not go to the person. {} when the switch is off, there is no model for
-    it, the call failed or nothing is settled."""
+    question id -> what settles it, for the questions that need not go to the person. {} when the switch is off, there is no technical
+    session to ask (the look never takes the conversation's own slot), the call failed or nothing is settled."""
     def answer(questions: List[Dict[str, Any]], words: str) -> Dict[str, Dict[str, Any]]:
         if not enabled() or client is None or not side_uses.enabled(USE):
             return {}
@@ -145,10 +145,13 @@ def make_answerer(enabled: Callable[[], bool], client: Any = None) -> Callable[[
         asked = "\n".join(f"- id {q['id']} ({q.get('kind', 'free')}): {str(q.get('text') or '')[:QUESTION_CHARS]}"
                           + ("".join(f"\n    option: {o['label']}" for o in q.get("options") or [])) for q in open_ones)
         body = f"What the person wrote in this request:\n{words[-WORDS_CHARS:]}\n\nThe questions the agent wants to ask:\n{asked}"
+        session = side_extra_for(client, USE, len(body) + len(SYSTEM), ANSWER_TOKENS)
+        if not session:                               # no technical session, or one too small: the look would take the conversation's own slot
+            return {}
         try:
             reply = client.chat_completion(messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": body}], temperature=0.0,
                                            max_tokens=ANSWER_TOKENS, timeout=side_uses.param(USE, "timeout_s"), response_format=FORMAT,
-                                           extra={**function_levels.extra(USE), **side_extra(client, USE)})
+                                           extra={**function_levels.extra(USE), **session})
             said = read_reply(reply["choices"][0]["message"].get("content") or "")
         except Exception as exc:                      # a look that could not be had: the person is asked, as without it
             log.info("question answer: skipped: %s", type(exc).__name__)

@@ -77,6 +77,7 @@ answer and the agent works again. Each settled question is said in the chat with
 `question`, `answer`, `quote`), is written to the audit log, and counts in the job as one time the agent was sent back.
 
 It is the use `question_answer` of the technical session (on by default, `timeout_s` 30) and the function `fx_question_answer`.
+Like the final check it needs the session: without one no look is made, so it never takes the conversation's own slot.
 Tests: `tests/test_job_answer.py`.
 
 ## Limits

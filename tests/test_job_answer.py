@@ -28,8 +28,11 @@ THEIRS = {"source": answer.PERSON_ONLY, "answer": "", "quote": "", "first_step":
 class Looker:
     """The model the look is asked of: `said` is question id -> the fields it gives; it records what it read."""
 
-    def __init__(self, said=None, fail=None, raw=None):
-        self.said, self.fail, self.raw, self.calls = said or {}, fail, raw, []
+    def __init__(self, said=None, fail=None, raw=None, window=30000):
+        self.said, self.fail, self.raw, self.calls, self.window = said or {}, fail, raw, [], window
+
+    def side_context(self):
+        return self.window
 
     def chat_completion(self, messages, **kw):
         self.calls.append((messages, kw))
@@ -95,6 +98,7 @@ def test_the_look_reads_the_persons_words_and_the_questions_and_nothing_else():
     body = messages[1]["content"]
     assert REQUEST in body and "id lang (single): Which language should the report be in?" in body and "option: Italian" in body and "id tone" in body
     assert kw["response_format"]["json_schema"]["name"] == "question_sources" and kw["temperature"] == 0.0
+    assert kw["extra"]["cache_slot"] == "side_only"                         # it runs in the technical session or not at all
 
 
 def test_no_look_without_the_switch_the_use_a_model_or_the_persons_words_and_a_failed_look_settles_nothing():
@@ -108,6 +112,8 @@ def test_no_look_without_the_switch_the_use_a_model_or_the_persons_words_and_a_f
     finally:
         side_uses.save(answer.USE, on=True)
     assert looker.calls == []
+    none = Looker({"lang": IN_WORDS}, window=0)                             # no technical session: the conversation's own slot is never taken for the look
+    assert answer.make_answerer(on, none)([LANGUAGE], REQUEST) == {} and none.calls == []
     assert answer.make_answerer(on, Looker(fail=TimeoutError("slow")))([LANGUAGE], REQUEST) == {}
     assert answer.make_answerer(on, Looker(raw="Italian, surely."))([LANGUAGE], REQUEST) == {}
 
