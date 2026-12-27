@@ -289,6 +289,7 @@ class AgentLoop:
         self.mission: Dict[str, Any] = {}         # the request in hand and what the harness knows of it, for self_status
         self.asked: List[str] = []                # the person's messages of this conversation, in their words: what the mission card is made of
         self._order = ""                          # the words of the schedule or the plan whose order is the request in hand; "" when it is the person's
+        self._request_said: List[str] = []        # the person's request in hand and what they added to it while the agent worked, in their words
         self._not_checked: set = set()            # the lasting reasons for no final check already told in this conversation
         self._earlier_request = ""                # the request before the one in hand: a short follow-up ("write the answer") is read with it
         self.read_hint: Optional[Callable[[str, Dict[str, Any]], str]] = None   # (tool, arguments) -> a note for the result of a file read, e.g. that the file is in a knowledge archive (tadamoo/rag/nudge.py)
@@ -407,6 +408,7 @@ class AgentLoop:
             self._note_correction(words)
         self.last_user_text, self.untrusted_since_user = words, False
         self._order = ""
+        self._request_said = self._request_said + [words] if steer and self._request_said else [words]
         self.asked = (self.asked + [words[:ASKED_CHARS]])[-ASKED_KEPT:]
         if not steer:
             self._earlier_request = str((self.mission or {}).get("request") or "")
@@ -429,7 +431,7 @@ class AgentLoop:
         self.outcome_guard.restart()
         self._restart_request()
         self.repeat_guard.restart(len(self.turns))
-        self._order, self._earlier_request, self._card = text, "", None
+        self._order, self._earlier_request, self._card, self._request_said = text, "", None, []
         self.mission = {"request": text[:300], "completion_rounds": 0}
         if self.course is not None:
             self.course.restart()
@@ -1746,8 +1748,12 @@ class AgentLoop:
         return self._same_finding < MAX_SAME_FINDING
 
     def _request_words(self) -> str:
-        """The person's request for the checks that read it after the work: their latest words, else the mission's. A message that is not
-        theirs (a plan's note, an event) blanks `last_user_text` so it can authorise nothing, but the request it interrupted is still the request."""
+        """The person's request for the checks that read it after the work: their words, with what they added while the agent worked, else the
+        order's, else the mission's. A message that is not theirs (a plan's note, an event) blanks `last_user_text` so it can authorise
+        nothing, but the request it interrupted is still the request."""
+        if self.last_user_text and len(self._request_said) > 1:
+            return (self._request_said[0] + "\n(what the person added while the agent worked on it, in order; all of it is the request:)\n"
+                    + "\n".join(f"- {said}" for said in self._request_said[1:]))
         now = self.last_user_text or self._order or str((self.mission or {}).get("request") or "")
         if now and len(now) < 80 and self._earlier_request and self._earlier_request != now:       # "write the answer" means nothing alone
             return f"{now}\n(a follow-up to the person's earlier request, given only so that the message above can be understood; judge the answer against the message above, not against it: {self._earlier_request[:300]})"

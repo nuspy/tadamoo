@@ -1,5 +1,5 @@
-"""The final check of "work until done" across more than one answer: it sends the agent back again only while facts show new work.
-Scripted models, no engine."""
+"""The final check of "work until done" across more than one answer: it sends the agent back again only while facts show new work, and it reads
+the whole request when the person added to it while the agent worked. Scripted models, no engine."""
 import pytest
 
 from test_agent_loop import ScriptedClient, call, make, say
@@ -99,3 +99,28 @@ def test_a_file_changed_by_a_command_counts_as_new_work(agent_with):
     agent.completion = check
     agent.run("make the two files")
     assert rounds(seen) == [(1, 1), (2, 2)] and not [e for e in seen if e.get("type") == "completion_open"]
+
+
+def test_what_the_person_added_while_the_agent_worked_is_part_of_the_request_the_check_reads(agent_with):
+    client = ScriptedClient(say("Done."))
+    judge = Says("yes")
+    agent, seen = agent_with(client, judge)
+    agent.add_user_message("Write the report on the rivers of Europe, in Italian, with a table of lengths")
+    agent.add_user_message("also the Danube delta", steer=True)
+    agent.add_user_message("and no more than two pages", steer=True)
+    agent.run(None)
+    read = judge.read[-1]
+    assert "Write the report on the rivers of Europe, in Italian, with a table of lengths" in read
+    assert "- also the Danube delta" in read and "- and no more than two pages" in read and "all of it is the request" in read
+    assert agent.last_user_text == "and no more than two pages"         # what a confirmation may quote is still the latest words
+
+
+def test_a_new_request_starts_from_its_own_words(agent_with):
+    client = ScriptedClient(say("Done."), say("Done."))
+    judge = Says("yes")
+    agent, seen = agent_with(client, judge)
+    agent.add_user_message("first request, long enough not to be read as a follow-up of anything at all, really")
+    agent.add_user_message("with an addition", steer=True)
+    agent.run(None)
+    agent.run("a second request that stands alone and is long enough to be read by itself, with nothing before it")
+    assert "with an addition" not in judge.read[-1] and "a second request that stands alone" in judge.read[-1]
