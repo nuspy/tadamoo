@@ -17,8 +17,9 @@ what the final check ([harness.md](harness.md), "work until done") gives back ea
 | `failed` | the model call failed and the turn ended on it | the error |
 | `interrupted` | the process ended while the job ran | "Interrupted" |
 
-**A check that did not run never reads as passed.** `verified` needs a check that ran and said yes. A final check whose answer cannot
-tell a yes from a check it did not make (`tadamoo.completion` without `NotChecked`) never gives `verified`: the work is `unverified`.
+**A check that did not run never reads as passed.** `verified` needs the person's switch on, the check's own switch on among the
+technical session's uses, and a check that ran and said yes. `tadamoo.completion.NotChecked` (an empty finding with a `reason`: no
+session, no time, a reply without a verdict) is a check that did not run, and so is a check that was never asked.
 What was measured and is right (a long text inside its stated length) is said in the reason whatever else was not checked.
 
 ## What is recorded
@@ -39,6 +40,7 @@ stop hook), what the final check said the last time, the facts against a finishe
 ## Limits
 
 The record observes; it does not send the agent back by itself. The final check, the project's checks, the checklist nudge and the stop
-hooks still decide that in `AgentLoop._before_end`, each with its own count. The reasons are English sentences of the harness.
+hooks still decide that in `AgentLoop._before_end`, each with its own count. The reasons are English sentences of the harness. A task
+of the Target Loop has no final check of its own, so its job is `unverified`: the loop's judge is what verifies it.
 
 Tests: `tests/test_job_record.py`, `serve/tests/test_job_page.py`.

@@ -7,12 +7,11 @@ finti: nessun modello reale e nessuna GPU. Dove una cosa non è fatta, o è fatt
 
 | Dove | Che cosa contiene | Stato |
 |---|---|---|
-| Questo ramo | lunghezza dichiarata, difetti di Target Loop e Risposta lunga, compattazione, registro del lavoro, run in background | fatto, test verdi |
-| Ramo `fix/technical-session-and-completion` (altra sessione, 2 commit) | sessione tecnica in cloud (`tadamoo/llm/technical.py`), i sette difetti di «Lavora fino in fondo» | fatto là, **non unito qui**: serve il file bundle |
-| Nessuno | sostituzione della catena di fine giro con un solo controllo, passate illimitate con anti-loop, risposta alle domande del modello, diagnosi dei fallimenti, pannello unico al posto dei due pulsanti | non fatto |
+| Questo ramo | lunghezza dichiarata, difetti di Target Loop e Risposta lunga, compattazione, registro del lavoro, run in background, rimandi finché c'è progresso | fatto, test verdi |
+| Ramo `fix/technical-session-and-completion` (altra sessione, 2 commit) | sessione tecnica in cloud (`tadamoo/llm/technical.py`), i sette difetti di «Lavora fino in fondo» | **unito qui** (commit `merge:`) |
+| Nessuno | un solo controllo di fine giro al posto della catena, risposta alle domande del modello, diagnosi dei fallimenti, pannello unico al posto dei due pulsanti | non fatto |
 
-I due rami toccano in tre punti gli stessi file (`_summarizer` in `tadamoo/stack.py`, `_side` in `tadamoo/longform.py`,
-`serve/api/longform.py`): l'unione va fatta a mano, sono poche righe.
+L'unione ha avuto un solo conflitto, in `_summarizer` di `tadamoo/stack.py`, risolto tenendo la finestra della sessione anche in cloud.
 
 ## 2. Riassunto delle correzioni
 
@@ -34,11 +33,12 @@ I due rami toccano in tre punti gli stessi file (`_summarizer` in `tadamoo/stack
 | Nessun esito unico di una richiesta | un registro per richiesta, un risultato e il suo motivo | `tadamoo/job/record.py`, `session.py`, pagina | `test_job_record.py`, `test_job_page.py` |
 | Un controllo non eseguito letto come superato | «verificato» solo se il controllo ha girato e ha detto sì | `tadamoo/job/record.py` | `test_job_record.py` |
 | Run in background senza l'interruttore | il processo riceve `--persistence-file` | `serve/agent_runs.py` | `test_agent_gui_api.py` |
-| I sette difetti di «Lavora fino in fondo», sessione tecnica in cloud | nell'altro ramo | — | nell'altro ramo |
+| Un solo rimando anche quando l'agente lavora ancora | rimandi finché i fatti mostrano lavoro nuovo; stesso rilievo due volte di fila: si dice alla persona | `agent_loop.py` | `test_completion_rounds.py` |
+| Dopo un'aggiunta in corsa il controllo legge solo le parole aggiunte | legge la richiesta e ogni aggiunta, in ordine | `agent_loop.py` | `test_completion_rounds.py` |
+| Obiettivo e controllo su ogni messaggio del Target Loop | i messaggi del loop non ne ricevono: li giudica il loop | `agent_loop.py`, `target.py` | `test_completion_rounds.py` |
+| I sette difetti di «Lavora fino in fondo», sessione tecnica in cloud | dal ramo dell'altra sessione, unito | `completion.py`, `agent_loop.py`, `llm/technical.py` | `test_completion.py`, `test_technical_place.py` |
 
-Non corretti: dopo un'aggiunta in corsa il controllo finale legge solo le parole aggiunte (`_request_words`); «Lavora fino in fondo»
-scrive obiettivo e controllo su ogni messaggio del Target Loop; una traduzione lunga dentro il Target Loop. Tutti e tre stanno in
-`agent_loop.py`, che aspetta l'unione dei rami.
+Non corretto: una traduzione lunga dentro il Target Loop (non riprodotta).
 
 ## 3. Le sessioni tecniche
 
@@ -51,11 +51,12 @@ checkpoint e non viene mai parcheggiato in RAM o su disco. Dal codice del motore
 restano in VRAM finché il pool non ha bisogno di spazio. Il contesto massimo dello slot è un limite, non una riserva.
 
 **In cloud.** Una funzione senza una scelta propria segue il modello Primario: con un fornitore cloud come Primario anche `technical` e
-`compaction` vanno lì (verificato in questo ramo con il registro vero). `cache_slot` non viene mai mandato a un fornitore esterno. A
-`22e369d` la funzione `technical` su un fornitore esterno vale solo con l'interruttore «lavori brevi fuori dal PC» acceso, con una
-finestra al massimo di 30.000 token: altrimenti i lavori che richiedono la sessione non partono. L'altro ramo cambia questo punto
-(`place()` decide per ogni chiamata: fornitore forzato, sessione di questo PC, fornitore di `technical`, nessuno) e fa dire a un
-controllo non eseguito perché non è stato eseguito. Va riletto dopo l'unione.
+`compaction` vanno lì (verificato con il registro vero). `cache_slot` non viene mai mandato a un fornitore esterno. Con il ramo unito, `place()` in
+`tadamoo/llm/technical.py` decide per ogni chiamata breve dove gira: il fornitore che la persona ha forzato per la sessione tecnica;
+la sessione del modello locale quando la conversazione è locale e ce l'ha; altrimenti il fornitore della funzione `technical`, come
+richiesta breve senza stato; oppure da nessuna parte. Un fornitore fuori dal PC è usato quando la conversazione è già fuori o la
+persona l'ha consentito. La finestra con cui l'harness pianifica su un fornitore è al massimo 30.000 token. Questa parte è scritta
+e provata dall'altra sessione; qui ho eseguito i suoi test insieme ai miei.
 
 **Agenti a riga di comando come fornitore.** Sono ammessi per le funzioni senza strumenti, aggiungono il loro prompt a ogni chiamata e
 restituiscono `usage` vuoto: il costo non si vede. Non cambiato.
@@ -102,8 +103,12 @@ finale restituisce, e si chiude una volta sola:
 | in attesa, fermato, fallito, interrotto | domanda alla persona, Stop, errore del modello, processo chiuso |
 
 Il risultato è nell'evento `done`, in una riga sotto la risposta, nel registro di audit e nello stato salvato: dopo un riavvio un
-lavoro che era in corso torna «interrotto», mai «fatto». A `22e369d` il controllo finale non distingue un sì da un controllo saltato,
-quindi qui il lavoro con strumenti risulta «non verificato»; con l'altro ramo unito diventa «verificato» quando il controllo dice sì.
+lavoro che era in corso torna «interrotto», mai «fatto». «Verificato» richiede l'interruttore acceso, l'uso `completion_check`
+acceso, e un controllo che ha girato e ha detto sì: un controllo non eseguito (`NotChecked`) o mai chiesto lascia «non verificato».
+
+**I rimandi.** Dopo la prima nota l'agente viene rimandato ancora solo se da allora ha fatto lavoro nuovo (una chiamata riuscita non
+già fatta, o un file cambiato). Una risposta senza lavoro, le stesse chiamate, o lo stesso rilievo due volte di fila dopo il lavoro
+chiudono i rimandi, e ciò che resta è detto alla persona. Non c'è un numero fisso; valgono i limiti e le guardie anti-loop di ogni giro.
 
 **La lunghezza** (`tadamoo/job/length.py`, `docs/job-length.md`). Una lunghezza dichiarata è un obiettivo con una banda (0,8–1,25;
 0,97–1,03 se «esattamente»). Ogni parte è tenuta alla sua quota prima di essere consegnata; alla fine il testo è rimisurato. Fuori
@@ -118,9 +123,9 @@ testo con lunghezza dichiarata solo perché sta in una risposta.
 
 ## 6. Che cosa manca rispetto a quanto detto in questa sessione
 
-1. Unione con il ramo dell'altra sessione (file `tadamoo-technical-session.bundle`).
-2. Un solo controllo di fine giro al posto della catena (gate, lista, controllo, hook), con una nota sola.
-3. Passate illimitate finché i fatti mostrano progresso, con anti-loop e anti-fallimento continuo.
+1. Un solo controllo di fine giro al posto della catena (gate, lista, controllo, hook), con una nota sola.
+2. I rimandi finché c'è progresso valgono per il controllo finale; gate, lista e hook hanno ancora ciascuno il suo conto.
+3. L'anti-fallimento continuo come diagnosi esplicita (punto 5): oggi restano le note e la scheda di `course.py`.
 4. Risposta dell'harness alle domande a cui il modello può rispondere da sé, con fonte citata.
 5. Diagnosi esplicita dei fallimenti che si ripetono, con un'alternativa data al modello.
 6. Pannello unico e rimozione dei due pulsanti; Target Loop dentro la conversazione.
