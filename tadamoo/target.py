@@ -529,6 +529,13 @@ class TargetLoop:
         if self.cancel.is_set():
             raise Cancelled()
 
+    def _turn(self, prompt: str) -> TurnResult:
+        """One prompt to the conversation. A turn that comes back cancelled is the person's stop, wherever it was pressed: it stops the loop."""
+        result = self.conv.run(prompt, self.cancel)
+        if result.stop_reason == "cancelled":
+            self.cancel.set()
+        return result
+
     # the model --------------------------------------------------------------------------------------------------
 
     def _ask(self, name: str, system: str, user: str, schema: Dict[str, Any]) -> Optional[Dict[str, Any]]:
@@ -581,7 +588,7 @@ class TargetLoop:
     def _post_text(self, evidence: Evidence) -> None:
         """The person's text as a message of its own (first_message "separate"); the tasks follow as messages of their own."""
         self._touch(phase="executing")
-        result = self.conv.run(self.t["text"], self.cancel)
+        result = self._turn(self.t["text"])
         with self.lock:
             if result.stop_reason != "cancelled" and not self.cancel.is_set():
                 self.t["posted"] = True
@@ -606,7 +613,7 @@ class TargetLoop:
             if first:
                 prompt = self.t["text"] + SEPARATOR + prompt
         self._say("task", task=task["id"], title=task["title"], n=n_done + 1, of=total)
-        result = self.conv.run(prompt, self.cancel)
+        result = self._turn(prompt)
         self._note_gate(result)
         with self.lock:
             task["result"] = _clip(result.final or result.error, RESULT_CHARS)
@@ -678,7 +685,7 @@ class TargetLoop:
                 output = f"{output}\n(run by the verify gate after the last change)"
             else:
                 self._touch(phase="checking")
-                result = self.conv.run(check_prompt(check["value"]), self.cancel)
+                result = self._turn(check_prompt(check["value"]))
                 self._check_cancel()
                 ok, output = command_outcome(result, check["value"])
             results.append({"criterion": cid, "kind": check["kind"], "value": check["value"], "ok": ok, "output": output})

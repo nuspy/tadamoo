@@ -69,8 +69,9 @@ Every edit goes through the browser's editing command, so Ctrl+Z works. The logi
 
 ### Stop rules
 
-- The person can stop at any time: **Stop** cancels the running turn of the conversation and the loop ends as `stopped` (reason
-  `person`); the interrupted task goes back to pending, so *Resume* picks it up.
+- The person can stop at any time: **Stop** in the dialog cancels the running turn of the conversation and the loop ends as `stopped`
+  (reason `person`); the interrupted task goes back to pending, so *Resume* picks it up. The conversation's own Stop button does the
+  same: a task, a check or the target text whose turn comes back cancelled, or that was waiting in the queue the Stop emptied, ends the loop.
 - **Stall.** After each pass a fingerprint is made of the unmet items with the reviewer's normalised `missing` text (digits ignored), the
   checks' outcome and the file edits. The same fingerprint for N passes (Options; **default 3**, 2 to 20) asks the model once
   (`target_fix` with the approach prompt and the list of changes tried) for one really different approach and goes on; the same stall
