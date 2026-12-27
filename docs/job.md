@@ -37,6 +37,23 @@ stop hook), what the final check said the last time, the facts against a finishe
 - The conversation keeps its last 50 jobs with its history (`jobs`), and the jobs that are running (`jobs_running`). On a restart a
   job that was running comes back as `interrupted`, with a `job_record` event: it is never read as done.
 
+## A failure that keeps coming back
+
+The watch on the course of a request (`tadamoo/course.py`) tells the agent once when the same tool fails the same way or calls fail in
+a row. If the failure returns, `tadamoo/job/unblock.py` asks for one explicit look before the person is asked: a call of its own, that
+reads only the request, the problem as the watch counted it and the last six calls that failed with the start of what they returned,
+and nothing of the conversation. It fills a form: the cause, why the same way keeps failing, one other way, its first step, and how
+to tell that it worked. The agent receives it as a note (`course_check` event, kind `diagnosis`), marked as advice and not as an order
+of the person's.
+
+Plain code decides whether the answer is used: it is dropped when it names no other way or no first step (the form's way of saying
+that only the person can unblock it), and when the first step shares most of its words with one of the failed calls. A failed or
+refused look changes nothing: the card to the person comes as it did. The look is made once for a failure; if the failure returns
+after it, the card comes.
+
+It is the use `course_diagnosis` of the technical session (on by default, `timeout_s` 60) and the function `fx_course_diagnosis`
+for its thinking level; without a technical session the conversation's own model answers it. Tests: `tests/test_job_unblock.py`.
+
 ## Limits
 
 The record observes; it does not send the agent back by itself. The final check, the project's checks, the checklist nudge and the stop
