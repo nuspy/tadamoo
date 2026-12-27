@@ -23,6 +23,12 @@ Each round is a `length` event (`index`, `round`, `how`: `add` or `rewrite`, the
 end, so what a client streamed is the text. What the model wrote in one go still decides the size of the parts left (`next_size`); the
 words added afterwards are taken off what the later parts are asked to make up.
 
+A stated length that fits one reply is held too: the harness writes the text in one part (`Session._long_job`, and `write_long` with
+`words`) instead of leaving it to the model's own reply. A control left on for a whole conversation writes nothing for a message of a
+few words that names no text and no length (`longform.asks_for_text`). A part whose call failed for a reason waiting can cure (the
+provider unreachable, busy, loading, a server fault) is asked again after 2, 5, 15, 30 and 60 seconds (`retrying` events), and a Stop
+ends the waiting; a request the provider will always refuse is not asked again.
+
 ## When the text ends
 
 The closing `done` event carries `length`: `{status: met|short|long, respected, words, asked, band, missing, excess, said}`, measured
@@ -41,5 +47,7 @@ on the text as it is after the review. A text outside its band has `stopped: "le
 Guaranteed by the code: the count is made, on the final text; a text outside the band of a stated length is never reported as
 finished; the attempts to lengthen it end. Not guaranteed: that the model writes the words. Then the result says how many are missing.
 
-Tests: `tests/test_job_length.py` (scripted models). Real-model behaviour (how often a part needs an addition, what it costs in
+The request's job ([job.md](job.md)) carries the outcome: "Length respected ..." in its reason, or `incomplete` with the numbers.
+
+Tests: `tests/test_job_length.py`, `tests/test_longform_fixes.py` (scripted models). Real-model behaviour (how often a part needs an addition, what it costs in
 calls) is not measured.
