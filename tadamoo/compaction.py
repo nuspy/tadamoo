@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import time
 from pathlib import Path
@@ -20,6 +21,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from tadamoo import codeblocks, compacted, compaction_facts as facts, identifiers, untrusted
 from tadamoo.context import code_indices
+
+log = logging.getLogger("tadamoo.compaction")
 
 DEFAULT_THRESHOLD = 0.85          # share of the prompt budget at which compaction starts
 MIN_THRESHOLD, MAX_THRESHOLD = 0.5, 0.98
@@ -46,6 +49,7 @@ TEXT_CHARS = 1200
 PERSON_CHARS = 1500
 MAX_LEDGER = 30                   # files and commands listed from the calls made
 REPORTS_KEPT = 20
+REPEAT_COUNT = 3                  # this many compactions in a row that each leave less room than RETRY_GAP before the next: the window has no room
 
 _MUTATING = re.compile(r"write|edit|patch|delete|remove|move|rename|create|mkdir|save|append|replace", re.IGNORECASE)
 _PATH_KEYS = ("path", "file_path", "filepath", "file", "filename", "target_file")
@@ -393,6 +397,8 @@ class Compaction:
         self.cuts = 0                           # summary calls that ended cut off
         self.abandoned = 0                      # compactions given up because the summary was cut off twice
         self._last_after = 0
+        self._tight = 0                         # compactions in a row that left the conversation within RETRY_GAP of where the next one starts
+        self.repeating: Optional[Dict[str, Any]] = None      # set while compactions follow one another as fast as the conversation grows
         self._fresh: Optional[Dict[str, Any]] = None
         self._waiting: Optional[Dict[str, Any]] = None
 
@@ -434,7 +440,7 @@ class Compaction:
 
     def status(self) -> Dict[str, Any]:
         return {"enabled": self.enabled, "threshold": self.threshold, "count": self.count, "cuts": self.cuts, "abandoned": self.abandoned, "summariser": self.summarize is not None,
-                "reports": list(self.reports[-5:])}
+                "reports": list(self.reports[-5:]), **({"repeating": dict(self.repeating)} if self.repeating else {})}
 
     # what
     def apply(self, ctx: Any, messages: List[Dict[str, Any]], reason: str = "threshold") -> Optional[Outcome]:
@@ -482,6 +488,7 @@ class Compaction:
                   "generation": info["generation"], "from_originals": rebuilt, "final": info["final"], "facts": kept_facts, "summary_cuts": self.cuts - cuts_before,
                   "prefix": prefix_report(messages, out, cpt, after_tokens), "audit": audit, "observed": None}
         note["compaction"] = {"n": self.count}
+        self._note_repeat(ctx, report, reason)
         self.reports.append(report)
         del self.reports[:-REPORTS_KEPT]
         self._fresh = self._waiting = report

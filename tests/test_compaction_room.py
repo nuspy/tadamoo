@@ -1,11 +1,13 @@
-"""The summary of a compaction written in one call from the steps themselves, whatever the size of the technical session. Scripted clients,
-no engine."""
+"""The summary of a compaction written in one call from the steps themselves, whatever the size of the technical session, and compactions
+that follow one another as fast as the conversation grows said out loud. Scripted clients, no engine."""
+import logging
+
 from tadamoo import digest, side_uses
-from tadamoo.compaction import Compaction
+from tadamoo.compaction import REPEAT_COUNT, Compaction
 from tadamoo.context_patterns import PatternContext
 from tadamoo.stack import SUMMARY_READ_CHARS, _summarizer
 from tadamoo.context import TokenJuiceCompactor
-from test_compaction import single_turn
+from test_compaction import Writer, make, single_turn, step
 
 NOTES = "Goal: carry on with the parser\nDecisions: keep the limit\nOpen items: run the tests"
 
@@ -68,3 +70,47 @@ def test_without_a_session_the_summary_reads_what_it_read_before(tmp_path):
     ctx.prepare(msgs)
     assert len(client.calls) == 1 and 80000 < len(client.calls[0][0][1]["content"]) <= 96000 + 8000
     assert "cache_slot" not in client.calls[0][1]["extra"]
+
+
+def crowd(ctx, comp, msgs, rounds, tools=0, size=700):
+    """Grows the conversation one step for each model call until it has been compacted `rounds` more times. `tools` are the tokens the server
+    counts besides the messages (the tool list): what is always there, whatever is folded."""
+    n, target = 1000, comp.count + rounds
+    while comp.count < target:
+        ctx.note_usage(msgs, ctx.estimate_tokens(msgs) + tools, 0)
+        msgs = ctx.prepare(msgs + step(n, size))
+        n += 1
+    return msgs
+
+
+def test_compactions_that_leave_no_room_are_said_once_with_the_numbers(tmp_path, caplog):
+    ctx, comp = make(tmp_path, Writer(), budget=4000)
+    with caplog.at_level(logging.WARNING, logger="tadamoo.compaction"):
+        msgs = ctx.prepare(single_turn())
+        assert comp.repeating is None
+        crowd(ctx, comp, msgs, REPEAT_COUNT + 1, tools=1900)          # a tool list that takes half of a window set too small
+    assert comp.count >= REPEAT_COUNT and comp.repeating is not None
+    said = comp.repeating
+    assert said["compactions"] >= REPEAT_COUNT and said["budget_tokens"] == 4000 and said["start_tokens"] == comp.start_tokens(ctx)
+    assert said["tokens_after"] + 0.1 * 4000 >= said["start_tokens"]                 # the next one starts as soon as the conversation grows by the gap
+    assert comp.reports[-1]["repeating"] == said and comp.status()["repeating"] == said
+    lines = [r.getMessage() for r in caplog.records if r.name == "tadamoo.compaction"]
+    assert len(lines) == 1 and "budget 4000 tokens" in lines[0] and "check the context window set for this model" in lines[0]
+
+
+def test_compactions_that_leave_room_are_not_a_window_without_room(tmp_path, caplog):
+    ctx, comp = make(tmp_path, Writer(), budget=4000)
+    with caplog.at_level(logging.WARNING, logger="tadamoo.compaction"):
+        msgs = ctx.prepare(single_turn())
+        crowd(ctx, comp, msgs, REPEAT_COUNT + 1)
+    assert comp.count >= REPEAT_COUNT and comp.repeating is None and "repeating" not in comp.reports[-1] and "repeating" not in comp.status()
+    assert not [r for r in caplog.records if r.name == "tadamoo.compaction"]
+
+
+def test_a_compaction_the_person_asked_for_is_not_counted(tmp_path):
+    ctx, comp = make(tmp_path, Writer(), budget=4000)
+    msgs = single_turn()
+    for _ in range(REPEAT_COUNT + 1):
+        out = comp.apply(ctx, msgs, reason="manual")
+        msgs = (out.messages if out is not None else msgs) + sum((step(2000 + i, 600) for i in range(6)), [])
+    assert comp.repeating is None
