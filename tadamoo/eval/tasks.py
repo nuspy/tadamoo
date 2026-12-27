@@ -248,6 +248,8 @@ def swe_failures(check: Dict[str, Any], workspace: Path, sandbox: Any) -> List[s
     patch = Path(tempfile.mkdtemp(prefix="tadamoo-swe-")) / "tests.patch"
     patch.write_bytes(check["test_patch"].encode("utf-8"))
     try:
+        if not (workspace / ".git").exists():         # inside another repository (a home folder kept in git) `git apply` leaves the files out without a word
+            sandbox.run("git init -q", timeout=60)
         applied = sandbox.run(subprocess.list2cmdline(["git", "apply", "--whitespace=nowarn", str(patch)]), timeout=60)
         if applied["exit_code"] != 0:
             return [f"the instance's tests could not be added: {(applied['stderr'] or applied['stdout'])[-160:].strip()}"]

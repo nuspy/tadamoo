@@ -14,7 +14,7 @@ const TINY_WAV = (() => { const n = 8000, b = Buffer.alloc(44 + n * 2); b.write(
 async function main() {
   const port = await freePort(), dir = fs.mkdtempSync(os.tmpdir() + "/cvc-");
   const proc = spawn(EXE, ["--headless=new", "--lang=en-US", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--window-size=1440,900",
-    "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${WAV}`, "--autoplay-policy=no-user-gesture-required", "about:blank"], { stdio: "ignore" });
+    "--no-sandbox", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${WAV}`, "--autoplay-policy=no-user-gesture-required", "about:blank"], { stdio: "ignore" });
   const out = [];
   try {
     let targets = [];
