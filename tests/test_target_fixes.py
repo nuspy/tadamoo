@@ -100,3 +100,72 @@ def test_a_stop_in_the_conversation_stops_the_loop_through_the_servers_conversat
     target, _, _ = run_loop(llm, SessionConversation(sessions, "s1", poll_s=0.01, lost_s=30), journal)
     assert len(sessions.sent) == 1 and sessions.cancelled == 0
     assert target["state"] == "stopped" and target["stop_reason"] == "person"
+
+
+# -- the stall rule ------------------------------------------------------------------------------------------------------
+
+def rewording_judge(statuses=("not_met",)):
+    """A judge that never says the same words twice; the statuses go round."""
+    seen = []
+
+    def judge(user):
+        seen.append(user)
+        return verdicts(verdict("c1", statuses[(len(seen) - 1) % len(statuses)], missing=f"said another way, variant {'abcdefghijklmnopqrstuvwxyz'[len(seen) % 26] * len(seen)}"))
+    return judge
+
+
+def stall_llm(judge):
+    return FakeLLM(target_plan=[plan([("c1", "builds")], [task("a", "Build", ["c1"])])], target_verdict=[judge],
+                   target_fix=[fix(task("n", "Try again", ["c1"]), analysis=[("c1", "w", "try again")])])
+
+
+def test_the_fingerprint_is_made_of_facts_and_not_of_the_judges_words():
+    target = tg.new_target("t")
+    target["criteria"] = [tg.criterion("c1", "A"), tg.criterion("c2", "B")]
+    target["criteria"][0].update(status="not_met", missing="the build fails")
+    check = [{"kind": "command", "value": "make", "ok": False, "output": "exit code 2"}]
+    base = tg.fingerprint(target, check, ["+a line"])
+    target["criteria"][0]["missing"] = "it still does not compile"
+    assert tg.fingerprint(target, check, ["+a line"]) == base
+    target["criteria"][0]["status"] = "partial"
+    assert tg.fingerprint(target, check, ["+a line"]) != base
+    target["criteria"][0]["status"] = "not_met"
+    assert tg.fingerprint(target, check, ["+another line"]) != base
+    assert tg.fingerprint(target, [dict(check[0], ok=True)], ["+a line"]) != base
+
+
+def test_a_judge_that_rewords_what_is_missing_still_stalls(journal):
+    llm = stall_llm(rewording_judge())
+    conv = FakeConversation()
+    target, _, _ = run_loop(llm, conv, journal)
+    assert target["state"] == "stopped" and target["stop_reason"] == "stalled"
+    assert len(target["iterations"]) == 6 and len(target["iterations"]) < 10                   # 3 passes, one other approach, 3 more
+    assert [e["what"] for e in conv.events].count("approach") == 1
+    assert len({c for c in llm.of("target_fix")}) > 1                                         # the reworded findings did reach the planner
+
+
+def test_a_pass_that_changes_files_starts_the_count_again(journal):
+    conv = FakeConversation()
+
+    def answer(prompt):                                     # a new edit in each of the first four passes, then the same one again and again
+        conv.edits = [{"file": "book.md", "diff": f"+ chapter {min(len(conv.prompts), 4)}"}]
+        return tg.TurnResult(final="wrote some")
+    conv.answer = answer
+    target, _, _ = run_loop(stall_llm(rewording_judge()), conv, journal)
+    assert target["state"] == "stopped" and target["stop_reason"] == "stalled" and len(target["iterations"]) == 9
+    modes = [it["next"]["mode"] for it in target["iterations"][:-1]]
+    assert modes == ["fix"] * 5 + ["approach"] + ["fix"] * 2                                 # passes 4, 5 and 6 are the first three alike
+
+
+def test_a_state_that_comes_back_is_no_progress(journal):
+    assert tg.passes_without_news([]) == 0 and tg.passes_without_news(["A"]) == 1
+    assert tg.passes_without_news(["A", "A", "A"]) == 3 and tg.passes_without_news(["A", "A", "B"]) == 1
+    assert tg.passes_without_news(["A", "B", "A"]) == 2 and tg.passes_without_news(["A", "B", "A", "B"]) == 3
+    assert tg.passes_without_news(["A", "B", "C", "A"]) == 2 and tg.passes_without_news(["A", "B", "A", "C"]) == 1
+    # not_met, partial, not_met: with two passes allowed the third is a stall, and the same again after the other approach ends the loop
+    target, _, _ = run_loop(stall_llm(rewording_judge(("not_met", "partial"))), FakeConversation(), journal, options={"stall_passes": 2})
+    assert target["stop_reason"] == "stalled" and len(target["iterations"]) == 6
+    assert [it["next"]["mode"] for it in target["iterations"][:-1]] == ["fix", "fix", "approach", "fix", "fix"]
+    # with the default of three it takes one pass more each time
+    target, _, _ = run_loop(stall_llm(rewording_judge(("not_met", "partial"))), FakeConversation(), journal)
+    assert target["stop_reason"] == "stalled" and len(target["iterations"]) == 8

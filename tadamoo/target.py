@@ -4,7 +4,7 @@ The target text is split once into criteria (conditions that are true or false) 
 sent to the conversation as a focused prompt. After a pass a judge reads the evidence (tool results, file changes, test output, the
 checks the person configured) and gives each unmet criterion a verdict. All achieved: the loop closes. Otherwise the model says why
 the last attempt fell short and what to change, new tasks are made for the unmet part only, and the loop goes on. The same unmet items
-with the same evidence for N passes ask for one different approach, then the loop stops with a report.
+with the same facts for N passes ask for one different approach, then the loop stops with a report.
 
 This module holds the data model and the loop. The conversation, the model and the register of open work are handed in (see `Conversation`,
 `StructuredLLM`, `Registry`), so the loop runs the same against the real conversation of the server and against a script in the tests.
@@ -446,11 +446,23 @@ def _norm(text: str) -> str:
 
 
 def fingerprint(target: Dict[str, Any], checks: List[Dict[str, Any]], diffs: List[str]) -> str:
-    """What stays the same when a pass changed nothing that matters: the unmet items and why, the checks' outcome and the files' changes."""
-    unmet = sorted((c["id"], c["status"], _norm(c["missing"])) for c in target["criteria"] if c["status"] in UNMET)
+    """What stays the same when a pass changed nothing that matters: which items are unmet and how far, the checks' outcome and the files'
+    changes. Facts only: the judge's wording is not part of it."""
+    unmet = sorted((c["id"], c["status"]) for c in target["criteria"] if c["status"] in UNMET)
     ran = sorted((c["kind"], c["value"], c["ok"], _norm(c["output"])[:300]) for c in checks)
     blob = json.dumps([unmet, ran, sorted(hashlib.sha1(d.encode("utf-8", "replace")).hexdigest() for d in diffs)], ensure_ascii=False)
     return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:16]
+
+
+def passes_without_news(prints: List[str]) -> int:
+    """How many passes in a row, the last included, showed no state that was not seen before. The pass that first showed the state they
+    stay in counts too, so N equal fingerprints give N; a state that comes back (A, B, A) is no news either."""
+    n = 1 if prints else 0
+    for i in range(len(prints) - 1, 0, -1):
+        if prints[i] not in prints[:i]:
+            break
+        n += 1
+    return n
 
 
 # -- prompts ------------------------------------------------------------------------------------------------------
@@ -820,7 +832,7 @@ class TargetLoop:
                 return self._finish("blocked" if blocked else "achieved")
             self.prints.append(fingerprint(self.t, checks, diffs))
             window = self.t["options"]["stall_passes"]
-            if len(self.prints) >= window and len(set(self.prints[-window:])) == 1:
+            if passes_without_news(self.prints) >= window:
                 if self.t["approach_tried"]:
                     return self._finish("stopped", "stalled")
                 with self.lock:

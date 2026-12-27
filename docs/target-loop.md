@@ -72,10 +72,12 @@ Every edit goes through the browser's editing command, so Ctrl+Z works. The logi
 - The person can stop at any time: **Stop** in the dialog cancels the running turn of the conversation and the loop ends as `stopped`
   (reason `person`); the interrupted task goes back to pending, so *Resume* picks it up. The conversation's own Stop button does the
   same: a task, a check or the target text whose turn comes back cancelled, or that was waiting in the queue the Stop emptied, ends the loop.
-- **Stall.** After each pass a fingerprint is made of the unmet items with the reviewer's normalised `missing` text (digits ignored), the
-  checks' outcome and the file edits. The same fingerprint for N passes (Options; **default 3**, 2 to 20) asks the model once
-  (`target_fix` with the approach prompt and the list of changes tried) for one really different approach and goes on; the same stall
-  again stops the loop with reason `stalled` and a report of what is open. A pass that changes anything resets the count.
+- **Stall.** After each pass a fingerprint is made of facts only: each unmet item's id and status, the checks' outcome (output with
+  digits ignored) and the hashes of the file edits. The reviewer's `missing` words are not part of it, so a reworded finding is not
+  progress. A pass makes progress when its fingerprint was not seen since the last change of approach; the same fingerprint again, or
+  one that comes back (A, B, A), does not. N passes in a row without progress, the one that first showed the state included (Options;
+  **default 3**, 2 to 20), ask the model once (`target_fix` with the approach prompt and the list of changes tried) for one really
+  different approach and the count starts again; the same stall again stops the loop with reason `stalled` and a report of what is open.
 - **No other cap.** The person may set the most passes (0 is no limit) in Options; the loop stops with reason `limit`.
 - A crash in the loop stops the target with reason `error` and the message in `error`. A target that was running when the server ended
   comes back `stopped` with reason `interrupted`.
