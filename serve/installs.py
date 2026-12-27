@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from tadamoo.edition import offered
+
 WORKERS = 4                                # parts that run at the same time
 HAVE_S = 20.0                              # seconds a look at what is installed is reused
 Text = Tuple[str, str]                     # English, Italian
@@ -635,7 +637,7 @@ ENGINE = Engine()
 
 def overview(ctx: Context) -> Dict[str, Any]:
     with ThreadPoolExecutor(6) as pool:                                        # each look asks the disk about something else
-        views = list(pool.map(lambda f: ENGINE.view(f, ctx), FUNCTIONS))
+        views = list(pool.map(lambda f: ENGINE.view(f, ctx), [f for f in FUNCTIONS if offered(f.id)]))
     return {"device": "gpu" if _nvidia() else "cpu", "running": ENGINE.running(), "functions": views}
 
 
@@ -647,6 +649,8 @@ def route(method: str, path: str, req: Dict[str, Any], ctx: Context) -> Tuple[in
             wanted = req.get("install")
             if not isinstance(wanted, list) or not wanted or any(not isinstance(w, dict) for w in wanted):
                 raise InstallsError("install: a list of {id, options}")
+            if any(not offered(str(w.get("id"))) for w in wanted):
+                raise InstallsError("this edition does not have it", "edition", 404)
             for w in wanted:
                 ENGINE.install(w.get("id"), ctx, w.get("options"))
             return 200, overview(ctx)

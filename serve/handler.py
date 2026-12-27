@@ -3226,7 +3226,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _catalog(self) -> dict:
             """GET /api/models/catalog: the models the Download panel offers (serve/catalog.py); nothing secret, no network."""
-            return {"entries": [catalog.public(e) for e in catalog.CATALOG], "families": catalog.FAMILIES,
+            from tadamoo.edition import store
+            return {"entries": [catalog.public(e) for e in catalog.CATALOG if not (e["uncensored"] and store())], "families": catalog.FAMILIES,
                     "licenses": catalog.LICENSES, "generic": catalog.GENERIC,
                     "uncensored_warning": catalog.UNCENSORED_WARNING, "reviewed": catalog.REVIEWED,
                     "dirs": models.dirs(), "default_dest": models.default_output_dir(),
@@ -3929,6 +3930,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             """/api/darkweb: the dark web option's settings and its Tor, from this PC only."""
             from serve.darkweb_api import DarkwebApi, DarkwebError
             from tadamoo.darkweb_runtime import shared
+            from tadamoo.edition import offered
+            if not offered("darkweb"):
+                self._discard_body()
+                return self._json(404, {"error": {"type": "darkweb", "message": "not in this edition", "code": "edition"}})
             if not settings.is_loopback(self.client_address[0]):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "the dark web option can be set only from the PC the server runs on"}})

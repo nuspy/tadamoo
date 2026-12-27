@@ -20,6 +20,7 @@
 
   async function load() {
     const r = await api("GET", "api/darkweb");
+    if (r.status === 404 && (r.data.error || {}).code === "edition") { const group = document.getElementById("dw-group"); if (group) group.hidden = true; return; }
     if (r.ok) view = r.data; else { note = why(r); bad = true; }
     const l = r.ok && r.data.package ? await api("GET", "api/darkweb/leaks") : null;
     if (l && l.ok) leaks = l.data.archives || [];

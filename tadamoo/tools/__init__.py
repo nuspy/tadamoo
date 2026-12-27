@@ -228,8 +228,10 @@ def create_standard_tool_registry(
     from tadamoo.todo import register_todo_tool
     register_todo_tool(registry)
     try:                                                      # the dark web tools exist only while the person has the option on
-        from tadamoo.darkweb_runtime import offer_darkweb, shared
-        offer_darkweb(registry, shared(), secrets)
+        from tadamoo.edition import offered
+        if offered("darkweb"):
+            from tadamoo.darkweb_runtime import offer_darkweb, shared
+            offer_darkweb(registry, shared(), secrets)
     except Exception:
         pass
     registry.mark_stable()

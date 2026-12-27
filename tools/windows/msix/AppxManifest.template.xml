@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap10 rescap">
+  <Identity Name="{name}" Publisher="{publisher}" Version="{version}" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>{display_name}</DisplayName>
+    <PublisherDisplayName>{publisher_display_name}</PublisherDisplayName>
+    <Logo>msix\StoreLogo.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us" />
+    <Resource Language="it-it" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="microphone" />
+    <DeviceCapability Name="webcam" />
+  </Capabilities>
+  <Applications>
+    <Application Id="TaDaMoo" Executable="tools\windows\desktop\publish\TaDaMoo.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="{display_name}" Description="A private AI assistant that works on this PC" BackgroundColor="transparent"
+                          Square150x150Logo="msix\Square150x150Logo.png" Square44x44Logo="msix\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="msix\Wide310x150Logo.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+  <Extensions>
+    <!-- the program writes its logs and its configuration in its own folder, which is read-only in a package: Windows sends those writes to the app's data -->
+    <uap10:Extension Category="windows.installedLocationVirtualization">
+      <uap10:InstalledLocationVirtualization>
+        <uap10:UpdateActions ModifiedItems="reset" DeletedItems="reset" AddedItems="keep" />
+      </uap10:InstalledLocationVirtualization>
+    </uap10:Extension>
+  </Extensions>
+</Package>
