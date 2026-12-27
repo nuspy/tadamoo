@@ -1085,13 +1085,13 @@ def join_parts(parts: List[str]) -> str:
     return out
 
 
-def _side() -> Dict[str, Any]:
+def _side(client: Any = None) -> Dict[str, Any]:
     """The request fields that select the short technical session for the short calls (estimate, plan, review); empty where this build has none."""
     try:
         from tadamoo.side import side_extra
     except ImportError:
         return {}
-    return dict(side_extra(use="longform"))
+    return dict(side_extra(client=client, use="longform"))
 
 
 # -- the run -----------------------------------------------------------------------------------------------------------
@@ -1156,7 +1156,7 @@ class LongAnswer:
             try:
                 if side:
                     result = self.client.chat_completion(messages=messages, max_tokens=max_tokens, temperature=0.0, response_format=response_format,
-                                                         extra={"reasoning_effort": "none", **_side()}, timeout=SIDE_TIMEOUT_S, on_delta=on_delta)
+                                                         extra={"reasoning_effort": "none", **_side(self.client)}, timeout=SIDE_TIMEOUT_S, on_delta=on_delta)
                 else:
                     extra = dict(self.sampling)                  # the thinking level and the sampling are the caller's
                     if self.spec.end_turn_bias is not None:

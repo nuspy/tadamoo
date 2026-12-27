@@ -159,7 +159,7 @@ def test_without_a_technical_session_or_with_the_option_off_or_on_another_route_
 
 def test_ready_says_in_a_word_why_no_call_will_be_made():
     assert opt.Optimizer(Model(), True).ready(ASK) == "" and opt.Optimizer(Model(), False).ready(ASK) == "off"
-    assert opt.Optimizer(Model(side=0), True).ready(ASK) == "no_session" and opt.Optimizer(Model(stays=False), True).ready(ASK) == "route"
+    assert opt.Optimizer(Model(side=0), True).ready(ASK) == "no_session" and opt.Optimizer(Model(stays=False), True).ready(ASK) == "no_session"
     assert opt.Optimizer(Model(), True).ready("ok") == "short" and opt.Optimizer(Model(), True).ready(ASK, attended=False) == "unattended"
     assert opt.Optimizer(None, True).ready(ASK) == "off"
 

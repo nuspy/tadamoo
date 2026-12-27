@@ -177,6 +177,9 @@ class Enricher:
         stays = getattr(self.client, "stays_local", None)
         on_pc = getattr(self.client, "stays_on_pc", None)
         local = (not callable(stays)) or bool(stays()) or (callable(on_pc) and bool(on_pc()))
+        quick = getattr(self.client, "side_leaves_pc", None)
+        if callable(quick) and quick(USE):
+            local = False                                     # the technical session is on a provider outside this PC
         if not local and not archive_meta.get("cloud_ok"):
             raise RagError("this archive is not cleared for cloud models (its setting cloud_ok is off) and the model that enriches it is not on this PC")
 

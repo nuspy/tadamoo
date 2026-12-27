@@ -9,6 +9,7 @@ import threading
 
 from tadamoo import compacted, digest, side_uses
 from serve.frontend import images_of, openai_to_messages
+from serve import technical
 from serve.prompt import CTX_SLACK
 
 POLICIES = ("stop", "rolling", "compact")
@@ -95,6 +96,13 @@ def transcript(messages: list[dict]) -> str:
 def _generate(svc, prompt: list[dict], room: int, limit: int, count, side: bool, strict: bool = False, use: str = "") -> str:
     """One model call over `prompt`, in the technical session when `side`, else in an ordinary slot. With `strict`, an answer cut off
     raises digest.Truncated."""
+    if side:
+        reply = technical.write(svc, prompt, use, room, 0.3, function_levels.extra("chat_summary"))
+        if reply is not None:                                      # the technical session is on a provider
+            choice = reply["choices"][0]
+            if strict and choice.get("finish_reason") == "length":
+                raise digest.Truncated()
+            return (choice["message"].get("content") or "").strip()
     svc.load()
     msgs, _, kw = openai_to_messages({"messages": prompt, **function_levels.extra("chat_summary")})
     ids, thinking, max_new = svc.prepare(msgs, None, kw, min(room, max(1, limit - count(prompt) - CTX_SLACK)))
@@ -116,7 +124,7 @@ def _generate(svc, prompt: list[dict], room: int, limit: int, count, side: bool,
 def summarize(svc, middle: list[dict], limit: int, count) -> tuple[str, int]:
     """(summary, messages left out because even the transcript did not fit). With a technical session the text is written there, in parts
     when it is larger than the session (tadamoo/digest.py); else, or if that fails, in one call of an ordinary slot."""
-    info = svc.side_slot_info() if hasattr(svc, "side_slot_info") and side_uses.enabled("chat_summary") else None
+    info = technical.session(svc, "chat_summary")
     prompt_text = side_uses.system("chat_summary", SUMMARY_PROMPT)
     answer = int(side_uses.param("chat_summary", "answer_tokens"))
     if info:
@@ -160,7 +168,7 @@ def abstract_reply(svc, text: str, limit: int, count) -> dict:
     """The abstract of one reply written in the technical session (it needs one): {"text": the record to send in its place,
     "mark": ...}, or {"text": ""} when the reply is short or the abstract would not be much shorter. Shown to the model in place of the
     reply; the reply itself stays in the person's conversation."""
-    info = svc.side_slot_info() if hasattr(svc, "side_slot_info") and side_uses.enabled("chat_abstract") else None
+    info = technical.session(svc, "chat_abstract")
     if len(text) < side_uses.param("chat_abstract", "min_chars") or not info:          # without the technical session the call would take the conversation's own slot
         return {"text": ""}
     window = int(info["context"])

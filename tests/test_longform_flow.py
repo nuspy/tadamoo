@@ -101,7 +101,7 @@ REAL_SIDE = lf._side
 
 @pytest.fixture(autouse=True)
 def side(monkeypatch):
-    monkeypatch.setattr(lf, "_side", lambda: {"session": "tech"})
+    monkeypatch.setattr(lf, "_side", lambda client=None: {"session": "tech"})
 
 
 # -- the estimate -------------------------------------------------------------------------------------------------------
@@ -243,7 +243,7 @@ def test_a_fix_is_written_by_the_conversations_own_session():
 
 
 def test_without_a_side_session_the_short_calls_carry_no_extra_fields(monkeypatch):
-    monkeypatch.setattr(lf, "_side", lambda: {})
+    monkeypatch.setattr(lf, "_side", lambda client=None: {})
     model = Script()
     run(flow(model))
     assert all(set(c["extra"]) == {"reasoning_effort"} for c in model.of("estimate"))

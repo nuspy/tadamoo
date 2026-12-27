@@ -238,14 +238,15 @@ def test_the_quick_jobs_have_a_function_of_their_own_and_no_session_outside_this
     pid = reg.add({"type": "openai_compat", "base_url": "https://api.example.invalid/v1", "api_key": "k" * 12, "model": "small"})["id"]
     reg.assign_checked("technical", pid)
     outside = RoutedClient("technical", reg, here, ledger)
-    assert outside.side_context() == 0 and side.side_extra(outside, "judge") == {}         # the master switch is off
+    assert outside.side_context() == 30000 and outside._side_place("judge") == "@here"      # a conversation on this PC keeps this PC's session
+    outside = RoutedClient("technical", reg, Session("x", window=0), ledger)
+    assert outside.side_context() == 0 and side.side_extra(outside, "judge") == {}         # there is none here, and the master switch is off
     assert side.side_extra_for(outside, "memory_rank", 100, 60) == {}
     side_uses.set_external(True)
     assert outside.side_context() == side_uses.EXTERNAL_WINDOW
     assert side.side_extra_for(outside, "memory_rank", 100, 60)["side_use"] == "memory_rank"
     other = RoutedClient("executor", reg, here, ledger)                                    # the conversation's own route is never the technical one
     assert other.side_context() == 30000
-    reg.assign_checked("executor", pid) if False else None
     side_uses.reset()
     assert side_uses.external_on()                                                         # a reset of the uses keeps the master switch
     side_uses.set_external(False)

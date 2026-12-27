@@ -215,9 +215,6 @@ class Optimizer:
             return why
         if not self.enabled or self.client is None:
             return "off"
-        stays = getattr(self.client, "stays_local", None)
-        if callable(stays) and not stays():
-            return "route"                                  # a route to another provider is not the technical session
         return "" if side_extra(self.client, "optimize") else "no_session"
 
     def run(self, text: str, *, previous: str = "", origin: str = "user", attended: bool = True) -> Result:

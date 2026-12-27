@@ -74,7 +74,7 @@ class ServerPrefs extends ChangeNotifier {
     try {
       final r = await api.get('/v1/status');
       final c = r['concurrency'];
-      final slot = c is Map ? c['side_slot'] : null;
+      final slot = c is Map ? (c['technical'] ?? c['side_slot']) : null;
       final tokens = slot is Map ? (slot['context'] as num?)?.toInt() ?? 0 : 0;
       sideActive = tokens > 0;
       sideTokens = sideActive ? tokens : 0;

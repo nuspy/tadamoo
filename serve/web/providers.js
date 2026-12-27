@@ -169,10 +169,20 @@
         if (r.ok) { state = r.data; say(T("pv.saved")); document.dispatchEvent(new CustomEvent("basalt:llm-changed")); } else { say(explain(r), true); sel.value = f.provider; }
         draw();
       };
+      let force = null;
+      if (f.id === "technical") {                                             // the provider that does the quick jobs also for a conversation on this PC
+        const box = h("input"); box.type = "checkbox"; box.checked = !!f.forced; box.disabled = !f.now.provider; box.title = T("tech.force.help");
+        box.onchange = async () => {
+          const r = await call("POST", "api/llm/technical/force", { on: box.checked });
+          if (r.ok) { state = r.data; say(T("pv.saved")); } else say(explain(r), true);
+          draw();
+        };
+        force = h("label", "pv-force", box, h("span", "", T("tech.force")));
+      }
       const target = f.provider === PRIMARY ? state.primary.id : f.provider;
       const outside = target && !(state.providers.find(p => p.id === target) || {}).is_local;
       const cell = (key, cls, ...kids) => { const td = h("td", cls, ...kids); td.dataset.label = T(key); return td; };          // the label shows on a narrow screen, where a row is a card
-      body.append(h("tr", "", cell("pv.fn", "", f.label), cell("pv.data", "", T("pv.data." + f.data)), cell("pv.provider", "", sel),
+      body.append(h("tr", "", cell("pv.fn", "", f.label), cell("pv.data", "", T("pv.data." + f.data)), cell("pv.provider", "", sel, force),
         cell("pv.status", f.ok ? "" : "pv-bad", f.ok ? T("pv.ok") : f.why, outside && f.data === "personal" ? h("div", "dim", T("pv.outside.note")) : null, h("div", "dim pv-now", f.now.via === "refused" ? T("pv.via.refused") : T("pv.f.now", f.now.label)))));
     });
     table.append(body);
