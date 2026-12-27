@@ -54,6 +54,14 @@ def test_a_check_that_did_not_run_never_reads_as_passed(why, kw, outcome, said):
     assert job.result == UNVERIFIED and job.reason == said, why
 
 
+def test_the_final_checks_own_word_for_a_check_it_did_not_make_is_not_a_yes():
+    skipped = completion.NotChecked("timeout")
+    assert skipped == "" and isinstance(skipped, str)                    # it finds nothing, so the agent is not sent back
+    job = worked(Job("t1"))
+    job.checked(skipped)
+    assert job.close("final").result == UNVERIFIED and job.reason == "the final check did not run: timeout"
+
+
 def test_what_the_final_check_still_finds_makes_the_job_incomplete_and_a_later_yes_takes_it_back():
     job = worked(Job("t1"))
     job.checked("the README was not updated")

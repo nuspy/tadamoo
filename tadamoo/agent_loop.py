@@ -287,6 +287,8 @@ class AgentLoop:
         self.course: Any = None                   # the watch on the course of a request (tadamoo/course.py): notes to the agent, then a card to the person
         self.mission: Dict[str, Any] = {}         # the request in hand and what the harness knows of it, for self_status
         self.asked: List[str] = []                # the person's messages of this conversation, in their words: what the mission card is made of
+        self._order = ""                          # the words of the schedule or the plan whose order is the request in hand; "" when it is the person's
+        self._not_checked: set = set()            # the lasting reasons for no final check already told in this conversation
         self._earlier_request = ""                # the request before the one in hand: a short follow-up ("write the answer") is read with it
         self.read_hint: Optional[Callable[[str, Dict[str, Any]], str]] = None   # (tool, arguments) -> a note for the result of a file read, e.g. that the file is in a knowledge archive (tadamoo/rag/nudge.py)
         self.state_note: Optional[Callable[[], str]] = None      # the note about settings that changed, put before a request (tadamoo/capstate.py)
@@ -388,6 +390,8 @@ class AgentLoop:
             self.append({"role": "user", "content": state, "note": True})
         if origin != "user":
             self._add_outside_message(text, origin)
+            if not steer and provenance.family(origin) in provenance.ORDERS:
+                self._begin_order(text)
             return
         self.loop_detector = LoopDetector()                              # a request of the person starts the count again: asking for the same thing twice is not a loop
         self.outcome_guard.restart()
@@ -399,6 +403,7 @@ class AgentLoop:
         if not steer and (self.learn is not None or self.capture is not None) and self._answered and self.last_user_text and CORRECTION.search(words[:140]):
             self._note_correction(words)
         self.last_user_text, self.untrusted_since_user = words, False
+        self._order = ""
         self.asked = (self.asked + [words[:ASKED_CHARS]])[-ASKED_KEPT:]
         if not steer:
             self._earlier_request = str((self.mission or {}).get("request") or "")
@@ -406,7 +411,7 @@ class AgentLoop:
             self._begin_learning(words)
             if self.course is not None:
                 self.course.restart()
-        self._write_objective(steer)
+        self._write_objective(words, steer)
         if self.pipeline:
             card = self.pipeline.card(words)
             if steer and self._card is not None:
@@ -414,21 +419,39 @@ class AgentLoop:
                 card.constraints = self._card.constraints + [c for c in card.constraints if (c.kind, str(c.value)) not in have]
             self._card, self._retried = card, False
 
-    def _write_objective(self, steer: bool) -> None:
+    def _begin_order(self, text: str) -> None:
+        """What a schedule or a plan of the person's orders is a request of its own: it starts with nothing used up, and its end is checked against
+        its own words. They are kept apart from the person's (`last_user_text` stays empty): they authorise nothing."""
+        self.loop_detector = LoopDetector()
+        self.outcome_guard.restart()
+        self._restart_request()
+        self.repeat_guard.restart(len(self.turns))
+        self._order, self._earlier_request, self._card = text, "", None
+        self.mission = {"request": text[:300], "completion_rounds": 0}
+        if self.course is not None:
+            self.course.restart()
+        self._write_objective(text, False)
+
+    def _write_objective(self, words: str, steer: bool) -> None:
         """Has the outcomes the request asks for written down beside the work, so the model does not wait for them; what the person adds while
         the agent works adds its outcomes to those already there. They are kept with the mission and read when the agent says it is done."""
         if self.objective is None or self.subagent:
             return
-        mission, write = self.mission, self.objective
-        before = self._asked_before(self.last_user_text)
-        asked = (f"{self.last_user_text}" + (f"\n(the person's messages before this one, oldest first: {' | '.join(' '.join(t.split())[:300] for t in before)})" if before else "")) if not steer else f"{self.last_user_text}\n(added while the agent works on this earlier request, shown only so that the message above can be understood: {str(mission.get('request') or '')[:300]})"
+        mission, write, earlier = self.mission, self.objective, self._objective_writer
+        asked_nothing = steer and bool(mission.pop("nothing_asked", False))      # "thanks", then a request: there is something to check now
+        if steer:
+            mission["added"] = True
+        before = self._asked_before(words) if not self._order else []
+        asked = (f"{words}" + (f"\n(the person's messages before this one, oldest first: {' | '.join(' '.join(t.split())[:300] for t in before)})" if before else "")) if not steer else f"{words}\n(added while the agent works on this earlier request, shown only so that the message above can be understood: {str(mission.get('request') or '')[:300]})"
 
         def work() -> None:
             try:
                 found = write(asked)
             except Exception:
                 found = []
-            if found is NOTHING_ASKED and not steer and self.mission is mission:
+            if steer and earlier is not None:
+                earlier.join(OBJECTIVE_WAIT_S)                    # the outcomes of the request come before those of what was added to it
+            if found is NOTHING_ASKED and (asked_nothing if steer else not mission.get("added")) and self.mission is mission:
                 mission["nothing_asked"] = True                   # thanks, a greeting: the answer is not checked against a request that asks for nothing
             if found and self.mission is mission:
                 kept = list(mission.get("objective") or []) if steer else []
@@ -1159,7 +1182,10 @@ class AgentLoop:
                 if finish == "length" and content:
                     if self._answer_cut(turn, run_turns, t0, content):
                         continue
-                    self.stop_reason = FINAL
+                    if self._before_end(answer_text(self.turns)):
+                        self.cut = False
+                        continue                     # a cut answer is looked at like any other: it is the one most likely to miss a part
+                    self.stop_reason = self.stop_reason or FINAL
                     break
                 self.append({"role": "assistant", "content": content})
                 turn.seconds = round(time.monotonic() - t0, 3)
@@ -1653,7 +1679,9 @@ class AgentLoop:
             if (self.mission or {}).get("nothing_asked"):
                 self._completion_closed = True
         if self.completion is not None and not self._completion_closed:
-            found = self.completion(self._request_words(), content, self._work_line(), self._call_lines(), objective)
+            work = self._work_line() + ("; the output limit cut the final answer before its end" if self.cut else "")
+            found = self.completion(self._request_words(), content, work, self._call_lines(), objective)
+            self._say_not_checked(getattr(found, "reason", ""))
             if found and self._completion_rounds < MAX_COMPLETION_ROUNDS:
                 self._completion_rounds += 1
                 self.mission["completion_rounds"] = self._completion_rounds
@@ -1681,10 +1709,21 @@ class AgentLoop:
         self._audit("stop_denied", {"final": False, "denials": self._stop_denials})
         return True
 
+    def _say_not_checked(self, reason: str) -> None:
+        """The final check could not be made: the person is told why, so that silence always means a check that found nothing. A session that is
+        not there is said once for each conversation: it stays so until the settings change."""
+        lasting = reason in ("no_session", "small_session")
+        if not reason or (lasting and reason in self._not_checked):
+            return
+        if lasting:
+            self._not_checked.add(reason)
+        self._emit({"type": "completion_skipped", "reason": reason})
+        self._audit("completion_skipped", {"reason": reason})
+
     def _request_words(self) -> str:
         """The person's request for the checks that read it after the work: their latest words, else the mission's. A message that is not
         theirs (a plan's note, an event) blanks `last_user_text` so it can authorise nothing, but the request it interrupted is still the request."""
-        now = self.last_user_text or str((self.mission or {}).get("request") or "")
+        now = self.last_user_text or self._order or str((self.mission or {}).get("request") or "")
         if now and len(now) < 80 and self._earlier_request and self._earlier_request != now:       # "write the answer" means nothing alone
             return f"{now}\n(a follow-up to the person's earlier request, given only so that the message above can be understood; judge the answer against the message above, not against it: {self._earlier_request[:300]})"
         return now

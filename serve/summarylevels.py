@@ -138,15 +138,15 @@ MAX_TEXT_CHARS = 8 << 20
 def run(svc: Any, text: str, level: str, language: str = "") -> Dict[str, Any]:
     """`summarize` on the loaded model: in the technical session when it has one and the use is on, else in an ordinary slot (which a conversation
     may be using: the call waits for it like any other)."""
-    from serve import chatctx
+    from serve import chatctx, technical
     from tadamoo import side_uses
     if len(text or "") > MAX_TEXT_CHARS:
         raise ValueError("text: too large (at most 8 MB)")
-    info = svc.side_slot_info() if hasattr(svc, "side_slot_info") and side_uses.enabled(USE) else None
+    info = technical.session(svc, USE)
     window = int(info["context"]) if info else chatctx._limit(svc)
     if window <= 0:
         raise ValueError("the model is not loaded yet: its context is unknown")
-    count = chatctx.Counter(svc, {})
+    count = technical.counter(svc)
 
     def write(instructions: str, body: str, max_tokens: int) -> str:
         prompt = [{"role": "system", "content": instructions}, {"role": "user", "content": "The text:\n\n" + body}]

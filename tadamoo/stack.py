@@ -567,8 +567,7 @@ class BuiltAgent:
 
 def _summarizer(client: Optional[Any], reject_cut: bool = False):
     """(instructions, text) -> summary, written by the model the compaction function is pointed at; None without a client. A text larger
-    than the technical session is read in parts (tadamoo/digest.py); without one, or on a cloud route, a text over the limit loses its
-    middle, so the start and the newest part are both read. With `reject_cut` an answer that ended on the length limit raises SummaryCut."""
+    than the technical session is read in parts (tadamoo/digest.py); without one a text over the limit loses its middle, so the start and the newest part are both read. With `reject_cut` an answer that ended on the length limit raises SummaryCut."""
     if client is None:
         return None
 
@@ -597,8 +596,7 @@ def _summarizer(client: Optional[Any], reject_cut: bool = False):
         return (reply["choices"][0]["message"].get("content") or "").strip()
 
     def session_window() -> int:
-        stays = getattr(client, "stays_local", None)
-        return side_context(client, "compaction") if not callable(stays) or stays() else 0
+        return side_context(client, "compaction")
 
     def summarize(instructions: str, text: str) -> str:
         window = session_window()

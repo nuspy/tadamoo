@@ -1,6 +1,6 @@
 # Setting dictionary
 
-Everything of TaDaMoo that can be configured: 603 settings. Made by `tools/settings/gen.py` from the program itself; do not edit it by hand.
+Everything of TaDaMoo that can be configured: 604 settings. Made by `tools/settings/gen.py` from the program itself; do not edit it by hand.
 
 ## How to use it without reading it whole
 
@@ -88,6 +88,7 @@ This file is long. Never load all of it.
 - `personality.*` (2): Personalities
 - `council.*` (3): The council of advisers
 - `provider.*` (19): Which model does what
+- `technical_provider.*` (1): The provider of the technical session
 - `model.*` (1): The model that answers
 - `plans.*` (9): Plans and incoming events
 - `heavy.*` (3): Heavy jobs: pictures and video
@@ -2452,7 +2453,7 @@ This file is long. Never load all of it.
 - tags: #voice #voce #model #modello #load #avatar
 - name: Avatar model / Modello dell'avatar
 - what: The id of the model that draws the talking face.
-- values: `e musetalk-v15` one of musetalk-v15
+- values: `e musetalk-v15,wav2lip-v2,sadtalker` one of musetalk-v15, wav2lip-v2, sadtalker
 - default: `"musetalk-v15"`
 - file: `voice.json` → `services.avatar.selected`
 - read: `GET /api/voice/functions` `functions[id=avatar].model`
@@ -6558,6 +6559,21 @@ This file is long. Never load all of it.
 - write: `POST /api/llm/assign` `{"function": "external", "provider": "$V"}`
 - applies: at the next call
 - page: Models > Providers
+- who: ask: the person confirms (settings_change_confirmed)
+
+## The provider of the technical session
+
+### technical_provider.forced
+- tags: #provider #technical #tecnica #cloud
+- name: Use it also when the conversation is on this PC / Usalo anche quando la conversazione è su questo PC
+- what: The provider chosen for the technical session does every quick job, not only the ones of a conversation in the cloud. Outside this PC, the text of those jobs, conversation included, goes to it and each one is a paid call.
+- values: `b` true or false
+- default: `false`
+- file: `llm_providers.json` → `technical_forced`
+- read: `GET /api/side-uses` `route.forced`
+- write: `POST /api/llm/technical/force` `{"on": "$V"}`
+- applies: at the next call
+- page: Models > Providers; Settings > Assistant > Technical session
 - who: ask: the person confirms (settings_change_confirmed)
 
 ## The model that answers

@@ -28,7 +28,7 @@ from tadamoo import calltag, exec_level, nextsteps, persistence, selflimits, sid
 from tadamoo import telegram as tg
 from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
-from serve import ROOT, a2a_api, a2a_server, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
+from serve import ROOT, a2a_api, a2a_server, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, technical, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
 from tadamoo.learn import manager as learn_manager
 from serve import origin_guard, voice_avatar, voice_engines_jobs, voice_stt_web, voice_calls, voice_connector, voice_gateway_relay, voice_phone_call, voice_zonos3
 from serve import monitor, voice_clone_sample
@@ -2246,6 +2246,18 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 if billion_context.forward(self, raw, billion_context.get().server_port):
                     return
                 self._held_body = raw                         # not handed over: answered here, from the body already read
+            if path == "/v1/chat/completions" and not self.engine_listener and heavy_forward.function_of(self) == "voice":      # its quick jobs, when the technical session is on a provider
+                try:
+                    raw = self._held_body if self._held_body is not None else self._body()
+                except BadBody as e:
+                    self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
+                    return
+                self._llm()
+                job = technical.voice_job(svc, raw)
+                if job is not None:
+                    technical.answer_voice(self, svc, job)
+                    return
+                self._held_body = raw
             if path in engine_host.PROXIED_POST and engine_host.HOST.active():
                 try:
                     raw = self._held_body if self._held_body is not None else self._body()
@@ -3308,10 +3320,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 text = req.get("text") if isinstance(req, dict) else None
                 if not isinstance(text, str) or not text.strip():
                     raise ValueError("text: the reply to abstract")
-                limit = chatctx._limit(svc)
+                limit = technical.limit(svc, "chat_abstract")
                 if limit <= 0:
                     raise ValueError("the model is not loaded yet: its context is unknown")
-                self._json(200, chatctx.abstract_reply(svc, text, limit, chatctx.Counter(svc, {})))
+                self._json(200, chatctx.abstract_reply(svc, text, limit, technical.counter(svc)))
             except BadBody as e:
                 self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
             except ValueError as e:
@@ -3353,7 +3365,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 text = req.get("text") if isinstance(req, dict) else None
                 if not isinstance(text, str) or not text.strip():
                     raise ValueError("text: the message with code")
-                self._json(200, chatcode.abstract_message(svc, text, chatctx._limit(svc), chatctx.Counter(svc, {})))
+                self._json(200, chatcode.abstract_message(svc, text, technical.limit(svc, "code_abstract"), technical.counter(svc)))
             except BadBody as e:
                 self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
             except ValueError as e:
@@ -4101,18 +4113,15 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _side_uses_view(self) -> dict:
             """The technical session and every use of it: the switch, the numbers, the prompt, the work counted so far and the jobs running."""
-            info = svc.side_slot_info() if hasattr(svc, "side_slot_info") else None
             stats = svc.side_stats_view() if hasattr(svc, "side_stats_view") else {}
             uses = side_uses.view()
             for row in uses:
                 row["stats"] = stats.get(row["id"]) or {"calls": 0, "main": 0, "cut": 0, "cancelled": 0, "seconds": 0.0}
             route = self._technical_route()
-            chosen = next((p for p in route["providers"] if p["id"] == route["provider"]), None)
-            here = bool(chosen and chosen["runs_here"] and not chosen["this_server"])          # a second small model on this PC: nothing leaves it, so no master switch
-            outside = bool(route["provider"]) and route["ok"] and (side_uses.external_on() or here)
-            window = min(int((chosen or {}).get("context_window") or 0) or side_uses.EXTERNAL_WINDOW, side_uses.EXTERNAL_WINDOW)
-            tokens = info["context"] if info else (window if outside else 0)
-            return {"session": {"available": info is not None or outside, "tokens": tokens, "local": info is not None, "on_pc": here and info is None},
+            info = technical.session(svc, None, "executor")                                    # as a conversation of the agent meets it now
+            used = next((p for p in route["providers"] if info and p["id"] == info["provider"]), None)
+            return {"session": {"available": info is not None, "tokens": info["context"] if info else 0, "local": info is not None and not info["provider"],
+                                "on_pc": bool(used and used["runs_here"]), "provider": used["name"] if used else ""},
                     "external": {"on": side_uses.external_on(), "window": side_uses.EXTERNAL_WINDOW}, "route": route, "master": side_uses.session_on(),
                     "uses": uses, "running": side_uses.running()}
 
@@ -4127,7 +4136,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                           "is_local": bool(p.get("is_local")), "this_server": bool(p.get("this_server")), "runs_here": bool(p.get("runs_here")),
                           "type": p.get("type") or "", "context_window": int(p.get("context_window") or 0)}
                          for p in view["providers"] if not p.get("agent_only") and not p.get("judge_only") and not p.get("speech_only")]
-            return {"provider": row.get("provider") or "", "ok": bool(row.get("ok", True)), "why": row.get("why") or "", "providers": providers}
+            return {"provider": row.get("provider") or "", "ok": bool(row.get("ok", True)), "why": row.get("why") or "", "providers": providers,
+                    "forced": bool(row.get("forced")), "now": (row.get("now") or {}).get("provider") or ""}
 
         def _language_check_view(self) -> dict:
             """The list language -> model of the grammar check, the providers that may be chosen (the ones that run on this PC or its network) and the languages."""
@@ -4476,7 +4486,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 req = json.loads(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
-                if req.get("optimize_prompt") is True and svc.side_slot_info() is None:
+                if req.get("optimize_prompt") is True and technical.session(svc, None, "executor") is None:
                     raise IntakeError("Optimize prompt needs the technical session: turn it on in Loader > Technical session, then load the model.", "optimize_prompt")
                 prefs.write(req)
                 if "intake" in req and _SESSIONS is not None:
@@ -5053,7 +5063,9 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not isinstance(req, dict) or not isinstance(req.get("source"), str):
                 return self._json(400, {"error": {"type": "diagram", "message": "send the diagram's source"}})
             from serve import diagram_fix
-            fixed = diagram_fix.fix(self._agent_sessions().model_client("technical"), req["source"], req.get("error"))
+            client = self._agent_sessions().model_client("technical")
+            client.serves = "chat"                           # the diagram is in the Chat page: its route tells whether the source may leave the PC
+            fixed = diagram_fix.fix(client, req["source"], req.get("error"))
             return self._json(200, {"source": fixed or ""})
 
         def _past_forget_post(self):
@@ -5496,6 +5508,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 _LLM.local_status = lambda: {"loaded": None if svc.loading else svc.loaded(), "model": svc.model if svc.loaded() else "",
                                              "context": svc.engine.max_context if svc.loaded() else getattr(svc.engine, "configured_ctx", 0),
                                              "declared": (getattr(getattr(svc, "supervisor", None), "facts", None) or {}).get("context_length") or 0}      # None: still loading
+            svc.llm_registry = _LLM.registry                 # where serve/technical.py reads the person's choices
             return _LLM
 
         def _decision(self):
@@ -5635,6 +5648,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return self._json(200, api.try_form(req))
                 if parts == ["technical"]:
                     return self._json(200, api.setup_technical(req))
+                if parts == ["technical", "force"]:
+                    return self._json(200, api.force_technical(req.get("on")))
                 if parts == ["assign"]:
                     return self._json(200, api.assign(req.get("function"), req.get("provider")))
                 if parts == ["import"]:

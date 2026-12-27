@@ -23,7 +23,7 @@ import requests
 from tadamoo.client import TadamooError, _collect_stream
 from tadamoo.longform import GENERAL_REPLY_TOKENS
 from tadamoo import side_uses
-from tadamoo.llm import functions, power
+from tadamoo.llm import functions, power, technical
 from tadamoo.llm.profile import ASSUMED_WINDOW, RouteProfile, route_profile
 from tadamoo.llm.usage import UsageLog, counts
 from tadamoo.llm.store import Ledger, SecureRegistry, is_local, runs_here
@@ -241,6 +241,7 @@ class RoutedClient:
         self.ask_handover: Optional[Callable[[Dict[str, Any]], str]] = None       # puts "may this other provider take the call?" to the person; None: nobody to ask
         self.on_route: Optional[Callable[[Dict[str, Any]], None]] = None          # told when another route than the chosen one answers, and when the chosen one is back
         self._route_told: Any = _UNSET
+        self.serves = "executor"                             # for a client of `technical`: the function of the conversation it works for
 
     # the loaded model's own client carries these; the loop reads them
     @property
@@ -250,17 +251,54 @@ class RoutedClient:
     def metrics(self, *a: Any, **k: Any) -> Any:
         return self.local.metrics(*a, **k)
 
-    def side_context(self) -> int:
-        """The tokens the technical session holds for this function: the loaded model's own session on this PC (0: it has none). On a route
-        to another provider there is no session: the function `technical` there gives the window the person set for it (at most 30000),
-        and only while the master switch for outside providers is on (tadamoo/side_uses.py); any other function gets 0."""
-        if not self.stays_local():
-            if self.function != "technical" or not (side_uses.external_on() or self.stays_on_pc()):
-                return 0
-            window = int(self.profile().context_window or 0) or side_uses.EXTERNAL_WINDOW
-            return min(window, side_uses.EXTERNAL_WINDOW)
+    def _session_here(self) -> int:
+        """The tokens of the loaded model's own technical session (0: it has none)."""
         ask = getattr(self.local, "side_context", None)
         return int(ask()) if callable(ask) else 0
+
+    def _side_place(self, use: Optional[str], here: Optional[int] = None) -> str:
+        """Where a quick job of this client runs (tadamoo/llm/technical.py)."""
+        here = self._session_here() if here is None else here
+        return technical.place(self.registry, self.function, use, here > 0, self.serves)
+
+    def side_context(self, use: Optional[str] = None) -> int:
+        """The tokens the technical session holds for the quick job `use` of this function, wherever it runs; 0 when there is none for it."""
+        here = self._session_here()
+        place = self._side_place(use, here)
+        if place == technical.HERE:
+            return here
+        return technical.window(self.profile(place).context_window or self._loaded_with(place)) if place != technical.ORDINARY else 0
+
+    def side_leaves_pc(self, use: Optional[str] = None) -> bool:
+        """Whether the quick job `use` of this function is sent outside this PC."""
+        place = self._side_place(use)
+        return place not in (technical.HERE, technical.ORDINARY) and technical.outside(self.registry, place)
+
+    def _side_call(self, call: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """A call that asks for the technical session, made where that session is; None when it is an ordinary call of this function. On a
+        provider it is a request of the function `technical`: its provider, its thinking level, its line in the usage log."""
+        extra = call["extra"] or {}
+        if extra.get("cache_slot") not in ("side", "side_only"):
+            return None
+        use = extra.get("side_use")
+        place = self._side_place(use if isinstance(use, str) else None)
+        if place == technical.ORDINARY:
+            return None
+        if place == technical.HERE:
+            if self._route_here_now():
+                return None                                  # this function is on the loaded model: the ordinary path takes it there
+            GATE.wait("technical")
+            self.last_provider = None
+            return self.local.chat_completion(**{k: v for k, v in call.items() if k != "on_delta" or v is not None})
+        if self.function == "technical":
+            return self._routed(**call)
+        quick = RoutedClient("technical", self.registry, self.local, self.ledger, level="none", session=self.http, loader=self.loader, usage=self.usage)
+        result = quick._routed(**call)
+        self.last_provider = quick.last_provider
+        return result
+
+    def _route_here_now(self) -> bool:
+        return self.registry.resolve_route(self.function)[0] is None
 
     def context_window(self, *a: Any, **k: Any) -> Any:
         """The window the agent plans by, for the route a call of this function takes now (the model the person picked when the chosen one
@@ -323,6 +361,14 @@ class RoutedClient:
                         tool_choice: Any = None, temperature: Optional[float] = None, max_tokens: Optional[int] = None, timeout: float = 60.0,
                         response_format: Optional[Dict[str, Any]] = None, extra: Optional[Dict[str, Any]] = None,
                         on_delta: Optional[Callable[[str, str], None]] = None) -> Dict[str, Any]:
+        call = {"messages": messages, "tools": tools, "tool_choice": tool_choice, "temperature": temperature, "max_tokens": max_tokens,
+                "timeout": timeout, "response_format": response_format, "extra": extra, "on_delta": on_delta}
+        done = self._side_call(call)
+        return done if done is not None else self._routed(**call)
+
+    def _routed(self, messages: List[Dict[str, Any]], tools: Any, tool_choice: Any, temperature: Any, max_tokens: Any, timeout: float,
+                response_format: Any, extra: Optional[Dict[str, Any]], on_delta: Any) -> Dict[str, Any]:
+        """The call on the route of this client's own function."""
         chain = self.registry.failover_chain(self.function)
         chosen = self._as_route(chain[0])
         if chosen is None or self._route_here() is not None:

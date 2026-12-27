@@ -1,7 +1,7 @@
 "use strict";
 /* The Optimize prompt option: before a message reaches the model, the technical session rewrites it as a clearer instruction (tadamoo/optimize.py).
    There is one value; every place that hosts the box (the Chat toolbar) shows it, Settings > Assistant shows it read only (#po-ro), and it is saved through api/intake. The box
-   can be ticked only while the server reports a technical session (v1/status, concurrency.side_slot): otherwise it is disabled, says why next to
+   can be ticked only while the server reports a technical session (v1/status, concurrency.technical): otherwise it is disabled, says why next to
    it, and its tooltip says how to turn the session on. A value saved while the session was there is kept when it goes, and the box then stays
    clickable for one thing only: switching it off. A host is an element with class "po" and the attribute data-po. */
 (() => {
@@ -83,7 +83,7 @@
     checkedAt = now;
     const r = await call("GET", "v1/status");
     reachable = r.status !== 0;
-    const slot = r.ok && r.data && r.data.concurrency ? r.data.concurrency.side_slot : null;
+    const slot = r.ok && r.data && r.data.concurrency ? (r.data.concurrency.technical || r.data.concurrency.side_slot) : null;
     side = !!(slot && Number(slot.context) > 0);
     const was = sideTokens;
     sideTokens = side ? Number(slot.context) : 0;

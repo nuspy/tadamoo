@@ -2905,6 +2905,11 @@
    "file": "side_uses.json",
    "key": "voice_reply.on"
   },
+  "technical_provider.forced": {
+   "default": false,
+   "file": "llm_providers.json",
+   "key": "technical_forced"
+  },
   "telegram.enabled": {
    "default": false,
    "file": "telegram.json",

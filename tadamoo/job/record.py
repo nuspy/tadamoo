@@ -75,12 +75,12 @@ class Job:
             self._long_text(event)
 
     def checked(self, outcome: Any) -> None:
-        """What the final check gave back when the agent said it was done: nothing found, what it found, or why it could not look (an
-        object with a `reason`)."""
-        if isinstance(outcome, str):
-            self.check, self.check_note = (FOUND, outcome[:REASON_CHARS]) if outcome.strip() else (YES, "")
-        else:
+        """What the final check gave back when the agent said it was done: nothing found, what it found, or why it could not look (a
+        value with a `reason`, as tadamoo.completion.NotChecked is: an empty finding that is not a yes)."""
+        if hasattr(outcome, "reason") or not isinstance(outcome, str):
             self.check, self.check_note = SKIPPED, str(getattr(outcome, "reason", "") or "it could not be made")[:REASON_CHARS]
+        else:
+            self.check, self.check_note = (FOUND, outcome[:REASON_CHARS]) if outcome.strip() else (YES, "")
 
     def _back(self, by: str) -> None:
         self.passes += 1

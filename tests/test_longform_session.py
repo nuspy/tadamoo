@@ -95,7 +95,7 @@ class Events:
 @pytest.fixture(autouse=True)
 def _quiet(monkeypatch):
     monkeypatch.setattr("tadamoo.stack.local_now", None)
-    monkeypatch.setattr(lf, "_side", lambda: {"session": "tech"})
+    monkeypatch.setattr(lf, "_side", lambda client=None: {"session": "tech"})
 
 
 def session_with(tmp_path, client, unattended=False, mode="auto"):

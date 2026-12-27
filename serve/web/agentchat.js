@@ -654,6 +654,8 @@
           if (noteOn("completion_check")) addBlock({ t: "note", s: T("ch.completion", String(d.note || "").replace(/^\[harness\]\s*/, "").slice(0, 260)) }, e.turn);
         } else if (d.type === "completion_open") {                                 // still found after the agent answered the note: said to the person, always
           addBlock({ t: "note", s: T("ch.completion.open", String(d.found || "").slice(0, 300)) }, e.turn);
+        } else if (d.type === "completion_skipped") {                              // the final check could not be made: said to the person, always
+          addBlock({ t: "note", s: T("ch.completion.skipped", T("ch.completion.skipped." + (/^[a-z_]+$/.test(d.reason || "") ? d.reason : "failed"))) }, e.turn);
         } else if (d.type === "objective") {                                       // what the request asks to be reached, written when it starts and read again at its end
           if (noteOn("completion_check")) addBlock({ t: "note", s: T("ch.objective", (d.outcomes || []).map((o, i) => `${i + 1}. ${o}`).join(" ")) }, e.turn);
         } else if (d.type === "batch_interrupted") {                               // the person wrote something that changes the work: the rest of the commands was not run
