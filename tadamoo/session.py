@@ -418,7 +418,8 @@ class Session:
         job, agent = task.job, task.agent
         if job is None or job.result:
             return None
-        job.close(agent.stop_reason, agent.error, switch_on=persistence.enabled(), check_says_when_it_did_not_run=hasattr(final_check, "NotChecked"))
+        on = persistence.enabled() and side_uses.enabled("completion_check")      # the person's switch, and the check's own in the technical session's uses: off, it gives back nothing found without looking
+        job.close(agent.stop_reason, agent.error, switch_on=on, check_says_when_it_did_not_run=hasattr(final_check, "NotChecked"))
         self.jobs = (self.jobs + [job.as_dict()])[-JOBS_KEPT:]
         shown = job.shown()
         self._audit("job_record", {k: v for k, v in shown.items() if k != "sent_back"})
