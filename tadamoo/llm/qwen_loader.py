@@ -60,8 +60,13 @@ class QwenLoader:
         return self._call(method, path, body, timeout)
 
     def status(self) -> Optional[Dict[str, Any]]:
+        """What the server says of its local model. Another engine that serves in place of Basalt-Plus (Strata) counts as the loaded model: loading
+        one for it would stop it."""
         code, data = self._call("GET", "/api/loader/status")
-        return data if code == 200 else None
+        if code != 200:
+            return None
+        other = data.get("hosted") if isinstance(data, dict) else None
+        return {**data, **{k: other[k] for k in ("loaded", "loading", "max_context") if k in other}} if isinstance(other, dict) else data
 
     def profiles(self) -> Dict[str, Any]:
         """The server's load profiles: {"load": [{"name", "values", "model"}], "default": name}."""

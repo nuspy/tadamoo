@@ -148,6 +148,8 @@ def wake_default(svc: Any, registry: Any, wait_s: float = 900.0, sleep: Callable
     from serve import engine_host, loader_api
     if not chat_is_local(registry) or failed_start() is not None:
         return False
+    if engine_host.HOST.active():                       # another engine serves the local model: loading the default would stop it
+        return True
     if not getattr(svc, "standby", False):
         return True
     if not loader_api.sup_of(svc).busy():

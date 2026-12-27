@@ -192,6 +192,34 @@ class Activate(Base):
         self.assertFalse(engine_host.HOST.active())
         self.assertEqual(self.entry()["state"], "stopped")
 
+    def test_the_agent_sees_strata_as_the_loaded_model_and_does_not_stop_it(self):
+        """A conversation asks whether a model is loaded; told no, it loaded the default one, and that load stopped Strata."""
+        from serve import local_power
+        from tadamoo.llm.qwen_loader import QwenLoader
+        loader = QwenLoader(f"http://127.0.0.1:{self.port}", wait_s=1.0)
+        self.assertIsNone(self.req("GET", "/api/loader/status")[1]["hosted"])
+        self.start(values={"max_context": 8192})
+        self.running()
+        pid = engine_host.HOST.proc.pid
+        self.svc.loaded = lambda: False                                      # Basalt-Plus itself has no model
+        status = loader.status()
+        self.assertEqual((status["loaded"], status["loading"], status["max_context"]), (True, False, 8192))
+        self.assertEqual(loader.ensure(), "loaded")
+        with mock.patch.object(local_power, "chat_is_local", return_value=True), mock.patch.object(local_power, "failed_start", return_value=None):
+            self.assertTrue(local_power.wake_default(self.svc, None, wait_s=0.1))
+        local = self.req("GET", "/api/llm")[1]["local"]
+        self.assertEqual((local["loaded"], local["model"], local["context"]), (True, "qwen3.8-flash-next", 8192))
+        self.assertTrue(engine_host.HOST.active())
+        self.assertTrue(alive(pid))
+
+    def test_the_agent_finds_strata_s_technical_session(self):
+        """Strata says its technical session with its model, not in /v1/status."""
+        from tadamoo.client import TadamooClient
+        answers = {"/v1/status": {"service": "strata", "concurrency": {"serving": 2}}, "/v1/models": {"data": [{"id": "m", "side_slot": {"slot": 1, "context": 8192}}]}}
+        client = TadamooClient("http://127.0.0.1:1")
+        with mock.patch.object(client, "_get", lambda path, timeout=None: answers[path]):
+            self.assertEqual(client.side_context(), 8192)
+
     def test_starting_strata_unloads_basalt_first(self):
         fake_strata.install(self.rootp)
         cfg = fake_strata.run_config(self.tmp)

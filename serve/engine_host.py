@@ -199,6 +199,7 @@ class Host:
         self.port = 0
         self.family = self.model = self.model_name = None
         self.start_reserve = START_RESERVE_MIB
+        self.context = 0                        # --max-context of the run config, 0 when it names none
         self.since = 0.0
         self._gen = 0
 
@@ -213,6 +214,14 @@ class Host:
         """A foreign engine owns the /v1 routes: it is starting, loading or serving."""
         with self.lock:
             return self.engine is not None and self.phase in ("starting", "loading", "running")
+
+    def facts(self) -> dict | None:
+        """What the running engine is, in the words the Loader uses for Basalt-Plus: {"loaded", "loading", "model", "max_context"}; None while no
+        other engine is active. Whoever asks "is a model loaded?" has to ask here too, or it loads one and that stops this engine."""
+        with self.lock:
+            if not self.active():
+                return None
+            return {"loaded": self.phase == "running", "loading": self.phase != "running", "model": self.model_name or "", "max_context": self.context}
 
     # -- start / stop -------------------------------------------------------------------------------------
 
@@ -262,6 +271,8 @@ class Host:
         cfg_path, ready, log = run / "run.json", run / "ready.json", run / "strata.log"
         cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         args = [str(a) for a in cfg["args"]]
+        window = args[args.index("--max-context") + 1] if "--max-context" in args[:-1] else ""
+        self.context = int(window) if window.isdigit() else 0
         given = args[args.index("--vram-reserve-mib") + 1] if "--vram-reserve-mib" in args[:-1] else ""
         self.start_reserve = int(given) if given.isdigit() else START_RESERVE_MIB
         try:
