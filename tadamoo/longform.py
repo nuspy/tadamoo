@@ -256,6 +256,14 @@ def asked_words(text: str) -> int:
 
 
 HINT_RE = re.compile(r"\n*\[long answer:([^\]\n]*)\][ \t]*$")
+FEW_WORDS = 8                       # a message this short that names no text and no length (thanks, a go-ahead) asks for none
+
+
+def asks_for_text(text: str) -> bool:
+    """Whether a message could be asking for a text to be written: it is more than a few words, or it names a writing, a kind of text, its
+    chapters or a length. A control left on for a whole conversation writes nothing for a message that is none of these."""
+    return (count_words(text) > FEW_WORDS or bool(WRITE_VERB_RE.search(text) or KIND_RE.search(text) or CHAPTER_RE.search(text) or TRANSLATE_RE.search(text)
+                                                  or REWRITE_RE.search(text)) or asked_words(text) > 0)
 
 
 SIZES = ("fixed", "heuristic", "hybrid")     # fixed: words is the target, as given. heuristic: no words at all, judged once the agent has looked at the

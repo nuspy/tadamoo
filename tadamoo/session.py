@@ -1656,6 +1656,9 @@ class Session:
                 return False
             cap = self._long_capacity(agent)
             asked = lf.parse_hint(text, cap)
+            if asked is not None and asked["mode"] == "write" and not lf.asks_for_text(asked["text"]):
+                self._audit("long_answer", {"skipped": "the message asks for no text"})
+                return False                                  # the control was left on for the conversation: thanks or a go-ahead is answered as it is
             found = None if asked is not None else lf.detect_long_request(text, cap=cap)
             if asked is None and found is None:
                 return False
