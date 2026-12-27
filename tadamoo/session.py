@@ -1809,8 +1809,10 @@ class Session:
             run = lf.LongAnswer(client, spec, **kw)
         done: Dict[str, Any] = {}
         failure = ""
-        try:
-            for ev in run.run():
+
+        def write(job: lf.LongAnswer) -> None:
+            nonlocal done
+            for ev in job.run():
                 if ev is None:
                     continue
                 if ev["event"] == "delta":
@@ -1821,6 +1823,16 @@ class Session:
                     if ev["event"] in ("segment_done", "replan"):      # what each part asked, wrote and ended with, kept for whoever looks at the lengths
                         self._audit("long_part" if ev["event"] == "segment_done" else "long_replan", {k: v for k, v in ev.items() if k != "event"})
                     self._on_event({"type": "long_answer", **ev}, task)
+        try:
+            try:
+                write(run)
+            except lfw.NotLong:
+                if not (stated and spec.mode == "write"):
+                    raise
+                totals = run.totals                                  # a length the request stated fits one reply: the text is still written here, in one part, and held to it
+                run = lf.LongAnswer(client, spec, **kw)
+                run.totals, run.asked_words = totals, spec.target_words
+                write(run)
         except (lfw.NotLong, lf.LongformError):
             raise
         except StreamCancelled:

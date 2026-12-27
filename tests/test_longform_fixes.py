@@ -40,3 +40,32 @@ def test_the_same_control_still_writes_the_text_a_request_asks_for(tmp_path):
     session.send("m1", "Write a report about the rivers of Europe" + ON)
     done = ev.wait("done")
     assert done["stop_reason"] == al.FINAL and model.agent_calls == [] and len(model.of("part")) == 3
+
+
+# -- a stated length that fits one reply -------------------------------------------------------------------------------------
+
+def test_a_stated_length_that_fits_one_reply_is_written_by_the_harness_and_held(tmp_path):
+    model = ShortSession(more="comply")
+    session, ev, built = session_with(tmp_path, model)
+    session.send("m1", "Write a note about the rivers of Europe" + NOTE)
+    done = ev.wait("done")
+    assert done["stop_reason"] == al.FINAL and model.agent_calls == []                  # not left to the model's own reply
+    closing = [p for p in ev.progress() if p.get("event") == "done"][-1]
+    assert closing["of"] == 1 and closing["length"]["asked"] == 3000 and closing["length"]["respected"] is True
+    assert len(model.of("part")) == 2 and "Write the whole part again, longer" in model.of("part")[1]["messages"][-1]["content"]
+
+
+def test_a_stated_length_that_fits_one_reply_and_is_missed_is_not_final(tmp_path):
+    session, ev, built = session_with(tmp_path, ShortSession(more="nothing"))
+    session.send("m1", "Write a note about the rivers of Europe" + NOTE)
+    done = ev.wait("done")
+    assert done["stop_reason"] == INCOMPLETE and "3000 words asked" in done["error"]
+
+
+def test_write_long_holds_a_stated_length_that_fits_one_reply(tmp_path):
+    session, ev, built = session_with(tmp_path, ShortSession(more="comply"))
+    out = str(built.agent.tools.execute("write_long", {"brief": "A note about the rivers of Europe", "words": 3000}))
+    assert "Length respected:" in out and "3000 words asked" in out and "write it yourself" not in out
+    assert length.check(long_file(tmp_path), length.target(3000)).respected
+    session, ev, built = session_with(tmp_path / "b", SessionModel(estimate=300, plan_chunks=1))
+    assert "write it yourself" in str(built.agent.tools.execute("write_long", {"brief": "A short note"}))      # no length stated: left to the model
