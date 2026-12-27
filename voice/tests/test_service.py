@@ -168,6 +168,7 @@ def test_whisper_path_never_downloads(env, monkeypatch):
 
 
 def test_kokoro_refuses_to_run_without_its_files(env):
+    pytest.importorskip("kokoro_onnx")                                                   # the voice environment has it, a plain test environment may not
     from callbridge.engines import kokoro_tts
     eng = kokoro_tts.KokoroTtsEngine(str(env.models / "tts" / "kokoro"), device="cpu")
     with pytest.raises(ms.ModelNotInstalled) as e:

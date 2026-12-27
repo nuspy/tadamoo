@@ -151,7 +151,7 @@
       if (!data) return wait();
       const out = failed ? [el("p", "ic-err", failed)] : [];
       for (const g of ["main", "more"]) { const grid = el("div", "in-grid"); data.functions.filter(f => f.group === g).forEach(f => grid.append(card(f, redraw))); out.push(el("h2", "in-group", T("in.g." + g)), grid); }
-      if (apps) out.push(el("h2", "in-group", T("ac.title")), el("p", "help", T("ac.help")), apps);
+      if (apps) out.push(el("h2", "in-group", T("apc.title")), el("p", "help", T("apc.help")), apps);
       const links = el("div", "in-links");
       for (const [key, go] of [["in.l.models", () => view("loader")], ["in.l.connectors", () => view("connectors")]]) { const b = el("button", "btn", T(key)); b.type = "button"; b.onclick = go; links.append(b); }
       out.push(el("h2", "in-group", T("in.g.other")), el("p", "help", T("in.other")), links);

@@ -211,7 +211,7 @@ def test_transport_and_hangup_by_hand(env):
 def test_the_audit_route_returns_masked_rows(env):
     env.client.post("/call", json={"number": NUMBER}, headers=AUTH)
     rows = env.client.get("/call/audit?limit=5", headers=AUTH).get_json()["rows"]
-    assert rows and rows[0]["number"] == "***567" and "333" not in json.dumps(rows)
+    assert rows and rows[0]["number"] == "***567" and NUMBER not in json.dumps(rows)
 
 
 def test_the_call_log_routes_need_the_token_and_say_when_there_is_no_log(env):

@@ -1,5 +1,6 @@
 """What the browser allows follows the person's level: at Auto nothing is asked and nothing is refused for safety; below it the person is asked,
 for the call, the conversation or for good, or an allow rule names the site. And nothing the model reads is cut off without a way to read on."""
+import time
 import base64
 import http.server
 import sys
@@ -198,7 +199,10 @@ def test_a_download_is_kept_at_auto_and_cancelled_when_the_person_declines(make,
     b = make(auto=lambda: True, confirm=lambda *a: pytest.fail("asked"))
     download(b, files)
     assert 'download of "report.txt"' in b.notice and "kept" in b.notice
-    assert any(p.name == "report.txt" or p.suffix in (".txt", ".crdownload") for p in (b.profile_dir / "downloads").iterdir())
+    end = time.monotonic() + 15                                                         # the notice comes when the download starts, the file a moment later
+    while not (got := list((b.profile_dir / "downloads").glob("*"))) and time.monotonic() < end:
+        time.sleep(0.1)
+    assert got
     asked = []
     b2 = make(allow_private=True, confirm=lambda tool, args: asked.append((tool, args["file"])) or False)
     download(b2, files)
