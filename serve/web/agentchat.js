@@ -695,9 +695,12 @@
         a.contNote = null;
         a.meta = e.stop_reason === "cancelled" ? T("ch.cancelled") : e.stop_reason === "asked" ? "" : e.error ? e.error : e.stop_reason === "error" ? T("ch.stop.error") : "";
         a.blocks.forEach(b => { if (b.t === "reasoning") b.over = true; });
+        const job = e.job || {};                                                // how the request's job ended (tadamoo/job/record.py); an error already shown says the rest
+        if (job.result === "verified" || job.result === "unverified" || (job.result === "incomplete" && !e.error)) addBlock({ t: "note", s: T("ch.job." + job.result, job.reason) }, e.turn);
         if (copyShown) loadCopy();
         break;
       }
+      case "job_record": if (e.result === "interrupted") addBlock({ t: "note", s: T("ch.job.interrupted") }, e.turn); break;
       default: if (window.modsUi) modsUi.event(e, s => { if (!replaying) { noteItem({ s, route: e.turn }); render(); } }); break;
     }
   }
