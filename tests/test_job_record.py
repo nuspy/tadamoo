@@ -1,9 +1,16 @@
-"""The record of a request's job (tadamoo/job/record.py): one result and its reason for every way a request ends, and a check that did not
-run never read as passed. No model."""
+"""The record of a request's job (tadamoo/job/record.py): one result and its reason for every way a request ends, a check that did not run
+never read as passed, and the record kept with the conversation and said to the page. Scripted models, no engine."""
 import pytest
 
+from tadamoo import agent_loop as al
+from tadamoo import completion, persistence
 from tadamoo.job import INCOMPLETE
 from tadamoo.job.record import ANSWERED, FAILED, INTERRUPTED, STOPPED, UNVERIFIED, VERIFIED, WAITING, Job
+from tadamoo.session import Session, SessionStore, Task
+from tadamoo.stack import AgentConfig, build_agent
+from test_agent_loop import call
+from test_job_length import BOOK_RUN, ShortSession
+from test_longform_session import Events, Model, _quiet, say, session_with      # noqa: F401  (`_quiet` is a fixture)
 
 
 def worked(job, name="write_file", status="completed"):
@@ -95,3 +102,93 @@ def test_a_job_cut_by_the_end_of_the_process_is_interrupted_and_a_record_is_read
     back = Job.from_dict(job.as_dict())
     assert back is not None and back.calls == 1 and back.origin == "cron" and not back.result
     assert back.interrupt().result == INTERRUPTED and Job.from_dict({}) is None and Job.from_dict({"turn": "t", "calls": "many", "nope": 1}) is not None
+
+
+# -- in a conversation ---------------------------------------------------------------------------------------------------------
+
+@pytest.fixture(autouse=True)
+def _switch_back():
+    yield
+    persistence.configure(None)
+
+
+def conversation(tmp_path, model, check=None):
+    """A session whose final check is `check` (what it gives back each time the agent says it is done) in place of the model's, with the
+    person's switch on; without `check` the switch is as a stack with no choice file leaves it: off."""
+    ws = tmp_path / "ws"
+    ws.mkdir(parents=True, exist_ok=True)
+    built = build_agent(AgentConfig(workspace=str(ws), data_dir=str(tmp_path / "data"), use_memory=False, use_checkpoints=False, permission_mode="auto", max_turns=8),
+                        client=model)
+    if check is not None:
+        built.agent.completion, built.agent.objective = check, None
+        persistence.configure(lambda: True)
+    events = Events()
+    session = Session(built, SessionStore(tmp_path / "hist", redact=built.agent.secrets.mask_secrets), events, session_id="s1", sleep=lambda s: None)
+    return session, events, built
+
+
+WRITE = call("write_file", {"path": "a.txt", "content": "uno"})
+
+
+def test_a_plain_answer_ends_as_answered_in_the_done_event_and_in_an_event_of_its_own(tmp_path):
+    session, ev, built = conversation(tmp_path, Model(say("Ciao.")))
+    session.send("m1", "ciao")
+    done = ev.wait("done")
+    job = ev.wait("job_record")
+    assert done["job"] == {"result": ANSWERED, "reason": ""} and job["turn"] == done["turn"] and job["calls"] == 0 and job["origin"] == "person"
+    assert ev.kinds().index("job_record") < ev.kinds().index("done")
+    assert session.jobs[-1]["result"] == ANSWERED and session.jobs[-1]["request"] == "ciao"
+
+
+def test_work_the_final_check_passed_is_verified_only_when_the_check_says_when_it_did_not_run(tmp_path, monkeypatch):
+    session, ev, built = conversation(tmp_path, Model(WRITE, say("Fatto.")), check=lambda *a, **k: "")
+    session.send("m1", "crea a.txt con uno")
+    assert ev.wait("done")["job"]["result"] == (VERIFIED if hasattr(completion, "NotChecked") else UNVERIFIED)
+    monkeypatch.setattr(completion, "NotChecked", type("NotChecked", (), {}), raising=False)        # a check that says when it did not run
+    session, ev, built = conversation(tmp_path / "b", Model(WRITE, say("Fatto.")), check=lambda *a, **k: "")
+    session.send("m1", "crea a.txt con uno")
+    done = ev.wait("done")
+    assert done["job"] == {"result": VERIFIED, "reason": "the final check found nothing missing"} and ev.wait("job_record")["writes"] == 1
+
+
+def test_a_check_that_could_not_be_made_leaves_the_work_unverified_with_the_reason(tmp_path):
+    skipped = type("NotChecked", (), {"reason": "timeout", "__bool__": lambda self: False})()
+    session, ev, built = conversation(tmp_path, Model(WRITE, say("Fatto.")), check=lambda *a, **k: skipped)
+    session.send("m1", "crea a.txt con uno")
+    done = ev.wait("done")
+    assert done["stop_reason"] == al.FINAL and done["job"] == {"result": UNVERIFIED, "reason": "the final check did not run: timeout"}
+
+
+def test_what_the_check_still_finds_after_the_agent_was_sent_back_ends_the_job_as_incomplete(tmp_path):
+    session, ev, built = conversation(tmp_path, Model(WRITE, say("Fatto."), say("Fatto, davvero.")), check=lambda *a, **k: "b.txt was not created")
+    session.send("m1", "crea a.txt e b.txt")
+    done = ev.wait("done")
+    job = ev.wait("job_record")
+    assert done["job"]["result"] == INCOMPLETE and done["job"]["reason"] == "the final check still found: b.txt was not created"
+    assert job["passes"] == 1 and job["sent_back"] == ["the final check"] and job["check"] == "found"
+
+
+def test_with_the_switch_off_work_is_unverified_and_says_so(tmp_path):
+    session, ev, built = conversation(tmp_path, Model(WRITE, say("Fatto.")))
+    session.send("m1", "crea a.txt con uno")
+    assert ev.wait("done")["job"] == {"result": UNVERIFIED, "reason": "the final check is off"}
+
+
+def test_a_long_text_outside_its_length_is_the_jobs_reason(tmp_path):
+    session, ev, built = session_with(tmp_path, ShortSession(more="nothing"))
+    session.send("m1", BOOK_RUN)
+    done = ev.wait("done")
+    assert done["job"]["result"] == INCOMPLETE and "Length not respected" in done["job"]["reason"]
+
+
+def test_a_job_that_was_running_when_the_process_ended_comes_back_interrupted_never_done(tmp_path):
+    session, ev, built = conversation(tmp_path, Model(say("Ciao.")))
+    session.send("m1", "ciao")
+    ev.wait("done")
+    session.tasks["t9"] = Task("t9", "build the site", session.agent, job=worked(Job("t9", request="build the site")))
+    session._save()
+    later, ev2, _ = conversation(tmp_path, Model())
+    later.restore()
+    assert [j["result"] for j in later.jobs] == [ANSWERED, INTERRUPTED] and later.jobs[-1]["request"] == "build the site" and later.jobs[-1]["calls"] == 1
+    told = ev2.wait("job_record")
+    assert told["turn"] == "t9" and told["result"] == INTERRUPTED

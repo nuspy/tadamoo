@@ -73,7 +73,10 @@ from tadamoo.netaddr import valid_base
 from tadamoo.mcp_apps import APP_CALL, AppError, tool_ui, visible_to
 from serve import longflow as lfw
 from tadamoo import longform as lf
+from tadamoo import completion as final_check
+from tadamoo import persistence
 from tadamoo.job import INCOMPLETE
+from tadamoo.job.record import Job
 from tadamoo import questions as qs
 from tadamoo import suggestions as sg
 from tadamoo.client import StreamCancelled
@@ -88,6 +91,7 @@ HEARTBEAT_S = 5.0
 EFFORT_LEVELS = reasoning.LEVELS
 DELTA_CHARS, DELTA_S = 400, 0.25
 EVENT_CHARS = 20_000
+JOBS_KEPT = 50                      # the ended jobs a conversation keeps with its history
 BACKOFF_S = (2.0, 5.0, 15.0, 30.0, 60.0, 120.0, 180.0, 300.0)      # the last wait is repeated for as long as it takes
 HISTORY_FILE, INFLIGHT_FILE, ARCHIVE_FILE = "history.json", "inflight.json", "archive.jsonl"
 RESUME_NOTE = "[harness] You were set aside for an urgent request, which is now done. Go on with what you were doing."
@@ -210,6 +214,7 @@ class Task:
     progress: Optional[Any] = None                # tadamoo/progress.py: the newest steps, for the line that says how far a task got
     since: int = 0                                # how many turns the agent had when this request began
     council: str = ""                             # "each": the conversation's box is on, so a real question is debated first; "once": the person wrote /council
+    job: Optional[Job] = None                     # the record of this request's job: what happened and how it ended (tadamoo/job/record.py)
 
 
 class _Current:
@@ -289,6 +294,8 @@ class Session:
         self._granted: List[str] = []                           # permission questions the person approved after the call was refused
         self.agent = built.agent
         self.session_id = session_id
+        self.jobs: List[Dict[str, Any]] = []                    # the jobs of this conversation that ended, the newest last
+        self._watch_final_check(self.agent)
         self.waits, self.sleep = tuple(waits), sleep
         self.health = health or (lambda: {"reachable": True, "loaded": True, "loading": False, "auto_load": True, "parallel": 1})
         self.router = router or Router()
@@ -389,7 +396,34 @@ class Session:
 
     def _save(self) -> None:
         self.store.save(self.agent.messages[1:], {"session": self.session_id, "turns": self.turns_done, "plans_summary": self._summary, "topic": {"words": self.topic.words, "label": self.topic.label}, "started_plans": sorted(self._started_plans), "announced": sorted(self._announced),
-                                                  "pending": self._pending(), "parked": list(self._parked.values())})
+                                                  "pending": self._pending(), "parked": list(self._parked.values()), "jobs": self.jobs[-JOBS_KEPT:],
+                                                  "jobs_running": [t.job.as_dict() for t in list(self.tasks.values()) if t.job is not None and not t.job.result]})
+
+    def _watch_final_check(self, agent: Any) -> None:
+        """What the final check gives back each time the agent says it is done is told to the job of the request in hand."""
+        check = getattr(agent, "completion", None)
+        if check is None:
+            return
+
+        def watched(*args: Any, **kwargs: Any) -> Any:
+            outcome = check(*args, **kwargs)
+            job = getattr(getattr(self._tl, "task", None), "job", None)
+            if job is not None:
+                job.checked(outcome)
+            return outcome
+        agent.completion = watched
+
+    def _close_job(self, task: Task) -> Optional[Dict[str, Any]]:
+        """Ends the job of a request with its one result, keeps it with the conversation and says it; None for a task that has none."""
+        job, agent = task.job, task.agent
+        if job is None or job.result:
+            return None
+        job.close(agent.stop_reason, agent.error, switch_on=persistence.enabled(), check_says_when_it_did_not_run=hasattr(final_check, "NotChecked"))
+        self.jobs = (self.jobs + [job.as_dict()])[-JOBS_KEPT:]
+        shown = job.shown()
+        self._audit("job_record", {k: v for k, v in shown.items() if k != "sent_back"})
+        self.emit({"event": "job_record", "turn": task.turn, **shown})
+        return shown
 
     def restore(self) -> int:
         """Takes the saved history back. An action that cannot be undone and was running when the process died is told to the model
@@ -407,6 +441,11 @@ class Session:
             self._started_plans.update(str(k) for k in data.get("started_plans", []))
             self.queue = [m for m in data.get("pending", []) if isinstance(m, dict) and m.get("text")]
             self._parked = {str(i["id"]): i for i in data.get("parked", []) if isinstance(i, dict) and i.get("id")}
+            self.jobs = [j for j in data.get("jobs", []) if isinstance(j, dict)]
+            for cut in filter(None, map(Job.from_dict, data.get("jobs_running", []))):      # a job that was running when the process ended is not done
+                self.jobs.append(cut.interrupt().as_dict())
+                self.emit({"event": "job_record", "turn": cut.turn, **cut.shown()})
+            self.jobs = self.jobs[-JOBS_KEPT:]
             count = len(data["messages"])
         lost = self.store.inflight()
         if lost:
@@ -442,6 +481,8 @@ class Session:
             self._flush_delta()                         # the pieces come before the whole message they belong to
         self.last_progress = time.monotonic()
         kind = event.get("type")
+        if task.job is not None:
+            task.job.see(event)
         if self.apps is not None and kind in ("tool_start", "tool_end"):
             self.apps.current_call = event.get("call_id", "") if kind == "tool_start" else ""        # a page the call returns is shown in the call's place
         if kind == "tool_start" and event.get("effect") == "irreversible":
@@ -2144,6 +2185,9 @@ class Session:
         task.interrupt = False
         agent.cancel.clear()
         agent.empty_defer = lambda t=task: self._rescue_ok(t)             # an empty answer is offered to the long text engine before a lower thinking level
+        if task.job is None:
+            task.job = Job(task.turn, origin=str((task.intake or {}).get("origin") or ("skill" if task.skill is not None else "other")).replace("user", "person"),
+                           request=task.text)
         self.emit({"event": "started", "turn": task.turn, "side": task.side})
         if task.skill is not None:
             task.state_running = True
@@ -2285,12 +2329,13 @@ class Session:
                 self._long_outcome(task)
                 final = al.answer_text(agent.turns)
                 final += self._keep_long_answer(task, final)
+                job = self._close_job(task)
                 self._save()
                 if self.mods is not None:
                     self.mods.turn_complete(task.turn, "aborted" if agent.cancel.is_set() else "error" if agent.error else "answer", final)
                 self.emit({"event": "done", "turn": task.turn, "stop_reason": agent.stop_reason, "error": agent.error, "final": final,
                            "tokens": agent.total_tokens, "max_turns": agent.max_turns, "cut": agent.cut, "more": self._more() and not agent.cancel.is_set(),
-                           "denied": self.permission_denials["total"]})
+                           "denied": self.permission_denials["total"], **({"job": {"result": job["result"], "reason": job["reason"]}} if job else {})})
                 self.tasks.pop(task.turn, None)
                 self._close_registry(task)
                 offered = self._offer_continue(task, final)
