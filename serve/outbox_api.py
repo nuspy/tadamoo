@@ -64,6 +64,11 @@ def pending() -> List[Dict[str, Any]]:
     return [m for m in _read() if not m.get("done")]
 
 
+def count() -> int:
+    """Quanti messaggi non ancora confermati: per un polling senza contenuto."""
+    return sum(1 for m in _read() if not m.get("done"))
+
+
 def ack(message_id: str) -> bool:
     """Marca un messaggio come letto; False quando non c'è."""
     with _lock:
@@ -141,3 +146,10 @@ def get(handler) -> None:
     if _key_client(handler) is None:
         return _error(handler, 401, "a key is needed (Authorization: Bearer)", "UNAUTHENTICATED")
     return handler._json(200, {"messages": pending()})
+
+
+def count_get(handler) -> None:
+    """GET /api/outbox/count: solo il numero di messaggi non confermati, per un hook di polling senza credenziali."""
+    if getattr(handler, "engine_listener", False):
+        return _error(handler, 404, "not found", "NOT_FOUND")
+    return handler._json(200, {"pending": count()})

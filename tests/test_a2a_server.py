@@ -182,6 +182,19 @@ def test_the_skill_and_the_parameters_reach_the_agent_as_what_the_program_sent(s
     assert "names the capability" not in server.agent.prompts[-1]
 
 
+def test_the_muse_aliases_name_the_media_skills(server):
+    for alias, id_ in (("muse.immagine", "media.immagine"), ("muse.video", "media.video"), ("muse.audio", "media.audio")):
+        _s, body = server.send("Make one", {"skill": alias, "capacita": alias, "prompt": "a red fox"})
+        server.wait(body["task"]["id"])
+        assert server.agent.prompts[-1].startswith(f"[The calling program names the capability: {id_}]")
+    card = server.call("GET", "/.well-known/agent-card.json", key=None)[1]
+    skills = {s["id"]: s for s in card["skills"]}
+    assert skills["media.immagine"]["aliases"] == ["muse.immagine"]
+    assert skills["media.video"]["aliases"] == ["muse.video"]
+    assert skills["media.audio"]["aliases"] == ["muse.audio"]
+    assert "aliases" not in skills["browser"]
+
+
 def test_a_context_is_one_conversation_and_a_new_context_is_another(server):
     for text, ctx in (("one", "c1"), ("two", "c1"), ("three", "c2")):
         server.wait(server.send(text, contextId=ctx)[1]["task"]["id"])

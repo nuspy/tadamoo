@@ -70,6 +70,13 @@ SKILLS = (
 )
 SKILL_IDS = tuple(s[0] for s in SKILLS)
 
+# names a calling program may use for a skill instead of its id: MUSE calls its own capabilities muse.immagine, muse.video, muse.audio
+SKILL_ALIASES = {
+    "muse.immagine": "media.immagine",
+    "muse.video": "media.video",
+    "muse.audio": "media.audio",
+}
+
 WORKING, COMPLETED, FAILED, CANCELED, INPUT = ("TASK_STATE_WORKING", "TASK_STATE_COMPLETED", "TASK_STATE_FAILED", "TASK_STATE_CANCELED",
                                               "TASK_STATE_INPUT_REQUIRED")
 
@@ -331,7 +338,7 @@ def prompt_of(message: Any) -> Tuple[str, str]:
             data = dict(part["data"])
             named = str(data.pop("skill", "") or data.pop("capacita", "") or "")
             data.pop("capacita", None)
-            skill = skill or (named if named in SKILL_IDS else "")
+            skill = skill or (SKILL_ALIASES.get(named, named) if named in SKILL_IDS or named in SKILL_ALIASES else "")
             params.update(data)
         else:
             raise Refused(400, "a part holds text or data")
@@ -449,7 +456,9 @@ def card(handler) -> Dict[str, Any]:
         "securitySchemes": {"bearer": {"httpAuthSecurityScheme": {"scheme": "Bearer", "description": "A key made for each client in TaDaMoo."}}},
         "securityRequirements": [{"schemes": {"bearer": {"list": []}}}],
         "defaultInputModes": ["text/plain", "application/json"], "defaultOutputModes": ["text/plain"],
-        "skills": [{"id": i, "name": n, "description": d, "tags": list(t), "inputModes": ["text/plain", "application/json"], "outputModes": ["text/plain"]}
+        "skills": [{"id": i, "name": n, "description": d, "tags": list(t),
+                    **({"aliases": [a for a, c in SKILL_ALIASES.items() if c == i]} if any(c == i for c in SKILL_ALIASES.values()) else {}),
+                    "inputModes": ["text/plain", "application/json"], "outputModes": ["text/plain"]}
                    for i, n, d, t in SKILLS],
     }
 

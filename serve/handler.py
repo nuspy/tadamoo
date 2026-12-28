@@ -1119,9 +1119,11 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return a2a_server.handle(self, "GET", request_path(self.path), self._agent_sessions, self._body)
             if self._compat():
                 return
+            path = request_path(self.path)
+            if path == "/api/outbox/count":                              # the polling hook: only the number of unconfirmed messages, no key needed
+                return outbox_api.count_get(self)
             if self.remote_listener and not self._authorized():          # every request to the listener for phones needs a key
                 return
-            path = request_path(self.path)
             if path == "/api/outbox":
                 return outbox_api.get(self)
             if not getattr(svc, "web", True) and (path == "" or path.startswith(("/web/", "/fonts/"))):
