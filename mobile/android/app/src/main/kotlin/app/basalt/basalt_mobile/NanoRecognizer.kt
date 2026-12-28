@@ -15,6 +15,7 @@ import kotlin.math.sqrt
  */
 class NanoRecognizer(private val model: String, private val lang: String, private val send: (String, String, String) -> Unit) {
     @Volatile private var wanted = true
+    @Volatile private var gone = false          // cancelled: nothing more is recognized or told
     private var capture: Thread? = null
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -41,6 +42,7 @@ class NanoRecognizer(private val model: String, private val lang: String, privat
 
     fun cancel() {
         wanted = false
+        gone = true
         capture?.interrupt()
         worker.shutdownNow()
     }
@@ -91,15 +93,18 @@ class NanoRecognizer(private val model: String, private val lang: String, privat
                 if (!wanted) break
             }
         } catch (e: Exception) {
-            send("error", "", "error_audio_error")
+            if (!gone) send("error", "", "error_audio_error")
             return
         } finally {
             try { rec.stop() } catch (e: Exception) { /* it was not recording */ }
             rec.release()
         }
-        if (started && speech.isNotEmpty()) close(speech)
-        worker.execute { send("ended", "", "") }          // after the stretches before it: one queue
-        worker.shutdown()
+        if (gone) return
+        try {
+            if (started && speech.isNotEmpty()) close(speech)
+            worker.execute { send("ended", "", "") }          // after the stretches before it: one queue
+            worker.shutdown()
+        } catch (e: java.util.concurrent.RejectedExecutionException) { /* cancelled while it closed */ }
     }
 
     private fun close(parts: ArrayList<FloatArray>) {
@@ -111,11 +116,12 @@ class NanoRecognizer(private val model: String, private val lang: String, privat
         }
         parts.clear()
         worker.execute {
+            if (gone) return@execute
             try {
                 val text = NanoStt.transcribe(model, pcm, lang)
-                if (text.isNotEmpty()) send("segment", text, "")
-            } catch (e: Exception) {
-                send("error", "", if ((e.message ?: "").startsWith("language")) "error_language_unsupported" else "error_nano (${e.message})")
+                if (text.isNotEmpty() && !gone) send("segment", text, "")
+            } catch (e: Throwable) {            // also a library that cannot load or a model that cannot open: the app goes on, the person is told
+                if (!gone) send("error", "", if ((e.message ?: "").startsWith("language")) "error_language_unsupported" else "error_nano (${e.message})")
             }
         }
     }

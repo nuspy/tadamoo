@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -23,6 +25,7 @@ class DictationChannel(private val activity: Activity, messenger: BinaryMessenge
     private var recognizer: SpeechRecognizer? = null
     private var nano: NanoRecognizer? = null
     private var generation = 0
+    private val main = Handler(Looper.getMainLooper())
 
     init {
         channel.setMethodCallHandler(this)
@@ -106,8 +109,10 @@ class DictationChannel(private val activity: Activity, messenger: BinaryMessenge
 
     fun release() = drop()
 
+    /** The recognizer of Nano works on threads of its own, and a channel is spoken to only from the main one. */
     private fun send(kind: String, text: String = "", error: String = "") {
-        channel.invokeMethod("event", mapOf("kind" to kind, "text" to text, "error" to error))
+        val tell = { channel.invokeMethod("event", mapOf("kind" to kind, "text" to text, "error" to error)) }
+        if (Looper.myLooper() == Looper.getMainLooper()) tell() else main.post(tell)
     }
 
     private fun words(bundle: Bundle?): String = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
