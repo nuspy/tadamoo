@@ -2,6 +2,8 @@
 
 Ultimo aggiornamento: 29 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (29/12): studio dei modelli da tenere, in `docs/bestmodels.md` (tabella, metodo, cosa cancellare). Provati 12 modelli di Qwen4, Muse e DeepSeek. Proposta: Qwen4 darrellbest, Muse L3Digital Heretic (o pfrdn), DeepSeek Mix-256G. In attesa di tua risposta: quale Muse tenere e il permesso di cancellare 489 GB di pacchi (nulla è stato cancellato). Da sapere: D: è un disco meccanico, i pacchi grandi vanno su SSD.
+
 - ANNULLATO (29/12, tua decisione): integrare teardown nella chat accanto ai diagrammi Mermaid. Il componente del repository restudy ha nove oggetti scritti a mano nel codice e un tipo «processo»: gli oggetti non si formano da soli per un argomento qualsiasi, uno nuovo richiede codice nuovo. Tolto tutto il lavoro non salvato (percorso del menu, livello nei parametri, motore, prove); nulla era stato salvato in git. Il repository restudy non è stato toccato. Si aggiorna a ogni task nuovo ricevuto e a ogni task completato
 (regola nel `CLAUDE.md` globale). Se hai perso il filo, parti dalla lista del 17 novembre e da «Decisioni tue in attesa». Il 17 novembre sono state tolte 7 copie vecchie incollate in fondo al file (sezione «12 novembre» compresa): si leggono con `git show 183b0300:docs/task_diary.md`. Le sezioni dell'8, 7, 5 e 4 novembre sono in `docs/task_diary_archive.md`.
 
