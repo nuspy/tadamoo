@@ -10,7 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from tadamoo.client import TadamooError
-from tadamoo.llm.client import LATER, LOCAL_ROUTE, MANUAL, STOP, USE, RoutedClient, from_anthropic, handover, to_anthropic
+from tadamoo.llm.client import LATER, LOCAL_ROUTE, MANUAL, RETRY, STOP, USE, RoutedClient, from_anthropic, handover, to_anthropic
 from tadamoo.llm.credentials import FileCredentials
 from tadamoo.llm.store import Ledger, SecureRegistry
 from tadamoo.llmswitch import reasoning
@@ -313,7 +313,7 @@ def test_no_other_model_takes_a_call_by_itself_the_person_is_told_and_chooses(wo
             client.chat_completion(MSG)
         assert err.value.status == 400 and "you chose not to use another model: this request was not done" in str(err.value) and other.requests == []
         q = client.asked[0]
-        assert q["mode"] == "confirm" and q["kind"] == "llm_handover" and choices(q) == [USE + b, LATER, STOP, MANUAL]      # one button for each model that could take over
+        assert q["mode"] == "confirm" and q["kind"] == "llm_handover" and choices(q) == [USE + b, RETRY, LATER, STOP, MANUAL]      # one button for each model that could take over, then the same model again
         assert q["options"][0]["name"] == "B: m-B"
         assert q["facts"] == {"from": "A: m-A", "why": "provider says no", "why_code": "", "function": "executor", "routes": [{"value": USE + b, "name": "B: m-B"}]}
         with pytest.raises(TadamooError) as err:                                # "I change it by hand": the task stops and says where
@@ -331,6 +331,29 @@ def test_no_other_model_takes_a_call_by_itself_the_person_is_told_and_chooses(wo
         with pytest.raises(TadamooError):
             client.chat_completion(MSG)
         assert len(client.asked) == 4                                           # later, it is asked again
+    finally:
+        other.close()
+
+
+def test_the_person_can_ask_the_same_model_again_and_is_asked_again_when_it_fails_again(world):
+    cloud, local, reg, ledger = world
+    other = Cloud()
+    try:
+        a, b = two_providers(reg, cloud, other)
+        client = asking(RoutedClient("executor", reg, local, ledger, loader=NothingLoaded()), [RETRY, RETRY])
+        said = client.ask_handover
+
+        def heal_after_the_second_answer(payload):
+            answer = said(payload)
+            if len(client.asked) == 2:
+                cloud.status = 200                                              # the provider is back
+            return answer
+        client.ask_handover = heal_after_the_second_answer
+        assert client.chat_completion(MSG)["choices"][0]["message"]["content"] == "Ciao dal cloud" and client.last_provider == a
+        assert len(cloud.requests) == 3 and other.requests == []                # the same model was asked twice more, no other model was used
+        assert len(client.asked) == 2 and RETRY in choices(client.asked[1]) and USE + b in choices(client.asked[1])
+        client.chat_completion(MSG)
+        assert len(client.asked) == 2                                           # it answered: nobody is asked again
     finally:
         other.close()
 
@@ -374,8 +397,8 @@ def test_the_others_are_offered_in_the_order_of_the_list_and_when_the_one_picked
         client.on_route = lambda info: seen.append(("route", info["label"], info["why_code"]))
         out = client.chat_completion(MSG, on_delta=lambda kind, text: seen.append((kind, text)))
         assert out["choices"][0]["message"]["content"] and (len(cloud.requests), len(second.requests), len(third.requests)) == (1, 0, 1)
-        assert choices(client.asked[0]) == [USE + i for i in ids] + [LATER, STOP, MANUAL] and client.asked[0]["facts"]["why_code"] == "unreachable"
-        assert choices(client.asked[1]) == [USE + ids[1], USE + ids[2], LATER, STOP, MANUAL]      # the one that failed is not offered again
+        assert choices(client.asked[0]) == [USE + i for i in ids] + [RETRY, LATER, STOP, MANUAL] and client.asked[0]["facts"]["why_code"] == "unreachable"
+        assert choices(client.asked[1]) == [USE + ids[1], USE + ids[2], RETRY, LATER, STOP, MANUAL]      # the one that failed is not offered as another model; it can be asked again
         assert seen[0] == ("route", "C: m", "unreachable") and seen[1][0] == "content" and [x[0] for x in seen].count("route") == 1      # who answers is said before its first words
         RoutedClient("executor", reg, local, ledger).chat_completion(MSG)       # the model picked holds in this process: nobody is asked
         assert (len(cloud.requests), len(second.requests), len(third.requests)) == (1, 0, 2)
@@ -397,7 +420,7 @@ def test_the_loaded_model_is_one_of_the_choices_and_a_choice_that_is_not_offered
         with pytest.raises(TadamooError) as err:
             client.chat_completion(MSG)
         assert err.value.status == 403 and local.calls == [] and other.requests == []      # an answer that is none of the buttons: nothing changes
-        assert choices(client.asked[0]) == [USE + LOCAL_ROUTE, USE + b, LATER, STOP, MANUAL] and client.asked[0]["options"][0]["name"] == ""
+        assert choices(client.asked[0]) == [USE + LOCAL_ROUTE, USE + b, RETRY, LATER, STOP, MANUAL] and client.asked[0]["options"][0]["name"] == ""
         assert client.chat_completion(MSG)["choices"][0]["message"]["content"] == "dal modello locale" and other.requests == []
         reg.set_primary(b)                                                      # the Primary model is a choice like the others, not a route taken by itself
         handover.reset()

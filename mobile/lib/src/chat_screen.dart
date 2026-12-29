@@ -763,7 +763,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           }
         }
         if (v.startsWith('use:')) return Texts.t('chat.handover.use', [name.isEmpty ? Texts.t('chat.route.local') : name]);
-        return Texts.t(v == 'later' ? 'chat.handover.later' : v == 'stop' ? 'chat.handover.stop' : 'chat.handover.manual');
+        return Texts.t(v == 'retry' ? 'chat.handover.retry' : v == 'later' ? 'chat.handover.later' : v == 'stop' ? 'chat.handover.stop' : 'chat.handover.manual');
       }
       if (b.kind == 'self_limit') return Texts.t(v == 'develop' ? 'chat.limit.develop' : v == 'other' ? 'chat.limit.other' : v == 'confirm' ? 'chat.limit.yes' : 'chat.limit.wait');
       if (b.mode == 'confirm' && b.kind != 'parked_question') {

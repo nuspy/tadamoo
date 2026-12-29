@@ -843,7 +843,7 @@
   const handoverQuestion = f => upFirst(T("ch.q.llm_handover", f.from || T("ch.route.local"), routeWhy(f)));
   // "use:<model>": the button names the model, from the question's facts (a list of answers may reach the page without the names)
   const handoverName = (o, f) => o.name || ((((f || {}).routes || []).find(r => r.value === o.value) || {}).name) || T("ch.route.local");
-  const handoverLabel = (o, f) => (String(o.value).startsWith("use:") ? T("ch.handover.use", handoverName(o, f)) : T("ch.handover." + (o.value === "later" ? "later" : o.value === "stop" ? "stop" : "manual")));
+  const handoverLabel = (o, f) => (String(o.value).startsWith("use:") ? T("ch.handover.use", handoverName(o, f)) : T("ch.handover." + (o.value === "retry" ? "retry" : o.value === "later" ? "later" : o.value === "stop" ? "stop" : "manual")));
   window.TadamooHandover = { question: f => handoverQuestion(f || {}), label: handoverLabel };                         // the Required actions tab draws it too
   /* a limit of TaDaMoo the model met: the limit, the other way when there is one, and the choice; each answer has its own words */
   function limitQuestion(f) {

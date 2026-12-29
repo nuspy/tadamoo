@@ -53,7 +53,7 @@ class NoModel(TadamooError):
 
 
 ASK_KIND = "llm_handover"
-USE, LATER, STOP, MANUAL = "use:", "later", "stop", "manual"      # the answers to "this model did not answer": use that one, not now, do not do the task, I change it by hand
+USE, LATER, STOP, MANUAL, RETRY = "use:", "later", "stop", "manual", "retry"      # the answers to "this model did not answer": use that one, not now, do not do the task, I change it by hand, ask the same one again
 LOCAL_ROUTE = "local"                                             # how the local engine is named in an answer and in what is kept
 LATER_S = 600.0                                                   # after "not now" the question is not put again for this long
 MAX_CHOICES = 6
@@ -482,6 +482,8 @@ class RoutedClient:
                 raise NotAllowed(f"{name} did not answer ({why}) and you chose not to use another model: this request was not done.")
             elif said == MANUAL:
                 raise NotAllowed(f"{name} did not answer ({why}). You chose to change the model yourself: do it in Models > Cloud & Local, then send the request again.")
+            elif said == RETRY:
+                return chosen                                    # the same model is asked again; if it fails again the person is asked again
             elif isinstance(said, str) and said.startswith(USE) and (None if said[len(USE):] == LOCAL_ROUTE else said[len(USE):]) in others:
                 handover.use = said[len(USE):]
                 return kept()
@@ -508,14 +510,15 @@ class RoutedClient:
 
     def _handover_question(self, chosen: Optional[str], others: List[Optional[str]], failure: TadamooError) -> Dict[str, Any]:
         """What the person is told when the chosen model did not take a call: which one, why, and the choices: one of the other models for
-        this conversation, not now, do not do this task, or "I change it by hand"."""
+        this conversation, ask the same one again, not now, do not do this task, or "I change it by hand"."""
         frm, why = self._name(chosen), self._why(chosen, failure)
         routes = [{"value": USE + (r or LOCAL_ROUTE), "name": self._name(r)} for r in others]
         return {"mode": "confirm", "kind": ASK_KIND, "explain": "",
-                "question": f"{frm or 'The local engine'} did not answer: {why}. Use another model for this conversation?",
+                "question": f"{frm or 'The local engine'} did not answer: {why}. Try again, or use another model for this conversation?",
                 "facts": {"from": frm, "why": why, "why_code": self._why_code(failure), "function": self.function, "routes": routes},
                 "options": [{"label": f"Use {r['name'] or 'the local engine'}", **r} for r in routes]
-                + [{"label": "Not now", "value": LATER}, {"label": "No: do not do this task", "value": STOP}, {"label": "I will change it by hand", "value": MANUAL}]}
+                + [{"label": "Try again with the same model", "value": RETRY}, {"label": "Not now", "value": LATER}, {"label": "No: do not do this task", "value": STOP},
+                   {"label": "I will change it by hand", "value": MANUAL}]}
 
     def _answered(self, chosen: Optional[str], pid: Optional[str], failure: Optional[TadamooError]) -> None:
         """Says who answered when it is not who answered the call before (at first: not the chosen route)."""
