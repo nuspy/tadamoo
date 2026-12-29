@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 25/12/2026 03:56. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 29/12/2026 02:14. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 116 |
+| fatto | 117 |
 | in corso | 5 |
 | da committare | 2 |
-| decisione aperta | 7 |
+| decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 12 |
+| non iniziato | 13 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2090,6 +2090,24 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 - I pulsanti uguali dicono a quale riga appartengono.
 - Cinque prove diverse col modello vero, tutte riuscite.
 
+### 172. App Android: il dettato non fa più crashare e si comporta come ci si aspetta (fatto)
+
+28-29 dicembre. Installata sul Samsung S25 Ultra sopra la 5.4 (resta numerata 5.4.0: non c'è una release Android 5.5 o 5.6).
+
+**Fatto e problemi risolti**
+
+- Il crash del dettato: gli eventi del riconoscitore Nano arrivavano da un altro filo e il canale di Flutter accetta solo il principale; ora li riporta lì e non si rompe se lo annulli. Corretto leggendo il codice, non provato sul telefono.
+- Dopo l'invio il testo precedente tornava nella casella: ora la casella si svuota e le parole già inviate non vengono più riscritte.
+- Dopo l'invio il microfono restava acceso: ora, con un tocco, si spegne da solo.
+- Tocco lungo di 1,5 secondi sul microfono: resta in ascolto anche dopo ogni invio (compare un simbolo d'infinito).
+- Mentre si parla la casella scorre e mostra la fine del testo.
+- Quattro prove nuove (invio, tocco lungo, parole già inviate, scorrimento); la parte del riconoscitore ha due prove nuove.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non ancora provato dal vivo sul telefono: se ancora crasha serve il logcat.
+- Due prove di layout di personal_engine_test falliscono (testo del selettore del motore personale): non dipendono da questo lavoro.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2694,6 +2712,15 @@ A casa l'indirizzo di casa, fuori la posizione del telefono (strumento where_is_
 
 - Causa non ancora trovata: nel registro di Windows c'è una lettura di memoria video non assegnata.
 
+### 173. Confronto delle tre versioni di Muse Glimmer 1.5 (STQ 3,50, STQ 3,00, Ora 3,1 bpw) (non iniziato)
+
+Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039). Mancano qualità di STQ 3,00 e Ora, velocità di tutte e tre con e senza drafter. Il convertitore GGUF per Muse Glimmer è scritto e provato (3 prove), da committare.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- La GPU è occupata da Qwen4 (28,7 GB) e dalla voce: serve il tuo ok a scaricarli, e li ricarico prima delle 9:00 per il KDP.
+- Il pacchetto Ora passa da MXFP8 (28,5 GiB): qualità fedele al GGUF, dimensione e velocità no.
+
 ## Dopo il riavvio di TaDaMoo e prove tue
 
 ### 34. Dopo il riavvio di TaDaMoo (lo fai tu) (in attesa)
@@ -2990,3 +3017,12 @@ Fatta l'app dell'orologio (mobile/wear) e il collegamento sul telefono (Impostaz
 ### 166. Orologio: quali altre funzioni aggiungere (decisione aperta)
 
 Proposte, dalla più semplice: tocco dal quadrante (Tile) e tasto Home; le domande dell'agente con Sì e No sull'orologio; controlli rapidi (personalità, diretto o agente, ferma); dettare al PC; accendere il PC con il Raspberry; vivavoce continuo con le cuffie; battito e passi all'agente (a tua scelta). Scegli quali.
+
+### 174. KDP: «The Brotherhood of the Orphans: Harvest of the Gods» (decisione aperta)
+
+Inviato in revisione la sera del 28 dicembre a 4,99 $ con il file fatto dal .md. Decisioni tue del 29: prezzo 9,99 $, il tuo docx con cuneiformi e geroglifici, descrizione nuova (versione D5), dichiarazione IA del testo «Entire work, with extensive editing».
+
+**Decisioni e punti aperti**
+
+- Pianificazione 1094e6 alle 9:00 del 29 dicembre: se il libro è Live applica le modifiche e lancia la promozione gratuita; se è ancora in revisione riprova dopo 3 ore.
+- Resta da decidere la dichiarazione IA della copertina (minimal o extensive editing).
