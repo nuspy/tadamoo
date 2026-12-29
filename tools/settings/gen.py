@@ -195,6 +195,7 @@ PERSON = (
 # where a setting is kept that the measure cannot try without a real voice, folder or model, or that is a whole object
 FILES = {
     "chat.context_patterns": "`presets.json` → `presets.<preset>.settings.context_patterns`", "load.engine.lora-scaled": "`profiles.json` → `load.<profile>.values.engine.lora-scaled`",
+    "load.engine.drafter": "`profiles.json` → `load.<profile>.values.engine.drafter`",
     "load.engine.adapter": "`profiles.json` → `load.<profile>.values.engine.adapter`", "load_profile.default": "`profiles.json` → `default`", "load_profile.rename": "`profiles.json` → `load`, or `presets.json` → `presets`",
     "load_profile.delete": "`profiles.json` → `load`, or `presets.json` → `presets`", "voice.brain.persona": "`voice.json` → `brain.persona`", "voice.brain.archives": "`voice.json` → `brain.archives`",
     "voice.model.avatar": "`voice.json` → `services.avatar.selected`", "voice.stt_client.web": "`voice.json` → `stt_clients.web`", "voice.avatar.enhance.rtx_video_path": "`voice.json` → `avatar.enhance.rtx_video_path`",

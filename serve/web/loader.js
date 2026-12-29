@@ -21,6 +21,7 @@
     { group: "speed", name: "engine.prefill", kind: "text", list: ["auto", "auto:8192", "auto:16384", "auto:32768", "2048", "512"] },
     { group: "speed", name: "mtp", kind: "bool", virtual: true },
     { group: "speed", name: "engine.spec", kind: "int", min: 2, max: 32, step: 1 },
+    { group: "speed", name: "engine.drafter", kind: "choice", options: ["mtp", "dflash2", "dmtp"], defText: "o.engine.drafter.default" },
     { group: "speed", name: "engine.relaxed-drafting", kind: "choice", options: ["0.5", "0.3", "0.2"] },
     { group: "speed", name: "engine.prefill-cpu-share", kind: "num", min: 0, max: 1, step: 0.05 },
     { group: "speed", name: "engine.adapt-swaps", kind: "int", min: 0, max: 1048576, step: 1 },
@@ -371,10 +372,17 @@
   }
   let KV_BY_HOST = null;             // whether the selected model keeps its KV cells in RAM whole (the plan's "kv_by_host")
   let MODEL_NO = new Set();           // the fields the selected model's engine has no flag for (the plan's "unavailable")
+  let DRAFTERS = null;                // the drafters the selected model can run (the plan's "drafters"); null before the first plan
   function syncMtp() {
     $$("[data-model-off]").forEach(e => { e.disabled = false; delete e.dataset.modelOff; });
     const on = el("mtp").checked;
     el("engine.spec").disabled = !on;
+    // the drafter to use: only what the selected model's file carries, and a choice only where there is more than one; it follows the MTP box
+    const dsel = el("engine.drafter"), dn = DRAFTERS === null ? ["mtp", "dflash2", "dmtp"] : DRAFTERS;
+    for (const o of dsel.options) if (o.value) o.hidden = o.disabled = !dn.includes(o.value);
+    if (dsel.value && !dn.includes(dsel.value)) dsel.value = "";
+    $(`.field[data-name="engine.drafter"]`).hidden = dn.length < 2;
+    dsel.disabled = !on || dn.length < 2;
     const par = Number(el("server.max-running").value || 1);
     // the projector and its hold matter only when images are read: any mode for the projector, in-engine ("dynamic") for the hold
     const mode = el("server.vision").value || ((INFO && INFO.defaults) || {})["server.vision"] || "off";
@@ -627,7 +635,7 @@
       const n = ++seq;
       try {
         const p = await plan(readForm());
-        if (n === seq) { MODEL_NO = new Set(p.unavailable || []); KV_BY_HOST = !!p.kv_by_host; syncMtp(); renderSide("#ld-side", p, "loader"); markField(""); }
+        if (n === seq) { MODEL_NO = new Set(p.unavailable || []); DRAFTERS = p.drafters || []; KV_BY_HOST = !!p.kv_by_host; syncMtp(); renderSide("#ld-side", p, "loader"); markField(""); }
       } catch (e) {
         if (n !== seq) return;
         const name = FIELDS.find(f => e.message.startsWith(f.name + ":"));
@@ -889,7 +897,7 @@
     }).join("");
     const m = modelNow();
     if (m && !(INFO.plan && INFO.plan.model && INFO.plan.model.path && INFO.plan.model.path.replace(/\\/g, "/").toLowerCase() === m.toLowerCase())) replan();
-    else { MODEL_NO = new Set(INFO.unavailable || []); KV_BY_HOST = INFO.plan ? !!INFO.plan.kv_by_host : null; syncMtp(); renderSide("#ld-side", INFO.plan, "loader"); }
+    else { MODEL_NO = new Set(INFO.unavailable || []); DRAFTERS = INFO.drafters || []; KV_BY_HOST = INFO.plan ? !!INFO.plan.kv_by_host : null; syncMtp(); renderSide("#ld-side", INFO.plan, "loader"); }
     await refreshProfiles();
     if (["waiting", "stopping", "starting", "calibrating", "voice"].includes((INFO.status || {}).phase)) watch();
     if (viewOn === "loader") applyStart();

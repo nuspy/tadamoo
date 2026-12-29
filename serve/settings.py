@@ -20,6 +20,7 @@ RENAMED_KV = {"q4_0": "nvfp4", "q4": "nvfp4"}                          # q4_0 le
 SPEC_MAX = 8                                         # kVerifyMaxT: the longest verify window
 CONTEXT_MAX = 2147483647 - 8                         # the engine keeps positions below 2^31
 VRAM_RESERVE_MIN_MIB = 256                         # the engine refuses a smaller reserve
+DRAFTERS = ("mtp", "dflash2", "dmtp")               # --drafter: the MTP alone, the block drafter alone, the MTP's first token with a block behind it
 PREFILL_CEILINGS = (8192, 16384, 32768)              # --prefill auto:N
 BODY_MAX = 64 << 10
 _write_lock = threading.Lock()                       # one save at a time
@@ -32,7 +33,7 @@ READ_ONLY = (("server", "model"),)
 # the Loader's fields: the settings page's engine fields and the memory and slot switches
 LOADER_FIELDS = (("server", "port"), ("server", "max-running"), ("server", "side-slot"), ("server", "vision"),
                  ("server", "vision-projector"), ("server", "vision-hold"), ("server", "media-cache"),
-                 ("engine", "max-context"), ("engine", "kv"), ("engine", "prefill"), ("engine", "spec"),
+                 ("engine", "max-context"), ("engine", "kv"), ("engine", "prefill"), ("engine", "spec"), ("engine", "drafter"),
                  ("engine", "relaxed-drafting"), ("engine", "expert-cache"), ("engine", "resident-experts"),
                  ("engine", "vram-reserve-mib"), ("engine", "ple-io"), ("engine", "pool-workers"),
                  # memory and cache
@@ -169,6 +170,11 @@ def check_value(section: str, key: str, value):
             return vision_mode(value)
         except ValueError:
             raise ValueError(f"{what}: one of {', '.join(VISION_MODES)}, not {value!r}") from None
+    if key == "drafter":
+        text = value.strip().lower() if isinstance(value, str) else ""
+        if text not in DRAFTERS:
+            raise ValueError(f"{what}: one of {', '.join(DRAFTERS)}, not {value!r}")
+        return text
     if key == "relaxed-drafting":
         if value is True:
             return 0.5                                   # the engine's own default for the bare flag

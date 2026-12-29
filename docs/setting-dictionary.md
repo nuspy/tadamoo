@@ -1,6 +1,6 @@
 # Setting dictionary
 
-Everything of TaDaMoo that can be configured: 610 settings. Made by `tools/settings/gen.py` from the program itself; do not edit it by hand.
+Everything of TaDaMoo that can be configured: 611 settings. Made by `tools/settings/gen.py` from the program itself; do not edit it by hand.
 
 ## How to use it without reading it whole
 
@@ -46,7 +46,7 @@ This file is long. Never load all of it.
 - `chat_access.*` (9): What a new conversation may reach
 - `chat_billion.*` (3): Billion Context in a preset
 - `function.*` (32): How long each small job thinks
-- `load.*` (78): How a model is loaded (load profiles of the local engine)
+- `load.*` (79): How a model is loaded (load profiles of the local engine)
 - `strata.*` (9): How a model is loaded by Strata (RTX 20, 30, 40, AMD, Intel, Apple)
 - `load_profile.*` (3): The load profiles and the inference presets themselves
 - `voice.brain.*` (9): Who answers when the person speaks
@@ -1292,6 +1292,19 @@ This file is long. Never load all of it.
 - default: `0`
 - file: `profiles.json` → `load.<profile>.values.engine.spec`
 - read: `GET /api/profiles` `engine.spec`
+- write: `POST /api/profiles` `$PROFILE`
+- applies: when the model is loaded again with that profile
+- page: Models > the engine's tab (the Loader)
+- who: agent
+
+### load.engine.drafter
+- tags: #load #caricamento #model #modello #engine #motore #profile #preset #drafter
+- name: Drafter / Drafter
+- what: Which drafter proposes the tokens. Only the ones this model file carries are listed, and the choice appears only when it carries more than one. Off with the MTP box.
+- values: `e mtp,dflash2,dmtp` one of mtp, dflash2, dmtp
+- default: none
+- file: `profiles.json` → `load.<profile>.values.engine.drafter`
+- read: `GET /api/profiles` `engine.drafter`
 - write: `POST /api/profiles` `$PROFILE`
 - applies: when the model is loaded again with that profile
 - page: Models > the engine's tab (the Loader)

@@ -69,6 +69,15 @@ def not_for_model(arch: str | None) -> list[str]:
     return out
 
 
+def drafter_choices(facts: dict) -> list[str]:
+    """The values of `--drafter` the selected model can run, in the order of the page: `mtp` needs the pack's MTP section, `dflash2` its block drafter and `dmtp` both.
+    Empty when the model's engine has no such flag (data/flags.toml): its drafter, if it has one, is the pack's and is switched on or off with the MTP box."""
+    if "engine.drafter" in not_for_model(facts.get("arch")):
+        return []
+    mtp, block = bool(facts.get("has_mtp")), bool(facts.get("has_dflash2"))
+    return [name for name, ok in (("mtp", mtp), ("dflash2", block), ("dmtp", mtp and block)) if ok]
+
+
 def sup_of(svc):
     """The service's supervisor; a mock one for a service built without (tests, embedding)."""
     sup = getattr(svc, "supervisor", None)
@@ -169,6 +178,7 @@ def evaluate(svc, values: dict, lang: str = "en", model: str | None = None, voic
                 x["voice"] = voice_commit
     p["model"] = {k: v for k, v in facts.items() if k != "path"} | {"path": facts.get("path")}
     p["unavailable"] = not_for_model(facts.get("arch"))
+    p["drafters"] = drafter_choices(facts)
     mode = str(p["values"].get("server.vision"))
     p["vision_gpu"] = {"index": int(mode), "name": hardware.gpu_name(mode)} if mode.isdigit() else None
     p["gpu"] = hardware.gpu(getattr(svc, "gpu_index", 0))
@@ -238,6 +248,7 @@ def info(svc, lang: str = "en") -> dict:
         facts = sup.facts
     out["unsupported"] = unsupported({f: 1 for f in FIELD_NAMES}, known_flags(svc))
     out["unavailable"] = not_for_model(facts.get("arch"))
+    out["drafters"] = drafter_choices(facts)
     from serve import local_power
     out["start_failed"] = local_power.failed_start()
     why = {}
