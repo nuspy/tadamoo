@@ -289,6 +289,8 @@ class Texts {
     'chat.tool.failed': ['non riuscito', 'failed'],
     'chat.save': ['Salva {0}', 'Save {0}'],
     'chat.saved': ['Salvato: {0}', 'Saved: {0}'],
+    'chat.open': ['Apri', 'Open'],
+    'chat.noapp': ['Nessuna app del telefono apre {0}', 'No app on this phone opens {0}'],
     'chat.savefail': ['Non sono riuscito a salvare {0}: {1}', 'Could not save {0}: {1}'],
     'chat.diagram': ['Diagramma (sorgente)', 'Diagram (source)'],
     'chat.diagram.error': ['Non riesco a disegnare questo diagramma', 'This diagram cannot be drawn'],

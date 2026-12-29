@@ -1,11 +1,14 @@
 package app.basalt.basalt_mobile
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -30,6 +33,10 @@ class MainActivity : FlutterActivity() {
         watch = WatchChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         ttsVoices = TtsVoicesChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app.basalt/picker").setMethodCallHandler { call, result ->
+            if (call.method == "openFile") {
+                result.success(openFile(call.argument<String>("uri") ?: "", call.argument<String>("name") ?: ""))
+                return@setMethodCallHandler
+            }
             if (call.method != "pickDocuments") {
                 result.notImplemented()
                 return@setMethodCallHandler
@@ -49,6 +56,33 @@ class MainActivity : FlutterActivity() {
                 }
             }
             startActivityForResult(intent, request)
+        }
+    }
+
+    /// Opens a saved file the way the phone does for any file: with the app it has chosen for that kind of file (or its own window to choose
+    /// one, when there is none). When nothing is known to open that kind, the window lists every app that takes a file. False: no app at all.
+    private fun openFile(uriText: String, name: String): Boolean {
+        if (uriText.isEmpty()) return false
+        val uri = Uri.parse(uriText)
+        val type = contentResolver.getType(uri)?.takeIf { it != "application/octet-stream" }
+            ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())
+        fun view(kind: String) = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, kind)
+            clipData = ClipData.newRawUri(name, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            startActivity(view(type ?: "*/*"))
+            true
+        } catch (e: ActivityNotFoundException) {
+            try {
+                startActivity(Intent.createChooser(view("*/*"), name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (e2: ActivityNotFoundException) {
+                false
+            }
+        } catch (e: SecurityException) {
+            false
         }
     }
 

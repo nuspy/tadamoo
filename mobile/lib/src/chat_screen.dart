@@ -169,6 +169,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  /// The notice of a saved file: touching it (or its button) opens the file with the app the phone has for that kind of file.
+  void _saySaved(String text, Uri where, String name) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _openSaved(where, name), child: Text(text)),
+      action: SnackBarAction(label: Texts.t('chat.open'), onPressed: () => _openSaved(where, name)),
+    ));
+  }
+
+  Future<void> _openSaved(Uri where, String name) async {
+    if (mounted) ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    if (!await Pickers.open(where, name)) _say(Texts.t('chat.noapp', [name]));
+  }
+
   /// Asked for every new conversation: permanent (true is volatile, false permanent, null: not started).
   Future<bool?> _askKeep() {
     final big = ButtonStyle(minimumSize: WidgetStateProperty.all(const Size.fromHeight(48)));
@@ -425,7 +439,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
       final fileName = name.contains('.') || got.name == 'file' ? name : got.name;
       final saved = await Pickers.save(got.name.contains('.') ? got.name : fileName, got.bytes);
-      if (saved) _say(Texts.t('chat.saved', [got.name]));
+      if (saved != null) _saySaved(Texts.t('chat.saved', [got.name]), saved, got.name.contains('.') ? got.name : fileName);
     } on ApiError catch (e) {
       _say(Texts.t('chat.savefail', [name, e.message]));
     } catch (e) {

@@ -44,6 +44,16 @@ class Pickers {
     return [for (final x in got ?? const []) Picked('${(x as Map)['name']}', '${x['path']}')];
   }
 
-  /// Saves bytes where the person chooses, with the standard "Save as" window.
-  static Future<bool> save(String name, List<int> bytes) async => (await FilePicker.saveFile(fileName: name, bytes: Uint8List.fromList(bytes))) != null;
+  /// Saves bytes where the person chooses, with the standard "Save as" window: where it went, or null when the person gave up.
+  static Future<Uri?> save(String name, List<int> bytes) => FilePicker.saveFile(fileName: name, bytes: Uint8List.fromList(bytes));
+
+  /// Opens a saved file as the phone does for any file: with the app it has for that kind, or the window where the person chooses one.
+  /// False when no app on the phone takes it.
+  static Future<bool> open(Uri where, String name) async {
+    try {
+      return await _channel.invokeMethod<bool>('openFile', {'uri': '$where', 'name': name}) ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
 }
