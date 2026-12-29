@@ -2,11 +2,11 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 29/12/2026 02:14. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 29/12/2026 03:24. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 117 |
+| fatto | 118 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 8 |
@@ -2107,6 +2107,24 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 
 - Non ancora provato dal vivo sul telefono: se ancora crasha serve il logcat.
 - Due prove di layout di personal_engine_test falliscono (testo del selettore del motore personale): non dipendono da questo lavoro.
+
+### 175. Lezioni locali e globali, guai che il programma vede da solo, correzione con il tuo sì (fatto)
+
+29 dicembre. Il programma riconosce uno strumento che rifiuta di continuo o un giro in tondo, cerca la causa, prova la soluzione e la scrive in una lezione; un difetto suo diventa una proposta di correzione che aspetta il tuo sì.
+
+**Fatto e problemi risolti**
+
+- Ogni lezione è locale (resta con la conversazione) o globale (vale ovunque), scelta dal codice; una lezione deve dire come si risolve.
+- Uno strumento che fallisce porta con sé le lezioni su di lui.
+- Un processo a parte, dopo il compito: causa, prova della soluzione, lezione con il rimedio; se il difetto è del programma parte lo studio della correzione.
+- Accettata la correzione di un difetto trovato dal programma: ramo nella copia, prove, commit e rilascio locale.
+- L'interruttore dei limiti è acceso di default e la scelta di spegnerlo resta.
+- Corretti due difetti veri: zip rifiutati dal controllo dei file e cron_update che non accettava nessun campo.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il processo che cerca la soluzione usa il modello laterale: la qualità della diagnosi dipende da lui.
+- Non provato dal vivo sull'app: serve un rilascio locale.
 
 ## Altri task da fare, senza riavviare TaDaMoo
 
