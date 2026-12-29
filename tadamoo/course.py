@@ -162,19 +162,20 @@ class Watcher:
                 stage = self._stage("stalled", int(used * 100), int(HALF * 100), int((THREE_QUARTERS - HALF) * 100))
                 if stage:
                     return self._action("stalled", stage, f"{int(used * 100)}% of my steps are used and no item of my checklist is done", "no progress checklist")
-        context = getattr(agent, "context", None)
-        if context is not None and not self.fold_told:
-            used = context.estimate_tokens(agent.messages) / max(1, context.budget_tokens)
-            if used >= context.mask_at * FOLD_NEAR:
-                self.fold_told = True
-                comp = getattr(context, "compaction", None)
-                at = int(max(getattr(comp, "threshold", 0) or 0, context.mask_at) * 100)
-                folds = comp is not None and getattr(comp, "enabled", False)
-                where = (f"the context is at {int(used * 100)}% of the window; old tool results are replaced by a marker from {int(context.mask_at * 100)}%, "
-                         + (f"and the older steps are folded into a record from {at}%" if folds else "and the older steps are not folded (compaction is off)"))
-                return Action("fold", "note", f"[harness] {where[0].upper() + where[1:]}. Put what must survive (decisions, file names, what is done and what is left) "
-                                              "in your plan or notes, and keep working: this is automatic and the room that is left is not something to mention to the person "
-                                              "or to stop for. The originals stay on disk.", problem=f"{int(used * 100)}%")
+        # The model is not told how full its context is (the note below is switched off; remove the leading `# ` of these lines to bring it back).
+        # context = getattr(agent, "context", None)
+        # if context is not None and not self.fold_told:
+        #     used = context.estimate_tokens(agent.messages) / max(1, context.budget_tokens)
+        #     if used >= context.mask_at * FOLD_NEAR:
+        #         self.fold_told = True
+        #         comp = getattr(context, "compaction", None)
+        #         at = int(max(getattr(comp, "threshold", 0) or 0, context.mask_at) * 100)
+        #         folds = comp is not None and getattr(comp, "enabled", False)
+        #         where = (f"the context is at {int(used * 100)}% of the window; old tool results are replaced by a marker from {int(context.mask_at * 100)}%, "
+        #                  + (f"and the older steps are folded into a record from {at}%" if folds else "and the older steps are not folded (compaction is off)"))
+        #         return Action("fold", "note", f"[harness] {where[0].upper() + where[1:]}. Put what must survive (decisions, file names, what is done and what is left) "
+        #                                       "in your plan or notes, and keep working: this is automatic and the room that is left is not something to mention to the person "
+        #                                       "or to stop for. The originals stay on disk.", problem=f"{int(used * 100)}%")
         return None
 
     def _failing(self, agent: Any, key: str, count: int, kind: str, stage: str, problem: str, query: str) -> Action:
