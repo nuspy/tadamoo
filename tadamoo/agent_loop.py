@@ -54,6 +54,8 @@ EMPTY = "empty"            # the model's thinking used the whole output and no a
 DEGENERATE = "degenerate"  # the model's output fell into a repetition loop, also after a second try
 SUSPENDED = "suspended"   # put aside at a safe point for something more urgent; it can go on from where it stands
 ASKED = "asked"       # the turn ended on a question for the person; their answer is the next message
+LEAKED_PLACEHOLDER = re.compile(r"\$\{[A-Za-z_]\w*\.[\w.]+[^}\n]{0,100}\}\$")        # `${Name.member ...}$`: a template variable that was never filled
+LEAKED_PLACEHOLDER_CODE = re.compile(r"(?s)```.*?```|`[^`\n]*`")                          # code in an answer may hold such text on purpose
 MAX_QUESTION_LOOKS = 3     # looks, for one request, at whether a question of the agent needs the person at all (tadamoo/job/answer.py)
 GAVE_UP = "gave_up"   # the failed attempts reached the limit the person set: the request ends as failed and the person is told
 GAVE_UP_NOTICE = "Stopped after {attempts} failed attempts (the limit is {limit}). What was done so far is kept; look at it before trying again."
@@ -363,6 +365,7 @@ class AgentLoop:
         self._last_finding, self._same_finding = "", 0    # what it found then, and how many times in a row it found the same after new work
         self._loop_step = False                   # the request in hand is a message of the Target Loop, whose own judge checks it
         self._question_looks = 0                  # looks at the agent's questions made for this request
+        self._leak_sent_back = False              # an answer that held a placeholder was sent back once in this request
         self._settled: set = set()                # the questions settled without the person in this request: asked again, they go to the person
         self._hinted: set = set()                 # failures a lesson was already shown for in this request
         asker = getattr(getattr(self, "tools", None), "limit_ask", None)
@@ -1690,6 +1693,8 @@ class AgentLoop:
             return True
         if self.stop_reason == VERIFY_FAILED:
             return False
+        if self._leaked_call(content):
+            return True
         if self._own_question(content):
             return True
         if getattr(getattr(self.tools, "limit_ask", None), "left_waiting", False):
@@ -1814,6 +1819,27 @@ class AgentLoop:
         return ("The questions were not put to the user: a separate look, made outside this conversation, found that they need not be.\n"
                 + self._settled_lines(questions, found)
                 + "\nGo on with these. The look is advice, not the user's order: if it does not settle a question, ask that question again and the user will be asked.")
+
+    def _leaked_call(self, content: str) -> bool:
+        """The answer holds a template placeholder that the model copied from a prompt it was trained on, such as `${AskUserQuestion.tool_use_counter ↔ 0}$`: it meant to call
+        a tool and wrote the call as text, so the person is shown a question with no choices to make. Once in a request a hidden message says so and the model works again
+        (True); the placeholder is also taken out of what the conversation keeps. Code in the answer (a fence or backticks) is left alone."""
+        if self._leak_sent_back or not content:
+            return False
+        outside = LEAKED_PLACEHOLDER_CODE.sub(" ", content)
+        found = LEAKED_PLACEHOLDER.search(outside)
+        if found is None:
+            return False
+        self._leak_sent_back = True
+        for message in reversed(self.messages):
+            if message.get("role") == "assistant" and message.get("content") == content:
+                message["content"] = LEAKED_PLACEHOLDER.sub("", content).rstrip()
+                break
+        ask = " To ask the person with choices to pick from, call the tool `ask_user`; a question written as text has no choices." if "ask_user" in self.tools.names() else ""
+        self.append({"role": "user", "content": f"[harness] Your answer holds `{found.group(0)[:80]}`: a placeholder, not a tool of this harness, and it means nothing to the person. "
+                                                 f"Tools are called with a tool call, never written in the answer.{ask} Answer again without it.", "note": True})
+        self._audit("leaked_placeholder", {"text": found.group(0)[:120]})
+        return True
 
     def _own_question(self, content: str) -> bool:
         """The answer ends on a question for the person: when their own words already answer it, or it is a fact the agent can read by
