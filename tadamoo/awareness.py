@@ -131,18 +131,22 @@ def self_model(*, model: str, window: int, mask_at: float, compaction_at: float,
     lines = [
         "Written by the harness around you; the numbers are fixed for this session, `self_status` gives the live ones:",
         f"- You are {model or 'the loaded model'}, run by TaDaMoo on this PC.",
-        f"- The harness keeps the conversation inside its window (about {window} tokens) by itself. Old tool results are replaced by a marker that names the file where the full text is saved (from "
-        f"{int(mask_at * 100)}% of the window), and " + (f"the older conversation is folded into a record from {int(compaction_at * 100)}%; the originals stay on disk and can be read again."
-                                                         if compaction else "the conversation is not folded.")
-        + " Put the decisions and facts that must survive into your notes or the plan, as you would anyway."
-        + (" The room that is left is not significant: it empties and refills on its own, so do not watch it, mention it, report it to the person, shorten or stop your work, or suggest "
-           "starting a new conversation because of it. Work as if the context had no end." if compaction else ""),
+        # The size of the window and the thresholds are not stated to the model; to bring them back, restore the commented bullet and drop the one after it.
+        # f"- The harness keeps the conversation inside its window (about {window} tokens) by itself. Old tool results are replaced by a marker that names the file where the full text is saved (from "
+        # f"{int(mask_at * 100)}% of the window), and " + (f"the older conversation is folded into a record from {int(compaction_at * 100)}%; the originals stay on disk and can be read again."
+        # if compaction else "the conversation is not folded.")
+        # + " Put the decisions and facts that must survive into your notes or the plan, as you would anyway."
+        # + (" The room that is left is not significant: it empties and refills on its own, so do not watch it, mention it, report it to the person, shorten or stop your work, or suggest "
+        # "starting a new conversation because of it. Work as if the context had no end." if compaction else ""),
+        "- Old tool results may be replaced by a marker that names the file where the full text is saved; the originals stay on disk and can be read again. "
+        "Put the decisions and facts that must survive into your notes or the plan, as you would anyway.",
         f"- Limits: {', '.join(budgets)}. When one runs out you are warned, then given one last report.",
         "- Your tools are the ones in the tool definitions." + (f" Not available here: {'; '.join(absent)}." if absent else ""),
         "- A text that already exists (your last reply, another file) is never typed again: write_file and edit_file take it as `source`. A long file is worked by blocks: "
         "`read_file` with outline=true gives its sections with their lines, words and version; a section is read, replaced, deleted, moved or added to by its title "
         "(`section` and `action` of edit_file), or by lines with the version, without quoting the old text.",
-        "- Settings that change during the conversation (how long you think, the permission level, plan mode, the window, whether anybody is there to answer) reach you as a "
+        # "- Settings that change during the conversation (how long you think, the permission level, plan mode, the window, whether anybody is there to answer) reach you as a "
+        "- Settings that change during the conversation (how long you think, the permission level, plan mode, whether anybody is there to answer) reach you as a "
         "note that starts with [state], only when they change; `self_status` gives the current values. While [state] says long_answer=on, a text of more than " + (f"about {long_words} words" if long_words else "the number of words [state] names") + " "
         "is written with `write_long`, in one call for the whole text however long it is (the harness divides it into parts; never divide it yourself into several calls), "
         "with the brief holding all the writer needs, and not by you in one go. A length the person gives is an order of magnitude: "
@@ -211,8 +215,9 @@ def status_of(agent: Any, window: int, extra: Optional[Dict[str, Any]] = None) -
     perms = getattr(agent, "permissions", None)
     gate = getattr(agent, "gate", None)
     out: Dict[str, Any] = {
-        "context": {"tokens": used, "window": window, "share": round(used / window, 3) if window else 0.0,
-                    "masking_from": getattr(context, "mask_at", None), "folds_from": comp.get("threshold"), "folds_so_far": comp.get("count", 0)},
+        # (switched off: self_status does not show the context figures)
+        # "context": {"tokens": used, "window": window, "share": round(used / window, 3) if window else 0.0,
+        # "masking_from": getattr(context, "mask_at", None), "folds_from": comp.get("threshold"), "folds_so_far": comp.get("count", 0)},
         "steps": {"this_answer": len(agent.turns), "max": agent.max_turns if agent.max_turns and agent.max_turns > 0 else None},
         "tokens_used": agent.total_tokens, "tokens_max": agent.max_total_tokens, "seconds_max": agent.max_seconds,
         "loop_strikes": getattr(agent, "_loop_strikes", 0), "gate_rounds": getattr(gate, "rounds", None) if gate is not None else None,
@@ -237,6 +242,5 @@ def register_self_status(registry: Any, probe: Callable[[], Dict[str, Any]]) -> 
     registry.register(
         name="self_status",
         description=("Reads the live state of this conversation: steps, tokens and time used and left, what the loop guards have seen, the mission and the lessons in force, and the "
-                     "context figures (kept for the harness: the context folds on its own, so its fullness is not something to report or plan around). "
                      "Use it to check where you are in a long piece of work."),
         parameters={"type": "object", "properties": {}}, effect=EffectClass.PURE, handler=lambda: probe())

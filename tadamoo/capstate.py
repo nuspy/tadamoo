@@ -10,7 +10,8 @@ from typing import Any, Dict, Optional
 
 from tadamoo import netaddr
 
-FIELDS = ("window", "effort", "level", "plan_mode", "unattended", "steps", "max_tokens", "orchestration", "long_answer", "compaction", "reader", "address", "sampling", "knowledge", "voice", "folder", "files", "catalog")
+# FIELDS = ("window", "effort", "level", "plan_mode", "unattended", "steps", "max_tokens", "orchestration", "long_answer", "compaction", "reader", "address", "sampling", "knowledge", "voice", "folder", "files", "catalog")
+FIELDS = ("effort", "level", "plan_mode", "unattended", "steps", "max_tokens", "orchestration", "long_answer", "reader", "address", "sampling", "knowledge", "voice", "folder", "files", "catalog")      # without "window" and "compaction": the model is not told about its context
 PROMPT_TOLD = ("window",)         # the fixed block already states these when the session is built
 
 
