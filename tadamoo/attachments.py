@@ -15,6 +15,7 @@ import io
 import json
 import re
 import secrets
+import tarfile
 import time
 import zipfile
 from pathlib import Path
@@ -599,6 +600,16 @@ def search_chunks(text: str, query: str, limit: int = 5) -> List[Dict[str, Any]]
 # -- files the agent produces ----------------------------------------------------------------------------------------------
 
 
+# Kinds that have no reader here but a fixed start: the bytes that begin them, and where.
+_BINARY_STARTS = {
+    ".7z": ([bytes([0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C])], 0), ".rar": ([b"Rar!" + bytes([0x1A, 0x07])], 0),
+    ".wav": ([b"RIFF"], 0), ".ogg": ([b"OggS"], 0), ".opus": ([b"OggS"], 0), ".flac": ([b"fLaC"], 0),
+    ".mp3": ([b"ID3"] + [bytes([0xFF, k]) for k in (0xFB, 0xF3, 0xF2, 0xE3)], 0), ".m4a": ([b"ftyp"], 4),
+}
+# A single compressed file (not a tar): the bytes it begins with.
+_COMPRESSED_STARTS = {".gz": bytes([0x1F, 0x8B]), ".bz2": b"BZh", ".xz": bytes([0xFD, 0x37, 0x7A, 0x58, 0x5A, 0x00])}
+
+
 def verify_output(path: Path) -> Tuple[bool, str]:
     """Opens a file the agent wrote and checks it holds what its name says: the person is offered a file that opens, not a promise."""
     try:
@@ -625,6 +636,21 @@ def verify_output(path: Path) -> Tuple[bool, str]:
                     xlsx_sheets(path, max_rows=50)
                 else:
                     pptx_text(path)
+        elif ext in (".zip", ".epub", ".odt", ".ods", ".odp"):
+            with zipfile.ZipFile(path) as z:
+                bad = z.testzip()
+                if bad:
+                    return False, f"{bad} is damaged inside the archive"
+        elif ext in (".tar", ".tgz", ".gz", ".bz2", ".xz"):
+            if ext in (".tar", ".tgz") or ".tar." in path.name.lower():
+                with tarfile.open(path) as t:
+                    t.getmembers()
+            elif not raw.startswith(_COMPRESSED_STARTS[ext]):
+                return False, f"it does not start like a {ext[1:]} file"
+        elif ext in _BINARY_STARTS:
+            starts, where = _BINARY_STARTS[ext]
+            if not any(raw[where:where + len(m)] == m for m in starts):
+                return False, f"it does not start like a {ext[1:].upper()} file"
         elif ext == ".pdf":
             if not raw.startswith(b"%PDF-"):
                 return False, "it does not start like a PDF"
@@ -638,7 +664,10 @@ def verify_output(path: Path) -> Tuple[bool, str]:
             if not raw.startswith(bytes([0x1A, 0x45, 0xDF, 0xA3])):
                 return False, "it does not start like a WebM file"
         else:
-            raw.decode("utf-8")
+            try:
+                raw.decode("utf-8")
+            except UnicodeDecodeError:                           # a binary kind this check has no reader for: it says so instead of calling it damaged
+                return True, f"{size} bytes; this kind of file is not checked inside"
         return True, f"{size} bytes, opens correctly"
     except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, KeyError, UnicodeDecodeError) as exc:
         return False, f"it does not open as {path.suffix or 'a file'}: {type(exc).__name__}"
