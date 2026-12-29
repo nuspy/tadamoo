@@ -51,10 +51,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   late NewChat? pending = widget.options;
   final input = TextEditingController();
   final inputFocus = FocusNode();
+  final _inputScroll = ScrollController();                 // the box of the message: it shows its end while words are being written
   final scroll = ScrollController();
   final List<_Attached> attached = [];
   String uploading = '';
   bool stickToEnd = true;
+  bool _dictKeep = false;                                  // the microphone was held on: it stays on after a message is sent
+  String _dictBefore = '';                                 // what was in the box when the dictation began: the words are added after it
+  Timer? _micHold;
+  bool _micHeld = false;
   late bool openedAtLast = widget.sessionId != null;       // a conversation that is opened starts at its last answer, not at its end
   final lastAnswerKey = GlobalKey();
   List<PersonaChoice> personas = const [];
@@ -149,10 +154,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     ctl.removeListener(_changed);
     widget.voice.removeListener(_changed);
+    _micHold?.cancel();
     ctl.dispose();
     prefs.dispose();
     input.dispose();
     inputFocus.dispose();
+    _inputScroll.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -247,17 +254,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (!await _ensure()) return;
     final ids = attached.map((a) => a.id).toList();
     final long = _longActive;
+    // The text is taken now: the box is empty for what is said next, and the dictation does not bring the sent words back.
+    input.clear();
+    await _dictationAfterSend();
     try {
       await ctl.send(long ? widget.settings.longAnswer.decorate(text) : text, attachments: ids, place: await PlaceFinder.of(widget.settings).current());
       if (long && _longArmed == 'on') await widget.settings.setLongOn(ctl.sid, true);
-      input.clear();
       setState(() {
         attached.clear();
         if (_longArmed == 'once') _longArmed = '';
       });
       stickToEnd = true;
     } on ApiError catch (e) {
+      if (input.text.trim().isEmpty) input.text = text;       // the message did not go: it is back in the box
       _say(e.message);
+    }
+  }
+
+  /// After a message is sent: a dictation that was started with a tap ends, one that was held on goes on with an empty text.
+  Future<void> _dictationAfterSend() async {
+    final voice = widget.voice;
+    if (!voice.listening) return;
+    if (_dictKeep) {
+      voice.startOver();
+      _dictBefore = '';
+    } else {
+      await voice.stopListening(discard: true);
     }
   }
 
@@ -327,17 +349,59 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   // ---- the microphone ----
-  Future<void> _mic() async {
+  // A tap listens until the message is sent (or the microphone is tapped again); a hold of a second and a half listens until it is stopped,
+  // also through the messages that are sent.
+  static const _holdTime = Duration(milliseconds: 1500);
+
+  Future<void> _mic({bool keep = false}) async {
     final voice = widget.voice;
     if (voice.listening) {
+      _dictKeep = false;
       await voice.stopListening();
       return;
     }
-    final before = input.text.isEmpty ? '' : '${input.text.trimRight()} ';
+    _dictKeep = keep;
+    _dictBefore = input.text.isEmpty ? '' : '${input.text.trimRight()} ';
     final ok = await voice.listen((words, done) {
-      input.value = TextEditingValue(text: before + words, selection: TextSelection.collapsed(offset: (before + words).length));
+      final shown = _dictBefore + words;
+      input.value = TextEditingValue(text: shown, selection: TextSelection.collapsed(offset: shown.length));
+      _inputToEnd();
     });
-    if (!ok) _say(voice.problem ?? 'speech');
+    if (!ok) {
+      _dictKeep = false;
+      _say(voice.problem ?? 'speech');
+    }
+  }
+
+  /// The box shows the end of what is written, also when it has no focus (the words come from the microphone, not from the keyboard).
+  void _inputToEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_inputScroll.hasClients) _inputScroll.jumpTo(_inputScroll.position.maxScrollExtent);
+    });
+  }
+
+  void _micDown() {
+    _micHeld = false;
+    _micHold?.cancel();
+    _micHold = Timer(_holdTime, () {
+      _micHeld = true;
+      HapticFeedback.heavyImpact();
+      if (widget.voice.listening) {
+        setState(() => _dictKeep = true);                   // listening by a tap: the hold makes it stay on
+      } else {
+        _mic(keep: true);
+      }
+    });
+  }
+
+  void _micUp() => _micHold?.cancel();
+
+  void _micTap() {
+    if (_micHeld) {
+      _micHeld = false;                                     // the hold already did its work
+      return;
+    }
+    _mic();
   }
 
   // ---- files named in an answer ----
@@ -794,13 +858,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               child: TextField(
                 controller: input,
                 focusNode: inputFocus,
+                scrollController: _inputScroll,
                 minLines: 1,
                 maxLines: 6,
                 textCapitalization: TextCapitalization.sentences,
                 decoration: InputDecoration(hintText: voice.listening ? Texts.t('chat.hint.listen') : Texts.t(ctl.busy ? 'chat.hint.busy' : 'chat.hint'), border: const OutlineInputBorder(), isDense: true),
               ),
             ),
-            IconButton(style: _bar, tooltip: 'mic', icon: Icon(voice.listening ? Icons.mic : Icons.mic_none, color: voice.listening ? Colors.redAccent : null), onPressed: _mic),
+            Listener(
+              onPointerDown: (_) => _micDown(),
+              onPointerUp: (_) => _micUp(),
+              onPointerCancel: (_) => _micUp(),
+              child: IconButton(
+                style: _bar,
+                tooltip: 'mic',
+                icon: Stack(clipBehavior: Clip.none, children: [
+                  Icon(voice.listening ? Icons.mic : Icons.mic_none, color: voice.listening ? Colors.redAccent : null),
+                  if (voice.listening && _dictKeep) const Positioned(right: -6, bottom: -4, child: Icon(Icons.all_inclusive, size: 12, color: Colors.redAccent)),
+                ]),
+                onPressed: _micTap,
+              ),
+            ),
             // While the agent works the person can both stop it and write to it: the harness decides whether the
             // message steers the task, waits or is urgent (tadamoo/router.py).
             if (ctl.busy) IconButton(style: _bar, tooltip: Texts.t('chat.stop'), icon: const Icon(Icons.stop_circle_outlined), onPressed: ctl.stop),

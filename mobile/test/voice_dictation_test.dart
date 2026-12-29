@@ -75,6 +75,38 @@ void main() {
     expect(started.length, 1, reason: 'no new session once the person stopped it');
   });
 
+  testWidgets('taking the text starts a new one: the words already taken are not told again, in the same stretch or after it closes', (t) async {
+    final texts = <String>[];
+    await voice.listen((words, done) => texts.add(words));
+    await event('partial', text: 'ciao a tutti');
+    voice.startOver();
+    await event('partial', text: 'ciao a tutti come va');
+    expect(texts.last, 'come va');
+    await event('partial', text: 'ciao a tutti');                 // nothing new yet: nothing is told
+    expect(texts.last, 'come va');
+    await event('segment', text: 'ciao a tutti come va');
+    expect(texts.last, 'come va');
+    voice.startOver();
+    await event('partial', text: 'bene');                         // a new stretch starts from its own beginning
+    expect(texts.last, 'bene');
+    await voice.stopListening();
+  });
+
+  testWidgets('stopping with the text taken tells nothing more and forgets what was heard', (t) async {
+    final texts = <String>[];
+    await voice.listen((words, done) => texts.add(words));
+    await event('partial', text: 'ciao');
+    await voice.stopListening(discard: true);
+    final told = texts.length;
+    await event('segment', text: 'ciao');
+    await event('ended');
+    expect(texts.length, told);
+    await voice.listen((words, done) => texts.add(words));
+    await event('partial', text: 'nuovo');
+    expect(texts.last, 'nuovo', reason: 'the next dictation does not start with the old words');
+    await voice.stopListening();
+  });
+
   testWidgets('a session the recognizer ends by itself starts again and the words are kept', (t) async {
     final texts = <String>[];
     await voice.listen((words, done) => texts.add(words));

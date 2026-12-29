@@ -119,7 +119,8 @@ class Voice extends ChangeNotifier {
   bool _open = false;                                   // a session is running and its end has not been handled
   String _carry = '';                                   // the words of the segments and sessions that are over
   String _said = '';                                    // the words of the one being said
-  int _quick = 0;                                       // sessions in a row that ended at once with nothing said
+  String _consumed = '';                                // the words of the stretch being said that were already taken (sent): the recognizer still tells them again
+  int _quick = 0;                                      // sessions in a row that ended at once with nothing said
   DateTime _since = DateTime.now();
   Timer? _again;
   void Function(String text, bool done)? _onText;
@@ -220,11 +221,28 @@ class Voice extends ChangeNotifier {
 
   String get _heard => _carry.isEmpty ? _said : (_said.isEmpty ? _carry : '$_carry $_said');
 
+  /// The words of a stretch the recognizer tells from its start, without the first ones that were already taken.
+  String _fresh(String text) {
+    if (_consumed.isEmpty) return text;
+    final gone = _consumed.split(RegExp(r'\s+')).length;
+    final words = text.split(RegExp(r'\s+'));
+    return words.length <= gone ? '' : words.sublist(gone).join(' ');
+  }
+
+  /// The text so far was taken (sent): the microphone stays on, and what is said from now on starts a new text. The words of the stretch
+  /// that is still being said are remembered, because the recognizer tells that stretch again from its start.
+  void startOver() {
+    _consumed = _said.isEmpty ? '' : (_consumed.isEmpty ? _said : '$_consumed $_said').trim();
+    _carry = '';
+    _said = '';
+  }
+
   /// Starts writing what is said, until `stopListening`; `onText` gets all the words so far and whether the phone considers the last ones final.
   Future<bool> listen(void Function(String text, bool done) onText) async {
     _onText = onText;
     _carry = '';
     _said = '';
+    _consumed = '';
     _quick = 0;
     problem = null;
     try {
@@ -255,6 +273,7 @@ class Voice extends ChangeNotifier {
 
   Future<bool> _begin() async {
     _said = '';
+    _consumed = '';
     _since = DateTime.now();
     _open = true;
     final started = await _channel.invokeMapMethod<String, Object?>('start', {'locale': _locale.replaceAll('_', '-'), 'engine': _engine == 'cohere' ? 'nano' : 'system'});
@@ -280,18 +299,24 @@ class Voice extends ChangeNotifier {
     switch (m['kind']) {
       case 'partial':
         if (text.isEmpty) return;
-        _said = text;
         _quick = 0;
+        final fresh = _fresh(text);
+        if (fresh.isEmpty) return;
+        _said = fresh;
         _onText?.call(_heard, false);
       case 'segment':
         if (text.isEmpty) return;
-        _carry = _carry.isEmpty ? text : '$_carry $text';
-        _said = '';
         _quick = 0;
+        final fresh = _fresh(text);
+        _consumed = '';                                   // the stretch is closed: the next one starts from its own beginning
+        _said = '';
+        if (fresh.isEmpty) return;
+        _carry = _carry.isEmpty ? fresh : '$_carry $fresh';
         _onText?.call(_heard, true);
       case 'final':
-        if (text.isNotEmpty) {
-          _said = text;
+        final fresh = _fresh(text);
+        if (fresh.isNotEmpty) {
+          _said = fresh;
           _quick = 0;
           _onText?.call(_heard, true);
         }
@@ -346,9 +371,17 @@ class Voice extends ChangeNotifier {
     });
   }
 
-  Future<void> stopListening() async {
+  /// Stops the microphone. The last words still come and go to the same text, unless `discard` says the text was taken (sent): then
+  /// nothing more is told and what was heard is forgotten.
+  Future<void> stopListening({bool discard = false}) async {
     _wanted = false;
     _again?.cancel();
+    if (discard) {
+      _onText = null;
+      _carry = '';
+      _said = '';
+      _consumed = '';
+    }
     try {
       await _channel.invokeMethod('stop');              // the last words still come, and go to the same text
     } catch (_) {}
