@@ -59,7 +59,16 @@ def register_cron_tools(registry: Any, client: Any) -> None:
             return _failure(exc)
         return f"Created {made['routine']['id']}: {_line(made['routine'])}"
 
-    def cron_update(id: str, **fields: Any) -> str:
+    def cron_update(id: str, name: str = "", schedule: str = "", workspace: str = "", prompt: str = "", deliver_kind: str = "", deliver_ref: str = "",
+                    message: Optional[str] = None, ttl_min: Optional[int] = None, dedup_key: Optional[str] = None, rag_archives: Optional[List[str]] = None) -> str:
+        fields: Dict[str, Any] = {k: v for k, v in (("name", name), ("schedule", schedule), ("workspace", workspace), ("prompt", prompt)) if v}
+        if deliver_kind or deliver_ref:
+            fields["deliver_to"] = {"kind": deliver_kind or ("session" if deliver_ref else "new_session"), "ref": deliver_ref}
+        for key, value in (("message", message), ("ttl_min", ttl_min), ("dedup_key", dedup_key), ("rag_archives", rag_archives)):
+            if value is not None:
+                fields[key] = value
+        if not fields:
+            return "Say what to change: name, schedule, workspace, prompt, deliver_kind, deliver_ref, message, ttl_min, dedup_key or rag_archives."
         try:
             changed = client.act(id, "update", fields)
         except Exception as exc:
@@ -126,8 +135,14 @@ def register_cron_tools(registry: Any, client: Any) -> None:
                            "ttl_min": {"type": "integer"}, "dedup_key": {"type": "string"},
                            "rag_archives": {"type": "array", "items": {"type": "string"}, "description": "knowledge archive ids (knowledge_list) the run draws on besides its folder's own"}},
                           ["name", "schedule", "workspace"]), EffectClass.REVERSIBLE, cron_create)
-    registry.register("cron_update", "Changes a schedule's fields (by id); only the ones given are changed.",
-                      obj({"id": {"type": "string"}}, ["id"]), EffectClass.REVERSIBLE, cron_update)
+    registry.register("cron_update", "Changes a schedule's fields (by id); only the ones given are changed (same fields as cron_create).",
+                      obj({"id": {"type": "string"}, "name": {"type": "string"}, "schedule": {"type": "string"}, "workspace": {"type": "string"},
+                           "prompt": {"type": "string", "description": "What a new conversation does"},
+                           "deliver_kind": {"type": "string", "enum": ["new_session", "session"]},
+                           "deliver_ref": {"type": "string", "description": "The conversation's name or id, with deliver_kind=session"},
+                           "message": {"type": "string"}, "ttl_min": {"type": "integer"}, "dedup_key": {"type": "string"},
+                           "rag_archives": {"type": "array", "items": {"type": "string"}}},
+                          ["id"]), EffectClass.REVERSIBLE, cron_update)
     registry.register("cron_pause", "Turns a schedule off: it stops firing on its own until cron_resume.",
                       obj({"id": {"type": "string"}}, ["id"]), EffectClass.REVERSIBLE, cron_pause)
     registry.register("cron_resume", "Turns a schedule back on.", obj({"id": {"type": "string"}}, ["id"]), EffectClass.REVERSIBLE, cron_resume)

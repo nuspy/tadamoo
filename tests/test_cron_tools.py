@@ -88,6 +88,25 @@ def test_cron_update_passes_the_given_fields_through():
     assert client.acted[-1] == ("r1", "update", {"schedule": "every 2h"}) and "every 2h" in out
 
 
+def test_cron_update_accepts_through_the_registry_every_field_it_can_change():
+    """What the model really calls: the arguments are checked against the declared schema first (a schema with only the id refused every change)."""
+    reg, client = make()
+    reg.get("cron_create").handler(name="check", schedule="every 1h", workspace="D:/w", prompt="watch it")
+    out = reg.execute("cron_update", {"id": "r1", "prompt": "do the other thing", "schedule": "daily 09:00", "deliver_kind": "session", "deliver_ref": "work"})
+    assert client.acted[-1] == ("r1", "update", {"prompt": "do the other thing", "schedule": "daily 09:00", "deliver_to": {"kind": "session", "ref": "work"}})
+    assert "daily 09:00" in out
+    reg.execute("cron_update", {"id": "r1", "ttl_min": 30, "dedup_key": "k"})
+    assert client.acted[-1] == ("r1", "update", {"ttl_min": 30, "dedup_key": "k"})
+
+
+def test_cron_update_with_nothing_to_change_says_what_it_can_change():
+    reg, client = make()
+    reg.get("cron_create").handler(name="check", schedule="every 1h", workspace="D:/w", prompt="watch it")
+    before = len(client.acted)
+    assert "Say what to change" in reg.execute("cron_update", {"id": "r1"})
+    assert len(client.acted) == before
+
+
 def test_a_service_failure_is_reported_not_raised():
     reg, client = make()
     client.fail = ServiceError("offline", "x")
