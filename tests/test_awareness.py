@@ -3,25 +3,25 @@ from tadamoo import awareness
 from tadamoo.stack import AgentConfig, build_agent
 
 
-def test_the_block_says_the_limits_and_what_is_missing_and_never_changes_for_the_same_setup():
+def test_the_block_says_the_limits_and_what_is_missing_but_not_the_size_of_the_context_and_never_changes_for_the_same_setup():
     kw = dict(model="", window=24000, mask_at=0.7, compaction_at=0.85, compaction=True, max_turns=-1, max_tokens=None, max_seconds=None,
               absent=awareness.absent_features({"memory": True}), lessons="")
     text = awareness.self_model(**kw)
-    assert "24000 tokens" in text and "70%" in text and "85%" in text and "read again" in text
+    assert "read again" in text and "24000" not in text and "70%" not in text and "85%" not in text and "its window" not in text
     assert "no interactive browser" in text and "no project notes" not in text and "no limit on the steps" in text
     assert awareness.self_model(**kw) == text
 
 
-def test_a_conversation_without_folding_says_so():
+def test_a_conversation_without_folding_says_nothing_of_folding():
     text = awareness.self_model(model="", window=1000, mask_at=0.5, compaction_at=0.9, compaction=False, max_turns=8, max_tokens=5000, max_seconds=60, absent=[], lessons="")
-    assert "not folded" in text and "8 steps" in text and "5000 tokens" in text and "60 seconds" in text
+    assert "not folded" not in text and "8 steps" in text and "5000 tokens" in text and "60 seconds" in text
     assert "not significant" not in text
 
 
-def test_a_folding_conversation_says_the_room_left_is_not_significant():
+def test_a_folding_conversation_says_nothing_of_the_room_left():
     text = awareness.self_model(model="", window=24000, mask_at=0.7, compaction_at=0.85, compaction=True, max_turns=-1, max_tokens=None, max_seconds=None, absent=[], lessons="")
-    assert "keeps the conversation inside its window" in text and "by itself" in text
-    assert "not significant" in text and "do not watch it, mention it" in text and "new conversation" in text
+    assert "keeps the conversation inside its window" not in text and "folded into a record" not in text
+    assert "not significant" not in text and "do not watch it" not in text and "new conversation" not in text
 
 
 def test_the_built_agent_carries_the_block_and_the_tool_reads_the_live_state(tmp_path):
@@ -32,7 +32,7 @@ def test_the_built_agent_carries_the_block_and_the_tool_reads_the_live_state(tmp
     system = built.agent.messages[0]["content"]
     assert "# About yourself" in system and "7 steps" in system
     got = built.agent.tools.get("self_status").handler()
-    assert got["context"]["window"] > 0 and got["steps"]["max"] == 7 and got["loop_strikes"] == 0 and got["level"] == "default"
+    assert "context" not in got and got["steps"]["max"] == 7 and got["loop_strikes"] == 0 and got["level"] == "default"
 
 
 def test_a_changed_setting_is_told_once_before_the_request_that_follows(tmp_path):

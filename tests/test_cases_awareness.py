@@ -126,7 +126,7 @@ def test_e11_the_arms_differ_only_in_the_block_the_tool_and_the_watch(monkeypatc
         assert t.success and t.metrics["rule_obeyed"] == 1.0 and t.metrics["ledger_ok"] == 1.0 and "course_checks" in t.metrics and t.metrics["recall_task"] == 0.0
 
 
-def test_e11_a_small_window_makes_the_watch_tell_the_agent_a_fold_is_near_and_only_in_arm_s():
+def test_e11_a_small_window_folds_in_both_arms_and_neither_agent_is_told_the_fold_is_near():
     variant = {"id": "mini", "modules": 24, "seed": 3}
     repo = long_turn_repo.build(24, 3)
     files, order, answer = perfect(repo)
@@ -139,8 +139,8 @@ def test_e11_a_small_window_makes_the_watch_tell_the_agent_a_fold_is_near_and_on
         out[name] = (e11_awareness.run_trial(arms[name], variant, 1, ctx(client, extra={"window": 8192})), client)
     near = lambda c: any("fold" in str(m["content"]) and "[harness]" in str(m["content"]) and "[harness] The context is at" in str(m["content"]) for r in c.requests for m in r["messages"])      # noqa: E731
     assert out["S"][0].metrics["compactions"] >= 1 and out["N"][0].metrics["compactions"] >= 1
-    assert near(out["S"][1]) and not near(out["N"][1])
-    assert out["S"][0].metrics["course_checks"] >= 1 and out["N"][0].metrics["course_checks"] == 0
+    assert not near(out["S"][1]) and not near(out["N"][1])
+    assert out["N"][0].metrics["course_checks"] == 0
 
 
 # -- E12 ----------------------------------------------------------------------------------------------------------------------

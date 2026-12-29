@@ -87,7 +87,7 @@ def test_a_failing_course_check_does_not_end_the_turn_and_is_recorded(tmp_path):
     assert any(a == "course_error" and "IndexError" in d["traceback"] for a, d in recorded)
 
 
-def test_a_near_fold_is_told_once():
+def test_a_near_fold_is_never_told():
     class Ctx:
         mask_at, budget_tokens = 0.7, 1000
 
@@ -97,11 +97,10 @@ def test_a_near_fold_is_told_once():
     agent = Fake()
     agent.context = Ctx()
     watcher = course.Watcher()
-    got = watcher.check(agent, 1)
-    assert got.kind == "fold" and got.problem == "64%" and watcher.check(agent, 9) is None
+    assert watcher.check(agent, 1) is None and watcher.check(agent, 9) is None
 
 
-def test_the_fold_note_gives_the_numbers_and_whether_compaction_is_on():
+def test_no_note_about_the_context_comes_whether_compaction_is_on_or_off():
     class Comp:
         enabled, threshold = True, 0.85
 
@@ -113,11 +112,10 @@ def test_the_fold_note_gives_the_numbers_and_whether_compaction_is_on():
 
     agent = Fake()
     agent.context = Ctx()
-    note = course.Watcher().check(agent, 1).note
-    assert "64% of the window" in note and "from 70%" in note and "folded into a record from 85%" in note and "nearly full" not in note
+    assert course.Watcher().check(agent, 1) is None
     Ctx.compaction.enabled = False
     agent.context = Ctx()
-    assert "compaction is off" in course.Watcher().check(agent, 1).note
+    assert course.Watcher().check(agent, 1) is None
 
 
 def test_the_loop_tells_the_agent_and_then_asks_the_person_and_ends_the_turn_there(tmp_path):
