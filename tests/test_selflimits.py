@@ -26,14 +26,15 @@ def clock():
 clock.now = 1000.0
 
 
-def test_it_is_off_until_the_person_turns_it_on_and_off_where_nothing_is_configured(tmp_path):
+def test_it_is_on_until_the_person_turns_it_off_and_off_where_nothing_is_configured(tmp_path):
+    selflimits.configure(None)
     assert not selflimits.enabled()                                     # a library caller, a test
     selflimits.configure(tmp_path)
-    assert not selflimits.enabled()
-    assert selflimits.prefs(tmp_path).write(True) and selflimits.enabled()
-    assert (tmp_path / selflimits.SWITCH).is_file()
+    assert selflimits.enabled()                                         # nothing chosen yet: on
     selflimits.prefs(tmp_path).write(False)
-    assert not selflimits.enabled()
+    assert (tmp_path / selflimits.SWITCH).is_file() and not selflimits.enabled()
+    assert not selflimits.prefs(tmp_path).read()                        # another conversation, or the next start, reads the person's choice
+    assert selflimits.prefs(tmp_path).write(True) and selflimits.enabled()
 
 
 def test_reports_of_the_same_limit_add_up_and_the_last_words_are_kept(tmp_path):
@@ -207,13 +208,14 @@ class Silent:
         return {"choices": [{"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}], "usage": {}}
 
 
-def test_a_conversation_has_the_tool_and_the_line_only_with_the_switch_on(tmp_path):
+def test_a_conversation_has_the_tool_and_the_line_unless_the_person_turned_the_switch_off(tmp_path):
     folder = tmp_path / "self"
 
     def built():
         return build_agent(AgentConfig(workspace=str(tmp_path / "ws"), data_dir=str(tmp_path / "data"), use_memory=False, use_checkpoints=False, self_dir=str(folder)), client=Silent())
 
     (tmp_path / "ws").mkdir()
+    selflimits.prefs(folder).write(False)
     off = built()
     try:
         assert "self_report_limit" not in off.agent.tools.names()

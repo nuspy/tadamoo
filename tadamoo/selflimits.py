@@ -24,7 +24,7 @@ from tadamoo.persistence import Prefs
 DIR = "self"                                    # the folder, inside the user data folder, of what TaDaMoo keeps about itself
 SWITCH = "limits-switch.json"
 LOG = "limits.jsonl"
-DEFAULT = False
+DEFAULT = True                                  # on unless the person turns it off; their choice is the file and holds across restarts and conversations
 IDEA = "idea"                                   # not a limit met in a task: a capability the model proposes by itself
 KINDS = ("missing", "unfit", "better", IDEA)
 REASONS = ("follows", "general")                # why an idea is proposed: it follows from what TaDaMoo already does; it is useful in general
@@ -77,7 +77,7 @@ class Limits:
         with _lock, open(self.path, "a", encoding="utf-8") as f:
             f.write(json.dumps(line, ensure_ascii=False) + "\n")
 
-    def report(self, kind: str, what: str, tool: str = "", alternative: str = "", session: str = "", why: str = "", reason: str = "") -> Dict[str, Any]:
+    def report(self, kind: str, what: str, tool: str = "", alternative: str = "", session: str = "", why: str = "", reason: str = "", source: str = "") -> Dict[str, Any]:
         if kind not in KINDS:
             raise ValueError(f"kind: one of {', '.join(KINDS)}")
         what, tool = _clip(what), _clip(tool)[:80]
@@ -85,6 +85,7 @@ class Limits:
             raise ValueError("what: one sentence that says what you needed and could not do with a tool")
         key = key_of(kind, tool, what)
         self._add({"at": self.clock(), "type": "report", "key": key, "kind": kind, "tool": tool, "what": what, "alternative": _clip(alternative), "session": str(session or "")[:80],
+                   **({"source": source} if source else {}),
                    **({"why": _clip(why), "reason": reason if reason in REASONS else REASONS[1]} if kind == IDEA else {})})
         return next(r for r in self.rows() if r["key"] == key)
 
@@ -128,6 +129,8 @@ class Limits:
             if d.get("type") == "report":
                 if row is None:
                     row = out[d["key"]] = {"key": d["key"], "kind": d.get("kind"), "times": 0, "since_choice": 0, "first_at": d.get("at"), "state": "open", "sessions": [], "waiting": []}
+                if d.get("source") and not row.get("source"):
+                    row["source"] = d["source"]                     # who found it: "harness" is a trouble the program itself saw, not a report of the model
                 row.update(tool=d.get("tool") or row.get("tool") or "", what=d.get("what") or "", alternative=d.get("alternative") or row.get("alternative") or "", last_at=d.get("at"))
                 if d.get("kind") == IDEA:
                     row.update(why=d.get("why") or row.get("why") or "", reason=d.get("reason") or row.get("reason") or "")

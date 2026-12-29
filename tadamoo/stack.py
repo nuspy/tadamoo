@@ -35,7 +35,7 @@ from tadamoo.rule_of_two import LEVELS
 from tadamoo.syntax_check import DEFAULT_GUARD as DEFAULT_EDIT_GUARD, GUARD_LEVELS as EDIT_GUARD_LEVELS
 from tadamoo.secrets_broker import PROTECTED_FILES, SecretsBroker
 from tadamoo import digest
-from tadamoo import auto_approve, awareness, capstate, completion, course, inject_screen, lessons, nextsteps, persistence, memory_rank, repeats, selflimits, selfmade, side_uses, tool_extract
+from tadamoo import auto_approve, awareness, capstate, completion, course, inject_screen, lessons, nextsteps, persistence, memory_rank, repeats, resolver, selflimits, selfmade, side_uses, tool_extract
 from tadamoo.side import side_context, side_extra, side_extra_for, use as side_use
 from tadamoo.prompt_blocks import instruction_blocks
 from tadamoo.project_profile import clean_list
@@ -1309,12 +1309,29 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         lesson_client = technical if technical is not None else client
 
         def keep_lessons(record: Dict[str, Any], candidates: List[Dict[str, Any]]) -> None:
+            troubles = record.pop("troubles", None) or []               # what the task did not get past goes to the resolver, not into the outcome record
             outcomes.append(record)
             hint = repeats.hint_after(outcomes, record)
             if hint:
                 agent._emit({"type": "script_hint", **hint})               # the same long work again and again: the page offers to make a skill of it
             if candidates:
                 threading.Thread(target=write_lessons, args=(record, candidates), name="lessons", daemon=True).start()
+            if troubles and cfg.self_dir and selflimits.enabled():
+                threading.Thread(target=solve_troubles, args=(troubles,), name="resolver", daemon=True).start()
+
+        def solve_troubles(found: List[Dict[str, Any]]) -> None:
+            """The troubles the task did not get past, each taken by the resolver (tadamoo/resolver.py) in a thread of its own after the task: its limit is put on the list,
+            its cause found, the solution tried and kept as a lesson, or the study of a fault of TaDaMoo started. The switch is read again here: the person may have turned it off."""
+            if lesson_client is None:
+                return
+            asker = getattr(registry, "limit_ask", None)
+            limits = selflimits.Limits(cfg.self_dir)
+            for trouble in found:
+                try:
+                    resolver.run(trouble, client=lesson_client, registry=registry, store=lessons_store, limits=limits, session=str(cfg.run_id or ""),
+                                 study=getattr(asker, "study", None))
+                except Exception:
+                    continue                                          # a trouble that cannot be taken up stays what it was: on the person's list or not at all
 
         def write_lessons(record: Dict[str, Any], candidates: List[Dict[str, Any]]) -> None:
             written = candidates
@@ -1331,6 +1348,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
                 lessons_store.add_candidate(candidate)
 
         agent.lessons_for = lambda request: lessons.block_for(request, lessons_store)
+        agent.lessons_for_tool = lambda tool, error: lessons.block_for_tool(tool, error, lessons_store)     # the lessons about the tool that has just failed
         agent.learn = keep_lessons
     if cfg.lessons_dir:
         agent.capture = learned_capture.for_agent(agent, Path(cfg.lessons_dir).parent / "learned", workspace)     # next to the global lessons, in the user's data

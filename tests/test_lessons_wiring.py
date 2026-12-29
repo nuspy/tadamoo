@@ -98,3 +98,44 @@ def test_after_a_fold_the_agent_gets_a_mission_card_with_the_request_the_open_it
     agent.run("write a.txt")
     note = agent._mission_note()
     assert "Mission card" in note and "write a.txt" in note and "a.txt" in note.split("Files written, edited or delivered so far:")[1]
+
+
+def test_a_task_that_ends_on_a_refused_tool_is_taken_up_by_the_resolver_and_leaves_a_lesson_and_no_noise(tmp_path):
+    """Through the stack: the task's troubles go to a thread of their own that diagnoses them, tries the solution, files the lesson in the right place and takes the
+    limit off the list; the outcome record does not carry the facts of the trouble."""
+    import json
+    import time
+
+    from tadamoo import selflimits
+    from tadamoo.stack import AgentConfig, build_agent
+
+    class Diagnosis:
+        def __init__(self):
+            self.asked = 0
+
+        def chat_completion(self, messages, **kw):
+            self.asked += 1
+            said = json.dumps({"cause": "usage", "why": "The files asked for do not exist in the folder.", "how": "List the folder first and read only a name it shows.", "retry": None})
+            return {"choices": [{"message": {"content": said}}]}
+
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    steps = [call("read_file", {"path": f"missing{i}.txt"}, f"c{i}") for i in range(1, 4)] + [say("I could not read them.")]
+    diagnosis = Diagnosis()
+    built = build_agent(AgentConfig(workspace=str(ws), data_dir=str(tmp_path / "data"), use_memory=False, use_checkpoints=False, lessons_dir=str(tmp_path / "g"),
+                                    self_dir=str(tmp_path / "self"), permission_mode="auto"), client=ScriptedClient(*steps), technical=diagnosis)
+    try:
+        built.agent.run("read the three files")
+        limits = selflimits.Limits(tmp_path / "self")
+        for _ in range(100):
+            if limits.rows() and limits.rows()[0]["state"] == "dismissed":
+                break
+            time.sleep(0.05)
+    finally:
+        built.close()
+        selflimits.configure(None)
+    (row,) = limits.rows()
+    assert row["source"] == "harness" and row["tool"] == "read_file" and row["state"] == "dismissed" and diagnosis.asked >= 1
+    kept = lessons.LessonStore(ws, tmp_path / "g").list()
+    assert any(l.signature.startswith("resolved|read_file") and "List the folder first" in l.fix and l.scope == "global" for l in kept)
+    assert "troubles" not in lessons.OutcomeLog(ws).read()[-1]

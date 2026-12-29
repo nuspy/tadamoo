@@ -47,12 +47,13 @@ class SelfLimitsRoute(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read())
 
-    def test_1_it_is_off_by_default_and_the_choice_is_kept_in_its_own_folder(self):
-        self.assertEqual(self.call("GET"), (200, {"on": False, "limits": [], "copy": False, "sync": {}}))      # no self-development copy is set up here
-        self.assertEqual(self.call("POST", {"on": True}), (200, {"on": True}))
-        self.assertTrue(self.call("GET")[1]["on"])
+    def test_1_it_is_on_by_default_and_the_choice_to_turn_it_off_is_kept_in_its_own_folder(self):
+        self.assertEqual(self.call("GET"), (200, {"on": True, "limits": [], "copy": False, "sync": {}}))      # no self-development copy is set up here
+        self.assertEqual(self.call("POST", {"on": False}), (200, {"on": False}))
+        self.assertFalse(self.call("GET")[1]["on"])
         self.assertTrue((Path(self.tmp.name) / selflimits.DIR / selflimits.SWITCH).is_file())
-        self.assertTrue(selflimits.prefs(Path(self.tmp.name) / selflimits.DIR).read())                 # the file a conversation reads
+        self.assertFalse(selflimits.prefs(Path(self.tmp.name) / selflimits.DIR).read())                # the file a conversation reads: off for the next one too
+        self.assertEqual(self.call("POST", {"on": True}), (200, {"on": True}))
         for bad in ({"on": "yes"}, {}, {"on": 1}):
             status, body = self.call("POST", bad)
             self.assertEqual((status, body["error"]["type"]), (400, "self-limits"))

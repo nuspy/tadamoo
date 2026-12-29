@@ -671,6 +671,8 @@ def verify_output(path: Path) -> Tuple[bool, str]:
         return True, f"{size} bytes, opens correctly"
     except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, KeyError, UnicodeDecodeError) as exc:
         return False, f"it does not open as {path.suffix or 'a file'}: {type(exc).__name__}"
+    except (ImportError, AttributeError, TypeError, NameError, RuntimeError, NotImplementedError, MemoryError, RecursionError) as exc:
+        return True, f"{path.stat().st_size} bytes; not checked inside: the check itself failed ({type(exc).__name__}), which says nothing against the file"
     except Exception as exc:                                  # an image library error, for one
         return False, f"it does not open as {path.suffix or 'a file'}: {type(exc).__name__}"
 

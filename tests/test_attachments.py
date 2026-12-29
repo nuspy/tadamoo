@@ -292,7 +292,7 @@ def test_a_file_the_agent_makes_is_checked_before_it_is_offered(tools):
     meta, path = outputs.get("s1", meta_id)
     assert meta["verified"] and path.read_text() == '{"a": [1, 2]}'
     bad = registry.execute("write_output_file", {"name": "rotto.json", "content": "{not json"})
-    assert "did not pass the check" in bad and "Fix it" in bad
+    assert "did not pass the check" in bad and "fix it and write it again" in bad and "the fault is in the check" in bad
     ragged = registry.execute("write_output_file", {"name": "t.csv", "content": "a,b\n1,2,3\n"})
     assert "same number of columns" in ragged
     (ws / "r.docx").write_bytes(docx_bytes([("Normal", "ciao")]))

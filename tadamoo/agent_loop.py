@@ -289,6 +289,7 @@ class AgentLoop:
         self.refresh_window: Optional[Callable[[], None]] = None      # asks the server for the context again and sets the budget by it (tadamoo/stack.py)
         self._window_asked = 0.0
         self.lessons_for: Optional[Callable[[str], str]] = None               # the lessons of earlier work that bear on a request, as a note, or "" (tadamoo/lessons.py)
+        self.lessons_for_tool: Optional[Callable[[str, str], str]] = None      # the lessons about one tool that has just failed, as a note, or "" (tadamoo/lessons.py)
         self.learn: Optional[Callable[[Dict[str, Any], List[Dict[str, Any]]], None]] = None   # told how a request went and what it taught, when its run ends
         self._recorder: Any = None
         self.capture: Any = None                  # keeps the calls of each request for the learned capabilities (tadamoo/learned/capture.py)
@@ -494,7 +495,7 @@ class AgentLoop:
         if what is None or (name, what) in self._hinted:
             return ""
         try:
-            block = self.lessons_for(f"{name} {what} {text[:160]}")
+            block = (self.lessons_for_tool(name, text[:300]) if self.lessons_for_tool is not None else "") or self.lessons_for(f"{name} {what} {text[:160]}")
         except Exception:
             return ""
         if block:
@@ -624,7 +625,7 @@ class AgentLoop:
         try:
             record, candidates = recorder.finish(result_for(self.stop_reason, cancelled_by_person=self.cancel.is_set()), self._learn_from, steps=len(self.turns),
                                                  tokens=self.total_tokens, seconds=round(time.monotonic() - self._learn_started, 1), loop_strikes=self._loop_strikes)
-            self.learn(record, candidates)
+            self.learn({**record, "troubles": recorder.troubles()}, candidates)
         except Exception:
             pass                                              # learning never gets in the way of the answer
 

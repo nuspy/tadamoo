@@ -38,6 +38,7 @@ prova servirebbe).
 | [incident.md](incident.md) | L'episodio: prove, catena delle cause, risposte alle dieci domande, prova di riproduzione |
 | [foundations.md](foundations.md) | Cosa esiste, cosa si ottiene unendo pezzi esistenti, cosa è nuovo |
 | [self-model.md](self-model.md) | Modello di sé, auto-analisi, auto-scoperta |
+| [troubles.md](troubles.md) | I guai che il programma vede da solo: lezioni locali e globali, il processo che cerca la soluzione, la correzione che attende il tuo sì |
 | [self-programming.md](self-programming.md) | Il percorso di una modifica, i tre modi di autorizzazione, il rapporto d'impatto |
 | [git-and-update.md](git-and-update.md) | Git, build candidata, sostituzione a programma acceso, ritorno indietro |
 | [security.md](security.md) | Rischi, strato di controllo, guasti e rimedi |

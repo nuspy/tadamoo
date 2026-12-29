@@ -42,8 +42,8 @@ un altro modo?».
 migliorabile; cosa serve; lo strumento; l'altro modo possibile), una riga nel blocco «what you are» del prompt
 e la domanda di tipo `self_limit`, che la Chat mostra con i due bottoni. Le righe vanno in
 `<dati>\self\limits.jsonl`, un file a cui si aggiunge soltanto; quelle dello stesso limite si sommano.
-L'interruttore è in Impostazioni > Memorie > Lezioni, spento finché non lo accendi, e vale per le conversazioni
-avviate dopo; sotto c'è l'elenco con lo stato di ogni voce e le richieste che aspettano lo strumento. Le scelte
+L'interruttore è in Impostazioni > Memorie > Lezioni, acceso finché non lo spegni (la scelta resta in un file: vale al riavvio
+e in ogni conversazione), e vale per le conversazioni avviate dopo; sotto c'è l'elenco con lo stato di ogni voce e le richieste che aspettano lo strumento. Le scelte
 già fatte sono scritte nel prompt delle conversazioni avviate dopo, così il modello non le richiede.
 
 **Lo studio (costruito il 20 dicembre 2026).** «Svilupparlo» avvia lo studio sul server e la conversazione va

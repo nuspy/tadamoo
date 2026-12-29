@@ -379,6 +379,10 @@ def limit_text(row: Dict[str, Any]) -> str:
     kinds = {"missing": "a tool is missing", "unfit": "a tool does not fit the job", "better": "a tool could be better",
              "idea": "no task was stopped: a conversation proposed this capability by itself and the person asked for its study"}
     lines = [f"The limit: {kinds.get(row.get('kind'), row.get('kind'))}.", f"What was needed: {row.get('what') or ''}"]
+    if row.get("source") == "harness":
+        lines.append("This was not reported by the model: the program itself saw a tool refuse the same call again and again, or a request go round in circles, and a diagnosis found "
+                     "the fault in TaDaMoo (its tool or its harness), not in how it was used. The proposal must say what is wrong, why it is wrong or could be better, what changes "
+                     "and how that improves it.")
     if row.get("why"):
         lines.append(f"Why it was proposed: {row['why']}")
     if row.get("tool"):

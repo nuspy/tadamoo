@@ -52,6 +52,34 @@ _YES = {"yes", "true", "1", "y", "pinned", "si", "sì"}
 _SECRET = re.compile(r"(?i)\b(?:api[_-]?key|token|secret|passw(?:or)?d|bearer)\b\s*[:=]\s*\S{6,}|\b(?:sk|pk|ghp|xox[bp])[-_][A-Za-z0-9_-]{16,}|\bAKIA[0-9A-Z]{12,}")
 
 
+# -- where a lesson belongs ---------------------------------------------------------------------------------
+
+# A lesson is global when it improves how the agent behaves anywhere (how a tool is called, which tool or browser fits a kind of file or page, a fact of this PC),
+# and local, kept with the conversation, when it is about that situation only (an address that does not open, a file that is not there, a login, a limit of a service).
+_SITUATIONAL = re.compile(r"(?i)connection (?:refused|reset|aborted)|timed? ?out|\btimeout\b|name or service not known|getaddrinfo|\bdns\b|\bssl\b|certificate|unreachable|net::err_|"
+                          r"\b(?:401|403|404|429|500|502|503)\b|not found|no such file|does not exist|permission denied|access is denied|unauthori[sz]ed|forbidden|sign.?in|log.?in\b|"
+                          r"password|captcha|rate limit|quota|out of memory|disk full|offline|insufficient|expired")
+_USAGE = re.compile(r"(?i)missing required argument|has no argument|unknown argument|invalid (?:argument|value|type|parameter)|\bmust be\b|binary file|does not open as|"
+                    r"not supported|unsupported|no element has the number|read the page again|\bencoding\b|\bcodec\b|cannot decode|\bexpected\b.{0,40}\bgot\b|schema|wrong (?:tool|browser)|"
+                    r"ambiguous|not a valid|valueerror|typeerror|keyerror|covered by|not checked|did not pass the check")
+_PC_FACT = re.compile(r"(?i)not recognized as an internal or external command|command not found|no module named|modulenotfound")
+ALWAYS_GLOBAL = frozenset(("budget", "reread_after_fold"))         # about how the agent works, whatever the task
+ALWAYS_LOCAL = frozenset(("gate_cleared",))                       # about the checks of one project
+
+
+def classify_scope(kind: str, text: str) -> str:
+    """"global" or "project" (local: kept with the conversation) for a lesson of this kind about this text (the situation and the error, not the arguments of the call)."""
+    if kind in ALWAYS_GLOBAL:
+        return "global"
+    if kind in ALWAYS_LOCAL:
+        return "project"
+    if _PC_FACT.search(text):
+        return "global"
+    if _SITUATIONAL.search(text):
+        return "project"
+    return "global" if _USAGE.search(text) else "project"
+
+
 # -- text helpers ------------------------------------------------------------------------------------------
 
 
@@ -294,7 +322,9 @@ class LessonStore:
             return self._saved(scope, preface, lessons, AddResult(True, action, found.id))
 
     def add_candidate(self, candidate: Dict[str, Any], scope: Optional[str] = None) -> AddResult:
-        """Keeps a candidate lesson of the Recorder (polished or as drafted)."""
+        """Keeps a candidate lesson of the Recorder (polished or as drafted). A lesson says how to solve what went wrong: a candidate with no fix is not kept."""
+        if not str(candidate.get("fix", "")).strip():
+            return AddResult(False, "refused", reason="a lesson must say how to solve it")
         return self.add(candidate.get("situation", ""), candidate.get("went_wrong", ""), candidate.get("fix", ""),
                         evidence=candidate.get("evidence", ()), scope=scope or candidate.get("scope", "project"), signature=candidate.get("signature", ""))
 
@@ -374,6 +404,25 @@ class LessonStore:
                     used += cost
         return out
 
+    def for_tool(self, tool: str, error: str = "", k: int = BLOCK_LESSONS) -> List[Lesson]:
+        """The lessons about one tool, the global ones and those of this project, the likeliest first: the tool is the one named in the lesson's signature or its text,
+        and the words of the error it just gave count for more."""
+        name = tool.strip().lower()
+        if not name:
+            return []
+        word = re.compile(r"(?<![\w])" + re.escape(name) + r"(?![\w])")
+        terms = set(query_terms(error)) if error else set()
+        found: List[Tuple[float, int, Lesson]] = []
+        for rank, scope in enumerate(("global", "project")):
+            for lesson in self._read(scope)[1]:
+                parts = lesson.signature.lower().split("|")
+                if not ((len(parts) > 1 and parts[1] == name) or word.search(lesson.text().lower())):
+                    continue
+                shared = len(terms & set(query_terms(lesson.text()))) if terms else 0
+                found.append((1 + shared + 0.1 * min(lesson.confirmed - 1, 5) + (0.3 if lesson.pinned else 0), -rank, lesson))
+        found.sort(key=lambda t: (-t[0], -t[1], t[2].id))
+        return [lesson for _, _, lesson in found[:max(0, k)]]
+
     def _ranked(self, scope: str, terms: List[str], few: bool) -> List[Tuple[float, Lesson]]:
         ranked = []
         for lesson in self._read(scope)[1]:
@@ -407,6 +456,19 @@ def block_for(request_text: str, store: LessonStore, token_budget: int = BLOCK_T
     that fails the screen now (a file edited or shared by someone else) is left out."""
     lines = [l.line() for l in store.search(request_text, BLOCK_LESSONS, token_budget) if not screen_reason(l.text())]
     return HEADER + ":\n" + "\n".join(lines) if lines else ""
+
+
+def block_for_tool(tool: str, error: str, store: LessonStore, token_budget: int = BLOCK_TOKENS) -> str:
+    """The lessons about a tool that has just failed, as a short block with the result that needs them, or ""."""
+    out, used = [], 0
+    for lesson in store.for_tool(tool, error):
+        line = lesson.line()
+        cost = estimate_tokens(line)
+        if screen_reason(lesson.text()) or used + cost > token_budget:
+            continue
+        out.append(line)
+        used += cost
+    return HEADER + ":\n" + "\n".join(out) if out else ""
 
 
 # -- outcome records ---------------------------------------------------------------------------------------
@@ -483,6 +545,7 @@ ARG_CHARS, OUT_CHARS, REASON_CHARS = 70, 140, 120
 QUIET_TOOLS = frozenset(("shell_command", "run_code", "run_tests"))      # red runs are part of the work, not an error to learn from
 READ_TOOLS = frozenset(("read_file",))
 REFUSALS = ("denied", "blocked")
+REFUSED_AFTER, REFUSED_INVALID, MAX_TROUBLES = 3, 2, 2   # failures of one kind to call a tool refused; the same when the schema refused the arguments; troubles taken up from one task
 REFUSAL_WINDOW, REREAD_WINDOW, MAX_CANDIDATES = 4, 3, 6
 _ARTIFACT = re.compile(r"[A-Za-z0-9_-]+_[0-9a-f]{12}\.txt$")
 _GUARD_NOTES = (("identical", re.compile(r"\[harness\] This is the \d+th identical call")), ("repeating", re.compile(r"\[harness\] The last \d+ calls were the same")),
@@ -657,10 +720,40 @@ class Recorder:
 
     # -- the detectors -------------------------------------------------------------------------------------
 
+    def troubles(self) -> List[Dict[str, Any]]:
+        """What the task met and did not get past, as facts for a diagnosis (tadamoo/resolver.py): a tool that refused again and again (`refused`: the last call of the
+        tool failed, with the same kind of error `REFUSED_AFTER` times, or `REFUSED_INVALID` for arguments the schema refused) and a loop the guard stopped that no
+        other way got out of (`stalled`). Shell and code calls are left out: their red runs are part of the work."""
+        out: List[Dict[str, Any]] = []
+        by_tool: Dict[str, List[_Call]] = {}
+        for c in self.calls:
+            if c.name and c.name not in QUIET_TOOLS:
+                by_tool.setdefault(c.name, []).append(c)
+        for name, calls in by_tool.items():
+            failed = [c for c in calls if c.status == "failed" and c.decision in ("executed", "invalid")]
+            if not failed or calls[-1].status != "failed":
+                continue
+            classes = Counter(_error_class(c.output) for c in failed)
+            kind, times = classes.most_common(1)[0]
+            need = REFUSED_INVALID if any(c.decision == "invalid" for c in failed) else REFUSED_AFTER
+            if times >= need:
+                last = next(c for c in reversed(failed) if _error_class(c.output) == kind)
+                out.append({"kind": "refused", "tool": name, "times": times, "error": last.output, "args": last.args, "calls": len(calls), "evidence": [last.call_id]})
+        for index, guard in self._strikes:
+            if index >= len(self.calls):
+                continue
+            stuck = self.calls[index]
+            way = next((c for c in self.calls[index + 1:] if c.status == "completed" and (c.name, c.key) != (stuck.name, stuck.key)), None)
+            if way is None and stuck.name not in QUIET_TOOLS and not any(t["tool"] == stuck.name for t in out):
+                out.append({"kind": "stalled", "tool": stuck.name, "times": 1, "error": stuck.output, "args": stuck.args, "guard": guard, "calls": len(self.calls),
+                            "evidence": [stuck.call_id]})
+        return out[:MAX_TROUBLES]
+
     def _candidate(self, kind: str, signature: str, situation: str, went_wrong: str, fix: str, facts: Dict[str, Any], evidence: List[str]) -> Dict[str, Any]:
         situation, went_wrong, fix = (one_line(s, LIMITS[n]) for s, n in ((situation, "situation"), (went_wrong, "went_wrong"), (fix, "fix")))
+        about = " ".join(str(x) for x in (situation, facts.get("error") or facts.get("reason") or facts.get("failure") or ""))
         return {"kind": kind, "signature": signature, "situation": situation, "went_wrong": went_wrong, "fix": fix, "draft": f"{went_wrong} {fix}".strip(),
-                "facts": facts, "evidence": [e for e in evidence if e], "scope": "project"}
+                "facts": facts, "evidence": [e for e in evidence if e], "scope": classify_scope(kind, about)}
 
     def _error_fixes(self) -> List[Dict[str, Any]]:
         out, open_failures = [], {}

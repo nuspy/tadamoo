@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -32,6 +35,7 @@ class Studies:
         self._running: Dict[str, threading.Event] = {}            # the limit -> its stop flag
         self._git = threading.Lock()                              # one change of the copy at a time
         self.run_tests = None                                     # how the proposal's tests run in the copy (default: pytest there)
+        self.release: Optional[Callable[[], Dict[str, Any]]] = None   # starts a local release; the server sets it. None: an accepted change waits in the chain for the person's own release
         self._syncing = False                                     # the person's master is being brought into the copy
 
     def _limits(self) -> selflimits.Limits:
@@ -136,11 +140,24 @@ class Studies:
                     done = copy.apply({**found["proposal"], "limit": key}, diff, self.run_tests,
                                       {"Self-Author": str(models.get("author") or ""), "Self-Judge": f"{models.get('judge') or ''} ({(found.get('judge') or {}).get('verdict') or 'no verdict'})"})
                 self._note_install(key, **done)
+                self._release_after(key, done)
             except Exception as exc:                            # git missing, the copy gone, a file that cannot be read: said, nothing half done is kept
                 log.info("self install of %s failed: %s", key, type(exc).__name__)
                 self._note_install(key, state="failed", reason=f"{type(exc).__name__}: {exc}"[:500])
         threading.Thread(target=work, name="self-install", daemon=True).start()
         return self.install_of(key)
+
+    def _release_after(self, key: str, done: Dict[str, Any]) -> None:
+        """A fault of TaDaMoo that the harness itself found (the limit's source) is mended and released as one act of the person's yes: once its change is in the chain and
+        its tests passed, a local release is started with the new code. What a conversation developed on its own (a new capability) is left in the chain, as before."""
+        row = next((r for r in self._limits().rows() if r["key"] == key), None)
+        if self.release is None or done.get("state") != "installed" or row is None or row.get("source") != "harness":
+            return
+        try:
+            started = self.release()
+        except Exception as exc:                                    # the release did not start: the change stays in the chain, and it is said
+            started = {"state": "failed", "reason": f"{type(exc).__name__}: {exc}"[:300]}
+        self._note_install(key, **{**done, "release": started})
 
     def revert(self, key: str) -> Dict[str, Any]:
         """Takes the change of this limit back out of the chain, with a new commit."""
@@ -259,3 +276,19 @@ class Studies:
         self._limits().decide(key, "accepted" if decision == "accept" else "other")
         if decision == "accept":
             self.install(key)
+
+
+def start_local_release(self_dir: "str | Path") -> Dict[str, Any]:
+    """Starts the local release (tadamoo/local_release.py) in a process that does not depend on this server, because the release stops it and starts it again. It runs
+    from the person's repository, with the copy the changes are in, and stops at the first step that fails; where it stands is `local_release.json` of the self folder."""
+    copy = selfgit.Copy.configured(self_dir)
+    if copy is None:
+        raise RuntimeError("the self-development copy is not set up")
+    python = Path(copy.origin) / ".venv" / "Scripts" / "python.exe"
+    command = [str(python) if python.is_file() else sys.executable, "-m", "tadamoo.local_release", "run", "--self-dir", str(self_dir)]
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0)
+    log_file = Path(self_dir) / "release.log"
+    with open(log_file, "ab") as log_out:
+        process = subprocess.Popen(command, cwd=str(copy.origin), stdin=subprocess.DEVNULL, stdout=log_out, stderr=log_out, creationflags=flags if os.name == "nt" else 0,
+                                   start_new_session=os.name != "nt")
+    return {"state": "started", "pid": process.pid, "at": time.time(), "log": str(log_file)}

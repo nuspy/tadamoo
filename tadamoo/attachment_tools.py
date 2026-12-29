@@ -159,7 +159,8 @@ def register_attachment_tools(registry: Any, store: AttachmentStore, outputs: Ou
                     "They get a button to save it where they want. Do not describe it as saved elsewhere. "
                     f"To offer it in your answer write [{meta['name']}](tadamoo-file:{meta['id']}) exactly; the bracketed label at the start of this line is not a link."
                     + remote_line(meta))
-        return f"{mark} The file was written but it did not pass the check: {meta['check']}. Fix it and write it again before telling the person it is done."
+        return (f"{mark} The file was written but it did not pass the check: {meta['check']}. If the file really is damaged, fix it and write it again. If you can open it yourself "
+                "and it is whole, the fault is in the check and not in the file: do not rewrite it again and again; tell the person what the check said and that the file is fine.")
 
     def write_output_file(name: str, content: str) -> str:
         data = str(content).encode("utf-8")

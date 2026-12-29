@@ -5206,7 +5206,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             """The studies of TaDaMoo's own limits (serve/self_study.py): one object for the server, with the two models of self-improvement as its clients."""
             global _STUDIES
             if _STUDIES is None or _STUDIES.dir != Path(userdata.path(selflimits.DIR)):
-                from serve.self_study import Studies
+                from serve.self_study import Studies, start_local_release
                 from tadamoo import llm
                 from tadamoo.client import TadamooClient
                 port = self.server.server_address[1]
@@ -5224,6 +5224,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return str(tools.execute("connectors_list", {"query": query, "installed": "both"}))
                 _STUDIES = Studies(userdata.path(selflimits.DIR), lambda function: llm.client_for(function, TadamooClient(base_url=f"http://127.0.0.1:{port}", api_key=svc.api_key or None)), named,
                                    connectors=connectors)
+                _STUDIES.release = lambda: start_local_release(userdata.path(selflimits.DIR))
             return _STUDIES
 
         def _self_limit_study(self, what: str):
