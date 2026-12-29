@@ -127,3 +127,35 @@ def test_a_change_of_the_levels_in_a_running_conversation_adds_or_drops_the_pict
     assert registry.get("page_images") is None and registry.get("show_image") is None
     assert "Pictures from the web: off" in note and "Diagrams: off" in note
     assert built.visuals_switch("bogus", "") == ""                                                   # an unknown level is off, which it already is
+
+
+def test_show_images_keeps_several_pictures_in_one_call_with_a_copy_in_the_working_folder_for_documents(site, tmp_path):
+    registry, outputs, work = ToolRegistry(), OutputStore(tmp_path / "out"), tmp_path / "work"
+    work.mkdir()
+    register_visual_tools(registry, outputs, "s1", allow_private=True, folder=work)
+    done = registry.get("show_images").handler([{"url": site + "/img/headline.png", "caption": "Hotel front"}, {"url": site + "/img/photo.png", "caption": "Room"}, {"url": site + "/fake.png", "caption": "x"}])
+    lines = done.splitlines()
+    assert len(lines) == 3 and lines[0].startswith("1. [file:") and "![short caption](tadamoo-file:" in lines[0] and lines[2].startswith("3. Could not get that picture")
+    copies = sorted(p.name for p in (work / "pictures").iterdir())
+    assert len(copies) == 2 and copies[0].startswith("Hotel_front-") and copies[0].endswith(".png") and copies[1].startswith("Room-")
+    assert f"pictures/{copies[0]}" in lines[0] and sniff((work / "pictures" / copies[0]).read_bytes()) == "png"
+    assert len(outputs.list("s1")) == 2                                                   # and both are in the conversation, to be shown in the answer
+    assert "Give pictures as a list" in registry.get("show_images").handler([])
+    many = registry.get("show_images").handler([{"url": site + "/img/headline.png", "caption": f"p{n}"} for n in range(15)])
+    assert many.splitlines()[-1].startswith("Only the first 12 were kept") and registry.get("show_images").untrusted
+
+
+def test_show_image_also_saves_its_copy_and_without_a_working_folder_nothing_is_saved_there(site, tmp_path):
+    registry, work = ToolRegistry(), tmp_path / "work"
+    work.mkdir()
+    register_visual_tools(registry, OutputStore(tmp_path / "out"), "s1", allow_private=True, folder=work)
+    assert "Also in your working folder as pictures/" in registry.get("show_image").handler(site + "/img/headline.png", "Car")
+    other = ToolRegistry()
+    register_visual_tools(other, OutputStore(tmp_path / "out2"), "s1", allow_private=True)
+    assert "working folder" not in other.get("show_image").handler(site + "/img/headline.png", "Car")
+
+
+def test_the_pictures_instructions_say_where_to_take_them_and_that_documents_get_them_too():
+    text = guidance("highest", "")
+    for part in ("browser_images", "show_images", "`pictures` folder", "put the same pictures in it", "one item of it is the pictures"):
+        assert part in text, part

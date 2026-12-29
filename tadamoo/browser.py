@@ -526,6 +526,44 @@ ARM_JS = r"""
 """
 
 # after an action: waits until the page has stopped changing (or has not begun to), then says whether a file was asked for
+IMAGES_JS = r"""(() => {
+  const abs = u => { try { return new URL(u, location.href).href; } catch (e) { return ""; } };
+  const largest = img => {                       // the biggest address a picture offers: its srcset, its <source>s, then its own
+    const parent = img.parentElement;
+    const set = img.getAttribute("srcset") || (parent && parent.tagName === "PICTURE" ? [...parent.querySelectorAll("source")].map(s => s.getAttribute("srcset") || "").join(",") : "");
+    let top = "", best = 0;
+    for (const part of set.split(",")) { const [u, d] = part.trim().split(/\s+/); const n = parseFloat(d) || 1; if (u && n >= best) { top = u; best = n; } }
+    return abs(top || img.currentSrc || img.getAttribute("src") || img.getAttribute("data-src") || img.getAttribute("data-lazy-src") || "");
+  };
+  const near = el => {                           // what the picture belongs to: the heading of the card it sits in, else the first words of the card
+    let box = el;
+    for (let i = 0; i < 7 && box.parentElement; i++) { box = box.parentElement; if ((box.innerText || "").trim().length >= 25) break; }
+    const head = box.querySelector('h1, h2, h3, h4, [data-testid="title"], [class*="title" i]');
+    const text = ((head && head.innerText) || box.innerText || "").replace(/\s+/g, " ").trim();
+    return text.slice(0, 110);
+  };
+  const skip = /(sprite|logo|icon|avatar|flag|pixel|tracking|badge|payment|placeholder|spacer|blank|loader|\.svg(\?|$)|\.gif(\?|$)|^data:)/i;
+  const out = [], seen = new Set();
+  const add = (url, el, alt, w, h, kind) => {
+    if (!/^https?:/i.test(url) || skip.test(url) || seen.has(url)) return;
+    seen.add(url);
+    out.push({ url, alt: (alt || "").replace(/\s+/g, " ").trim().slice(0, 100), near: near(el), w: Math.round(w), h: Math.round(h), kind });
+  };
+  const meta = document.querySelector('meta[property="og:image"], meta[name="twitter:image"]');
+  if (meta) add(abs(meta.content), document.body, document.title, 0, 0, "page");
+  for (const img of document.images) {
+    const r = img.getBoundingClientRect(), w = Math.max(r.width, 0), h = Math.max(r.height, 0), nat = Math.max(img.naturalWidth || 0, 0);
+    if ((w < 120 || h < 80) && nat < 300) continue;
+    add(largest(img), img, img.alt, w || img.naturalWidth, h || img.naturalHeight, "img");
+  }
+  for (const el of document.querySelectorAll('[style*="background-image"]')) {
+    const m = /url\(["']?([^"')]+)["']?\)/.exec(el.getAttribute("style") || "");
+    const r = el.getBoundingClientRect();
+    if (m && r.width >= 160 && r.height >= 100) add(abs(m[1]), el, el.getAttribute("aria-label") || "", r.width, r.height, "background");
+  }
+  return JSON.stringify({ page: document.title, found: out.length, items: out.slice(0, 80) });
+})()"""
+
 QUIET_JS = r"""
 new Promise(done => {
   const s = window.__tadamoo || { on: false, n: 0, at: 0, last: 0 }, start = performance.now();
@@ -1906,6 +1944,20 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
         note = (f"No row has {until!r}.\n" if until else "") + acting.rows_text(all_rows, whole, contains or until)
         return told(page, mask(note))
 
+    def images(contains: str = "", limit: int = 12) -> Any:
+        """The pictures the open page shows (the gallery of a lodging, the photos of a car or a place), each with the name of what it belongs to and its address."""
+        got = json.loads(str(b.evaluate(IMAGES_JS) or "{}"))
+        items = got.get("items") or []
+        words = [w for w in " ".join(str(contains).split()).lower().split() if w]
+        if words:
+            items = [i for i in items if all(w in f"{i.get('alt', '')} {i.get('near', '')}".lower() for w in words)]
+        items = items[:max(1, min(int(limit or 12), 40))]
+        if not items:
+            return "No picture of a useful size is on this page" + (f" with {contains!r} near it" if words else "") + ": scroll, open the gallery, or try another page."
+        lines = [f"{n}. {i['url']}  [{i.get('w')}x{i.get('h')}] {i.get('near') or i.get('alt') or ''}".rstrip() for n, i in enumerate(items, 1)]
+        return mask(f"Pictures of {str(got.get('page') or b.page_url)[:90]} ({got.get('found', len(items))} on the page, {len(items)} shown):\n" + "\n".join(lines)
+                    + "\nKeep the ones you need with show_images (the addresses as they are written here).")
+
     def scroll(until: str = "", to: str = "end", seconds: float = 20.0) -> Any:
         """Brings what a page loads as it is scrolled, and says what came."""
         if to not in ("end", "top"):
@@ -1928,6 +1980,11 @@ def register_browser_tools(registry: Any, secrets: Any, profile_dir: str | Path 
                                                             "until": {"type": "string", "description": "stop at the first row with these words and leave the page there, to act on that row"},
                                                             "like": {"type": "string", "description": "words of one of its rows, when the page has more lists than one"},
                                                             "seconds": {"type": "number", "description": "how long at most (default 60, up to 600)"}}}, EffectClass.PURE, guard(rows), untrusted=True)
+        registry.register(tool_name("images"), "Lists the pictures the open page shows with the name of what each belongs to (the card of a lodging, a car, a place) and the address of each, "
+                          "the large version when the page has one: the photos of a hotel in a results list or in its gallery, the picture of a car offer. Use it on the page you already have open, "
+                          "then keep the ones you want with show_images.",
+                          {"type": "object", "properties": {"contains": {"type": "string", "description": "only the pictures with these words in their name or caption, such as the hotel's name"},
+                                                            "limit": {"type": "integer", "description": "how many at most (default 12, up to 40)"}}}, EffectClass.PURE, guard(images), untrusted=True)
         registry.register(tool_name("scroll"), "Scrolls the page and its lists to the end and waits for what loads, again and again until nothing more comes, then says what came: results, posts, messages, "
                           "reviews that a page brings only as it is scrolled. A page that is all there needs no scrolling to be read or clicked.",
                           {"type": "object", "properties": {"until": {"type": "string", "description": "stop when the page says these words (optional)"},

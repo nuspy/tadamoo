@@ -1034,7 +1034,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
                                   messages=lambda: list(seat[0].messages) if seat else [])
         if cfg.images:
             from tadamoo.visuals import register_visual_tools
-            register_visual_tools(registry, OutputStore(Path(cfg.outputs_dir)), cfg.run_id, cfg.browser_private)
+            register_visual_tools(registry, OutputStore(Path(cfg.outputs_dir)), cfg.run_id, cfg.browser_private, folder=sandbox.root)
     from tadamoo.environment import environment_paragraph
     builder.pin("environment", environment_paragraph(sandbox.root, output_files=registry.get("write_output_file") is not None))
     if cfg.page_files:
@@ -1054,10 +1054,11 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         if (images, charts) == (visual_levels["images"], visual_levels["charts"]):
             return ""
         if images and registry.get("page_images") is None:
-            register_visual_tools(registry, OutputStore(Path(cfg.outputs_dir)), cfg.run_id, cfg.browser_private)
+            register_visual_tools(registry, OutputStore(Path(cfg.outputs_dir)), cfg.run_id, cfg.browser_private, folder=sandbox.root)
         elif not images:
             registry.unregister("page_images")
             registry.unregister("show_image")
+            registry.unregister("show_images")
         visual_levels.update(images=images, charts=charts)
         return change_note(images, charts)
     lsp_hub = None

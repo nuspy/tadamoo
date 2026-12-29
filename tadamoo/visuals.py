@@ -176,8 +176,14 @@ def format_images(url: str, found: List[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-def register_visual_tools(registry: Any, outputs: Any, session: str, allow_private: Callable[[], bool] | bool = False) -> None:
-    """`page_images` and `show_image`: offered when the person turned pictures on."""
+MAX_PICTURES_AT_ONCE = 12
+
+
+def register_visual_tools(registry: Any, outputs: Any, session: str, allow_private: Callable[[], bool] | bool = False, folder: Any = None) -> None:
+    """`page_images`, `show_image` and `show_images`: offered when the person turned pictures on. A picture kept is also saved in `pictures/` of `folder` (the
+    conversation's working folder), where the scripts that make a document can read it."""
+    from pathlib import Path
+
     from tadamoo.attachments import clean_name
     from tadamoo.tools.registry import EffectClass
 
@@ -190,15 +196,35 @@ def register_visual_tools(registry: Any, outputs: Any, session: str, allow_priva
         except PageError as exc:
             return f"Could not read {url}: {exc}"
 
-    def show_image(url: str, caption: str = "") -> str:
+    def keep(url: str, caption: str) -> str:
+        """One picture kept for the conversation and, when there is a working folder, in its `pictures/`; the line that says how to use it, or why it could not be kept."""
         try:
             data, kind, final = fetch_image(url, private())
         except PageError as exc:
             return f"Could not get that picture: {exc}. Try another one from the page, or go on without a picture."
         base = re.sub(r"[^A-Za-z0-9_-]+", "_", str(caption or urlparse(final).path.rsplit("/", 1)[-1].rsplit(".", 1)[0] or "picture")).strip("_")[:40] or "picture"
         meta = outputs.save(session, clean_name(f"{base}.{kind}"), data)
+        saved = ""
+        if folder:
+            there = Path(folder) / "pictures"
+            there.mkdir(parents=True, exist_ok=True)
+            name = f"{base}-{str(meta['id'])[:6]}.{kind}"
+            (there / name).write_bytes(data)
+            saved = f" Also in your working folder as pictures/{name}: put it in the documents you make (PDF, Word, a page)."
         return (f"[file:{meta['id']}:{meta['name']}] Picture kept from {final}. Show it in your answer with ![short caption](tadamoo-file:{meta['id']}) "
-                f"and name the page it came from ({urlparse(final).hostname}) as the source.")
+                f"and name the page it came from ({urlparse(final).hostname}) as the source." + saved)
+
+    def show_image(url: str, caption: str = "") -> str:
+        return keep(url, caption)
+
+    def show_images(pictures: Any = None) -> str:
+        wanted = [p for p in (pictures or []) if isinstance(p, dict) and str(p.get("url") or "").strip()]
+        if not wanted:
+            return "Give pictures as a list of {url, caption}, with the addresses as browser_images or page_images wrote them."
+        lines = [f"{n}. {keep(str(p['url']).strip(), str(p.get('caption') or ''))}" for n, p in enumerate(wanted[:MAX_PICTURES_AT_ONCE], 1)]
+        if len(wanted) > MAX_PICTURES_AT_ONCE:
+            lines.append(f"Only the first {MAX_PICTURES_AT_ONCE} were kept: ask again for the rest.")
+        return "\n".join(lines)
 
     def obj(props: Dict[str, Any], required: List[str]) -> Dict[str, Any]:
         return {"type": "object", "properties": props, "required": required}
@@ -208,6 +234,11 @@ def register_visual_tools(registry: Any, outputs: Any, session: str, allow_priva
     registry.register("show_image", "Fetches a picture (PNG, JPEG, GIF or WebP, up to 8 MB) from a web address into this conversation, so an answer can show it. Returns how to show it.",
                       obj({"url": {"type": "string", "description": "address of the picture itself"}, "caption": {"type": "string", "description": "a few words naming it"}}, ["url"]),
                       EffectClass.REVERSIBLE, show_image, untrusted=True, outward=True)
+    registry.register("show_images", f"Keeps several pictures (up to {MAX_PICTURES_AT_ONCE}) from web addresses in one call, the way show_image keeps one, and says how to show each and where its copy is in your working folder. "
+                      "Use it with the addresses that browser_images or page_images listed.",
+                      obj({"pictures": {"type": "array", "description": "the pictures to keep", "items": obj({"url": {"type": "string", "description": "address of the picture itself"},
+                                                                                                           "caption": {"type": "string", "description": "a few words naming it"}}, ["url"])}}, ["pictures"]),
+                      EffectClass.REVERSIBLE, show_images, untrusted=True, outward=True)
 
 
 IMAGE_RULES = {
@@ -244,7 +275,10 @@ def _pictures_paragraph(images: str) -> str:
     return (f"Pictures from the web: {IMAGE_RULES[images]} Take them from the page of the article you cite when it has a fitting one: read the article, call page_images "
             "on it, choose the picture that shows what it reports, fetch it with show_image and write ![short caption](tadamoo-file:ID) where it belongs, "
             "then name the source page. If that page has none, look for one on another reliable page about the same fact. Never write a picture address "
-            "yourself, never show a picture you did not fetch, and never show one that has nothing to do with the point.")
+            "yourself, never show a picture you did not fetch, and never show one that has nothing to do with the point. For a lodging, a vehicle, a product or a place, take its "
+            "pictures from the page you already have open: browser_images (when you have the browser) lists them with the name of what each belongs to, and show_images keeps several "
+            "in one call; show_image keeps one. Do this while you are on each page, not afterwards. A picture kept is also saved in the `pictures` folder of your working folder: "
+            "when you make a document (a PDF, a Word file, a page), put the same pictures in it. When you keep a checklist, one item of it is the pictures.")
 
 
 def _diagrams_paragraph(charts: str) -> str:
