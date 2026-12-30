@@ -2,6 +2,8 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- MISURATO (30/12, rm185): scaricato e convertito il Muse originale di Meta con il suo drafter. Il test dei bit del drafter passa su questo pacco. Accettazione a `--spec` 16: prosa 13%, codice 35% (sull'Uncensored 29% e 37%). Il drafter dunque non accetta di più sul modello di Meta: l'ipotesi di partenza non regge sulla prosa. Prima di addestrare un drafter nuovo serve un confronto sugli stessi testi.
+
 - FATTO (30/12): sessione tecnica nei due profili Muse (31.744 token). Provata sul motore vero con il test automatico su Uncensored e su Heretic: le chiamate laterali rispondono in 0,14-0,20 s mentre una risposta normale gira (rm184).
 - VERIFICATO (30/12): il rosso di `mistral5_sdsa_parity` (caso fp8, 8 teste: 3,07e-2 contro il limite 3e-2) c'era già prima del mio commit di oggi: stesso valore sul commit precedente. Non l'ho toccato: il limite del test lo decidi tu.
 - NOTA (30/12): `museglimmer_draft` fallisce sul pacco Uncensored perché confronta le bozze con un riferimento calcolato sul pacco originale di Meta; sul pacco originale va rifatto (scarico in corso su E:, rm185).
