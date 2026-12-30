@@ -1,7 +1,7 @@
 """docs/models/models.json, which other sites read: well formed, and each value that the engine source or the docs hold is
 derived from there and compared. What the source holds: the registry table (the names, `type`), each model's adapter
 (`gpu_modes` for `maxGpus`, `kv_formats` for `recommend.kv`), data/flags.toml (which architectures take --kv) and the
-single-card refusal of a model that has one. What the docs hold (README.md's model table, docs/models/index.md):
+single-card refusal of a model that has one. What the docs hold (README.technical.md's model table, docs/models/index.md):
 `maxContext`, `input`, `pack` and one name of `packs`. No source holds `expertsInRam` beyond "a dense model has no experts",
 nor `recommend.context` beyond "at most `maxContext`"; those two are choices."""
 import json
@@ -96,9 +96,9 @@ def flags():
 
 
 def readme_rows():
-    """guide file -> (context cell, pack cell) of README.md's model table."""
+    """guide file -> (context cell, pack cell) of the model table in README.technical.md (README.md is the short page)."""
     rows = {}
-    for line in read("README.md").splitlines():
+    for line in read("README.technical.md").splitlines():
         hit = re.match(r"\| \[[^\]]+\]\(docs/models/([^)#]+)\) \| ([^|]*) \| [^|]*\| [^|]*\| ([^|]*)\|", line)
         if hit:
             rows[hit.group(1)] = (hit.group(2).strip(), hit.group(3))
