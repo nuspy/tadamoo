@@ -161,3 +161,37 @@ def test_mcp_servers_kept_only_in_a_github_repository_are_listed_from_their_own_
     assert not items[0].installed and items[0].source == "github.com/acme/servers@main"                     # servers/lib has no "bin": not listed
 
 
+MANY_TREE = {"tree": [{"path": f"skills/s{i:03d}/SKILL.md"} for i in range(80)] + [{"path": "clients/tui/package.json"}, {"path": "packages/app/pyproject.toml"},
+                                                                                    {"path": "servers/real/package.json"}]}
+
+
+def many_get(seen):
+    def get(url):
+        seen.append(url)
+        if url == "https://api.github.com/repos/acme/many":
+            return json.dumps({"default_branch": "main"}).encode()
+        if "/git/trees/" in url:
+            return json.dumps(MANY_TREE).encode()
+        if url.endswith("clients/tui/package.json"):
+            return json.dumps({"name": "acme-tui", "description": "A terminal client", "bin": {"acme": "./cli.js"}}).encode()
+        if url.endswith("packages/app/pyproject.toml"):
+            return b'[project]\nname = "acme-app"\ndescription = "An application"\n\n[project.scripts]\nacme = "acme.main:run"\n'
+        if url.endswith("servers/real/package.json"):
+            return json.dumps({"name": "acme-real", "description": "Real server", "bin": {"x": "./i.js"}, "dependencies": {"@modelcontextprotocol/sdk": "^1"}}).encode()
+        if url.endswith("/SKILL.md"):
+            return b"---\nname: skill-" + url.split("/")[-2].encode() + b"\ndescription: One of many\n---\nBody"
+        raise OSError("not there")
+    return get
+
+
+def test_every_skill_of_a_big_repository_is_listed_but_only_the_first_ones_have_their_file_read():
+    seen = []
+    items = prov.github_items("acme/many", many_get(seen))
+    skills = [i for i in items if i.kind == "skill"]
+    assert len(skills) == 80 and skills[0].description == "One of many" and skills[-1].description == "" and skills[-1].name == "s079"
+    assert sum(u.endswith("/SKILL.md") for u in seen) == prov.GITHUB_SKILLS_READ
+
+
+def test_a_program_with_an_executable_is_an_mcp_server_only_when_it_says_so():
+    servers = [i.id for i in prov.github_items("acme/many", many_get([])) if i.kind == "mcp_server"]
+    assert servers == ["github_mcp:acme/many:servers/real"]                     # a terminal client and an application with scripts are not servers

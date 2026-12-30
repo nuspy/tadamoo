@@ -117,7 +117,7 @@ def test_a_skill_in_a_folder_of_this_pc_is_copied_recorded_found_by_the_index_an
     entry = next(e for e in caps.overview()["entries"] if e["id"] == "skill:memo")
     assert entry["origin"] == "tadamoo"
     again = api.view("all", "skill")
-    assert not any(i["id"] == "folder:memo" for i in again["available"]) or any(i["id"] == "skill:memo" and i["installed"] for i in again["installed"])
+    assert not any(i["id"] == "folder:memo" for i in again["available"]) and any(i["id"] == "skill:memo" and i["installed"] for i in again["installed"])
     with pytest.raises(ConnectorError) as e:
         api.install("folder:memo", {})
     assert e.value.code in ("installed", "install", "gone")
@@ -135,6 +135,7 @@ def test_a_skill_of_a_github_repository_is_read_before_installing_then_installed
     assert sheet["sheet"]["scripts"] == ["run.py"] and "runs commands" in sheet["sheet"]["signs"] and "Use it for forms." in sheet["excerpts"]
     got = api.install(item["id"], {})["installed"]
     assert got["id"] == "skill:pdf-tools" and got["version"] == COMMIT[:10]
+    assert not any(i["id"] == item["id"] for i in api.view("all", "skill")["available"])        # what was installed is not offered again
     installed = tmp_path / "capabilities" / "skills" / "pdf-tools"
     assert (installed / "run.py").read_bytes() == SCRIPT
     original = next((tmp_path / "originals" / "github").iterdir())
@@ -157,6 +158,7 @@ def test_an_mcp_server_kept_only_in_a_github_repository_is_read_before_installin
     assert item["id"] == "github_mcp:acme/mcp-servers:servers/search" and item["name"] == "acme-search-mcp" and item["description"] == "Search the web"
     got = api.install(item["id"], {})["installed"]
     assert got["id"] == "mcp:acme-search-mcp" and got["version"] == MCP_COMMIT[:10]
+    assert not any(i["id"] == item["id"] for i in api.view("all", "mcp_server")["available"])
     installed = tmp_path / "capabilities" / "mcp" / "acme-search-mcp"
     assert (installed / "index.js").is_file() and npm_calls == [["npm", "install", "--prefix", str(installed), "--ignore-scripts", "--no-audit", "--no-fund"]]
     entry = caps.index.get("mcp:acme-search-mcp")

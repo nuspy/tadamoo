@@ -19,7 +19,8 @@ MAX_PROVIDERS = 50
 MAX_ITEMS = 100
 Get = Callable[[str], bytes]
 GITHUB_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}(?:@[A-Za-z0-9._/-]{1,100})?$")
-GITHUB_SKILLS_MAX = 30
+GITHUB_SKILLS_MAX = 600     # the skills of one repository that are listed
+GITHUB_SKILLS_READ = 30     # of them, how many have their SKILL.md read for a name and a description (one request each); the others take the folder's name
 
 
 class ProviderError(ValueError):
@@ -138,6 +139,16 @@ def _mcp_candidate_files(tree_entries: List[Dict[str, Any]]) -> List[str]:
                   key=lambda p: p.count("/"))
 
 
+MCP_WORD = re.compile(r"(^|[^a-z0-9])mcp([^a-z0-9]|$)", re.I)
+MCP_SERVER_LIBS = re.compile(r"@modelcontextprotocol/sdk|fastmcp|mcp-framework", re.I)
+
+
+def _says_mcp(*texts: str) -> bool:
+    """Whether a package declares itself an MCP server: the word MCP in its name, description or keywords. (A program with an executable that does not, such as a terminal client
+    or an SDK, is not one.)"""
+    return any(MCP_WORD.search(t or "") for t in texts)
+
+
 def github_items(ref: str, get: Get) -> List[Item]:
     """The skills (each a folder with a SKILL.md) and the MCP servers (a package.json with "bin", or a pyproject.toml with [project.scripts]) in a GitHub repository, read from
     the repository's file list at the pinned branch or tag (the default branch when none is pinned). Only names and descriptions are read; nothing is cloned or run. An answer
@@ -152,10 +163,12 @@ def github_items(ref: str, get: Get) -> List[Item]:
     entries = (tree.get("tree") if isinstance(tree, dict) else None) or []
     paths = sorted(t["path"] for t in entries if isinstance(t, dict) and str(t.get("path", "")).endswith("/SKILL.md"))
     out: List[Item] = []
-    for p in paths[:GITHUB_SKILLS_MAX]:
+    for n, p in enumerate(paths[:GITHUB_SKILLS_MAX]):
         folder = p[: -len("/SKILL.md")]
         name, desc = folder.rsplit("/", 1)[-1], ""
         try:
+            if n >= GITHUB_SKILLS_READ:                                    # the review before an install reads the file; the list does not ask for hundreds
+                raise LookupError
             from tadamoo.skills import parse_frontmatter
             meta = parse_frontmatter(get(f"https://raw.githubusercontent.com/{repo}/{pin}/{p}").decode("utf-8", "replace")[:4000])
             head = meta[0] if isinstance(meta, tuple) else meta
@@ -177,9 +190,14 @@ def github_items(ref: str, get: Get) -> List[Item]:
                 continue
             if not (isinstance(data, dict) and data.get("bin")):
                 continue
+            if not (_says_mcp(str(data.get("name") or ""), str(data.get("description") or ""), " ".join(map(str, data.get("keywords") or ())))
+                    or any(MCP_SERVER_LIBS.search(str(k)) for k in {**(data.get("dependencies") or {}), **(data.get("peerDependencies") or {})})):
+                continue
             name, desc = _clean(data.get("name") or folder.rsplit("/", 1)[-1] or repo.rsplit("/", 1)[-1], 80), _clean(data.get("description"), 400)
         else:
             if not re.search(r"\[project\.scripts\]", text):
+                continue
+            if not (_says_mcp(*(m[1] for m in re.findall(r'(?m)^(name|description)\s*=\s*"([^"]+)"', text))) or MCP_SERVER_LIBS.search(text)):
                 continue
             name = _clean((re.search(r'(?m)^name\s*=\s*"([^"]+)"', text) or [None, folder.rsplit("/", 1)[-1] or repo.rsplit("/", 1)[-1]])[1], 80)
             desc = _clean((re.search(r'(?m)^description\s*=\s*"([^"]+)"', text) or [None, ""])[1], 400)

@@ -12,7 +12,7 @@
   const GROUPED = ["skill", "mcp_server", "plugin"];                            // sub-tabs drawn as groups: loose skills by origin, servers with their skills, plugins with both
   const S = { sub: "skill", openGroups: new Set(), scope: "all", query: "", state: "", data: null, detail: "", tree: null, busy: false, off: null, reviews: {}, armed: "", installing: "", failed: {}, originals: null, updates: null, checking: false, nvidia: null, githubToken: null };
   let armTimer = 0;
-  const ARM_MS = 4000;
+  const ARM_MS = 10000;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const btn = (text, cls, onclick, tip) => { const b = el("button", "btn " + (cls || ""), text); b.type = "button"; b.onclick = onclick; if (tip) b.title = tip; return b; };
   const errText = r => (r.data && r.data.error && r.data.error.message) || `HTTP ${r.status}`;
@@ -470,7 +470,7 @@
     open.setAttribute("aria-expanded", String(S.detail === item.id));
     li.append(open);
     const acts = el("div", "cx-acts");
-    const switchable = S.off !== null && item.scope === "external" && item.kind !== "plugin";
+    const switchable = S.off !== null && item.installed && item.scope === "external" && item.kind !== "plugin";   // an item not installed yet has nothing to switch
     if (switchable) {
       const on = item.state !== "disabled";
       acts.append(btn(on ? T("cx.disable") : T("cx.enable"), "", () => setEnabled(item, !on), on ? T("cx.disable.tip") : T("cx.enable.tip")));

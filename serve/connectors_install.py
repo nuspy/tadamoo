@@ -231,6 +231,16 @@ class ConnectorInstaller:
 
     # -- configure: the variables a server reads --------------------------------------------------------
 
+    def installed_from(self) -> set:
+        """The ids a provider lists the things installed from GitHub under (github:<repo>:<folder>, github_mcp:<repo>:<folder>)."""
+        out = set()
+        for rec in InstalledStore(self.caps.index.dir).load().values():
+            if rec.get("repo") and rec.get("route") in ("skill", "github_mcp"):
+                out.add(f"{'github' if rec['route'] == 'skill' else 'github_mcp'}:{rec['repo']}:{rec.get('source_path') or ''}")
+            elif rec.get("source") == "folder" and rec.get("name"):
+                out.add("folder:" + str(rec["name"]))
+        return out
+
     def _record(self, entry_id: str) -> Dict[str, Any]:
         rec = InstalledStore(self.caps.index.dir).get(entry_id)
         if rec is None:

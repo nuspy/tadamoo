@@ -53,6 +53,9 @@ class ConnectorsApi:
     def inventory(self, query: str = "") -> Inventory:
         skills, off = self._personal()
         extra = prov.available(self.providers.list(), self._get, query) if self.providers is not None and self._get is not None else []
+        if extra and self.installer is not None:                     # an item installed from a provider's list is not listed again under its provider's id
+            came_from = self.installer.installed_from()
+            extra = [a for a in extra if a.id not in came_from]
         return inventory.build(self._entries(), skills, off, extra, self.catalogue() if self.catalogue is not None else ())
 
     def provider_rows(self) -> Dict[str, Any]:
