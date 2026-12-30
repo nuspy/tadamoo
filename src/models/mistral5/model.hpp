@@ -345,7 +345,9 @@ private:
 };
 
 /// A K/V format by the name --kv gives it.
-constexpr const char* kv_name(KvFmt kv) { return kv == KvFmt::Fp8 ? "fp8" : "int8"; }
+constexpr const char* kv_name(KvFmt kv) { return kv == KvFmt::Fp8 ? "fp8" : kv == KvFmt::Nvfp4 ? "nvfp4" : "int8"; }
+/// --kv as a cache format (the adapter takes fp8, int8 and nvfp4).
+inline KvFmt kv_format(const std::string& kv) { return kv == "int8" ? KvFmt::Int8 : kv == "nvfp4" ? KvFmt::Nvfp4 : KvFmt::Fp8; }
 /// --draft-vocab FILE (empty: the shipped list; `none`: the whole head), set while the flags are read.
 std::string& draft_vocab_file();
 /// --diag-tensor-link p2p|host (empty: p2p when the cards reach each other), set while the flags are read.

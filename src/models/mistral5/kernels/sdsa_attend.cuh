@@ -101,6 +101,40 @@ template <>
 struct RawTile<KvFmt::Bf16> {
     uint4 a0, a0b, a1, a1b;
 };
+// NVFP4: a thread's 16 values of a key are one scale block, 8 bytes of codes and a scale byte.
+template <>
+struct RawTile<KvFmt::Nvfp4> {
+    uint2 c0, c1;
+    uint32_t s0, s1;
+};
+
+__device__ __forceinline__ uint2 load_u2_checked(const uint8_t* p, bool aligned16) {
+    if (aligned16) return *reinterpret_cast<const uint2*>(p);
+    const uint32_t* w = reinterpret_cast<const uint32_t*>(p);
+    return make_uint2(w[0], w[1]);
+}
+
+// Sixteen E2M1 codes (eight bytes, the first of a byte in its low nibble) times their block's E4M3 scale as bf16: the product
+// has at most four significant bits, so neither the fp16 multiply nor the bf16 conversion rounds.
+__device__ __forceinline__ void unpack_nvfp4_to_smem(uint2 codes, uint32_t scale_code, __nv_bfloat16* dst) {
+    const __half2_raw sr = __nv_cvt_fp8x2_to_halfraw2((__nv_fp8x2_storage_t) (scale_code & 0xffu), __NV_E4M3);
+    const unsigned short sh = sr.x;
+    const __half2 s2 = __halves2half2(__ushort_as_half(sh), __ushort_as_half(sh));
+    uint32_t w[2] = {codes.x, codes.y};
+    uint32_t out[8];
+#pragma unroll
+    for (int j = 0; j < 2; ++j) {
+        uint32_t d[4];
+        ::basalt::kernels::e2m1x8_f16x2(w[j], d);
+#pragma unroll
+        for (int i = 0; i < 4; ++i) {
+            const float2 f = __half22float2(__hmul2(*reinterpret_cast<const __half2*>(&d[i]), s2));
+            out[4 * j + i] = pack_bf16(f.x, f.y);
+        }
+    }
+    *reinterpret_cast<uint4*>(dst) = make_uint4(out[0], out[1], out[2], out[3]);
+    *reinterpret_cast<uint4*>(dst + 8) = make_uint4(out[4], out[5], out[6], out[7]);
+}
 
 __device__ __forceinline__ uint4 load_u4_checked(const uint8_t* p, bool aligned16) {
     if (aligned16) return *reinterpret_cast<const uint4*>(p);
@@ -130,6 +164,17 @@ __device__ __forceinline__ RawTile<F> load_raw_part(const uint8_t* __restrict__ 
             r.a1 = load_u4_checked(p, aligned16);
             r.a1b = load_u4_checked(p + 16, aligned16);
         }
+    } else if constexpr (F == KvFmt::Nvfp4) {
+        const size_t boff = (size_t) (part * (kSdsaHeadDim / 2) + e_off / 2);
+        const size_t soff = (size_t) kSdsaHeadDim + (size_t) part * (kSdsaHeadDim / kKvBlock4) + (size_t) (e_off / kKvBlock4);
+        if (k_idx0 >= 0) {
+            r.c0 = load_u2_checked(cache + (size_t) k_idx0 * rb + boff, aligned16);
+            r.s0 = cache[(size_t) k_idx0 * rb + soff];
+        }
+        if (k_idx1 >= 0) {
+            r.c1 = load_u2_checked(cache + (size_t) k_idx1 * rb + boff, aligned16);
+            r.s1 = cache[(size_t) k_idx1 * rb + soff];
+        }
     } else {
         const size_t boff = (size_t) (part * kSdsaHeadDim + e_off);
         if (k_idx0 >= 0) r.a0 = load_u4_checked(cache + (size_t) k_idx0 * rb + boff, aligned16);
@@ -145,6 +190,9 @@ __device__ __forceinline__ void store_raw_tile(const RawTile<F>& r, AttnSmem<MAX
         *reinterpret_cast<uint4*>(&sm.kv[kk0][e_off + 8]) = r.a0b;
         *reinterpret_cast<uint4*>(&sm.kv[kk1][e_off]) = r.a1;
         *reinterpret_cast<uint4*>(&sm.kv[kk1][e_off + 8]) = r.a1b;
+    } else if constexpr (F == KvFmt::Nvfp4) {
+        unpack_nvfp4_to_smem(r.c0, r.s0, &sm.kv[kk0][e_off]);
+        unpack_nvfp4_to_smem(r.c1, r.s1, &sm.kv[kk1][e_off]);
     } else {
         unpack16_to_smem<F>(r.a0, &sm.kv[kk0][e_off]);
         unpack16_to_smem<F>(r.a1, &sm.kv[kk1][e_off]);
@@ -182,7 +230,7 @@ __device__ void attend_tiles_body(const float* __restrict__ q, int64_t ld_q, con
     };
     auto load_scales = [&](int32_t t_base, int nt_cur) -> float4 {
         if (tid >= kAttnKeys || tid >= nt_cur) return make_float4(0.f, 0.f, 0.f, 0.f);
-        if constexpr (F == KvFmt::Bf16) return make_float4(1.f, 1.f, 1.f, 1.f);
+        if constexpr (F == KvFmt::Bf16 || F == KvFmt::Nvfp4) return make_float4(1.f, 1.f, 1.f, 1.f);
         const int32_t key = key_at(t_base, tid);
         return load_f4_checked(cache + (size_t) key * rb + 2 * kSdsaHeadDim, aligned16);
     };

@@ -64,6 +64,44 @@ __device__ float fp8_group(const float (&x)[4], uint8_t* codes, int lane) {
     return s;
 }
 
+// The E2M1 code (magnitudes 0, .5, 1, 1.5, 2, 3, 4, 6 as 0..7, bit 3 the sign) nearest v, ties to the even code.
+__device__ __forceinline__ uint32_t e2m1_code(float v) {
+    const float a = fabsf(v);
+    uint32_t m;
+    if (a <= 0.25f) m = 0;
+    else if (a < 0.75f) m = 1;
+    else if (a <= 1.25f) m = 2;
+    else if (a < 1.75f) m = 3;
+    else if (a <= 2.5f) m = 4;
+    else if (a < 3.5f) m = 5;
+    else if (a <= 5.0f) m = 6;
+    else m = 7;
+    return m | ((__float_as_uint(v) >> 31) << 3);
+}
+
+// A warp's group of 128 values as NVFP4: a lane takes 4 contiguous values, four lanes make a block of 16 with one E4M3
+// scale (the block's largest |value| / 6 to nearest, at least the smallest positive E4M3 so it divides). Group g of the row
+// holds its codes at byte g * 64 and its 8 scales at byte kSdsaHeadDim + g * 8.
+__device__ void nvfp4_group(const float* __restrict__ src, uint8_t* row, int g, int lane) {
+    float x[4];
+#pragma unroll
+    for (int i = 0; i < 4; ++i) x[i] = src[4 * lane + i];
+    float a = 0.f;
+#pragma unroll
+    for (int i = 0; i < 4; ++i) a = fmaxf(a, fabsf(x[i]));
+    a = fmaxf(a, __shfl_xor_sync(0xffffffffu, a, 1));
+    a = fmaxf(a, __shfl_xor_sync(0xffffffffu, a, 2));
+    const uint8_t code = to_e4m3(fmaxf(a, 6.0f * 0.001953125f) / 6.0f);
+    const float s = from_e4m3(code);
+    uint32_t c[4];
+#pragma unroll
+    for (int i = 0; i < 4; ++i) c[i] = e2m1_code(x[i] / s);
+    uint8_t* codes = row + g * 64 + lane * 2;
+    codes[0] = (uint8_t) (c[0] | (c[1] << 4));
+    codes[1] = (uint8_t) (c[2] | (c[3] << 4));
+    if ((lane & 3) == 0) row[kSdsaHeadDim + g * 8 + (lane >> 2)] = code;
+}
+
 __device__ float int8_group(const float (&x)[4], uint8_t* codes, int lane) {
     float a = 0.f;
 #pragma unroll
@@ -80,6 +118,10 @@ __device__ void kv_store_stage(const float* __restrict__ k, const float* __restr
                                const int32_t* __restrict__ pos, uint8_t* __restrict__ cache, int64_t cs, int fmt) {
     const int r = blockIdx.x, g = threadIdx.x >> 5, lane = threadIdx.x & 31;
     const float* src = (g < 2 ? k : v) + (size_t) r * ld + (g & 1) * 128;
+    if ((KvFmt) fmt == KvFmt::Nvfp4) {
+        nvfp4_group(src, cache + (size_t) pos[r] * cs, g, lane);
+        return;
+    }
     float x[4];
 #pragma unroll
     for (int i = 0; i < 4; ++i) x[i] = src[lane + 32 * i];
@@ -477,6 +519,14 @@ void launch_sdsa_attend(const float* q, int64_t ld_q, const int32_t* pos, const 
                     bk::launch_pdl(attend_kernel<KvFmt::Bf16, kSdsaMaxHeads>, agrid, dim3(kAttnThreads), 0, st, q, ld_q,
                                    pos, sel, heads, top_k, scale, c.kv, row_kv, cs, chunks, parts, outs, r0);
                 break;
+            case KvFmt::Nvfp4:
+                if (h8)
+                    bk::launch_pdl(attend_kernel<KvFmt::Nvfp4, 8>, agrid, dim3(kAttnThreads), 0, st, q, ld_q, pos, sel,
+                                   heads, top_k, scale, c.kv, row_kv, cs, chunks, parts, outs, r0);
+                else
+                    bk::launch_pdl(attend_kernel<KvFmt::Nvfp4, kSdsaMaxHeads>, agrid, dim3(kAttnThreads), 0, st, q, ld_q,
+                                   pos, sel, heads, top_k, scale, c.kv, row_kv, cs, chunks, parts, outs, r0);
+                break;
         }
         const dim3 mgrid((unsigned) heads, (unsigned) n);
         bk::launch_pdl(merge_kernel<Q8>, mgrid, dim3(kAttnThreads), 0, st, pos, heads, top_k, chunks, parts, outs, out,
@@ -657,7 +707,7 @@ size_t attn_scratch_bytes(int rows, int heads, int top_k, int64_t max_keys) {
 int sdsa_pass_rows(int limit, void* stream, int heads, KvFmt fmt, bool decouple_scores) {
     // One block per row. A few blocks in a last wave can cost nearly a full wave.
     // Move them into the next pass when they share the last indexer tile (or always when the attend loop is decoupled).
-    const int bsm = fmt == KvFmt::Bf16 ? kRowBlocksPerSm : (heads <= 8 ? 4 : 3);
+    const int bsm = fmt == KvFmt::Bf16 || fmt == KvFmt::Nvfp4 ? kRowBlocksPerSm : (heads <= 8 ? 4 : 3);
     const int wave = bsm * multiprocessors((cudaStream_t) stream);
     const int full = limit / wave * wave;
     if (!full) return limit;
@@ -687,6 +737,14 @@ void sdsa_attend_rows(const float* q, int64_t ld_q, const int32_t* pos, const in
                                                                                              top_k, scale, c.kv, cs, out, 0);
             else
                 attend_rows_kernel<KvFmt::Bf16, kSdsaMaxHeads><<<(unsigned) rows, kAttnThreads, 0, st>>>(
+                    q, ld_q, pos, sel, heads, top_k, scale, c.kv, cs, out, 0);
+            break;
+        case KvFmt::Nvfp4:
+            if (h8)
+                attend_rows_kernel<KvFmt::Nvfp4, 8><<<(unsigned) rows, kAttnThreads, 0, st>>>(q, ld_q, pos, sel, heads,
+                                                                                              top_k, scale, c.kv, cs, out, 0);
+            else
+                attend_rows_kernel<KvFmt::Nvfp4, kSdsaMaxHeads><<<(unsigned) rows, kAttnThreads, 0, st>>>(
                     q, ld_q, pos, sel, heads, top_k, scale, c.kv, cs, out, 0);
             break;
     }

@@ -49,6 +49,26 @@ float host_e4m3(uint8_t c) {
     const double v = e == 0 ? m / 8.0 * std::ldexp(1.0, -6) : (1.0 + m / 8.0) * std::ldexp(1.0, e - 7);
     return (float) (s ? -v : v);
 }
+// An E2M1 code: magnitudes 0, .5, 1, 1.5, 2, 3, 4, 6 as 0..7, bit 3 the sign.
+double host_e2m1(unsigned c) {
+    static const double kMag[8] = {0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0};
+    return (c & 8 ? -1.0 : 1.0) * kMag[c & 7];
+}
+// The E2M1 code nearest v, ties to the even code (the table's own thresholds).
+unsigned host_e2m1_code(double v) {
+    const double a = std::fabs(v);
+    unsigned m = a <= 0.25 ? 0 : a < 0.75 ? 1 : a <= 1.25 ? 2 : a < 1.75 ? 3 : a <= 2.5 ? 4 : a < 3.5 ? 5 : a <= 5.0 ? 6 : 7;
+    return m | (std::signbit(v) ? 8u : 0u);
+}
+// The finite non-negative E4M3 code nearest x, ties to the even code.
+uint8_t host_e4m3_code(double x) {
+    int best = 0; double bd = 1e300;
+    for (int c = 0; c < 127; ++c) {
+        const double d = std::fabs((double) host_e4m3((uint8_t) c) - x);
+        if (d < bd || (d == bd && !(c & 1))) { bd = d; best = c; }
+    }
+    return (uint8_t) best;
+}
 float host_bf16(uint16_t b) { const uint32_t u = (uint32_t) b << 16; float f = 0.f; std::memcpy(&f, &u, 4); return f; }
 
 std::vector<int32_t> cpu_topk_ref(const float* scores, int64_t n, int top_k) {
@@ -586,12 +606,66 @@ void run_microbenches(cudaStream_t st) {
     bench("sdsa_attend_q8_1 rows=4 nk=2048 fp8", 100, 4.0 * 2048.0 * kv_row_bytes(KvFmt::Fp8), [&] { sdsa_attend_q8_1(d_q, ld_q, d_pos, d_sel, 4, kHeads, kTop, scale, cache, n_keys, d_att_scr, d_q8, st); });
     bench("sdsa_attend rows=128 nk=2048 fp8", 50, 128.0 * 2048.0 * kv_row_bytes(KvFmt::Fp8), [&] { sdsa_attend(d_q, ld_q, d_pos, d_sel, 128, kHeads, kTop, scale, cache, n_keys, d_att_scr, d_out, st); });
     bench("sdsa_attend_rows rows=128 nk=2048 fp8", 50, 128.0 * 2048.0 * kv_row_bytes(KvFmt::Fp8), [&] { sdsa_attend_rows(d_q, ld_q, d_pos, d_sel, 128, kHeads, kTop, scale, cache, d_out, st); });
+    SdsaCache c4 = cache;
+    c4.fmt = KvFmt::Nvfp4;
+    c4.kv = zeros<uint8_t>((size_t) n_keys * kv_row_bytes(KvFmt::Nvfp4));
+    bench("sdsa_attend_q8_1 rows=1 nk=2048 nvfp4", 100, 2048.0 * kv_row_bytes(KvFmt::Nvfp4), [&] { sdsa_attend_q8_1(d_q, ld_q, d_pos, d_sel, 1, kHeads, kTop, scale, c4, n_keys, d_att_scr, d_q8, st); });
+    bench("sdsa_attend_q8_1 rows=4 nk=2048 nvfp4", 100, 4.0 * 2048.0 * kv_row_bytes(KvFmt::Nvfp4), [&] { sdsa_attend_q8_1(d_q, ld_q, d_pos, d_sel, 4, kHeads, kTop, scale, c4, n_keys, d_att_scr, d_q8, st); });
+    bench("sdsa_attend rows=128 nk=2048 nvfp4", 50, 128.0 * 2048.0 * kv_row_bytes(KvFmt::Nvfp4), [&] { sdsa_attend(d_q, ld_q, d_pos, d_sel, 128, kHeads, kTop, scale, c4, n_keys, d_att_scr, d_out, st); });
+    bench("sdsa_attend_rows rows=128 nk=2048 nvfp4", 50, 128.0 * 2048.0 * kv_row_bytes(KvFmt::Nvfp4), [&] { sdsa_attend_rows(d_q, ld_q, d_pos, d_sel, 128, kHeads, kTop, scale, c4, d_out, st); });
+    cudaFree(c4.kv);
 
     cudaEventDestroy(ev0);
     cudaEventDestroy(ev1);
     for (void* p : {(void*) cache.kv, (void*) cache.idx, (void*) d_q, (void*) d_qf, (void*) d_qw, (void*) d_sc,
                     (void*) d_pos, (void*) d_pos8k, (void*) d_sel, d_top_scr, d_att_scr, (void*) d_out, d_q8})
         cudaFree(p);
+}
+
+// kv_store's NVFP4 rows against a plain host quantizer, byte for byte; and every value within the nearest E2M1 step of its block's scale, or clipped to 6 of them.
+void test_nvfp4_store(cudaStream_t st) {
+    constexpr int kN = 600;
+    std::mt19937 rng(77); std::normal_distribution<float> nd(0.f, 1.f);
+    std::vector<float> k_in((size_t) kN * kSdsaHeadDim), v_in((size_t) kN * kSdsaHeadDim);
+    const float mags[] = {1e-4f, 0.02f, 1.f, 30.f, 400.f};
+    for (int p = 0; p < kN; ++p)
+        for (int d = 0; d < kSdsaHeadDim; ++d) {
+            const float m = mags[(p + d / kKvBlock4) % 5];
+            k_in[(size_t) p * kSdsaHeadDim + d] = (p % 11 == 0 && (d / kKvBlock4) % 3 == 0) ? 0.f : nd(rng) * m;
+            v_in[(size_t) p * kSdsaHeadDim + d] = (p % 13 == 0 && d == 5) ? 440.f : nd(rng) * m * 0.5f;
+        }
+    std::vector<int32_t> pos((size_t) kN);
+    std::iota(pos.begin(), pos.end(), 0);
+    float *dk = dev(k_in), *dv = dev(v_in); int32_t* dp = dev(pos);
+    const size_t rb = kv_row_bytes(KvFmt::Nvfp4);
+    SdsaCache c{}; c.fmt = KvFmt::Nvfp4; c.kv = zeros<uint8_t>((size_t) kN * rb);
+    kv_store(dk, dv, kSdsaHeadDim, dp, kN, c, st);
+    ck(cudaStreamSynchronize(st), "nvfp4 store");
+    const auto got = host(c.kv, (size_t) kN * rb);
+    int byte_diffs = 0, over = 0;
+    for (int p = 0; p < kN; ++p)
+        for (int part = 0; part < 2; ++part)
+            for (int b = 0; b < kSdsaHeadDim / kKvBlock4; ++b) {
+                const float* x = (part ? v_in.data() : k_in.data()) + (size_t) p * kSdsaHeadDim + b * kKvBlock4;
+                double amax = 0.0;
+                for (int i = 0; i < kKvBlock4; ++i) amax = std::max(amax, (double) std::fabs(x[i]));
+                const uint8_t sc = host_e4m3_code(std::max(amax, 6.0 * 0.001953125) / 6.0);
+                const double s = host_e4m3(sc);
+                const uint8_t* row = got.data() + (size_t) p * rb;
+                if (row[kSdsaHeadDim + part * (kSdsaHeadDim / kKvBlock4) + b] != sc) ++byte_diffs;
+                for (int i = 0; i < kKvBlock4; i += 2) {
+                    const uint8_t want = (uint8_t) (host_e2m1_code(x[i] / s) | (host_e2m1_code(x[i + 1] / s) << 4));
+                    const uint8_t have = row[part * (kSdsaHeadDim / 2) + (b * kKvBlock4 + i) / 2];
+                    if (have != want) ++byte_diffs;
+                    for (int j = 0; j < 2; ++j)
+                        if (std::fabs(host_e2m1((have >> (4 * j)) & 15) * s - (double) x[i + j]) > std::max(s, std::fabs((double) x[i + j]) - 6.0 * s) + 1e-12) ++over;
+                }
+            }
+    char msg[160];
+    std::snprintf(msg, sizeof msg, "kv_store nvfp4 vs the host quantizer (%d rows: %d bytes differ, %d values off by more than a step)", kN, byte_diffs, over);
+    std::printf("%s\n", msg);
+    expect(byte_diffs == 0 && over == 0, msg);
+    for (void* q : {(void*) dk, (void*) dv, (void*) dp, (void*) c.kv}) cudaFree(q);
 }
 
 void test_attend_stress(cudaStream_t st) {
@@ -618,22 +692,52 @@ void test_attend_stress(cudaStream_t st) {
     float *dbf = zeros<float>((size_t) kRows * 16 * kSdsaHeadDim);
     void* scr = zeros<uint8_t>(attn_scratch_bytes(kRows, 16, kTop, n_keys));
     int32_t *d_all = dev(all_pos), *d_qpos = dev(qpos), *d_sel = dev(sel_h);
-    for (KvFmt fmt : {KvFmt::Int8, KvFmt::Fp8}) {
+    for (KvFmt fmt : {KvFmt::Int8, KvFmt::Fp8, KvFmt::Nvfp4}) {
         SdsaCache c{}; c.fmt = fmt; c.kv = zeros<uint8_t>((size_t) n_keys * kv_row_bytes(fmt));
         kv_store(dk, dv, kSdsaHeadDim, d_all, (int) n_keys, c, st);
         const auto hkv = host(c.kv, (size_t) n_keys * kv_row_bytes(fmt)); const size_t rb = kv_row_bytes(fmt);
         auto dec = [&](int64_t key, int part, double out_v[kSdsaHeadDim]) {
             const uint8_t* row = hkv.data() + (size_t) key * rb;
+            if (fmt == KvFmt::Nvfp4) {
+                for (int d = 0; d < kSdsaHeadDim; ++d)
+                    out_v[d] = host_e2m1(row[part * (kSdsaHeadDim / 2) + d / 2] >> (4 * (d & 1)) & 15) *
+                               (double) host_e4m3(row[kSdsaHeadDim + part * (kSdsaHeadDim / kKvBlock4) + d / kKvBlock4]);
+                return;
+            }
             float sc[4];
             std::memcpy(sc, row + 2 * kSdsaHeadDim, sizeof(sc));
             for (int d = 0; d < kSdsaHeadDim; ++d)
                 out_v[d] = (fmt == KvFmt::Fp8 ? (double) host_e4m3(row[part * kSdsaHeadDim + d]) : (double) (int8_t) row[part * kSdsaHeadDim + d]) * (double) sc[part * 2 + (d >= 128)];
         };
+        // NVFP4 rows decode exactly into bf16: a bf16 cache holding those values runs the same tile kernels, so its outputs are the bits NVFP4's must be
+        SdsaCache cb{}; float *dob = nullptr, *dobf = nullptr;
+        if (fmt == KvFmt::Nvfp4) {
+            std::vector<uint8_t> hb((size_t) n_keys * kv_row_bytes(KvFmt::Bf16));
+            for (int64_t key = 0; key < n_keys; ++key)
+                for (int part = 0; part < 2; ++part) {
+                    double vals[kSdsaHeadDim]; dec(key, part, vals);
+                    for (int d = 0; d < kSdsaHeadDim; ++d) {
+                        const float f = (float) vals[d]; uint32_t u = 0; std::memcpy(&u, &f, 4);
+                        const uint16_t b = (uint16_t) ((u + 0x7FFFu + ((u >> 16) & 1u)) >> 16);
+                        std::memcpy(hb.data() + (size_t) key * kv_row_bytes(KvFmt::Bf16) + (size_t) (part * kSdsaHeadDim + d) * 2, &b, 2);
+                    }
+                }
+            cb.fmt = KvFmt::Bf16; cb.kv = dev(hb);
+            dob = zeros<float>((size_t) kRows * 16 * kSdsaHeadDim); dobf = zeros<float>((size_t) kRows * 16 * kSdsaHeadDim);
+        }
         for (int H : {8, 16}) {
             sdsa_attend_rows(dq, (int64_t) H * kSdsaHeadDim, d_qpos, d_sel, kRows, H, kTop, scale, c, dout, st);
             sdsa_attend(dq, (int64_t) H * kSdsaHeadDim, d_qpos, d_sel, kRows, H, kTop, scale, c, n_keys, scr, dbf, st);
             ck(cudaStreamSynchronize(st), "stress rows");
             const auto hr = host(dout, (size_t) kRows * H * kSdsaHeadDim), hbf = host(dbf, (size_t) kRows * H * kSdsaHeadDim);
+            bool same = true;
+            if (fmt == KvFmt::Nvfp4) {
+                sdsa_attend_rows(dq, (int64_t) H * kSdsaHeadDim, d_qpos, d_sel, kRows, H, kTop, scale, cb, dob, st);
+                sdsa_attend(dq, (int64_t) H * kSdsaHeadDim, d_qpos, d_sel, kRows, H, kTop, scale, cb, n_keys, scr, dobf, st);
+                ck(cudaStreamSynchronize(st), "stress bf16 twin");
+                const auto br = host(dob, hr.size()), bb = host(dobf, hbf.size());
+                same = std::memcmp(br.data(), hr.data(), hr.size() * sizeof(float)) == 0 && std::memcmp(bb.data(), hbf.data(), hbf.size() * sizeof(float)) == 0;
+            }
             double max_rel = 0.0, max_abs = 0.0, bf_rel = 0.0;
             for (int r : {0, 2, 3, 5, 6}) {
                 const int nk = std::min(qpos[(size_t) r] + 1, kTop);
@@ -660,12 +764,13 @@ void test_attend_stress(cudaStream_t st) {
                 }
             }
             char msg[180];
-            std::snprintf(msg, sizeof(msg), "sdsa_attend_rows stress (fmt=%d H=%d max_abs=%.2e max_rel=%.2e bf16_rel=%.2e)",
-                          (int) fmt, H, max_abs, max_rel, bf_rel);
+            std::snprintf(msg, sizeof(msg), "sdsa_attend_rows stress (fmt=%d H=%d max_abs=%.2e max_rel=%.2e bf16_rel=%.2e%s)",
+                          (int) fmt, H, max_abs, max_rel, bf_rel, fmt == KvFmt::Nvfp4 ? (same ? ", the bits of the bf16 cache" : ", NOT the bits of the bf16 cache") : "");
             std::printf("%s\n", msg);
-            expect(fmt == KvFmt::Int8 ? (max_rel < 5e-3) : (max_rel <= bf_rel && max_rel < 3e-2), msg);
+            expect(fmt == KvFmt::Nvfp4 ? same : fmt == KvFmt::Int8 ? (max_rel < 5e-3) : (max_rel <= bf_rel && max_rel < 3e-2), msg);
         }
         cudaFree(c.kv);
+        if (cb.kv) for (void* p : {(void*) cb.kv, (void*) dob, (void*) dobf}) cudaFree(p);
     }
     for (void* p : {(void*) dk, (void*) dv, (void*) dq, (void*) d_all, (void*) d_qpos, (void*) d_sel, (void*) dout, (void*) dbf, scr}) cudaFree(p);
 }
@@ -697,7 +802,7 @@ int main(int argc, char** argv) {
         test_idx_scores_parity(st); test_idx_scores_depth(st, do_bench); test_idx_scores_wide(st, do_bench);
         test_idx_panels_parity(st); test_idx_panel_select(st, do_bench);
         test_idx_selection(st, do_bench);
-        test_attend_and_q8_parity(st); test_attend_h8_parity(st); test_attend_stress(st);
+        test_attend_and_q8_parity(st); test_attend_h8_parity(st); test_nvfp4_store(st); test_attend_stress(st);
         test_attend_tiny_weights(st);
         if (do_bench) { run_microbenches(st); bench_idx_topk_depth(st); bench_idx_panels(st); }
     }
