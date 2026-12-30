@@ -2,7 +2,7 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 30/12/2026 20:58. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 30/12/2026 22:42. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
@@ -2877,7 +2877,7 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 ### 184. Slot laterale (technical session) per tutti i modelli: fatto per quelli a più slot, restano i quattro a uno slot (non iniziato)
 
-30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità).
+30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità). 30 dicembre, fatto: i due profili Muse (L3Digital e pfrdn) hanno ora la sessione tecnica da 31.744 token, come i profili Qwen4; provato sul motore vero con `tests/live/side_slot_gpu.py` su entrambi i pacchi (S1-S4 passano; chiamate laterali 0,14-0,20 s mentre una risposta normale ne impiega circa 3,3). Il profilo vale dal prossimo caricamento di Muse.
 
 **Fatto e problemi risolti**
 
@@ -2885,6 +2885,7 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 - Muse Glimmer ha la sessione tecnica: provata sul motore vero con il test automatico (4 passi su 4).
 - Qwen4 non è peggiorato: stessi risultati con la parte comune.
 - Decisione presa: multi-slot per Hyv3, Nemotron-H, ERNIE e GLM-5, tutti, ordine a mia scelta.
+- Sessione tecnica nei profili Muse, provata su Uncensored e Heretic con il motore vero.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 

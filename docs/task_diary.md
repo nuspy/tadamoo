@@ -2,6 +2,10 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (30/12): sessione tecnica nei due profili Muse (31.744 token). Provata sul motore vero con il test automatico su Uncensored e su Heretic: le chiamate laterali rispondono in 0,14-0,20 s mentre una risposta normale gira (rm184).
+- VERIFICATO (30/12): il rosso di `mistral5_sdsa_parity` (caso fp8, 8 teste: 3,07e-2 contro il limite 3e-2) c'era già prima del mio commit di oggi: stesso valore sul commit precedente. Non l'ho toccato: il limite del test lo decidi tu.
+- NOTA (30/12): `museglimmer_draft` fallisce sul pacco Uncensored perché confronta le bozze con un riferimento calcolato sul pacco originale di Meta; sul pacco originale va rifatto (scarico in corso su E:, rm185).
+
 - FATTO (30/12, tua segnalazione): tasto di copia della chat (rm189). Sul PC su localhost funzionava; la chat semplice non copiava nelle pagine aperte con indirizzo di rete (telefono via Tailscale), ora sì. Android: se il telefono rifiuta il testo ora lo dice, con la lunghezza. Provato con node e con test di widget; telefono non provato (nessun dispositivo collegato), APK da ricompilare.
 
 - DECISO (30/12, tue risposte): scarico libero su E: di quello che serve (originali di Meta, GGUF misti di Inkling 2); ogni scarico va annotato per la pulizia finale, che si fa solo alla fine di tutti i task.
