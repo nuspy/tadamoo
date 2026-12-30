@@ -651,7 +651,7 @@ void main() {
       await tester.pump();
       expect(tester.getSize(fetch).height, greaterThanOrEqualTo(48));
       expect(find.text("Needs this engine's package (from the PC)."), findsOneWidget);
-      expect(find.text('The PC has no package of this engine for this avatar: train and export it on the PC (Settings > Voice).'), findsOneWidget, reason: 'Ultralight: the manifest names only FeatherTalk');
+      expect(find.text('The PC has no package of this engine for this avatar: train and export it on the PC (Voice and avatar > Avatar).'), findsOneWidget, reason: 'Ultralight: the manifest names only FeatherTalk');
       await tester.tap(fetch);
       await tester.pump();
       for (var i = 0; i < 100 && hub.status(avatarEngines.firstWhere((e) => e.id == 'feathertalk')) != EngineStatus.notTested; i++) {
