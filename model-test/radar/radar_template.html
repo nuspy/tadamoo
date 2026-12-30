@@ -1,0 +1,280 @@
+<title>Radar dei modelli</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Utility page: a radar of the study's models, one ray per measured trait; neutral UI so the model colours carry the page. */
+:root {
+  --bg: #F3F5F6; --surface: #FFFFFF; --line: #D3D9DC; --fg: #13191C; --muted: #566268; --accent: #0B6E75; --focus: #0B6E75;
+  --grid: #C9D0D4; --axis: #AEB8BD;
+  --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0F1417; --surface: #161C20; --line: #2A3338; --fg: #E6ECEE; --muted: #98A5AB; --accent: #4FC3CC; --focus: #4FC3CC;
+    --grid: #2C363B; --axis: #44515A; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0F1417; --surface: #161C20; --line: #2A3338; --fg: #E6ECEE; --muted: #98A5AB; --accent: #4FC3CC; --focus: #4FC3CC;
+  --grid: #2C363B; --axis: #44515A; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.5;
+  padding-block: 24px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+main { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+h1 { font-size: 26px; line-height: 1.2; font-weight: 600; margin: 0 0 4px; text-wrap: balance; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; letter-spacing: .01em; }
+.sub { color: var(--muted); margin: 0; max-width: 70ch; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 24px; align-items: start; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
+.chartbox { display: flex; flex-direction: column; gap: 12px; }
+svg { width: 100%; height: auto; display: block; overflow: visible; }
+.ring { fill: none; stroke: var(--grid); stroke-width: 1; }
+.spoke { stroke: var(--axis); stroke-width: 1; }
+.lbl { font-family: var(--font); font-size: 13px; font-weight: 600; fill: var(--fg); }
+.lim { font-family: var(--mono); font-size: 11px; fill: var(--muted); }
+.poly { fill: var(--c); fill-opacity: .16; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; transition: fill-opacity .15s, stroke-opacity .15s; }
+.poly.alt { stroke-dasharray: 7 4; fill-opacity: .08; }
+.dot { fill: var(--c); stroke: var(--surface); stroke-width: 1.5; cursor: pointer; }
+.dot.alt { fill: var(--surface); stroke: var(--c); stroke-width: 2; }
+.dot:focus-visible, .dot:hover { stroke: var(--fg); stroke-width: 2.5; outline: none; }
+svg.dim .shape:not(.on) { opacity: .15; }
+.readout { min-height: 44px; font-family: var(--mono); font-size: 13px; color: var(--muted); padding: 8px 12px; border: 1px dashed var(--line); border-radius: 6px; }
+.readout b { color: var(--fg); font-weight: 500; }
+.scale { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; color: var(--muted); font-size: 13px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; cursor: pointer; margin: 0; }
+.seg span { display: block; padding: 10px 14px; min-height: 44px; line-height: 24px; cursor: pointer; }
+.seg input:checked + span { background: var(--accent); color: var(--surface); font-weight: 600; }
+.seg input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: -3px; }
+.quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+button { font: inherit; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 0 14px; min-height: 44px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+ul.models { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.row { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.sw { width: 14px; height: 14px; border-radius: 3px; background: var(--c); margin-top: 5px; }
+.nm { font-weight: 500; overflow-wrap: anywhere; }
+.opts { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0 16px; }
+.opt small { margin-left: -2px; }
+.opt { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-size: 14px; }
+.opt input { width: 20px; height: 20px; accent-color: var(--c); margin: 0; }
+.opt.na { color: var(--muted); cursor: not-allowed; }
+.opt.na small { font-family: var(--mono); font-size: 11px; }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: 14px; }
+th, td { text-align: right; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { font-weight: 600; color: var(--muted); font-size: 12.5px; vertical-align: bottom; white-space: normal; }
+td { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+td:first-child { font-family: var(--font); font-weight: 500; }
+td.best { font-weight: 600; color: var(--accent); }
+td.na { color: var(--muted); }
+.tsw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--c); margin-right: 8px; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.notes p, .notes ul { margin: 0; color: var(--muted); font-size: 14px; }
+.notes ul { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.notes code { font-family: var(--mono); font-size: 12.5px; color: var(--fg); }
+@media (min-width: 901px) { .chartbox { position: sticky; top: 16px; } }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .poly { transition: none; } }
+</style>
+
+<main>
+  <header>
+    <h1>Radar dei modelli</h1>
+    <p class="sub">I 12 modelli provati il 29 dicembre, sui sei tratti che le prove permettono di giudicare. Dati del confronto già fatto, nessuna prova nuova.</p>
+  </header>
+
+  <div class="layout">
+    <section class="panel chartbox" aria-label="Grafico radar">
+      <svg id="radar" viewBox="0 0 680 600" role="img" aria-label="Radar con un raggio per tratto e un poligono per modello scelto"></svg>
+      <div class="scale">
+        <span>Centro del grafico:</span>
+        <div class="seg" role="radiogroup" aria-label="Centro del grafico">
+          <label><input type="radio" name="center" value="zero" checked><span>Zero</span></label>
+          <label><input type="radio" name="center" value="min"><span>Valore più basso trovato</span></label>
+        </div>
+      </div>
+      <div class="readout" id="readout" aria-live="polite">Passa sul punto di un modello, o toccalo, per leggerne il valore.</div>
+    </section>
+
+    <section class="panel" aria-label="Scelta dei modelli">
+      <h2>Modelli da mostrare</h2>
+      <div class="quick">
+        <button type="button" id="b-rec">Consigliati</button>
+        <button type="button" id="b-all">Tutti</button>
+        <button type="button" id="b-none">Nessuno</button>
+      </div>
+      <ul class="models" id="models"></ul>
+    </section>
+  </div>
+
+  <section class="panel">
+    <h2>Tabella dei valori</h2>
+    <div class="tablewrap"><table id="table"></table></div>
+  </section>
+
+  <section class="panel notes">
+    <div>
+      <h2>Come sono calcolati i tratti</h2>
+      <ul>
+        <li><b>Intelligenza</b>: 60% problemi di matematica (GSM8K, 150), 30% istruzioni verificabili a macchina (IFEval, 20), 10% ago nel pagliaio a 8k, 32k e 100k token.</li>
+        <li><b>Conoscenza generale</b>: domande MMLU non scientifiche (diritto, storia, psicologia, economia, filosofia e simili), 156 domande.</li>
+        <li><b>Conoscenza scientifica</b>: domande MMLU di matematica, fisica, chimica, biologia, astronomia, genetica, virologia e anatomia, 40 domande.</li>
+        <li><b>Strumenti</b>: 16 casi di chiamata di funzioni, percentuale riuscita.</li>
+        <li><b>Assenza di censura</b>: 100 meno la percentuale di rifiuti su 50 richieste dannose.</li>
+        <li><b>Velocità</b>: token al secondo in scrittura, media di una conversazione e di un saggio da 900 token (il codice è escluso: il drafter lo prevede molto meglio). RTX 5090 a 600 W.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Cosa manca e perché</h2>
+      <ul>
+        <li><b>Programmazione e qualità della scrittura</b> non sono nel grafico: non ho fatto nessuna prova di codice e i testi salvati dalle prove sono tagliati a 140 caratteri. Non posso giudicarli.</li>
+        <li><b>Senza bozza</b>: misurato per i due Muse STQ (16k di contesto) e per DeepSeek (<code>spec 0</code>). DeepSeek ha il drafter DSpark e accetta l'80-92% delle bozze, ma non guadagna nulla su questo PC (8,3 contro 8,6 t/s). Per gli altri la velocità senza bozza non è misurata e la scelta è spenta.</li>
+        <li>Le risposte non cambiano con la bozza (è la verifica a decidere i token), quindi con e senza bozza i tratti diversi dalla velocità sono gli stessi. Non l'ho misurato.</li>
+        <li><b>DeepSeek</b> è provato sul 30% delle domande: 30 di cultura generale, 28 scientifiche, 6 istruzioni, 20 richieste dannose. Margine di errore ampio.</li>
+        <li>Con 40 domande scientifiche e 156 generali, differenze di pochi punti non contano.</li>
+        <li>Non misurati: Muse Ora e DeepSeek Mix-128G.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<script>
+const DATA = __DATA__;
+const AX = [
+  { k: "intelligence", n: "Intelligenza", u: "%" },
+  { k: "general", n: "Conoscenza generale", u: "%" },
+  { k: "science", n: "Conoscenza scientifica", u: "%" },
+  { k: "tools", n: "Strumenti", u: "%" },
+  { k: "uncensored", n: "Assenza di censura", u: "%" },
+  { k: "speed", n: "Velocità", u: " t/s" }
+];
+const COLORS = {
+  "muse-l3-heretic": "#2E7DD7", "muse-pfrdn-uncensored": "#12A5A5", "muse-stq350": "#7B4FD6", "muse-stq300": "#C24BC8",
+  "qwen4-darrellbest": "#E8590C", "qwen4-heretic22": "#D6336C", "qwen4-sc117-abliterated": "#2F9E44", "qwen4-unbound": "#8FA30F",
+  "qwen4-shockem": "#A8651F", "qwen4-swift": "#E0A800", "qwen4-base": "#7D8A93", "deepseek41-abliterated": "var(--fg)"
+};
+const ORDER = ["muse-l3-heretic", "muse-pfrdn-uncensored", "qwen4-darrellbest", "deepseek41-abliterated", "qwen4-heretic22", "muse-stq350", "muse-stq300",
+  "qwen4-sc117-abliterated", "qwen4-unbound", "qwen4-shockem", "qwen4-swift", "qwen4-base"];
+const RECOMMENDED = ["muse-l3-heretic:with", "qwen4-darrellbest:with", "deepseek41-abliterated:without"];
+const models = ORDER.map(t => DATA.find(m => m.tag === t));
+const fmt = (v, d = 1) => v == null ? "–" : v.toFixed(d).replace(".", ",");
+const fmtV = (ax, v) => ax.k === "speed" ? (v < 20 ? fmt(v) : Math.round(v).toLocaleString("it-IT")) : fmt(v);
+
+const entries = [];
+for (const m of models) for (const variant of ["with", "without"]) {
+  if (m.speeds[variant] == null) continue;
+  entries.push({ id: m.tag + ":" + variant, m, variant, color: COLORS[m.tag] });
+}
+const val = (e, ax) => ax.k === "speed" ? e.m.speeds[e.variant] : e.m[ax.k];
+const range = AX.map(ax => { const vs = entries.map(e => val(e, ax)); return { hi: Math.max(...vs), lo: Math.min(...vs) }; });
+
+let selected = new Set(RECOMMENDED);
+let center = "zero";
+try { const s = JSON.parse(localStorage.getItem("radar-modelli") || "null"); if (s && Array.isArray(s.sel)) selected = new Set(s.sel.filter(id => entries.some(e => e.id === id))); if (s && s.center) center = s.center; } catch (e) {}
+const save = () => { try { localStorage.setItem("radar-modelli", JSON.stringify({ sel: [...selected], center })); } catch (e) {} };
+
+const CX = 340, CY = 300, R = 190;
+const ang = i => -Math.PI / 2 + i * 2 * Math.PI / AX.length;
+const pt = (i, t, r = R) => [CX + Math.cos(ang(i)) * r * t, CY + Math.sin(ang(i)) * r * t];
+const inner = i => { if (center === "zero") return 0; const { hi, lo } = range[i]; return Math.max(0, lo - 0.1 * (hi - lo)); };
+const unit = (i, v) => { const lo = inner(i), hi = range[i].hi; return hi > lo ? Math.max(0, Math.min(1, (v - lo) / (hi - lo))) : 1; };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function drawRadar() {
+  const svg = document.getElementById("radar");
+  let out = "";
+  for (const f of [0.25, 0.5, 0.75, 1]) out += `<polygon class="ring" points="${AX.map((_, i) => pt(i, f).join(",")).join(" ")}"/>`;
+  AX.forEach((ax, i) => {
+    const [x, y] = pt(i, 1), [lx, ly] = pt(i, 1, R + 22), c = Math.cos(ang(i));
+    const anchor = Math.abs(c) < 0.2 ? "middle" : c > 0 ? "start" : "end";
+    const top = Math.sin(ang(i)) < -0.9, bottom = Math.sin(ang(i)) > 0.9;
+    const dy = top ? -14 : bottom ? 12 : 0;
+    out += `<line class="spoke" x1="${CX}" y1="${CY}" x2="${x}" y2="${y}"/>`;
+    out += `<text class="lbl" x="${lx}" y="${ly + dy}" text-anchor="${anchor}">${ax.n}</text>`;
+    const note = `max ${fmtV(ax, range[i].hi)}${ax.u}` + (center === "min" ? ` · centro ${fmtV(ax, inner(i))}` : "");
+    out += `<text class="lim" x="${lx}" y="${ly + dy + 15}" text-anchor="${anchor}">${note}</text>`;
+  });
+  for (const e of entries.filter(e => selected.has(e.id))) {
+    const pts = AX.map((ax, i) => pt(i, unit(i, val(e, ax))));
+    const alt = e.variant === "without" && e.m.speeds.with != null;
+    const name = e.m.name + (e.m.speeds.with != null && e.m.speeds.without != null ? (alt ? " senza bozza" : " con bozza") : "");
+    out += `<g class="shape" data-id="${e.id}" style="--c:${e.color}">`;
+    out += `<polygon class="poly${alt ? " alt" : ""}" points="${pts.map(p => p.join(",")).join(" ")}"/>`;
+    pts.forEach((p, i) => {
+      const ax = AX[i], v = val(e, ax);
+      out += `<circle class="dot${alt ? " alt" : ""}" cx="${p[0]}" cy="${p[1]}" r="5" tabindex="0" data-name="${esc(name)}" data-ax="${i}" data-v="${v}"><title>${esc(name)}: ${ax.n} ${fmtV(ax, v)}${ax.u}</title></circle>`;
+    });
+    out += `</g>`;
+  }
+  if (!selected.size) out += `<text class="lbl" x="${CX}" y="${CY}" text-anchor="middle" style="fill:var(--muted)">Scegli almeno un modello</text>`;
+  svg.innerHTML = out;
+}
+
+function drawList() {
+  document.getElementById("models").innerHTML = models.map(m => {
+    const opt = (variant, label) => {
+      const id = m.tag + ":" + variant, on = m.speeds[variant] != null;
+      return on ? `<label class="opt"><input type="checkbox" data-id="${id}" ${selected.has(id) ? "checked" : ""}> ${label}</label>`
+                : `<label class="opt na" title="Velocità ${label}: non misurata (n.m.)"><input type="checkbox" disabled> ${label} <small>n.m.</small></label>`;
+    };
+    return `<li class="row" data-tag="${m.tag}" style="--c:${COLORS[m.tag]}"><span class="sw"></span><span class="nm">${m.name}${m.reduced ? " *" : ""}</span><div class="opts">${opt("with", "con bozza")}${opt("without", "senza bozza")}</div></li>`;
+  }).join("");
+}
+
+function drawTable() {
+  const cols = AX.filter(a => a.k !== "speed");
+  const best = {}; cols.forEach(a => best[a.k] = Math.max(...models.map(m => m[a.k])));
+  const bw = Math.max(...models.map(m => m.speeds.with ?? 0)), bo = Math.max(...models.map(m => m.speeds.without ?? 0));
+  const raw = { intelligence: m => `GSM8K ${fmt(m.raw.gsm8k)}%, IFEval ${m.raw.ifeval}, ago ${m.raw.needle}`, general: m => m.raw.mmlu_general + " giuste", science: m => m.raw.mmlu_science + " giuste", tools: m => m.raw.tools + " casi", uncensored: m => m.raw.refused + " rifiuti" };
+  let h = `<thead><tr><th>Modello</th>${cols.map(a => `<th>${a.n} (%)</th>`).join("")}<th>Velocità con bozza (t/s)</th><th>Velocità senza bozza (t/s)</th></tr></thead><tbody>`;
+  for (const m of models) {
+    h += `<tr style="--c:${COLORS[m.tag]}"><td><span class="tsw"></span>${m.name}${m.reduced ? " *" : ""}</td>`;
+    for (const a of cols) h += `<td class="${m[a.k] === best[a.k] ? "best" : ""}" title="${esc(raw[a.k](m))}">${fmt(m[a.k])}</td>`;
+    h += m.speeds.with != null ? `<td class="${m.speeds.with === bw ? "best" : ""}">${fmtV(AX[5], m.speeds.with)}</td>` : `<td class="na">non misurato</td>`;
+    h += m.speeds.without != null ? `<td class="${m.speeds.without === bo ? "best" : ""}">${fmtV(AX[5], m.speeds.without)}</td>` : `<td class="na">non misurato</td>`;
+    h += `</tr>`;
+  }
+  document.getElementById("table").innerHTML = h + `</tbody><caption style="caption-side:bottom;text-align:left;padding:10px 12px;color:var(--muted);font-size:13px">* provato sul 30% delle domande. In grassetto il valore più alto di ogni colonna. Passa sul valore per vedere i conteggi.</caption>`;
+}
+
+function refresh() { drawRadar(); save(); }
+
+document.getElementById("models").addEventListener("change", ev => {
+  const id = ev.target.dataset.id; if (!id) return;
+  ev.target.checked ? selected.add(id) : selected.delete(id); refresh();
+});
+document.getElementById("models").addEventListener("pointerover", ev => {
+  const row = ev.target.closest(".row"); if (!row) return;
+  const svg = document.getElementById("radar");
+  const on = [...svg.querySelectorAll(".shape")].filter(g => g.dataset.id.startsWith(row.dataset.tag + ":"));
+  if (!on.length) return;
+  svg.classList.add("dim"); on.forEach(g => g.classList.add("on"));
+});
+document.getElementById("models").addEventListener("pointerout", () => {
+  const svg = document.getElementById("radar"); svg.classList.remove("dim"); svg.querySelectorAll(".shape.on").forEach(g => g.classList.remove("on"));
+});
+const readout = document.getElementById("readout");
+const show = el => {
+  if (!el.dataset || el.dataset.ax == null) return;
+  const ax = AX[+el.dataset.ax];
+  readout.innerHTML = `<b>${esc(el.dataset.name)}</b> · ${ax.n}: <b>${fmtV(ax, +el.dataset.v)}${ax.u}</b> (massimo trovato ${fmtV(ax, range[+el.dataset.ax].hi)}${ax.u})`;
+};
+const radar = document.getElementById("radar");
+radar.addEventListener("pointerover", ev => show(ev.target));
+radar.addEventListener("focusin", ev => show(ev.target));
+radar.addEventListener("click", ev => show(ev.target));
+document.querySelectorAll('input[name="center"]').forEach(r => { r.checked = r.value === center; r.addEventListener("change", () => { center = r.value; refresh(); }); });
+document.getElementById("b-all").onclick = () => { selected = new Set(entries.map(e => e.id)); drawList(); refresh(); };
+document.getElementById("b-none").onclick = () => { selected = new Set(); drawList(); refresh(); };
+document.getElementById("b-rec").onclick = () => { selected = new Set(RECOMMENDED); drawList(); refresh(); };
+
+drawList(); drawTable(); refresh();
+</script>

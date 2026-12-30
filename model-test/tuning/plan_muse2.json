@@ -1,0 +1,8 @@
+[["muse-l3-heretic","e-base-long",{"spec":null},240000],
+ ["muse-l3-heretic","e-spec-4",{"spec":4},0],
+ ["muse-l3-heretic","e-spec-8",{"spec":8},0],
+ ["muse-l3-heretic","e-spec-12",{"spec":12},0],
+ ["muse-l3-heretic","e-spec-24",{"spec":24},0],
+ ["muse-l3-heretic","e-reserve-1536",{"spec":null,"vram-reserve-mib":1536},0],
+ ["muse-l3-heretic","e-reserve-700",{"spec":null,"vram-reserve-mib":700},0],
+ ["muse-l3-heretic","e-ctx-131072",{"spec":null,"max-context":131072},0]]

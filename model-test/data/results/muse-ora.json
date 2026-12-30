@@ -1,0 +1,11 @@
+{
+ "tag": "muse-ora",
+ "pack": "D:/Modelli/muse/Muse-Glimmer-1.5-30B-Ora-3.1bpw-via-MXFP8.basalt",
+ "scale": 1.0,
+ "started": "2026-12-29 06:21:57",
+ "power_limit_w": 600.0,
+ "load_s": null,
+ "error": "did not start: [server] engine   ctx=131072 kv=int8 reserve=1536MiB pool=15 max-running=1 (from config)\n[server] sampling temp=1.0 top_p=0.95 top_k=64\n[server] vision   mode=off\n[server] planning weight allocation\n[server] error: --max-context 131072 needs 3514 MiB, 0 MiB available; lower --max-context\n[server] engine log: C:\\Users\\atain\\.cache\\tadamoo\\b60898b057894500\\engine.log",
+ "seconds": 18.1,
+ "done": true
+}

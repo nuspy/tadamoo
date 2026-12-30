@@ -48,7 +48,7 @@ DIRS_MAX = 8
 WALK_DEPTH_MAX = 8                     # folders below a models folder
 WALK_FILES_MAX = 20000                 # entries looked at per folder, so a whole disk cannot stall the page
 META_MAX = 64 << 20                    # a .basalt meta section larger than this is not read
-CACHE_VERSION = 10                     # 10: a pack's dense weights in its gguf section; 9: a pack's drafters and origin; 8: a control vector's model, layers and width; 7: a projector with other float types is rewritten at the load, not refused; 6: a .basalt's context length (GET /v1/models)
+CACHE_VERSION = 11                     # 11: a dense pack with only a gguf section is complete; 10: a pack's dense weights in its gguf section; 9: a pack's drafters and origin; 8: a control vector's model, layers and width; 7: a projector with other float types is rewritten at the load, not refused; 6: a .basalt's context length (GET /v1/models)
 COMMIT_MAX = 0.75                      # a conversion starts only below this share of the commit limit
 DISK_MARGIN = 2 * GiB                  # free space left on the disk after a conversion
 MTP_SECTION_BYTES = 116099072 + 707788800      # mtp/dense + mtp/experts in a converted file
@@ -672,7 +672,8 @@ def basalt_info(path: str, size: int) -> dict:
         info["vision_problem"] = embedded_projector_problem(path)
     info["profile_plain"] = profile_plain(path)          # converted without a routing profile: a slow GPU cache
     # the dense weights are a "dense" section, or a pack's own "gguf" section (Nemotron-H's packs)
-    missing = [n for n in ("meta", "experts", "experts.layout") if n not in sec]
+    dense_pack = "gguf" in sec and "experts" not in sec            # a dense model in its own GGUF section (Muse Glimmer): no experts to place
+    missing = [n for n in (("meta",) if dense_pack else ("meta", "experts", "experts.layout")) if n not in sec]
     if "dense" not in sec and "gguf" not in sec:
         missing.insert(1, "dense")
     if missing:
@@ -699,7 +700,7 @@ def basalt_info(path: str, size: int) -> dict:
         except (OSError, ValueError, AttributeError):
             info["meta_unreadable"] = True
     try:
-        layout = mf.read("experts.layout").decode("utf-8", "replace")
+        layout = mf.read("experts.layout").decode("utf-8", "replace") if "experts.layout" in sec else ""
         gu, d = set(), set()
         for line in layout.splitlines():
             f = line.split()

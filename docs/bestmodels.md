@@ -105,3 +105,11 @@ Per i Muse, L3Digital passa avanti alla regola (0 rifiuti); pfrdn ha l'indice pi
 - DeepSeek è stato provato a campione, il 30%.
 - La velocità è del motore a modello solo, con 600 W di limite di potenza della scheda; il caricamento a freddo da D: dura 200-500 secondi.
 - Le cifre dei produttori e della comunità sono riportate, non verificate.
+
+## Aggiornamento del 30 dicembre
+
+- **La colonna «Scrittura t/s» sopra è sbagliata per i Muse.** Era una mediana su risposte lunghe che mescolava testi molto prevedibili. Con una risposta da 900 token di conversazione e una di prosa
+  i Muse scrivono a circa 270 t/s e i Qwen4 a circa 560: i Muse sono circa 2 volte più lenti, non pari. La stessa macchina varia fino al 30% tra una sessione e l'altra.
+- **DeepSeek**: il pacco Mix-256G ha il drafter DSpark e ne accetta l'80-92% delle bozze, ma scrive a 8,4 t/s con e a 8,7 senza. Il Mix-128G non ha il drafter.
+- **Cancellati** (198,9 GB): Qwen4 SC117, Unbound, Base, Shockem, Swift; Muse STQ 3,00 e 3,50. **Spostati su E:**, con impronta verificata: Muse L3Digital e pfrdn.
+- Profili di caricamento a 262.144 token per i quattro modelli tenuti, messi a punto con prove sulla GPU: tutto in [`model-test/README.md`](../model-test/README.md).

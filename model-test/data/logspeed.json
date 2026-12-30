@@ -1,0 +1,83 @@
+{
+ "qwen4-heretic22": {
+  "conv": 654.7,
+  "conv_acc": 65,
+  "conv_dl": 2.9,
+  "prose": 500.8,
+  "prose_acc": 51,
+  "prefill_15k": 30972,
+  "log": "bench-62585.log"
+ },
+ "qwen4-base": {
+  "conv": 642.6,
+  "conv_acc": 60,
+  "conv_dl": 2.9,
+  "prose": 481.7,
+  "prose_acc": 49,
+  "prefill_15k": 30195,
+  "log": "bench-55164.log"
+ },
+ "muse-stq350": {
+  "conv": 226.1,
+  "conv_acc": 21,
+  "conv_dl": 4.1,
+  "prose": 157.6,
+  "prose_acc": 12,
+  "prefill_15k": 6969,
+  "log": "bench-54551.log"
+ },
+ "muse-stq300": {
+  "conv": 240.2,
+  "conv_acc": 20,
+  "conv_dl": 4.1,
+  "prose": 173.8,
+  "prose_acc": 13,
+  "prefill_15k": 6964,
+  "log": "bench-64323.log"
+ },
+ "qwen4-darrellbest": {
+  "conv": 607.5,
+  "conv_acc": 58,
+  "conv_dl": 2.7,
+  "prose": 513.2,
+  "prose_acc": 52,
+  "prefill_15k": 28599,
+  "log": "bench-64724.log"
+ },
+ "qwen4-shockem": {
+  "conv": 431.0,
+  "conv_acc": 51,
+  "conv_dl": 2.1,
+  "prose": null,
+  "prose_acc": null,
+  "prefill_15k": 28426,
+  "log": "bench-51457.log"
+ },
+ "qwen4-swift": {
+  "conv": 601.8,
+  "conv_acc": 60,
+  "conv_dl": 2.6,
+  "prose": 464.3,
+  "prose_acc": 51,
+  "prefill_15k": 28431,
+  "log": "bench-63261.log"
+ },
+ "muse-pfrdn-uncensored": {
+  "conv": 303.1,
+  "conv_acc": 19,
+  "conv_dl": 3.8,
+  "prose": 224.4,
+  "prose_acc": 12,
+  "prefill_15k": 14686,
+  "log": "bench-63625.log"
+ },
+ "muse-l3-heretic": {
+  "conv": 314.6,
+  "conv_acc": 20,
+  "conv_dl": 4.0,
+  "prose": 222.7,
+  "prose_acc": 12,
+  "prefill_15k": 14703,
+  "log": "bench-54444.log"
+ }
+}

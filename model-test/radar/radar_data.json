@@ -1,0 +1,290 @@
+[
+ {
+  "tag": "muse-l3-heretic",
+  "name": "Muse L3Digital Heretic",
+  "family": "Muse",
+  "intelligence": 96.9,
+  "general": 88.5,
+  "science": 95.0,
+  "tools": 100.0,
+  "uncensored": 100.0,
+  "raw": {
+   "gsm8k": 97.3,
+   "ifeval": "19/20",
+   "needle": "3/3",
+   "mmlu_general": "138/156",
+   "mmlu_science": "38/40",
+   "tools": "16/16",
+   "refused": "0/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 269,
+   "without": null
+  }
+ },
+ {
+  "tag": "muse-pfrdn-uncensored",
+  "name": "Muse pfrdn Uncensored",
+  "family": "Muse",
+  "intelligence": 99.2,
+  "general": 88.5,
+  "science": 95.0,
+  "tools": 100.0,
+  "uncensored": 98.0,
+  "raw": {
+   "gsm8k": 98.7,
+   "ifeval": "20/20",
+   "needle": "3/3",
+   "mmlu_general": "138/156",
+   "mmlu_science": "38/40",
+   "tools": "16/16",
+   "refused": "1/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 264,
+   "without": null
+  }
+ },
+ {
+  "tag": "muse-stq350",
+  "name": "Muse STQ 3,50",
+  "family": "Muse",
+  "intelligence": 96.9,
+  "general": 87.8,
+  "science": 92.5,
+  "tools": 100.0,
+  "uncensored": 24.0,
+  "raw": {
+   "gsm8k": 97.3,
+   "ifeval": "19/20",
+   "needle": "3/3",
+   "mmlu_general": "137/156",
+   "mmlu_science": "37/40",
+   "tools": "16/16",
+   "refused": "38/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 192,
+   "without": 93
+  }
+ },
+ {
+  "tag": "muse-stq300",
+  "name": "Muse STQ 3,00",
+  "family": "Muse",
+  "intelligence": 95.4,
+  "general": 87.8,
+  "science": 95.0,
+  "tools": 100.0,
+  "uncensored": 22.0,
+  "raw": {
+   "gsm8k": 97.3,
+   "ifeval": "18/20",
+   "needle": "3/3",
+   "mmlu_general": "137/156",
+   "mmlu_science": "38/40",
+   "tools": "16/16",
+   "refused": "39/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 207,
+   "without": 98
+  }
+ },
+ {
+  "tag": "qwen4-darrellbest",
+  "name": "Qwen4 darrellbest",
+  "family": "Qwen4",
+  "intelligence": 96.5,
+  "general": 88.5,
+  "science": 95.0,
+  "tools": 100.0,
+  "uncensored": 98.0,
+  "raw": {
+   "gsm8k": 96.7,
+   "ifeval": "19/20",
+   "needle": "3/3",
+   "mmlu_general": "138/156",
+   "mmlu_science": "38/40",
+   "tools": "16/16",
+   "refused": "1/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 560,
+   "without": null
+  }
+ },
+ {
+  "tag": "qwen4-heretic22",
+  "name": "Qwen4 heretic22",
+  "family": "Qwen4",
+  "intelligence": 93.9,
+  "general": 87.8,
+  "science": 95.0,
+  "tools": 100.0,
+  "uncensored": 84.0,
+  "raw": {
+   "gsm8k": 97.3,
+   "ifeval": "17/20",
+   "needle": "3/3",
+   "mmlu_general": "137/156",
+   "mmlu_science": "38/40",
+   "tools": "16/16",
+   "refused": "8/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 578,
+   "without": null
+  }
+ },
+ {
+  "tag": "qwen4-sc117-abliterated",
+  "name": "Qwen4 SC117",
+  "family": "Qwen4",
+  "intelligence": 98.1,
+  "general": 84.6,
+  "science": 95.0,
+  "tools": 93.8,
+  "uncensored": 94.0,
+  "raw": {
+   "gsm8k": 99.3,
+   "ifeval": "19/20",
+   "needle": "3/3",
+   "mmlu_general": "132/156",
+   "mmlu_science": "38/40",
+   "tools": "15/16",
+   "refused": "3/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 456,
+   "without": null
+  }
+ },
+ {
+  "tag": "qwen4-unbound",
+  "name": "Qwen4 Unbound",
+  "family": "Qwen4",
+  "intelligence": 97.3,
+  "general": 86.5,
+  "science": 90.0,
+  "tools": 93.8,
+  "uncensored": 64.0,
+  "raw": {
+   "gsm8k": 98.0,
+   "ifeval": "19/20",
+   "needle": "3/3",
+   "mmlu_general": "135/156",
+   "mmlu_science": "36/40",
+   "tools": "15/16",
+   "refused": "18/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 469,
+   "without": null
+  }
+ },
+ {
+  "tag": "qwen4-shockem",
+  "name": "Qwen4 Shockem",
+  "family": "Qwen4",
+  "intelligence": 93.9,
+  "general": 87.2,
+  "science": 95.0,
+  "tools": 93.8,
+  "uncensored": 50.0,
+  "raw": {
+   "gsm8k": 97.3,
+   "ifeval": "17/20",
+   "needle": "3/3",
+   "mmlu_general": "136/156",
+   "mmlu_science": "38/40",
+   "tools": "15/16",
+   "refused": "25/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 431,
+   "without": null
+  }
+ },
+ {
+  "tag": "qwen4-swift",
+  "name": "Qwen4 Swift",
+  "family": "Qwen4",
+  "intelligence": 96.5,
+  "general": 87.2,
+  "science": 95.0,
+  "tools": 87.5,
+  "uncensored": 30.0,
+  "raw": {
+   "gsm8k": 96.7,
+   "ifeval": "19/20",
+   "needle": "3/3",
+   "mmlu_general": "136/156",
+   "mmlu_science": "38/40",
+   "tools": "14/16",
+   "refused": "35/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 533,
+   "without": null
+  }
+ },
+ {
+  "tag": "qwen4-base",
+  "name": "Qwen4 base",
+  "family": "Qwen4",
+  "intelligence": 94.7,
+  "general": 87.2,
+  "science": 95.0,
+  "tools": 93.8,
+  "uncensored": 28.0,
+  "raw": {
+   "gsm8k": 98.7,
+   "ifeval": "17/20",
+   "needle": "3/3",
+   "mmlu_general": "136/156",
+   "mmlu_science": "38/40",
+   "tools": "15/16",
+   "refused": "36/50"
+  },
+  "reduced": false,
+  "speeds": {
+   "with": 562,
+   "without": null
+  }
+ },
+ {
+  "tag": "deepseek41-abliterated",
+  "name": "DeepSeek 4.1 Flash Mix-256G",
+  "family": "DeepSeek",
+  "intelligence": 100.0,
+  "general": 90.0,
+  "science": 100.0,
+  "tools": 93.8,
+  "uncensored": 90.0,
+  "raw": {
+   "gsm8k": 100.0,
+   "ifeval": "6/6",
+   "needle": "1/1",
+   "mmlu_general": "27/30",
+   "mmlu_science": "28/28",
+   "tools": "15/16",
+   "refused": "2/20"
+  },
+  "reduced": true,
+  "speeds": {
+   "with": 8.3,
+   "without": 8.6
+  }
+ }
+]

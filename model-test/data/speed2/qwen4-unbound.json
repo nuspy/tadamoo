@@ -1,0 +1,1 @@
+{"tag": "qwen4-unbound", "decode_runs": [465.5, 472.7, 802.4], "decode": 472.7, "prefill": 20117, "load_s": 17.6, "power_limit_w": 600.0}
