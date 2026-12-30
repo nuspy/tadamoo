@@ -12,6 +12,7 @@ import 'avatar_settings.dart';
 import 'capabilities_screen.dart';
 import 'chat_options.dart';
 import 'i18n.dart';
+import 'model_profile_screen.dart';
 import 'pc_power_screen.dart';
 import 'place.dart';
 import 'pskills_screen.dart';
@@ -230,6 +231,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (widget.settings.configured) ...[
           const Divider(height: 32),
           Text(Texts.t('set.more'), style: theme.textTheme.titleMedium),
+          ListTile(
+            key: const ValueKey('model-profile-tile'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.memory_outlined),
+            title: Text(Texts.t('mp.title')),
+            subtitle: Text(Texts.t('mp.sub')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ModelProfileScreen(api: Api(widget.settings)))),
+          ),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.auto_fix_high_outlined),
