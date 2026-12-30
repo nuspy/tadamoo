@@ -133,7 +133,7 @@ class Store(unittest.TestCase):
         self.assertTrue(profiles.path().is_file())
 
     def test_bad_values_are_refused(self):
-        for values in ({"engine.kv": "fp8"}, {"server.model": "x"}, {"server.port": 0}, "nope"):
+        for values in ({"engine.kv": "fp4"}, {"server.model": "x"}, {"server.port": 0}, "nope"):
             with self.assertRaises(ValueError, msg=values):
                 profiles.change({"action": "save", "name": "x", "values": values})
         with self.assertRaises(ValueError):

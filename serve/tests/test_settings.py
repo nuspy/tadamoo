@@ -47,7 +47,7 @@ class Rules(unittest.TestCase):
         bad = [("server", "port", 0), ("server", "port", 70000), ("server", "port", "80a"), ("server", "port", True),
                ("server", "max-running", 0), ("server", "max-running", 65), ("server", "vision", True),
                ("server", "vision", "maybe"), ("engine", "max-context", 0), ("engine", "max-context", 2**31),
-               ("engine", "max-context", 1.5), ("engine", "kv", "fp8"), ("engine", "kv", 8), ("engine", "spec", -1),
+               ("engine", "max-context", 1.5), ("engine", "kv", "fp4"), ("engine", "kv", 8), ("engine", "spec", -1),
                ("engine", "spec", 9), ("engine", "spec-min-p", 0.5),
                ("engine", "expert-cache", -1), ("engine", "expert-cache", "lots"), ("engine", "prefill", "auto:999"),
                ("engine", "prefill", -5), ("engine", "prefill", None), ("server", "alias", "x")]
@@ -185,7 +185,7 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(body["running"]["engine.spec"], 3)
         self.assertEqual(body["from_command_line"], ["engine.spec"])
         self.assertIn("engine.kv", body["fields"])
-        self.assertEqual(body["limits"]["kv"], ["fp16", "int8", "nvfp4", "k8v5", "k8v4"])
+        self.assertEqual(body["limits"]["kv"], ["fp16", "fp8", "int8", "nvfp4", "k8v5", "k8v4", "f32"])
         self.assertIn("started again", body["note"])
 
     def test_save(self):
@@ -198,7 +198,7 @@ class OverHttp(unittest.TestCase):
 
     def test_bad_values_are_400_and_change_nothing(self):
         before = Path(self.path).read_bytes()
-        for changes in ({"engine.kv": "fp8"}, {"server.max-running": 65}, {"server.model": "x"}, {}):
+        for changes in ({"engine.kv": "fp4"}, {"server.max-running": 65}, {"server.model": "x"}, {}):
             code, body, _ = self.post(changes)
             self.assertEqual(code, 400, changes)
             self.assertTrue(body["error"]["message"])

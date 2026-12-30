@@ -14,7 +14,8 @@ from serve.origin_guard import check_hostname
 from serve.config import RUNNING_MAX, REMOVED_ENGINE_KEYS, REMOVED_SERVER_KEYS, SIDE_SLOT_DEFAULT, SIDE_SLOT_MIN, build_parser, single_settings, read_config, ENTRY_OPTIONS, MODEL_OPTIONS
 from serve.engine.vision import VISION_MODES, vision_mode
 
-KV_MODES = ("fp16", "int8", "nvfp4", "k8v5", "k8v4")                    # the engine's --kv
+KV_MODES = ("fp16", "fp8", "int8", "nvfp4", "k8v5", "k8v4", "f32")      # the engine's --kv; each model takes its own of these
+KV_ENGINE_ONLY = ("fp8", "f32")                                         # the formats whose sizes only the engine knows, model by model
 KV_HOST = "host"                       # kv-resident's word for the models that keep the KV cells in RAM mapped into the GPU
 RENAMED_KV = {"q4_0": "nvfp4", "q4": "nvfp4"}                          # q4_0 left the engine; nvfp4 takes the same bytes per token
 SPEC_MAX = 8                                         # kVerifyMaxT: the longest verify window

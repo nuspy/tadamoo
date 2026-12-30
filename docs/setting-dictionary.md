@@ -1,6 +1,6 @@
 # Setting dictionary
 
-Everything of TaDaMoo that can be configured: 611 settings. Made by `tools/settings/gen.py` from the program itself; do not edit it by hand.
+Everything of TaDaMoo that can be configured: 612 settings. Made by `tools/settings/gen.py` from the program itself; do not edit it by hand.
 
 ## How to use it without reading it whole
 
@@ -46,7 +46,7 @@ This file is long. Never load all of it.
 - `chat_access.*` (9): What a new conversation may reach
 - `chat_billion.*` (3): Billion Context in a preset
 - `function.*` (32): How long each small job thinks
-- `load.*` (79): How a model is loaded (load profiles of the local engine)
+- `load.*` (80): How a model is loaded (load profiles of the local engine)
 - `strata.*` (9): How a model is loaded by Strata (RTX 20, 30, 40, AMD, Intel, Apple)
 - `load_profile.*` (3): The load profiles and the inference presets themselves
 - `voice.brain.*` (9): Who answers when the person speaks
@@ -1261,8 +1261,8 @@ This file is long. Never load all of it.
 ### load.engine.kv
 - tags: #load #caricamento #model #modello #engine #motore #profile #preset #kv
 - name: KV cache format / Formato della cache KV
-- what: Bytes per token: fp16 26 KB, int8 14 KB, k8v5 12.6 KB (experimental), k8v4 11 KB, nvfp4 8.5 KB (12 attention layers). On Hy4 Flash and Hy4.1-flash int8 and nvfp4 are experimental.
-- values: `e fp16,int8,nvfp4,k8v5,k8v4` one of fp16, int8, nvfp4, k8v5, k8v4
+- what: Bytes per token on Flash-Next and Qwen4: fp16 26 KB, int8 14 KB, k8v5 12.6 KB (experimental), k8v4 11 KB, nvfp4 8.5 KB (12 attention layers). Each model takes its own formats (fp8 on Muse Glimmer, Gemma 4, Hy4 Flash, Inkling, ERNIE, Mistral 5 Nano and DeepSeek); the list shows the ones of the selected model and its sizes come from the engine. On Hy4 Flash and Hy4.1-flash int8 and nvfp4 are experimental.
+- values: `e fp16,fp8,int8,nvfp4,k8v5,k8v4,f32` one of fp16, fp8, int8, nvfp4, k8v5, k8v4, f32
 - default: `"fp16"`
 - file: `profiles.json` → `load.<profile>.values.engine.kv`
 - read: `GET /api/profiles` `engine.kv`
@@ -1920,6 +1920,19 @@ This file is long. Never load all of it.
 - applies: when the model is loaded again with that profile
 - page: Models > the engine's tab (the Loader)
 - who: ask: the person confirms (settings_change_confirmed)
+
+### load.engine.draft-vocab
+- tags: #load #caricamento #model #modello #engine #motore #profile #preset #draft #vocab
+- name: Drafter token list (file) / Elenco dei token del drafter (file)
+- what: Qwen4-35B-A3B, Inkling 2 Mini and Mistral 5 Nano: the token list the drafter's head scores instead of the model's own, a file of ids; none = every token. Left empty, the engine uses the one shipped with the model.
+- values: `t 1024` text of at most 1024 characters
+- default: none
+- file: 
+- read: `GET /api/profiles` `engine.draft-vocab`
+- write: `POST /api/profiles` `$PROFILE`
+- applies: when the model is loaded again with that profile
+- page: Models > the engine's tab (the Loader)
+- who: agent
 
 ### load.engine.diag-batch-check
 - tags: #load #caricamento #model #modello #engine #motore #profile #preset #diagnostics

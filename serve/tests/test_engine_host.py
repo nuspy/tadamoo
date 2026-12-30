@@ -497,7 +497,7 @@ class Capabilities(unittest.TestCase):
     def test_values_are_checked(self):
         self.assertEqual(engines.check_values("strata", {"max_context": 4096, "kv": "int8", "spec": ""}, "qwen4exp"),
                          {"max_context": 4096, "kv": "int8"})
-        for bad in ({"max_context": 0}, {"kv": "fp8"}, {"max_context": True}, {"expert_cache": -1}, {"nope": 1}):
+        for bad in ({"max_context": 0}, {"kv": "fp4"}, {"max_context": True}, {"expert_cache": -1}, {"nope": 1}):
             with self.assertRaises(ValueError, msg=bad):
                 engines.check_values("strata", bad, "qwen4exp")
 

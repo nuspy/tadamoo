@@ -316,7 +316,7 @@ class OverHttp(unittest.TestCase):
         self.assertEqual(code, 200, body)
         self.assertIn("speed", body)
         self.assertEqual(body["slot_context"], 262144)
-        self.assertEqual(self.post("plan", {"values": {"engine.kv": "fp8"}})[0], 400)
+        self.assertEqual(self.post("plan", {"values": {"engine.kv": "fp4"}})[0], 400)
         self.assertEqual(self.post("plan", {"values": {"server.model": "x"}})[0], 400)
         self.assertEqual(json.loads(Path(self.path).read_text(encoding="utf-8")), cfgv2.v2(CONFIG))
 
@@ -356,7 +356,7 @@ class OverHttp(unittest.TestCase):
         self.wait_ready()
 
     def test_bad_values_are_400(self):
-        for values in ({"engine.kv": "fp8"}, {"engine.ple-io": "disk"}, {"engine.pool-workers": 0},
+        for values in ({"engine.kv": "fp4"}, {"engine.ple-io": "disk"}, {"engine.pool-workers": 0},
                        {"engine.resident-experts": "yes"}, {"server.model": "x"}):
             self.assertEqual(self.post("load", {"values": values})[0], 400, values)
         self.assertEqual(json.loads(Path(self.path).read_text(encoding="utf-8")), cfgv2.v2(CONFIG))

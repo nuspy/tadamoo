@@ -18,6 +18,8 @@ def system(vram_free):
 class Formats(unittest.TestCase):
     def test_every_format_has_its_sizes(self):
         for kv in settings.KV_MODES:
+            if kv in settings.KV_ENGINE_ONLY:        # sized by the engine, model by model
+                continue
             self.assertIn(kv, loader.KV_TOKEN_BYTES, kv)
             self.assertIn(kv, loader.KV_CELL_BYTES, kv)
         # per token: the twelve layers' cells and the state every format carries (indexer keys, page table, RoPE and scores)
@@ -159,7 +161,7 @@ class PageWiring(unittest.TestCase):
         html = (WEB / "index.html").read_text(encoding="utf-8")
         self.assertLess(html.index("web/kvram.js"), html.index("web/loader.js"))
         js = (WEB / "loader.js").read_text(encoding="utf-8")
-        self.assertIn('options: ["fp16", "int8", "nvfp4", "k8v5", "k8v4"]', js)
+        self.assertIn('options: ["fp16", "fp8", "int8", "nvfp4", "k8v5", "k8v4", "f32"]', js)
         self.assertIn('name: "kv-ram-auto", kind: "bool", virtual: true', js)
         self.assertLess(js.index('name: "kv-ram-auto"'), js.index('name: "engine.kv-resident"'))
 

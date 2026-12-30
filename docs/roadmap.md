@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 29/12/2026 03:24. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 30/12/2026 12:39. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 118 |
+| fatto | 119 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 13 |
+| non iniziato | 14 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2126,6 +2126,26 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 - Il processo che cerca la soluzione usa il modello laterale: la qualità della diagnosi dipende da lui.
 - Non provato dal vivo sull'app: serve un rilascio locale.
 
+### 176. Upstream v0.12.0 importato, prefill di Muse e cache KV per modello (fatto)
+
+30 dicembre. Importati i 541 commit di upstream (Qwen4, Muse, Mistral 5 Nano, Hy4 flash, DeepSeek, Gemma 4, Inkling, ERNIE, GLM) tenendo le nostre funzioni; commit locale ddb8d6c37, nessun push. Release locale fatta e Muse caricato dall'app.
+
+**Fatto e problemi risolti**
+
+- Motore compilato, 295 test CPU su 295 passati; corretti lo slot singolo scambiato per slot laterale, la scelta degli algoritmi del prefill e il margine dell'arbitro VRAM.
+- Il caricamento di Muse falliva per `prefill auto` (flag che il motore Muse rifiuta) e per un piano gonfiato di 4 GiB: la ricarica ora scarta i flag non accettati e il piano conta il prefill solo per Qwen4.
+- Il Caricamento offre `fp8` e mostra solo i formati KV del modello; per i modelli non Qwen i byte della cache li dà il motore (`--gpu-plan`). Provato su Muse, non su Gemma 4, Hy4 flash, Inkling, ERNIE, Mistral 5 Nano e DeepSeek (nessun loro file sul PC).
+
+**Decisioni e punti aperti**
+
+- Portare nel repository di sviluppo i due commit di TaDaMoo (outbox e a2a) che esistono solo nella copia dell'harness.
+- Lanciare i test GPU di Muse (carica circa 19 GB) e i due test GPU che falliscono: servono il tuo via libera, la voce è accesa.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- `qsa_prompt_union_parity` supera la soglia di circa il 2% sul caso split-D; `prefill_native_bf16_test` riceve «not supported» da cuBLASLt: cause non ancora confermate con una prova.
+- Il resto del piano di memoria (buffer, drafter) resta tarato su Qwen: per Muse stima ancora circa 22,9 GiB contro circa 20 misurati.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2738,6 +2758,14 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 - La GPU è occupata da Qwen4 (28,7 GB) e dalla voce: serve il tuo ok a scaricarli, e li ricarico prima delle 9:00 per il KDP.
 - Il pacchetto Ora passa da MXFP8 (28,5 GiB): qualità fedele al GGUF, dimensione e velocità no.
+
+### 177. Qwen4: un utente riferisce 1150 token/s, da noi circa 560-600 (non iniziato)
+
+30 dicembre. Da capire se la differenza viene dai valori di caricamento (`spec` da 1 a 8) o dalla misura (più richieste insieme, testo ripetitivo, altra scheda).
+
+**Decisioni e punti aperti**
+
+- Provare `spec` da 1 a 8 sul Qwen4 darrellbest: serve il tuo via libera (GPU accanto alla voce).
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

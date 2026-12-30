@@ -333,9 +333,86 @@ def effective(values: dict) -> dict:
 
 
 def with_model_context(values: dict, facts: dict | None) -> dict:
-    """The values with the context of an empty field: the longest the model declares in its file (what the start gives the engine too)."""
+    """The values with the context of an empty field: the longest the model declares in its file (what the start gives the engine too),
+    and the KV format the model's engine starts with when the field is empty."""
     longest = (facts or {}).get("context_length")
-    return {**values, "engine.max-context": int(longest)} if longest and (values or {}).get("engine.max-context") is None else values
+    out = {**values, "engine.max-context": int(longest)} if longest and (values or {}).get("engine.max-context") is None else values
+    formats = kv_formats(facts)
+    if formats and (out or {}).get("engine.kv") is None:
+        out = {**out, "engine.kv": formats["default"]}
+    return out
+
+
+def kv_formats(facts: dict | None) -> dict | None:
+    """The KV formats the model's engine takes ({"supported", "default", "experimental"}): the engine's own list for the architectures it
+    plans (facts["kv_engine"], loader_api.with_engine_kv), the Loader's for the Qwen ones; None when the architecture is unknown."""
+    engine = (facts or {}).get("kv_engine")
+    if engine:
+        return engine
+    formats = KV_PYTHON_FORMATS.get((facts or {}).get("arch"))
+    return {"supported": list(formats), "default": "fp16", "experimental": ["k8v5"]} if formats else None
+
+
+def kv_sizes(facts: dict | None, kvf: str) -> tuple[int, int, int]:
+    """(bytes of one token's KV, bytes one conversation holds whatever its length, bytes of one token's cells in the layers that stream)
+    in format `kvf`: the engine's own figures where it reported them for this model, else the Loader's tables."""
+    cost = (((facts or {}).get("kv_engine") or {}).get("cost") or {}).get(kvf)
+    if cost:
+        return cost["per_token"], cost["fixed"], cost["per_token"]
+    kvf = kvf if kvf in KV_TOKEN_BYTES else "fp16"
+    return KV_TOKEN_BYTES[kvf], SESSION_FIXED, ATTENTION_LAYERS * KV_CELL_BYTES[kvf]
+
+
+_engine_kv: dict = {}
+KV_PLAN_CONTEXT = 262144                # the context the engine is asked to plan at: its KV bytes are linear in it
+
+
+def with_engine_kv(facts: dict, engine_bin: str | None) -> dict:
+    """The facts with the engine's own KV report (`facts["kv_engine"]`: supported, default, experimental and, per format, the bytes of a
+    token and the fixed bytes of a conversation) for an architecture whose KV the Loader's tables do not size. One `--gpu-plan` run per
+    format, read again only when the engine binary or the model file changes. The facts as they were when the engine reports no KV
+    formats for the model or cannot be asked."""
+    path = (facts or {}).get("path")
+    if not path or not engine_bin or (facts or {}).get("arch") in KV_PYTHON_FORMATS or "kv_engine" in facts:
+        return facts
+    try:
+        key = (str(engine_bin), os.stat(engine_bin).st_mtime_ns, str(path), os.stat(path).st_mtime_ns)
+    except (OSError, TypeError):
+        return facts
+    if key not in _engine_kv:
+        _engine_kv.clear()
+        _engine_kv[key] = _ask_engine_kv(engine_bin, str(path))
+    report = _engine_kv[key]
+    return {**facts, "kv_engine": report} if report else facts
+
+
+def _ask_engine_kv(engine_bin: str, path: str) -> dict | None:
+    from serve.engine.vision import model_plan
+    try:
+        first = model_plan(engine_bin, path, None, [])
+    except ValueError:
+        return None
+    formats = first.get("kv")
+    if not isinstance(formats, dict) or not formats.get("supported"):
+        return None
+    cost = {}
+    for fmt in formats["supported"]:
+        try:
+            plan_kv = model_plan(engine_bin, path, None, ["--kv", fmt, "--max-context", str(KV_PLAN_CONTEXT)])
+            card = ((plan_kv.get("memory") or {}).get("cards") or [{}])[0].get("kv") or {}
+        except ValueError:
+            continue
+        per_token, full = card.get("per_token"), card.get("full")
+        if isinstance(per_token, int) and isinstance(full, int) and per_token > 0 and full >= per_token * KV_PLAN_CONTEXT:
+            cost[fmt] = {"per_token": per_token, "fixed": full - per_token * KV_PLAN_CONTEXT}
+    return {"supported": list(formats["supported"]), "default": formats.get("default") or formats["supported"][0],
+            "experimental": list(formats.get("experimental") or []), "cost": cost}
+
+
+def safe_kv(facts: dict | None) -> str:
+    """The smallest KV format the model takes: nvfp4 for the Qwen architectures, else the least bytes a token by the engine's figures."""
+    cost = ((facts or {}).get("kv_engine") or {}).get("cost") or {}
+    return min(cost, key=lambda k: cost[k]["per_token"]) if cost else "nvfp4"
 
 
 def context_missing(values: dict, facts: dict | None) -> bool:
@@ -359,16 +436,16 @@ def kv_auto_value(p: dict):
     return KV_HOST if auto.get("host") else auto.get("cells", 0)
 
 
-def kv_auto_cells(first: dict, v: dict) -> int:
+def kv_auto_cells(first: dict, v: dict, facts: dict | None = None) -> int:
     """The cells of each layer's KV that stay in VRAM when the Loader decides, from `first`, the plan with all the KV in
     VRAM: 0 (all of it) while that plan fits, else all but what the VRAM is short of, never fewer than KV_RESIDENT_MIN;
     0 as well for a format the engine cannot stream and for a context no longer than the cells a streamed layer keeps."""
-    kvf = v["engine.kv"] if v["engine.kv"] in KV_CELL_BYTES else "fp16"
+    kvf = v["engine.kv"]
     ctx = slot_context(v)
     short = max((x["need"] - x["have"] for x in first["problems"] if x["code"] == "vram" and x.get("have") is not None), default=0)
     if short <= 0 or kvf == "k8v4" or ctx <= KV_RESIDENT_MIN:
         return 0
-    keep = ctx - -(-short // (ATTENTION_LAYERS * KV_CELL_BYTES[kvf]))
+    keep = ctx - -(-short // kv_sizes(facts, kvf)[2])
     return 0 if keep >= ctx else max(KV_RESIDENT_MIN, keep)
 
 
@@ -465,6 +542,9 @@ def projector_path(choice, model_path: str) -> str | None:
 
 
 # ------------------------------------------------------------------------------------------------ control vectors
+KV_PYTHON_FORMATS = {"qwen4exp": ("fp16", "int8", "nvfp4", "k8v4", "k8v5"),     # the architectures whose KV the tables above size,
+                     "qwen35": ("fp16", "int8", "nvfp4", "k8v5"),                # with the formats their engine takes
+                     "qwen35moe": ("fp16", "int8", "nvfp4", "k8v5")}
 KV_HOST_ARCHS = frozenset({"mistral5", "museglimmer"})     # their --kv-resident takes `host`, never a number of cells
 PREFILL_ARCHS = frozenset({"qwen4exp"})                    # the architectures whose engine takes --prefill; the others read the prompt by their own chunking
 CVEC_ARCHS = frozenset({"qwen4exp", "deepseek41", "glm5next", "mistral5", "museglimmer"})   # the architectures whose engine takes an adapter
@@ -506,12 +586,15 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
         v = effective({**values, "engine.kv-resident": KV_HOST if short else 0})
     elif is_kv_auto(v["engine.kv-resident"]):             # the Loader decides: the plan with all the KV in VRAM says how much does not fit
         first = plan({**values, "engine.kv-resident": 0}, facts, system, holds, holds_vram, keep_share, correction)
-        auto_kv = kv_auto_cells(first, v)
+        auto_kv = kv_auto_cells(first, v, facts)
         v = effective({**values, "engine.kv-resident": auto_kv})
     holds = holds or {"ram": 0, "commit": 0}
     par = max(1, int(v["server.max-running"]))
     ctx = slot_context(v)
-    kvf = v["engine.kv"] if v["engine.kv"] in KV_TOKEN_BYTES else "fp16"
+    formats = kv_formats(facts)
+    kv_bad = formats is not None and v["engine.kv"] not in formats["supported"]
+    kvf = formats["default"] if kv_bad else v["engine.kv"]       # a format the model does not take is a problem below; its sizes are the default's
+    kv_token, kv_fixed, pool_cell = kv_sizes(facts, kvf)         # the K/V of one token, all layers, is pool_cell
     kv_notes = []
     spec = int(v["engine.spec"] or 0)
     mode = v["server.vision"]
@@ -523,7 +606,6 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     notes = []
     kv_in_ram = is_kv_host(v["engine.kv-resident"])
     kv_res = 0 if kv_in_ram else int(v["engine.kv-resident"] or 0)
-    pool_cell = ATTENTION_LAYERS * KV_CELL_BYTES[kvf]            # the K/V of one token, all layers
     vram_cells = max(kv_res, KV_RESIDENT_MIN)
     streamed = kv_res > 0 and kvf != "k8v4" and vram_cells < ctx
     if kv_res > 0 and kvf == "k8v4":
@@ -531,7 +613,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     elif kv_res > 0 and not streamed:
         notes.append({"code": "kv_fits", "cells": vram_cells})
     # the KV pool holds one conversation of the whole context; the other running requests take their cells from it as they grow
-    kv = KV_TOKEN_BYTES[kvf] * ctx - (pool_cell * (ctx - vram_cells) if streamed else 0) + SESSION_FIXED
+    kv = kv_token * ctx - (pool_cell * (ctx - vram_cells) if streamed else 0) + kv_fixed
     kv_host = pool_cell * ctx if streamed or kv_in_ram else 0
     if kv_in_ram:
         kv -= pool_cell * ctx
@@ -545,7 +627,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     # the technical session: one more session of its own, short context (the engine carves it like the others)
     side = side_context(v)
     side_streamed = streamed and side > vram_cells
-    side_kv = (KV_TOKEN_BYTES[kvf] * side - (pool_cell * (side - vram_cells) if side_streamed else 0) + SESSION_FIXED) if side else 0
+    side_kv = (kv_token * side - (pool_cell * (side - vram_cells) if side_streamed else 0) + kv_fixed) if side else 0
     if kv_in_ram:
         side_kv -= pool_cell * side
     kv += side_kv
@@ -555,7 +637,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     notes.extend(kv_notes)
     drafter = 0
     if facts.get("has_mtp") and spec >= 2:
-        cell = KV_CELL_BYTES["int8" if kvf == "k8v4" else kvf] + 128
+        cell = KV_CELL_BYTES["int8" if kvf == "k8v4" or kvf not in KV_CELL_BYTES else kvf] + 128
         drafter = facts["mtp_bytes"] + (ctx + side) * cell + spec * facts.get("n_vocab", 0) * 4
     projector = pick_projector(v["server.vision-projector"], facts)
     vision_vram = VISION_SIDECAR if str(mode).isdigit() else (ctx + 64) * 12 if mode == "dynamic" else 0
@@ -640,6 +722,8 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     ram_keep = keep_bytes(total, share)
     commit_keep = keep_bytes(limit, share)
     problems = []
+    if kv_bad:
+        problems.append({"code": "kv_format", "kv": v["engine.kv"], "supported": formats["supported"]})
     if vram_avail is not None:
         if ec in ("auto", 0, "0", None):
             if total_slots and slots < MIN_CACHE_SLOTS:               # a dense model has no expert cache to size
@@ -679,7 +763,7 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
         "engine_holds": {"ram": holds["ram"], "commit": holds["commit"], "vram": holds_vram},
         "unknown": [k for k, x in (("vram", vram_avail), ("ram", ram_avail), ("commit", commit_avail)) if x is None],
         "fits": not problems, "problems": problems,
-        "kv_bytes_per_token": KV_TOKEN_BYTES[kvf],
+        "kv_bytes_per_token": kv_token, "kv_formats": formats,
         "kv_auto": None if auto_kv is None else {"cells": auto_kv, **({"host": True} if kv_in_ram else {})},
         "kv_by_host": by_host,
         "vision_hold": {"release": released, "bytes": held if released else 0},
@@ -699,6 +783,11 @@ def problem_text(p: dict, lang: str = "en") -> str:
                 if lang == "it" else
                 f"Image input: the engine does not read this file's vision projector ({p['en']}) and would stop at "
                 "start. Set image input to “off”.")
+    if p["code"] == "kv_format":
+        taken = ", ".join(p["supported"])
+        return (f"Questo modello non prende la cache KV «{p['kv']}»: il suo motore accetta {taken}."
+                if lang == "it" else
+                f"This model does not take the KV cache format “{p['kv']}”: its engine accepts {taken}.")
     if p["code"] == "vram":
         return (f"Non entra in VRAM: servono {g(p['need'])} GiB (riserva compresa), ne sono liberi {g(p['have'])}. "
                 "Riduci il contesto, usa una cache KV più piccola (nvfp4), abbassa la riserva o spegni il drafter."
@@ -807,7 +896,8 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
     picked = pick_projector("auto", facts)
     vision = "dynamic" if picked and not picked["problem"] else "off"
     steps = [c for c in CONTEXT_STEPS if c >= min_context.minimum()]              # never a context under the least of a conversation
-    out = {"engine.max-context": steps[-1], "engine.kv": "nvfp4", "engine.prefill": "auto",
+    kv_safe = safe_kv(facts)
+    out = {"engine.max-context": steps[-1], "engine.kv": kv_safe, "engine.prefill": "auto",
            "engine.spec": 7 if mtp else 0, "engine.expert-cache": "auto",
            "engine.resident-experts": True, "engine.vram-elastic": True, "engine.vram-reserve-mib": reserve, "engine.ple-io": "direct",
            "engine.pool-workers": workers, "server.max-running": 1, "server.side-slot": 0,
@@ -826,15 +916,15 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
         if with_ram["fits"] and "ram" not in with_ram["unknown"]:
             out["engine.ple-io"] = "ram"
     ctx = out["engine.max-context"]
-    kv = KV_TOKEN_BYTES["nvfp4"] * ctx
+    kv = kv_sizes(facts, kv_safe)[0] * ctx
     reasons.update({
         "engine.max-context": (
             f"{ctx:,} tokens: the longest context that fits this PC with the rest of these values "
-            f"(KV cache {g(kv)} GiB in nvfp4)." if ctx < CONTEXT_STEPS[0] else
-            f"The model's full context; with nvfp4 its KV cache is {g(kv)} GiB.",
+            f"(KV cache {g(kv)} GiB in {kv_safe})." if ctx < CONTEXT_STEPS[0] else
+            f"The model's full context; with {kv_safe} its KV cache is {g(kv)} GiB.",
             f"{ctx:,} token: il contesto più lungo che ci sta su questo PC con gli altri valori (cache KV "
-            f"{gi(kv)} GiB in nvfp4).".replace(",", ".", 1) if ctx < CONTEXT_STEPS[0] else
-            f"Il contesto intero del modello; con nvfp4 la cache KV è di {gi(kv)} GiB."),
+            f"{gi(kv)} GiB in {kv_safe}).".replace(",", ".", 1) if ctx < CONTEXT_STEPS[0] else
+            f"Il contesto intero del modello; con {kv_safe} la cache KV è di {gi(kv)} GiB."),
     })
     if not fitted:
         reasons["engine.max-context"] = (
@@ -843,8 +933,8 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
             f"{ctx:,} token, il più corto: con quello che è libero ora non ci sta nessun contesto; chiudi altri "
             "programmi (la previsione dice cosa manca).".replace(",", ".", 1))
     reasons.update({
-        "engine.kv": ("nvfp4: the smallest KV cache, more VRAM left for experts.",
-                      "nvfp4: la cache KV più piccola, più VRAM per gli esperti."),
+        "engine.kv": (f"{kv_safe}: the smallest KV cache, more VRAM left for experts.",
+                      f"{kv_safe}: la cache KV più piccola, più VRAM per gli esperti."),
         "engine.prefill": ("auto: the prompt is read in large chunks that borrow expert-cache slots.",
                            "auto: il prompt si legge a blocchi grandi che prendono in prestito posti della cache esperti."),
         "engine.spec": (("7: the drafter proposes up to 6 tokens per step; the usual best speed." if mtp else

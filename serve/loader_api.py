@@ -41,6 +41,17 @@ def known_flags(svc) -> set[str] | None:
         return None
 
 
+def engine_bin_of(svc) -> str | None:
+    """The engine binary this server starts; None for the mock engine or when the arguments cannot be read."""
+    sup = sup_of(svc)
+    if sup.mock:
+        return None
+    try:
+        return sup._parse()[0].engine_bin
+    except (ValueError, SystemExit, AttributeError):
+        return None
+
+
 def unsupported(values: dict, known: set[str] | None) -> list[str]:
     """The Loader fields among `values` that would pass an engine flag the binary does not know."""
     if known is None:
@@ -136,18 +147,20 @@ def _same(a, b) -> bool:
 
 
 def facts_of(svc, model: str | None) -> dict:
-    """The sizes a plan uses: the running model's, or another .basalt file's (from its header)."""
+    """The sizes a plan uses: the running model's, or another .basalt file's (from its header), with the engine's own KV report for an
+    architecture the Loader does not size itself."""
     sup = sup_of(svc)
     running = (getattr(svc, "settings_info", None) or {}).get("model")
     if not model or _same(model, running) or _same(model, sup.facts.get("path")):
-        return sup.facts
+        return loader.with_engine_kv(sup.facts, engine_bin_of(svc))
     from serve import models
     try:
-        return models.facts_for(models.check_basalt(model))
+        facts = models.facts_for(models.check_basalt(model))
     except (OSError, KeyError) as e:
         raise ValueError(f"model: {model}: {e}") from None
     except ValueError as e:
         raise ValueError(f"model: {e}") from None
+    return loader.with_engine_kv(facts, engine_bin_of(svc))
 
 
 def with_projectors(facts: dict) -> dict:
@@ -245,7 +258,7 @@ def info(svc, lang: str = "en") -> dict:
         facts = facts_of(svc, config_model)
     except ValueError:
         out["plan"] = evaluate(svc, values, lang)
-        facts = sup.facts
+        facts = facts_of(svc, None)
     out["unsupported"] = unsupported({f: 1 for f in FIELD_NAMES}, known_flags(svc))
     out["unavailable"] = not_for_model(facts.get("arch"))
     out["drafters"] = drafter_choices(facts)
@@ -389,7 +402,7 @@ def autoload(svc) -> dict:
     """POST /api/loader/autoload: the Load with the Machine Default (else the default load profile): its voice functions are written to
     voice.json and, as for any Load, they load first and the model after. The Load's own answer with `profile`; Refused as `load` refuses."""
     from serve import profiles
-    facts = sup_of(svc).facts
+    facts = facts_of(svc, None)
     name = profiles.MACHINE_NAME if profiles.get_load(profiles.MACHINE_NAME) is not None else profiles.default_name()
     values = profiles.get_load(name, facts)
     if values is None:

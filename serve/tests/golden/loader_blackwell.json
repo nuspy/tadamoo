@@ -181,10 +181,12 @@
   "context_max": 262144,
   "kv": [
    "fp16",
+   "fp8",
    "int8",
    "nvfp4",
    "k8v5",
-   "k8v4"
+   "k8v4",
+   "f32"
   ],
   "ple_io": [
    "direct",
@@ -230,6 +232,7 @@
    "kv_auto": null,
    "kv_by_host": false,
    "kv_bytes_per_token": 8720,
+   "kv_formats": null,
    "notes": [],
    "parallel": 1,
    "problems": [],
@@ -455,6 +458,7 @@
    "kv_auto": null,
    "kv_by_host": false,
    "kv_bytes_per_token": 14480,
+   "kv_formats": null,
    "notes": [
     {
      "code": "side",
@@ -710,6 +714,7 @@
   "kv_auto": null,
   "kv_by_host": false,
   "kv_bytes_per_token": 14480,
+  "kv_formats": null,
   "model": {
    "context_length": 262144,
    "cvecs": [],
