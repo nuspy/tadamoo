@@ -2,6 +2,9 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (31/12, rm190): i rossi dei test chiusi. sdsa fp8: la causa non erano i pesi P ma la precisione della query e4m3 con punteggi grandi (verificato variando i dati); kernel invariato, limite del test portato a 4e-2. Console: test dei log riscritto sul nostro app.js. Metadati modelli: test legge README.technical.md, DeepSeek al pack 1214. Android: testo del test allineato. Colonne dei Connettori: il nome del blocco ignora il conteggio «(N)».
+- FATTO (31/12): nel registro delle capacità sono scritte `a2a` e `outbox`. In coda la revisione di entrambi (rm191).
+
 - IN CORSO (30/12, tua richiesta, rm190): i rossi dei test non si lasciano. Verificati: sdsa fp8 (c'era già, causa dedotta dal kernel FP8 di upstream), test console di upstream (il nostro app.js non è diviso come il loro), test dei metadati dei modelli (README), due test Android del pacchetto motore (falliscono anche senza la mia modifica). Aspetto la tua scelta per ciascuno.
 - VERIFICA (30/12, tua domanda): Outbox e A2A. L'A2A è stato scritto nel repository di sviluppo; l'Outbox nella copia di auto-sviluppo, ma a mano su master e non dalla catena (nessuna proposta, nessun `Self-*`, registro delle capacità vuoto). Il 30/12 l'ho ricopiato nello sviluppo. Aspetto le tue indicazioni su dove deve stare il lavoro e sul registro.
 

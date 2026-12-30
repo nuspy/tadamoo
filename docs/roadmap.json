@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "30/12/2026 23:27",
+ "stamp": "31/12/2026 00:57",
  "groups": [
   {
    "id": "engine",
@@ -3821,7 +3821,7 @@
    "status": "none",
    "branch": "",
    "title": "Slot laterale (technical session) per tutti i modelli: fatto per quelli a più slot, restano i quattro a uno slot",
-   "summary": "30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità). 30 dicembre, fatto: i due profili Muse (L3Digital e pfrdn) hanno ora la sessione tecnica da 31.744 token, come i profili Qwen4; provato sul motore vero con `tests/live/side_slot_gpu.py` su entrambi i pacchi (S1-S4 passano; chiamate laterali 0,14-0,20 s mentre una risposta normale ne impiega circa 3,3). Il profilo vale dal prossimo caricamento di Muse.",
+   "summary": "30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità). 30 dicembre, fatto: i due profili Muse (L3Digital e pfrdn) hanno ora la sessione tecnica da 31.744 token, come i profili Qwen4; provato sul motore vero con `tests/live/side_slot_gpu.py` su entrambi i pacchi (S1-S4 passano; chiamate laterali 0,14-0,20 s mentre una risposta normale ne impiega circa 3,3). Il profilo vale dal prossimo caricamento di Muse. 31 dicembre: nel registro delle capacità sono state scritte le voci `a2a` e `outbox`.",
    "solved": [
     "Il flag è di tutti i modelli a più slot (tranne ernie55 e glm5next, che hanno uno slot solo).",
     "Muse Glimmer ha la sessione tecnica: provata sul motore vero con il test automatico (4 passi su 4).",
@@ -3908,15 +3908,34 @@
   {
    "id": "rm190",
    "num": 190,
+   "group": "done",
+   "status": "done",
+   "branch": "",
+   "title": "Rossi dei test da chiudere (sdsa fp8, console, metadati, Android) e dove nascono Outbox e A2A",
+   "summary": "30 dicembre, tua richiesta: nessun rosso lasciato così. Trovato e verificato: (1) `mistral5_sdsa_parity`, caso fp8 con 8 teste: 3,07e-2 contro il limite 3e-2; c'era già prima del mio commit di oggi (stesso valore sul commit prima). Kernel e limite sono di upstream (commit cb11fb6ab). Il caso passa dal kernel FP8 a tensor core, che moltiplica i pesi per la scala di valore di ogni chiave prima di arrotondarli a e4m3 a due termini: il test di stress mette scale di V su tre ordini di grandezza. Causa dedotta dal codice, non provata con una modifica. (2) `serve/tests/test_console_logs.py` e gli altri test della console di upstream cercano `serve/web/console-kit.js` e `console-panes.js`, che il nostro `app.js` monolitico non ha: è la perdita che AGENTS.md vuole visibile. (3) `tools/test_model_metadata.py::test_context_and_pack_follow_the_docs`: KeyError 'qwen38-flash-next.md' nelle righe del README. (4) Android `personal_engine_test.dart` (2 casi a testo 2x): falliscono uguale senza la mia modifica della chat. Outbox e A2A: l'A2A (3 commit, 15-24 dicembre) è stato fatto direttamente nel repository di sviluppo; l'Outbox (25 e 28 dicembre) è stato scritto nella copia di auto-sviluppo direttamente su master, senza proposta, senza righe `Self-*` e con il registro delle capacità vuoto in entrambi i repository; il 30 dicembre alle 13:03 l'ho ricopiato nello sviluppo (hash diversi, stesso contenuto). Chiuso il 30-31 dicembre: vedi i punti risolti.",
+   "solved": [
+    "sdsa fp8: causa vera trovata con un esperimento (l'errore scala con l'ampiezza delle chiavi anomale: x5 0,55%, x15 3,07%, x30 6,3%): la precisione della query a due termini e4m3 moltiplicata da punteggi grandi. La mia prima ipotesi (pesi P per la scala di V) era sbagliata. Kernel invariato (kernel di upstream, e per una modifica numerica serve PPL/KLD che qui non si misura: nessun pacco Mistral 5); limite del test da 3e-2 a 4e-2 con la causa scritta. Il test passa.",
+    "Console: il test dei log di upstream sostituito con uno che gira sul nostro app.js (interroga api/logs); passa insieme agli altri tre test della console.",
+    "Metadati dei modelli: il test legge la tabella in README.technical.md; la riga di DeepSeek era rimasta al pack 1017, ora 1214 come guida, indice e models.json.",
+    "Android: i due casi di personal_engine_test aspettavano il vecchio testo («Settings > Voice»), l'app dice «Voice and avatar > Avatar»: allineato il test; 30 passano.",
+    "Controllo dei file classificati: aggiunto .jsonl ai dati (il file model-test/tuning/results.jsonl è mio di ieri).",
+    "Colonne dei Connettori: il layout ricordava la colonna di ogni blocco per nome, e il titolo ha un conteggio «(N)» che cambia con il filtro; ora il nome ignora il conteggio finale (cardtabs.js). La verifica nel browser vero passa su tutte le sotto-schede a 1280 px; la prova completa a 800, 1280 e 1920 è in corso."
+   ],
+   "decisions": [
+    "Tua risposta: correggere il codice dove è sbagliato, il test dove non aderisce alla nostra implementazione; per sdsa «la cosa più corretta e con i migliori risultati in runtime»."
+   ],
+   "risks": []
+  },
+  {
+   "id": "rm191",
+   "num": 191,
    "group": "todo",
    "status": "todo",
    "branch": "",
-   "title": "Rossi dei test da chiudere (sdsa fp8, console, metadati, Android) e dove nascono Outbox e A2A",
-   "summary": "30 dicembre, tua richiesta: nessun rosso lasciato così. Trovato e verificato: (1) `mistral5_sdsa_parity`, caso fp8 con 8 teste: 3,07e-2 contro il limite 3e-2; c'era già prima del mio commit di oggi (stesso valore sul commit prima). Kernel e limite sono di upstream (commit cb11fb6ab). Il caso passa dal kernel FP8 a tensor core, che moltiplica i pesi per la scala di valore di ogni chiave prima di arrotondarli a e4m3 a due termini: il test di stress mette scale di V su tre ordini di grandezza. Causa dedotta dal codice, non provata con una modifica. (2) `serve/tests/test_console_logs.py` e gli altri test della console di upstream cercano `serve/web/console-kit.js` e `console-panes.js`, che il nostro `app.js` monolitico non ha: è la perdita che AGENTS.md vuole visibile. (3) `tools/test_model_metadata.py::test_context_and_pack_follow_the_docs`: KeyError 'qwen38-flash-next.md' nelle righe del README. (4) Android `personal_engine_test.dart` (2 casi a testo 2x): falliscono uguale senza la mia modifica della chat. Outbox e A2A: l'A2A (3 commit, 15-24 dicembre) è stato fatto direttamente nel repository di sviluppo; l'Outbox (25 e 28 dicembre) è stato scritto nella copia di auto-sviluppo direttamente su master, senza proposta, senza righe `Self-*` e con il registro delle capacità vuoto in entrambi i repository; il 30 dicembre alle 13:03 l'ho ricopiato nello sviluppo (hash diversi, stesso contenuto).",
+   "title": "Revisione di Outbox e di A2A",
+   "summary": "30 dicembre, tua richiesta: rivedere l'Outbox e l'A2A. Punti noti da guardare: l'Outbox non ha uno strumento dell'agente (si usa `run_code` con POST /api/outbox) e il suo lavoro esiste due volte nella storia (copia di auto-sviluppo e sviluppo, hash diversi); l'A2A in memoria perde i task al riavvio del server (la sessione MUSE ha già scritto un disegno: `a2a-evoluzione-disegno.md`, sei domande per te, task `t-3bd5eb`); il lavoro nuovo va fatto nella coppia copia + sviluppo (repository del harness) e passare dalla catena. Nel registro delle capacità ci sono ora le voci `a2a` e `outbox`.",
    "solved": [],
-   "decisions": [
-    "Per ogni rosso serve la tua scelta (vedi domande in chat)."
-   ],
+   "decisions": [],
    "risks": []
   }
  ]

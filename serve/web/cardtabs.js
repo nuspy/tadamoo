@@ -192,7 +192,7 @@
     const count = new Map();
     return kids.map(k => {
       const h = k.id && !k.id.startsWith("ct-box-") ? null : k.querySelector("label, legend, summary, h2, h3, h4, h5, b");
-      const base = k.id && !k.id.startsWith("ct-box-") ? "#" + k.id : k.tagName + "|" + ((h || (/^(H\d|LEGEND|LABEL)$/.test(k.tagName) ? k : null) || { textContent: "" }).textContent || "").replace(/\s+/g, " ").trim().slice(0, 60);
+      const base = k.id && !k.id.startsWith("ct-box-") ? "#" + k.id : k.tagName + "|" + ((h || (/^(H\d|LEGEND|LABEL)$/.test(k.tagName) ? k : null) || { textContent: "" }).textContent || "").replace(/\s+/g, " ").replace(/\s*\(\d+\)\s*$/, "").trim().slice(0, 60);   // a count in the title is not part of the name
       count.set(base, (count.get(base) || 0) + 1);
       return base + "|" + count.get(base);
     });
