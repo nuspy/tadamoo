@@ -2,6 +2,11 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (30/12, tuo ordine): i due test GPU. `prefill_native_bf16_test` falliva per un operando non allineato (ora va a cublasGemmEx); `qsa_prompt_union_parity` generava i dati con distribuzioni che differiscono tra MSVC e Linux (ora dal generatore grezzo). Test dei Muse con pacco: variabile CMake `BASALT_MUSEGLIMMER_PACK`, 7 su 8 passano con il Muse Heretic; `museglimmer_draft` confronta con il riferimento di Meta.
+- FATTO (30/12, tuo ordine): prova dal tab dell'installazione da GitHub (decepticon di bittersecurity): indici coerenti, chiamata a freddo giusta, rimozione pulita; difetti del tab in roadmap rm180.
+- FATTO (30/12, tuo ordine): technical session misurata sul motore vero (roadmap rm179). Oggi ogni chiamata è isolata, riuso zero; una sessione che scorre non è più veloce e sposta le risposte (21 SI contro 13 sulle voci dubbie). Nota: con Muse (anche il profilo predefinito) lo slot laterale non esiste.
+- IN CODA (30/12, tuo ordine): tutti i modelli solo in formato basalt (rm181, serve decidere l'ambito) e NVFP4 per la KV di Mistral 5, ERNIE, DeepSeek e GLM-5 (rm182).
+
 - FATTO (30/12, tuo ordine): i due commit della copia dell'harness (outbox e a2a) sono nel repository di sviluppo (a7a9e4664 e c7fac21bb); il conflitto era solo nella riga di import di `serve/handler.py`. Scritto `docs/outbox.md`: come funziona, come lo usa un altro agente o sistema, e i dieci problemi trovati.
 - IN CODA (30/12, tuo ordine): sviluppare l'outbox, oggi solo un abbozzo. Da fare: un file danneggiato non deve far perdere i messaggi, pulizia dei messaggi letti, destinatario e chiavi per lettore, elenco con limite e «solo i nuovi», una pagina che li mostra, uno strumento per l'agente che li lascia, i test. Dettagli in `docs/outbox.md`, roadmap rm178.
 

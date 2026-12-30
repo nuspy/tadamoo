@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 30/12/2026 13:04. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 30/12/2026 13:40. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 119 |
+| fatto | 120 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 15 |
+| non iniziato | 18 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2136,15 +2136,31 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 - Il caricamento di Muse falliva per `prefill auto` (flag che il motore Muse rifiuta) e per un piano gonfiato di 4 GiB: la ricarica ora scarta i flag non accettati e il piano conta il prefill solo per Qwen4.
 - Il Caricamento offre `fp8` e mostra solo i formati KV del modello; per i modelli non Qwen i byte della cache li dà il motore (`--gpu-plan`). Provato su Muse, non su Gemma 4, Hy4 flash, Inkling, ERNIE, Mistral 5 Nano e DeepSeek (nessun loro file sul PC).
 - I due commit di TaDaMoo nella copia dell'harness (outbox e a2a) sono ora nel repository di sviluppo (a7a9e4664, c7fac21bb); spiegazione dell'outbox in `docs/outbox.md`.
-
-**Decisioni e punti aperti**
-
-- Lanciare i test GPU di Muse (carica circa 19 GB) e i due test GPU che falliscono: servono il tuo via libera, la voce è accesa.
+- `prefill_native_bf16_test`: un operando non allineato a 16 byte faceva dire «non supportato» a cuBLASLt; ora quel prodotto va a `cublasGemmEx` e lo dice una volta. `qsa_prompt_union_parity`: i dati del test erano generati con distribuzioni della libreria standard che danno valori diversi su Windows e su Linux; ora vengono dal generatore grezzo e le 14 prove passano (peggiore 0,00438 su 0,00498).
+- Test Muse con pacco: `-DBASALT_MUSEGLIMMER_PACK=file`, saltati se manca. Con il Muse Heretic passano 7 su 8; `museglimmer_draft` confronta con le uscite del riferimento di Meta e non può combaciare con un pacco rifinito.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
-- `qsa_prompt_union_parity` supera la soglia di circa il 2% sul caso split-D; `prefill_native_bf16_test` riceve «not supported» da cuBLASLt: cause non ancora confermate con una prova.
 - Il resto del piano di memoria (buffer, drafter) resta tarato su Qwen: per Muse stima ancora circa 22,9 GiB contro circa 20 misurati.
+
+### 179. Sessione tecnica: misure sul motore vero e confronto con una sessione che scorre (fatto)
+
+30 dicembre. Su Qwen4 con lo slot laterale acceso: le chiamate isolate leggono ognuna il proprio prompt (riuso zero, circa 100-160 ms per 800-1400 token); una sessione che scorre riusa tutta la storia ma legge gli stessi token nuovi, quindi non risparmia nulla; riempito lo slot (31.744) il motore non fa scorrere niente e manda la chiamata a uno slot normale.
+
+**Fatto e problemi risolti**
+
+- Chiamate isolate: 6 usi alternati e 5 dello stesso uso, nessun riuso; lettura 100-330 ms.
+- Sessione che scorre: riuso del 100% della storia fino a 31,5k token, lettura sempre dei soli token nuovi (circa 100 ms anche a 30k).
+- Compito di classificazione a 32 voci: chiare 100% in entrambe; sulle 16 dubbie le due modalità concordano 8 volte su 16 e la sessione che scorre risponde SI 21 volte contro 13.
+- A slot pieno la chiamata da 32.583 token è stata servita da uno slot normale (775 ms): lo slot di una conversazione sarebbe stato sporcato.
+
+**Decisioni e punti aperti**
+
+- Tenere le chiamate isolate (consigliato dalle misure) o far scorrere la sessione: decide la persona.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Un solo modello, un solo compito, temperatura 0: la misura sulla distorsione va ripetuta su altri compiti prima di fidarsene.
 
 ## Altri task da fare, senza riavviare TaDaMoo
 
@@ -2782,6 +2798,41 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 - Un file danneggiato oggi fa perdere tutti i messaggi senza dirlo.
 - Ogni deposito riscrive il file intero: con migliaia di messaggi diventa lento.
 - Nessun test e nessuna pagina: oggi i messaggi esistono solo se li scrive qualcuno a mano.
+
+### 180. Connettori: difetti trovati installando da GitHub dal tab (non iniziato)
+
+30 dicembre. Provato dal tab con decepticon di bittersecurity (provider GitHub, una skill installata e rimossa). Gli indici (index.json, installed.json, skills.md, cartella) restano coerenti, la chiamata a freddo trova e legge la skill; restano difetti nel tab.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il provider GitHub elenca al massimo 30 voci: il repository ne ha 333 SKILL.md.
+- Tre voci sono date per «server MCP» ma sono il client TUI e l'SDK del repository.
+- Dopo l'installazione la skill compare due volte: installata e ancora «da installare» (id diversi).
+- Sulle voci non installate c'è il pulsante «Spegni».
+- L'installazione chiede due pressioni entro 4 secondi: troppo stretto con un lettore di schermo o con un'automazione.
+- La finestra «Configura» di una skill dice «Questo server non legge variabili».
+- Una skill installata può contenere regole che contraddicono le tue (questa chiede un git worktree).
+
+### 181. Tutti i modelli solo in formato basalt: conversione, profili e pulizia (non iniziato)
+
+30 dicembre. I profili di caricamento puntano già tutti a file .basalt. Restano GGUF e safetensors di modelli di testo fuori dal formato (LM Studio in tre copie, Gemma 4, Nemotron, Muse base, modelli per il telefono, modelli della decisione e RAG): servono l'ambito e i checkpoint di partenza.
+
+**Decisioni e punti aperti**
+
+- Quali di questi (LM Studio, modelli del telefono, modelli piccoli della decisione, embedding del RAG) devono sparire e quali restano perché li usa un altro programma.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Molti convertitori partono da checkpoint HF non da GGUF già quantizzati: una conversione da Q6_K sarebbe una seconda quantizzazione.
+- Cancellare le copie in C:\Users\atain\.lmstudio rompe il provider LM Studio.
+
+### 182. NVFP4 per la cache KV di Mistral 5 Nano, ERNIE, DeepSeek e GLM-5 (non iniziato)
+
+30 dicembre. Mistral 5 ha il formato come parametro dei kernel (fp8 e int8): si aggiunge un terzo formato come per Muse e Gemma 4. DeepSeek ed ERNIE tengono righe compresse già in FP8/FP4 come il modello di riferimento. GLM-5 non ha il flag --kv.
+
+**Decisioni e punti aperti**
+
+- Da quale partire; nessun file di questi modelli è su questo PC, quindi la qualità (PPL/KLD) non si può misurare.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
