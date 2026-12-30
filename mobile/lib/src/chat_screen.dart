@@ -673,6 +673,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           margin: const EdgeInsets.symmetric(vertical: 4),
           child: ExpansionTile(
             dense: true,
+            onExpansionChanged: (open) { if (open) stickToEnd = false; },        // a box the person opened is read where it is, not left above the end the chat follows
             leading: const Icon(Icons.psychology_outlined, size: 20),
             title: Text(Texts.t('chat.reasoning'), style: theme.textTheme.bodyMedium),
             children: [
@@ -711,6 +712,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       margin: const EdgeInsets.symmetric(vertical: 3),
       child: ExpansionTile(
         dense: true,
+        onExpansionChanged: (open) { if (open) stickToEnd = false; },
         leading: Icon(b.status == 'failed' ? Icons.error_outline : b.status == 'ok' ? Icons.check_circle_outline : Icons.hourglass_empty, size: 18),
         title: Text('${b.name} · ${Texts.t('chat.tool.${b.status}')}', style: theme.textTheme.bodySmall),
         children: [

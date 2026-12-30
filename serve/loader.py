@@ -152,7 +152,7 @@ def model_facts(path: str | None) -> dict:
             vision_fix = None
     return {"name": meta.get("name") or Path(path).stem, "path": str(path), "experts_bytes": size("experts"),
             "n_layers": len(blobs), "n_expert": n_expert, "max_blob": max(blobs) if blobs else 0,
-            "dense_bytes": size("dense"), "head_bytes": tb("output.weight"),
+            "dense_bytes": size("dense") or (size("gguf") if "experts" not in mf.sections else 0), "head_bytes": tb("output.weight"),
             "has_mtp": "mtp/dense" in mf.sections, "has_dflash2": "dflash2" in mf.sections, "mtp_bytes": size("mtp/dense") + size("mtp/experts"),
             "n_vocab": int(shape[-1]) if shape else 0, "token_embd_bytes": tb("token_embd.weight"),
             "ple_bytes": tb("per_layer_token_embd.weight"), "mmproj_bytes": mmproj_bytes,
@@ -639,8 +639,10 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     problems = []
     if vram_avail is not None:
         if ec in ("auto", 0, "0", None):
-            if slots < MIN_CACHE_SLOTS:
+            if total_slots and slots < MIN_CACHE_SLOTS:               # a dense model has no expert cache to size
                 problems.append({"code": "vram", "need": fixed + MIN_CACHE_SLOTS * blob + reserve, "have": vram_avail})
+            elif not total_slots and fixed + reserve > vram_avail:
+                problems.append({"code": "vram", "need": fixed + reserve, "have": vram_avail})
         elif vram_need + reserve > vram_avail:
             problems.append({"code": "vram", "need": vram_need + reserve, "have": vram_avail})
     if ram_avail is not None and ram_need - lend > ram_avail - ram_keep:

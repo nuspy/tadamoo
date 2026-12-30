@@ -49,6 +49,15 @@ class Plan(unittest.TestCase):
         kv = lambda p: next(i["bytes"] for i in p["vram"]["items"] if i["key"] == "kv")   # noqa: E731
         self.assertEqual(kv(four), kv(one))
 
+    def test_a_dense_pack_has_no_expert_cache_to_size_and_fits_when_its_weights_and_cache_do(self):
+        dense = {**F, "experts_bytes": 0, "n_layers": 0, "n_expert": 0, "max_blob": 0, "profile_slots": 0, "has_profile": False, "has_mtp": False,
+                 "mtp_bytes": 0, "ple_bytes": 0, "mmproj_bytes": 0, "dense_bytes": 18 * GiB}
+        p = loader.plan({"engine.max-context": 262144, "engine.kv": "int8", "server.side-slot": 0}, dense, ROOMY)
+        self.assertTrue(p["fits"], p["problems"])
+        self.assertGreaterEqual(p["vram"]["need"], 18 * GiB)
+        small = loader.plan({"engine.max-context": 262144, "engine.kv": "int8", "server.side-slot": 0}, dense, {**ROOMY, "vram_free": 12 * GiB})
+        self.assertEqual([x["code"] for x in small["problems"]], ["vram"])
+
     def test_drafter_only_with_spec_2_or_more(self):
         drafter = lambda s: next(i["bytes"] for i in loader.plan({"engine.spec": s}, F, ROOMY)["vram"]["items"]  # noqa: E731
                                  if i["key"] == "drafter")
