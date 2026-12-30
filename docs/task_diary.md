@@ -2,6 +2,9 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- IN CORSO (30/12, tua richiesta, rm190): i rossi dei test non si lasciano. Verificati: sdsa fp8 (c'era già, causa dedotta dal kernel FP8 di upstream), test console di upstream (il nostro app.js non è diviso come il loro), test dei metadati dei modelli (README), due test Android del pacchetto motore (falliscono anche senza la mia modifica). Aspetto la tua scelta per ciascuno.
+- VERIFICA (30/12, tua domanda): Outbox e A2A. L'A2A è stato scritto nel repository di sviluppo; l'Outbox nella copia di auto-sviluppo, ma a mano su master e non dalla catena (nessuna proposta, nessun `Self-*`, registro delle capacità vuoto). Il 30/12 l'ho ricopiato nello sviluppo. Aspetto le tue indicazioni su dove deve stare il lavoro e sul registro.
+
 - MISURATO (30/12, rm185): scaricato e convertito il Muse originale di Meta con il suo drafter. Il test dei bit del drafter passa su questo pacco. Accettazione a `--spec` 16: prosa 13%, codice 35% (sull'Uncensored 29% e 37%). Il drafter dunque non accetta di più sul modello di Meta: l'ipotesi di partenza non regge sulla prosa. Prima di addestrare un drafter nuovo serve un confronto sugli stessi testi.
 
 - FATTO (30/12): sessione tecnica nei due profili Muse (31.744 token). Provata sul motore vero con il test automatico su Uncensored e su Heretic: le chiamate laterali rispondono in 0,14-0,20 s mentre una risposta normale gira (rm184).

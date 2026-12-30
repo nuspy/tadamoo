@@ -2,7 +2,7 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 30/12/2026 22:46. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 30/12/2026 23:27. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
@@ -2915,6 +2915,14 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Va verificato quale modello di embedding usa oggi il RAG e se Basalt ha già un percorso per gli embedding.
+
+### 190. Rossi dei test da chiudere (sdsa fp8, console, metadati, Android) e dove nascono Outbox e A2A (todo)
+
+30 dicembre, tua richiesta: nessun rosso lasciato così. Trovato e verificato: (1) `mistral5_sdsa_parity`, caso fp8 con 8 teste: 3,07e-2 contro il limite 3e-2; c'era già prima del mio commit di oggi (stesso valore sul commit prima). Kernel e limite sono di upstream (commit cb11fb6ab). Il caso passa dal kernel FP8 a tensor core, che moltiplica i pesi per la scala di valore di ogni chiave prima di arrotondarli a e4m3 a due termini: il test di stress mette scale di V su tre ordini di grandezza. Causa dedotta dal codice, non provata con una modifica. (2) `serve/tests/test_console_logs.py` e gli altri test della console di upstream cercano `serve/web/console-kit.js` e `console-panes.js`, che il nostro `app.js` monolitico non ha: è la perdita che AGENTS.md vuole visibile. (3) `tools/test_model_metadata.py::test_context_and_pack_follow_the_docs`: KeyError 'qwen38-flash-next.md' nelle righe del README. (4) Android `personal_engine_test.dart` (2 casi a testo 2x): falliscono uguale senza la mia modifica della chat. Outbox e A2A: l'A2A (3 commit, 15-24 dicembre) è stato fatto direttamente nel repository di sviluppo; l'Outbox (25 e 28 dicembre) è stato scritto nella copia di auto-sviluppo direttamente su master, senza proposta, senza righe `Self-*` e con il registro delle capacità vuoto in entrambi i repository; il 30 dicembre alle 13:03 l'ho ricopiato nello sviluppo (hash diversi, stesso contenuto).
+
+**Decisioni e punti aperti**
+
+- Per ogni rosso serve la tua scelta (vedi domande in chat).
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
