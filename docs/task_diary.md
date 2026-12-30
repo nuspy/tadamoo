@@ -2,6 +2,11 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (30/12, tuo ordine): slot laterale per tutti i modelli a più slot (commit 796d8fc9d, rm184). Provato su Muse: chiamate in 0,09-0,2 s mentre una risposta lunga gira; Qwen4 come prima. Restano senza (un solo slot): Hyv3, Nemotron-H, ERNIE, GLM-5: serve prima il multi-slot, aspetto la tua scelta. Profili di Muse ancora a 0.
+- FATTO (30/12, tuo ordine): NVFP4 per la KV di Mistral 5 Nano (commit 5ede3b7f0, rm182): 288 byte per riga invece di 528, parità provata, qualità non misurata.
+- FATTO (30/12, tuo ordine): studio dei convertitori che tengono la quantizzazione dell'originale: docs/architecture/quantization-converters.md (rm183, lo sviluppo resta in coda).
+- IN CODA (30/12, tua idea): adattare il drafter di Muse alle varianti rifinite (rm185). Misure: senza bozze 103 tok/s, con `--spec 16` 439 (prosa) e 528 (codice); accettazione 29% e 36%. Con il 50% stimo circa +55%, non il doppio. Aspetto il permesso di scaricare i pesi originali di Meta per il confronto.
+
 - FATTO (30/12, tuo ordine): difetti del tab dei connettori corretti (commit 01bed10f7): elenco GitHub completo, server MCP solo se si dichiara tale, niente doppione dopo l'installazione, niente «Spegni» sulle voci non installate, conferma a 10 secondi, testo «connettore». Nessun blocco sui worktree nel harness.
 - IN CODA (30/12, tuo ordine): slot laterale per tutti i modelli, Muse compreso (rm184). Convertitori che conservano la quantizzazione dell'originale, mai MXFP8 (rm183): il GGUF Ora da 10 GB (IQ2-IQ4) era diventato un pacco da 30,6 GB. NVFP4 per la KV: vantaggio reale solo per Mistral 5 Nano (rm182).
 

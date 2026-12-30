@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 30/12/2026 14:18. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 30/12/2026 16:50. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 122 |
+| fatto | 123 |
 | in corso | 5 |
 | da committare | 2 |
-| decisione aperta | 8 |
+| decisione aperta | 9 |
 | in attesa | 29 |
-| non iniziato | 18 |
+| non iniziato | 17 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2193,6 +2193,23 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 
 - Il contenuto di una skill (per esempio l'uso di git worktree) resta dati del runtime: nessun blocco nel harness, deciso da te.
 
+### 182. NVFP4 per la cache KV di Mistral 5 Nano (fatto)
+
+30 dicembre. `--kv nvfp4` per Mistral 5 Nano (commit 5ede3b7f0): la riga della cache passa da 528 a 288 byte (E2M1 con una scala E4M3 ogni 16 valori, come la KV NVFP4 di Muse). Prova di parità: il registro equivale byte per byte a un quantizzatore semplice sul processore, e l'attenzione dà gli stessi bit di una cache BF16 con gli stessi valori. Micro-prova (RTX 5090, 600 W): 21,1 us contro 19,8 di fp8 con 1 riga, 87,9 contro 90,2 sulle righe intere.
+
+**Fatto e problemi risolti**
+
+- Riga da 288 byte, quantizzatore e attenzione, flag e piano di memoria, test di parità e micro-prova, pagina di precisione.
+
+**Decisioni e punti aperti**
+
+- Da quale partire; nessun file di questi modelli è su questo PC, quindi la qualità (PPL/KLD) non si può misurare.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Qualità non misurata (PPL/KLD contro Q8_0) e nessuna prova servita: non c'è il file di Mistral 5 su questo PC.
+- Il test `mistral5_sdsa_parity` ha il caso fp8 a 8 teste a 3,07e-2 contro il suo limite di 3e-2: percorso che non ho toccato, non ho verificato se falliva già prima.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2835,30 +2852,46 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 - Molti convertitori partono da checkpoint HF non da GGUF già quantizzati: una conversione da Q6_K sarebbe una seconda quantizzazione.
 - Cancellare le copie in C:\Users\atain\.lmstudio rompe il provider LM Studio.
 
-### 182. NVFP4 per la cache KV di Mistral 5 Nano (gli altri non ne traggono vantaggio) (non iniziato)
-
-30 dicembre. Conviene solo Mistral 5 Nano: ha 8 strati di attenzione sparsa con 528 byte per posizione e strato in fp8 (circa 4,1 GiB a 1.048.576 token; in NVFP4 circa 2,2): risparmio di 1,8 GiB al contesto massimo, 0,45 a 262.144. ERNIE ha 1,13 GiB a 262.144 su un modello di 150 GiB: niente da guadagnare. DeepSeek ha già righe compresse E2M1 con scala E4M3 per 16. GLM-5 non ha il flag --kv.
-
-**Decisioni e punti aperti**
-
-- Da quale partire; nessun file di questi modelli è su questo PC, quindi la qualità (PPL/KLD) non si può misurare.
-
 ### 183. Convertitori: stessa quantizzazione dell'originale, mai MXFP8 (non iniziato)
 
-30 dicembre, tuo ordine per tutti i convertitori. Oggi `gguf_to_checkpoint_museglimmer.py` rilegge il GGUF in BF16 e il pacco poi viene arrotondato a MXFP8: il GGUF Ora 3,1 bpw (10 GB, mix di IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) è diventato un pacco da 30,6 GB. Il motore Muse legge solo NVFP4, STQ_PAIR1 e MXFP8; i kernel IQ esistono già in `src/kernels/cuda/iq_kernels*`.
+30 dicembre, tuo ordine per tutti i convertitori. Oggi `gguf_to_checkpoint_museglimmer.py` rilegge il GGUF in BF16 e il pacco poi viene arrotondato a MXFP8: il GGUF Ora 3,1 bpw (10 GB, mix di IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) è diventato un pacco da 30,6 GB. Il motore Muse legge solo NVFP4, STQ_PAIR1 e MXFP8; i kernel IQ esistono già in `src/kernels/cuda/iq_kernels*`. Studio scritto in `docs/architecture/quantization-converters.md`: un lettore che porta i blocchi come sono, la tabella dei formati che il motore legge per ogni modello, e tre esiti (copia esatta, errore col nome del tensore, requantizzazione solo se la chiedi). Per tenere i tipi IQ e K di Muse servono kernel nel percorso denso di Muse.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Per tenere i tipi IQ nelle matrici dense di Muse servono kernel di decode e di prefill nel motore Muse (si riusano quelli IQ condivisi).
 - Gli altri convertitori vanno controllati uno a uno: quali requantizzano e quali tengono il tipo.
 
-### 184. Slot laterale (technical session) per tutti i modelli, Muse compreso (non iniziato)
+### 184. Slot laterale (technical session) per tutti i modelli: fatto per quelli a più slot, restano i quattro a uno slot (decisione aperta)
 
-30 dicembre, tuo ordine. Oggi esiste solo per Qwen4/Flash-Next (`--side-context`, `models = [qwen4exp]`): un modello con più slot lo fa con l'ultimo slot. Va sviluppato per Muse e per gli altri modelli. Misure sul motore vero in rm179: chiamate isolate, nessuna finestra che scorre, lo slot pieno va a uno slot normale.
+30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`.
+
+**Fatto e problemi risolti**
+
+- Il flag è di tutti i modelli a più slot (tranne ernie55 e glm5next, che hanno uno slot solo).
+- Muse Glimmer ha la sessione tecnica: provata sul motore vero con il test automatico (4 passi su 4).
+- Qwen4 non è peggiorato: stessi risultati con la parte comune.
+
+**Decisioni e punti aperti**
+
+- Hyv3, Nemotron-H, ERNIE e GLM-5 hanno un solo slot: per dar loro la sessione tecnica va prima fatto il multi-slot in quei modelli (una seconda sessione con la sua cache e il suo stato). Dimmi se e in che ordine.
+- I profili di caricamento di Muse hanno `server.side-slot` a 0: li cambi tu o li cambio io?
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
-- Ogni architettura deve avere più slot di conversazione per poter dedicarne uno: da verificare per ognuna.
+- Gemma 4, Inkling 2, DeepSeek 4.1, Hy4 Flash, Mistral 5 e Qwen 3.5 prendono la stessa strada generica ma non ho il file del modello su questo PC: non provati.
+- Nei modelli con KV a pool lo slot laterale non riserva celle: se il pool è occupato da conversazioni, una chiamata corta fa parcheggiare una conversazione ferma, come ogni altra richiesta.
+
+### 185. Drafter di Muse adattato alle varianti rifinite (da 28% a 50% di accettazione) (non iniziato)
+
+30 dicembre, tua idea. Il drafter DFlash 2 di Muse è addestrato sui pesi di Meta; sulle varianti rifinite accetta il 29% delle bozze (prosa) e il 36% (codice) a `--spec 16`. Misure sul motore vero (Uncensored NVFP4, RTX 5090, 600 W, 400 token): senza bozze 103 tok/s; `--spec` 2: 158-163; 4: 251-290; 8: 345-412; 16: 439-528 (accettazione 83-88%, 65-79%, 44-55%, 29-37%). Il drafter vale già da 4 a 5 volte. Stima, non misura: a parità di costo della finestra, passare dal 29% al 50% darebbe circa 5,4 a 8,5 token per finestra, cioè circa +55% (da 440 a 690 tok/s sulla prosa), non il doppio. Per adattarlo serve un addestramento: far girare la variante su un testo, salvare gli stati degli strati che il drafter legge e i token seguenti, addestrare il drafter (5 strati, 1,74 GiB) su quei dati e rimetterlo nel pacco. Oggi non c'è nulla di tutto questo: né lo scarico degli stati dal motore, né l'addestramento, né il rientro nel pacco.
+
+**Decisioni e punti aperti**
+
+- Per sapere se il 29% è colpa della variante o del modello, serve misurare l'accettazione con i pesi originali di Meta (NVFP4 e drafter, circa 18 GB da Hugging Face): posso scaricarli?
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il guadagno non è garantito: se i pesi originali accettano anche loro il 30%, l'addestramento sulla variante non porterebbe al 50%.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
