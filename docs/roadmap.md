@@ -2,7 +2,7 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 30/12/2026 12:39. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 30/12/2026 13:04. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
@@ -11,7 +11,7 @@ _Aggiornato il 30/12/2026 12:39. Generato da `docs/roadmap.json`: non si modific
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 14 |
+| non iniziato | 15 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2135,10 +2135,10 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 - Motore compilato, 295 test CPU su 295 passati; corretti lo slot singolo scambiato per slot laterale, la scelta degli algoritmi del prefill e il margine dell'arbitro VRAM.
 - Il caricamento di Muse falliva per `prefill auto` (flag che il motore Muse rifiuta) e per un piano gonfiato di 4 GiB: la ricarica ora scarta i flag non accettati e il piano conta il prefill solo per Qwen4.
 - Il Caricamento offre `fp8` e mostra solo i formati KV del modello; per i modelli non Qwen i byte della cache li dà il motore (`--gpu-plan`). Provato su Muse, non su Gemma 4, Hy4 flash, Inkling, ERNIE, Mistral 5 Nano e DeepSeek (nessun loro file sul PC).
+- I due commit di TaDaMoo nella copia dell'harness (outbox e a2a) sono ora nel repository di sviluppo (a7a9e4664, c7fac21bb); spiegazione dell'outbox in `docs/outbox.md`.
 
 **Decisioni e punti aperti**
 
-- Portare nel repository di sviluppo i due commit di TaDaMoo (outbox e a2a) che esistono solo nella copia dell'harness.
 - Lanciare i test GPU di Muse (carica circa 19 GB) e i due test GPU che falliscono: servono il tuo via libera, la voce è accesa.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
@@ -2766,6 +2766,22 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 **Decisioni e punti aperti**
 
 - Provare `spec` da 1 a 8 sul Qwen4 darrellbest: serve il tuo via libera (GPU accanto alla voce).
+
+### 178. Outbox: da abbozzo a casella vera (non iniziato)
+
+30 dicembre. L'outbox (messaggi che TaDaMoo lascia per Buddy o per altri agenti) funziona per un lettore che chiede ogni tanto, ma è un abbozzo. Problemi elencati in `docs/outbox.md`.
+
+**Decisioni e punti aperti**
+
+- Destinatario per ogni messaggio e chiavi che vedono solo i propri.
+- Pulizia dei messaggi letti, e come si chiede «solo i nuovi» o «al massimo N».
+- Se `count` senza chiave resta anche sul listener del telefono.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Un file danneggiato oggi fa perdere tutti i messaggi senza dirlo.
+- Ogni deposito riscrive il file intero: con migliaia di messaggi diventa lento.
+- Nessun test e nessuna pagina: oggi i messaggi esistono solo se li scrive qualcuno a mano.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

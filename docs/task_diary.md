@@ -2,6 +2,9 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (30/12, tuo ordine): i due commit della copia dell'harness (outbox e a2a) sono nel repository di sviluppo (a7a9e4664 e c7fac21bb); il conflitto era solo nella riga di import di `serve/handler.py`. Scritto `docs/outbox.md`: come funziona, come lo usa un altro agente o sistema, e i dieci problemi trovati.
+- IN CODA (30/12, tuo ordine): sviluppare l'outbox, oggi solo un abbozzo. Da fare: un file danneggiato non deve far perdere i messaggi, pulizia dei messaggi letti, destinatario e chiavi per lettore, elenco con limite e «solo i nuovi», una pagina che li mostra, uno strumento per l'agente che li lascia, i test. Dettagli in `docs/outbox.md`, roadmap rm178.
+
 - FATTO IN LOCALE, DA RILASCIARE (30/12, tuo ordine «fai anche l'FP8 per la cache KV per gli altri modelli»): il Caricamento offre `fp8` (e `f32`, che il motore elenca per Hy4 flash) e mostra solo i formati KV che il modello scelto accetta. Per i modelli che il Caricamento non calcola da sé (tutti tranne Qwen4 e Qwen3.x) i byte della cache vengono dal motore stesso (`basalt --gpu-plan`, una chiamata per formato, in cache finché cambiano il file o il motore). Un formato che il modello non prende è un problema del piano, con l'elenco di quelli che prende; il formato di partenza e quello dei «valori sicuri» seguono il modello. Provato sul file vero di Muse (cache a 262.144 token in int8: 1,95 GiB invece di 3,66; fp8 1,84). NON provato su Gemma 4, Hy4 flash, Inkling, ERNIE, Mistral 5 Nano e DeepSeek: sul PC non c'è nessun loro file, il codice legge la risposta del motore e basta. Il resto del piano (buffer, drafter) resta tarato su Qwen. Sei test usavano `fp8` come esempio di valore non valido: ora usano `fp4`.
 - DA CHIARIRE (30/12): un utente riferisce 1150 token/s con Qwen4-35B-A3B; da noi circa 560-600 su questa scheda con `spec 7`. Da provare con `spec` da 1 a 8, solo con il tuo via libera (GPU accanto alla voce).
 
