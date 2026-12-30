@@ -111,4 +111,14 @@ if(BUILD_TESTING)
   target_link_libraries(museglimmer_stq_prompt_parity PRIVATE museglimmer_kernels kernels kernels_cpu ${_gpu_runtime_target})
   basalt_gpu_test(NAME museglimmer_stq_prompt_parity COMMAND museglimmer_stq_prompt_parity)
   set_tests_properties(museglimmer_stq_prompt_parity PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+  # the tests that read a pack: it is the .basalt file of a Muse Glimmer (configure with -DBASALT_MUSEGLIMMER_PACK=FILE); without one they
+  # exit 77 and are skipped. The drafter tests want a pack that carries its drafter.
+  set(BASALT_MUSEGLIMMER_PACK "" CACHE FILEPATH "a Muse Glimmer .basalt pack, for the tests that read one")
+  foreach(_t museglimmer_adapter museglimmer_forward museglimmer_draft museglimmer_skip_resume museglimmer_batch_draft
+             museglimmer_kv_state museglimmer_attn_w4a4 museglimmer_vision_pack)
+    set_tests_properties(${_t} PROPERTIES SKIP_RETURN_CODE 77)
+    if(BASALT_MUSEGLIMMER_PACK)
+      set_property(TEST ${_t} APPEND PROPERTY ENVIRONMENT "BASALT_MUSEGLIMMER_PACK=${BASALT_MUSEGLIMMER_PACK}")
+    endif()
+  endforeach()
 endif()
