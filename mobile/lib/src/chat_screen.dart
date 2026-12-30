@@ -56,6 +56,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final List<_Attached> attached = [];
   String uploading = '';
   bool stickToEnd = true;
+  bool _farFromEnd = false;                                // more than 20 lines of text lie below what is in view: the button to the end shows
   bool _dictKeep = false;                                  // the microphone was held on: it stays on after a message is sent
   String _dictBefore = '';                                 // what was in the box when the dictation began: the words are added after it
   Timer? _micHold;
@@ -76,6 +77,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     widget.voice.addListener(_changed);
     scroll.addListener(() {
       if (scroll.hasClients) stickToEnd = scroll.position.maxScrollExtent - scroll.offset < 160;
+      _checkFar();
     });
     if (widget.sessionId != null) ctl.open(widget.sessionId!);
     input.addListener(_warmPlace);
@@ -121,9 +123,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// How tall a line of the chat is, as the text is drawn (the phone's text size counted).
+  double _lineHeight() {
+    final st = Theme.of(context).textTheme.bodyMedium;
+    return (st?.fontSize ?? 14) * (st?.height ?? 1.4) * MediaQuery.textScalerOf(context).scale(1);
+  }
+
+  void _checkFar() {
+    if (!scroll.hasClients || !mounted) return;
+    final far = scroll.position.maxScrollExtent - scroll.position.pixels > 20 * _lineHeight();
+    if (far != _farFromEnd) setState(() => _farFromEnd = far);
+  }
+
+  /// Takes the chat quickly to its end and goes on following it from there.
+  Future<void> _toEnd() async {
+    if (!scroll.hasClients) return;
+    stickToEnd = true;
+    await scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+    if (scroll.hasClients) scroll.jumpTo(scroll.position.maxScrollExtent);
+  }
+
   void _changed() {
     if (!mounted) return;
     setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkFar());
     final heard = widget.voice.speechProblem;
     if (heard != null) {
       widget.voice.speechProblem = null;
@@ -583,7 +606,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         Expanded(
           child: ctl.items.isEmpty
               ? Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(Texts.t('chat.empty'), textAlign: TextAlign.center)))
-              : ListView.builder(
+              : Stack(children: [Positioned.fill(child: ListView.builder(
                   controller: scroll,
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   itemCount: ctl.items.length + (ctl.busy ? 1 : 0),
@@ -591,7 +614,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     if (i >= ctl.items.length) return Padding(padding: const EdgeInsets.all(12), child: Row(children: [const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 10), Text(Texts.t('chat.working'))]));
                     return i == _lastAnswer() ? KeyedSubtree(key: lastAnswerKey, child: _item(ctl.items[i])) : _item(ctl.items[i]);
                   },
-                ),
+                )),
+                if (_farFromEnd)
+                  Positioned(
+                    right: 14,
+                    bottom: 14,
+                    child: Material(
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      elevation: 3,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        key: const ValueKey('chat-down'),
+                        tooltip: Texts.t('chat.down'),
+                        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                        icon: const Icon(Icons.arrow_downward),
+                        onPressed: _toEnd,
+                      ),
+                    ),
+                  ),
+              ]),
         ),
         _composer(),
       ]),

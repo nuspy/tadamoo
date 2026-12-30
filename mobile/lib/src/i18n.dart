@@ -140,6 +140,7 @@ class Texts {
     'set.saved': ['Salvato.', 'Saved.'],
     'set.tailscale': ['Serve Tailscale sul telefono, con lo stesso account del PC (Play Store). Senza, il PC non si raggiunge.', 'This phone needs Tailscale, signed in to the same account as the PC (Play Store). Without it the PC cannot be reached.'],
     'set.tailscale.open': ['Apri Tailscale', 'Open Tailscale'],
+    'chat.down': ['Vai in fondo alla chat', 'Scroll to the end of the chat'],
     'mp.title': ['Modello e profilo', 'Model and profile'],
     'mp.sub': ['Scegli quale profilo di caricamento usa il PC', 'Choose which load profile the PC uses'],
     'mp.now': ['Modello in uso sul PC', 'Model in use on the PC'],

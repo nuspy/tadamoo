@@ -58,6 +58,7 @@ class ThinkingAtTheEnd extends WritingServer {
 
 void main() {
   setUp(() => Texts.use('en'));
+  downButtonTests();
 
   testWidgets('a reasoning box the person opened while the answer is being written stays open as the words keep coming', (t) async {
     final reporter = FlutterError.onError;
@@ -112,6 +113,42 @@ void main() {
       await t.pump(const Duration(milliseconds: 400));
     }
     expect(position().pixels, stays, reason: 'it was not taken to the end again');
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 1));
+  });
+}
+
+void downButtonTests() {
+  testWidgets('a round button with a down arrow shows only while more than 20 lines lie below what is in view, and takes the chat to its end', (t) async {
+    final reporter = FlutterError.onError;
+    FlutterError.onError = (d) { if (!'${d.exception}'.contains('overflowed')) reporter!(d); };
+    addTearDown(() => FlutterError.onError = reporter);
+    t.view.physicalSize = const Size(360 * 3, 800 * 3);
+    t.view.devicePixelRatio = 3;
+    addTearDown(t.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final settings = await AppSettings.load(secrets: FakeSecretStore());
+    final api = ThinkingAtTheEnd(settings);
+    await t.pumpWidget(MaterialApp(home: ChatScreen(api: api, settings: settings, voice: Voice(settings), sessionId: 's1')));
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 400));
+    }
+    final button = find.byKey(const ValueKey('chat-down'));
+    ScrollPosition position() => t.state<ScrollableState>(find.byType(Scrollable).first).position;
+    expect(button, findsNothing, reason: 'the chat is at its end');
+    await t.drag(find.byType(ListView).first, const Offset(0, 120));       // a little up: fewer than 20 lines below
+    await t.pump(const Duration(milliseconds: 100));
+    expect(button, findsNothing, reason: 'about 5 lines from the end');
+    await t.drag(find.byType(ListView).first, const Offset(0, 700));       // well up
+    await t.pump(const Duration(milliseconds: 100));
+    expect(button, findsOneWidget, reason: 'far from the end');
+    expect(t.getSize(button).width, greaterThanOrEqualTo(48));
+    await t.tap(button);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(position().maxScrollExtent - position().pixels, lessThan(5), reason: 'the click took the chat to its end');
+    expect(button, findsNothing, reason: 'and the button went');
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(seconds: 1));
   });
