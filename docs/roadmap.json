@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "30/12/2026 13:44",
+ "stamp": "30/12/2026 14:18",
  "groups": [
   {
    "id": "engine",
@@ -3745,21 +3745,22 @@
   {
    "id": "rm180",
    "num": 180,
-   "group": "todo",
-   "status": "none",
+   "group": "done",
+   "status": "done",
    "branch": "",
-   "title": "Connettori: difetti trovati installando da GitHub dal tab",
-   "summary": "30 dicembre. Provato dal tab con decepticon di bittersecurity (provider GitHub, una skill installata e rimossa). Gli indici (index.json, installed.json, skills.md, cartella) restano coerenti, la chiamata a freddo trova e legge la skill; restano difetti nel tab.",
-   "solved": [],
+   "title": "Connettori: difetti del tab trovati installando da GitHub, corretti",
+   "summary": "30 dicembre. Corretti i difetti trovati provando decepticon dal tab (commit 01bed10f7), con i test.",
+   "solved": [
+    "Il provider GitHub elenca fino a 600 skill (prima 30 su 333) e legge il file solo delle prime 30 per la descrizione.",
+    "Un pacchetto è un «server MCP» solo se nome, descrizione o parole chiave dicono MCP o dipende da una libreria di server MCP: il client TUI e l'SDK non lo sono più.",
+    "Quanto installato da un provider non compare più tra le cose da installare.",
+    "Le voci non installate non hanno più il pulsante «Spegni».",
+    "L'installazione e la rimozione restano armate 10 secondi invece di 4.",
+    "La finestra di configurazione dice «connettore», non «server»."
+   ],
    "decisions": [],
    "risks": [
-    "Il provider GitHub elenca al massimo 30 voci: il repository ne ha 333 SKILL.md.",
-    "Tre voci sono date per «server MCP» ma sono il client TUI e l'SDK del repository.",
-    "Dopo l'installazione la skill compare due volte: installata e ancora «da installare» (id diversi).",
-    "Sulle voci non installate c'è il pulsante «Spegni».",
-    "L'installazione chiede due pressioni entro 4 secondi: troppo stretto con un lettore di schermo o con un'automazione.",
-    "La finestra «Configura» di una skill dice «Questo server non legge variabili».",
-    "Una skill installata può contenere regole che contraddicono le tue (questa chiede un git worktree)."
+    "Il contenuto di una skill (per esempio l'uso di git worktree) resta dati del runtime: nessun blocco nel harness, deciso da te."
    ]
   },
   {
@@ -3769,7 +3770,7 @@
    "status": "none",
    "branch": "",
    "title": "Tutti i modelli solo in formato basalt: conversione, profili e pulizia",
-   "summary": "30 dicembre. I profili di caricamento puntano già tutti a file .basalt. Restano GGUF e safetensors di modelli di testo fuori dal formato (LM Studio in tre copie, Gemma 4, Nemotron, Muse base, modelli per il telefono, modelli della decisione e RAG): servono l'ambito e i checkpoint di partenza.",
+   "summary": "30 dicembre. I profili puntano già tutti a file .basalt. Regola nuova (tua): la conversione conserva la quantizzazione dell'originale, mai MXFP8 o altro 8 bit. Restano GGUF e safetensors di modelli di testo fuori dal formato: serve l'ambito.",
    "solved": [],
    "decisions": [
     "Quali di questi (LM Studio, modelli del telefono, modelli piccoli della decisione, embedding del RAG) devono sparire e quali restano perché li usa un altro programma."
@@ -3785,13 +3786,42 @@
    "group": "todo",
    "status": "none",
    "branch": "",
-   "title": "NVFP4 per la cache KV di Mistral 5 Nano, ERNIE, DeepSeek e GLM-5",
-   "summary": "30 dicembre. Mistral 5 ha il formato come parametro dei kernel (fp8 e int8): si aggiunge un terzo formato come per Muse e Gemma 4. DeepSeek ed ERNIE tengono righe compresse già in FP8/FP4 come il modello di riferimento. GLM-5 non ha il flag --kv.",
+   "title": "NVFP4 per la cache KV di Mistral 5 Nano (gli altri non ne traggono vantaggio)",
+   "summary": "30 dicembre. Conviene solo Mistral 5 Nano: ha 8 strati di attenzione sparsa con 528 byte per posizione e strato in fp8 (circa 4,1 GiB a 1.048.576 token; in NVFP4 circa 2,2): risparmio di 1,8 GiB al contesto massimo, 0,45 a 262.144. ERNIE ha 1,13 GiB a 262.144 su un modello di 150 GiB: niente da guadagnare. DeepSeek ha già righe compresse E2M1 con scala E4M3 per 16. GLM-5 non ha il flag --kv.",
    "solved": [],
    "decisions": [
     "Da quale partire; nessun file di questi modelli è su questo PC, quindi la qualità (PPL/KLD) non si può misurare."
    ],
    "risks": []
+  },
+  {
+   "id": "rm183",
+   "num": 183,
+   "group": "todo",
+   "status": "none",
+   "branch": "",
+   "title": "Convertitori: stessa quantizzazione dell'originale, mai MXFP8",
+   "summary": "30 dicembre, tuo ordine per tutti i convertitori. Oggi `gguf_to_checkpoint_museglimmer.py` rilegge il GGUF in BF16 e il pacco poi viene arrotondato a MXFP8: il GGUF Ora 3,1 bpw (10 GB, mix di IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) è diventato un pacco da 30,6 GB. Il motore Muse legge solo NVFP4, STQ_PAIR1 e MXFP8; i kernel IQ esistono già in `src/kernels/cuda/iq_kernels*`.",
+   "solved": [],
+   "decisions": [],
+   "risks": [
+    "Per tenere i tipi IQ nelle matrici dense di Muse servono kernel di decode e di prefill nel motore Muse (si riusano quelli IQ condivisi).",
+    "Gli altri convertitori vanno controllati uno a uno: quali requantizzano e quali tengono il tipo."
+   ]
+  },
+  {
+   "id": "rm184",
+   "num": 184,
+   "group": "todo",
+   "status": "none",
+   "branch": "",
+   "title": "Slot laterale (technical session) per tutti i modelli, Muse compreso",
+   "summary": "30 dicembre, tuo ordine. Oggi esiste solo per Qwen4/Flash-Next (`--side-context`, `models = [qwen4exp]`): un modello con più slot lo fa con l'ultimo slot. Va sviluppato per Muse e per gli altri modelli. Misure sul motore vero in rm179: chiamate isolate, nessuna finestra che scorre, lo slot pieno va a uno slot normale.",
+   "solved": [],
+   "decisions": [],
+   "risks": [
+    "Ogni architettura deve avere più slot di conversazione per poter dedicarne uno: da verificare per ognuna."
+   ]
   }
  ]
 }

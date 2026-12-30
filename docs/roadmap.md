@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 30/12/2026 13:44. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 30/12/2026 14:18. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 121 |
+| fatto | 122 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 17 |
+| non iniziato | 18 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2176,6 +2176,23 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 
 - Un solo modello, un solo compito, temperatura 0: la misura sulla distorsione va ripetuta su altri compiti prima di fidarsene.
 
+### 180. Connettori: difetti del tab trovati installando da GitHub, corretti (fatto)
+
+30 dicembre. Corretti i difetti trovati provando decepticon dal tab (commit 01bed10f7), con i test.
+
+**Fatto e problemi risolti**
+
+- Il provider GitHub elenca fino a 600 skill (prima 30 su 333) e legge il file solo delle prime 30 per la descrizione.
+- Un pacchetto è un «server MCP» solo se nome, descrizione o parole chiave dicono MCP o dipende da una libreria di server MCP: il client TUI e l'SDK non lo sono più.
+- Quanto installato da un provider non compare più tra le cose da installare.
+- Le voci non installate non hanno più il pulsante «Spegni».
+- L'installazione e la rimozione restano armate 10 secondi invece di 4.
+- La finestra di configurazione dice «connettore», non «server».
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Il contenuto di una skill (per esempio l'uso di git worktree) resta dati del runtime: nessun blocco nel harness, deciso da te.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2805,23 +2822,9 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 - Ogni deposito riscrive il file intero: con migliaia di messaggi diventa lento.
 - Nessun test e nessuna pagina: oggi i messaggi esistono solo se li scrive qualcuno a mano.
 
-### 180. Connettori: difetti trovati installando da GitHub dal tab (non iniziato)
-
-30 dicembre. Provato dal tab con decepticon di bittersecurity (provider GitHub, una skill installata e rimossa). Gli indici (index.json, installed.json, skills.md, cartella) restano coerenti, la chiamata a freddo trova e legge la skill; restano difetti nel tab.
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Il provider GitHub elenca al massimo 30 voci: il repository ne ha 333 SKILL.md.
-- Tre voci sono date per «server MCP» ma sono il client TUI e l'SDK del repository.
-- Dopo l'installazione la skill compare due volte: installata e ancora «da installare» (id diversi).
-- Sulle voci non installate c'è il pulsante «Spegni».
-- L'installazione chiede due pressioni entro 4 secondi: troppo stretto con un lettore di schermo o con un'automazione.
-- La finestra «Configura» di una skill dice «Questo server non legge variabili».
-- Una skill installata può contenere regole che contraddicono le tue (questa chiede un git worktree).
-
 ### 181. Tutti i modelli solo in formato basalt: conversione, profili e pulizia (non iniziato)
 
-30 dicembre. I profili di caricamento puntano già tutti a file .basalt. Restano GGUF e safetensors di modelli di testo fuori dal formato (LM Studio in tre copie, Gemma 4, Nemotron, Muse base, modelli per il telefono, modelli della decisione e RAG): servono l'ambito e i checkpoint di partenza.
+30 dicembre. I profili puntano già tutti a file .basalt. Regola nuova (tua): la conversione conserva la quantizzazione dell'originale, mai MXFP8 o altro 8 bit. Restano GGUF e safetensors di modelli di testo fuori dal formato: serve l'ambito.
 
 **Decisioni e punti aperti**
 
@@ -2832,13 +2835,30 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 - Molti convertitori partono da checkpoint HF non da GGUF già quantizzati: una conversione da Q6_K sarebbe una seconda quantizzazione.
 - Cancellare le copie in C:\Users\atain\.lmstudio rompe il provider LM Studio.
 
-### 182. NVFP4 per la cache KV di Mistral 5 Nano, ERNIE, DeepSeek e GLM-5 (non iniziato)
+### 182. NVFP4 per la cache KV di Mistral 5 Nano (gli altri non ne traggono vantaggio) (non iniziato)
 
-30 dicembre. Mistral 5 ha il formato come parametro dei kernel (fp8 e int8): si aggiunge un terzo formato come per Muse e Gemma 4. DeepSeek ed ERNIE tengono righe compresse già in FP8/FP4 come il modello di riferimento. GLM-5 non ha il flag --kv.
+30 dicembre. Conviene solo Mistral 5 Nano: ha 8 strati di attenzione sparsa con 528 byte per posizione e strato in fp8 (circa 4,1 GiB a 1.048.576 token; in NVFP4 circa 2,2): risparmio di 1,8 GiB al contesto massimo, 0,45 a 262.144. ERNIE ha 1,13 GiB a 262.144 su un modello di 150 GiB: niente da guadagnare. DeepSeek ha già righe compresse E2M1 con scala E4M3 per 16. GLM-5 non ha il flag --kv.
 
 **Decisioni e punti aperti**
 
 - Da quale partire; nessun file di questi modelli è su questo PC, quindi la qualità (PPL/KLD) non si può misurare.
+
+### 183. Convertitori: stessa quantizzazione dell'originale, mai MXFP8 (non iniziato)
+
+30 dicembre, tuo ordine per tutti i convertitori. Oggi `gguf_to_checkpoint_museglimmer.py` rilegge il GGUF in BF16 e il pacco poi viene arrotondato a MXFP8: il GGUF Ora 3,1 bpw (10 GB, mix di IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) è diventato un pacco da 30,6 GB. Il motore Muse legge solo NVFP4, STQ_PAIR1 e MXFP8; i kernel IQ esistono già in `src/kernels/cuda/iq_kernels*`.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Per tenere i tipi IQ nelle matrici dense di Muse servono kernel di decode e di prefill nel motore Muse (si riusano quelli IQ condivisi).
+- Gli altri convertitori vanno controllati uno a uno: quali requantizzano e quali tengono il tipo.
+
+### 184. Slot laterale (technical session) per tutti i modelli, Muse compreso (non iniziato)
+
+30 dicembre, tuo ordine. Oggi esiste solo per Qwen4/Flash-Next (`--side-context`, `models = [qwen4exp]`): un modello con più slot lo fa con l'ultimo slot. Va sviluppato per Muse e per gli altri modelli. Misure sul motore vero in rm179: chiamate isolate, nessuna finestra che scorre, lo slot pieno va a uno slot normale.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Ogni architettura deve avere più slot di conversazione per poter dedicarne uno: da verificare per ognuna.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

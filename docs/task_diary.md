@@ -2,6 +2,9 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (30/12, tuo ordine): difetti del tab dei connettori corretti (commit 01bed10f7): elenco GitHub completo, server MCP solo se si dichiara tale, niente doppione dopo l'installazione, niente «Spegni» sulle voci non installate, conferma a 10 secondi, testo «connettore». Nessun blocco sui worktree nel harness.
+- IN CODA (30/12, tuo ordine): slot laterale per tutti i modelli, Muse compreso (rm184). Convertitori che conservano la quantizzazione dell'originale, mai MXFP8 (rm183): il GGUF Ora da 10 GB (IQ2-IQ4) era diventato un pacco da 30,6 GB. NVFP4 per la KV: vantaggio reale solo per Mistral 5 Nano (rm182).
+
 - FATTO (30/12, tuo ordine): i due test GPU. `prefill_native_bf16_test` falliva per un operando non allineato (ora va a cublasGemmEx); `qsa_prompt_union_parity` generava i dati con distribuzioni che differiscono tra MSVC e Linux (ora dal generatore grezzo). Test dei Muse con pacco: variabile CMake `BASALT_MUSEGLIMMER_PACK`, 7 su 8 passano con il Muse Heretic; `museglimmer_draft` confronta con il riferimento di Meta.
 - FATTO (30/12, tuo ordine): prova dal tab dell'installazione da GitHub (decepticon di bittersecurity): indici coerenti, chiamata a freddo giusta, rimozione pulita; difetti del tab in roadmap rm180.
 - FATTO (30/12, tuo ordine): technical session misurata sul motore vero (roadmap rm179). Oggi ogni chiamata è isolata, riuso zero; una sessione che scorre non è più veloce e sposta le risposte (21 SI contro 13 sulle voci dubbie). Nota: con Muse (anche il profilo predefinito) lo slot laterale non esiste.
