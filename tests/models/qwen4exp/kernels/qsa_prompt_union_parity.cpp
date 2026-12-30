@@ -74,6 +74,14 @@ uint16_t f2bf(float f) { uint32_t u; std::memcpy(&u, &f, 4); return (uint16_t) (
 
 int64_t page_cells = k::qsa_real_shapes().page_size;
 
+// The same draws on every standard library (the standard distributions give other values on other ones).
+template <class R> double unit(R& rng) { return ((double) (rng() - R::min()) + 0.5) / ((double) R::max() - (double) R::min() + 1.0); }
+template <class R> float normal(R& rng) {
+    const double u = unit(rng), v = unit(rng);
+    return (float) (std::sqrt(-2.0 * std::log(u)) * std::cos(6.283185307179586 * v));
+}
+template <class R> int64_t below(R& rng, int64_t n) { return std::min<int64_t>(n - 1, (int64_t) (unit(rng) * (double) n)); }
+
 k::QsaShapes shapes() {
     k::QsaShapes s = k::qsa_real_shapes();
     s.page_size = page_cells;
@@ -109,13 +117,12 @@ struct Pools {
         for (int64_t i = 0; i < pages; ++i) table[i] = (int32_t) i;
         std::shuffle(table.begin(), table.end(), rng);
         if (fp4) {
-            std::normal_distribution<float> nd(0.f, 1.f);
             kf4.resize((size_t) rows * 8);
             vf4.resize((size_t) rows * 8);
             std::vector<float> vals(32);
             for (auto* pool : {&kf4, &vf4})
                 for (auto& b : *pool) {
-                    for (auto& x : vals) x = nd(rng) * 1.5f;
+                    for (auto& x : vals) x = normal(rng) * 1.5f;
                     nvfp4::block_from_values(vals.data(), b);
                 }
             dev.k_q4 = reinterpret_cast<uint8_t*>(up(kf4));
@@ -130,7 +137,7 @@ struct Pools {
                     for (size_t j = 0; j < 8 && i + j < v->size(); ++j, x >>= 8)
                         (*v)[i + j] = (int8_t) ((x & 0xff) == 0x80 ? 0x81 : (x & 0xff));
                 }
-            std::uniform_real_distribution<float> sc(0.005f, 0.03f);
+            const auto sc = [&](std::mt19937_64& g) { return 0.005f + 0.025f * (float) unit(g); };
             for (auto& x : ks) x = f2h(sc(rng));
             for (auto& x : vs) x = f2h(sc(rng));
             dev.k_q = up(kq); dev.v_q = up(vq); dev.k_scale = up(ks); dev.v_scale = up(vs);
@@ -209,14 +216,13 @@ Call make_selections(int64_t ctx, int64_t nq, std::mt19937& rng) {
             continue;
         }
         const int64_t recent = 256, older = w - recent, pool = nkv - recent, nblk = pool / 4, ob = (older + 3) / 4;
-        std::uniform_int_distribution<int64_t> blk(0, nblk - 1);
+        const auto blk = [&]() { return below(rng, nblk); };
         if ((int64_t) shared.size() != ob) {
             std::vector<char> d((size_t) nblk, 0);
             shared.clear();
-            while ((int64_t) shared.size() < ob) { const int64_t x = blk(rng); if (!d[x]) { d[x] = 1; shared.push_back(x); } }
+            while ((int64_t) shared.size() < ob) { const int64_t x = blk(); if (!d[x]) { d[x] = 1; shared.push_back(x); } }
         } else {
-            std::uniform_int_distribution<int64_t> at(0, ob - 1);
-            for (int r = 0; r < 6; ++r) shared[at(rng)] = blk(rng);
+            for (int r = 0; r < 6; ++r) shared[below(rng, ob)] = blk();
         }
         std::vector<char> take((size_t) pool, 0);
         int64_t have = 0;
@@ -224,7 +230,7 @@ Call make_selections(int64_t ctx, int64_t nq, std::mt19937& rng) {
             for (int r = 0; r < 4; ++r) if (have < older && !take[b * 4 + r]) { take[b * 4 + r] = 1; ++have; }
         };
         if ((i / UQ) % 2 == 0) for (int64_t b : shared) add_block(b);
-        for (int64_t tries = 0; have < older && tries < (1 << 20); ++tries) add_block(blk(rng));
+        for (int64_t tries = 0; have < older && tries < (1 << 20); ++tries) add_block(blk());
         for (int64_t x = 0; have < older; ++x) if (!take[x]) { take[x] = 1; ++have; }   // a near-full pool: in order
         int64_t j = 0;
         for (int64_t x = 0; x < pool && j < older; ++x) if (take[x]) sel[j++] = (int32_t) x;
@@ -248,11 +254,10 @@ struct Dev {
     static constexpr size_t kFlushBytes = 256ull << 20;
     Dev(int64_t queries, int64_t cap_, uint64_t seed) : max_q(queries), cap(cap_) {
         std::mt19937 rng((unsigned) seed);
-        std::normal_distribution<float> nd(0.f, 1.f);
         q.resize(max_q * NH * HD);
         qf.resize(max_q * NH * 2 * HD);
-        for (auto& x : q) x = nd(rng) * 2.0f;
-        for (auto& x : qf) x = nd(rng) * 3.0f;
+        for (auto& x : q) x = normal(rng) * 2.0f;
+        for (auto& x : qf) x = normal(rng) * 3.0f;
         std::vector<uint16_t> b(q.size()), bf(qf.size());
         for (size_t i = 0; i < b.size(); ++i) b[i] = f2bf(q[i]);
         for (size_t i = 0; i < bf.size(); ++i) bf[i] = f2bf(qf[i]);

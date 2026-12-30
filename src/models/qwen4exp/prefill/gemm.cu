@@ -440,6 +440,20 @@ PinnedWidth pinned_layouts(Pinned& p, cublasLtHandle_t lt, int device, int type,
 
 // The pinned algorithm was valid at every probed width but not at this one: cublasGemmEx runs the chunk, so its bits can
 // differ from a pinned width's.  Warn once per shape instead of leaving the mixed case silent.
+// The pinned algorithm was chosen on 16-byte aligned operands: cuBLASLt answers "not supported" for a launch whose pointers or leading
+// dimension are not.  Such a launch takes cublasGemmEx, which reads any alignment; said once.
+bool lt_operands_aligned(const void* X, const void* W, const void* Y, int64_t ldy) {
+    return (((uintptr_t) X | (uintptr_t) W | (uintptr_t) Y) & 15) == 0 && ldy % 4 == 0;
+}
+
+void warn_alignment_fallback() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        basalt::log::warn("basalt", "prefill gemm: an operand is not 16-byte aligned: that product takes cublasGemmEx, so its bits may "
+                                    "differ from the pinned algorithm's");
+    });
+}
+
 void warn_width_fallback(Pinned& p, int64_t T, int64_t N, int64_t K) {
     std::lock_guard<std::mutex> lk(g_pin_mu);
     if (p.warned) return;
@@ -668,7 +682,9 @@ void Gemm::product(int type, const uint16_t* X, const uint16_t* W, float* Y, int
         return;
     }
     const float alpha = 1.0f;
-    if (lt_ != nullptr && (device_ == 0 || basalt::core::diagnostics().main_card_bits)) {
+    const bool aligned = lt_operands_aligned(X, W, Y, ldy);
+    if (lt_ != nullptr && !aligned) warn_alignment_fallback();
+    if (lt_ != nullptr && aligned && (device_ == 0 || basalt::core::diagnostics().main_card_bits)) {
         // The shape's one algorithm, whatever this launch's width (#132).  A peer stage keeps its own cuBLAS choice
         // unless the diagnostic asks it to read with the main card's bits, as before.
         Pinned& p = pinned(type, N, K, ldy, ws_bytes_);
