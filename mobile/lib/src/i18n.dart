@@ -303,6 +303,7 @@ class Texts {
     'chat.stop': ['Ferma', 'Stop'],
     'chat.copy': ['Copia', 'Copy'],
     'chat.copied': ['Copiato.', 'Copied.'],
+    'chat.copyfail': ['Non sono riuscito a copiare ({0} caratteri): {1}', 'Could not copy ({0} characters): {1}'],
     'chat.speak': ['Leggi', 'Read aloud'],
     'chat.branch': ['Dirama da qui', 'Branch from here'],
     'chat.branched': ['Nuova conversazione aperta.', 'New conversation opened.'],

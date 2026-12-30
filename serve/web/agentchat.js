@@ -42,15 +42,7 @@
   const COPY_ICON = ["M9 9h10v11H9z", "M5 15V4h10"], TICK_ICON = ["M5 12l5 5 9-10"], BRANCH_ICON = ["M6 4v10", "M6 14a4 4 0 0 0 4 4h4", "M18 4v6", "M6 4h0", "M18 10h0"];
   const CLOSE_ICON = ["M6 6l12 12", "M18 6l-12 12"];
   const NEW_IN_FOLDER_ICON = ["M6 3h8l4 4v14H6z", "M14 3v4h4", "M9.5 13.5h5", "M12 11v5"];   // a page with a "+": a new conversation inside this folder
-  async function clipboardCopy(text) {
-    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* no clipboard here: the old way */ }
-    const t = document.createElement("textarea");
-    t.value = text; t.style.position = "fixed"; t.style.opacity = "0"; document.body.append(t); t.select();
-    let ok = false;
-    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-    t.remove();
-    return ok;
-  }
+  const clipboardCopy = text => window.TadamooCopy(text);               // defined in chat.js
   function copyButton(textOf) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "aicon"; b.title = T("ch.copy"); b.setAttribute("aria-label", T("ch.copy"));

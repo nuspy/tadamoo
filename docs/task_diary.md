@@ -2,6 +2,14 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (30/12, tua segnalazione): tasto di copia della chat (rm189). Sul PC su localhost funzionava; la chat semplice non copiava nelle pagine aperte con indirizzo di rete (telefono via Tailscale), ora sì. Android: se il telefono rifiuta il testo ora lo dice, con la lunghezza. Provato con node e con test di widget; telefono non provato (nessun dispositivo collegato), APK da ricompilare.
+
+- DECISO (30/12, tue risposte): scarico libero su E: di quello che serve (originali di Meta, GGUF misti di Inkling 2); ogni scarico va annotato per la pulizia finale, che si fa solo alla fine di tutti i task.
+- DECISO (30/12): multi-slot per tutti i modelli a uno slot (Hyv3, Nemotron-H, ERNIE, GLM-5), ordine mio; sessione tecnica nei profili di Muse subito; riserva di celle nei modelli a pool (rm186).
+- DECISO (30/12): la conversione in Basalt produce anche il drafter adattato (estensione nuova `.drafter.basalt` se serve); il test del drafter confronta i bit con Meta solo sul pacco originale (rm185).
+- DECISO (30/12): la calibrazione del Loader sceglie `--spec` per modello (rm187); kernel IQ e K densi per Muse e Inkling 2 (rm183); inventario di rm181 lo preparo io, si comincia dagli embedding del RAG in Basalt (rm188).
+- DECISO (30/12): la release locale si fa dopo, a task finiti.
+
 - FATTO (30/12, tuo ordine): slot laterale per tutti i modelli a più slot (commit 796d8fc9d, rm184). Provato su Muse: chiamate in 0,09-0,2 s mentre una risposta lunga gira; Qwen4 come prima. Restano senza (un solo slot): Hyv3, Nemotron-H, ERNIE, GLM-5: serve prima il multi-slot, aspetto la tua scelta. Profili di Muse ancora a 0.
 - FATTO (30/12, tuo ordine): NVFP4 per la KV di Mistral 5 Nano (commit 5ede3b7f0, rm182): 288 byte per riga invece di 528, parità provata, qualità non misurata.
 - FATTO (30/12, tuo ordine): studio dei convertitori che tengono la quantizzazione dell'originale: docs/architecture/quantization-converters.md (rm183, lo sviluppo resta in coda).

@@ -8,6 +8,20 @@
   const load = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
   const keep = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 
+  /* Copy to the clipboard. A page served over plain http from another host (the phone's browser, a remote PC) has no navigator.clipboard,
+     and a browser may refuse it: the hidden-textarea way then copies the text from the click. Shared with the Agent chat. */
+  async function copyText(text) {
+    try { if (navigator.clipboard) { await navigator.clipboard.writeText(text); return true; } } catch (e) { /* refused here: the old way */ }
+    const t = document.createElement("textarea"), was = document.activeElement;
+    t.value = text; t.style.position = "fixed"; t.style.opacity = "0"; document.body.append(t); t.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    t.remove();
+    if (was && was.focus) try { was.focus(); } catch (e) { /* the element is gone */ }
+    return ok;
+  }
+  window.TadamooCopy = copyText;
+
   let messages = load(STORE, []);
   if (!Array.isArray(messages)) messages = [];
   let attachments = [];                        // [{name, url, kind: "image" | "video"}]
@@ -347,7 +361,7 @@
     if (!b) return;
     const m = messages[+b.closest(".cmsg").dataset.i];
     const done = ok => { b.textContent = ok ? "Copied" : "Copy failed"; setTimeout(() => { b.textContent = "Copy"; }, 1500); };
-    if (navigator.clipboard) navigator.clipboard.writeText(m.text).then(() => done(true), () => done(false)); else done(false);
+    copyText(m.text).then(done);
   });
 
   /* ---- sending ---- */

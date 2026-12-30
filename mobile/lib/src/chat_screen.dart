@@ -471,7 +471,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _copy(String text) async {
-    await Clipboard.setData(ClipboardData(text: text));
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } catch (e) {
+      _say(Texts.t('chat.copyfail', ['${text.length}', '$e']));          // the phone refused it (a very long text does not fit): said, not silent
+      return;
+    }
     _say(Texts.t('chat.copied'));
   }
 

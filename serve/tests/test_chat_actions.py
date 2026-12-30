@@ -1,9 +1,13 @@
 """The ends of a prompt, a reasoning window and an answer: a copy icon, and Branch from here after an answer."""
+import json
 import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent / "web"
+NODE = shutil.which("node")
 CHAT = (WEB / "agentchat.js").read_text(encoding="utf-8")
 I18N = (WEB / "i18n.js").read_text(encoding="utf-8")
 
@@ -27,6 +31,26 @@ class ChatActionsTest(unittest.TestCase):
         for key in ("ch.copy", "ch.copied", "ch.copy.fail", "ch.branch.from", "ch.branch.from.tip"):
             self.assertEqual(I18N.count(f'"{key}":'), 2, key)
         self.assertRegex(CHAT, r'createElementNS\(SVGNS, "svg"\)')
+
+
+@unittest.skipUnless(NODE, "node is needed to run the copy on a stand-in browser")
+class CopyTextTest(unittest.TestCase):
+    chat = (WEB / "chat.js").read_text(encoding="utf-8")
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+
+    def test_the_copy_runs_in_every_case_of_the_clipboard(self):
+        out = subprocess.run([NODE, str(Path(__file__).resolve().parent / "copytext_check.js")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        results = json.loads(out.stdout)
+        self.assertGreaterEqual(len(results), 7)
+        self.assertEqual([f"{r['name']}: {r.get('error')}" for r in results if not r["ok"]], [])
+
+    def test_the_chat_and_the_agent_chat_copy_through_the_same_function(self):
+        self.assertIn("copyText(m.text).then(done);", self.chat)
+        self.assertEqual(self.chat.count("navigator.clipboard.writeText"), 1)         # the one function
+        self.assertIn("window.TadamooCopy(text)", CHAT)
+        self.assertNotIn("navigator.clipboard", CHAT)
+        self.assertLess(self.html.index("web/chat.js"), self.html.index("web/agentchat.js"))
 
 
 class FileLinksTest(unittest.TestCase):

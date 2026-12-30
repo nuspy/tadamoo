@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 30/12/2026 16:50. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 30/12/2026 20:58. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 123 |
+| fatto | 124 |
 | in corso | 5 |
 | da committare | 2 |
-| decisione aperta | 9 |
+| decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 17 |
+| non iniziato | 21 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2210,6 +2210,20 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 - Qualità non misurata (PPL/KLD contro Q8_0) e nessuna prova servita: non c'è il file di Mistral 5 su questo PC.
 - Il test `mistral5_sdsa_parity` ha il caso fp8 a 8 teste a 3,07e-2 contro il suo limite di 3e-2: percorso che non ho toccato, non ho verificato se falliva già prima.
 
+### 189. Tasto di copia della chat: pagine fuori da localhost e Android (fatto)
+
+30 dicembre, tua segnalazione. Sul PC, nella chat dell'agente su localhost, il tasto copia funziona (provato con un clic vero, anche su una risposta da 470.000 caratteri). Mancava nella chat semplice: usava solo `navigator.clipboard`, che non esiste quando la pagina è aperta con un indirizzo di rete in http (il browser del telefono via Tailscale, un PC remoto) e dava «Copy failed». Ora c'è una sola funzione `copyText` (in `chat.js`) con l'alternativa della casella di testo nascosta, usata anche dalla chat dell'agente. Android: il tasto non gestiva gli errori, quindi se il telefono rifiutava il testo non succedeva nulla e non si vedeva niente; ora dice «Non sono riuscito a copiare (N caratteri): motivo».
+
+**Fatto e problemi risolti**
+
+- Chat semplice e chat dell'agente copiano con la stessa funzione, con l'alternativa se manca l'API degli appunti.
+- Test con node su un browser finto (7 casi) e test di widget Android (3 casi).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Non ho potuto provare il telefono: nessun dispositivo collegato. Se il problema sul telefono era un altro (non il limite di dimensione degli appunti di Android, che qui non ho misurato), il messaggio nuovo ne mostrerà il motivo.
+- L'APK va ricompilato e installato per avere la correzione; la pagina web si aggiorna con la release locale.
+
 ## Altri task da fare, senza riavviare TaDaMoo
 
 ### 32. Risposte più lunghe (in attesa)
@@ -2841,7 +2855,7 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 ### 181. Tutti i modelli solo in formato basalt: conversione, profili e pulizia (non iniziato)
 
-30 dicembre. I profili puntano già tutti a file .basalt. Regola nuova (tua): la conversione conserva la quantizzazione dell'originale, mai MXFP8 o altro 8 bit. Restano GGUF e safetensors di modelli di testo fuori dal formato: serve l'ambito.
+30 dicembre. I profili puntano già tutti a file .basalt. Regola nuova (tua): la conversione conserva la quantizzazione dell'originale, mai MXFP8 o altro 8 bit. Restano GGUF e safetensors di modelli di testo fuori dal formato: serve l'ambito. 30 dicembre, tua risposta: l'inventario dell'ambito lo preparo io; le cancellazioni aspettano la fine di tutti i task. Si comincia dagli embedding del RAG, caricati direttamente da Basalt invece che da LM Studio.
 
 **Decisioni e punti aperti**
 
@@ -2854,27 +2868,23 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 ### 183. Convertitori: stessa quantizzazione dell'originale, mai MXFP8 (non iniziato)
 
-30 dicembre, tuo ordine per tutti i convertitori. Oggi `gguf_to_checkpoint_museglimmer.py` rilegge il GGUF in BF16 e il pacco poi viene arrotondato a MXFP8: il GGUF Ora 3,1 bpw (10 GB, mix di IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) è diventato un pacco da 30,6 GB. Il motore Muse legge solo NVFP4, STQ_PAIR1 e MXFP8; i kernel IQ esistono già in `src/kernels/cuda/iq_kernels*`. Studio scritto in `docs/architecture/quantization-converters.md`: un lettore che porta i blocchi come sono, la tabella dei formati che il motore legge per ogni modello, e tre esiti (copia esatta, errore col nome del tensore, requantizzazione solo se la chiedi). Per tenere i tipi IQ e K di Muse servono kernel nel percorso denso di Muse.
+30 dicembre, tuo ordine per tutti i convertitori. Oggi `gguf_to_checkpoint_museglimmer.py` rilegge il GGUF in BF16 e il pacco poi viene arrotondato a MXFP8: il GGUF Ora 3,1 bpw (10 GB, mix di IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) è diventato un pacco da 30,6 GB. Il motore Muse legge solo NVFP4, STQ_PAIR1 e MXFP8; i kernel IQ esistono già in `src/kernels/cuda/iq_kernels*`. Studio scritto in `docs/architecture/quantization-converters.md`: un lettore che porta i blocchi come sono, la tabella dei formati che il motore legge per ogni modello, e tre esiti (copia esatta, errore col nome del tensore, requantizzazione solo se la chiedi). Per tenere i tipi IQ e K di Muse servono kernel nel percorso denso di Muse. 30 dicembre, tua risposta: servono i kernel IQ e K densi (anche per i GGUF misti di Inkling 2); scarico libero su E: dei GGUF che mi servono, annotati per la pulizia finale.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Per tenere i tipi IQ nelle matrici dense di Muse servono kernel di decode e di prefill nel motore Muse (si riusano quelli IQ condivisi).
 - Gli altri convertitori vanno controllati uno a uno: quali requantizzano e quali tengono il tipo.
 
-### 184. Slot laterale (technical session) per tutti i modelli: fatto per quelli a più slot, restano i quattro a uno slot (decisione aperta)
+### 184. Slot laterale (technical session) per tutti i modelli: fatto per quelli a più slot, restano i quattro a uno slot (non iniziato)
 
-30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`.
+30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità).
 
 **Fatto e problemi risolti**
 
 - Il flag è di tutti i modelli a più slot (tranne ernie55 e glm5next, che hanno uno slot solo).
 - Muse Glimmer ha la sessione tecnica: provata sul motore vero con il test automatico (4 passi su 4).
 - Qwen4 non è peggiorato: stessi risultati con la parte comune.
-
-**Decisioni e punti aperti**
-
-- Hyv3, Nemotron-H, ERNIE e GLM-5 hanno un solo slot: per dar loro la sessione tecnica va prima fatto il multi-slot in quei modelli (una seconda sessione con la sua cache e il suo stato). Dimmi se e in che ordine.
-- I profili di caricamento di Muse hanno `server.side-slot` a 0: li cambi tu o li cambio io?
+- Decisione presa: multi-slot per Hyv3, Nemotron-H, ERNIE e GLM-5, tutti, ordine a mia scelta.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
@@ -2883,15 +2893,27 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 ### 185. Drafter di Muse adattato alle varianti rifinite (da 28% a 50% di accettazione) (non iniziato)
 
-30 dicembre, tua idea. Il drafter DFlash 2 di Muse è addestrato sui pesi di Meta; sulle varianti rifinite accetta il 29% delle bozze (prosa) e il 36% (codice) a `--spec 16`. Misure sul motore vero (Uncensored NVFP4, RTX 5090, 600 W, 400 token): senza bozze 103 tok/s; `--spec` 2: 158-163; 4: 251-290; 8: 345-412; 16: 439-528 (accettazione 83-88%, 65-79%, 44-55%, 29-37%). Il drafter vale già da 4 a 5 volte. Stima, non misura: a parità di costo della finestra, passare dal 29% al 50% darebbe circa 5,4 a 8,5 token per finestra, cioè circa +55% (da 440 a 690 tok/s sulla prosa), non il doppio. Per adattarlo serve un addestramento: far girare la variante su un testo, salvare gli stati degli strati che il drafter legge e i token seguenti, addestrare il drafter (5 strati, 1,74 GiB) su quei dati e rimetterlo nel pacco. Oggi non c'è nulla di tutto questo: né lo scarico degli stati dal motore, né l'addestramento, né il rientro nel pacco.
-
-**Decisioni e punti aperti**
-
-- Per sapere se il 29% è colpa della variante o del modello, serve misurare l'accettazione con i pesi originali di Meta (NVFP4 e drafter, circa 18 GB da Hugging Face): posso scaricarli?
+30 dicembre, tua idea. Il drafter DFlash 2 di Muse è addestrato sui pesi di Meta; sulle varianti rifinite accetta il 29% delle bozze (prosa) e il 36% (codice) a `--spec 16`. Misure sul motore vero (Uncensored NVFP4, RTX 5090, 600 W, 400 token): senza bozze 103 tok/s; `--spec` 2: 158-163; 4: 251-290; 8: 345-412; 16: 439-528 (accettazione 83-88%, 65-79%, 44-55%, 29-37%). Il drafter vale già da 4 a 5 volte. Stima, non misura: a parità di costo della finestra, passare dal 29% al 50% darebbe circa 5,4 a 8,5 token per finestra, cioè circa +55% (da 440 a 690 tok/s sulla prosa), non il doppio. Per adattarlo serve un addestramento: far girare la variante su un testo, salvare gli stati degli strati che il drafter legge e i token seguenti, addestrare il drafter (5 strati, 1,74 GiB) su quei dati e rimetterlo nel pacco. Oggi non c'è nulla di tutto questo: né lo scarico degli stati dal motore, né l'addestramento, né il rientro nel pacco. 30 dicembre, tua risposta: scarico libero su E: (pesi originali di Meta compresi); il test `museglimmer_draft` confronta i bit con Meta solo sul pacco originale, per le varianti controlla che il drafter funzioni con una soglia minima di accettazione su prompt fissi. Priorità alta: la conversione di un modello in Basalt deve produrre anche il drafter adattato a quel modello; se serve un formato nuovo e non compatibile, estensione `.drafter.basalt`.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il guadagno non è garantito: se i pesi originali accettano anche loro il 30%, l'addestramento sulla variante non porterebbe al 50%.
+
+### 186. Riserva di celle per la sessione tecnica nei modelli a pool (non iniziato)
+
+30 dicembre, tua risposta: nei modelli con KV a pool una piccola riserva garantisce che la sessione tecnica non faccia mai parcheggiare una conversazione.
+
+### 187. `--spec` scelto dalla calibrazione del Loader per ogni modello (non iniziato)
+
+30 dicembre, tua risposta: la calibrazione del Loader sceglie `--spec` per modello (su Muse 16 batte 8 di circa il 27%, su Qwen4 il migliore è 7).
+
+### 188. Embedding del RAG caricato direttamente da Basalt (senza LM Studio) (non iniziato)
+
+30 dicembre, tua idea: usare il modello di embedding dentro Basalt, così il RAG non dipende da LM Studio. Primo passo dell'ambito di rm181.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Va verificato quale modello di embedding usa oggi il RAG e se Basalt ha già un percorso per gli embedding.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 
