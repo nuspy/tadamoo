@@ -21,7 +21,7 @@ SOURCE = frozenset({".c", ".h", ".cpp", ".hpp", ".cu", ".cuh", ".inc", ".in", ".
                     ".sh", ".cmake", ".yml", ".toml", ".jinja", ".manifest",
                     ".rs", ".dart", ".kt", ".kts", ".cs", ".swift", ".m", ".ps1", ".bat", ".cmd"})    # the fork's harness, apps and scripts
 SOURCE_NAMES = frozenset({"CMakeLists.txt", "Dockerfile", "pytest.ini"})
-DATA = frozenset({".json", ".md", ".txt", ".ids", ".prof", ".tsv", ".allow", ".lock",  # documents, fixtures, lists
+DATA = frozenset({".json", ".jsonl", ".md", ".txt", ".ids", ".prof", ".tsv", ".allow", ".lock",  # documents, fixtures, lists
                   ".svg", ".png", ".ico", ".webp", ".gif", ".woff2", ".mp4", ".webm",   # images, fonts, video
                   ".yaml", ".xml", ".properties", ".patch", ".csproj", ".csv", ".tpl", ".gguf", ".jar", ".exe", ".obj",
                   ".docx", ".pptx", ".xlsx", ".pdf", ".xkb", ".metadata", ".projbuild", ".defaults", ".pro", ".ifp",
