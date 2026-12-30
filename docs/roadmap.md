@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 30/12/2026 13:40. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 30/12/2026 13:44. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 120 |
+| fatto | 121 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 18 |
+| non iniziato | 17 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2138,10 +2138,24 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 - I due commit di TaDaMoo nella copia dell'harness (outbox e a2a) sono ora nel repository di sviluppo (a7a9e4664, c7fac21bb); spiegazione dell'outbox in `docs/outbox.md`.
 - `prefill_native_bf16_test`: un operando non allineato a 16 byte faceva dire «non supportato» a cuBLASLt; ora quel prodotto va a `cublasGemmEx` e lo dice una volta. `qsa_prompt_union_parity`: i dati del test erano generati con distribuzioni della libreria standard che danno valori diversi su Windows e su Linux; ora vengono dal generatore grezzo e le 14 prove passano (peggiore 0,00438 su 0,00498).
 - Test Muse con pacco: `-DBASALT_MUSEGLIMMER_PACK=file`, saltati se manca. Con il Muse Heretic passano 7 su 8; `museglimmer_draft` confronta con le uscite del riferimento di Meta e non può combaciare con un pacco rifinito.
+- Qwen4 caricato dall'app con lo slot laterale acceso e riportato a `spec 7` dopo la prova; la configurazione in uso ora è quella del profilo Machine Default fino al prossimo riavvio.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il resto del piano di memoria (buffer, drafter) resta tarato su Qwen: per Muse stima ancora circa 22,9 GiB contro circa 20 misurati.
+
+### 177. Qwen4: 1150 token/s riferiti da un utente, misurati da noi 1037 con testo di codice (fatto)
+
+30 dicembre. Misurato Qwen4 heretic22 su questo PC (RTX 5090, nvfp4, `spec` da 0 a 8). Il numero online è plausibile e non dipende dalla RAM né da un valore sbagliato: con testo di codice e il drafter si arriva a 1037 token/s, con prosa a 657, senza drafter 413.
+
+**Fatto e problemi risolti**
+
+- `spec` 0 e 1: 413 token/s (nessuna bozza). `spec` 2: 642 prosa, 906 codice. `spec` 3: 649 e 929. `spec` 4: 651 e 985. `spec` 5: 658 e 1011. `spec` 6, 7 e 8: 657 e 1037 (uguali: oltre 6 non cambia nulla).
+- Il profilo con `spec 7` è già il migliore; l'accettazione delle bozze è 54% sulla prosa e 70% sul codice.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Una sola macchina e due testi di 400 token, tre ripetizioni ciascuno; la velocità dipende molto da quanto il testo è ripetitivo.
 
 ### 179. Sessione tecnica: misure sul motore vero e confronto con una sessione che scorre (fatto)
 
@@ -2774,14 +2788,6 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 - La GPU è occupata da Qwen4 (28,7 GB) e dalla voce: serve il tuo ok a scaricarli, e li ricarico prima delle 9:00 per il KDP.
 - Il pacchetto Ora passa da MXFP8 (28,5 GiB): qualità fedele al GGUF, dimensione e velocità no.
-
-### 177. Qwen4: un utente riferisce 1150 token/s, da noi circa 560-600 (non iniziato)
-
-30 dicembre. Da capire se la differenza viene dai valori di caricamento (`spec` da 1 a 8) o dalla misura (più richieste insieme, testo ripetitivo, altra scheda).
-
-**Decisioni e punti aperti**
-
-- Provare `spec` da 1 a 8 sul Qwen4 darrellbest: serve il tuo via libera (GPU accanto alla voce).
 
 ### 178. Outbox: da abbozzo a casella vera (non iniziato)
 
