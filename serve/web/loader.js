@@ -22,6 +22,7 @@
     { group: "speed", name: "mtp", kind: "bool", virtual: true },
     { group: "speed", name: "engine.spec", kind: "int", min: 2, max: 32, step: 1 },
     { group: "speed", name: "engine.drafter", kind: "choice", options: ["mtp", "dflash2", "dmtp"], defText: "o.engine.drafter.default" },
+    { group: "speed", name: "engine.draft-vocab", kind: "path" },
     { group: "speed", name: "engine.relaxed-drafting", kind: "choice", options: ["0.5", "0.3", "0.2"] },
     { group: "speed", name: "engine.prefill-cpu-share", kind: "num", min: 0, max: 1, step: 0.05 },
     { group: "speed", name: "engine.adapt-swaps", kind: "int", min: 0, max: 1048576, step: 1 },

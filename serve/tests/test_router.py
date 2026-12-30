@@ -444,6 +444,17 @@ class Routing(Base):
         self.assertEqual(status, 200, body)
         self.assertIn("answer of B", body)
 
+    def test_a_listed_name_wins_over_another_models_file(self):
+        self.engines["A"].model_path = "/packs/B"
+        status, reply = self.chat("B")
+        self.assertEqual(status, 200, reply)
+        self.assertIn("answer of B", reply)
+
+    def test_a_shared_file_still_routes_to_the_first_profile(self):
+        self.engines["B"].model_path = self.engines["A"].model_path
+        self.assertIn("answer of A", self.chat("A.basalt")[1])
+        self.assertIn("answer of B", self.chat("B")[1])
+
     def test_a_wrong_name_is_the_normal_error_with_no_swap(self):
         for path in ROUTES:
             for name in ("C", None, 3):
@@ -1008,7 +1019,7 @@ class Startup(unittest.TestCase):
             with mock.patch.object(sys, "argv", args), mock.patch.object(sys, "stderr", err), mock.patch.object(sys, "stdout", sys.stdout), \
                     mock.patch("serve.engine.modelfile.model_config", side_effect=lambda spec, binary: {
                         "args": [], "engine_bin": str(eng), "log": None, "tokenizer": tok, "model_name": spec.alias or Path(spec.path).name}), \
-                    mock.patch.object(server, "model_plan", side_effect=plan or (lambda *a: {"devices": "0", "cards": [{"smi": 0}]})) as p, \
+                    mock.patch("serve.start_models.model_plan", side_effect=plan or (lambda *a: {"devices": "0", "cards": [{"smi": 0}]})) as p, \
                     mock.patch.object(server, "flag_refused", side_effect=refused or (lambda *a: False)), \
                     mock.patch.object(server, "engine_flags_of", return_value={"--kv", "--max-context", "--spec", "--pool-workers"}), \
                     mock.patch.object(server, "Registry", Spy), mock.patch.object(server.threading, "Thread", thread), \

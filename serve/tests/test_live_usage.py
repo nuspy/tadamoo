@@ -102,7 +102,10 @@ class LiveRate(unittest.TestCase):
         self.assertEqual(done_line(0, 100, 0, "stop", False, None, None, 0.0),
                          "[server] s1 done  pp=100/0c  tg=0  end=stop")
         self.assertEqual(done_line(None, 100, 7, "error", False, None, 0.5, 21.0),
-                         "[server] s? done  pp=100/0c  tg=7  ttft=0.5s  end=error")
+                         "[server] s? done  input=100  pp=?/?c  tg=7  ttft=0.5s  end=error")
+        self.assertEqual(done_line(0, 80203, 0, "error", False, None, None, 0.0),
+                         "[server] s1 done  input=80203  pp=?/?c  tg=0  end=error")
+        self.assertIn("pp=3839/3838c", done_line(0, 3839, 10, "error", False, tm, None, 0.0))
         self.assertIn("tg=20 21.0t/s", done_line(0, 100, 20, "stop", False, None, 0.5, 21.0))
 
     def live(self, rows, now):
@@ -416,8 +419,8 @@ class WebApp(unittest.TestCase):
         code, ctype, body = self.get("/")
         self.assertEqual(code, 200)
         self.assertIn("text/html", ctype)
-        self.assertIn(b"\"web/app.js\"", body)   # relative (works behind a path-prefixed proxy)
-        for icon in (b'"web/icon-32.png"', b'"web/icon-256.png"'):
+        self.assertIn(b"\"web/app.js?v=", body)   # relative (works behind a path-prefixed proxy)
+        for icon in (b'"web/icon-32.png?v=', b'"web/icon-256.png?v='):
             self.assertIn(icon, body)
         for path, want in (("/web/app.js", "javascript"), ("/web/app.css", "text/css"), ("/web/mark.svg", "image/svg+xml"),
                            ("/web/icon-32.png", "image/png"), ("/web/icon-256.png", "image/png"),
@@ -719,6 +722,33 @@ class UsageAndStatus(unittest.TestCase):
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+    def test_responses_timings(self):
+        for stream in (False, True):
+            for limit, want in ((20, "completed"), (1, "incomplete")):
+                with self.subTest(stream=stream, max_output_tokens=limit):
+                    body = {"model": "basalt", "input": "hi", "max_output_tokens": limit, "stream": stream}
+                    status, raw = self.request("/v1/responses", body)
+                    self.assertEqual(status, 200)
+                    if stream:
+                        events = [json.loads(line[6:]) for line in raw.decode().splitlines()
+                                  if line.startswith("data: {")]
+                        for event in events[:-1]:
+                            self.assertNotIn("timings", event)
+                            self.assertNotIn("timings", event.get("response", {}))
+                        self.assertEqual(events[-1]["type"], f"response.{want}")
+                        b = events[-1]["response"]
+                        self.assertNotIn("timings", b)
+                        t = events[-1]["timings"]
+                    else:
+                        b = json.loads(raw)
+                        t = b["timings"]
+                    self.assertEqual(b["status"], want)
+                    u = b["usage"]
+                    self.assertEqual(t["cache_n"], ClockedEngine.REUSED)
+                    self.assertEqual(t["prompt_n"] + t["cache_n"], u["input_tokens"])
+                    self.assertEqual(t["predicted_n"], u["output_tokens"])
+                    self.assertEqual(t["prompt_ms"], 40.0)
 
 
 class TimingsDrafts(unittest.TestCase):

@@ -59,7 +59,7 @@ LOADER_FIELDS = (("server", "port"), ("server", "max-running"), ("server", "side
                  ("engine", "adapter"),
                  # the KV on disk, the socket the server is given and the colours of the log, and the engine's diagnostics
                  # (what they print is in the log)
-                 ("server", "listen-fd"), ("server", "log-colors"), ("engine", "kv-disk"), ("engine", "diag-batch-check"), ("engine", "diag-gpu-check"), ("engine", "diag-gpu-same"), ("engine", "diag-serial-prompt"), ("engine", "diag-tier-frozen"), ("engine", "diag-fixed-experts"), ("engine", "diag-main-card-bits"), ("engine", "diag-teacher"), ("engine", "diag-tree-verify"), ("engine", "diag-sleep-refuse"), ("engine", "diag-drafter-gpu"), ("engine", "diag-gpu-cut"), ("engine", "diag-rows"), ("engine", "diag-tier-ram"), ("engine", "diag-tier-vram"), ("engine", "diag-dump"), ("engine", "diag-gpu-ref"), ("engine", "diag-gpu-trace"), ("engine", "diag-logits"), ("engine", "diag-tensor-link"))
+                 ("server", "listen-fd"), ("server", "log-colors"), ("engine", "kv-disk"), ("engine", "draft-vocab"), ("engine", "diag-batch-check"), ("engine", "diag-gpu-check"), ("engine", "diag-gpu-same"), ("engine", "diag-serial-prompt"), ("engine", "diag-tier-frozen"), ("engine", "diag-fixed-experts"), ("engine", "diag-main-card-bits"), ("engine", "diag-teacher"), ("engine", "diag-tree-verify"), ("engine", "diag-sleep-refuse"), ("engine", "diag-drafter-gpu"), ("engine", "diag-gpu-cut"), ("engine", "diag-rows"), ("engine", "diag-tier-ram"), ("engine", "diag-tier-vram"), ("engine", "diag-dump"), ("engine", "diag-gpu-ref"), ("engine", "diag-gpu-trace"), ("engine", "diag-logits"), ("engine", "diag-tensor-link"))
 # Settings > Network: where the server listens and the names it is reached by (a change applies when the server is started again)
 NETWORK_FIELDS = (("server", "host"), ("server", "port"), ("server", "allowed-hosts"), ("server", "public-name"))
 # the secret of the changes through /api/*: its own route, never part of the values the pages read back
@@ -237,6 +237,8 @@ def check_value(section: str, key: str, value):
         return text
     if key == "kv-disk":
         return _path(value, what)
+    if key == "draft-vocab":
+        return "none" if isinstance(value, str) and value.strip().lower() == "none" else _path(value, what)
     if key == "listen-fd":
         return _whole(value, what, 0, 1 << 20)
     if key == "log-colors":

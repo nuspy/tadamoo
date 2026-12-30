@@ -84,7 +84,7 @@ ENGINE_DEFAULTS = {"engine.max-context": 4096, "engine.kv": "fp16", "engine.pref
                    "engine.conversation-cache-mib": 0, "engine.conversation-cache-slots": 4,
                    "engine.conversation-cache-min-free-mib": 2560, "engine.conversation-cache-page-lock": "on",
                    "engine.late-edit-checkpoint": False, "server.vision-cache-mib": 1024, "server.terse": False,
-                   "engine.diag-batch-check": False, "engine.diag-gpu-check": False, "engine.diag-gpu-same": False, "engine.diag-serial-prompt": False, "engine.diag-tier-frozen": False, "engine.diag-fixed-experts": False, "engine.diag-main-card-bits": False, "engine.diag-teacher": False, "engine.diag-tree-verify": False, "engine.diag-sleep-refuse": False, "engine.diag-drafter-gpu": -1, "engine.diag-gpu-cut": 0, "engine.diag-rows": 0, "engine.diag-tier-ram": -1, "engine.diag-tier-vram": -1, "engine.diag-dump": None, "engine.diag-gpu-ref": None, "engine.diag-gpu-trace": None, "engine.diag-logits": None, "engine.diag-tensor-link": None, "engine.kv-disk": None, "server.listen-fd": None, "server.log-colors": "auto",
+                   "engine.draft-vocab": None, "engine.diag-batch-check": False, "engine.diag-gpu-check": False, "engine.diag-gpu-same": False, "engine.diag-serial-prompt": False, "engine.diag-tier-frozen": False, "engine.diag-fixed-experts": False, "engine.diag-main-card-bits": False, "engine.diag-teacher": False, "engine.diag-tree-verify": False, "engine.diag-sleep-refuse": False, "engine.diag-drafter-gpu": -1, "engine.diag-gpu-cut": 0, "engine.diag-rows": 0, "engine.diag-tier-ram": -1, "engine.diag-tier-vram": -1, "engine.diag-dump": None, "engine.diag-gpu-ref": None, "engine.diag-gpu-trace": None, "engine.diag-logits": None, "engine.diag-tensor-link": None, "engine.kv-disk": None, "server.listen-fd": None, "server.log-colors": "auto",
                    "engine.rope-scaling": None, "engine.rope-scale": None, "engine.rope-freq-base": 0,
                    "server.grammar": True, "engine.script-filter": "off",
                    "server.answer-room": 0, "server.video-max-tokens": 8192, "server.max-payload-mib": 256, "server.thinking-loop-tokens": 0,
@@ -466,6 +466,7 @@ def projector_path(choice, model_path: str) -> str | None:
 
 # ------------------------------------------------------------------------------------------------ control vectors
 KV_HOST_ARCHS = frozenset({"mistral5", "museglimmer"})     # their --kv-resident takes `host`, never a number of cells
+PREFILL_ARCHS = frozenset({"qwen4exp"})                    # the architectures whose engine takes --prefill; the others read the prompt by their own chunking
 CVEC_ARCHS = frozenset({"qwen4exp", "deepseek41", "glm5next", "mistral5", "museglimmer"})   # the architectures whose engine takes an adapter
 
 
@@ -494,6 +495,8 @@ def plan(values: dict, facts: dict, system: dict, holds: dict | None = None, hol
     adds what an earlier load of this model really took above its plan. Bytes throughout."""
     share = free_share() if keep_share is None else keep_share
     values = with_model_context(values, facts)
+    if (facts or {}).get("arch") and facts["arch"] not in PREFILL_ARCHS and values.get("engine.prefill") is not None:
+        values = {**values, "engine.prefill": None}
     v = effective(values)
     auto_kv, by_host = None, (facts or {}).get("arch") in KV_HOST_ARCHS
     if is_kv_auto(v["engine.kv-resident"]) and by_host:     # these engines move the cells whole: in VRAM while they fit, else in RAM

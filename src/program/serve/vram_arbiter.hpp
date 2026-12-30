@@ -33,6 +33,8 @@ public:
     void set_reserve_mib(int64_t mib, int64_t free_b, int64_t usage, int64_t hold_b);
 
     int64_t full_bytes() const { return slot_end_.empty() ? 0 : slot_end_.back(); }
+    /// Bytes mapped after the last slot (the kernels' last loads, core::ExpertCache::kReadPast): a floor keeps them.
+    static constexpr int64_t kReadPast = 4096;
     /// The leading slots wholly inside the first `bytes` bytes, and the bytes the first `n` slots span.
     int64_t slots_within(int64_t bytes) const;
     int64_t bytes_of(int64_t n) const;

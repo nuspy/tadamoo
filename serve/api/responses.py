@@ -429,14 +429,17 @@ def request_tools(req: dict):
         if ns_description:
             description = ns_description + ("\n\n" + description if description else "")
         if kind == "function":
-            params = tool.get("parameters")
+            # Match the Chat and Messages adapters for MCP functions in mixed lists.
+            key = "inputSchema" if "inputSchema" in tool and "parameters" not in tool else "parameters"
+            params = tool.get(key)
             if params is not None and not isinstance(params, dict):
-                raise ResponsesError(f'tool "{name}": "parameters" must be an object (its JSON schema)',
-                                     param + ".parameters")
+                raise ResponsesError(f'tool "{name}": "{key}" must be an object (its JSON schema)',
+                                     f"{param}.{key}")
             if isinstance(params, dict) and params.get("properties") is not None and not isinstance(params["properties"], dict):
-                raise ResponsesError(f'tool "{name}": "parameters.properties" must be an object',
-                                     param + ".parameters.properties")
-            params = params or {"type": "object", "properties": {}}
+                raise ResponsesError(f'tool "{name}": "{key}.properties" must be an object',
+                                     f"{param}.{key}.properties")
+            if params is None or (not params and tool.get("strict") is not True):
+                params = {"type": "object", "properties": {}}
         else:                                        # custom: free-form text, maybe in a grammar the model reads
             fmt = tool.get("format") or {}
             if isinstance(fmt, dict) and fmt.get("type") == "grammar" and fmt.get("definition"):
@@ -447,7 +450,10 @@ def request_tools(req: dict):
                 description += f"\n\nThe input must follow this {syntax or ''} grammar:\n{defn}"
             params = {"type": "object", "properties": {"input": {"type": "string", "description": "the raw input"}},
                       "required": ["input"]}
-        tools.append({"name": flat, "description": description, "parameters": params})
+        entry = {"name": flat, "description": description, "parameters": params}
+        if kind == "function" and tool.get("strict") is True:
+            entry["strict"] = True
+        tools.append(entry)
         names[flat] = (namespace, name, kind)
 
     for tool, param in declared:
@@ -526,12 +532,14 @@ def request_tools(req: dict):
             flat = f"{namespace}.{name}" if namespace else name
             if flat in names:
                 return
-            params = entry.get("parameters")
+            params = entry.get("parameters", entry.get("inputSchema"))
             desc = entry.get("description")
-            add({"type": "function", "name": name,
-                 "description": desc if isinstance(desc, str) else "",
-                 "parameters": params if isinstance(params, dict) else None},
-                "input.tool_search_output.tools", namespace, ns_description)
+            redeclared = {"type": "function", "name": name,
+                          "description": desc if isinstance(desc, str) else "",
+                          "parameters": params if isinstance(params, dict) else None}
+            if entry.get("strict") is True:
+                redeclared["strict"] = True
+            add(redeclared, "input.tool_search_output.tools", namespace, ns_description)
 
         for item in input_items:
             if isinstance(item, dict) and item.get("type") == "tool_search_output":
@@ -919,14 +927,15 @@ class Assembler:
             self.response["cache_slot"] = done["cache_slot"]     # "side" or "main": the kind of slot that served a request that chose one
         if done.get("reasoning_wrap_up"):
             self.response["usage"]["output_tokens_details"]["reasoning_wrap_up"] = done["reasoning_wrap_up"]
+        extra = {"timings": done["timings"]} if done.get("timings") else {}
         if length or unfinished:
             self.response["status"] = "incomplete"
             if length:
                 self.response["incomplete_details"] = {"reason": "max_output_tokens"}
-            return out + [self.event("response.incomplete", response=self.snapshot())]
+            return out + [self.event("response.incomplete", response=self.snapshot(), **extra)]
         self.response["status"] = "completed"
         self.response["completed_at"] = int(time.time())
-        return out + [self.event("response.completed", response=self.snapshot())]
+        return out + [self.event("response.completed", response=self.snapshot(), **extra)]
 
     def failed(self, message: str, code: str = "server_error") -> dict:
         """response.failed: an error after the stream started (the HTTP status is already sent)."""
@@ -946,4 +955,6 @@ def collect(events) -> dict | None:
     for e in events:
         if isinstance(e, dict) and "response" in e:
             last = e["response"]
+            if e.get("timings"):
+                last = {**last, "timings": e["timings"]}
     return last

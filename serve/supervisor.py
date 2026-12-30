@@ -12,10 +12,11 @@ from pathlib import Path
 
 from serve import lengthprobe, loader, settings
 from serve.service_tadamoo import voice_first
+from serve.util.console import tagged
 from serve.config import build_parser, check_engine_flags, engine_flags_of, grammar_words, sampling_defaults_from_config, sampling_line, single_settings
 from serve.engine.errors import EngineStartError
 from serve.engine.flags import flag_index, flag_value
-from serve.engine.vision import EngineVision, Vision, child_env, engine_args, gpus_in_play, vision_env
+from serve.engine.vision import EngineVision, Vision, child_env, engine_args, flag_refused, gpus_in_play, vision_env
 
 RELOAD_WAIT_S = 300.0          # how long a reload waits for the running request to finish
 BUSY = ("waiting", "stopping", "starting", "calibrating", "measuring", "voice")   # a job runs: no other may start
@@ -69,7 +70,7 @@ def settings_info(a, words: list[str], argv: list[str]) -> dict:
                  "adapt-swaps", "prefill-cpu-share", "vram-elastic", "keep-vram-commit", "expert-profile-save",
                  "expert-profile-save-every", "prompt-cache", "prompt-cache-every", "prompt-cache-root",
                  "conversation-cache-mib", "conversation-cache-slots", "conversation-cache-min-free-mib",
-                 "conversation-cache-page-lock", "late-edit-checkpoint", "kv-disk", "diag-batch-check", "diag-gpu-check", "diag-gpu-same", "diag-serial-prompt", "diag-tier-frozen", "diag-fixed-experts", "diag-main-card-bits", "diag-teacher", "diag-tree-verify", "diag-sleep-refuse", "diag-drafter-gpu", "diag-gpu-cut", "diag-rows", "diag-tier-ram", "diag-tier-vram", "diag-dump", "diag-gpu-ref", "diag-gpu-trace", "diag-logits", "diag-tensor-link",
+                 "conversation-cache-page-lock", "late-edit-checkpoint", "kv-disk", "draft-vocab", "diag-batch-check", "diag-gpu-check", "diag-gpu-same", "diag-serial-prompt", "diag-tier-frozen", "diag-fixed-experts", "diag-main-card-bits", "diag-teacher", "diag-tree-verify", "diag-sleep-refuse", "diag-drafter-gpu", "diag-gpu-cut", "diag-rows", "diag-tier-ram", "diag-tier-vram", "diag-dump", "diag-gpu-ref", "diag-gpu-trace", "diag-logits", "diag-tensor-link",
                  "rope-scaling", "rope-scale", "rope-freq-base", "script-filter"):
         running[f"engine.{name}"] = flag_setting(words, f"--{name}")
     if getattr(a, "shared_context", None):              # the total, before it was divided among the slots
@@ -199,7 +200,11 @@ class Supervisor:
         def error(message):
             raise ValueError(message)
         ap.error = error
-        a, used, file_engine, cli_engine = single_settings(ap, self.argv)
+        engine_bin = None if self.mock else ap.parse_known_args(self.argv)[0].engine_bin
+        refused = (lambda path, group: flag_refused(engine_bin, path, group)) if isinstance(engine_bin, str) and engine_bin else None
+        a, used, file_engine, cli_engine = single_settings(ap, self.argv, refused)
+        for flag in a.skipped:
+            print(tagged("engine", f"{flag[2:]} from the top level: this model has no such flag, skipped"), flush=True)
         return a, file_engine + cli_engine
 
     def _reload_now(self, phase: str = "stopping"):

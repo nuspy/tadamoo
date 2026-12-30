@@ -143,6 +143,7 @@ class ModelEntry:
     index: int = 0                              # its place in the file's "models"
     adapters: list[adapters.AdapterEntry] = field(default_factory=list)    # the entries that name it as their base
     adapter_files: list[str] = field(default_factory=list)                 # its own "adapter"
+    draft_vocab: tuple[str, str] | None = None                             # its effective setting name and file
 
 
 @dataclass
@@ -392,8 +393,11 @@ def load_config_file(path: str, ap: argparse.ArgumentParser, errors: list[str] |
         vision_exe = entry.get("vision-exe") or entry.get("vision_exe")
         if vision_exe is not None and not isinstance(vision_exe, str):
             refuse(ValueError(f'{where}.vision-exe: expected a string path'))
+        draft = entry_engine.get("draft-vocab", shared_engine.get("draft-vocab", []))
+        draft_where = where if "draft-vocab" in entry_engine else "engine"
+        draft_vocab = (draft_where + ".draft-vocab", draft[1]) if len(draft) == 2 else None
         models.append(ModelEntry(str(here / os.path.expanduser(entry["model"])), argv, s_words, own_words, vision_exe, i,
-                                 adapter_files=adapter_files))
+                                 adapter_files=adapter_files, draft_vocab=draft_vocab))
     for a in adapted:
         base = next(m for m in models if m.index == a.base)
         base.adapters.append(a)
@@ -747,7 +751,7 @@ SAMPLING_KEYS = {
     "temperature": (float, lambda v: _num(v) and v >= 0, "a number >= 0 (0 = greedy)"),
     "top_p": (float, lambda v: _num(v) and 0 < v <= 1, "0 < top_p <= 1"),
     "min_p": (float, lambda v: _num(v) and 0 <= v <= 1, "0 <= min_p <= 1"),
-    "top_k": (int, lambda v: _whole(v) and v >= -1, "an integer >= 0 (0 or -1 = off: every token)"),
+    "top_k": (int, lambda v: _whole(v) and v >= -1, "an integer >= -1 (0 or -1 = off: every token)"),
     "presence_penalty": (float, _num, "a number"),
     "frequency_penalty": (float, _num, "a number"),
     "repetition_penalty": (float, lambda v: _num(v) and v > 0, "a number > 0 (1 = off)"),

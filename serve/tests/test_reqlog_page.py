@@ -45,7 +45,7 @@ class Page(unittest.TestCase):
         self.assertNotIn('id="tab-logs"', html)                                  # LOGS is a page under Monitor, not a tab of its own
         self.assertIn('id="viewsub"', html)
         self.assertIn('id="view-logs" role="tabpanel" aria-labelledby="sub-logs"', html)
-        self.assertIn('<script defer src="web/reqlog.js"></script>', html)
+        self.assertRegex(html, r'<script defer src="web/reqlog\.js\?v=[0-9a-f]+"></script>')
         for control in ("rl-pause", "rl-clear", "rl-save", "rl-format", "rl-q", "rl-prev", "rl-next", "rl-count", "rl-log", "rl-latest"):
             self.assertIn(f'id="{control}"', html)
 

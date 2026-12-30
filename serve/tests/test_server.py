@@ -1740,7 +1740,7 @@ class StartFailureLog(unittest.TestCase):
                     mock.patch("serve.engine.process.narrate_start", lambda *a, **k: None):
                 with self.assertRaises(EngineStartError) as cm:
                     ProcessEngine("basalt", [], log=str(log))
-            self.assertIn("exited before it was ready", str(cm.exception))
+            self.assertIn("exited (code 3) before it was ready", str(cm.exception))
 
     def test_a_failed_reload_says_so_and_raises_engine_died(self):
         eng = mock.Mock(unloaded=True)
@@ -2375,7 +2375,10 @@ class LiveRate(unittest.TestCase):
         self.assertEqual(done_line(0, 100, 0, "stop", False, None, None, 0.0),
                          "[server] s1 done  pp=100/0c  tg=0  end=stop")
         self.assertEqual(done_line(None, 100, 7, "error", False, None, 0.5, 21.0),
-                         "[server] s? done  pp=100/0c  tg=7  ttft=0.5s  end=error")
+                         "[server] s? done  input=100  pp=?/?c  tg=7  ttft=0.5s  end=error")
+        self.assertEqual(done_line(0, 80203, 0, "error", False, None, None, 0.0),
+                         "[server] s1 done  input=80203  pp=?/?c  tg=0  end=error")
+        self.assertIn("pp=3839/3838c", done_line(0, 3839, 10, "error", False, tm, None, 0.0))
         self.assertIn("tg=20 21.0t/s", done_line(0, 100, 20, "stop", False, None, 0.5, 21.0))
 
     def live(self, rows, now):
@@ -2570,8 +2573,8 @@ class WebApp(unittest.TestCase):
         code, ctype, body = self.get("/")
         self.assertEqual(code, 200)
         self.assertIn("text/html", ctype)
-        self.assertIn(b"\"web/app.js\"", body)   # relative (works behind a path-prefixed proxy)
-        for icon in (b'"web/icon-32.png"', b'"web/icon-256.png"'):
+        self.assertIn(b"\"web/app.js?v=", body)   # relative (works behind a path-prefixed proxy)
+        for icon in (b'"web/icon-32.png?v=', b'"web/icon-256.png?v='):
             self.assertIn(icon, body)
         for path, want in (("/web/app.js", "javascript"), ("/web/app.css", "text/css"), ("/web/mark.svg", "image/svg+xml"),
                            ("/web/icon-32.png", "image/png"), ("/web/icon-256.png", "image/png"),

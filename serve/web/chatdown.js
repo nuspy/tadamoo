@@ -11,7 +11,12 @@
   host.className = "chat-down-host";
   const btn = document.createElement("button");
   btn.type = "button"; btn.className = "chat-down"; btn.hidden = true;
-  btn.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M12 5v13M6 13l6 6 6-6"/></svg>';
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("width", "22"); svg.setAttribute("height", "22"); svg.setAttribute("aria-hidden", "true");
+  const arrow = document.createElementNS(ns, "path");
+  for (const [k, v] of Object.entries({ fill: "none", stroke: "currentColor", "stroke-width": "2.4", "stroke-linecap": "round", "stroke-linejoin": "round", d: "M12 5v13M6 13l6 6 6-6" })) arrow.setAttribute(k, v);
+  svg.append(arrow); btn.append(svg);
   host.append(btn);
   composer.parentNode.insertBefore(host, composer);
   const words = () => (typeof T === "function" ? T("ch.down") : "Scroll to the end");

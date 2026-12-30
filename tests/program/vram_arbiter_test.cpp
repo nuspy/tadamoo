@@ -256,7 +256,7 @@ void test_default_identity() {
         const VramArbiter::Plan p = a.plan(reserve, mapped, free_b, fs, 0);
         const int64_t want = reserve << 20;
         if (free_b < want) {
-            const int64_t keep = mapped - (want - free_b), floor_b = a.bytes_of(fs);
+            const int64_t keep = mapped - (want - free_b), floor_b = fs > 0 ? a.bytes_of(fs) + VramArbiter::kReadPast : 0;
             CHECK(p.kind == VramArbiter::Plan::shrink && p.bytes == std::max(keep, floor_b) && p.capped == (keep < floor_b));
         } else if (mapped < a.full_bytes()) {
             CHECK(p.kind == VramArbiter::Plan::grow && p.bytes == mapped + (free_b - want));
@@ -272,7 +272,7 @@ void test_policy() {
     const int64_t full_slots = c.cache.slots(), growth = c.kv_growth();
     CHECK(growth > 0 && full_slots == 12000);
     const int64_t floor_b = c.arb.lend_floor(c.floor_slots, growth);
-    CHECK(floor_b == c.arb.boundary_above(c.arb.bytes_of(c.floor_slots)) + growth);
+    CHECK(floor_b == c.arb.boundary_above(c.arb.bytes_of(c.floor_slots) + VramArbiter::kReadPast) + growth);
     const int64_t max_mib = c.arb.reserve_max_mib(c.cache.mapped(), c.free_b(), c.floor_slots, growth);
     // within the maximum: granted, the KV still reaches its maximum context
     VramArbiter::Plan p = c.vram(max_mib - 600);

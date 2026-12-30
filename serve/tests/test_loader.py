@@ -58,6 +58,15 @@ class Plan(unittest.TestCase):
         small = loader.plan({"engine.max-context": 262144, "engine.kv": "int8", "server.side-slot": 0}, dense, {**ROOMY, "vram_free": 12 * GiB})
         self.assertEqual([x["code"] for x in small["problems"]], ["vram"])
 
+    def test_prefill_buffers_are_counted_only_for_an_architecture_that_takes_the_flag(self):
+        dense = {**F, "experts_bytes": 0, "n_layers": 0, "n_expert": 0, "max_blob": 0, "profile_slots": 0, "has_profile": False, "has_mtp": False,
+                 "mtp_bytes": 0, "ple_bytes": 0, "mmproj_bytes": 0, "dense_bytes": 18 * GiB}
+        values = {"engine.max-context": 262144, "engine.kv": "int8", "server.side-slot": 0, "engine.prefill": "auto"}
+        need = lambda facts: loader.plan(values, facts, ROOMY)["vram"]["need"]   # noqa: E731
+        self.assertEqual(need({**dense, "arch": "museglimmer"}),
+                         loader.plan({**values, "engine.prefill": None}, {**dense, "arch": "museglimmer"}, ROOMY)["vram"]["need"])
+        self.assertGreater(need({**dense, "arch": "qwen4exp"}), need({**dense, "arch": "museglimmer"}))
+
     def test_drafter_only_with_spec_2_or_more(self):
         drafter = lambda s: next(i["bytes"] for i in loader.plan({"engine.spec": s}, F, ROOMY)["vram"]["items"]  # noqa: E731
                                  if i["key"] == "drafter")

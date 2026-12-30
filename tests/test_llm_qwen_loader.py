@@ -21,7 +21,7 @@ class Loader:
 
     def __init__(self, loaded=False, loading=False, auto_load=False, refuse=None):
         self.state = {"loaded": loaded, "loading": loading}
-        self.auto_load, self.refuse, self.calls, self.polls = auto_load, refuse, [], 0
+        self.auto_load, self.refuse, self.calls, self.polls, self.agents = auto_load, refuse, [], 0, []
         outer = self
 
         class H(BaseHTTPRequestHandler):
@@ -37,6 +37,7 @@ class Loader:
                 self.wfile.write(raw)
 
             def do_GET(self):
+                outer.agents.append(self.headers.get("User-Agent"))
                 if self.path == "/api/loader/status":
                     outer.polls += 1
                     if outer.state["loading"] and outer.polls >= 3:
@@ -151,3 +152,9 @@ def test_the_routed_client_asks_the_loader_before_it_uses_this_server(tmp_path):
             raise QwenNotReady("another program holds the memory")
     with pytest.raises(TadamooError, match="holds the memory"):
         RoutedClient("chat", reg, Local(), Ledger(tmp_path / "u.json"), loader=NotReady()).chat_completion(messages=[])
+
+
+def test_the_client_names_itself_so_the_server_answers_as_for_its_own_piece(make):
+    server, loader = make(loaded=True)
+    loader.status()
+    assert server.agents and set(server.agents) == {"TaDaMoo/loader"}

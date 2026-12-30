@@ -70,7 +70,7 @@ int64_t VramArbiter::regrow_to(int64_t mapped, int64_t free_b, int64_t usage) co
 }
 
 int64_t VramArbiter::lend_floor(int64_t floor_slots, int64_t kv_growth) const {
-    const int64_t f = bytes_of(floor_slots);
+    const int64_t f = floor_slots > 0 ? bytes_of(floor_slots) + kReadPast : 0;
     return kv_growth > 0 ? boundary_above(f) + kv_growth : f;
 }
 

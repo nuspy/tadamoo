@@ -38,7 +38,9 @@ class QwenLoader:
         self.on_wait = on_wait                           # told what the wait is for ("loading the model for the Chat")
 
     def _call(self, method: str, path: str, body: Optional[Dict[str, Any]] = None, timeout: float = 10.0) -> Tuple[int, Dict[str, Any]]:
-        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
+        headers = {"User-Agent": "TaDaMoo/loader"}            # named, so the server answers as for its own piece (the model, not the agent for outside programs)
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
         headers.update(control_secret.header_for(self.endpoint))
         data = None
         if body is not None:

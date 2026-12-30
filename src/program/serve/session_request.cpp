@@ -1,6 +1,7 @@
 // src/program/serve/session_request.cpp - a session server request's decode: a window's drafts, its run, the accepts and
 // the commit, and the request flow's hooks.
 #include "err_line.hpp"
+#include "basalt/core/diag_names.hpp"
 #include "session_runtime.hpp"
 #include "park_mount.hpp"
 
@@ -10,12 +11,13 @@ void SessionRequest::decode_state_begin() {
     draws_ = (uint64_t) reply_drawn();
     forced_ = 0;
     n_draft_ = 0;
+    n_draft_neural_ = 0;
     hybrid_drafts_ = false;
     drafter_before_ = drafter_after_ = false;
     // the first window takes a draft for each row after its first (fill_drafts), also for the prompt rows of a tail it reads
     drafts_.assign((size_t) std::max<int64_t>(max_window(), n - fold_p0), 0);
     conf_.assign((size_t) max_window(), 0.0f);
-    sbuf_.assign((size_t) max_lookup_window(), 0);
+    sbuf_.assign((size_t) std::max(max_lookup_window(), max_greedy_lookup_window()), 0);
     wide_copy_ = basalt::spec::WideCopy();
     if (rt_.sfx && (!in_slot || solo_req) && !sfx_sync_.consume_synced(ids32.size()))
         rt_.sfx->sync(ids32.data(), ids32.size());
@@ -26,7 +28,7 @@ void SessionRequest::decode_stats_begin() {
         adapt0_ = rt_.session().decode_adapt_stats();
     // the request begins: the baseline its expert counts are read against
     counts0_ = rt_.session().expert_counts();
-    draft_log_ = basalt::core::diagnostics().draft_log.empty() ? nullptr : rt_.draft_log();
+    draft_log_ = basalt::core::diagnostic_names().draft_log.empty() ? nullptr : rt_.draft_log();
     if (draft_log_ != nullptr) {
         std::fprintf(draft_log_, "R temp=%g S=%d\n", (double) req_temperature, max_window());
         std::fflush(draft_log_);
@@ -36,7 +38,9 @@ void SessionRequest::decode_stats_begin() {
 int SessionRequest::draft_window() {
     if (n_draft_ > 0 && conf_[0] > 1.5f)
         return (int) std::max<int64_t>(1, std::min<int64_t>(n_draft_ + 1, most_rows()));
-    const int T = rt_.policy->window(conf_.data(), n_draft_);
+    const bool sampled_req = !(req_sp.greedy || req_temperature <= 0.0f);
+    const int T = sampled_req ? rt_.policy->window_with_tail(conf_.data(), n_draft_neural_, n_draft_)
+                              : rt_.policy->window(conf_.data(), n_draft_);
     return (int) std::max<int64_t>(1, std::min<int64_t>(T, most_rows()));
 }
 
@@ -52,9 +56,13 @@ int64_t SessionRequest::most_rows() const {
 void SessionRequest::lookup_window(int& T, bool& from_sfx, int& sfx_match) {
     if (!rt_.sfx || first_window || (ppl != nullptr && req_ppl_force == 0)) return;
     const int64_t room = most_rows();
-    const int neural = (int) std::min<int64_t>(max_window(), room), widest = max_lookup_window();
-    const int64_t available = std::min<int64_t>(room, max_new - produced_n);
     const bool constrained = ppl != nullptr || (gguard && gguard->on());
+    const bool greedy = req_sp.greedy || req_temperature <= 0.0f;
+    const int neural = (int) std::min<int64_t>(max_window(), room);
+    // a greedy, unconstrained lookup may span the wider greedy ceiling; sampled and constrained
+    // requests keep the ordinary lookup ceiling and its adaptive caps
+    const int widest = greedy && !constrained && !script_guard.on ? max_greedy_lookup_window() : max_lookup_window();
+    const int64_t available = std::min<int64_t>(room, max_new - produced_n);
     // sampled or constrained: as wide as this request's own copies have earned (a replay keeps its verifier's width)
     int copy_cap = 0, series_cap = 0;
     if ((!req_sp.greedy || constrained) && ppl == nullptr && widest > neural && available > neural) {
@@ -67,9 +75,11 @@ void SessionRequest::lookup_window(int& T, bool& from_sfx, int& sfx_match) {
     };
     const int most = rows(copy_cap), series_rows = rows(series_cap);
     if (most < 2) return;
+    const bool sampled_req = !greedy;
     if (series_rows > neural) {
         const bool fields = runtime_.req_imgs.empty() && req_logprobs < 0 && !script_guard.on && !req_bias_present;
-        const int series = runtime_.series_window(*rt_.sfx, (size_t) produced_n, series_rows, sbuf_.data(), drafts_.data(), n_draft_, fields);
+        const int series = runtime_.series_window(*rt_.sfx, (size_t) produced_n, series_rows, sbuf_.data(),
+                                                  sampled_req ? nullptr : drafts_.data(), sampled_req ? 0 : n_draft_, fields);
         if (series > 0) {
             T = series + 1;
             from_sfx = true;
@@ -80,10 +90,13 @@ void SessionRequest::lookup_window(int& T, bool& from_sfx, int& sfx_match) {
     sfx_match = rt_.sfx->last_match();
     const bool is_tree = n_draft_ > 0 && conf_[0] > 1.5f;
     const bool allow_override = sfx_match >= basalt::spec::SuffixDrafter::LONG_ORDER && (is_tree || n_draft_ == 0 || conf_[0] < 0.85f);
-    if (k <= 0 || (n_draft_ > 0 && sbuf_[0] != drafts_[0] && !allow_override)) return;
+    if (k <= 0 || !basalt::spec::SuffixDrafter::lookup_adopt_allowed(
+                      n_draft_, sbuf_[0], n_draft_ > 0 ? drafts_[0] : -1, allow_override, sampled_req)) return;
     const bool sampled = sampled_copies();
-    const basalt::spec::DraftPolicy::Pick pk = is_tree ? rt_.policy->choose(T, k, sfx_match, sampled)
-                                                    : rt_.policy->choose_window(conf_.data(), n_draft_, k, sfx_match, sampled);
+    const bool parts = !sampled_req && is_tree && !std::equal(sbuf_.begin(), sbuf_.begin() + std::min(k, n_draft_), drafts_.begin());
+    const int neural_n = sampled_req ? std::min(n_draft_neural_, n_draft_) : n_draft_;
+    const basalt::spec::DraftPolicy::Pick pk = is_tree ? rt_.policy->choose(T, k, sfx_match, sampled, parts)
+                                                       : rt_.policy->choose_window(conf_.data(), neural_n, k, sfx_match, sampled, sampled_req);
     if (pk.lookup) {
         T = std::min(pk.t, most);
         from_sfx = true;
@@ -289,6 +302,7 @@ Flow SessionRequest::set_sampling() {
 void SessionRequest::slot_init(BSlot& sl) {
     if (!batch_first && n_draft_ > 0) {
         sl.n_dr = std::min(n_draft_, (int) std::size(sl.dr));
+        sl.n_dr_neural = std::min(n_draft_neural_, sl.n_dr);
         std::copy_n(drafts_.data(), sl.n_dr, sl.dr);
         std::copy_n(conf_.data(), sl.n_dr, sl.dprob);
     }
@@ -309,9 +323,13 @@ Flow SessionRequest::restore_image() {
     // a conversation stored by a build whose running state had another layout is read again, not mounted.
     // an unmeasurable size (the KV pool refused the probe) says nothing about the layout: it mounts and
     // the restore below reports the pool's own refusal.
-    bool sized = rt_.running_state_fits(positions, incoming->live.state_a.size());
-    for (const ConvCheckpoint& c : incoming->checkpoints)
-        sized = sized && rt_.running_state_fits((int64_t) c.ids.size(), c.state_a.size());
+    // The parked branch can extend past the admitted prompt. Only restore_cells backs the slot that far.
+    const size_t fixed = rt_.session().fixed_running_bytes();
+    const auto fits = [&](const ConvCheckpoint& c) {
+        return fixed ? c.state_a.size() == fixed : rt_.running_state_fits((int64_t) c.ids.size(), c.state_a.size());
+    };
+    bool sized = fits(incoming->live);
+    for (const ConvCheckpoint& c : incoming->checkpoints) sized = sized && fits(c);
     basalt::model::Result r = !sized ? basalt::model::Result{basalt::model::Status::Error, "its running state has another size"}
                               : incoming_kv ? rt_.session().restore_cells_read(incoming->kv, *incoming_kv, positions)
                                             : rt_.session().restore_cells(incoming->kv, positions);

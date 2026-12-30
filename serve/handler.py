@@ -1,7 +1,7 @@
 """The HTTP server and its request handler: routes, authentication, CORS and streaming."""
 from __future__ import annotations
 
-from contextlib import closing
+from contextlib import ExitStack, closing
 import io
 import itertools
 import json
@@ -28,7 +28,7 @@ from tadamoo import calltag, exec_level, nextsteps, persistence, selflimits, sid
 from tadamoo import telegram as tg
 from tadamoo import permission_level
 from tadamoo.permission_level import PermissionLevelError, PermissionLevels
-from serve import ROOT, a2a_api, a2a_server, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, technical, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
+from serve import ROOT, web_files, a2a_api, a2a_server, voice_rag_api, benchrun, billion_context, canary_api, catalog, chatctx, checkpoints_api, downloads, engine_host, external_agent, hardware, heavy_api, heavy_forward, engine_install, engines, loader, llamacpp_api, loader_api, media_api, model_list, modelbench, netwatch_api, models, profiles, rea_api, settings, technical, vram_api, voice_api, voice_avatar_ensure, voice_compat, voice_loader, voice_service, voice_settings
 from tadamoo.learn import manager as learn_manager
 from serve import origin_guard, voice_avatar, voice_engines_jobs, voice_stt_web, voice_calls, voice_connector, voice_gateway_relay, voice_phone_call, voice_zonos3
 from serve import monitor, voice_clone_sample
@@ -56,13 +56,15 @@ from serve.api.openapi import docs_page, spec as openapi_spec
 from serve.api.openai import (checked_n, checked_return_progress, checked_stream_options, finish_reason, openai_chunks,
                               openai_collect, retry_messages, structured_retries, structured_retry_chunks)
 from serve.api.responses import ResponsesError
-from serve.prompt import CTX_SLACK, ContextOverflow, PromptText, primed
-from serve.security import key_matches
+from serve.prompt import CTX_SLACK, ContextOverflow, PromptText, primed, replace_surrogates
+from serve.security import frame_ancestors, key_matches
 from serve.service import Service, _debug_req
 from serve.session_dates import session_date_kw
 from serve.service_core import LOG_FIRST_LINES, LOG_MAX_LINES, QUEUE_BEAT_S
 from serve.router import POOL_PREFIX_CHARS, Router
 from serve import handler_body
+
+from serve.handler_body import HTTP_HEAD_S, BadBody, BodyInputStream, JSON_MAX_DEPTH, _json_depth
 from serve.handler_body import _checked_max_tokens
 from serve.protocol import InputStream, StreamingInput
 from serve.startup import RETRY_AFTER_S
@@ -353,6 +355,8 @@ BODY_MAX = 256 << 20                        # the most a JSON request body may h
 # server. A per-read deadline, not a total one: a slow client that keeps sending is never cut off. A header read that
 # expires is ended by handle_one_request itself; a body that stops arriving is the 408 in _read.
 HTTP_BODY_S = 60.0
+# A static answer (a page, a web file, a font) keeps its connection for the next request, which may come this long later.
+KEEP_ALIVE_S = 5.0
 # A refusal's drain holds the connection this long for a body that stops arriving.
 DRAIN_BODY_S = 2.0
 CONTROL_BODY_MAX = 64 << 10                 # the unused body of the control routes
@@ -392,10 +396,27 @@ ENGINE_POST = ("/v1/chat/completions", "/v1/completions", "/v1/completions/strea
 REQLOG_CHARS_MAX = 64 << 20                 # the most one GET /api/reqlog answer may hold
 
 
+def json_request(raw: bytes):
+    """A request body as JSON; a ValueError (a 400) for JSON the walkers that read a request could not survive."""
+    try:
+        obj = json.loads(raw)
+    except RecursionError:
+        raise ValueError("the request body nests too deeply") from None
+    if isinstance(obj, (dict, list)) and _json_depth(obj) > JSON_MAX_DEPTH:
+        raise ValueError(f"the request body nests more than {JSON_MAX_DEPTH} levels deep")
+    return obj
+
+
+def json_bytes(obj, indent=None) -> bytes:
+    # Keep lone surrogates in echoed request fields as JSON escapes and valid text as UTF-8.
+    return json.dumps(obj, ensure_ascii=False, indent=indent).encode("utf-8", errors="backslashreplace")
+
+
 def stream_request(handler):
     """POST /v1/completions/stream's first NDJSON line as the request object, and the generator of the lines
     after it: the session (Service's run_stream) reads them as it runs, so the body is not read whole. BadBody
-    for a body that cannot be read; ValueError for a first line that is not a JSON object."""
+    for a body that cannot be read; ValueError for a first line that is not a JSON object, or one the walkers
+    that read it could not survive."""
     lines = handler._body_lines()
     first = next(lines, None)
     if first is None:
@@ -404,8 +425,12 @@ def stream_request(handler):
         req = json.loads(first)
     except ValueError:
         raise ValueError("the request line is not valid JSON") from None
+    except RecursionError:
+        raise ValueError("the request line nests too deeply") from None
     if not isinstance(req, dict):
         raise ValueError("send a JSON object")
+    if _json_depth(req) > JSON_MAX_DEPTH:
+        raise ValueError(f"the request line nests more than {JSON_MAX_DEPTH} levels deep")
     return req, lines
 
 
@@ -422,8 +447,12 @@ def _chunks_of(lines):
             obj = json.loads(line)
         except ValueError:
             raise ValueError("an input line is not valid JSON") from None
+        except RecursionError:
+            raise ValueError("an input line nests too deeply") from None
         if not isinstance(obj, dict):
             raise ValueError("an input line is a JSON object")
+        if _json_depth(obj) > JSON_MAX_DEPTH:
+            raise ValueError(f"an input line nests more than {JSON_MAX_DEPTH} levels deep")
         has_text, has_ids = "prompt" in obj, "prompt_tokens" in obj
         if has_text == has_ids:
             raise ValueError('an input line carries "prompt" (text) or "prompt_tokens" (ids), exactly one')
@@ -447,12 +476,6 @@ def _chunks_of(lines):
         yield StreamingInput(prompt, own)
 
 
-class BadBody(Exception):
-    """A request body that cannot be read (malformed or oversized): the status and the sentence."""
-
-    def __init__(self, status: int, message: str):
-        super().__init__(message)
-        self.status = status
 
 
 def _whole(value) -> int:
@@ -559,7 +582,12 @@ def as_router(target) -> Router:
     return router
 
 
-_Connection = handler_body.body_reading(None)              # its methods on a connection, borrowed by the handler below
+class _BodyLimits:
+    """What handler_body reads from its shared object: the most a request body may hold, read when it is asked (tests lower BODY_MAX)."""
+    max_payload = property(lambda self: BODY_MAX)
+
+
+_Connection = handler_body.body_reading(_BodyLimits())      # its methods on a connection, borrowed by the handler below
 
 
 def make_handler(target, remote: bool = False, engine: bool = False):
@@ -619,8 +647,10 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if isinstance(schema, str):
                 try:
                     schema = json.loads(schema)
-                except ValueError:
+                except (ValueError, RecursionError):    # a string nested deep enough overflows the decoder itself
                     raise ValueError("grammar_schema: a JSON object, or a string holding one") from None
+                if _json_depth(schema) > JSON_MAX_DEPTH:
+                    raise ValueError(f"grammar_schema nests more than {JSON_MAX_DEPTH} levels deep")
             if not isinstance(schema, dict):
                 raise ValueError("grammar_schema: a JSON object, or a string holding one")
             return {"kind": "json_schema", "schema": schema}
@@ -793,9 +823,58 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             self.rfile = io.BufferedReader(handler_body._Deadline(self.rfile.detach(), self.connection,
                                                                   time.monotonic() + handler_body.HTTP_HEAD_S))
 
+        def _new_request(self) -> None:
+            """A connection's next request starts as a first one: HTTP/1.0 that closes, unless a static answer keeps
+            it open; the handler's own timeout per read (the class attribute, 60 s by default); no image session
+            of the last request. Its request line is read before this runs, under the deadline that _static set
+            (or setup's, for a first request)."""
+            self.protocol_version = "HTTP/1.0"
+            self.close_connection = True
+            self.connection.settimeout(self.timeout)
+            self._image_session = None
+
+        def _static(self, asset, ctype: str, cache: str, headers=None) -> None:
+            """A file or page of the console: 304 when the client has this version, else the body, gzip when the
+            client takes it. Its connection stays open for the next request when the request was HTTP/1.1 with
+            no body and no Connection: close; its next request line gets KEEP_ALIVE_S of idle time, and HTTP_HEAD_S
+            in all."""
+            gz = asset.gz is not None and web_files.accepts_gzip(self.headers.get("Accept-Encoding", ""))
+            etag = f'"{asset.hash}-gz"' if gz else f'"{asset.hash}"'
+            wants = [t.strip().lower() for t in (self.headers.get("Connection") or "").split(",")]
+            # header text the parser left over (a stray CR, a colon-less line) may hold a length it did not read
+            keep = (self.request_version == "HTTP/1.1" and "close" not in wants and not self.headers.defects
+                    and not self.headers.get_payload()
+                    and self.headers.get("Content-Length") is None and self.headers.get("Transfer-Encoding") is None)
+            if keep:
+                self.protocol_version = "HTTP/1.1"
+            body = asset.gz if gz else asset.body
+            not_mod = web_files.not_modified(self.headers.get("If-None-Match"), etag)
+            self.send_response(304 if not_mod else 200)
+            if not not_mod:                             # a 304 has no body, and no length or type of its own (RFC 9110)
+                self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", cache)
+            self.send_header("ETag", etag)
+            self.send_header("Vary", "Accept-Encoding")
+            if gz and not not_mod:
+                self.send_header("Content-Encoding", "gzip")
+            for k, v in (headers or {}).items():
+                self.send_header(k, v)
+            if not not_mod:
+                self.send_header("Content-Length", str(len(body)))
+            if keep:
+                self.send_header("Connection", "keep-alive")
+                self.send_header("Keep-Alive", f"timeout={KEEP_ALIVE_S - 1:g}")  # a second under the real idle wait
+            self.end_headers()
+            if not not_mod:
+                self.wfile.write(body)
+            self.close_connection = not keep
+            if keep:
+                self.connection.settimeout(KEEP_ALIVE_S)
+                self.rfile.raw.deadline = time.monotonic() + HTTP_HEAD_S
+
         def parse_request(self) -> bool:
             """Every request, whatever its method and also a WebSocket upgrade, passes the origin guard (serve/origin_guard.py) first."""
-            self._image_session = None                          # one connection carries several requests
+            self._new_request()                                 # one connection carries several requests
             try:
                 parsed = super().parse_request()
             finally:
@@ -843,153 +922,8 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             control = self.headers.get(CONTROL_HEADER, "")
             return bool(svc.control_token and control and key_matches(control, svc.control_token))
 
-        def _chunked(self) -> bool:
-            """The body is sent as Transfer-Encoding: chunked (it wins over a Content-Length, RFC 9112)."""
-            te = self.headers.get("Transfer-Encoding", "") or ""
-            return te.split(",")[-1].strip().lower() == "chunked"
-
-        def _read(self, n: int) -> bytes:
-            """rfile.read with the stalled client named: a connection that stopped arriving is a 408 and gives the thread back."""
-            try:
-                return self.rfile.read(n)
-            except (TimeoutError, OSError) as e:
-                self.close_connection = True
-                raise BadBody(408, "the request body stopped arriving") from e
-
-        def _readline(self, n: int) -> bytes:
-            """rfile.readline under the same deadline."""
-            try:
-                return self.rfile.readline(n)
-            except (TimeoutError, OSError) as e:
-                self.close_connection = True
-                raise BadBody(408, "the request body stopped arriving") from e
-
-        def _read_chunked(self, limit: int, keep: bool = True) -> bytes:
-            """Decode a chunked body: at most `limit` bytes (413 beyond it; the size is checked before a chunk is
-            read, so a huge announced chunk is never allocated), 400 for a malformed one. keep=False drops it."""
-            parts, total = [], 0
-            while True:
-                line = self._readline(1025)
-                if not line.endswith(b"\n"):
-                    raise BadBody(400, "malformed chunked request body")
-                try:
-                    size = int(line.split(b";", 1)[0].strip(), 16)
-                except ValueError:
-                    raise BadBody(400, "malformed chunk size in the request body") from None
-                if size < 0:
-                    raise BadBody(400, "malformed chunk size in the request body")
-                if size == 0:
-                    for _ in range(64):                       # the trailers, up to the blank line
-                        if self._readline(8193).strip() == b"":
-                            break
-                    return b"".join(parts)
-                total += size
-                if total > limit:
-                    self.close_connection = True
-                    raise BadBody(413, f"the request body is larger than {_size_text(limit)}")
-                left = size
-                while left > 0:
-                    piece = self._read(min(left, 1 << 20))
-                    if not piece:
-                        raise BadBody(400, "the chunked request body ended early")
-                    left -= len(piece)
-                    if keep:
-                        parts.append(piece)
-                if self._read(2) != b"\r\n":
-                    raise BadBody(400, "malformed chunked request body")
-
-        def _body(self, limit: int | None = None) -> bytes:
-            """The request body, chunked or by Content-Length, at most `limit` bytes (default BODY_MAX)."""
-            self._body_read = True                          # from here a drain has nothing left to read
-            limit = BODY_MAX if limit is None else limit     # read at call time: tests lower BODY_MAX
-            if self._chunked():
-                return self._read_chunked(limit)
-            try:
-                length = int(self.headers.get("Content-Length", 0))
-            except ValueError:
-                raise BadBody(400, "invalid Content-Length") from None
-            if length < 0:
-                raise BadBody(400, "invalid Content-Length")
-            if length > limit:
-                self.close_connection = True
-                raise BadBody(413, f"the request body is larger than {_size_text(limit)}")
-            body = self._read(length)
-            if len(body) != length:
-                raise BadBody(400, "the request body ended before Content-Length bytes arrived")
-            return body
-
-        def _body_lines(self, limit: int | None = None):
-            """The request body as a stream of lines, as they arrive: chunked or by Content-Length, decoded and
-            split on newlines (the NDJSON framing of /v1/completions/stream, whose session reads the body while
-            the producer still sends). At most `limit` bytes whole (413 beyond it, an announced chunk checked
-            before it is read); BadBody 400 for a malformed framing, 408 for a client that stops arriving (the
-            reads carry the handler's timeout). The body ends at EOF - the zero-size chunk, or Content-Length
-            bytes in - and a last line without its newline is yielded too; a trailing carriage return is
-            dropped. The first line read marks the body: a drain after this point has nothing left to read."""
-            limit = BODY_MAX if limit is None else limit
-            seen = 0                                   # bytes read so far, the framing's size checks count on it
-
-            def pieces():
-                nonlocal seen
-                if self._chunked():
-                    while True:
-                        line = self._readline(1025)
-                        if not line.endswith(b"\n"):
-                            raise BadBody(400, "malformed chunked request body")
-                        try:
-                            size = int(line.split(b";", 1)[0].strip(), 16)
-                        except ValueError:
-                            raise BadBody(400, "malformed chunk size in the request body") from None
-                        if size < 0:
-                            raise BadBody(400, "malformed chunk size in the request body")
-                        if size == 0:
-                            for i in range(65):          # at most 64 trailer fields and the terminator
-                                trailer = self._readline(8193)
-                                if trailer == b"\r\n":
-                                    return
-                                if i == 64 or len(trailer) > 8192 or not trailer.endswith(b"\r\n"):
-                                    break
-                            raise BadBody(400, "incomplete or oversized chunk trailers")
-                        if seen + size > limit:
-                            self.close_connection = True
-                            raise BadBody(413, f"the request body is larger than {_size_text(limit)}")
-                        left = size
-                        while left > 0:
-                            piece = self._read(min(left, 1 << 20))
-                            if not piece:
-                                raise BadBody(400, "the chunked request body ended early")
-                            left -= len(piece)
-                            seen += len(piece)
-                            yield piece
-                        if self._read(2) != b"\r\n":
-                            raise BadBody(400, "malformed chunked request body")
-                else:
-                    try:
-                        length = int(self.headers.get("Content-Length", 0))
-                    except ValueError:
-                        raise BadBody(400, "invalid Content-Length") from None
-                    if length < 0:
-                        raise BadBody(400, "invalid Content-Length")
-                    if length > limit:
-                        self.close_connection = True
-                        raise BadBody(413, f"the request body is larger than {_size_text(limit)}")
-                    left = length
-                    while left > 0:
-                        piece = self._read(min(left, 1 << 20))
-                        if not piece:
-                            raise BadBody(400, "the request body ended before Content-Length bytes arrived")
-                        left -= len(piece)
-                        seen += len(piece)
-                        yield piece
-
-            buf = b""
-            for piece in pieces():
-                buf += piece
-                while b"\n" in buf:
-                    line, buf = buf.split(b"\n", 1)
-                    yield line[:-1] if line.endswith(b"\r") else line
-            if buf:
-                yield buf
+        _chunked, _read, _readline, _read_chunked, _body, _body_lines = (_Connection._chunked, _Connection._read, _Connection._readline,
+                                                                         _Connection._read_chunked, _Connection._body, _Connection._body_lines)
 
         # the watcher of a client that hangs up, the reader of a body that arrives while the answer goes out, and the orderly close of
         # the connection (serve/handler_body.py)
@@ -1032,12 +966,11 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             path = request_path(self.path)
             err = obj.get("error") if isinstance(obj.get("error"), dict) else {"message": str(obj)}
             if path == "/v1/messages":
-                data = b"event: error\ndata: " + json.dumps({"type": "error", "error": err}, ensure_ascii=False).encode() + b"\n\n"
+                data = b"event: error\ndata: " + json_bytes({"type": "error", "error": err}) + b"\n\n"
             elif path == "/v1/responses":
-                data = b"event: error\ndata: " + json.dumps({"type": "error", "code": err.get("code"), "message": err.get("message")},
-                                                            ensure_ascii=False).encode() + b"\n\n"
+                data = b"event: error\ndata: " + json_bytes({"type": "error", "code": err.get("code"), "message": err.get("message")}) + b"\n\n"
             else:
-                data = b"data: " + json.dumps({"error": err}, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n"
+                data = b"data: " + json_bytes({"error": err}) + b"\n\ndata: [DONE]\n\n"
             self.wfile.write(data)
             self.wfile.flush()
 
@@ -1046,7 +979,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 svc.monitor.json(code, obj)
             if self.sse_open:
                 return self._stream_error(obj)
-            body = json.dumps(obj, ensure_ascii=False).encode()
+            body = json_bytes(obj)
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
             for k, v in (headers or {}).items():
@@ -1193,41 +1126,30 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._no_web(path)                              # --no-web: the API only
             if path.startswith("/fonts/"):
                 name = path[len("/fonts/"):]
-                f = ROOT / "serve" / "web" / "fonts" / name
-                if "/" in name or "\\" in name or not name.endswith(".woff2") or not f.is_file():
+                asset = web_files.load(web_files.WEB / "fonts" / name) if "/" not in name and "\\" not in name and name.endswith(".woff2") else None
+                if asset is None:
                     self._json(404, {"error": {"message": "not found"}})
                     return
-                body = f.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", "font/woff2")
-                self.send_header("Cache-Control", "max-age=86400")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                return
+                return self._static(asset, "font/woff2", "max-age=86400")
             if path.startswith("/gui-editor/") and gui_editor.here():      # the owner's editor of the interface: only in a source tree that has it
                 return gui_editor.send_file(self, path[len("/gui-editor/"):])
             if path.startswith("/web/"):
                 name = path[len("/web/"):]
                 types = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                          ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".html": "text/html; charset=utf-8"}
-                f = ROOT / "serve" / "web" / name
+                f = web_files.WEB / name
                 ext = os.path.splitext(name)[1]
                 vendored = name.startswith("vendor/") and name.count("/") == 1 and "\\" not in name and not name.endswith(".txt")      # one folder of third-party scripts
                 manual = re.fullmatch(r"help/(img/)?[A-Za-z0-9_-]+\.(html|webp|css|js)", name) is not None                            # the user manual and its pictures
                 if ext == ".html" and not manual:
                     ext = ""
-                if (("/" in name or "\\" in name) and not vendored and not manual) or ext not in types or not f.is_file():
+                asset = None if (("/" in name or "\\" in name) and not vendored and not manual) or ext not in types else web_files.load(f)
+                if asset is None:
                     self._json(404, {"error": {"message": "not found"}})
                     return
-                body = f.read_bytes()
-                self.send_response(200)
-                self.send_header("Content-Type", types[ext])
-                self.send_header("Cache-Control", "no-cache")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-                return
+                v = parse_qs(urlsplit(self.path).query).get("v", [""])[0]
+                cache = "max-age=31536000, immutable" if v and v == asset.hash else "no-cache"
+                return self._static(asset, types[ext], cache)
             if path.startswith("/api/export/held/"):
                 self._export_held(path[len("/api/export/held/"):])
                 return
@@ -1314,7 +1236,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                                      holds, holds_vram))
             elif path == "/api/profiles/export":
                 if self._authorized():
-                    body = json.dumps(profiles.export(), indent=2, ensure_ascii=False).encode()
+                    body = json_bytes(profiles.export(), indent=2)
                     self.send_response(200)
                     self.send_header("Content-Type", "application/json")
                     self.send_header("Content-Disposition", 'attachment; filename="basalt-profiles.json"')
@@ -1683,13 +1605,16 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             elif path == "":
                 # the page opens in the user's language (serve/lang.py) unless this browser chose another
                 code = lang_mod.lang()
-                body = (ROOT / "serve" / "web" / "index.html").read_bytes().replace(
-                    b'<html lang="en">', f'<html lang="{code}" data-server-lang="{code}">'.encode(), 1)
+                page = web_files.page()                         # its web/NAME references carry the file's hash
+                if page is None:
+                    return self._json(404, {"error": {"message": "not found"}})
+                body = page.body.replace(b'<html lang="en">', f'<html lang="{code}" data-server-lang="{code}">'.encode(), 1)
                 if not self.remote_listener:
                     body = gui_editor.add_to(body)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
+                self.send_header("Content-Security-Policy", frame_ancestors(getattr(svc, "trusted_origins", ())))
                 if self._page_may_change_things(navigation=True):   # the page changes things with this; its own code never reads it
                     self.send_header("Set-Cookie", self._control_cookie_header())
                 self.end_headers()
@@ -1842,7 +1767,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return gui_editor.save(self)
             if path == "/api/tasks":
                 try:
-                    req = json.loads(self._body(1 << 16) or b"{}")
+                    req = json_request(self._body(1 << 16) or b"{}")
                     if not isinstance(req, dict):
                         raise ValueError("send a JSON object")
                     task_id = req.get("id")
@@ -2030,7 +1955,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if path == "/api/cli/render":                       # an answer's Markdown coloured for a terminal (tadamoo/cli_render.py)
                 if self._authorized():
                     try:
-                        req = json.loads(self._body(1 << 22) or b"{}")
+                        req = json_request(self._body(1 << 22) or b"{}")
                     except BadBody as e:
                         return self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
                     from tadamoo import cli_render
@@ -2073,7 +1998,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                                "message": "changes can be reviewed only from the PC the server runs on"}})
                     return
                 try:
-                    req = json.loads(self._body(1 << 12) or b"{}")
+                    req = json_request(self._body(1 << 12) or b"{}")
                     if not isinstance(req, dict) or not isinstance(req.get("id"), str):
                         raise ValueError("send the change's id and an action")
                     self._json(200, {"edit": _CHANGES.review_action(req["id"], req.get("action", ""), req.get("block"))})
@@ -2086,7 +2011,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return
             if path == "/api/changes":
                 try:
-                    req = json.loads(self._body(4 << 20) or b"{}")
+                    req = json_request(self._body(4 << 20) or b"{}")
                     if not isinstance(req, dict):
                         raise ValueError("send a JSON object")
                     if req.get("clear"):
@@ -2164,7 +2089,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                                "message": "preferences can be changed only from the PC the server runs on"}})
                     return
                 try:
-                    req = json.loads(self._body(1 << 16) or b"{}")
+                    req = json_request(self._body(1 << 16) or b"{}")
                     if not isinstance(req, dict):
                         raise ValueError('send {"lang": "it" | "en" | null} and/or {"free_share": 0.15}')
                     share = loader.check_free_share(req["free_share"]) if "free_share" in req else None
@@ -2304,7 +2229,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 else:
                     raw = (self._held_body if self._held_body is not None else self._body()) or b"{}"
                     try:
-                        req = json.loads(raw)
+                        req = json_request(raw)
                         if not isinstance(req, dict):
                             raise ValueError("send a JSON object")
                     except ValueError:
@@ -2317,8 +2242,20 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self._json(404, responses_error_body("this server keeps no responses (stateless); send the "
                                                          "whole conversation to POST /v1/responses", code="not_found"))
                     return
+                if path in ("/api/pricing", "/api/totals-reset"):
+                    # A model change since the dialog opened must not redirect an edit to another account.
+                    if "model" in req:
+                        name = req["model"]
+                        if not isinstance(name, str) or not name.strip():
+                            raise ValueError("model: a non-empty model name")
+                        router.await_model(name)
+                        shown = next((x for x in list(router.services) if x.model == name), None)
+                        if shown is None:
+                            self._json(404, {"error": {"message": "model not found"}})
+                            return
+                    else:
+                        shown = router.shown()
                 if path == "/api/pricing":
-                    shown = router.shown()
                     updates: dict[str, float | None] = {}
                     for field in ("cost_input_per_million", "cost_output_per_million",
                                   "cost_cache_write_per_million", "cost_cache_hit_per_million"):
@@ -2344,7 +2281,6 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self._json(200, {"status": "ok", "changed": list(updates), "totals": totals})
                     return
                 if path == "/api/totals-reset":
-                    shown = router.shown()
                     if not shown.totals_path:
                         self._json(400, {"error": {"message": "no totals file configured"}})
                         return
@@ -2434,7 +2370,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         text = req.get("prompt")
                         if not isinstance(text, str):
                             raise ValueError("prompt: a string")
-                        self._json(200, {"results": [{"value": len(svc.tok.encode(text, parse_special=True))}]})
+                        self._json(200, {"results": [{"value": len(svc.tok.encode(replace_surrogates(text), parse_special=True))}]})
                     elif path == "/v1/messages":
                         self._anthropic(req)
                     elif path == "/v1/messages/count_tokens":
@@ -2669,7 +2605,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _hosted_control(self, path: str) -> None:
             """POST /sleep, /wake and /v1/vram while Strata runs in place of Basalt-Plus's engine: its server does it and answers."""
             try:
-                req = json.loads(self._body(CONTROL_BODY_MAX) or b"{}")
+                req = json_request(self._body(CONTROL_BODY_MAX) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 status, out = engine_host.HOST.ask(path, req if path == "/v1/vram" else {})
@@ -2686,7 +2622,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             named or the one shown)."""
             try:
                 raw = self._held_body if self._held_body is not None else self._body(CONTROL_BODY_MAX)
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if path == "/pause":                             # refuse new requests at once; unload if asked
@@ -2869,7 +2805,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._json(403, {"error": {"type": "forbidden", "message": "the secret can be changed only from the PC the server runs on"}})
                 return
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
             except ValueError:
                 req = None
             if not isinstance(req, dict) or not ({"enabled", "secret"} & set(req)):
@@ -2910,7 +2846,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                            "message": "settings can be changed only from the PC the server runs on"}})
                 return
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
             except ValueError:
                 self._json(400, {"error": {"type": "invalid_request_error", "message": "the body is not valid JSON"}})
                 return
@@ -2948,7 +2884,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._json(404, {"error": {"message": "not found"}})
                 return
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
             except ValueError:
                 self._json(400, {"error": {"type": "invalid_request_error", "message": "the body is not valid JSON"}})
                 return
@@ -3002,7 +2938,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._json(404, {"error": {"type": "invalid_request_error", "code": "unknown_engine", "message": "not found"}})
                 return
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if action == "install":
@@ -3032,7 +2968,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._json(404, {"error": {"message": "not found"}})
                 return
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if what == "plan":
@@ -3073,7 +3009,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     return self._json(404, {"error": {"type": "invalid_request_error", "message": "not found"}})
                 kind, ident = parts[0], urllib.parse.unquote(parts[1])
                 if post:
-                    req = json.loads(self._body(1 << 20) or b"{}")
+                    req = json_request(self._body(1 << 20) or b"{}")
                     return self._json(200, api.put(kind, ident, req))
                 return self._json(200, api.get(kind, ident))
             except BadBody as e:
@@ -3090,7 +3026,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             api = ModsApi(_mods_registry(), self._agent_sessions, self._plan_service)
             try:
                 rest = [unquote(p) for p in path[len("/api/mods"):].strip("/").split("/") if p]
-                body = json.loads(self._body(1 << 20) or b"{}") if post else None
+                body = json_request(self._body(1 << 20) or b"{}") if post else None
                 if not rest:
                     return self._json(200, api.listing())
                 if rest == ["updates"]:
@@ -3121,7 +3057,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             """POST /api/profiles {"action": "save"|"rename"|"delete"|"default"|"import" (load profiles only), "kind": "load"|"inference",
             ...}: as JSON (serve/profiles.py)."""
             try:
-                req = json.loads(self._body(1 << 20) or b"{}")
+                req = json_request(self._body(1 << 20) or b"{}")
                 out = profiles.change(req)
                 if req.get("kind") == "inference" and _SESSIONS is not None:
                     _SESSIONS.profile_changed()                       # the conversations that follow a profile read it again
@@ -3198,7 +3134,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._json(403, {"error": {"type": "forbidden", "message": "models can be tested only from the PC the server runs on"}})
                 return
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
             except ValueError:
@@ -3276,7 +3212,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                            "message": "the models can be managed only from the PC the server runs on"}})
                 return
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
             except ValueError:
@@ -3321,7 +3257,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _chat_context(self):
             """POST /api/chat/context: the chat page's context meter and overflow policy (serve/chatctx.py)."""
             try:
-                req = json.loads(self._body() or b"{}")
+                req = json_request(self._body() or b"{}")
                 self._json(200, chatctx.fit(svc, req))
             except BadBody as e:
                 self._json(e.status, {"error": {"type": "invalid_request_error", "message": str(e)}})
@@ -3335,7 +3271,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _chat_abstract(self):
             """POST /api/chat/abstract {"text": a reply}: the short record of that reply the model reads in its place (serve/chatctx.py)."""
             try:
-                req = json.loads(self._body() or b"{}")
+                req = json_request(self._body() or b"{}")
                 text = req.get("text") if isinstance(req, dict) else None
                 if not isinstance(text, str) or not text.strip():
                     raise ValueError("text: the reply to abstract")
@@ -3358,7 +3294,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             from serve import summarylevels
             from tadamoo import digest
             try:
-                req = json.loads(self._body(summarylevels.MAX_TEXT_CHARS + 4096) or b"{}")
+                req = json_request(self._body(summarylevels.MAX_TEXT_CHARS + 4096) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 language = req.get("language") or ""
@@ -3380,7 +3316,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             """POST /api/chat/code-abstract {"text": a message}: the message with each block of code replaced by a description, for the model only (serve/chatcode.py)."""
             from serve import chatcode
             try:
-                req = json.loads(self._body() or b"{}")
+                req = json_request(self._body() or b"{}")
                 text = req.get("text") if isinstance(req, dict) else None
                 if not isinstance(text, str) or not text.strip():
                     raise ValueError("text: the message with code")
@@ -3492,7 +3428,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not self._authorized():
                 return
             try:
-                out = health_store.ingest(userdata.user_data_dir(), json.loads(raw or b"{}"))
+                out = health_store.ingest(userdata.user_data_dir(), json_request(raw or b"{}"))
             except (ValueError, json.JSONDecodeError) as e:
                 return self._json(400, {"error": {"type": "invalid_request_error", "message": str(e)}})
             except OSError as e:
@@ -3508,7 +3444,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not self._authorized():
                 return
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object {current, new}")
                 holders = [_SESSIONS, _RUNNER]
@@ -3554,7 +3490,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not post:
                 return self._json(200, {"on": bool(svc.loaded() or engine_host.HOST.active()), "loading": bool(svc.loading), "standby": bool(getattr(svc, "standby", False))})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
             except ValueError:
                 return self._json(400, {"error": {"type": "invalid_request_error", "message": "the body is not valid JSON"}})
             on = req.get("on") if isinstance(req, dict) else None
@@ -3601,7 +3537,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not settings.is_loopback(self.client_address[0]) or self.remote_listener:
                 return self._json(403, {"error": {"type": "forbidden", "message": "computer control is set only from the PC the server runs on"}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object {enabled, monitor, backend}")
                 if path.rsplit("/", 1)[-1] == "install":
@@ -3626,7 +3562,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not settings.is_loopback(self.client_address[0]):
                 return self._json(403, {"error": {"type": "forbidden", "message": "the agent settings can be changed only from the PC the server runs on"}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 made = None
                 if path == "/api/a2a":
                     a2a_api.save(req)
@@ -3657,7 +3593,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not settings.is_loopback(self.client_address[0]):
                 return self._json(403, {"error": {"type": "forbidden", "message": "the network settings can be changed only from the PC the server runs on"}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if path == "/api/network/test":
                     return self._json(200, network_api.test(svc, self.server.server_address[:2], req))
                 result = network_api.save(svc, req)
@@ -3670,7 +3606,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _actions_post(self, path):
             try:
-                req = json.loads(self._body(1 << 16) or b"{}")
+                req = json_request(self._body(1 << 16) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 acts = self._actions()
@@ -3687,7 +3623,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
         def _smarthome_post(self, path):
             try:
-                req = json.loads(self._body(1 << 20) or b"{}")
+                req = json_request(self._body(1 << 20) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 directory = userdata.user_data_dir()
@@ -3967,7 +3903,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     raw = self._body(1 << 14)
                 except BadBody as e:
                     return self._json(e.status, {"error": {"message": str(e)}})
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 return self._json(200, api.post(path[len("/api/darkweb"):].strip("/"), req))
@@ -4031,7 +3967,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if path == "/api/connectors/review":
@@ -4081,7 +4017,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api = self._contacts_api()
@@ -4110,7 +4046,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(e.status, {"error": {"message": str(e)}})
             action = path[len("/api/capabilities/"):]
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api = self._caps()
@@ -4176,7 +4112,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             from serve import langcheck
             try:
                 loopback = settings.is_loopback(self.client_address[0]) and not self.remote_listener
-                req = json.loads(self._body(langcheck.MAX_TEXT_CHARS * 4 + 4096) or b"{}")
+                req = json_request(self._body(langcheck.MAX_TEXT_CHARS * 4 + 4096) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if path == "/api/language-check/offer":
@@ -4212,7 +4148,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "this setting can be changed only from the PC the server runs on"}})
             try:
-                req = json.loads(self._body(1 << 16) or b"{}")
+                req = json_request(self._body(1 << 16) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if "external" in req:
@@ -4235,7 +4171,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "this setting can be changed only from the PC the server runs on"}})
             try:
-                req = json.loads(self._body(1 << 14) or b"{}")
+                req = json_request(self._body(1 << 14) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 self._json(200, billion_context.set_enabled_port(req))
@@ -4256,7 +4192,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         raw = self._body(1 << 16)
                     except BadBody as e:
                         return self._json(e.status, {"error": {"message": str(e)}})
-                    req = json.loads(raw or b"{}")
+                    req = json_request(raw or b"{}")
                     if not isinstance(req, dict):
                         raise ValueError("send a JSON object")
                     code, obj = netwatch_api.route_post(path, req)
@@ -4286,7 +4222,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             req: dict = {}
             if post:
                 try:
-                    req = json.loads(self._body(1 << 16) or b"{}")
+                    req = json_request(self._body(1 << 16) or b"{}")
                 except BadBody as e:
                     return self._json(e.status, {"error": {"message": str(e)}})
                 except ValueError:
@@ -4306,7 +4242,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             req: dict = {}
             if post:
                 try:
-                    req = json.loads(self._body(1 << 17) or b"{}")
+                    req = json_request(self._body(1 << 17) or b"{}")
                 except BadBody as e:
                     return self._json(e.status, {"error": {"message": str(e)}})
                 except ValueError:
@@ -4333,7 +4269,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             req: dict = {}
             if post:
                 try:
-                    req = json.loads(self._body(1 << 16) or b"{}")
+                    req = json_request(self._body(1 << 16) or b"{}")
                 except BadBody as e:
                     return self._json(e.status, {"error": {"message": str(e)}})
                 except ValueError:
@@ -4351,7 +4287,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "parts are installed only from the PC the server runs on", "code": "remote"}})
             try:
-                req = json.loads(self._body(1 << 12) or b"{}") if post else {}
+                req = json_request(self._body(1 << 12) or b"{}") if post else {}
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             except ValueError as e:
@@ -4368,7 +4304,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "functions are installed only from the PC the server runs on", "code": "remote"}})
             try:
-                req = json.loads(self._body(1 << 14) or b"{}") if post else {}
+                req = json_request(self._body(1 << 14) or b"{}") if post else {}
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             except ValueError as e:
@@ -4389,7 +4325,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         raw = self._body(1 << 16)
                     except BadBody as e:
                         return self._json(e.status, {"error": {"message": str(e)}})
-                    req = json.loads(raw or b"{}")
+                    req = json_request(raw or b"{}")
                     if not isinstance(req, dict):
                         raise ValueError("send a JSON object")
                     code, obj = rea_api.route_post(path, req)
@@ -4413,7 +4349,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         raw = self._body(1 << 16)
                     except BadBody as e:
                         return self._json(e.status, {"error": {"message": str(e)}})
-                    req = json.loads(raw or b"{}")
+                    req = json_request(raw or b"{}")
                     if not isinstance(req, dict):
                         raise ValueError("send a JSON object")
                     code, obj = llamacpp_api.route_post(path, req)
@@ -4436,7 +4372,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         raw = self._body(1 << 16)
                     except BadBody as e:
                         return self._json(e.status, {"error": {"message": str(e)}})
-                    req = json.loads(raw or b"{}")
+                    req = json_request(raw or b"{}")
                     if not isinstance(req, dict):
                         raise ValueError("send a JSON object")
                     code, obj = canary_api.route_post(path, req, ctx)
@@ -4500,7 +4436,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(e.status, {"error": {"message": str(e)}})
             prefs = KnowledgePrefs(userdata.path("knowledge.json"))
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if path.endswith("wiki-check"):
@@ -4523,7 +4459,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(e.status, {"error": {"message": str(e)}})
             prefs = IntakePrefs(userdata.path("intake.json"))
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if req.get("optimize_prompt") is True and technical.session(svc, None, "executor") is None:
@@ -4550,7 +4486,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(e.status, {"error": {"message": str(e)}})
             prefs = GatePrefs(userdata.path("gate.json"))
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 prefs.write(req)
@@ -4571,7 +4507,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(e.status, {"error": {"message": str(e)}})
             prefs = TerminalPrefs(userdata.path("terminal.json"))
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 prefs.write(req)
@@ -4604,7 +4540,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 folder = AgentRunner.check_workspace(req.get("workspace"))
@@ -4644,7 +4580,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 apps = app_connect.AppConnect(self._mcp_auth(), add)
                 if not post:
                     return self._json(200, {"apps": apps.view()})
-                req = json.loads(self._body(1 << 14) or b"{}")
+                req = json_request(self._body(1 << 14) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 return self._json(200, apps.connect(req.get("id"), req.get("client_id"), req.get("client_secret")))
@@ -4736,7 +4672,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
             except ValueError:
@@ -4786,7 +4722,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                         return self._json(200, store.overview())
                     permission_level.check_channel(channel)
                     return self._json(200, {"channel": channel, "level": store.get(channel), "set": store.is_set(channel)})
-                req = json.loads(self._body(1 << 12) or b"{}")
+                req = json_request(self._body(1 << 12) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 level = store.set(req.get("channel"), req.get("level"))
@@ -4817,7 +4753,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api, action = self._telegram(), path[len("/api/telegram/"):]
@@ -4847,7 +4783,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api, action = self._websearch(), path[len("/api/websearch/"):]
@@ -5041,7 +4977,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api, parts = self._personas(), [p for p in path[len("/api/personas"):].split("/") if p]
@@ -5122,7 +5058,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
             except ValueError:
                 return self._json(400, {"error": {"type": "diagram", "message": "send JSON: {\"source\": ..., \"error\": ...}"}})
             if not isinstance(req, dict) or not isinstance(req.get("source"), str):
@@ -5143,7 +5079,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 chat_id = str(req.get("id") or "") if isinstance(req, dict) else ""
                 if not re.fullmatch(r"[A-Za-z0-9_\-]{6,64}", chat_id):
                     raise ValueError("send the chat's id")
@@ -5157,7 +5093,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "the switch is changed only from this PC or a paired device"}})
             try:
-                req = json.loads(self._body(1 << 12) or b"{}")
+                req = json_request(self._body(1 << 12) or b"{}")
                 if not isinstance(req, dict) or not isinstance(req.get("on"), bool):
                     raise ValueError("send {\"on\": true} or {\"on\": false}")
                 side_uses.set_session(req["on"])
@@ -5174,7 +5110,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "the switch is changed only from the PC the server runs on"}})
             try:
-                req = json.loads(self._body(1 << 12) or b"{}")
+                req = json_request(self._body(1 << 12) or b"{}")
                 if not isinstance(req, dict) or not isinstance(req.get("on"), bool):
                     raise ValueError("send {\"on\": true} or {\"on\": false}")
                 return self._json(200, {"on": persistence.Prefs(userdata.path(file)).write(req["on"])})
@@ -5190,7 +5126,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "the list is changed only from the PC the server runs on"}})
             try:
-                req = json.loads(self._body(1 << 12) or b"{}")
+                req = json_request(self._body(1 << 12) or b"{}")
                 if not isinstance(req, dict) or not isinstance(req.get("key"), str) or req.get("state") not in ("open", "dismissed"):
                     raise ValueError('send {"key": the limit, "state": "dismissed" or "open"}')
                 selflimits.Limits(userdata.path(selflimits.DIR)).decide(req["key"], req["state"])
@@ -5236,7 +5172,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "the studies are started and answered only from the PC the server runs on"}})
             try:
-                req = json.loads(self._body(1 << 12) or b"{}")
+                req = json_request(self._body(1 << 12) or b"{}")
                 if not isinstance(req, dict) or not isinstance(req.get("key"), str):
                     raise ValueError('send {"key": the limit}')
                 studies = self._studies()
@@ -5260,7 +5196,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "the copy is changed only from the PC the server runs on"}})
             try:
-                req = json.loads(self._body(1 << 16) or b"{}")
+                req = json_request(self._body(1 << 16) or b"{}")
                 if not isinstance(req, dict) or req.get("action") not in ("sync", "answer"):
                     raise ValueError('send {"action": "sync"} or {"action": "answer", "choices": {...}}')
                 studies = self._studies()
@@ -5285,7 +5221,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 chat_id = str(req.get("id") or "") if isinstance(req, dict) else ""
                 if not re.fullmatch(r"[A-Za-z0-9_\-]{6,64}", chat_id) or not isinstance(req.get("messages"), list):
                     raise ValueError("send the chat's id and its messages")
@@ -5360,7 +5296,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 return self._json(200, self._benchmarks().post(what, req))
@@ -5384,7 +5320,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 return self._json(200, self._learned().post(path[len("/api/learned/"):], req))
@@ -5400,7 +5336,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 return self._json(200, self._lessons().post(path[len("/api/lessons/"):], req))
@@ -5416,7 +5352,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 return self._json(200, self._memories().post(path[len("/api/memories/"):], req))
@@ -5430,7 +5366,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 local = not self.remote_listener and settings.is_loopback(self.client_address[0])
                 out = _EXPORT.run(req, local)
             except PermissionError as e:
@@ -5469,7 +5405,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _authenticator_offer(self):
             """A paired phone hands over a QR it scanned; nothing reaches the vault until the person confirms on the PC."""
             try:
-                req = json.loads(self._body(1 << 16) or b"{}")
+                req = json_request(self._body(1 << 16) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 self._json(200, self._wallet().authenticator_offer(req))
@@ -5487,7 +5423,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api, action = self._wallet(), path[len("/api/wallet/"):]
@@ -5546,7 +5482,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             except BadBody as e:
                 return self._json(e.status, {"error": {"message": str(e)}})
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api = self._mcp_auth()
@@ -5620,7 +5556,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(e.status, {"error": {"message": str(e)}})
             from serve.decision_api import DecisionApiError
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api = self._decision()
@@ -5667,7 +5603,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "the setup wizard runs only on the PC the server runs on"}})
             try:
-                req = json.loads(self._body(1 << 17) or b"{}")
+                req = json_request(self._body(1 << 17) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 part = path[len("/api/setup/"):]
@@ -5697,7 +5633,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(e.status, {"error": {"message": str(e)}})
             parts = path[len("/api/llm/"):].split("/")
             try:
-                req = json.loads(raw or b"{}")
+                req = json_request(raw or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api = self._llm()
@@ -5814,7 +5750,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(403, {"error": {"type": "forbidden", "message": "file ownership can be changed only from the PC the server runs on"}})
             store = self._file_owners()
             try:
-                req = json.loads(self._body() or b"{}")
+                req = json_request(self._body() or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if path == "/api/file-owners/set":
@@ -5845,7 +5781,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(403, {"error": {"type": "forbidden", "message": "the conversations' folder can be changed only from the PC the server runs on"}})
             kind = self._base_kind(parse_qs(urlsplit(self.path).query))
             try:
-                req = json.loads(self._body() or b"{}")
+                req = json_request(self._body() or b"{}")
                 if not isinstance(req, dict) or not isinstance(req.get("path"), str) or not req["path"].strip():
                     raise ValueError("send the full path of the folder in `path`")
             except ValueError as e:
@@ -5895,7 +5831,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             parts = path[len("/api/personal-skills"):].strip("/").split("/")
             try:
                 api = self._pskills()
-                req = json.loads(self._body(1 << 20) or b"{}")
+                req = json_request(self._body(1 << 20) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if parts == ["import"]:                                     # the .pskill file, a small zip, in base64
@@ -5932,7 +5868,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "routines can be changed only from the PC the server runs on"}})
             try:
-                req = json.loads(self._body(1 << 16) or b"{}")
+                req = json_request(self._body(1 << 16) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 api, parts = self._routines(), path[len("/api/routines"):].strip("/").split("/")
@@ -5987,7 +5923,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 self._discard_body()
                 return self._json(403, {"error": {"type": "forbidden", "message": "phones are set up only from the PC the server runs on"}})
             try:
-                req = json.loads(self._body(1 << 14) or b"{}")
+                req = json_request(self._body(1 << 14) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 action = path[len("/api/remote/"):]
@@ -6203,7 +6139,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(403, {"error": {"type": "forbidden", "message": "the agent can be used only from the PC the server runs on"}})
             parts = path[len("/api/agent/"):].split("/")
             try:
-                req = json.loads(self._body() or b"{}")
+                req = json_request(self._body() or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if parts[0] == "traces":
@@ -6516,7 +6452,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
         def _plans_post(self, path):
             try:
                 service = self._plan_service()
-                req = json.loads(self._body(1 << 20) or b"{}")
+                req = json_request(self._body(1 << 20) or b"{}")
                 if not isinstance(req, dict):
                     raise ValueError("send a JSON object")
                 if path == "/api/planner/settings":
@@ -6598,6 +6534,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             suffix = req.get("suffix")
             if suffix is not None and not isinstance(suffix, str):
                 raise ValueError("suffix: a string")
+            prompt, suffix = replace_surrogates(prompt), replace_surrogates(suffix) if suffix else suffix
             echo = bool(req.get("echo"))
             asked = req.get("max_tokens", req.get("max_completion_tokens")) or 0
             if isinstance(asked, bool) or not isinstance(asked, int) or asked < -1:
@@ -6616,20 +6553,20 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             max_new = (max(0, ctx - CTX_SLACK) if ctx else 4096) if unset else asked
             text = PromptText(svc.tok, prompt + suffix if suffix else prompt, (), tail=suffix or "", clip=unset or svc.fit_max_tokens)
             text.max_new = max_new
-            cancel = WakeEvent()
-            self._watch_client(cancel)
+            cancel = self._client_cancel()
 
             def pieces():
                 written = []
-                for kind, x in svc.run_raw(text, max_new, req, cancel, session=self._session_id(req), live=self.live,
-                                           pin_session=self._pin_session()):
-                    if kind == "piece":
-                        written.append(x)
-                        yield x, None
-                    elif kind == "ping":
-                        yield None, None
-                    elif kind == "done":
-                        yield None, (x, "".join(written))
+                with closing(svc.run_raw(text, max_new, req, cancel, session=self._session_id(req), live=self.live,
+                                         pin_session=self._pin_session())) as inference:
+                    for kind, x in inference:
+                        if kind == "piece":
+                            written.append(x)
+                            yield x, None
+                        elif kind == "ping":
+                            yield None, None
+                        elif kind == "done":
+                            yield None, (x, "".join(written))
 
             def usage(d):
                 return {"prompt_tokens": d["prompt_tokens"], "completion_tokens": d["completion_tokens"],
@@ -6651,11 +6588,12 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                         "choices": [{"index": 0, "text": body, "finish_reason": finish_reason(d["finish"]),
                                                      "stop_reason": d.get("stop_sequence")}],
                                         "usage": usage(d)})
-            stream_gen = primed(pieces(), text)               # a prompt over the context is refused before the stream's headers go out
-            self._sse()
+            raw_gen = pieces()
+            stream_gen = primed(raw_gen, text)                # a prompt over the context is refused before the stream's headers go out
             head = prompt if echo else ""                     # with echo the prompt leads the stream and the suffix closes it
             close = suffix if echo and suffix else ""
             try:
+                self._sse()
                 for piece, done in stream_gen:
                     if piece:
                         self.wfile.write(b"data: " + json.dumps(chunk(head + piece)).encode() + b"\n\n")
@@ -6672,7 +6610,11 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self.wfile.flush()
             except (ClientGone, OSError):
                 cancel.set()
-                stream_gen.close()
+            finally:
+                try:
+                    stream_gen.close()
+                finally:
+                    raw_gen.close()
 
         def _openai(self, req):
             if req.get("long_answer"):
@@ -6708,13 +6650,14 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             kw, commit_date = self._session_date_kw(kw, req, session)
             ids, thinking, max_new = svc.prepare(messages, prompt_tools, kw, asked, force=force)
             _debug_req("openai", req, messages, tools, max_new, thinking, len(ids))
-            cancel = WakeEvent()
-            self._watch_client(cancel)
+            cancel = self._client_cancel()
+            generation = captured = None
             if validator is None:
-                chunks = primed(svc.monitor.capture(
-                    openai_chunks(svc, req, ids, thinking, tools, max_new, cancel, force=force,
-                                  session=session, live=self.live, include_usage=include_usage,
-                                  pin_session=self._pin_session(), on_taken=commit_date), "openai"), ids)
+                generation = openai_chunks(svc, req, ids, thinking, tools, max_new, cancel, force=force,
+                                           session=session, live=self.live, include_usage=include_usage,
+                                           pin_session=self._pin_session(), on_taken=commit_date)
+                captured = svc.monitor.capture(generation, "openai")
+                chunks = primed(captured, ids)
             else:                                             # validated, and tried again with the error fed back
                 def start(feedback):
                     if trace is not None:
@@ -6730,49 +6673,57 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                                           pin_session=self._pin_session(), on_taken=commit_date), ids2)
                 chunks = structured_retry_chunks(start, validator, retries, trace.note if trace is not None else None,
                                                  constrained=bool(req.get(GRAMMAR_KEY)))
-            if not req.get("stream"):
-                return self._json(200, openai_collect(chunks))
-            self._send_chunks(chunks, cancel)
+            with ExitStack() as held:                          # every layer is closed, whatever ended the answer
+                for layer in (generation, captured, chunks):
+                    if layer is not None:
+                        held.callback(layer.close)
+                if req.get("stream"):
+                    return self._send_chunks(chunks, cancel)
+                result = openai_collect(chunks)
+            self._json(200, result)                           # after the layers are closed
 
         def _openai_long(self, req):
             """A chat completion with `long_answer`: written in segments (tadamoo/longform.py), answered as the others are."""
             spec, system, prior = long_request(req)
             self._take_turn(bool(req.get("stream")))
             svc.load()
-            cancel = WakeEvent()
-            self._watch_client(cancel)
-            chunks = long_answer_chunks(svc, req, spec, system, prior, cancel)
-            if not req.get("stream"):
-                return self._json(200, long_collect(chunks))
-            self._send_chunks(chunks, cancel)
+            cancel = self._client_cancel()
+            with closing(long_answer_chunks(svc, req, spec, system, prior, cancel)) as chunks:
+                if not req.get("stream"):
+                    return self._json(200, long_collect(chunks))
+                self._send_chunks(chunks, cancel)
 
         def _send_chunks(self, chunks, cancel):
             """The chunks of a streamed chat completion as server-sent events; an error after the start is told in the stream."""
-            self._sse()
+            try:
+                self._sse()
+            except OSError:
+                cancel.set()                                 # client left: stop the engine
+                self._left()
+                return
             more = getattr(svc.engine, "has_buffered_token", None)
             try:
                 for c in chunks:
                     if c is None:
                         self.wfile.write(b": keep-alive\n\n")      # SSE comment
                     else:
-                        self.wfile.write(b"data: " + json.dumps(c, ensure_ascii=False).encode() + b"\n\n")
+                        self.wfile.write(b"data: " + json_bytes(c) + b"\n\n")
                     if c is None or more is None or not more():
                         self.wfile.flush()
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
             except OSError:
                 cancel.set()                                 # client left: stop the engine
-                chunks.close()
                 self._left()
             except EngineDied as e:                          # mid-stream
                 err = {"error": {"type": "server_error", "message": f"{e}; the next request restarts it"}}
-                self._stream_failed(err, b"data: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n", 503)
+                self._stream_failed(err, b"data: " + json_bytes(err) + b"\n\ndata: [DONE]\n\n", 503)
             except StructuredOutputError as e:
                 err = {"error": {"type": "structured_output_failed", "code": "structured_output_failed", "message": str(e)}}
-                self._stream_failed(err, b"data: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n")
+                self._stream_failed(err, b"data: " + json_bytes(err) + b"\n\ndata: [DONE]\n\n")
             except ValueError as e:                          # engine ERR after the stream started: no 400 now
                 err = {"error": {"type": "server_error", "message": str(e)}}
-                self._stream_failed(err, b"data: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\ndata: [DONE]\n\n")
+                self._stream_failed(err, b"data: " + json_bytes(err) + b"\n\ndata: [DONE]\n\n")
 
         def _left(self) -> None:
             """The client closed the connection while the answer was being sent."""
@@ -6797,8 +6748,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 return self._json(409, responses_error_body(str(e), "server_error", code="model_busy"))
             except (GpuBusy, EngineStarting, EngineStuck, EngineDied) as e:
                 return self._json(503, responses_error_body(str(e), "server_error", code="server_error"))
-            cancel = WakeEvent()
-            self._watch_client(cancel)
+            cancel = self._client_cancel()
 
             def events():
                 yield from asm.start()
@@ -6841,7 +6791,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
 
             def send(e):
                 self.wfile.write(f"event: {e['type']}\n".encode() + b"data: " +
-                                 json.dumps(e, ensure_ascii=False).encode() + b"\n\n")
+                                 json_bytes(e) + b"\n\n")
 
             try:
                 self._sse()
@@ -6969,7 +6919,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 raise ValueError("content: a string")
             if not isinstance(parse, bool):
                 raise ValueError("parse_special: true or false")
-            self._json(200, {"tokens": svc.tok.encode(content, parse_special=parse)})
+            self._json(200, {"tokens": svc.tok.encode(replace_surrogates(content), parse_special=parse)})
 
         def _detokenize(self, req):
             """llama.cpp's /detokenize: the text of `tokens`, a list of the model's token ids."""
@@ -7033,15 +6983,28 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             kw, commit_date = self._session_date_kw(kw, req, session)
             ids, thinking, max_new = svc.prepare(messages, prompt_tools, kw, max_new, force=force)
             _debug_req("anthropic", req, messages, tools, max_new, thinking, len(ids))
-            cancel = WakeEvent()
-            self._watch_client(cancel)
-            events = primed(svc.monitor.capture(
-                anthropic_events(svc, req, ids, thinking, tools, max_new, cancel, force=force,
-                                 session=session, live=self.live,
-                                 pin_session=self._pin_session(), on_taken=commit_date), "anthropic"), ids)
-            if not req.get("stream"):
-                return self._json(200, anthropic_collect(events))
-            self._sse()
+            cancel = self._client_cancel()
+            generation = anthropic_events(svc, req, ids, thinking, tools, max_new, cancel, force=force,
+                                          session=session, live=self.live,
+                                          pin_session=self._pin_session(), on_taken=commit_date)
+            captured = svc.monitor.capture(generation, "anthropic")
+            events = primed(captured, ids)
+            with ExitStack() as held:                          # every layer is closed, whatever ended the answer
+                for layer in (generation, captured, events):
+                    held.callback(layer.close)
+                if req.get("stream"):
+                    return self._anthropic_stream(events, cancel)
+                result = anthropic_collect(events)
+            self._json(200, result)                           # after the layers are closed
+
+        def _anthropic_stream(self, events, cancel):
+            """The events of a streamed message as server-sent events; an error after the start is told in the stream."""
+            try:
+                self._sse()
+            except OSError:
+                cancel.set()
+                self._left()
+                return
             more = getattr(svc.engine, "has_buffered_token", None)
             try:
                 for item in events:
@@ -7050,21 +7013,20 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     else:
                         name, e = item
                         self.wfile.write(f"event: {name}\n".encode() + b"data: " +
-                                         json.dumps(e, ensure_ascii=False).encode() + b"\n\n")
+                                         json_bytes(e) + b"\n\n")
                     if item is None or more is None or not more():
                         self.wfile.flush()
                 self.wfile.flush()
             except OSError:
                 cancel.set()
-                events.close()
                 self._left()
             except EngineDied as e:                          # mid-stream: an Anthropic error event
                 err = {"type": "error", "error": {"type": "api_error", "message": f"{e}; the next request restarts it"}}
-                self._stream_failed(err, b"event: error\ndata: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\n", 503)
+                self._stream_failed(err, b"event: error\ndata: " + json_bytes(err) + b"\n\n", 503)
             except ValueError as e:                          # engine ERR after the stream started
                 message = e.anthropic_text() if isinstance(e, ContextOverflow) else str(e)
                 err = {"type": "error", "error": {"type": "api_error", "message": message}}
-                self._stream_failed(err, b"event: error\ndata: " + json.dumps(err, ensure_ascii=False).encode() + b"\n\n")
+                self._stream_failed(err, b"event: error\ndata: " + json_bytes(err) + b"\n\n")
 
         def _sampling_from_raw(self, req, kobold: bool) -> dict:
             """The raw APIs' sampling fields into the engine's sampling dict; checked_sampling validates it.
@@ -7130,8 +7092,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             self._open_live("strm-" + uuid.uuid4().hex[:24], req)
             self._take_turn(stream, prompt="")
             svc.load()
-            cancel = WakeEvent()
-            self._watch_client(cancel)
+            cancel = self._client_cancel()
 
             def check_override(merged):
                 # an input line passes its fields straight to the engine, also ones outside the request's own subset
@@ -7144,20 +7105,20 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     where = f"sampling.{field}" if field.isidentifier() and field in merged else "sampling"
                     raise ValueError(f"{where}: invalid or disabled sampler in input chunk") from None
 
-            inp = InputStream()
-            self._start_body_feed(inp, _chunks_of(lines))
-            gen = svc.run_stream(inp, max_new, sampling, cancel, session=self._session_id(req),
-                                      live=self.live, pin_session=self._pin_session(), check_override=check_override)
+            inp = BodyInputStream(lambda line: next(_chunks_of((line,))))
             try:
+                self._start_body_feed(inp, (line for line in lines if line and not line.isspace()))
+                gen = svc.run_stream(inp, max_new, sampling, cancel, session=self._session_id(req),
+                                     live=self.live, pin_session=self._pin_session(), check_override=check_override)
                 if stream:
                     self._stream_session(gen, cancel)
                 else:
                     self._json(200, self._session_answer(gen))
             finally:
                 try:
-                    inp.cancel()                              # the pump stops at its next push: the session is over
-                finally:
                     self._stop_body_feed()
+                finally:
+                    inp.cancel()                              # discard and close the pending input spool
 
         def _stream_session(self, gen, cancel):
             """The session as SSE: {"chunk": i, "text": ...} per piece, {"chunk": i, "done": ...} at each chunk's
@@ -7244,8 +7205,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 max_new = max(0, ctx - CTX_SLACK) if ctx else 4096
             prompt_text = PromptText(svc.tok, prompt, (), clip=unset or svc.fit_max_tokens)
             prompt_text.max_new = max_new
-            cancel = WakeEvent()
-            self._watch_client(cancel)
+            cancel = self._client_cancel()
 
             pieces = []
 
@@ -7267,10 +7227,11 @@ def make_handler(target, remote: bool = False, engine: bool = False):
             if not kobold_stream:
                 text, done = collect()
                 return self._json(200, {"results": [{"text": text + kept_stop(done)}]})
-            stream_gen = primed(svc.run_raw(prompt_text, max_new, sampling, cancel, session=self._session_id(req), live=self.live,
-                                            pin_session=self._pin_session()), prompt_text)
-            self._sse()
+            raw_gen = svc.run_raw(prompt_text, max_new, sampling, cancel, session=self._session_id(req), live=self.live,
+                                  pin_session=self._pin_session())
+            stream_gen = primed(raw_gen, prompt_text)
             try:
+                self._sse()
                 for kind, x in stream_gen:
                     if kind == "piece":
                         pieces.append(x)
@@ -7284,7 +7245,11 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                     self.wfile.flush()
             except (ClientGone, OSError):
                 cancel.set()
-                stream_gen.close()
+            finally:
+                try:
+                    stream_gen.close()
+                finally:
+                    raw_gen.close()
 
     return Handler
 

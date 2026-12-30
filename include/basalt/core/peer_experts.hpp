@@ -156,7 +156,8 @@ public:
     /// A prompt-time stage on this card takes slots `first` and up for one prompt: their experts stop being resident,
     /// and `lent` gets each one's residency index and slot.  No swap may be in flight (apply_pending first).
     bool lend(int32_t first, std::vector<std::pair<int32_t, int32_t>>& lent, std::string& err);
-    /// Queues the copies that put the lent slots' experts back, from the expert source, on the refill stream.
+    /// Puts the lent slots' experts back: those the source holds in RAM are queued on the refill stream, those only the
+    /// file holds are read by a loader and have landed when this returns.
     bool give_back(const std::vector<std::pair<int32_t, int32_t>>& lent, std::string& err);
     /// Waits for `give_back`'s copies and makes the experts resident again; `lent` is cleared.
     bool give_back_wait(std::vector<std::pair<int32_t, int32_t>>& lent, std::string& err);
@@ -181,8 +182,10 @@ public:
     bool launch(int64_t layer, const float* x, const int32_t* ids, int64_t n_tok, int64_t k, const int32_t* kind,
                 std::string& err, float* out = nullptr);
     /// `launch` for a model that states its own layout: the entries i with kind[i] == 2 of `layer`, whose blobs the layout describes.
+    /// For small windows with direct output, mapped_input lets the quantizer read x in place.
+    /// The caller holds the portable mapped input unchanged through finish.
     bool launch_layout(int64_t layer, const kernels::NativeExpertLayout& L, const float* x, const int32_t* ids, int64_t n_tok,
-                       int64_t k, const int32_t* kind, std::string& err, float* out);
+                       int64_t k, const int32_t* kind, std::string& err, float* out, bool mapped_input = false);
     /// What `launch` adds to its rows after the down product: the layer's column of the table on this card, and each token's adapter
     /// (host; -1: none). Holds until the next call; needs open_adapters. For native formats with the plain SwiGLU.
     struct RowAdapters {
@@ -253,6 +256,7 @@ public:
     double ms_wait = 0;                               ///< cumulative host time in idle() waiting for this peer stream
 
 private:
+    bool map_activations(const float* x, std::string& err);
     int device_ = -1;
     int64_t n_layers_ = 0, n_expert_ = 0;
     ExpertCache cache_;
