@@ -109,6 +109,9 @@ struct CommonOptions {
     /// --max-running N: the most requests a model that batches runs at once (vLLM's max_num_seqs; 0: unset, one). The
     /// model sizes its batch windows and slot buffers from it (model::batch_window_rows).
     int max_running = model::flag_default::max_running;
+    /// --side-context N: the last slot (--max-running counts it) is the side slot and holds N cells (at most --max-context),
+    /// for short calls beside the conversations in the other slots.  0 = off.  It keeps no conversation checkpoints.
+    int64_t side_context = model::flag_default::side_context;
     bool resident_budget_given = false;  // --resident-budget-gib on the command line
     bool pool_affinity_given = false;    // --pool-affinity on the command line
     bool pool_workers_given = false;     // --pool-workers on the command line

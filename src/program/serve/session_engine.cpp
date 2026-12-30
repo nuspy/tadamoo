@@ -3,6 +3,7 @@
 #include "prompt_window.hpp"
 #include "session_runtime.hpp"
 #include "basalt/platform/clock.hpp"
+#include "basalt/program/slot_contexts.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -37,8 +38,7 @@ int SessionRuntime::init_before_input() {
     if (o.batch > 0) {
         bs.resize((size_t) o.batch);
         slot_sampling.resize((size_t) o.batch);
-        for (int b = 0; b < o.batch; ++b)
-            if (sessions_[(size_t) b]->side_slot()) side_slot = b;
+        side_slot = basalt::program::slot_contexts::side_index(o.batch, o.side_context);
     }
     conversations.emplace((size_t) o.conversation_cache_mib << 20, (size_t) o.conversation_cache_slots,
                           o.conversation_cache_eviction == CommonOptions::ConversationEviction::Value);
@@ -173,6 +173,11 @@ void SessionRuntime::print_info() {
                 (long long) n_vocab, (long long) o.max_context, o.spec, o.mtp_max_t, lookup_on() ? o.suffix_draft : 0,
                 slots.c_str(), resident.c_str());
     std::printf("INFO prefix_min=%lld%s\n", (long long) prefix_min(), o.batch > 0 ? " left=1" : "");
+    if (side_slot >= 0) {   // the server keeps ordinary requests out of it
+        std::string caps;
+        for (const int64_t c : basalt::program::slot_contexts::plan(o.batch, o.max_context, o.side_context)) caps += (caps.empty() ? "" : ",") + std::to_string((long long) c);
+        std::printf("INFO side_slot=%d side_context=%lld slot_contexts=%s\n", side_slot, (long long) std::min(o.side_context, o.max_context), caps.c_str());
+    }
 }
 
 bool SessionRuntime::prompt_window_ready() {

@@ -228,9 +228,9 @@ no-vram-elastic.doc_in = "vram-elastic"
 keep-vram-commit.flag = {models = ["qwen4exp"]}
 keep-vram-commit.help = "Windows: keep the eviction backing WDDM charges to the commit for every GPU allocation (by default it\nis given back once loaded and between requests; platform/vram_backing.hpp says what that risks)"
 keep-vram-commit.doc = {type = "switch", default = "off", text = "Flash-Next only, Windows. Keep the eviction backing WDDM charges to the commit for every GPU allocation, which is otherwise given back once the model is loaded and between requests."}
-side-context.flag = {value = "N", type = "i64", default = 0, models = ["qwen4exp"]}
+side-context.flag = {value = "N", type = "i64", default = 0, except = ["ernie55", "glm5next"]}
 side-context.help = "--serve: the last of the --max-running slots is a side slot of N cells (at most --max-context)\nfor short calls beside the conversations in the other slots; it keeps no conversation checkpoints. 0 = off"
-side-context.doc = {type = "cells", default = "0 (off)", text = "Flash-Next only. The last slot of `max-running` is a side slot of this many cells, for short calls beside the conversations in the other slots. It keeps no conversation checkpoints."}
+side-context.doc = {type = "cells", default = "0 (off)", text = "The last slot of `max-running` is a side slot of this many cells, for short calls beside the conversations in the other slots. It keeps no conversation checkpoints. It needs 2 or more slots."}
 vision-release.flag = {models = ["qwen4exp"]}
 vision-release.help = "the image encoder's pinned copy of the weights is freed after the warm-up and after each batch of\nimages and read from the file again at the next one: the commit it held is free in between"
 vision-release.doc = {type = "switch", default = "off", text = "Flash-Next only. Free the image encoder's pinned weights after the warm-up and after each batch of images, and read them from the file again at the next one."}

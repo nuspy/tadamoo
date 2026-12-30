@@ -84,9 +84,6 @@ struct Options : CommonOptions {
     /// Windows: decommit the eviction backing WDDM charges to the commit for every GPU allocation, once loaded and
     /// between requests (platform/vram_backing.hpp says what it risks).  `--keep-vram-commit` turns it off.
     bool release_vram_commit = true;
-    /// --side-context N: the last slot (--max-running counts it) is the side slot and holds N cells (at most --max-context),
-    /// for short calls beside the conversations in the other slots.  0 = off.  It keeps no conversation checkpoints.
-    int64_t side_context = 0;
     /// --vision-release: the image encoder's pinned copy of the weights is freed after the warm-up and after each batch
     /// of images, and read from the file again at the next one; the commit it held is free in between.
     bool vision_release = false;

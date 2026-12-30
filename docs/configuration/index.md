@@ -203,7 +203,7 @@ namespace, supply its `namespace` alongside its `name`. The server offers only t
 | `ppl-write-base` | entry or engine | | off | The `ppl-base` file holds only its header and tokens: `ppl=` requests write this engine's rows into it. |
 | `vram-segment-mib` | entry or engine | MiB, at least 64 | 512 | Flash-Next only. Segment size for `vram-elastic`. |
 | `keep-vram-commit` | entry or engine | switch | off | Flash-Next only, Windows. Keep the eviction backing WDDM charges to the commit for every GPU allocation, which is otherwise given back once the model is loaded and between requests. |
-| `side-context` | entry or engine | cells | 0 (off) | Flash-Next only. The last slot of `max-running` is a side slot of this many cells, for short calls beside the conversations in the other slots. It keeps no conversation checkpoints. |
+| `side-context` | entry or engine | cells | 0 (off) | The last slot of `max-running` is a side slot of this many cells, for short calls beside the conversations in the other slots. It keeps no conversation checkpoints. It needs 2 or more slots. |
 | `vision-release` | entry or engine | switch | off | Flash-Next only. Free the image encoder's pinned weights after the warm-up and after each batch of images, and read them from the file again at the next one. |
 | `vision-mmproj` | entry or engine | path | the model file's own | Flash-Next only. The projector GGUF the image encoder reads instead of the model file's vision section; it turns image input on. |
 | `lora` | entry or engine | path, repeatable | none | Flash-Next only. A LoRA adapter (GGUF) merged into the dense tensors' own blocks and fused into the routed experts at load. Repeat the flag for several adapters. |

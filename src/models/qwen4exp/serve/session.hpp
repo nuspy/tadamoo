@@ -110,7 +110,6 @@ public:
     std::string take_vram_line() override;
     void regrow_idle() override;
     int64_t slot_cells() const override;
-    bool side_slot() const override;
     size_t running_bytes() const override;
     size_t fixed_running_bytes() const override { return running_bytes(); }
     basalt::model::Result running_state(int64_t pos, bool save, basalt::core::RunningState& s) override;

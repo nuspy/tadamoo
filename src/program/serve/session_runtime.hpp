@@ -170,7 +170,8 @@ public:
     }
     int64_t slot_context(int b) const override {
         const int64_t cells = b >= 0 && (size_t) b < sessions_.size() ? sessions_[(size_t) b]->slot_cells() : 0;
-        return cells > 0 ? std::min(cells, o.max_context) : o.max_context;
+        if (cells > 0) return std::min(cells, o.max_context);
+        return b >= 0 && b == side_slot ? std::min(o.side_context, o.max_context) : o.max_context;
     }
     bool slot0_solo() const override { return o.batch > 0; }
     bool checkpoint_at(int64_t to, ConvCheckpoint::Source source, const std::vector<int64_t>& prompt);

@@ -2,7 +2,6 @@
 #include "basalt/log.hpp"
 #include "basalt/models/qwen4exp/decode/series.hpp"
 #include "basalt/models/qwen4exp/shared_names.hpp"
-#include "basalt/program/slot_contexts.hpp"
 #include "session.hpp"
 #include "slot_read.hpp"
 #include "../load/window_rows.hpp"
@@ -53,10 +52,6 @@ void Session::regrow_idle() { e_.regrow_idle(); }
 
 int64_t Session::slot_cells() const {
     return b_ >= 0 && (size_t) b_ < e_.slot_cap.size() && e_.slot_cap[(size_t) b_] < e_.o.max_context ? e_.slot_cap[(size_t) b_] : 0;
-}
-
-bool Session::side_slot() const {
-    return basalt::program::slot_contexts::side_index(e_.o.batch, e_.o.side_context) == b_;
 }
 
 size_t Session::running_bytes() const { return e_.running_bytes(b_); }

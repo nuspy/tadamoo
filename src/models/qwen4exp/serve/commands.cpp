@@ -3,7 +3,6 @@
 #include "basalt/program/qwen_forms.hpp"
 #include "models/qwen4exp/adapter.hpp"
 #include "basalt/models/qwen4exp/shared_names.hpp"
-#include "basalt/program/slot_contexts.hpp"
 #include "session.hpp"
 #include "basalt/model/batch_check.hpp"
 #include "basalt/vision/ffmpeg_api.hpp"
@@ -289,13 +288,6 @@ std::string Engine::info_words() {
                   (long long) ((srcp == &src ? (src.complement_ready() ? src.resident_bytes() : 0)
                                              : basalt::kernels::cpu::expert_layout().total) >> 20));
     std::string out = line;
-    const int side = basalt::program::slot_contexts::side_index(o.batch, o.side_context);
-    if (side >= 0 && (size_t) side < slot_cap.size()) {   // the server keeps ordinary requests out of it
-        std::string caps;
-        for (const int64_t c : slot_cap) caps += (caps.empty() ? "" : ",") + std::to_string((long long) c);
-        out += "side_slot=" + std::to_string(side) + " side_context=" + std::to_string((long long) slot_cap[(size_t) side]) +
-               " slot_contexts=" + caps + " ";
-    }
     if (ple_table.is_open()) out += "ple_io=" + o.ple_io + " ";
     return out + kv_room_info;
 }

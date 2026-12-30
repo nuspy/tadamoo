@@ -1,6 +1,6 @@
 // The batch slots' contexts when the last slot is the side slot (--side-context): a short session beside the
 // conversations' slots, kept for the harness's short technical calls.  The arithmetic is here so
-// slot_contexts_test.cpp can walk it on the CPU; qwen4exp's load/sessions.cpp calls it where it carves the slot sessions.
+// slot_contexts_test.cpp can walk it on the CPU; the serve loop and the models that size a slot by its context (qwen4exp's load/sessions.cpp) call it.
 //
 //   * every slot holds `max_context` cells, except the side slot, which holds min(side, max_context);
 //   * the side slot is the LAST slot, so a slot that does not fit (dropped from the end) is the side slot first;

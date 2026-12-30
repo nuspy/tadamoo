@@ -135,6 +135,7 @@ std::optional<int> store_flag(const model::FlagRow& row, const model::FlagValue&
     case Flag::no_pdl: basalt::kernels::set_pdl(false); break;   // before the first launch: options come first
     case Flag::vram_reserve_mib: o.vram_reserve_mib = (int) v.number; o.vram_reserve_given = true; break;
     case Flag::max_running: o.max_running = (int) v.number; break;   // a model of one slot has no slot flags: the table leaves it out
+    case Flag::side_context: o.side_context = std::max<int64_t>(0, v.number); break;
     case Flag::grammar: o.grammar = text == "on"; break;
     case Flag::script_filter:
         o.script_filter = text == "auto"        ? CommonOptions::ScriptFilter::auto_mode
