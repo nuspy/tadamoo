@@ -35,6 +35,7 @@ from urllib.parse import urlparse
 from tadamoo import acting, browser_consent as bc
 from tadamoo.browser_shared import WINDOWS, default_window
 from tadamoo.sandbox import cancelled
+from serve.userdata import write_whole
 
 ELEMENTS_PER_READ = 150       # how many elements one reading lists; the rest is read with offset, or found with text and role
 TEXT_WORDS = 1000             # how many words of the page's text one reading gives; the rest is read with words_from
@@ -671,10 +672,10 @@ class BrowserPrefs:
         """A policy left out keeps what was chosen before."""
         now = self.read()
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"enabled": bool(enabled), "window": window if window in WINDOWS else now["window"], "private": bool(private), "persistent": bool(persistent),
+        write_whole(self.path, json.dumps({"enabled": bool(enabled), "window": window if window in WINDOWS else now["window"], "private": bool(private), "persistent": bool(persistent),
                                          "consent": bc.clean_consent(consent if consent is not None else now["consent"]),
                                          "permissions": bc.clean_permissions(permissions if permissions is not None else now["permissions"]),
-                                         "backend": backend if backend in BACKENDS else now["backend"]}), encoding="utf-8")
+                                         "backend": backend if backend in BACKENDS else now["backend"]}))
         return self.read()
 
 

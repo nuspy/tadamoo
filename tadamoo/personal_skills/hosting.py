@@ -18,6 +18,7 @@ from typing import Any, Dict, List
 from tadamoo.client import TadamooError, extract_reasoning_and_content
 from tadamoo.inference_env import request_fields
 from tadamoo.personal_skills.runner import Handlers, RunResult, run
+from serve.userdata import write_whole
 
 AI_SYSTEM = ("You are one step of a program. Do exactly what the text asks and answer with the result only: no greeting, no explanation, "
              "no markdown fence unless the text asks for one. If the text gives data, work only on that data.")
@@ -80,7 +81,7 @@ class SkillRun:
                 kept.pop(old, None)
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
+                write_whole(path, json.dumps(kept, ensure_ascii=False))
             except OSError:
                 pass
         return answer

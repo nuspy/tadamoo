@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from tadamoo.computer.backend import BACKEND_CHOICES
+from serve.userdata import write_whole
 
 
 class ComputerPrefs:
@@ -27,8 +28,8 @@ class ComputerPrefs:
 
     def write(self, enabled: bool, monitor: int = 0, backend: str = "auto") -> Dict[str, Any]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"enabled": bool(enabled), "monitor": monitor if isinstance(monitor, int) and not isinstance(monitor, bool) and 0 <= monitor <= 16 else 0,
-                                         "backend": backend if backend in BACKEND_CHOICES else "auto"}), encoding="utf-8")
+        write_whole(self.path, json.dumps({"enabled": bool(enabled), "monitor": monitor if isinstance(monitor, int) and not isinstance(monitor, bool) and 0 <= monitor <= 16 else 0,
+                                         "backend": backend if backend in BACKEND_CHOICES else "auto"}))
         return self.read()
 
     def monitor(self) -> int:

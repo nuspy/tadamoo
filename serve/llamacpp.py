@@ -31,6 +31,7 @@ from urllib.parse import urlparse
 
 from serve import ROOT
 from tadamoo import min_context
+from serve.userdata import write_whole
 
 EXE = "llama-server" + (".exe" if os.name == "nt" else "")
 ENV_PATH = "TADAMOO_LLAMA_SERVER"
@@ -495,7 +496,7 @@ class LlamaCpp:
             os.replace(stage, dest)
             new = dest / exe.relative_to(stage)
             (self.host.data_dir() / "llama.cpp").mkdir(parents=True, exist_ok=True)
-            (self.host.data_dir() / "llama.cpp" / "current.json").write_text(json.dumps({"release": plan["release"], "path": str(new)}), encoding="utf-8")
+            write_whole(self.host.data_dir() / "llama.cpp" / "current.json", json.dumps({"release": plan["release"], "path": str(new)}))
             saved = self.host.load_settings()
             if saved.get("path") and str(saved["path"]).startswith(str(self.host.data_dir() / "llama.cpp")):
                 self.host.save_settings({**saved, "path": str(new)})         # a program an earlier update put there moves to the new one; the person's own stays

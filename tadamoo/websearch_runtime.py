@@ -22,6 +22,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from serve.userdata import write_whole
 
 NODE_INDEX = "https://nodejs.org/dist/index.json"
 NODE_BASE = "https://nodejs.org/dist/"
@@ -217,7 +218,7 @@ class Runtime:
             inner.rename(folder)
             shutil.rmtree(staging, ignore_errors=True)
             state["archive"].unlink(missing_ok=True)
-            (self.base / "node" / "current.json").write_text(json.dumps({"version": state["version"], "dir": folder.name}), encoding="utf-8")
+            write_whole(self.base / "node" / "current.json", json.dumps({"version": state["version"], "dir": folder.name}))
             say(f"installed under {folder}")
 
         def check(say: Say) -> None:

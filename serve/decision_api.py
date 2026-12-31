@@ -20,6 +20,7 @@ from tadamoo.llm import functions
 from tadamoo.llm.judge import Judge
 from tadamoo.llm.store import Ledger, SecureRegistry
 from tadamoo.llmswitch.providers import TYPES
+from serve.userdata import write_whole
 
 ENGINE_TYPES = ("decision", "jev")
 DEVICES = ("cuda", "cpu")
@@ -62,7 +63,7 @@ class DecisionApi:
         if not str(value or "").strip() or not path.is_absolute():
             raise DecisionApiError("Give the full path of the folder that holds the models.", "bad_path")
         self.root.mkdir(parents=True, exist_ok=True)
-        (self.root / SETTINGS_FILE).write_text(json.dumps({**self._settings(), "models_dir": str(path)}), encoding="utf-8")
+        write_whole(self.root / SETTINGS_FILE, json.dumps({**self._settings(), "models_dir": str(path)}))
         return self.overview()
 
     def environment(self) -> Dict[str, Any]:

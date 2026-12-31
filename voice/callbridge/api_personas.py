@@ -20,6 +20,7 @@ from pathlib import Path
 from flask import Blueprint, current_app, jsonify, request
 
 from .util import is_safe_artifact_id
+from .wholefile import write_whole
 
 log = logging.getLogger("callbridge.api.personas")
 
@@ -51,8 +52,7 @@ def _read_manifest(pdir: Path) -> dict:
 
 
 def _write_manifest(pdir: Path, manifest: dict) -> None:
-    (pdir / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    write_whole(pdir / "manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
 
 
 # Campi "identità" per la modalità LM Studio (Ctrl+Shift+F4/F5): personalità e
@@ -207,8 +207,7 @@ def _read_memory(pdir: Path) -> dict:
 
 
 def _write_memory(pdir: Path, mem: dict) -> None:
-    (pdir / "memory.json").write_text(
-        json.dumps(mem, indent=2, ensure_ascii=False), encoding="utf-8")
+    write_whole(pdir / "memory.json", json.dumps(mem, indent=2, ensure_ascii=False))
 
 
 @bp.get("/personas/<name>/memory")

@@ -19,6 +19,7 @@ import logging
 import os
 import shutil
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -129,6 +130,23 @@ def replace_file(src, dst) -> None:
             if attempt == REPLACE_ATTEMPTS - 1:
                 raise
             time.sleep(REPLACE_PAUSE_S)
+
+
+def write_whole(path, text: str, newline: str | None = None) -> None:
+    """Writes a text file so that a reader, or a stop at any moment, finds the old one or the new one, never part of it."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        if path.exists():
+            shutil.copymode(path, tmp)
+        replace_file(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
 
 
 def migrate() -> list[str]:

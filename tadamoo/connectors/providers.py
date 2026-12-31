@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from tadamoo.connectors.model import Item
+from serve.userdata import write_whole
 
 KINDS = ("mcp_registry", "folder", "github")
 TRUST = ("official", "known", "unknown")
@@ -46,7 +47,7 @@ class Providers:
 
     def _save(self, rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(rows, indent=1), encoding="utf-8")
+        write_whole(self.path, json.dumps(rows, indent=1))
         return rows
 
     def add(self, kind: str, ref: str, trust: str = "unknown") -> List[Dict[str, Any]]:

@@ -12,6 +12,7 @@ from dataclasses import dataclass, asdict, field, fields
 from pathlib import Path
 
 from .call_policy import DEFAULT_PREMIUM_PREFIXES
+from .wholefile import write_whole
 
 
 @dataclass
@@ -610,4 +611,4 @@ class Config:
     def save(self, path: str | os.PathLike[str] | None = None) -> None:
         """Scrive la configurazione corrente su file JSON."""
         json_path = Path(path) if path else Path(__file__).resolve().parents[1] / "config.json"
-        json_path.write_text(json.dumps(self.as_dict(), indent=2), encoding="utf-8")
+        write_whole(json_path, json.dumps(self.as_dict(), indent=2))

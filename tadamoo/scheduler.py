@@ -43,6 +43,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Protocol
+from serve.userdata import write_whole
 
 ROUTINES_FILE = "routines.json"
 RUNS_FILE = "routine_runs.json"
@@ -571,7 +572,7 @@ class Scheduler:
         """The kill switch: with it on, nothing starts and what runs is stopped; a file in the data folder, so a script can set it too."""
         path = self.directory / STOP_FILE
         if on:
-            path.write_text(str(self.clock()), encoding="utf-8")
+            write_whole(path, str(self.clock()))
             self.cancel_running()
         elif path.exists():
             path.unlink()

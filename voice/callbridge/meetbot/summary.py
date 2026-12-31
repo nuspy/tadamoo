@@ -9,6 +9,7 @@ from pathlib import Path
 from .. import analysis as analysis_mod
 from ..config import Config
 from ..rag_client import Knowledge
+from ..wholefile import write_whole
 
 log = logging.getLogger("callbridge.meetbot.summary")
 
@@ -35,5 +36,5 @@ def analyze_meeting(cfg: Config, meeting_dir: Path, meta: dict) -> dict:
     except Exception as e:  # noqa: BLE001
         log.error("analysis of meeting %s failed: %s", meeting_dir.name, e)
         meta["analysis_state"], meta["analysis_error"] = "error", str(e)
-    (meeting_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    write_whole(meeting_dir / "meta.json", json.dumps(meta, ensure_ascii=False, indent=1))
     return meta

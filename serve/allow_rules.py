@@ -6,6 +6,7 @@ import json
 import threading
 from pathlib import Path
 from typing import Any, List
+from serve.userdata import write_whole
 
 MAX_RULES = 200
 RULE_MAX = 200
@@ -25,7 +26,7 @@ class AllowRules:
 
     def _write(self, rules: List[str]) -> List[str]:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"rules": rules}), encoding="utf-8")
+        write_whole(self.path, json.dumps({"rules": rules}))
         return rules
 
     @staticmethod

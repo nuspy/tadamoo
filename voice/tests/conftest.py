@@ -6,6 +6,11 @@ sospenderebbe i componenti dell'utente.
 """
 import sys
 import os
+import tempfile
+
+# Test data only: what is installed on this PC for the person (engines, environments) must not decide a result.
+_DATA = tempfile.TemporaryDirectory(prefix="tadamoo-voice-tests-", ignore_cleanup_errors=True)
+os.environ["TADAMOO_DATA"] = _DATA.name
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 

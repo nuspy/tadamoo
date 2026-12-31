@@ -22,6 +22,7 @@ from tadamoo import local_services, minio_setup
 from serve.idle_services import IdleServices
 from tadamoo.rag import RagError, RagStore
 from tadamoo.rag.s3store import S3Error, S3ImageStore
+from serve.userdata import write_whole
 
 OWN = "own.json"
 SECRET_ENTRY = "images-s3"                 # the key of the store in use, ours or the person's
@@ -228,7 +229,7 @@ class RagImagesApi:
         if not port or minio_setup._listening("127.0.0.1", port):
             port = minio_setup.free_port()
         self._put(OWN_ENTRY, keys["secret_key"])
-        self._own_file().write_text(json.dumps({"port": port, "access_key": keys["access_key"], "endpoint": f"127.0.0.1:{port}", "data_dir": str(data_dir)}), encoding="utf-8")
+        write_whole(self._own_file(), json.dumps({"port": port, "access_key": keys["access_key"], "endpoint": f"127.0.0.1:{port}", "data_dir": str(data_dir)}))
         service = minio_setup.MinioService(program, data_dir, port, keys["access_key"], keys["secret_key"], self._launcher)
         try:
             service.start()
@@ -295,7 +296,7 @@ class RagImagesApi:
         except OSError as e:
             raise RagError(f"the data could not be moved: {e}") from None
         own["data_dir"] = str(target)
-        self._own_file().write_text(json.dumps(own), encoding="utf-8")
+        write_whole(self._own_file(), json.dumps(own))
         if was_running:
             self.start_own()
         return {**self.overview(), "moved": True}

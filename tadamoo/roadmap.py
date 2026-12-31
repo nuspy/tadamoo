@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 from tadamoo.taskboard import NOTE_KEYS, PROGRAMS, TaskBoard, TaskError, git_links
+from serve.userdata import write_whole
 
 SCHEMA = "roadmap-1"
 FOLDER, JSON_FILE, MD_FILE = "docs", "roadmap.json", "roadmap.md"
@@ -97,8 +98,8 @@ def write(board: TaskBoard, folder: Optional[Path] = None) -> Dict[str, Any]:
     path["folder"].mkdir(parents=True, exist_ok=True)
     changed = not (old and _same(old, data))
     if changed or not path["md"].exists():
-        path["json"].write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        path["md"].write_text(to_markdown(data), encoding="utf-8")
+        write_whole(path["json"], json.dumps(data, ensure_ascii=False, indent=1) + "\n")
+        write_whole(path["md"], to_markdown(data))
     return {"json": str(path["json"]), "md": str(path["md"]), "nodes": len(data["nodes"]), "groups": len(data["groups"]), "changed": changed}
 
 

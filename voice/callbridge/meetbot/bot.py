@@ -29,6 +29,7 @@ from .adapters import adapter_for
 from .audit import AuditError, MeetingAudit, mask_name
 from .browser import BrowserMissing
 from .transcribe import SpeakerTimeline, TranscriptStore
+from ..wholefile import write_whole
 
 log = logging.getLogger("callbridge.meetbot")
 
@@ -380,7 +381,7 @@ class MeetingSession:
             meta = {**json.loads(path.read_text(encoding="utf-8")), **more}
         except (OSError, ValueError):
             meta.update(more)
-        path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        write_whole(path, json.dumps(meta, ensure_ascii=False, indent=1))
 
     def _on_person_left(self) -> None:
         self.gate.left()

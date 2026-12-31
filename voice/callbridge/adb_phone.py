@@ -33,6 +33,7 @@ from pathlib import Path
 
 from .config import Config
 from .phone_client import PhoneError, PhoneUnreachable
+from .wholefile import write_whole
 
 log = logging.getLogger("callbridge.adb")
 
@@ -220,7 +221,7 @@ class AdbPhoneControl:
 
     def _save(self, **values: str) -> None:
         try:
-            self._state_file.write_text(json.dumps({**self._saved(), **values}), encoding="utf-8")
+            write_whole(self._state_file, json.dumps({**self._saved(), **values}))
         except OSError as e:
             log.debug("indirizzo adb non salvato: %s", e)
 

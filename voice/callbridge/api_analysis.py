@@ -42,6 +42,7 @@ from . import analysis as analysis_mod
 from . import models_store
 from .engines import diarize
 from .util import is_safe_artifact_id
+from .wholefile import write_whole
 
 log = logging.getLogger("callbridge.api.analysis")
 
@@ -170,7 +171,7 @@ _source_lock = threading.Lock()
 def _write_source(path: Path, meta: dict) -> None:
     """source.json scritto sotto lock: chi lo legge mentre il job finisce non ne vede mai meta'."""
     with _source_lock:
-        path.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+        write_whole(path, json.dumps(meta, ensure_ascii=False, indent=1))
 
 
 def _read_source(path: Path) -> dict:

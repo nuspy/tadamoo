@@ -24,6 +24,7 @@ from tadamoo.discovery.settings import DiscoverySettings
 from tadamoo.merge import tree
 from tadamoo.merge.errors import MergeProblem
 from tadamoo.merge.session import Session, Unit, hash_folder
+from serve.userdata import write_whole
 
 MB = 1 << 20
 SETTINGS = "settings.json"
@@ -96,7 +97,7 @@ class ConnectorSettings:
                 raise ConnectorInstallError("review_tier3_docker: true or false", "bad_review_mode")
             now["review_tier3_docker"] = review_tier3_docker
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(now), encoding="utf-8")
+        write_whole(self.path, json.dumps(now))
         return self.read()
 
 

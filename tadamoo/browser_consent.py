@@ -15,6 +15,7 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from serve.userdata import write_whole
 
 # "follow": the conversation's permission level decides (Auto: accept the banner, grant what a page asks; Manual: the necessary cookies only, ask the person)
 CONSENT_POLICIES = ("follow", "necessary", "accept", "reject", "off")
@@ -406,7 +407,7 @@ def write_permission_prefs(profile_dir: str | Path) -> None:
         values = data.setdefault("profile", {}).setdefault("default_content_setting_values", {})
         values.update(DEFAULT_CONTENT_SETTINGS)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data), encoding="utf-8")
+        write_whole(path, json.dumps(data))
     except (OSError, ValueError, AttributeError):
         pass
 

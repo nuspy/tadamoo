@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from tadamoo.mods import compat
 from tadamoo.mods.registry import ModRegistry
+from serve.userdata import write_whole
 
 FILE = ".updates.json"
 TYPES = ".cc-types.d.ts"
@@ -116,5 +117,5 @@ def run(registry: ModRegistry, fetch: bool = True, types: Optional[Path] = None)
     result = {"at": time.time(), "api": check_api(registry, types, fetch=fetch), "mods": check_mods(registry)}
     result["pending"] = sum(1 for m in result["mods"] if m.get("update")) + (1 if result["api"].get("new") else 0)
     registry.root.mkdir(parents=True, exist_ok=True)
-    (registry.root / FILE).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    write_whole(registry.root / FILE, json.dumps(result, ensure_ascii=False, indent=1))
     return result

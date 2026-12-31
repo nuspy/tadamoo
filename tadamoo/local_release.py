@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from tadamoo import selfgit
+from serve.userdata import write_whole
 
 STATE = "local_release.json"
 HEALTH_WAIT_S = 150
@@ -133,7 +134,7 @@ class LocalRelease:
     def _remember(self, head: str, components: List[str]) -> None:
         state = self.last()
         history = (state.get("history") or [])[-19:] + [{"commit": head, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "components": components}]
-        self._state_file().write_text(json.dumps({"commit": head, "history": history}, indent=1), encoding="utf-8")
+        write_whole(self._state_file(), json.dumps({"commit": head, "history": history}, indent=1))
 
     # ---- what changed
     @staticmethod

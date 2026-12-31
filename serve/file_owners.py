@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from tadamoo.file_owners import MODES, norm
+from serve.userdata import write_whole
 
 
 class OwnersError(ValueError):
@@ -30,7 +31,7 @@ class FileOwners:
 
     def _write(self, files: Dict[str, Any]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"schema": "1.0", "files": files}, ensure_ascii=False, indent=2), encoding="utf-8")
+        write_whole(self.path, json.dumps({"schema": "1.0", "files": files}, ensure_ascii=False, indent=2))
 
     def list(self) -> Dict[str, Dict[str, str]]:
         return self._stored()

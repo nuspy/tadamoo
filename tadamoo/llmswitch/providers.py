@@ -44,6 +44,7 @@ import requests
 
 from . import reasoning
 from .local import LmStudioConfig, LocalEngines, VllmConfig
+from serve.userdata import write_whole
 
 log = logging.getLogger("llmswitch.providers")
 
@@ -492,8 +493,7 @@ class Registry:
 
     def save(self, data: dict) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data, indent=2, ensure_ascii=False),
-                             encoding="utf-8")
+        write_whole(self.path, json.dumps(data, indent=2, ensure_ascii=False))
 
     def _find(self, data: dict, pid: str) -> dict | None:
         return next((x for x in data.get("providers", []) if x.get("id") == pid), None)

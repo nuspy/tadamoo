@@ -20,6 +20,7 @@ from typing import Any, Callable, Dict, List, Optional
 from tadamoo import local_services, postgres_setup
 from serve.idle_services import IdleServices
 from tadamoo.rag import RagError, RagStore
+from serve.userdata import write_whole
 
 OWN = "own.json"
 SUPERUSER_ENTRY = "rag-postgres-super"
@@ -158,7 +159,7 @@ class RagPostgresApi:
             if cfg.get("kind") == "postgres" and cfg.get("host") == "127.0.0.1" and int(cfg.get("port") or 0) == int(own["port"]):
                 self.store.router.set_config("" if project == "none" else project, {**cfg, "port": port})
         self._put(SUPERUSER_ENTRY, password)                                  # kept before the first start: a start that fails is taken up again, not lost
-        self._own_file().write_text(json.dumps({"port": port, "bin": str(bin_dir)}), encoding="utf-8")
+        write_whole(self._own_file(), json.dumps({"port": port, "bin": str(bin_dir)}))
         service = self._make(bin_dir, data, port, password)
         try:
             service.start()

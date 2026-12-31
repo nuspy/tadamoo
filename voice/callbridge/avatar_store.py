@@ -19,6 +19,7 @@ import shutil
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
+from .wholefile import write_whole
 
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,59}")
 CLIP_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_ -]{0,79}\.mp4")
@@ -203,7 +204,7 @@ class AvatarStore:
         index = self.prepared(name)
         if index.pop(clip, None) is not None:
             target = self.existing(name) / INDEX
-            target.write_text(json.dumps(index, indent=2), encoding="utf-8")
+            write_whole(target, json.dumps(index, indent=2))
 
     def delete(self, name) -> int:
         """Remove the avatar and everything in it; returns the bytes freed. The folder must be a real folder inside the root."""

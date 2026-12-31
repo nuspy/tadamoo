@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 
 from . import check as script_check
 from .values import check_spec
+from serve.userdata import write_whole
 
 FORMAT = "tadamoo-personal-skill"
 SPEC, SCRIPT, LAST = "skill.json", "skill.py", "last_values.json"
@@ -124,8 +125,8 @@ class PersonalSkills:
             if old is not None:
                 self._keep_version(folder, old)
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / SCRIPT).write_text(script, encoding="utf-8")
-            (folder / SPEC).write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+            write_whole(folder / SCRIPT, script)
+            write_whole(folder / SPEC, json.dumps(meta, indent=1, ensure_ascii=False))
         return self.get(slug)
 
     def set_inference(self, slug: str, ref: Dict[str, Any]) -> Dict[str, Any]:
@@ -136,7 +137,7 @@ class PersonalSkills:
                 raise SkillError("There is no skill with that name.")
             spec = {k: v for k, v in found.items() if k not in ("slug", "script", "status", "problems")}
             spec["inference"] = ref
-            (self._folder(slug) / SPEC).write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+            write_whole(self._folder(slug) / SPEC, json.dumps(spec, indent=1, ensure_ascii=False))
         return self.get(slug)
 
     def set_mods(self, slug: str, wanted: Dict[str, Any]) -> Dict[str, Any]:
@@ -149,7 +150,7 @@ class PersonalSkills:
                 raise SkillError("There is no skill with that name.")
             spec = {k: v for k, v in found.items() if k not in ("slug", "script", "status", "problems")}
             spec["mods"] = wanted
-            (self._folder(slug) / SPEC).write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+            write_whole(self._folder(slug) / SPEC, json.dumps(spec, indent=1, ensure_ascii=False))
         return self.get(slug)
 
     def _free_slug(self, base: str) -> str:
@@ -206,13 +207,13 @@ class PersonalSkills:
             if values:
                 kept = {k: v["value"] for k, v in values.items() if isinstance(v, dict) and v.get("value") not in (None, "", [])}
                 try:
-                    (folder / LAST).write_text(json.dumps(kept, ensure_ascii=False), encoding="utf-8")
+                    write_whole(folder / LAST, json.dumps(kept, ensure_ascii=False))
                 except OSError:
                     pass
             spec = json.loads((folder / SPEC).read_text(encoding="utf-8"))
             spec["uses"] = int(spec.get("uses", 0)) + 1
             spec["last_run"] = time.time()
-            (folder / SPEC).write_text(json.dumps(spec, indent=1, ensure_ascii=False), encoding="utf-8")
+            write_whole(folder / SPEC, json.dumps(spec, indent=1, ensure_ascii=False))
 
     # -- moving a skill to another PC ---------------------------------------------------------------------
 

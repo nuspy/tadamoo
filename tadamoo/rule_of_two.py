@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import unquote, unquote_plus
 
 from tadamoo.secrets_broker import MIN_SECRET_LENGTH, shapes, url_hosts
+from serve.userdata import write_whole
 
 LEVELS = ("off", "ask", "strict")
 DEFAULT_LEVEL = "ask"
@@ -208,7 +209,7 @@ class RuleOfTwoPrefs:
         if level not in LEVELS:
             raise ValueError(f"the level must be one of {', '.join(LEVELS)}")
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"level": level}), encoding="utf-8")
+        write_whole(self.path, json.dumps({"level": level}))
         return self.read()
 
 

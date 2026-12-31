@@ -21,6 +21,7 @@ import wave
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from serve.userdata import write_whole
 
 MODEL = Path(r"E:\Modelli\basalt\qa\wavlm-base-plus-sv")
 PROFILES = Path(__file__).with_name("data") / "profiles"
@@ -155,7 +156,7 @@ class Profile:
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.__dict__, indent=1), encoding="utf-8")
+        write_whole(path, json.dumps(self.__dict__, indent=1))
 
     @classmethod
     def load(cls, path: Path) -> "Profile":

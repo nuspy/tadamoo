@@ -18,6 +18,7 @@ from tadamoo.rag.backends.split import SplitBackend
 from tadamoo.rag.backends.sql import DIALECTS, MYSQL, POSTGRES, SQLITE, SqlBackend
 from tadamoo.rag.backends.sqlite_vec import SqliteVecBackend
 from tadamoo.rag.errors import RagError
+from serve.userdata import write_whole
 
 KINDS = ("sqlite", "postgres", "mysql", "other")
 PREFIX = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,30}$")
@@ -146,7 +147,7 @@ class Router:
     def set_default(self, cfg: Dict[str, Any]) -> None:
         """The database of the projects that have none yet: each gets its own tables in it (a prefix) at its first use. A project that has a database keeps it."""
         self.dir.mkdir(parents=True, exist_ok=True)
-        (self.dir / DEFAULT_FILE).write_text(json.dumps(clean_config(cfg), indent=1), encoding="utf-8")
+        write_whole(self.dir / DEFAULT_FILE, json.dumps(clean_config(cfg), indent=1))
 
     def has_default(self) -> bool:
         return (self.dir / DEFAULT_FILE).is_file()

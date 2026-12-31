@@ -22,6 +22,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+from serve.userdata import write_whole
 
 CHANNELS = ("web", "desktop", "android")
 TEXT_MAX = 4000
@@ -265,7 +266,7 @@ class Actions:
             if self._path:
                 try:
                     self._path.parent.mkdir(parents=True, exist_ok=True)
-                    self._path.write_text(json.dumps(self._notified), encoding="utf-8")
+                    write_whole(self._path, json.dumps(self._notified))
                 except OSError:
                     pass
         return {"marked": [i for i in ids if i in live]}

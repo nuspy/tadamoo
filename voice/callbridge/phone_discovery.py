@@ -30,6 +30,7 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 
 import requests
+from .wholefile import write_whole
 
 log = logging.getLogger("callbridge.discovery")
 
@@ -126,7 +127,7 @@ def _load_cache() -> dict | None:
 def save_cache(ep: PhoneEndpoint) -> None:
     """Ricorda l'ultimo telefono trovato, cosi' la volta dopo si parte da li'."""
     try:
-        CACHE_FILE.write_text(json.dumps(asdict(ep), indent=2), encoding="utf-8")
+        write_whole(CACHE_FILE, json.dumps(asdict(ep), indent=2))
     except OSError as e:
         log.debug("cache non scrivibile: %s", e)
 

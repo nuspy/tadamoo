@@ -23,6 +23,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
+from serve.userdata import write_whole
 
 SETTINGS = "copy.json"
 MASTER = "master"
@@ -57,7 +58,7 @@ def settings(self_dir: "str | Path") -> Optional[Dict[str, str]]:
 def write_settings(self_dir: "str | Path", path: "str | Path", origin: "str | Path") -> None:
     folder = Path(self_dir)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / SETTINGS).write_text(json.dumps({"path": str(path), "origin": str(origin)}, ensure_ascii=False, indent=1), encoding="utf-8")
+    write_whole(folder / SETTINGS, json.dumps({"path": str(path), "origin": str(origin)}, ensure_ascii=False, indent=1))
 
 
 def _slug(text: str) -> str:

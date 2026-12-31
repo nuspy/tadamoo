@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from serve.security import lan_addresses
+from serve.userdata import write_whole
 
 KEY_PREFIX = "bsk_"
 LABEL_MAX = 60
@@ -361,7 +362,7 @@ class RemoteAccess:
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps({"enabled": self.enabled, "listen": self.listen, "phone_chooses": self.phone_chooses, "max_mode": self.max_mode, "rules": self.rules}), encoding="utf-8")
+        write_whole(self.path, json.dumps({"enabled": self.enabled, "listen": self.listen, "phone_chooses": self.phone_chooses, "max_mode": self.max_mode, "rules": self.rules}))
 
     def set_limits(self, max_mode: Any, rules: Any, phone_chooses: Any = None) -> None:
         """Whether a phone chooses for itself; when it does not, what a conversation started from a phone may do without asking: its most

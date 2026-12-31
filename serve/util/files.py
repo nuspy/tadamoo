@@ -7,6 +7,8 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict
 
+from serve.userdata import replace_file
+
 
 def write_json(path: Path, data: Dict[str, Any]) -> None:
     """Writes a JSON file so that a reader sees the old one or the new one, never part of it."""
@@ -15,7 +17,7 @@ def write_json(path: Path, data: Dict[str, Any]) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, str(path))
+        replace_file(tmp, path)
     finally:
         if Path(tmp).exists():
             try:
