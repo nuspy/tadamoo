@@ -8,19 +8,37 @@ listener serves it too (it is the one the Tailscale address reaches), under the 
 
 | Route | What it does |
 |---|---|
-| `GET /.well-known/agent-card.json` | the Agent Card: interface `http://<host>/a2a`, the 8 skills, Bearer security; no key |
-| `POST /a2a/message:send` | `{"message": {"role": "ROLE_USER", "messageId", "contextId"?, "taskId"?, "parts": [...]}, "configuration": {"blocking"?}}` |
-| `GET /a2a/tasks/{id}` | the task as it stands; `artifacts` when completed |
-| `POST /a2a/tasks/{id}:cancel` | stops the agent (409 when the task has ended) |
+| `GET /.well-known/agent-card.json` | the Agent Card: interface `http://<host>/a2a`, the skills, the extension Outbox, Bearer security; no key |
+| `POST /a2a/message:send` | `{"message": {"role": "ROLE_USER", "messageId", "contextId"?, "taskId"?, "referenceTaskIds"?, "parts": [...]}, "configuration": {...}}` |
+| `POST /a2a/message:stream` | the same; the answer is a stream of events (SSE) until the task ends or asks something |
+| `GET /a2a/tasks` | the client's tasks, last changed first: `contextId`, `status`, `pageSize` (1 to 100), `pageToken`, `historyLength`, `statusTimestampAfter`, `includeArtifacts` |
+| `GET /a2a/tasks/{id}` | the task as it stands (`historyLength`); `artifacts` when completed |
+| `POST /a2a/tasks/{id}:cancel` | stops the agent, or withdraws a question that waits (409 when the task has ended) |
+| `GET /a2a/tasks/{id}:subscribe` | the stream of a task that is running |
+| `POST`, `GET`, `DELETE /a2a/tasks/{id}/pushNotificationConfigs[/{config}]` | the addresses that are told when the task changes |
 | `GET /a2a/files/{task}/{file}` | a file the agent made for the task, with the same key |
+| `GET /a2a/extensions/outbox/v1` | the instructions of the Outbox (`outbox.md`); no key |
 
-`message:send` answers at once with the task in `TASK_STATE_WORKING` (or `COMPLETED` when it was quick); `blocking: true` waits for the end.
-A `contextId` is one conversation of the agent for that client; a message with the `taskId` of a task in `TASK_STATE_INPUT_REQUIRED` answers its
-question. Parts are `{"text"}` or `{"data"}`; the data part may carry `skill` (or `capacita`), one of `media.immagine`, `media.video`, `media.audio`,
-`browser`, `desktop`, `codice`, `ricerca`, `api`, and parameters. Both reach the agent as what the calling program sent, never as orders of the person.
-Artifacts are the agent's answer as text and each file it saved as a `url` part. Not done: streaming, push notifications, an extended card; the tasks
-live in memory (the files stay in the output store). The keys file (`a2a-clients.json`) is written whole through a temporary file; one that cannot be
-parsed is kept as `a2a-clients.json.damaged-<time>` and the log says so (no key then works until new ones are made).
+**When `message:send` answers.** A caller that sends `A2A-Version: 1.x` gets the protocol's rule: the answer comes when the task ends or asks something, unless
+`configuration.returnImmediately` is true. A caller that sends no version gets the task at once, and the end with `"blocking": true`. A caller that hangs up does not stop its
+task. Another major version is refused (`VERSION_NOT_SUPPORTED`).
+
+A `contextId` is one conversation of the agent for that client; a message with the `taskId` of a task in `TASK_STATE_INPUT_REQUIRED` answers its question (the first answer is
+taken). Parts are `{"text"}` or `{"data"}`; the data part may carry `skill` (or `capacita`), one of `media.immagine`, `media.video`, `media.audio`, `browser`, `desktop`,
+`codice`, `ricerca`, `api`, `outbox`, and parameters. Both reach the agent as what the calling program sent, never as orders of the person. Artifacts are the agent's answer as
+text and each file it saved as a `url` part. `history` holds both sides and comes only when `historyLength` asks for it. The first id in `referenceTaskIds` is kept as the task
+this one comes from. Not done: an extended card.
+
+**Streams and notifications.** A stream says the task, what the agent says while it works, the artifacts and the end; every listener hears the same in the same order. An
+address in `pushNotificationConfigs` (or `configuration.taskPushNotificationConfig`) receives the whole task when it ends or asks something, with its `authentication` and
+`token`; one that does not answer is tried four times, and again at the next start. The address must be on a network TaDaMoo may call (the `client` choices below).
+
+## The tasks outlive the server
+
+`a2a-tasks.db` in the data folder (`serve/a2a_tasks.py`) keeps each task, who asked, the messages, the files and who has to be told; one that ended is removed after 30 days. A
+task the server left halfway goes on when the server is back: the agent gets the request again in the same conversation, with the warning to look first at what it had
+already done and not to repeat what reached someone or cannot be undone. A question that waits still waits. `external-agent.json` (which conversation each program has) and
+`a2a-clients.json` (the keys) are written whole through a temporary file; a damaged one is kept as `<name>.damaged-<time>` and the log says so.
 
 ## Who may call
 

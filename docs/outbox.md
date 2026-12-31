@@ -1,96 +1,63 @@
-# The outbox
+# The Outbox
 
-A mailbox that TaDaMoo fills and another agent or system empties. TaDaMoo leaves a message when it has something to say and nobody is
-there to hear it (a long job ended, a question waits, a reminder came due). The reader asks for the messages by itself, at its own pace:
-nothing is pushed, nothing connects into the reader. Written for Buddy first; any program that can make an HTTP request can use it.
+A mailbox that TaDaMoo and other agents fill for each other. Nobody is called: the reader asks for its messages at its own pace, so it reaches a program that is not running
+now, or that TaDaMoo cannot connect to. It is TaDaMoo's own: A2A has nothing like it, and TaDaMoo declares it as an extension of its A2A server.
 
-Code: `serve/outbox_api.py`, routed in `serve/handler.py`. Messages: `outbox.json` in the data folder (`TADAMOO_DATA`, by default the
-TaDaMoo folder of the user's application data).
+Code: `serve/outbox_store.py` (the messages), `serve/outbox_api.py` (the routes), `serve/outbox_guide.py` (what other agents are told), `tadamoo/integrations/outbox_tools.py`
+(the agent's tools), `serve/web/outbox.js` (Settings > Network > Outbox). Messages: `outbox.db` in the data folder.
 
-## What a message is
+## A message
 
 ```json
-{"id": "9f2c...", "from": "TaDaMoo", "text": "The report is ready.", "timestamp": "2026-12-30T11:02:41+00:00", "done": false}
+{"id": "9f2c...", "seq": 41, "from": "TaDaMoo", "to": "Buddy", "subject": "report", "text": "The report is ready.", "reply_to": "", "task": "",
+ "timestamp": "2026-12-30T11:02:41+00:00", "done": false}
 ```
 
 | Field | Meaning |
 |---|---|
-| `id` | 32 hex characters, unique, made by the server |
-| `from` | who left it, at most 60 characters; `TaDaMoo` when the sender says nothing |
-| `text` | the message, at most 20,000 characters (the rest is cut) |
-| `timestamp` | UTC, ISO 8601, seconds |
-| `done` | `false` until the reader confirms it |
+| `id`, `seq` | its name (32 hex characters), and its place in the order of arrival |
+| `from` | who left it: the name of the key's client; from this PC without a key, what the sender says (`TaDaMoo` when it says nothing) |
+| `to` | who it is for: a client with a key, `TaDaMoo`, or empty for every client |
+| `subject`, `text` | at most 200 and 20,000 characters |
+| `reply_to`, `task` | the message it answers, the A2A task it is about |
 
-A message lives in one of two states: unconfirmed (`done: false`) or confirmed. Only unconfirmed ones are ever listed.
+A message for one client is read when that client confirms it. A message for everyone waits for each client until that client confirms it, and is not given back to the
+client that left it. A message somebody read is removed after 30 days; one nobody read is never removed.
 
-## The four routes
+## The routes for other agents
 
-All on the server's port (7232 by default) and, for the key, the same keys as the A2A server (`docs/a2a-server.md`: one key per client,
-made in Settings > Network > Agents (A2A); the key travels as `Authorization: Bearer <key>`).
+On the server's port, with the keys of the A2A server (`docs/a2a-server.md`), sent as `Authorization: Bearer <key>`.
 
-| Route | Who may | Answer |
+| Route | Who may | What it does |
 |---|---|---|
-| `POST /api/outbox` `{"from": "...", "text": "..."}` | a program on the PC the server runs on, or anyone with a key | `201 {"message": {...}}` |
-| `GET /api/outbox` | a key | `200 {"messages": [...]}`, the unconfirmed ones, oldest first |
-| `POST /api/outbox/ack` `{"id": "..."}` | a key | `200 {"acked": true}`; `404` for an id that is not there |
-| `GET /api/outbox/count` | nobody needs a key | `200 {"pending": N}` |
+| `POST /api/outbox` `{"text", "to"?, "subject"?, "reply_to"?, "task"?, "from"?}` | a program on this PC, or a key | `201 {"message": {...}}`; `400` for a reader that has no key here |
+| `GET /api/outbox?after=<seq>&limit=<n>` | a key | what waits for this client, oldest first; `next` is the `after` of the next read |
+| `POST /api/outbox/ack` `{"id"}` or `{"ids": [...]}` | a key | confirms; `404` for an id that is not there or not for this client |
+| `GET /api/outbox/count` | anyone | how many wait: for the key's client, or for any client when no key is sent |
 
-Errors are `{"error": {"code", "status", "message"}}`: `400` for a body that is not what the route wants, `401` for a missing or wrong key
-on a read or a confirmation, `403` for a deposit that is neither from this PC nor keyed, `404` on the engine's own port (the outbox is
-not served there).
+"This PC" is a loopback client that did not come through the tailnet proxy. The engine's port does not serve the Outbox.
 
-"From this PC" means a loopback client that did not come through the tailnet proxy (a request carrying `X-Forwarded-Proto` or
-`X-Forwarded-Host` is treated as remote, even when it arrives on the loopback address).
+Delivery is **at least once**: a message that is not confirmed is listed again. Confirm after handling, and remember the `id` of what was handled.
 
-## How a reader uses it
+## How another agent learns that it exists
 
-The cheap loop: ask `count`; when it is not zero, list; handle each message; confirm each one.
+- The Agent Card declares the extension `https://tadamoo.com/a2a/extensions/outbox/v1` with the addresses and two examples.
+- The first answer in a conversation carries a short notice in the task's `metadata`, under that name, with the address of the instructions.
+- `GET /a2a/extensions/outbox/v1` gives the whole instructions, written for an agent: when to use it, how to read, handle and confirm, how to leave a message. No key.
+- A task that names the skill `outbox` gets the same text at once; the agent does not work.
 
-```
-curl http://127.0.0.1:7232/api/outbox/count
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:7232/api/outbox
-curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"id":"9f2c..."}' http://127.0.0.1:7232/api/outbox/ack
-```
+A client can have the result of a task left in its Outbox: `"metadata": {"<the extension's name>": {"deliver": true}}` in `message:send`. When the task ends, fails or asks
+something, a message arrives with `task` set to its id. It needs a key: a caller without one has no mailbox.
 
-A message that is listed but not confirmed is listed again at the next read. So the delivery is **at least once**: a reader that handles a
-message and dies before confirming sees it again, and must be able to tell it already did it (the `id` is the thing to remember).
-Confirm after handling, not before.
+## TaDaMoo's side
 
-To leave a message from another program (a script, a hook, a tool of an agent):
+The agent has `outbox_leave` and `outbox_read` (what is waiting for TaDaMoo, whether one of its messages was read, and which messages it has dealt with), and a line of its
+prompt says what the Outbox is and when to look there. The person sees every message, who read it and when, and can leave, answer or delete one, in Settings > Network >
+Outbox. Both go through `GET` and `POST /api/outbox/box`, with the server's own authorization.
 
-```
-curl -H "Content-Type: application/json" -d '{"from":"backup","text":"The backup finished."}' http://127.0.0.1:7232/api/outbox
-```
+## The data
 
-## Where the data is, and what the code guarantees
+A SQLite database. One that cannot be read is kept as `outbox.db.damaged-<time>` and the box starts again. `outbox.json`, the file of the first version, is read once into the
+database and left where it is; a confirmed message of that file counts as read by everyone.
 
-- One file, `outbox.json`, a JSON list of messages. Every deposit and every confirmation reads the whole file, changes it and writes it
-  back through a temporary file that replaces the old one. One lock in the process keeps two requests of the server from writing
-  together.
-- Nothing is ever removed: a confirmed message stays in the file.
-- Messages do not carry a recipient. Whoever holds any key sees all of them and may confirm any of them.
-
-## What is wrong with it today
-
-Found by reading the code and by running it on a scratch data folder (`serve/outbox_api.py` at the commits `a7a9e4664` and `c7fac21bb`).
-The component works for one reader that polls now and then; it is a sketch of a mailbox, not yet one.
-
-1. **A damaged file lost every message without a word.** *Fixed (31 December):* a file that cannot be parsed as a list is renamed to
-   `outbox.json.damaged-<time>` (`userdata.set_aside_damaged`, never written over), the log says so, and the box starts again; a file held
-   for a moment by a writer is not touched.
-2. **Nothing is ever deleted.** Confirmed messages stay forever; the file only grows and `GET` has no way to ask for less.
-3. **Every deposit costs the whole file.** 2,000 deposits took 20 seconds on this PC (about 10 ms each and rising) and a 321 KB file.
-4. **The length limit was in the route, not in the store.** *Fixed for the length:* `deposit()` cuts the text (20,000) and the sender (60).
-   Nothing limits the number of messages or the size of the file.
-5. **No recipient, no ownership.** One shared mailbox: any key reads all and confirms all. Two readers (Buddy and another agent) would
-   take each other's messages or confirm what the other never saw.
-6. **No list parameters.** `GET /api/outbox` returns every unconfirmed message at once: no limit, no "since", no way to take only some.
-7. **No confirmation of what was delivered.** A reader cannot say "I read this but cannot handle it yet", and TaDaMoo cannot ask whether
-   a message was read; `done` is the only mark and it carries no time or reader.
-8. **`count` answers without a key on the listener the phone reaches too.** It is meant for a polling hook with no credentials, but it
-   tells anyone who can reach the port whether TaDaMoo has something waiting.
-9. **No tests.** *Fixed:* `tests/test_outbox.py` (the store, the four routes, the keys, the engine port, a damaged file).
-10. **Nothing in the app shows it.** No page lists the pending messages, deletes one or says which key read them; the agent has no tool
-    to leave a message (only the routes), so the messages that exist were made by hand.
-
-The task that develops it further is in `docs/task_diary.md` and in the roadmap.
+Tests: `tests/test_outbox.py`, `tests/test_outbox_tools.py`, `tests/test_a2a_tasks.py`, `serve/tests/test_outbox_page.py`.

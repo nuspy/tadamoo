@@ -1,0 +1,22 @@
+#ob-root { display: grid; gap: 16px; min-width: 0; }
+.ob-card { display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.ob-h { margin: 0; font: 600 16px/1.4 var(--font-sans); color: var(--fg); }
+.ob-help { margin: 0; color: var(--fg-2); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.ob-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
+.ob-row { display: grid; gap: 6px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.ob-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; min-width: 0; }
+.ob-who, .ob-subject { font-weight: 600; overflow-wrap: anywhere; }
+.ob-time, .ob-state { color: var(--fg-2); font-size: 14px; }
+.ob-state[data-read="0"] { color: var(--fg); font-weight: 600; }
+.ob-subject, .ob-text { margin: 0; line-height: 1.5; }
+.ob-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ob-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ob-card .btn { min-height: 44px; min-width: 44px; }
+.ob-card > .btn { justify-self: start; }
+.ob-field { display: grid; gap: 4px; min-width: 0; }
+.ob-field label { font-weight: 600; }
+.ob-field input, .ob-field textarea, .ob-field select { min-width: 0; width: 100%; max-width: 640px; min-height: 44px; padding: 8px 10px; box-sizing: border-box; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 16px/1.5 var(--font-sans); }
+.ob-field input:focus-visible, .ob-field textarea:focus-visible, .ob-field select:focus-visible, .ob-card .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ob-note { margin: 0; line-height: 1.5; }
+.ob-note:empty { display: none; }
+.ob-note[data-bad="1"] { color: var(--bad, #E5484D); }

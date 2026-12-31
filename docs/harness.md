@@ -294,7 +294,8 @@ passwords, network access and payments are only the person's. The dictionary is 
 dictionary is not current.
 
 **Tools for the person's own data** (chosen from `docs/plans/tool_coverage_table.md`): `contacts_add`, `contacts_update`, `contacts_remove` and `contact_find`
-(`tadamoo/contact_tools.py`, the Contacts tab's file); `lessons_list` and `lesson_add` (`tadamoo/lesson_tools.py`); `telegram_send`, only to the home channel
+(`tadamoo/contact_tools.py`, the Contacts tab's file); `lessons_list` and `lesson_add` (`tadamoo/lesson_tools.py`); `outbox_leave` and `outbox_read`
+(`tadamoo/integrations/outbox_tools.py`, the mailbox for other agents); `telegram_send`, only to the home channel
 (`tadamoo/integrations/telegram_tools.py`); `export_conversation` (`tadamoo/attachment_tools.py`); `cron_runs` (`tadamoo/cron_tools.py`).
 
 **Capabilities the model proposes by itself** (`self_propose_capability`, same module and switch as the limits below): after the person's request is
@@ -1635,13 +1636,14 @@ untrusted text. It is tested against a fake agent and against TaDaMoo's own ACP 
 agent.
 
 `ask_a2a_agent` (`tadamoo/a2a.py`) is a client for Agent2Agent 1.x over the HTTP+JSON binding: it reads the Agent Card from
-`/.well-known/agent-card.json`, takes the first `HTTP+JSON` interface of version 1, sends one text message with `POST
-/message:send` and, if the task is not finished, polls `GET /tasks/{id}` (and cancels it with `POST /tasks/{id}:cancel` on a
-cancel or after the wait). The agents are listed in `a2a_agents.json` (`{"agents": {"name": {"url": "...", "token_env":
-"VARIABLE_WITH_A_BEARER_TOKEN"}}}`). A task that asks for input or authentication is reported as it stands; streaming, push
-notifications, files and the extended card are not done. It was written from the specification at a2a-protocol.org (version
-1.0.0) and tested against a local fake, never against a real agent; the exact error bodies are read leniently. TaDaMoo
-also serves an Agent Card and receives A2A tasks (`a2a-server.md`). Both tools are irreversible and untrusted. An A2A agent is reached only when its address, and every address its name resolves to, is in the person's own network (`tadamoo/netscope.py`: this PC, 10/8, 172.16/12, 192.168/16, link-local, the shared 100.64/10 space of private overlays); an ACP agent is a local program over stdio. Any listener that takes instructions from agents has to call `netscope.require_private` first.
+`/.well-known/agent-card.json`, takes the first `HTTP+JSON` interface of version 1, sends a text message with `POST
+/message:send` and asks for the task with `GET /tasks/{id}` until it ends or asks something. A task that is still running when the
+wait is over goes on at the agent: the answer has its `task_id`, and `action: check` reads it later, in another conversation too; `send`
+with the `task_id` answers its question, `context_id` goes on with a conversation, `cancel` stops it (so does stopping the run). An agent that
+does not answer for a moment (it is starting again) is asked again for two minutes. Files of a result are saved in the workspace under
+`from-agents/<agent>/`; the token is sent only to the agent's own address. The agents are listed in `a2a_agents.json` (`{"agents": {"name":
+{"url": "...", "token_env": "VARIABLE_WITH_A_BEARER_TOKEN"}}}`). It uses polling, not streams or notifications. TaDaMoo also serves an Agent
+Card and receives A2A tasks (`a2a-server.md`), and has a mailbox for agents that cannot be called (`outbox.md`). Both tools are irreversible and untrusted. An A2A agent is reached only when its address, and every address its name resolves to, is in the person's own network (`tadamoo/netscope.py`: this PC, 10/8, 172.16/12, 192.168/16, link-local, the shared 100.64/10 space of private overlays); an ACP agent is a local program over stdio. Any listener that takes instructions from agents has to call `netscope.require_private` first.
 
 ## Joining a Tailscale network
 

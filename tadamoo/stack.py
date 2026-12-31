@@ -1204,6 +1204,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
         register_connector_tools(registry, ConnectorsClient(cfg.endpoint, cfg.api_key))      # the Connectors tab's own inventory: seen, compared, installed, removed, switched
         from tadamoo.integrations.settings_tools import register_settings_tools
         register_settings_tools(registry, ConnectorsClient(cfg.endpoint, cfg.api_key), lambda: cfg.run_id or "")      # "configured by talking": docs/setting-dictionary.md
+        from tadamoo.integrations.outbox_tools import register_outbox_tools
+        register_outbox_tools(registry, ConnectorsClient(cfg.endpoint, cfg.api_key))        # messages for other agents, which read them when they want
         from tadamoo.integrations.telegram_tools import register_telegram_tools
         register_telegram_tools(registry, cfg.endpoint, cfg.api_key)        # a message to the person's own Telegram chat, through the server's Telegram service
         from tadamoo.engine_tools import open_tasks, register_engine_tools
@@ -1271,7 +1273,8 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
             lessons="", knowledge=bool(cfg.rag_dir), council=council_line(registry), documents=True, voice=voice_tools.KNOWLEDGE if cfg.voice else "",
             editing=awareness.editing_line(registry.names()), web=awareness.web_line(registry.names()), engine=awareness.engine_line(registry.names()), long_words=_long_words(client, cfg.words_per_token),
             limits=selflimits.prompt_lines(selflimits.Limits(cfg.self_dir), done=selfmade.limits_done(registry.names())) if report_limits else "",
-            developed=selfmade.prompt_line(registry.names()), connectors=awareness.connectors_line(registry.names()), settings=awareness.settings_line(registry.names())))
+            developed=selfmade.prompt_line(registry.names()), connectors=awareness.connectors_line(registry.names()), settings=awareness.settings_line(registry.names()),
+            agents=awareness.agents_line(registry.names())))
     agent = AgentLoop(
         client=client or TadamooClient(base_url=cfg.endpoint, api_key=cfg.api_key),
         tool_registry=registry,
