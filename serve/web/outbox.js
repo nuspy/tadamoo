@@ -109,5 +109,6 @@
   }
   paint();
   load();
+  document.addEventListener("tadamoo:sub", e => { if (e.detail === "network") load(); });      // what arrived since the page was last seen
   window.OutboxPage = { load };
 })();
