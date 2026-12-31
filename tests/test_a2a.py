@@ -94,7 +94,8 @@ def agent():
 
 def test_card_then_a_task_that_is_complete_at_once(agent):
     out = ask_agent(agent.url, "what is the answer?")
-    assert out == {"agent": "Fake A2A", "state": "TASK_STATE_COMPLETED", "task_id": "t-1", "text": "The answer is 42."}
+    assert out == {"agent": "Fake A2A", "state": "TASK_STATE_COMPLETED", "task_id": "t-1", "context_id": "c-1", "text": "The answer is 42.",
+                   "artifacts": [{"artifactId": "a", "parts": [{"text": "The answer is 42."}]}]}
     method, path, headers, body = agent.requests[-1]
     assert (method, path) == ("POST", "/rest/message:send")           # the HTTP+JSON interface, not the JSONRPC one
     assert headers["A2A-Version"] == "1.0" and headers["Content-Type"] == "application/a2a+json"
@@ -130,12 +131,40 @@ def test_cancelling_the_run_cancels_the_remote_task(agent):
     assert agent.cancelled == [True]
 
 
-def test_the_wait_has_a_limit_and_the_task_is_cancelled(agent):
+def test_when_the_wait_is_over_the_task_goes_on_and_is_taken_up_by_its_id(agent):
     agent.mode = "working"
     agent.polls = -10_000
-    with pytest.raises(A2AError, match="did not finish in 0.3 seconds"):
-        ask_agent(agent.url, "go", wait_s=0.3)
-    assert agent.cancelled == [True]
+    out = ask_agent(agent.url, "go", wait_s=0.3)
+    assert out["state"] == "TASK_STATE_WORKING" and out["task_id"] == "t-1" and agent.cancelled == []
+    agent.polls = 0
+    later = A2AClient(agent.url)                                       # another run, which has only the id
+    later.discover()
+    assert later.follow("t-1", 10)["state"] == "TASK_STATE_COMPLETED"
+
+
+def test_an_agent_that_is_starting_again_is_asked_again(agent, monkeypatch):
+    agent.mode = "working"
+    real, lost = A2AClient._task, [2]
+
+    def task(self, task_id):
+        if lost[0]:
+            lost[0] -= 1
+            raise a2a.A2AUnreachable("gone")
+        return real(self, task_id)
+    monkeypatch.setattr(A2AClient, "_task", task)
+    assert ask_agent(agent.url, "go", wait_s=20)["state"] == "TASK_STATE_COMPLETED"
+    monkeypatch.setattr(a2a, "LOST_MAX_S", 0.0)
+    lost[0], agent.polls = 99, 0
+    with pytest.raises(A2AError, match="gone"):
+        ask_agent(agent.url, "go", wait_s=20)
+
+
+def test_a_question_is_answered_with_the_id_of_its_task(agent):
+    client = A2AClient(agent.url)
+    client.discover()
+    client.send("the red one", task_id="t-1", context_id="c-1")
+    sent = agent.requests[-1][3]
+    assert sent["message"]["taskId"] == "t-1" and sent["message"]["contextId"] == "c-1" and sent["configuration"]["returnImmediately"] is True
 
 
 def test_a_token_is_sent_only_as_the_bearer_header(agent):

@@ -281,3 +281,55 @@ def test_the_extension_in_use_is_said_in_the_answer(server):  # noqa: F811
     req = urllib.request.Request(server.base + "/a2a/tasks", headers={**V1, "A2A-Extensions": outbox_guide.URI + ", other", "Authorization": "Bearer " + server.key})
     with urllib.request.urlopen(req, timeout=10) as r:
         assert r.headers["A2A-Extensions"] == outbox_guide.URI
+
+
+# -- our own client and tool against our own server -----------------------------------------------------------------------------
+
+@pytest.fixture
+def tool(server, tmp_path, monkeypatch):  # noqa: F811
+    from tadamoo import a2a as client
+    from tadamoo.tools.extra import register_extra_tools
+    from tadamoo.tools import create_standard_tool_registry
+    monkeypatch.setattr(client, "POLL_S", 0.05)
+    ws, agents = tmp_path / "ws", tmp_path / "agents"
+    ws.mkdir(), agents.mkdir()
+    monkeypatch.setenv("PEER_TOKEN", server.key)
+    (agents / "a2a_agents.json").write_text(json.dumps({"agents": {"peer": {"url": server.base, "token_env": "PEER_TOKEN"}}}))
+    registry, _ = create_standard_tool_registry(ws)
+    register_extra_tools(registry, {"external_agents_dir": str(agents)}, workspace=ws)
+    return lambda **args: registry.execute("ask_a2a_agent", {"agent": "peer", **args})
+
+
+def test_the_tool_leaves_a_long_task_and_takes_it_up_again_after_the_other_side_restarted(server, tool):  # noqa: F811
+    out = tool(message="SLOW work", timeout=0)
+    assert out["state"] == "TASK_STATE_WORKING" and "check" in out["next"]
+    until(lambda: server.agent.prompts, "sent")
+    _back(server)
+    a2a.resume(lambda: server.agent)
+    until(lambda: len(server.agent.prompts) == 2, "sent again")
+    say(server, "s1", *ANSWER)
+    done = tool(action="check", task_id=out["task_id"], timeout=10)
+    assert done["state"] == "TASK_STATE_COMPLETED" and done["text"] == "the end" and "next" not in done
+
+
+def test_the_tool_answers_a_question_and_goes_on_in_the_same_conversation(server, tool):  # noqa: F811
+    asked = tool(message="ASK me")
+    assert asked["state"] == "TASK_STATE_INPUT_REQUIRED" and asked["text"] == "Which size?" and "Answer" in asked["next"]
+    done = tool(message="ANSWERED: large", task_id=asked["task_id"])
+    assert done["state"] == "TASK_STATE_COMPLETED" and done["task_id"] == asked["task_id"]
+    tool(message="and now", context_id=done["context_id"])
+    assert server.agent._n == 1
+
+
+def test_the_tool_saves_the_files_of_a_result_in_the_workspace(server, tool, tmp_path):  # noqa: F811
+    from pathlib import Path
+    for n in (1, 2):
+        got = tool(message="FILE please")["files"]
+        assert len(got) == 1 and Path(got[0]["path"]).read_bytes() == b"\x89PNG-bytes" and Path(got[0]["path"]).is_relative_to((tmp_path / "ws" / "from-agents" / "peer").resolve())
+    assert Path(got[0]["path"]).name == "picture-2.png"
+
+
+def test_the_tool_cancels_a_task_and_says_what_is_missing(server, tool):  # noqa: F811
+    tid = tool(message="SLOW work", timeout=0)["task_id"]
+    assert tool(action="cancel", task_id=tid)["state"] == "TASK_STATE_CANCELED"
+    assert "task_id" in tool(action="check") and "Give the task" in tool() and "TASK_NOT_FOUND" in tool(action="check", task_id="0" * 32)

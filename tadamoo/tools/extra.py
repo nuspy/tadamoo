@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -95,7 +97,7 @@ def register_extra_tools(registry: Any, config: Any = None, *, workspace: Any = 
             added.append("delegate_to_acp_agent")
     if "ask_a2a_agent" in chosen:
         remote = read_agents(directory, "a2a_agents.json", "url")
-        if remote and _register_a2a(registry, remote, cancel, _get(config, "vault_dir") or None):
+        if remote and _register_a2a(registry, remote, cancel, _get(config, "vault_dir") or None, root, sandbox):
             added.append("ask_a2a_agent")
     if "tailscale_join" in chosen:
         _register_tailscale_join(registry)
@@ -188,32 +190,57 @@ def a2a_token(entry: Dict[str, Any], vault_dir: Any = None) -> str:
     return os.environ.get(str(entry.get("token_env") or ""), "")
 
 
-def _register_a2a(registry: Any, agents: Dict[str, Dict[str, Any]], cancel: Optional[threading.Event], vault_dir: Any = None) -> bool:
-    from tadamoo.a2a import A2AError, ask_agent
+def _register_a2a(registry: Any, agents: Dict[str, Dict[str, Any]], cancel: Optional[threading.Event], vault_dir: Any = None, workspace: Any = None, sandbox: Any = None) -> bool:
+    from tadamoo.a2a import INTERRUPTED, TERMINAL, A2AClient, A2AError
 
-    def ask(agent: str, message: str, timeout: float = 600.0) -> Any:
+    def ask(agent: str, message: str = "", action: str = "send", task_id: str = "", context_id: str = "", timeout: float = 600.0) -> Any:
         if agent not in agents:
             return f"No A2A agent called '{agent}'. Available: {', '.join(agents)}."
-        problem = _task_error(message)
+        if action not in ("send", "check", "cancel"):
+            return "action is send, check or cancel."
+        problem = _task_error(message) if action == "send" else None if task_id else f"Give the task_id of the task to {action}."
         if problem:
             return problem
+        if not all(re.fullmatch(r"[A-Za-z0-9._:-]{0,128}", str(v)) for v in (task_id, context_id)):
+            return "task_id and context_id are the ones an earlier answer gave."
         entry = agents[agent]
         try:
             token = a2a_token(entry, vault_dir)
         except ValueError as exc:
             return f"The A2A agent '{agent}' was not asked: {exc}"
+        wait_s = min(max(float(timeout), 0.0), 3600.0)
         try:
-            return ask_agent(str(entry["url"]), message, token=token, cancel=cancel, wait_s=min(max(float(timeout), 5.0), 3600.0))
+            client = A2AClient(str(entry["url"]), token=token, cancel=cancel)
+            client.discover()
+            out = client.cancel_task(task_id) if action == "cancel" else client.follow(task_id, wait_s) if action == "check" else client.send(message, wait_s, task_id, context_id)
+            artifacts = out.pop("artifacts", [])
+            if workspace is not None and (out["state"] in TERMINAL or out["state"] == "message"):
+                folder = Path(workspace).resolve() / "from-agents" / (re.sub(r"[^A-Za-z0-9_-]", "_", agent)[:40] or "agent")
+                with sandbox.watching() if sandbox is not None else nullcontext():     # what comes into the folder is reviewed like the file tools' edits
+                    files = client.fetch(artifacts, lambda: folder)
+                if files:
+                    out["files"] = files
         except A2AError as exc:
             return f"The A2A agent '{agent}' failed: {exc}"
+        if out["state"] in INTERRUPTED:
+            out["next"] = "The agent asks something before it goes on. Answer with action 'send', this task_id and your answer as message; ask the user first when it is theirs to decide."
+        elif out["state"] not in TERMINAL and out["state"] != "message":
+            out["next"] = "The agent is still working on it and goes on by itself. Do something else, or end your turn; read the result later with action 'check' and this task_id."
+        return out
 
     registry.register(
         "ask_a2a_agent",
-        "Sends a message to a remote agent (Agent2Agent protocol) and returns its answer. The message leaves this PC. Agents: "
-        + _describe(agents) + ".",
+        "Gives a task to a remote agent (Agent2Agent protocol) and returns its answer; files it made are saved in the workspace under from-agents. The message leaves this PC. "
+        "A long task is not lost when the wait ends: you get its task_id, and action 'check' with that id reads it later, in another conversation too. When the state is "
+        "TASK_STATE_INPUT_REQUIRED the agent asked something: answer with 'send' and the task_id. Pass the context_id of an earlier answer to go on in the same conversation with it. "
+        "Agents: " + _describe(agents) + ".",
         {"type": "object",
-         "properties": {"agent": {"type": "string", "enum": sorted(agents)}, "message": {"type": "string", "description": "What to ask or ask it to do; it does not see this conversation"},
-                        "timeout": {"type": "number", "description": "Seconds to wait (default 600)", "default": 600.0}},
-         "required": ["agent", "message"]},
+         "properties": {"agent": {"type": "string", "enum": sorted(agents)},
+                        "message": {"type": "string", "description": "What to ask or ask it to do, or your answer to its question; it does not see this conversation"},
+                        "action": {"type": "string", "enum": ["send", "check", "cancel"], "default": "send", "description": "send a message; check how a task stands; cancel a task"},
+                        "task_id": {"type": "string", "description": "The task an earlier answer named: for check, cancel, or to answer its question"},
+                        "context_id": {"type": "string", "description": "The conversation an earlier answer named, to go on with it"},
+                        "timeout": {"type": "number", "description": "Seconds to wait for the end (default 600; 0 returns at once with the task_id)", "default": 600.0}},
+         "required": ["agent"]},
         EffectClass.IRREVERSIBLE, ask, untrusted=True, outward=True)
     return True
