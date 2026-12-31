@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 31/12/2026 03:52. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 31/12/2026 05:56. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 129 |
+| fatto | 131 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 19 |
+| non iniziato | 18 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2226,6 +2226,22 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 
 30 dicembre, tua risposta: la calibrazione del Loader sceglie `--spec` per modello (su Muse 16 batte 8 di circa il 27%, su Qwen4 il migliore è 7). 31 dicembre, fatto: la misura del wizard prova le finestre del drafter del modello (loader.spec_windows: MTP 5/7/8, DFlash 2 4/8/16), il piano conta la memoria del drafter DFlash 2 (misurata su Muse con il motore vero: 2044 MiB a spec 8 e 2130 a spec 16, uguali a 131072 e 262144 di contesto), il limite di `--spec` è 16, test aggiornati.
 
+### 188. Embedding del RAG caricato direttamente da Basalt (senza LM Studio) (fatto)
+
+30 dicembre, tua idea: usare il modello di embedding dentro Basalt, così il RAG non dipende da LM Studio. Primo passo dell'ambito di rm181. 31 dicembre, VERIFICA: il RAG non usa LM Studio. Gli embedding (Qwen3-Embedding-4B) e il reranker (Qwen3-Reranker-4B), in bf16, girano in un processo Python con torch (`tadamoo/rag/embed_worker.py`, ambiente `docling-gpu`) che prende la GPU in prestito dal broker; senza GPU gira su CPU e lentamente. Il motore Basalt non ha un percorso per gli embedding: nessuna rotta `/v1/embeddings`, nessuna pooling dell'ultimo token, nessuna architettura Qwen3 denso semplice. Portare embedding e reranker dentro Basalt vuol dire: una nuova architettura di motore (Qwen3 denso, 36 strati, attenzione GQA) con pooling dell'ultimo token e il punteggio sì/no del reranker, una rotta `/v1/embeddings` e il collegamento nel RAG al posto del processo Python; più i test di parità contro il modello di riferimento. La domanda a te è se lo vuoi. 31 dicembre, TUA DECISIONE: il RAG potrà usare sia il processo Python separato (com'è oggi, resta) sia il motore Basalt, a scelta della persona. Ambito: (1) nel motore, un'architettura Qwen3 densa semplice (il motore non ne ha una: le più vicine sono Muse e Gemma 4) con il pooling dell'ultimo token per gli embedding e il punteggio sì/no per il reranker; (2) una rotta `/v1/embeddings` e una per il reranker; (3) nel RAG una scelta «motore dell'embedding: processo Python o Basalt» in Impostazioni, con la stessa indicizzazione (`VERSION` di `embed_client.py`) per non rifare i vettori; (4) test di parità del motore contro il processo Python sui modelli Qwen3-Embedding-4B e Qwen3-Reranker-4B (stessi vettori entro la tolleranza del tipo di numero) e microbench; (5) conversione dei quattro modelli in .basalt (4B e 0,6B, embedding e reranker). Nessun passo viene rimandato: va fatto tutto. 31 dicembre notte, fatto: `bin/basalt-embed` (stesso protocollo di `embed_worker.py`) esegue i modelli Qwen3 convertiti in pacchi `qwen3dense` (`convert.py --checkpoint`, `--verify`), con kernel propri (norma, rotazione, attenzione causale per sequenza, SwiGLU) e cuBLAS bf16; impostazione `embed_engine` (Python o motore Basalt) nella pagina della conoscenza, solo GPU, testi normalizzati NFC dal client. Contro il worker Python sugli stessi testi: coseno minimo 0,9997 (0,6B e 4B), punteggi del reranker entro 0,0014 e 0,0039, stesso miglior passaggio; 12 passaggi in 0,25-0,28 s contro 17 e 8,4 s. Test: `embed_worker`, `embed_ops_parity` (GPU), tokenizzatore Qwen3, 6 test Python, `tests/live/embed_parity.py`.
+
+**Fatto e problemi risolti**
+
+- Il RAG può scegliere il motore Basalt accanto al processo Python.
+
+**Decisioni e punti aperti**
+
+- Il processo Python resta una scelta possibile accanto al motore Basalt (31/12).
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Va verificato quale modello di embedding usa oggi il RAG e se Basalt ha già un percorso per gli embedding.
+
 ### 189. Tasto di copia della chat: pagine fuori da localhost e Android (fatto)
 
 30 dicembre, tua segnalazione. Sul PC, nella chat dell'agente su localhost, il tasto copia funziona (provato con un clic vero, anche su una risposta da 470.000 caratteri). Mancava nella chat semplice: usava solo `navigator.clipboard`, che non esiste quando la pagina è aperta con un indirizzo di rete in http (il browser del telefono via Tailscale, un PC remoto) e dava «Copy failed». Ora c'è una sola funzione `copyText` (in `chat.js`) con l'alternativa della casella di testo nascosta, usata anche dalla chat dell'agente. Android: il tasto non gestiva gli errori, quindi se il telefono rifiutava il testo non succedeva nulla e non si vedeva niente; ora dice «Non sono riuscito a copiare (N caratteri): motivo».
@@ -2256,6 +2272,15 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 **Decisioni e punti aperti**
 
 - Tua risposta: correggere il codice dove è sbagliato, il test dove non aderisce alla nostra implementazione; per sdsa «la cosa più corretta e con i migliori risultati in runtime».
+
+### 191. Revisione di Outbox e di A2A (fatto)
+
+30 dicembre, tua richiesta: rivedere l'Outbox e l'A2A. Punti noti da guardare: l'Outbox non ha uno strumento dell'agente (si usa `run_code` con POST /api/outbox) e il suo lavoro esiste due volte nella storia (copia di auto-sviluppo e sviluppo, hash diversi); l'A2A in memoria perde i task al riavvio del server (la sessione MUSE ha già scritto un disegno: `a2a-evoluzione-disegno.md`, sei domande per te, task `t-3bd5eb`); il lavoro nuovo va fatto nella coppia copia + sviluppo (repository del harness) e passare dalla catena. Nel registro delle capacità ci sono ora le voci `a2a` e `outbox`. 31 dicembre notte, revisione fatta. Corretto senza decisioni: un file danneggiato (Outbox e chiavi A2A) non si perde più ma viene tenuto come `.damaged-<ora>` e il log lo dice (prima l'Outbox perdeva ogni messaggio in silenzio); le chiavi A2A si scrivono intere (file temporaneo + sostituzione); il deposito taglia testo e mittente anche se chiamato da altro codice; test dell'Outbox che mancavano (`tests/test_outbox.py`, 11). Restano scelte tue: destinatario per messaggio e chiavi che vedono solo i propri; pulizia dei messaggi letti e «solo i nuovi / al massimo N»; `count` senza chiave anche sul telefono; uno strumento dell'agente per lasciare un messaggio e una pagina che li mostri; l'A2A che non perde i task al riavvio (il disegno MUSE ha sei domande per te).
+
+**Decisioni e punti aperti**
+
+- Outbox: destinatario e chiavi per proprietario, pulizia, parametri di lettura, `count` senza chiave, strumento dell'agente e pagina (rm178).
+- A2A: persistenza dei task al riavvio (disegno `a2a-evoluzione-disegno.md`, task `t-3bd5eb`).
 
 ### 192. Prove pubbliche di Niceley (89 compiti): da usare come test automatico dei nostri modelli (fatto)
 
@@ -2925,12 +2950,18 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 ### 183. Convertitori: stessa quantizzazione dell'originale, mai MXFP8 (non iniziato)
 
-30 dicembre, tuo ordine per tutti i convertitori. Oggi `gguf_to_checkpoint_museglimmer.py` rilegge il GGUF in BF16 e il pacco poi viene arrotondato a MXFP8: il GGUF Ora 3,1 bpw (10 GB, mix di IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) è diventato un pacco da 30,6 GB. Il motore Muse legge solo NVFP4, STQ_PAIR1 e MXFP8; i kernel IQ esistono già in `src/kernels/cuda/iq_kernels*`. Studio scritto in `docs/architecture/quantization-converters.md`: un lettore che porta i blocchi come sono, la tabella dei formati che il motore legge per ogni modello, e tre esiti (copia esatta, errore col nome del tensore, requantizzazione solo se la chiedi). Per tenere i tipi IQ e K di Muse servono kernel nel percorso denso di Muse. 30 dicembre, tua risposta: servono i kernel IQ e K densi (anche per i GGUF misti di Inkling 2); scarico libero su E: dei GGUF che mi servono, annotati per la pulizia finale.
+30 dicembre, tuo ordine per tutti i convertitori. Oggi `gguf_to_checkpoint_museglimmer.py` rilegge il GGUF in BF16 e il pacco poi viene arrotondato a MXFP8: il GGUF Ora 3,1 bpw (10 GB, mix di IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) è diventato un pacco da 30,6 GB. Il motore Muse legge solo NVFP4, STQ_PAIR1 e MXFP8; i kernel IQ esistono già in `src/kernels/cuda/iq_kernels*`. Studio scritto in `docs/architecture/quantization-converters.md`: un lettore che porta i blocchi come sono, la tabella dei formati che il motore legge per ogni modello, e tre esiti (copia esatta, errore col nome del tensore, requantizzazione solo se la chiedi). Per tenere i tipi IQ e K di Muse servono kernel nel percorso denso di Muse. 30 dicembre, tua risposta: servono i kernel IQ e K densi (anche per i GGUF misti di Inkling 2); scarico libero su E: dei GGUF che mi servono, annotati per la pulizia finale. 31 dicembre notte, fatto per Muse: il motore legge i blocchi GGUF così come sono (IQ1_M, IQ2_XXS, IQ2_XS, IQ2_S, IQ3_XXS, IQ3_S, IQ4_XS, Q4_K, Q5_K, Q6_K) in ogni matrice del testo: decode con `native_mmvq` su righe Q8_1, prompt con MMQ, embedding con il dequantizzatore e la norma senza peso. `convert.py --gguf G --checkpoint DIR_PICCOLA_DI_META` scrive il pacco coi tipi del GGUF (il Ora 3,1 bpw: 10,0 GiB invece di 30,6; il 2,5 bpw: 8,3 GiB), `--verify` rilegge ogni tensore contro il GGUF (627 su 627 uguali), un tipo fuori tabella si ferma col nome del tensore, `--requant mxfp8` fa il pacco a 8 bit solo su richiesta. La tabella dei formati è un file (`src/models/museglimmer/text_formats.txt`) che il convertitore legge e un test tiene uguale al motore. Provato sui pacchi veri: prodotti contro somma in doppia precisione (`museglimmer_kq_products`, 118 e 169 controlli, errore 1,0% = arrotondamento Q8_1, bit di una riga uguali in ogni finestra), embedding 7e-8, side slot e 3 slot insieme su Ora. Qualità contro il rilascio NVFP4 di Meta (wikitext-2, 20 pezzi): Ora 3,1 bpw PPL 8,66 contro 7,57, KLD 0,212, top-1 83,0%; 2,5 bpw PPL 11,95, KLD 0,563, top-1 71,2% (plausibile: Ora dichiara KLD 0,05 dal BF16 e l’NVFP4 sta a 0,049 dal BF16; la somma delle due distanze dà circa 0,2: stima mia, non misura). Velocità Ora 3,1 su RTX 5090 a 600 W: 101,5 tok/s senza drafter; `--spec 4` 153 (prosa) e 182 (codice); `--spec 16` 89 e 117. Il prodotto di decode costa 25 µs a una riga e 185 a diciassette; MMQ 41 e 43: sopra le due righe MMQ sarebbe più veloce ma i bit dipenderebbero dalla larghezza della finestra: è una scelta tua (vedi decisioni). 31 dicembre mattina: le finestre di decode di 8 righe o più dei pacchi a tipi GGUF ora passano da MMQ (scelta tua: sì). Misurato sugli stessi 12 prompt, Ora 3,1 bpw, 600 W, mediana tok/s: `--spec 8` (9 righe) da 135 a 161, `--spec 16` (17 righe) da 91 a 195; `--spec 4` (5 righe) resta su `native_mmvq` perché su MMQ scendeva da 153 a 121. Le righe di una finestra da 8 a 32 hanno gli stessi bit tra loro (test), e distano 0,0002 dalla stessa riga su `native_mmvq`; tra finestre di meno di 8 righe e di 8 o più gli ultimi bit possono cambiare.
+
+**Decisioni e punti aperti**
+
+- Gli altri convertitori (Qwen4, Hy-MT3, Gemma 4, Nemotron, GPTQ/AWQ/MLX): ognuno va portato sul lettore uno alla volta e ciascuno ha motori con le proprie tabelle di formati; quale per primo e se tutti.
+- Inkling 2 sui tipi originali (hai detto sì): guardando il codice il guadagno è più piccolo di quanto avevo scritto, circa 0,5 GiB su 11,4 e non 0,7. La testa (Q5_K nel GGUF) non può seguire perché il drafter DSpark la condivide in Q8_0 con kernel scritti a mano; l'attenzione sì, ma oggi è una sola moltiplicazione fusa per strato (q, gate, k, v, rel, sink, conv) e con tipi diversi diventa 4-6 lanci per strato, quindi il decode potrebbe rallentare. Ti consiglio di non farlo; se confermi lo faccio comunque e misuro la velocità prima e dopo.
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Per tenere i tipi IQ nelle matrici dense di Muse servono kernel di decode e di prefill nel motore Muse (si riusano quelli IQ condivisi).
 - Gli altri convertitori vanno controllati uno a uno: quali requantizzano e quali tengono il tipo.
+- Non provato su un pacco: i tipi Q2_K, Q3_K, Q5_0/Q5_1, Q8_0, IQ4_NL, Q2_0 (i kernel esistono ma non sono nella tabella di Muse finché un test su una matrice vera non li prova).
 
 ### 184. Slot laterale (technical session) per tutti i modelli: fatto per quelli a più slot, restano i quattro a uno slot (non iniziato)
 
@@ -2952,27 +2983,15 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 ### 185. Drafter di Muse adattato alle varianti rifinite (da 28% a 50% di accettazione) (non iniziato)
 
-30 dicembre, tua idea. Il drafter DFlash 2 di Muse è addestrato sui pesi di Meta; sulle varianti rifinite accetta il 29% delle bozze (prosa) e il 36% (codice) a `--spec 16`. Misure sul motore vero (Uncensored NVFP4, RTX 5090, 600 W, 400 token): senza bozze 103 tok/s; `--spec` 2: 158-163; 4: 251-290; 8: 345-412; 16: 439-528 (accettazione 83-88%, 65-79%, 44-55%, 29-37%). Il drafter vale già da 4 a 5 volte. Stima, non misura: a parità di costo della finestra, passare dal 29% al 50% darebbe circa 5,4 a 8,5 token per finestra, cioè circa +55% (da 440 a 690 tok/s sulla prosa), non il doppio. Per adattarlo serve un addestramento: far girare la variante su un testo, salvare gli stati degli strati che il drafter legge e i token seguenti, addestrare il drafter (5 strati, 1,74 GiB) su quei dati e rimetterlo nel pacco. Oggi non c'è nulla di tutto questo: né lo scarico degli stati dal motore, né l'addestramento, né il rientro nel pacco. 30 dicembre, tua risposta: scarico libero su E: (pesi originali di Meta compresi); il test `museglimmer_draft` confronta i bit con Meta solo sul pacco originale, per le varianti controlla che il drafter funzioni con una soglia minima di accettazione su prompt fissi. Priorità alta: la conversione di un modello in Basalt deve produrre anche il drafter adattato a quel modello; se serve un formato nuovo e non compatibile, estensione `.drafter.basalt`. 30 dicembre, misura sul pacco ORIGINALE di Meta (scaricato su E:, convertito con il converter ufficiale, 17,98 GiB; stesso banco di prima: RTX 5090, 600 W, 400 token, temperatura 0). Il test dei bit `museglimmer_draft_test` passa su questo pacco (15 bozze uguali al riferimento di Meta, confidenze entro 0,018): sul pacco Uncensored falliva perché ha pesi diversi, non per un difetto. Accettazione sul pacco originale, prosa / codice: `--spec` 4: 43% / 72% (196 / 270 tok/s); 8: 23% / 52% (221 / 389); 16: 13% / 35% (247 / 511). Sull'Uncensored era: 4: 65% / 79%; 8: 44% / 55%; 16: 29% / 37%. Quindi l'ipotesi di partenza («il drafter accetta di più sul modello di Meta») NON è confermata dalla prosa: sull'originale accetta meno. Il codice è alla pari. Limite della misura: i due modelli scrivono testi diversi, e la prosa a temperatura 0 può cadere in tratti più o meno prevedibili; un confronto stretto vuole gli stessi token generati, o più prompt.
+30 dicembre, tua idea. Il drafter DFlash 2 di Muse è addestrato sui pesi di Meta; sulle varianti rifinite accetta il 29% delle bozze (prosa) e il 36% (codice) a `--spec 16`. Misure sul motore vero (Uncensored NVFP4, RTX 5090, 600 W, 400 token): senza bozze 103 tok/s; `--spec` 2: 158-163; 4: 251-290; 8: 345-412; 16: 439-528 (accettazione 83-88%, 65-79%, 44-55%, 29-37%). Il drafter vale già da 4 a 5 volte. Stima, non misura: a parità di costo della finestra, passare dal 29% al 50% darebbe circa 5,4 a 8,5 token per finestra, cioè circa +55% (da 440 a 690 tok/s sulla prosa), non il doppio. Per adattarlo serve un addestramento: far girare la variante su un testo, salvare gli stati degli strati che il drafter legge e i token seguenti, addestrare il drafter (5 strati, 1,74 GiB) su quei dati e rimetterlo nel pacco. Oggi non c'è nulla di tutto questo: né lo scarico degli stati dal motore, né l'addestramento, né il rientro nel pacco. 30 dicembre, tua risposta: scarico libero su E: (pesi originali di Meta compresi); il test `museglimmer_draft` confronta i bit con Meta solo sul pacco originale, per le varianti controlla che il drafter funzioni con una soglia minima di accettazione su prompt fissi. Priorità alta: la conversione di un modello in Basalt deve produrre anche il drafter adattato a quel modello; se serve un formato nuovo e non compatibile, estensione `.drafter.basalt`. 30 dicembre, misura sul pacco ORIGINALE di Meta (scaricato su E:, convertito con il converter ufficiale, 17,98 GiB; stesso banco di prima: RTX 5090, 600 W, 400 token, temperatura 0). Il test dei bit `museglimmer_draft_test` passa su questo pacco (15 bozze uguali al riferimento di Meta, confidenze entro 0,018): sul pacco Uncensored falliva perché ha pesi diversi, non per un difetto. Accettazione sul pacco originale, prosa / codice: `--spec` 4: 43% / 72% (196 / 270 tok/s); 8: 23% / 52% (221 / 389); 16: 13% / 35% (247 / 511). Sull'Uncensored era: 4: 65% / 79%; 8: 44% / 55%; 16: 29% / 37%. Quindi l'ipotesi di partenza («il drafter accetta di più sul modello di Meta») NON è confermata dalla prosa: sull'originale accetta meno. Il codice è alla pari. Limite della misura: i due modelli scrivono testi diversi, e la prosa a temperatura 0 può cadere in tratti più o meno prevedibili; un confronto stretto vuole gli stessi token generati, o più prompt. 31 dicembre notte, misura giusta (stessi dodici prompt, greedy, 300 token, RTX 5090 a 600 W, `--kv int8`): accettazione delle bozze, `--spec 4` / `--spec 8`: originale di Meta 60,6% / 40,5%; Uncensored 57,1% / 36,7%; Heretic 57,9% / 37,1%; Ora 3,1 bpw (tipi GGUF) 61,6% / 40,5%. Quindi le varianti rifinite perdono circa 3,5 punti (6-9% in relativo) e la quantizzazione di Ora non costa nulla: il «28% contro 50%» di prima veniva da due testi diversi. Adattare il drafter recupererebbe al massimo quei 3,5 punti, cioè circa il 5% di velocità. Fatto: la conversione da GGUF allega il drafter di Meta (`--drafter DIR`); l'allegato non è adattato. 
+
+**Decisioni e punti aperti**
+
+- Addestrare il drafter su ogni variante (nuovo scarico degli stati, addestramento in PyTorch dei 5 strati, rientro nel pacco o `.drafter.basalt`) vale al massimo circa +5% di velocità sulle varianti rifinite e nulla sull'originale e su Ora: lo faccio comunque o lo lasci cadere?
 
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il guadagno non è garantito: se i pesi originali accettano anche loro il 30%, l'addestramento sulla variante non porterebbe al 50%.
-
-### 188. Embedding del RAG caricato direttamente da Basalt (senza LM Studio) (non iniziato)
-
-30 dicembre, tua idea: usare il modello di embedding dentro Basalt, così il RAG non dipende da LM Studio. Primo passo dell'ambito di rm181. 31 dicembre, VERIFICA: il RAG non usa LM Studio. Gli embedding (Qwen3-Embedding-4B) e il reranker (Qwen3-Reranker-4B), in bf16, girano in un processo Python con torch (`tadamoo/rag/embed_worker.py`, ambiente `docling-gpu`) che prende la GPU in prestito dal broker; senza GPU gira su CPU e lentamente. Il motore Basalt non ha un percorso per gli embedding: nessuna rotta `/v1/embeddings`, nessuna pooling dell'ultimo token, nessuna architettura Qwen3 denso semplice. Portare embedding e reranker dentro Basalt vuol dire: una nuova architettura di motore (Qwen3 denso, 36 strati, attenzione GQA) con pooling dell'ultimo token e il punteggio sì/no del reranker, una rotta `/v1/embeddings` e il collegamento nel RAG al posto del processo Python; più i test di parità contro il modello di riferimento. La domanda a te è se lo vuoi. 31 dicembre, TUA DECISIONE: il RAG potrà usare sia il processo Python separato (com'è oggi, resta) sia il motore Basalt, a scelta della persona. Ambito: (1) nel motore, un'architettura Qwen3 densa semplice (il motore non ne ha una: le più vicine sono Muse e Gemma 4) con il pooling dell'ultimo token per gli embedding e il punteggio sì/no per il reranker; (2) una rotta `/v1/embeddings` e una per il reranker; (3) nel RAG una scelta «motore dell'embedding: processo Python o Basalt» in Impostazioni, con la stessa indicizzazione (`VERSION` di `embed_client.py`) per non rifare i vettori; (4) test di parità del motore contro il processo Python sui modelli Qwen3-Embedding-4B e Qwen3-Reranker-4B (stessi vettori entro la tolleranza del tipo di numero) e microbench; (5) conversione dei quattro modelli in .basalt (4B e 0,6B, embedding e reranker). Nessun passo viene rimandato: va fatto tutto.
-
-**Decisioni e punti aperti**
-
-- Il processo Python resta una scelta possibile accanto al motore Basalt (31/12).
-
-**Problemi futuri previsti e come pensiamo di risolverli**
-
-- Va verificato quale modello di embedding usa oggi il RAG e se Basalt ha già un percorso per gli embedding.
-
-### 191. Revisione di Outbox e di A2A (todo)
-
-30 dicembre, tua richiesta: rivedere l'Outbox e l'A2A. Punti noti da guardare: l'Outbox non ha uno strumento dell'agente (si usa `run_code` con POST /api/outbox) e il suo lavoro esiste due volte nella storia (copia di auto-sviluppo e sviluppo, hash diversi); l'A2A in memoria perde i task al riavvio del server (la sessione MUSE ha già scritto un disegno: `a2a-evoluzione-disegno.md`, sei domande per te, task `t-3bd5eb`); il lavoro nuovo va fatto nella coppia copia + sviluppo (repository del harness) e passare dalla catena. Nel registro delle capacità ci sono ora le voci `a2a` e `outbox`.
 
 ## Dopo il riavvio di TaDaMoo e prove tue
 

@@ -2,6 +2,9 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (31/12 mattina, rm183): su Muse le finestre di decode da 8 righe in su usano MMQ. Con `--spec 8` da 135 a 161 tok/s, con `--spec 16` da 91 a 195; con `--spec 4` (5 righe) resta il percorso di prima perché MMQ lì era più lento.
+- DA DECIDERE (31/12, rm183): Inkling 2 sui tipi originali del GGUF. Guadagno circa 0,5 GiB su 11,4 (la testa non può seguire) e il decode perderebbe la moltiplicazione fusa. Consiglio di non farlo.
+
 - MISURATO (31/12 notte, rm185): sugli stessi dodici prompt il drafter accetta il 60,6% (originale di Meta), 57,1% (Uncensored), 57,9% (Heretic), 61,6% (Ora 3,1 bpw) a `--spec 4`. Le varianti rifinite perdono circa 3,5 punti: adattare il drafter darebbe al massimo il 5% di velocità. Aspetto la tua scelta se addestrarlo comunque.
 
 - FATTO (31/12 notte, rm183): Muse legge i blocchi del GGUF così come sono. Il Ora 3,1 bpw diventa un pacco da 10,0 GiB (prima 30,6), il 2,5 bpw da 8,3; rilettura contro il GGUF tutta uguale; qualità contro l'NVFP4 di Meta KLD 0,21 (3,1) e 0,56 (2,5); 101 tok/s senza drafter, 153-182 con `--spec 4`. Restano tre scelte tue (Inkling 2, finestre su MMQ, altri convertitori) scritte in rm183.
