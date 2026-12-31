@@ -9,9 +9,10 @@ from __future__ import annotations
 import os
 from collections import Counter
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from tadamoo import repeats
+from tadamoo.lesson_uses import LessonUses
 from tadamoo.lessons import Lesson, LessonStore, OutcomeLog, RESULTS, screen_reason, write_atomic
 
 RECENT_OUTCOMES = 50              # the outcomes the summary counts
@@ -32,8 +33,8 @@ def _same(a: "str | Path", b: "str | Path") -> bool:
     return os.path.normcase(os.path.abspath(str(a))) == os.path.normcase(os.path.abspath(str(b)))
 
 
-def view(lesson: Lesson) -> Dict[str, Any]:
-    return {"id": lesson.id, "scope": lesson.scope, "situation": lesson.situation, "went_wrong": lesson.went_wrong, "fix": lesson.fix,
+def view(lesson: Lesson, uses: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    return {**({"uses": {k: int(uses.get(k) or 0) for k in ("shown", "worked", "failed")}} if uses else {}), "id": lesson.id, "scope": lesson.scope, "situation": lesson.situation, "went_wrong": lesson.went_wrong, "fix": lesson.fix,
             "date": lesson.date, "confirmed": lesson.confirmed, "pinned": lesson.pinned, "evidence": list(lesson.evidence)}
 
 
@@ -77,8 +78,9 @@ class LessonsApi:
             return out
         path = self._folder(folder)
         store = LessonStore(path, self.global_dir)
+        uses = LessonUses(store)
         every = OutcomeLog(path).read()
-        out.update({"repeats": repeats.groups(every)[:5], "folder": str(path), "project": [view(l) for l in store.list("project")], "global": [view(l) for l in store.list("global")],
+        out.update({"repeats": repeats.groups(every)[:5], "folder": str(path), "uses": uses.summary(), "project": [view(l, uses.of("project").get(l.id)) for l in store.list("project")], "global": [view(l, uses.of("global").get(l.id)) for l in store.list("global")],
                     "outcomes": summarize(every[-RECENT_OUTCOMES:]), "agents": (path / AGENTS_FILE).is_file()})
         return out
 

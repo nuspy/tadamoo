@@ -28,6 +28,7 @@ from tadamoo.hooks import HookManager, load_hook_files
 from tadamoo.job import answer as own_answer, unblock
 from tadamoo.knowledge import LocalKnowledge, cag_prefix, choose_strategy, register_local_search
 from tadamoo.learned import capture as learned_capture
+from tadamoo.lesson_uses import LessonUses
 from tadamoo.memory import MemoryStore, canonical_workspace, default_db_path, estimate_tokens, register_memory_tools
 from tadamoo.permissions import PermissionLevel, PermissionManager
 from tadamoo.plan_mode import MODES_AFTER_PLAN, PlanGate, register_plan_tool
@@ -1357,8 +1358,14 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
             for candidate in written:
                 lessons_store.add_candidate(candidate)
 
-        agent.lessons_for = lambda request: lessons.block_for(request, lessons_store)
-        agent.lessons_for_tool = lambda tool, error: lessons.block_for_tool(tool, error, lessons_store)     # the lessons about the tool that has just failed
+        uses = agent.lesson_uses = LessonUses(lessons_store)            # whether what is shown helps
+        agent.lessons_for = lambda request: lessons.block_for(request, lessons_store, seen=uses.at_start)
+
+        def lessons_for_tool(tool: str, error: str) -> str:
+            """The lessons about the tool that has just failed, or those that share words with its error."""
+            seen = lambda found: uses.after_failure(tool, found)         # noqa: E731
+            return lessons.block_for_tool(tool, error, lessons_store, seen=seen) or lessons.block_for(f"{tool} {error[:200]}", lessons_store, seen=seen)
+        agent.lessons_for_tool = lessons_for_tool
         agent.learn = keep_lessons
     if cfg.lessons_dir:
         agent.capture = learned_capture.for_agent(agent, Path(cfg.lessons_dir).parent / "learned", workspace)     # next to the global lessons, in the user's data
@@ -1387,7 +1394,7 @@ def build_agent(cfg: AgentConfig, client: Optional[TadamooClient] = None, summar
     agent.refresh_window = refresh_budget
     agent.capabilities = capability_index             # read by run_script and the [state] note when the catalogue changes on disk
     if cfg.course_watch:
-        agent.course = course.Watcher(getattr(agent, "lessons_for", None))
+        agent.course = course.Watcher((lambda request: lessons.block_for(request, lessons_store)) if cfg.lessons_dir is not None else None)
         agent.course.diagnose = unblock.make_diagnosis(client)      # asked of the conversation's own model, which may think; the quick jobs never do
     if cfg.self_block:
         teller = capstate.Teller({"window": context.budget_tokens})

@@ -122,6 +122,9 @@
     const lines = [T("ls.out.line", o.count, counts), T("ls.out.steps", o.avg_steps)];
     if (o.top_error_tools.length) lines.push(T("ls.out.errors", o.top_error_tools.map(([t, n]) => `${t} (${n})`).join(", ")));
     if (o.corrected) lines.push(T("ls.out.corrected", o.corrected));
+    const u = S.uses || {};
+    if (u.with && u.with[1]) lines.push(T("ls.uses.with", u.with[0], u.with[1]));
+    if (u.without && u.without[1]) lines.push(T("ls.uses.without", u.without[0], u.without[1]));
     const list = el("ul", "ls-sum");
     lines.forEach(l => list.append(el("li", "", l)));
     box.append(list);
@@ -337,12 +340,18 @@
     box.append(bar);
     return box;
   }
+  /* what came after the lesson was shown: the next call of its tool went well, or failed again */
+  function usesText(u) {
+    const tried = u.worked + u.failed;
+    return T("ls.uses.shown", u.shown) + ", " + (tried ? T("ls.uses.worked", u.worked, tried) : T("ls.uses.unknown"));
+  }
   function card(l) {
     const li = el("li", "ls-card" + (l.pinned ? " pinned" : ""));
     if (editing === l.id) { li.append(editForm(l)); return li; }
     const head = el("div", "ls-head");
     if (l.pinned) head.append(el("span", "ls-tag", T("ls.pinned")));
     head.append(el("span", "ls-meta", T("ls.confirmed", l.confirmed)), el("span", "ls-meta", l.date || ""));
+    if (l.uses) head.append(el("span", "ls-meta", usesText(l.uses)));
     li.append(head, el("p", "ls-situation", l.situation));
     if (l.went_wrong) li.append(labelled(T("ls.went"), l.went_wrong));
     if (l.fix) li.append(labelled(T("ls.fix"), l.fix));

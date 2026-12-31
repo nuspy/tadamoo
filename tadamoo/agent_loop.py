@@ -294,6 +294,7 @@ class AgentLoop:
         self.lessons_for_tool: Optional[Callable[[str, str], str]] = None      # the lessons about one tool that has just failed, as a note, or "" (tadamoo/lessons.py)
         self.learn: Optional[Callable[[Dict[str, Any], List[Dict[str, Any]]], None]] = None   # told how a request went and what it taught, when its run ends
         self._recorder: Any = None
+        self.lesson_uses: Any = None              # counts whether the lessons that were shown helped (tadamoo/lesson_uses.py)
         self.capture: Any = None                  # keeps the calls of each request for the learned capabilities (tadamoo/learned/capture.py)
         self._tracer: Any = None
         self._answered = False                   # the last run ended on an answer: a message that follows may correct it
@@ -498,7 +499,7 @@ class AgentLoop:
         if what is None or (name, what) in self._hinted:
             return ""
         try:
-            block = (self.lessons_for_tool(name, text[:300]) if self.lessons_for_tool is not None else "") or self.lessons_for(f"{name} {what} {text[:160]}")
+            block = (self.lessons_for_tool(name, f"{what} {text[:300]}") if self.lessons_for_tool is not None else self.lessons_for(f"{name} {what} {text[:160]}"))
         except Exception:
             return ""
         if block:
@@ -601,6 +602,8 @@ class AgentLoop:
             except Exception:
                 self._tracer = None
         if self.lessons_for is not None:
+            if self.lesson_uses is not None:
+                self.lesson_uses.begin()
             try:
                 block = self.lessons_for(request)
             except Exception:
@@ -679,6 +682,8 @@ class AgentLoop:
         """Tells an observer what is happening (assistant text, tool start and end); it can never affect the run."""
         if self._recorder is not None:
             self._recorder.observe(event)
+        if self.lesson_uses is not None:
+            self.lesson_uses.observe(event)
         if self._tracer is not None:
             self._tracer.observe(event)
         if self.course is not None:

@@ -451,14 +451,16 @@ def _evidence(items: Iterable[str]) -> List[str]:
     return list(seen)[-EVIDENCE_ITEMS:]
 
 
-def block_for(request_text: str, store: LessonStore, token_budget: int = BLOCK_TOKENS) -> str:
+def block_for(request_text: str, store: LessonStore, token_budget: int = BLOCK_TOKENS, seen: Optional[Callable[[List[Lesson]], None]] = None) -> str:
     """The short block put before the model at the start of a task: the lessons that match the request, marked as advice, or "". A lesson
-    that fails the screen now (a file edited or shared by someone else) is left out."""
-    lines = [l.line() for l in store.search(request_text, BLOCK_LESSONS, token_budget) if not screen_reason(l.text())]
-    return HEADER + ":\n" + "\n".join(lines) if lines else ""
+    that fails the screen now (a file edited or shared by someone else) is left out. `seen`: told which ones are shown."""
+    found = [l for l in store.search(request_text, BLOCK_LESSONS, token_budget) if not screen_reason(l.text())]
+    if found and seen is not None:
+        seen(found)
+    return HEADER + ":\n" + "\n".join(l.line() for l in found) if found else ""
 
 
-def block_for_tool(tool: str, error: str, store: LessonStore, token_budget: int = BLOCK_TOKENS) -> str:
+def block_for_tool(tool: str, error: str, store: LessonStore, token_budget: int = BLOCK_TOKENS, seen: Optional[Callable[[List[Lesson]], None]] = None) -> str:
     """The lessons about a tool that has just failed, as a short block with the result that needs them, or ""."""
     out, used = [], 0
     for lesson in store.for_tool(tool, error):
@@ -466,9 +468,11 @@ def block_for_tool(tool: str, error: str, store: LessonStore, token_budget: int 
         cost = estimate_tokens(line)
         if screen_reason(lesson.text()) or used + cost > token_budget:
             continue
-        out.append(line)
+        out.append(lesson)
         used += cost
-    return HEADER + ":\n" + "\n".join(out) if out else ""
+    if out and seen is not None:
+        seen(out)
+    return HEADER + ":\n" + "\n".join(l.line() for l in out) if out else ""
 
 
 # -- outcome records ---------------------------------------------------------------------------------------
