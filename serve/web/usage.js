@@ -39,6 +39,11 @@
   function tile(label, value) { return h("div", "us-tile", h("span", "us-tile-k", label), h("b", "us-tile-v", num(value))); }
   function share(value, total) { const bar = h("span", "us-share"); bar.setAttribute("aria-hidden", "true"); bar.style.setProperty("--w", total ? Math.max(1, Math.round(100 * value / total)) + "%" : "0%"); return bar; }
 
+  /* a function of TaDaMoo, a use of the technical session, or its bare name */
+  function functionName(f) {
+    for (const key of ["us.fn." + f, "su.u." + f]) if (f && T(key) !== key) return T(key);
+    return f || T("us.fn.none");
+  }
   function table(title, rows, label, key) {
     if (!rows.length) return null;
     const total = data.totals.total || 1;
@@ -90,7 +95,7 @@
         tile(T("us.cached"), data.totals.cached), tile(T("us.total"), data.totals.total)),
         chart(), table(T("us.by.provider"), data.providers, r => local(r.name)),
         table(T("us.by.model"), data.models, r => `${local(r.name)} · ${r.model || "?"}`),
-        table(T("us.by.function"), data.functions, r => r.function || T("us.fn.none")));
+        table(T("us.by.function"), data.functions, r => functionName(r.function)));
     }
     root.replaceChildren(...parts.filter(Boolean));
   }

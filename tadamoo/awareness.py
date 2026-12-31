@@ -138,7 +138,7 @@ def self_model(*, model: str, window: int, mask_at: float, compaction_at: float,
         budgets.append(f"{int(max_seconds)} seconds")
     lines = [
         "Written by the harness around you; the numbers are fixed for this session, `self_status` gives the live ones:",
-        f"- You are {model or 'the loaded model'}, run by TaDaMoo on this PC.",
+        f"- You are {model or 'the model that answers this conversation (`self_status` names it: the person can change it at any moment)'}, run by TaDaMoo on this PC.",
         # The size of the window and the thresholds are not stated to the model; to bring them back, restore the commented bullet and drop the one after it.
         # f"- The harness keeps the conversation inside its window (about {window} tokens) by itself. Old tool results are replaced by a marker that names the file where the full text is saved (from "
         # f"{int(mask_at * 100)}% of the window), and " + (f"the older conversation is folded into a record from {int(compaction_at * 100)}%; the originals stay on disk and can be read again."
@@ -216,6 +216,19 @@ def absent_features(present: Dict[str, bool]) -> List[str]:
     return [why for key, why in FEATURES if not present.get(key)]
 
 
+def answering_model(client: Any) -> str:
+    """The model that answered last in this conversation: the provider's, or the one loaded in TaDaMoo; "" when it cannot be told."""
+    try:
+        pid = getattr(client, "last_provider", None)
+        if pid:
+            prov = client.registry._find(client.registry.load(), pid) or {}
+            return f"{prov.get('model') or ''} ({prov.get('name') or pid})".strip()
+        local = getattr(client, "local", None) or client
+        return local.served_model() if hasattr(local, "served_model") else ""
+    except Exception:                                   # the server does not answer: the rest of the status still does
+        return ""
+
+
 def status_of(agent: Any, window: int, extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """The live state of a conversation, read from the objects that already count it."""
     context = getattr(agent, "context", None)
@@ -228,6 +241,7 @@ def status_of(agent: Any, window: int, extra: Optional[Dict[str, Any]] = None) -
         # (switched off: self_status does not show the context figures)
         # "context": {"tokens": used, "window": window, "share": round(used / window, 3) if window else 0.0,
         # "masking_from": getattr(context, "mask_at", None), "folds_from": comp.get("threshold"), "folds_so_far": comp.get("count", 0)},
+        "model": answering_model(getattr(agent, "client", None)),
         "steps": {"this_answer": len(agent.turns), "max": agent.max_turns if agent.max_turns and agent.max_turns > 0 else None},
         "tokens_used": agent.total_tokens, "tokens_max": agent.max_total_tokens, "seconds_max": agent.max_seconds,
         "loop_strikes": getattr(agent, "_loop_strikes", 0), "gate_rounds": getattr(gate, "rounds", None) if gate is not None else None,
@@ -251,6 +265,6 @@ def register_self_status(registry: Any, probe: Callable[[], Dict[str, Any]]) -> 
     from tadamoo.tools.registry import EffectClass
     registry.register(
         name="self_status",
-        description=("Reads the live state of this conversation: steps, tokens and time used and left, what the loop guards have seen, the mission and the lessons in force, and the "
+        description=("Reads the live state of this conversation: steps, tokens and time used and left, what the loop guards have seen, the mission and the lessons in force, the model that answers and the settings. "
                      "Use it to check where you are in a long piece of work."),
         parameters={"type": "object", "properties": {}}, effect=EffectClass.PURE, handler=lambda: probe())

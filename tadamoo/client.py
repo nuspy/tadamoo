@@ -195,6 +195,11 @@ class TadamooClient:
         value = (context.get("native") if isinstance(context, dict) else None) or status.get("cache_max_tokens")
         return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else None
 
+    def served_model(self, timeout: float = 3.0) -> str:
+        """The name of the model that is loaded, or ""."""
+        status = self._get("/v1/status", timeout)
+        return str(status.get("model") or "") if status.get("loaded") is not False else ""
+
     def metrics(self, timeout: float = 5.0) -> Dict[str, Any]:
         """Fetches telemetry and engine status from /metrics."""
         return self._get("/metrics", timeout)

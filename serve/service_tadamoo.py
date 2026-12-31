@@ -157,6 +157,14 @@ class ServiceTadamoo:
             row["cancelled"] += done.get("finish") == "cancel"
             row["seconds"] = round(row["seconds"] + seconds, 3)
 
+    def _call_function(self, sampling: dict | None) -> str:
+        """What a call of the loaded model was for, in the usage log: the function its request names, the use of the technical session, a step of a conversation
+        (its calls carry the conversation's id), another job of TaDaMoo (they carry a request's), or a program that is not TaDaMoo."""
+        ctx = self.request_ctx
+        use = (sampling or {}).get("side_use")
+        return (getattr(ctx, "function", None) or (use if isinstance(use, str) else "") or ("executor" if getattr(ctx, "session", None) else "")
+                or ("harness" if getattr(ctx, "request", None) else "external"))
+
     def side_stats_view(self) -> dict:
         with self.status_lock:
             return {k: dict(v) for k, v in self.side_stats.items()}

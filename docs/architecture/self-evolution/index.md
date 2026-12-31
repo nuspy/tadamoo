@@ -1,7 +1,18 @@
 # Auto-analisi e auto-evoluzione di TaDaMoo
 
-Indagine e proposta di architettura. Niente di quanto è scritto qui è costruito: il codice parte solo dopo
-l'approvazione del proprietario del progetto. I nomi di moduli e file nuovi sono proposte.
+L'indagine del 19 dicembre 2026, le decisioni che ne sono nate e che cosa è stato costruito da allora.
+
+## Che cosa c'è oggi
+
+- **Costruito:** l'elenco dei limiti e la domanda alla persona (`tadamoo/selflimits.py`), i guai visti dal programma
+  (`tadamoo/resolver.py`), lo studio con autore e giudice (`tadamoo/selfstudy.py`), la copia con la catena delle modifiche
+  (`tadamoo/selfgit.py`), l'unione dei conflitti (`tadamoo/selfmerge.py`), la release locale che compila, prova, riavvia e
+  rimette la versione di prima (`tadamoo/local_release.py`), l'avviso alla conversazione dopo il riavvio
+  (`serve/self_study.py`), l'elenco delle capacità sviluppate da sé (`tadamoo/selfmade.py`).
+- **Non costruito:** le cartelle di versione con il puntatore, il registro delle evoluzioni, i modi di autorizzazione per classe
+  di rischio, l'analisi d'impatto come passo a parte. Il programma parte dalla copia.
+
+La «Risposta breve» qui sotto descrive il programma com'era il giorno dell'indagine.
 
 Ogni affermazione porta una di queste etichette: **verificato** (letto nel codice o nei dati, con il file),
 **plausibile** (coerente con quanto letto, non provato), **non stabilito** (manca la prova, e si dice quale

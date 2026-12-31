@@ -105,6 +105,7 @@ class UsageLog:
 
         def add(into: Dict[Any, Dict[str, Any]], key: Any, row: Dict[str, Any], **names: Any) -> None:
             slot = into.setdefault(key, {**names, "calls": 0, "prompt": 0, "completion": 0, "cached": 0, "total": 0, "ms": 0})
+            slot.update(names)                              # the name a provider has now, not the one it had when it was added
             slot["calls"] += 1
             slot["ms"] += _int(row.get("ms"))
             slot["prompt"] += _int(row.get("prompt"))
