@@ -200,6 +200,7 @@ def evaluate(svc, values: dict, lang: str = "en", model: str | None = None, voic
     p["context_missing"] = loader.context_missing(values, facts)
     cal = loader.best_calibration(facts, {**values, "engine.kv-resident": p["values"]["engine.kv-resident"]})   # "auto" as the number it came to
     p["speed"] = loader.predict_speed(p, cal)
+    p["warnings"] = p["warnings"] + loader.experts_warning(p, cal)
     p["problems"] = [{**x, "text": loader.problem_text(x, "en"), "text_it": loader.problem_text(x, "it")}
                      for x in p["problems"]]
     p["system"] = seen

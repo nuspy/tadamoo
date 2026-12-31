@@ -209,6 +209,43 @@ class Speed(unittest.TestCase):
         self.assertFalse(other["source"]["exact"])
         self.assertLess(other["decode"], 250.0)
 
+    def short_plan(self):
+        # a card that holds only part of the experts: the warning has something to say
+        return loader.plan({**loader.SAFE, "engine.vram-reserve-mib": 16000}, F, ROOMY)
+
+    def test_a_pack_whose_experts_do_not_all_fit_in_vram_is_warned_about(self):
+        p = self.short_plan()
+        self.assertLess(p["vram"]["expert_slots"], p["vram"]["expert_slots_total"])
+        (w,) = loader.experts_warning(p)
+        self.assertEqual(w["code"], "experts_short")
+        self.assertEqual((w["slots"], w["total"]), (p["vram"]["expert_slots"], p["vram"]["expert_slots_total"]))
+        held = next(i["bytes"] for i in p["vram"]["items"] if i["key"] == "experts")
+        self.assertEqual(w["held"], held)
+        self.assertGreater(w["more"], 0)
+        self.assertEqual(w["all"], w["held"] + w["more"])
+        self.assertIn("fit in VRAM", w["text"])
+        self.assertIn("entra in VRAM", w["text_it"])
+        self.assertIn(f"{w['share'] * 100:.0f}%", w["text"])
+
+    def test_the_warning_gives_no_speed_from_another_model_s_seed_and_gives_the_measured_one(self):
+        p = self.short_plan()
+        (w,) = loader.experts_warning(p)                        # no calibration of this model: the seed is another model's
+        self.assertNotIn("tok/s", w["text"])
+        self.assertEqual(w["decode"], w["decode_all"])
+        values = dict(loader.SAFE)
+        cal = {"at": "2026-10-12T10:00:00+02:00", "fingerprint": loader.fingerprint(values), "decode_off": 100.0, "decode_on": 90.0,
+               "visible_share": 0.4, "prefill": 1500.0, "prefill_chunk": 8192, "hit_rate": 0.9, "cache_share": 0.3, "spec": 7, "accept": 0.6}
+        (m,) = loader.experts_warning(p, cal)
+        self.assertGreater(m["decode_all"], m["decode"])         # all the experts in VRAM is faster than the share that fits
+        self.assertIn("tok/s", m["text"])
+        self.assertIn("tok/s", m["text_it"])
+
+    def test_no_warning_when_all_the_experts_fit_or_there_are_none(self):
+        self.assertEqual(loader.experts_warning(loader.plan(loader.SAFE, F, {**ROOMY, "vram_free": 200 * GiB, "vram_total": 200 * GiB})), [])
+        dense = {**F, "experts_bytes": 0, "n_layers": 0, "n_expert": 0, "max_blob": 0, "profile_slots": 0, "has_profile": False,
+                 "has_mtp": False, "mtp_bytes": 0, "ple_bytes": 0, "mmproj_bytes": 0, "dense_bytes": 18 * GiB}
+        self.assertEqual(loader.experts_warning(loader.plan({"engine.spec": 0}, dense, ROOMY)), [])
+
 
 def make_service(max_context=4096):
     tok = ByteTokenizer()

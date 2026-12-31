@@ -976,7 +976,21 @@
    "reserve": 1258291200,
    "total": 34359738368
   },
-  "warnings": []
+  "warnings": [
+    {
+      "code": "experts_short",
+      "share": 0.5076,
+      "slots": 12474,
+      "total": 24576,
+      "held": 27143424000,
+      "all": 53477376000,
+      "more": 26333952000,
+      "decode": 356.6,
+      "decode_all": 356.6,
+      "text": "Only 51% of the experts fit in VRAM (25.3 of 49.8 GiB): the others are computed by the CPU from RAM, which slows decoding. Holding them all takes 24.5 GiB more of VRAM, or a pack whose experts total at most 25.3 GiB.",
+      "text_it": "Solo il 51% degli esperti entra in VRAM (25,3 di 49,8 GiB): gli altri li calcola la CPU dalla RAM, e la generazione rallenta. Per tenerli tutti servono 24,5 GiB di VRAM in più, oppure un pacco con esperti per al massimo 25,3 GiB."
+    }
+  ]
  },
  "reason": "",
  "reserve": {

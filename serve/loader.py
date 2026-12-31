@@ -986,6 +986,34 @@ def safe(facts: dict, system: dict, holds: dict | None = None, holds_vram: int =
     return out
 
 
+def experts_warning(the_plan: dict, calibration: dict | None = None) -> list[dict]:
+    """The experts do not all sit in VRAM: the share that does, what holding them all would take, and the speed the estimate gives
+    then. Empty when they all do, when the model has none, or when not even a minimum cache fits (a problem says so already)."""
+    vr = the_plan["vram"]
+    slots, total = vr["expert_slots"], vr["expert_slots_total"]
+    if not total or slots <= 0 or slots >= total:
+        return []
+    held = next((i["bytes"] for i in vr["items"] if i["key"] == "experts"), 0)
+    every = held * total // slots
+    sp = predict_speed(the_plan, calibration)
+    now = sp["decode"]
+    full = predict_speed({**the_plan, "vram": {**vr, "expert_slots": total}}, calibration)["decode"] if sp["source"]["kind"] == "calibration" else now   # no figure from another model's seed
+    share = slots / total
+    g = lambda n: f"{n / GiB:.1f}"                                                        # noqa: E731
+    d = lambda n: f"{n:.0f}"                                                              # noqa: E731
+    speed_en = f" From this model's measurement on this PC the Loader estimates {d(now)} tok/s; with all of them in VRAM, about {d(full)}." if full > now * 1.05 else ""
+    speed_it = f" Dalla misura di questo modello su questo PC il Loader stima {d(now)} tok/s; con tutti in VRAM, circa {d(full)}." if full > now * 1.05 else ""
+    return [{"code": "experts_short", "share": round(share, 4), "slots": slots, "total": total, "held": held, "all": every,
+             "more": every - held, "decode": now, "decode_all": full,
+             "text": f"Only {share * 100:.0f}% of the experts fit in VRAM ({g(held)} of {g(every)} GiB): the others are computed by the CPU "
+                     f"from RAM, which slows decoding.{speed_en} Holding them all takes {g(every - held)} GiB more of VRAM, or a pack whose "
+                     f"experts total at most {g(held)} GiB.",
+             "text_it": f"Solo il {share * 100:.0f}% degli esperti entra in VRAM ({g(held).replace('.', ',')} di {g(every).replace('.', ',')} GiB): "
+                        f"gli altri li calcola la CPU dalla RAM, e la generazione rallenta.{speed_it} Per tenerli tutti servono "
+                        f"{g(every - held).replace('.', ',')} GiB di VRAM in più, oppure un pacco con esperti per al massimo "
+                        f"{g(held).replace('.', ',')} GiB."}]
+
+
 def reserve_warnings(values: dict, gpu: dict | None, monitor: str | None = ...) -> list[dict]:
     """A VRAM reserve under 1 GiB on a GPU that drives the main monitor (the wizard's answer, else NVML's display
     flag while it is unconfirmed): the desktop and the driver may run short; the other programs on it are named."""
