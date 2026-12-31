@@ -81,9 +81,6 @@ struct Options : CommonOptions {
     /// `VRAM <reserve_mib>` command can give part of it back to other programs and take it again.  Off: one cudaMalloc.
     bool vram_elastic = true;          // on by default; --no-vram-elastic turns it off (a setup it does not fit leaves it off, said only when it was asked for)
     bool vram_elastic_asked = false;   // --vram-elastic or --no-vram-elastic on the command line
-    /// Windows: decommit the eviction backing WDDM charges to the commit for every GPU allocation, once loaded and
-    /// between requests (platform/vram_backing.hpp says what it risks).  `--keep-vram-commit` turns it off.
-    bool release_vram_commit = true;
     /// --vision-release: the image encoder's pinned copy of the weights is freed after the warm-up and after each batch
     /// of images, and read from the file again at the next one; the commit it held is free in between.
     bool vision_release = false;

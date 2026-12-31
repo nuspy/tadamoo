@@ -580,8 +580,6 @@ private:
     basalt::program::KvCeiling kv_ceiling_fit();
     int64_t kv_ceiling();
     void kv_ceiling_note();
-    void vram_commit_sweep();
-    size_t vram_sweep_used = 0;   // the device's used memory at the last commit sweep
     bool regrow_pending();
     void regrow_idle();
     int64_t kv_growth_bytes();

@@ -67,7 +67,6 @@ bool apply_flag(const model::FlagRow& row, const model::FlagValue& value, model:
     }
     case Flag::vram_elastic: o.vram_elastic = true; o.vram_elastic_asked = true; break;
     case Flag::no_vram_elastic: o.vram_elastic = false; o.vram_elastic_asked = true; break;
-    case Flag::keep_vram_commit: o.release_vram_commit = false; break;
     case Flag::vision_release: o.vision_release = true; break;
     case Flag::lora: o.lora_files.push_back({text, 1.0f}); break;
     case Flag::lora_scaled: {

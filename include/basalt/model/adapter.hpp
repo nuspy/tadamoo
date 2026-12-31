@@ -625,8 +625,6 @@ public:
     /// An elastic KV's ceiling (core/elastic_kv.hpp): the positions the session can back before the expert cache would go below
     /// the slots a prompt chunk needs; -1 without an elastic KV.
     virtual int64_t kv_ceiling() { return -1; }
-    /// Windows: between requests, give back the commit WDDM charged for the GPU allocations made since the last sweep.
-    virtual void vram_commit_sweep() {}
     /// The expert cache is backed less than its arena and no VRAM is lent out: the idle loop keeps looking for room.
     virtual bool regrow_pending() { return false; }
     /// Between requests: maps the cache's unbacked tail into the VRAM free above the reserve.

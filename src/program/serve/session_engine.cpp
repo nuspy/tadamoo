@@ -2,7 +2,9 @@
 // commands, and run_session.
 #include "prompt_window.hpp"
 #include "session_runtime.hpp"
+#include "basalt/core/gpu_mem_info.hpp"
 #include "basalt/platform/clock.hpp"
+#include "basalt/platform/vram_backing.hpp"
 #include "basalt/program/slot_contexts.hpp"
 
 #include <algorithm>
@@ -138,6 +140,38 @@ std::string SessionRuntime::identity_words() const {
     return "quant=" + quant + " gpus=" + ids + " ";
 }
 
+void SessionRuntime::vram_commit_release_loaded() {
+    if (!o.release_vram_commit || !basalt::platform::vram_backing_supported()) return;
+    std::string why;
+    if (!basalt::platform::restore_vram_backing_on_suspend(why))
+        basalt::log::warn("basalt", "%s; a sleep may lose the VRAM", why.c_str());
+    const basalt::platform::BackingSweep sweep = basalt::platform::release_vram_backing();
+    size_t free_b = 0, total_b = 0;
+    if (basalt::core::gpu_mem_info(&free_b, &total_b) == cudaSuccess) vram_sweep_used_ = total_b - free_b;
+    else (void) cudaGetLastError();
+    basalt::log::info("basalt serve", "VRAM commit: %.2f GiB of VRAM backing given back to the commit (%llu regions; "
+                      "%.2f GiB kept, it holds pages)", (double) sweep.released_bytes / 1073741824.0,
+                      (unsigned long long) sweep.released_regions, (double) sweep.kept_bytes / 1073741824.0);
+}
+
+// once more has been allocated since the last sweep: the walk over the address space costs a request that comes
+// right after the last one
+void SessionRuntime::vram_commit_sweep() {
+    if (!o.release_vram_commit || !basalt::platform::vram_backing_supported()) return;
+    size_t free_b = 0, total_b = 0;
+    if (basalt::core::gpu_mem_info(&free_b, &total_b) != cudaSuccess) {
+        (void) cudaGetLastError();
+        return;
+    }
+    const size_t used = total_b - free_b;
+    if (used <= vram_sweep_used_) return;
+    vram_sweep_used_ = used;
+    const basalt::platform::BackingSweep sweep = basalt::platform::release_vram_backing();
+    if (sweep.released_bytes >= (64ull << 20))
+        basalt::log::info("basalt serve", "VRAM commit: %.2f GiB more given back (%.2f GiB in all)",
+                          (double) sweep.released_bytes / 1073741824.0, (double) sweep.total_released / 1073741824.0);
+}
+
 int SessionRuntime::init_after_input() {
     if (!reserve_checkpoints()) return 1;
     for (auto& s : sessions_)
@@ -146,6 +180,7 @@ int SessionRuntime::init_after_input() {
             return 1;
         }
     note_free_vram();
+    vram_commit_release_loaded();
     start_guard();
     // whether the in-engine encoder reads video: FFmpeg found, for a model that reads the shared patches or its own
     if (o.vision_in_engine && (sessions_[0]->reads_patches() || sessions_[0]->reads_video())) std::printf("%s\n", basalt::vision::video_line().c_str());

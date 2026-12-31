@@ -250,7 +250,7 @@ public:
     /// Idle conversations without a turn for --conversation-idle-seconds leave VRAM. True when one left.
     virtual bool expire_idle_conversations() { return false; }
     virtual void kv_ceiling_note() {}   // a model with an elastic KV sends its ceiling again when it moves
-    virtual void vram_commit_sweep() {}   // a model on Windows gives back the commit its GPU allocations are charged
+    virtual void vram_commit_sweep() {}   // Windows: gives back the commit the GPU allocations made since the last sweep are charged
     virtual bool regrow_pending() { return false; }   // the expert cache is backed less than its arena and no lend is in force: the idle loop keeps looking for room
     virtual void regrow_idle() {}   // between requests: maps the cache's unbacked tail into the VRAM free above the reserve
     // ---- the console's figures (console_stats.hpp), once the server sends STATS

@@ -111,7 +111,10 @@ public:
     // a model with an elastic KV: its ceiling as an INFO line whenever it moves (the server reports it in /v1/status)
     int64_t kv_ceiling_sent_ = -1;
     void kv_ceiling_note() override;
-    void vram_commit_sweep() override { sessions_[0]->vram_commit_sweep(); }
+    // session_engine.cpp: Windows, the commit WDDM charges for the GPU allocations, given back once loaded and between requests
+    void vram_commit_release_loaded();
+    void vram_commit_sweep() override;
+    size_t vram_sweep_used_ = 0;   // the device's used memory at the last sweep
     bool regrow_pending() override { return sessions_[0]->regrow_pending(); }
     void regrow_idle() override { sessions_[0]->regrow_idle(); }
     bool slot_logit_bias() override { return sessions_[0]->slot_logit_bias(); }

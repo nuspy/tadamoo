@@ -119,6 +119,9 @@ struct CommonOptions {
     bool stop_eos = false;
     /// --ram-reserve-mib: the RAM left free for the rest of the system (platform::ram_reserve); 0 turns the guard off.
     int64_t ram_reserve_mib = model::flag_default::ram_reserve_mib;
+    /// Windows, --serve: the commit WDDM charges for every GPU allocation is given back once the model is loaded and
+    /// between requests (platform/vram_backing.hpp says what it risks).  `--keep-vram-commit` turns it off.
+    bool release_vram_commit = true;
     std::vector<int64_t> eos_ids;
     /// --gpu, --gpu-mode, --gpu-share: the cards this run uses, what they do together and their shares (gpu_select.hpp);
     /// empty = GPU 0 alone.  --gpu-plan prints the choice and exits.
