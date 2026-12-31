@@ -222,13 +222,16 @@ model::Result Hyv3Model::plan(const model::LoadRequest& req, core::LoadPlan& rea
     // the release is read at 8,192 positions unless --max-context asks for more
     context_ = req.max_context > 0 ? req.max_context : std::min<int64_t>(g.context_length > 0 ? g.context_length : 8192, 8192);
     req_ = req;
-    req_.sessions = 1;
+    req_.sessions = std::max(1, req.sessions);
     kv_ = req.kv == "int8" ? KvFormat::Int8 : req.kv == "nvfp4" ? KvFormat::Nvfp4 : KvFormat::Fp16;
     cache_bytes_ = state_bytes(g, (uint64_t) context_, kv_);
-    std::unique_ptr<model::ModelSession> s = make_session(*this, err);
-    if (!s) return {model::Status::Error, err};
+    // every slot has caches and scratch of its own, all on the card before the tier plans around what is left
+    for (int i = 0; i < req_.sessions; ++i) {
+        std::unique_ptr<model::ModelSession> s = make_session(*this, err);
+        if (!s) return {model::Status::Error, err};
+        sessions.push_back(std::move(s));
+    }
     if (!ensure_tier(reads, err)) return {model::Status::Error, "hyv3: " + err};
-    sessions.push_back(std::move(s));
     return {};
 }
 
