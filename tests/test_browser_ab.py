@@ -392,3 +392,8 @@ def test_the_agent_stack_takes_agent_browser_when_it_is_found_and_the_option_say
     (tools / vendored.exe_names("agent-browser")[0]).write_bytes(b"x")
     assert driver() == "AgentBrowser" and driver("--browser-backend", "agent-browser") == "AgentBrowser"     # the default
     assert driver("--browser-backend", "tadamoo") == "Browser"
+
+
+def test_the_home_the_program_is_given_has_the_folder_chrome_needs(tmp_path):
+    cli = AbCli(["x"], "s", tmp_path / "c.json", tmp_path / "home")
+    assert cli.env()["USERPROFILE"] == str(tmp_path / "home") and (tmp_path / "home" / "AppData" / "Local").is_dir()

@@ -64,7 +64,7 @@ class AbCli:
     def env(self) -> Dict[str, str]:
         env = dict(os.environ)
         if self.home is not None:
-            self.home.mkdir(parents=True, exist_ok=True)
+            (self.home / "AppData" / "Local").mkdir(parents=True, exist_ok=True)       # Chrome does not come up on Windows when the home it is given lacks it
             env["AGENT_BROWSER_QUIET_TABS"] = "1"                                    # another page of ours is worked on without its window coming to the front (our patch)
             env["USERPROFILE"] = env["HOME"] = str(self.home)                       # its daemon sockets and state stay in TaDaMoo's own folder
         return env
