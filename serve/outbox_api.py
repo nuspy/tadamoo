@@ -20,6 +20,7 @@ from serve import a2a_server, netaddr, settings, userdata
 
 OUTBOX_FILE = "outbox.json"
 TEXT_MAX = 20_000
+SENDER_MAX = 60
 _lock = threading.Lock()
 
 
@@ -28,11 +29,18 @@ def _path() -> Path:
 
 
 def _read() -> List[Dict[str, Any]]:
+    """The messages. A file that cannot be read as a list is not lost: it is kept aside (userdata.set_aside_damaged) and the box starts again."""
     try:
         data = json.loads(_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError:                                              # not there, or held for a moment by a writer: nothing is moved
         return []
-    return [m for m in data if isinstance(m, dict)] if isinstance(data, list) else []
+    except ValueError:
+        userdata.set_aside_damaged(_path())
+        return []
+    if not isinstance(data, list):
+        userdata.set_aside_damaged(_path())
+        return []
+    return [m for m in data if isinstance(m, dict)]
 
 
 def _write(messages: List[Dict[str, Any]]) -> None:
@@ -47,8 +55,8 @@ def deposit(sender: str, text: str) -> Dict[str, Any]:
     """Un messaggio nuovo, non ancora letto."""
     message = {
         "id": uuid.uuid4().hex,
-        "from": sender,
-        "text": text,
+        "from": (sender or "TaDaMoo").strip()[:SENDER_MAX] or "TaDaMoo",
+        "text": text[:TEXT_MAX],
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "done": False,
     }
@@ -134,8 +142,7 @@ def post(handler, path: str, read_body) -> None:
             return _error(handler, getattr(e, "status", 400), str(e) if hasattr(e, "status") else "the body is not JSON")
         if not isinstance(req, dict) or not isinstance(req.get("text"), str) or not req["text"].strip():
             return _error(handler, 400, 'send {"from": ..., "text": ...}')
-        sender = str(req.get("from") or "TaDaMoo").strip()[:60] or "TaDaMoo"
-        return handler._json(201, {"message": deposit(sender, req["text"][:TEXT_MAX])})
+        return handler._json(201, {"message": deposit(str(req.get("from") or ""), req["text"])})
     _error(handler, 404, "not found", "NOT_FOUND")
 
 

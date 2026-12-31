@@ -187,14 +187,22 @@ class Keys:
     def _read(self) -> Dict[str, Dict[str, Any]]:
         try:
             data = json.loads(userdata.path(KEYS_FILE).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError:                                          # not there, or held for a moment by a writer: nothing is moved
             return {}
-        return {k: v for k, v in data.items() if isinstance(v, dict) and isinstance(v.get("hash"), str)} if isinstance(data, dict) else {}
+        except ValueError:
+            userdata.set_aside_damaged(userdata.path(KEYS_FILE))
+            return {}
+        if not isinstance(data, dict):
+            userdata.set_aside_damaged(userdata.path(KEYS_FILE))
+            return {}
+        return {k: v for k, v in data.items() if isinstance(v, dict) and isinstance(v.get("hash"), str)}
 
     def _write(self, data: Dict[str, Dict[str, Any]]) -> None:
         path = userdata.path(KEYS_FILE)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        userdata.replace_file(tmp, path)               # whole or not at all: a write cut short does not take every client's key with it
 
     @staticmethod
     def _hash(key: str) -> str:

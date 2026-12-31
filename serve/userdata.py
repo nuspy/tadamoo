@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import logging
 import os
 import shutil
 import sys
@@ -92,6 +93,25 @@ def set_sessions_base(kind: str, folder: Path | None) -> None:
     tmp = target.with_suffix(".tmp")
     tmp.write_text(json.dumps({"path": str(folder)}, indent=2) + "\n", encoding="utf-8")
     os.replace(tmp, target)
+
+
+def set_aside_damaged(path) -> Path | None:
+    """A file that cannot be read as it should is renamed to `<name>.damaged-<time>` (what it held stays for the person to rescue) and said in the log;
+    its new path, None when there is no file or it cannot be moved."""
+    path = Path(path)
+    if not path.is_file() or path.stat().st_size == 0:
+        return None
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    aside, n = path.with_name(path.name + ".damaged-" + stamp), 1
+    while aside.exists():                                      # one already kept in this second: never written over
+        n += 1
+        aside = path.with_name(f"{path.name}.damaged-{stamp}-{n}")
+    try:
+        os.replace(path, aside)
+    except OSError:
+        return None
+    logging.getLogger("tadamoo.userdata").error("%s could not be read; it was kept as %s and the program goes on without it", path.name, aside.name)
+    return aside
 
 
 REPLACE_ATTEMPTS = 20

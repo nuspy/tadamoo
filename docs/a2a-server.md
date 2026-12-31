@@ -19,7 +19,8 @@ A `contextId` is one conversation of the agent for that client; a message with t
 question. Parts are `{"text"}` or `{"data"}`; the data part may carry `skill` (or `capacita`), one of `media.immagine`, `media.video`, `media.audio`,
 `browser`, `desktop`, `codice`, `ricerca`, `api`, and parameters. Both reach the agent as what the calling program sent, never as orders of the person.
 Artifacts are the agent's answer as text and each file it saved as a `url` part. Not done: streaming, push notifications, an extended card; the tasks
-live in memory (the files stay in the output store).
+live in memory (the files stay in the output store). The keys file (`a2a-clients.json`) is written whole through a temporary file; one that cannot be
+parsed is kept as `a2a-clients.json.damaged-<time>` and the log says so (no key then works until new ones are made).
 
 ## Who may call
 

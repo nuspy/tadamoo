@@ -75,13 +75,13 @@ curl -H "Content-Type: application/json" -d '{"from":"backup","text":"The backup
 Found by reading the code and by running it on a scratch data folder (`serve/outbox_api.py` at the commits `a7a9e4664` and `c7fac21bb`).
 The component works for one reader that polls now and then; it is a sketch of a mailbox, not yet one.
 
-1. **A damaged file loses every message without a word.** `_read` answers an empty list for a file that cannot be read or parsed, and
-   the next deposit writes that empty list plus the new message over it. Cutting the last bytes of the file and depositing once left
-   one message of two; the unconfirmed one was gone and nothing said so.
+1. **A damaged file lost every message without a word.** *Fixed (31 December):* a file that cannot be parsed as a list is renamed to
+   `outbox.json.damaged-<time>` (`userdata.set_aside_damaged`, never written over), the log says so, and the box starts again; a file held
+   for a moment by a writer is not touched.
 2. **Nothing is ever deleted.** Confirmed messages stay forever; the file only grows and `GET` has no way to ask for less.
 3. **Every deposit costs the whole file.** 2,000 deposits took 20 seconds on this PC (about 10 ms each and rising) and a 321 KB file.
-4. **The length limit is in the route, not in the store.** `POST` cuts the text at 20,000 characters; `deposit()` itself, which other code
-   can call, does not. Nothing limits the number of messages or the size of the file.
+4. **The length limit was in the route, not in the store.** *Fixed for the length:* `deposit()` cuts the text (20,000) and the sender (60).
+   Nothing limits the number of messages or the size of the file.
 5. **No recipient, no ownership.** One shared mailbox: any key reads all and confirms all. Two readers (Buddy and another agent) would
    take each other's messages or confirm what the other never saw.
 6. **No list parameters.** `GET /api/outbox` returns every unconfirmed message at once: no limit, no "since", no way to take only some.
@@ -89,8 +89,7 @@ The component works for one reader that polls now and then; it is a sketch of a 
    a message was read; `done` is the only mark and it carries no time or reader.
 8. **`count` answers without a key on the listener the phone reaches too.** It is meant for a polling hook with no credentials, but it
    tells anyone who can reach the port whether TaDaMoo has something waiting.
-9. **No tests.** Nothing in `tests/` or `serve/tests/` exercises the outbox; the A2A tests cover the skill names the same commit added,
-   not the routes.
+9. **No tests.** *Fixed:* `tests/test_outbox.py` (the store, the four routes, the keys, the engine port, a damaged file).
 10. **Nothing in the app shows it.** No page lists the pending messages, deletes one or says which key read them; the agent has no tool
     to leave a message (only the routes), so the messages that exist were made by hand.
 
