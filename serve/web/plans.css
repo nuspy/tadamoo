@@ -386,7 +386,7 @@ body[data-view="plans"] .plrow { height: 100%; gap: 8px; }
 .plcol .pl-btn { min-height: var(--btn-h); }
 .pl-bar .plinf-l { flex-direction: row; align-items: center; margin: 0; }
 .pl-bar .plinf-l select { min-width: 0; flex: 0 1 220px; }
-@media (pointer: fine) {
+@media (pointer: fine) and (min-width: 801px) {
   .pl-zb { min-width: 32px; min-height: 28px; padding: 0 8px; font-size: 14px; }
   .pl-zreset { min-width: 52px; }
   .pl-bar .btn, .pl-modes .btn, .pl-bar .plinf-l, .pl-bar select { min-height: 28px; }

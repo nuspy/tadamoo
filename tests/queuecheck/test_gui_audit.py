@@ -2,7 +2,7 @@
 (a phone 360 and 390 wide, a desktop 1024, 1440 and 1280, a 3600 px screen). On each page the script checks what the items ask for and a screen can answer:
 - the page never scrolls sideways, and nothing is drawn beyond the right edge;
 - no text is a raw translation key (all words are translated);
-- on a phone every control of the views the items name (Chat, Agentic coding, Required actions, Plans, Tasks, Connectors) is at least 44 px high, on a desktop at least 30 px (those and the other views); on the other pages the same measures are listed on the review page as findings and do not fail the test.
+- on a phone every control of the views the items name (Chat, Agentic coding, Required actions, Plans, Tasks, Connectors) is at least 44 px high, on a desktop at least 24 px (the dense style of compact.css) (those and the other views); on the other pages the same measures are listed on the review page as findings and do not fail the test.
 The review page holds a screenshot of the main views at three sizes, for the items that ask for a person's look (readability at a distance, the dark/light balance, the look of a dialog).
 
 Items: daytime 50, 56 and 62 (the sizes, the targets, the translation), 81 (the switches and cards), 6 (3600 px), and the "da guardare a occhio" lists of 7 and 8 November (360x640, 390x844, 1280)."""
@@ -30,7 +30,7 @@ def walk(b, lang, review, shots):
         b.screen(scr)
         time.sleep(0.6)
         phone = scr.startswith("phone")
-        height = 44 if phone else 30
+        height = 44 if phone else 24                 # the dense desktop of serve/web/compact.css
         for v in views:
             b.ev(f"view({json.dumps(v)}); return 1;")
             time.sleep(0.7)

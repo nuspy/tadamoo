@@ -113,7 +113,7 @@ class Browser:
         self.exe = exe or browser_exe()
         if not self.exe:
             raise RuntimeError("no headless browser found")
-        self.dir = work_dir("profile")
+        self.dir = Path(tempfile.mkdtemp(prefix="queue-profile-"))        # in the temporary folder: on a busy D: a page would wait for the profile
         self.port = free_port()
         self.proc = subprocess.Popen([self.exe, "--headless=new", f"--lang={'it-IT' if lang == 'it' else 'en-US'}", "--disable-gpu", "--no-first-run", f"--remote-debugging-port={self.port}",
                                       f"--user-data-dir={self.dir}", "--window-size=1440,900", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -169,6 +169,9 @@ class Browser:
 
     def screen(self, name: str) -> None:
         w, h, mobile = SCREENS[name]
+        window = self.send("Browser.getWindowForTarget").get("windowId")                          # the page's automatic size follows the window's own width
+        if window is not None:
+            self.send("Browser.setWindowBounds", {"windowId": window, "bounds": {"width": max(w, 500), "height": max(h, 500)}})
         self.send("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": 1, "mobile": mobile})
 
     def open(self, url: str, wait: float = 0.5) -> None:
