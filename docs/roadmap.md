@@ -2,16 +2,16 @@
 
 Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.
 
-_Aggiornato il 31/12/2026 01:59. Generato da `docs/roadmap.json`: non si modifica a mano._
+_Aggiornato il 31/12/2026 03:52. Generato da `docs/roadmap.json`: non si modifica a mano._
 
 | Stato | Nodi |
 |---|---|
-| fatto | 128 |
+| fatto | 129 |
 | in corso | 5 |
 | da committare | 2 |
 | decisione aperta | 8 |
 | in attesa | 29 |
-| non iniziato | 20 |
+| non iniziato | 19 |
 
 ## Il motore: adapter fusi all'avvio
 
@@ -2210,6 +2210,18 @@ Dal 22 dicembre il PC osserva la telecamera e manda i filmati con movimento a ro
 - Qualità non misurata (PPL/KLD contro Q8_0) e nessuna prova servita: non c'è il file di Mistral 5 su questo PC.
 - Il test `mistral5_sdsa_parity` ha il caso fp8 a 8 teste a 3,07e-2 contro il suo limite di 3e-2: percorso che non ho toccato, non ho verificato se falliva già prima.
 
+### 186. Riserva di celle per la sessione tecnica nei modelli a pool (fatto)
+
+30 dicembre, tua risposta: nei modelli con KV a pool una piccola riserva garantisce che la sessione tecnica non faccia mai parcheggiare una conversazione. 31 dicembre notte, fatto: il pool KV tiene da parte le pagine del contesto della sessione tecnica (`KvPool::add_reserve`); le altre sessioni vedono il pool meno la riserva, la sessione tecnica lo vede tutto, e quello che restituisce torna alla riserva. Scritto per tutti i modelli a pool: Muse, Mistral 5, Inkling 2, Gemma 4, DeepSeek 4.1, Hy4-flash e i modelli densi; il motore avvisa la sessione dello slot laterale all'avvio (`ModelSession::set_side`). ERNIE e Qwen4 hanno una memoria propria e non sono toccati. Provato: test CPU del pool (`kv_pool_test`), test GPU di `PooledKv` con riserva (`elastic_array_test`), e sul motore vero con Muse Uncensored lo slot laterale (4 passi su 4, chiamate di 0,15 s accanto a una risposta di 3,3 s) e tre slot insieme (4 su 4). NON provato il caso del pool pieno su un modello vero: con la VRAM libera di questo PC il pool di Muse copre tutti gli slot per intero, quindi la riserva non entra mai in gioco; gli altri modelli a pool non hanno un pacco qui.
+
+**Fatto e problemi risolti**
+
+- La sessione tecnica non può più far parcheggiare una conversazione per mancanza di celle nel pool.
+
+**Problemi futuri previsti e come pensiamo di risolverli**
+
+- Provata solo la parte che non cambia il comportamento a pool non pieno (Muse) e la logica del pool nei test; gli altri sei modelli a pool compilano ma non sono provati su un pacco.
+
 ### 187. `--spec` scelto dalla calibrazione del Loader per ogni modello (fatto)
 
 30 dicembre, tua risposta: la calibrazione del Loader sceglie `--spec` per modello (su Muse 16 batte 8 di circa il 27%, su Qwen4 il migliore è 7). 31 dicembre, fatto: la misura del wizard prova le finestre del drafter del modello (loader.spec_windows: MTP 5/7/8, DFlash 2 4/8/16), il piano conta la memoria del drafter DFlash 2 (misurata su Muse con il motore vero: 2044 MiB a spec 8 e 2130 a spec 16, uguali a 131072 e 262144 di contesto), il limite di `--spec` è 16, test aggiornati.
@@ -2922,7 +2934,7 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 ### 184. Slot laterale (technical session) per tutti i modelli: fatto per quelli a più slot, restano i quattro a uno slot (non iniziato)
 
-30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità). 30 dicembre, fatto: i due profili Muse (L3Digital e pfrdn) hanno ora la sessione tecnica da 31.744 token, come i profili Qwen4; provato sul motore vero con `tests/live/side_slot_gpu.py` su entrambi i pacchi (S1-S4 passano; chiamate laterali 0,14-0,20 s mentre una risposta normale ne impiega circa 3,3). Il profilo vale dal prossimo caricamento di Muse. 31 dicembre: nel registro delle capacità sono state scritte le voci `a2a` e `outbox`. 31 dicembre: Hyv3 (Hy-MT3) ha ora più slot, ciascuno con la sua sessione sopra gli esperti condivisi; provato sul motore vero a 1 e 2 slot con `tests/live/side_slot_gpu.py` (4 passi su 4) e con il nuovo `tests/live/multislot_gpu.py` (due conversazioni insieme non si mescolano). Hy-MT3 a temperatura 0 non dà sempre lo stesso testo nemmeno con un solo slot: è del modello. Restano Nemotron-H, ERNIE e GLM-5.
+30 dicembre. `--side-context` ora è un flag comune (commit 796d8fc9d): l'ultimo slot è la sessione tecnica, con il suo contesto, senza checkpoint di conversazione, e il motore scrive le parole INFO per ogni modello. Provato sul motore vero: Muse Glimmer (NVFP4, KV int8, sessione da 16384): le chiamate laterali rispondono in 0,09-0,2 s mentre una risposta lunga gira su uno slot normale; `side_only` troppo grande rifiutato (400). Qwen4 provato come controllo: come prima. Script automatico: `tests/live/side_slot_gpu.py`. 30 dicembre, tua risposta: si fanno tutti, nell'ordine che scelgo io; i profili di Muse prendono subito la sessione tecnica (priorità). 30 dicembre, fatto: i due profili Muse (L3Digital e pfrdn) hanno ora la sessione tecnica da 31.744 token, come i profili Qwen4; provato sul motore vero con `tests/live/side_slot_gpu.py` su entrambi i pacchi (S1-S4 passano; chiamate laterali 0,14-0,20 s mentre una risposta normale ne impiega circa 3,3). Il profilo vale dal prossimo caricamento di Muse. 31 dicembre: nel registro delle capacità sono state scritte le voci `a2a` e `outbox`. 31 dicembre: Hyv3 (Hy-MT3) ha ora più slot, ciascuno con la sua sessione sopra gli esperti condivisi; provato sul motore vero a 1 e 2 slot con `tests/live/side_slot_gpu.py` (4 passi su 4) e con il nuovo `tests/live/multislot_gpu.py` (due conversazioni insieme non si mescolano). Hy-MT3 a temperatura 0 non dà sempre lo stesso testo nemmeno con un solo slot: è del modello. Restano Nemotron-H, ERNIE e GLM-5. 31 dicembre notte: Nemotron-H, GLM-5 ed ERNIE hanno ora più slot (una sessione per slot sopra gli esperti condivisi; GLM-5 conta anche la memoria della propria passata per ogni slot). Nemotron-H provato sul motore vero con Nemotron 3 Nano NVFP4: `multislot_gpu.py` 4 passi su 4 (due conversazioni insieme non si mescolano, stesso testo di quando sono sole) e `side_slot_gpu.py` 4 su 4 (chiamate laterali 0,08 s accanto a una risposta di 5,3 s). GLM-5 ed ERNIE sono scritti e compilano ma NON provati: su questo PC non c'è un loro pacco. Per ERNIE il piano della memoria, il pool KV e le finestre del drafter erano già pensati per più sessioni.
 
 **Fatto e problemi risolti**
 
@@ -2936,6 +2948,7 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 
 - Gemma 4, Inkling 2, DeepSeek 4.1, Hy4 Flash, Mistral 5 e Qwen 3.5 prendono la stessa strada generica ma non ho il file del modello su questo PC: non provati.
 - Nei modelli con KV a pool lo slot laterale non riserva celle: se il pool è occupato da conversazioni, una chiamata corta fa parcheggiare una conversazione ferma, come ogni altra richiesta.
+- GLM-5 ed ERNIE a più slot non sono provati su un pacco vero (nessun pacco su questo PC).
 
 ### 185. Drafter di Muse adattato alle varianti rifinite (da 28% a 50% di accettazione) (non iniziato)
 
@@ -2944,10 +2957,6 @@ Qualità della STQ 3,50 misurata (KLD 0,0357, top-1 94,24%, rapporto PPL 1,039).
 **Problemi futuri previsti e come pensiamo di risolverli**
 
 - Il guadagno non è garantito: se i pesi originali accettano anche loro il 30%, l'addestramento sulla variante non porterebbe al 50%.
-
-### 186. Riserva di celle per la sessione tecnica nei modelli a pool (non iniziato)
-
-30 dicembre, tua risposta: nei modelli con KV a pool una piccola riserva garantisce che la sessione tecnica non faccia mai parcheggiare una conversazione.
 
 ### 188. Embedding del RAG caricato direttamente da Basalt (senza LM Studio) (non iniziato)
 
