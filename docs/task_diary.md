@@ -9,7 +9,8 @@ Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 - FATTO (31/12, tua richiesta, rm197): le 218 conversazioni vecchie fuori elenco sono state cancellate dalla ricerca (7.123 pezzi). Restano nella copia di sicurezza della Fase 1.
 - FATTO (31/12, tua richiesta, rm197): a livello auto TaDaMoo chiede il permesso prima di modificare il proprio codice e prima di installare la modifica. Prima chiedeva solo per le proposte: una modifica diretta ai file passava.
 - DECISO (31/12, rm197): gli scambi a voce con risposta diretta non si salvano.
-- DA DECIDERE (31/12, rm197): TaDaJuu non può affidare compiti senza chiave, perché dal 23 dicembre «chiave obbligatoria» è accesa in Impostazioni, Rete.
+- FATTO (31/12, tua richiesta, rm197): TaDaJuu ha la sua chiave A2A, nel suo vault, e TaDaMoo la accetta. «Chiedi una chiave» resta acceso. Fatto anche il push di master, senza release.
+- DA DECIDERE (31/12, rm197): gli agenti che TaDaMoo può chiamare si scrivono ancora a mano in un file: aggiungerli alla pagina Agenti (A2A)?
 
 - FATTO (31/12, rm194): Fase 1 finita e installata nella TaDaMoo in uso. Test: 14.439 superati nel giro completo, i 12 falliti corretti e ripassati. Rapporto in `docs/programme/phase1-report.md`. La Fase 2 aspetta che tu accetti il rapporto.
 - FATTO (31/12, rm194): cancellare una conversazione la toglie anche dalla ricerca; i task A2A non si perdono al riavvio; memoria breve di tre settimane con passaggio alla lunga; diario di una pagina al giorno; una modifica a sé stesso entra in uso con un riavvio e, se non parte, torna la versione di prima; lezioni contate; ogni chiamata al modello ha un nome nei consumi.
