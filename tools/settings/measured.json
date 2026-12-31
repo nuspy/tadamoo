@@ -1581,6 +1581,11 @@
    "file": "profiles.json",
    "key": "load.<profile>.values.engine.kv"
   },
+  "load.engine.draft-vocab": {
+   "default": null,
+   "file": "profiles.json",
+   "key": "load.<profile>.values.engine.draft-vocab"
+  },
   "load.engine.kv-disk": {
    "default": null,
    "file": "profiles.json",

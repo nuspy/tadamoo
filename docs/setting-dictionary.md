@@ -1288,7 +1288,7 @@ This file is long. Never load all of it.
 - tags: #load #caricamento #model #modello #engine #motore #profile #preset #spec
 - name: Verify window / Finestra di verifica
 - what: 2 to 8: the longest window; the engine drafts fewer tokens when the drafter is unsure.
-- values: `i 0 8` a whole number from 0 to 8
+- values: `i 0 16` a whole number from 0 to 16
 - default: `0`
 - file: `profiles.json` → `load.<profile>.values.engine.spec`
 - read: `GET /api/profiles` `engine.spec`
@@ -1927,7 +1927,7 @@ This file is long. Never load all of it.
 - what: Qwen4-35B-A3B, Inkling 2 Mini and Mistral 5 Nano: the token list the drafter's head scores instead of the model's own, a file of ids; none = every token. Left empty, the engine uses the one shipped with the model.
 - values: `t 1024` text of at most 1024 characters
 - default: none
-- file: 
+- file: `profiles.json` → `load.<profile>.values.engine.draft-vocab`
 - read: `GET /api/profiles` `engine.draft-vocab`
 - write: `POST /api/profiles` `$PROFILE`
 - applies: when the model is loaded again with that profile

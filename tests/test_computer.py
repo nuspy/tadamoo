@@ -440,6 +440,7 @@ def test_an_unsupported_system_says_so_clearly(tmp_path):
 
 
 def test_the_backend_is_picked_by_system(monkeypatch):
+    monkeypatch.setattr("tadamoo.computer.backend.find_agent_desktop", lambda tools_dir=None: ("", ""))        # the copy shipped with the program is taken before this system's own
     monkeypatch.setattr(sys, "platform", "darwin")
     assert "not supported on this system (darwin)" in pick_backend().unavailable()
     monkeypatch.setattr(sys, "platform", "linux")

@@ -105,6 +105,7 @@ def rig(tmp_path):
 def test_agent_desktop_is_taken_when_it_is_installed_and_the_native_backend_stays_the_other_choice(tmp_path, monkeypatch):
     tools = tmp_path / "tools" / "agent-desktop"
     monkeypatch.setattr("shutil.which", lambda name: None)
+    monkeypatch.setattr("tadamoo.vendored.ROOT", tmp_path / "nothing-shipped")
     assert find_agent_desktop(tools) == ("", "")
     native = pick_backend("auto", tools)
     assert not isinstance(native, AgentDesktopBackend)                                            # nothing installed: this system's own backend
