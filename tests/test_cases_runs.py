@@ -383,8 +383,8 @@ def test_e5_a_small_long_turn_runs_scores_and_the_arm_sets_compaction(monkeypatc
     for t in (on, off):
         assert t.success and t.metrics["rule_obeyed"] == 1.0 and t.metrics["typos_left"] == 0 and t.metrics["ledger_ok"] == 1.0 and t.metrics["compactions"] == 0
     assert on.metrics["reread_tokens"] == on.metrics["prompt_tokens"] - on.metrics["cached_tokens"]
-    small = e5_compaction.run_long(arms["B"], variant, 1, Context(client=Fake(Steps(*copy.deepcopy(steps), *[say("ok")] * 6)), power_limit_w=400.0, extra={"window": 4096}))
-    assert seen[2]["context_window"] == 4096 and small.metrics["compactions"] >= 1               # a window the job outgrows makes the agent summarise
+    small = e5_compaction.run_long(arms["B"], variant, 1, Context(client=Fake(Steps(*copy.deepcopy(steps), *[say("ok")] * 6)), power_limit_w=400.0, extra={"window": 3000}))
+    assert seen[2]["context_window"] == 3000 and small.metrics["compactions"] >= 1               # a window the job outgrows makes the agent summarise
 
 
 def test_e5_a_run_that_stops_early_is_a_failed_trial_that_says_what_is_left():
