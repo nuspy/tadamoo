@@ -179,7 +179,7 @@ GGUF's blocks, verified byte for byte, so the pack's quality is the GGUF's.
   dequantized weights and the unrounded activation, decode and prompt both read 0.0096 to 0.0106 relative rms, the
   rounding of the activations to Q8_1; a decode row's bits are the same whatever the window's other rows.
 - **Speed** (Ora 3.1 bpw, `--kv int8`, 12 prompts of 300 tokens at temperature 0, median tok/s, 600 W): 101.5 tok/s without a
-  drafter. With every window on `native_mmvq`: `--spec 4` 153, `--spec 8` 135, `--spec 16` 91. With a window of eight rows or
-  more on MMQ: `--spec 4` (5 rows, still `native_mmvq`) 153, `--spec 8` (9 rows) 161, `--spec 16` (17 rows) 195. A window of
-  four to seven rows is faster on `native_mmvq` (`--spec 4` on MMQ: 121). Per call on the 19,968 x 6,656 IQ2_XXS matrix the
+  drafter. With every window on `native_mmvq`: `--spec 4` 153, `--spec 8` 141, `--spec 16` 94. With a window of eight rows or
+  more on MMQ: `--spec 4` (5 rows, still `native_mmvq`) 167, `--spec 8` (9 rows) 166, `--spec 16` (17 rows) 205 (two runs of each
+  differ by up to 8%). A window of five rows on MMQ ran slower than on `native_mmvq` (121 against 153 at `--spec 4`). Per call on the 19,968 x 6,656 IQ2_XXS matrix the
   decode product takes 25 us at one row, 76 at eight and 185 at seventeen, where MMQ takes 41, 42 and 43.
