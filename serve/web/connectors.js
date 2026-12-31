@@ -636,6 +636,7 @@
     const host = document.getElementById("cx-bands");
     host.replaceChildren();
     host.dataset.ctTitle = T("cx.list");                                       // the list is the first folder of the page (cardtabs.js)
+    host.dataset.ctSub = S.sub;                                                // and each sub-tab remembers its own columns
     document.getElementById("cx-top").hidden = OWN_PAGE.includes(S.sub);
     if (S.sub === "providers") { host.append(providersView()); return; }
     if (S.sub === "mods") { host.append(modsTab.view()); return; }

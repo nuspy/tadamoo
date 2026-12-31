@@ -202,7 +202,7 @@
   // touched it, or when most of its blocks are others. From then on a choice, a message or a longer block never changes it.
   function layoutOf(box) {
     const view = box.closest(".view"), sub = box.closest("[data-sub]"), width = Math.round(box.getBoundingClientRect().width);
-    const key = [(view || {}).id, (sub && sub.dataset.sub) || "", box.id && !box.id.startsWith("ct-box-") ? box.id : (box.matches("[data-ct-group]") ? "group " : "") + titleOf(box)].join("|");
+    const key = [(view || {}).id, (sub && sub.dataset.sub) || box.dataset.ctSub || "", box.id && !box.id.startsWith("ct-box-") ? box.id : (box.matches("[data-ct-group]") ? "group " : "") + titleOf(box)].join("|");
     let l = layouts.get(key);
     if (!l || Math.abs(l.width - width) > 20) { l = { width, born: performance.now(), touched: false, cols: null, stacked: false, where: new Map() }; layouts.set(key, l); }
     box.dataset.ctLayout = key;
@@ -249,7 +249,7 @@
   }
 
   // Each block in its column: the first of a column carries the break. The columns are balanced once by the browser and read from where the blocks landed;
-  // a block that was not there then stays with the one before it.
+  // a block that was not there then takes the column of the block that stood at its place (a note that replaces a list), else stays with the one before it.
   function place(target, kids, names, l, keepIt) {
     if (!keepIt) {
       cls(target, "ct-measure", true);
@@ -261,12 +261,17 @@
     }
     let now = 0;
     const first = new Set();
+    const was = keepIt && l.byIndex && l.byIndex.length === kids.length ? l.byIndex : null;
+    const kind = l.kind || (l.kind = new Map());      // the column the last block of each kind stood in
     kids.forEach((k, i) => {
-      const col = Math.max(now, l.where.has(names[i]) ? l.where.get(names[i]) : now);
+      const known = l.where.has(names[i]) ? l.where.get(names[i]) : keepIt && kind.has(k.tagName) ? kind.get(k.tagName) : was ? was[i] : undefined;
+      const col = Math.max(now, known === undefined ? now : known);
       l.where.set(names[i], col);
       if (col > now && i) first.add(k);
       now = col;
     });
+    kids.forEach((k, i) => kind.set(k.tagName, l.where.get(names[i])));
+    l.byIndex = kids.map((k, i) => l.where.get(names[i]));
     for (const k of target.children) { cls(k, "ct-brk", first.has(k)); cls(k, "ct-same", !first.has(k)); }
   }
 
