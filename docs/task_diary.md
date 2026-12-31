@@ -2,6 +2,8 @@
 
 Ultimo aggiornamento: 30 dicembre 2026 (vedi sezione sotto).
 
+- FATTO (31/12 notte): riserva di celle per la sessione tecnica nei modelli a pool (rm186). Il pool tiene da parte le pagine dello slot laterale: non fa più parcheggiare una conversazione. Provata nei test del pool e su Muse (slot laterale e tre slot, tutto verde); il caso a pool pieno non l'ho potuto provare su un modello vero. Muse nell'app l'ho scaricato per la prova e ricaricato.
+
 - FATTO (31/12 notte): Nemotron-H a più slot, provato sul motore vero (Nemotron 3 Nano: slot indipendenti e slot laterale, tutti i passi superati). GLM-5 ed ERNIE a più slot: scritti e compilati, NON provati perché su questo PC non c'è un loro pacco. Durante la prova Muse era scaricato dall'app e l'ho ricaricato dopo, come d'accordo.
 
 - DECISO (31/12): non si scaricano le suite di Niceley. L'avviso del Loader sui pacchi che non stanno in VRAM è fatto (rm193): quota degli esperti in VRAM, VRAM che manca, velocità solo se il modello è calibrato.

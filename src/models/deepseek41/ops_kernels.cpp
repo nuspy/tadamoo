@@ -425,10 +425,10 @@ bool KernelOps::ensure_positions(int64_t positions, std::string& err) {
         for (int il = 0; il < g_.n_layers; ++il)
             if (!pk_[(size_t) il].empty()) need += pk_[(size_t) il].growth(rows_of(il, positions));
         const std::lock_guard<std::mutex> lk(pool.mu);
-        if (need > pool.pool.free()) {
+        if (need > fixed_.room(pool)) {
             pool_short_ = true;
             err = "deepseek41: the KV pool has no room for " + std::to_string(positions) + " positions in this session (" +
-                  std::to_string(pool.pool.free() >> 20) + " MiB free, " + std::to_string(need >> 20) + " MiB needed)";
+                  std::to_string(fixed_.room(pool) >> 20) + " MiB free, " + std::to_string(need >> 20) + " MiB needed)";
             return false;
         }
     }
@@ -548,6 +548,13 @@ uint64_t KernelOps::kv_pool_held() const {
     uint64_t n = fixed_.pool_held();
     for (const core::PooledKv& p : pk_) n += p.pool_held();
     return n;
+}
+
+void KernelOps::set_side(int64_t positions) {
+    core::SharedKvPool& pool = m_.kv_pool(card_);
+    fixed_.set_side(pool, 1);
+    for (int il = 0; il < g_.n_layers; ++il)
+        if (!pk_[(size_t) il].empty()) pk_[(size_t) il].set_side(pool, rows_of(il, positions));
 }
 
 uint64_t KernelOps::kv_growth(int64_t positions) const {

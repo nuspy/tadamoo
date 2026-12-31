@@ -269,6 +269,10 @@ void Session::kv_trim(int64_t positions) {
     }
 }
 
+void Session::set_side(int64_t positions) {
+    for (int c = 0; c < m_.cut().cards(); ++c) pooled_[(size_t) c].set_side(m_.kv_pool(c), std::min<int64_t>(positions, m_.context()));
+}
+
 std::string Session::kv_pool_line() const {
     if (pooled_.empty() || pooled_[0].empty()) return {};
     uint64_t free = 0, budget = 0, dev_backing = 0, all_backing = 0;
@@ -302,7 +306,7 @@ int Session::kv_fits_after(int64_t positions, const ModelSession& freed) {
         const core::SharedKvPool& shared = m_.kv_pool(c);
         const core::PooledKv& pk = pooled_[(size_t) c];
         const std::lock_guard<std::mutex> lk(shared.mu);
-        cards.push_back({want > pk.backed() ? pk.growth(want) : 0, shared.pool.free(), other->pooled_[(size_t) c].pool_held()});
+        cards.push_back({want > pk.backed() ? pk.growth(want) : 0, pk.room(shared), other->pooled_[(size_t) c].pool_held()});
     }
     return core::kv_pool_fits_after(cards.data(), cards.size());
 }

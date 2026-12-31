@@ -233,6 +233,13 @@ model::Result Session::set_history(const int32_t* tokens, int64_t n) {
     return {};
 }
 
+void Session::set_side(int64_t positions) {
+    for (int c = 0; c < nc_; ++c) {
+        core::OnDevice here(cs_[(size_t) c].dev);
+        op_[(size_t) c]->set_side(std::min<int64_t>(positions, m_.context()));
+    }
+}
+
 void Session::kv_trim(int64_t positions) {
     const int64_t keep = std::max<int64_t>(0, positions);
     for (int c = 0; c < nc_; ++c) {
@@ -270,7 +277,8 @@ int Session::kv_fits_after(int64_t positions, const ModelSession& freed) {
         if (!op_[(size_t) c] || !other->op_[(size_t) c]) continue;
         const core::SharedKvPool& shared = m_.kv_pool(c);
         const std::lock_guard<std::mutex> lk(shared.mu);
-        cards[n++] = {op_[(size_t) c]->kv_growth(positions), shared.pool.free(), other->op_[(size_t) c]->kv_pool_held()};
+        cards[n++] = {op_[(size_t) c]->kv_growth(positions), op_[(size_t) c]->kv_side() ? shared.pool.free_side() : shared.pool.free(),
+                      other->op_[(size_t) c]->kv_pool_held()};
     }
     return core::kv_pool_fits_after(cards.data(), n);
 }

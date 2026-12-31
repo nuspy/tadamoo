@@ -216,6 +216,7 @@ public:
     model::Result kv_back(int64_t positions) override;
     // session_state.cpp
     void kv_trim(int64_t positions) override;
+    void set_side(int64_t positions) override;
     bool can_resume(int64_t pos, int64_t stop) const override {
         return prefillp::may_resume(pos, (int64_t) hist_.size(), stop, whole_from_, kWindow);
     }

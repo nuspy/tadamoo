@@ -105,6 +105,9 @@ public:
     virtual uint64_t kv_pool_held() const { return kv_backing(); }
     /// The pool bytes ensure_positions(positions) would add beyond what is backed now.
     virtual uint64_t kv_growth(int64_t positions) const { (void) positions; return 0; }
+    /// This is the side session's (ModelSession::set_side): the pool keeps the pages of `positions` positions for it.
+    virtual void set_side(int64_t positions) { (void) positions; }
+    virtual bool kv_side() const { return false; }
     /// The compressed caches below `positions`, to and from the host; ensure_positions backs them first.
     virtual size_t cache_bytes(int64_t positions) const { (void) positions; return 0; }
     /// Copy the completed compressed rows of another slot on the same card.

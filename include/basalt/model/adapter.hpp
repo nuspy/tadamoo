@@ -596,6 +596,9 @@ public:
     virtual Result kv_back(int64_t positions);
     /// Gives the pool back the cells past `positions` (0: the conversation left the card).
     virtual void kv_trim(int64_t positions) { (void) positions; }
+    /// This session is the side slot (the technical session) and backs at most `positions` positions: a session that backs
+    /// its cells from a shared pool has the pool keep their pages for it alone, so the others filling the pool never refuse it.
+    virtual void set_side(int64_t positions) { (void) positions; }
     /// The pool's figures for the log, empty without a pool: its bytes, what is free and what this session backs.
     virtual std::string kv_pool_line() const;
     /// Whether this session could back `positions` positions from its shared KV pool once `freed` (another session of the

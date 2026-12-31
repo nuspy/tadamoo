@@ -47,16 +47,16 @@ bool Session::ensure(int64_t positions, bool& refused, std::string& err) {
     core::SharedKvPool& pool = m_.kv_pool();
     const auto pool_short_for = [&] {
         const std::lock_guard<std::mutex> lk(pool.mu);
-        return pk_.growth(positions) > pool.pool.free();
+        return pk_.growth(positions) > pk_.room(pool);
     };
     if (pool_short_for()) {
         m_.reclaim_idle_kv(this, pk_.growth(positions), 0, 0, false);
         const std::lock_guard<std::mutex> lk(pool.mu);
         const uint64_t need = pk_.growth(positions);
-        if (need > pool.pool.free()) {
+        if (need > pk_.room(pool)) {
             refused = true;
             err = "the KV pool has no room for " + std::to_string(positions) + " positions in this slot (" +
-                  std::to_string(pool.pool.free() >> 20) + " MiB free, " + std::to_string(need >> 20) + " MiB needed)";
+                  std::to_string(pk_.room(pool) >> 20) + " MiB free, " + std::to_string(need >> 20) + " MiB needed)";
             return false;
         }
     }
@@ -77,7 +77,7 @@ bool Session::ensure(int64_t positions, bool& refused, std::string& err) {
         bool pool_short = false;
         {
             const std::lock_guard<std::mutex> lk(pool.mu);
-            pool_short = pk_.growth(positions) > pool.pool.free();
+            pool_short = pk_.growth(positions) > pk_.room(pool);
         }
         if (pool_short || !pk_.usable()) {   // the pool is short (refused), or a map failed for another reason than room
             if (st.needs_restore() && !prompt_->restore_tier(stream_, err)) return false;
@@ -215,7 +215,7 @@ uint64_t Session::prompt_preempt_wanted(int64_t positions, int64_t prompt_tokens
         uint64_t pool_free = 0;
         {
             const std::lock_guard<std::mutex> lk(pool.mu);
-            pool_free = pool.pool.free();
+            pool_free = pk_.room(pool);
         }
         const uint64_t avail_pool = pool_free + m_.idle_kept_bytes(this);
         if (grow > avail_pool && (!have_idle || idle_pool > 0)) return grow - avail_pool;
@@ -251,6 +251,12 @@ uint64_t Session::release_idle_kv_locked() {
     const uint64_t freed = had > pk_.backing() ? had - pk_.backing() : 0;
     if (freed > 0 && m_.experts()) m_.experts()->rearm_copies();
     return freed;
+}
+
+void Session::set_side(int64_t positions) {
+    positions = std::min<int64_t>(positions, m_.context());
+    pk_.set_side(m_.kv_pool(0), positions);
+    if (m_.tp2()) r1_.pk.set_side(m_.kv_pool(1), positions);
 }
 
 void Session::kv_trim(int64_t positions) {
@@ -400,7 +406,7 @@ int Session::kv_fits_after(int64_t positions, const ModelSession& freed) {
             if (reclaimable > 0) {
                 const std::lock_guard<std::mutex> lk(m_.kv_pool().mu);
                 const uint64_t need = positions > pk_.backed() ? pk_.growth(positions) : 0;
-                if (idle_kv_fits_after(m_.kv_pool().pool.free(), other->pk_.pool_held(), reclaimable, need)) first = 1;
+                if (idle_kv_fits_after(pk_.room(m_.kv_pool()), other->pk_.pool_held(), reclaimable, need)) first = 1;
             }
         }
         return first;

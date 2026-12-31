@@ -55,9 +55,9 @@ bool Session::ensure_positions(int64_t positions, std::string& err) {
     const int64_t at = backed_;
     // the pool first: a short pool changes nothing
     for (int c = 0; c < m_.cards(); ++c)
-        if (const uint64_t need = grow_on(c, target, positions); need > m_.kv_pool(c).pool.free()) {
+        if (const uint64_t need = grow_on(c, target, positions); need > pooled_[c].room(m_.kv_pool(c))) {
             err = "the KV pool has no room for " + std::to_string(target) + " positions in this slot (" +
-                  std::to_string(m_.kv_pool(c).pool.free() >> 20) + " MiB free, " + std::to_string(need >> 20) + " MiB needed)";
+                  std::to_string(pooled_[c].room(m_.kv_pool(c)) >> 20) + " MiB free, " + std::to_string(need >> 20) + " MiB needed)";
             return false;
         }
     // the copies go back until the grow leaves the reserve free by the counted room (the caches take the reserve itself
@@ -96,7 +96,7 @@ bool Session::ensure_positions(int64_t positions, std::string& err) {
         const uint64_t want = dspark_.grow_bytes(target, positions), d0 = dspark_.backing_bytes();
         {
             const std::lock_guard<std::mutex> lk(p0.mu);
-            if (!p0.pool.take(want)) {
+            if (!p0.pool.take(want, pooled_[0].side())) {
                 err = "the KV pool has no room for the drafter's cells";
                 return false;
             }
@@ -104,7 +104,7 @@ bool Session::ensure_positions(int64_t positions, std::string& err) {
         const bool ok = dspark_.ensure(target, positions, err);
         if (const uint64_t got = dspark_.backing_bytes() - d0; got < want) {
             const std::lock_guard<std::mutex> lk(p0.mu);
-            p0.pool.give(want - got);
+            p0.pool.give(want - got, pooled_[0].side());
         }
         if (ok) return true;
         out_of_memory = dspark_.out_of_memory();
@@ -162,7 +162,7 @@ bool Session::trim_to(int64_t keep) {
     dspark_.trim(keep);
     if (const uint64_t d1 = dspark_.backing_bytes(); d1 < d0) {   // DSPARK HOOK
         const std::lock_guard<std::mutex> lk(m_.kv_pool(0).mu);
-        m_.kv_pool(0).pool.give(d0 - d1);
+        m_.kv_pool(0).pool.give(d0 - d1, pooled_[0].side());
     }
     m_.account((int64_t) backing_bytes() - (int64_t) base);
     if (backed_keep == 0 && holding_) {   // the conversation left: its window graphs with it, and their count
@@ -497,7 +497,7 @@ int Session::kv_fits_after(int64_t positions, const ModelSession& freed) {
         const uint64_t need = positions > backed_ ? grow_on(c, target, positions) : 0;
         const uint64_t held = other->pooled_[c].pool_held() + (c == 0 ? other->dspark_.pool_held_bytes() : 0);
         const std::lock_guard<std::mutex> lk(shared.mu);
-        cards[(size_t) c] = {need, shared.pool.free(), held};
+        cards[(size_t) c] = {need, pooled_[c].room(shared), held};
     }
     return core::kv_pool_fits_after(cards.data(), (size_t) n);
 }

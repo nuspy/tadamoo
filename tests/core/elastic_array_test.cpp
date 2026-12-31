@@ -340,6 +340,26 @@ int main() {
         check(b.back(5, shared, nullptr, refused, err), "b backs after a leaves");
         b.trim(0, shared);
     }
+    {   // the side session's reserve: the others cannot take it, the side session is never refused while it holds
+        basalt::core::SharedKvPool shared;
+        shared.pool.set_budget(10 * gran);
+        basalt::core::PooledKv a, s;
+        check(a.add(gran, 16, err) != nullptr && s.add(gran, 16, err) != nullptr, "an ordinary session and the side session");
+        s.set_side(shared, 2);
+        s.set_side(shared, 2);
+        check(s.side() && !a.side() && shared.pool.reserve() == 2 * gran, "the reserve is the side session's two granules, set once");
+        check(a.room(shared) == 8 * gran && s.room(shared) == 10 * gran, "the ordinary session sees the pool less the reserve");
+        bool refused = false;
+        check(!a.back(9, shared, nullptr, refused, err) && refused, "the ordinary session cannot take the reserve");
+        check(a.back(8, shared, nullptr, refused, err) && shared.pool.free() == 0, "it takes everything but the reserve");
+        check(s.fits_after(2, shared, a) == -1, "the side session fits without anyone leaving");
+        check(s.back(2, shared, nullptr, refused, err) && s.pool_held() == 2 * gran, "the side session backs from the reserve");
+        check(a.fits_after(9, shared, s) == 0, "the ordinary session still lacks room once the side session leaves, the reserve being kept");
+        s.trim(0, shared);
+        check(shared.pool.free() == 0 && shared.pool.free_side() == 2 * gran, "the side session's pages go back to the reserve");
+        a.trim(0, shared);
+        check(shared.pool.free() == 8 * gran, "the ordinary session's leave the pool free");
+    }
     {   // ElasticArray::reclaimable(keep) matches what trim(keep) actually releases
         ElasticArray e;
         check(e.open(gran * 8, err, 1) && e.ensure(gran * 2, 0, err) && e.ensure(gran * 5, 0, err) && e.backed() == 5 * gran,

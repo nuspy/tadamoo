@@ -14,6 +14,10 @@ model::Result Session::kv_back(int64_t positions) {
     return {};
 }
 
+void Session::set_side(int64_t positions) {
+    for (int c = 0; c < (split_ ? 2 : 1); ++c) pk_[(size_t) c].set_side(m_.kv_pool(c), std::min<int64_t>(positions, m_.context()));
+}
+
 void Session::kv_trim(int64_t positions) {
     const core::OnDevice on(m_.device());
     if (positions >= backed_) return;
@@ -49,7 +53,7 @@ int Session::kv_fits_after(int64_t positions, const ModelSession& freed) {
         if (positions > backed_ && backed_ == 0 && m_.dfly() && c == m_.head_card() && pk.unmapped() == 0)
             grow += m_.drafter_bytes();
         const std::lock_guard<std::mutex> lk(shared.mu);
-        need[(size_t) c] = {grow, shared.pool.free(), other->pk_[(size_t) c].pool_held()};
+        need[(size_t) c] = {grow, pk.room(shared), other->pk_[(size_t) c].pool_held()};
     }
     return core::kv_pool_fits_after(need.data(), (size_t) cards);
 }

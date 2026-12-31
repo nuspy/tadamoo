@@ -458,8 +458,8 @@ model::Result Session::prefill_embeddings(const float* rows, int n_rows, int64_t
             for (int r = 0; r < 2; ++r) {
                 core::SharedKvPool& pool = m_.kv_pool(r);
                 const std::lock_guard<std::mutex> lk(pool.mu);
-                const uint64_t gbytes = (r == 0 ? pk_ : r1_.pk).growth(need);
-                (r == 0 ? fit0 : fit1) = gbytes <= pool.pool.free() ? 1 : 0;
+                const core::PooledKv& rank_pk = r == 0 ? pk_ : r1_.pk;
+                (r == 0 ? fit0 : fit1) = rank_pk.growth(need) <= rank_pk.room(pool) ? 1 : 0;
             }
         }
         const TpVisionCheck admit = tp_vision_check_admit(pos, n_rows, m_.context(), backed_, fit0, fit1);

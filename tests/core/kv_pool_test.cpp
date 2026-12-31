@@ -79,6 +79,26 @@ int main() {
         check(kv_pool_fits_after(combined_short, 2) == 0, "combined rings + KV cannot double-spend VRAM");
     }
 
+    {
+        // The side session's reserve: ordinary takes leave it, the side session's own take may use it.
+        basalt::core::KvPool r;
+        r.set_budget(100);
+        r.add_reserve(20);
+        check(r.free() == 80 && r.free_side() == 100, "the reserve is kept from the ordinary view");
+        check(r.take(80) && r.free() == 0 && !r.take(1), "ordinary takes stop at the reserve");
+        check(r.free_side() == 20 && r.take(15, true) && r.free_side() == 5, "the side session takes from the reserve");
+        check(!r.take(6, true) && r.take(5, true) && r.free_side() == 0, "the side session stops at the budget");
+        r.give(10, true);
+        check(r.free() == 0 && r.free_side() == 10, "what the side session gives back is its reserve again");
+        r.give(40);
+        check(r.free() == 40 && r.free_side() == 50, "ordinary gives free ordinary bytes past what the side session still has to take");
+        r.give(1000, true);
+        check(r.taken() == 0, "a side give never goes below zero");
+        basalt::core::KvPool none;
+        none.set_budget(10);
+        check(none.free() == none.free_side() && none.take(10), "without a reserve the two views are the same");
+    }
+
     if (fails == 0) std::printf("kv_pool_test: ok\n");
     return fails == 0 ? 0 : 1;
 }

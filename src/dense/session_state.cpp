@@ -197,6 +197,10 @@ void Session::kv_trim(int64_t positions) {
     st_.pooled.trim(positions, m_.kv_pool);
 }
 
+void Session::set_side(int64_t positions) {
+    if (!st_.pooled.empty()) st_.pooled.set_side(m_.kv_pool, std::min<int64_t>(positions, m_.o.max_context));
+}
+
 std::string Session::kv_pool_line() const {
     if (st_.pooled.empty()) return {};
     char line[200];

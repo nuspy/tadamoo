@@ -177,6 +177,7 @@ public:
     // session_state.cpp
     model::Result kv_back(int64_t positions) override;
     void kv_trim(int64_t positions) override;
+    void set_side(int64_t positions) override;
     std::string kv_pool_line() const override;
     int kv_fits_after(int64_t positions, const ModelSession& freed) override;
     uint64_t kv_room_wanted(int64_t) override;

@@ -138,6 +138,7 @@ public:
     const SessionState& kv_state(size_t& i) const;
     Result kv_back(int64_t positions) override;
     void kv_trim(int64_t positions) override;
+    void set_side(int64_t positions) override;
     std::string kv_pool_line() const override;
     int kv_fits_after(int64_t positions, const ModelSession& freed) override;
     size_t cells_bytes(int64_t positions) const override;

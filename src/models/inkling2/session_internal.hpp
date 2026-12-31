@@ -342,6 +342,9 @@ public:
         cells_valid_ = std::min(cells_valid_, std::max<int64_t>(positions, 0));
         if (positions < backed_) trim_to(kept_positions(positions, kv_step(), 0, m_.context()));
     }
+    void set_side(int64_t positions) override {
+        for (int c = 0; c < m_.cards(); ++c) pooled_[c].set_side(m_.kv_pool(c), std::min<int64_t>(positions, m_.context()));
+    }
     std::string kv_pool_line() const override;
     int kv_fits_after(int64_t positions, const ModelSession& freed) override;
     uint64_t kv_room_wanted(int64_t positions) override;

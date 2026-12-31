@@ -245,7 +245,7 @@ model::Result Session::kv_back(int64_t positions) {
             }
             return {};
         }
-        if (!pooled_.usable() || pooled_.growth(want) > m_.kv_pool().pool.free() || !tier || tier->frozen() ||
+        if (!pooled_.usable() || pooled_.growth(want) > pooled_.room(m_.kv_pool()) || !tier || tier->frozen() ||
             tier->main_card_homes() > 0 || attempt == 3 || lent_all) {
             if (lent && tier) {
                 std::string r;
@@ -301,6 +301,8 @@ void Session::kv_room_take() {
 }
 
 // a slot that holds nothing gives back its rings, logits and window graphs (their memory is counted in the pool's)
+void Session::set_side(int64_t positions) { pooled_.set_side(m_.kv_pool(), std::min<int64_t>(positions, m_.context())); }
+
 void Session::kv_trim(int64_t positions) {
     cells_valid_ = std::min(cells_valid_, std::max<int64_t>(positions, 0));
     if (pooled_.empty()) return;

@@ -3,7 +3,7 @@
  "project": "basalt",
  "title": "LoRA in Basalt-Plus",
  "intro": "Gli adapter LoRA nel motore sono fatti, esperti compresi. L'addestramento vero è in corso. In fondo ci sono anche gli altri task del progetto, fatti e da fare. Tocca una voce per le note.",
- "stamp": "31/12/2026 03:43",
+ "stamp": "31/12/2026 03:52",
  "groups": [
   {
    "id": "engine",
@@ -3853,14 +3853,18 @@
   {
    "id": "rm186",
    "num": 186,
-   "group": "todo",
-   "status": "none",
+   "group": "done",
+   "status": "done",
    "branch": "",
    "title": "Riserva di celle per la sessione tecnica nei modelli a pool",
-   "summary": "30 dicembre, tua risposta: nei modelli con KV a pool una piccola riserva garantisce che la sessione tecnica non faccia mai parcheggiare una conversazione.",
-   "solved": [],
+   "summary": "30 dicembre, tua risposta: nei modelli con KV a pool una piccola riserva garantisce che la sessione tecnica non faccia mai parcheggiare una conversazione. 31 dicembre notte, fatto: il pool KV tiene da parte le pagine del contesto della sessione tecnica (`KvPool::add_reserve`); le altre sessioni vedono il pool meno la riserva, la sessione tecnica lo vede tutto, e quello che restituisce torna alla riserva. Scritto per tutti i modelli a pool: Muse, Mistral 5, Inkling 2, Gemma 4, DeepSeek 4.1, Hy4-flash e i modelli densi; il motore avvisa la sessione dello slot laterale all'avvio (`ModelSession::set_side`). ERNIE e Qwen4 hanno una memoria propria e non sono toccati. Provato: test CPU del pool (`kv_pool_test`), test GPU di `PooledKv` con riserva (`elastic_array_test`), e sul motore vero con Muse Uncensored lo slot laterale (4 passi su 4, chiamate di 0,15 s accanto a una risposta di 3,3 s) e tre slot insieme (4 su 4). NON provato il caso del pool pieno su un modello vero: con la VRAM libera di questo PC il pool di Muse copre tutti gli slot per intero, quindi la riserva non entra mai in gioco; gli altri modelli a pool non hanno un pacco qui.",
+   "solved": [
+    "La sessione tecnica non può più far parcheggiare una conversazione per mancanza di celle nel pool."
+   ],
    "decisions": [],
-   "risks": []
+   "risks": [
+    "Provata solo la parte che non cambia il comportamento a pool non pieno (Muse) e la logica del pool nei test; gli altri sei modelli a pool compilano ma non sono provati su un pacco."
+   ]
   },
   {
    "id": "rm187",

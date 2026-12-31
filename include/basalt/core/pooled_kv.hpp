@@ -74,6 +74,13 @@ public:
     /// cells. Returns the stride, 0 with `err` when the range cannot be reserved.
     int64_t add_cells(const std::vector<uint64_t>& per_cell, int64_t cells, std::vector<void*>& at, std::string& err,
                       bool host_vmm = false);
+    /// Makes this the side session's cache: the pool keeps the pages of `positions` positions (and what the session counts
+    /// beside its pages) for it alone, and its pages come from them first, so it is never refused for a pool the others
+    /// filled. Call once the caches are added.
+    void set_side(SharedKvPool& shared, int64_t positions);
+    bool side() const { return side_; }
+    /// What this session can still take from `shared`'s pool: the reserve counts for the side session only.
+    uint64_t room(const SharedKvPool& shared) const { return side_ ? shared.pool.free_side() : shared.pool.free(); }
     /// The stride of the first add_cells range (0: none).
     int64_t stride() const { return stride_; }
     /// A region of `bytes` (a session's recurrent state and window buffers) backed whole while any position is: by the
@@ -122,6 +129,7 @@ private:
     std::vector<uint64_t> cell_, fixed_;   // per array: its bytes a position, or (cell 0) its whole bytes
     int64_t backed_ = 0, stride_ = 0;
     uint64_t unmapped_ = 0;
+    bool side_ = false;
 };
 
 }  // namespace basalt::core

@@ -13,6 +13,9 @@ one. It builds on [batched decoding](batching.md): the rounds, the driver and th
   and logits) are a fixed region of the pool (`core::PooledKv::add_fixed`), mapped with its first position and given back
   with its last; its window graphs go with them and are counted in the pool's budget meanwhile (`PooledKv::set_unmapped`).
   Rows that live only until a window's commit (the dense stack's GDN rows) sit in the model-wide window scratch.
+- **The side slot's reserve.** The technical session (`--side-context`) never makes a conversation leave the card: the pool keeps the pages of its
+  context aside (`ModelSession::set_side`, `PooledKv::set_side`, `KvPool::add_reserve`). Other sessions see the pool less that reserve
+  (`KvPool::free`), the side session sees all of it (`free_side`), and what it gives back returns to the reserve.
 - **Cells in one range.** The dense stack lays a session's per-position caches out side by side in one range
   (`PooledKv::add_cells`): every KV kernel takes the cell stride (`kernels::KvInt8::cs`, `kv_cells.cuh`), and the range maps
   one allocation granule for every granule's worth of positions, not one granule of every cache. A running slot costs its

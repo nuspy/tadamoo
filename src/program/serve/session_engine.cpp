@@ -39,6 +39,7 @@ int SessionRuntime::init_before_input() {
         bs.resize((size_t) o.batch);
         slot_sampling.resize((size_t) o.batch);
         side_slot = basalt::program::slot_contexts::side_index(o.batch, o.side_context);
+        if (side_slot >= 0) sessions_[(size_t) side_slot]->set_side(std::min(o.side_context, o.max_context));
     }
     conversations.emplace((size_t) o.conversation_cache_mib << 20, (size_t) o.conversation_cache_slots,
                           o.conversation_cache_eviction == CommonOptions::ConversationEviction::Value);

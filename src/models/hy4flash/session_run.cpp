@@ -390,10 +390,10 @@ bool Session::ensure_positions(int64_t positions, std::string& err) {
             core::SharedKvPool& pool = m_.kv_pool(c);
             const uint64_t need = pk_[(size_t) c].growth(positions);
             const std::lock_guard<std::mutex> lk(pool.mu);
-            if (need > pool.pool.free()) {
+            if (need > pk_[(size_t) c].room(pool)) {
                 grow_failed_ = true;
                 err = "the KV pool has no room for " + std::to_string(positions) + " positions in this slot (card " + std::to_string(c) +
-                      ": " + std::to_string(pool.pool.free() >> 20) + " MiB free, " + std::to_string(need >> 20) + " MiB needed)";
+                      ": " + std::to_string(pk_[(size_t) c].room(pool) >> 20) + " MiB free, " + std::to_string(need >> 20) + " MiB needed)";
                 return false;
             }
         }
@@ -410,7 +410,7 @@ bool Session::ensure_positions(int64_t positions, std::string& err) {
                 err = "the latent caches cannot be mapped: " + e;
                 return false;
             }
-            if (!ok && pk_[(size_t) c].growth(positions) > m_.kv_pool(c).pool.free()) {   // the pool is short: refused
+            if (!ok && pk_[(size_t) c].growth(positions) > pk_[(size_t) c].room(m_.kv_pool(c))) {   // the pool is short: refused
                 grow_failed_ = true;
                 err = e;
                 return false;

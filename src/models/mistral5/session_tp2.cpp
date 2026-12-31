@@ -280,8 +280,9 @@ bool Session::ensure_tp2(int64_t positions, bool& refused, std::string& err) {
     for (int r = 0; r < 2; ++r) {
         core::SharedKvPool& pool = m_.kv_pool(r);
         const std::lock_guard<std::mutex> lk(pool.mu);
-        const uint64_t need = (r == 0 ? pk_ : r1_.pk).growth(positions);
-        if (need > pool.pool.free()) {
+        const core::PooledKv& rank_pk = r == 0 ? pk_ : r1_.pk;
+        const uint64_t need = rank_pk.growth(positions);
+        if (need > rank_pk.room(pool)) {
             refused = true;
             err = "tensor-mode KV pool has no room for " + std::to_string(positions) + " positions on rank " + std::to_string(r);
             return false;

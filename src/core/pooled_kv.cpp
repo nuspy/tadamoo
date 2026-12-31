@@ -144,10 +144,10 @@ bool PooledKv::back(int64_t positions, SharedKvPool& shared, void* stream, bool&
     for (size_t i = 0; i < arrays_.size(); ++i)
         if (!arrays_[i]->host_vmm())
             grow += arrays_[i]->growth(want_bytes(cell_[i], fixed_[i], positions, arrays_[i]->capacity()));
-    if (!shared.pool.take(grow)) {
+    if (!shared.pool.take(grow, side_)) {
         refused = true;
         err = "the KV pool has no room for " + std::to_string((long long) positions) + " positions (" +
-              std::to_string(shared.pool.free() >> 20) + " MiB free, " + std::to_string(grow >> 20) + " MiB needed)";
+              std::to_string(room(shared) >> 20) + " MiB free, " + std::to_string(grow >> 20) + " MiB needed)";
         return false;
     }
     uint64_t got = 0;
@@ -159,7 +159,7 @@ bool PooledKv::back(int64_t positions, SharedKvPool& shared, void* stream, bool&
         if (!arrays_[done]->host_vmm()) got += arrays_[done]->backed() - before;
         if (!ok) break;
     }
-    if (got + extra < grow) shared.pool.give(grow - got - extra);
+    if (got + extra < grow) shared.pool.give(grow - got - extra, side_);
     if (!ok) {
         // the caches this call grew give their new pages back, so every cache backs `backed_` positions again (a failed
         // first back keeps nothing a trim would not reach)
@@ -169,8 +169,8 @@ bool PooledKv::back(int64_t positions, SharedKvPool& shared, void* stream, bool&
             arrays_[i]->trim(want_bytes(cell_[i], fixed_[i], backed_, arrays_[i]->capacity()), &shared.reservoir);
             if (!arrays_[i]->host_vmm()) undone += had - arrays_[i]->backed();
         }
-        shared.pool.give(undone);
-        if (backed_ == 0) shared.pool.give(extra);
+        shared.pool.give(undone, side_);
+        if (backed_ == 0) shared.pool.give(extra, side_);
         refused = true;
         err = "the KV cells could not be mapped (" + err + ")";
         return false;
@@ -189,8 +189,15 @@ void PooledKv::trim(int64_t positions, SharedKvPool& shared) {
         arrays_[i]->trim(want_bytes(cell_[i], fixed_[i], positions, arrays_[i]->capacity()), &shared.reservoir);
         if (!arrays_[i]->host_vmm()) freed += before - arrays_[i]->backed();
     }
-    shared.pool.give(freed + (positions == 0 ? unmapped_ : 0));
+    shared.pool.give(freed + (positions == 0 ? unmapped_ : 0), side_);
     backed_ = positions;
+}
+
+void PooledKv::set_side(SharedKvPool& shared, int64_t positions) {
+    const std::lock_guard<std::mutex> lk(shared.mu);
+    if (side_) return;
+    side_ = true;
+    shared.pool.add_reserve(pages_growth(positions) + unmapped_);
 }
 
 uint64_t PooledKv::backing() const {
@@ -217,7 +224,8 @@ uint64_t PooledKv::pool_held() const {
 int PooledKv::fits_after(int64_t positions, const SharedKvPool& shared, const PooledKv& freed) const {
     if (arrays_.empty()) return -1;
     const std::lock_guard<std::mutex> lk(shared.mu);
-    const KvCardNeed card{positions > backed_ ? growth(positions) : 0, shared.pool.free(), freed.pool_held()};
+    // what the side session gives back returns to its reserve, which no other session can take
+    const KvCardNeed card{positions > backed_ ? growth(positions) : 0, room(shared), freed.side_ && !side_ ? 0 : freed.pool_held()};
     return kv_pool_fits_after(&card, 1);
 }
 

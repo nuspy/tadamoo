@@ -35,18 +35,32 @@ public:
     void set_budget(uint64_t bytes) { budget_ = bytes; }
     uint64_t budget() const { return budget_; }
     uint64_t taken() const { return taken_; }
-    uint64_t free() const { return taken_ < budget_ ? budget_ - taken_ : 0; }
-    /// Counts `bytes` as mapped; false, with nothing counted, when fewer than that are free.
-    bool take(uint64_t bytes) {
-        if (bytes > free()) return false;
+    /// What an ordinary session can still take: the reserve is the side session's (add_reserve) until it holds it.
+    uint64_t free() const {
+        const uint64_t left = free_side(), kept = reserve_ > side_taken_ ? reserve_ - side_taken_ : 0;
+        return left > kept ? left - kept : 0;
+    }
+    /// What the side session can still take: the reserve included.
+    uint64_t free_side() const { return taken_ < budget_ ? budget_ - taken_ : 0; }
+    /// Adds bytes only the side session takes while the others would leave the pool short.
+    void add_reserve(uint64_t bytes) { reserve_ += bytes; }
+    uint64_t reserve() const { return reserve_; }
+    /// Counts `bytes` as mapped; false, with nothing counted, when fewer than that are free (to the side session, the
+    /// reserve counts as free).
+    bool take(uint64_t bytes, bool side = false) {
+        if (bytes > (side ? free_side() : free())) return false;
         taken_ += bytes;
+        if (side) side_taken_ += bytes;
         return true;
     }
     /// Counts `bytes` as given back (never more than are taken).
-    void give(uint64_t bytes) { taken_ -= bytes < taken_ ? bytes : taken_; }
+    void give(uint64_t bytes, bool side = false) {
+        taken_ -= bytes < taken_ ? bytes : taken_;
+        if (side) side_taken_ -= bytes < side_taken_ ? bytes : side_taken_;
+    }
 
 private:
-    uint64_t budget_ = 0, taken_ = 0;
+    uint64_t budget_ = 0, taken_ = 0, reserve_ = 0, side_taken_ = 0;
 };
 
 }  // namespace basalt::core
