@@ -36,6 +36,7 @@ ORIGINS = ("said", "inferred", "confirmed", "manual")
 RANK = {"manual": 3, "confirmed": 3, "said": 2, "inferred": 1}
 SETTINGS_FILE = "memory-settings.json"
 STORE_FILE = "memories.bin"
+SETTINGS_FORMAT = 2                             # 1 kept every value, the untouched ones too, when the recent days were 14
 MAX_LOG = 100
 MAX_QUEUE = 200
 MAX_RUNS = 40                                   # readings of the person's messages kept, newest last
@@ -48,7 +49,7 @@ CORE = {"high": 2, "highest": 6}                # items of a section put in at t
 
 DEFAULTS: Dict[str, Any] = {
     "learn_long": True, "learn_short": True, "use_long": True, "use_short": True,
-    "short_days": 14, "long_days": 0,            # how far back the notes put in an answer go (0: no limit); older ones are found only when asked for
+    "short_days": 21, "long_days": 0,            # how far back the notes put in an answer go (0: no limit); older ones are found only when asked for
     "cloud_ok": False,                           # also put the notes in a request that goes to a provider other than this PC's own model
     "weights": {**{s: ("low" if s in INFERRED_SECTIONS else "normal") for s in LONG_SECTIONS}, **{s: "normal" for s in SHORT_SECTIONS}},
 }
@@ -174,6 +175,8 @@ class PersonalMemory:
                 for k, hi in (("short_days", 36500), ("long_days", 36500)):
                     if isinstance(raw.get(k), int) and not isinstance(raw.get(k), bool) and 0 <= raw[k] <= hi:
                         out[k] = raw[k]
+                if raw.get("format", 1) < 2 and out["short_days"] == 14:
+                    out["short_days"] = DEFAULTS["short_days"]
                 if isinstance(raw.get("weights"), dict):
                     out["weights"].update({s: w for s, w in raw["weights"].items() if s in out["weights"] and w in WEIGHTS})
             self._settings, self._settings_stamp = out, stamp
@@ -204,7 +207,7 @@ class PersonalMemory:
                     new["weights"][s] = w
             self.dir.mkdir(parents=True, exist_ok=True)
             tmp = self.settings_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(new, indent=1), encoding="utf-8")
+            tmp.write_text(json.dumps({**new, "format": SETTINGS_FORMAT}, indent=1), encoding="utf-8")
             os.replace(tmp, self.settings_path)
             self._settings = None
             return self.settings()
@@ -298,6 +301,7 @@ class PersonalMemory:
                 raise PersonalMemoryError("that note is not there any more")
             item = dict(items[item_id])
             if text is not None:
+                item.pop("parts", None)                          # a new text is not made of the former notes any more
                 item["text"] = clean_text(text)
             if section is not None:
                 self._check(item["kind"], section)
@@ -342,13 +346,28 @@ class PersonalMemory:
             items, gone, kept = {}, [], 0
             for key, item in data["items"].items():
                 mine = [c for c in item.get("conversations") or [] if isinstance(c, str)]
-                if conv not in mine:
+                if conv in mine and item.get("parts"):           # made of several notes: only what this conversation taught goes
+                    left = self._parts_without(item["parts"], conv)
+                    if len(left) == len(item["parts"]):
+                        items[key] = {**item, "parts": left, "conversations": [c for c in mine if c != conv]}
+                        kept += 1
+                        continue
+                    gone.append(key)
+                    if not item.get("promoted_from"):
+                        for part in left:
+                            back = {**part, "id": f"pm_{uuid.uuid4().hex[:12]}"}
+                            items[back["id"]] = back
+                            kept += 1
+                elif conv not in mine:
                     items[key] = item
                 elif len(mine) == 1:
                     gone.append(key)
                 else:
                     items[key] = {**item, "conversations": [c for c in mine if c != conv]}
                     kept += 1
+            for key, item in items.items():
+                if item.get("promoted") in gone:                 # the lasting note went: this one is looked at again
+                    items[key] = {k: v for k, v in item.items() if k not in ("promoted", "weighed")}
             queued = len(data["queue"]) - len(queue)
             runs = [r for r in data.get("runs") or [] if r.get("conversation") != conv]
             if queued or gone or kept or len(runs) != len(data.get("runs") or []):
@@ -356,6 +375,92 @@ class PersonalMemory:
                 data["log"] = [line for line in data["log"] if line.get("id") not in set(gone)]
                 self._write(data)
             return {"queued": queued, "notes": len(gone), "kept": kept, "ids": gone}
+
+    @staticmethod
+    def _parts_without(parts: List[Dict[str, Any]], conv: str) -> List[Dict[str, Any]]:
+        out = []
+        for p in parts:
+            mine = p.get("conversations") or []
+            if conv not in mine:
+                out.append(p)
+            elif len(mine) > 1:
+                out.append({**p, "conversations": [c for c in mine if c != conv]})
+        return out
+
+    @staticmethod
+    def _parts(notes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """The notes as they were learned: a note made of others gives its own parts."""
+        return [{k: v for k, v in p.items() if k not in ("id", "parts", "promoted", "promoted_from", "weighed")} for n in notes for p in (n.get("parts") or [n])]
+
+    def _made_of(self, notes: List[Dict[str, Any]], kind: str, section: str, text: str, origin: str, confidence: float) -> Dict[str, Any]:
+        parts, now = self._parts(notes), self.clock()
+        return {"id": f"pm_{uuid.uuid4().hex[:12]}", "kind": kind, "section": section, "text": clean_text(text), "origin": origin, "confidence": confidence,
+                "created": min(n["created"] for n in notes), "updated": now, "seen": max(n["seen"] for n in notes), "mentions": sum(n.get("mentions", 1) for n in notes),
+                "source": notes[-1].get("source", ""), "conversations": list(dict.fromkeys(c for p in parts for c in p.get("conversations") or [])), "parts": parts, "weighed": now}
+
+    def join(self, ids: List[str], text: str) -> Dict[str, Any]:
+        """Several notes of one kind become one; their former texts stay inside it."""
+        with self._lock:
+            data = dict(self._read())
+            items = dict(data["items"])
+            notes = sorted((items[i] for i in ids if i in items), key=lambda n: n["seen"])
+            if len(notes) != len(ids) or len({n["kind"] for n in notes}) != 1:
+                raise PersonalMemoryError("those notes cannot be joined")
+            best = max(notes, key=lambda n: RANK[n["origin"]])
+            new = self._made_of(notes, notes[-1]["kind"], notes[-1]["section"], text, best["origin"], best["confidence"])
+            promoted = [n["promoted"] for n in notes if n.get("promoted")]
+            if promoted:
+                new["promoted"] = promoted[-1]
+            if any(n.get("promoted_from") for n in notes):
+                new["promoted_from"] = [i for n in notes for i in n.get("promoted_from") or []]
+            for i in ids:
+                del items[i]
+            for key, item in items.items():
+                if item.get("promoted") in ids:
+                    items[key] = {**item, "promoted": new["id"]}
+            items[new["id"]] = new
+            data["items"] = items
+            self._write(data)
+            return dict(new)
+
+    def promote(self, ids: List[str], section: str, text: str, origin: str, confidence: float) -> Dict[str, Any]:
+        """A long-term note made of short-term ones, which stay and point to it."""
+        with self._lock:
+            data = dict(self._read())
+            items = dict(data["items"])
+            notes = sorted((items[i] for i in ids if i in items), key=lambda n: n["seen"])
+            if len(notes) != len(ids) or not notes:
+                raise PersonalMemoryError("those notes are not there any more")
+            same = self._same(items.values(), "long", section, clean_text(text))
+            if same is None:
+                new = {**self._made_of(notes, "long", section, text, origin, confidence), "promoted_from": list(ids)}
+            else:
+                new = same                                       # the long-term memory says it already
+            items[new["id"]] = new
+            for i in ids:
+                items[i] = {**items[i], "promoted": new["id"]}
+            data["items"] = items
+            self._write(data)
+            return dict(new)
+
+    def consolidated(self) -> Dict[str, Any]:
+        """The last round of tidying up: when it began, whether it goes on, how many notes it looked at, joined and kept for good."""
+        return dict(self._read().get("consolidated") or {})
+
+    def set_consolidated(self, open: bool, looked: int = 0, merged: int = 0, promoted: int = 0) -> None:
+        with self._lock:
+            data = dict(self._read())
+            now = dict(data.get("consolidated") or {})
+            if not now.get("open"):
+                now = {"at": self.clock(), "looked": 0, "merged": 0, "promoted": 0}
+            data["consolidated"] = {**now, "open": open, "looked": now["looked"] + looked, "merged": now["merged"] + merged, "promoted": now["promoted"] + promoted}
+            self._write(data)
+
+    def set_weighed(self, ids: Iterable[str]) -> None:
+        with self._lock:
+            data, now, wanted = dict(self._read()), self.clock(), set(ids)
+            data["items"] = {k: ({**i, "weighed": now} if k in wanted else i) for k, i in data["items"].items()}
+            self._write(data)
 
     def drop_queued(self, conversation: str) -> int:
         """The messages of one conversation that still wait to be learned from are dropped."""
@@ -491,14 +596,16 @@ class PersonalMemory:
         cfg, now = self.settings(), self.clock()
         use = {"long": cfg["use_long"], "short": cfg["use_short"]}
         days = {"long": cfg["long_days"], "short": cfg["short_days"]}
-        out = []
-        for item in self._read()["items"].values():
+        out, items = [], self._read()["items"]
+        for item in items.values():
             if not use[item["kind"]] or (kinds is not None and item["kind"] not in kinds):
                 continue
             if cfg["weights"].get(item["section"], "normal") == "off":
                 continue
             if not older and days[item["kind"]] and now - item["seen"] > days[item["kind"]] * 86400:
                 continue
+            if not older and item.get("promoted") in items and use["long"]:
+                continue                                         # the long-term note made of it says it
             out.append(item)
         return out
 

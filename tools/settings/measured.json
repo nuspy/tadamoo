@@ -1097,6 +1097,11 @@
    "file": "presets.json",
    "key": "presets.<preset>.settings.fx_lessons"
   },
+  "function.memory_consolidate": {
+   "default": "none",
+   "file": "presets.json",
+   "key": "presets.<preset>.settings.fx_memory_consolidate"
+  },
   "function.memory_extract": {
    "default": "none",
    "file": "presets.json",
@@ -2066,7 +2071,7 @@
    "key": "long_days"
   },
   "memory.short_days": {
-   "default": 14,
+   "default": 21,
    "file": "personal-memory/memory-settings.json",
    "key": "short_days"
   },
@@ -2710,15 +2715,30 @@
    "file": "side_uses.json",
    "key": "longform.on"
   },
+  "technical_job.memory_consolidate": {
+   "default": true,
+   "file": "side_uses.json",
+   "key": "memory_consolidate.on"
+  },
   "technical_job.memory_extract": {
    "default": true,
    "file": "side_uses.json",
    "key": "memory_extract.on"
   },
+  "technical_job.memory_consolidate.max_tokens": {
+   "default": 1500,
+   "file": "side_uses.json",
+   "key": "memory_consolidate.params.max_tokens"
+  },
   "technical_job.memory_extract.max_tokens": {
    "default": 900,
    "file": "side_uses.json",
    "key": "memory_extract.params.max_tokens"
+  },
+  "technical_job.memory_consolidate.timeout_s": {
+   "default": 120,
+   "file": "side_uses.json",
+   "key": "memory_consolidate.params.timeout_s"
   },
   "technical_job.memory_extract.timeout_s": {
    "default": 120,

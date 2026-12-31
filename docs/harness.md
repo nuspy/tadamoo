@@ -1564,7 +1564,7 @@ topics, projects). Each note has a section, a text of any length, an origin (`sa
 
 - **Storage.** `personal-memory/memories.bin` in the user data folder: AES-256-GCM, key derived (HMAC-SHA256) from the vault's `device.key` (DPAPI-wrapped), so the same protection and the same
   limit as the vault. The file also holds the queue of messages to learn from and the last 100 changes. `memory-settings.json` beside it (not secret) holds the switches: `learn_long`, `learn_short`,
-  `use_long`, `use_short`, `short_days` (default 14), `long_days` (default 0, no limit), `cloud_ok`, and a weight (`off`, `low`, `normal`, `high`, `highest`) for each section. **Learning and using are on by default for both memories; `cloud_ok` is off.** The file is one for the person, not per chat or project, so a switch applies to every conversation, new or running, and survives restarts.
+  `use_long`, `use_short`, `short_days` (default 21; a 14 saved by a version without `format` in the file was never chosen and counts as 21), `long_days` (default 0, no limit), `cloud_ok`, and a weight (`off`, `low`, `normal`, `high`, `highest`) for each section. **Learning and using are on by default for both memories; `cloud_ok` is off.** The file is one for the person, not per chat or project, so a switch applies to every conversation, new or running, and survives restarts.
   One process writes it (the server); each conversation process reads it again whenever the file changes, so a switch works on a running conversation.
 - **Learning.** `SessionManager` collects what the person writes in a turn (and the `search_web` queries run for it) and hands it to `MemoryWorker.offer` when the turn ends; a routine's conversation is
   excluded (`keep_out_of_memory`). The message is queued only if a memory learns. `MemoryWorker` runs a thread: when `gpu_free(svc)` is true (the model is loaded, nothing is served or queued, the last request
@@ -1573,6 +1573,10 @@ topics, projects). Each note has a section, a text of any length, an origin (`sa
   related notes already kept. `apply` refuses notes that look like a secret (long digit runs, long tokens, password/key words) or an order to an assistant (`ignore previous`, `you must`, tags, vault
   placeholders), cannot change or delete a note the person wrote or confirmed, clamps a guess to confidence 0.3-0.9 and counts a repeated note instead of adding it. A failed call leaves the queue for
   the next free moment; switching learning off drops what waited.
+- **Tidying up.** Once a day, with nothing waiting to be learned, the worker runs `memory_consolidate.py` in the technical session: batches of 16 notes not looked at since they last changed (short ones after a
+  third of `short_days` without a mention or after three mentions; learned long ones) with the kept notes they touch. The model may only `merge` (notes of one kind that say the same become one) and `promote` (a
+  long-term note made of short ones, which stay and point to it). Nothing is deleted by age. A joined or promoted note keeps its `parts` with their conversations, so forgetting a conversation takes out what it taught
+  and gives back the rest. Notes the person wrote or confirmed are never joined. The switch is Settings > technical session, `memory_consolidate`.
 - **Using.** `Recall.message(goal)` (`tadamoo/personal_memory.py`) is called by `BuiltAgent.retrieved_message` and joins the project notes in the same untrusted-data message at the tail of the
   conversation. Only notes of a memory that is on, in a section that is not `off`, and (for the short memory) seen within `short_days`, are candidates. Words are cut to five letters and matched; a match
   is *strong* with two shared words (or one rare word among ten or more notes). The weight of a section sets how many notes it gives (low 1 and only a strong match, normal 2, high 4, highest 8; high and

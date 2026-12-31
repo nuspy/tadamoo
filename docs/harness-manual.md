@@ -238,7 +238,7 @@ Besides the notes about a project, the assistant can keep two memories about **y
 - **Long-term memory:** what changes slowly. Sections: who you are, where you live, people, companies, business partners, character, tastes, interests,
   values, how you think, the foundations of your thinking, emotions, and one short card that sums you up. A note does not expire.
 - **Short-term memory:** what happened lately. Sections: facts, searches, topics, projects (the state of what you build in the Agentic coding tab). Notes are kept until you
-  delete them, but only those seen in the last 14 days (you can change the number) go into answers. To use older ones, ask the assistant to look further back:
+  delete them, but only those seen in the last 21 days (you can change the number) go into answers. To use older ones, ask the assistant to look further back:
   it then searches all of them (`recall_about_user`).
 - **Learning** (a switch for each memory). What you write is kept in an encrypted queue and, when the GPU has had nothing to do for a few seconds, a separate
   model call decides what is worth keeping and in which section. It reads only your own messages and the searches done for you, never an answer, a page, a file

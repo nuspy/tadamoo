@@ -193,6 +193,9 @@
     box.append(el("h3", "", T("me.log.title")));
     box.append(el("p", "help", w.waiting ? T("me.log.waiting", w.waiting) : T("me.log.none.waiting")));
     if (w.error) box.append(el("p", "mb-bad", T("me.log.error", w.error)));
+    const tidy = w.consolidation || {};
+    box.append(el("p", "help", tidy.at ? T("me.tidy.last", when(tidy.at), tidy.looked, tidy.merged, tidy.promoted) : T("me.tidy.never")));
+    if (tidy.error) box.append(el("p", "mb-bad", T("me.log.error", tidy.error)));
     const list = el("ul", "me-log");
     S.log.forEach(l => list.append(el("li", "", `${when(l.at)} · ${T("me.log." + l.what.replace(" ", "_"))} · ${T("me.sec." + l.section)}: ${l.text}`)));
     box.append(S.log.length ? list : el("p", "dim", T("me.log.empty")));

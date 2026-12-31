@@ -96,7 +96,7 @@ def test_the_memories_are_on_and_the_cloud_is_off_until_the_person_says_otherwis
     memory = make(tmp_path)
     s = memory.settings()
     assert all(s[k] for k in ("learn_long", "learn_short", "use_long", "use_short")) and not s["cloud_ok"]
-    assert s["short_days"] == 14 and s["long_days"] == 0
+    assert s["short_days"] == 21 and s["long_days"] == 0
     assert s["weights"]["emotions"] == "low" and s["weights"]["place"] == "normal"      # what is only guessed weighs little at first
     memory.set_settings({"use_long": False, "use_short": False})
     memory.add("long", "place", "Lives in Rome")
@@ -112,14 +112,14 @@ def test_settings_are_validated(tmp_path):
     out = memory.set_settings({"use_long": True, "weights": {"emotions": "high"}, "short_days": 30})
     assert out["use_long"] and out["weights"]["emotions"] == "high" and out["weights"]["place"] == "normal" and out["short_days"] == 30
     assert make(tmp_path).settings()["short_days"] == 30                                  # kept for the next process
-    assert DEFAULTS["short_days"] == 14                                                    # the defaults are never edited in place
+    assert DEFAULTS["short_days"] == 21                                                    # the defaults are never edited in place
 
 
-def test_the_short_memory_reaches_back_two_weeks_unless_the_person_asks_for_more(tmp_path):
+def test_the_short_memory_reaches_back_three_weeks_unless_the_person_asks_for_more(tmp_path):
     clock = Clock()
     memory = make(tmp_path, clock, use_short=True)
     old = memory.add("short", "projects", "Was building the inventory app with Flask")
-    clock.now += 20 * DAY
+    clock.now += 22 * DAY
     memory.add("short", "projects", "Is building the invoice tool with Django")
     assert [i["text"] for i in memory.eligible()] == ["Is building the invoice tool with Django"]
     assert {i["id"] for i in memory.eligible(older=True)} == {old["id"], memory.items()[0]["id"]}

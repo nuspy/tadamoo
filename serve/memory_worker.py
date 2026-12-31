@@ -1,7 +1,8 @@
 """Learning for the person's memories, in the background, only while the GPU has nothing else to do.
 
 The conversations hand over what the person wrote; this keeps it (encrypted) in a queue and, when no request has been served for a few
-seconds and the card is not busy with anything else, asks the loaded model what is worth remembering. It never loads a model and never
+seconds and the card is not busy with anything else, asks the loaded model what is worth remembering; once a day, with nothing waiting, it tidies up the notes
+(tadamoo/memory_consolidate.py). It never loads a model and never
 waits in front of a conversation: it looks again a little later.
 """
 from __future__ import annotations
@@ -11,6 +12,7 @@ import time
 from typing import Any, Callable, Dict, Optional
 
 from tadamoo import transcript
+from tadamoo.memory_consolidate import Consolidator
 from tadamoo.memory_extract import Extractor
 from tadamoo.personal_memory import PersonalMemory
 
@@ -44,6 +46,7 @@ class MemoryWorker:
                  retry_s: float = RETRY_S) -> None:
         self.memory, self.poll_s, self.retry_s = memory, poll_s, retry_s
         self.extractor = Extractor(memory, client, free)
+        self.consolidator = Consolidator(memory, client, free)
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
@@ -74,10 +77,13 @@ class MemoryWorker:
                 if self.extractor.pending() and self.extractor.step():
                     self._stop.wait(0.5)
                     continue
+                if not self.extractor.pending() and self.consolidator.step():
+                    self._stop.wait(0.5)
+                    continue
             except Exception as exc:                      # a damaged file or a bug stops one round, not the server
                 self.extractor.error = f"{type(exc).__name__}: {exc}"[:200]
             self._stop.wait(self.retry_s if self.extractor.error else self.poll_s)
 
     def status(self) -> Dict[str, Any]:
         return {"waiting": self.memory.queue_len(), "error": self.extractor.error, "last": self.extractor.last or None,
-                "last_run": self.extractor.last_run}
+                "last_run": self.extractor.last_run, "consolidation": self.consolidator.status()}

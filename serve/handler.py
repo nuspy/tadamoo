@@ -5067,7 +5067,7 @@ def make_handler(target, remote: bool = False, engine: bool = False):
                 from tadamoo.llm import client_for
                 endpoint = f"http://127.0.0.1:{self.server.server_address[1]}"
                 worker = MemoryWorker(self._personal(), lambda: client_for("memory", TadamooClient(base_url=endpoint, api_key=svc.api_key or None)),
-                                      lambda: gpu_free(svc, mine=worker.extractor.last))
+                                      lambda: gpu_free(svc, mine=max(worker.extractor.last, worker.consolidator.last)))
                 _MEM_WORKER = worker
                 worker.start()
             return _MEM_WORKER

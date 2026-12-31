@@ -249,7 +249,7 @@ Oltre alle note su un progetto, l'assistente può tenere due memorie su **di te*
 - **Memoria a lungo termine:** ciò che cambia lentamente. Sezioni: chi sei, dove vivi, persone, aziende, partner economici, carattere, gusti, interessi, valori,
   come pensi, i fondamenti del tuo pensiero, emozioni, e una breve scheda che ti riassume. Una nota non scade.
 - **Memoria a breve termine:** ciò che è successo da poco. Sezioni: fatti, ricerche, argomenti, progetti (lo stato di ciò che costruisci nella scheda Agentic coding). Le
-  note restano finché non le cancelli, ma nelle risposte entrano solo quelle viste negli ultimi 14 giorni (il numero si cambia). Per usare le più vecchie chiedi
+  note restano finché non le cancelli, ma nelle risposte entrano solo quelle viste negli ultimi 21 giorni (il numero si cambia). Per usare le più vecchie chiedi
   all'assistente di guardare più indietro: allora cerca in tutte (`recall_about_user`).
 - **Imparare** (un interruttore per ogni memoria). Ciò che scrivi resta in una coda cifrata e, quando la GPU non ha avuto nulla da fare per qualche secondo, una
   chiamata separata al modello decide cosa vale la pena tenere e in quale sezione. Legge solo i tuoi messaggi e le ricerche fatte per te, mai una risposta, una pagina,
