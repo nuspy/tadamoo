@@ -218,9 +218,12 @@ def test_a_message_that_asks_for_nothing_is_not_checked_and_a_failed_writer_does
 
 def test_the_calls_are_listed_short_and_a_long_list_keeps_its_start_and_end():
     from types import SimpleNamespace as NS
-    done = lambda name, **args: NS(tool_name=name, arguments=args, is_error=False)      # noqa: E731
+    done = lambda name, **args: NS(tool_name=name, arguments=args, is_error=False, output=None)      # noqa: E731
     one = completion.call_lines([done("shell_command", command="pip   install\nmteb"), done("write_file", path="a.txt", content="x" * 5000)])
-    assert one.splitlines() == ["shell_command: pip install mteb", "write_file: a.txt"]
+    assert one.splitlines() [0] == "shell_command: pip install mteb"
+    assert one.splitlines()[1].startswith('write_file: a.txt {"content": "xxx') and " [...] xxx" in one and len(one) < 600          # what was written, by its start and its end
+    ran = NS(tool_name="shell_command", arguments={"command": "pytest"}, is_error=True, output='{"exit_code": 1, "stdout": "1 failed", "stderr": "", "blocked": false}')
+    assert completion.call_lines([ran]) == "shell_command (failed): pytest\n    returned: exit_code: 1; stdout: 1 failed"               # what came back, without the empty fields
     many = completion.call_lines([done("shell_command", command=f"c{i}") for i in range(100)]).splitlines()
     assert len(many) == completion.LINES_HEAD + 1 + completion.LINES_TAIL and "40 calls left out" in many[completion.LINES_HEAD] and many[0].endswith("c0") and many[-1].endswith("c99")
 
@@ -249,7 +252,7 @@ def test_the_line_about_the_work_counts_the_calls_and_the_last_command_and_does_
     agent.run("now write b")                                                # a second request: its line and its list count its own calls, not the conversation's
     work, calls = seen[-1]
     assert "1 tool calls (0 failed)" in work and "1 file writes or edits" in work and "0 commands run" in work
-    assert calls.strip() == "write_file: b.txt"
+    assert calls.startswith("write_file: b.txt") and "a.txt" not in calls and "returned: " in calls
 
 
 def test_a_file_given_to_the_person_counts_as_a_file_written_and_the_mission_card_names_commands_and_deliveries(tmp_path):

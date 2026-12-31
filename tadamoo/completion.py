@@ -1,7 +1,7 @@
 """Is the request met, and was it followed as written? The one check made when the agent says it is done, while "work until done" is on.
 
 When a request starts, the technical session writes down what it asks to be reached: a few outcomes that can be checked, kept with the mission
-(the objective). When the agent says it is done, the technical session reads the request, that objective, the calls the agent made (the
+(the objective). When the agent says it is done, the technical session reads the request, that objective, the calls the agent made with what they returned (the
 evidence of its work), a line that counts them and the answer, and says yes, or no with the one thing it found: a part still missing, or
 something the request names literally (a tool, a version, a format, a "do not") that a call replaced or went against. It verifies; it does not
 ask for the work again: a no reaches the agent once, as a note that says what was found, tells it to say why if the check is mistaken and to
@@ -24,23 +24,26 @@ from tadamoo.side import side_context, side_extra_for
 log = logging.getLogger("tadamoo.completion")
 
 ANSWER_TOKENS = 160
-ARG_CHARS = 240
+ARG_CHARS = 400                                                  # of what each call was given: its start and its end
+RESULT_CHARS = 420                                               # of what each call returned: its start and its end
 LINES_HEAD, LINES_TAIL = 10, 50
-REQUEST_CHARS, CALLS_CHARS, ANSWER_CHARS = 6000, 6000, 12000      # the most of each text the reader is given, when its window has the room
+REQUEST_CHARS, CALLS_CHARS, ANSWER_CHARS = 6000, 24000, 12000     # the most of each text the reader is given, when its window has the room
 MIN_ROOM = 2000                                                  # a window with less room than this for the three texts cannot judge them
 SYSTEM = (
     "You verify the final answer of an AI agent against what the person asked. You are given the request, sometimes the objective (the outcomes the request asks for, "
-    "written when the work began), the calls the agent made, a line that counts them, and the final answer. Follow these steps in order.\n"
+    "written when the work began), the calls the agent made, each with the start and the end of what it returned, a line that counts them, and the final answer. Follow these steps in order.\n"
     "Step 1. Read the final answer first. Whatever it openly leaves to the person is settled and is never a reason for a no: a part it stopped to ask about before going on "
     "(which file or version, whether to overwrite or delete, what to use when something is not there); a part it says plainly that it did not do or could not do, and why, "
     "also when it offers something else in its place and says so; a name the request had plainly misspelled, when it corrected it and says so. On those the next word is the person's.\n"
     "Step 2. For everything else judge the result, by the evidence: what a call shows as done (a file written, a command that ran, a file given to the person) is done, "
-    "also when the answer does not repeat it. Check each outcome of the objective, and each thing the request names literally: a tool or package, a version, a date, a unit, "
+    "also when the answer does not repeat it. A result counts more than the answer: read what each call returned, the last one on the same thing above all, and compare it with what the answer "
+    "claims (tests said to pass, a file said to hold something, a number, a message said to be sent). A failure that a later call put right is settled. Check each outcome of the objective, and each thing the request names literally: a tool or package, a version, a date, a unit, "
     "a file name, an output format, a parameter, something it says not to do.\n"
     "Step 3. Answer 'no: ' followed by the one thing you found, in under 40 words, only in these cases. One: part of what was asked was not done, or was only promised, "
     "the answer does not say so, and more work by the agent can supply it. Two: a call shows that something the request names was replaced by something else or done against "
     "the request, in a way more work can put right, and the answer does not say so; name it with the request's own words and say what was done instead. "
-    "Three: the answer says that a named tool, package, version or format was replaced by another one and gives the result as done. In every other case answer yes.\n"
+    "Three: the answer says that a named tool, package, version or format was replaced by another one and gives the result as done. "
+    "Four: a result shows that something the answer gives as done or true is not (it failed, it is missing, the value is another one), and the answer does not say so. In every other case answer yes.\n"
     "Write exactly two lines and nothing else. First line: 'left to the person: ' and, in a few words, the parts the answer stopped to ask about or says it did not or could not do "
     "(or 'none'). Second line: 'verdict: yes', or 'verdict: no: ' and the one thing found. A part named on the first line can never be the thing found on the second.\n"
     "Never answer no for how the work was done (more steps or checks than asked, another order, several messages), for a limit already broken that more work cannot undo, "
@@ -116,15 +119,37 @@ def note(found: str) -> str:
 
 
 def call_lines(calls: List[Any]) -> str:
-    """One short line per call that ran: the tool, what it was given and whether it failed. A long list keeps its start and its end."""
+    """For each call that ran, a short line with the tool, what it was given and whether it failed, and under it the start and the end of what it
+    returned. A long list keeps its start and its end."""
     lines = []
     for c in calls:
         args = c.arguments if isinstance(c.arguments, dict) else {}
-        shown = args.get("command") or args.get("path") or json.dumps(args, ensure_ascii=False, default=str)
-        lines.append(f"{c.tool_name}{' (failed)' if c.is_error else ''}: {' '.join(str(shown).split())[:ARG_CHARS]}")
+        first = args.get("command") or args.get("path") or ""
+        rest = {k: v for k, v in args.items() if v is not first and v not in (None, "", [], {})}
+        shown = " ".join(p for p in (str(first), json.dumps(rest, ensure_ascii=False, default=str) if rest else "") if p) or "{}"
+        lines.append(f"{c.tool_name}{' (failed)' if c.is_error else ''}: {ends(shown, ARG_CHARS)}{result_line(c.output)}")
     if len(lines) > LINES_HEAD + LINES_TAIL:
         lines = lines[:LINES_HEAD] + [f"... {len(lines) - LINES_HEAD - LINES_TAIL} calls left out ..."] + lines[-LINES_TAIL:]
     return "\n".join(lines)
+
+
+def ends(text: str, cap: int) -> str:
+    """The text on one line: whole, or its start and its end."""
+    text = " ".join(text.split())
+    return text if len(text) <= cap else f"{text[:cap // 2]} [...] {text[-(cap // 2):]}"
+
+
+def result_line(output: Any) -> str:
+    """What a call returned, on a line of its own under the call: the start and the end of a long text. Empty fields and what only repeats that it went well are left out."""
+    if isinstance(output, str) and output.lstrip().startswith("{"):
+        try:
+            output = json.loads(output)
+        except ValueError:
+            pass
+    if isinstance(output, dict):
+        output = "; ".join(f"{k}: {v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, default=str)}" for k, v in output.items() if v not in (None, "", False, [], {}) or k == "exit_code")
+    text = ends(str(output if output is not None else ""), RESULT_CHARS)
+    return f"\n    returned: {text}" if text else ""
 
 
 def shortened(text: str, cap: int) -> str:
@@ -189,7 +214,7 @@ def make_completion(enabled: Callable[[], bool], client: Any = None) -> Callable
             return NotChecked("small_session")
         goal = "".join(f"{n}. {text}\n" for n, text in enumerate(objective, 1))
         asked = shortened(request or "", min(REQUEST_CHARS, room // 4))
-        done = shortened(calls or "", min(CALLS_CHARS, room // 4))
+        done = shortened(calls or "", min(CALLS_CHARS, room // 2))
         said = shortened(answer or "", min(ANSWER_CHARS, max(MIN_ROOM // 2, room - len(asked) - len(done) - len(goal))))
         body = (f"Request:\n{asked}\n\n" + (f"Objective, written when the work began:\n{goal}\n" if goal else "")
                 + f"Calls made:\n{done or '(none)'}\n\nWork: {work[:400]}\n\nFinal answer:\n{said}")
