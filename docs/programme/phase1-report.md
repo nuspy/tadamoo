@@ -50,7 +50,7 @@ Controllo di fine lavoro, sui 38 casi: prima 9 «finito» sbagliati su 17 e 1 «
 - Le conversazioni e i messaggi dell'Outbox sono tutti presenti. Le 550 note sono diventate 522: 102 testi riuniti o riscritti, e ognuno è
   conservato dentro la nota nuova.
 - Copia di prima in `D:\TaDaMoo-tests\phase1\backup`.
-- Nuovi file nella cartella dati: `outbox.db`, `a2a-tasks.db`, `lesson-uses.json`, il diario cifrato.
+- Nuovi file nella cartella dati: `outbox.db` e il diario cifrato; `a2a-tasks.db` e `lesson-uses.json` nascono al primo uso.
 - Permessi: nessun limite nuovo e nessuna domanda in più a livello `auto`. Diario e memoria usano la sessione tecnica: quando è assegnata a
   un fornitore cloud il testo esce dal PC, come già avveniva.
 
